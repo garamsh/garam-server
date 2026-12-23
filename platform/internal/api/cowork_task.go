@@ -10,6 +10,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -46,8 +47,13 @@ func (v taskViewer) optional(id string) *apigen.CoworkTaskPerson {
 }
 
 func (v taskViewer) move(m document.Moved) apigen.CoworkTaskMove {
+	by := v.person(m.By)
+	var on *apigen.CoworkTaskPerson
+	if m.On != nil {
+		by, on = coworkPerson(m.On.Bot, m.On.BotName), v.optional(m.On.Owner)
+	}
 	return apigen.CoworkTaskMove{
-		Id: m.ID, Move: apigen.CoworkTaskMoveMove(m.Kind), By: v.person(m.By), At: m.At, Status: apigen.CoworkStatus(m.Status),
+		For: on, Id: m.ID, Move: apigen.CoworkTaskMoveMove(m.Kind), By: by, At: m.At, Status: apigen.CoworkStatus(m.Status),
 		To: v.optional(m.To), Note: optional(m.Note), Question: optional(m.Question),
 	}
 }
@@ -111,6 +117,9 @@ func namesOf(p document.TaskPage) []string {
 	ids := append(document.People(p.Task), p.Last.By, p.Last.To)
 	if q := p.LastAnswered(); q != nil {
 		ids = append(ids, q.By, q.Answer.By)
+	}
+	if p.Last.On != nil {
+		ids = append(ids, p.Last.On.Owner)
 	}
 	return ids
 }
@@ -534,6 +543,9 @@ func (s *Server) ListCoworkTaskMoves(w http.ResponseWriter, r *http.Request, org
 	var ids []string
 	for _, m := range moves {
 		ids = append(ids, m.By, m.To)
+		if m.On != nil {
+			ids = append(ids, m.On.Owner)
+		}
 	}
 	v, err := s.viewer(r, c.user, ids)
 	if err != nil {
@@ -582,10 +594,18 @@ func (s *Server) MoveCoworkTask(w http.ResponseWriter, r *http.Request, orgSlug 
 	step := document.TaskStep{
 		Move: cowork.Move(body.Move), Over: body.Over, To: chatQuery(body.To), Note: chatQuery(body.Note), Ask: questionFromAPI(body.Ask),
 	}
+	if c.user.Errand != nil && (!errandMoves[step.Move] || step.To != "" || step.Ask != nil) {
+		writeError(w, identity.ErrInsufficientScope)
+		return
+	}
 	ctx, raised := s.recording(r.Context())
 	if err := s.stepping(r, c, id, step, func(given document.Given) error {
 		step.Given = given
-		return s.cowork.MoveTask(ctx, c.org, c.user.GRN.String(), id, step)
+		return s.writes(r, c, id, func(to document.NodeStore, _ string) error {
+			// The move is the assignee's to make, so the rules read them.
+			// The store writes it as their bot's.
+			return to.MoveTask(ctx, c.org, c.user.GRN.String(), id, step)
+		})
 	}); err != nil {
 		writeError(w, err)
 		return

@@ -75,8 +75,8 @@ func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (ma
 		for i, n := range chunk {
 			allowed := decisions[i*per : (i+1)*per]
 			may := func(a cowork.Action) bool {
-				inScope := c.user.OnBehalfOf.IsZero() || a == cowork.ActionRead ||
-					identity.RequireScope(c.user.Scope, documentActions[a]) == nil
+				inScope := !scoped(c.user) || a == cowork.ActionRead ||
+					requireScope(c.user, documentActions[a]) == nil
 				return inScope && allowed[slices.Index(actions, a)].Allowed
 			}
 			role, reads := cowork.RoleFrom(func(a cowork.Action) bool {
@@ -135,12 +135,17 @@ func (s *Server) accessOn(r *http.Request, c *caller, n document.Node) (pageFact
 
 // visible is the pages the caller may read: the policy service's
 // answer to document.read on each page, asked in batches. A page the
-// caller has no share on, and no role over, is left out of every list.
+// caller has no share on, and no role over, is left out of every list,
+// and so is one that is not of the errand the request is made under.
 func (s *Server) visible(r *http.Request, c *caller) document.Visible {
 	return func(ctx context.Context, pages []document.Node) ([]document.Node, error) {
-		return visible(s, r.WithContext(ctx), c, org.ActionDocumentRead, pages, func(n document.Node) grn.GRN {
+		shown, err := visible(s, r.WithContext(ctx), c, org.ActionDocumentRead, pages, func(n document.Node) grn.GRN {
 			return docOf(c.org, n.ID)
 		})
+		if err != nil || c.user.Errand == nil {
+			return shown, err
+		}
+		return s.ofErrand(r.WithContext(ctx), c, shown)
 	}
 }
 
@@ -259,6 +264,13 @@ func versionToPageAPI(v document.NodeVersion, withBody bool) apigen.CoworkPageVe
 		Version: v.Version, Kind: kind, Title: v.Title, Parent: optional(v.Parent), Name: optional(v.Name),
 		Properties: propertyValues(v.Properties), Editor: v.Editor, Authors: v.Authors, At: v.At,
 	}
+	if len(v.On) > 0 {
+		errands := make([]apigen.CoworkErrandAuthor, 0, len(v.On))
+		for _, a := range v.On {
+			errands = append(errands, apigen.CoworkErrandAuthor{Bot: coworkPerson(a.Bot, a.BotName), For: coworkPerson(a.Owner, a.OwnerName)})
+		}
+		out.Errands = &errands
+	}
 	if len(v.Causes) > 0 {
 		causes := make([]apigen.CoworkPageCause, 0, len(v.Causes))
 		for _, c := range v.Causes {
@@ -334,9 +346,26 @@ func (s *Server) readableChildren(r *http.Request, c *caller, parent string, wit
 	return kept, next, nil
 }
 
+// pageLister is who a list of pages is answered to: whoever reads the
+// organization's, or a run of an errand, which lists what is under a
+// page of its errand and nothing else.
+func (s *Server) pageLister(r *http.Request, orgSlug apigen.Org, params apigen.ListCoworkPagesParams) (*caller, error) {
+	c, err := s.coworkIn(r, orgSlug, s.actor)
+	if err != nil {
+		return nil, err
+	}
+	if c.user.Errand == nil {
+		return c, s.authorize(r, c.org, c.user, org.ActionDocumentRead)
+	}
+	if chatQuery(params.Parent) == "" || params.Trashed != nil && *params.Trashed {
+		return nil, identity.ErrInsufficientScope
+	}
+	return c, nil
+}
+
 // ListCoworkPages lists the children of a page, or the trash.
 func (s *Server) ListCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListCoworkPagesParams) {
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentRead)
+	c, err := s.pageLister(r, orgSlug, params)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -394,6 +423,11 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	if c.user.Errand != nil && !plainDraft(body) {
+		writeError(w, identity.ErrInsufficientScope)
+		return
+	}
+	body.Body = asWritten(c.user, body.Body)
 	d, err := pageDraftFromAPI(body)
 	if err != nil {
 		writeError(w, err)
@@ -425,8 +459,10 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 func (s *Server) createPage(ctx context.Context, r *http.Request, c *caller, d document.NodeDraft) (n document.Node, err error) {
 	err = s.giving(r, c, d.Parent, assigneeIn(d.Properties), func(given document.Given) (err error) {
 		d.Given = given
-		n, err = s.cowork.CreateNode(ctx, c.org, c.user.GRN.String(), d)
-		return err
+		return s.writes(r, c, d.Parent, func(to document.NodeStore, who string) error {
+			n, err = to.CreateNode(ctx, c.org, who, d)
+			return err
+		})
 	})
 	return n, err
 }

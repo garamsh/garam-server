@@ -50,7 +50,7 @@ func (s *Server) asRead(ctx context.Context, who *user.User, org grn.GRN, page, 
 // asWritten is a body who writes: what a bot was shown of a question is
 // not the page's.
 func asWritten(who *user.User, body *string) *string {
-	if body == nil || !isRegisteredBot(who) {
+	if body == nil || who.Errand == nil && !isRegisteredBot(who) {
 		return body
 	}
 	own := document.WithoutQuestionText(*body)

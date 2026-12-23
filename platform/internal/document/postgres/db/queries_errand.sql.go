@@ -11,6 +11,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const askErrand = `-- name: AskErrand :execrows
+UPDATE cowork_errands SET state = 'asking', since = now()
+WHERE owner_grn = $1 AND id = $2 AND state = 'working' AND runs = $3
+`
+
+type AskErrandParams struct {
+	OwnerGrn string
+	ID       pgtype.UUID
+	Run      int32
+}
+
+// A run whose write waits on the owner.
+func (q *Queries) AskErrand(ctx context.Context, arg AskErrandParams) (int64, error) {
+	result, err := q.db.Exec(ctx, askErrand, arg.OwnerGrn, arg.ID, arg.Run)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const awaitErrand = `-- name: AwaitErrand :exec
 UPDATE cowork_errands
 SET state = 'waiting', since = now(), session_id = NULL, run_key = NULL, heard_at = NULL, stopped_why = NULL
@@ -92,6 +112,119 @@ func (q *Queries) ErrandBotPC(ctx context.Context, arg ErrandBotPCParams) (pgtyp
 	return pc, err
 }
 
+const errandBots = `-- name: ErrandBots :many
+WITH RECURSIVE up AS (
+    SELECT n.id AS page, n.id, n.parent_id FROM cowork_nodes n
+    WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[])
+    UNION ALL
+    SELECT up.page, p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+), given AS (
+    SELECT u.page, s.recipient_grn FROM up u JOIN cowork_shares s ON s.node_id = u.id AND (u.id = u.page OR NOT s.page_only)
+)
+SELECT g.page, g.recipient_grn AS bot FROM given g
+WHERE NOT EXISTS (SELECT 1 FROM users p WHERE p.grn = g.recipient_grn)
+  AND NOT EXISTS (SELECT 1 FROM groups t WHERE t.grn = g.recipient_grn)
+UNION
+SELECT g.page, m.member_grn FROM given g JOIN group_members m ON m.group_grn = g.recipient_grn
+LEFT JOIN registered_bots b ON b.grn = m.member_grn
+WHERE NOT EXISTS (SELECT 1 FROM users p WHERE p.grn = m.member_grn)
+  AND (b.grn IS NULL OR EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.group_grn AND o.member_grn = b.owner_grn))
+`
+
+type ErrandBotsParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type ErrandBotsRow struct {
+	Page pgtype.UUID
+	Bot  string
+}
+
+// The bots each of the pages ids is shared with, by themselves or by a
+// team they are in. What every member reads a bot does not: it reads by
+// a share (sendDocumentDefault).
+func (q *Queries) ErrandBots(ctx context.Context, arg ErrandBotsParams) ([]ErrandBotsRow, error) {
+	rows, err := q.db.Query(ctx, errandBots, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ErrandBotsRow
+	for rows.Next() {
+		var i ErrandBotsRow
+		if err := rows.Scan(&i.Page, &i.Bot); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const errandLists = `-- name: ErrandLists :many
+WITH RECURSIVE up AS (
+    SELECT n.id AS page, n.id, n.parent_id, n.listed_only FROM cowork_nodes n
+    WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[])
+    UNION ALL
+    SELECT up.page, p.id, p.parent_id, p.listed_only FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT u.page, u.id AS list, coalesce(s.recipient_grn, '')::text AS who, false::boolean AS through
+FROM up u LEFT JOIN cowork_shares s ON s.node_id = u.id AND (u.id = u.page OR NOT s.page_only)
+WHERE u.listed_only
+UNION
+SELECT u.page, u.id, m.member_grn, true
+FROM up u JOIN cowork_shares s ON s.node_id = u.id AND (u.id = u.page OR NOT s.page_only)
+JOIN group_members m ON m.group_grn = s.recipient_grn
+LEFT JOIN registered_bots b ON b.grn = m.member_grn
+WHERE u.listed_only AND (b.grn IS NULL
+   OR EXISTS (SELECT 1 FROM group_members o WHERE o.group_grn = m.group_grn AND o.member_grn = b.owner_grn))
+`
+
+type ErrandListsParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type ErrandListsRow struct {
+	Page    pgtype.UUID
+	List    pgtype.UUID
+	Who     string
+	Through bool
+}
+
+// Whom each list that holds the pages ids names: the page's own, where
+// it is shared only to those listed, and that of each such page above
+// it. A share of a page alone counts on that page. through is a member
+// of a team on the list, a registered bot where its owner is in the
+// team too, as the policy feed says it (policy_entity_state).
+func (q *Queries) ErrandLists(ctx context.Context, arg ErrandListsParams) ([]ErrandListsRow, error) {
+	rows, err := q.db.Query(ctx, errandLists, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ErrandListsRow
+	for rows.Next() {
+		var i ErrandListsRow
+		if err := rows.Scan(
+			&i.Page,
+			&i.List,
+			&i.Who,
+			&i.Through,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const errandOwnerIn = `-- name: ErrandOwnerIn :one
 SELECT EXISTS (SELECT 1 FROM org_members WHERE org_grn = $1 AND user_grn = $2)
 `
@@ -106,6 +239,86 @@ func (q *Queries) ErrandOwnerIn(ctx context.Context, arg ErrandOwnerInParams) (b
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const errandPages = `-- name: ErrandPages :many
+WITH RECURSIVE up AS (
+    SELECT n.id AS page, n.id, n.parent_id, n.listed_only FROM cowork_nodes n
+    WHERE n.org_grn = $2 AND n.id = ANY($3::uuid[]) AND n.trashed_at IS NULL
+    UNION ALL
+    SELECT up.page, p.id, p.parent_id, p.listed_only FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT u.page, ($1::uuid = ANY(array_agg(u.id)))::boolean AS beneath,
+       (count(l.node_id) > 0 AND NOT bool_or(u.listed_only AND NOT u.id = ANY(coalesce(l.restricted, '{}'))))::boolean AS public
+FROM up u LEFT JOIN cowork_publications l ON l.node_id = u.page
+GROUP BY u.page
+`
+
+type ErrandPagesParams struct {
+	Task   pgtype.UUID
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type ErrandPagesRow struct {
+	Page    pgtype.UUID
+	Beneath bool
+	Public  bool
+}
+
+// Which of the pages ids are there, whether each is the task's page or
+// beneath it, and whether a public link opens it.
+func (q *Queries) ErrandPages(ctx context.Context, arg ErrandPagesParams) ([]ErrandPagesRow, error) {
+	rows, err := q.db.Query(ctx, errandPages, arg.Task, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ErrandPagesRow
+	for rows.Next() {
+		var i ErrandPagesRow
+		if err := rows.Scan(&i.Page, &i.Beneath, &i.Public); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const errandReads = `-- name: ErrandReads :many
+SELECT page_id FROM cowork_errand_reads
+WHERE node_id = $1 AND bot_grn = $2 AND conversation = $3
+ORDER BY page_id
+`
+
+type ErrandReadsParams struct {
+	NodeID       pgtype.UUID
+	BotGrn       string
+	Conversation int32
+}
+
+// What a conversation of the task and the bot has read.
+func (q *Queries) ErrandReads(ctx context.Context, arg ErrandReadsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, errandReads, arg.NodeID, arg.BotGrn, arg.Conversation)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var page_id pgtype.UUID
+		if err := rows.Scan(&page_id); err != nil {
+			return nil, err
+		}
+		items = append(items, page_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const errandWaits = `-- name: ErrandWaits :one
@@ -551,6 +764,69 @@ func (q *Queries) OrgHasErrands(ctx context.Context, orgGrn string) (bool, error
 	var errands bool
 	err := row.Scan(&errands)
 	return errands, err
+}
+
+const orgReaders = `-- name: OrgReaders :many
+SELECT DISTINCT p.grn FROM cowork_parties p WHERE p.org_grn = $1 AND p.active ORDER BY p.grn LIMIT $2
+`
+
+type OrgReadersParams struct {
+	OrgGrn string
+	Max    int32
+}
+
+// Whoever of the organization a policy may let read a page.
+func (q *Queries) OrgReaders(ctx context.Context, arg OrgReadersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, orgReaders, arg.OrgGrn, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const putErrandReads = `-- name: PutErrandReads :one
+WITH e AS (
+    SELECT node_id, bot_grn, conversation FROM cowork_errands
+    WHERE owner_grn = $1 AND id = $2 AND runs = $3::int AND conversation IS NOT NULL
+), kept AS (
+    INSERT INTO cowork_errand_reads (node_id, bot_grn, conversation, page_id)
+    SELECT e.node_id, e.bot_grn, e.conversation, p.id FROM e, unnest($4::uuid[]) AS p(id)
+    ON CONFLICT DO NOTHING
+)
+SELECT count(*)::int AS runs FROM e
+`
+
+type PutErrandReadsParams struct {
+	OwnerGrn string
+	ID       pgtype.UUID
+	Run      int32
+	Pages    []pgtype.UUID
+}
+
+// The pages the run's conversation reads. runs is 0 where the run is
+// not the errand's last.
+func (q *Queries) PutErrandReads(ctx context.Context, arg PutErrandReadsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, putErrandReads,
+		arg.OwnerGrn,
+		arg.ID,
+		arg.Run,
+		arg.Pages,
+	)
+	var runs int32
+	err := row.Scan(&runs)
+	return runs, err
 }
 
 const stopErrand = `-- name: StopErrand :execrows

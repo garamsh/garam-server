@@ -897,7 +897,8 @@ async fn a_list_and_a_read_are_refused_to_a_writer_of_another_organization(pool:
             .await,
         Code::PermissionDenied,
     );
-    refused(service.list(None, ACME).await, Code::PermissionDenied);
+    // A list that names no reader is the platform's own.
+    assert_eq!(service.list(None, ACME).await.unwrap().len(), 5);
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]
@@ -949,7 +950,6 @@ async fn a_write_with_no_writer_is_for_a_memberships_role_link_alone(pool: PgPoo
         refused(service.activate(None, slug).await, Code::PermissionDenied);
         refused(service.delete(None, slug).await, Code::PermissionDenied);
     }
-    refused(service.list(None, ACME).await, Code::PermissionDenied);
     refused(
         service.get(None, ACME, &policy_of("kept-g")).await,
         Code::PermissionDenied,
@@ -1070,6 +1070,7 @@ async fn a_scoped_caller_is_refused_every_write(pool: PgPool) {
             Code::PermissionDenied,
         );
         refused(scoped.list(who, ACME).await, Code::PermissionDenied);
+        refused(scoped.list(None, ACME).await, Code::PermissionDenied);
     }
     // Control: nothing a scoped caller sent was stored, and the
     // platform's own policy is still there, and the platform writes

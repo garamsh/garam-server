@@ -97,6 +97,34 @@ func TestList_ReadsEveryKnownKindAndStatus(t *testing.T) {
 	assert.Equal(t, int32(2), got[0].DefaultVersion)
 }
 
+// TestWroteAny_CountsWhatDecidesAndIsNotAShare holds which policies are
+// the organization's own to whoever asks before it reads one.
+func TestWroteAny_CountsWhatDecidesAndIsNotAShare(t *testing.T) {
+	permit, link, guardrail := policyv1.PolicyKind_POLICY_KIND_PERMIT, policyv1.PolicyKind_POLICY_KIND_ROLE_LINK, policyv1.PolicyKind_POLICY_KIND_GUARDRAIL
+	draft, active := policyv1.PolicyStatus_POLICY_STATUS_DRAFT, policyv1.PolicyStatus_POLICY_STATUS_ACTIVE
+	for name, c := range map[string]struct {
+		id     string
+		kind   policyv1.PolicyKind
+		status policyv1.PolicyStatus
+		want   bool
+	}{
+		"a permit":           {"contractors", permit, active, true},
+		"a guardrail":        {"no-one", guardrail, active, true},
+		"a permit in draft":  {"contractors", permit, draft, false},
+		"a role link":        {"link-ada", link, active, false},
+		"a page's share":     {"doc-share-edit-0a", permit, active, false},
+		"a page's list":      {"doc-listed-0a", guardrail, active, false},
+		"a name like a page": {"docs", permit, active, true},
+	} {
+		client := relaygrpc.New(stubClient{list: &policyv1.ListPoliciesResponse{Policies: []*policyv1.PolicySummary{
+			{Policy: "grn:acme/iam/policy/" + c.id, Kind: c.kind, Status: c.status, DefaultVersion: 1},
+		}}})
+		got, err := client.WroteAny(context.Background(), grn.New(grn.RootOwner, "org", "acme"))
+		require.NoError(t, err)
+		assert.Equal(t, c.want, got, name)
+	}
+}
+
 func TestList_AnUnspecifiedOrUnknownEnumIsTheServicesFault(t *testing.T) {
 	for name, p := range map[string]*policyv1.PolicySummary{
 		"no kind":           summary(policyv1.PolicyKind_POLICY_KIND_UNSPECIFIED, policyv1.PolicyStatus_POLICY_STATUS_DRAFT),

@@ -20,24 +20,25 @@ import (
 
 // errandRoutes are the routes an errand's token reaches, each by its
 // pattern. Every other refuses it, one that is added later among them.
-// A route here names its page or its errand in its path, and asks for
-// the page through mayAsked.
+// A route here names its errand in its path or a page, in its path or as
+// the parent, and asks for the page through mayAsked.
 var errandRoutes = map[string]bool{
-	"POST /v1/me/errands/{errand}/keep":                 true,
-	"GET /v1/orgs/{org}/cowork/pages/{page}":            true,
-	"GET /v1/orgs/{org}/cowork/pages/{page}/blocks":     true,
-	"GET /v1/orgs/{org}/cowork/pages/{page}/task":       true,
-	"GET /v1/orgs/{org}/cowork/pages/{page}/task/moves": true,
-	"GET /v1/orgs/{org}/cowork/pages/{page}/questions":  true,
-	"GET /v1/orgs/{org}/cowork/nodes/{node}/comments":   true,
+	"POST /v1/me/errands/{errand}/keep":                  true,
+	"GET /v1/orgs/{org}/cowork/pages":                    true,
+	"POST /v1/orgs/{org}/cowork/pages":                   true,
+	"GET /v1/orgs/{org}/cowork/pages/{page}":             true,
+	"POST /v1/orgs/{org}/cowork/pages/{page}/edits":      true,
+	"GET /v1/orgs/{org}/cowork/pages/{page}/blocks":      true,
+	"GET /v1/orgs/{org}/cowork/pages/{page}/task":        true,
+	"GET /v1/orgs/{org}/cowork/pages/{page}/task/moves":  true,
+	"POST /v1/orgs/{org}/cowork/pages/{page}/task/moves": true,
+	"GET /v1/orgs/{org}/cowork/pages/{page}/questions":   true,
+	"GET /v1/orgs/{org}/cowork/nodes/{node}/comments":    true,
+	"POST /v1/orgs/{org}/cowork/nodes/{node}/comments":   true,
 }
 
 // errandKey is a SHA-256 thumbprint in unpadded base64url.
 var errandKey = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
-
-// errNotOfErrand is a page an errand does not have. It is the answer
-// for one that is not there too, so it tells of no page.
-var errNotOfErrand = errorx.New(errorx.KindPermissionDenied, "it is not a page of the errand")
 
 // errandOf is the errand a token names, nil for an organization's bot,
 // which has none. A personal bot has no token without one. It is where
@@ -60,20 +61,31 @@ func (s *Server) errandOf(r *http.Request, a identity.Accepted) (*user.Errand, e
 	if err != nil {
 		return nil, err
 	}
-	return &user.Errand{ID: e.ID, Org: e.Org, Page: e.Page, Bot: a.Bot}, nil
+	return &user.Errand{ID: e.ID, Org: e.Org, Page: e.Page, Bot: a.Bot, Run: a.Run, Session: a.SessionID, Key: a.KeyThumbprint}, nil
 }
 
 // mayUnderErrand refuses a request made under an errand on a page it
-// does not have, and where a policy forbids its owner errands there. It
-// refuses no other request.
+// does not have, and where a policy forbids its owner errands there. The
+// page is kept as read, whatever is then done with it. It refuses no
+// other request.
 func (s *Server) mayUnderErrand(r *http.Request, c *caller, id string) error {
-	switch on := c.user.Errand; {
-	case on == nil:
+	if c.user.Errand == nil {
 		return nil
-	case on.Page != id:
-		return errNotOfErrand
 	}
-	return s.mayGoOn(r, c)
+	if err := s.mayGoOn(r, c); err != nil {
+		return err
+	}
+	reads, err := s.readOnErrand(r, c, []string{id})
+	if err != nil {
+		return err
+	}
+	if !reads[id] {
+		return document.ErrErrandPage
+	}
+	if id == c.user.Errand.Page {
+		return nil
+	}
+	return s.mayErrand(r, c, id)
 }
 
 // mayGoOn refuses a run whose owner may read the errand's page no more,
@@ -229,8 +241,18 @@ func (s *Server) TakeMyErrand(w http.ResponseWriter, r *http.Request, id apigen.
 		writeError(w, err)
 		return
 	}
+	read, err := s.cowork.ErrandRead(r.Context(), e.Page, e.Bot)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	asked, err := s.readersCovered(r, e.Org, e.Page, read)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	run, err := s.cowork.TakeErrand(r.Context(), current.user.GRN.String(), e,
-		document.ErrandTaker{PC: body.Pc, Session: current.session.ID, Key: body.Key})
+		document.ErrandTaker{PC: body.Pc, Session: current.session.ID, Key: body.Key, Asked: asked})
 	if err != nil {
 		writeError(w, err)
 		return

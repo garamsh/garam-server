@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"time"
 
@@ -315,13 +316,20 @@ func creditVersions(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUI
 	for _, a := range authors {
 		by[int(a.Version)] = append(by[int(a.Version)], a.ByGrn)
 	}
+	on, err := q.ErrandAuthors(ctx, db.ErrandAuthorsParams{NodeID: pid, Through: math.MaxInt32})
+	if err != nil {
+		return pgxerr.Classify(err, "read who wrote on an errand", nil, nil)
+	}
 	said, err := q.SaidChanges(ctx, pid)
 	if err != nil {
 		return pgxerr.Classify(err, "read what the versions were for", nil, nil)
 	}
-	next := 0
+	next, wrote := 0, 0
 	for i := len(versions) - 1; i >= 0; i-- {
 		v := &versions[i]
+		for ; wrote < len(on) && int(on[wrote].Version) <= v.Version; wrote++ {
+			v.On = creditErrand(v.On, on[wrote])
+		}
 		if who := by[v.Version]; who != nil {
 			v.Authors = who
 		}
@@ -340,6 +348,19 @@ func creditVersions(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUI
 	return nil
 }
 
+// creditErrands puts into v who made a change it holds on an errand, from
+// the first of its changes, which made the version from.
+func creditErrands(ctx context.Context, q *queries, pid pgtype.UUID, v *document.NodeVersion, from int) error {
+	on, err := q.ErrandAuthors(ctx, db.ErrandAuthorsParams{NodeID: pid, AfterVersion: int32(from - 1), Through: int32(v.Version)})
+	if err != nil {
+		return pgxerr.Classify(err, "read who wrote on an errand", nil, nil)
+	}
+	for _, a := range on {
+		v.On = creditErrand(v.On, a)
+	}
+	return nil
+}
+
 // Version implements document.NodeStore. A number later changes were
 // taken over is read as the page stood at it.
 func (s *Store) Version(ctx context.Context, org grn.GRN, id, reach string, v int) (document.NodeVersion, error) {
@@ -351,7 +372,11 @@ func (s *Store) Version(ctx context.Context, org grn.GRN, id, reach string, v in
 	q := s.reads()
 	row, err := q.GetNodeVersion(ctx, db.GetNodeVersionParams{OrgGrn: org.String(), NodeID: pid, Version: int32(v)})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return s.versionAt(ctx, q, org, n, v, nil)
+		got, err := s.versionAt(ctx, q, org, n, v, nil)
+		if err != nil {
+			return document.NodeVersion{}, err
+		}
+		return got, creditErrands(ctx, q, pid, &got, v)
 	}
 	if err != nil {
 		return document.NodeVersion{}, pgxerr.Classify(err, "read version", document.ErrVersion, nil)
@@ -363,6 +388,12 @@ func (s *Store) Version(ctx context.Context, org grn.GRN, id, reach string, v in
 	rows, err := q.ChangesOfVersion(ctx, db.ChangesOfVersionParams{NodeID: pid, Version: int32(v)})
 	if err != nil {
 		return document.NodeVersion{}, pgxerr.Classify(err, "read who changed the version", nil, nil)
+	}
+	if len(rows) > 0 {
+		// The changes it holds are those since the version kept before.
+		if err := creditErrands(ctx, q, pid, &got, int(rows[0].Version)); err != nil {
+			return document.NodeVersion{}, err
+		}
 	}
 	var authors []string
 	for _, r := range rows {

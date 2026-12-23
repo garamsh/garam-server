@@ -9,7 +9,6 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
-	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -107,7 +106,7 @@ func (s *Server) coworkBotCallOn(r *http.Request, orgSlug apigen.Org, action, id
 // what a bot writes in a minute (ADR-0380). A person's is not counted.
 func (s *Server) admitBot(ctx context.Context, c *caller) error {
 	if !isRegisteredBot(c.user) {
-		return nil
+		return s.admitErrand(ctx, c)
 	}
 	return s.cowork.AdmitBotWrite(ctx, c.org, c.user.GRN.String())
 }
@@ -136,7 +135,8 @@ func (s *Server) mayOn(r *http.Request, c *caller, id, action string) error {
 // edit.
 func (s *Server) mayOnWhole(r *http.Request, c *caller, id, action string) error {
 	refused := s.mayAsked(r, c, id, action, policydecision.WholePage())
-	if errorx.KindOf(refused) != errorx.KindPermissionDenied {
+	if errorx.KindOf(refused) != errorx.KindPermissionDenied || c.user.Errand != nil {
+		// Why a page is not an errand's is told of no page.
 		return refused
 	}
 	page, err := documentGRN(c.org, id)
@@ -158,12 +158,8 @@ func (s *Server) mayAsked(r *http.Request, c *caller, id, action string, context
 	if err != nil {
 		return err
 	}
-	if !c.user.OnBehalfOf.IsZero() || c.user.Errand != nil {
-		// A bot's delegated token is held to what it was asked for
-		// (ADR-0374 decision 2).
-		if err := identity.RequireScope(c.user.Scope, action); err != nil {
-			return err
-		}
+	if err := requireScope(c.user, action); err != nil {
+		return err
 	}
 	if err := s.mayUnderErrand(r, c, id); err != nil {
 		return err

@@ -292,7 +292,15 @@ func (p *patterns) HandleFunc(pattern string, h func(http.ResponseWriter, *http.
 // closed list of ADR-0395 decision 13 as far as it is built.
 var errandReads = []string{
 	"/cowork/pages/{page}", "/cowork/pages/{page}/blocks", "/cowork/pages/{page}/task", "/cowork/pages/{page}/task/moves",
-	"/cowork/pages/{page}/questions", "/cowork/nodes/{node}/comments",
+	"/cowork/pages/{page}/questions", "/cowork/nodes/{node}/comments", "/cowork/pages?parent={page}",
+}
+
+// errandWrites are the routes a run writes by, with a write of each.
+var errandWrites = map[string]string{
+	"/cowork/pages":                   `{"parent":"{page}","title":"Notes","body":"found"}`,
+	"/cowork/pages/{page}/edits":      `{"version":1,"blocks":[{"text":"done"}]}`,
+	"/cowork/pages/{page}/task/moves": `{"move":"progress","over":"{last}","note":"half"}`,
+	"/cowork/nodes/{node}/comments":   `{"body":"noted"}`,
 }
 
 // errandFixture is a task of the member's that Scout is at work on, and
@@ -300,6 +308,7 @@ var errandReads = []string{
 type errandFixture struct {
 	delegatedRead
 	store       *botCowork
+	policies    *ownPolicies
 	scout       grn.GRN
 	page, other string
 	errand      string
@@ -311,14 +320,16 @@ func newErrandFixture(t *testing.T) errandFixture {
 	member, scout := userGRNOf("member-sub"), grn.New(grn.RootOwner, "bot", "pb-scout")
 	d := newDelegatedReadHolding(t, deskSession{}, ownedPersonalBot{bot: scout, owner: member})
 	e := errandFixture{delegatedRead: d, store: newBotCowork(), scout: scout, errand: uuid.NewString()}
-	d.f.server.WithCowork(e.store)
-	for _, action := range []string{org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentErrand} {
+	e.policies = &ownPolicies{}
+	d.f.server.WithCowork(e.store).WithPolicyRelay(e.policies)
+	for _, action := range []string{org.ActionDocumentRead, org.ActionDocumentWrite, org.ActionDocumentErrand, org.ActionDocumentComment} {
 		d.f.allowed[permission{member, action}] = true
 	}
 	d.f.probe = nil
 	made := d.f.task(t, "POST", "/cowork/tasks", `{"title":"Ship","assignee":"`+member.String()+`"}`, d.f.member, http.StatusCreated)
 	other := d.f.task(t, "POST", "/cowork/tasks", `{"title":"Another","assignee":"`+member.String()+`"}`, d.f.member, http.StatusCreated)
 	e.page, e.other = made.Page, other.Page
+	d.f.task(t, "POST", "/cowork/pages/"+e.page+"/task/moves", `{"move":"take","over":"`+made.Last.Id+`"}`, d.f.member, http.StatusOK)
 	e.store.errands[e.page] = &document.Errand{
 		ID: e.errand, Org: orgGRNOf(d.f.slug), Page: e.page, Owner: member.String(), Bot: scout.String(), BotName: "Scout",
 		State: cowork.ErrandWorking, Since: time.Now(), Heard: time.Now(), Runs: 1,
@@ -337,6 +348,11 @@ func (e errandFixture) at(route, id string) string {
 	return e.f.path(strings.NewReplacer("{page}", id, "{node}", id).Replace(route))
 }
 
+// body is a write of errandWrites on the page id.
+func (e errandFixture) body(write, id string) string {
+	return strings.NewReplacer("{page}", id, "{last}", e.store.last(e.page).ID).Replace(write)
+}
+
 // TestErrandToken_ReachesItsListAndNoOtherRoute asks every route the
 // API has with a run's token. One that is added later is refused, or
 // this fails: a route the token does not reach answers as it does with
@@ -348,7 +364,11 @@ func TestErrandToken_ReachesItsListAndNoOtherRoute(t *testing.T) {
 	require.Greater(t, len(mux.all), 200)
 	listed := map[string]bool{"POST /v1/me/errands/{errand}/keep": true}
 	for _, route := range errandReads {
+		route, _, _ = strings.Cut(route, "?")
 		listed["GET /v1/orgs/{org}"+route] = true
+	}
+	for route := range errandWrites {
+		listed["POST /v1/orgs/{org}"+route] = true
 	}
 	fill := regexp.MustCompile(`\{[a-z_A-Z]+\}`)
 	reached := 0
@@ -356,8 +376,15 @@ func TestErrandToken_ReachesItsListAndNoOtherRoute(t *testing.T) {
 		method, path, _ := strings.Cut(pattern, " ")
 		path = strings.NewReplacer("{org}", e.f.slug, "{page}", e.page, "{node}", e.page, "{errand}", e.errand).Replace(path)
 		path = strings.TrimPrefix(fill.ReplaceAllString(path, uuid.NewString()), "/v1")
-		heard := len(e.store.heard)
-		rec := e.ask(t, method, path)
+		heard, body := len(e.store.heard), "{}"
+		if listed[pattern] {
+			if write := errandWrites[strings.TrimPrefix(pattern, "POST /v1/orgs/{org}")]; method == "POST" && write != "" {
+				body = e.body(write, e.page)
+			} else if strings.HasSuffix(pattern, "/cowork/pages") {
+				path += "?parent=" + e.page
+			}
+		}
+		rec := e.send(t, method, path, body, e.token, e.proving)
 		if listed[pattern] {
 			reached++
 			assert.Less(t, rec.Code, 300, "%s: %s", pattern, rec.Body)

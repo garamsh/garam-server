@@ -87,7 +87,8 @@ type PolicyServiceClient interface {
 	PurgePolicies(ctx context.Context, in *PurgePoliciesRequest, opts ...grpc.CallOption) (*PurgePoliciesResponse, error)
 	// GetPolicy reads one policy with its versions.
 	GetPolicy(ctx context.Context, in *GetPolicyRequest, opts ...grpc.CallOption) (*GetPolicyResponse, error)
-	// ListPolicies reads the organization's policies, unpaged.
+	// ListPolicies reads the organization's policies, unpaged. Without a
+	// writer it is the platform's own read.
 	ListPolicies(ctx context.Context, in *ListPoliciesRequest, opts ...grpc.CallOption) (*ListPoliciesResponse, error)
 	// ListAuditRecords reads the organization's records of every policy
 	// write and every denial (ADR-0148), newest first. The platform
@@ -277,7 +278,8 @@ type PolicyServiceServer interface {
 	PurgePolicies(context.Context, *PurgePoliciesRequest) (*PurgePoliciesResponse, error)
 	// GetPolicy reads one policy with its versions.
 	GetPolicy(context.Context, *GetPolicyRequest) (*GetPolicyResponse, error)
-	// ListPolicies reads the organization's policies, unpaged.
+	// ListPolicies reads the organization's policies, unpaged. Without a
+	// writer it is the platform's own read.
 	ListPolicies(context.Context, *ListPoliciesRequest) (*ListPoliciesResponse, error)
 	// ListAuditRecords reads the organization's records of every policy
 	// write and every denial (ADR-0148), newest first. The platform

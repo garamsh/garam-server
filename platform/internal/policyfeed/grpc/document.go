@@ -268,6 +268,14 @@ func defaultPolicy(orgGRN grn.GRN, role cowork.Role) string {
 	return grn.New(orgGRN.Identifier, "policy", docPolicyID("default", string(role), orgGRN.String())).String()
 }
 
+// sharePrefix begins the identifier of every policy that is a page's
+// share, and of no other: the policy service takes it from the platform
+// alone.
+const sharePrefix = "doc-"
+
+// IsShare reports whether the policy under id is a page's share.
+func IsShare(id string) bool { return strings.HasPrefix(id, sharePrefix) }
+
 // docPolicyID is `doc-<kind>[-<role>]-<hex>`, where <hex> is the first
 // 16 bytes of the SHA-256 of the fields, each written as its length in
 // 8 bytes, big-endian, and then its bytes, so no two sets of fields
@@ -280,7 +288,7 @@ func docPolicyID(kind, role string, fields ...string) string {
 		h.Write(length[:])
 		h.Write([]byte(field))
 	}
-	id := "doc-" + kind + "-"
+	id := sharePrefix + kind + "-"
 	if role != "" {
 		id += role + "-"
 	}

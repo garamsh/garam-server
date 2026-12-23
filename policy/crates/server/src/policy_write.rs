@@ -516,6 +516,9 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         })
     }
 
+    /// The policies of an organization, for a reader who holds
+    /// `iam:policy.read` on it. A list with no reader is the platform's
+    /// own, and `reachable` refuses it to every other caller.
     pub(crate) async fn list_policies(
         &self,
         principal: &Principal,
@@ -523,8 +526,10 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
     ) -> Result<proto::ListPoliciesResponse, ServiceError> {
         let store = self.reachable(principal)?;
         let org = org_of(&request.org)?;
-        self.authorize_read(principal, &org, request.writer.as_ref(), "iam:policy.read")
-            .await?;
+        if request.writer.is_some() {
+            self.authorize_read(principal, &org, request.writer.as_ref(), "iam:policy.read")
+                .await?;
+        }
         let policies = store.list(&org).await?;
         Ok(proto::ListPoliciesResponse {
             policies: policies.iter().map(summary_of).collect(),

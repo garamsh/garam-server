@@ -64,7 +64,8 @@ service PolicyService {
   // GetPolicy reads one policy with its versions.
   rpc GetPolicy(GetPolicyRequest) returns (GetPolicyResponse);
 
-  // ListPolicies reads the organization's policies, unpaged.
+  // ListPolicies reads the organization's policies, unpaged. Without a
+  // writer it is the platform's own read.
   rpc ListPolicies(ListPoliciesRequest) returns (ListPoliciesResponse);
 
   // ListAuditRecords reads the organization's records of every policy

@@ -676,12 +676,30 @@ and that bot. Each request with the token is read against the row
 route is in `errandRoutes`, one closed list, its page is the errand's and
 the owner may do what the route does. A run not heard for 10 minutes is
 `stopped`, the end of its session ends the errand, and no later word
-brings either back. **So far a run reads the task's own page, its moves,
-questions and comments, and writes nothing.** No task answers
-`mayErrand` and no organization `errands`, which is what a screen offers
-an errand by.
+brings either back. No task answers `mayErrand` and no organization
+`errands`, which is what a screen offers an errand by.
 
-**Decided, not built: what the bot does on an errand**
+**What a run reads and writes**
+([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
+decisions 13, 14 and 19). It reads the task's page and the pages under
+it, and lists the latter. It makes `progress`, `wait`, `return` and
+`finish`, edits those pages by their blocks, comments on them, and makes
+a page under one from a title and a text alone. A page is served where
+every reader of the task's page may read it (`document.PageReaders`),
+a bot of the organization's counted by a share alone since what every
+member reads it does not, and is in `cowork_errand_reads` before it is answered: a title in a list
+and a page that is written count as read. A write goes through the store
+`ErrandStore.Under` answers, whose every transaction takes the
+organization's `LockMoves`, the task's page and the errand's row, and is
+refused with `cowork.errand_readers`, the errand then `asking`, where a
+reader of the page written to may not read a page that was read.
+`takeMyErrand` asks the same of the task's page and begins a new
+conversation where it fails. A move, a change and a comment hold the
+bot as their writer and the errand's ID (`errand_id`), and their readers
+are answered whose the bot was, after it is deleted too. A `return` ends
+the errand.
+
+**Decided, not built: what the bot asks its owner**
 ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
 An errand is a row beside the task: the person stays the assignee, and
 their personal bot reads and writes that task and the pages under it
