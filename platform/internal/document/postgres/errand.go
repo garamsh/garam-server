@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -23,8 +24,12 @@ func errandFrom(r db.CoworkErrand) (document.Errand, error) {
 	if err != nil {
 		return document.Errand{}, errorx.Wrap(err, "stored errand", errorx.KindInternal)
 	}
+	look, err := botlook.FromColumn(r.BotLook)
+	if err != nil {
+		return document.Errand{}, err
+	}
 	e := document.Errand{
-		ID: uuidString(r.ID), Org: org, Page: uuidString(r.NodeID), Owner: r.OwnerGrn, Bot: r.BotGrn, BotName: r.BotName,
+		ID: uuidString(r.ID), Org: org, Page: uuidString(r.NodeID), Owner: r.OwnerGrn, Bot: r.BotGrn, BotName: r.BotName, BotLook: look,
 		State: cowork.ErrandState(r.State), Since: r.Since.Time, Runs: int(r.Runs),
 		Heard: r.HeardAt.Time,
 	}
@@ -150,7 +155,7 @@ func (s *Store) AssignErrand(ctx context.Context, org grn.GRN, owner, page strin
 			return document.ErrErrands
 		}
 		if err := q.InsertErrand(ctx, db.InsertErrandParams{
-			OwnerGrn: owner, ID: id, OrgGrn: org.String(), NodeID: pid, BotGrn: d.Bot, BotName: bot.Name,
+			OwnerGrn: owner, ID: id, OrgGrn: org.String(), NodeID: pid, BotGrn: d.Bot, BotName: bot.Name, BotLook: bot.Look,
 		}); err != nil {
 			return pgxerr.Classify(err, "keep the errand", nil, document.ErrErrandLive)
 		}

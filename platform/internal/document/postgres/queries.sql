@@ -387,12 +387,14 @@ GROUP BY v.version, c.by_grn ORDER BY v.version, min(c.seq);
 
 -- name: ErrandAuthors :many
 -- The bots that changed a page on an errand, and whose each was, by the
--- version each change made.
-SELECT DISTINCT c.version, e.bot_grn, e.bot_name, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
+-- version each change made, the errand a bot wrote on last after its
+-- others.
+SELECT c.version, e.bot_grn, e.bot_name, e.bot_look, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
 FROM cowork_changes c JOIN cowork_errands e ON e.bot_grn = c.by_grn AND e.id = c.errand_id
 LEFT JOIN users u ON u.grn = e.owner_grn
 WHERE c.node_id = @node_id AND NOT c.marker AND c.version > @after_version AND c.version <= @through
-ORDER BY c.version, e.bot_grn, e.bot_name;
+GROUP BY c.version, e.owner_grn, e.id, u.nickname
+ORDER BY c.version, max(c.seq);
 
 -- name: SaidChanges :many
 -- The changes of a page whose writer said what they were for.
@@ -1070,13 +1072,14 @@ WHERE cardinality(ARRAY(SELECT t FROM unnest(w.at) t WHERE t > clock_timestamp()
 -- Tells the members among whom, and, where owner is set, the person
 -- whose bot made it, of a change someone else made, in place of what
 -- they were told of the page before.
-INSERT INTO cowork_notices (node_id, user_grn, by_grn, kind)
-SELECT @node_id, m.user_grn, @by_grn, @kind FROM org_members m
+INSERT INTO cowork_notices (node_id, user_grn, by_grn, kind, errand_id)
+SELECT @node_id, m.user_grn, @by_grn, @kind, sqlc.narg('errand_id') FROM org_members m
 WHERE m.org_grn = @org_grn AND m.user_grn <> @by_grn
   AND (m.user_grn = ANY(@whom::text[])
        OR (@owner::boolean AND m.user_grn = (SELECT b.owner_grn FROM registered_bots b WHERE b.grn = @by_grn)))
 ON CONFLICT (node_id, user_grn) WHERE comment_id IS NULL
-DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now(), read_at = NULL;
+DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, errand_id = EXCLUDED.errand_id,
+    at = now(), read_at = NULL;
 
 -- name: InsertLiveState :exec
 INSERT INTO cowork_live_states (node_id, state, revision, key_version, state_sealed) VALUES (@node_id, '', 0, @key_version, @state_sealed);
