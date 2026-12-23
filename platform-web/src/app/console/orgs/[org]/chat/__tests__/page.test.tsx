@@ -240,12 +240,29 @@ describe("the organization's Chat", () => {
         }),
       ),
     );
+    const checked: string[] = [];
+    server.use(
+      http.post(
+        `${API_URL}/v1/orgs/:org/permission-checks`,
+        async ({ request, params }) => {
+          checked.push(String(params.org));
+          const { checks } = (await request.json()) as {
+            checks: { action: string }[];
+          };
+          return HttpResponse.json({
+            results: checks.map((check) => ({ ...check, decision: "allow" })),
+          });
+        },
+      ),
+    );
     await render();
 
     expect(screen.getByText("Couldn't load Beta")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Try again: Beta" }),
     ).toBeInTheDocument();
+    // An organization that was not read is asked nothing about.
+    expect(checked).not.toContain("beta");
   });
 
   it("says in one line that there is no bot yet, and leads to making one", async () => {

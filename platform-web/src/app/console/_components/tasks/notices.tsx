@@ -44,8 +44,9 @@ export function useNotices(every: number, asked: Set<string>) {
       read.alone.flatMap((part) => part.pages.flatMap((page) => page.notices)),
       (notice) => notice.id,
       (a, b) => Date.parse(b.at) - Date.parse(a.at),
+      read.gapped,
     );
-    const unread = read.uncounted.reduce(
+    const unread = read.alone.reduce(
       (sum, part) => sum + part.pages[part.pages.length - 1].unread,
       read.pages[read.pages.length - 1].unread,
     );

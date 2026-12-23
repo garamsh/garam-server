@@ -26,6 +26,10 @@ async function pagesOf<P extends Page>(
 const unread = (page: Page) =>
   (page.orgs ?? []).filter((one) => one.state !== "read");
 
+/** The organizations a page of the list is without. */
+export const without = (page: Page): Missed[] =>
+  unread(page).map(({ org, name }) => ({ org, name }));
+
 /**
  * Up to `count` pages of a list of every organization, and of each of
  * `asked` that it is without, read alone.
@@ -37,9 +41,9 @@ export async function readEveryOrg<P extends Page>(
 ) {
   const pages = await pagesOf(read, count);
   const last = pages[pages.length - 1];
-  const missed = new Map(
-    pages.flatMap(unread).map((one) => [one.org, one.name]),
-  );
+  // The last page says who the list is without. An earlier page without
+  // one that a later page has leaves its rows out of the server's order.
+  const missed = new Map(without(last).map((one) => [one.org, one.name]));
   const parts = await Promise.all(
     [...missed.keys()]
       .filter((org) => asked.has(org))
@@ -60,30 +64,31 @@ export async function readEveryOrg<P extends Page>(
   return {
     pages,
     alone,
-    /** Those of `alone` the last page's counts are without. */
-    uncounted: alone.filter((part) =>
-      unread(last).some((one) => one.org === part.org),
-    ),
+    /** Whether a page was without one, so that the order is to be made. */
+    gapped: pages.some((page) => unread(page).length > 0),
     missed: [...missed].map(([org, name]): Missed => ({ org, name })),
     /** Whether what is of no organization of the person's was not read. */
     outside: pages.some(
       (page) => page.outsideOrgs !== undefined && page.outsideOrgs !== "read",
     ),
-    more: last.nextPageToken !== undefined,
+    more: [pages, ...alone.map((part) => part.pages)].some(
+      (list) => list[list.length - 1].nextPageToken !== undefined,
+    ),
   };
 }
 
 /**
  * The rows of the list and of those read alone, one of each, in `order`
- * where any was added: the server's own order stands otherwise.
+ * where `gapped`: the server's own order stands otherwise.
  */
 export function merged<T>(
   rows: T[],
   alone: T[],
   key: (row: T) => string,
   order: (a: T, b: T) => number,
+  gapped: boolean,
 ): T[] {
-  if (alone.length === 0) return rows;
+  if (!gapped) return rows;
   const all = new Map([...rows, ...alone].map((row) => [key(row), row]));
   return [...all.values()].sort(order);
 }

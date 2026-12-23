@@ -137,6 +137,28 @@ describe("the mail an administrator sent to every member", () => {
     expect(next.searchParams.get("only")).toBe("globex");
   });
 
+  it("reads only the organization an older page is of", async () => {
+    language.value = "en";
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get(`${API_URL}/v1/me/org-mail`, ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("org"));
+        return HttpResponse.json({
+          mail: [mail("m2", "globex", "Globex only")],
+        });
+      }),
+    );
+
+    await renderServerComponent(
+      OrgMailPage({
+        ...params,
+        searchParams: Promise.resolve({ page: "g1", only: "globex" }),
+      }),
+    );
+
+    expect(asked).toEqual(["globex"]);
+  });
+
   it("says when no one has mailed every member", async () => {
     language.value = "en";
     answer([]);

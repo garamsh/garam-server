@@ -576,4 +576,135 @@ describe("an organization the Inbox's lists are without", () => {
       screen.getByText("Notifications of pages shared with you didn't load"),
     ).toBeInTheDocument();
   });
+
+  it("says more where only a list read alone has more", async () => {
+    answerTasks([]);
+    const done = (page: string, title: string, org?: string) =>
+      coworkTask({
+        page,
+        title,
+        ...(org && { org, orgName: "Globex" }),
+        stage: "done",
+        status: "done",
+        moves: [],
+      });
+    server.use(
+      slow(
+        "tasks/done",
+        {
+          tasks: [done("p-g", "Globex done", "globex")],
+          counts,
+          nextPageToken: "older",
+        },
+        { tasks: [done("p-a", "Acme done")], counts },
+      ),
+    );
+    inbox();
+    await userEvent.click(await screen.findByRole("button", { name: /Done/ }));
+    expect(
+      await screen.findByText("Globex's tasks didn't load"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Try again: Globex" }),
+    );
+
+    expect(await screen.findByText("Globex done")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Show more" }),
+    ).toBeInTheDocument();
+  });
+
+  it("is not named where a later page holds it, and the rows are put in order", async () => {
+    answerTasks([]);
+    const doing = coworkTask({
+      page: "p-doing",
+      title: "Under way",
+      stage: "doing",
+    });
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/tasks`, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.has("pageToken")
+            ? { tasks: [globex], counts }
+            : { tasks: [doing], counts, orgs: without, nextPageToken: "next" },
+        ),
+      ),
+    );
+    inbox();
+    const late = await screen.findByText("Globex's order");
+
+    expect(screen.queryByText("Globex's tasks didn't load")).toBeNull();
+    expect(late.compareDocumentPosition(screen.getByText("Under way"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("stays named where reading it alone answers without it again", async () => {
+    answerTasks([]);
+    server.use(
+      slow(
+        "tasks",
+        { tasks: [], counts: none, orgs: without },
+        { tasks: [acme], counts },
+      ),
+    );
+    inbox();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Try again: Globex" }),
+    );
+    await settle();
+
+    expect(screen.getByText("Globex's tasks didn't load")).toBeInTheDocument();
+  });
+
+  it("is named over the done ones, and read again when asked", async () => {
+    answerTasks([]);
+    const done = coworkTask({
+      page: "p-g",
+      title: "Globex done",
+      org: "globex",
+      stage: "done",
+      status: "done",
+      moves: [],
+    });
+    server.use(
+      slow("tasks/done", { tasks: [done], counts }, { tasks: [], counts }),
+    );
+    inbox();
+    await userEvent.click(await screen.findByRole("button", { name: /Done/ }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Try again: Globex" }),
+    );
+
+    expect(await screen.findByText("Globex done")).toBeInTheDocument();
+    expect(screen.queryByText("Globex's tasks didn't load")).toBeNull();
+  });
+
+  it("reads it alone for the notices when asked again", async () => {
+    answerTasks([]);
+    let alone = 0;
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/notices`, ({ request }) => {
+        const of = new URL(request.url).searchParams.get("org");
+        if (of === "globex") alone++;
+        return HttpResponse.json({
+          notices: [],
+          unread: 0,
+          ...(of === null && { orgs: without }),
+        });
+      }),
+    );
+    inbox();
+    await userEvent.click(screen.getByRole("tab", { name: /Notifications/ }));
+    await screen.findByText("Globex's notifications didn't load");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Try again: Globex" }),
+    );
+    await settle();
+
+    expect(alone).toBeGreaterThan(0);
+    expect(screen.queryByText("Globex's notifications didn't load")).toBeNull();
+  });
 });

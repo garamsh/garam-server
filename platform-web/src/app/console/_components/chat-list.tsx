@@ -267,7 +267,7 @@ function OrgFilter({
             key={one?.[0] ?? ""}
             type="button"
             size="sm"
-            variant={chosen?.[0] === one?.[0] ? "secondary" : "ghost"}
+            variant={chosen?.[0] === one?.[0] ? "secondary" : "outline"}
             className="max-w-full min-w-0 rounded-full max-md:h-11"
             aria-pressed={chosen?.[0] === one?.[0]}
             onClick={() => choose(one?.[0])}

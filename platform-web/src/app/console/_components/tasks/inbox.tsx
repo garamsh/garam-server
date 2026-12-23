@@ -34,7 +34,7 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { UnreadLine } from "../unread-line";
-import { merged, type Missed, readEveryOrg } from "./every-org";
+import { merged, type Missed, readEveryOrg, without } from "./every-org";
 import { Notices, useNotices } from "./notices";
 import { partyOf } from "./party";
 import { RowsLoading } from "./rows-loading";
@@ -85,7 +85,7 @@ async function readOpen(
       early({
         tasks: read.tasks.map(taskModel),
         counts: read.counts,
-        missed: [],
+        missed: without(read),
       });
     }
     return read;
@@ -98,9 +98,10 @@ async function readOpen(
     ),
     taskKey,
     byStage,
+    read.gapped,
   );
   const counts = { ...read.pages[read.pages.length - 1].counts };
-  for (const part of read.uncounted) {
+  for (const part of read.alone) {
     const of = part.pages[part.pages.length - 1].counts;
     for (const stage of Object.keys(counts) as (keyof typeof counts)[])
       counts[stage] += of[stage];
@@ -119,6 +120,7 @@ function useDone(pages: number, asked: ReadonlySet<string>) {
       ),
       taskKey,
       byDone,
+      read.gapped,
     );
     return { tasks, more: read.more, missed: read.missed };
   }, [pages, asked]);
