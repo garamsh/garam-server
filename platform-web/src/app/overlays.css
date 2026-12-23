@@ -36,3 +36,9 @@
   --primary: #f2f3f6;
   --primary-foreground: #17181b;
 }
+
+/* A confirmation's line breaks between words, which Korean needs said. */
+[data-slot="alert-dialog-description"] {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
