@@ -176,7 +176,7 @@ export function ChatRow({
           )}
           {chat.at && <When at={chat.at} read={read} />}
         </span>
-        {chat.gone ? <Gone /> : <ChatWhose chat={chat} />}
+        <ChatSecondLine chat={chat} />
       </span>
     </IntentLink>
   );
@@ -211,15 +211,20 @@ export function ChatPreviewRow({
           )}
           {chat.at && <When at={chat.at} read={read} />}
         </span>
-        {chat.gone ? <Gone /> : <ChatWhose chat={chat} />}
+        <ChatSecondLine chat={chat} />
       </span>
     </IntentLink>
   );
 }
 
-/** What a row says in place of whose it is, where the bot is gone. */
-function Gone() {
+/**
+ * Whose a chat is, or that its bot is gone. A bot that left no name is
+ * already called that, so its row does not say it twice.
+ */
+function ChatSecondLine({ chat }: { chat: ShellChat }) {
   const t = useTranslator();
+  if (!chat.gone || !(chat.named || chat.name))
+    return <ChatWhose chat={chat} />;
   return (
     <span className="text-xs font-normal text-muted-foreground">
       {t("chat.gone")}

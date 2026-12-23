@@ -58,12 +58,10 @@ export const coworkEn = {
   "cowork.canvas.problem.size":
     "The canvas is over {kib} KiB. Remove something to draw more.",
   "cowork.backlinks": "Referenced in",
-  "cowork.download": "Download",
   "cowork.room.messages": "Messages",
   "cowork.room.empty": "Nothing said yet.",
   "cowork.room.unread": "The messages could not be read.",
   "cowork.room.someone": "Someone who left",
-  "cowork.noFile": "No file uploaded yet.",
   "cowork.version": "Version {version}",
   "cowork.refused": "That could not be saved. Check what you wrote.",
   "cowork.type.page": "Page",

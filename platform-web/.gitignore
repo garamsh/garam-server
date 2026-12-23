@@ -46,3 +46,6 @@ next-env.d.ts
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# copied from pdf.js by pdfjs-assets.mjs
+/public/pdfjs/

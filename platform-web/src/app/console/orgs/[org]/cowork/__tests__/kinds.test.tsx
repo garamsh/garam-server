@@ -46,7 +46,7 @@ const PAGES = {
 const content = {
   page: () => screen.findByText("Ship it on Monday"),
   chat_room: () => screen.findByText("See you at noon"),
-  file: () => screen.findByRole("link", { name: en["cowork.download"] }),
+  file: () => screen.findByRole("button", { name: "Download Sheet" }),
   canvas: () => screen.findByText(en["cowork.canvas.unreadable"]),
 };
 

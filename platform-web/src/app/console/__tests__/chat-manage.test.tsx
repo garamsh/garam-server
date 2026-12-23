@@ -176,7 +176,8 @@ describe("managing a chat from the list", () => {
     );
 
     expect(screen.getByText("Old hand")).toBeInTheDocument();
-    // The one with no name is called by it, and marked like the other.
-    expect(screen.getAllByText(en["chat.gone"])).toHaveLength(3);
+    // Said once a row: as the second line of the one that kept its name,
+    // and as the title of the one that did not.
+    expect(screen.getAllByText(en["chat.gone"])).toHaveLength(2);
   });
 });
