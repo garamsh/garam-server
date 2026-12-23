@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "cp -R .next/static .next/standalone/platform-web/.next/ && node .next/standalone/platform-web/server.js",
+    "dev": "node pdfjs-assets.mjs && next dev",
+    "build": "node pdfjs-assets.mjs && next build",
+    "start": "cp -R .next/static .next/standalone/platform-web/.next/ && cp -R public .next/standalone/platform-web/ && node .next/standalone/platform-web/server.js",
     "lint": "eslint",
     "format": "prettier . --check",
     "test": "vitest run",

@@ -1,5 +1,6 @@
 "use client";
 
+import { FilePage } from "@garam/design/cowork/files/file-page.tsx";
 import { Blocks } from "@garam/design/cowork/blocks/blocks.tsx";
 import { Collection } from "@garam/design/cowork/collection/collection.tsx";
 import {
@@ -32,7 +33,6 @@ import type { Days } from "@garam/design/cowork/port/port.ts";
 import { useShownSort } from "@garam/design/cowork/collection/use-shown-sort.ts";
 import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
-import { Download } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -77,7 +77,7 @@ import { useCommentEnv, useGoToComment, useOpenAt } from "./comment-env";
 import { useCoworkEnv, useFormatWords } from "./env";
 import { ExportDialog } from "./export-menu";
 import { createItemWrites } from "./item-writes";
-import { usePort } from "./ports";
+import { useFiles, usePort } from "./ports";
 import { RoomMessages } from "./room-messages";
 import { ViewActions } from "./view-actions";
 import { trashPage } from "./trash-page";
@@ -173,6 +173,7 @@ export function CoworkScreen(props: CoworkScreenProps) {
   const { org, timeZone, tree } = props;
   const user = props.people.find((p) => p.you)?.id ?? "";
   const port = usePort(user, org);
+  const files = useFiles(org, port);
   const page = useMemo(
     () => ({
       findPages: async (query: string) => {
@@ -223,8 +224,9 @@ export function CoworkScreen(props: CoworkScreenProps) {
       marks,
       comments,
       signedIn: person ? { person, org } : undefined,
+      files,
     }),
-    [tasks, marks, comments, person, org],
+    [tasks, marks, comments, person, org, files],
   );
   const env = useCoworkEnv(props.people, props.teams, page, extra);
   return (
@@ -753,17 +755,8 @@ function Screen({
       );
     }
     if (ownWire.kind === "file") {
-      return ownWire.file ? (
-        <a
-          href={`${coworkHref(org, id)}/file`}
-          download
-          className="inline-flex items-center gap-2 text-sm font-medium underline-offset-4 hover:underline"
-        >
-          <Download aria-hidden className="size-4" />
-          {t("cowork.download")}
-        </a>
-      ) : (
-        <p className="text-sm text-muted-foreground">{t("cowork.noFile")}</p>
+      return (
+        <FilePage page={id} version={current.version} readOnly={readOnly} />
       );
     }
     return (
@@ -969,6 +962,8 @@ function Screen({
             readOnly={readOnly}
             actions={{
               go,
+              // A file kept in the drawer is a page of it.
+              kept: reload,
               sortBy,
               // The list stays one read in part while more of it is on
               // its way, and asks for nothing further until that is in.
