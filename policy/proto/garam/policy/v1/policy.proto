@@ -74,6 +74,14 @@ service PolicyService {
   // and answers a yes or a no and no policy.
   rpc AnyPolicyDecides(AnyPolicyDecidesRequest) returns (AnyPolicyDecidesResponse);
 
+  // PoliciesNaming answers the active policies of the organization that
+  // name one entity of it, each at its default version: a role link as
+  // its principal or resource, a guardrail or a permit as an entity its
+  // text names. What the platform wrote for itself, under an identifier
+  // reserved to it, is left out. The platform alone calls it, for itself,
+  // once a bot has left its seat, so it names no reader (ADR-0393).
+  rpc PoliciesNaming(PoliciesNamingRequest) returns (PoliciesNamingResponse);
+
   // ListAuditRecords reads the organization's records of every policy
   // write and every denial (ADR-0148), newest first. The platform
   // alone calls it, for a reader that holds `iam:audit.read` on the
@@ -484,6 +492,23 @@ message AnyPolicyDecidesRequest {
 
 message AnyPolicyDecidesResponse {
   bool decides = 1;
+}
+
+// PoliciesNamingRequest names an entity of the organization.
+message PoliciesNamingRequest {
+  string org = 1;
+  EntityRef entity = 2;
+}
+
+message PoliciesNamingResponse {
+  // policies are in GRN order.
+  repeated NamingPolicy policies = 1;
+}
+
+// NamingPolicy is a policy and what its default version says.
+message NamingPolicy {
+  PolicySummary policy = 1;
+  PolicyBody body = 2;
 }
 
 // AuditRecordKind is what an audit record is.

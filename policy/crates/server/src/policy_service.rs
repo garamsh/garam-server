@@ -687,6 +687,17 @@ where
         Ok(Response::new(done))
     }
 
+    async fn policies_naming(
+        &self,
+        request: Request<proto::PoliciesNamingRequest>,
+    ) -> Result<Response<proto::PoliciesNamingResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::policies_naming(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
     async fn list_audit_records(
         &self,
         request: Request<proto::ListAuditRecordsRequest>,
