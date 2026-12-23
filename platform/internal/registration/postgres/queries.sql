@@ -90,6 +90,7 @@ FROM registered_bot_mail m
 WHERE m.bot_grn = @bot_grn AND m.direction = 'in' AND m.taken_at IS NULL
   AND (EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn)
     OR bot_mail_org(m.from_bot_grn) = bot_mail_org(m.bot_grn))
+  AND (sqlc.narg('after')::timestamptz IS NULL OR (m.created_at, m.id) > (sqlc.narg('after')::timestamptz, @after_id::text))
 ORDER BY m.created_at, m.id
 LIMIT @max;
 
@@ -123,7 +124,8 @@ FROM registered_bot_mail m
 WHERE m.person_grn = @person_grn::text AND m.direction = 'out'
   AND (m.created_at < @before OR (m.created_at = @before AND m.id > @after_id::text))
   AND EXISTS (SELECT 1 FROM org_members om
-              WHERE om.org_grn = bot_mail_org(m.bot_grn) AND om.user_grn = m.person_grn)
+              WHERE om.org_grn = bot_mail_org(m.bot_grn) AND om.user_grn = m.person_grn
+                AND om.suspended_at IS NULL)
 ORDER BY m.created_at DESC, m.id
 LIMIT @max;
 

@@ -25,14 +25,30 @@ import (
 const meetingWakesPerSweep = 100
 
 // errNoMemory is a memory the caller does not reach: another bot's
-// written to, or one a person does not hold iam:bot.watch on.
+// written to, or one of a bot the person's registration does not name.
 var errNoMemory = errorx.New(errorx.KindNotFound, "no memory of that bot here")
 
+// ownsMemory says whether c is the person bot's registration names,
+// asking themself. The memory is that person's and no policy is asked,
+// so that no permit an organization writes opens it (ADR-0393 decision
+// 10). A bot that is not registered has nobody.
+func (s *Server) ownsMemory(r *http.Request, c *caller, bot grn.GRN) (bool, error) {
+	if s.registrations == nil || !c.user.InPerson() {
+		return false, nil
+	}
+	b, err := s.registrations.Get(r.Context(), bot)
+	switch {
+	case errorx.IsKind(err, errorx.KindNotFound):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return b.Owner.String() == c.user.GRN.String(), nil
+}
+
 // memoryCall is what a memory route reads before it acts: the bot whose
-// memory it is, which is the caller, or for a read a person the policy
-// service allows to watch the bot, which the member who registered it
-// is through the owner role on it (ADR-0351). Either holds the document
-// permission the route names.
+// memory it is, which is the caller, or for a read the bot's owner.
+// Either holds the document permission the route names.
 func (s *Server) memoryCall(r *http.Request, orgSlug apigen.Org, slug apigen.RegisteredBotSlug, write bool) (*caller, grn.GRN, error) {
 	action := org.ActionDocumentRead
 	if write {
@@ -52,11 +68,11 @@ func (s *Server) memoryCall(r *http.Request, orgSlug apigen.Org, slug apigen.Reg
 	if write {
 		return nil, grn.GRN{}, errNoMemory
 	}
-	watches, err := s.allows(r, c, bot, org.ActionBotWatch)
+	owns, err := s.ownsMemory(r, c, bot)
 	if err != nil {
 		return nil, grn.GRN{}, err
 	}
-	if !watches {
+	if !owns {
 		return nil, grn.GRN{}, errNoMemory
 	}
 	return c, bot, nil

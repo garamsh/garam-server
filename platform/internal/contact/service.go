@@ -299,7 +299,7 @@ func (v *view) matching(ctx context.Context, search Search, asked []Question) ([
 		q.Own[id] = true
 	}
 	for _, m := range members {
-		q.Own[addressOf(m.Member)] = true
+		q.Own[AddressOf(m.Member)] = true
 	}
 	if q.Recent, err = v.recent(ctx); err != nil {
 		return nil, err
@@ -326,7 +326,7 @@ func (v *view) among(ctx context.Context, search Search) (func(id string) bool, 
 			return nil, err
 		}
 		for _, m := range members {
-			in[addressOf(m.Member)] = true
+			in[AddressOf(m.Member)] = true
 		}
 	}
 	return func(id string) bool {
@@ -362,7 +362,7 @@ func (s *Service) Lookup(ctx context.Context, orgGRN grn.GRN, c Caller, addresse
 	}
 	var rows []Entry
 	for _, a := range addresses {
-		if e, ok := v.rows[addressOf(a)]; ok && !slices.ContainsFunc(rows, func(r Entry) bool { return r.ID == e.ID }) {
+		if e, ok := v.rows[AddressOf(a)]; ok && !slices.ContainsFunc(rows, func(r Entry) bool { return r.ID == e.ID }) {
 			rows = append(rows, e)
 		}
 	}
@@ -376,7 +376,7 @@ func (s *Service) Lookup(ctx context.Context, orgGRN grn.GRN, c Caller, addresse
 	out := Looked{At: map[string]Contact{}, Presence: v.may(readPresence(orgGRN))}
 	for _, a := range addresses {
 		for _, found := range answered {
-			if found.ID == addressOf(a) {
+			if found.ID == AddressOf(a) {
 				out.At[a] = found
 			}
 		}
@@ -408,5 +408,5 @@ func readPresence(orgGRN grn.GRN) Question { return Question{org.ActionPresenceR
 func readTeam(id string) Question          { return Question{org.ActionGroupRead, id} }
 func readMembers(team string) Question     { return Question{org.ActionGroupMemberList, team} }
 func readBot(bot string) Question          { return Question{org.ActionBotRead, bot} }
-func writeBot(bot string) Question         { return Question{message.ActionSend, bot} }
+func writeTo(id string) Question           { return Question{message.ActionSend, id} }
 func chatBot(bot string) Question          { return Question{org.ActionBotChat, bot} }
