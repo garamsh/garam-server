@@ -5,6 +5,7 @@ import type { botProfileEn } from "./bot-profile.en";
 
 export const botProfileKo: Record<keyof typeof botProfileEn, string> = {
   "botProfile.title": "프로필",
+  "botProfile.label": "프로필: {name}",
   "botProfile.close": "프로필 닫기",
   "botProfile.chat": "대화하기",
   "botProfile.settings": "설정",
@@ -16,4 +17,12 @@ export const botProfileKo: Record<keyof typeof botProfileEn, string> = {
   "botProfile.refused": "{what}을(를) 볼 권한이 없습니다.",
   "botProfile.missing.cluster": "조직 클러스터의 봇",
   "botProfile.missing.registered": "구성원이 등록한 봇",
+  "bots.name": "이름",
+  "bots.state": "상태",
+  "bots.ai": "AI 모델",
+  "bots.where": "실행 위치",
+  "bots.pick": "{name} 선택",
+  "bots.pickAll": "봇 모두 선택",
+  "bots.picked": "{count}개 선택",
+  "bots.clear": "선택 해제",
 } as const;
