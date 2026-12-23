@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -106,6 +107,36 @@ func holdErrandWrite(ctx context.Context, q *queries, org grn.GRN, w document.Er
 	return err
 }
 
+// onItsTask refuses a move in a run on any page but its errand's own. A
+// task beneath it is another's work, though the owner may be one of its
+// parties.
+func onItsTask(ctx context.Context, q *queries, w document.ErrandWord, page string) error {
+	row, err := q.GetErrand(ctx, db.GetErrandParams{OwnerGrn: w.Owner, ID: mustID(w.ID)})
+	if err != nil {
+		return pgxerr.Classify(err, "read the errand", document.ErrUnknownErrand, nil)
+	}
+	if id, err := nodeID(page); err != nil || id != row.NodeID {
+		return document.ErrErrandPage
+	}
+	return nil
+}
+
+// mentionsNobody refuses a page written in a run that newly mentions
+// somebody, as a comment that does is refused.
+func (s *Store) mentionsNobody(before *document.Node, next document.Node) error {
+	if s.under == nil {
+		return nil
+	}
+	var was string
+	if before != nil {
+		was = before.Body
+	}
+	if len(document.NewMentions(next.Editor, was, next.Body)) > 0 {
+		return document.ErrErrandMention
+	}
+	return nil
+}
+
 // errandPages answers what gives each of the pages ids its readers. One
 // that is not there, or is in the trash, is not among them.
 func errandPages(ctx context.Context, q *queries, org grn.GRN, task pgtype.UUID, ids []pgtype.UUID) (map[string]document.PageReaders, error) {
@@ -158,10 +189,20 @@ type conversation struct {
 
 // conversationCovered reports whether every reader of the page to may
 // read all that c has read, as asked has it of the policy service too.
-func conversationCovered(ctx context.Context, q *queries, org grn.GRN, c conversation, to pgtype.UUID, asked map[string]bool) (bool, error) {
+func conversationCovered(ctx context.Context, q *queries, org grn.GRN, c conversation, to pgtype.UUID, asked document.ErrandAsked) (bool, error) {
 	read, err := q.ErrandReads(ctx, db.ErrandReadsParams{NodeID: c.task, BotGrn: c.bot, Conversation: c.number})
 	if err != nil {
 		return false, pgxerr.Classify(err, "read what the conversation has read", nil, nil)
+	}
+	if asked.Stamp != "" {
+		// Whom the service was asked about is who read the pages then.
+		now, err := errandStamp(ctx, q, org, append(slices.Clone(read), to))
+		if err != nil {
+			return false, err
+		}
+		if !asked.Holds(now) {
+			return false, document.ErrErrandReadMore
+		}
 	}
 	held, err := errandPages(ctx, q, org, c.task, append(slices.Clone(read), to))
 	if err != nil {
@@ -179,7 +220,7 @@ func conversationCovered(ctx context.Context, q *queries, org grn.GRN, c convers
 		if !there || !page.Covers(readers) {
 			return false, nil
 		}
-		covered, was := asked[uuidString(id)]
+		covered, was := asked.Lets[uuidString(id)]
 		if !was {
 			return false, document.ErrErrandReadMore
 		}
@@ -213,6 +254,15 @@ func (s *Store) askReaders(ctx context.Context, org grn.GRN) error {
 
 // ReadOnErrand implements document.ErrandStore.
 func (s *Store) ReadOnErrand(ctx context.Context, w document.ErrandWord, ids []string, covered func([]string) (map[string]bool, error)) (map[string]bool, error) {
+	may, err := s.MayReadOnErrand(ctx, w, ids, covered)
+	if err != nil {
+		return nil, err
+	}
+	return may, s.KeepErrandReads(ctx, w, slices.Sorted(maps.Keys(may)))
+}
+
+// MayReadOnErrand implements document.ErrandStore.
+func (s *Store) MayReadOnErrand(ctx context.Context, w document.ErrandWord, ids []string, covered func([]string) (map[string]bool, error)) (map[string]bool, error) {
 	e, err := s.Errand(ctx, w.Owner, w.ID)
 	if err != nil {
 		return nil, err
@@ -244,23 +294,55 @@ func (s *Store) ReadOnErrand(ctx context.Context, w document.ErrandWord, ids []s
 		return nil, err
 	}
 	out := map[string]bool{}
-	var kept []pgtype.UUID
 	for _, id := range pages {
-		if at := uuidString(id); lets[at] && !out[at] && slices.Contains(ids, at) {
-			out[at], kept = true, append(kept, id)
+		if at := uuidString(id); lets[at] && slices.Contains(ids, at) {
+			out[at] = true
 		}
 	}
-	if len(kept) == 0 {
-		return out, nil
+	return out, nil
+}
+
+// KeepErrandReads implements document.ErrandStore.
+func (s *Store) KeepErrandReads(ctx context.Context, w document.ErrandWord, ids []string) error {
+	if len(ids) == 0 {
+		return nil
 	}
-	runs, err := q.PutErrandReads(ctx, db.PutErrandReadsParams{OwnerGrn: w.Owner, ID: mustID(w.ID), Run: int32(w.Run), Pages: kept})
+	pages := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		pages[i] = mustID(id)
+	}
+	runs, err := s.reads().PutErrandReads(ctx, db.PutErrandReadsParams{OwnerGrn: w.Owner, ID: mustID(w.ID), Run: int32(w.Run), Pages: pages})
 	if err != nil {
-		return nil, pgxerr.Classify(err, "keep what the bot reads", nil, nil)
+		return pgxerr.Classify(err, "keep what the bot reads", nil, nil)
 	}
 	if runs == 0 {
-		return nil, document.ErrErrandState
+		return document.ErrErrandState
 	}
-	return out, nil
+	return nil
+}
+
+// ErrandStamp implements document.ErrandStore.
+func (s *Store) ErrandStamp(ctx context.Context, org grn.GRN, ids []string) (string, error) {
+	pages := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		page, err := nodeID(id)
+		if err != nil {
+			return "", err
+		}
+		pages = append(pages, page)
+	}
+	return errandStamp(ctx, s.reads(), org, pages)
+}
+
+func errandStamp(ctx context.Context, q *queries, org grn.GRN, pages []pgtype.UUID) (string, error) {
+	row, err := q.ErrandStamp(ctx, db.ErrandStampParams{OrgGrn: org.String(), Ids: pages})
+	if err != nil {
+		return "", pgxerr.Classify(err, "read who reads the errand's pages", nil, nil)
+	}
+	if row.Unsettled {
+		return document.ErrandUnsettled, nil
+	}
+	return row.Stamp, nil
 }
 
 // ErrandRead implements document.ErrandStore.
@@ -282,7 +364,14 @@ func (s *Store) ErrandRead(ctx context.Context, task, bot string) ([]string, err
 }
 
 // OrgReaders implements document.ErrandStore.
-func (s *Store) OrgReaders(ctx context.Context, org grn.GRN, max int) ([]string, error) {
-	who, err := s.reads().OrgReaders(ctx, db.OrgReadersParams{OrgGrn: org.String(), Max: int32(max)})
-	return who, pgxerr.Classify(err, "read the organization's readers", nil, nil)
+func (s *Store) OrgReaders(ctx context.Context, org grn.GRN, max int) ([]document.ErrandReader, error) {
+	rows, err := s.reads().OrgReaders(ctx, db.OrgReadersParams{OrgGrn: org.String(), Max: int32(max)})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read the organization's readers", nil, nil)
+	}
+	out := make([]document.ErrandReader, len(rows))
+	for i, r := range rows {
+		out[i] = document.ErrandReader{ID: r.Grn, Owner: r.Owner}
+	}
+	return out, nil
 }

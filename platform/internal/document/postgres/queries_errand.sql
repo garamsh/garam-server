@@ -202,4 +202,38 @@ WHERE NOT EXISTS (SELECT 1 FROM users p WHERE p.grn = m.member_grn)
 
 -- name: OrgReaders :many
 -- Whoever of the organization a policy may let read a page.
-SELECT DISTINCT p.grn FROM cowork_parties p WHERE p.org_grn = @org_grn AND p.active ORDER BY p.grn LIMIT @max;
+SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
+WHERE p.org_grn = @org_grn AND p.active ORDER BY p.grn LIMIT @max;
+
+-- name: ErrandStamp :one
+-- What decides who reads the pages ids beside a policy the organization
+-- wrote, and whether the policy service has yet to be told of a change
+-- to it. A mark set aside is one it is not told of again.
+WITH RECURSIVE up AS (
+    SELECT n.id, n.parent_id FROM cowork_nodes n WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[])
+    UNION
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+), teams AS (
+    SELECT g.grn FROM groups g WHERE g.org_grn = @org_grn
+)
+SELECT EXISTS (
+    SELECT 1 FROM policy_outbox o WHERE o.set_aside_at IS NULL AND CASE o.entity_type
+        WHEN 'Iam::Document' THEN cowork_document_id(o.entity_id) IN (SELECT up.id FROM up)
+        WHEN 'Iam::Listing' THEN cowork_document_id(o.entity_id) IN (SELECT up.id FROM up)
+        WHEN 'Iam::DocumentAccess' THEN split_part(o.entity_id, ' ', 2) = @org_grn
+            OR cowork_document_id(split_part(o.entity_id, ' ', 2)) IN (SELECT up.id FROM up)
+        WHEN 'Iam::User' THEN o.entity_id IN (SELECT m.user_grn FROM org_members m WHERE m.org_grn = @org_grn)
+        WHEN 'Iam::Bot' THEN o.entity_id IN (SELECT b.grn FROM cowork_parties b WHERE b.org_grn = @org_grn AND b.bot)
+        WHEN 'Iam::BotLink' THEN o.entity_id IN (SELECT b.grn FROM cowork_parties b WHERE b.org_grn = @org_grn AND b.bot)
+        WHEN 'Iam::RoleLink' THEN split_part(o.entity_id, ' ', 1) = @org_grn
+        WHEN 'Iam::Team' THEN o.entity_id IN (SELECT teams.grn FROM teams)
+        WHEN 'Iam::TeamLink' THEN split_part(o.entity_id, ' ', 1) IN (SELECT teams.grn FROM teams)
+        ELSE false END
+)::boolean AS unsettled,
+md5(concat_ws('|',
+    (SELECT cowork_default_role FROM orgs WHERE grn = @org_grn),
+    (SELECT string_agg(n.id || ' ' || cowork_reach(n.id), ',' ORDER BY n.id) FROM cowork_nodes n WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[])),
+    (SELECT string_agg(m.user_grn || ' ' || m.role || ' ' || (m.suspended_at IS NULL), ',' ORDER BY m.user_grn) FROM org_members m WHERE m.org_grn = @org_grn),
+    (SELECT string_agg(b.grn || ' ' || b.active || ' ' || coalesce(b.owner_grn, ''), ',' ORDER BY b.grn, b.active) FROM cowork_parties b WHERE b.org_grn = @org_grn AND b.bot),
+    (SELECT string_agg(g.group_grn || ' ' || g.member_grn, ',' ORDER BY g.group_grn, g.member_grn) FROM group_members g WHERE g.group_grn IN (SELECT teams.grn FROM teams))
+))::text AS stamp;

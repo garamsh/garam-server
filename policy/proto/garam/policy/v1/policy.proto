@@ -64,9 +64,15 @@ service PolicyService {
   // GetPolicy reads one policy with its versions.
   rpc GetPolicy(GetPolicyRequest) returns (GetPolicyResponse);
 
-  // ListPolicies reads the organization's policies, unpaged. Without a
-  // writer it is the platform's own read.
+  // ListPolicies reads the organization's policies, unpaged.
   rpc ListPolicies(ListPoliciesRequest) returns (ListPoliciesResponse);
+
+  // AnyPolicyDecides says whether an active permit or guardrail of the
+  // organization decides beside those under an identifier prefix. The
+  // platform alone calls it, for itself, before it asks many questions
+  // that only such a policy could answer otherwise. It names no reader,
+  // and answers a yes or a no and no policy.
+  rpc AnyPolicyDecides(AnyPolicyDecidesRequest) returns (AnyPolicyDecidesResponse);
 
   // ListAuditRecords reads the organization's records of every policy
   // write and every denial (ADR-0148), newest first. The platform
@@ -466,6 +472,18 @@ message ListPoliciesRequest {
 
 message ListPoliciesResponse {
   repeated PolicySummary policies = 1;
+}
+
+message AnyPolicyDecidesRequest {
+  string org = 1;
+  // except_id_prefix, where set, leaves out the policies whose
+  // identifier, the last segment of their GRN, opens with it. It is a
+  // slug's characters and nothing else.
+  string except_id_prefix = 2;
+}
+
+message AnyPolicyDecidesResponse {
+  bool decides = 1;
 }
 
 // AuditRecordKind is what an audit record is.

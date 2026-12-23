@@ -11,16 +11,21 @@ var (
 	// the bot has read. The errand waits on its owner from then on.
 	ErrErrandReaders = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.errand_readers",
 		"somebody who can read this page cannot read what you have read: your owner is asked about it", nil)
-	// ErrErrandReadMore is a write whose bot read another page after the
-	// policy service was asked.
-	ErrErrandReadMore = errorx.New(errorx.KindAborted, "the bot read another page meanwhile: try again")
+	// ErrErrandReadMore is a write whose bot read another page, or whose
+	// pages are read by others, since the policy service was asked.
+	ErrErrandReadMore = errorx.New(errorx.KindAborted, "what the bot read, or who reads it, changed meanwhile: try again")
+	// ErrErrandMention is a page an errand's bot writes that newly
+	// mentions somebody. A mention tells them as a message does, which an
+	// errand's token does not ask for, on a page as in a comment.
+	ErrErrandMention = errorx.NewWithCode(errorx.KindPermissionDenied, "insufficient_scope",
+		"the page newly mentions someone, which an errand's bot may not", nil)
 	// ErrErrandPage is a page an errand does not have. It is the answer
 	// for one that is not there too, so it tells of no page.
 	ErrErrandPage = errorx.New(errorx.KindPermissionDenied, "it is not a page of the errand")
 )
 
-// PageList is whom the list of a page shared only to those listed names,
-// and Within who is on it by a team it names.
+// PageList is whom the list of a page shared only to those listed
+// names, and Within who is on it by a team it names.
 type PageList struct {
 	Named  []string
 	Within map[string]bool
@@ -88,11 +93,34 @@ func (l PageList) within(lists map[string]PageList) bool {
 	return false
 }
 
+// ErrandUnsettled is the stamp of pages the policy service has not yet
+// been told all of. An answer about them is no answer.
+const ErrandUnsettled = "unsettled"
+
+// ErrandAsked is what the policy service answered about pages, asked
+// for the readers of one: of each page, whether it lets all of those
+// read it. Stamp is that of the pages before it was asked, and "" where
+// the answer rests on nothing that stamp tells of.
+type ErrandAsked struct {
+	Lets  map[string]bool
+	Stamp string
+}
+
+// Holds reports whether the answer still holds where the pages' stamp
+// is now.
+func (a ErrandAsked) Holds(now string) bool {
+	return a.Stamp == "" || now != ErrandUnsettled && now == a.Stamp
+}
+
+// ErrandReader is a member of an organization, or a bot of it with whom
+// it answers to.
+type ErrandReader struct{ ID, Owner string }
+
 // ErrandWrite is what a write under an errand is held to: the run it is
-// made in, the page whose readers read it, and, of each page the policy
-// service was asked about, whether it lets all of those read it.
+// made in, the page whose readers read it, and what the policy service
+// answered about the pages the run has read.
 type ErrandWrite struct {
 	Word   ErrandWord
 	Target string
-	Asked  map[string]bool
+	Asked  ErrandAsked
 }

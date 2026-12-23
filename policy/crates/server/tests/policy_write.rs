@@ -427,6 +427,19 @@ impl Platform {
             .policies)
     }
 
+    async fn decides(&mut self, org: &str, except: &str) -> Result<bool, tonic::Status> {
+        let request = self.request(pb::AnyPolicyDecidesRequest {
+            org: org.into(),
+            except_id_prefix: except.into(),
+        });
+        Ok(self
+            .grpc
+            .any_policy_decides(request)
+            .await?
+            .into_inner()
+            .decides)
+    }
+
     async fn watches(&mut self, who: Named) -> bool {
         let request = self.request(EvaluateRequest {
             subject: subject(who),
@@ -897,8 +910,34 @@ async fn a_list_and_a_read_are_refused_to_a_writer_of_another_organization(pool:
             .await,
         Code::PermissionDenied,
     );
-    // A list that names no reader is the platform's own.
-    assert_eq!(service.list(None, ACME).await.unwrap().len(), 5);
+    refused(service.list(None, ACME).await, Code::PermissionDenied);
+}
+
+/// `except_id_prefix` leaves out what the platform writes for itself. A
+/// scoped caller is refused in
+/// `a_scoped_caller_is_refused_every_write`.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn any_policy_decides_counts_an_active_permit_or_guardrail_alone(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    assert!(
+        !service.decides(ACME, "").await.unwrap(),
+        "role links alone"
+    );
+    for (writer, slug, body, left) in [
+        (None, "doc-listed-1", guardrail(PLAN_IS_LISTED), false),
+        (Some(OWEN), "own-g", guardrail(NO_ONE_WATCHES_BOT), true),
+        (Some(OWEN), "own-p", permit(LEE_WATCHES_BOT), true),
+    ] {
+        service.create(writer, slug, body).await.unwrap();
+        assert!(!service.decides(ACME, "").await.unwrap(), "{slug} in draft");
+        service.activate(writer, slug).await.unwrap();
+        assert!(service.decides(ACME, "").await.unwrap(), "{slug}");
+        assert_eq!(service.decides(ACME, "doc-").await.unwrap(), left, "{slug}");
+        service.delete(writer, slug).await.unwrap();
+    }
+    refused(service.decides(ACME, "doc_%").await, Code::InvalidArgument);
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]
@@ -950,6 +989,7 @@ async fn a_write_with_no_writer_is_for_a_memberships_role_link_alone(pool: PgPoo
         refused(service.activate(None, slug).await, Code::PermissionDenied);
         refused(service.delete(None, slug).await, Code::PermissionDenied);
     }
+    refused(service.list(None, ACME).await, Code::PermissionDenied);
     refused(
         service.get(None, ACME, &policy_of("kept-g")).await,
         Code::PermissionDenied,
@@ -1070,7 +1110,7 @@ async fn a_scoped_caller_is_refused_every_write(pool: PgPool) {
             Code::PermissionDenied,
         );
         refused(scoped.list(who, ACME).await, Code::PermissionDenied);
-        refused(scoped.list(None, ACME).await, Code::PermissionDenied);
+        refused(scoped.decides(ACME, "").await, Code::PermissionDenied);
     }
     // Control: nothing a scoped caller sent was stored, and the
     // platform's own policy is still there, and the platform writes

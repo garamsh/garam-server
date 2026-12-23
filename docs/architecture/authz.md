@@ -1258,9 +1258,9 @@ decides where each part is read.
   platform compares them by the pages' shares, lists and links. Where
   the organization has an active permit or guardrail that is no page's
   share, the platform asks for each reader, 1,000 at most, and where
-  there are more no page is covered. It learns of one by `ListPolicies`
-  with no writer, which the policy service answers to the platform alone
-  and which no route passes on.
+  there are more no page is covered. It learns of one by
+  `AnyPolicyDecides`, a yes or a no that the policy service gives the
+  platform alone and that no route passes on.
 - **Decided, not built: what lets a bot manage other bots**
   ([ADR-0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)).
   Each of a bot's switches is a permit for that bot alone under the

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -61,6 +62,8 @@ type fixture struct {
 	botTokens *fakeBotTokens
 	// availability answers each bot's availability from what a test sets.
 	availability *fakeAvailability
+	// batches counts the calls that asked several questions at once.
+	batches atomic.Int32
 }
 
 // fixtureTokenURL is the token endpoint every fixture is configured
@@ -153,6 +156,7 @@ func (f *fixture) answers(decide func(policydecision.Question) (bool, error)) {
 		})
 	f.decisions.EXPECT().Evaluations(mock.Anything, mock.Anything).
 		RunAndReturn(func(_ context.Context, qs []policydecision.Question) ([]policydecision.Decision, error) {
+			f.batches.Add(1)
 			out := make([]policydecision.Decision, len(qs))
 			for i, q := range qs {
 				allowed, err := decide(q)

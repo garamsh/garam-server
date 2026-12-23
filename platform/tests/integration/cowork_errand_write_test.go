@@ -2,9 +2,11 @@ package integration_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,6 +18,10 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
+
+// errandWritesMigration is the last migration the page store reads and
+// writes the columns of. A test that takes a schema there names it.
+const errandWritesMigration = 202
 
 // lets is a policy service that lets every reader read every page.
 func lets(ids []string) (map[string]bool, error) {
@@ -97,7 +103,7 @@ func (w runWorld) under(word document.ErrandWord, page, target string) document.
 	read, err := w.store.ErrandRead(context.Background(), page, word.Bot)
 	require.NoError(w.t, err)
 	asked, _ := lets(read)
-	return w.store.Under(document.ErrandWrite{Word: word, Target: target, Asked: asked})
+	return w.store.Under(document.ErrandWrite{Word: word, Target: target, Asked: document.ErrandAsked{Lets: asked}})
 }
 
 func (w runWorld) progress(word document.ErrandWord, page string) error {
@@ -110,8 +116,8 @@ func (w runWorld) comment(word document.ErrandWord, page string) (document.Comme
 		document.CommentDraft{Body: "noted"}, document.CommentTelling{Readers: map[string]bool{w.ada: true, w.bob: true}})
 }
 
-// TestCoworkErrandWrites_SayTheBotAndWhose holds ADR-0395 decision 19 at
-// the store: nothing a run writes is its owner's, and what it wrote
+// TestCoworkErrandWrites_SayTheBotAndWhose holds ADR-0395 decision 19
+// at the store: nothing a run writes is its owner's, and what it wrote
 // keeps the bot's name and its owner when the bot is gone.
 func TestCoworkErrandWrites_SayTheBotAndWhose(t *testing.T) {
 	ctx := context.Background()
@@ -178,8 +184,8 @@ func TestCoworkErrandWrites_SayTheBotAndWhose(t *testing.T) {
 	assert.Zero(t, owners)
 }
 
-// TestCoworkErrandWrites_AreOfTheRunAtWork holds that the write reads the
-// errand again in its own transaction.
+// TestCoworkErrandWrites_AreOfTheRunAtWork holds that the write reads
+// the errand again in its own transaction.
 func TestCoworkErrandWrites_AreOfTheRunAtWork(t *testing.T) {
 	w := newRunWorld(t, "errand-at-work")
 	page, e, word := w.taken()
@@ -204,8 +210,8 @@ func TestCoworkErrandWrites_AreOfTheRunAtWork(t *testing.T) {
 	assert.ErrorIs(t, w.progress(word, page), document.ErrErrandOver)
 }
 
-// TestCoworkErrandWrites_AReturnEndsTheErrandAndAWaitDoesNot holds that a
-// task given back is no turn of the owner's.
+// TestCoworkErrandWrites_AReturnEndsTheErrandAndAWaitDoesNot holds that
+// a task given back is no turn of the owner's.
 func TestCoworkErrandWrites_AReturnEndsTheErrandAndAWaitDoesNot(t *testing.T) {
 	w := newRunWorld(t, "errand-return")
 	move := func(kind cowork.Move) string {
@@ -239,7 +245,8 @@ func TestCoworkErrandReads_AreThePagesEveryReaderOfTheTaskReads(t *testing.T) {
 	w.listed(page, w.ada, w.bob)
 	assert.Equal(t, map[string]bool{narrow: true, below: true}, w.read(word, narrow, below))
 
-	// A share of the task's page alone lets its reader read nothing under it.
+	// A share of the task's page alone lets its reader read nothing under
+	// it.
 	only := true
 	_, err = w.store.SetShares(ctx, w.w.org, w.ada, page, []document.ShareDraft{
 		{Recipient: w.ada, Role: document.RoleManage}, {Recipient: w.bob, Role: document.RoleManage},
@@ -267,8 +274,8 @@ func TestCoworkErrandReads_AreThePagesEveryReaderOfTheTaskReads(t *testing.T) {
 }
 
 // TestCoworkErrandReads_ABotOfTheOrganizationsReadsByAShareAlone holds
-// decision 14 for whoever is no member: a page every member reads is not
-// one a bot reads.
+// decision 14 for whoever is no member: a page every member reads is
+// not one a bot reads.
 func TestCoworkErrandReads_ABotOfTheOrganizationsReadsByAShareAlone(t *testing.T) {
 	ctx := context.Background()
 	w := newRunWorld(t, "errand-bots")
@@ -309,8 +316,8 @@ func TestCoworkErrandReads_ABotOfTheOrganizationsReadsByAShareAlone(t *testing.T
 	assert.Empty(t, w.read(word, under), "a bot in a team that is given the page")
 }
 
-// TestCoworkErrandWrites_WaitOnTheOwnerWhereAReaderDidNotReadIt holds the
-// other half of decision 14, and what the next run is told.
+// TestCoworkErrandWrites_WaitOnTheOwnerWhereAReaderDidNotReadIt holds
+// the other half of decision 14, and what the next run is told.
 func TestCoworkErrandWrites_WaitOnTheOwnerWhereAReaderDidNotReadIt(t *testing.T) {
 	ctx := context.Background()
 	w := newRunWorld(t, "errand-readers")
@@ -347,17 +354,17 @@ func TestCoworkErrandWrites_WaitOnTheOwnerWhereAReaderDidNotReadIt(t *testing.T)
 	page, _, word := w.taken()
 	later := w.child(page, "Later")
 	w.read(word, later)
-	err := w.store.Under(document.ErrandWrite{Word: word, Target: page, Asked: map[string]bool{}}).MoveTask(ctx, w.w.org, w.bob, page,
+	err := w.store.Under(document.ErrandWrite{Word: word, Target: page, Asked: document.ErrandAsked{Lets: map[string]bool{}}}).MoveTask(ctx, w.w.org, w.bob, page,
 		document.TaskStep{Move: cowork.MoveProgress, Over: w.task(page).Last.ID, Note: "half"})
 	require.ErrorIs(t, err, document.ErrErrandReadMore, "a page nobody was asked about")
 	require.NoError(t, w.hear(word), "and nobody is asked for it")
-	err = w.store.Under(document.ErrandWrite{Word: word, Target: page, Asked: map[string]bool{later: false}}).MoveTask(ctx, w.w.org, w.bob, page,
+	err = w.store.Under(document.ErrandWrite{Word: word, Target: page, Asked: document.ErrandAsked{Lets: map[string]bool{later: false}}}).MoveTask(ctx, w.w.org, w.bob, page,
 		document.TaskStep{Move: cowork.MoveProgress, Over: w.task(page).Last.ID, Note: "half"})
 	require.ErrorIs(t, err, document.ErrErrandReaders, "what the policy service says")
 }
 
-// TestCoworkErrandRuns_AConversationThatReadTooMuchIsBegunAnew holds what
-// takeMyErrand answers by decision 14.
+// TestCoworkErrandRuns_AConversationThatReadTooMuchIsBegunAnew holds
+// what takeMyErrand answers by decision 14.
 func TestCoworkErrandRuns_AConversationThatReadTooMuchIsBegunAnew(t *testing.T) {
 	ctx := context.Background()
 	w := newRunWorld(t, "errand-fresh")
@@ -370,7 +377,7 @@ func TestCoworkErrandRuns_AConversationThatReadTooMuchIsBegunAnew(t *testing.T) 
 		require.NoError(t, w.store.RestartErrand(ctx, w.bob, e, run))
 		held, err := w.store.Errand(ctx, w.bob, e.ID)
 		require.NoError(t, err)
-		out, err := w.store.TakeErrand(ctx, w.bob, held, document.ErrandTaker{PC: errandDesk, Session: w.desk, Key: runKey("a"), Asked: asked})
+		out, err := w.store.TakeErrand(ctx, w.bob, held, document.ErrandTaker{PC: errandDesk, Session: w.desk, Key: runKey("a"), Asked: document.ErrandAsked{Lets: asked}})
 		require.NoError(t, err)
 		return out
 	}
@@ -387,8 +394,8 @@ func TestCoworkErrandRuns_AConversationThatReadTooMuchIsBegunAnew(t *testing.T) 
 	require.NoError(t, w.progress(w.word(e, 3, w.desk, runKey("a")), page))
 }
 
-// TestCoworkErrandWrites_AShareAndAWriteAreOneAfterTheOther holds that a
-// write waits for a share that is being made, and is held to it.
+// TestCoworkErrandWrites_AShareAndAWriteAreOneAfterTheOther holds that
+// a write waits for a share that is being made, and is held to it.
 func TestCoworkErrandWrites_AShareAndAWriteAreOneAfterTheOther(t *testing.T) {
 	ctx := context.Background()
 	w := newRunWorld(t, "errand-share")
@@ -424,8 +431,208 @@ func TestCoworkErrandReaders_AreWhoeverAPolicyMayLetRead(t *testing.T) {
 	w := newRunWorld(t, "errand-org-readers")
 	who, err := w.store.OrgReaders(ctx, w.w.org, 1001)
 	require.NoError(t, err)
-	assert.Subset(t, who, []string{w.ada, w.bob})
+	assert.Subset(t, who, []document.ErrandReader{{ID: w.ada}, {ID: w.bob}})
+	hal := w.registered("Hal")
+	who, err = w.store.OrgReaders(ctx, w.w.org, 1001)
+	require.NoError(t, err)
+	assert.Contains(t, who, document.ErrandReader{ID: hal, Owner: w.w.owner.String()}, "a bot with whom it answers to")
 	some, err := w.store.OrgReaders(ctx, w.w.org, 1)
 	require.NoError(t, err)
 	assert.Len(t, some, 1)
+}
+
+// notice is what who was last told of the page, and by whom.
+func (w runWorld) notice(page, who string) (kind, by string) {
+	w.t.Helper()
+	err := w.w.pool.QueryRow(context.Background(),
+		`SELECT kind, by_grn FROM cowork_notices WHERE node_id = $1 AND user_grn = $2 AND comment_id IS NULL`, page, who).Scan(&kind, &by)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		require.NoError(w.t, err)
+	}
+	return kind, by
+}
+
+// TestCoworkErrandWrites_AMoveIsTheBotsEverywhere holds decision 19 of
+// each move that changes the page: its change, its version, whom it
+// tells, and what taking the bot's changes back finds.
+func TestCoworkErrandWrites_AMoveIsTheBotsEverywhere(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-moves-say")
+	for _, c := range []struct {
+		kind  cowork.Move
+		by    string
+		tells string
+	}{
+		{cowork.MoveFinish, w.ada, "done"},
+		{cowork.MoveFinish, w.bob, "done"},
+		{cowork.MoveWait, w.ada, ""},
+		{cowork.MoveReturn, w.ada, "review"},
+	} {
+		name := string(c.kind) + " of a task by " + c.by
+		page := w.give(c.by, w.bob, nil)
+		require.NoError(t, w.assign(page, w.draft(page, w.scout)))
+		e := *w.task(page).Errand
+		_, err := w.take(e, w.desk, runKey("a"))
+		require.NoError(t, err)
+		word := w.word(e, 1, w.desk, runKey("a"))
+		before, was := w.version(page), w.task(page).Task
+		require.NoError(t, w.under(word, page, page).MoveTask(ctx, w.w.org, w.bob, page,
+			document.TaskStep{Move: c.kind, Over: w.task(page).Last.ID, Note: "why"}), name)
+		require.NotEqual(t, was.Status, w.task(page).Task.Status, "%s: control: it changed the page", name)
+
+		n, err := w.store.Node(ctx, w.w.org, page)
+		require.NoError(t, err)
+		assert.Equal(t, word.Bot, n.Editor, name)
+		v, err := w.store.Version(ctx, w.w.org, page, "", n.Version)
+		require.NoError(t, err)
+		assert.Contains(t, v.Authors, word.Bot, name)
+		require.Len(t, v.On, 1, name)
+		assert.Equal(t, w.bob, v.On[0].Owner, name)
+		var by string
+		require.NoError(t, w.w.pool.QueryRow(ctx,
+			`SELECT by_grn FROM cowork_changes WHERE node_id = $1 AND errand_id = $2`, page, e.ID).Scan(&by), name)
+		assert.Equal(t, word.Bot, by, name)
+
+		kind, from := w.notice(page, c.by)
+		if c.tells != "" {
+			assert.Equal(t, []string{c.tells, word.Bot}, []string{kind, from}, name)
+		} else {
+			assert.NotEqual(t, word.Bot, from, name)
+		}
+
+		all := document.Grant{Pages: map[string]bool{page: true}}
+		w.stamped(&all, page)
+		_, _, err = w.store.TakeBack(ctx, w.w.org, w.ada, page, "", document.TakeBack{Principal: w.bob, Since: before, Grant: all})
+		require.NoError(t, err, name)
+		require.Equal(t, n.Version, w.version(page), "%s: nothing of it is its owner's", name)
+		_, _, err = w.store.TakeBack(ctx, w.w.org, w.ada, page, "", document.TakeBack{Principal: word.Bot, Since: before, Grant: all})
+		require.NoError(t, err, name)
+		assert.Equal(t, was.Status, w.task(page).Task.Status, "%s: the bot's changes are taken back", name)
+	}
+}
+
+// stamped gives g the stamp of what may be written on page.
+func (w runWorld) stamped(g *document.Grant, page string) {
+	w.t.Helper()
+	writes, err := w.store.Writes(context.Background(), w.w.org, page, "", false)
+	require.NoError(w.t, err)
+	g.Stamp = writes.Stamp
+}
+
+// TestCoworkErrandWrites_AMoveIsOfTheErrandsTaskAlone holds that a task
+// beneath the errand's is moved by nobody's errand but its own, though
+// the bot's owner may move it.
+func TestCoworkErrandWrites_AMoveIsOfTheErrandsTaskAlone(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-own-task")
+	page, _, word := w.taken()
+	task := func(assignee string) string {
+		t.Helper()
+		n, err := w.store.MakeTask(ctx, w.w.org, w.bob, document.TaskDraft{
+			Page:     document.NodeDraft{Title: "Under", Parent: page, Given: document.Given{Reach: w.reach(page)}},
+			Assignee: assignee, RequestedBy: w.bob,
+		})
+		require.NoError(t, err)
+		return n.ID
+	}
+	others, own, quills := task(w.ada), task(w.bob), task(w.bob)
+	require.NoError(t, w.assign(quills, w.draft(quills, w.quill)))
+	for name, id := range map[string]string{"another's": others, "the owner's": own, "another bot's": quills} {
+		for _, move := range []cowork.Move{cowork.MoveFinish, cowork.MoveReturn, cowork.MoveWait, cowork.MoveProgress} {
+			last := w.task(id).Last.ID
+			step := document.TaskStep{Move: move, Over: last, Note: "why"}
+			assert.ErrorIs(t, w.under(word, page, id).MoveTask(ctx, w.w.org, w.bob, id, step), document.ErrErrandPage, "%s: %s", name, move)
+			assert.Equal(t, last, w.task(id).Last.ID, name)
+		}
+		require.NoError(t, w.store.MoveTask(ctx, w.w.org, w.bob, id,
+			document.TaskStep{Move: cowork.MoveFinish, Over: w.task(id).Last.ID}), "%s: control: its owner may", name)
+	}
+	_, err := w.under(word, page, own).Comment(ctx, document.CommentsOn{Org: w.w.org, Node: own}, word.Bot,
+		document.CommentDraft{Body: "noted"}, document.CommentTelling{Readers: map[string]bool{w.ada: true, w.bob: true}})
+	require.NoError(t, err, "control: it is a page of the errand")
+	require.NoError(t, w.progress(word, page), "control: the errand's own")
+}
+
+// TestCoworkErrandWrites_APageMentionsNobodyNew holds that a page is
+// held to what a comment is.
+func TestCoworkErrandWrites_APageMentionsNobodyNew(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-mentions")
+	page, _, word := w.taken()
+	mention := "[@Ada](person:" + w.ada + ")"
+	_, err := w.under(word, page, page).CreateNode(ctx, w.w.org, word.Bot, document.NodeDraft{
+		Title: "Notes", Parent: page, Body: text("ask " + mention + "\n"), Given: document.Given{Reach: w.reach(page)},
+	})
+	require.ErrorIs(t, err, document.ErrErrandMention)
+	edit := func(body string) error {
+		_, _, err := w.under(word, page, page).EditBlocks(ctx, w.w.org, word.Bot, page, "", false,
+			[]document.PageEdit{{Blocks: []document.BlockEdit{{Text: text(body)}}}})
+		return err
+	}
+	before := w.version(page)
+	require.ErrorIs(t, edit("ask "+mention), document.ErrErrandMention)
+	assert.Equal(t, before, w.version(page))
+	kind, _ := w.notice(page, w.ada)
+	assert.NotEqual(t, "mentioned", kind)
+
+	_, _, err = w.store.EditBlocks(ctx, w.w.org, w.bob, page, "", false, []document.PageEdit{{Blocks: []document.BlockEdit{{Text: text("ask " + mention)}}}})
+	require.NoError(t, err, "control: a person mentions whom they like")
+	require.NoError(t, edit("noted"), "a page that mentions somebody already is edited")
+	require.NoError(t, edit("again "+mention), "and mentions nobody new")
+}
+
+// TestCoworkErrandWrites_AnAnswerOfAnotherMomentIsAskedAgain holds that
+// what the policy service said stands for who read the pages then.
+func TestCoworkErrandWrites_AnAnswerOfAnotherMomentIsAskedAgain(t *testing.T) {
+	ctx := context.Background()
+	w := newRunWorld(t, "errand-stamp")
+	page, _, word := w.taken()
+	under := w.child(page, "Notes")
+	w.read(word, under)
+	team := grn.New("errand-stamp", "group", "eng")
+	require.NoError(t, w.w.orgs.CreateGroup(ctx, org.NewGroup(team, "eng", w.w.org)))
+	cy := w.member("cy")
+	for name, change := range map[string]func(){
+		"a share of the task": func() {
+			_, err := w.store.SetShares(ctx, w.w.org, w.ada, page, []document.ShareDraft{{Recipient: cy, Role: document.RoleView, PageOnly: true}}, nil)
+			require.NoError(t, err)
+		},
+		"a share of what was read": func() {
+			_, err := w.store.SetShares(ctx, w.w.org, w.ada, under, []document.ShareDraft{{Recipient: cy, Role: document.RoleView}}, nil)
+			require.NoError(t, err)
+		},
+		"a member": func() { w.member("dee") },
+		"a role": func() {
+			execSQL(t, w.w.pool, `UPDATE org_members SET role = 'admin' WHERE org_grn = $1 AND user_grn = $2`, w.w.org.String(), cy)
+		},
+		"a member of a team": func() {
+			execSQL(t, w.w.pool, `INSERT INTO group_members (group_grn, member_grn) VALUES ($1, $2)`, team.String(), cy)
+		},
+		"a bot": func() { w.registered("Hal") },
+		"what the policy service has yet to be told": func() {
+			execSQL(t, w.w.pool, `INSERT INTO policy_outbox (entity_type, entity_id) SELECT 'Iam::Document', cowork_document_grn(org_grn, id) FROM cowork_nodes WHERE id = $1`, under)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stamp, err := w.store.ErrandStamp(ctx, w.w.org, []string{under, page})
+			require.NoError(t, err)
+			require.NotEqual(t, document.ErrandUnsettled, stamp)
+			write := func(stamp string) error {
+				return w.store.Under(document.ErrandWrite{Word: word, Target: page, Asked: document.ErrandAsked{Lets: map[string]bool{under: true}, Stamp: stamp}}).
+					MoveTask(ctx, w.w.org, w.bob, page, document.TaskStep{Move: cowork.MoveProgress, Over: w.task(page).Last.ID, Note: "half"})
+			}
+			require.NoError(t, write(stamp), "control: as it was asked")
+			change()
+			require.ErrorIs(t, write(stamp), document.ErrErrandReadMore)
+			require.NoError(t, w.hear(word), "nobody is asked for it")
+			now, err := w.store.ErrandStamp(ctx, w.w.org, []string{under, page})
+			require.NoError(t, err)
+			if now == document.ErrandUnsettled {
+				require.ErrorIs(t, write(now), document.ErrErrandReadMore, "an answer of a service that does not know yet")
+				execSQL(t, w.w.pool, `DELETE FROM policy_outbox WHERE entity_type = 'Iam::Document'`)
+				return
+			}
+			require.NoError(t, write(now), "control: asked again")
+		})
+	}
 }

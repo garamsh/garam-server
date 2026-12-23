@@ -586,6 +586,26 @@ impl PolicyStore {
         rows.iter().map(summary).collect()
     }
 
+    /// Whether the organization has an active `permit` or guardrail
+    /// beside those whose identifier opens with `except`. It stops at
+    /// the first one.
+    pub async fn any_decides(&self, org: &OrgGrn, except: Option<&str>) -> Result<bool, Error> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM policies
+                 JOIN policy_versions first
+                   ON first.policy_grn = policies.grn AND first.version = 1
+                 WHERE policies.org_grn = $1 AND policies.status = 'active'
+                   AND first.body->>'kind' <> 'role_link'
+                   AND ($2::text IS NULL OR NOT starts_with(split_part(policies.grn, '/', 4), $2)))",
+        )
+        .bind(org.as_str())
+        .bind(except)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(Error::Store)
+    }
+
     /// Every stored version, oldest first.
     pub async fn versions(&self, org: &OrgGrn, grn: &str) -> Result<Vec<Version>, Error> {
         owned(org, grn)?;

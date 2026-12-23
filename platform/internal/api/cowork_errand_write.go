@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -25,8 +26,8 @@ var errandMoves = map[cowork.Move]bool{
 }
 
 // maxErrandReaders is how many readers of an organization that wrote
-// policies of its own are each asked about. Where there are more, no page
-// is covered.
+// policies of its own are each asked about. Where there are more, no
+// page is covered.
 const maxErrandReaders = evaluationsPerCall
 
 // scoped reports whether u speaks by a token that names its actions.
@@ -45,9 +46,9 @@ func requireScope(u *user.User, action string) error {
 	return identity.RequireScope(u.Scope, action)
 }
 
-// plainDraft reports whether a page to be made has a title, a text and a
-// parent alone: a value gives a task to somebody, and a kind makes more
-// than a page.
+// plainDraft reports whether a page to be made has a title, a text and
+// a parent alone: a value gives a task to somebody, and a kind makes
+// more than a page.
 func plainDraft(d apigen.CoworkPageDraft) bool {
 	return d == apigen.CoworkPageDraft{Title: d.Title, Body: d.Body, Parent: d.Parent}
 }
@@ -60,8 +61,8 @@ func errandWord(u *user.User) document.ErrandWord {
 	}
 }
 
-// admitErrand counts a write of an errand's bot as a registered bot's is
-// counted.
+// admitErrand counts a write of an errand's bot as a registered bot's
+// is counted.
 func (s *Server) admitErrand(ctx context.Context, c *caller) error {
 	if c.user.Errand == nil {
 		return nil
@@ -69,24 +70,30 @@ func (s *Server) admitErrand(ctx context.Context, c *caller) error {
 	return s.cowork.AdmitBotWrite(ctx, c.org, c.user.Errand.Bot.String())
 }
 
-// readOnErrand answers which of the pages ids the caller's run may read,
-// and keeps those as read before it answers.
+// readOnErrand answers which of the pages ids the caller's run may
+// read, and keeps those as read before it answers.
 func (s *Server) readOnErrand(r *http.Request, c *caller, ids []string) (map[string]bool, error) {
-	return s.cowork.ReadOnErrand(r.Context(), errandWord(c.user), ids, func(ids []string) (map[string]bool, error) {
-		return s.readersCovered(r, c.org, c.user.Errand.Page, ids)
-	})
+	return s.cowork.ReadOnErrand(r.Context(), errandWord(c.user), ids, s.coveredOnErrand(r, c))
 }
 
-// ofErrand leaves out of pages those the caller's run may not read.
+// coveredOnErrand asks the policy service of pages the caller's run
+// would read. What is written after is held to the answer of then, so
+// one that is a moment old here gives nobody more.
+func (s *Server) coveredOnErrand(r *http.Request, c *caller) func([]string) (map[string]bool, error) {
+	return func(ids []string) (map[string]bool, error) {
+		asked, err := s.readersCovered(r, c.org, c.user.Errand.Page, ids)
+		return asked.Lets, err
+	}
+}
+
+// ofErrand leaves out of pages those the caller's run may not read. It
+// keeps none as read: whoever answers a page keeps it first
+// (keepAnswered).
 func (s *Server) ofErrand(r *http.Request, c *caller, pages []document.Node) ([]document.Node, error) {
 	if len(pages) == 0 {
 		return pages, nil
 	}
-	ids := make([]string, len(pages))
-	for i, n := range pages {
-		ids[i] = n.ID
-	}
-	reads, err := s.readOnErrand(r, c, ids)
+	reads, err := s.cowork.MayReadOnErrand(r.Context(), errandWord(c.user), idsOfPages(pages), s.coveredOnErrand(r, c))
 	if err != nil {
 		return nil, err
 	}
@@ -97,6 +104,24 @@ func (s *Server) ofErrand(r *http.Request, c *caller, pages []document.Node) ([]
 		}
 	}
 	return visible(s, r, c, org.ActionDocumentErrand, kept, func(n document.Node) grn.GRN { return docOf(c.org, n.ID) })
+}
+
+// keepAnswered keeps the pages a list is about to answer as read by the
+// caller's run. One that was left for the next page of the list is not
+// among them, since the run was not told of it.
+func (s *Server) keepAnswered(r *http.Request, c *caller, pages []document.Node) error {
+	if c.user.Errand == nil {
+		return nil
+	}
+	return s.cowork.KeepErrandReads(r.Context(), errandWord(c.user), idsOfPages(pages))
+}
+
+func idsOfPages(pages []document.Node) []string {
+	ids := make([]string, len(pages))
+	for i, n := range pages {
+		ids[i] = n.ID
+	}
+	return ids
 }
 
 // writes runs do with the store a write to the page target goes to and
@@ -129,44 +154,47 @@ func (s *Server) writes(r *http.Request, c *caller, target string, do func(to do
 // lets every reader of the page to read it. Shares, roles and links the
 // store compares by itself, so the service is asked only where the
 // organization wrote a policy of its own.
-func (s *Server) readersCovered(r *http.Request, orgGRN grn.GRN, to string, pages []string) (map[string]bool, error) {
-	out := make(map[string]bool, len(pages))
+func (s *Server) readersCovered(r *http.Request, orgGRN grn.GRN, to string, pages []string) (document.ErrandAsked, error) {
+	out := document.ErrandAsked{Lets: make(map[string]bool, len(pages))}
 	for _, id := range pages {
-		out[id] = true
+		out.Lets[id] = true
 	}
 	if len(pages) == 0 || len(pages) == 1 && pages[0] == to {
 		return out, nil
 	}
 	if s.policyRelay == nil {
-		return nil, errorx.New(errorx.KindUnavailable, "whether the organization wrote policies cannot be read")
+		return document.ErrandAsked{}, errorx.New(errorx.KindUnavailable, "whether the organization wrote policies cannot be read")
 	}
 	own, err := s.policyRelay.WroteAny(r.Context(), orgGRN)
 	if err != nil || !own {
 		return out, err
 	}
+	// The stamp is read before anybody is asked about, and the store
+	// holds the write to it.
+	if out.Stamp, err = s.cowork.ErrandStamp(r.Context(), orgGRN, append(slices.Clone(pages), to)); err != nil {
+		return document.ErrandAsked{}, err
+	}
 	who, err := s.cowork.OrgReaders(r.Context(), orgGRN, maxErrandReaders+1)
 	if err != nil {
-		return nil, err
+		return document.ErrandAsked{}, err
 	}
 	if len(who) > maxErrandReaders {
 		for _, id := range pages {
-			out[id] = id == to
+			out.Lets[id] = id == to
 		}
 		return out, nil
 	}
 	readers := make([]policydecision.Question, 0, len(who))
 	for _, p := range who {
-		q, asked, err := s.readerQuestion(r, p)
+		q, err := errandReader(p)
 		if err != nil {
-			return nil, err
+			return document.ErrandAsked{}, err
 		}
-		if asked {
-			readers = append(readers, q)
-		}
+		readers = append(readers, q)
 	}
-	may, err := s.mayRead(r.Context(), readers, docOf(orgGRN, to))
+	may, err := s.mayRead(r.Context(), readers, []grn.GRN{docOf(orgGRN, to)})
 	if err != nil {
-		return nil, err
+		return document.ErrandAsked{}, err
 	}
 	of := readers[:0]
 	for i, q := range readers {
@@ -174,39 +202,55 @@ func (s *Server) readersCovered(r *http.Request, orgGRN grn.GRN, to string, page
 			of = append(of, q)
 		}
 	}
+	var others []string
+	var asked []grn.GRN
 	for _, id := range pages {
-		if id == to {
-			continue
+		if id != to {
+			others, asked = append(others, id), append(asked, docOf(orgGRN, id))
 		}
-		may, err := s.mayRead(r.Context(), of, docOf(orgGRN, id))
-		if err != nil {
-			return nil, err
-		}
-		for _, reads := range may {
-			out[id] = out[id] && reads
-		}
+	}
+	if may, err = s.mayRead(r.Context(), of, asked); err != nil {
+		return document.ErrandAsked{}, err
+	}
+	for i, reads := range may {
+		id := others[i/len(of)]
+		out.Lets[id] = out.Lets[id] && reads
 	}
 	return out, nil
 }
 
-// mayRead answers of each of who, a question's parties, whether they may
-// read the page.
-func (s *Server) mayRead(ctx context.Context, who []policydecision.Question, page grn.GRN) ([]bool, error) {
-	if len(who) == 0 {
-		return nil, nil
+// errandReader is a question's parties for a reader. A member's bot is
+// asked about with its owner, as its own calls are.
+func errandReader(p document.ErrandReader) (policydecision.Question, error) {
+	who, err := grn.Parse(p.ID)
+	if err != nil || p.Owner == "" {
+		return policydecision.Question{Subject: who}, err
 	}
-	questions := make([]policydecision.Question, len(who))
-	for i, q := range who {
-		q.Action, q.Resource, q.Probe = org.ActionDocumentRead, page, true
-		questions[i] = q
+	owner, err := grn.Parse(p.Owner)
+	return policydecision.Question{Subject: owner, Actor: who}, err
+}
+
+// mayRead answers whether each of who, a question's parties, may read
+// each of pages: all of who for the first page, then for the next. The
+// service reads the organization's policies once a call, so the
+// questions of all pages are asked together.
+func (s *Server) mayRead(ctx context.Context, who []policydecision.Question, pages []grn.GRN) ([]bool, error) {
+	questions := make([]policydecision.Question, 0, len(who)*len(pages))
+	for _, page := range pages {
+		for _, q := range who {
+			q.Action, q.Resource, q.Probe = org.ActionDocumentRead, page, true
+			questions = append(questions, q)
+		}
 	}
-	decisions, err := s.decisions.Evaluations(ctx, questions)
-	if err != nil {
-		return nil, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
-	}
-	out := make([]bool, len(who))
-	for i := range out {
-		out[i] = decisions[i].Allowed
+	out := make([]bool, 0, len(questions))
+	for chunk := range slices.Chunk(questions, evaluationsPerCall) {
+		decisions, err := s.decisions.Evaluations(ctx, chunk)
+		if err != nil {
+			return nil, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
+		}
+		for i := range chunk {
+			out = append(out, decisions[i].Allowed)
+		}
 	}
 	return out, nil
 }

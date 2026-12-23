@@ -194,25 +194,17 @@ func (c *Client) List(ctx context.Context, reader, orgGRN grn.GRN) ([]policyrela
 	return out, nil
 }
 
-// WroteAny implements policyrelay.Service. It names no reader, which the
-// policy service takes from the platform alone.
+// WroteAny implements policyrelay.Service.
 func (c *Client) WroteAny(ctx context.Context, orgGRN grn.GRN) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
-	resp, err := c.client.ListPolicies(ctx, &policyv1.ListPoliciesRequest{Org: orgGRN.String()})
+	resp, err := c.client.AnyPolicyDecides(ctx, &policyv1.AnyPolicyDecidesRequest{
+		Org: orgGRN.String(), ExceptIdPrefix: feedgrpc.SharePrefix,
+	})
 	if err != nil {
 		return false, relayed(err)
 	}
-	for _, p := range resp.GetPolicies() {
-		held, err := policyOf(p)
-		if err != nil {
-			return false, err
-		}
-		if held.Kind != policyrelay.KindRoleLink && held.Status == policyrelay.StatusActive && !feedgrpc.IsShare(held.ID) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return resp.GetDecides(), nil
 }
 
 // ListAudit reads a page of the organization's audit records.

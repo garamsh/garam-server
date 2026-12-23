@@ -37,8 +37,8 @@ type Store struct {
 	*shared
 }
 
-// shared is what the store of an errand's write shares with the one it is
-// made of.
+// shared is what the store of an errand's write shares with the one it
+// is made of.
 type shared struct {
 	mu sync.Mutex
 	// resting is until when this process leaves an older space key be

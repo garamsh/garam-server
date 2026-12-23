@@ -145,6 +145,9 @@ func (s *Store) recordHeld(ctx context.Context, q *queries, org grn.GRN, cur doc
 // page. Every write goes through it, so none is missing from the
 // history.
 func (s *Store) record(ctx context.Context, q *queries, org grn.GRN, before *document.Node, next document.Node, w write, rev int64) error {
+	if err := s.mentionsNobody(before, next); err != nil {
+		return err
+	}
 	if err := keepVersion(ctx, q, org, before, next, w.kind); err != nil {
 		return err
 	}
@@ -348,8 +351,8 @@ func creditVersions(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUI
 	return nil
 }
 
-// creditErrands puts into v who made a change it holds on an errand, from
-// the first of its changes, which made the version from.
+// creditErrands puts into v who made a change it holds on an errand,
+// from the first of its changes, which made the version from.
 func creditErrands(ctx context.Context, q *queries, pid pgtype.UUID, v *document.NodeVersion, from int) error {
 	on, err := q.ErrandAuthors(ctx, db.ErrandAuthorsParams{NodeID: pid, AfterVersion: int32(from - 1), Through: int32(v.Version)})
 	if err != nil {

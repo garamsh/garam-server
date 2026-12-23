@@ -76,8 +76,8 @@ func (w *accessWorld) exchange(who string, device, key *dpoptest.Key, bot, erran
 	return res.StatusCode, token
 }
 
-// begins gives Bob's bot his task, takes the run on his PC and exchanges
-// for its token.
+// begins gives Bob's bot his task, takes the run on his PC and
+// exchanges for its token.
 func (w *accessWorld) begins(page string) deskRun {
 	w.t.Helper()
 	bot, _, err := botrecord.DeclarePersonal(context.Background(), botrecordpg.New(w.pool), w.user("bob"),

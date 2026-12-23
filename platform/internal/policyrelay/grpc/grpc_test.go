@@ -30,6 +30,16 @@ type stubClient struct {
 
 	purged   *policyv1.PurgePoliciesResponse
 	purgedIn *[]*policyv1.PurgePoliciesRequest
+
+	decides   bool
+	decidesIn *[]*policyv1.AnyPolicyDecidesRequest
+}
+
+func (s stubClient) AnyPolicyDecides(
+	_ context.Context, in *policyv1.AnyPolicyDecidesRequest, _ ...grpc.CallOption,
+) (*policyv1.AnyPolicyDecidesResponse, error) {
+	*s.decidesIn = append(*s.decidesIn, in)
+	return &policyv1.AnyPolicyDecidesResponse{Decides: s.decides}, nil
 }
 
 func (s stubClient) PurgePolicies(
@@ -97,31 +107,18 @@ func TestList_ReadsEveryKnownKindAndStatus(t *testing.T) {
 	assert.Equal(t, int32(2), got[0].DefaultVersion)
 }
 
-// TestWroteAny_CountsWhatDecidesAndIsNotAShare holds which policies are
-// the organization's own to whoever asks before it reads one.
-func TestWroteAny_CountsWhatDecidesAndIsNotAShare(t *testing.T) {
-	permit, link, guardrail := policyv1.PolicyKind_POLICY_KIND_PERMIT, policyv1.PolicyKind_POLICY_KIND_ROLE_LINK, policyv1.PolicyKind_POLICY_KIND_GUARDRAIL
-	draft, active := policyv1.PolicyStatus_POLICY_STATUS_DRAFT, policyv1.PolicyStatus_POLICY_STATUS_ACTIVE
-	for name, c := range map[string]struct {
-		id     string
-		kind   policyv1.PolicyKind
-		status policyv1.PolicyStatus
-		want   bool
-	}{
-		"a permit":           {"contractors", permit, active, true},
-		"a guardrail":        {"no-one", guardrail, active, true},
-		"a permit in draft":  {"contractors", permit, draft, false},
-		"a role link":        {"link-ada", link, active, false},
-		"a page's share":     {"doc-share-edit-0a", permit, active, false},
-		"a page's list":      {"doc-listed-0a", guardrail, active, false},
-		"a name like a page": {"docs", permit, active, true},
-	} {
-		client := relaygrpc.New(stubClient{list: &policyv1.ListPoliciesResponse{Policies: []*policyv1.PolicySummary{
-			{Policy: "grn:acme/iam/policy/" + c.id, Kind: c.kind, Status: c.status, DefaultVersion: 1},
-		}}})
-		got, err := client.WroteAny(context.Background(), grn.New(grn.RootOwner, "org", "acme"))
+// TestWroteAny_AsksForAYesOrANo holds that no policy is read to learn
+// whether there is one, and that a page's share is not counted.
+func TestWroteAny_AsksForAYesOrANo(t *testing.T) {
+	for _, want := range []bool{true, false} {
+		var asked []*policyv1.AnyPolicyDecidesRequest
+		client := relaygrpc.New(stubClient{decides: want, decidesIn: &asked})
+		got, err := client.WroteAny(context.Background(), grn.Org("acme"))
 		require.NoError(t, err)
-		assert.Equal(t, c.want, got, name)
+		assert.Equal(t, want, got)
+		require.Len(t, asked, 1)
+		assert.Equal(t, grn.Org("acme").String(), asked[0].GetOrg())
+		assert.Equal(t, "doc-", asked[0].GetExceptIdPrefix())
 	}
 }
 

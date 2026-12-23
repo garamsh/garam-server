@@ -20,8 +20,8 @@ import (
 
 // errandRoutes are the routes an errand's token reaches, each by its
 // pattern. Every other refuses it, one that is added later among them.
-// A route here names its errand in its path or a page, in its path or as
-// the parent, and asks for the page through mayAsked.
+// A route here names its errand in its path or a page, in its path or
+// as the parent, and asks for the page through mayAsked.
 var errandRoutes = map[string]bool{
 	"POST /v1/me/errands/{errand}/keep":                  true,
 	"GET /v1/orgs/{org}/cowork/pages":                    true,
@@ -65,9 +65,9 @@ func (s *Server) errandOf(r *http.Request, a identity.Accepted) (*user.Errand, e
 }
 
 // mayUnderErrand refuses a request made under an errand on a page it
-// does not have, and where a policy forbids its owner errands there. The
-// page is kept as read, whatever is then done with it. It refuses no
-// other request.
+// does not have, and where a policy forbids its owner errands there.
+// The page is kept as read, whatever is then done with it. It refuses
+// no other request.
 func (s *Server) mayUnderErrand(r *http.Request, c *caller, id string) error {
 	if c.user.Errand == nil {
 		return nil

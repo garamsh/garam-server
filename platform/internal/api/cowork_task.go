@@ -594,6 +594,10 @@ func (s *Server) MoveCoworkTask(w http.ResponseWriter, r *http.Request, orgSlug 
 	step := document.TaskStep{
 		Move: cowork.Move(body.Move), Over: body.Over, To: chatQuery(body.To), Note: chatQuery(body.Note), Ask: questionFromAPI(body.Ask),
 	}
+	if c.user.Errand != nil && id != c.user.Errand.Page {
+		writeError(w, document.ErrErrandPage)
+		return
+	}
 	if c.user.Errand != nil && (!errandMoves[step.Move] || step.To != "" || step.Ask != nil) {
 		writeError(w, identity.ErrInsufficientScope)
 		return

@@ -321,6 +321,57 @@ func (q *Queries) ErrandReads(ctx context.Context, arg ErrandReadsParams) ([]pgt
 	return items, nil
 }
 
+const errandStamp = `-- name: ErrandStamp :one
+WITH RECURSIVE up AS (
+    SELECT n.id, n.parent_id FROM cowork_nodes n WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[])
+    UNION
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+), teams AS (
+    SELECT g.grn FROM groups g WHERE g.org_grn = $1
+)
+SELECT EXISTS (
+    SELECT 1 FROM policy_outbox o WHERE o.set_aside_at IS NULL AND CASE o.entity_type
+        WHEN 'Iam::Document' THEN cowork_document_id(o.entity_id) IN (SELECT up.id FROM up)
+        WHEN 'Iam::Listing' THEN cowork_document_id(o.entity_id) IN (SELECT up.id FROM up)
+        WHEN 'Iam::DocumentAccess' THEN split_part(o.entity_id, ' ', 2) = $1
+            OR cowork_document_id(split_part(o.entity_id, ' ', 2)) IN (SELECT up.id FROM up)
+        WHEN 'Iam::User' THEN o.entity_id IN (SELECT m.user_grn FROM org_members m WHERE m.org_grn = $1)
+        WHEN 'Iam::Bot' THEN o.entity_id IN (SELECT b.grn FROM cowork_parties b WHERE b.org_grn = $1 AND b.bot)
+        WHEN 'Iam::BotLink' THEN o.entity_id IN (SELECT b.grn FROM cowork_parties b WHERE b.org_grn = $1 AND b.bot)
+        WHEN 'Iam::RoleLink' THEN split_part(o.entity_id, ' ', 1) = $1
+        WHEN 'Iam::Team' THEN o.entity_id IN (SELECT teams.grn FROM teams)
+        WHEN 'Iam::TeamLink' THEN split_part(o.entity_id, ' ', 1) IN (SELECT teams.grn FROM teams)
+        ELSE false END
+)::boolean AS unsettled,
+md5(concat_ws('|',
+    (SELECT cowork_default_role FROM orgs WHERE grn = $1),
+    (SELECT string_agg(n.id || ' ' || cowork_reach(n.id), ',' ORDER BY n.id) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[])),
+    (SELECT string_agg(m.user_grn || ' ' || m.role || ' ' || (m.suspended_at IS NULL), ',' ORDER BY m.user_grn) FROM org_members m WHERE m.org_grn = $1),
+    (SELECT string_agg(b.grn || ' ' || b.active || ' ' || coalesce(b.owner_grn, ''), ',' ORDER BY b.grn, b.active) FROM cowork_parties b WHERE b.org_grn = $1 AND b.bot),
+    (SELECT string_agg(g.group_grn || ' ' || g.member_grn, ',' ORDER BY g.group_grn, g.member_grn) FROM group_members g WHERE g.group_grn IN (SELECT teams.grn FROM teams))
+))::text AS stamp
+`
+
+type ErrandStampParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type ErrandStampRow struct {
+	Unsettled bool
+	Stamp     string
+}
+
+// What decides who reads the pages ids beside a policy the organization
+// wrote, and whether the policy service has yet to be told of a change
+// to it. A mark set aside is one it is not told of again.
+func (q *Queries) ErrandStamp(ctx context.Context, arg ErrandStampParams) (ErrandStampRow, error) {
+	row := q.db.QueryRow(ctx, errandStamp, arg.OrgGrn, arg.Ids)
+	var i ErrandStampRow
+	err := row.Scan(&i.Unsettled, &i.Stamp)
+	return i, err
+}
+
 const errandWaits = `-- name: ErrandWaits :one
 SELECT EXISTS (
     SELECT 1 FROM cowork_errands e
@@ -767,7 +818,8 @@ func (q *Queries) OrgHasErrands(ctx context.Context, orgGrn string) (bool, error
 }
 
 const orgReaders = `-- name: OrgReaders :many
-SELECT DISTINCT p.grn FROM cowork_parties p WHERE p.org_grn = $1 AND p.active ORDER BY p.grn LIMIT $2
+SELECT DISTINCT p.grn, coalesce(p.owner_grn, '')::text AS owner FROM cowork_parties p
+WHERE p.org_grn = $1 AND p.active ORDER BY p.grn LIMIT $2
 `
 
 type OrgReadersParams struct {
@@ -775,20 +827,25 @@ type OrgReadersParams struct {
 	Max    int32
 }
 
+type OrgReadersRow struct {
+	Grn   string
+	Owner string
+}
+
 // Whoever of the organization a policy may let read a page.
-func (q *Queries) OrgReaders(ctx context.Context, arg OrgReadersParams) ([]string, error) {
+func (q *Queries) OrgReaders(ctx context.Context, arg OrgReadersParams) ([]OrgReadersRow, error) {
 	rows, err := q.db.Query(ctx, orgReaders, arg.OrgGrn, arg.Max)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []OrgReadersRow
 	for rows.Next() {
-		var grn string
-		if err := rows.Scan(&grn); err != nil {
+		var i OrgReadersRow
+		if err := rows.Scan(&i.Grn, &i.Owner); err != nil {
 			return nil, err
 		}
-		items = append(items, grn)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -124,7 +124,7 @@ type ErrandTaker struct {
 	// Asked is of each page the conversation has read whether the policy
 	// service lets every reader of the task read it. Where one is not
 	// covered the run begins a new conversation.
-	Asked map[string]bool
+	Asked ErrandAsked
 }
 
 // ErrandRun is a run an errand's PC took.
@@ -211,12 +211,23 @@ type ErrandStore interface {
 	// the task's page may read. Those of them that covered lets through
 	// are kept as read by its conversation, before they are answered.
 	ReadOnErrand(ctx context.Context, w ErrandWord, ids []string, covered func(ids []string) (map[string]bool, error)) (map[string]bool, error)
+	// MayReadOnErrand is ReadOnErrand of pages that are not answered yet:
+	// it keeps none as read. KeepErrandReads keeps those that are.
+	MayReadOnErrand(ctx context.Context, w ErrandWord, ids []string, covered func(ids []string) (map[string]bool, error)) (map[string]bool, error)
+	// KeepErrandReads keeps pages as read by the conversation of w's run,
+	// and is called before they are answered.
+	KeepErrandReads(ctx context.Context, w ErrandWord, ids []string) error
+	// ErrandStamp is what decides who reads each of the pages ids: their
+	// shares and those above them, who is in the organization and in its
+	// teams, and with which role. It is ErrandUnsettled where the policy
+	// service has yet to be told of a change to any of that.
+	ErrandStamp(ctx context.Context, org grn.GRN, ids []string) (string, error)
 	// ErrandRead answers the pages the last conversation of the bot on
 	// the task has read.
 	ErrandRead(ctx context.Context, task, bot string) ([]string, error)
 	// OrgReaders answers the active members and bots of the
 	// organization, max at most.
-	OrgReaders(ctx context.Context, org grn.GRN, max int) ([]string, error)
+	OrgReaders(ctx context.Context, org grn.GRN, max int) ([]ErrandReader, error)
 	// StopErrand ends a run in the session that holds it. Where run is
 	// not the last or not at work, or another session holds it, nothing
 	// changes.

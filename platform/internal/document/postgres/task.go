@@ -502,6 +502,11 @@ func list(ctx context.Context, q *queries, org grn.GRN, by, id string, listed []
 // MoveTask implements document.TaskStore.
 func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step document.TaskStep) error {
 	return s.tx(ctx, org, "move a task", func(q *queries) error {
+		if s.under != nil {
+			if err := onItsTask(ctx, q, s.under.Word, id); err != nil {
+				return err
+			}
+		}
 		if err := holdReach(ctx, q, org, id, step.Given); err != nil {
 			return err
 		}
@@ -518,8 +523,9 @@ func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step 
 			return err
 		}
 		if s.under != nil {
-			// The assignee's move is made by their bot.
-			w.Move.By = s.under.Word.Bot
+			// The assignee's move is made by their bot, and the version
+			// it makes is the bot's too.
+			w.Move.By, next.Editor = s.under.Word.Bot, s.under.Word.Bot
 		}
 		if step.Ask != nil {
 			if next, err = next.Asking(w, uuidString(newID()), *step.Ask); err != nil {

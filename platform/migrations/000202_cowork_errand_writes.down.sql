@@ -1,4 +1,4 @@
--- Takes back 000201. An errand that ended with its task returned is one
+-- Takes back 000202. An errand that ended with its task returned is one
 -- whose task went to another, as the reasons before have it.
 SET LOCAL lock_timeout = '5s';
 

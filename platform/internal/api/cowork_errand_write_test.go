@@ -41,6 +41,10 @@ type errandFake struct {
 	beneath map[string]bool
 	kept    []string
 	readers []string
+	// owners are whom the bots among readers answer to, and stamped the
+	// pages whose stamp was read.
+	owners  map[string]string
+	stamped [][]string
 	// wrote are the writes made in a run and by whom; more is how many
 	// find that the run read more meanwhile.
 	wrote []document.ErrandWrite
@@ -56,17 +60,30 @@ type underErrand struct {
 
 func (s *botCowork) Under(w document.ErrandWrite) document.NodeStore { return underErrand{s, w} }
 
-func (s *botCowork) ReadOnErrand(_ context.Context, _ document.ErrandWord, ids []string, covered func([]string) (map[string]bool, error)) (map[string]bool, error) {
+func (s *botCowork) MayReadOnErrand(_ context.Context, _ document.ErrandWord, ids []string, covered func([]string) (map[string]bool, error)) (map[string]bool, error) {
 	var may []string
 	for _, id := range ids {
 		if s.errands[id] != nil || s.run.beneath[id] {
 			may = append(may, id)
 		}
 	}
-	out, err := covered(may)
-	for _, id := range may {
-		if out[id] && !slices.Contains(s.run.kept, id) {
+	return covered(may)
+}
+
+func (s *botCowork) KeepErrandReads(_ context.Context, _ document.ErrandWord, ids []string) error {
+	for _, id := range ids {
+		if !slices.Contains(s.run.kept, id) {
 			s.run.kept = append(s.run.kept, id)
+		}
+	}
+	return nil
+}
+
+func (s *botCowork) ReadOnErrand(ctx context.Context, w document.ErrandWord, ids []string, covered func([]string) (map[string]bool, error)) (map[string]bool, error) {
+	out, err := s.MayReadOnErrand(ctx, w, ids, covered)
+	for _, id := range ids {
+		if err == nil && out[id] {
+			err = s.KeepErrandReads(ctx, w, []string{id})
 		}
 	}
 	return out, err
@@ -76,8 +93,17 @@ func (s *botCowork) ErrandRead(context.Context, string, string) ([]string, error
 	return s.run.kept, nil
 }
 
-func (s *botCowork) OrgReaders(_ context.Context, _ grn.GRN, most int) ([]string, error) {
-	return s.run.readers[:min(most, len(s.run.readers))], nil
+func (s *botCowork) ErrandStamp(_ context.Context, _ grn.GRN, ids []string) (string, error) {
+	s.run.stamped = append(s.run.stamped, ids)
+	return "as it stands", nil
+}
+
+func (s *botCowork) OrgReaders(_ context.Context, _ grn.GRN, most int) ([]document.ErrandReader, error) {
+	var out []document.ErrandReader
+	for _, who := range s.run.readers[:min(most, len(s.run.readers))] {
+		out = append(out, document.ErrandReader{ID: who, Owner: s.run.owners[who]})
+	}
+	return out, nil
 }
 
 func (s *botCowork) Children(_ context.Context, _ grn.GRN, parent string, _ document.Without, _ document.Cursor, _ int) ([]document.Node, error) {
@@ -96,7 +122,7 @@ func (u underErrand) hold(who string) error {
 		return document.ErrErrandReadMore
 	}
 	for _, id := range u.run.kept {
-		if !u.w.Asked[id] {
+		if !u.w.Asked.Lets[id] {
 			return document.ErrErrandReaders
 		}
 	}
@@ -159,8 +185,8 @@ func (e errandFixture) beneath(t *testing.T, title string) string {
 	return n.ID
 }
 
-// TestErrandWrites_AreTheBotsAndSayWhose holds ADR-0395 decision 19: the
-// request speaks for the owner, and what it writes is the bot's.
+// TestErrandWrites_AreTheBotsAndSayWhose holds ADR-0395 decision 19:
+// the request speaks for the owner, and what it writes is the bot's.
 func TestErrandWrites_AreTheBotsAndSayWhose(t *testing.T) {
 	e := newErrandFixture(t)
 	owner, bot := userGRNOf("member-sub").String(), e.scout.String()
@@ -196,19 +222,22 @@ func TestErrandWrites_AreTheBotsAndSayWhose(t *testing.T) {
 func TestErrandWrites_AreTheClosedListAndNoMoreOfIt(t *testing.T) {
 	e := newErrandFixture(t)
 	member, over := userGRNOf("member-sub").String(), e.store.last(e.page).ID
+	under := e.beneath(t, "Another task")
+	e.store.moves[under] = append(e.store.moves[under], e.store.last(e.page))
 	for name, w := range map[string][2]string{
-		"assign":               {"/cowork/pages/" + e.page + "/task/moves", `{"move":"assign","to":"` + member + `","over":"` + over + `"}`},
-		"reopen":               {"/cowork/pages/" + e.page + "/task/moves", `{"move":"reopen","over":"` + over + `"}`},
-		"ask":                  {"/cowork/pages/" + e.page + "/task/moves", `{"move":"ask","to":"` + member + `","over":"` + over + `"}`},
-		"a wait for somebody":  {"/cowork/pages/" + e.page + "/task/moves", `{"move":"wait","to":"` + member + `","over":"` + over + `"}`},
-		"a page at the top":    {"/cowork/pages", `{"title":"Notes"}`},
-		"a page with values":   {"/cowork/pages", `{"parent":"` + e.page + `","properties":{"assignee":"` + member + `"}}`},
-		"a page with a sheet":  {"/cowork/pages", `{"parent":"` + e.page + `","drawer":true}`},
-		"a page elsewhere":     {"/cowork/pages", `{"parent":"` + e.other + `","title":"Notes"}`},
-		"an edit elsewhere":    {"/cowork/pages/" + e.other + "/edits", `{"version":1,"blocks":[{"text":"x"}]}`},
-		"a comment elsewhere":  {"/cowork/nodes/" + e.other + "/comments", `{"body":"x"}`},
-		"a cause elsewhere":    {"/cowork/pages/" + e.page + "/edits", `{"version":1,"cause":"` + e.other + `","blocks":[{"text":"x"}]}`},
-		"a mention of someone": {"/cowork/nodes/" + e.page + "/comments", `{"body":"[@Ann](person:` + userGRNOf("reader-sub").String() + `)"}`},
+		"assign":                    {"/cowork/pages/" + e.page + "/task/moves", `{"move":"assign","to":"` + member + `","over":"` + over + `"}`},
+		"reopen":                    {"/cowork/pages/" + e.page + "/task/moves", `{"move":"reopen","over":"` + over + `"}`},
+		"ask":                       {"/cowork/pages/" + e.page + "/task/moves", `{"move":"ask","to":"` + member + `","over":"` + over + `"}`},
+		"a wait for somebody":       {"/cowork/pages/" + e.page + "/task/moves", `{"move":"wait","to":"` + member + `","over":"` + over + `"}`},
+		"a move of a task under it": {"/cowork/pages/" + under + "/task/moves", `{"move":"finish","over":"` + e.store.last(under).ID + `"}`},
+		"a page at the top":         {"/cowork/pages", `{"title":"Notes"}`},
+		"a page with values":        {"/cowork/pages", `{"parent":"` + e.page + `","properties":{"assignee":"` + member + `"}}`},
+		"a page with a sheet":       {"/cowork/pages", `{"parent":"` + e.page + `","drawer":true}`},
+		"a page elsewhere":          {"/cowork/pages", `{"parent":"` + e.other + `","title":"Notes"}`},
+		"an edit elsewhere":         {"/cowork/pages/" + e.other + "/edits", `{"version":1,"blocks":[{"text":"x"}]}`},
+		"a comment elsewhere":       {"/cowork/nodes/" + e.other + "/comments", `{"body":"x"}`},
+		"a cause elsewhere":         {"/cowork/pages/" + e.page + "/edits", `{"version":1,"cause":"` + e.other + `","blocks":[{"text":"x"}]}`},
+		"a mention of someone":      {"/cowork/nodes/" + e.page + "/comments", `{"body":"[@Ann](person:` + userGRNOf("reader-sub").String() + `)"}`},
 	} {
 		rec := e.post(t, w[0], w[1])
 		assert.Equal(t, http.StatusForbidden, rec.Code, "%s: %s", name, rec.Body)
@@ -296,7 +325,7 @@ func TestErrandWrites_AreHeldToEveryPageTheRunRead(t *testing.T) {
 	}
 	e.store.run.more = 2
 	require.Equal(t, http.StatusCreated, comment().Code, "it is asked again where the run read more")
-	assert.True(t, e.store.run.wrote[0].Asked[read])
+	assert.True(t, e.store.run.wrote[0].Asked.Lets[read])
 	e.store.run.more = 3
 	assert.Equal(t, http.StatusConflict, comment().Code)
 	assert.Zero(t, e.store.run.more)
@@ -320,5 +349,66 @@ func TestErrandWrites_AreHeldToEveryPageTheRunRead(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, take().Code)
 	e.policies.down = nil
 	require.Equal(t, http.StatusOK, take().Code)
-	assert.Equal(t, map[string]bool{e.page: true, read: false}, e.store.takers[0].Asked)
+	assert.Equal(t, map[string]bool{e.page: true, read: false}, e.store.takers[0].Asked.Lets)
+	assert.Equal(t, "as it stands", e.store.takers[0].Asked.Stamp)
+}
+
+// TestErrandReads_ATitleThatIsNotAnsweredIsNotRead holds that a page
+// left for the next page of a list is no page the run has read.
+func TestErrandReads_ATitleThatIsNotAnsweredIsNotRead(t *testing.T) {
+	e := newErrandFixture(t)
+	all := []string{e.beneath(t, "One"), e.beneath(t, "Two"), e.beneath(t, "Three")}
+	rec := e.ask(t, "GET", e.f.path("/cowork/pages?pageSize=2&parent="+e.page))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	list := decodeBody[apigen.CoworkPageList](t, rec)
+	require.Len(t, list.Pages, 2)
+	require.NotNil(t, list.NextPageToken, "control: there is one more")
+	var told []string
+	for _, p := range list.Pages {
+		told = append(told, p.Id)
+	}
+	assert.Subset(t, all, told)
+	assert.ElementsMatch(t, append(told, e.page), e.store.run.kept)
+}
+
+// TestErrandReads_TheReadersOfEveryPageAreAskedTogether holds how the
+// policy service is asked: once for who reads the task's page and once
+// for what they read, a bot with whom it answers to.
+func TestErrandReads_TheReadersOfEveryPageAreAskedTogether(t *testing.T) {
+	e := newErrandFixture(t)
+	member, reader := userGRNOf("member-sub"), userGRNOf("reader-sub")
+	hal := grn.New(orgGRNOf(e.f.slug).Identifier, "bot", "hal")
+	e.f.allowed[permission{reader, org.ActionDocumentRead}] = true
+	e.policies.wrote, e.store.run.readers = true, []string{member.String(), reader.String(), hal.String()}
+	e.store.run.owners = map[string]string{hal.String(): reader.String()}
+	var pages []string
+	for _, title := range []string{"One", "Two", "Three"} {
+		pages = append(pages, e.beneath(t, title))
+	}
+	for _, id := range pages {
+		require.Equal(t, http.StatusOK, e.ask(t, "GET", e.at("/cowork/pages/{page}", id)).Code)
+	}
+	e.store.run.stamped = nil
+	var asked []policydecision.Question
+	e.f.probe = func(q policydecision.Question) bool {
+		if q.Action == org.ActionDocumentRead && (q.Subject != member || q.Actor == hal) {
+			asked = append(asked, q)
+		}
+		return true
+	}
+	before := e.f.batches.Load()
+	require.Equal(t, http.StatusCreated, e.post(t, "/cowork/nodes/"+e.page+"/comments", `{"body":"noted"}`).Code)
+	calls := e.f.batches.Load() - before
+	require.NotEmpty(t, asked)
+	assert.True(t, slices.ContainsFunc(asked, func(q policydecision.Question) bool { return q.Subject == reader && q.Actor == hal }))
+	assert.False(t, slices.ContainsFunc(asked, func(q policydecision.Question) bool { return q.Subject == hal }))
+	assert.ElementsMatch(t, append(slices.Clone(pages), e.page, e.page), e.store.run.stamped[len(e.store.run.stamped)-1])
+	assert.Equal(t, "as it stands", e.store.run.wrote[len(e.store.run.wrote)-1].Asked.Stamp)
+
+	for _, title := range []string{"Four", "Five", "Six"} {
+		require.Equal(t, http.StatusOK, e.ask(t, "GET", e.at("/cowork/pages/{page}", e.beneath(t, title))).Code)
+	}
+	before = e.f.batches.Load()
+	require.Equal(t, http.StatusCreated, e.post(t, "/cowork/nodes/"+e.page+"/comments", `{"body":"noted"}`).Code)
+	assert.Equal(t, calls, e.f.batches.Load()-before, "more pages are no more calls")
 }
