@@ -16,6 +16,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { IntentLink } from "../intent-link";
 import { parseConsolePath } from "../navigation";
 import { moveReaches } from "./access";
+import { drawerWrite, mayBeDrawer } from "./drawers";
 import { useCoworkEnv } from "./env";
 import { coworkHref, TYPE_ICON } from "./links";
 import { useFiles, usePort } from "./ports";
@@ -91,8 +92,8 @@ function Rows({
     () => new Map(shell.tree.map((p) => [p.id, p.access.role])),
     [shell.tree],
   );
-  const kinds = useMemo(
-    () => new Map(shell.tree.map((p) => [p.id, p.kind])),
+  const wires = useMemo(
+    () => new Map(shell.tree.map((p) => [p.id, p])),
     [shell.tree],
   );
   const run = async (work: () => Promise<unknown>) => {
@@ -132,19 +133,10 @@ function Rows({
       open: at ? (current ?? undefined) : undefined,
     });
   };
-  // A server that knows no drawers leaves a page behind, and is said so.
   const drawer = (
     work: () => Promise<unknown>,
     refusal: "cowork.noDrawers" | "cowork.pageNoDrawer",
-  ) =>
-    run(() =>
-      work().catch((error: unknown) => {
-        if ((error as { code?: string }).code !== "cowork.drawer_unknown") {
-          throw error;
-        }
-        notify(t(refusal));
-      }),
-    );
+  ) => run(() => drawerWrite(work, () => notify(t(refusal))));
   const newDrawer = () =>
     drawer(async () => {
       const made = await port.createPage(null, childrenOf(null).at(-1)?.id, {
@@ -216,7 +208,7 @@ function Rows({
         current={current}
         roleOn={(page) => roles.get(page.id) ?? "view"}
         rules={rules}
-        iconOf={(page) => TYPE_ICON[kinds.get(page.id) ?? "page"]}
+        iconOf={(page) => TYPE_ICON[wires.get(page.id)?.kind ?? "page"]}
         onOpen={open}
         onNewPage={(parent) => void create(parent)}
         onMove={(to) => void move(to)}
@@ -234,7 +226,10 @@ function Rows({
                 void drawer(() => port.setDrawer!(id, on), "cowork.noDrawers")
             : undefined
         }
-        mayBeDrawer={(page) => kinds.get(page.id) === "page"}
+        mayBeDrawer={(page) => {
+          const wire = wires.get(page.id);
+          return !!wire && mayBeDrawer(wire);
+        }}
       />
     </div>
   );

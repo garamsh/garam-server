@@ -894,3 +894,34 @@ describe("files let go on a drawer's page", () => {
     );
   });
 });
+
+describe("finding in a drawer", () => {
+  it("lists the pages below it that hold the words, and no other", async () => {
+    let asked = "";
+    const drawer = page({
+      id: "p-scans",
+      title: "Scans",
+      sheet: { ...untouched, drawer: true },
+    });
+    const inside = page({ id: "p-march", title: "March", parent: "p-scans" });
+    await open("p-scans", [drawer, inside]);
+    server.use(
+      http.get(`${BASE}/page-search`, ({ request }) => {
+        asked = new URL(request.url).search;
+        return HttpResponse.json({
+          pages: [page({ id: "p-deep", title: "Receipt", parent: "p-march" })],
+        });
+      }),
+    );
+    const user = userEvent.setup();
+
+    await user.click(
+      screen.getByRole("button", { name: en["cowork.w.drawer.find"] }),
+    );
+    await user.keyboard("rec");
+
+    const found = await screen.findByRole("option", { name: /Receipt/ });
+    expect(found).toHaveTextContent("March");
+    expect(asked).toBe("?q=rec&under=p-scans");
+  });
+});
