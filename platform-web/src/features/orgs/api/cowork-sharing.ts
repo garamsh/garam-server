@@ -98,10 +98,13 @@ export const SharingParser = parserFor<CoworkSharing>()(
   z.object({
     shares: z.array(Share),
     listedOnly: z.boolean(),
+    listedAbove: z.string().optional(),
     publication: z
       .object({ token: z.string(), by: z.string(), at: z.string() })
       .optional(),
     recipients: z.array(Recipient),
+    managers: z.array(z.string()).optional(),
+    managersPartial: z.boolean().optional(),
   }),
 );
 export const CommentListParser = parserFor<CoworkCommentList>()(

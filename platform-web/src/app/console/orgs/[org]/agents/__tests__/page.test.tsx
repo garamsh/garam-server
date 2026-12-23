@@ -147,7 +147,7 @@ describe("agents", () => {
     expect(failing).toHaveTextContent("Setup failed");
     // The identifier is the name, shown once.
     expect(failing.textContent!.split("1c3d5e7f90a2b4c6")).toHaveLength(2);
-    expect(failing).toHaveTextContent("Nowhere yet");
+    expect(failing).toHaveTextContent("Org cluster");
   });
 
   it("lists a bot declared on a cluster, its state from garam's judgement, tagged as the org's cluster", async () => {
@@ -158,10 +158,7 @@ describe("agents", () => {
     expect(names()).toEqual(["1c3d5e7f90a2b4c6", "Researcher"]);
     const row = openerOf("Researcher").closest("tr") as HTMLElement;
     expect(row).toHaveTextContent("Online");
-    expect(row).toHaveTextContent("Lab cluster");
-    expect(
-      within(row).getAllByText("Org cluster · Lab cluster").length,
-    ).toBeGreaterThan(0);
+    expect(within(row).getAllByText("Lab cluster").length).toBeGreaterThan(0);
     // A row holds no link into the conversation: Bots has none.
     expect(within(row).queryByRole("link")).toBeNull();
   });
@@ -248,7 +245,7 @@ describe("agents", () => {
       "href",
       `/console/chat?org=acme&with=${encodeURIComponent(CLUSTER_BOT)}`,
     );
-    expect(within(panel).getByText(/^Org cluster · /)).toBeVisible();
+    expect(within(panel).getByText("Lab cluster")).toBeVisible();
   });
 
   it("leads from a declared bot's row menu and profile to its page's settings", async () => {
@@ -606,7 +603,7 @@ describe("agents", () => {
 
     expect(names()).toEqual(["1c3d5e7f90a2b4c6"]);
     const table = screen.getByRole("table");
-    expect(table).toHaveTextContent("Nowhere yet");
+    expect(table).toHaveTextContent("Org cluster");
     expect(table).not.toHaveTextContent("build-07");
   });
 

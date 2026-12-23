@@ -5,8 +5,9 @@ import type { usePort } from "./ports";
 import { notify } from "./toasts";
 
 /**
- * Moves a page to the trash and says so, with the way back. A reader who was on one of them is taken
- * to the parent, or to Cowork's home, and back again by the way back.
+ * Moves a page to the trash and says so, with the way back. A reader
+ * who was on one of them is taken to the parent, or to Cowork's home,
+ * and back again by the way back.
  */
 export async function trashPage({
   port,

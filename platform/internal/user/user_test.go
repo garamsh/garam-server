@@ -27,6 +27,7 @@ func TestParseNickname_TrimsAndBounds(t *testing.T) {
 		"too long": long + "가",
 		"NUL":      "a\x00b",
 		"not UTF8": "a\xffb",
+		"unseen":   "a\u202eb",
 	} {
 		_, err := user.ParseNickname(in)
 		assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), name)

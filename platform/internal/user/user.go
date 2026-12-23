@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -139,8 +140,8 @@ func New(g grn.GRN, nickname string) *User {
 const NicknameMaxLength = 100
 
 // ParseNickname reads a nickname a person typed: trimmed, at least one
-// character, at most NicknameMaxLength characters, and text PostgreSQL
-// stores, which is valid UTF-8 without NUL.
+// character, at most NicknameMaxLength characters, text PostgreSQL
+// stores, which is valid UTF-8 without NUL, and nothing nobody sees.
 func ParseNickname(s string) (string, error) {
 	n := strings.TrimSpace(s)
 	switch {
@@ -150,6 +151,9 @@ func ParseNickname(s string) (string, error) {
 		return "", errorx.New(errorx.KindInvalidArgument, "a nickname must not be empty")
 	case utf8.RuneCountInString(n) > NicknameMaxLength:
 		return "", errorx.New(errorx.KindInvalidArgument, "a nickname is at most 100 characters")
+	}
+	if err := naming.Check(n); err != nil {
+		return "", err
 	}
 	return n, nil
 }

@@ -709,7 +709,7 @@ describe("the organization's Chat", () => {
     });
     expect(panel).toHaveFocus();
     expect(name).toHaveAttribute("aria-expanded", "true");
-    expect(within(panel).getByText(/^Org cluster · /)).toBeVisible();
+    expect(within(panel).getByText("Lab cluster")).toBeVisible();
     expect(
       within(panel).getByRole("link", { name: "Settings" }),
     ).toHaveAttribute(

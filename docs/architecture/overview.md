@@ -391,6 +391,9 @@ list below is today's tree
 - `platform/internal/listfilter/` — the page token and limit a domain's
   list call is scoped by, and the needle a search matches by; shared
   primitive.
+- `platform/internal/naming/` — what the name of a person, a bot, a team
+  or a project may hold, and what a stored one is shown as (ADR-0394
+  decision 6); shared primitive.
 - `platform/internal/pgxerr/` — the mapping from postgres driver errors
   to errorx kinds every postgres-backed store answers through. The five
   copies the volume audit found have been collapsed into this one.

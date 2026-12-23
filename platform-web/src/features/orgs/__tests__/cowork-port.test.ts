@@ -331,6 +331,17 @@ describe("sharing", () => {
     });
   });
 
+  it("sends the narrowing the screens set with their list", async () => {
+    held([]);
+    const sent = route("put", `${BASE}/nodes/p1/sharing`, () =>
+      HttpResponse.json({}),
+    );
+
+    await port().setShares("p1", [], true);
+
+    expect(sent[0]!.body).toEqual({ shares: [], listedOnly: true });
+  });
+
   it("keeps a grant to one page alone, and widens it only to manage", async () => {
     held([
       { recipient: bob, role: "view", pageOnly: true },
@@ -350,6 +361,23 @@ describe("sharing", () => {
         { recipient: bob, role: "comment", pageOnly: true },
         { recipient: cora, role: "manage", pageOnly: false },
       ],
+    });
+  });
+
+  it("reads who manages a page, and that more were left than were asked about", async () => {
+    route("get", `${BASE}/nodes/p1/sharing`, () =>
+      HttpResponse.json({
+        shares: [],
+        listedOnly: false,
+        recipients: [],
+        managers: [bob],
+        managersPartial: true,
+      }),
+    );
+
+    expect(await port().managers("p1")).toEqual({
+      who: [bob],
+      partial: true,
     });
   });
 

@@ -110,7 +110,7 @@ func TestAppleProvider_Exchange(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, authn.AppleSubject("001234.0123456789abcdef0123456789abcdef.0042"), identity.Subject)
 	assert.Regexp(t, `^apple-[0-9a-f]{32}$`, identity.Subject)
-	assert.Equal(t, "ada@example.com", identity.Nickname)
+	assert.Equal(t, identity.Subject, identity.Nickname, "an email address is no name")
 
 	// The client secret is an ES256 JWT the team's key signed, naming
 	// the team, the Services ID and the issuer, short-lived.
@@ -298,6 +298,8 @@ func TestAppleProvider_FormNickname(t *testing.T) {
 		{"later authorization", "", ""},
 		{"not JSON", "Ada", ""},
 		{"control characters", `{"name":{"firstName":"Ada\u0000\n","lastName":" Lovelace\u001b"}}`, "Ada Lovelace"},
+		{"an email address", `{"name":{"firstName":"ada@example.com"}}`, ""},
+		{"a direction character", `{"name":{"firstName":"Ada\u202e"}}`, "Ada"},
 		{"bounded", `{"name":{"firstName":"` + long + `"}}`, long[:64*len("가")]},
 	}
 	for _, tc := range tests {

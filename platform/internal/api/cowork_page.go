@@ -36,6 +36,8 @@ type pageFacts struct {
 	access apigen.CoworkPageAccess
 	parent *cowork.Sheet
 	said   document.CommentsState
+	// shared is a page shared with anybody but the caller.
+	shared bool
 }
 
 // accessOf is what the caller may do with each page: the policy
@@ -100,7 +102,7 @@ func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (ma
 	if err != nil {
 		return nil, err
 	}
-	own, err := s.cowork.Own(r.Context(), c.org, ids)
+	own, err := s.cowork.Own(r.Context(), c.org, c.user.GRN.String(), ids)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +115,7 @@ func (s *Server) accessOf(r *http.Request, c *caller, nodes []document.Node) (ma
 		if !reads {
 			continue
 		}
-		a.access.Own, a.parent, a.said = own[n.ID], sheets[n.Parent], said[n.ID]
+		a.access.Own, a.shared, a.parent, a.said = own[n.ID].Access, own[n.ID].Shared, sheets[n.Parent], said[n.ID]
 		out[n.ID] = a
 	}
 	return out, nil
@@ -245,6 +247,9 @@ func pageToAPI(n document.Node, a pageFacts, withBody bool) apigen.CoworkPage {
 	if withBody {
 		body := n.Body
 		out.Body = &body
+	}
+	if a.shared {
+		out.Shared = &a.shared
 	}
 	out.File = coworkFileToAPI(n.File)
 	if len(n.Runs) > 0 {

@@ -193,8 +193,10 @@ Apple is a provider with three differences, each decided in ADR-0235.
   `AuthCodeURL` sent, derived from the PKCE verifier.
   The name Apple posts on the first authorization alone rides a cookie
   bound to the state to the `GET`, and names the account it creates;
-  without one the nickname is the token's address, or the subject where
-  that address is a private relay one.
+  without one the nickname is the subject.
+- **An email address is no nickname.** With Google and with Apple, an
+  account whose provider gives no name, or an email address as one, is
+  named by its subject (ADR-0394 decision 6).
 - **The subject** is `apple-` and 128 bits of the SHA-256 of Apple's
   subject. No other provider may assert a subject under `apple-`, and
   Apple may assert none outside it.
