@@ -310,12 +310,8 @@ func (s *Server) ReplyTeamMail(w http.ResponseWriter, r *http.Request, orgSlug a
 		writeError(w, err)
 		return
 	}
-	out, err := s.teamRepliesToAPI(r.Context(), c.user, []teammail.Answer{a})
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, out[0])
+	answers := []teammail.Answer{a}
+	writeJSON(w, http.StatusCreated, teamRepliesToAPI(c.user, answers, s.answersSeenIfTold(r.Context(), c.user, answers))[0])
 }
 
 // mayAnswer asks whether u may write to the bot that wrote a piece, by
@@ -445,12 +441,12 @@ func (s *Server) ListMyTeamReplies(w http.ResponseWriter, r *http.Request, param
 		return
 	}
 	answers, next := listfilter.Cut(answers, p, func(a teammail.Answer) listfilter.Cursor { return listfilter.At(a.CreatedAt, a.ID) })
-	replies, err := s.teamRepliesToAPI(r.Context(), u, answers)
+	seen, err := s.answersSeen(r.Context(), u, answers)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.TeamReplyList{Replies: replies, NextPageToken: next})
+	writeJSON(w, http.StatusOK, apigen.TeamReplyList{Replies: teamRepliesToAPI(u, answers, seen), NextPageToken: next})
 }
 
 // teamMailToAPI renders pieces for c, who receives them, with a team's
@@ -497,12 +493,8 @@ func (s *Server) holderSeen(c *caller, p teammail.Piece, seen map[contact.Questi
 }
 
 // teamRepliesToAPI renders answers, of any of their organizations, for
-// u.
-func (s *Server) teamRepliesToAPI(ctx context.Context, u *user.User, answers []teammail.Answer) ([]apigen.TeamReply, error) {
-	seen, err := s.answersSeen(ctx, u, answers)
-	if err != nil {
-		return nil, err
-	}
+// u, naming whom seen says u may see.
+func teamRepliesToAPI(u *user.User, answers []teammail.Answer, seen map[contact.Question]bool) []apigen.TeamReply {
 	out := make([]apigen.TeamReply, len(answers))
 	for i, a := range answers {
 		out[i] = apigen.TeamReply{
@@ -516,7 +508,7 @@ func (s *Server) teamRepliesToAPI(ctx context.Context, u *user.User, answers []t
 			out[i].By = &apigen.ContactName{Id: by, Name: given(a.ByName)}
 		}
 	}
-	return out, nil
+	return out
 }
 
 // answersSeen asks what an answer tells u only where they may see it,
@@ -543,6 +535,17 @@ func (s *Server) answersSeen(ctx context.Context, u *user.User, answers []teamma
 		}
 	}
 	return seen, nil
+}
+
+// answersSeenIfTold is answersSeen of answers just stored: nothing after
+// that is an error, or the writer would send them again, so where it is
+// not told what u may see, it is nothing.
+func (s *Server) answersSeenIfTold(ctx context.Context, u *user.User, answers []teammail.Answer) map[contact.Question]bool {
+	seen, err := s.answersSeen(ctx, u, answers)
+	if err != nil {
+		return nil
+	}
+	return seen
 }
 
 // answererSeen says whether u may be told who wrote a for the team.

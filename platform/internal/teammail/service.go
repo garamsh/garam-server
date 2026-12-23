@@ -3,6 +3,7 @@ package teammail
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -146,6 +147,29 @@ type Waits struct {
 // and still say that there may be more. Holder is empty where the one
 // who took a piece can no longer receive it.
 func (s *Service) Received(ctx context.Context, org grn.GRN, address string, size int, after listfilter.Cursor, ask Ask) (Waits, error) {
+	out, err := s.received(ctx, org, address, size, after, ask)
+	if err != nil || len(out.Pieces) == 0 {
+		return out, err
+	}
+	ids := make([]string, len(out.Pieces))
+	for i, p := range out.Pieces {
+		ids[i] = p.ID
+	}
+	bodies, err := s.Bodies(ctx, org, ids)
+	if err != nil {
+		return Waits{}, err
+	}
+	// One that went with its writer since it was found is not there.
+	out.Pieces = slices.DeleteFunc(out.Pieces, func(p Piece) bool { return bodies[p.ID] == "" })
+	for i, p := range out.Pieces {
+		out.Pieces[i].Body = bodies[p.ID]
+	}
+	return out, nil
+}
+
+// received is Received without the bodies, which are read of no piece
+// that is passed over.
+func (s *Service) received(ctx context.Context, org grn.GRN, address string, size int, after listfilter.Cursor, ask Ask) (Waits, error) {
 	c, err := s.Chart(ctx, org)
 	if err != nil {
 		return Waits{}, err

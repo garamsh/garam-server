@@ -20,6 +20,12 @@ SELECT user_grn FROM org_members
 WHERE org_grn = @org_grn AND role IN ('owner', 'admin') AND suspended_at IS NULL
 ORDER BY user_grn;
 
+-- name: LockTeam :exec
+-- One writes to a team at a time, so what waits is counted as it is
+-- until the transaction ends. Taken after LockShared by all who take
+-- both.
+SELECT pg_advisory_xact_lock(hashtextextended('team_mail/' || @team_grn::text, 0));
+
 -- name: CountWaiting :one
 SELECT count(*)::bigint AS at_team, count(*) FILTER (WHERE writer_grn = @writer_grn::text)::bigint AS of_writer
 FROM team_mail WHERE team_grn = @team_grn AND direction = 'in' AND answered_at IS NULL;
@@ -48,8 +54,12 @@ WHERE m.id IN (
 )
 ORDER BY m.created_at, m.id;
 
+-- name: ListBodies :many
+SELECT id, body FROM team_mail WHERE org_grn = @org_grn AND id = ANY(@ids::text[]);
+
 -- name: GetPiece :one
-SELECT * FROM team_mail_read WHERE id = @id AND org_grn = @org_grn AND direction = 'in';
+SELECT sqlc.embed(m), b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+WHERE m.id = @id AND m.org_grn = @org_grn AND m.direction = 'in';
 
 -- name: LockPiece :one
 SELECT id FROM team_mail WHERE id = @id AND org_grn = @org_grn AND direction = 'in' FOR UPDATE;
@@ -70,21 +80,22 @@ RETURNING id;
 UPDATE team_mail SET answered_at = now() WHERE id = @id;
 
 -- name: GetAnswer :one
-SELECT * FROM team_mail_read WHERE id = @id AND direction = 'out';
+SELECT sqlc.embed(m), b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+WHERE m.id = @id AND m.direction = 'out';
 
 -- name: ListReplies :many
-SELECT * FROM team_mail_read m
+SELECT sqlc.embed(m), b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = @person_grn::text AND o.direction = 'out'
       AND (o.created_at < @before OR (o.created_at = @before AND o.id > @after_id::text))
-      AND EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = o.org_grn AND s.user_grn = o.for_grn)
+      AND EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = o.org_grn AND s.user_grn = o.for_grn AND s.suspended_at IS NULL)
     ORDER BY o.created_at DESC, o.id LIMIT @max
 )
 ORDER BY m.created_at DESC, m.id;
 
 -- name: ListAnswersWaiting :many
-SELECT * FROM team_mail_read m
+SELECT sqlc.embed(m), b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = @bot_grn::text AND o.direction = 'out' AND o.org_grn = @org_grn AND o.taken_at IS NULL

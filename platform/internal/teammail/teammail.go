@@ -177,8 +177,11 @@ type Store interface {
 	// Send stores the draft for whom settle says, or answers
 	// ErrTeamFull, ErrSenderFull or ErrInReplyTo.
 	Send(ctx context.Context, org grn.GRN, d Draft, settle Settle) (Piece, error)
-	// Waiting answers the pieces sel names, the oldest first.
+	// Waiting answers the pieces sel names, the oldest first, without
+	// their bodies.
 	Waiting(ctx context.Context, org grn.GRN, sel Selection, f listfilter.Filter) ([]Piece, error)
+	// Bodies answers the body of each piece of ids there is.
+	Bodies(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error)
 	// Piece answers one, answered or not, or ErrNotFound.
 	Piece(ctx context.Context, org grn.GRN, id string) (Piece, error)
 	// Take has holder hold the piece where settle allows it.
@@ -186,7 +189,7 @@ type Store interface {
 	// Reply takes the piece as Take does and stores by's answer to it.
 	Reply(ctx context.Context, org grn.GRN, id, holder string, by Party, body string, settle SettleHeld) (Answer, error)
 	// Replies answers what was answered to person in the organizations
-	// they are a member of, the newest first.
+	// they are a member of and not suspended in, the newest first.
 	Replies(ctx context.Context, person grn.GRN, f listfilter.Filter) ([]Answer, error)
 	// AnswersWaiting answers what was answered to bot that it has not
 	// taken, the oldest first, and TakeAnswer marks one taken, or is

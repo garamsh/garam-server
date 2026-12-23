@@ -84,11 +84,7 @@ func (s *Server) answerAsTeam(r *http.Request, c *caller, id, body string) (apig
 	if err != nil {
 		return apigen.BotMail{}, err
 	}
-	seen, err := s.seenBy(ctx, c, []contact.Question{readingTeam(a.Team)})
-	if err != nil {
-		return apigen.BotMail{}, err
-	}
-	out := teamAnswerToBot(c.user, a, seen)
+	out := teamAnswerToBot(c.user, a, s.answersSeenIfTold(ctx, c.user, []teammail.Answer{a}))
 	out.Person, out.Direction, out.Team.Side = a.For, apigen.BotMailDirection(registration.DirectionOut), apigen.BotMailToTeam
 	return out, nil
 }

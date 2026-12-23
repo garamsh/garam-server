@@ -34,44 +34,51 @@ func (q *Queries) CountWaiting(ctx context.Context, arg CountWaitingParams) (Cou
 }
 
 const getAnswer = `-- name: GetAnswer :one
-SELECT id, org_grn, team_grn, team_name, direction, writer_grn, writer_person_name, writer_bot_name, writer_owner, by_garam, for_grn, body, in_reply_to, created_at, received, via_grn, via_contact, via_receives, via_owner, holder_grn, holder_person_name, holder_bot_name, held_at, answered_at, taken_at FROM team_mail_read WHERE id = $1 AND direction = 'out'
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+WHERE m.id = $1 AND m.direction = 'out'
 `
 
-func (q *Queries) GetAnswer(ctx context.Context, id string) (TeamMailRead, error) {
+type GetAnswerRow struct {
+	TeamMailRead TeamMailRead
+	Body         string
+}
+
+func (q *Queries) GetAnswer(ctx context.Context, id string) (GetAnswerRow, error) {
 	row := q.db.QueryRow(ctx, getAnswer, id)
-	var i TeamMailRead
+	var i GetAnswerRow
 	err := row.Scan(
-		&i.ID,
-		&i.OrgGrn,
-		&i.TeamGrn,
-		&i.TeamName,
-		&i.Direction,
-		&i.WriterGrn,
-		&i.WriterPersonName,
-		&i.WriterBotName,
-		&i.WriterOwner,
-		&i.ByGaram,
-		&i.ForGrn,
+		&i.TeamMailRead.ID,
+		&i.TeamMailRead.OrgGrn,
+		&i.TeamMailRead.TeamGrn,
+		&i.TeamMailRead.TeamName,
+		&i.TeamMailRead.Direction,
+		&i.TeamMailRead.WriterGrn,
+		&i.TeamMailRead.WriterPersonName,
+		&i.TeamMailRead.WriterBotName,
+		&i.TeamMailRead.WriterOwner,
+		&i.TeamMailRead.ByGaram,
+		&i.TeamMailRead.ForGrn,
+		&i.TeamMailRead.InReplyTo,
+		&i.TeamMailRead.CreatedAt,
+		&i.TeamMailRead.Received,
+		&i.TeamMailRead.ViaGrn,
+		&i.TeamMailRead.ViaContact,
+		&i.TeamMailRead.ViaReceives,
+		&i.TeamMailRead.ViaOwner,
+		&i.TeamMailRead.HolderGrn,
+		&i.TeamMailRead.HolderPersonName,
+		&i.TeamMailRead.HolderBotName,
+		&i.TeamMailRead.HeldAt,
+		&i.TeamMailRead.AnsweredAt,
+		&i.TeamMailRead.TakenAt,
 		&i.Body,
-		&i.InReplyTo,
-		&i.CreatedAt,
-		&i.Received,
-		&i.ViaGrn,
-		&i.ViaContact,
-		&i.ViaReceives,
-		&i.ViaOwner,
-		&i.HolderGrn,
-		&i.HolderPersonName,
-		&i.HolderBotName,
-		&i.HeldAt,
-		&i.AnsweredAt,
-		&i.TakenAt,
 	)
 	return i, err
 }
 
 const getPiece = `-- name: GetPiece :one
-SELECT id, org_grn, team_grn, team_name, direction, writer_grn, writer_person_name, writer_bot_name, writer_owner, by_garam, for_grn, body, in_reply_to, created_at, received, via_grn, via_contact, via_receives, via_owner, holder_grn, holder_person_name, holder_bot_name, held_at, answered_at, taken_at FROM team_mail_read WHERE id = $1 AND org_grn = $2 AND direction = 'in'
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+WHERE m.id = $1 AND m.org_grn = $2 AND m.direction = 'in'
 `
 
 type GetPieceParams struct {
@@ -79,35 +86,40 @@ type GetPieceParams struct {
 	OrgGrn string
 }
 
-func (q *Queries) GetPiece(ctx context.Context, arg GetPieceParams) (TeamMailRead, error) {
+type GetPieceRow struct {
+	TeamMailRead TeamMailRead
+	Body         string
+}
+
+func (q *Queries) GetPiece(ctx context.Context, arg GetPieceParams) (GetPieceRow, error) {
 	row := q.db.QueryRow(ctx, getPiece, arg.ID, arg.OrgGrn)
-	var i TeamMailRead
+	var i GetPieceRow
 	err := row.Scan(
-		&i.ID,
-		&i.OrgGrn,
-		&i.TeamGrn,
-		&i.TeamName,
-		&i.Direction,
-		&i.WriterGrn,
-		&i.WriterPersonName,
-		&i.WriterBotName,
-		&i.WriterOwner,
-		&i.ByGaram,
-		&i.ForGrn,
+		&i.TeamMailRead.ID,
+		&i.TeamMailRead.OrgGrn,
+		&i.TeamMailRead.TeamGrn,
+		&i.TeamMailRead.TeamName,
+		&i.TeamMailRead.Direction,
+		&i.TeamMailRead.WriterGrn,
+		&i.TeamMailRead.WriterPersonName,
+		&i.TeamMailRead.WriterBotName,
+		&i.TeamMailRead.WriterOwner,
+		&i.TeamMailRead.ByGaram,
+		&i.TeamMailRead.ForGrn,
+		&i.TeamMailRead.InReplyTo,
+		&i.TeamMailRead.CreatedAt,
+		&i.TeamMailRead.Received,
+		&i.TeamMailRead.ViaGrn,
+		&i.TeamMailRead.ViaContact,
+		&i.TeamMailRead.ViaReceives,
+		&i.TeamMailRead.ViaOwner,
+		&i.TeamMailRead.HolderGrn,
+		&i.TeamMailRead.HolderPersonName,
+		&i.TeamMailRead.HolderBotName,
+		&i.TeamMailRead.HeldAt,
+		&i.TeamMailRead.AnsweredAt,
+		&i.TeamMailRead.TakenAt,
 		&i.Body,
-		&i.InReplyTo,
-		&i.CreatedAt,
-		&i.Received,
-		&i.ViaGrn,
-		&i.ViaContact,
-		&i.ViaReceives,
-		&i.ViaOwner,
-		&i.HolderGrn,
-		&i.HolderPersonName,
-		&i.HolderBotName,
-		&i.HeldAt,
-		&i.AnsweredAt,
-		&i.TakenAt,
 	)
 	return i, err
 }
@@ -237,7 +249,7 @@ func (q *Queries) ListAdmins(ctx context.Context, orgGrn string) ([]string, erro
 }
 
 const listAnswersWaiting = `-- name: ListAnswersWaiting :many
-SELECT id, org_grn, team_grn, team_name, direction, writer_grn, writer_person_name, writer_bot_name, writer_owner, by_garam, for_grn, body, in_reply_to, created_at, received, via_grn, via_contact, via_receives, via_owner, holder_grn, holder_person_name, holder_bot_name, held_at, answered_at, taken_at FROM team_mail_read m
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = $1::text AND o.direction = 'out' AND o.org_grn = $2 AND o.taken_at IS NULL
@@ -255,7 +267,12 @@ type ListAnswersWaitingParams struct {
 	Max     int32
 }
 
-func (q *Queries) ListAnswersWaiting(ctx context.Context, arg ListAnswersWaitingParams) ([]TeamMailRead, error) {
+type ListAnswersWaitingRow struct {
+	TeamMailRead TeamMailRead
+	Body         string
+}
+
+func (q *Queries) ListAnswersWaiting(ctx context.Context, arg ListAnswersWaitingParams) ([]ListAnswersWaitingRow, error) {
 	rows, err := q.db.Query(ctx, listAnswersWaiting,
 		arg.BotGrn,
 		arg.OrgGrn,
@@ -267,36 +284,70 @@ func (q *Queries) ListAnswersWaiting(ctx context.Context, arg ListAnswersWaiting
 		return nil, err
 	}
 	defer rows.Close()
-	var items []TeamMailRead
+	var items []ListAnswersWaitingRow
 	for rows.Next() {
-		var i TeamMailRead
+		var i ListAnswersWaitingRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.OrgGrn,
-			&i.TeamGrn,
-			&i.TeamName,
-			&i.Direction,
-			&i.WriterGrn,
-			&i.WriterPersonName,
-			&i.WriterBotName,
-			&i.WriterOwner,
-			&i.ByGaram,
-			&i.ForGrn,
+			&i.TeamMailRead.ID,
+			&i.TeamMailRead.OrgGrn,
+			&i.TeamMailRead.TeamGrn,
+			&i.TeamMailRead.TeamName,
+			&i.TeamMailRead.Direction,
+			&i.TeamMailRead.WriterGrn,
+			&i.TeamMailRead.WriterPersonName,
+			&i.TeamMailRead.WriterBotName,
+			&i.TeamMailRead.WriterOwner,
+			&i.TeamMailRead.ByGaram,
+			&i.TeamMailRead.ForGrn,
+			&i.TeamMailRead.InReplyTo,
+			&i.TeamMailRead.CreatedAt,
+			&i.TeamMailRead.Received,
+			&i.TeamMailRead.ViaGrn,
+			&i.TeamMailRead.ViaContact,
+			&i.TeamMailRead.ViaReceives,
+			&i.TeamMailRead.ViaOwner,
+			&i.TeamMailRead.HolderGrn,
+			&i.TeamMailRead.HolderPersonName,
+			&i.TeamMailRead.HolderBotName,
+			&i.TeamMailRead.HeldAt,
+			&i.TeamMailRead.AnsweredAt,
+			&i.TeamMailRead.TakenAt,
 			&i.Body,
-			&i.InReplyTo,
-			&i.CreatedAt,
-			&i.Received,
-			&i.ViaGrn,
-			&i.ViaContact,
-			&i.ViaReceives,
-			&i.ViaOwner,
-			&i.HolderGrn,
-			&i.HolderPersonName,
-			&i.HolderBotName,
-			&i.HeldAt,
-			&i.AnsweredAt,
-			&i.TakenAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBodies = `-- name: ListBodies :many
+SELECT id, body FROM team_mail WHERE org_grn = $1 AND id = ANY($2::text[])
+`
+
+type ListBodiesParams struct {
+	OrgGrn string
+	Ids    []string
+}
+
+type ListBodiesRow struct {
+	ID   string
+	Body string
+}
+
+func (q *Queries) ListBodies(ctx context.Context, arg ListBodiesParams) ([]ListBodiesRow, error) {
+	rows, err := q.db.Query(ctx, listBodies, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBodiesRow
+	for rows.Next() {
+		var i ListBodiesRow
+		if err := rows.Scan(&i.ID, &i.Body); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -355,12 +406,12 @@ func (q *Queries) ListPlaces(ctx context.Context, orgGrn string) ([]ListPlacesRo
 }
 
 const listReplies = `-- name: ListReplies :many
-SELECT id, org_grn, team_grn, team_name, direction, writer_grn, writer_person_name, writer_bot_name, writer_owner, by_garam, for_grn, body, in_reply_to, created_at, received, via_grn, via_contact, via_receives, via_owner, holder_grn, holder_person_name, holder_bot_name, held_at, answered_at, taken_at FROM team_mail_read m
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = $1::text AND o.direction = 'out'
       AND (o.created_at < $2 OR (o.created_at = $2 AND o.id > $3::text))
-      AND EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = o.org_grn AND s.user_grn = o.for_grn)
+      AND EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = o.org_grn AND s.user_grn = o.for_grn AND s.suspended_at IS NULL)
     ORDER BY o.created_at DESC, o.id LIMIT $4
 )
 ORDER BY m.created_at DESC, m.id
@@ -373,7 +424,12 @@ type ListRepliesParams struct {
 	Max       int32
 }
 
-func (q *Queries) ListReplies(ctx context.Context, arg ListRepliesParams) ([]TeamMailRead, error) {
+type ListRepliesRow struct {
+	TeamMailRead TeamMailRead
+	Body         string
+}
+
+func (q *Queries) ListReplies(ctx context.Context, arg ListRepliesParams) ([]ListRepliesRow, error) {
 	rows, err := q.db.Query(ctx, listReplies,
 		arg.PersonGrn,
 		arg.Before,
@@ -384,35 +440,35 @@ func (q *Queries) ListReplies(ctx context.Context, arg ListRepliesParams) ([]Tea
 		return nil, err
 	}
 	defer rows.Close()
-	var items []TeamMailRead
+	var items []ListRepliesRow
 	for rows.Next() {
-		var i TeamMailRead
+		var i ListRepliesRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.OrgGrn,
-			&i.TeamGrn,
-			&i.TeamName,
-			&i.Direction,
-			&i.WriterGrn,
-			&i.WriterPersonName,
-			&i.WriterBotName,
-			&i.WriterOwner,
-			&i.ByGaram,
-			&i.ForGrn,
+			&i.TeamMailRead.ID,
+			&i.TeamMailRead.OrgGrn,
+			&i.TeamMailRead.TeamGrn,
+			&i.TeamMailRead.TeamName,
+			&i.TeamMailRead.Direction,
+			&i.TeamMailRead.WriterGrn,
+			&i.TeamMailRead.WriterPersonName,
+			&i.TeamMailRead.WriterBotName,
+			&i.TeamMailRead.WriterOwner,
+			&i.TeamMailRead.ByGaram,
+			&i.TeamMailRead.ForGrn,
+			&i.TeamMailRead.InReplyTo,
+			&i.TeamMailRead.CreatedAt,
+			&i.TeamMailRead.Received,
+			&i.TeamMailRead.ViaGrn,
+			&i.TeamMailRead.ViaContact,
+			&i.TeamMailRead.ViaReceives,
+			&i.TeamMailRead.ViaOwner,
+			&i.TeamMailRead.HolderGrn,
+			&i.TeamMailRead.HolderPersonName,
+			&i.TeamMailRead.HolderBotName,
+			&i.TeamMailRead.HeldAt,
+			&i.TeamMailRead.AnsweredAt,
+			&i.TeamMailRead.TakenAt,
 			&i.Body,
-			&i.InReplyTo,
-			&i.CreatedAt,
-			&i.Received,
-			&i.ViaGrn,
-			&i.ViaContact,
-			&i.ViaReceives,
-			&i.ViaOwner,
-			&i.HolderGrn,
-			&i.HolderPersonName,
-			&i.HolderBotName,
-			&i.HeldAt,
-			&i.AnsweredAt,
-			&i.TakenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -425,7 +481,7 @@ func (q *Queries) ListReplies(ctx context.Context, arg ListRepliesParams) ([]Tea
 }
 
 const listWaiting = `-- name: ListWaiting :many
-SELECT id, org_grn, team_grn, team_name, direction, writer_grn, writer_person_name, writer_bot_name, writer_owner, by_garam, for_grn, body, in_reply_to, created_at, received, via_grn, via_contact, via_receives, via_owner, holder_grn, holder_person_name, holder_bot_name, held_at, answered_at, taken_at FROM team_mail_read m
+SELECT id, org_grn, team_grn, team_name, direction, writer_grn, writer_person_name, writer_bot_name, writer_owner, by_garam, for_grn, in_reply_to, created_at, received, via_grn, via_contact, via_receives, via_owner, holder_grn, holder_person_name, holder_bot_name, held_at, answered_at, taken_at FROM team_mail_read m
 WHERE m.id IN (
     SELECT w.id FROM team_mail w
     WHERE w.org_grn = $1 AND w.direction = 'in' AND w.answered_at IS NULL
@@ -475,7 +531,6 @@ func (q *Queries) ListWaiting(ctx context.Context, arg ListWaitingParams) ([]Tea
 			&i.WriterOwner,
 			&i.ByGaram,
 			&i.ForGrn,
-			&i.Body,
 			&i.InReplyTo,
 			&i.CreatedAt,
 			&i.Received,
@@ -524,6 +579,18 @@ SELECT pg_advisory_xact_lock_shared(hashtextextended($1::text, 0))
 // mail is as it is read until the transaction ends.
 func (q *Queries) LockShared(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, lockShared, orgGrn)
+	return err
+}
+
+const lockTeam = `-- name: LockTeam :exec
+SELECT pg_advisory_xact_lock(hashtextextended('team_mail/' || $1::text, 0))
+`
+
+// One writes to a team at a time, so what waits is counted as it is
+// until the transaction ends. Taken after LockShared by all who take
+// both.
+func (q *Queries) LockTeam(ctx context.Context, teamGrn string) error {
+	_, err := q.db.Exec(ctx, lockTeam, teamGrn)
 	return err
 }
 

@@ -421,7 +421,8 @@ FROM registered_bot_mail m
 WHERE m.person_grn = $1::text AND m.direction = 'out'
   AND (m.created_at < $2 OR (m.created_at = $2 AND m.id > $3::text))
   AND EXISTS (SELECT 1 FROM org_members om
-              WHERE om.org_grn = bot_mail_org(m.bot_grn) AND om.user_grn = m.person_grn)
+              WHERE om.org_grn = bot_mail_org(m.bot_grn) AND om.user_grn = m.person_grn
+                AND om.suspended_at IS NULL)
 ORDER BY m.created_at DESC, m.id
 LIMIT $4
 `

@@ -310,16 +310,19 @@ bot the writer may not write to is passed over, which the policy service
 is asked before the transaction that writes. The transaction decides
 again under the organization's lock in its shared form, and begins again
 where it meets a bot that was not asked about. `sendTeamMail` stores a
-piece, 1,000 waiting at a team and 100 of one writer's. A person has
-`listMyTeamMail`, `takeTeamMail`, `replyTeamMail` and
-`listMyTeamReplies`. A bot has the routes of its own mail, where a
+piece, 1,000 waiting at a team and 100 of one writer's, which it counts
+under a lock on the team's mail taken after the organization's. A person
+has `listMyTeamMail`, `takeTeamMail`, `replyTeamMail` and
+`listMyTeamReplies`, whose answers they read, as those of
+`listMyBotReplies`, while they are a member and not suspended. A bot has the routes of its own mail, where a
 team's is listed for a client that asks with `teamMail`. The first who
 takes a piece holds it while they receive, one piece has one answer, and
 only who wrote the piece reads it. `receivedBy`, at a send, among the
 contacts and on a team, names whose contact receives where the caller
 may read every team up to that one, and is absent otherwise. A deleted
 team leaves an answer of garam's to each piece nobody answered. An
-account and a bot take what they wrote and what was answered them along.
+account and a bot take what they wrote and what was answered them along,
+and are named in no piece they held or received.
 None of it wakes a bot. Not built: what a bot keeps, and who is gone.
 
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363

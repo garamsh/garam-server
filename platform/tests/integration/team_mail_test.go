@@ -462,6 +462,12 @@ func TestTeamMail_ADeletedTeamAnswersWhoWaits(t *testing.T) {
 	require.Len(t, told, 1)
 	assert.True(t, told[0].ByGaram)
 
+	w.suspend(w.cy)
+	suspended, err := w.mail.Replies(ctx, w.cy, page)
+	require.NoError(t, err)
+	assert.Empty(t, suspended, "one who is suspended reads nothing of the organization's")
+	w.exec(t, `UPDATE org_members SET suspended_at = NULL WHERE user_grn = $1`, w.cy.String())
+
 	// The one above goes too: who it had received for has nobody, so the
 	// administrators do.
 	under := w.group("tmgone-under")
@@ -509,6 +515,22 @@ func TestTeamMail_IsBounded(t *testing.T) {
 	assert.ErrorIs(t, err, teammail.ErrTeamFull)
 	assert.Equal(t, errorx.KindResourceExhausted, errorx.KindOf(err))
 
+	// Of two sent at once for the last place, one goes.
+	for range 20 {
+		w.exec(t, `DELETE FROM team_mail WHERE id = (SELECT id FROM team_mail WHERE team_grn = $1 AND writer_grn = $2 LIMIT 1)`,
+			w.team.String(), w.sender.String())
+		a, b := together(
+			func() error { _, _, err := w.send(w.owner, w.team, "a"); return err },
+			func() error { _, _, err := w.send(w.second, w.team, "b"); return err },
+		)
+		if a != nil {
+			a, b = b, a
+		}
+		require.NoError(t, a)
+		require.ErrorIs(t, b, teammail.ErrTeamFull)
+		w.exec(t, `UPDATE team_mail SET writer_grn = $2 WHERE team_grn = $1 AND body IN ('a', 'b')`, w.team.String(), w.sender.String())
+	}
+
 	// All of it is read, a page at a time, each once.
 	at, seen := listfilter.Cursor{}, map[string]bool{}
 	for {
@@ -531,6 +553,11 @@ func TestTeamMail_IsBounded(t *testing.T) {
 func TestTeamMail_GoesWithWhoWroteIt(t *testing.T) {
 	ctx := context.Background()
 	w := newTeamMailWorld(t, "tmclear")
+	w.names(w.top, w.cy.String())
+	under := w.group("tmclear-under")
+	require.NoError(t, w.patch(under, org.GroupPatch{Parent: &w.top}))
+	w.sent(w.sender, under, "for the one above")
+	assert.Equal(t, 1, w.count(t, `SELECT count(*) FROM team_mail WHERE via_contact = $1`, w.cy.String()))
 	w.names(w.team, w.cy.String())
 	require.NoError(t, w.answer(w.cy, w.sent(w.sender, w.team, "to cy"), "from cy"))
 	w.names(w.team, w.sender.String())
@@ -544,7 +571,8 @@ func TestTeamMail_GoesWithWhoWroteIt(t *testing.T) {
 	require.Len(t, mine, 1)
 	assert.Equal(t, "from cy", mine[0].Body)
 	assert.Empty(t, mine[0].By.GRN)
-	assert.Zero(t, w.count(t, `SELECT count(*) FROM team_mail WHERE $1 IN (writer_grn, for_grn, holder_grn)`, w.cy.String()))
+	assert.Zero(t, w.count(t, `SELECT count(*) FROM team_mail WHERE $1 IN (writer_grn, for_grn, holder_grn, via_contact)`, w.cy.String()))
+	assert.Equal(t, []string{"for the one above"}, w.reads(w.admin), "whom it had received for is gone")
 
 	w.exec(t, `DELETE FROM registered_bots WHERE grn = $1`, w.registered.String())
 	assert.Empty(t, w.reads(w.sender))

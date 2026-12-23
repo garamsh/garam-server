@@ -92,6 +92,9 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d teammail.Draft, settle 
 				return teammail.ErrInReplyTo
 			}
 		}
+		if err := q.LockTeam(ctx, d.Team); err != nil {
+			return pgxerr.Classify(err, "lock a team's mail", nil, nil)
+		}
 		waiting, err := q.CountWaiting(ctx, db.CountWaitingParams{TeamGrn: d.Team, WriterGrn: d.Writer.GRN})
 		switch {
 		case err != nil:
@@ -172,6 +175,19 @@ func (s *Store) Waiting(ctx context.Context, org grn.GRN, sel teammail.Selection
 	return out, nil
 }
 
+// Bodies implements teammail.Store.
+func (s *Store) Bodies(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error) {
+	rows, err := s.q.ListBodies(ctx, db.ListBodiesParams{OrgGrn: org.String(), Ids: ids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read a team's mail", nil, nil)
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.Body
+	}
+	return out, nil
+}
+
 // Piece implements teammail.Store.
 func (s *Store) Piece(ctx context.Context, org grn.GRN, id string) (teammail.Piece, error) {
 	return piece(ctx, s.q, org, id)
@@ -182,7 +198,9 @@ func piece(ctx context.Context, q *db.Queries, org grn.GRN, id string) (teammail
 	if err != nil {
 		return teammail.Piece{}, pgxerr.Classify(err, "get a team's mail", teammail.ErrNotFound, nil)
 	}
-	return pieceOf(org, r), nil
+	p := pieceOf(org, r.TeamMailRead)
+	p.Body = r.Body
+	return p, nil
 }
 
 // Take implements teammail.Store.
@@ -238,10 +256,10 @@ func (s *Store) Reply(
 		if err != nil {
 			return pgxerr.Classify(err, op, nil, nil)
 		}
-		if out, err = answerOf(r); err != nil {
+		if out, err = answerOf(r.TeamMailRead, r.Body); err != nil {
 			return err
 		}
-		return record(ctx, tx, by, r.ForGrn, answer, out.CreatedAt)
+		return record(ctx, tx, by, out.For, answer, out.CreatedAt)
 	})
 	return out, err
 }
@@ -258,7 +276,7 @@ func (s *Store) Replies(ctx context.Context, person grn.GRN, f listfilter.Filter
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list teams' answers", nil, nil)
 	}
-	return answersOf(rows)
+	return answersOf(rows, func(r db.ListRepliesRow) (db.TeamMailRead, string) { return r.TeamMailRead, r.Body })
 }
 
 // AnswersWaiting implements teammail.Store.
@@ -273,7 +291,7 @@ func (s *Store) AnswersWaiting(ctx context.Context, org, bot grn.GRN, f listfilt
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list teams' answers to a bot", nil, nil)
 	}
-	return answersOf(rows)
+	return answersOf(rows, func(r db.ListAnswersWaitingRow) (db.TeamMailRead, string) { return r.TeamMailRead, r.Body })
 }
 
 // TakeAnswer implements teammail.Store.
@@ -282,11 +300,12 @@ func (s *Store) TakeAnswer(ctx context.Context, org, bot grn.GRN, id string) err
 	return pgxerr.Classify(err, "take a team's answer", teammail.ErrNotFound, nil)
 }
 
+// pieceOf is r without its body.
 func pieceOf(org grn.GRN, r db.TeamMailRead) teammail.Piece {
 	return teammail.Piece{
 		ID: r.ID, Org: org, Team: r.TeamGrn, TeamName: naming.Shown(r.TeamName),
 		Writer: teammail.Party{GRN: r.WriterGrn, Owner: r.WriterOwner}, WriterName: nameOf(r.WriterBotName, r.WriterPersonName),
-		Body: r.Body, InReplyTo: r.InReplyTo, CreatedAt: r.CreatedAt.Time.UTC(),
+		InReplyTo: r.InReplyTo, CreatedAt: r.CreatedAt.Time.UTC(),
 		Received: teammail.Received(r.Received), Via: r.ViaGrn, ViaContact: partyAt(org, r.ViaContact, r.ViaOwner), ViaReceives: r.ViaReceives,
 		Holder: r.HolderGrn, HolderName: nameOf(r.HolderBotName, r.HolderPersonName), HeldAt: at(r.HeldAt), AnsweredAt: at(r.AnsweredAt),
 	}
@@ -300,18 +319,18 @@ func nameOf(bot, person string) string {
 	return naming.OfPerson(person)
 }
 
-func answersOf(rows []db.TeamMailRead) ([]teammail.Answer, error) {
+func answersOf[R any](rows []R, parts func(R) (db.TeamMailRead, string)) ([]teammail.Answer, error) {
 	out := make([]teammail.Answer, len(rows))
 	for i, r := range rows {
 		var err error
-		if out[i], err = answerOf(r); err != nil {
+		if out[i], err = answerOf(parts(r)); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
 }
 
-func answerOf(r db.TeamMailRead) (teammail.Answer, error) {
+func answerOf(r db.TeamMailRead, body string) (teammail.Answer, error) {
 	org, err := grn.Parse(r.OrgGrn)
 	if err != nil {
 		return teammail.Answer{}, errorx.Wrap(err, "a stored organization's GRN", errorx.KindInternal)
@@ -319,7 +338,7 @@ func answerOf(r db.TeamMailRead) (teammail.Answer, error) {
 	return teammail.Answer{
 		ID: r.ID, Org: org, Team: r.TeamGrn, TeamName: naming.Shown(r.TeamName),
 		By: teammail.Party{GRN: r.WriterGrn, Owner: r.WriterOwner}, ByName: nameOf(r.WriterBotName, r.WriterPersonName), ByGaram: r.ByGaram, For: r.ForGrn,
-		InReplyTo: r.InReplyTo, Body: r.Body, CreatedAt: r.CreatedAt.Time.UTC(),
+		InReplyTo: r.InReplyTo, Body: body, CreatedAt: r.CreatedAt.Time.UTC(),
 	}, nil
 }
 

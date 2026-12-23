@@ -22,7 +22,8 @@ CREATE TABLE team_mail (
     created_at  timestamptz NOT NULL DEFAULT now(),
     -- Who received a piece when it was stored: the team's own contact,
     -- the one of a team above, whom via_grn and via_contact name, or the
-    -- organization's owners and administrators.
+    -- organization's owners and administrators. via_contact is cleared
+    -- with the account or the bot it names.
     received    text CHECK (received IN ('team', 'above', 'admins')),
     via_grn     text,
     via_contact text,
@@ -37,13 +38,14 @@ CREATE TABLE team_mail (
     CHECK (direction = 'in' OR in_reply_to IS NOT NULL),
     CHECK ((holder_grn IS NULL) = (held_at IS NULL)),
     CHECK ((received IS NOT DISTINCT FROM 'above') = (via_grn IS NOT NULL)),
-    CHECK ((via_grn IS NULL) = (via_contact IS NULL))
+    CHECK (via_contact IS NULL OR via_grn IS NOT NULL)
 );
 CREATE INDEX team_mail_waiting_idx ON team_mail (org_grn, created_at, id) WHERE direction = 'in' AND answered_at IS NULL;
 CREATE INDEX team_mail_team_waiting_idx ON team_mail (team_grn, writer_grn) WHERE direction = 'in' AND answered_at IS NULL;
 CREATE INDEX team_mail_for_idx ON team_mail (for_grn, created_at, id) WHERE direction = 'out';
 CREATE INDEX team_mail_writer_idx ON team_mail (writer_grn);
 CREATE INDEX team_mail_holder_idx ON team_mail (holder_grn) WHERE holder_grn IS NOT NULL;
+CREATE INDEX team_mail_via_idx ON team_mail (via_contact) WHERE via_contact IS NOT NULL;
 -- One piece has one answer.
 CREATE UNIQUE INDEX team_mail_answer_idx ON team_mail (in_reply_to) WHERE direction = 'out';
 
@@ -56,6 +58,7 @@ LANGUAGE sql VOLATILE AS $$
     DELETE FROM team_mail WHERE for_grn = p_who AND direction = 'out';
     UPDATE team_mail SET writer_grn = NULL WHERE writer_grn = p_who;
     UPDATE team_mail SET holder_grn = NULL, held_at = NULL WHERE holder_grn = p_who;
+    UPDATE team_mail SET via_contact = NULL WHERE via_contact = p_who;
 $$;
 CREATE FUNCTION team_mail_clear_row() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -85,14 +88,15 @@ CREATE TRIGGER team_mail_clear_declaration AFTER DELETE OR UPDATE OF tombstoned 
 -- A piece or an answer with what is read of whoever it names: who wrote
 -- it, for whom a bot that wrote it acts, which is empty where it is no
 -- member or bot of the organization any more, and whether the contact
--- above who received it can still, for whom that one acts.
+-- above who received it can still, for whom that one acts. It has no
+-- body: a list reads those of what it shows alone.
 CREATE VIEW team_mail_read AS
 SELECT m.id, m.org_grn, m.team_grn, coalesce(g.name, m.team_name)::text AS team_name, m.direction,
        coalesce(m.writer_grn, '')::text AS writer_grn,
        coalesce(wu.nickname, '')::text AS writer_person_name,
        coalesce(wb.name, wp.name, '')::text AS writer_bot_name,
        coalesce(wm.user_grn, wb.owner_grn, wp.org_grn, '')::text AS writer_owner,
-       m.by_garam, coalesce(m.for_grn, '')::text AS for_grn, m.body, coalesce(m.in_reply_to, '')::text AS in_reply_to, m.created_at,
+       m.by_garam, coalesce(m.for_grn, '')::text AS for_grn, coalesce(m.in_reply_to, '')::text AS in_reply_to, m.created_at,
        coalesce(m.received, '')::text AS received,
        coalesce(m.via_grn, '')::text AS via_grn, coalesce(m.via_contact, '')::text AS via_contact,
        (m.via_grn IS NOT NULL AND team_contact_receives(m.via_grn, m.via_contact))::boolean AS via_receives,

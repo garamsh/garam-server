@@ -124,7 +124,8 @@ FROM registered_bot_mail m
 WHERE m.person_grn = @person_grn::text AND m.direction = 'out'
   AND (m.created_at < @before OR (m.created_at = @before AND m.id > @after_id::text))
   AND EXISTS (SELECT 1 FROM org_members om
-              WHERE om.org_grn = bot_mail_org(m.bot_grn) AND om.user_grn = m.person_grn)
+              WHERE om.org_grn = bot_mail_org(m.bot_grn) AND om.user_grn = m.person_grn
+                AND om.suspended_at IS NULL)
 ORDER BY m.created_at DESC, m.id
 LIMIT @max;
 

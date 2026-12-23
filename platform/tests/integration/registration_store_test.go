@@ -268,6 +268,14 @@ func TestRegistrationStore_ChangeOfPlaceAndWhoReadsReplies(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got, "the owner reads no one else's mail")
 
+	_, err = w.pool.Exec(ctx, `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, w.sender.String())
+	require.NoError(t, err)
+	got, err = w.store.Replies(ctx, w.sender, listfilter.Filter{})
+	require.NoError(t, err)
+	assert.Empty(t, got, "one who is suspended reads none")
+	_, err = w.pool.Exec(ctx, `UPDATE org_members SET suspended_at = NULL WHERE user_grn = $1`, w.sender.String())
+	require.NoError(t, err)
+
 	require.NoError(t, w.store.End(ctx, b.GRN))
 	_, err = w.store.SetIsolation(ctx, b.GRN, registration.IsolationIsolated)
 	assert.ErrorIs(t, err, registration.ErrWrongState)

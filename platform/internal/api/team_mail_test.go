@@ -29,6 +29,8 @@ type teamRows struct {
 	pieces  []teammail.Piece
 	answers []teammail.Answer
 	taken   map[string]bool
+	// answered, where set, runs once an answer is stored.
+	answered func()
 }
 
 func (m *teamRows) at(n int) (string, time.Time) {
@@ -55,8 +57,17 @@ func (m *teamRows) Waiting(_ context.Context, _ grn.GRN, _ teammail.Selection, f
 	var out []teammail.Piece
 	for _, p := range m.pieces {
 		if p.AnsweredAt.IsZero() && follows(p.CreatedAt, p.ID, f.After) && len(out) < f.Limit {
+			p.Body = ""
 			out = append(out, p)
 		}
+	}
+	return out, nil
+}
+
+func (m *teamRows) Bodies(_ context.Context, _ grn.GRN, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range ids {
+		out[id] = m.find(id).Body
 	}
 	return out, nil
 }
@@ -99,6 +110,9 @@ func (m *teamRows) Reply(ctx context.Context, o grn.GRN, id, holder string, by t
 	a := teammail.Answer{Org: o, Team: p.Team, TeamName: p.TeamName, By: by, ByName: "Holder", For: p.Writer.GRN, InReplyTo: id, Body: body}
 	a.ID, a.CreatedAt = m.at(len(m.pieces) + len(m.answers) + 1)
 	m.answers = append(m.answers, a)
+	if m.answered != nil {
+		m.answered()
+	}
 	return a, nil
 }
 
@@ -219,6 +233,28 @@ func TestTeamMail_APersonWritesAndTheTeamAnswers(t *testing.T) {
 	assert.Nil(t, replies[0].Team.Name)
 
 	assert.Equal(t, http.StatusNotFound, f.send(t, f.pay, `{"body":"Hello?"}`, f.kim).Code, "a team one may not read is not there")
+}
+
+// TestTeamMail_AStoredAnswerIsNoError has the policy service fail once
+// the answer is stored: the answer is told, without the names nobody
+// could ask about, and is not to be sent again.
+func TestTeamMail_AStoredAnswerIsNoError(t *testing.T) {
+	f := newTeamMailFixture(t)
+	f.receives(f.pay, f.theBot())
+	require.Equal(t, http.StatusCreated, f.send(t, f.pay, `{"body":"Refund this."}`, f.admin).Code)
+	require.Equal(t, http.StatusCreated, f.send(t, f.ops, `{"body":"Refund that."}`, f.kim).Code)
+	f.mail.answered = func() {
+		f.f.decisions.ExpectedCalls = nil
+		f.f.answers(func(policydecision.Question) (bool, error) { return false, assert.AnError })
+	}
+	rec := f.bots(t, "POST", "/"+f.mail.pieces[0].ID+"/reply", `{"body":"Done."}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Nil(t, decodeBody[apigen.BotMail](t, rec).Team.Name)
+	rec = f.f.do(t, "POST", f.f.path("/team-mail/"+f.mail.pieces[1].ID+"/reply"), `{"body":"Done."}`, f.admin)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	reply := decodeBody[apigen.TeamReply](t, rec)
+	assert.Nil(t, reply.Team.Name)
+	assert.Equal(t, userGRNOf("admin-sub").String(), reply.By.Id, "one is told of themself")
 }
 
 // TestTeamMail_WhoReceivesIsSaidAsFarAsItMayBeRead holds receivedBy the

@@ -20,7 +20,6 @@ type TeamMailRead struct {
 	WriterOwner      string
 	ByGaram          bool
 	ForGrn           string
-	Body             string
 	InReplyTo        string
 	CreatedAt        pgtype.Timestamptz
 	Received         string

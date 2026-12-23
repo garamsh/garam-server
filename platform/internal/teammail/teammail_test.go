@@ -39,8 +39,11 @@ type fixed struct {
 	charts  []teammail.Chart
 	pieces  []teammail.Piece
 	read    int
+	bodies  int
 	stored  []teammail.Receiver
 	pending int
+	// gone is a piece that is deleted once it is found.
+	gone string
 }
 
 func (f *fixed) next() teammail.Chart {
@@ -69,6 +72,17 @@ func (f *fixed) Waiting(_ context.Context, _ grn.GRN, _ teammail.Selection, filt
 	}
 	out = out[:min(len(out), filter.Limit)]
 	f.read += len(out)
+	return out, nil
+}
+
+func (f *fixed) Bodies(_ context.Context, _ grn.GRN, ids []string) (map[string]string, error) {
+	f.bodies += len(ids)
+	out := map[string]string{}
+	for _, id := range ids {
+		if id != f.gone {
+			out[id] = "body " + id
+		}
+	}
 	return out, nil
 }
 
@@ -164,6 +178,7 @@ func TestReceived_StopsLookingAndSaysWhere(t *testing.T) {
 		assert.LessOrEqual(t, f.read, teammail.MaxScanned)
 		rounds++
 		for _, p := range w.Pieces {
+			assert.Equal(t, "body "+p.ID, p.Body)
 			got = append(got, p.ID)
 		}
 		if at = w.At; !w.More {
@@ -172,8 +187,16 @@ func TestReceived_StopsLookingAndSaysWhere(t *testing.T) {
 	}
 	assert.Equal(t, want, got)
 	assert.Equal(t, 3, rounds)
+	assert.Equal(t, len(want), f.bodies, "no body is read of what is passed over")
 
-	w, err := s.Received(context.Background(), acme, kim, 1, listfilter.Cursor{}, nil)
+	f.gone = want[0]
+	w, err := s.Received(context.Background(), acme, kim, 10, listfilter.Cursor{}, nil)
+	require.NoError(t, err)
+	for _, p := range w.Pieces {
+		assert.NotEqual(t, f.gone, p.ID, "one that went as it was read")
+	}
+
+	w, err = s.Received(context.Background(), acme, kim, 1, listfilter.Cursor{}, nil)
 	require.NoError(t, err)
 	assert.True(t, w.More, "a full page with another piece past it")
 	w, err = s.Received(context.Background(), acme, kim, 1, w.At, nil)
