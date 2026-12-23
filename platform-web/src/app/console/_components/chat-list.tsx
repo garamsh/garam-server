@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import {
   ArchiveFilter,
@@ -24,10 +24,10 @@ import { deleteChat, setChatSettings } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { UnreadLine } from "./unread-line";
-import { chatKind, chatTitle } from "./chat-kind";
+import { chatKind, chatTitle, onOwnPc } from "./chat-kind";
 import { ChatPreviewRow, ChatRow, OrgMark } from "./chat-rows";
 import { moreChats } from "./load-more-chats";
-import { orgHref } from "./navigation";
+import { chatHref, orgHref } from "./navigation";
 import type { ShellChat, ShellChats } from "./org-shell";
 import { useStatuses } from "./use-statuses";
 
@@ -88,6 +88,22 @@ export function ChatList({
   const [refused, setRefused] = useState<string>();
   const [pending, start] = useTransition();
   const [failed, setFailed] = useState(false);
+  const list = useRef<HTMLElement>(null);
+  // Where focus goes once the dialog closes over deleted rows: the row
+  // beside them, or with none, where a new chat is started.
+  const afterDelete = useRef<{ href: string | null }>(undefined);
+  useEffect(() => {
+    const to = afterDelete.current;
+    if (removing || !to) return;
+    afterDelete.current = undefined;
+    // After the dialog's own return of focus, to a button now gone.
+    setTimeout(() => {
+      const row =
+        to.href && list.current?.querySelector(`a[href="${to.href}"]`);
+      const target = row || document.querySelector('a[href$="chat?new=1"]');
+      (target as HTMLElement | null)?.focus();
+    });
+  }, [removing]);
   // An organization the newest read does not name, or whose chat the
   // caller may no longer read, leaves nothing behind.
   const member = (id: string) =>
@@ -175,7 +191,9 @@ export function ChatList({
   const chosen = orgs.length > 1 ? orgs.find(([id]) => id === only) : undefined;
   // With nothing archived there is no archive to be in.
   const anyArchived = rows.some((c) => c.archived);
-  const archive = inArchive && anyArchived;
+  // A page not read yet may hold one, so the archive is offered then too.
+  const mayArchive = anyArchived || more !== null;
+  const archive = inArchive && mayArchive;
   const shown = rows.filter(
     (c) => !!c.archived === archive && (!chosen || c.org === chosen[0]),
   );
@@ -229,7 +247,19 @@ export function ChatList({
         reason = answer.message;
       } else amend(one, null);
     }
-    leave(ones.filter((one) => !left.includes(one)));
+    const gone = ones.filter((one) => !left.includes(one));
+    if (gone.length > 0) {
+      const went = new Set(gone.map(keyOf));
+      const first = shown.findIndex((c) => went.has(keyOf(c)));
+      const stays = (c: ShellChat) => !went.has(keyOf(c));
+      const beside =
+        shown.slice(first + 1).find(stays) ??
+        shown.slice(0, first).findLast(stays);
+      afterDelete.current = {
+        href: beside ? chatHref(beside.org, beside.with) : null,
+      };
+    }
+    leave(gone);
     stopPicking();
     if (left.length === 0) return;
     // Confirming again goes on with what did not go.
@@ -251,6 +281,7 @@ export function ChatList({
 
   return (
     <nav
+      ref={list}
       aria-label={t("chat.list")}
       className="flex flex-col [--status-surface:var(--sidebar)]"
     >
@@ -349,6 +380,9 @@ export function ChatList({
           {t("chat.orgNone")}
         </p>
       )}
+      {shown.length === 0 && more && !pending && !failed && (
+        <ReadOn more={more} />
+      )}
       {more && (
         <Button
           type="button"
@@ -365,7 +399,7 @@ export function ChatList({
           {t("chat.moreFailed")}
         </p>
       )}
-      {anyArchived && (
+      {mayArchive && (
         <div className="flex px-2 py-1">
           <ArchiveFilter
             label={t("chat.archived")}
@@ -404,7 +438,9 @@ export function ChatList({
               removing.length === 1
                 ? t("chat.deleteTitle", { name: chatTitle(removing[0], t) })
                 : t("chat.deleteTitleMany", { count: removing.length }),
-            line: t("chat.deleteLine"),
+            line: removing.some((c) => onOwnPc(c.with))
+              ? t("chat.deleteLinePc")
+              : t("chat.deleteLine"),
             action: t("chat.delete"),
             working: t("chat.deleting"),
             cancel: t("chat.cancel"),
@@ -416,6 +452,16 @@ export function ChatList({
       )}
     </nav>
   );
+}
+
+/**
+ * Reads the next page where those read hold nothing to list, as when
+ * every chat of the first page is archived.
+ */
+function ReadOn({ more }: { more: () => void }) {
+  const read = useRef(more);
+  useEffect(() => read.current(), []);
+  return null;
 }
 
 /** Above this many, the organizations are one button's menu. */

@@ -16,6 +16,15 @@ export function chatKind(grn: string): MarkKind {
 }
 
 /**
+ * Whether the bot is one registered from a person's own computer: the
+ * identifiers that begin with `reg-` are those, and only those
+ * (migration 000190). Nothing tells such a computer to forget a chat.
+ */
+export function onOwnPc(grn: string): boolean {
+  return parseGrn(grn)?.identifier.startsWith("reg-") ?? false;
+}
+
+/**
  * What a chat is called: the caller's own name for it, else the other
  * one's, and a bot that is gone and left none by that alone.
  */

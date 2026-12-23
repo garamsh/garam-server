@@ -284,7 +284,23 @@ func (s *Store) SetSettings(ctx context.Context, org grn.GRN, me, with string, s
 // the conversation's name is moved after the messages: deleting those
 // waits for a claim in flight, which would otherwise draw a name that
 // outlived the chat.
+//
+// A turn of a message posted after the turns were locked is not among
+// them, so a reply to it can deadlock with the deletion; the deletion
+// PostgreSQL ends for it is run again.
 func (s *Store) Delete(ctx context.Context, org grn.GRN, me, bot string) error {
+	for attempt := 1; ; attempt++ {
+		err := s.deleteOnce(ctx, org, me, bot)
+		if attempt == deleteAttempts || !pgxerr.IsDeadlock(err) {
+			return err
+		}
+	}
+}
+
+// deleteAttempts bounds how often a deletion ended by a deadlock is run.
+const deleteAttempts = 3
+
+func (s *Store) deleteOnce(ctx context.Context, org grn.GRN, me, bot string) error {
 	return s.inTx(ctx, "delete chat", func(q *db.Queries) error {
 		if _, err := q.LockChatTurns(ctx, db.LockChatTurnsParams{OrgGrn: org.String(), BotGrn: bot, PersonGrn: me}); err != nil {
 			return pgxerr.Classify(err, "lock the chat's turns", nil, nil)

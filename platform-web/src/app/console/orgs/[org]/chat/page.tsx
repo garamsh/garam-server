@@ -144,7 +144,11 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       ? lookupChatMessages(org, open, query.page)
       : Promise.resolve(undefined),
   ]);
-  const { nameOf, candidates: startable } = chatNames({
+  const {
+    nameOf,
+    listed: listedName,
+    candidates: startable,
+  } = chatNames({
     members,
     agents,
     bots,
@@ -287,12 +291,19 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     ),
   ]);
   const row = listedChats.rows.find((c) => c.org === org && c.with === open);
+  // The list has the caller's own name for the chat, and the one a bot
+  // that is gone had. A bot's identifier is never shown as its name.
+  const name = row
+    ? chatTitle(row, t)
+    : kind !== "agent"
+      ? nameOf(open)
+      : ((await laterTitle(org, open, listed.nextPageToken, t)) ??
+        listedName(open) ??
+        t("chat.aBot"));
   const frame = {
     org,
     grn: open,
-    // The list has the caller's own name for the chat, and the one a
-    // bot that is gone had.
-    name: row ? chatTitle(row, t) : nameOf(open),
+    name,
     caption: kind === "team" ? t("chat.group") : null,
     profile: bot?.profile ?? null,
     // Where the chat is on the first page, whose it is comes with it;
@@ -348,7 +359,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
             ? orgHref(org, `agents/${slugFromGrn(open)}`)
             : null
         }
-        nameOf={nameOf}
+        nameOf={(grn) => (grn === open ? name : nameOf(grn))}
         me={me}
         people={people}
         read={read}
@@ -369,6 +380,27 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       page.status === "unreachable" ? "failed" : missed ? "partial" : "whole",
     latest: last?.id ?? "",
   };
+}
+
+/**
+ * What the list calls the chat with `open` where it is on a page after
+ * the first, or null where no page holds it or one was not read.
+ */
+async function laterTitle(
+  org: string,
+  open: string,
+  token: string | undefined,
+  t: Translate,
+): Promise<string | null> {
+  while (token !== undefined) {
+    const read = await lookupMyChats(token);
+    if (read.status !== "ok") return null;
+    const page = shellChats(read.data, "UTC");
+    const row = page.rows.find((c) => c.org === org && c.with === open);
+    if (row) return chatTitle(row, t);
+    token = read.data.nextPageToken;
+  }
+  return null;
 }
 
 /** The organization a chat is in, where the list names it. */

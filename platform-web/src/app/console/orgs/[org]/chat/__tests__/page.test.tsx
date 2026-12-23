@@ -178,6 +178,38 @@ describe("the organization's Chat", () => {
     ).toBeInTheDocument();
   });
 
+  it("never calls a bot by its identifier, and finds its name on a later page", async () => {
+    language.value = "en";
+    const gone = "grn:acme/iam/bot/decl-fedcba9876543210";
+    const row = { org: "acme", orgName: "Acme", group: false, unread: 0 };
+    answer({ conversations: [], unread: 0 });
+    server.use(
+      http.get(`${API_URL}/v1/me/chats`, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.has("pageToken")
+            ? {
+                conversations: [
+                  {
+                    ...row,
+                    with: gone,
+                    withName: "Old hand",
+                    gone: true,
+                    teams: [],
+                    moreTeams: 0,
+                  },
+                ],
+                unread: 0,
+              }
+            : { conversations: [], unread: 0, nextPageToken: "second" },
+        ),
+      ),
+    );
+    await render(gone);
+
+    expect(screen.getAllByText("Old hand")).not.toHaveLength(0);
+    expect(screen.queryByText(/decl-/)).not.toBeInTheDocument();
+  });
+
   it("does not offer an organization whose chat may not be read", async () => {
     language.value = "en";
     answer({ conversations: [], unread: 0 });
