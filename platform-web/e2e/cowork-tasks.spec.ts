@@ -44,6 +44,9 @@ test("sends a task with three buttons, and the one it is for answers it in the I
     .poll(async () => (await readPage(signedIn, made.id)).body)
     .toContain("[](");
 
+  // The page leaves before its session is taken from it: a read of its own
+  // that answered 401 would send it to sign-in across the next visit.
+  await page.goto("about:blank");
   await context.clearCookies();
   await holdSession(context, baseURL, member.sessionToken);
   await page.goto(`/console/orgs/${signedIn.orgSlug}/mail`);
@@ -56,6 +59,7 @@ test("sends a task with three buttons, and the one it is for answers it in the I
   await expect(page.getByText(/answered/)).toBeVisible();
   await expect(page.getByText("Hold")).toBeVisible();
 
+  await page.goto("about:blank");
   await context.clearCookies();
   await holdSession(context, baseURL, signedIn.sessionToken);
   await page.goto(address);

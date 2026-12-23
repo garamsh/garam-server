@@ -1,21 +1,15 @@
 "use client";
 
 import {
-  InboxDoneLabel,
-  inboxDone,
-  InboxGroupHeading,
   InboxHeading,
-  InboxInitial,
-  inboxRow,
-  InboxRowBody,
   InboxRule,
   inboxSegment,
   inboxSegments,
   inboxSegmentTab,
 } from "@garam/design/components/inbox";
+import { TaskList } from "@garam/design/inbox/task-list.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import type { Task } from "@garam/design/cowork/port/model.ts";
-import { StageIcon } from "@garam/design/cowork/task/stage.tsx";
 import { Button } from "@garam/design/ui/button";
 import {
   Tabs,
@@ -36,7 +30,6 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { UnreadLine } from "../unread-line";
 import { merged, type Missed, readEveryOrg, without } from "./every-org";
 import { Notices, useNotices } from "./notices";
-import { partyOf } from "./party";
 import { RowsLoading } from "./rows-loading";
 import { TaskPane } from "./task-pane";
 import { usePolled } from "./use-polled";
@@ -205,7 +198,7 @@ export function Inbox({
           </TabsList>
         </InboxHeading>
         <TabsContent value="tasks" className="pb-2">
-          <TaskList
+          <Tasks
             person={person}
             open={tasks}
             failed={!!open.failure}
@@ -261,9 +254,8 @@ export function Inbox({
   );
 }
 
-// The open tasks under the stage each is at, in the order the server
-// answers them, and the done ones folded at the end.
-function TaskList({
+// The tasks as both apps draw them, and what of each list did not load.
+function Tasks({
   person,
   open,
   failed,
@@ -291,92 +283,23 @@ function TaskList({
     ].map((one) => [one.org, one]),
   );
 
-  const row = (task: Task, at: number | undefined, reason?: string) => (
-    <li key={taskKey(task)}>
-      <TaskRow
-        task={task}
-        person={person}
-        at={at}
-        reason={reason}
-        current={selected === taskKey(task)}
-        select={() => select(task)}
-      />
-    </li>
-  );
-
-  const stages = [...new Set((open?.tasks ?? []).map((one) => one.stage))];
   return (
-    <div className="flex min-w-0 flex-col">
-      {failed && (
-        <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
-          {t("tasks.unread")}
-        </p>
+    <TaskList
+      t={t}
+      keyOf={taskKey}
+      viewer={() => person}
+      spaceName={(task) => task.orgName || task.org}
+      botAvatar={(id) => (
+        <BotAvatar botId={id} size={36} className="shrink-0" />
       )}
-      {[...missed.values()].map((one) => (
-        <UnreadLine
-          key={one.org}
-          words={t("tasks.orgUnread", { name: one.name })}
-          retry={t("tasks.retry")}
-          retryName={t("tasks.retryOrg", { name: one.name })}
-          again={() => {
-            asked.add(one.org);
-            refresh();
-            done.refresh();
-          }}
-        />
-      ))}
-      {!open && !failed && <RowsLoading />}
-      {open?.tasks.length === 0 && (
-        <p role="note" className="px-3 py-2 text-sm text-muted-foreground">
-          {t("tasks.noTasks")}
-        </p>
-      )}
-      {stages.map((stage, index) => {
-        const of = (open?.tasks ?? []).filter((one) => one.stage === stage);
-        const word = t(`cowork.task.stage.${stage}`);
-        return (
-          <section key={stage} className="flex flex-col">
-            {index > 0 && <InboxRule />}
-            <InboxGroupHeading
-              icon={<StageIcon stage={stage} />}
-              label={word}
-              count={of.length}
-              yours={stage === "yours"}
-            />
-            <ul aria-label={word} className="flex flex-col">
-              {of.map((one) => {
-                const reason = reasonOf(one);
-                return row(
-                  one,
-                  one.last.id ? one.last.at : undefined,
-                  reason && t(reason),
-                );
-              })}
-            </ul>
-          </section>
-        );
-      })}
-      {stages.length > 0 && <InboxRule />}
-      <button
-        type="button"
-        aria-expanded={donePages > 0}
-        onClick={() => setDonePages(donePages > 0 ? 0 : 1)}
-        className={inboxDone}
-      >
-        <InboxDoneLabel
-          label={t("cowork.task.stage.done")}
-          action={
-            donePages > 0
-              ? t("tasks.hideDone")
-              : open?.counts.done
-                ? t("tasks.showDone", { count: open.counts.done })
-                : undefined
-          }
-        />
-      </button>
-      {donePages > 0 && (
+      when={(at) => <When value={new Date(at).toISOString()} />}
+      current={selected}
+      select={select}
+      tasks={open?.tasks}
+      failed={failed}
+      notes={
         <>
-          {!!done.failure && (
+          {failed && (
             <p
               role="status"
               className="px-3 py-2 text-sm text-muted-foreground"
@@ -384,93 +307,41 @@ function TaskList({
               {t("tasks.unread")}
             </p>
           )}
-          {!done.data && !done.failure && <RowsLoading />}
-          {done.data?.tasks.length === 0 && (
-            <p role="note" className="px-3 py-2 text-sm text-muted-foreground">
-              {t("tasks.noDone")}
-            </p>
-          )}
-          <ul
-            aria-label={t("cowork.task.stage.done")}
-            className="flex flex-col"
-          >
-            {done.data?.tasks.map((one) => {
-              const answer = one.answered?.answer;
-              const words =
-                answer && ("label" in answer ? answer.label : answer.words);
-              return row(one, one.doneAt, words);
-            })}
-          </ul>
-          {done.data?.more && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setDonePages(donePages + 1)}
-              className="self-start touch:h-11"
-            >
-              {t("tasks.more")}
-            </Button>
-          )}
+          {[...missed.values()].map((one) => (
+            <UnreadLine
+              key={one.org}
+              words={t("tasks.orgUnread", { name: one.name })}
+              retry={t("tasks.retry")}
+              retryName={t("tasks.retryOrg", { name: one.name })}
+              again={() => {
+                asked.add(one.org);
+                refresh();
+                done.refresh();
+              }}
+            />
+          ))}
         </>
-      )}
-    </div>
-  );
-}
-
-// Why a row asks for a look, where what the list is told says it.
-function reasonOf({ stage, questions, last }: Task) {
-  if (stage === "doing") return "tasks.row.working" as const;
-  if (stage !== "yours") return undefined;
-  if (questions > 0) return "tasks.row.decide" as const;
-  if (last.move === "return") return "tasks.row.check" as const;
-  if (last.move === "assign") return "tasks.row.new" as const;
-  return undefined;
-}
-
-function TaskRow({
-  task,
-  person,
-  at,
-  reason,
-  current,
-  select,
-}: {
-  task: Task;
-  person: string;
-  at?: number;
-  reason?: string;
-  current: boolean;
-  select: () => void;
-}) {
-  const t = useTranslator();
-  const who = partyOf(task, person);
-  // The person's own name is never said to them.
-  const self = who.id === person;
-  const name = self
-    ? t("cowork.task.task.myself")
-    : who.name || t("tasks.unknownSender");
-  return (
-    <button
-      type="button"
-      data-task={taskKey(task)}
-      aria-current={current ? "true" : undefined}
-      onClick={select}
-      className={inboxRow}
-    >
-      <InboxRowBody
-        avatar={
-          who.bot ? (
-            <BotAvatar botId={who.id} size={36} className="shrink-0" />
-          ) : (
-            <InboxInitial name={name} />
-          )
-        }
-        title={task.title || t("tasks.untitled")}
-        time={at !== undefined && <When value={new Date(at).toISOString()} />}
-        sender={self ? undefined : name}
-        organization={task.orgName || task.org}
-        reason={reason}
-      />
-    </button>
+      }
+      loading={<RowsLoading />}
+      done={{
+        open: donePages > 0,
+        toggle: () => setDonePages(donePages > 0 ? 0 : 1),
+        show: open?.counts.done
+          ? t("tasks.showDone", { count: open.counts.done })
+          : undefined,
+        tasks: done.data?.tasks,
+        failed: !!done.failure && (
+          <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+            {t("tasks.unread")}
+          </p>
+        ),
+        more: done.data?.more
+          ? {
+              label: t("tasks.more"),
+              load: () => setDonePages(donePages + 1),
+            }
+          : undefined,
+      }}
+    />
   );
 }
