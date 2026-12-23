@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/resolver/dns"
 	"google.golang.org/grpc/status"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
@@ -48,6 +49,19 @@ var keepaliveParams = keepalive.ClientParameters{
 	Time:                10 * time.Second,
 	Timeout:             3 * time.Second,
 	PermitWithoutStream: true,
+}
+
+// resolutionInterval is how soon after resolving the policy service's name a
+// client resolves it again when a connection is lost. grpc-go waits 30 s by
+// default, which leaves a client that started during a rollout holding only
+// the addresses of pods that have since gone (ADR-0408). It is shorter than
+// the chart's preStop, so a client learns the new pods while the old serve.
+const resolutionInterval = 5 * time.Second
+
+// The interval is grpc-go's for the whole process and may only be set before
+// any call is made.
+func init() {
+	dns.SetMinResolutionInterval(resolutionInterval)
 }
 
 // retriedMethods are the read-only decision calls. Only these are

@@ -569,11 +569,12 @@ func (q *Queries) EndMeeting(ctx context.Context, id pgtype.UUID) (pgtype.Timest
 }
 
 const errandAuthors = `-- name: ErrandAuthors :many
-SELECT DISTINCT c.version, e.bot_grn, e.bot_name, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
+SELECT c.version, e.bot_grn, e.bot_name, e.bot_look, e.owner_grn, coalesce(u.nickname, '')::text AS owner_name
 FROM cowork_changes c JOIN cowork_errands e ON e.bot_grn = c.by_grn AND e.id = c.errand_id
 LEFT JOIN users u ON u.grn = e.owner_grn
 WHERE c.node_id = $1 AND NOT c.marker AND c.version > $2 AND c.version <= $3
-ORDER BY c.version, e.bot_grn, e.bot_name
+GROUP BY c.version, e.owner_grn, e.id, u.nickname
+ORDER BY c.version, max(c.seq)
 `
 
 type ErrandAuthorsParams struct {
@@ -586,12 +587,14 @@ type ErrandAuthorsRow struct {
 	Version   int32
 	BotGrn    string
 	BotName   string
+	BotLook   []byte
 	OwnerGrn  string
 	OwnerName string
 }
 
 // The bots that changed a page on an errand, and whose each was, by the
-// version each change made.
+// version each change made, the errand a bot wrote on last after its
+// others.
 func (q *Queries) ErrandAuthors(ctx context.Context, arg ErrandAuthorsParams) ([]ErrandAuthorsRow, error) {
 	rows, err := q.db.Query(ctx, errandAuthors, arg.NodeID, arg.AfterVersion, arg.Through)
 	if err != nil {
@@ -605,6 +608,7 @@ func (q *Queries) ErrandAuthors(ctx context.Context, arg ErrandAuthorsParams) ([
 			&i.Version,
 			&i.BotGrn,
 			&i.BotName,
+			&i.BotLook,
 			&i.OwnerGrn,
 			&i.OwnerName,
 		); err != nil {
@@ -3550,6 +3554,54 @@ func (q *Queries) LockSubtree(ctx context.Context, arg LockSubtreeParams) ([]pgt
 	return items, nil
 }
 
+const managerCandidates = `-- name: ManagerCandidates :many
+WITH RECURSIVE up AS (
+    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $3
+    UNION ALL
+    SELECT p.id, p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+), named AS (
+    SELECT s.recipient_grn AS who FROM up JOIN cowork_shares s ON s.node_id = up.id AND s.role = 'manage'
+    UNION
+    SELECT m.member_grn FROM up JOIN cowork_shares s ON s.node_id = up.id AND s.role = 'manage'
+    JOIN group_members m ON m.group_grn = s.recipient_grn
+)
+SELECT o.user_grn FROM org_members o LEFT JOIN named ON named.who = o.user_grn
+WHERE o.org_grn = $1 AND o.suspended_at IS NULL
+  AND (named.who IS NOT NULL OR o.role IN ('owner', 'admin'))
+ORDER BY (named.who IS NULL), (o.role <> 'owner'), o.created_at, o.user_grn
+LIMIT $2::int
+`
+
+type ManagerCandidatesParams struct {
+	OrgGrn string
+	Most   int32
+	ID     pgtype.UUID
+}
+
+// The members who may manage a page: the owners and admins of its
+// organization, and whoever the shares of the page or of a page above it
+// give manage, by name or through a team. Those named by a share come
+// first, so a bound on the answer drops the roles' before them.
+func (q *Queries) ManagerCandidates(ctx context.Context, arg ManagerCandidatesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, managerCandidates, arg.OrgGrn, arg.Most, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_grn string
+		if err := rows.Scan(&user_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, user_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markSpaceKeyEmptied = `-- name: MarkSpaceKeyEmptied :exec
 UPDATE cowork_space_keys
 SET emptied_at = CASE WHEN $1::boolean THEN coalesce(emptied_at, now()) END
@@ -3781,31 +3833,41 @@ func (q *Queries) OrgsWithoutSpaceKey(ctx context.Context) ([]string, error) {
 }
 
 const ownNodes = `-- name: OwnNodes :many
-SELECT n.id FROM cowork_nodes n
-WHERE n.org_grn = $1 AND n.id = ANY($2::uuid[])
+SELECT n.id,
+       EXISTS (SELECT 1 FROM cowork_shares s
+               WHERE s.node_id = n.id AND s.recipient_grn <> $1::text) AS shared
+FROM cowork_nodes n
+WHERE n.org_grn = $2 AND n.id = ANY($3::uuid[])
   AND (n.listed_only OR EXISTS (SELECT 1 FROM cowork_shares s WHERE s.node_id = n.id))
 `
 
 type OwnNodesParams struct {
+	Caller string
 	OrgGrn string
 	Ids    []pgtype.UUID
 }
 
-// Which of ids hold access of their own: shared with someone, or
-// shared only to those listed.
-func (q *Queries) OwnNodes(ctx context.Context, arg OwnNodesParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, ownNodes, arg.OrgGrn, arg.Ids)
+type OwnNodesRow struct {
+	ID     pgtype.UUID
+	Shared bool
+}
+
+// Which of ids hold access of their own, shared with someone or shared
+// only to those listed, and whether someone other than caller is among
+// those it is shared with.
+func (q *Queries) OwnNodes(ctx context.Context, arg OwnNodesParams) ([]OwnNodesRow, error) {
+	rows, err := q.db.Query(ctx, ownNodes, arg.Caller, arg.OrgGrn, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []OwnNodesRow
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i OwnNodesRow
+		if err := rows.Scan(&i.ID, &i.Shared); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -4106,22 +4168,24 @@ func (q *Queries) PutNodeShare(ctx context.Context, arg PutNodeShareParams) erro
 }
 
 const putNotices = `-- name: PutNotices :exec
-INSERT INTO cowork_notices (node_id, user_grn, by_grn, kind)
-SELECT $1, m.user_grn, $2, $3 FROM org_members m
-WHERE m.org_grn = $4 AND m.user_grn <> $2
-  AND (m.user_grn = ANY($5::text[])
-       OR ($6::boolean AND m.user_grn = (SELECT b.owner_grn FROM registered_bots b WHERE b.grn = $2)))
+INSERT INTO cowork_notices (node_id, user_grn, by_grn, kind, errand_id)
+SELECT $1, m.user_grn, $2, $3, $4 FROM org_members m
+WHERE m.org_grn = $5 AND m.user_grn <> $2
+  AND (m.user_grn = ANY($6::text[])
+       OR ($7::boolean AND m.user_grn = (SELECT b.owner_grn FROM registered_bots b WHERE b.grn = $2)))
 ON CONFLICT (node_id, user_grn) WHERE comment_id IS NULL
-DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, at = now(), read_at = NULL
+DO UPDATE SET id = gen_random_uuid(), by_grn = EXCLUDED.by_grn, kind = EXCLUDED.kind, errand_id = EXCLUDED.errand_id,
+    at = now(), read_at = NULL
 `
 
 type PutNoticesParams struct {
-	NodeID pgtype.UUID
-	ByGrn  string
-	Kind   string
-	OrgGrn string
-	Whom   []string
-	Owner  bool
+	NodeID   pgtype.UUID
+	ByGrn    string
+	Kind     string
+	ErrandID pgtype.UUID
+	OrgGrn   string
+	Whom     []string
+	Owner    bool
 }
 
 // Tells the members among whom, and, where owner is set, the person
@@ -4132,6 +4196,7 @@ func (q *Queries) PutNotices(ctx context.Context, arg PutNoticesParams) error {
 		arg.NodeID,
 		arg.ByGrn,
 		arg.Kind,
+		arg.ErrandID,
 		arg.OrgGrn,
 		arg.Whom,
 		arg.Owner,

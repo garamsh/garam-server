@@ -157,6 +157,7 @@ export function readPage(
     at: Date.parse(wire.changedAt),
     ...(wire.trashedAt && { trashed: true }),
     ...(wire.commentsState && { commentsState: wire.commentsState }),
+    shared: wire.shared ?? false,
   };
 }
 

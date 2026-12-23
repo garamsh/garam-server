@@ -231,8 +231,10 @@ func TestErrandQuestion_ThePagesAndTheirReadersAreToldToTheOwnerAlone(t *testing
 			apigen.CoworkErrandReaderTeam: team, apigen.CoworkErrandReaderPerson: reader.String(),
 		}, kinds)
 		assert.True(t, mine.Yours)
+		drawnAsScout(t, mine.By.Look)
 
 		theirs := see(e.f.reader)
+		drawnAsScout(t, theirs.By.Look)
 		assert.Equal(t, apigen.CoworkErrandQuestionKind(kind), theirs.Kind, "that it was asked, whoever reads the task is told")
 		assert.Nil(t, theirs.Pages)
 		assert.Nil(t, theirs.Readers)

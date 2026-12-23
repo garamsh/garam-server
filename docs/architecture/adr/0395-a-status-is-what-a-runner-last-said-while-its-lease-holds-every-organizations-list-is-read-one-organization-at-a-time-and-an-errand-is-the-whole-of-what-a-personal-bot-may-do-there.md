@@ -1,8 +1,7 @@
 # ADR 0395: A status is what a runner last said while its lease holds, every organization's list is read one organization at a time, and an errand is the whole of what a personal bot may do there
 
-> Status: accepted; built except the bot's face (decisions 9 and 19);
-> supersedes in part ADR-0278 (decision 1's report of one participant at
-> a time) and ADR-0280 (its three statuses); adds to ADR-0374, to
+> Status: accepted; supersedes in part ADR-0278 (decision 1's report of
+> one participant at a time) and ADR-0280 (its three statuses); adds to ADR-0374, to
 > ADR-0381, and to ADR-0368, whose personal bot acts for no question
 > here; superseded in part by ADR-0396 (decision 3's one report for a
 > process that hosts several bots)

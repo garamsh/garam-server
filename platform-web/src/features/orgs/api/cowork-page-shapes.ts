@@ -85,6 +85,7 @@ export const PageShape = z.object({
     .optional(),
   runs: z.array(z.custom<Schemas["CoworkRun"]>()).optional(),
   commentsState: CommentsStateShape.optional(),
+  shared: z.boolean().optional(),
   author: z.string(),
   editor: z.string(),
   version: z.number(),

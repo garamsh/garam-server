@@ -81,8 +81,12 @@ func (q *queries) openMove(ctx context.Context, org grn.GRN, r db.LastTaskMovesR
 	if err := q.openSaid(ctx, org, r.NodeID, colMoveSaid, r.ID, r.KeyVersion, r.Said, &s); err != nil {
 		return document.Moved{}, err
 	}
+	on, err := errandAuthor(r.ByGrn, r.BotName, r.BotLook, r.ForGrn, "")
+	if err != nil {
+		return document.Moved{}, err
+	}
 	return document.Moved{
-		ID: uuidString(r.ID), Kind: s.Move, By: r.ByGrn, On: errandAuthor(r.ByGrn, r.BotName, r.ForGrn, ""), At: r.At.Time, Status: s.Status, To: s.To, Note: s.Note, Question: s.Question,
+		ID: uuidString(r.ID), Kind: s.Move, By: r.ByGrn, On: on, At: r.At.Time, Status: s.Status, To: s.To, Note: s.Note, Question: s.Question,
 	}, nil
 }
 

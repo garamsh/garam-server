@@ -235,7 +235,7 @@ func (v taskViewer) errandQuestion(e document.Errand) *apigen.CoworkErrandQuesti
 	}
 	owns := v.ownsErrand(e)
 	out := &apigen.CoworkErrandQuestion{
-		Id: q.ID, Kind: apigen.CoworkErrandQuestionKind(q.Kind), Text: optional(q.Asks.Text), By: coworkPerson(e.Bot, e.BotName), At: q.At,
+		Id: q.ID, Kind: apigen.CoworkErrandQuestionKind(q.Kind), Text: optional(q.Asks.Text), By: errandBot(e.Bot, e.BotName, e.BotLook), At: q.At,
 		Yours: owns && q.Answer == nil && e.State == cowork.ErrandAsking && v.errands[e.Page] == apigen.CoworkMayErrandYes,
 	}
 	if q.Kind == document.ErrandAsksQuestion {

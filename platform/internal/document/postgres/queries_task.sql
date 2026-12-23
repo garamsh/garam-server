@@ -9,7 +9,7 @@ VALUES (@id, @node_id, @by_grn, @said, @key_version, sqlc.narg('errand_id'));
 -- name: LastTaskMoves :many
 -- The latest move of each of the pages ids.
 SELECT DISTINCT ON (m.node_id) m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version,
-       coalesce(e.bot_name, '')::text AS bot_name, coalesce(e.owner_grn, '')::text AS for_grn
+       coalesce(e.bot_name, '')::text AS bot_name, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn
 FROM cowork_task_moves m LEFT JOIN cowork_errands e ON e.bot_grn = m.by_grn AND e.id = m.errand_id
 WHERE m.node_id = ANY(@ids::uuid[])
 ORDER BY m.node_id, m.seq DESC;
@@ -18,7 +18,7 @@ ORDER BY m.node_id, m.seq DESC;
 -- What happened to the task of a page, the latest first, after the move
 -- named, all of it for the zero UUID.
 SELECT m.id, m.node_id, m.by_grn, m.at, m.said, m.key_version,
-       coalesce(e.bot_name, '')::text AS bot_name, coalesce(e.owner_grn, '')::text AS for_grn
+       coalesce(e.bot_name, '')::text AS bot_name, e.bot_look, coalesce(e.owner_grn, '')::text AS for_grn
 FROM cowork_task_moves m LEFT JOIN cowork_errands e ON e.bot_grn = m.by_grn AND e.id = m.errand_id
 WHERE m.node_id = @node_id
   AND (@after_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid

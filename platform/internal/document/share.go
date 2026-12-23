@@ -179,13 +179,24 @@ type Publication struct {
 	At    time.Time
 }
 
+// Own is the access a page holds of its own, the zero value for none.
+type Own struct {
+	// Access is a page shared with someone or shared only to those listed.
+	Access bool
+	// Shared is one shared with anybody but who asked.
+	Shared bool
+}
+
 // Sharing is who an organization's page is shared with, whether it is
 // published, and who it may be shared with: the organization's members
 // and active bots.
 type Sharing struct {
 	// ListedOnly is whether only those listed reach the page and the
 	// pages under it.
-	ListedOnly  bool
+	ListedOnly bool
+	// ListedAbove is the nearest page above this one that only those
+	// listed reach, empty where none is.
+	ListedAbove string
 	Shares      []Share
 	Publication *Publication
 	Recipients  []Recipient
@@ -276,8 +287,14 @@ type ShareStore interface {
 	// not asked about, and keeps its list.
 	SetShares(ctx context.Context, org grn.GRN, by, id string, shares []ShareDraft, listedOnly *bool) (Sharing, error)
 	// Own answers which of the pages ids hold access of their own: the
-	// ones shared with someone or shared only to those listed.
-	Own(ctx context.Context, org grn.GRN, ids []string) (map[string]bool, error)
+	// ones shared with someone or shared only to those listed, and of
+	// each whether anybody but caller is among those it is shared with.
+	Own(ctx context.Context, org grn.GRN, caller string, ids []string) (map[string]Own, error)
+	// ManagerCandidates answers at most most of the members who may
+	// manage the page id, by their role in the organization or by a share
+	// of the page or of one above it. Whether each does is the policy
+	// service's to say.
+	ManagerCandidates(ctx context.Context, org grn.GRN, id string, most int) ([]grn.GRN, error)
 	// ListedAbove answers the pages shared only to those listed among the
 	// page id and the pages above it, the nearest first: the restrictions
 	// that reach the page. The top, the empty ID, has none.

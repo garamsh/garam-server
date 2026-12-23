@@ -5,6 +5,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam/lib/errorx"
@@ -31,6 +32,10 @@ func (s *Server) CreateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 	}
 	if body.Name == "" {
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "name is required"))
+		return
+	}
+	if err := naming.Check(body.Name); err != nil {
+		writeError(w, err)
 		return
 	}
 	roles, err := scopedRoles(body.Roles)
@@ -176,6 +181,12 @@ func (s *Server) UpdateGroup(w http.ResponseWriter, r *http.Request, orgSlug api
 	if body.Name != nil && *body.Name == "" {
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "name must not be empty"))
 		return
+	}
+	if body.Name != nil {
+		if err := naming.Check(*body.Name); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	roles, err := scopedRoles(body.Roles)
 	if err != nil {
