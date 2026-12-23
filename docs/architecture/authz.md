@@ -1243,7 +1243,7 @@ decides where each part is read.
   (ADR-0394 decision 17). `policy_entity_state` answers no parent team,
   so a role or a share given to a team reaches its own members and none
   beneath.
-- **A personal bot under an errand, which its owner cannot yet be asked for more on**
+- **A personal bot under an errand, not yet its questions**
   ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
   The policy service holds no entity for a personal bot and goes on
   refusing it as an actor. A token that names an errand is asked as the
@@ -1254,13 +1254,13 @@ decides where each part is read.
   forbids to keep its pages from members' own bots, or turns off whole
   with the switch `errands`. A page is read under it only where every
   reader of the task's page may read it, and a write is made only where
-  its readers may read every page the conversation has read. The platform
-  compares them by the pages' shares, lists and links. Where the
-  organization has an active permit or guardrail that is no page's share,
-  the platform asks for each reader, 1,000 at most, and where there are
-  more no page is covered. It learns of one by `ListPolicies` with no
-  writer, which the policy service answers to the platform alone and
-  which no route passes on.
+  its readers may read every page the conversation has read. The
+  platform compares them by the pages' shares, lists and links. Where
+  the organization has an active permit or guardrail that is no page's
+  share, the platform asks for each reader, 1,000 at most, and where
+  there are more no page is covered. It learns of one by `ListPolicies`
+  with no writer, which the policy service answers to the platform alone
+  and which no route passes on.
 - **Decided, not built: what lets a bot manage other bots**
   ([ADR-0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)).
   Each of a bot's switches is a permit for that bot alone under the
