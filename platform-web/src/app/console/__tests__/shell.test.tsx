@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -12,6 +13,9 @@ import {
   ShellTopBar,
 } from "@/app/console/_components/shell-sidebar";
 import { answerTasks, coworkTask } from "@/testing/mocks/cowork-tasks";
+import { API_URL } from "@/testing/mocks/handlers";
+import { problem } from "@/testing/mocks/problem";
+import { server } from "@/testing/setup";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import type { OrgRole } from "@/app/console/_components/org-role";
 import type { ShellChats } from "@/app/console/_components/org-shell";
@@ -980,11 +984,23 @@ describe("the menu's Inbox row", () => {
     ).toBeInTheDocument();
   });
 
-  it("carries none where the server holds no tasks", async () => {
-    renderSidebar("member");
+  it("drops the number once the server says it holds no tasks", async () => {
+    answerTasks([coworkTask({ page: "p-1", title: "Review" })]);
+    const { rerender } = renderSidebar("member");
+    await screen.findByRole("link", { name: /^Inbox ?1 waiting for you$/ });
 
-    await new Promise((done) => setTimeout(done, 50));
-    expect(screen.getByRole("link", { name: "Inbox" })).toBeInTheDocument();
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
+        problem(404, "not_found", "Not Found"),
+      ),
+    );
+    // Another screen reads the count again.
+    path.current = "/console/inbox";
+    rerender(sidebar("member"));
+
+    expect(
+      await screen.findByRole("link", { name: "Inbox" }),
+    ).toBeInTheDocument();
   });
 });
 
