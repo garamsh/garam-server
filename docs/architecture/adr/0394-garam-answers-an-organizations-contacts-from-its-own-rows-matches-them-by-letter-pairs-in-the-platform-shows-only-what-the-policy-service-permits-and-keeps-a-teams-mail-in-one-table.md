@@ -4,7 +4,8 @@
 > the worker role, to ADR-0382 decision 2's list, to ADR-0278, whose
 > presence no bot read, and to ADR-0363, whose teams stood in one level;
 > superseded in part by ADR-0409 (decision 3's match by all of an
-> entry's teams, decision 5's order of asking, decision 17's near teams)
+> entry's teams, decision 5's order and number of questions, decision
+> 10's `receivedBy`, decision 17's near teams)
 > Date: 2026-12-23
 
 The server's side of garam ADR-0396, which holds what the owner decided:

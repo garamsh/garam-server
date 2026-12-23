@@ -3162,8 +3162,9 @@ ADRs:
   and `secrets` as `repo.write` is; a verb may hold `_`; no bot's token
   carries `repo.secrets`, by one list of names; accepted, built in the
   policy service and the platform; supersedes in part 0145
-- [0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-seat-it-may-not-read-is-not-found.md)
+- [0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)
   — a contact is matched, ordered and given its `match` by the teams the
   caller may read alone, a team under one the caller may not read is at
-  the top for them in every list, and a seat they may not read is 404;
-  supersedes in part 0394 (decisions 3, 5 and 17); accepted, not built
+  the top for them in every list, who receives is named only in the tree
+  they see, and a bot they may not write to is 404; supersedes in part
+  0394 (decisions 3, 5, 10 and 17); accepted, not built
