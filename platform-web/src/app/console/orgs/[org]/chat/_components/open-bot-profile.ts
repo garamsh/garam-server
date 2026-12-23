@@ -1,7 +1,7 @@
 import {
   agentDisplayName,
   lookupOperators,
-  lookupPresence,
+  lookupStatuses,
   slugFromGrn,
   type lookupAgents,
   type lookupChatBots,
@@ -12,14 +12,12 @@ import { BOT_STATUS } from "@garam/design/lib/bot-status";
 
 import { agentHealth, holderOf } from "../../../../_components/agent-status";
 import type { BotProfile } from "../../../../_components/bot-profile";
-import { clusterBotState } from "../../../../_components/bot-states";
+import {
+  clusterBotState,
+  presenceState,
+  shownState,
+} from "../../../../_components/bot-states";
 import { orgHref } from "../../../../_components/navigation";
-
-const PRESENCE = {
-  online: "ok",
-  away: "warn",
-  offline: "neutral",
-} as const;
 
 type Reads = {
   agents: Awaited<ReturnType<typeof lookupAgents>>;
@@ -67,12 +65,15 @@ export async function openBot(
       ? chatBots.data.find((bot) => bot.grn === grn)
       : undefined;
   if (cluster) {
-    const state = await clusterBotState(org, cluster, t);
+    const [state, presence] = await Promise.all([
+      clusterBotState(org, cluster, t),
+      lookupStatuses(org),
+    ]);
     return {
       profile: {
         grn,
         name,
-        state: { tone: state.tone, label: state.label },
+        state: shownState(state, presence, grn, t),
         detail: state.sentence,
         place: "cluster",
         placeName: cluster.instanceName,
@@ -90,18 +91,21 @@ export async function openBot(
       ? registered.data.find((bot) => bot.grn === grn)
       : undefined;
   if (owned) {
-    const presence = await lookupPresence(org);
+    const presence = await lookupStatuses(org);
     const status =
       presence.status === "ok" ? (presence.data.get(grn) ?? "offline") : null;
     const label =
       status === null
         ? t("console.agentStatus.notChecked")
-        : t(`people.presence.${status}`);
+        : presenceState(status, t).label;
     return {
       profile: {
         grn,
         name,
-        state: { tone: status === null ? "neutral" : PRESENCE[status], label },
+        state:
+          status === null
+            ? { tone: "neutral", label }
+            : presenceState(status, t),
         detail: null,
         place: "pc",
         placeName: null,
@@ -109,10 +113,10 @@ export async function openBot(
         chatHref: null,
         settingsHref: null,
       },
-      answers: status === "online",
+      answers: status === "online" || status === "working",
       read: presence.status !== "unreachable",
       trouble:
-        status === null || status === "online"
+        status === null || status === "online" || status === "working"
           ? null
           : t("chat.botState", { state: label }),
     };
@@ -138,7 +142,7 @@ export async function openBot(
         identifier: slugFromGrn(grn),
         name: agent.name ?? null,
       }),
-      state: { tone: health.tone, label: health.label },
+      state: shownState(health, await lookupStatuses(org), grn, t),
       detail: health.detail,
       place: "cluster",
       placeName: holder?.name ?? null,

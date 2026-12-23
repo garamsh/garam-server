@@ -420,7 +420,7 @@ func respaceTied(ctx context.Context, q *queries, org grn.GRN, parent, afterID, 
 }
 
 // Children implements document.NodeStore.
-func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, withoutTasks bool, after document.Cursor, limit int) ([]document.Node, error) {
+func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, without document.Without, after document.Cursor, limit int) ([]document.Node, error) {
 	var out []document.Node
 	err := s.tx(ctx, org, "list pages", func(q *queries) error {
 		pid, err := parentID(parent, document.ErrUnknownNode)
@@ -443,7 +443,7 @@ func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, withou
 			}
 		}
 		rows, err := q.ListPageChildren(ctx, db.ListPageChildrenParams{
-			OrgGrn: org.String(), Parent: pid, WithoutTasks: withoutTasks,
+			OrgGrn: org.String(), Parent: pid, WithoutTasks: without.Tasks, WithoutFiles: without.Files,
 			AfterPosition: after.Position, AfterID: afterID, Max: int32(limit),
 		})
 		if err != nil {
@@ -461,7 +461,7 @@ func (s *Store) AllChildren(ctx context.Context, org grn.GRN, parent string) ([]
 	var out []document.Node
 	var after document.Cursor
 	for {
-		batch, err := s.Children(ctx, org, parent, false, after, document.ChildrenPerPage)
+		batch, err := s.Children(ctx, org, parent, document.Without{}, after, document.ChildrenPerPage)
 		if err != nil {
 			return nil, err
 		}
@@ -1363,15 +1363,38 @@ func (s *Store) Usage(ctx context.Context, org grn.GRN) (int64, error) {
 }
 
 // Tree implements document.NodeStore.
-func (s *Store) Tree(ctx context.Context, org grn.GRN, withoutTasks bool) ([]document.Node, error) {
+func (s *Store) Tree(ctx context.Context, org grn.GRN, without document.Without) ([]document.Node, error) {
 	var out []document.Node
 	err := s.tx(ctx, org, "read page tree", func(q *queries) error {
-		rows, err := q.ListPageTree(ctx, db.ListPageTreeParams{OrgGrn: org.String(), WithoutTasks: withoutTasks, Max: document.TreeNodes})
+		rows, err := q.ListPageTree(ctx, db.ListPageTreeParams{
+			OrgGrn: org.String(), WithoutTasks: without.Tasks, WithoutFiles: without.Files, Max: document.TreeNodes,
+		})
 		if err != nil {
 			return pgxerr.Classify(err, "read page tree", nil, nil)
 		}
 		out, err = openNodes(ctx, q, org, rows, func(r db.ListPageTreeRow) db.GetNodeRow { return db.GetNodeRow(r) })
 		return err
+	})
+	return out, err
+}
+
+// Descendants implements document.NodeStore.
+func (s *Store) Descendants(ctx context.Context, org grn.GRN, id string) ([]string, error) {
+	pid, err := nodeID(id)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	err = s.tx(ctx, org, "list the pages under a page", func(q *queries) error {
+		ids, err := q.ListPageDescendants(ctx, db.ListPageDescendantsParams{OrgGrn: org.String(), ID: pid})
+		if err != nil {
+			return pgxerr.Classify(err, "list the pages under a page", nil, nil)
+		}
+		out = make([]string, 0, len(ids))
+		for _, i := range ids {
+			out = append(out, uuidString(i))
+		}
+		return nil
 	})
 	return out, err
 }

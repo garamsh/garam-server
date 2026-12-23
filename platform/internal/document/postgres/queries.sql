@@ -67,11 +67,13 @@ ON CONFLICT (org_grn, reserved) WHERE reserved IS NOT NULL DO NOTHING;
 -- The children of a page, or of the top where parent is null, outside
 -- the trash, by position; (after_position, after_id) is the last one
 -- the page before ended at. without_tasks leaves out each task, and
--- everything where the parent is one or is under one.
+-- everything where the parent is one or is under one. without_files
+-- does the same with each file under a page.
 WITH RECURSIVE up AS (
-    SELECT c.id, c.parent_id FROM cowork_nodes c WHERE @without_tasks::boolean AND c.id = sqlc.narg('parent')::uuid
+    SELECT c.id, c.parent_id, c.kind FROM cowork_nodes c
+    WHERE (@without_tasks::boolean OR @without_files::boolean) AND c.id = sqlc.narg('parent')::uuid
     UNION ALL
-    SELECT a.id, a.parent_id FROM up JOIN cowork_nodes a ON a.id = up.parent_id
+    SELECT a.id, a.parent_id, a.kind FROM up JOIN cowork_nodes a ON a.id = up.parent_id
 )
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
@@ -85,6 +87,8 @@ WHERE n.org_grn = @org_grn AND n.parent_id IS NOT DISTINCT FROM sqlc.narg('paren
   AND (n.position, n.id) > (@after_position::text, @after_id::uuid)
   AND NOT (@without_tasks::boolean AND EXISTS (
       SELECT 1 FROM cowork_tasks t WHERE t.node_id = n.id OR t.node_id IN (SELECT up.id FROM up)))
+  AND NOT (@without_files::boolean AND (n.kind = 'file' AND n.parent_id IS NOT NULL OR EXISTS (
+      SELECT 1 FROM up WHERE up.kind = 'file' AND up.parent_id IS NOT NULL)))
 ORDER BY n.position COLLATE "C", n.id
 LIMIT @max;
 
@@ -572,11 +576,15 @@ SELECT coalesce(sum(b.bytes), 0)::bigint AS bytes FROM cowork_page_bytes b WHERE
 -- name: ListPageTree :many
 -- Every page outside the trash and the bots' memory, with the memory
 -- page itself, without bodies, parents before the pages under them by
--- position. without_tasks leaves out each task and what is under it.
+-- position. without_tasks leaves out each task and what is under it,
+-- and without_files each file under a page and what is under that.
 WITH RECURSIVE out_of_it AS (
     (SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = @org_grn AND m.reserved = 'memory'
      UNION ALL
-     SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE @without_tasks::boolean AND c.org_grn = @org_grn)
+     SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE @without_tasks::boolean AND c.org_grn = @org_grn
+     UNION ALL
+     SELECT c.id FROM cowork_nodes c
+     WHERE @without_files::boolean AND c.org_grn = @org_grn AND c.kind = 'file' AND c.parent_id IS NOT NULL)
     UNION
     SELECT c.id FROM cowork_nodes c JOIN out_of_it o ON c.parent_id = o.id
 )
@@ -588,9 +596,22 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
-WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM out_of_it)
+WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL
+  -- NOT IN stops being hashed once the set outgrows work_mem, and the
+  -- read then grows with the square of the files left out.
+  AND NOT EXISTS (SELECT 1 FROM out_of_it o WHERE o.id = n.id)
 ORDER BY n.position COLLATE "C", n.id
 LIMIT @max;
+
+-- name: ListPageDescendants :many
+-- Every page under a page, outside the trash.
+WITH RECURSIVE under AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.parent_id = @id::uuid AND c.trashed_at IS NULL
+    UNION
+    SELECT c.id FROM cowork_nodes c JOIN under u ON c.parent_id = u.id
+    WHERE c.org_grn = @org_grn AND c.trashed_at IS NULL
+)
+SELECT id FROM under;
 
 -- name: ListNodePins :many
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,

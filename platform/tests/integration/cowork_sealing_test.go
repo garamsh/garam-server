@@ -201,7 +201,7 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 		}
 		return pages, err
 	}
-	pages, err := plain(store.Tree(ctx, w.org, false))
+	pages, err := plain(store.Tree(ctx, w.org, document.Without{}))
 	keep("tree", pages, err)
 	for _, p := range pages {
 		versions, err := store.Versions(ctx, w.org, p.ID, "")

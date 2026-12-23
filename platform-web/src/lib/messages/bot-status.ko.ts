@@ -3,7 +3,7 @@
 import type { botStatusEn } from "./bot-status.en";
 
 export const botStatusKo: Record<keyof typeof botStatusEn, string> = {
-  "botStatus.working": "작동 중",
+  "botStatus.working": "켜짐",
   "botStatus.starting": "시작 중",
   "botStatus.notResponding": "응답 없음",
   "botStatus.setupFailed": "설정 실패",
