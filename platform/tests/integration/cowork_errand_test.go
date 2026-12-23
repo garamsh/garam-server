@@ -96,6 +96,18 @@ func TestCoworkErrands_APickBeginsTheTaskAndLeavesItsAssignee(t *testing.T) {
 	assert.Equal(t, []string{"waiting"}, w.events(e.ID))
 }
 
+// TestCoworkErrands_AnErrandNamesItsBotAsPeopleReadIt holds garam
+// ADR-0401 decision 2.
+func TestCoworkErrands_AnErrandNamesItsBotAsPeopleReadIt(t *testing.T) {
+	w := newErrandWorld(t, "errandname")
+	b, _, err := botrecord.DeclarePersonal(context.Background(), w.bots, w.w.sender,
+		botrecord.Declaration{Name: "bot-2", DisplayName: "검토 봇"})
+	require.NoError(t, err)
+	page := w.give(w.ada, w.bob, nil)
+	require.NoError(t, w.assign(page, w.draft(page, b.GRN)))
+	assert.Equal(t, "검토 봇", w.task(page).Errand.BotName)
+}
+
 func TestCoworkErrands_OnePressIsOneErrand(t *testing.T) {
 	w := newErrandWorld(t, "errandpress")
 	page := w.give(w.ada, w.bob, nil)

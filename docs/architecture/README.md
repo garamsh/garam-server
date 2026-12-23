@@ -3139,3 +3139,7 @@ ADRs:
   — a batch of questions reads and composes an organization's policies
   once, keeps nothing past the request, and is decided several
   questions at a time, answered in the order asked; accepted
+- [0404](./adr/0404-a-personal-bot-is-named-to-people-by-its-display-name-and-an-errand-keeps-the-name-read-when-it-was-pressed.md)
+  — a personal bot is named to people by the `displayName` its PC
+  declared, or else by its name; an errand keeps the one read when it
+  was pressed, and nothing is decided by it; accepted

@@ -50,6 +50,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   which is shown to the owner and decides nothing
   ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md) decision 18,
   [garam ADR-0400](https://github.com/garamsh/garam/blob/2dd5d97b62feb80f4ebd5650936c9f2ccfaa3073/docs/architecture/adr/0400-a-personal-bots-record-answers-the-name-its-pc-signed-in-with-which-is-shown-and-decides-nothing.md)).
+  A declaration may name the bot to people in `displayName`, which is
+  shown in place of its name and decides nothing; an errand keeps the one
+  read when it was pressed
+  ([ADR-0404](./adr/0404-a-personal-bot-is-named-to-people-by-its-display-name-and-an-errand-keeps-the-name-read-when-it-was-pressed.md),
+  [garam ADR-0401](https://github.com/garamsh/garam/blob/082ac962ff16986c8827012a25f0257502dc38fd/docs/architecture/adr/0401-a-personal-bots-record-holds-a-display-name-which-is-what-people-read-as-the-bots-name-and-decides-nothing.md)).
   The first PC that declares its name takes a record that names none,
   and a request that does not name the record's PC neither deletes it
   nor declares over it (`bot.other_pc`). A declared bot's GRN

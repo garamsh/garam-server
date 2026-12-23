@@ -16,4 +16,5 @@ type PersonalBot struct {
 	SwitchedOffAt pgtype.Timestamptz
 	Pc            pgtype.Text
 	PcName        pgtype.Text
+	DisplayName   pgtype.Text
 }

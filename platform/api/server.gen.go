@@ -3461,6 +3461,9 @@ type BotContact struct {
 	Public bool `json:"public"`
 }
 
+// BotDisplayName What people read as the bot's name (ADR-0401): where the record has one, garam shows it wherever it shows the bot's `name` to a person. Nothing is found, matched or decided by it. 400 where it starts or ends with white space, or holds a control character or a character that reorders the text around it.
+type BotDisplayName = string
+
 // BotEvent One change of a bot's state.
 type BotEvent struct {
 	At time.Time `json:"at"`
@@ -7628,6 +7631,9 @@ type PermissionResourceType string
 type PersonalBot struct {
 	CreatedAt time.Time `json:"createdAt"`
 
+	// DisplayName What people read as the bot's name (ADR-0401): where the record has one, garam shows it wherever it shows the bot's `name` to a person. Nothing is found, matched or decided by it. 400 where it starts or ends with white space, or holds a control character or a character that reorders the text around it.
+	DisplayName *BotDisplayName `json:"displayName,omitempty"`
+
 	// Grn `grn:root/iam/bot/<id>`, `<id>` drawn by garam.
 	Grn  string `json:"grn"`
 	Name string `json:"name"`
@@ -7647,7 +7653,10 @@ type PersonalBot struct {
 
 // PersonalBotDeclaration defines model for PersonalBotDeclaration.
 type PersonalBotDeclaration struct {
-	// Name What the person calls the bot. Not part of its GRN.
+	// DisplayName What people read as the bot's name (ADR-0401): where the record has one, garam shows it wherever it shows the bot's `name` to a person. Nothing is found, matched or decided by it. 400 where it starts or ends with white space, or holds a control character or a character that reorders the text around it.
+	DisplayName *BotDisplayName `json:"displayName,omitempty"`
+
+	// Name What names the bot among the person's bots, and what a screen shows for it where the record has no `displayName`. Not part of its GRN.
 	Name string `json:"name"`
 
 	// Pc An ID a PC drew once at random and keeps (ADR-0398 decision 15). It names no person and no machine, and is told to the bots' owner alone.
@@ -10163,7 +10172,7 @@ type ServerInterface interface {
 	// ListMyDoneCoworkTasks List the caller's tasks that are done, in every organization.
 	// (GET /v1/me/cowork/tasks/done)
 	ListMyDoneCoworkTasks(w http.ResponseWriter, r *http.Request, params ListMyDoneCoworkTasksParams)
-	// RestartMyErrand Have the bot start again on a stopped errand.
+	// RestartMyErrand Have the bot start again on a stopped errand. Requires `iam:document.write` and `iam:document.errand`.
 	// (POST /v1/me/errands/{errand}/restart)
 	RestartMyErrand(w http.ResponseWriter, r *http.Request, errand ErrandId)
 	// ListMyOrgMail Read the mail organizations sent to every member that reached the caller.
@@ -10636,7 +10645,7 @@ type ServerInterface interface {
 	// ReleaseTaskFromMyBot Take a task back from the caller's bot. Requires `iam:document.read`.
 	// (DELETE /v1/orgs/{org}/cowork/tasks/{page}/errand)
 	ReleaseTaskFromMyBot(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
-	// AssignTaskToMyBot Have one of the caller's own personal bots do a task assigned to them. Requires `iam:document.errand`.
+	// AssignTaskToMyBot Have one of the caller's own personal bots do a task assigned to them. Requires `iam:document.write` and `iam:document.errand`.
 	// (PUT /v1/orgs/{org}/cowork/tasks/{page}/errand)
 	AssignTaskToMyBot(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
 	// GetCoworkTree Every node of the organization's Cowork, without bodies. Requires `iam:document.read`.
