@@ -43,9 +43,13 @@ export function lookupCoworkPageTree(
   org: string,
   { withoutTasks = false } = {},
 ): Promise<RefusableRead<CoworkPageList>> {
-  const query = withoutTasks ? "?withoutTasks=true" : "";
+  // Files are no rows of a tree, and would fill its bound (ADR-0401).
+  const query = new URLSearchParams({
+    withoutFiles: "true",
+    ...(withoutTasks && { withoutTasks: "true" }),
+  });
   return refusableRead(
-    garamFetchAuthenticated(`${base(org)}/page-tree${query}`, PageListParser),
+    garamFetchAuthenticated(`${base(org)}/page-tree?${query}`, PageListParser),
   );
 }
 
