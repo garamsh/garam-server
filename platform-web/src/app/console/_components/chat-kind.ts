@@ -1,3 +1,5 @@
+import type { ShellChat } from "./org-shell";
+
 import type { MarkKind } from "@/components/member-mark";
 import { parseGrn } from "@/lib/grn";
 
@@ -11,4 +13,15 @@ export function chatKind(grn: string): MarkKind {
   if (parsed?.service !== "iam") return "agent";
   if (parsed.serviceType === "group") return "team";
   return parsed.serviceType === "user" ? "person" : "agent";
+}
+
+/**
+ * What a chat is called: the caller's own name for it, else the other
+ * one's, and a bot that is gone and left none by that alone.
+ */
+export function chatTitle(
+  chat: Pick<ShellChat, "name" | "named">,
+  t: (key: "chat.gone") => string,
+): string {
+  return chat.named ?? (chat.name || t("chat.gone"));
 }

@@ -30,7 +30,7 @@ import { readTimeZone } from "@/lib/time-zone-server";
 import { Button } from "@garam/design/ui/button";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
-import { chatKind } from "../../../_components/chat-kind";
+import { chatKind, chatTitle } from "../../../_components/chat-kind";
 import { ChatList } from "../../../_components/chat-list";
 import { chatNames } from "../../../_components/chat-names";
 import { UnreadLine } from "../../../_components/unread-line";
@@ -286,17 +286,18 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
         : null,
     ),
   ]);
+  const row = listedChats.rows.find((c) => c.org === org && c.with === open);
   const frame = {
     org,
     grn: open,
-    name: nameOf(open),
+    // The list has the caller's own name for the chat, and the one a
+    // bot that is gone had.
+    name: row ? chatTitle(row, t) : nameOf(open),
     caption: kind === "team" ? t("chat.group") : null,
     profile: bot?.profile ?? null,
     // Where the chat is on the first page, whose it is comes with it;
     // elsewhere it is still said which organization it is in.
-    whose:
-      listedChats.rows.find((c) => c.org === org && c.with === open) ??
-      organizationOf(org, listed),
+    whose: row ?? organizationOf(org, listed),
   };
   // Without the session nobody's words are known to be the reader's.
   const page: RefusableRead<ChatMessages> =

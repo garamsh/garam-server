@@ -201,6 +201,34 @@ describe("bot screen", () => {
     await new Promise((done) => setTimeout(done, 50));
   });
 
+  it("sets nothing where the person left before garam answered", async () => {
+    const asked = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<void>();
+    server.use(
+      http.get(PORTS, async () => {
+        asked.resolve();
+        await answer.promise;
+        return HttpResponse.json(
+          { title: "Forbidden", status: 403, detail: "No." },
+          { status: 403 },
+        );
+      }),
+    );
+    const { unmount } = render(
+      <BotScreen org="acme" bot="rev" workspaces={["main"]} />,
+    );
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "View screen" }));
+    await asked.promise;
+
+    unmount();
+    // As above: a state set now fails the run.
+    vi.stubGlobal("window", undefined);
+    answer.resolve();
+    await new Promise((done) => setTimeout(done, 100));
+  });
+
   it("says the connection is refused where the preview host refuses the socket", async () => {
     vnc = await vncServer(true);
     fakeCanvas();

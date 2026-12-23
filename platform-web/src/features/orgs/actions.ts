@@ -167,7 +167,12 @@ export {
   endBotRegistration,
   type RegistrationState,
 } from "./api/registration-writes";
-export { markChatRead, postChatMessage } from "./api/chat-writes";
+export {
+  deleteChat,
+  markChatRead,
+  postChatMessage,
+  setChatSettings,
+} from "./api/chat-writes";
 export { sendOrgMail, type OrgMailState } from "./api/org-mail-writes";
 export {
   changeWorkItem,

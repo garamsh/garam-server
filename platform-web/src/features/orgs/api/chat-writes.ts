@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { garamFetchAuthenticated, refusal } from "@/lib/garam";
+import { GaramApiError, garamFetchAuthenticated, refusal } from "@/lib/garam";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import type { components } from "@garam/platform-sdk-ts/api";
@@ -74,4 +74,71 @@ export async function markChatRead(
     return;
   }
   revalidatePath(`/console/orgs/${org}/chat`, "layout");
+}
+
+const OneChat = z.object({
+  org: z.string().min(1),
+  with: z.string().min(1),
+});
+
+/**
+ * Names or archives one of the caller's chats; a field left out stays,
+ * and an empty name takes the name away.
+ */
+export async function setChatSettings(
+  chat: { org: string; with: string },
+  settings: Schemas["ChatSettings"],
+): Promise<RegistrationState> {
+  const parsed = OneChat.safeParse(chat);
+  if (!parsed.success) return refusedChat();
+  const { org } = parsed.data;
+  try {
+    await garamFetchAuthenticated(
+      chatPath(org, "settings", chat.with),
+      z.unknown(),
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(settings),
+      },
+    );
+  } catch (error) {
+    return refusal(error);
+  }
+  revalidatePath(`/console/orgs/${org}/chat`, "layout");
+  return { status: "done" };
+}
+
+/**
+ * Deletes the caller's chat with a bot for good. One that is not there
+ * is deleted already, as when the answer to an earlier try was lost.
+ */
+export async function deleteChat(chat: {
+  org: string;
+  with: string;
+}): Promise<RegistrationState> {
+  const parsed = OneChat.safeParse(chat);
+  if (!parsed.success) return refusedChat();
+  const { org } = parsed.data;
+  try {
+    await garamFetchAuthenticated(chatPath(org, "", chat.with), z.unknown(), {
+      method: "DELETE",
+    });
+  } catch (error) {
+    if (!(error instanceof GaramApiError && error.status === 404))
+      return refusal(error);
+  }
+  revalidatePath(`/console/orgs/${org}/chat`, "layout");
+  return { status: "done" };
+}
+
+async function refusedChat(): Promise<RegistrationState> {
+  return {
+    status: "error",
+    message: translator(await readLocale())("chat.refused"),
+  };
+}
+
+function chatPath(org: string, leaf: "" | "settings", withGrn: string) {
+  return `/orgs/${encodeURIComponent(org)}/chat${leaf && "/"}${leaf}?with=${encodeURIComponent(withGrn)}`;
 }
