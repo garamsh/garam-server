@@ -221,6 +221,7 @@ export {
   lookupCoworkPageTree,
   lookupCoworkPeople,
   lookupCoworkPinnedPages,
+  lookupCoworkRoomMessages,
   lookupCoworkRootPages,
   lookupCoworkTeams,
   lookupCoworkTrash,
@@ -231,6 +232,7 @@ export {
   type CoworkPageKind,
   type CoworkPageList,
   type CoworkPerson,
+  type CoworkRoomMessage,
   type CoworkTeam,
 } from "./api/cowork";
 export { tasksServed } from "./api/cowork-tasks-reads";
