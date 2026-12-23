@@ -48,21 +48,21 @@ func (m *memoryBotRecords) DeclarePersonal(
 		case d.PC == "" && b.PC != "":
 			return botrecord.PersonalBot{}, false, botrecord.ErrOtherPC
 		case d.PC != "" && b.PC == d.PC:
-			b.PCName = d.PCName
+			b.PCName, b.DisplayName = d.PCName, d.DisplayName
 			return *b, false, nil
 		case d.PC != "" && b.PC == "" && free == nil:
 			free = b
 		}
 	}
 	if free != nil {
-		free.PC, free.PCName = d.PC, d.PCName
+		free.PC, free.PCName, free.DisplayName = d.PC, d.PCName, d.DisplayName
 		return *free, false, nil
 	}
 	if len(held) >= botrecord.MaxPersonalBots {
 		return botrecord.PersonalBot{}, false, botrecord.ErrTooManyBots
 	}
 	b := botrecord.PersonalBot{GRN: g, Owner: owner, Name: d.Name, CreatedAt: time.Unix(0, 0).UTC(),
-		PC: d.PC, PCName: d.PCName}
+		PC: d.PC, PCName: d.PCName, DisplayName: d.DisplayName}
 	m.personal = append(m.personal, b)
 	return b, true, nil
 }
@@ -361,13 +361,12 @@ func TestBotSwitch_AnOrganizationsBotIsSwitchedByWhoMayRegisterIt(t *testing.T) 
 	assert.False(t, stillOff, "the declared bot was switched back on")
 }
 
-// TestErrands_WhatIsNotBuiltIsNotServed holds that no bot does an errand
-// on this garam yet: the routes of its runs are not found, whoever asks.
+// TestErrands_WhatIsNotBuiltIsNotServed holds that no bot asks its
+// owner anything on this garam yet: the routes are not found, whoever
+// asks.
 func TestErrands_WhatIsNotBuiltIsNotServed(t *testing.T) {
 	f := newPersonalFixture(t)
 	for _, route := range [][2]string{
-		{"GET", "/me/errands?pc=desk-0123456789abcdef"}, {"GET", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/take"},
-		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/keep"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/end"},
 		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/ask"},
 		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/hand-back"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/questions/q1/answer"},
 	} {

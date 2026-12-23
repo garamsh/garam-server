@@ -47,6 +47,8 @@ var readableColumns = []string{
 	"cowork_errands.owner_grn", "cowork_errands.state",
 	"cowork_live_updates.editor_grn",
 	"cowork_meetings.note_taker", "cowork_meetings.started_by",
+	// The key is the thumbprint of a public one.
+	"cowork_errands.run_key", "cowork_errands.stopped_why",
 	"cowork_node_versions.editor_grn", "cowork_node_versions.kind",
 	"cowork_nodes.author_grn", "cowork_nodes.editor_grn", "cowork_nodes.kind", "cowork_nodes.org_grn",
 	"cowork_nodes.position", "cowork_nodes.reserved",

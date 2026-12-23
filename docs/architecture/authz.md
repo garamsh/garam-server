@@ -1243,7 +1243,7 @@ decides where each part is read.
   (ADR-0394 decision 17). `policy_entity_state` answers no parent team,
   so a role or a share given to a team reaches its own members and none
   beneath.
-- **Decided, not built: a personal bot under an errand**
+- **A personal bot under an errand, built so far for the task's own page**
   ([ADR-0395](./adr/0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)).
   The policy service holds no entity for a personal bot and goes on
   refusing it as an actor. A token that names an errand is asked as the

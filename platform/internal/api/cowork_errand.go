@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -53,7 +54,7 @@ func (s *Server) errandOwner(r *http.Request, orgSlug apigen.Org, id string) (*c
 	if err != nil {
 		return nil, err
 	}
-	if c.user.GRN.ServiceType != user.ServiceType {
+	if !c.user.InPerson() {
 		return nil, cowork.ErrTaskParty
 	}
 	return c, nil
@@ -100,9 +101,19 @@ func (s *Server) AssignTaskToMyBot(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, err)
 		return
 	}
-	if err := s.cowork.AssignErrand(r.Context(), c.org, c.user.GRN.String(), id, document.ErrandDraft{
-		ID: body.Id.String(), Bot: body.Bot, Over: body.Over, Replaces: chatQuery(body.Replaces),
-	}); err != nil {
+	d := document.ErrandDraft{ID: body.Id.String(), Bot: body.Bot, Over: body.Over, Replaces: chatQuery(body.Replaces)}
+	err = s.cowork.AssignErrand(r.Context(), c.org, c.user.GRN.String(), id, d)
+	if errors.Is(err, document.ErrErrands) {
+		var ended bool
+		ended, err = s.endUnreadable(r, c.user.GRN)
+		switch {
+		case err == nil && ended:
+			err = s.cowork.AssignErrand(r.Context(), c.org, c.user.GRN.String(), id, d)
+		case err == nil:
+			err = document.ErrErrands
+		}
+	}
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -112,9 +123,31 @@ func (s *Server) AssignTaskToMyBot(w http.ResponseWriter, r *http.Request, orgSl
 // ReleaseTaskFromMyBot takes a task of the caller's back from their
 // bot.
 func (s *Server) ReleaseTaskFromMyBot(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
-	c, err := s.errandOwner(r, orgSlug, id)
+	c, err := s.coworkIn(r, orgSlug, s.actor)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	refused := s.mayOn(r, c, id, org.ActionDocumentRead)
+	if !c.user.InPerson() {
+		if refused == nil {
+			refused = cowork.ErrTaskParty
+		}
+		writeError(w, refused)
+		return
+	}
+	if refused != nil {
+		// Whoever gave the errand takes it back though they may read the
+		// page no more. Anybody else is told what a reader is.
+		if errorx.KindOf(refused) != errorx.KindPermissionDenied && errorx.KindOf(refused) != errorx.KindNotFound {
+			writeError(w, refused)
+			return
+		}
+		if err := s.releaseUnread(r, c, id, refused); err != nil {
+			writeError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if err := s.cowork.ReleaseErrand(r.Context(), c.org, c.user.GRN.String(), id); err != nil {
@@ -122,6 +155,22 @@ func (s *Server) ReleaseTaskFromMyBot(w http.ResponseWriter, r *http.Request, or
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// releaseUnread ends the caller's live errand on the page id, which
+// they may not read, and answers refused where they have none there.
+func (s *Server) releaseUnread(r *http.Request, c *caller, id string, refused error) error {
+	owner := c.user.GRN.String()
+	live, err := s.cowork.LiveErrands(r.Context(), owner)
+	if err != nil {
+		return err
+	}
+	for _, e := range live {
+		if e.Page == id && e.Org == c.org {
+			return s.cowork.EndErrand(r.Context(), owner, e.ID, document.ErrandReleased)
+		}
+	}
+	return refused
 }
 
 // RestartMyErrand has the bot of a stopped errand of the caller's start

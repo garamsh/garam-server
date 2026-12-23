@@ -37,6 +37,10 @@ type Delegation struct {
 	// PriorActor is the `act` of the token exchanged from, where a bot
 	// acts for another bot.
 	PriorActor *signer.Actor
+	// Errand is the errand the token is for and Run the number of its
+	// run, both empty for any other token.
+	Errand string
+	Run    int
 }
 
 // Registrations is what the issuer reads a personal bot registered
@@ -137,6 +141,8 @@ func (i *Issuer) IssueDelegation(ctx context.Context, d Delegation) (Exchanged, 
 		Actor:         d.Bot.String(),
 		PriorActor:    d.PriorActor,
 		KeyThumbprint: d.KeyThumbprint,
+		Errand:        d.Errand,
+		Run:           d.Run,
 	})
 	if err != nil {
 		return Exchanged{}, err

@@ -12,21 +12,23 @@ import (
 )
 
 const bindPersonalBot = `-- name: BindPersonalBot :one
-UPDATE personal_bots SET pc = $1::text, pc_name = $2
+UPDATE personal_bots SET pc = $1::text, pc_name = $2,
+    display_name = $3
 WHERE grn = (
     SELECT b.grn FROM personal_bots b
-    WHERE b.owner_grn = $3 AND b.name = $4
+    WHERE b.owner_grn = $4 AND b.name = $5
         AND (b.pc = $1::text OR b.pc IS NULL)
     ORDER BY b.pc IS NULL, b.created_at, b.grn LIMIT 1
 )
-RETURNING grn, owner_grn, name, created_at, switched_off_at, pc, pc_name
+RETURNING grn, owner_grn, name, created_at, switched_off_at, pc, pc_name, display_name
 `
 
 type BindPersonalBotParams struct {
-	Pc       string
-	PcName   pgtype.Text
-	OwnerGrn string
-	Name     string
+	Pc          string
+	PcName      pgtype.Text
+	DisplayName pgtype.Text
+	OwnerGrn    string
+	Name        string
 }
 
 // BindPersonalBot answers the owner's bot of this name on this PC, or
@@ -35,6 +37,7 @@ func (q *Queries) BindPersonalBot(ctx context.Context, arg BindPersonalBotParams
 	row := q.db.QueryRow(ctx, bindPersonalBot,
 		arg.Pc,
 		arg.PcName,
+		arg.DisplayName,
 		arg.OwnerGrn,
 		arg.Name,
 	)
@@ -47,6 +50,7 @@ func (q *Queries) BindPersonalBot(ctx context.Context, arg BindPersonalBotParams
 		&i.SwitchedOffAt,
 		&i.Pc,
 		&i.PcName,
+		&i.DisplayName,
 	)
 	return i, err
 }
@@ -115,7 +119,7 @@ func (q *Queries) GetBotSwitchOff(ctx context.Context, arg GetBotSwitchOffParams
 }
 
 const getPersonalBot = `-- name: GetPersonalBot :one
-SELECT grn, owner_grn, name, created_at, switched_off_at, pc, pc_name FROM personal_bots WHERE grn = $1
+SELECT grn, owner_grn, name, created_at, switched_off_at, pc, pc_name, display_name FROM personal_bots WHERE grn = $1
 `
 
 func (q *Queries) GetPersonalBot(ctx context.Context, grn string) (PersonalBot, error) {
@@ -129,6 +133,7 @@ func (q *Queries) GetPersonalBot(ctx context.Context, grn string) (PersonalBot, 
 		&i.SwitchedOffAt,
 		&i.Pc,
 		&i.PcName,
+		&i.DisplayName,
 	)
 	return i, err
 }
@@ -145,17 +150,18 @@ func (q *Queries) HoldUser(ctx context.Context, grn string) (string, error) {
 }
 
 const insertPersonalBot = `-- name: InsertPersonalBot :one
-INSERT INTO personal_bots (grn, owner_grn, name, pc, pc_name)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING grn, owner_grn, name, created_at, switched_off_at, pc, pc_name
+INSERT INTO personal_bots (grn, owner_grn, name, pc, pc_name, display_name)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING grn, owner_grn, name, created_at, switched_off_at, pc, pc_name, display_name
 `
 
 type InsertPersonalBotParams struct {
-	Grn      string
-	OwnerGrn string
-	Name     string
-	Pc       pgtype.Text
-	PcName   pgtype.Text
+	Grn         string
+	OwnerGrn    string
+	Name        string
+	Pc          pgtype.Text
+	PcName      pgtype.Text
+	DisplayName pgtype.Text
 }
 
 func (q *Queries) InsertPersonalBot(ctx context.Context, arg InsertPersonalBotParams) (PersonalBot, error) {
@@ -165,6 +171,7 @@ func (q *Queries) InsertPersonalBot(ctx context.Context, arg InsertPersonalBotPa
 		arg.Name,
 		arg.Pc,
 		arg.PcName,
+		arg.DisplayName,
 	)
 	var i PersonalBot
 	err := row.Scan(
@@ -175,12 +182,13 @@ func (q *Queries) InsertPersonalBot(ctx context.Context, arg InsertPersonalBotPa
 		&i.SwitchedOffAt,
 		&i.Pc,
 		&i.PcName,
+		&i.DisplayName,
 	)
 	return i, err
 }
 
 const listPersonalBots = `-- name: ListPersonalBots :many
-SELECT grn, owner_grn, name, created_at, switched_off_at, pc, pc_name FROM personal_bots
+SELECT grn, owner_grn, name, created_at, switched_off_at, pc, pc_name, display_name FROM personal_bots
 WHERE owner_grn = $1 ORDER BY created_at, grn LIMIT $2
 `
 
@@ -206,6 +214,7 @@ func (q *Queries) ListPersonalBots(ctx context.Context, arg ListPersonalBotsPara
 			&i.SwitchedOffAt,
 			&i.Pc,
 			&i.PcName,
+			&i.DisplayName,
 		); err != nil {
 			return nil, err
 		}
@@ -250,7 +259,7 @@ func (q *Queries) SwitchOffBot(ctx context.Context, arg SwitchOffBotParams) erro
 const switchOffPersonalBot = `-- name: SwitchOffPersonalBot :one
 UPDATE personal_bots SET switched_off_at = coalesce(switched_off_at, now())
 WHERE grn = $1 AND owner_grn = $2
-RETURNING grn, owner_grn, name, created_at, switched_off_at, pc, pc_name
+RETURNING grn, owner_grn, name, created_at, switched_off_at, pc, pc_name, display_name
 `
 
 type SwitchOffPersonalBotParams struct {
@@ -269,6 +278,7 @@ func (q *Queries) SwitchOffPersonalBot(ctx context.Context, arg SwitchOffPersona
 		&i.SwitchedOffAt,
 		&i.Pc,
 		&i.PcName,
+		&i.DisplayName,
 	)
 	return i, err
 }
@@ -290,7 +300,7 @@ func (q *Queries) SwitchOnBot(ctx context.Context, arg SwitchOnBotParams) error 
 const switchOnPersonalBot = `-- name: SwitchOnPersonalBot :one
 UPDATE personal_bots SET switched_off_at = NULL
 WHERE grn = $1 AND owner_grn = $2
-RETURNING grn, owner_grn, name, created_at, switched_off_at, pc, pc_name
+RETURNING grn, owner_grn, name, created_at, switched_off_at, pc, pc_name, display_name
 `
 
 type SwitchOnPersonalBotParams struct {
@@ -309,6 +319,7 @@ func (q *Queries) SwitchOnPersonalBot(ctx context.Context, arg SwitchOnPersonalB
 		&i.SwitchedOffAt,
 		&i.Pc,
 		&i.PcName,
+		&i.DisplayName,
 	)
 	return i, err
 }

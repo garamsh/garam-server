@@ -3143,3 +3143,7 @@ ADRs:
   — garam keeps a random name for the conversation of one person and one
   cluster bot and hands it out with each chat turn, so the bot continues
   it and no other's; accepted
+- [0404](./adr/0404-a-personal-bot-is-named-to-people-by-its-display-name-and-an-errand-keeps-the-name-read-when-it-was-pressed.md)
+  — a personal bot is named to people by the `displayName` its PC
+  declared, or else by its name; an errand keeps the one read when it
+  was pressed, and nothing is decided by it; accepted

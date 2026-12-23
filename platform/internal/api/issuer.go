@@ -220,7 +220,7 @@ func (s *Server) exchangeSessionToken(w http.ResponseWriter, r *http.Request, fo
 	// token makes (ADR-0372).
 	refused := []string{"resource"}
 	if _, ok := form["actor_token"]; !ok {
-		refused = append(refused, "scope")
+		refused = append(refused, "scope", "errand")
 	}
 	for _, name := range refused {
 		if _, ok := form[name]; ok {
@@ -236,13 +236,14 @@ func (s *Server) exchangeSessionToken(w http.ResponseWriter, r *http.Request, fo
 		ActorToken:         form.Get("actor_token"),
 		ActorTokenType:     form.Get("actor_token_type"),
 		Scope:              form.Get("scope"),
+		Errand:             form.Get("errand"),
 	})
 	switch {
 	case errors.Is(err, identity.ErrInvalidRequest):
 		writeOAuthError(w, oauthRefusal(apigen.InvalidRequest, "a parameter is missing or not one the exchange takes"))
 		return
 	case errors.Is(err, identity.ErrInvalidTarget):
-		writeOAuthError(w, oauthRefusal(apigen.InvalidTarget, "the audience is policy or codehub"))
+		writeOAuthError(w, oauthRefusal(apigen.InvalidTarget, "the audience is policy or codehub, or garam itself for a bot"))
 		return
 	case errors.Is(err, identity.ErrInvalidGrant):
 		writeOAuthError(w, oauthRefusal(apigen.InvalidGrant,
