@@ -37,9 +37,10 @@
 # no comment syntax; pnpm-lock.yaml at the root, which is generated; and
 # the one garam commit platform/go.mod and the web apps' package.json
 # take garam's modules and packages at (ADR-0333), which the gomod
-# entry ignores. No entry here reaches a web package at all, and no
-# scheduled review is named for any of the four, so each is the PM's
-# to move under AGENTS.md §Roles.
+# entry ignores. No entry here proposes a version update of a web
+# package, and no scheduled review is named for any of the four, so each
+# is the PM's to move under AGENTS.md §Roles. The npm entry raises only
+# what a published advisory names.
 #
 # The lockfile is one record for every resolution it holds. An exact
 # dependency version in a web package's package.json is a pin only
@@ -263,3 +264,28 @@ updates:
     directory: "/policy"
     schedule:
       interval: "weekly"
+
+  # The web packages: the workspace's one pnpm-lock.yaml at the root and
+  # the package.json files under it.
+  #
+  # Covers security updates only, gathered into one pull request: a
+  # limit of zero stops version updates and not security updates. They
+  # are raised when an advisory is, not on the schedule, which the
+  # ecosystem requires an entry to carry. They need "Dependabot security
+  # updates" enabled in the repository's settings; this file does not
+  # enable it.
+  #
+  # Does not cover: a version with no advisory, or the garam commit the
+  # packages under @garam/ are taken at, which the PM moves with the
+  # same commit in platform/go.mod (ADR-0333).
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "@garam/*"
+    groups:
+      web-security:
+        applies-to: "security-updates"
+        patterns: ["*"]

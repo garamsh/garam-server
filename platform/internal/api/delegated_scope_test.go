@@ -23,6 +23,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/spectest"
+	"github.com/garamsh/garam-server/platform/internal/teammail"
 	garamapi "github.com/garamsh/garam/api"
 )
 
@@ -46,7 +47,8 @@ func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 	d.f.server.WithProducts(store).WithMarket(store).
 		WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent)}).
 		WithChat(struct{ chat.Store }{}).
-		WithContacts(contact.NewService(struct{ contact.Store }{}), nil).WithPresence(struct{ presence.Store }{}).
+		WithContacts(contact.NewService(struct{ contact.Store }{}), nil).
+		WithTeamMail(teammail.NewService(struct{ teammail.Store }{})).WithPresence(struct{ presence.Store }{}).
 		WithOrgEvents(struct{ orgevent.Store }{}).WithBotUsage(struct{ bot.UsageStore }{}).
 		WithTrustPolicies(struct{ bot.TrustPolicyStore }{}).
 		WithBotRecords(struct{ botrecord.Store }{}, memoryPlaces{}).

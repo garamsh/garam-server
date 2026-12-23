@@ -305,8 +305,8 @@ namespace Iam {
 
   // No organization role holds it: a grant carries it or nothing does
   // (ADR-0022). `role-bot-owner` carries it on the one bot, so the
-  // member who registered a bot watches its work and reads its memory
-  // (ADR-0351).
+  // member who registered a bot watches its work (ADR-0351). It opens
+  // nothing of the bot's memory (ADR-0393 decision 10).
   action "bot.watch" in ["role-bot-owner"]
     appliesTo { principal: [User, Bot], resource: [Org, Bot] };
 
@@ -330,8 +330,9 @@ namespace Iam {
   // names no actor is denied all the same: the policy service sets the
   // context's `acted` to whether the question names one, and the system
   // policy `user-acts-through-a-bot` forbids a person without it.
+  // On a team it is mail to it, which who the team names receives.
   action "message.send" in ["role-worker", "role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User, Bot, Installation], resource: [Bot], context: { acted?: Bool } };
+    appliesTo { principal: [User, Bot, Installation], resource: [Bot, Team], context: { acted?: Bool } };
 
   // Running a registered bot on a PC: revising the SOUL it runs by,
   // reporting how it is isolated, and issuing the credential its

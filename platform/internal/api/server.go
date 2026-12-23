@@ -31,6 +31,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/preview"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 )
@@ -108,6 +109,9 @@ type Server struct {
 	// those routes unavailable.
 	contacts        *contact.Service
 	contactSearches *operator.Limiter
+	// teamMail keeps the mail of teams; nil answers its routes
+	// unavailable, and leaves receivedBy out of what is answered.
+	teamMail *teammail.Service
 	// presenceStream is what streamPresence follows, nil where the
 	// server follows none.
 	presenceStream *presenceStream

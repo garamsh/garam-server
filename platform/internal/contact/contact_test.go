@@ -600,16 +600,19 @@ func TestAccepts(t *testing.T) {
 	}
 	mail, chat, none := []contact.Accepts{contact.Mail}, []contact.Accepts{contact.Chat}, []contact.Accepts{}
 	assert.Equal(t, map[string][]contact.Accepts{
-		person("lee"): none, bot("refund"): {contact.Mail, contact.Chat}, seat("one"): mail, team("ops"): none,
+		person("lee"): none, bot("refund"): {contact.Mail, contact.Chat}, seat("one"): mail, team("ops"): mail,
 		person("kim"): none, seat("two"): mail,
 	}, accepts(w.asPerson("kim")))
 	assert.Equal(t, map[string][]contact.Accepts{
-		person("lee"): chat, bot("refund"): mail, seat("one"): mail, team("ops"): none,
+		person("lee"): chat, bot("refund"): mail, seat("one"): mail, team("ops"): mail,
 		person("kim"): chat, seat("two"): none,
 	}, accepts(w.asBot("reg-two", person("lee"))), "a bot sends itself nothing")
 
 	w.refuse(org.ActionBotChat, bot("refund"))
 	assert.Equal(t, mail, accepts(w.asPerson("kim"))[bot("refund")])
+	w.refuse(message.ActionSend, team("ops"))
+	assert.Equal(t, mail, accepts(w.asPerson("kim"))[team("ops")], "a person who may read a team may write to it")
+	assert.Equal(t, none, accepts(w.asBot("reg-two", person("lee")))[team("ops")])
 
 	for i := range w.entries {
 		w.entries[i].Stopped = true

@@ -220,7 +220,9 @@ const (
 	// organization may withhold from someone it lets read. No role
 	// of the organization grants it: a policy carries it or nothing
 	// does, and the owner role on one bot carries it for the member who
-	// registered that bot, whose memory it reads (ADR-0351).
+	// registered that bot (ADR-0351). It opens nothing of the bot's
+	// memory, which is that member's by the registration (ADR-0393
+	// decision 10).
 	ActionBotWatch = "iam:bot.watch"
 	// ActionBotPcHost is running a registered bot on a PC: revising the
 	// SOUL it runs by, reporting how it is isolated and issuing the

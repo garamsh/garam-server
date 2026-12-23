@@ -68,7 +68,9 @@ func TestDelegatedAuthorityPolicy_ABotsContactsAreWhatItsWorkerRoleReads(t *test
 	for _, address := range addresses {
 		assert.Contains(t, looked.At, address)
 	}
-	assert.Contains(t, looked.At[w.declared.String()].Accepts, contact.Mail)
+	for _, address := range addresses[1:] {
+		assert.Contains(t, looked.At[address].Accepts, contact.Mail, address)
+	}
 	near, err := contacts.List(ctx, w.org, actingFor(w.owner))
 	require.NoError(t, err)
 	own := []string{}

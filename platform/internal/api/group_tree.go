@@ -73,9 +73,10 @@ func (s *Server) authorizeParent(r *http.Request, orgSlug string, u *user.User, 
 
 // groupViews renders groups with those of grants that are their own and
 // where c sees each stand, and with whom one names as its contact where
-// c may change it. The groups above are asked about as a list
-// asks, and one c may not read ends the path beneath it: the group under
-// it stands at the top for c, with no sign that it does not.
+// c may change it, and who receives what c sends it. The groups above
+// are asked about as a list asks, and one c may not read ends the path
+// beneath it: the group under it stands at the top for c, with no sign
+// that it does not.
 func (s *Server) groupViews(r *http.Request, c *caller, groups []*org.Group, grants []*org.GroupGrant) ([]apigen.Group, error) {
 	named := make([]grn.GRN, len(groups))
 	under := make([]grn.GRN, 0, len(groups))
@@ -115,9 +116,18 @@ func (s *Server) groupViews(r *http.Request, c *caller, groups []*org.Group, gra
 			return nil, err
 		}
 	}
+	ids := make([]string, len(groups))
+	for i, g := range groups {
+		ids[i] = g.GRN.String()
+	}
+	received, err := s.receivers(r.Context(), c, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]apigen.Group, 0, len(groups))
 	for _, g := range groups {
 		v := groupToAPI(g, grants)
+		v.ReceivedBy = received[g.GRN.String()]
 		v.About = given(faces[g.GRN].About)
 		if contact := faces[g.GRN].Contact; contact != nil && changed[g.GRN] {
 			v.Contact = &apigen.GroupContact{Id: contact.ID, Name: given(contact.Name), Receives: contact.Receives}
