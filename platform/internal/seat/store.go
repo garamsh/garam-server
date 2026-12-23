@@ -22,6 +22,9 @@ type Store interface {
 	Create(ctx context.Context, org, by grn.GRN, d Draft) (Seat, error)
 	// Get answers a seat with its instructions, or ErrNotFound.
 	Get(ctx context.Context, org, seat grn.GRN) (Seat, error)
+	// SeatOf answers the seat a request or an application is for, over or
+	// not, or ErrRequestNotFound.
+	SeatOf(ctx context.Context, org grn.GRN, request string) (grn.GRN, error)
 	// List answers the organization's seats by name, without their
 	// instructions, a page of f's limit after its cursor, whose key is
 	// Seat.Last.Name.
@@ -47,7 +50,8 @@ type Store interface {
 	// thing that does. Sent again by the PC it was accepted on, it is
 	// answered with the seat as it is now.
 	Accept(ctx context.Context, org, member grn.GRN, request string, a Acceptance) (Mine, error)
-	// Decline ends a request by the member it names.
+	// Decline ends a request by the member it names, and tells who
+	// answers for the seat.
 	Decline(ctx context.Context, org, member grn.GRN, request string, version int) error
 
 	// Apply opens an application for an open seat.

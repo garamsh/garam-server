@@ -348,6 +348,23 @@ WITH taken AS (DELETE FROM bot_seat_mail WHERE seat_grn = @seat_grn RETURNING *)
 INSERT INTO registered_bot_mail (id, bot_grn, person_grn, from_bot_grn, direction, body, created_at)
 SELECT t.id, @bot_grn::text, t.person_grn, t.from_bot_grn, 'in', t.body, t.created_at FROM taken t;
 
+-- name: SeatOfRequest :one
+SELECT q.seat_grn FROM bot_seat_requests q JOIN bot_seats s ON s.grn = q.seat_grn WHERE q.id = @id AND s.org_grn = @org_grn;
+
+-- name: TellDeclined :exec
+-- A message from the seat to who answers for it, its keeper or, where
+-- they are none of the organization's any more, its owners. A member who
+-- declines what they asked themself is told nothing.
+INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body)
+SELECT s.grn, m.user_grn, 'out', u.nickname || ' declined to put a bot in the seat "' || t.name || '". The seat is open again.'
+FROM bot_seats s
+    JOIN bot_seat_terms t ON t.seat_grn = s.grn AND t.version = s.version
+    JOIN users u ON u.grn = @member_grn
+    JOIN org_members m ON m.org_grn = s.org_grn
+        AND CASE WHEN EXISTS (SELECT 1 FROM org_members k WHERE k.org_grn = s.org_grn AND k.user_grn = s.keeper_grn)
+                 THEN m.user_grn = s.keeper_grn ELSE m.role = 'owner' END
+WHERE s.grn = @seat_grn AND m.user_grn <> u.grn;
+
 -- name: Confirmer :one
 -- Who confirmed what goes with a request of the member's that waits.
 SELECT q.seat_grn, coalesce(q.by_grn, '')::text AS by_grn FROM bot_seat_requests q JOIN bot_seats s ON s.grn = q.seat_grn

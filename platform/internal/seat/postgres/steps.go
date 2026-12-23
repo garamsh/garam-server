@@ -214,6 +214,12 @@ func (s *Store) over(ctx context.Context, org grn.GRN, what seat.Step, by, membe
 		}, by); err != nil {
 			return err
 		}
+		if what == seat.Decline {
+			err := t.q.TellDeclined(ctx, db.TellDeclinedParams{SeatGrn: held.Grn, MemberGrn: q.MemberGrn})
+			if err != nil {
+				return pgxerr.Classify(err, "tell who answers for the seat", nil, nil)
+			}
+		}
 		if err := t.leave(ctx, held.Grn, to); err != nil {
 			return err
 		}

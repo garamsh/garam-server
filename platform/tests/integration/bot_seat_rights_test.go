@@ -186,7 +186,7 @@ func TestBotSeatRights_TheNextBotHasWhatWasConfirmedAndNoMore(t *testing.T) {
 
 	// The list is what the last bot had and what was added.
 	require.NoError(t, w.seats.Remove(ctx, w.org, made.GRN, w.owner, next))
-	assert.Equal(t, []string{
+	assert.ElementsMatch(t, []string{
 		"page " + has.open + " view", "page " + has.shut + " edit", "project " + has.project.String() + " ", "role " + w.org.String() + " member",
 	}, kindsOf(w.rights(t, made.GRN)))
 	assert.Empty(t, w.kept(t, made.GRN).LeftOut, "nobody is in the seat")

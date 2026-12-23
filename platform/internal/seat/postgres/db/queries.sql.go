@@ -1186,6 +1186,22 @@ func (q *Queries) SeatForMail(ctx context.Context, arg SeatForMailParams) (strin
 	return bot, err
 }
 
+const seatOfRequest = `-- name: SeatOfRequest :one
+SELECT q.seat_grn FROM bot_seat_requests q JOIN bot_seats s ON s.grn = q.seat_grn WHERE q.id = $1 AND s.org_grn = $2
+`
+
+type SeatOfRequestParams struct {
+	ID     string
+	OrgGrn string
+}
+
+func (q *Queries) SeatOfRequest(ctx context.Context, arg SeatOfRequestParams) (string, error) {
+	row := q.db.QueryRow(ctx, seatOfRequest, arg.ID, arg.OrgGrn)
+	var seat_grn string
+	err := row.Scan(&seat_grn)
+	return seat_grn, err
+}
+
 const seats = `-- name: Seats :many
 SELECT s.grn, s.org_grn, s.state, s.version, s.keeper_grn, s.instructions_shown, s.provisional, s.bot_grn, s.accepted_version, s.declined_version, s.pc_id, s.pc_name, s.filled_at, s.created_at, s.unread_bot, t.name, t.job, t.written_at, i.about, k.user_grn AS keeper_grn, ku.nickname AS keeper_name,
        b.name AS bot_name, b.owner_grn, bu.nickname AS owner_name, b.isolation, b.engine, b.company, b.model, b.ai_told_at,
@@ -1435,6 +1451,31 @@ func (q *Queries) TeamsOfSeats(ctx context.Context, seats []string) ([]TeamsOfSe
 		return nil, err
 	}
 	return items, nil
+}
+
+const tellDeclined = `-- name: TellDeclined :exec
+INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body)
+SELECT s.grn, m.user_grn, 'out', u.nickname || ' declined to put a bot in the seat "' || t.name || '". The seat is open again.'
+FROM bot_seats s
+    JOIN bot_seat_terms t ON t.seat_grn = s.grn AND t.version = s.version
+    JOIN users u ON u.grn = $1
+    JOIN org_members m ON m.org_grn = s.org_grn
+        AND CASE WHEN EXISTS (SELECT 1 FROM org_members k WHERE k.org_grn = s.org_grn AND k.user_grn = s.keeper_grn)
+                 THEN m.user_grn = s.keeper_grn ELSE m.role = 'owner' END
+WHERE s.grn = $2 AND m.user_grn <> u.grn
+`
+
+type TellDeclinedParams struct {
+	MemberGrn string
+	SeatGrn   string
+}
+
+// A message from the seat to who answers for it, its keeper or, where
+// they are none of the organization's any more, its owners. A member who
+// declines what they asked themself is told nothing.
+func (q *Queries) TellDeclined(ctx context.Context, arg TellDeclinedParams) error {
+	_, err := q.db.Exec(ctx, tellDeclined, arg.MemberGrn, arg.SeatGrn)
+	return err
 }
 
 const terms = `-- name: Terms :one

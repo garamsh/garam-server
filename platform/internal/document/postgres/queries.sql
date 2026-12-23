@@ -582,6 +582,50 @@ WHERE n.trashed_at IS NULL
 ORDER BY n.changed_at DESC, n.id DESC
 LIMIT @max;
 
+-- name: RememberedPages :many
+-- What is under the home pages of bots, the oldest first.
+WITH RECURSIVE sub AS (
+    SELECT c.id, h.author_grn AS bot_grn
+    FROM cowork_nodes m JOIN cowork_nodes h ON h.parent_id = m.id JOIN cowork_nodes c ON c.parent_id = h.id
+    WHERE m.org_grn = ANY(@orgs::text[]) AND m.reserved = 'memory' AND h.author_grn = ANY(@bots::text[])
+    UNION ALL
+    SELECT c.id, sub.bot_grn FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id
+)
+SELECT sub.bot_grn, n.id, n.key_version, n.title, n.title_sealed, n.body, n.body_sealed, n.version, n.created_at, n.changed_at
+FROM cowork_nodes n JOIN sub ON sub.id = n.id
+WHERE n.trashed_at IS NULL
+  AND (sqlc.narg('after')::timestamptz IS NULL OR (n.created_at, n.id) > (sqlc.narg('after')::timestamptz, @after_id::uuid))
+ORDER BY n.created_at, n.id
+LIMIT @max;
+
+-- name: BotRemembering :one
+-- The bot of those named in whose memory a page is, but for its home.
+WITH RECURSIVE up AS (
+    SELECT c.parent_id FROM cowork_nodes c WHERE c.id = @id
+    UNION ALL
+    SELECT p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT h.author_grn FROM up JOIN cowork_nodes h ON h.id = up.parent_id JOIN cowork_nodes m ON m.id = h.parent_id AND m.reserved = 'memory'
+WHERE h.author_grn = ANY(@bots::text[]);
+
+-- name: LockMemoryTree :exec
+-- Holds what is under a home page, so that nothing is put under it.
+WITH RECURSIVE sub AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.parent_id = @home
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id
+)
+SELECT n.id FROM cowork_nodes n JOIN sub ON sub.id = n.id ORDER BY n.id FOR UPDATE OF n;
+
+-- name: MemoryTree :many
+-- What is under a home page, a page before those under it.
+WITH RECURSIVE sub AS (
+    SELECT c.id, c.parent_id, c.version, 1 AS depth FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.parent_id = @home
+    UNION ALL
+    SELECT c.id, c.parent_id, c.version, sub.depth + 1 FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id
+)
+SELECT id, parent_id, version FROM sub ORDER BY depth, id;
+
 -- name: GetNodeFile :one
 SELECT f.data, f.data_sealed, f.key_version FROM cowork_files f JOIN cowork_nodes n ON n.id = f.node_id
 WHERE n.org_grn = @org_grn AND f.node_id = @node_id;
