@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -178,36 +178,74 @@ describe("the organization's Chat", () => {
     ).toBeInTheDocument();
   });
 
+  /**
+   * A chat with a bot that is gone, listed on the second page only, which is
+   * held until `release` is called. `asked` counts the reads of that page.
+   */
+  function onALaterPage(gone: string, said: JsonBodyType[]) {
+    const row = { org: "acme", orgName: "Acme", group: false, unread: 0 };
+    const later = { release: () => {}, asked: 0 };
+    const held = new Promise<void>((resolve) => (later.release = resolve));
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: said, canPost: false },
+    );
+    server.use(
+      http.get(`${API_URL}/v1/me/chats`, async ({ request }) => {
+        if (!new URL(request.url).searchParams.has("pageToken"))
+          return HttpResponse.json({
+            conversations: [],
+            unread: 0,
+            nextPageToken: "second",
+          });
+        later.asked += 1;
+        await held;
+        return HttpResponse.json({
+          conversations: [
+            {
+              ...row,
+              with: gone,
+              withName: "Old hand",
+              gone: true,
+              teams: [],
+              moreTeams: 0,
+            },
+          ],
+          unread: 0,
+        });
+      }),
+    );
+    return later;
+  }
+
   it("never calls a bot by its identifier, and finds its name on a later page", async () => {
     language.value = "en";
     const gone = "grn:acme/iam/bot/decl-fedcba9876543210";
-    const row = { org: "acme", orgName: "Acme", group: false, unread: 0 };
-    answer({ conversations: [], unread: 0 });
-    server.use(
-      http.get(`${API_URL}/v1/me/chats`, ({ request }) =>
-        HttpResponse.json(
-          new URL(request.url).searchParams.has("pageToken")
-            ? {
-                conversations: [
-                  {
-                    ...row,
-                    with: gone,
-                    withName: "Old hand",
-                    gone: true,
-                    teams: [],
-                    moreTeams: 0,
-                  },
-                ],
-                unread: 0,
-              }
-            : { conversations: [], unread: 0, nextPageToken: "second" },
-        ),
-      ),
-    );
+    const later = onALaterPage(gone, [message("1", ALICE, gone, "hello")]);
+    // A title that waits suspends, which React 19 retries in a test only
+    // where the render was awaited inside `act`.
+    await act(async () => {
+      await render(gone);
+    });
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title).toHaveTextContent(/^Bot$/);
+
+    later.release();
+
+    await waitFor(() => expect(title).toHaveTextContent("Old hand"));
+    expect(screen.queryByText(/decl-/)).not.toBeInTheDocument();
+  });
+
+  it("does not look through later pages for a chat nothing has been said in", async () => {
+    language.value = "en";
+    const gone = "grn:acme/iam/bot/decl-fedcba9876543210";
+    const later = onALaterPage(gone, []);
     await render(gone);
 
-    expect(await screen.findAllByText("Old hand")).not.toHaveLength(0);
-    expect(screen.queryByText(/decl-/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      /^Bot$/,
+    );
+    expect(later.asked).toBe(0);
   });
 
   it("does not offer an organization whose chat may not be read", async () => {
