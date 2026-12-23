@@ -401,29 +401,50 @@ func TakeBackFields(now Fields, changes []Change, principal string, in *Node) (F
 	default:
 		out.OwnSheet = cowork.MadeForOwn(now.OwnSheet, now.Sheet, *out.Sheet)
 	}
-	defs := Defined(in, out.Sheet)
-	for _, f := range values {
-		next, ok := out.put(f, back[f], defs)
-		if !ok {
-			kept = append(kept, f.String())
-			continue
-		}
-		out = next
+	// Someone else decided what the page is after principal did.
+	if changed && kindBy != principal && out.drawer() != wasDrawer {
+		kept = append(kept, field{of: fieldDrawer}.String())
 	}
-	// A to-do or a schedule is not made a drawer (ADR-0410), which the
-	// values as they are now left say.
-	marking := marks(out.Sheet) && !marks(now.Sheet)
-	if (marking || out.drawer() && !now.drawer()) && tasked(out.Properties) {
-		sheet := *out.Sheet
-		if marking {
-			sheet.Drawer = nil
+	putValues := func(f Fields) (Fields, []string) {
+		var refused []string
+		defs := Defined(in, f.Sheet)
+		for _, at := range values {
+			next, ok := f.put(at, back[at], defs)
+			if !ok {
+				refused = append(refused, at.String())
+				continue
+			}
+			f = next
 		}
-		out.Sheet = &sheet
-		if !now.drawer() {
-			out.OwnSheet = cowork.MadeForOwn(true, nil, sheet)
+		return f, refused
+	}
+	before := out
+	out, refused := putValues(out)
+	// A to-do or a schedule is not made a drawer (ADR-0410).
+	marking := marks(out.Sheet) && !marks(now.Sheet)
+	if (marking || out.drawer() && !now.drawer()) &&
+		(tasked(out.Properties) || !now.drawer() && tasked(now.Properties)) {
+		unmarked := *out.Sheet
+		if marking {
+			unmarked.Drawer = nil
+		}
+		switch {
+		case now.drawer():
+			out.Sheet = &unmarked
+		case cowork.MadeForOwn(true, nil, unmarked):
+			out.Sheet, out.OwnSheet = &unmarked, true
+		default:
+			// What would come back makes a drawer without the mark too: the
+			// sheet stays as it is, and the values are read by it.
+			for _, f := range sheet {
+				kept = append(kept, f.String())
+			}
+			before.Sheet, before.OwnSheet = now.Sheet, now.OwnSheet
+			out, refused = putValues(before)
 		}
 		kept = append(kept, field{of: fieldDrawer}.String())
 	}
+	kept = append(kept, refused...)
 	slices.Sort(kept)
 	return out, slices.Compact(kept), nil
 }
