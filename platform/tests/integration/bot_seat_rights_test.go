@@ -131,8 +131,11 @@ func TestBotSeatRights_TheNextBotHasWhatWasConfirmedAndNoMore(t *testing.T) {
 	late, err := w.seats.RolesDue(ctx, grn.GRN{})
 	require.NoError(t, err)
 	assert.Empty(t, late, "the request that gave it tells it")
-	require.NoError(t, w.seats.RoleTold(ctx, due[0].Policy, false))
-	require.NoError(t, w.seats.RoleTold(ctx, due[0].Policy, true), "told twice is told once")
+	for _, given := range []bool{false, true} {
+		left, err := w.seats.RoleTold(ctx, due[0], given)
+		require.NoError(t, err)
+		assert.False(t, left, "told twice is told once")
+	}
 	assert.Equal(t, []string{"role " + w.org.String() + " member"}, kindsOf(w.kept(t, made.GRN).LeftOut), "the policy service refused it to who confirmed it")
 
 	// What the bot was given since is listed with the rest. A share of a
@@ -295,6 +298,73 @@ func TestBotSeatMail_WaitsForTheNextBot(t *testing.T) {
 
 	require.NoError(t, w.seats.Remove(ctx, w.org, made.GRN, w.admin, bot))
 	assert.Zero(t, w.kept(t, made.GRN).Waiting.Messages, "what a bot was given does not wait again")
+}
+
+// TestBotSeatRights_ARoleToldOfABotThatLeftIsTakenAgain has the bot go
+// while the policy service is told.
+func TestBotSeatRights_ARoleToldOfABotThatLeftIsTakenAgain(t *testing.T) {
+	ctx := t.Context()
+	w := newSeatWorld(t, "seatrole")
+	made := w.make(t)
+	_, err := w.seats.AddRight(ctx, w.org, made.GRN, seat.Right{Kind: seat.RightRole, Resource: w.org.String(), Role: string(org.RoleMember)})
+	require.NoError(t, err)
+	ids := rightIDs(w.rights(t, made.GRN))
+	bot := w.fillWith(t, w.askWith(t, made.GRN, ids), ids)
+	due, err := w.seats.RolesDue(ctx, bot)
+	require.NoError(t, err)
+	require.Len(t, due, 1)
+	require.NoError(t, w.seats.Remove(ctx, w.org, made.GRN, w.admin, bot))
+	left, err := w.seats.RoleTold(ctx, due[0], true)
+	require.NoError(t, err)
+	assert.True(t, left)
+}
+
+// TestBotSeatMail_IsGivenByTheOperationsOfBefore holds that whatever
+// fills a seat gives its bot what waited, once.
+func TestBotSeatMail_IsGivenByTheOperationsOfBefore(t *testing.T) {
+	ctx := t.Context()
+	w := newSeatWorld(t, "seatoldmail")
+	b, err := w.store.Request(ctx, w.org, w.owner, offer)
+	require.NoError(t, err)
+	address, err := grn.Parse(b.Seat)
+	require.NoError(t, err)
+	first, err := w.seats.Leave(ctx, w.org, address, w.sender, "for who comes first")
+	require.NoError(t, err)
+	_, err = w.store.Approve(ctx, b.GRN, 1)
+	require.NoError(t, err)
+	bodies := func(bot grn.GRN) []string {
+		t.Helper()
+		got, err := w.store.Waiting(ctx, bot, listfilter.Filter{})
+		require.NoError(t, err)
+		out := []string{}
+		for _, m := range got {
+			out = append(out, m.Body)
+		}
+		return out
+	}
+	assert.Equal(t, []string{"for who comes first"}, bodies(b.GRN))
+	assert.Zero(t, w.kept(t, address).Waiting.Messages)
+	require.ErrorIs(t, w.seats.TakeMailBack(ctx, w.org, address, w.sender, first.ID), seat.ErrMailGiven)
+
+	require.NoError(t, w.store.End(ctx, b.GRN))
+	_, err = w.seats.Leave(ctx, w.org, address, w.sender, "for who comes next")
+	require.NoError(t, err)
+	open, err := w.seats.Get(ctx, w.org, address)
+	require.NoError(t, err)
+	next := w.fill(t, w.ask(t, open, w.sender), w.sender).Bot
+	assert.Equal(t, []string{"for who comes next"}, bodies(next))
+
+	refused, err := w.store.Request(ctx, w.org, w.owner, offer)
+	require.NoError(t, err)
+	address, err = grn.Parse(refused.Seat)
+	require.NoError(t, err)
+	_, err = w.seats.Leave(ctx, w.org, address, w.sender, "for nobody")
+	require.NoError(t, err)
+	require.NoError(t, w.store.End(ctx, refused.GRN))
+	told, err := w.store.Replies(ctx, w.sender, listfilter.Filter{})
+	require.NoError(t, err)
+	require.Len(t, told, 1, "a seat that goes with its application answers what waited")
+	assert.Contains(t, told[0].Body, "for nobody")
 }
 
 // TestBotSeatMail_OfADeletedSeatIsAnswered holds decision 9: who wrote

@@ -236,13 +236,22 @@ func TestBotSeatAPI_NobodyGivesWhatTheyMayNot(t *testing.T) {
 	w.refused(http.StatusForbidden, "bot_seat.right_refused", "max", http.MethodPost, acmeAPI+"/seat-requests", w.asking(address, "bob", owner, admin))
 	w.refused(http.StatusConflict, "bot_seat.changed", "max", http.MethodPost, acmeAPI+"/seat-requests", w.asking(address, "bob", "00000000-0000-0000-0000-000000000000"))
 
-	request := w.ask("max", address, "bob", admin)
+	page := w.page("Roadmap", "page")["id"].(string)
+	team := w.add("max", seat, map[string]any{"kind": "team", "resource": w.eng.String()})
+	shared := w.add("max", seat, map[string]any{"kind": "page", "resource": page, "role": "edit"})
+	request := w.ask("max", address, "bob", admin, team, shared)
 	w.ok(http.StatusOK, "ada", http.MethodPatch, acmeAPI+"/members/"+url.PathEscape(w.user("max").String()), map[string]any{"role": "member"})
 	bot := w.accept("bob", request)
 	assert.Empty(t, w.linked(bot), "who confirmed it holds it no more")
-	left := listed(w.ok(http.StatusOK, "ada", http.MethodGet, seat, nil)["leftOut"])
-	require.Len(t, left, 1)
-	assert.Equal(t, admin, left[0]["id"])
+	var left []string
+	for _, right := range listed(w.ok(http.StatusOK, "ada", http.MethodGet, seat, nil)["leftOut"]) {
+		left = append(left, right["id"].(string))
+	}
+	assert.ElementsMatch(t, []string{admin, team, shared}, left)
+	var held int
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM group_members WHERE member_grn = $1)
+		+ (SELECT count(*) FROM cowork_shares WHERE recipient_grn = $1)`, bot.String()).Scan(&held))
+	assert.Zero(t, held)
 	assert.NotContains(t, w.ok(http.StatusOK, "bob", http.MethodGet, seat, nil), "leftOut")
 	assert.NotContains(t, w.ok(http.StatusOK, "ada", http.MethodGet, seat, nil), "keeper", "who is no administrator any more answers for no seat")
 }
@@ -347,6 +356,69 @@ func TestBotSeatAPI_ADeclinedRequestIsToldToTheKeeper(t *testing.T) {
 	assert.Equal(t, address, told[0]["bot"])
 	assert.Contains(t, told[0]["body"], `bob declined to put a bot in the seat "Reviewer"`)
 	assert.Empty(t, listed(w.ok(http.StatusOK, "ada", http.MethodGet, "/v1/me/bot-replies", nil)["mail"]))
+
+	request = w.ask("max", address, "bob")
+	w.ok(http.StatusOK, "ada", http.MethodPatch, acmeAPI+"/members/"+url.PathEscape(w.user("max").String()), map[string]any{"role": "member"})
+	w.ok(http.StatusNoContent, "bob", http.MethodPost, acmeAPI+"/seat-requests/"+request+"/refusal", map[string]any{"version": 1})
+	for who, n := range map[string]int{"max": 1, "ada": 1, "oli": 1} {
+		assert.Len(t, listed(w.ok(http.StatusOK, who, http.MethodGet, "/v1/me/bot-replies", nil)["mail"]), n, "the owners answer for it now: "+who)
+	}
+}
+
+// TestBotSeatAPI_ASeatIsAgreedToByPeopleWhoMayActNow has a suspended
+// member and a bot's token take each step, and neither does.
+func TestBotSeatAPI_ASeatIsAgreedToByPeopleWhoMayActNow(t *testing.T) {
+	w := newSeatHTTP(t)
+	address, seat := w.make("ada", nil)
+	request := w.ask("ada", address, "bob")
+	applied := w.ok(http.StatusCreated, "cy", http.MethodPost, acmeAPI+"/seat-applications", map[string]any{
+		"terms": map[string]any{"name": "Diary", "job": "", "instructions": "Mine."},
+	})["request"].(map[string]any)["id"].(string)
+	suspend := func(who string) {
+		w.ok(http.StatusOK, "ada", http.MethodPut, acmeAPI+"/members/"+url.PathEscape(w.user(who).String())+"/suspension", nil)
+	}
+	suspend("bob")
+	suspend("cy")
+	suspend("max")
+	version := map[string]any{"version": 1}
+	for _, step := range []struct {
+		who, method, path string
+		body              map[string]any
+	}{
+		{"bob", http.MethodPost, acmeAPI + "/seat-requests/" + request + "/acceptance", accepting},
+		{"bob", http.MethodPost, acmeAPI + "/seat-requests/" + request + "/refusal", version},
+		{"cy", http.MethodDelete, acmeAPI + "/seat-applications/" + applied + "?version=1", nil},
+		{"cy", http.MethodPost, acmeAPI + "/seat-applications", map[string]any{
+			"terms": map[string]any{"name": "Another", "job": "", "instructions": "Mine."},
+		}},
+		{"cy", http.MethodPost, seat + "/mail", map[string]any{"body": "Hello?"}},
+		{"max", http.MethodPost, acmeAPI + "/seat-applications/" + applied + "/approval", map[string]any{"version": 1, "rights": []string{}}},
+		{"max", http.MethodGet, seat + "/rights", nil},
+	} {
+		status, out := w.as(step.who, step.method, step.path, step.body)
+		assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict}, status, "%s %s: %v", step.method, step.path, out)
+	}
+	for path, body := range map[string]map[string]any{
+		"/seat-requests": w.asking(address, "dee"),
+		"/seat-requests/" + request + "/acceptance":   accepting,
+		"/seat-applications":                          {"seat": address, "version": 1},
+		"/seat-applications/" + applied + "/approval": {"version": 1, "rights": []string{}},
+	} {
+		status, out := w.asBot(http.MethodPost, acmeAPI+path, body, org.ActionBotRegister, org.ActionBotRead, message.ActionSend)
+		assert.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, status, "a bot's token: %s: %s", path, out)
+	}
+	assert.Equal(t, "asked", w.ok(http.StatusOK, "ada", http.MethodGet, seat, nil)["state"])
+}
+
+// TestBotSeatAPI_ABotThatMaySendToNobodyLeavesNothingAtASeat holds that
+// an empty seat is no way around what an organization forbids.
+func TestBotSeatAPI_ABotThatMaySendToNobodyLeavesNothingAtASeat(t *testing.T) {
+	w := newSeatHTTP(t)
+	_, seat := w.make("ada", nil)
+	w.guards("quiet", `forbid (principal is Iam::Bot, action == Iam::Action::"message.send", resource);`)
+	status, said := w.asBot(http.MethodPost, seat+"/mail", map[string]any{"body": "Psst."}, message.ActionSend)
+	assert.Equal(t, http.StatusNotFound, status, said)
+	w.ok(http.StatusCreated, "dee", http.MethodPost, seat+"/mail", map[string]any{"body": "Hello."})
 }
 
 // TestBotMemoryAPI_ItsOwnerReadsAndDeletesIt holds ADR-0393 decision 10:

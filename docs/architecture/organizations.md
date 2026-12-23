@@ -80,8 +80,9 @@ each, under the organization's lock, over the tables of
   the relay after the acceptance, and a sweep each minute tells what was
   not told.
 - **Mail to an empty seat is its sender's until a bot comes.** Nobody
-  else reads it, the seat says how many wait, and the acceptance gives
-  them to the bot. A seat that is deleted sends each back.
+  else reads it, the seat says how many wait, and what fills the seat
+  gives them to the bot, an approval of before too. A bot that writes to
+  one is asked `iam:message.send` of the organization. A seat that is deleted sends each back.
 
 Each registration has its seat, and the operations below, which write
 none, are followed by triggers on `registered_bots` that keep it in step.

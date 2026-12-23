@@ -269,27 +269,28 @@ func (s *Store) RolesDue(ctx context.Context, bot grn.GRN) ([]seat.Role, error) 
 }
 
 // RoleTold implements seat.RightStore.
-func (s *Store) RoleTold(ctx context.Context, policy string, given bool) error {
+func (s *Store) RoleTold(ctx context.Context, role seat.Role, given bool) (left bool, err error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return false, errorx.Wrap(err, "begin", errorx.KindUnavailable)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
-	of, err := q.RoleTold(ctx, policy)
+	of, err := q.RoleTold(ctx, role.Policy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Another replica told it, or the bot left.
-		return nil
+		seated, err := q.InSeat(ctx, role.Bot.String())
+		return err == nil && !seated, pgxerr.Classify(err, "read whether the bot left", nil, nil)
 	}
 	if err != nil {
-		return pgxerr.Classify(err, "end the wait of a role", nil, nil)
+		return false, pgxerr.Classify(err, "end the wait of a role", nil, nil)
 	}
 	if !given {
 		if err := q.LeaveOut(ctx, db.LeaveOutParams{RequestID: of.RequestID, RightID: of.RightID}); err != nil {
-			return pgxerr.Classify(err, "write what was left out", nil, nil)
+			return false, pgxerr.Classify(err, "write what was left out", nil, nil)
 		}
 	}
-	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
+	return false, pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
 }
 
 func nonNil(s []string) []string {

@@ -434,3 +434,9 @@ are confirmed, how what is registered today moves, and what an installed
 - 2026-12-23 — decision 13 refuses a message to a registered bot whole.
   A bot that runs on a cluster is written to as before; it is a member's
   bot, in a seat or registered without one, that takes messages alone.
+- 2026-12-23 — decision 8 has the acceptance give what waited to the new
+  bot. An approval by the operation of before fills a seat too, on this
+  server or one it replaces, so a trigger on `bot_seats` gives it with
+  whichever fills the seat. A bot that writes to an empty seat is asked
+  `iam:message.send` of the organization, since who comes next is not
+  known, and the action applies to one for that.

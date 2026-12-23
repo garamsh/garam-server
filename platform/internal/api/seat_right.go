@@ -349,7 +349,8 @@ func (s *Server) tellRolesOf(ctx context.Context, bot grn.GRN) error {
 
 // tellRole links one role as the policy of who confirmed it, so that it
 // is listed and taken away as any role somebody linked. One the policy
-// service refuses them is left out.
+// service refuses them is left out, and one of a bot that left while it
+// was told is taken again.
 func (s *Server) tellRole(ctx context.Context, role seat.Role) error {
 	if s.policyRelay == nil {
 		return errorx.New(errorx.KindUnavailable, "policy service is not configured")
@@ -366,18 +367,25 @@ func (s *Server) tellRole(ctx context.Context, role seat.Role) error {
 	if err == nil || errorx.IsKind(err, errorx.KindAlreadyExists) {
 		err = s.policyRelay.Activate(ctx, write)
 	}
+	given := err == nil
 	switch errorx.KindOf(err) {
 	case errorx.KindPermissionDenied, errorx.KindInvalidArgument, errorx.KindNotFound, errorx.KindFailedPrecondition:
-		_, purged := s.policyRelay.Purge(ctx, policyrelay.Purge{
-			Actor: role.By, Org: role.Organization, Entities: []grn.GRN{role.Bot}, Within: role.Policy,
-		})
-		if purged != nil {
-			return purged
-		}
-		return s.seats.RoleTold(ctx, role.Policy, false)
+		err = s.takeRole(ctx, role)
 	}
 	if err != nil {
 		return err
 	}
-	return s.seats.RoleTold(ctx, role.Policy, true)
+	left, err := s.seats.RoleTold(ctx, role, given)
+	if err != nil || !left {
+		return err
+	}
+	return s.takeRole(ctx, role)
+}
+
+// takeRole deletes the policy a role of a bot in a seat is.
+func (s *Server) takeRole(ctx context.Context, role seat.Role) error {
+	_, err := s.policyRelay.Purge(ctx, policyrelay.Purge{
+		Actor: role.By, Org: role.Organization, Entities: []grn.GRN{role.Bot}, Within: role.Policy,
+	})
+	return err
 }

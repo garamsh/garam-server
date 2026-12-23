@@ -59,7 +59,8 @@ func (s *Server) mailSeat(r *http.Request, c *caller, address grn.GRN, body *str
 		return apigen.SeatMail{}, err
 	}
 	if empty {
-		err = s.reaches(r.Context(), c, c.org, []string{org.ActionBotRead})
+		// The next bot is not known, so its organization is asked about.
+		err = s.reaches(r.Context(), c, c.org, mailing(c))
 	} else {
 		err = s.mayMail(r.Context(), c, bot)
 	}
@@ -101,17 +102,21 @@ func (s *Server) mailCall(r *http.Request, orgSlug apigen.Org) (*caller, error) 
 // another bot that may read it and message it (ADR-0388). One they may
 // not is answered as one that is not there.
 func (s *Server) mayMail(ctx context.Context, c *caller, bot grn.GRN) error {
-	actions := []string{org.ActionBotRead}
-	if isRegisteredBot(c.user) {
-		actions = append(actions, message.ActionSend)
-	}
-	if err := s.reaches(ctx, c, bot, actions); err != nil {
+	if err := s.reaches(ctx, c, bot, mailing(c)); err != nil {
 		return err
 	}
 	if c.user.GRN == bot {
 		return registration.ErrOwnMail
 	}
 	return nil
+}
+
+// mailing is what is asked of who writes to a bot.
+func mailing(c *caller) []string {
+	if isRegisteredBot(c.user) {
+		return []string{org.ActionBotRead, message.ActionSend}
+	}
+	return []string{org.ActionBotRead}
 }
 
 func (s *Server) reaches(ctx context.Context, c *caller, target grn.GRN, actions []string) error {

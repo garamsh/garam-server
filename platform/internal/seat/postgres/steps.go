@@ -301,9 +301,6 @@ func (t step) fill(ctx context.Context, member grn.GRN, request string, a seat.A
 	if err := t.give(ctx, q, bot, a.May); err != nil {
 		return "", err
 	}
-	if err := t.q.GiveMail(ctx, db.GiveMailParams{SeatGrn: held.Grn, BotGrn: bot.String()}); err != nil {
-		return "", pgxerr.Classify(err, "give the bot what waited", nil, nil)
-	}
 	return bot.String(), t.move(ctx, db.MoveParams{
 		SeatGrn: held.Grn, What: "accepted", Version: number(q.Version), RequestID: text(q.ID), BotGrn: text(bot.String()),
 	}, member)

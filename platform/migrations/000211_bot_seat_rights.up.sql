@@ -72,6 +72,20 @@ CREATE INDEX bot_seat_mail_seat_idx ON bot_seat_mail (seat_grn, created_at);
 CREATE INDEX bot_seat_mail_person_idx ON bot_seat_mail (person_grn) WHERE person_grn IS NOT NULL;
 CREATE INDEX bot_seat_mail_bot_idx ON bot_seat_mail (from_bot_grn) WHERE from_bot_grn IS NOT NULL;
 
+-- What waited is the bot's that comes, whichever operation puts it in
+-- the seat, with the time it was written.
+CREATE FUNCTION bot_seat_mail_give() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    WITH taken AS (DELETE FROM bot_seat_mail WHERE seat_grn = NEW.grn RETURNING *)
+    INSERT INTO registered_bot_mail (id, bot_grn, person_grn, from_bot_grn, direction, body, created_at)
+    SELECT t.id, NEW.bot_grn, t.person_grn, t.from_bot_grn, 'in', t.body, t.created_at FROM taken t;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER bot_seat_mail_give AFTER UPDATE OF bot_grn ON bot_seats
+    FOR EACH ROW WHEN (OLD.bot_grn IS NULL AND NEW.bot_grn IS NOT NULL) EXECUTE FUNCTION bot_seat_mail_give();
+
 -- Writes what a bot has to its seat's list as its registration ends,
 -- before the triggers that take it. The organization's lock is held by
 -- whatever ends one. Shares of a task's page alone are the task's.

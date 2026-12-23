@@ -307,23 +307,6 @@ func (q *Queries) GiveConnection(ctx context.Context, arg GiveConnectionParams) 
 	return result.RowsAffected(), nil
 }
 
-const giveMail = `-- name: GiveMail :exec
-WITH taken AS (DELETE FROM bot_seat_mail WHERE seat_grn = $2 RETURNING id, seat_grn, person_grn, from_bot_grn, body, created_at)
-INSERT INTO registered_bot_mail (id, bot_grn, person_grn, from_bot_grn, direction, body, created_at)
-SELECT t.id, $1::text, t.person_grn, t.from_bot_grn, 'in', t.body, t.created_at FROM taken t
-`
-
-type GiveMailParams struct {
-	BotGrn  string
-	SeatGrn string
-}
-
-// What waited is the new bot's, with the time it was written.
-func (q *Queries) GiveMail(ctx context.Context, arg GiveMailParams) error {
-	_, err := q.db.Exec(ctx, giveMail, arg.BotGrn, arg.SeatGrn)
-	return err
-}
-
 const giveProject = `-- name: GiveProject :execrows
 INSERT INTO project_members (project_grn, member_grn)
 SELECT p.grn, $1::text FROM projects p WHERE p.org_grn = $2 AND p.grn = $3
@@ -474,6 +457,17 @@ func (q *Queries) HoldSeat(ctx context.Context, arg HoldSeatParams) (BotSeat, er
 		&i.UnreadBot,
 	)
 	return i, err
+}
+
+const inSeat = `-- name: InSeat :one
+SELECT EXISTS (SELECT 1 FROM registered_bots WHERE grn = $1 AND state = 'active')::boolean AS seated
+`
+
+func (q *Queries) InSeat(ctx context.Context, grn string) (bool, error) {
+	row := q.db.QueryRow(ctx, inSeat, grn)
+	var seated bool
+	err := row.Scan(&seated)
+	return seated, err
 }
 
 const insertSeat = `-- name: InsertSeat :exec
@@ -1460,7 +1454,8 @@ FROM bot_seats s
     JOIN bot_seat_terms t ON t.seat_grn = s.grn AND t.version = s.version
     JOIN users u ON u.grn = $1
     JOIN org_members m ON m.org_grn = s.org_grn
-        AND CASE WHEN EXISTS (SELECT 1 FROM org_members k WHERE k.org_grn = s.org_grn AND k.user_grn = s.keeper_grn)
+        AND CASE WHEN EXISTS (SELECT 1 FROM org_members k WHERE k.org_grn = s.org_grn AND k.user_grn = s.keeper_grn
+                          AND k.role IN ('owner', 'admin') AND k.suspended_at IS NULL)
                  THEN m.user_grn = s.keeper_grn ELSE m.role = 'owner' END
 WHERE s.grn = $2 AND m.user_grn <> u.grn
 `
@@ -1471,7 +1466,7 @@ type TellDeclinedParams struct {
 }
 
 // A message from the seat to who answers for it, its keeper or, where
-// they are none of the organization's any more, its owners. A member who
+// they administer the organization no more, its owners. A member who
 // declines what they asked themself is told nothing.
 func (q *Queries) TellDeclined(ctx context.Context, arg TellDeclinedParams) error {
 	_, err := q.db.Exec(ctx, tellDeclined, arg.MemberGrn, arg.SeatGrn)

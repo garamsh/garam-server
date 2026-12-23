@@ -5,10 +5,12 @@
 SET LOCAL lock_timeout = '5s';
 DROP TRIGGER bot_seat_mail_clear ON bot_seat_moves;
 DROP TRIGGER bot_seat_mail_undelivered ON bot_seats;
+DROP TRIGGER bot_seat_mail_give ON bot_seats;
 DROP TRIGGER bot_seat_rights_keep ON registered_bots;
 DROP TRIGGER bot_seat_rights_keep_deleted ON registered_bots;
 DROP FUNCTION bot_seat_mail_clear();
 DROP FUNCTION bot_seat_mail_undelivered();
+DROP FUNCTION bot_seat_mail_give();
 DROP FUNCTION bot_seat_rights_keep();
 DELETE FROM registered_bot_mail WHERE bot_grn LIKE 'grn:%/iam/seat/%' OR from_bot_grn LIKE 'grn:%/iam/seat/%';
 CREATE OR REPLACE FUNCTION bot_mail_org(bot text) RETURNS text
