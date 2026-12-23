@@ -232,7 +232,7 @@ func TestCoworkErrandQuestion_OfAPageThatIsNotThereNamesNobody(t *testing.T) {
 		page, e, word := w.taken()
 		require.NoError(t, w.asksToRead(word, page, about))
 		assert.Equal(t, []document.ErrandPage{{Page: about}}, w.asked(page).Pages)
-		assert.ErrorIs(t, w.answer(page, document.ErrandAnswer{Press: document.ErrandLet}), document.ErrUnknownNode)
+		assert.ErrorIs(t, w.answer(page, document.ErrandAnswer{Press: document.ErrandLet}), document.ErrErrandAnswer)
 		assert.Equal(t, cowork.ErrandAsking, w.state(e.ID))
 		require.NoError(t, w.answer(page, document.ErrandAnswer{Words: "there is none"}), "control: it is answered in words")
 	}
