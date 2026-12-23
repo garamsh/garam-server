@@ -3,9 +3,10 @@ description: >-
   The toolchains a module's checks run on, with the caches cache.yml
   writes on `dev` read back and none written.
 
-# Both toolchains are set up for every module: the setup costs less than
-# a second list of which needs which. Rust is the runner's own rustup,
-# which reads policy/rust-toolchain.toml.
+# Go and its cache are left out where every module is a web app: neither
+# runs Go, and the two took 28 s of each of its browser suite's jobs.
+# A module not named here gets Go. Node is set up for every module. Rust
+# is the runner's own rustup, which reads policy/rust-toolchain.toml.
 
 inputs:
   module:
@@ -17,11 +18,24 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+    - id: needs
+      shell: bash
+      env:
+        MODULES: ${{ inputs.module }}
+      run: |
+        for m in $MODULES; do
+          case $m in
+            platform-web | site-web) ;;
+            *) echo 'go=1' >>"$GITHUB_OUTPUT"; break ;;
+          esac
+        done
+    - if: steps.needs.outputs.go != ''
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version-file: platform/go.mod
         cache: false
-    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - if: steps.needs.outputs.go != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/go/pkg/mod
