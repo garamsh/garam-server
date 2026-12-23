@@ -1,8 +1,14 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
+import {
+  CHAT_FACE,
+  chatFace,
+  chatFoot,
+  chatHead,
+} from "@garam/design/chat/shape.ts";
 import { Button } from "@garam/design/ui/button";
 
 import {
@@ -54,24 +60,30 @@ export function ThreadFrame({
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b px-6 max-md:gap-1 max-md:px-2">
+        <header className={chatHead}>
           <Button
             asChild
             variant="ghost"
             size="icon"
-            className="size-11 md:hidden"
+            className="-mr-2.5 size-11 md:hidden"
           >
             <IntentLink href={orgHref(org, "chat")} aria-label={t("chat.back")}>
-              <ArrowLeft />
+              <ChevronLeft />
             </IntentLink>
           </Button>
-          <ChatFace
-            grn={grn}
-            name={name}
-            size={36}
-            status={statusOf(org, grn)}
-          />
-          <div className="relative flex min-w-0 flex-col rounded-md px-2 py-0.5 has-[button:hover]:bg-accent max-md:min-h-11 max-md:justify-center">
+          <span className={chatFace}>
+            <ChatFace
+              grn={grn}
+              name={name}
+              size={CHAT_FACE}
+              status={statusOf(org, grn)}
+            />
+          </span>
+          <div
+            // Its padding is taken back, so the name starts where the
+            // gap ends and what is hovered stands around it.
+            className="relative -mx-2 flex min-w-0 flex-col gap-0.5 rounded-md px-2 has-[button:hover]:bg-accent max-md:min-h-11 max-md:justify-center"
+          >
             <h1 className="flex min-w-0 text-name font-semibold">
               {profile ? (
                 <button
@@ -108,11 +120,7 @@ export function ThreadFrame({
           </div>
         </header>
         {children}
-        {foot && (
-          <div className="shrink-0 px-8 pt-2 pb-7 max-md:px-3 max-md:pb-3">
-            {foot}
-          </div>
-        )}
+        {foot && <div className={chatFoot}>{foot}</div>}
       </div>
       {shown && (
         <BotProfilePanel

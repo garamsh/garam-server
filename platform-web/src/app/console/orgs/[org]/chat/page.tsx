@@ -574,6 +574,8 @@ function Thread({
   const transcript = (
     <Transcript
       read={read}
+      // A chat of two says who the other is in its head.
+      direct={chatKind(grn) !== "team"}
       messages={messages.map((message) => ({
         after: unanswered(message),
         id: message.id,

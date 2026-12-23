@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -511,6 +511,21 @@ describe("the organization's Chat", () => {
     expect(
       await screen.findByRole("button", { name: "Message actions" }),
     ).toBeInTheDocument();
+  });
+
+  it("opens a message's menu by a right click on it, which says when it was sent", async () => {
+    answerTasks([]);
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "done")], canPost: true },
+    );
+    await render(BOT);
+    await screen.findByRole("button", { name: "Message actions" });
+
+    fireEvent.contextMenu(screen.getByText("done"));
+
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
   });
 
   it("says a conversation with nothing said yet", async () => {
