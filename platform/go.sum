@@ -164,8 +164,8 @@ github.com/garamsh/garam/bot/api v0.24.1-0.20261223015059-d0850eb053fd h1:4yjOPH
 github.com/garamsh/garam/bot/api v0.24.1-0.20261223015059-d0850eb053fd/go.mod h1:9H3i4KgpwmV+gtfVpHf+ULHQ/G+nRDzipnHDag+U5Uw=
 github.com/garamsh/garam/garam-cli v0.0.0-20261223015059-d0850eb053fd h1:2sH2AOSAleG+NcN5WcWDx7cfNZ4B6RhBqThS7AaMqIU=
 github.com/garamsh/garam/garam-cli v0.0.0-20261223015059-d0850eb053fd/go.mod h1:K4EkyerL8KZJZ3EZaELEhgFpgDt2R1bEZOCCA4vz+Ok=
-github.com/garamsh/garam/lib/contacts v0.0.0-20261223071343-e049a4bc830e h1:RljxX58kv/sGhqb1gn5FBDfdnDWl8ZcBSxop6OAB0us=
-github.com/garamsh/garam/lib/contacts v0.0.0-20261223071343-e049a4bc830e/go.mod h1:SVCzTpC1dOpdXU20OG1f+EvnryiuOwQbVljCDnrgdrQ=
+github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939 h1:Z2j+1651E/OyXOSaN6R7O1yuR9BRRl1QyV8jM6VZRE0=
+github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939/go.mod h1:SVCzTpC1dOpdXU20OG1f+EvnryiuOwQbVljCDnrgdrQ=
 github.com/garamsh/garam/lib/cowork v0.0.0-20261223015059-d0850eb053fd h1:syALT451/9f6BVmi2SyrdXVKZJmY2oUWJ82TQsGTd08=
 github.com/garamsh/garam/lib/cowork v0.0.0-20261223015059-d0850eb053fd/go.mod h1:ZmzJ/nmnATXtyXtLbljebFZDtBOjVVMfL/vTfji9Vj4=
 github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd h1:iLXrtw28gSHjAIPnAiDw9lbBZdRPr+hinboU+iKEnBQ=
