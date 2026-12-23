@@ -84,10 +84,39 @@ describe("the Inbox", () => {
     inbox();
     expect(await screen.findByText("Review the plan")).toBeInTheDocument();
     expect(screen.getByText("My own note")).toBeInTheDocument();
-    expect(screen.getByText("Globex")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Globex" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Tasks/ })).toHaveTextContent(
       "Tasks1",
     );
+  });
+
+  it("narrows both lists to one organization", async () => {
+    answerTasks(tasks());
+    inbox();
+    await screen.findByText("My own note");
+
+    await userEvent.click(screen.getByRole("button", { name: "Globex" }));
+    expect(screen.queryByText("Review the plan")).toBeNull();
+    expect(screen.getByText("My own note")).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "All" }),
+    );
+    expect(screen.getByText("Review the plan")).toBeInTheDocument();
+  });
+
+  it("opens a task in Cowork from its row", async () => {
+    answerTasks(tasks());
+    const push = vi.spyOn(router, "push");
+    inbox();
+    await screen.findByText("Review the plan");
+
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "Open in Cowork" })[0],
+    );
+    expect(push).toHaveBeenCalledWith(expect.stringContaining("p-review"));
   });
 
   it("reads a task it opens once, and does not go on reading it", async () => {

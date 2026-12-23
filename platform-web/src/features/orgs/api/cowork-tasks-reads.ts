@@ -3,6 +3,7 @@
 // The reads of tasks and notices (ADR-0377). Those a screen asks again
 // and again are asked over GET (`cowork-read-table.ts`) and answer a
 // refusal rather than throw it, so what is already drawn can stay.
+import { seen } from "./tasks-served";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { z } from "zod";
 
@@ -146,10 +147,13 @@ export async function markNoticesRead(ids: string[]) {
  * screens with tasks say it where they read.
  */
 export async function tasksServed(): Promise<boolean> {
+  // No screen waits for this read again.
+  if (seen.tasks) return true;
   try {
     await garamFetchAuthenticated("/me/cowork/tasks?pageSize=1", z.unknown(), {
       signal: AbortSignal.timeout(TASK_WAIT),
     });
+    seen.tasks = true;
     return true;
   } catch (error) {
     if (error instanceof GaramApiError) return error.status !== 404;

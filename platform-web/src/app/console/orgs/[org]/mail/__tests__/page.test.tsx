@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,12 @@ import { server } from "@/testing/setup";
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
   readLocale: async () => language.value,
+}));
+
+// The Inbox drawn around the mail opens rows through the router.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => {}, refresh: () => {} }),
+  usePathname: () => "/console/inbox",
 }));
 
 const params = { params: Promise.resolve({ org: "acme" }) };
@@ -189,15 +195,31 @@ describe("the mail an administrator sent to every member", () => {
     answerTasks([]);
     answer([mail("m1", "acme", "Welcome")]);
 
-    await renderServerComponent(
-      OrgMailPage({
-        ...params,
-        searchParams: Promise.resolve({ tab: "notices" }),
-      }),
-    );
+    // Awaited in `act`: the mail arrives under a Suspense of its own.
+    await act(async () => {
+      await renderServerComponent(
+        OrgMailPage({
+          ...params,
+          searchParams: Promise.resolve({ tab: "notices" }),
+        }),
+      );
+    });
 
     expect(screen.getByRole("tab", { name: /Tasks/ })).toBeInTheDocument();
-    expect(screen.getByText("Welcome")).toBeInTheDocument();
+    expect(await screen.findByText("Welcome")).toBeInTheDocument();
+  });
+
+  it("is the Inbox's name and one line where nothing has come at all", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([]);
+
+    await act(async () => {
+      await renderServerComponent(OrgMailPage(params));
+    });
+
+    expect(await screen.findByText("Nothing for you.")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).toBeNull();
   });
 
   it("is in Korean", async () => {

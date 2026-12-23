@@ -1,6 +1,8 @@
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 
+import { kept } from "@/app/console/_components/tasks/inbox-kept";
+import { seen } from "@/features/orgs/api/tasks-served";
 import { handlers } from "@/testing/mocks/handlers";
 
 /** The mock backend; a test overrides a route with `server.use`. */
@@ -30,6 +32,8 @@ vi.mock("server-only", () => ({}));
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
+  seen.tasks = false;
+  kept.clear();
   for (const name of [...requestHeaders.keys()]) requestHeaders.delete(name);
 });
 afterAll(() => server.close());

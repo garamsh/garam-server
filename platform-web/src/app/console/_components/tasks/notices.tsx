@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
-import {
-  InboxInitial,
-  inboxRow,
-  InboxRowBody,
-} from "@garam/design/components/inbox";
+import { InboxInitial } from "@garam/design/components/inbox";
+import { NoticeList as ListedNotices } from "@garam/design/inbox/notice-list.tsx";
+import { InboxListRow } from "@garam/design/inbox/row.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { Button } from "@garam/design/ui/button";
+import { Check, ExternalLink } from "lucide-react";
 
 import {
   answered,
@@ -86,15 +86,72 @@ export function noticeHref({ org, page, share, comment }: Notice) {
 
 export function Notices({
   notices,
+  only,
 }: {
   notices: ReturnType<typeof useNotices>;
+  /** The one organization to list, by its slug. */
+  only?: string;
 }) {
   const t = useTranslator();
+  const router = useRouter();
   const { data, failure } = notices;
   const read = (notice: Notice) => {
     if (notice.read) return;
     // Unmarked, it stands as unread and is marked the next time.
     telling(answered(markNoticesRead([notice.id]))).catch(() => {});
+  };
+  const row = (notice: Notice) => {
+    const href = noticeHref(notice);
+    const name = notice.by.name || t("tasks.unknownSender");
+    return (
+      <InboxListRow
+        id={notice.id}
+        href={href}
+        link={Link}
+        open={href ? () => read(notice) : undefined}
+        more={t("tasks.more.row")}
+        actions={[
+          ...(href
+            ? [
+                {
+                  key: "cowork",
+                  label: t("tasks.openInCowork"),
+                  icon: ExternalLink,
+                  quick: true,
+                  run: () => {
+                    read(notice);
+                    router.push(href);
+                  },
+                },
+              ]
+            : []),
+          ...(notice.read
+            ? []
+            : [
+                {
+                  key: "read",
+                  label: t("tasks.markRead"),
+                  icon: Check,
+                  quick: true,
+                  run: () => read(notice),
+                },
+              ]),
+        ]}
+        avatar={
+          notice.by.bot ? (
+            <BotAvatar botId={notice.by.id} size={36} className="shrink-0" />
+          ) : (
+            <InboxInitial name={name} />
+          )
+        }
+        title={notice.title || t("tasks.untitled")}
+        mark={notice.read ? undefined : t("tasks.markUnread")}
+        time={<When value={notice.at} />}
+        sender={name}
+        organization={notice.orgName ?? notice.org}
+        reason={t(`tasks.reason.${notice.kind}`)}
+      />
+    );
   };
   return (
     <div className="flex min-w-0 flex-col">
@@ -119,63 +176,17 @@ export function Notices({
           again={() => notices.retry()}
         />
       )}
-      {!data && !failure && <RowsLoading />}
-      {data?.notices.length === 0 && (
-        <p role="note" className="px-3 py-2 text-sm text-muted-foreground">
-          {t("tasks.noNotices")}
-        </p>
-      )}
-      <ul aria-label={t("tasks.notifications")} className="flex flex-col">
-        {data?.notices.map((notice) => {
-          const href = noticeHref(notice);
-          const name = notice.by.name || t("tasks.unknownSender");
-          const body = (
-            <InboxRowBody
-              avatar={
-                notice.by.bot ? (
-                  <BotAvatar
-                    botId={notice.by.id}
-                    size={36}
-                    className="shrink-0"
-                  />
-                ) : (
-                  <InboxInitial name={name} />
-                )
-              }
-              title={notice.title || t("tasks.untitled")}
-              unread={!notice.read}
-              titleMark={
-                !notice.read && (
-                  <span
-                    role="img"
-                    aria-label={t("tasks.markUnread")}
-                    className="size-2 shrink-0 rounded-full bg-primary"
-                  />
-                )
-              }
-              time={<When value={notice.at} />}
-              sender={name}
-              organization={notice.orgName ?? notice.org}
-              reason={t(`tasks.reason.${notice.kind}`)}
-            />
-          );
-          return (
-            <li key={notice.id}>
-              {href ? (
-                <Link
-                  href={href}
-                  onClick={() => read(notice)}
-                  className={inboxRow}
-                >
-                  {body}
-                </Link>
-              ) : (
-                <div className={inboxRow}>{body}</div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      <ListedNotices
+        label={t("tasks.notifications")}
+        loading={!failure && <RowsLoading />}
+        empty={t("tasks.noNotices")}
+        // None of them waits for the person: a task that does is listed
+        // with the tasks.
+        headings={{ needsYou: "", earlier: t("tasks.earlier") }}
+        rows={data?.notices
+          .filter((one) => !only || one.org === only)
+          .map((notice) => ({ key: notice.id, row: row(notice) }))}
+      />
       {data?.more && (
         <Button
           variant="ghost"
