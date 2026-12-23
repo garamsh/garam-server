@@ -421,7 +421,7 @@ Members and bots of an organization talk in its chat
   bot, its words and attachments, and asks the bot to forget the
   engine's records
   ([ADR-0413](./adr/0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md),
-  `platform/migrations/000208_chat_settings.up.sql`). Another's chat
+  `platform/migrations/000209_chat_settings.up.sql`). Another's chat
   answers as one that is not there. A bot that is gone is listed by the
   name it had, marked gone.
 - A registered bot reads and answers the chat with its own credential

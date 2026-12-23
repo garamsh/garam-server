@@ -71,7 +71,7 @@ export const chatEn = {
   "chat.deleting": "Deleting…",
   "chat.deleteTitle": "Delete the chat with {name}?",
   "chat.deleteTitleMany": "Delete {count} chats?",
-  "chat.deleteLine": "The bot’s memory and documents stay.",
+  "chat.deleteLine": "The messages and files are deleted for good. The bot’s memory and documents stay.",
   "chat.deleteFailed": "Couldn’t delete everything: {reason} Try again.",
   "chat.deleteSomeFailed": "Couldn’t delete {count} chats. Try again.",
   "chat.ok": "OK",
