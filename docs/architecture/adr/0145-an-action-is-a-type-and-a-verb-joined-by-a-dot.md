@@ -1,6 +1,8 @@
 # ADR 0145: An action is a type and a verb joined by a dot
 
-> Status: accepted; built (#1783)
+> Status: accepted; superseded in part by
+> [ADR-0407](./0407-codehub-asks-to-pull-and-push-images-and-to-keep-secrets-and-no-bot-asks-for-secrets.md)
+> (item 1, the characters of a verb); built (#1783)
 > Date: 2026-11-12
 
 Drafted for #1783, under #1774. It supersedes in part

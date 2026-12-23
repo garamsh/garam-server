@@ -3150,3 +3150,8 @@ ADRs:
   — a personal bot is named to people by the `displayName` its PC
   declared, or else by its name; an errand keeps the one read when it
   was pressed, and nothing is decided by it; accepted
+- [0407](./adr/0407-codehub-asks-to-pull-and-push-images-and-to-keep-secrets-and-no-bot-asks-for-secrets.md)
+  — `codehub:repo.image_pull` is held as `repo.read` is, `image_push`
+  and `secrets` as `repo.write` is; a verb may hold `_`; no bot's token
+  carries `repo.secrets`, by one list of names; accepted, built in the
+  policy service and the platform; supersedes in part 0145
