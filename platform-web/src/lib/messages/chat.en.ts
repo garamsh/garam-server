@@ -12,6 +12,7 @@ export const chatEn = {
   "chat.orgRetry": "Try again",
   "chat.orgRetryNamed": "Try again: {name}",
   "chat.orgAllShort": "All",
+  "chat.orgNone": "No chat to show",
   "chat.orgFilter": "Organization",
   "chat.list": "Chat list",
   "chat.new": "New chat",

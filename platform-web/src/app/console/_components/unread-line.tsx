@@ -36,7 +36,7 @@ export function UnreadLine({
     <p
       role="status"
       className={cn(
-        "flex items-center gap-2 rounded-lg border py-1 pr-1 pl-2 text-xs text-muted-foreground",
+        "mb-1 flex items-center gap-2 rounded-lg border py-1 pr-1 pl-2 text-xs text-muted-foreground",
         className,
       )}
     >

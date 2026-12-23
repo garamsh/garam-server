@@ -46,6 +46,8 @@ export type ShellChats = {
   missed: readonly { org: string; name: string; token: string | null }[];
   /** Every organization the list is of, empty where it was not said. */
   orgs: readonly { org: string; name: string }[];
+  /** Those whose chat the caller may not read, left out of `orgs`. */
+  denied: readonly string[];
   /**
    * Whether the organization has a bot to start a chat with; false
    * leaves New chat out of the column. Left out where it was not read.
@@ -127,7 +129,7 @@ export function ReportOrgShell({
         }
       : shell;
     reports = new Map(reports).set(next.org, next);
-    lastChats = next.chats ?? lastChats;
+    lastChats = newer(next.chats, lastChats);
     // A name is read from the caller's own list: no name, no claim that
     // the organization is theirs.
     if (next.name !== null && (!chosen || onTab === null)) {
@@ -173,7 +175,17 @@ export function useMyChats(org: string | null): ShellChats | null | undefined {
     () => lastChats,
     () => undefined,
   );
-  return report?.chats ?? last ?? (report ? null : undefined);
+  // A report kept from an earlier visit is behind what was read since.
+  return newer(report?.chats, last) ?? (report ? null : undefined);
+}
+
+/** The later read of the two, of those there are. */
+function newer(
+  one: ShellChats | null | undefined,
+  other: ShellChats | undefined,
+): ShellChats | undefined {
+  if (!one) return other;
+  return other && other.read.now > one.read.now ? other : one;
 }
 
 /**
