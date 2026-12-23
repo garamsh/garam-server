@@ -10,6 +10,14 @@ const nextConfig: NextConfig = {
   // Emit a self-contained server so the container image carries only
   // the runtime it needs (deploy/local/Dockerfile.web).
   output: "standalone",
+  // The optimizer resizes only the pictures the site ships with; any
+  // other address of this origin is refused.
+  images: {
+    localPatterns: [
+      { pathname: "/landing/**", search: "" },
+      { pathname: "/apple/**", search: "" },
+    ],
+  },
   // Dependencies are installed once for the workspace, in the root's
   // node_modules, so tracing starts there and the server sits at
   // .next/standalone/site-web/server.js.
