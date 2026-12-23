@@ -48,7 +48,7 @@ of an org, and the groups of the org a member belongs to
 project is listed by its organization alone. Orgs grow by invitation and
 acceptance, not open signup.
 
-**Decided, not built: a member's bot comes in by a seat**
+**Built in part: a member's bot comes in by a seat**
 ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)).
 A seat is the organization's: a name, a job and instructions kept by
 version, an address, teams, a keeper, and one member who is asked, has
@@ -60,8 +60,16 @@ The seat stays in its teams, which gives no right; what the last bot was
 given is listed, and the next has of it what an administrator confirms
 where they ask or approve. Messages and tasks for an empty seat wait at
 it and go to the next bot with the open ones. The organization's chat
-will take no message to a registered bot. Until it is built, what
-follows is how a bot is registered.
+will take no message to a registered bot.
+
+`platform/internal/seat` holds the seats: `After` is every step a seat
+takes and what state it leaves it in, and `Store` is a transaction for
+each, under the organization's lock, over the five tables of
+`platform/migrations/000210_bot_seats.up.sql`. Each registration has its
+seat, and the operations below, which write none, are followed by
+triggers on `registered_bots` that keep it in step. Not built: the
+routes, the list of rights, and what waits at an empty seat. Until the
+routes are, what follows is how a bot is registered.
 
 **A registered personal bot is a SOUL its owner hands the organization
 by a handshake, and nothing else of it crosses**
@@ -118,7 +126,8 @@ person to create a bot, and no PC hosts an organization's bot: the
 creation requests and the member-hosted supervisor of ADR-0257 and
 ADR-0315 are removed, and migration 000146 drops their tables and
 columns ([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)).
-A member who leaves or is removed takes their registrations with them.
+A member who leaves or is removed ends their registrations, and the
+record and its mail stay (ADR-0393 decision 7).
 garam's `api/openapi.yaml` §registration is authoritative for the
 routes. The desktop's side is #2776.
 
@@ -510,7 +519,7 @@ page nothing narrows, and that what a page says is sealed
 - `.trash` and `.memory` are reserved. Deleting moves into the trash;
   restoring returns to the drawer left, or the top. Deleting for good is
   the author's or theirs with `iam:document.manage`. Members do not reach
-  the memory, but for a bot's owner, whom its registration names,
+  the memory, but for a bot's owner, whom `bot_memory_owners` names,
   reading its drawer. No policy is asked of that, so no permit opens it
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
   decision 10).

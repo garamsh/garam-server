@@ -385,7 +385,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   node, and the memory routes (`listCoworkMemory`, `rememberCowork`,
   `getCoworkMemory`, `changeCoworkMemory`, `forgetCoworkMemory`) reach
   `.memory/<bot slug>`, written by the bot alone and read by it and its
-  owner, whom the registration names and no policy
+  owner, whom `bot_memory_owners` names and no policy
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
   decision 10). The two also read the versions of its pages and take
   them back by the page routes. `editCoworkPage` changes

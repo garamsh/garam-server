@@ -25,25 +25,25 @@ import (
 const meetingWakesPerSweep = 100
 
 // errNoMemory is a memory the caller does not reach: another bot's
-// written to, or one of a bot the person's registration does not name.
+// written to, or one of a bot that is not the person's.
 var errNoMemory = errorx.New(errorx.KindNotFound, "no memory of that bot here")
 
-// ownsMemory says whether c is the person bot's registration names,
-// asking themself. The memory is that person's and no policy is asked,
+// ownsMemory says whether c is the person whose bot's memory it is,
+// asking themself, which the end of a registration does not change. The memory is that person's and no policy is asked,
 // so that no permit an organization writes opens it (ADR-0393 decision
 // 10). A bot that is not registered has nobody.
 func (s *Server) ownsMemory(r *http.Request, c *caller, bot grn.GRN) (bool, error) {
 	if s.registrations == nil || !c.user.InPerson() {
 		return false, nil
 	}
-	b, err := s.registrations.Get(r.Context(), bot)
+	owner, err := s.registrations.MemoryOwner(r.Context(), bot)
 	switch {
 	case errorx.IsKind(err, errorx.KindNotFound):
 		return false, nil
 	case err != nil:
 		return false, err
 	}
-	return b.Owner.String() == c.user.GRN.String(), nil
+	return owner.String() == c.user.GRN.String(), nil
 }
 
 // memoryCall is what a memory route reads before it acts: the bot whose

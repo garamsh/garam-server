@@ -235,6 +235,9 @@ func TestContactStore_AnIntroductionGoesWithWhatItIsOf(t *testing.T) {
 	require.NoError(t, w.store.End(ctx, w.registered))
 	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, person, org.RoleMember))
 	require.NoError(t, w.orgs.DeleteGroup(ctx, team.GRN))
+	assert.Equal(t, 1, w.count(t, `SELECT count(*) FROM contact_intros WHERE org_grn = $1`, w.org.String()),
+		"a seat keeps its own while no bot is in it (ADR-0393)")
+	w.exec(t, `DELETE FROM bot_seats WHERE grn = $1`, seat)
 	assert.Zero(t, w.count(t, `SELECT count(*) FROM contact_intros WHERE org_grn = $1`, w.org.String()))
 	for _, id := range []string{person.String(), seat, w.declared.String()} {
 		assert.ErrorIs(t, s.Introduce(ctx, w.org, all[id], "Late", w.owner.String()), contact.ErrEntryNotFound, id)

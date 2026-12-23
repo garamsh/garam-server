@@ -189,6 +189,16 @@ func (m *memoryRegistrations) Get(_ context.Context, g grn.GRN) (*registration.B
 	return nil, registration.ErrBotNotFound
 }
 
+// MemoryOwner names whom the registration does: the store keeps it apart
+// from the registration, which the integration suite holds.
+func (m *memoryRegistrations) MemoryOwner(ctx context.Context, g grn.GRN) (grn.GRN, error) {
+	b, err := m.Get(ctx, g)
+	if err != nil {
+		return grn.GRN{}, err
+	}
+	return b.Owner, nil
+}
+
 func (m *memoryRegistrations) Send(ctx context.Context, g, person grn.GRN, body string) (registration.Mail, error) {
 	if b := m.find(g); b == nil && !m.declared[g] {
 		return registration.Mail{}, registration.ErrBotNotFound
