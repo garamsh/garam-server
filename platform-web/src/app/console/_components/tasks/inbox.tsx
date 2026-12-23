@@ -1,16 +1,16 @@
 "use client";
 
-import { InboxRule } from "@garam/design/components/inbox";
-import { InboxTabs } from "@garam/design/inbox/heading.tsx";
+import { InboxTabs, inboxTabId } from "@garam/design/inbox/heading.tsx";
 import { InboxEmpty } from "@garam/design/inbox/notice-list.tsx";
 import { OrgFilter } from "@garam/design/inbox/org-filter.tsx";
 import { TaskList } from "@garam/design/inbox/task-list.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
+import { lookOfAnswer } from "@garam/design/lib/bot-look";
 import type { Task } from "@garam/design/cowork/port/model.ts";
 import { Button } from "@garam/design/ui/button";
 import { ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {
   answered,
@@ -21,11 +21,15 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "../cowork/links";
+import { Toasts } from "../cowork/toasts";
 import { UnreadLine } from "../unread-line";
+import { useStatuses } from "../use-statuses";
 import { merged, type Missed, readEveryOrg, without } from "./every-org";
-import { InboxContext } from "./inbox-context";
-import { kept } from "./inbox-kept";
+import { InboxContext, type MailOrg } from "./inbox-context";
+import { kept, narrowedTo } from "./inbox-kept";
 import { Notices, useNotices } from "./notices";
+import { OpenMenu } from "./open-menu";
+import { PartyFace } from "./party-face";
 import { RowsLoading } from "./rows-loading";
 import { TaskPane } from "./task-pane";
 import { usePolled } from "./use-polled";
@@ -164,9 +168,16 @@ export function Inbox({
   const [first, setFirst] = useState<Open>();
   const readTasks = useCallback(() => readOpen(asked, setFirst), [asked]);
   const open = usePolled(readTasks, INBOX_MS);
-  const tasks = open.data ?? held?.tasks ?? first;
+  // A kept copy that listed nothing is not shown: its "nothing" may no
+  // longer be so.
+  const tasks =
+    open.data ?? (held?.tasks?.tasks.length ? held.tasks : undefined) ?? first;
   const read = useNotices(INBOX_MS, asked);
-  const notices = { ...read, data: read.data ?? held?.notices };
+  const notices = {
+    ...read,
+    data:
+      read.data ?? (held?.notices?.notices.length ? held.notices : undefined),
+  };
   useEffect(() => {
     kept.set(person, { tasks, notices: notices.data });
   }, [person, tasks, notices.data]);
@@ -175,6 +186,7 @@ export function Inbox({
   // The row to return the focus to, once the list is in sight again.
   const [back, setBack] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
+  const panel = useId();
   useEffect(() => {
     if (back === undefined) return;
     [...(list.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])]
@@ -184,8 +196,12 @@ export function Inbox({
   const yours = tasks?.counts.yours ?? 0;
   const unread = notices.data?.unread ?? 0;
 
+  // Whom the mail under the notices is from; unknown until it says.
+  const [mail, mailFrom] = useState<readonly MailOrg[]>();
+
   // The organizations to narrow to: those of what is listed.
   const named = new Map<string, string>([
+    ...(mail ?? []).map((one) => [one.id, one.name] as const),
     ...(tasks?.tasks ?? []).flatMap((one) =>
       one.org ? [[one.org, one.orgName || one.org] as const] : [],
     ),
@@ -199,15 +215,21 @@ export function Inbox({
     yours: (tasks?.tasks ?? []).filter((one) => one.org === id && counted(one))
       .length,
   }));
-  const [chosen, setChosen] = useState<string>();
+  const [chosen, setChosen] = useState(() => narrowedTo.get(person));
+  const choose = (org: string | undefined) => {
+    if (org === undefined) narrowedTo.delete(person);
+    else narrowedTo.set(person, org);
+    setChosen(org);
+  };
   const only = named.has(chosen ?? "") ? chosen : undefined;
 
-  const [mailless, setMailless] = useState(false);
   // Nothing has come at all: the screen is its heading and one line.
   const empty =
-    mailless &&
+    mail?.length === 0 &&
     !open.failure &&
     !read.failure &&
+    !!open.data &&
+    !!read.data &&
     !!tasks &&
     tasks.tasks.length === 0 &&
     !tasks.counts.done &&
@@ -222,21 +244,26 @@ export function Inbox({
     read ? String(count) : undefined;
 
   return (
-    <InboxContext.Provider value={{ only, noMail: setMailless }}>
+    <InboxContext.Provider value={{ only, mailFrom }}>
+      {/* Below the sidebar's width the list's heading is the page's one
+          bar, and an opened row has the shell's back. */}
       <div
         data-fill
-        className="flex h-[calc(100dvh-var(--spacing-topbar))] min-h-0 md:h-dvh"
+        data-own-bar={selected ? undefined : ""}
+        className={`flex min-h-0 md:h-dvh ${selected ? "h-[calc(100dvh-var(--spacing-topbar))]" : "h-dvh"}`}
       >
         <div
           ref={list}
           className={`flex shrink-0 flex-col overflow-y-auto px-2 ${
-            empty ? "w-full" : "w-full border-r md:w-105"
+            empty ? "w-full" : "w-full md:w-105 md:border-r"
           } ${selected ? "hidden md:flex" : ""}`}
         >
           <div className={empty ? "md:w-101" : undefined}>
             <InboxTabs
               title={t("tasks.title")}
               label={t("tasks.tabs")}
+              lead={<OpenMenu />}
+              panel={empty ? undefined : panel}
               shown={tab}
               show={setTab}
               tabs={[
@@ -260,7 +287,7 @@ export function Inbox({
                 orgs={orgs}
                 total={yours}
                 only={only}
-                choose={setChosen}
+                choose={choose}
                 words={{
                   label: t("tasks.orgFilter"),
                   all: t("tasks.orgAll"),
@@ -270,7 +297,12 @@ export function Inbox({
             </div>
           )}
           {!empty && tab === "tasks" && (
-            <div className="pb-2">
+            <div
+              id={panel}
+              role="tabpanel"
+              aria-labelledby={inboxTabId(panel, "tasks")}
+              className="pb-2"
+            >
               <Tasks
                 person={person}
                 open={
@@ -296,12 +328,16 @@ export function Inbox({
           )}
           {/* The mail stays drawn, so that it can say it has none. */}
           <div
+            id={tab === "notices" ? panel : undefined}
+            role={tab === "notices" ? "tabpanel" : undefined}
+            aria-labelledby={
+              tab === "notices" ? inboxTabId(panel, "notices") : undefined
+            }
             hidden={empty || tab !== "notices"}
             className={empty || tab !== "notices" ? "hidden" : "pb-4"}
           >
             {tab === "notices" && <Notices notices={notices} only={only} />}
-            <InboxRule />
-            <div className="px-3">{children}</div>
+            {children}
           </div>
         </div>
         {!empty && (
@@ -339,6 +375,7 @@ export function Inbox({
           </section>
         )}
       </div>
+      <Toasts />
     </InboxContext.Provider>
   );
 }
@@ -367,6 +404,11 @@ function Tasks({
   const router = useRouter();
   const [donePages, setDonePages] = useState(0);
   const done = useDone(donePages, asked);
+  const statusOf = useStatuses(
+    [...(open?.tasks ?? []), ...(done.data?.tasks ?? [])].flatMap((one) =>
+      one.org ? [one.org] : [],
+    ),
+  );
   // One line for an organization, whichever of the two lists lacks it.
   const missed = new Map<string, Missed>(
     [
@@ -381,8 +423,21 @@ function Tasks({
       keyOf={taskKey}
       viewer={() => person}
       spaceName={(task) => task.orgName || task.org}
-      botAvatar={(id) => (
-        <BotAvatar botId={id} size={36} className="shrink-0" />
+      botAvatar={(id, look) => (
+        <BotAvatar
+          botId={id}
+          look={look ? lookOfAnswer(look, id) : undefined}
+          size={36}
+          className="shrink-0"
+        />
+      )}
+      face={(task, party, avatar) => (
+        <PartyFace
+          status={task.org ? statusOf(task.org, party.id) : undefined}
+          bot={party.bot}
+        >
+          {avatar}
+        </PartyFace>
       )}
       when={(at) => <When value={new Date(at).toISOString()} />}
       current={selected}

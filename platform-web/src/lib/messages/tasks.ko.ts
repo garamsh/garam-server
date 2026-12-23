@@ -97,6 +97,7 @@ export const tasksKo = {
   "tasks.markUnread": "읽지 않음",
   "tasks.more.row": "더 보기",
   "tasks.markRead": "읽음으로 표시",
+  "tasks.markReadFailed": "읽음으로 표시하지 못했습니다.",
   "tasks.empty": "받은 일이 없습니다",
   "tasks.earlier": "이전",
   "tasks.show": "보기",

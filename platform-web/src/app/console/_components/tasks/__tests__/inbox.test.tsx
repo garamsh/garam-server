@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, delay, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -456,6 +462,94 @@ describe("the Inbox", () => {
     link.addEventListener("click", (event) => event.preventDefault());
     await userEvent.click(link);
     await waitFor(() => expect(state.bodies).toContainEqual({ ids: ["n1"] }));
+  });
+});
+
+const notice = (id: string, org: string, title: string) => ({
+  id,
+  org,
+  orgName: org === "acme" ? "Acme" : "Globex",
+  page: `p-${id}`,
+  title,
+  kind: "mentioned" as const,
+  by: bob,
+  at: "2026-01-02T03:04:05Z",
+  read: false,
+});
+const toNotices = async () =>
+  userEvent.click(await screen.findByRole("tab", { name: /Notifications/ }));
+const noticesTab = () => screen.getByRole("tab", { name: /Notifications/ });
+
+describe("what a row and the lists do", () => {
+  it("opens a row's menu by a long press, and not the task", async () => {
+    answerTasks(tasks());
+    inbox();
+    const row = (await screen.findByText("Review the plan")).closest(
+      "[data-row]",
+    )!;
+
+    fireEvent.pointerDown(row, { pointerType: "touch" });
+    expect(
+      await screen.findByRole("menuitem", { name: "Open in Cowork" }),
+    ).toBeInTheDocument();
+    fireEvent.pointerUp(row, { pointerType: "touch" });
+    fireEvent.click(row, { detail: 1 });
+    expect(screen.queryByText("Ship it?")).toBeNull();
+    expect(row).not.toHaveAttribute("aria-current");
+  });
+
+  it("marks a notice read at once", async () => {
+    const state = answerTasks([], {}, [notice("n1", "acme", "Plan")]);
+    inbox();
+    await toNotices();
+    await screen.findByRole("img", { name: "Unread" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+
+    expect(screen.queryByRole("img", { name: "Unread" })).toBeNull();
+    expect(noticesTab()).toHaveTextContent("Notifications0");
+    await waitFor(() => expect(state.bodies).toContainEqual({ ids: ["n1"] }));
+  });
+
+  it("takes the mark back, and says so, where marking it read fails", async () => {
+    answerTasks([], {}, [notice("n1", "acme", "Plan")]);
+    server.use(
+      http.post(`${API_URL}/v1/me/cowork/notices/read`, () =>
+        problem(500, "internal", "down"),
+      ),
+    );
+    inbox();
+    await toNotices();
+    await screen.findByRole("img", { name: "Unread" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+
+    expect(
+      await screen.findByText("Couldn’t mark it as read."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Unread" })).toBeInTheDocument();
+    expect(noticesTab()).toHaveTextContent("Notifications1");
+  });
+
+  it("narrows both lists, and holds the choice as the Inbox is left", async () => {
+    answerTasks(tasks(), {}, [
+      notice("n1", "acme", "Acme notice"),
+      notice("n2", "globex", "Globex notice"),
+    ]);
+    const { unmount } = inbox();
+    await screen.findByText("My own note");
+    await userEvent.click(screen.getByRole("button", { name: "Globex" }));
+    await toNotices();
+    expect(screen.queryByText("Acme notice")).toBeNull();
+    expect(screen.getByText("Globex notice")).toBeInTheDocument();
+
+    unmount();
+    inbox();
+
+    expect(
+      await screen.findByRole("button", { name: "Globex", pressed: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Review the plan")).toBeNull();
   });
 });
 

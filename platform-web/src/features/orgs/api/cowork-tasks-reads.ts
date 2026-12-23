@@ -10,7 +10,12 @@ import { z } from "zod";
 import { GaramApiError, garamFetchAuthenticated, parserFor } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import { QuestionShape, TASK_WAIT, TaskShape } from "./cowork-task-model";
+import {
+  QuestionShape,
+  TASK_WAIT,
+  TaskShape,
+  Person,
+} from "./cowork-task-model";
 import { pagePath, reply, send, type TaskReply } from "./cowork-task-reply";
 import { everyOrgPath, type ListHow, ListHowShape, OrgId } from "./every-org";
 
@@ -51,7 +56,7 @@ const NoticeListParser = parserFor<Schemas["CoworkNoticeList"] & ListHow>()(
         thread: z.string().optional(),
         title: z.string(),
         kind: z.custom<Schemas["CoworkNotice"]["kind"]>(),
-        by: z.object({ id: z.string(), name: z.string(), bot: z.boolean() }),
+        by: Person,
         at: z.string(),
         read: z.boolean(),
       }),

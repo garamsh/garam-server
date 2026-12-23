@@ -11,10 +11,11 @@ import { readLocale } from "@/lib/locale-server";
 import type { Locale } from "@/lib/locale";
 import { translator } from "@/lib/messages";
 import { Banner } from "@garam/design/components/banner";
+import { InboxRule } from "@garam/design/components/inbox";
 
 import { orgHref } from "../../../_components/navigation";
 import { Inbox } from "../../../_components/tasks/inbox";
-import { InOrg, NoMail } from "../../../_components/tasks/inbox-context";
+import { InOrgs, MailFrom } from "../../../_components/tasks/inbox-context";
 import { RowsLoading } from "../../../_components/tasks/rows-loading";
 import { UnreadLine } from "../../../_components/unread-line";
 import { ListPage } from "../../../_components/templates/list-page";
@@ -77,15 +78,21 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
             read.bare ? (
               read.body
             ) : (
-              <section
-                aria-label={t("orgMail.title")}
-                className="flex flex-col gap-4"
-              >
-                <h2 className="text-sm font-semibold text-muted-foreground">
-                  {t("orgMail.title")}
-                </h2>
-                {read.body}
-              </section>
+              <>
+                <MailFrom orgs={read.orgs ?? []} />
+                <InOrgs orgs={(read.orgs ?? []).map((one) => one.id)}>
+                  <InboxRule />
+                  <section
+                    aria-label={t("orgMail.section")}
+                    className="flex flex-col gap-4 px-3"
+                  >
+                    <h2 className="text-sm font-semibold text-muted-foreground">
+                      {t("orgMail.section")}
+                    </h2>
+                    {read.body}
+                  </section>
+                </InOrgs>
+              </>
             ),
           )}
         </Suspense>
@@ -117,7 +124,13 @@ async function mail({
   tried?: string;
   locale: Locale;
   inbox: boolean;
-}): Promise<{ body: React.ReactNode; count?: number; bare?: boolean }> {
+}): Promise<{
+  body: React.ReactNode;
+  count?: number;
+  bare?: boolean;
+  /** Whom the mail, or what is said to be missing of it, is from. */
+  orgs?: { id: string; name: string }[];
+}> {
   const t = translator(locale);
   const read = await lookupMyOrgMail(older, only);
   if (read.status !== "ok") {
@@ -194,7 +207,8 @@ async function mail({
     ? pageHref(read.data.nextPageToken, only)
     : undefined;
   const none = listed.length === 0 && missed.length === 0 && !outside;
-  if (inbox && none && !older) return { body: <NoMail />, bare: true };
+  if (inbox && none && !older)
+    return { body: <MailFrom orgs={[]} />, bare: true };
   const body = (
     <>
       {missed.map((one) => (
@@ -232,9 +246,9 @@ async function mail({
               </li>
             );
             return inbox ? (
-              <InOrg key={one.id} org={one.org}>
+              <InOrgs key={one.id} orgs={[one.org]}>
                 {item}
-              </InOrg>
+              </InOrgs>
             ) : (
               <Fragment key={one.id}>{item}</Fragment>
             );
@@ -273,5 +287,13 @@ async function mail({
       )}
     </>
   );
-  return { body, count: listed.length };
+  const orgs = new Map([
+    ...missed.map((one) => [one.org, one.name] as const),
+    ...listed.map((one) => [one.org, one.orgName] as const),
+  ]);
+  return {
+    body,
+    count: listed.length,
+    orgs: [...orgs].map(([id, name]) => ({ id, name })),
+  };
 }

@@ -99,6 +99,7 @@ export const tasksEn = {
   "tasks.markUnread": "Unread",
   "tasks.more.row": "More actions",
   "tasks.markRead": "Mark as read",
+  "tasks.markReadFailed": "Couldn’t mark it as read.",
   "tasks.empty": "Nothing for you.",
   "tasks.earlier": "Earlier",
   "tasks.show": "Show",

@@ -1,5 +1,6 @@
 import { act, cleanup, screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import OrgMailPage from "@/app/console/orgs/[org]/mail/page";
@@ -207,6 +208,27 @@ describe("the mail an administrator sent to every member", () => {
 
     expect(screen.getByRole("tab", { name: /Tasks/ })).toBeInTheDocument();
     expect(await screen.findByText("Welcome")).toBeInTheDocument();
+  });
+
+  it("offers an organization that only mailed, and takes its mail's heading with it", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([mail("m1", "globex", "Welcome")]);
+
+    await act(async () => {
+      await renderServerComponent(
+        OrgMailPage({
+          ...params,
+          searchParams: Promise.resolve({ tab: "notices" }),
+        }),
+      );
+    });
+    const heading = await screen.findByText("Organization mail");
+
+    await userEvent.click(screen.getByRole("button", { name: "Globex" }));
+
+    expect(heading).toBeInTheDocument();
+    expect(screen.getByText("Welcome")).toBeInTheDocument();
   });
 
   it("is the Inbox's heading and one line where nothing has come at all", async () => {

@@ -7,6 +7,7 @@ import { InboxInitial } from "@garam/design/components/inbox";
 import { NoticeList as ListedNotices } from "@garam/design/inbox/notice-list.tsx";
 import { InboxListRow } from "@garam/design/inbox/row.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
+import { lookOfAnswer } from "@garam/design/lib/bot-look";
 import { Button } from "@garam/design/ui/button";
 import { Check, ExternalLink } from "lucide-react";
 
@@ -20,8 +21,11 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { conversationHref, coworkHref } from "../cowork/links";
+import { notify } from "../cowork/toasts";
 import { UnreadLine } from "../unread-line";
+import { useStatuses } from "../use-statuses";
 import { merged, readEveryOrg } from "./every-org";
+import { PartyFace } from "./party-face";
 import { RowsLoading } from "./rows-loading";
 import { usePolled } from "./use-polled";
 import { When } from "./when";
@@ -57,9 +61,34 @@ export function useNotices(every: number, asked: Set<string>) {
   // What was listed stays on screen while more of it is read.
   const [kept, setKept] = useState(polled.data);
   if (polled.data && polled.data !== kept) setKept(polled.data);
+  // Read by the person and not yet said so by the server.
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const taken =
+    kept?.notices.filter((one) => !one.read && marked.has(one.id)).length ?? 0;
+  const data =
+    kept && taken > 0
+      ? {
+          ...kept,
+          notices: kept.notices.map((one) =>
+            marked.has(one.id) ? { ...one, read: true } : one,
+          ),
+          unread: Math.max(0, kept.unread - taken),
+        }
+      : kept;
   return {
     ...polled,
-    data: kept,
+    data,
+    /** Marks it read at once, and takes that back where it fails. */
+    markRead: (id: string, failed: () => void) => {
+      setMarked((was) => new Set(was).add(id));
+      telling(answered(markNoticesRead([id]))).then(
+        () => polled.refresh(),
+        () => {
+          setMarked((was) => new Set([...was].filter((one) => one !== id)));
+          failed();
+        },
+      );
+    },
     more: () => setPages(pages + 1),
     retry: (org?: string) => {
       if (org !== undefined) asked.add(org);
@@ -95,10 +124,12 @@ export function Notices({
   const t = useTranslator();
   const router = useRouter();
   const { data, failure } = notices;
+  const statusOf = useStatuses(
+    data?.notices.flatMap((one) => (one.org ? [one.org] : [])) ?? [],
+  );
   const read = (notice: Notice) => {
     if (notice.read) return;
-    // Unmarked, it stands as unread and is marked the next time.
-    telling(answered(markNoticesRead([notice.id]))).catch(() => {});
+    notices.markRead(notice.id, () => notify(t("tasks.markReadFailed")));
   };
   const row = (notice: Notice) => {
     const href = noticeHref(notice);
@@ -138,11 +169,25 @@ export function Notices({
               ]),
         ]}
         avatar={
-          notice.by.bot ? (
-            <BotAvatar botId={notice.by.id} size={36} className="shrink-0" />
-          ) : (
-            <InboxInitial name={name} />
-          )
+          <PartyFace
+            status={notice.org ? statusOf(notice.org, notice.by.id) : undefined}
+            bot={notice.by.bot}
+          >
+            {notice.by.bot ? (
+              <BotAvatar
+                botId={notice.by.id}
+                look={
+                  notice.by.look
+                    ? lookOfAnswer(notice.by.look, notice.by.id)
+                    : undefined
+                }
+                size={36}
+                className="shrink-0"
+              />
+            ) : (
+              <InboxInitial name={name} />
+            )}
+          </PartyFace>
         }
         title={notice.title || t("tasks.untitled")}
         mark={notice.read ? undefined : t("tasks.markUnread")}
