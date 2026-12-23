@@ -151,7 +151,6 @@ describe("sharing a page", () => {
         { recipient: BOB, role: "edit", pageOnly: false },
         { recipient: CAROL, role: "edit", pageOnly: false },
       ],
-      listedOnly: false,
     });
   });
 
@@ -176,7 +175,6 @@ describe("sharing a page", () => {
       { shares: [me], listedOnly: true },
       {
         shares: [me, { recipient: BOB, role: "edit", pageOnly: false }],
-        listedOnly: true,
       },
     ]);
   });
@@ -234,6 +232,58 @@ describe("sharing a page", () => {
     expect(
       await screen.findByRole("button", { name: /2 people/ }),
     ).toBeInTheDocument();
+  });
+
+  it("says nothing of the narrowing when a list taken from above changes", async () => {
+    const top = coworkPage({ id: "p-top", title: "Private" });
+    answer([top, { ...PLAN, parent: "p-top" }]);
+    server.use(
+      http.get(`${BASE}/nodes/:id/sharing`, ({ params }) =>
+        HttpResponse.json(
+          params.id === "p-top"
+            ? {
+                shares: [
+                  {
+                    id: "s1",
+                    recipient: BOB,
+                    name: "Bob",
+                    bot: false,
+                    role: "view",
+                    by: BOB,
+                    at: "2026-01-02T03:04:05Z",
+                  },
+                ],
+                recipients: [],
+                listedOnly: true,
+              }
+            : { shares: [], recipients: [], listedOnly: false },
+        ),
+      ),
+    );
+    const sent = writes();
+    const user = await open();
+
+    await user.click(await screen.findByRole("button", { name: /2 people/ }));
+    await add(user, "Carol");
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).not.toHaveProperty("listedOnly");
+  });
+
+  it("locks the narrowing where the sharing was not read", async () => {
+    answer();
+    server.use(
+      http.get(`${BASE}/nodes/:id/sharing`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
+    );
+    const user = await open();
+
+    await user.click(shareButton());
+
+    expect(
+      screen.getByRole("checkbox", { name: /^Only those listed/ }),
+    ).toBeDisabled();
   });
 
   it("offers the organization's teams by name, and no organization role to change", async () => {

@@ -453,7 +453,7 @@ export function createCoworkPort(
       const { shares } = await sharingOf(id);
       return shares.map((s) => ({ who: s.recipient, role: s.role }));
     },
-    setShares: (id, grants) => writeShares(id, grants),
+    setShares: writeShares,
     sharing: sharingOf,
     setSharing: writeShares,
     async publish(id, on) {
