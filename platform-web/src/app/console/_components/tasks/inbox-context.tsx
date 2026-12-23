@@ -23,12 +23,14 @@ export function InOrgs({
   orgs,
   children,
 }: {
-  /** Each organization's slug or GRN. */
-  orgs: readonly string[];
+  /** Each organization's slug or GRN; none where it names no one. */
+  orgs?: readonly string[];
   children: React.ReactNode;
 }) {
   const { only } = useContext(InboxContext);
-  return only && !orgs.some((org) => slug(org) === only) ? null : children;
+  return only && orgs?.length && !orgs.some((org) => slug(org) === only)
+    ? null
+    : children;
 }
 
 /**

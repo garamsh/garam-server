@@ -79,8 +79,15 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
               read.body
             ) : (
               <>
-                <MailFrom orgs={read.orgs ?? []} />
-                <InOrgs orgs={(read.orgs ?? []).map((one) => one.id)}>
+                {/* Said only of organizations: with none named and
+                    something not read, there may yet be mail. */}
+                {read.orgs?.length ? <MailFrom orgs={read.orgs} /> : null}
+                {/* What names no organization stays however narrowed. */}
+                <InOrgs
+                  orgs={
+                    read.outside ? undefined : read.orgs?.map((one) => one.id)
+                  }
+                >
                   <InboxRule />
                   <section
                     aria-label={t("orgMail.section")}
@@ -130,6 +137,8 @@ async function mail({
   bare?: boolean;
   /** Whom the mail, or what is said to be missing of it, is from. */
   orgs?: { id: string; name: string }[];
+  /** Whether some of it, of no organization named, was not read. */
+  outside?: boolean;
 }> {
   const t = translator(locale);
   const read = await lookupMyOrgMail(older, only);
@@ -211,15 +220,23 @@ async function mail({
     return { body: <MailFrom orgs={[]} />, bare: true };
   const body = (
     <>
-      {missed.map((one) => (
-        <UnreadLine
-          key={one.org}
-          words={t("orgMail.orgUnread", { name: one.name })}
-          retry={t("orgMail.retry")}
-          retryName={t("orgMail.retryOrg", { name: one.name })}
-          again={again(one.org)}
-        />
-      ))}
+      {missed.map((one) => {
+        const line = (
+          <UnreadLine
+            words={t("orgMail.orgUnread", { name: one.name })}
+            retry={t("orgMail.retry")}
+            retryName={t("orgMail.retryOrg", { name: one.name })}
+            again={again(one.org)}
+          />
+        );
+        return inbox ? (
+          <InOrgs key={one.org} orgs={[one.org]}>
+            {line}
+          </InOrgs>
+        ) : (
+          <Fragment key={one.org}>{line}</Fragment>
+        );
+      })}
       {outside && (
         <UnreadLine
           words={t("orgMail.outsideUnread")}
@@ -293,6 +310,7 @@ async function mail({
   ]);
   return {
     body,
+    outside,
     count: listed.length,
     orgs: [...orgs].map(([id, name]) => ({ id, name })),
   };
