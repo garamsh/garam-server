@@ -13,6 +13,7 @@ import {
 } from "./cowork-comment-actions";
 import {
   getPage,
+  getManagers,
   getSharing,
   listChildren,
   listPageBlocks,
@@ -90,6 +91,7 @@ const READS = {
   listVersions: read(page, listVersions),
   listPageBlocks: read(page, listPageBlocks),
   getSharing: read(page, getSharing),
+  getManagers: read(page, getManagers),
   getTask: read(page, getTask),
   listPageTasks: read(page, listPageTasks),
   listQuestions: read(page, listQuestions),

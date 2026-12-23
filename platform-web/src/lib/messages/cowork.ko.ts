@@ -273,6 +273,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.share.restrictedHere": "여기 적힌 사람만",
   "cowork.w.share.org": "조직 전체",
   "cowork.w.share.narrowed": "이 페이지에서 좁힘",
+  "cowork.w.share.narrowedAbove": "위에서 좁힘",
   "cowork.w.share.orgDefault": "조직의 기본 역할",
   "cowork.w.share.inherited": "{page}에서 물려받음",
   "cowork.w.share.orgDefaultWhere": "이 페이지와 그 안에만",

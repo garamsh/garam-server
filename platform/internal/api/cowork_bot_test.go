@@ -171,8 +171,8 @@ func newBotCowork() *botCowork {
 	return &botCowork{nodes: map[string]document.Node{}, memory: map[string]string{}, taskFake: newTaskFake()}
 }
 
-func (s *botCowork) Own(context.Context, grn.GRN, []string) (map[string]bool, error) {
-	return map[string]bool{}, nil
+func (s *botCowork) Own(context.Context, grn.GRN, string, []string) (map[string]document.Own, error) {
+	return map[string]document.Own{}, nil
 }
 
 func (s *botCowork) ParentSheets(context.Context, grn.GRN, []string) (map[string]*cowork.Sheet, error) {
