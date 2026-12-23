@@ -286,7 +286,7 @@ func TestClient_ReturnsTheDecisionWithItsReasonsAsASet(t *testing.T) {
 		{Decision: false, Context: &policyv1.DecisionContext{Reasons: []*policyv1.Reason{
 			{Error: "refused"}}}},
 		{},
-	}}
+	}, refuse: func(*policyv1.EvaluateRequest) error { return refusal(t, "") }}
 	c := start(t, f)
 
 	got, err := c.Evaluations(context.Background(), []policydecision.Question{
@@ -306,6 +306,7 @@ func TestClient_ReturnsTheDecisionWithItsReasonsAsASet(t *testing.T) {
 	assert.False(t, got[2].Allowed)
 	assert.Empty(t, got[2].Reasons)
 
+	f.refuse = nil
 	one, err := c.Evaluate(context.Background(),
 		policydecision.Question{Subject: ada, Action: "iam:org.read", Resource: acme})
 	require.NoError(t, err)
@@ -437,12 +438,60 @@ func TestClient_ABotThatIsNotTheSubjectsIsARefusalOfItsOwn(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, many, 1)
 	assert.False(t, many[0].Allowed)
+	assert.True(t, many[0].ActorRefused)
 
 	f.refuse = func(*policyv1.EvaluateRequest) error { return status.Error(codes.Unavailable, "down") }
 	_, err = c.Evaluate(context.Background(), q)
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, policydecision.ErrActorNotSubjects)
 	assert.True(t, errorx.IsKind(policydecision.Undecided(err), errorx.KindUnavailable))
+}
+
+// TestClient_AsksOfARefusedActorOnce holds that one bot the service
+// does not know costs one question more, however many it was asked, and
+// that another's entries are asked about for themselves.
+func TestClient_AsksOfARefusedActorOnce(t *testing.T) {
+	refused := &policyv1.EvaluateResponse{Context: &policyv1.DecisionContext{Reasons: []*policyv1.Reason{{Error: "refused"}}}}
+	bot := func(id string) policydecision.Question {
+		return policydecision.Question{
+			Subject: ada, Action: "iam:org.read", Resource: acme,
+			Actor: grn.GRN{Organization: "acme", Service: "iam", ServiceType: "bot", Identifier: id},
+		}
+	}
+	f := &fakeService{
+		answers: []*policyv1.EvaluateResponse{refused, refused, refused, refused},
+		refuse:  func(*policyv1.EvaluateRequest) error { return refusal(t, "ACTOR_NOT_SUBJECTS") },
+	}
+	c := start(t, f)
+
+	got, err := c.Evaluations(context.Background(), []policydecision.Question{bot("a"), bot("a"), bot("b"), bot("a")})
+
+	require.NoError(t, err)
+	for _, d := range got {
+		assert.False(t, d.Allowed)
+		assert.True(t, d.ActorRefused)
+	}
+	assert.Len(t, f.evals, 2)
+}
+
+// TestClient_AnEntryDecidedWhenAskedAgainIsThatDecision has the service
+// hear of a bot between the batch and the question asked alone.
+func TestClient_AnEntryDecidedWhenAskedAgainIsThatDecision(t *testing.T) {
+	f := &fakeService{answers: []*policyv1.EvaluateResponse{{Context: &policyv1.DecisionContext{
+		Reasons: []*policyv1.Reason{{Error: "refused"}}}}}}
+	f.refuse = func(*policyv1.EvaluateRequest) error {
+		f.answers[0] = &policyv1.EvaluateResponse{Decision: true}
+		return nil
+	}
+	c := start(t, f)
+
+	got, err := c.Evaluations(context.Background(), []policydecision.Question{
+		{Subject: ada, Action: "iam:org.read", Resource: acme}})
+
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.True(t, got[0].Allowed, "the refusal of the batch is no answer")
+	assert.False(t, got[0].ActorRefused)
 }
 
 func TestClient_AnyOtherRefusalStaysAnError(t *testing.T) {

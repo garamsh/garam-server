@@ -277,8 +277,11 @@ a minute, counted by each process. An entry is matched by
 those of its teams alone that the caller may read, and a team under one
 the caller may not read stands at the top for them
 ([ADR-0409](./adr/0409-a-contact-is-matched-and-placed-by-the-teams-its-caller-may-read-and-a-bot-it-may-not-write-to-is-not-found.md)).
-Not built: an introduction somebody writes, a team's contact, who receives the team's
-mail, what a bot keeps, and who is gone.
+An entry says that another looks the same where one the caller may see
+does. A request asks about 1,000 look-alikes at most, and an entry that
+says nothing does not say that there is none.
+Not built: an introduction somebody writes, a team's contact, who
+receives the team's mail, what a bot keeps, and who is gone.
 
 **A directory's provisioning by SCIM 2.0 is not built.** ADR-0363
 decisions 12 to 17 plan it as the next bundle: one `/scim/v2/` service

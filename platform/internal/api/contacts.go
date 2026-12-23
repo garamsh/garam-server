@@ -306,28 +306,15 @@ func (s *Server) allowsEach(ctx context.Context, c *caller, target grn.GRN, acti
 }
 
 // together asks one caller's questions in one call, and answers an
-// error as evaluate does. A batch denies a question the service would
-// not take and does not say why, so where a bot acts one of those is
-// asked alone: the service may not have heard of the bot yet, which is
-// no answer about what was asked.
+// error as evaluate does. Where a bot acts, one the service refuses is
+// an error and no denial: it may not have heard of the bot yet.
 func (s *Server) together(ctx context.Context, asked []policydecision.Question) ([]policydecision.Decision, error) {
 	decisions, err := s.decisions.Evaluations(ctx, asked)
 	if err != nil {
 		return nil, s.issuer.Undecided(ctx, asked[0], err)
 	}
-	refused := slices.IndexFunc(decisions, func(d policydecision.Decision) bool {
-		for reason := range d.Reasons {
-			if reason.PolicyID == "" && reason.Error != "" {
-				return true
-			}
-		}
-		return false
-	})
-	if refused < 0 || asked[refused].Actor.IsZero() {
-		return decisions, nil
-	}
-	if _, err := s.decisions.Evaluate(ctx, asked[refused]); err != nil {
-		return nil, s.issuer.Undecided(ctx, asked[refused], err)
+	if i := slices.IndexFunc(decisions, func(d policydecision.Decision) bool { return d.ActorRefused }); i >= 0 {
+		return nil, s.issuer.Undecided(ctx, asked[i], policydecision.ErrActorNotSubjects)
 	}
 	return decisions, nil
 }

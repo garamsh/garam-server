@@ -163,7 +163,7 @@ func (f *fixture) answers(decide func(policydecision.Question) (bool, error)) {
 			for i, q := range qs {
 				allowed, err := decide(q)
 				if errors.Is(err, policydecision.ErrActorNotSubjects) {
-					out[i].Reasons = policydecision.Reasons{{Error: err.Error()}: {}}
+					out[i] = policydecision.Decision{ActorRefused: true, Reasons: policydecision.Reasons{{Error: err.Error()}: {}}}
 					continue
 				}
 				if err != nil {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -460,6 +461,45 @@ func TestSearch_TellsOfALookAlikeBehindManyHiddenOnes(t *testing.T) {
 	found = look()
 	require.Len(t, found, 1)
 	assert.False(t, found[0].Alike, "where none of them may be seen")
+}
+
+// TestList_AsksAboutSoManyLookAlikesInAllAndNoMore has thirty entries
+// that each look like a hundred others the caller may not see.
+func TestList_AsksAboutSoManyLookAlikesInAllAndNoMore(t *testing.T) {
+	w := small()
+	hidden := map[string]bool{}
+	var listed []string
+	for i := range 30 {
+		name := "Desk " + strings.Repeat("x", i+1)
+		listed = append(listed, bot(fmt.Sprintf("own%02d", i)))
+		w.declared(fmt.Sprintf("own%02d", i), name, "")
+		for n := range 100 {
+			id := fmt.Sprintf("h%02d-%02d", i, n)
+			w.declared(id, name, "")
+			w.refuse(org.ActionBotRead, bot(id))
+			hidden[bot(id)] = true
+		}
+	}
+	about, calls := map[string]bool{}, 0
+	who := w.asPerson("kim")
+	ask := who.Ask
+	who.Ask = func(ctx context.Context, questions []contact.Question) ([]bool, error) {
+		calls++
+		for _, q := range questions {
+			if hidden[q.On] {
+				about[q.On] = true
+			}
+		}
+		return ask(ctx, questions)
+	}
+	looked, err := contact.NewService(w).Lookup(context.Background(), acme, who, listed)
+	require.NoError(t, err)
+	require.Len(t, looked.At, 30)
+	for id, c := range looked.At {
+		assert.False(t, c.Alike, id)
+	}
+	assert.Len(t, about, 1000)
+	assert.LessOrEqual(t, calls, 4, "the first of each are asked about with everything else")
 }
 
 // TestSearch_KeepsTheOneCalledSoPastTheFirstRound has more who do the

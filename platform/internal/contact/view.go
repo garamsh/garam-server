@@ -23,6 +23,8 @@ type view struct {
 	rows map[string]Entry
 	// allowed has the answer to each question asked.
 	allowed map[Question]bool
+	// alikes are the look-alikes asked about.
+	alikes map[string]bool
 }
 
 func (s *Service) view(ctx context.Context, orgGRN grn.GRN, c Caller) (*view, error) {
@@ -30,7 +32,7 @@ func (s *Service) view(ctx context.Context, orgGRN grn.GRN, c Caller) (*view, er
 	if err != nil {
 		return nil, err
 	}
-	v := &view{service: s, org: orgGRN, caller: c, rows: map[string]Entry{}, allowed: map[Question]bool{}}
+	v := &view{service: s, org: orgGRN, caller: c, rows: map[string]Entry{}, allowed: map[Question]bool{}, alikes: map[string]bool{}}
 	for i := range groups {
 		groups[i].Name = naming.Shown(groups[i].Name)
 		v.rows[groups[i].ID] = Entry{ID: groups[i].ID, Kind: Team, GRN: groups[i].ID, Name: groups[i].Name}
@@ -275,10 +277,7 @@ func (v *view) detail(ctx context.Context, page []contacts.Found, more bool) ([]
 			asked = append(asked, chatBot(e.GRN))
 		}
 	}
-	if err := v.learn(ctx, asked); err != nil {
-		return nil, false, err
-	}
-	alike, err := v.alike(ctx, index, page)
+	alike, err := v.alike(ctx, index, page, asked)
 	if err != nil {
 		return nil, false, err
 	}
@@ -304,37 +303,52 @@ func (v *view) detail(ctx context.Context, page []contacts.Found, more bool) ([]
 }
 
 // alike says of which of page another the caller may see has a name
-// that looks the same. It asks about alikeAsked of each at once until
-// one is seen, and of each entry about no more than askedInAll.
-func (v *view) alike(ctx context.Context, index *contacts.Index, page []contacts.Found) (map[string]bool, error) {
+// that looks the same, and asks asked with its first round. It asks
+// about alikeAsked of each at once until one is seen, and about no more
+// than alikeInAll in a request: past that none is said to be, as where
+// none is seen, so it tells nothing of how many are hidden.
+func (v *view) alike(
+	ctx context.Context, index *contacts.Index, page []contacts.Found, asked []Question,
+) (map[string]bool, error) {
 	seen, left := map[string]bool{}, map[string][]string{}
 	for _, f := range page {
-		if looks := index.LookAlikes(f.ID); len(looks) > 0 {
-			left[f.ID] = looks[:min(len(looks), askedInAll)]
-		}
+		left[f.ID] = index.LookAlikes(f.ID)
 	}
-	for len(left) > 0 {
+	for {
 		var round []string
-		for _, looks := range left {
-			round = append(round, looks[:min(len(looks), alikeAsked)]...)
+		asking := map[string]int{}
+		for _, f := range page {
+			n := v.takeAlikes(left[f.ID])
+			asking[f.ID] = n
+			round = append(round, left[f.ID][:n]...)
 		}
-		if err := v.askAbout(ctx, round, nil); err != nil {
+		if err := v.askAbout(ctx, round, asked); err != nil {
 			return nil, err
 		}
-		for id, looks := range left {
-			n := min(len(looks), alikeAsked)
-			switch {
-			case slices.ContainsFunc(looks[:n], v.visible):
-				seen[id] = true
-				delete(left, id)
-			case n == len(looks):
-				delete(left, id)
-			default:
-				left[id] = looks[n:]
+		if len(round) == 0 {
+			return seen, nil
+		}
+		asked = nil
+		for id, n := range asking {
+			looks := left[id]
+			left[id] = looks[n:]
+			if slices.ContainsFunc(looks[:n], v.visible) {
+				seen[id], left[id] = true, nil
 			}
 		}
 	}
-	return seen, nil
+}
+
+// takeAlikes is how many of looks the next round asks about. One that
+// was asked about before counts once.
+func (v *view) takeAlikes(looks []string) int {
+	for i, id := range looks[:min(len(looks), alikeAsked)] {
+		if !v.alikes[id] && len(v.alikes) == alikeInAll {
+			return i
+		}
+		v.alikes[id] = true
+	}
+	return min(len(looks), alikeAsked)
 }
 
 // accepts is what the caller may send e. A team takes no mail yet, and

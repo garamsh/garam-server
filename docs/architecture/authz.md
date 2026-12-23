@@ -64,9 +64,10 @@ platform reads against its own records: one garam still holds, of
 which the service has not heard yet, is answered 503, as a service that
 could not be reached is, and any other 403. A cluster's bot whose
 declaration was deleted is refused before, 401, its token no longer
-accepted. In a batch it denies its entry alone. Every other refusal,
-an unknown action, a resource of the wrong kind and a context the schema
-does not name among them, stays an error. It decides what both listeners
+accepted. In a batch it denies its entry alone and says that the bot was
+refused, so a caller asking for one bot answers as above. Every other
+refusal, an unknown action, a resource of the wrong kind and a context
+the schema does not name among them, stays an error. It decides what both listeners
 ask it: `serve machine` every message send
 ([ADR-0168](./adr/0168-the-machine-listeners-send-is-the-policy-services-decision-consent-included.md)),
 and each listener a user's delegated operation authority and a hosted
