@@ -4,7 +4,12 @@ import type { components } from "@garam/platform-sdk-ts/api";
 import { getSession } from "@/features/auth";
 import { parseGrn } from "@/lib/grn";
 
-import { AgendaParser, PageListParser, PageParser } from "./cowork-page-shapes";
+import {
+  AgendaParser,
+  PageListParser,
+  PageParser,
+  RoomMessageListParser,
+} from "./cowork-page-shapes";
 import {
   listGroupMembers,
   lookupGroups,
@@ -22,6 +27,7 @@ export type CoworkPage = Schemas["CoworkPage"];
 export type CoworkPageKind = Schemas["CoworkPageKind"];
 export type CoworkPageList = Schemas["CoworkPageList"];
 export type CoworkAgenda = Schemas["CoworkAgenda"];
+export type CoworkRoomMessage = Schemas["CoworkRoomMessage"];
 
 const base = (org: string) => `/orgs/${orgPath(org)}/cowork`;
 const pagePath = (org: string, id: string) =>
@@ -99,6 +105,25 @@ export function lookupCoworkPageBacklinks(
 ): Promise<RefusableRead<CoworkPageList>> {
   return refusableRead(
     garamFetchAuthenticated(`${pagePath(org, id)}/backlinks`, PageListParser),
+  );
+}
+
+/**
+ * What was said in a chat room, the oldest first. The server answers the
+ * latest page first and each page oldest first.
+ */
+export function lookupCoworkRoomMessages(
+  org: string,
+  id: string,
+): Promise<RefusableRead<CoworkRoomMessage[]>> {
+  return refusableRead(
+    garamFetchEveryPage(
+      `${base(org)}/nodes/${encodeURIComponent(id)}/room/messages`,
+      RoomMessageListParser,
+      (found) => found.messages,
+    ).then((messages) =>
+      messages.sort((a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt)),
+    ),
   );
 }
 
