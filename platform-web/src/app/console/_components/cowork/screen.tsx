@@ -28,7 +28,7 @@ import type {
   ViewType,
 } from "@garam/design/cowork/port/model.ts";
 import type { Days } from "@garam/design/cowork/port/port.ts";
-import { canEdit } from "@garam/design/cowork/tree/tree.ts";
+import { canEdit, countUnder } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
 import { Download } from "lucide-react";
 import Link from "next/link";
@@ -64,6 +64,7 @@ import { ExportDialog } from "./export-menu";
 import { createItemWrites } from "./item-writes";
 import { usePort } from "./ports";
 import { ViewActions } from "./view-actions";
+import { trashPage } from "./trash-page";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
 import { coworkHref, TYPE_ICON } from "./links";
@@ -504,19 +505,17 @@ function Screen({
   };
 
   const trash = () =>
-    void run(async () => {
-      await port.trashPage(id);
-      notify(t("cowork.trashed", { name: titleOf(id) }), {
-        label: t("cowork.w.restore"),
-        run: () =>
-          void run(async () => {
-            await port.restorePage(id);
-            go(id);
-          }),
-      });
-      router.push(coworkHref(org, parent ?? undefined));
+    void trashPage({
+      port,
+      org,
+      t,
+      router,
+      id,
+      name: titleOf(id),
+      parent,
+      under: countUnder(tree, id),
+      open: id,
     });
-
   const duplicate = () =>
     void run(async () => {
       const made = await port.duplicatePage(
@@ -737,6 +736,7 @@ function Screen({
         }
         titleRef={titleRef}
         moreExtra={more}
+        shareable={ownWire.kind === "page"}
         actions={{
           go,
           setTitle: live.setTitle,

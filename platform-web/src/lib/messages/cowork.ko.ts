@@ -138,6 +138,10 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.prop.when": "일시",
   "cowork.builtin": "모든 페이지에 있는 속성이라 바꿀 수 없습니다.",
   "cowork.trashed": "“{name}”을(를) 휴지통으로 옮겼습니다",
+  "cowork.trashedWithOne":
+    "“{name}”과(와) 하위 페이지 1개를 휴지통으로 옮겼습니다",
+  "cowork.trashedWith":
+    "“{name}”과(와) 하위 페이지 {count}개를 휴지통으로 옮겼습니다",
   "cowork.template.top":
     "맨 위 페이지에는 속성과 템플릿을 담을 부모 페이지가 없습니다.",
   "cowork.template.saved": "템플릿으로 저장했습니다",
@@ -197,7 +201,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.applyMarkdown": "적용",
   "cowork.w.saveTemplate": "템플릿으로 저장",
   "cowork.w.duplicate": "복제",
-  "cowork.w.toTrash": "휴지통으로",
+  "cowork.w.toTrash": "휴지통으로 옮기기",
   "cowork.w.viewing": "{when} 판을 보는 중",
   "cowork.w.backToNow": "돌아가기",
   "cowork.w.title": "제목",
