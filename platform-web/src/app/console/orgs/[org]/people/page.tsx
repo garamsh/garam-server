@@ -33,7 +33,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ kind?: string }>;
+  // `embedded` is the Teams screen's, which has its own title and
+  // filter; an address gives only strings, so none sets it.
+  searchParams: Promise<{ kind?: string; embedded?: boolean }>;
 };
 
 const KINDS = ["all", "people", "bots"] as const;
@@ -162,11 +164,15 @@ export default async function PeoplePage({ params, searchParams }: Params) {
 
   // A directory of one kind has nothing to narrow to, unless the
   // address already chose one.
-  const narrows = kind !== "all" || (persons.length > 0 && bots.length > 0);
+  const narrows =
+    query.embedded !== true &&
+    (kind !== "all" || (persons.length > 0 && bots.length > 0));
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t("people.title")} count={shown.length} />
+      {query.embedded !== true && (
+        <PageHeader title={t("people.title")} count={shown.length} />
+      )}
       {narrows && (
         <nav aria-label={t("people.kinds")} className="flex gap-1">
           {KINDS.map((name) => (
