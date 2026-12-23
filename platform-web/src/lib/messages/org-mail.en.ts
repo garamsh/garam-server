@@ -3,6 +3,7 @@
 // into `en` in en.ts.
 export const orgMailEn = {
   "orgMail.title": "Inbox",
+  "orgMail.section": "Organization mail",
   "orgMail.pageTitle": "Inbox — garam",
   "orgMail.older": "Show older",
   "orgMail.newest": "Back to the newest",

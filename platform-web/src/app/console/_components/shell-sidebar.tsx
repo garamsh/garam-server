@@ -23,6 +23,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { ChatList } from "./chat-list";
 import { useYoursCount } from "./tasks/yours-badge";
 import { OPEN_PALETTE, openPalette } from "./command-palette";
+import { OPEN_SIDEBAR } from "./tasks/open-menu";
 import { CoworkRowActions } from "./cowork/row-actions";
 import { CoworkColumn } from "./cowork/tree-column";
 import { useShellCowork } from "./cowork/report";
@@ -495,6 +496,17 @@ export function ShellTopBar(read: Props) {
   // Closed for the palette: focus goes to the palette, not back to the
   // sheet's button.
   const toPalette = useRef(false);
+  // The button of a page's own bar that asked for the sheet, which
+  // takes the focus back.
+  const asker = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    function onAsk() {
+      asker.current = document.activeElement as HTMLElement | null;
+      setOpen(true);
+    }
+    window.addEventListener(OPEN_SIDEBAR, onAsk);
+    return () => window.removeEventListener(OPEN_SIDEBAR, onAsk);
+  }, []);
   const location = useConsoleLocation();
   // The palette is a dialog of its own; the sheet gives way to it
   // rather than stay open under it.
@@ -532,7 +544,7 @@ export function ShellTopBar(read: Props) {
           ? t("store.title")
           : "garam";
   return (
-    <div className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-2 backdrop-blur group-has-[[data-thread]]/console:hidden md:hidden">
+    <div className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-2 backdrop-blur group-has-[[data-own-bar]]/console:hidden group-has-[[data-thread]]/console:hidden md:hidden">
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
           <Button
@@ -552,6 +564,13 @@ export function ShellTopBar(read: Props) {
           side="left"
           showCloseButton={false}
           onCloseAutoFocus={(event) => {
+            const from = asker.current;
+            asker.current = null;
+            if (!toPalette.current && from?.isConnected) {
+              event.preventDefault();
+              from.focus();
+              return;
+            }
             if (!toPalette.current) return;
             toPalette.current = false;
             event.preventDefault();

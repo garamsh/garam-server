@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, delay, http } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,10 +90,35 @@ describe("the Inbox", () => {
     inbox();
     expect(await screen.findByText("Review the plan")).toBeInTheDocument();
     expect(screen.getByText("My own note")).toBeInTheDocument();
-    expect(screen.getByText("Globex")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Globex" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Tasks/ })).toHaveTextContent(
       "Tasks1",
     );
+  });
+
+  it("narrows both lists to one organization", async () => {
+    answerTasks(tasks());
+    inbox();
+    await screen.findByText("My own note");
+
+    await userEvent.click(screen.getByRole("button", { name: "Globex" }));
+    expect(screen.queryByText("Review the plan")).toBeNull();
+    expect(screen.getByText("My own note")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "All" }));
+    expect(screen.getByText("Review the plan")).toBeInTheDocument();
+  });
+
+  it("opens a task in Cowork from its row", async () => {
+    answerTasks(tasks());
+    const push = vi.spyOn(router, "push");
+    inbox();
+    await screen.findByText("Review the plan");
+
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "Open in Cowork" })[0],
+    );
+    expect(push).toHaveBeenCalledWith(expect.stringContaining("p-review"));
   });
 
   it("reads a task it opens once, and does not go on reading it", async () => {
@@ -343,7 +374,8 @@ describe("the Inbox", () => {
   it("keeps the done ones there while more are read", async () => {
     const done = (page: string, title: string) =>
       coworkTask({ page, title, stage: "done", status: "done", moves: [] });
-    const state = answerTasks([]);
+    // The done ones are counted with the open ones, so there are some to ask for.
+    const state = answerTasks([done("p-new", "Newest")]);
     server.use(
       http.get(`${API_URL}/v1/me/cowork/tasks/done`, async ({ request }) => {
         const token = new URL(request.url).searchParams.get("pageToken");
@@ -430,6 +462,94 @@ describe("the Inbox", () => {
     link.addEventListener("click", (event) => event.preventDefault());
     await userEvent.click(link);
     await waitFor(() => expect(state.bodies).toContainEqual({ ids: ["n1"] }));
+  });
+});
+
+const notice = (id: string, org: string, title: string) => ({
+  id,
+  org,
+  orgName: org === "acme" ? "Acme" : "Globex",
+  page: `p-${id}`,
+  title,
+  kind: "mentioned" as const,
+  by: bob,
+  at: "2026-01-02T03:04:05Z",
+  read: false,
+});
+const toNotices = async () =>
+  userEvent.click(await screen.findByRole("tab", { name: /Notifications/ }));
+const noticesTab = () => screen.getByRole("tab", { name: /Notifications/ });
+
+describe("what a row and the lists do", () => {
+  it("opens a row's menu by a long press, and not the task", async () => {
+    answerTasks(tasks());
+    inbox();
+    const row = (await screen.findByText("Review the plan")).closest(
+      "[data-row]",
+    )!;
+
+    fireEvent.pointerDown(row, { pointerType: "touch" });
+    expect(
+      await screen.findByRole("menuitem", { name: "Open in Cowork" }),
+    ).toBeInTheDocument();
+    fireEvent.pointerUp(row, { pointerType: "touch" });
+    fireEvent.click(row, { detail: 1 });
+    expect(screen.queryByText("Ship it?")).toBeNull();
+    expect(row).not.toHaveAttribute("aria-current");
+  });
+
+  it("marks a notice read at once", async () => {
+    const state = answerTasks([], {}, [notice("n1", "acme", "Plan")]);
+    inbox();
+    await toNotices();
+    await screen.findByRole("img", { name: "Unread" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+
+    expect(screen.queryByRole("img", { name: "Unread" })).toBeNull();
+    expect(noticesTab()).toHaveTextContent("Notifications0");
+    await waitFor(() => expect(state.bodies).toContainEqual({ ids: ["n1"] }));
+  });
+
+  it("takes the mark back, and says so, where marking it read fails", async () => {
+    answerTasks([], {}, [notice("n1", "acme", "Plan")]);
+    server.use(
+      http.post(`${API_URL}/v1/me/cowork/notices/read`, () =>
+        problem(500, "internal", "down"),
+      ),
+    );
+    inbox();
+    await toNotices();
+    await screen.findByRole("img", { name: "Unread" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Mark as read" }));
+
+    expect(
+      await screen.findByText("Couldn’t mark it as read."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Unread" })).toBeInTheDocument();
+    expect(noticesTab()).toHaveTextContent("Notifications1");
+  });
+
+  it("narrows both lists, and holds the choice as the Inbox is left", async () => {
+    answerTasks(tasks(), {}, [
+      notice("n1", "acme", "Acme notice"),
+      notice("n2", "globex", "Globex notice"),
+    ]);
+    const { unmount } = inbox();
+    await screen.findByText("My own note");
+    await userEvent.click(screen.getByRole("button", { name: "Globex" }));
+    await toNotices();
+    expect(screen.queryByText("Acme notice")).toBeNull();
+    expect(screen.getByText("Globex notice")).toBeInTheDocument();
+
+    unmount();
+    inbox();
+
+    expect(
+      await screen.findByRole("button", { name: "Globex", pressed: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Review the plan")).toBeNull();
   });
 });
 
@@ -561,7 +681,9 @@ describe("an organization the Inbox's lists are without", () => {
   });
 
   it("says more where only a list read alone has more", async () => {
-    answerTasks([]);
+    answerTasks([
+      coworkTask({ page: "p-d", title: "Done", stage: "done", status: "done" }),
+    ]);
     const done = (page: string, title: string, org?: string) =>
       coworkTask({
         page,
@@ -643,7 +765,9 @@ describe("an organization the Inbox's lists are without", () => {
   });
 
   it("is named over the done ones, and read again when asked", async () => {
-    answerTasks([]);
+    answerTasks([
+      coworkTask({ page: "p-d", title: "Done", stage: "done", status: "done" }),
+    ]);
     const done = coworkTask({
       page: "p-g",
       title: "Globex done",
