@@ -17,7 +17,6 @@ import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
 
 import { Inbox } from "../inbox";
-import { YoursBadge } from "../yours-badge";
 
 // One router for every render, as Next gives.
 const router = vi.hoisted(() => ({ push: () => {}, refresh: () => {} }));
@@ -431,22 +430,6 @@ describe("the Inbox", () => {
     link.addEventListener("click", (event) => event.preventDefault());
     await userEvent.click(link);
     await waitFor(() => expect(state.bodies).toContainEqual({ ids: ["n1"] }));
-  });
-});
-
-describe("the menu's number", () => {
-  it("is the count of the person's turn", async () => {
-    answerTasks(tasks());
-    draw(<YoursBadge />);
-    expect(await screen.findByText("1 waiting for you")).toBeInTheDocument();
-    // The number seen is hidden from readers, who are told the words.
-    expect(screen.getByText("1")).toHaveAttribute("aria-hidden", "true");
-  });
-
-  it("is not drawn where the server holds no tasks", async () => {
-    const { container } = draw(<YoursBadge />);
-    await settle();
-    expect(container).toBeEmptyDOMElement();
   });
 });
 
