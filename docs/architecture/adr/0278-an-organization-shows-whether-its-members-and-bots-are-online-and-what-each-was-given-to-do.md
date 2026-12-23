@@ -10,7 +10,7 @@
 > superseded in part by
 > [ADR-0395](./0395-a-status-is-what-a-runner-last-said-while-its-lease-holds-every-organizations-list-is-read-one-organization-at-a-time-and-an-errand-is-the-whole-of-what-a-personal-bot-may-do-there.md)
 > (decision 1: what runs a participant holds the lease and tells
-> changes, `working` among them, not built)
+> changes, `working` among them)
 > Date: 2026-12-13
 
 Drafted for #2820, under #2809 and the owner's mockup 8 (`OPeople`). It

@@ -50,6 +50,7 @@ type errandFake struct {
 	wrote []document.ErrandWrite
 	by    []string
 	more  int
+	asked []askedOwner
 }
 
 // underErrand is the store of a run's write.
@@ -336,7 +337,7 @@ func TestErrandWrites_AreHeldToEveryPageTheRunRead(t *testing.T) {
 	e.policies.wrote, e.store.run.readers = true, []string{reader.String()}
 	hidden := docGRN(e.f.slug, read)
 	e.f.probe = func(q policydecision.Question) bool { return q.Subject != reader || q.Resource != hidden }
-	refused(t, comment(), http.StatusForbidden, "cowork.errand_readers")
+	refused(t, comment(), http.StatusConflict, "cowork.errand_readers")
 
 	wrote := len(e.store.run.wrote)
 	e.policies.down = errorx.New(errorx.KindUnavailable, "down")

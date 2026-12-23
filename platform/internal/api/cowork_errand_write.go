@@ -167,11 +167,12 @@ func (s *Server) writes(r *http.Request, c *caller, target string, do func(to do
 }
 
 // readersCovered answers of each of pages whether the policy service
-// lets every reader of the page to read it. Shares, roles and links the
+// lets every reader of the page to read it, and who of them it does
+// not. Shares, roles and links the
 // store compares by itself, so the service is asked only where the
 // organization wrote a policy of its own.
 func (s *Server) readersCovered(r *http.Request, orgGRN grn.GRN, to string, pages []string) (document.ErrandAsked, error) {
-	out := document.ErrandAsked{Lets: make(map[string]bool, len(pages))}
+	out := document.ErrandAsked{Lets: make(map[string]bool, len(pages)), Past: map[string][]string{}}
 	for _, id := range pages {
 		out.Lets[id] = true
 	}
@@ -230,7 +231,10 @@ func (s *Server) readersCovered(r *http.Request, orgGRN grn.GRN, to string, page
 	}
 	for i, reads := range may {
 		id := others[i/len(of)]
-		out.Lets[id] = out.Lets[id] && reads
+		if !reads {
+			out.Lets[id] = false
+			out.Past[id] = append(out.Past[id], readerOf(of[i%len(of)]))
+		}
 	}
 	return out, nil
 }
@@ -244,6 +248,14 @@ func errandReader(p document.ErrandReader) (policydecision.Question, error) {
 	}
 	owner, err := grn.Parse(p.Owner)
 	return policydecision.Question{Subject: owner, Actor: who}, err
+}
+
+// readerOf is the reader a question's parties stand for.
+func readerOf(q policydecision.Question) string {
+	if !q.Actor.IsZero() {
+		return q.Actor.String()
+	}
+	return q.Subject.String()
 }
 
 // mayRead answers whether each of who, a question's parties, may read

@@ -24,6 +24,8 @@ import (
 // as the parent, and asks for the page through mayAsked.
 var errandRoutes = map[string]bool{
 	"POST /v1/me/errands/{errand}/keep":                  true,
+	"POST /v1/me/errands/{errand}/ask":                   true,
+	"POST /v1/me/errands/{errand}/hand-back":             true,
 	"GET /v1/orgs/{org}/cowork/pages":                    true,
 	"POST /v1/orgs/{org}/cowork/pages":                   true,
 	"GET /v1/orgs/{org}/cowork/pages/{page}":             true,
@@ -270,20 +272,7 @@ func (s *Server) TakeMyErrand(w http.ResponseWriter, r *http.Request, id apigen.
 // KeepMyErrandRun says that a run goes on. That the token's run is the
 // one at work, and the word itself, delegated has read and written.
 func (s *Server) KeepMyErrandRun(w http.ResponseWriter, r *http.Request, _ apigen.ErrandId) {
-	if !delegatedPresented(r) {
-		writeError(w, errorx.New(errorx.KindUnauthenticated, "a run is kept with its own token"))
-		return
-	}
-	u, err := s.delegated(r)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if u.Errand == nil {
-		writeError(w, identity.ErrInsufficientScope)
-		return
-	}
-	c, err := s.callerIn(r, u.Errand.Org, u)
+	c, err := s.runCaller(r)
 	if err != nil {
 		writeError(w, err)
 		return

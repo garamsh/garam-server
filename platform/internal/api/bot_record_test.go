@@ -360,16 +360,3 @@ func TestBotSwitch_AnOrganizationsBotIsSwitchedByWhoMayRegisterIt(t *testing.T) 
 	_, stillOff := records.off[declared]
 	assert.False(t, stillOff, "the declared bot was switched back on")
 }
-
-// TestErrands_WhatIsNotBuiltIsNotServed holds that no bot asks its
-// owner anything on this garam yet: the routes are not found, whoever
-// asks.
-func TestErrands_WhatIsNotBuiltIsNotServed(t *testing.T) {
-	f := newPersonalFixture(t)
-	for _, route := range [][2]string{
-		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/ask"},
-		{"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/hand-back"}, {"POST", "/me/errands/7f9c24e8-3b12-4f0a-9d6e-5a1b2c3d4e5f/questions/q1/answer"},
-	} {
-		assert.Equal(t, http.StatusNotFound, f.do(t, route[0], route[1], "{}", f.member).Code, route)
-	}
-}

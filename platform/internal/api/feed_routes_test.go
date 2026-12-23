@@ -38,6 +38,9 @@ var feedClassification = map[string]string{
 	"takeMyErrand":         "feeds nothing: the errands are the platform's own rows (ADR-0395)",
 	"keepMyErrandRun":      "feeds nothing: the errands are the platform's own rows (ADR-0395)",
 	"endMyErrandRun":       "feeds nothing: the errands are the platform's own rows (ADR-0395)",
+	"askMyOwner":           "feeds nothing: the errands are the platform's own rows (ADR-0395)",
+	"handBackToMyOwner":    "feeds nothing: the errands are the platform's own rows (ADR-0395)",
+	"answerErrandQuestion": "feeds nothing: the errands are the platform's own rows (ADR-0395)",
 	// openapi.yaml, what waits. It and machine.yaml are garam's, read
 	// from the github.com/garamsh/garam/api module at the version go.mod
 	// pins (ADR-0333).

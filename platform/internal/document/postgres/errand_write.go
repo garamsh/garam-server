@@ -56,8 +56,10 @@ func creditErrand(on []document.ErrandAuthor, a db.ErrandAuthorsRow) []document.
 // holdErrandWrite holds what a write in a run stands on until the
 // transaction ends, and refuses it where that does not hold: who the
 // organization's pages are shared with, then the task's page, then the
-// errand. Whatever ends the errand takes them in that order.
-func holdErrandWrite(ctx context.Context, q *queries, org grn.GRN, w document.ErrandWrite) error {
+// errand. Whatever ends the errand takes them in that order. past is
+// set to the pages read that a reader of the page written to may not,
+// where that is why.
+func holdErrandWrite(ctx context.Context, q *queries, org grn.GRN, w document.ErrandWrite, past *[]document.ErrandPage) error {
 	if err := q.LockMoves(ctx, org.String()); err != nil {
 		return pgxerr.Classify(err, "lock moves", nil, nil)
 	}
@@ -100,8 +102,8 @@ func holdErrandWrite(ctx context.Context, q *queries, org grn.GRN, w document.Er
 	if to, there := held[w.Target]; !there || !to.Beneath || !to.Covers(held[e.Page]) {
 		return document.ErrErrandPage
 	}
-	covered, err := conversationCovered(ctx, q, org, conversation{task: row.NodeID, bot: e.Bot, number: row.Conversation.Int32}, target, w.Asked)
-	if err == nil && !covered {
+	c := conversation{task: row.NodeID, bot: e.Bot, number: row.Conversation.Int32, owner: e.Owner, errand: row.ID}
+	if *past, err = conversationMisses(ctx, q, org, c, target, w.Asked); err == nil && len(*past) > 0 {
 		err = document.ErrErrandReaders
 	}
 	return err
@@ -180,75 +182,82 @@ func errandPages(ctx context.Context, q *queries, org grn.GRN, task pgtype.UUID,
 	return out, nil
 }
 
-// conversation is one conversation of a task and a bot.
+// conversation is one conversation of a task and a bot, and the errand
+// it is held in.
 type conversation struct {
 	task   pgtype.UUID
 	bot    string
 	number int32
+	owner  string
+	errand pgtype.UUID
 }
 
-// conversationCovered reports whether every reader of the page to may
-// read all that c has read, as asked has it of the policy service too.
-func conversationCovered(ctx context.Context, q *queries, org grn.GRN, c conversation, to pgtype.UUID, asked document.ErrandAsked) (bool, error) {
+// settled refuses what the policy service answered of pages where who
+// reads them is not what it was then.
+func settled(ctx context.Context, q *queries, org grn.GRN, pages []pgtype.UUID, asked document.ErrandAsked) error {
+	if asked.Stamp == "" {
+		return nil
+	}
+	now, err := errandStamp(ctx, q, org, pages)
+	if err == nil && !asked.Holds(now) {
+		err = document.ErrErrandReadMore
+	}
+	return err
+}
+
+// conversationMisses answers each page c has read that a reader of the
+// page to may not read, as asked has it of the policy service too, and
+// who that is. Those the owner let the errand tell are none.
+func conversationMisses(ctx context.Context, q *queries, org grn.GRN, c conversation, to pgtype.UUID, asked document.ErrandAsked) ([]document.ErrandPage, error) {
 	read, err := q.ErrandReads(ctx, db.ErrandReadsParams{NodeID: c.task, BotGrn: c.bot, Conversation: c.number})
 	if err != nil {
-		return false, pgxerr.Classify(err, "read what the conversation has read", nil, nil)
+		return nil, pgxerr.Classify(err, "read what the conversation has read", nil, nil)
 	}
-	if asked.Stamp != "" {
-		// Whom the service was asked about is who read the pages then.
-		now, err := errandStamp(ctx, q, org, append(slices.Clone(read), to))
-		if err != nil {
-			return false, err
-		}
-		if !asked.Holds(now) {
-			return false, document.ErrErrandReadMore
-		}
+	pages := append(slices.Clone(read), to)
+	if err := settled(ctx, q, org, pages, asked); err != nil {
+		return nil, err
 	}
-	held, err := errandPages(ctx, q, org, c.task, append(slices.Clone(read), to))
+	held, err := errandPages(ctx, q, org, c.task, pages)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	readers, there := held[uuidString(to)]
 	if !there {
-		return false, nil
+		return nil, document.ErrErrandPage
 	}
+	lets, err := q.errandLets(ctx, c.owner, c.errand, c.number)
+	if err != nil {
+		return nil, err
+	}
+	var out []document.ErrandPage
 	for _, id := range read {
 		if id == to {
 			continue
 		}
-		page, there := held[uuidString(id)]
-		if !there || !page.Covers(readers) {
-			return false, nil
+		page := uuidString(id)
+		if _, was := asked.Lets[page]; !was {
+			return nil, document.ErrErrandReadMore
 		}
-		covered, was := asked.Lets[uuidString(id)]
-		if !was {
-			return false, document.ErrErrandReadMore
-		}
-		if !covered {
-			return false, nil
+		if past := document.ErrandMisses(page, held, readers, asked, lets.to[page]); len(past) > 0 {
+			out = append(out, document.ErrandPage{Page: page, Readers: past})
 		}
 	}
-	return true, nil
+	return out, nil
 }
 
 // askReaders has the errand of a write that was refused for its readers
-// wait on its owner.
-func (s *Store) askReaders(ctx context.Context, org grn.GRN) error {
+// wait on its owner, who is told of the pages and those readers.
+func (s *Store) askReaders(ctx context.Context, org grn.GRN, past []document.ErrandPage) error {
 	word := s.under.Word
 	e, err := s.Errand(ctx, word.Owner, word.ID)
 	if err != nil {
 		return err
 	}
 	return s.plain(ctx, "ask the bot's owner", func(q *queries) error {
-		cur, err := lockTask(ctx, q, org, e.Page)
-		if err != nil {
+		if _, err := lockTask(ctx, q, org, e.Page); err != nil {
 			return err
 		}
-		n, err := q.AskErrand(ctx, db.AskErrandParams{OwnerGrn: word.Owner, ID: mustID(word.ID), Run: int32(word.Run)})
-		if err != nil || n == 0 {
-			return pgxerr.Classify(err, "ask the bot's owner", nil, nil)
-		}
-		return errandChanged(ctx, q, cur)
+		return askOwner(ctx, q, org, word, document.ErrandQuestion{Kind: document.ErrandAsksReaders, Pages: past})
 	})
 }
 
@@ -283,9 +292,15 @@ func (s *Store) MayReadOnErrand(ctx context.Context, w document.ErrandWord, ids 
 	if !there {
 		return nil, document.ErrErrandPage
 	}
+	// A page its owner let it read is read whoever reads the task: what
+	// is written after is held to those the owner was told of.
+	let, err := q.errandLets(ctx, w.Owner, mustID(w.ID), 0)
+	if err != nil {
+		return nil, err
+	}
 	var may []string
 	for id, page := range held {
-		if page.Beneath && page.Covers(readers) {
+		if !let.opens[id] && page.Beneath && page.Covers(readers) {
 			may = append(may, id)
 		}
 	}
@@ -295,7 +310,8 @@ func (s *Store) MayReadOnErrand(ctx context.Context, w document.ErrandWord, ids 
 	}
 	out := map[string]bool{}
 	for _, id := range pages {
-		if at := uuidString(id); lets[at] && slices.Contains(ids, at) {
+		at := uuidString(id)
+		if _, there := held[at]; there && (lets[at] || let.opens[at]) && slices.Contains(ids, at) {
 			out[at] = true
 		}
 	}
