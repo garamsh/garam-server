@@ -2,6 +2,7 @@
 
 #![cfg(test)]
 
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use cedar_policy::{EntityId, EntityTypeName, EntityUid, PolicyId};
@@ -84,6 +85,22 @@ async fn store(pool: PgPool) -> EntityStore {
 
 fn holds(slice: &decision::EntitySlice, named: Named) -> bool {
     slice.entities.get(&uid(named)).is_some()
+}
+
+fn names(of: &[Named]) -> BTreeSet<String> {
+    of.iter().map(|named| uid(*named).to_string()).collect()
+}
+
+/// What a slice holds of the store, and not the actions, which every
+/// slice has from the schema.
+fn stored(slice: &decision::EntitySlice) -> BTreeSet<String> {
+    slice
+        .entities
+        .iter()
+        .map(cedar_policy::Entity::uid)
+        .filter(|uid| uid.type_name().basename() != "Action")
+        .map(|uid| uid.to_string())
+        .collect()
 }
 
 /// Holds only the worker links the platform writes for live bots
@@ -372,34 +389,48 @@ async fn a_slice_carries_the_operations_an_operator_holds(pool: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn what_a_batch_holds_answers_each_question_as_a_read_of_its_own(pool: PgPool) {
-    let store = store(pool).await;
+    let store = store(pool.clone()).await;
     store.apply(&[delete(ENG, 2)]).await.unwrap();
-    let asked = [
-        (LEE, REPO),
-        (OUTSIDER, REPO),
-        (BOT, LEE),
-        (LEE, GONE),
-        (ORG, REPO),
-        (OUTSIDER, OUTSIDER),
+    // The organization names its members, and here they name it: what
+    // reaches itself is read once.
+    sqlx::query("INSERT INTO entity_references VALUES ($1, $2, $3, $4)")
+        .bind(MEMBERS.0)
+        .bind(MEMBERS.1)
+        .bind(ORG.0)
+        .bind(ORG.1)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let asked: [(Named, Named, &[Named], Option<Named>); 6] = [
+        (LEE, REPO, &[LEE, MEMBERS, ORG, REPO], Some(ORG)),
+        (OUTSIDER, REPO, &[OUTSIDER, REPO, ORG, MEMBERS], Some(ORG)),
+        (BOT, LEE, &[BOT, ORG, MEMBERS, LEE], None),
+        (LEE, GONE, &[LEE, MEMBERS, ORG], None),
+        (MEMBERS, REPO, &[MEMBERS, ORG, REPO], Some(ORG)),
+        (OUTSIDER, OUTSIDER, &[OUTSIDER], None),
     ];
     let named: Vec<EntityUid> = asked
         .iter()
-        .flat_map(|(who, what)| [uid(*who), uid(*what)])
+        .flat_map(|(who, what, ..)| [uid(*who), uid(*what)])
         .collect();
 
     let held = store.hold(&named).await.unwrap();
 
-    for (who, what) in asked {
+    for (who, what, reached, org) in asked {
         let alone = store.read_slice(&uid(who), &uid(what)).await.unwrap();
         let from_held = held.slice(&uid(who), &uid(what)).await.unwrap();
-        assert_eq!(from_held.org, alone.org, "{who:?} {what:?}");
-        assert_eq!(from_held.entities, alone.entities, "{who:?} {what:?}");
+        for slice in [alone, from_held] {
+            assert_eq!(
+                slice.org,
+                org.map(|org| OrgGrn::new(org.1)),
+                "{who:?} {what:?}"
+            );
+            assert_eq!(stored(&slice), names(reached), "{who:?} {what:?}");
+        }
     }
-    let slice = held.slice(&uid(LEE), &uid(REPO)).await.unwrap();
-    assert!(!holds(&slice, OUTSIDER));
 
     // One it was not told of is a fault, and not an entity that is not
     // there.
-    assert!(held.slice(&uid(LEE), &uid(MEMBERS)).await.is_err());
+    assert!(held.slice(&uid(LEE), &uid(ORG)).await.is_err());
     assert!(store.hold(&[]).await.is_ok());
 }

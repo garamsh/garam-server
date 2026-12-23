@@ -5,6 +5,7 @@
 #![cfg(test)]
 
 mod caller_tokens;
+mod held;
 
 use std::collections::BTreeMap;
 use std::str::FromStr;
@@ -16,6 +17,7 @@ use decision::{
     RoleLink, RoleScope,
 };
 use entity::{Applied, EntityChange, Error};
+use held::Held;
 use serde_json::json;
 use server::proto::policy_service_client::PolicyServiceClient;
 use server::proto::{
@@ -233,10 +235,10 @@ impl EntitySource for Memory {
 }
 
 impl BatchSource for Memory {
-    type Held = Self;
+    type Held = Held<Self>;
 
-    async fn hold(&self, _: &[EntityUid]) -> Result<Self, Cause> {
-        Ok(self.clone())
+    async fn hold(&self, named: &[EntityUid]) -> Result<Held<Self>, Cause> {
+        Ok(Held::of(self.clone(), named))
     }
 }
 

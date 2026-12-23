@@ -28,6 +28,9 @@ const QUESTIONS_AT_ONCE: usize = 4;
 /// once. Each holds a connection while it reads, so this leaves some of
 /// the pool to the calls that are no batch.
 const BATCHED_QUESTIONS_AT_ONCE: usize = 8;
+/// How many questions of a batch are posed before the thread is let go,
+/// a few milliseconds of work.
+const POSED_AT_ONCE: usize = 32;
 /// The most changes one request holds.
 const MAX_CHANGES: usize = 1000;
 /// The one kind of actor a question names (ADR-0362 decision 6).
@@ -484,8 +487,16 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         // it answers, one of reading entities before one of reading
         // policies.
         let mut posed = Vec::with_capacity(questions.len());
-        for question in questions {
-            posed.push(or_refused(self.pose(&entities, principal, question).await)?);
+        let mut questions = questions.into_iter().peekable();
+        while questions.peek().is_some() {
+            // Posing what was read waits for nothing, so a long batch
+            // lets other calls have the thread, and takes its turn among
+            // the other batches again.
+            tokio::task::yield_now().await;
+            let _permit = self.batched.acquire().await.ok();
+            for question in questions.by_ref().take(POSED_AT_ONCE) {
+                posed.push(or_refused(self.pose(&entities, principal, question).await)?);
+            }
         }
         // What one question reads of the organization's policies answers
         // the rest of this batch, and no later one.

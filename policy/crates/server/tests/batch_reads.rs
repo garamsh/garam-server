@@ -4,6 +4,7 @@
 #![cfg(test)]
 
 mod caller_tokens;
+mod held;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -16,6 +17,7 @@ use decision::{
     RoleLink, RoleScope,
 };
 use entity::{Applied, EntityChange, Error};
+use held::Held;
 use serde_json::{Value, json};
 use server::proto::policy_service_client::PolicyServiceClient;
 use server::proto::{Action, Evaluation, EvaluationsRequest, Resource, Subject};
@@ -110,11 +112,11 @@ impl EntitySource for Acme {
 }
 
 impl BatchSource for Acme {
-    type Held = Self;
+    type Held = Held<Self>;
 
-    async fn hold(&self, named: &[EntityUid]) -> Result<Self, Cause> {
+    async fn hold(&self, named: &[EntityUid]) -> Result<Held<Self>, Cause> {
         self.ahead.lock().unwrap().push(named.len());
-        Ok(self.clone())
+        Ok(Held::of(self.clone(), named))
     }
 }
 
