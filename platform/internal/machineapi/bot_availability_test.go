@@ -40,8 +40,8 @@ type noContacts struct{}
 func (noContacts) LastContact(context.Context, grn.GRN) (*time.Time, error) { return nil, nil }
 
 // TestServer_AnswersABotsAvailabilityToABotOfItsOrganizationOnly
-// holds ADR-0197 decision 6 at the machine route: a bot the policy
-// permits `iam:bot.read` on its organization reads it, a policy-denied
+// holds ADR-0411 decision 1 at the machine route: a bot the policy
+// permits `iam:bot.read` on the bot reads it, a policy-denied
 // bot and one of another organization are answered 404 as a bot
 // declared nowhere is, and the bot of another organization is not
 // even asked of the policy.
@@ -62,7 +62,7 @@ func TestServer_AnswersABotsAvailabilityToABotOfItsOrganizationOnly(t *testing.T
 			WithSendPolicy(decisions, holding(caller)).WithBotAvailability(svc), caller)
 	}
 
-	allowed := allowing([2]grn.GRN{reader, grn.Org("acme")})
+	allowed := allowing([2]grn.GRN{reader, target}, [2]grn.GRN{reader, bot.BotGRN("acme", "nobody")})
 	url, client := serve(reader, allowed)
 	status, body := send(t, client, http.MethodGet, url+path, "")
 	require.Equal(t, http.StatusOK, status, body)
@@ -73,11 +73,13 @@ func TestServer_AnswersABotsAvailabilityToABotOfItsOrganizationOnly(t *testing.T
 	status, _ = send(t, client, http.MethodGet, url+"/bots/"+neturl.PathEscape(bot.BotGRN("acme", "nobody").String())+"/availability", "")
 	assert.Equal(t, http.StatusNotFound, status, "a bot declared nowhere")
 
-	url, client = serve(reader, allowing())
+	// What it may read of the organization and of another bot does not
+	// give it this one.
+	url, client = serve(reader, allowing([2]grn.GRN{reader, grn.Org("acme")}, [2]grn.GRN{reader, bot.BotGRN("acme", "other")}))
 	status, _ = send(t, client, http.MethodGet, url+path, "")
 	assert.Equal(t, http.StatusNotFound, status, "a policy-denied bot learns nothing of the bot")
 
-	asked := allowing([2]grn.GRN{foreign, grn.Org("other")})
+	asked := allowing([2]grn.GRN{foreign, grn.Org("other")}, [2]grn.GRN{foreign, target})
 	url, client = serve(foreign, asked)
 	status, _ = send(t, client, http.MethodGet, url+path, "")
 	assert.Equal(t, http.StatusNotFound, status, "a bot of another organization")

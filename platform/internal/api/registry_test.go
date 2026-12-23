@@ -89,6 +89,14 @@ func TestDescribeGrn(t *testing.T) {
 		assert.NotContains(t, *d.Actions, "iam:bot.read", "an action of another type does not apply")
 	})
 
+	t.Run("a seat's address, which no policy names", func(t *testing.T) {
+		d := describe(t, "grn:acme/iam/seat/0123456789abcdef")
+		assert.True(t, d.Known)
+		assert.Equal(t, "seat", *d.Type)
+		assert.Nil(t, d.EntityType)
+		assert.Empty(t, *d.Actions)
+	})
+
 	t.Run("a name nested under a project", func(t *testing.T) {
 		d := describe(t, "grn:acme/iam/project/frontend/bot/b1")
 		assert.True(t, d.Known)
