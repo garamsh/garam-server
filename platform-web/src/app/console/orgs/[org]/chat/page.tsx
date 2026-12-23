@@ -33,6 +33,7 @@ import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { chatKind } from "../../../_components/chat-kind";
 import { ChatList } from "../../../_components/chat-list";
 import { chatNames } from "../../../_components/chat-names";
+import { UnreadLine } from "../../../_components/unread-line";
 import { CandidateRow, type ReadAt } from "../../../_components/chat-rows";
 import { EmptyState } from "../../../_components/empty-state";
 import { chatHref, orgHref } from "../../../_components/navigation";
@@ -162,7 +163,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     chats.status === "forbidden" || mine.get("read") === "denied";
   if (forbidden || (chats.status === "unreachable" && open === undefined)) {
     return whole(
-      <Pane t={t} title={t("chat.title")}>
+      <Pane title={t("chat.title")}>
         <Failed status={forbidden ? "forbidden" : "unreachable"} t={t} />
       </Pane>,
     );
@@ -179,11 +180,31 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     // None listed is none there only where every organization was read.
     const none =
       listed.conversations.length === 0 && listedChats.missed.length === 0;
+    // Nobody to start with is only known where the bots were all read.
+    const unread = [agents, bots, chatBots].some(
+      (list) => list.status === "unreachable",
+    );
+    if (candidates.length === 0 && none && unread) {
+      return {
+        ...whole(
+          <Pane title={t("chat.title")}>
+            <div className="mx-auto w-full max-w-190 px-6 py-6 max-md:px-4">
+              <UnreadLine
+                words={t("chat.botsUnread")}
+                retry={t("shared.tryAgain")}
+                again={orgHref(org, "chat")}
+              />
+            </div>
+          </Pane>,
+        ),
+        drawn: "partial",
+      };
+    }
     if (candidates.length === 0 && none) {
       // Nothing to open and nobody to start one with: one line, and
       // where a bot is made.
       return whole(
-        <Pane t={t} title={t("chat.title")}>
+        <Pane title={t("chat.title")}>
           <EmptyState
             icon={MessagesSquare}
             title={t("chat.nobody")}
@@ -205,7 +226,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     // the pane lists the bots however the page was asked for.
     if (none) {
       return whole(
-        <Pane t={t}>
+        <Pane>
           <section
             aria-label={t("chat.new")}
             className="mx-auto flex w-full max-w-190 flex-col gap-3 px-6 py-6 max-md:px-2 max-md:py-3"
@@ -221,7 +242,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       );
     }
     return whole(
-      <Pane t={t} title={t("chat.title")}>
+      <Pane title={t("chat.title")}>
         <div className="md:hidden">
           <div className="pt-2">
             <SearchButton />
@@ -306,7 +327,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       ? await lacksModel(org, declared.instance, slugFromGrn(open))
       : false;
   const drawing = (
-    <Pane t={t} thread>
+    <Pane thread>
       <Thread
         marks={marks}
         asked={asked}
@@ -373,17 +394,14 @@ function Pane({
   title,
   thread = false,
   children,
-  t,
 }: {
   /** The page's title, for a screen that shows none. */
   title?: string;
   thread?: boolean;
   children: React.ReactNode;
-  t: Translate;
 }) {
   return (
     <section
-      aria-label={t("chat.messages")}
       data-fill
       data-thread={thread ? "" : undefined}
       className="flex h-[calc(100dvh-var(--spacing-topbar))] min-h-0 flex-col overflow-y-auto data-thread:h-dvh md:h-dvh"

@@ -26,6 +26,7 @@ export const chatEn = {
   "chat.start": "Start chat",
   "chat.newAbout": "Choose a bot to start a chat with.",
   "chat.nobody": "No bot to chat with yet.",
+  "chat.botsUnread": "Couldn't read the bots.",
   "chat.choose": "Choose a chat from the list.",
   "chat.noMessages": "No messages yet.",
   "chat.group": "Group",

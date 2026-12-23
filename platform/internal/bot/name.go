@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -20,7 +21,8 @@ type Name string
 // ParseName trims s and returns it as a Name, refusing text a Postgres
 // column cannot hold, then one left empty, then one longer than
 // NameMaxLength characters: the order, and the wording, an operator's
-// name is refused in (operator.NewDetailsPatch).
+// name is refused in (operator.NewDetailsPatch). Last it refuses one
+// that holds what nobody sees.
 func ParseName(s string) (Name, error) {
 	n := strings.TrimSpace(s)
 	switch {
@@ -30,6 +32,9 @@ func ParseName(s string) (Name, error) {
 		return "", errorx.New(errorx.KindInvalidArgument, "a bot's name must not be empty")
 	case utf8.RuneCountInString(n) > NameMaxLength:
 		return "", errorx.New(errorx.KindInvalidArgument, "a bot's name is at most 100 characters")
+	}
+	if err := naming.Check(n); err != nil {
+		return "", err
 	}
 	return Name(n), nil
 }

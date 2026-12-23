@@ -59,7 +59,7 @@ func (v taskViewer) move(m document.Moved) apigen.CoworkTaskMove {
 	by := v.person(m.By)
 	var on *apigen.CoworkTaskPerson
 	if m.On != nil {
-		by, on = coworkPerson(m.On.Bot, m.On.BotName), v.optional(m.On.Owner)
+		by, on = errandBot(m.On.Bot, m.On.BotName, m.On.BotLook), v.optional(m.On.Owner)
 	}
 	return apigen.CoworkTaskMove{
 		For: on, Id: m.ID, Move: apigen.CoworkTaskMoveMove(m.Kind), By: by, At: m.At, Status: apigen.CoworkStatus(m.Status),

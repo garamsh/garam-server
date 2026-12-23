@@ -234,7 +234,14 @@ function OfMessage({
   };
 
   return (
-    <div className="flex min-w-0 flex-col items-start gap-2">
+    // With no card it takes no place, so no gap is left under the message.
+    <div
+      className={
+        chat.cards[id]?.length
+          ? "flex min-w-0 flex-col items-start gap-2"
+          : "contents"
+      }
+    >
       {chat.cards[id]?.map((page) => (
         <TaskCard key={page} page={page} />
       ))}

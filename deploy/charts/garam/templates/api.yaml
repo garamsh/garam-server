@@ -23,6 +23,7 @@ spec:
 {{- include "garam.serviceAccountName" (dict "root" $ "component" "api") }}
 {{- include "garam.imagePullSecrets" . }}
 {{- include "garam.topologySpread" (dict "root" $ "component" "api") }}
+{{- include "garam.terminationGrace" (dict "root" $) }}
 {{- $policy := .Values.api.policy }}
 {{- $keyFile := include "garam.policySigningKeyFile" (dict "policy" $policy "value" "api.policy") }}
 {{- $signing := dict "name" "policy-signing" "source" "/etc/garam/policy-signing-secret" "dest" (include "garam.policySigningDir" .) "mode" "0400" "sources" (include "garam.policySigningKeySources" (dict "policy" $policy) | fromYamlArray) }}
@@ -66,6 +67,7 @@ spec:
         - name: api
           image: {{ include "garam.image" (dict "root" $ "name" "server") }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+{{- include "garam.preStop" (dict "root" $) }}
           args: ["serve", "api"]
 {{- include "garam.containerSecurityContext" . }}
           env:

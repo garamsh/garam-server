@@ -48,21 +48,21 @@ func (m *memoryBotRecords) DeclarePersonal(
 		case d.PC == "" && b.PC != "":
 			return botrecord.PersonalBot{}, false, botrecord.ErrOtherPC
 		case d.PC != "" && b.PC == d.PC:
-			b.PCName, b.DisplayName = d.PCName, d.DisplayName
+			b.PCName, b.DisplayName, b.Look = d.PCName, d.DisplayName, d.Look
 			return *b, false, nil
 		case d.PC != "" && b.PC == "" && free == nil:
 			free = b
 		}
 	}
 	if free != nil {
-		free.PC, free.PCName, free.DisplayName = d.PC, d.PCName, d.DisplayName
+		free.PC, free.PCName, free.DisplayName, free.Look = d.PC, d.PCName, d.DisplayName, d.Look
 		return *free, false, nil
 	}
 	if len(held) >= botrecord.MaxPersonalBots {
 		return botrecord.PersonalBot{}, false, botrecord.ErrTooManyBots
 	}
 	b := botrecord.PersonalBot{GRN: g, Owner: owner, Name: d.Name, CreatedAt: time.Unix(0, 0).UTC(),
-		PC: d.PC, PCName: d.PCName, DisplayName: d.DisplayName}
+		PC: d.PC, PCName: d.PCName, DisplayName: d.DisplayName, Look: d.Look}
 	m.personal = append(m.personal, b)
 	return b, true, nil
 }
@@ -290,6 +290,45 @@ func TestPersonalBots_ABotIsOfThePCThatDeclaredIt(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest,
 			f.do(t, "POST", "/me/bots", `{"name":"kim","pc":"`+pc+`"}`, named).Code, name)
 	}
+}
+
+// TestPersonalBots_ADeclarationSetsOrRemovesTheLook holds garam
+// ADR-0403 at the route: a look is answered as it was sent, a
+// declaration without one removes it, and one that is no look is
+// refused and changes nothing.
+func TestPersonalBots_ADeclarationSetsOrRemovesTheLook(t *testing.T) {
+	f := newPersonalFixture(t)
+	f.server.WithBotRecords(&memoryBotRecords{}, memoryPlaces{})
+	declare := func(look string) *httptest.ResponseRecorder {
+		return f.do(t, "POST", "/me/bots", `{"name":"pat","pc":"desk-0123456789abcdef"`+look+`}`, f.member)
+	}
+	listed := func() *apigen.BotLook {
+		bots := decodeBody[apigen.PersonalBotList](t, f.do(t, "GET", "/me/bots", "", f.member)).Bots
+		require.Len(t, bots, 1)
+		return bots[0].Look
+	}
+	head, tool := "beret", "pen"
+	want := &apigen.BotLook{Color: "mint", Head: &head, Tool: &tool}
+
+	rec := declare(`,"look":{"color":"mint","head":"beret","tool":"pen"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Equal(t, want, decodeBody[apigen.PersonalBot](t, rec).Look)
+	for name, look := range map[string]string{
+		"no color": `{"head":"beret"}`, "nothing": `{}`, "an empty color": `{"color":""}`,
+		"an empty part": `{"color":"mint","face":""}`, "no name": `{"color":"mint","tool":"<pen>"}`,
+	} {
+		assert.Equal(t, http.StatusBadRequest, declare(`,"look":`+look).Code, name)
+	}
+	assert.Equal(t, want, listed(), "a refused look changes nothing")
+
+	rec = declare(`,"look":{"color":"teal","hat":"cap"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "hat", "a member garam does not know is dropped")
+	assert.Equal(t, &apigen.BotLook{Color: "teal"}, listed())
+	require.Equal(t, http.StatusOK, declare(`,"look":{"color":"coral"}`).Code)
+	assert.Equal(t, &apigen.BotLook{Color: "coral"}, listed())
+	require.Equal(t, http.StatusOK, declare("").Code)
+	assert.Nil(t, listed())
 }
 
 // TestPersonalBots_APersonHoldsFifty holds botrecord.MaxPersonalBots
