@@ -994,3 +994,49 @@ describe("who a page is shared with", () => {
     ).toBeDisabled();
   });
 });
+
+describe("files let go on a drawer's page", () => {
+  it("are sent to it as they are", async () => {
+    const asked: unknown[] = [];
+    server.use(
+      http.get("*/api/v1/orgs/acme/cowork/usage", () =>
+        HttpResponse.json({
+          bytes: 0,
+          limit: 0,
+          files: {
+            available: true,
+            used: 0,
+            reserved: 0,
+            returning: 0,
+            limit: 100,
+            fileLimit: 100,
+          },
+        }),
+      ),
+      http.post("*/api/v1/orgs/acme/cowork/uploads", async ({ request }) => {
+        asked.push(await request.json());
+        return HttpResponse.json(
+          { detail: "no", reason: "storage_full", left: 0, returning: 0 },
+          { status: 409 },
+        );
+      }),
+    );
+    const drawer = page({
+      id: "p-scans",
+      title: "Scans",
+      sheet: { ...untouched, drawer: true },
+    });
+    const title = await open("p-scans", [drawer]);
+    const dataTransfer = {
+      types: ["Files"],
+      files: [new File(["abc"], "a.txt")],
+    };
+
+    fireEvent.dragOver(title, { dataTransfer });
+    fireEvent.drop(title, { dataTransfer });
+
+    await vi.waitFor(() =>
+      expect(asked).toEqual([{ name: "a.txt", size: 3, parent: "p-scans" }]),
+    );
+  });
+});

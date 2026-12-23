@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "cp -R .next/static .next/standalone/platform-web/.next/ && node .next/standalone/platform-web/server.js",
+    "dev": "node pdfjs-assets.mjs && next dev",
+    "build": "node pdfjs-assets.mjs && next build",
+    "start": "cp -R .next/static .next/standalone/platform-web/.next/ && cp -R public .next/standalone/platform-web/ && node .next/standalone/platform-web/server.js",
     "lint": "eslint",
     "format": "prettier . --check",
     "test": "vitest run",
@@ -15,8 +15,8 @@
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
-    "@garam/design": "github:garamsh/garam#c456714a538c320280c84b4fdb3064d5ee7f6bb8&path:/lib/design",
-    "@garam/platform-sdk-ts": "github:garamsh/garam#c456714a538c320280c84b4fdb3064d5ee7f6bb8&path:/lib/platform-sdk-ts",
+    "@garam/design": "github:garamsh/garam#286ee5a5ab113ead80435ab2ebdf8d93cce3fb81&path:/lib/design",
+    "@garam/platform-sdk-ts": "github:garamsh/garam#286ee5a5ab113ead80435ab2ebdf8d93cce3fb81&path:/lib/platform-sdk-ts",
     "@novnc/novnc": "1.7.0",
     "@tanstack/react-table": "8.21.3",
     "class-variance-authority": "^0.7.1",

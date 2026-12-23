@@ -26,7 +26,7 @@ export function useCoworkEnv(
   // The marks offered over chosen words, and the tasks and comments
   // where the server serves them, with who is signed in. `mentions`
   // offers the people after @ where there is no page to offer # from.
-  extra?: Pick<CoworkEnv, "marks" | "tasks"> & {
+  extra?: Pick<CoworkEnv, "marks" | "tasks" | "files"> & {
     comments?: CommentEnv;
     signedIn?: SignedIn;
     mentions?: boolean;
@@ -59,8 +59,10 @@ export function useCoworkEnv(
             find: { findPages: page.findPages, findPeople },
           }
         : extra?.mentions && { find: { findPeople } }),
-      // A page's body is markdown, which keeps neither.
-      omit: ["canvas", "file"],
+      // A page's body is markdown, which keeps no canvas, and a file only
+      // where there are files to send.
+      omit: extra?.files ? ["canvas"] : ["canvas", "file"],
+      ...(extra?.files && { files: extra.files }),
       ...(extra?.marks && { marks: extra.marks }),
       tasks: extra?.tasks,
       comments: extra?.comments,
