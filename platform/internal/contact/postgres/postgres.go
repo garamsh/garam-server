@@ -14,7 +14,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/registration"
-	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -31,33 +30,42 @@ func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)}
 
 // Entries implements contact.Store.
 func (s *Store) Entries(ctx context.Context, org grn.GRN, sel contact.Selection) ([]contact.Entry, error) {
-	people, err := s.q.ListPeople(ctx, db.ListPeopleParams{OrgGrn: org.String(), Every: sel.Every, Grns: sel.GRNs})
+	people, err := s.q.ListPeople(ctx, db.ListPeopleParams{OrgGrn: org.String(), Every: sel.Every, Grns: sel.Addresses})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list people", nil, nil)
 	}
 	bots, err := s.q.ListMembersBots(ctx, db.ListMembersBotsParams{
-		OrgGrn: org.String(), Every: sel.Every, Grns: sel.GRNs, Owner: sel.Owner,
+		OrgGrn: org.String(), Every: sel.Every, Addresses: sel.Addresses, Owner: sel.Owner,
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list members' bots", nil, nil)
 	}
-	declared, err := s.q.ListDeclaredBots(ctx, db.ListDeclaredBotsParams{OrgGrn: org.String(), Every: sel.Every, Ids: botsOf(org, sel.GRNs)})
+	declared, err := s.q.ListDeclaredBots(ctx, db.ListDeclaredBotsParams{OrgGrn: org.String(), Every: sel.Every, Ids: botsOf(org, sel.Addresses)})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list declared bots", nil, nil)
 	}
-	entries := make([]contact.Entry, 0, len(people)+len(bots)+len(declared))
+	vacant, err := s.q.ListVacantSeats(ctx, db.ListVacantSeatsParams{OrgGrn: org.String(), Every: sel.Every, Addresses: sel.Addresses})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list vacant seats", nil, nil)
+	}
+	entries := make([]contact.Entry, 0, len(people)+len(bots)+len(declared)+len(vacant))
 	for _, r := range people {
 		entries = append(entries, contact.NewPerson(r.UserGrn, r.Nickname, r.Intro, r.Stopped))
 	}
 	for _, r := range bots {
-		bot, err := grn.Parse(r.Grn)
-		if err != nil {
-			return nil, errorx.Wrap(err, "a registered bot's stored GRN", errorx.KindInternal)
-		}
-		entries = append(entries, contact.NewMembersBot(bot, r.Name, r.OwnerGrn, r.OwnerName, r.Intro, r.Stopped))
+		entries = append(entries, contact.NewSeat(contact.Seat{
+			Address: r.SeatGrn, Bot: r.Grn, Name: r.Name, Job: r.Job, ByMember: r.ByMember,
+			AnsweredFor: r.OwnerGrn, AnsweredForName: r.OwnerName, Intro: r.Intro, Stopped: r.Stopped,
+		}))
 	}
 	for _, r := range declared {
 		entries = append(entries, contact.NewDeclaredBot(r.Grn, r.Name, r.Role, r.Intro, r.Stopped))
+	}
+	for _, r := range vacant {
+		entries = append(entries, contact.NewSeat(contact.Seat{
+			Address: r.Grn, Name: r.Name, Job: r.Job, ByMember: r.ByMember,
+			AnsweredFor: r.KeeperGrn, AnsweredForName: r.KeeperName, Intro: r.Intro,
+		}))
 	}
 	return entries, nil
 }
@@ -103,7 +111,7 @@ func (s *Store) memberships(ctx context.Context, p db.ListMembershipsParams) ([]
 	}
 	memberships := make([]contact.Membership, len(rows))
 	for i, r := range rows {
-		memberships[i] = contact.Membership{Team: r.GroupGrn, Member: r.MemberGrn}
+		memberships[i] = contact.Membership{Team: r.GroupGrn, Address: r.Address}
 	}
 	return memberships, nil
 }
@@ -145,8 +153,8 @@ func hold(ctx context.Context, q *db.Queries, org grn.GRN, e contact.Entry) erro
 	switch {
 	case e.Kind == contact.Person:
 		_, err = q.HoldMember(ctx, db.HoldMemberParams{OrgGrn: org.String(), Grn: e.GRN})
-	case e.Owner != "":
-		_, err = q.HoldMembersBot(ctx, db.HoldMembersBotParams{OrgGrn: org.String(), Grn: e.GRN})
+	case e.InSeat():
+		_, err = q.HoldSeat(ctx, db.HoldSeatParams{OrgGrn: org.String(), Grn: e.ID})
 	default:
 		bot, perr := grn.Parse(e.GRN)
 		if perr != nil {

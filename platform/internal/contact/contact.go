@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/garamsh/garam-server/platform/internal/naming"
-	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -77,19 +76,25 @@ func ParseKind(s string) (Kind, error) {
 }
 
 // Entry is a person, a bot or a team as its rows have it. A Store makes
-// one with NewPerson, NewMembersBot or NewDeclaredBot, so that no name
+// one with NewPerson, NewSeat or NewDeclaredBot, so that no name
 // is answered as it is stored.
 type Entry struct {
 	// ID is its address.
 	ID   string
 	Kind Kind
-	// GRN is its own, which policies, memberships and presence name.
+	// GRN is its own, which policies and presence name: of a seat its
+	// bot's, and empty for one with none.
 	GRN  string
 	Name string
 	// About is what it does: what somebody wrote of it, or a declared
 	// bot's role where nobody did.
 	About string
-	// Owner is the member whose bot it is, empty for any other.
+	// ByMember says its name is a member's word and not the
+	// organization's, and AboutByMember that About is.
+	ByMember      bool
+	AboutByMember bool
+	// Owner answers for it: the member whose bot it is, or the keeper of
+	// a vacant seat. It is empty for any other, and where none was named.
 	Owner     string
 	OwnerName string
 	// Stopped says nothing is sent to it: it is switched off, or it or
@@ -97,17 +102,40 @@ type Entry struct {
 	Stopped bool
 }
 
+// InSeat reports whether e is a seat, with a member's bot in it or none.
+func (e Entry) InSeat() bool { return e.Kind == Bot && e.ID != e.GRN }
+
+// Vacant reports whether e is a seat with no bot in it.
+func (e Entry) Vacant() bool { return e.GRN == "" }
+
 // NewPerson is a member's entry.
 func NewPerson(who, nickname, intro string, suspended bool) Entry {
-	return Entry{ID: who, Kind: Person, GRN: who, Name: naming.OfPerson(nickname), About: intro, Stopped: suspended}
+	return Entry{ID: who, Kind: Person, GRN: who, Name: naming.OfPerson(nickname), About: intro, ByMember: true, AboutByMember: true, Stopped: suspended}
 }
 
-// NewMembersBot is the entry of a bot a member registered, at its
-// seat's address.
-func NewMembersBot(bot grn.GRN, name, owner, ownerName, intro string, stopped bool) Entry {
+// Seat is a seat for a member's bot as its rows have it.
+type Seat struct {
+	Address string
+	// Bot is the GRN of the bot in it, empty for none.
+	Bot  string
+	Name string
+	Job  string
+	// ByMember says that a member wrote the name and the job.
+	ByMember bool
+	// AnsweredFor is the owner of the bot in it, or its keeper.
+	AnsweredFor     string
+	AnsweredForName string
+	Intro           string
+	Stopped         bool
+}
+
+// NewSeat is the entry of a seat, with a member's bot in it or none,
+// which its job introduces until somebody writes an introduction.
+func NewSeat(s Seat) Entry {
 	return Entry{
-		ID: SeatOf(bot).String(), Kind: Bot, GRN: bot.String(), Name: naming.Shown(name), About: intro,
-		Owner: owner, OwnerName: naming.OfPerson(ownerName), Stopped: stopped,
+		ID: s.Address, Kind: Bot, GRN: s.Bot, Name: naming.Shown(s.Name), About: cmp.Or(s.Intro, aboutOf(s.Job)),
+		ByMember: s.ByMember, AboutByMember: s.ByMember && s.Intro == "",
+		Owner: s.AnsweredFor, OwnerName: naming.OfPerson(s.AnsweredForName), Stopped: s.Stopped,
 	}
 }
 
@@ -129,16 +157,9 @@ func aboutOf(role string) string {
 // seatType is the type of a seat's address, `grn:<org>/iam/seat/<id>`.
 const seatType = "seat"
 
-// SeatOf is the seat a member's bot is in. Until seats have rows, the
-// registration `reg-<x>` is in the seat `<x>`, and BotIn reads the same
-// back (ADR-0394 decision 14).
-func SeatOf(bot grn.GRN) grn.GRN {
-	return grn.New(bot.Organization, seatType, strings.TrimPrefix(bot.Identifier, registration.IdentifierPrefix))
-}
-
-// BotIn is the bot in the seat of org that identifier names.
-func BotIn(org grn.GRN, identifier string) grn.GRN {
-	return registration.NewBotGRN(org, registration.IdentifierPrefix+identifier)
+// SeatGRN is the address of the seat of org that identifier names.
+func SeatGRN(org grn.GRN, identifier string) grn.GRN {
+	return grn.New(org.Identifier, seatType, identifier)
 }
 
 // IsSeat reports whether g is a seat's address. It is written to and is
@@ -148,26 +169,13 @@ func IsSeat(g grn.GRN) bool { return g.ServiceType == seatType }
 // ErrSeat refuses a seat's address where somebody is to be named.
 var ErrSeat = errorx.New(errorx.KindInvalidArgument, "a seat is an address to write to; name the bot in it")
 
-// isMembersBot reports whether g is the GRN of a bot garam registered.
-func isMembersBot(g grn.GRN) bool {
-	return g.ServiceType == registration.ServiceType && strings.HasPrefix(g.Identifier, registration.IdentifierPrefix)
-}
-
-// AddressOf is where who is written to: a member's bot at its seat, and
-// anybody else at their own GRN.
-func AddressOf(who string) string {
-	if g, err := grn.Parse(who); err == nil && isMembersBot(g) {
-		return SeatOf(g).String()
-	}
-	return who
-}
-
 // Selection says which members and bots to read. The zero one is none.
 type Selection struct {
 	// Every reads all of the organization's.
 	Every bool
-	// GRNs are those to read by their own.
-	GRNs []string
+	// Addresses are those to read, a member's bot by its seat's or by its
+	// own GRN.
+	Addresses []string
 	// Owner has the bots of that member read too.
 	Owner string
 }
@@ -181,25 +189,27 @@ type Group struct {
 	About string
 }
 
-// Membership is somebody's being in a team, by their own GRN.
+// Membership is somebody's standing in a team, by address. A member's
+// bot stands where its seat does (ADR-0394 decision 8).
 type Membership struct {
-	Team   string
-	Member string
+	Team    string
+	Address string
 }
 
 // Store reads the rows of one organization.
 type Store interface {
-	// Entries answers the members and the live bots sel names.
+	// Entries answers the members, the live bots and the vacant seats sel
+	// names.
 	Entries(ctx context.Context, org grn.GRN, sel Selection) ([]Entry, error)
 	// Groups answers every team.
 	Groups(ctx context.Context, org grn.GRN) ([]Group, error)
 	// EveryMembership answers who is in which team.
 	EveryMembership(ctx context.Context, org grn.GRN) ([]Membership, error)
 	// Memberships answers those of the teams and those of the members
-	// named, by their own GRNs.
+	// named, each by address or by their own GRN.
 	Memberships(ctx context.Context, org grn.GRN, teams, members []string) ([]Membership, error)
 	// Exchanged answers whom who exchanged mail or a task with since
-	// then, by their own GRN, and when last. It may hold some of another
+	// then, by address, and when last. It may hold some of another
 	// organization.
 	Exchanged(ctx context.Context, org grn.GRN, who string, since time.Time) (map[string]time.Time, error)
 	// Introduce keeps the introduction of e, a person or a bot, or takes

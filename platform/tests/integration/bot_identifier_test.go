@@ -40,8 +40,9 @@ func TestBotIdentifier_NamesOneBotOfItsOrganization(t *testing.T) {
 	assert.Equal(t, registration.StateActive, kept.State)
 
 	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, w.owner, org.RoleMember))
-	_, err = w.store.Get(ctx, registered.GRN)
-	require.ErrorIs(t, err, registration.ErrBotNotFound, "the registration went with its owner")
+	kept, err = w.store.Get(ctx, registered.GRN)
+	require.NoError(t, err)
+	assert.Equal(t, registration.StateEnded, kept.State)
 	_, _, err = s.Declare(ctx, instance, registered.GRN.Identifier, object(t, "reviewer"))
 	assert.ErrorIs(t, err, bot.ErrDeclarationIDReserved)
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM bot_identifiers WHERE grn = $1 AND kind = 'registered'`,

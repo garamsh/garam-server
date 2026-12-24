@@ -346,7 +346,7 @@ true of the platform.
   calls the Cowork routes with the bearer of its own credential, and its
   worker role link holds `document.read` and `document.write` and not
   `document.manage`; only the bot writes its own memory drawer, only
-  its owner reads it beside it, by the registration and by no policy
+  its owner reads it beside it, by `bot_memory_owners` and by no policy
   (ADR-0393 decision 10), and an organization narrows the rest with a
   forbid
   ([ADR-0351](./adr/0351-a-bots-owner-holds-a-role-on-the-bot-and-a-bot-works-through-a-role-a-person-can-hold-and-no-permission-reads-ownership.md),
@@ -463,12 +463,12 @@ declaration or an active registration. A person may hold it too.
 `role-bot-owner` holds `bot.watch`, `bot.pc-host` (revising the SOUL,
 setting isolation, telling which AI runs the bot, issuing the
 credential) and `bot.register` on one bot. It is linked in the bot scope, `RoleScope::Bot`, from a
-registration's owner to the bot, and kept until the registration is
-deleted. No organization role holds `bot.watch` or `bot.pc-host`. The
+registration's owner to the bot, and kept until they leave the
+organization or the registration is deleted. No organization role holds `bot.watch` or `bot.pc-host`. The
 four `bot-*` system permits are gone, and the platform's registration
 routes ask the policy service instead of comparing owners. A bot's
-memory alone goes by the owner its registration names (ADR-0393
-decision 10).
+memory alone goes by the owner `bot_memory_owners` names, which stays
+when the registration ends (ADR-0393 decision 10).
 
 [ADR-0319](./adr/0319-a-cowork-page-is-asked-of-a-bot-as-a-markdown-file-of-the-owners-chat-and-an-organizations-server-decides-first-whether-the-bot-may-read-its-page.md)
 asks `document.read` of a bot before the desktop hands it one of the

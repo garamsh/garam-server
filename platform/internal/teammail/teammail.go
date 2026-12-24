@@ -5,6 +5,7 @@
 package teammail
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -56,7 +57,14 @@ type Party struct {
 	// person's own GRN. It is empty for one who is of the organization no
 	// longer.
 	Owner string
+	// Seat is the address of the seat a member's bot is in, or was in
+	// last, and empty for anybody else.
+	Seat string
 }
+
+// Address is where p is written to: a member's bot at its seat, and
+// anybody else at their own GRN.
+func (p Party) Address() string { return cmp.Or(p.Seat, p.GRN) }
 
 func (p Party) gone() bool { return p.Owner == "" }
 
@@ -104,8 +112,10 @@ type Piece struct {
 	ViaContact  Party
 	ViaReceives bool
 
-	// Holder is the address of whoever took it, empty for nobody.
+	// Holder is the address of whoever took it, empty for nobody, and
+	// HolderBot the bot in the seat where that is a seat's.
 	Holder     string
+	HolderBot  string
 	HolderName string
 	HeldAt     time.Time
 	AnsweredAt time.Time
@@ -173,6 +183,8 @@ type (
 // its shared form, which a change of a contact, a team or who is in one
 // takes whole.
 type Store interface {
+	// Address is where a bot is written to: a member's bot at its seat.
+	Address(ctx context.Context, bot string) (string, error)
 	Chart(ctx context.Context, org grn.GRN) (Chart, error)
 	// Send stores the draft for whom settle says, or answers
 	// ErrTeamFull, ErrSenderFull or ErrInReplyTo.
