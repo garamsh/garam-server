@@ -1,3 +1,5 @@
+import { tasksServed } from "@/features/orgs/actions";
+
 import { TeamScreen } from "./_components/team-screen";
 
 type Props = {
@@ -13,5 +15,9 @@ type Props = {
  */
 export default async function TeamsLayout({ params, children }: Props) {
   const { org } = await params;
-  return <TeamScreen org={org}>{children}</TeamScreen>;
+  return (
+    <TeamScreen org={org} tasks={await tasksServed()}>
+      {children}
+    </TeamScreen>
+  );
 }

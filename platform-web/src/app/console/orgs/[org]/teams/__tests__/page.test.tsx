@@ -108,6 +108,34 @@ describe("teams screen", () => {
     ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
+  it("says what each member says of themselves, and takes a task", async () => {
+    at.path = "/console/orgs/acme/teams/eng";
+    let asked: string[] = [];
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
+        HttpResponse.json({ tasks: [] }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/contacts/lookup`, ({ request }) => {
+        asked = new URL(request.url).searchParams.getAll("id");
+        return HttpResponse.json({
+          entries: asked.map((id) => ({
+            id,
+            contact: { id, about: "Keeps the build green" },
+          })),
+        });
+      }),
+    );
+    await show();
+
+    expect(
+      (await screen.findAllByText("Keeps the build green")).length,
+    ).toBeGreaterThan(0);
+    expect(asked.length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Give a task" }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
   it("keeps the view in the address", async () => {
     await show();
     await card("Engineering");
@@ -291,7 +319,16 @@ describe("teams screen", () => {
     at.path = "/console/orgs/acme/teams/eng";
     await show();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add member" }));
+    // The team's ⋯ is drawn twice, for a narrow screen and a wide one.
+    fireEvent.pointerDown(
+      (await screen.findAllByRole("button", { name: /Engineering/ })).findLast(
+        (one) => one.hasAttribute("aria-haspopup"),
+      )!,
+      { button: 0, pointerType: "mouse" },
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Add member" }),
+    );
     const dialog = await screen.findByRole("dialog");
     const who = within(dialog).getByRole<HTMLSelectElement>("combobox", {
       name: "Who",
