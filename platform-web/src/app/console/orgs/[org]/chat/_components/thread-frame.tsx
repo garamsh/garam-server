@@ -68,7 +68,7 @@ export function ThreadFrame({
             className="-mr-2.5 size-11 md:hidden"
           >
             <IntentLink href={orgHref(org, "chat")} aria-label={t("chat.back")}>
-              <ChevronLeft />
+              <ChevronLeft className="size-5" />
             </IntentLink>
           </Button>
           <span className={chatFace}>
