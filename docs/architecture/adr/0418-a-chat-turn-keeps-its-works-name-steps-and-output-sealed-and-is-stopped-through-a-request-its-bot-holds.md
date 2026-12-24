@@ -79,8 +79,13 @@ report of every step to every viewer is load nobody reads.
    A stopped turn is never handed out again, whatever its lease.
    - The process has 30 seconds from the stop, not from its lease, which
      has mostly run out by then, to send the last report and what the
-     bot had said, under the turn's `claim_id`. garam then ends the turn
-     as stopped, and takes neither after.
+     bot had said, under the turn's `claim_id`. The reply gains it as an
+     optional member, and one without it is taken as today. garam takes
+     neither after.
+   - The sweep that ends orphaned turns, every 30 seconds in `serve
+     machine`, completes a stopped turn whose 30 seconds are past, so it
+     ends where no process is left. Until the sweep comes, every read
+     answers such a turn as stopped, and no claim takes it.
    - A stopped turn is given no notice that it went unanswered. The work
      says that it was stopped.
    - The right to chat with the bot is not asked, so one who lost it can
