@@ -26,6 +26,8 @@ type RegisteredBot struct {
 	Company        pgtype.Text
 	Model          pgtype.Text
 	AiToldAt       pgtype.Timestamptz
+	SeatGrn        pgtype.Text
+	Job            string
 }
 
 type RegisteredBotAccessTrace struct {

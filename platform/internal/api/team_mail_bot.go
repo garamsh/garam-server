@@ -35,7 +35,7 @@ func (s *Server) teamMailOfBot(ctx context.Context, c *caller, p listfilter.Page
 	if !received {
 		return mail, nil, nil
 	}
-	waits, err := s.teamMail.Received(ctx, c.org, contact.AddressOf(c.user.GRN.String()), p.Size+1, p.After, s.maySend)
+	waits, err := s.teamMail.Received(ctx, c.org, c.user.GRN.String(), p.Size+1, p.After, s.maySend)
 	if err != nil {
 		return nil, nil, err
 	}
