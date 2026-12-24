@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -34,6 +35,11 @@ const (
 	// PageSize bounds how many messages one page of a conversation
 	// holds, and how many conversations one page of the list holds.
 	PageSize = 50
+	// MaxNameRunes is the longest name a person gives a chat.
+	MaxNameRunes = 80
+	// ForgetPageSize is how many names of deleted conversations one page
+	// holds.
+	ForgetPageSize = 100
 )
 
 // Sentinel errors. The codes are the desktop hub's where the hub has the
@@ -47,6 +53,9 @@ var (
 	ErrNotInGroup = errorx.NewWithCode(errorx.KindNotFound, "message.group_not_found", "group not found", nil)
 	ErrNoPartner  = errorx.NewWithCode(errorx.KindNotFound, "message.participant_not_found", "member or bot not found", nil)
 	ErrReadUpTo   = errorx.NewWithCode(errorx.KindInvalidArgument, "message.read_up_to", "a conversation is read up to one of its own messages", nil)
+	ErrName       = errorx.NewWithCode(errorx.KindInvalidArgument, "message.chat_name", "a chat's name is at most 80 characters without control characters", nil)
+	ErrNotBot     = errorx.NewWithCode(errorx.KindInvalidArgument, "message.chat_not_bot", "only a chat with a bot is deleted", nil)
+	ErrNoChat     = errorx.NewWithCode(errorx.KindNotFound, "message.chat_not_found", "chat not found", nil)
 	ErrEnds       = errorx.NewWithCode(errorx.KindInvalidArgument, "message.person_and_bot", "a chat is between a person and a bot: members reach each other by member mail and bots by messages", nil)
 )
 
@@ -75,6 +84,11 @@ type Conversation struct {
 	IsGroup bool
 	Last    *Message
 	Unread  int
+	// Name is the participant's own name for the chat, empty where they
+	// gave none.
+	Name string
+	// Archived says the participant put the chat away.
+	Archived bool
 	// Place is where it stands in its organization's list.
 	Place listfilter.Cursor
 }
@@ -118,6 +132,13 @@ type Bot struct {
 	Declared json.RawMessage
 }
 
+// Settings is what a person changes of one of their chats; a nil field
+// stays as it is, and an empty name takes the name away.
+type Settings struct {
+	Name     *string
+	Archived *bool
+}
+
 // Party is who a conversation is with, as the organization names them.
 type Party struct {
 	// Name is empty where they have none to show.
@@ -125,6 +146,9 @@ type Party struct {
 	// Teams are the groups they are a member of, by name. A group has
 	// none.
 	Teams []Team
+	// Gone is a bot the organization no longer has, whose Name is the
+	// one it had.
+	Gone bool
 }
 
 // Team is a group by the organization's name for it.
@@ -172,6 +196,34 @@ type Store interface {
 	// Read marks the conversation read up to the message upTo, never
 	// back; a message that is not of the conversation is ErrReadUpTo.
 	Read(ctx context.Context, org grn.GRN, me, peer string, isGroup bool, upTo string) error
+	// SetSettings keeps what me calls the chat with with and whether it
+	// is archived; a with me has no chat with is ErrNoChat.
+	SetSettings(ctx context.Context, org grn.GRN, me, with string, s Settings) error
+	// Delete removes for good what me and bot said to each other, me's
+	// settings of the chat and the read marks, and keeps the name of
+	// their conversation as one the bot's process has to forget, all or
+	// none of it (ADR-0413). Without a message between them it is
+	// ErrNoChat.
+	Delete(ctx context.Context, org grn.GRN, me, bot string) error
+}
+
+// Name answers s as the name of a chat, without the space around it,
+// or why it cannot be kept.
+func Name(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > MaxNameRunes {
+		return "", ErrName
+	}
+	if err := naming.Check(s); err != nil {
+		return "", err
+	}
+	return s, nil
+}
+
+// IsBot says who names a bot.
+func IsBot(who string) bool {
+	g, err := grn.Parse(who)
+	return err == nil && g.Service == "iam" && g.ServiceType == "bot"
 }
 
 // Ends checks that a message from sender to to has a person on exactly

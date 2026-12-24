@@ -4044,6 +4044,14 @@ type ChatMessageList struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
+// ChatSettings defines model for ChatSettings.
+type ChatSettings struct {
+	Archived *bool `json:"archived,omitempty"`
+
+	// Name Empty takes the name away.
+	Name *string `json:"name,omitempty"`
+}
+
 // ClientRefreshTokenRequest RFC 6749's refresh request of a native client (ADR-0340).
 type ClientRefreshTokenRequest struct {
 	// ClientId The native client the session was opened for.
@@ -4338,12 +4346,23 @@ type ControlEndpointWrite struct {
 
 // Conversation defines model for Conversation.
 type Conversation struct {
-	Group  bool         `json:"group"`
-	Last   *ChatMessage `json:"last,omitempty"`
-	Unread int          `json:"unread"`
+	// Archived Whether the caller archived the chat; absent means not.
+	Archived *bool `json:"archived,omitempty"`
+
+	// Gone The other one is a bot the organization no longer has; absent means not. Nothing can be said to it.
+	Gone  *bool        `json:"gone,omitempty"`
+	Group bool         `json:"group"`
+	Last  *ChatMessage `json:"last,omitempty"`
+
+	// Name The caller's own name for the chat, absent where they gave none.
+	Name   *string `json:"name,omitempty"`
+	Unread int     `json:"unread"`
 
 	// With The GRN of the other member or bot, or of the group.
 	With string `json:"with"`
+
+	// WithName Of a `gone` bot, the name it had, absent where none was kept.
+	WithName *string `json:"withName,omitempty"`
 }
 
 // CoworkActionItem defines model for CoworkActionItem.
@@ -7292,11 +7311,19 @@ type ModelRouteList struct {
 
 // MyChat A conversation of the caller's, with the organization it is in.
 type MyChat struct {
+	// Archived Whether the caller archived the chat; absent means not.
+	Archived *bool `json:"archived,omitempty"`
+
+	// Gone The other one is a bot the organization no longer has; absent means not. Nothing can be said to it.
+	Gone  *bool        `json:"gone,omitempty"`
 	Group bool         `json:"group"`
 	Last  *ChatMessage `json:"last,omitempty"`
 
 	// MoreTeams How many more there are of those on which the caller holds `iam:group.read`.
 	MoreTeams int `json:"moreTeams"`
+
+	// Name The caller's own name for the chat, absent where they gave none.
+	Name *string `json:"name,omitempty"`
 
 	// Org The organization's identifier.
 	Org     string `json:"org"`
@@ -7309,7 +7336,7 @@ type MyChat struct {
 	// With The GRN of the other member or bot, or of the group.
 	With string `json:"with"`
 
-	// WithName Their name in that organization; absent where they have none to show.
+	// WithName Their name in that organization, or of a `gone` bot the name it had; absent where there is none to show.
 	WithName *string `json:"withName,omitempty"`
 }
 
@@ -9526,6 +9553,12 @@ type ListChangeEventsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// DeleteChatParams defines parameters for DeleteChat.
+type DeleteChatParams struct {
+	// With The GRN of the other member or bot, or of the group.
+	With ChatWith `form:"with" json:"with"`
+}
+
 // ListChatsParams defines parameters for ListChats.
 type ListChatsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -9554,6 +9587,12 @@ type ReadChatParams struct {
 
 	// UpTo The identifier of the last message of the conversation the caller was shown.
 	UpTo ChatUpTo `form:"upTo" json:"upTo"`
+}
+
+// SetChatSettingsParams defines parameters for SetChatSettings.
+type SetChatSettingsParams struct {
+	// With The GRN of the other member or bot, or of the group.
+	With ChatWith `form:"with" json:"with"`
 }
 
 // ListContactsParams defines parameters for ListContacts.
@@ -10163,6 +10202,9 @@ type PutBotPluginsJSONRequestBody = BotPluginsWrite
 
 // PostChatMessageJSONRequestBody defines body for PostChatMessage for application/json ContentType.
 type PostChatMessageJSONRequestBody = ChatDraft
+
+// SetChatSettingsJSONRequestBody defines body for SetChatSettings for application/json ContentType.
+type SetChatSettingsJSONRequestBody = ChatSettings
 
 // StartConnectionJSONRequestBody defines body for StartConnection for application/json ContentType.
 type StartConnectionJSONRequestBody = ConnectionStart
@@ -10979,6 +11021,9 @@ type ServerInterface interface {
 	// ListChangeEvents List the changes garam made to who belongs to the organization, newest first. Requires `iam:audit.read`.
 	// (GET /v1/orgs/{org}/change-events)
 	ListChangeEvents(w http.ResponseWriter, r *http.Request, org Org, params ListChangeEventsParams)
+	// DeleteChat Delete the caller's chat with a bot. Requires `iam:chat.read`.
+	// (DELETE /v1/orgs/{org}/chat)
+	DeleteChat(w http.ResponseWriter, r *http.Request, org Org, params DeleteChatParams)
 	// ListChats List the caller's conversations. Requires `iam:chat.read`.
 	// (GET /v1/orgs/{org}/chat)
 	ListChats(w http.ResponseWriter, r *http.Request, org Org, params ListChatsParams)
@@ -10994,6 +11039,9 @@ type ServerInterface interface {
 	// ReadChat Mark a conversation read. Requires `iam:chat.read`.
 	// (POST /v1/orgs/{org}/chat/read)
 	ReadChat(w http.ResponseWriter, r *http.Request, org Org, params ReadChatParams)
+	// SetChatSettings Name or archive one of the caller's chats. Requires `iam:chat.read`.
+	// (PATCH /v1/orgs/{org}/chat/settings)
+	SetChatSettings(w http.ResponseWriter, r *http.Request, org Org, params SetChatSettingsParams)
 	// ListConnectionProviders List the apps the organization can connect, as this deployment offers them. Requires the `member` role.
 	// (GET /v1/orgs/{org}/connection-providers)
 	ListConnectionProviders(w http.ResponseWriter, r *http.Request, org Org)
@@ -15464,6 +15512,48 @@ func (siw *ServerInterfaceWrapper) ListChangeEvents(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteChat operation middleware
+func (siw *ServerInterfaceWrapper) DeleteChat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteChatParams
+
+	// ------------- Required query parameter "with" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "with", r.URL.Query(), &params.With, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "with"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "with", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteChat(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListChats operation middleware
 func (siw *ServerInterfaceWrapper) ListChats(w http.ResponseWriter, r *http.Request) {
 
@@ -15685,6 +15775,48 @@ func (siw *ServerInterfaceWrapper) ReadChat(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReadChat(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetChatSettings operation middleware
+func (siw *ServerInterfaceWrapper) SetChatSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetChatSettingsParams
+
+	// ------------- Required query parameter "with" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "with", r.URL.Query(), &params.With, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "with"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "with", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetChatSettings(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -27191,7 +27323,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/invitations/{invitation}", wrapper.RevokeInvitation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/invitations/{token}", wrapper.GetInvitation)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/invitations/{token}/accept", wrapper.AcceptInvitation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/chat", wrapper.DeleteChat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat", wrapper.ListChats)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/chat/settings", wrapper.SetChatSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat/messages", wrapper.ListChatMessages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/chat/messages", wrapper.PostChatMessage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/chat/read", wrapper.ReadChat)
