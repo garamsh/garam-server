@@ -2,8 +2,6 @@ package teammail
 
 import (
 	"slices"
-
-	"github.com/garamsh/garam-server/platform/internal/contact"
 )
 
 // Receiver is who receives a piece.
@@ -58,7 +56,7 @@ func (c Chart) above(from string, writer Party, v verdicts) (Receiver, []Pair) {
 		case takes && len(ask) > 0:
 			return Receiver{}, ask
 		case takes:
-			return Receiver{Received: ByAbove, Team: at, Contact: contact.AddressOf(contacted.GRN)}, nil
+			return Receiver{Received: ByAbove, Team: at, Contact: contacted.Address()}, nil
 		}
 	}
 	if len(ask) > 0 {
@@ -93,7 +91,7 @@ func (c Chart) of(p Piece, v verdicts) (Receiver, []Pair) {
 	case !known:
 		return Receiver{}, []Pair{{p.Writer, own}}
 	case takes:
-		return Receiver{Received: ByTeam, Team: p.Team, Contact: contact.AddressOf(own.GRN)}, nil
+		return Receiver{Received: ByTeam, Team: p.Team, Contact: own.Address()}, nil
 	case p.Received == ByTeam:
 		return c.above(c.Teams[p.Team].Parent, p.Writer, v)
 	}
@@ -103,7 +101,7 @@ func (c Chart) of(p Piece, v verdicts) (Receiver, []Pair) {
 			return Receiver{}, []Pair{{p.Writer, p.ViaContact}}
 		}
 		if takes {
-			return Receiver{Received: ByAbove, Team: p.Via, Contact: contact.AddressOf(p.ViaContact.GRN)}, nil
+			return Receiver{Received: ByAbove, Team: p.Via, Contact: p.ViaContact.Address()}, nil
 		}
 	}
 	return c.admins(p.Writer), nil
@@ -118,7 +116,7 @@ func (c Chart) selection(address string) Selection {
 	sel := Selection{Via: address}
 	for id := range c.Teams {
 		for at := id; at != ""; at = c.Teams[at].Parent {
-			if contacted := c.Teams[at].Contact; contacted.GRN != "" && contact.AddressOf(contacted.GRN) == address {
+			if contacted := c.Teams[at].Contact; contacted.GRN != "" && contacted.Address() == address {
 				sel.Teams = append(sel.Teams, id)
 				break
 			}

@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -33,7 +32,7 @@ func TestDelegatedAuthorityPolicy_ATeamsMailGoesByWhatTheWriterMaySend(t *testin
 		require.NoError(t, orgs.AddGroupMember(ctx, w.eng, member))
 	}
 	const groups = "/v1/orgs/acme/groups/"
-	status, out := w.as("ada", http.MethodPatch, groups+"eng", map[string]any{"contact": contact.SeatOf(w.bot.GRN).String()})
+	status, out := w.as("ada", http.MethodPatch, groups+"eng", map[string]any{"contact": w.bot.Seat})
 	require.Equal(t, http.StatusOK, status, out)
 	w.rp.deliver(t)
 

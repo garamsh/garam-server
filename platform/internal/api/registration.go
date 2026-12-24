@@ -403,7 +403,10 @@ func (s *Server) SetBotAI(w http.ResponseWriter, r *http.Request, orgSlug apigen
 // registered with it or declared on one of its clusters, as mailBot
 // says. It wakes nothing, and only the bot reads it (ADR-0255).
 func (s *Server) SendRegisteredBotMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
-	m, err := s.mailBot(r, orgSlug, registration.NewBotGRN(orgGRN(orgSlug), bot))
+	m, err := s.mailBot(r, orgSlug, func(context.Context) (grn.GRN, error) {
+		target := registration.NewBotGRN(orgGRN(orgSlug), bot)
+		return target, target.Validate()
+	})
 	if err != nil {
 		writeError(w, err)
 		return

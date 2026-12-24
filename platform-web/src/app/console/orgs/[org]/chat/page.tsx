@@ -30,14 +30,14 @@ import { readTimeZone } from "@/lib/time-zone-server";
 import { Button } from "@garam/design/ui/button";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
-import { chatKind } from "../../../_components/chat-kind";
+import { chatKind, chatTitle } from "../../../_components/chat-kind";
 import { ChatList } from "../../../_components/chat-list";
 import { chatNames } from "../../../_components/chat-names";
 import { UnreadLine } from "../../../_components/unread-line";
 import { CandidateRow, type ReadAt } from "../../../_components/chat-rows";
 import { EmptyState } from "../../../_components/empty-state";
 import { chatHref, orgHref } from "../../../_components/navigation";
-import { readable, shellChats } from "../../../_components/read-chats";
+import { readable, settle, shellChats } from "../../../_components/read-chats";
 import { RefusedRead } from "../../../_components/refused-read";
 import { SearchButton } from "../../../_components/search-button";
 import { ChatTasks } from "../../../_components/tasks/chat-tasks";
@@ -144,7 +144,11 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       ? lookupChatMessages(org, open, query.page)
       : Promise.resolve(undefined),
   ]);
-  const { nameOf, candidates: startable } = chatNames({
+  const {
+    nameOf,
+    listed: listedName,
+    candidates: startable,
+  } = chatNames({
     members,
     agents,
     bots,
@@ -286,17 +290,34 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
         : null,
     ),
   ]);
+  const row = listedChats.rows.find((c) => c.org === org && c.with === open);
+  // The list has the caller's own name for the chat, and the one a bot
+  // that is gone had. A bot's identifier is never shown as its name.
+  const name = row
+    ? chatTitle(row, t)
+    : kind !== "agent"
+      ? nameOf(open)
+      : (listedName(open) ?? t("chat.aBot"));
+  // A chat on a later page of the list is looked for there while the page
+  // is drawn. One nothing has been said in is new, and on no page.
+  const later =
+    !row &&
+    kind === "agent" &&
+    listed.nextPageToken !== undefined &&
+    thread.status === "ok" &&
+    thread.data.messages.length > 0
+      ? settle(laterTitle(org, open, listed.nextPageToken, t))
+      : undefined;
   const frame = {
     org,
     grn: open,
-    name: nameOf(open),
+    name,
+    later,
     caption: kind === "team" ? t("chat.group") : null,
     profile: bot?.profile ?? null,
     // Where the chat is on the first page, whose it is comes with it;
     // elsewhere it is still said which organization it is in.
-    whose:
-      listedChats.rows.find((c) => c.org === org && c.with === open) ??
-      organizationOf(org, listed),
+    whose: row ?? organizationOf(org, listed),
   };
   // Without the session nobody's words are known to be the reader's.
   const page: RefusableRead<ChatMessages> =
@@ -347,7 +368,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
             ? orgHref(org, `agents/${slugFromGrn(open)}`)
             : null
         }
-        nameOf={nameOf}
+        nameOf={(grn) => (grn === open ? name : nameOf(grn))}
         me={me}
         people={people}
         read={read}
@@ -368,6 +389,27 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       page.status === "unreachable" ? "failed" : missed ? "partial" : "whole",
     latest: last?.id ?? "",
   };
+}
+
+/**
+ * What the list calls the chat with `open` where it is on a page after
+ * the first, or null where no page holds it or one was not read.
+ */
+async function laterTitle(
+  org: string,
+  open: string,
+  token: string | undefined,
+  t: Translate,
+): Promise<string | null> {
+  while (token !== undefined) {
+    const read = await lookupMyChats(token);
+    if (read.status !== "ok") return null;
+    const page = shellChats(read.data, "UTC");
+    const row = page.rows.find((c) => c.org === org && c.with === open);
+    if (row) return chatTitle(row, t);
+    token = read.data.nextPageToken;
+  }
+  return null;
 }
 
 /** The organization a chat is in, where the list names it. */

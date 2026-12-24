@@ -115,6 +115,8 @@ const (
 	botMailboxAckRoute     = http.MethodPost + " /bots/{bot}/mailbox/ack"
 	botChatRoute           = http.MethodPost + " /bots/{bot}/chat"
 	botChatReplyRoute      = http.MethodPost + " /bots/{bot}/chat/turns/{turn}/reply"
+	botChatForgetsRoute    = http.MethodGet + " /bots/{bot}/chat/forgets"
+	botChatForgotRoute     = http.MethodDelete + " /bots/{bot}/chat/forgets/{conversation}"
 )
 
 // TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches
@@ -134,15 +136,16 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 	// stopped making this refusal centrally, and each handler makes it
 	// now.
 	routes := machineRoutes(t, map[string]string{
-		"bot":        botGRN("acme", "0a1b2c3d4e5f6071").String(),
-		"instance":   "grn:acme/iam/instance/0000000000000001",
-		"claim":      "c-1",
-		"controller": operatorGRN("acme").String(),
-		"message":    "m-1",
-		"ref":        "ref-1",
-		"activation": "00000000-0000-0000-0000-000000000001",
-		"approval":   "00000000-0000-0000-0000-000000000002",
-		"turn":       "00000000-0000-0000-0000-000000000003",
+		"bot":          botGRN("acme", "0a1b2c3d4e5f6071").String(),
+		"instance":     "grn:acme/iam/instance/0000000000000001",
+		"claim":        "c-1",
+		"controller":   operatorGRN("acme").String(),
+		"message":      "m-1",
+		"ref":          "ref-1",
+		"activation":   "00000000-0000-0000-0000-000000000001",
+		"approval":     "00000000-0000-0000-0000-000000000002",
+		"turn":         "00000000-0000-0000-0000-000000000003",
+		"conversation": "00000000-0000-0000-0000-000000000004",
 	})
 	// The client assertion exchange refuses on its own form, carrying
 	// the assertion, rather than on a token.
@@ -181,8 +184,9 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 	assert.Equal(t, http.StatusUnauthorized, status)
 	assert.Contains(t, body, "DPoP")
 
-	// So are the bot's chat and its reply (ADR-0360).
-	for _, route := range []string{botChatRoute, botChatReplyRoute} {
+	// So are the bot's chat, its reply (ADR-0360) and the conversations
+	// it has to forget (ADR-0413).
+	for _, route := range []string{botChatRoute, botChatReplyRoute, botChatForgetsRoute, botChatForgotRoute} {
 		chat, ok := routes[route]
 		require.True(t, ok, "the exemption names no operation the specification declares")
 		delete(routes, route)

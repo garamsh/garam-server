@@ -29,12 +29,21 @@ type teamRows struct {
 	pieces  []teammail.Piece
 	answers []teammail.Answer
 	taken   map[string]bool
+	// seated are the seats bots are in, by bot.
+	seated map[string]string
 	// answered, where set, runs once an answer is stored.
 	answered func()
 }
 
 func (m *teamRows) at(n int) (string, time.Time) {
 	return "t" + strconv.Itoa(n), time.Unix(int64(n), 0).UTC()
+}
+
+func (m *teamRows) Address(_ context.Context, bot string) (string, error) {
+	if at, ok := m.seated[bot]; ok {
+		return at, nil
+	}
+	return bot, nil
 }
 
 func (m *teamRows) Chart(context.Context, grn.GRN) (teammail.Chart, error) { return m.chart, nil }
@@ -98,6 +107,11 @@ func (m *teamRows) Take(_ context.Context, _ grn.GRN, id, holder string, settle 
 		return teammail.Piece{}, err
 	}
 	p.Holder, p.HolderName, p.HeldAt = holder, "Holder", time.Unix(9, 0).UTC()
+	for bot, at := range m.seated {
+		if at == holder {
+			p.HolderBot = bot
+		}
+	}
 	return *p, nil
 }
 
@@ -152,7 +166,7 @@ func newTeamMailFixture(t *testing.T) *teamMailFixture {
 	f.pay, f.ops = grn.New(f.f.slug, "group", "pay"), grn.New(f.f.slug, "group", "ops")
 	f.admin, f.kim, f.kimGRN = f.f.admin, f.f.member, userGRNOf("member-sub").String()
 	f.seat = grn.New(f.f.slug, "seat", f.contactFixture.seat).String()
-	f.mail = &teamRows{taken: map[string]bool{}, chart: teammail.Chart{
+	f.mail = &teamRows{taken: map[string]bool{}, seated: map[string]string{f.bot.String(): f.seat}, chart: teammail.Chart{
 		Admins: []string{userGRNOf("admin-sub").String()},
 		Teams: map[string]teammail.Place{
 			f.pay.String(): {Name: "Payments", Parent: f.ops.String()}, f.ops.String(): {Name: "Operations"},
@@ -170,7 +184,7 @@ func (f *teamMailFixture) receives(team grn.GRN, who teammail.Party) {
 }
 
 func (f *teamMailFixture) theBot() teammail.Party {
-	return teammail.Party{GRN: f.bot.String(), Owner: f.kimGRN}
+	return teammail.Party{GRN: f.bot.String(), Seat: f.seat, Owner: f.kimGRN}
 }
 
 func (f *teamMailFixture) send(t *testing.T, team grn.GRN, body string, who *http.Cookie) *httptest.ResponseRecorder {

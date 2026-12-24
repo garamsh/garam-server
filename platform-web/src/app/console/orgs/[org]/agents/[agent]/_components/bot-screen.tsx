@@ -42,16 +42,21 @@ export function BotScreen({
   const stage = useRef<HTMLDivElement>(null);
   const client = useRef<RFBClient | null>(null);
 
+  // Set once the person has left: what was asked before then answers into
+  // a page that is gone, and sets nothing.
+  const left = useRef(false);
+
   // The socket ends with the view, whichever way the person leaves. It
   // closes a moment later, and a client no longer held says nothing here.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
       const held = client.current;
       client.current = null;
       held?.disconnect();
-    },
-    [],
-  );
+    };
+  }, []);
 
   function refused(result: PortRefusal) {
     if (result.reason === "unreachable") {
@@ -69,6 +74,7 @@ export function BotScreen({
     setPhase("connecting");
     // The screen's port is opened when it is not, as the ports tab does.
     const ports = await listBotWorkspacePorts(org, bot, workspace);
+    if (left.current) return;
     if (ports.status === "error") return refused(ports);
     if (!ports.ports.some((p) => p.port === SCREEN_PORT)) {
       const opened = await openBotWorkspacePort(
@@ -77,6 +83,7 @@ export function BotScreen({
         workspace,
         SCREEN_PORT,
       );
+      if (left.current) return;
       if (opened.status === "error") return refused(opened);
     }
     const preview = await openBotWorkspacePortPreview(
@@ -85,6 +92,7 @@ export function BotScreen({
       workspace,
       SCREEN_PORT,
     );
+    if (left.current) return;
     if (preview.status === "error") return refused(preview);
 
     // The one-time address starts the person's session at the preview
@@ -93,6 +101,7 @@ export function BotScreen({
     try {
       await fetch(address, { mode: "no-cors", credentials: "include" });
     } catch {
+      if (left.current) return;
       setError(t("botScreen.refused"));
       setPhase("idle");
       return;
@@ -102,7 +111,7 @@ export function BotScreen({
 
     const { default: RFB } = await import("@novnc/novnc");
     const target = stage.current;
-    if (target === null) return;
+    if (left.current || target === null) return;
     let rfb: RFBClient;
     try {
       rfb = new RFB(target, socket.href);

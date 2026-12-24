@@ -59,4 +59,29 @@ export const chatEn = {
     "{name} is no longer here. You can read this chat, but not write to it.",
   "chat.botsOnly":
     "A chat is with a bot. You can read this one, but not write to it: write to members by mail.",
+  "chat.manage": "Manage the chat with {name}",
+  "chat.rename": "Rename",
+  "chat.name": "Chat name",
+  "chat.save": "Save",
+  "chat.archive": "Archive",
+  "chat.unarchive": "Unarchive",
+  "chat.archived": "Archived",
+  "chat.select": "Select",
+  "chat.picked": "{count} selected",
+  "chat.delete": "Delete",
+  "chat.deleting": "Deleting…",
+  "chat.deleteTitle": "Delete the chat with {name}?",
+  "chat.deleteTitleMany": "Delete {count} chats?",
+  "chat.deleteLine":
+    "The messages are deleted for good. The bot's memory and documents stay.",
+  "chat.deleteLinePc":
+    "The messages are deleted for good. What the bot’s computer holds stays.",
+  "chat.nameUnseen":
+    "The name has a character nobody sees. Remove it and save again.",
+  "chat.aBot": "Bot",
+  "chat.deleteFailed": "Couldn’t delete everything: {reason} Try again.",
+  "chat.deleteSomeFailed": "Couldn’t delete {count} chats. Try again.",
+  "chat.ok": "OK",
+  "chat.gone": "Deleted bot",
+  "chat.chats": "Chats",
 } as const;

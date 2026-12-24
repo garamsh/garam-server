@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronLeft } from "lucide-react";
+import { Suspense, use } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 import {
@@ -34,6 +35,7 @@ export function ThreadFrame({
   org,
   grn,
   name,
+  later,
   caption,
   profile,
   whose,
@@ -43,6 +45,11 @@ export function ThreadFrame({
   org: string;
   grn: string;
   name: string;
+  /**
+   * What the list calls the chat where that is still being read; the
+   * title says `name` until then, and where it answers null.
+   */
+  later?: Promise<string | null>;
   /** What the line under the name says where it is no bot's state. */
   caption: string | null;
   /** The bot's profile; none where the other end is not a bot. */
@@ -57,6 +64,13 @@ export function ThreadFrame({
   const panel = useBotProfile();
   const shown = profile !== null && panel.grn === profile.grn;
   const statusOf = useStatuses([org]);
+  const title = later ? (
+    <Suspense fallback={name}>
+      <LaterName later={later} name={name} />
+    </Suspense>
+  ) : (
+    name
+  );
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -98,10 +112,10 @@ export function ThreadFrame({
                   // The whole block opens it, the state's line included.
                   className="flex min-w-0 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                 >
-                  <span className="truncate">{name}</span>
+                  <span className="truncate">{title}</span>
                 </button>
               ) : (
-                <span className="truncate">{name}</span>
+                <span className="truncate">{title}</span>
               )}
             </h1>
             {whose ? (
@@ -131,4 +145,14 @@ export function ThreadFrame({
       )}
     </div>
   );
+}
+
+function LaterName({
+  later,
+  name,
+}: {
+  later: Promise<string | null>;
+  name: string;
+}) {
+  return use(later) ?? name;
 }

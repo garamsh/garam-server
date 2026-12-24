@@ -43,6 +43,42 @@ type memoryChat struct {
 	// reading, where set, is called while a list of conversations is
 	// read.
 	reading func(grn.GRN)
+	// settings is what each participant keeps of their chats.
+	settings map[string]chatSettings
+}
+
+type chatSettings struct {
+	name     string
+	archived bool
+}
+
+func (m *memoryChat) SetSettings(ctx context.Context, o grn.GRN, me, with string, s chat.Settings) error {
+	had, err := m.HasDirectChat(ctx, o, me, with)
+	if err != nil {
+		return err
+	}
+	if !had && !m.groups[o][with][me] {
+		return chat.ErrNoChat
+	}
+	kept := m.settings[m.key(o, me, with)]
+	if s.Name != nil {
+		kept.name = *s.Name
+	}
+	if s.Archived != nil {
+		kept.archived = *s.Archived
+	}
+	m.settings[m.key(o, me, with)] = kept
+	return nil
+}
+
+func (m *memoryChat) Delete(_ context.Context, o grn.GRN, me, bot string) error {
+	before := len(m.messages)
+	m.messages = slices.DeleteFunc(m.messages, func(r chatRow) bool { return inConversation(r, o, me, bot, false) })
+	if len(m.messages) == before {
+		return chat.ErrNoChat
+	}
+	delete(m.settings, m.key(o, me, bot))
+	return nil
 }
 
 func (m *memoryChat) Parties(_ context.Context, o grn.GRN, _ []string) (map[string]chat.Party, error) {
@@ -138,7 +174,8 @@ func (m *memoryChat) Conversations(ctx context.Context, o grn.GRN, me string, p 
 			return
 		}
 		seen[peer] = true
-		c := chat.Conversation{With: peer, IsGroup: isGroup}
+		kept := m.settings[m.key(o, me, peer)]
+		c := chat.Conversation{With: peer, IsGroup: isGroup, Name: kept.name, Archived: kept.archived}
 		for _, r := range m.messages {
 			if !inConversation(r, o, me, peer, isGroup) {
 				continue
@@ -234,7 +271,8 @@ func newChatFixture(t *testing.T) *chatFixture {
 	o := orgGRNOf(f.slug)
 	group := "grn:" + f.slug + "/iam/group/release"
 	store := &memoryChat{
-		reads: map[string]int{},
+		reads:    map[string]int{},
+		settings: map[string]chatSettings{},
 		participants: map[grn.GRN]map[string]bool{o: {
 			userGRNOf("admin-sub").String(): true, userGRNOf("member-sub").String(): true,
 			userGRNOf("reader-sub").String(): true, "grn:" + f.slug + "/iam/bot/ops": true,
@@ -832,4 +870,48 @@ func TestChat_AMemberWritesToAClusterBotOnlyWhereTheyMayChatWithIt(t *testing.T)
 	assert.Len(t, f.store.messages, before, "a refused message is kept nowhere")
 
 	f.say(t, f.reader, "grn:"+f.slug+"/iam/bot/ops", "a bot that is not on a cluster asks nothing more")
+}
+
+// TestChat_AMemberNamesArchivesAndDeletesTheirOwnChat holds the routes
+// of ADR-0413: what is kept is listed back, a chat that is not the
+// caller's is one that is not there, and only a chat with a bot is
+// deleted.
+func TestChat_AMemberNamesArchivesAndDeletesTheirOwnChat(t *testing.T) {
+	f := newChatFixture(t)
+	bot := "grn:" + f.slug + "/iam/bot/ops"
+	f.say(t, f.member, bot, "hi")
+	settings := func(who *http.Cookie, with, body string) int {
+		return f.do(t, "PATCH", f.path("/chat/settings?with="+with), body, who).Code
+	}
+	named := func() apigen.Conversation {
+		for _, c := range f.list(t, f.member).Conversations {
+			if c.With == bot {
+				return c
+			}
+		}
+		return apigen.Conversation{}
+	}
+
+	require.Equal(t, http.StatusNoContent, settings(f.member, bot, `{"name":"  Release  ","archived":true}`))
+	got := named()
+	assert.Equal(t, "Release", *got.Name)
+	assert.True(t, *got.Archived)
+	assert.Nil(t, got.Gone)
+
+	assert.Equal(t, http.StatusBadRequest, settings(f.member, bot, `{"name":"`+strings.Repeat("a", 81)+`"}`))
+	assert.Equal(t, http.StatusBadRequest, settings(f.member, bot, `{"name":"a\nb"}`))
+	assert.Equal(t, http.StatusNotFound, settings(f.admin, bot, `{"archived":true}`), "no chat of theirs")
+
+	f.store.parties = map[grn.GRN]map[string]chat.Party{orgGRNOf(f.slug): {bot: {Name: "Ops", Gone: true}}}
+	got = named()
+	assert.True(t, *got.Gone)
+	assert.Equal(t, "Ops", *got.WithName)
+
+	remove := func(who *http.Cookie, with string) int {
+		return f.do(t, "DELETE", f.path("/chat?with="+with), "", who).Code
+	}
+	assert.Equal(t, http.StatusBadRequest, remove(f.member, userGRNOf("admin-sub").String()))
+	assert.Equal(t, http.StatusNotFound, remove(f.admin, bot), "another's chat")
+	assert.Equal(t, http.StatusNoContent, remove(f.member, bot))
+	assert.Equal(t, http.StatusNotFound, remove(f.member, bot))
 }

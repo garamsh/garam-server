@@ -61,18 +61,18 @@ func (q *Queries) HoldMember(ctx context.Context, arg HoldMemberParams) (bool, e
 	return there, err
 }
 
-const holdMembersBot = `-- name: HoldMembersBot :one
-SELECT true::boolean AS there FROM registered_bots b
-WHERE b.org_grn = $1 AND b.grn = $2 AND b.state = 'active' FOR SHARE
+const holdSeat = `-- name: HoldSeat :one
+SELECT true::boolean AS there FROM bot_seats s
+WHERE s.org_grn = $1 AND s.grn = $2 FOR SHARE
 `
 
-type HoldMembersBotParams struct {
+type HoldSeatParams struct {
 	OrgGrn string
 	Grn    string
 }
 
-func (q *Queries) HoldMembersBot(ctx context.Context, arg HoldMembersBotParams) (bool, error) {
-	row := q.db.QueryRow(ctx, holdMembersBot, arg.OrgGrn, arg.Grn)
+func (q *Queries) HoldSeat(ctx context.Context, arg HoldSeatParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdSeat, arg.OrgGrn, arg.Grn)
 	var there bool
 	err := row.Scan(&there)
 	return there, err
@@ -131,7 +131,7 @@ func (q *Queries) ListDeclaredBots(ctx context.Context, arg ListDeclaredBotsPara
 }
 
 const listExchanged = `-- name: ListExchanged :many
-SELECT e.other::text AS other, max(e.at)::timestamptz AS at
+SELECT coalesce(b.seat_grn, e.other)::text AS other, max(e.at)::timestamptz AS at
 FROM (
     SELECT coalesce(m.person_grn, m.from_bot_grn) AS other, m.created_at AS at
     FROM registered_bot_mail m WHERE m.bot_grn = $1::text AND m.created_at > $2
@@ -150,8 +150,8 @@ FROM (
         JOIN cowork_task_people o ON o.node_id = w.node_id AND o.who_grn <> w.who_grn
         JOIN cowork_nodes n ON n.id = w.node_id
     WHERE w.who_grn = $1 AND w.moved_at > $2 AND n.org_grn = $3::text
-) e
-GROUP BY e.other
+) e LEFT JOIN registered_bots b ON b.grn = e.other
+GROUP BY 1
 `
 
 type ListExchangedParams struct {
@@ -166,7 +166,7 @@ type ListExchangedRow struct {
 }
 
 // Whom who wrote mail to or had it from, and whom it is on a task with,
-// each with when last.
+// each by address with when last.
 func (q *Queries) ListExchanged(ctx context.Context, arg ListExchangedParams) ([]ListExchangedRow, error) {
 	rows, err := q.db.Query(ctx, listExchanged, arg.Who, arg.Since, arg.OrgGrn)
 	if err != nil {
@@ -188,42 +188,47 @@ func (q *Queries) ListExchanged(ctx context.Context, arg ListExchangedParams) ([
 }
 
 const listMembersBots = `-- name: ListMembersBots :many
-SELECT b.grn, b.name, b.owner_grn, u.nickname AS owner_name, coalesce(i.about, '')::text AS intro,
+SELECT b.grn, coalesce(b.seat_grn, '')::text AS seat_grn, b.name, b.owner_grn, u.nickname AS owner_name, coalesce(i.about, '')::text AS intro, b.job,
+       coalesce(t.by_member, true)::boolean AS by_member,
        (m.suspended_at IS NOT NULL OR s.bot_grn IS NOT NULL)::boolean AS stopped
 FROM registered_bots b
     JOIN users u ON u.grn = b.owner_grn
     LEFT JOIN org_members m ON m.org_grn = b.org_grn AND m.user_grn = b.owner_grn
     LEFT JOIN bot_switch_offs s ON s.bot_grn = b.grn
-    LEFT JOIN contact_intros i ON i.org_grn = b.org_grn
-        AND i.entry_grn = replace(b.grn, '/iam/bot/reg-', '/iam/seat/')
+    LEFT JOIN contact_intros i ON i.org_grn = b.org_grn AND i.entry_grn = b.seat_grn
+    LEFT JOIN bot_seat_terms t ON t.seat_grn = b.seat_grn AND t.version = b.soul_version
 WHERE b.org_grn = $1 AND b.state = 'active'
-  AND ($2::boolean OR b.grn = ANY($3::text[]) OR b.owner_grn = $4::text)
+  AND ($2::boolean OR b.grn = ANY($3::text[]) OR b.seat_grn = ANY($3::text[]) OR b.owner_grn = $4::text)
 `
 
 type ListMembersBotsParams struct {
-	OrgGrn string
-	Every  bool
-	Grns   []string
-	Owner  string
+	OrgGrn    string
+	Every     bool
+	Addresses []string
+	Owner     string
 }
 
 type ListMembersBotsRow struct {
 	Grn       string
+	SeatGrn   string
 	Name      string
 	OwnerGrn  string
 	OwnerName string
 	Intro     string
+	Job       string
+	ByMember  bool
 	Stopped   bool
 }
 
-// The bots members registered, each with the member who answers for it.
+// The bots members registered, each at its seat with the member who
+// answers for it.
 // One is stopped with its owner, as principal_suspended has it, which
 // is joined here since asking it of each of thousands takes a second.
 func (q *Queries) ListMembersBots(ctx context.Context, arg ListMembersBotsParams) ([]ListMembersBotsRow, error) {
 	rows, err := q.db.Query(ctx, listMembersBots,
 		arg.OrgGrn,
 		arg.Every,
-		arg.Grns,
+		arg.Addresses,
 		arg.Owner,
 	)
 	if err != nil {
@@ -235,10 +240,13 @@ func (q *Queries) ListMembersBots(ctx context.Context, arg ListMembersBotsParams
 		var i ListMembersBotsRow
 		if err := rows.Scan(
 			&i.Grn,
+			&i.SeatGrn,
 			&i.Name,
 			&i.OwnerGrn,
 			&i.OwnerName,
 			&i.Intro,
+			&i.Job,
+			&i.ByMember,
 			&i.Stopped,
 		); err != nil {
 			return nil, err
@@ -252,10 +260,16 @@ func (q *Queries) ListMembersBots(ctx context.Context, arg ListMembersBotsParams
 }
 
 const listMemberships = `-- name: ListMemberships :many
-SELECT m.group_grn, m.member_grn
+SELECT m.group_grn, m.member_grn AS address
 FROM group_members m JOIN groups g ON g.grn = m.group_grn
 WHERE g.org_grn = $1
   AND ($2::boolean OR m.group_grn = ANY($3::text[]) OR m.member_grn = ANY($4::text[]))
+  AND NOT EXISTS (SELECT 1 FROM registered_bots b WHERE b.grn = m.member_grn)
+UNION ALL
+SELECT t.group_grn, t.seat_grn
+FROM bot_seat_teams t JOIN bot_seats s ON s.grn = t.seat_grn
+WHERE s.org_grn = $1
+  AND ($2::boolean OR t.group_grn = ANY($3::text[]) OR s.grn = ANY($4::text[]) OR s.bot_grn = ANY($4::text[]))
 `
 
 type ListMembershipsParams struct {
@@ -266,10 +280,12 @@ type ListMembershipsParams struct {
 }
 
 type ListMembershipsRow struct {
-	GroupGrn  string
-	MemberGrn string
+	GroupGrn string
+	Address  string
 }
 
+// Who stands in which team, by address: a person and a declared bot by
+// their own, and a member's bot as its seat, by the seat's teams.
 func (q *Queries) ListMemberships(ctx context.Context, arg ListMembershipsParams) ([]ListMembershipsRow, error) {
 	rows, err := q.db.Query(ctx, listMemberships,
 		arg.OrgGrn,
@@ -284,7 +300,7 @@ func (q *Queries) ListMemberships(ctx context.Context, arg ListMembershipsParams
 	var items []ListMembershipsRow
 	for rows.Next() {
 		var i ListMembershipsRow
-		if err := rows.Scan(&i.GroupGrn, &i.MemberGrn); err != nil {
+		if err := rows.Scan(&i.GroupGrn, &i.Address); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -367,6 +383,64 @@ func (q *Queries) ListTeams(ctx context.Context, orgGrn string) ([]ListTeamsRow,
 			&i.Name,
 			&i.ParentGrn,
 			&i.About,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVacantSeats = `-- name: ListVacantSeats :many
+SELECT s.grn, t.name, t.job, t.by_member, coalesce(i.about, '')::text AS intro,
+       coalesce(k.user_grn, '')::text AS keeper_grn, coalesce(u.nickname, '')::text AS keeper_name
+FROM bot_seats s
+    JOIN bot_seat_terms t ON t.seat_grn = s.grn AND t.version = s.version
+    LEFT JOIN org_members k ON k.org_grn = s.org_grn AND k.user_grn = s.keeper_grn
+    LEFT JOIN users u ON u.grn = k.user_grn
+    LEFT JOIN contact_intros i ON i.org_grn = s.org_grn AND i.entry_grn = s.grn
+WHERE s.org_grn = $1 AND s.bot_grn IS NULL AND NOT s.provisional
+  AND ($2::boolean OR s.grn = ANY($3::text[]))
+`
+
+type ListVacantSeatsParams struct {
+	OrgGrn    string
+	Every     bool
+	Addresses []string
+}
+
+type ListVacantSeatsRow struct {
+	Grn        string
+	Name       string
+	Job        string
+	ByMember   bool
+	Intro      string
+	KeeperGrn  string
+	KeeperName string
+}
+
+// The seats with no bot in them, but for one an application made that
+// the organization has not agreed to, each with its keeper.
+func (q *Queries) ListVacantSeats(ctx context.Context, arg ListVacantSeatsParams) ([]ListVacantSeatsRow, error) {
+	rows, err := q.db.Query(ctx, listVacantSeats, arg.OrgGrn, arg.Every, arg.Addresses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVacantSeatsRow
+	for rows.Next() {
+		var i ListVacantSeatsRow
+		if err := rows.Scan(
+			&i.Grn,
+			&i.Name,
+			&i.Job,
+			&i.ByMember,
+			&i.Intro,
+			&i.KeeperGrn,
+			&i.KeeperName,
 		); err != nil {
 			return nil, err
 		}

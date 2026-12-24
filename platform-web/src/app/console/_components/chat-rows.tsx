@@ -12,7 +12,7 @@ import { orgColor } from "@garam/design/lib/org-color";
 import { cn } from "@garam/design/lib/utils";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
-import { chatKind } from "./chat-kind";
+import { chatKind, chatTitle } from "./chat-kind";
 import { IntentLink } from "./intent-link";
 import { chatHref } from "./navigation";
 import type { ShellChat } from "./org-shell";
@@ -137,7 +137,9 @@ function When({ at, read }: { at: string; read: ReadAt }) {
     <time
       dateTime={at}
       suppressHydrationWarning
-      className="shrink-0 text-caption font-normal text-muted-foreground"
+      // The row's menu button lies over the time while it is shown,
+      // which on a touch screen it never is.
+      className="shrink-0 text-caption font-normal text-muted-foreground group-hover/chat:invisible group-has-[:focus-visible]/chat:invisible group-has-[[data-state=open]]/chat:invisible touch:visible!"
     >
       {dayOf(at, timeZone) === dayOf(read.now, timeZone)
         ? clockOf(at, timeZone)
@@ -165,27 +167,26 @@ export function ChatRow({
   onNavigate?: () => void;
 }) {
   const t = useTranslator();
+  const title = chatTitle(chat, t);
   return (
-    <li>
-      <IntentLink
-        href={chatHref(chat.org, chat.with)}
-        onClick={onNavigate}
-        aria-current={current ? "page" : undefined}
-        className="flex h-12 min-w-0 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none [--status-surface:var(--sidebar)] hover:bg-sidebar-accent hover:[--status-surface:var(--sidebar-accent)] focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:[--status-surface:var(--sidebar-accent)] max-md:h-14"
-      >
-        <ChatFace grn={chat.with} name={chat.name} size={32} status={status} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="min-w-0 flex-1 truncate">{chat.name}</span>
-            {!current && chat.unread > 0 && (
-              <UnreadDot label={t("chat.unread", { count: chat.unread })} />
-            )}
-            {chat.at && <When at={chat.at} read={read} />}
-          </span>
-          <ChatWhose chat={chat} />
+    <IntentLink
+      href={chatHref(chat.org, chat.with)}
+      onClick={onNavigate}
+      aria-current={current ? "page" : undefined}
+      className="flex h-12 min-w-0 items-center gap-2 rounded-md px-2 text-sm text-sidebar-foreground outline-none [--status-surface:var(--sidebar)] hover:bg-sidebar-accent hover:[--status-surface:var(--sidebar-accent)] focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground aria-[current=page]:[--status-surface:var(--sidebar-accent)] max-md:h-14"
+    >
+      <ChatFace grn={chat.with} name={title} size={32} status={status} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          {!current && chat.unread > 0 && (
+            <UnreadDot label={t("chat.unread", { count: chat.unread })} />
+          )}
+          {chat.at && <When at={chat.at} read={read} />}
         </span>
-      </IntentLink>
-    </li>
+        <ChatSecondLine chat={chat} />
+      </span>
+    </IntentLink>
   );
 }
 
@@ -200,30 +201,42 @@ export function ChatPreviewRow({
   read: ReadAt;
 }) {
   const t = useTranslator();
+  const title = chatTitle(chat, t);
   return (
-    <li>
-      <IntentLink
-        href={chatHref(chat.org, chat.with)}
-        className="flex h-16 min-w-0 items-center gap-3 px-4 outline-none hover:bg-accent hover:[--status-surface:var(--accent)] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-      >
-        <ChatFace grn={chat.with} name={chat.name} size={44} status={status} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="min-w-0 flex-1 truncate font-semibold">
-              {chat.name}
-            </span>
-            {chat.unread > 0 && (
-              <UnreadDot
-                label={t("chat.unread", { count: chat.unread })}
-                className="size-2"
-              />
-            )}
-            {chat.at && <When at={chat.at} read={read} />}
-          </span>
-          <ChatWhose chat={chat} />
+    <IntentLink
+      href={chatHref(chat.org, chat.with)}
+      className="flex h-16 min-w-0 items-center gap-3 px-4 outline-none hover:bg-accent hover:[--status-surface:var(--accent)] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+    >
+      <ChatFace grn={chat.with} name={title} size={44} status={status} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate font-semibold">{title}</span>
+          {chat.unread > 0 && (
+            <UnreadDot
+              label={t("chat.unread", { count: chat.unread })}
+              className="size-2"
+            />
+          )}
+          {chat.at && <When at={chat.at} read={read} />}
         </span>
-      </IntentLink>
-    </li>
+        <ChatSecondLine chat={chat} />
+      </span>
+    </IntentLink>
+  );
+}
+
+/**
+ * Whose a chat is, or that its bot is gone. A bot that left no name is
+ * already called that, so its row does not say it twice.
+ */
+function ChatSecondLine({ chat }: { chat: ShellChat }) {
+  const t = useTranslator();
+  if (!chat.gone || !(chat.named || chat.name))
+    return <ChatWhose chat={chat} />;
+  return (
+    <span className="text-xs font-normal text-muted-foreground">
+      {t("chat.gone")}
+    </span>
   );
 }
 
