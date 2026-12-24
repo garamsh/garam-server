@@ -8,8 +8,9 @@ SET LOCAL lock_timeout = '5s';
 
 -- One row for each seat whose tasks are still to be moved, by `by_grn`
 -- alone: to the bot that came, or, where `to_bot` is null, back, the
--- seat being gone. A page is moved once `after_page` has passed it, and
--- another process may go on from there at `due_at`.
+-- seat being gone. A page is done with once `after_page` has passed it,
+-- and another process may go on from there at `due_at`. Once `walked`,
+-- what is left are the pages of `bot_seat_task_left` to look at again.
 CREATE TABLE bot_seat_task_moves (
     seat_grn   text PRIMARY KEY,
     -- Another one each time the seat's tasks are to be moved anew.
@@ -18,10 +19,24 @@ CREATE TABLE bot_seat_task_moves (
     to_bot     text,
     by_grn     text,
     after_page uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
-    due_at     timestamptz NOT NULL DEFAULT now()
+    due_at     timestamptz NOT NULL DEFAULT now(),
+    walked     boolean NOT NULL DEFAULT false,
+    tries      integer NOT NULL DEFAULT 0
 );
 CREATE INDEX bot_seat_task_moves_due_idx ON bot_seat_task_moves (due_at);
 CREATE INDEX bot_seat_task_moves_org_idx ON bot_seat_task_moves (org_grn);
+
+-- A page passed whose task did not go where it was to: `again` where
+-- something failed, and otherwise until who gave it is told, in one
+-- message for all of theirs.
+CREATE TABLE bot_seat_task_left (
+    seat_grn  text NOT NULL REFERENCES bot_seat_task_moves (seat_grn) ON DELETE CASCADE,
+    page      uuid NOT NULL,
+    giver_grn text,
+    again     boolean NOT NULL,
+    PRIMARY KEY (seat_grn, page),
+    CONSTRAINT bot_seat_task_left_giver CHECK (again = (giver_grn IS NULL))
+);
 
 -- A bot that comes has the seat's open tasks, whichever operation puts it
 -- there, and one that leaves is given no more of them. Whoever confirmed

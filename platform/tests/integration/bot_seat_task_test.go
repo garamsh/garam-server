@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -155,15 +156,15 @@ func TestBotSeatTasks_AreDueWhereABotComesOrTheSeatGoes(t *testing.T) {
 	require.NotNil(t, due)
 	assert.Equal(t, []any{made.GRN, w.w.org, first, w.admin, []string{address}}, []any{due.Seat, due.Organization, due.To, due.By, due.Of})
 	require.Nil(t, take(), "it is held")
-	const page = "00000000-0000-0000-0000-00000000000a"
+	const page, pageB = "00000000-0000-0000-0000-00000000000a", "00000000-0000-0000-0000-00000000000b"
 	stopped := *due
-	require.NoError(t, w.seats.TaskPast(ctx, due, page, nil))
-	require.ErrorIs(t, w.seats.TaskPast(ctx, &stopped, page, &seat.Notice{To: w.sender, Body: "twice"}), seat.ErrChanged)
+	require.NoError(t, w.seats.TaskPast(ctx, due, seat.Past{Page: page}))
+	require.ErrorIs(t, w.seats.TaskPast(ctx, &stopped, seat.Past{Page: page, Giver: w.sender}), seat.ErrChanged)
 	again()
 	assert.Equal(t, page, take().After, "another goes on from there")
 
 	require.NoError(t, w.seats.Remove(ctx, w.w.org, made.GRN, w.admin, first))
-	require.ErrorIs(t, w.seats.TaskPast(ctx, due, "00000000-0000-0000-0000-00000000000b", nil), seat.ErrChanged, "the bot left")
+	require.ErrorIs(t, w.seats.TaskPast(ctx, due, seat.Past{Page: pageB}), seat.ErrChanged, "the bot left")
 	require.Nil(t, take())
 
 	second := w.fill(t, w.seatWorld.ask(t, made, w.sender), w.sender).Bot
@@ -179,14 +180,45 @@ func TestBotSeatTasks_AreDueWhereABotComesOrTheSeatGoes(t *testing.T) {
 	assert.True(t, due.To.IsZero())
 	assert.Equal(t, w.admin, due.By)
 	assert.ElementsMatch(t, []string{first.String(), second.String(), address}, due.Of)
-	require.NoError(t, w.seats.TaskPast(ctx, due, page, &seat.Notice{To: w.sender, Body: "It is with nobody."}))
+	const pageC, pageD = "00000000-0000-0000-0000-00000000000c", "00000000-0000-0000-0000-00000000000d"
+	for _, past := range []seat.Past{
+		{Page: page, Giver: w.sender}, {Page: pageB, Giver: second}, {Page: pageC, Again: true}, {Page: pageD, Giver: w.owner},
+	} {
+		require.NoError(t, w.seats.TaskPast(ctx, due, past))
+	}
+	told := func(who grn.GRN) (out []string) {
+		t.Helper()
+		all, err := w.registrationWorld.store.Replies(ctx, who, listfilter.Filter{})
+		require.NoError(t, err)
+		for _, m := range all {
+			assert.Equal(t, made.GRN, m.Bot)
+			out = append(out, m.Body)
+		}
+		return out
+	}
+	assert.Empty(t, told(w.sender), "until every page was passed")
+	require.NoError(t, w.seats.TasksMoved(ctx, due))
+	assert.Equal(t, []string{due.Told([]string{page, pageB})}, told(w.sender), "one message, for theirs and their bot's")
+	assert.Equal(t, []string{due.Told([]string{pageD})}, told(w.owner))
+	require.Nil(t, take(), "what failed is for later")
+	again()
+	due = take()
+	require.NotNil(t, due)
+	assert.Equal(t, []any{true, []string{pageC}}, []any{due.Walked, due.Again})
+	require.NoError(t, w.seats.TaskPast(ctx, due, seat.Past{Page: pageC, Again: true}))
+	require.NoError(t, w.seats.TasksMoved(ctx, due))
+	var wait time.Duration
+	require.NoError(t, w.w.pool.QueryRow(ctx, `SELECT due_at - now() FROM bot_seat_task_moves`).Scan(&wait))
+	assert.InDelta(t, 2*time.Minute, wait, float64(5*time.Second), "later each time")
+	again()
+	due = take()
+	require.NoError(t, w.seats.TaskPast(ctx, due, seat.Past{Page: pageC}))
 	require.NoError(t, w.seats.TasksMoved(ctx, due))
 	again()
 	require.Nil(t, take())
-	told, err := w.registrationWorld.store.Replies(ctx, w.sender, listfilter.Filter{})
-	require.NoError(t, err)
-	require.Len(t, told, 1)
-	assert.Equal(t, []any{made.GRN, "It is with nobody."}, []any{told[0].Bot, told[0].Body})
+	assert.Len(t, told(w.sender), 1)
+	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail WHERE direction = 'in' AND grn_type(from_bot_grn) = 'seat'`),
+		"a desktop of before the seats cannot read it")
 }
 
 // TestBotSeatTasks_TheOperationOfBeforeHasTheKeeperMoveThem holds that a

@@ -90,8 +90,10 @@ routes are garam's `api/openapi.yaml` §seat, in
   every ten seconds (`MoveSeatTasks`) gives the open tasks of a seat to
   the bot that came, in the name of who confirmed it and by their right
   to share each page, and those of a deleted seat back to who gave them.
-  It goes on where it stopped. A task that may not go there stays, or is
-  with nobody where the seat is gone, and its giver has mail of it.
+  It goes on where it stopped, and a page that fails is looked at again
+  later and keeps back no other. A task that may not go there stays, or
+  is with nobody where the seat is gone, and its giver has one message
+  of all such tasks of theirs. A bot's owner has it in the bot's place.
 
 Each registration has its seat, and the operations below, which write
 none, are followed by triggers on `registered_bots` that keep it in step.

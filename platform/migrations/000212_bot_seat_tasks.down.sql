@@ -2,6 +2,7 @@
 SET LOCAL lock_timeout = '5s';
 DROP TRIGGER bot_seat_tasks_due ON bot_seats;
 DROP FUNCTION bot_seat_tasks_due();
+DROP TABLE bot_seat_task_left;
 DROP TABLE bot_seat_task_moves;
 CREATE OR REPLACE FUNCTION cowork_name(p_grn text)
  RETURNS text

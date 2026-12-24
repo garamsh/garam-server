@@ -5,13 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/cowork"
@@ -23,16 +24,8 @@ import (
 // moved.
 const seatTasksAtOnce = 50
 
-// What is written of a task that was not moved as it should have been.
-// The page is named by its ID, as its reader may not read it any more
-// (ADR-0379).
-const (
-	taskStayed = "The task on Cowork page %s stays with this seat. A bot came to the seat, but whoever confirmed it " +
-		"may not share that page with it. Share the page with the bot, or give the task to somebody else."
-	taskLeft = "The task on Cowork page %s is with nobody now. The seat it was given to was deleted, and whoever " +
-		"deleted it may not share that page with you."
-	seatDeleted = "The seat this task was given to was deleted."
-)
+// seatDeleted is why a task went back.
+const seatDeleted = "The seat this task was given to was deleted."
 
 // seatTasks counts, for each seat, the open tasks given to it or to a
 // bot that is or was in it.
@@ -92,8 +85,9 @@ func (s *Server) moveSeatTasks(ctx context.Context) {
 	}
 }
 
-// moveTasksOf moves what is due of one seat, a page at a time. What an
-// error stops is due again.
+// moveTasksOf moves what is due of one seat, pages at a time. What an
+// answer that nothing can be asked or written now stops is due again. A
+// page that fails by itself is left for later, and the rest go on.
 func (s *Server) moveTasksOf(ctx context.Context, due *seat.Tasks) error {
 	if !due.To.IsZero() {
 		// Whether the bot reaches a page is asked once the policy service
@@ -106,136 +100,230 @@ func (s *Server) moveTasksOf(ctx context.Context, due *seat.Tasks) error {
 		}
 	}
 	for {
-		tasks, err := s.cowork.GivenTo(ctx, due.Organization, due.Of, due.After, seatTasksAtOnce)
+		pages, last, err := s.nextSeatTasks(ctx, due)
 		if err != nil {
 			return err
 		}
-		for _, t := range tasks {
-			notice, err := s.moveSeatTask(ctx, due, t.Page)
+		plans, err := s.planSeatTasks(ctx, due, pages)
+		if err != nil {
+			return err
+		}
+		for _, page := range pages {
+			past, err := s.moveSeatTask(ctx, due, page, plans[page])
 			if err != nil {
 				return err
 			}
-			if err := s.seats.TaskPast(ctx, due, t.Page, notice); errors.Is(err, seat.ErrChanged) {
+			if err := s.seats.TaskPast(ctx, due, past); errors.Is(err, seat.ErrChanged) {
 				return nil
 			} else if err != nil {
 				return err
 			}
 		}
-		if len(tasks) < seatTasksAtOnce {
+		if last {
 			return s.seats.TasksMoved(ctx, due)
 		}
 	}
 }
 
-// moveSeatTask moves the task of one page, and answers whom to tell
-// where it could not go to who it should.
-func (s *Server) moveSeatTask(ctx context.Context, due *seat.Tasks, page string) (notice *seat.Notice, err error) {
-	move := s.giveSeatTask
-	if due.To.IsZero() {
-		move = s.returnSeatTask
+// nextSeatTasks answers the pages that are next, and whether they are
+// the last.
+func (s *Server) nextSeatTasks(ctx context.Context, due *seat.Tasks) (pages []string, last bool, err error) {
+	if due.Walked {
+		n := min(len(due.Again), seatTasksAtOnce)
+		pages, due.Again = due.Again[:n], due.Again[n:]
+		return pages, len(due.Again) == 0, nil
 	}
-	for range grantTries {
-		// The last move is read before the page, so that the task is still
-		// whose the page says where nobody moved it since.
-		var moves []document.Moved
-		if moves, err = s.cowork.Moves(ctx, due.Organization, page, "", 1); err == nil {
-			var n document.Node
-			if n, err = s.cowork.Node(ctx, due.Organization, page); err == nil {
-				t := document.TaskOf(n)
-				if len(moves) == 0 || n.TrashedAt != nil || t.Status == cowork.StatusDone || !slices.Contains(due.Of, t.Assignee) {
-					return nil, nil
-				}
-				notice, err = move(ctx, due, n, moves[0].ID)
-			}
-		}
-		if errors.Is(err, document.ErrUnknownNode) {
-			return nil, nil
-		}
-		if !errors.Is(err, document.ErrTaskMoved) && !errors.Is(err, document.ErrConflict) && !errors.Is(err, document.ErrGrant) {
-			break
-		}
+	tasks, err := s.cowork.GivenTo(ctx, due.Organization, due.Of, due.After, seatTasksAtOnce)
+	for _, t := range tasks {
+		pages = append(pages, t.Page)
 	}
-	return notice, err
+	return pages, len(tasks) < seatTasksAtOnce, err
 }
 
-// giveSeatTask gives the task of n to the bot that came, as the person
-// who confirmed it would.
-func (s *Server) giveSeatTask(ctx context.Context, due *seat.Tasks, n document.Node, last string) (*seat.Notice, error) {
-	var err error = document.ErrTaskUnshared
-	if !due.By.IsZero() {
-		c := &caller{org: due.Organization, user: &user.User{GRN: due.By}}
-		asked := questionsOn(c, docOf(c.org, n.ID), []string{org.ActionDocumentWrite})
-		asked[0].Probe = true
-		may, asking := s.allowsAll(ctx, asked)
-		if asking != nil {
-			return nil, asking
-		}
-		if may {
-			err = s.assignSeatTask(ctx, c, n.ID, document.TaskStep{Move: cowork.MoveAssign, Over: last, To: due.To.String()})
-		}
-	}
-	if refuses(err) {
-		return noticeOf(document.TaskOf(n), n, taskStayed)
-	}
-	return nil, err
+// seatPlan is what was asked of the task of one page before it is moved.
+type seatPlan struct {
+	task document.TaskPage
+	// to is who it goes to, and none says that they are not here.
+	to   string
+	none bool
+	// given is with whom the page is shared for it, and refused says that
+	// it may not be.
+	given   document.Given
+	refused bool
+	// err is why this page could not be planned.
+	err error
 }
 
-// returnSeatTask gives the task of n back to who gave it, or leaves it
-// with nobody where they are gone or it may not be shared with them.
-// Whoever deletes a seat may give its tasks back, so whether they write
-// the page is not asked.
-func (s *Server) returnSeatTask(ctx context.Context, due *seat.Tasks, n document.Node, last string) (*seat.Notice, error) {
-	giver := giverOf(document.TaskOf(n), n)
-	_, here, err := s.cowork.Party(ctx, due.Organization, giver)
-	if err != nil {
-		return nil, err
+// planSeatTasks asks, for the pages together, what moveSeatTask needs to
+// know of each. A page that is no open task of due's has no plan. One
+// that cannot be read keeps nothing of the others back.
+func (s *Server) planSeatTasks(ctx context.Context, due *seat.Tasks, pages []string) (map[string]*seatPlan, error) {
+	plans, err := s.askOfSeatTasks(ctx, due, pages)
+	if err == nil || stopsAll(ctx, err) {
+		return plans, err
 	}
-	if here {
-		c := &caller{org: due.Organization, user: &user.User{GRN: due.By}}
-		err := s.assignSeatTask(ctx, c, n.ID, document.TaskStep{Move: cowork.MoveAssign, Over: last, To: giver, Note: seatDeleted})
-		if !refuses(err) {
+	if len(pages) == 1 {
+		return map[string]*seatPlan{pages[0]: {err: err}}, nil
+	}
+	plans = map[string]*seatPlan{}
+	for _, page := range pages {
+		one, err := s.planSeatTasks(ctx, due, []string{page})
+		if err != nil {
 			return nil, err
 		}
+		maps.Copy(plans, one)
 	}
-	nobody := map[string]json.RawMessage{string(cowork.PropertyAssignee): json.RawMessage("null")}
-	if _, err := s.cowork.AssignPage(ctx, due.Organization, due.By.String(), n.ID, n.Version, nobody, document.Given{}); err != nil || !here {
-		return nil, err
-	}
-	return noticeOf(document.TaskOf(n), n, taskLeft)
+	return plans, nil
 }
 
-// assignSeatTask is the move assign of c, with the page shared as it is
-// for any task that is given.
-func (s *Server) assignSeatTask(ctx context.Context, c *caller, page string, step document.TaskStep) error {
-	given, err := s.givenTo(ctx, c, page, step.To, document.RoleEdit)
-	if err != nil {
-		return err
+func (s *Server) askOfSeatTasks(ctx context.Context, due *seat.Tasks, pages []string) (map[string]*seatPlan, error) {
+	plans := map[string]*seatPlan{}
+	if len(pages) == 0 {
+		return plans, nil
 	}
-	step.Given = given
-	return s.cowork.MoveTask(ctx, c.org, c.user.GRN.String(), page, step)
+	tasks, err := s.cowork.Tasks(ctx, due.Organization, due.Seat.String(), pages)
+	if err != nil {
+		return nil, err
+	}
+	// Who the pages reach is read before anybody is asked about, and the
+	// store holds to it.
+	reaches, err := s.cowork.Reaches(ctx, due.Organization, pages)
+	if err != nil {
+		return nil, err
+	}
+	type answer struct {
+		plan  *seatPlan
+		who   []grn.GRN
+		first int
+	}
+	var asked []policydecision.Question
+	var answers []answer
+	parties := map[string]document.Party{}
+	for _, t := range tasks {
+		if t.Task.Status == cowork.StatusDone || !slices.Contains(due.Of, t.Task.Assignee) {
+			continue
+		}
+		p := &seatPlan{task: t, to: due.To.String()}
+		if due.To.IsZero() {
+			p.to = giverOf(t.Task, t.Node)
+		}
+		plans[t.Node.ID] = p
+		party, known := parties[p.to]
+		if !known {
+			if party, _, err = s.cowork.Party(ctx, due.Organization, p.to); err != nil {
+				return nil, err
+			}
+			parties[p.to] = party
+		}
+		if p.none = party.ID.IsZero(); p.none || due.By.IsZero() {
+			p.refused = true
+			continue
+		}
+		p.given.Reach = reaches[t.Node.ID]
+		a := answer{plan: p, who: []grn.GRN{party.ID}, first: len(asked)}
+		if !party.Owner.IsZero() {
+			a.who = append(a.who, party.Owner)
+		}
+		// Whoever moves it is asked for as any caller is: that they may
+		// write the page, and share it.
+		doc := docOf(due.Organization, t.Node.ID)
+		asked = append(asked, questionsOn(&caller{user: &user.User{GRN: due.By}}, doc, []string{org.ActionDocumentWrite, org.ActionDocumentManage})...)
+		for _, who := range a.who {
+			asked = append(asked, policydecision.Question{Subject: who, Action: org.ActionDocumentWrite, Resource: doc})
+		}
+		answers = append(answers, a)
+	}
+	if len(asked) == 0 {
+		return plans, nil
+	}
+	for i := range asked {
+		asked[i].Probe = true
+	}
+	decisions, err := s.together(ctx, asked)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range answers {
+		writes, manages := decisions[a.first].Allowed, decisions[a.first+1].Allowed
+		for i, who := range a.who {
+			if !decisions[a.first+2+i].Allowed {
+				a.plan.given.Shares = append(a.plan.given.Shares,
+					document.ShareDraft{Recipient: who.String(), Role: document.RoleEdit, PageOnly: true})
+			}
+		}
+		// Whoever deletes a seat may give its tasks back, so whether they
+		// write the page is not asked of them.
+		a.plan.refused = len(a.plan.given.Shares) > 0 && !manages || !due.To.IsZero() && !writes
+	}
+	return plans, nil
+}
+
+// moveSeatTask moves the task of one page as p has it, planning anew
+// where the page changed since, and answers what became of it. An error
+// is one that stops every page.
+func (s *Server) moveSeatTask(ctx context.Context, due *seat.Tasks, page string, p *seatPlan) (seat.Past, error) {
+	past := seat.Past{Page: page}
+	var err error
+	for try := 0; p != nil; try++ {
+		if err = p.err; err == nil {
+			past.Giver, err = s.carrySeatTask(ctx, due, p)
+		}
+		changed := errors.Is(err, document.ErrTaskMoved) || errors.Is(err, document.ErrConflict) || errors.Is(err, document.ErrGrant)
+		if !changed || try == grantTries-1 {
+			break
+		}
+		plans, planning := s.planSeatTasks(ctx, due, []string{page})
+		if planning != nil {
+			return past, planning
+		}
+		p, err = plans[page], nil
+	}
+	switch {
+	case err == nil || errors.Is(err, document.ErrUnknownNode):
+		return past, nil
+	case stopsAll(ctx, err):
+		return past, err
+	}
+	slog.WarnContext(ctx, "a task of a seat is left for later", slog.String("seat", due.Seat.String()),
+		slog.String("page", page), slog.String("error", err.Error()))
+	return seat.Past{Page: page, Again: true}, nil
+}
+
+// carrySeatTask makes the move of p, or leaves the task where it is, or
+// with nobody where its seat is gone, and answers whom to tell then.
+func (s *Server) carrySeatTask(ctx context.Context, due *seat.Tasks, p *seatPlan) (tell grn.GRN, err error) {
+	by, n := due.By.String(), p.task.Node
+	if !p.refused {
+		step := document.TaskStep{Move: cowork.MoveAssign, Over: p.task.Last.ID, To: p.to, Given: p.given}
+		if due.To.IsZero() {
+			step.Note = seatDeleted
+		}
+		if err := s.cowork.MoveTask(ctx, due.Organization, by, n.ID, step); !refuses(err) {
+			return grn.GRN{}, err
+		}
+	}
+	if due.To.IsZero() {
+		nobody := map[string]json.RawMessage{string(cowork.PropertyAssignee): json.RawMessage("null")}
+		if _, err := s.cowork.AssignPage(ctx, due.Organization, by, n.ID, n.Version, nobody, document.Given{}); err != nil || p.none {
+			return grn.GRN{}, err
+		}
+	}
+	giver, err := grn.Parse(giverOf(p.task.Task, n))
+	return giver, errorx.Wrap(err, "stored task", errorx.KindInternal)
 }
 
 // refuses says whether err is an answer that the task may not go there,
-// rather than that it could not be asked or written now.
+// rather than that it could not be written now.
 func refuses(err error) bool {
-	if err == nil || errors.Is(err, document.ErrConflict) || errors.Is(err, document.ErrTaskMoved) || errors.Is(err, document.ErrUnknownNode) {
-		return false
-	}
-	switch errorx.KindOf(err) {
-	case errorx.KindPermissionDenied, errorx.KindInvalidArgument, errorx.KindResourceExhausted, errorx.KindFailedPrecondition, errorx.KindNotFound:
-		return true
-	}
-	return false
+	return errors.Is(err, document.ErrTaskOrg) || errors.Is(err, document.ErrTaskUnshared) || errorx.IsKind(err, errorx.KindPermissionDenied)
+}
+
+// stopsAll says whether err is of no one page: the server is stopping,
+// or the database or the policy service does not answer.
+func stopsAll(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errorx.IsKind(err, errorx.KindUnavailable)
 }
 
 // giverOf is who gave the task of n first. One from before that was kept
 // was given by who made its page.
 func giverOf(t cowork.Task, n document.Node) string { return cmp.Or(t.RequestedBy, n.Author) }
-
-func noticeOf(t cowork.Task, n document.Node, says string) (*seat.Notice, error) {
-	to, err := grn.Parse(giverOf(t, n))
-	if err != nil {
-		return nil, errorx.Wrap(err, "stored task", errorx.KindInternal)
-	}
-	return &seat.Notice{To: to, Body: fmt.Sprintf(says, n.ID)}, nil
-}

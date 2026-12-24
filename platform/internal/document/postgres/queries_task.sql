@@ -159,12 +159,13 @@ FROM bot_seats s LEFT JOIN registered_bots b ON b.grn = s.bot_grn
 WHERE s.org_grn = @org_grn AND s.grn = @who AND NOT s.provisional;
 
 -- name: OpenTasksOf :many
--- The pages of the open tasks that name one of who, after a page.
-SELECT DISTINCT p.node_id FROM cowork_task_people p
-JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
-JOIN cowork_nodes n ON n.id = p.node_id AND n.trashed_at IS NULL AND n.org_grn = @org_grn
-WHERE p.who_grn = ANY(@who::text[]) AND p.node_id > @after::uuid
-ORDER BY p.node_id
+-- The pages of the open tasks that name one of who, after a page, with
+-- the values that say whom each is given to and nothing else of it.
+SELECT n.id, n.key_version, n.properties, n.properties_sealed FROM cowork_nodes n
+JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
+WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id > @after::uuid
+  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY(@who::text[]))
+ORDER BY n.id
 LIMIT @max;
 
 -- name: PutPageOnlyShare :exec

@@ -664,4 +664,6 @@ type TaskStore interface {
 	// Reach answers what decides who reaches the page id, which changes
 	// where that does.
 	Reach(ctx context.Context, org grn.GRN, id string) (string, error)
+	// Reaches is Reach of each of the pages ids.
+	Reaches(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error)
 }

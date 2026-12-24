@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -131,9 +132,11 @@ func TestBotSeatAPI_ItsTasksGoToTheBotThatComes(t *testing.T) {
 	assert.Equal(t, address, assigneeIn(w.task("ada", shut)), "who confirmed the bot may not share it")
 	assert.Zero(t, w.sharedAlone(shut))
 	told := w.told("ada", address)
-	require.Len(t, told, 2, "it, and the one listed to ada alone: %v", told)
-	assert.Contains(t, told[0]+told[1], shut)
-	assert.NotContains(t, told[0]+told[1], "Secret")
+	require.Len(t, told, 1, "of both that stay")
+	assert.Contains(t, told[0], shut)
+	assert.Contains(t, told[0], top["page"])
+	assert.NotContains(t, told[0], open)
+	assert.NotContains(t, told[0], "Secret")
 	assert.EqualValues(t, 3, w.waitingTasks(seat), "the seat's and its bot's")
 
 	status, given := w.assign("ada", shut, address)
@@ -151,7 +154,7 @@ func TestBotSeatAPI_ItsTasksGoToTheBotThatComes(t *testing.T) {
 		assert.Equal(t, w.user("ada").String(), task["last"].(map[string]any)["by"].(map[string]any)["id"])
 		w.edits("cy", id)
 	}
-	assert.Len(t, w.told("ada", address), 2)
+	assert.Len(t, w.told("ada", address), 1)
 }
 
 // TestBotSeatAPI_ADeletedSeatGivesItsTasksBack holds ADR-0393 decision 9:
@@ -166,12 +169,13 @@ func TestBotSeatAPI_ADeletedSeatGivesItsTasksBack(t *testing.T) {
 		return w.ok(http.StatusCreated, who, http.MethodPost, tasks,
 			map[string]any{"title": "Ship " + who, "assignee": address, "parent": w.page("For "+who, "page")["id"]})["page"].(string)
 	}
-	dees, cys, bobs := give("dee"), give("cy"), give("bob")
+	dees, cys, bobs, maxs := give("dee"), give("cy"), give("bob"), give("max")
 	bot := w.accept("bob", w.ask("ada", address, "bob"))
 	w.moved()
 	require.Equal(t, bot.String(), assigneeIn(w.task("ada", dees)))
 	w.ok(http.StatusNoContent, "ada", http.MethodDelete, acmeAPI+"/members/"+url.PathEscape(w.user("cy").String()), nil)
 	w.listOnly(bobs)
+	w.listOnly(maxs)
 
 	w.ok(http.StatusNoContent, "max", http.MethodDelete, seat+"?version=1&bot="+url.QueryEscape(bot.String()), nil)
 	w.moved()
@@ -180,16 +184,55 @@ func TestBotSeatAPI_ADeletedSeatGivesItsTasksBack(t *testing.T) {
 	assert.Equal(t, w.user("dee").String(), assigneeIn(task))
 	assert.Equal(t, []any{"assign", w.user("max").String(), "The seat this task was given to was deleted."},
 		[]any{last["move"], last["by"].(map[string]any)["id"], last["note"]})
-	for _, id := range []string{cys, bobs} {
+	for _, id := range []string{cys, bobs, maxs} {
 		page := w.ok(http.StatusOK, "ada", http.MethodGet, pages+"/"+id, nil)
 		assert.NotContains(t, page["properties"], "assignee", id)
 	}
 	assert.Zero(t, w.sharedAlone(bobs), "who deleted the seat may not share it")
 	assert.Empty(t, w.told("dee", address))
-	told := w.told("bob", address)
-	require.Len(t, told, 1)
-	assert.Contains(t, told[0], bobs)
-	assert.NotContains(t, told[0], "Ship")
+	for who, id := range map[string]string{"bob": bobs, "max": maxs} {
+		told := w.told(who, address)
+		require.Len(t, told, 1, "who deletes the seat is asked about as anybody")
+		assert.Contains(t, told[0], id)
+		assert.NotContains(t, told[0], "Ship")
+	}
+}
+
+// TestBotSeatAPI_ATaskThatFailsKeepsNoOtherBack has the last move of one
+// page not open. The rest go to the bot, and that one does once it opens.
+func TestBotSeatAPI_ATaskThatFailsKeepsNoOtherBack(t *testing.T) {
+	w := newSeatHTTP(t)
+	ctx := t.Context()
+	address, _ := w.make("ada", nil)
+	var ids []string
+	for _, title := range []string{"One", "Two", "Three"} {
+		id := w.page(title, "page")["id"].(string)
+		status, out := w.assign("ada", id, address)
+		require.Equal(t, http.StatusOK, status, out)
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	var said []byte
+	require.NoError(t, w.pool.QueryRow(ctx, `SELECT said FROM cowork_task_moves WHERE node_id = $1`, ids[0]).Scan(&said))
+	execSQL(t, w.pool, `UPDATE cowork_task_moves SET said = set_byte(said, octet_length(said) - 1, get_byte(said, octet_length(said) - 1) # 1) WHERE node_id = $1`, ids[0])
+	bot := w.accept("bob", w.ask("ada", address, "bob"))
+	w.moving()
+	walked := func() bool {
+		var n int
+		require.NoError(t, w.pool.QueryRow(ctx, `SELECT count(*) FROM bot_seat_task_moves WHERE walked AND due_at > now() + interval '30 seconds' AND tries = 1`).Scan(&n))
+		return n == 1
+	}
+	require.Eventually(t, walked, 20*time.Second, 20*time.Millisecond)
+	for _, id := range ids[1:] {
+		assert.Equal(t, bot.String(), assigneeIn(w.task("ada", id)))
+	}
+	assert.Empty(t, w.told("ada", address), "it was not refused")
+
+	execSQL(t, w.pool, `UPDATE cowork_task_moves SET said = $2 WHERE node_id = $1`, ids[0], said)
+	assert.Equal(t, address, assigneeIn(w.task("ada", ids[0])))
+	execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET due_at = now()`)
+	w.moved()
+	assert.Equal(t, bot.String(), assigneeIn(w.task("ada", ids[0])))
 }
 
 // stopping is a store of seats that a process cannot write past the
@@ -199,11 +242,11 @@ type stopping struct {
 	past int
 }
 
-func (s *stopping) TaskPast(ctx context.Context, t *seat.Tasks, page string, n *seat.Notice) error {
+func (s *stopping) TaskPast(ctx context.Context, t *seat.Tasks, p seat.Past) error {
 	if s.past++; s.past > 1 {
 		return errorx.New(errorx.KindUnavailable, "the database went away")
 	}
-	return s.Store.TaskPast(ctx, t, page, n)
+	return s.Store.TaskPast(ctx, t, p)
 }
 
 // TestBotSeatAPI_AStopMovesNoTaskTwice stops the moving after a task was

@@ -465,7 +465,16 @@ are confirmed, how what is registered today moves, and what an installed
 - 2026-12-24 — decision 8 gives a task's giver a notice where the task
   stays. A notice of Cowork is of a page its reader may open, and this
   one may be of a page they no longer may, so it is mail from the seat's
-  address that names the page by its identifier alone.
+  address that names the pages by their identifiers alone. One moving
+  sends one person one message, of all their tasks that stayed. The
+  giver may be a bot, and its owner is told in its place while they are
+  a member who is not suspended. Nothing is written to a bot from a
+  seat's address.
+- 2026-12-24 — decision 8 has a task stay where the bot may not have it.
+  Only an answer that it may not is one. A page that could not be moved
+  for another reason, such as storage that is full, keeps back no other
+  task of the seat. It is looked at again after a minute, and after
+  twice as long each time, to an hour at most.
 - 2026-12-24 — decision 8 has the seat's list show its tasks to those
   who may read their pages. garam's contract answers how many there are,
   to who may register bots, and no list of them.

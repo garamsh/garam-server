@@ -48,6 +48,8 @@ type BotSeatTaskMove struct {
 	ByGrn     pgtype.Text
 	AfterPage pgtype.UUID
 	DueAt     pgtype.Timestamptz
+	Walked    bool
+	Tries     int32
 }
 
 type BotSeatTerm struct {
