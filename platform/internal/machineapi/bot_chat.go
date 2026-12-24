@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 
 	machinegen "github.com/garamsh/garam-server/platform/api/machine"
@@ -93,15 +95,7 @@ func (s *Server) mayStillChat(bot grn.GRN) chat.Admit {
 // their message (ADR-0360). A turn keeps one answer, so a retried reply
 // is answered with the first.
 func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, turn string) {
-	caller, ok := s.botCaller(w, r, message.ActionSend)
-	if !ok {
-		return
-	}
-	if err := s.bots.AdmitChatCall(caller.Bot); err != nil {
-		writeError(w, err)
-		return
-	}
-	bot, ok := s.chatBot(w, caller.Bot, botGRN)
+	bot, ok := s.chatCaller(w, r, botGRN)
 	if !ok {
 		return
 	}
@@ -125,6 +119,62 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 		status = http.StatusCreated
 	}
 	writeJSON(w, status, machinegen.BotChatReply{Id: reply.ID, SentAt: reply.SentAt})
+}
+
+// ListBotChatForgets answers the conversations of the bot that were
+// deleted and its process has not forgotten (ADR-0413).
+func (s *Server) ListBotChatForgets(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, params machinegen.ListBotChatForgetsParams) {
+	bot, ok := s.chatCaller(w, r, botGRN)
+	if !ok {
+		return
+	}
+	p, err := listfilter.ParsePage(nil, params.PageToken, chat.ForgetPageSize)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	names, next, err := s.turns.Forgets(r.Context(), bot, p)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, machinegen.BotChatForgetList{Conversations: names, NextPageToken: next})
+}
+
+// conversationName is the form of a conversation's name in the
+// contract.
+var conversationName = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
+
+// AckBotChatForget takes a deleted conversation off the bot's list once
+// its workspace holds nothing of it (ADR-0413).
+func (s *Server) AckBotChatForget(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn, conversation string) {
+	bot, ok := s.chatCaller(w, r, botGRN)
+	if !ok {
+		return
+	}
+	if !conversationName.MatchString(conversation) {
+		writeError(w, errorx.New(errorx.KindInvalidArgument, "not a conversation's name"))
+		return
+	}
+	if err := s.turns.Forgot(r.Context(), bot, conversation); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// chatCaller admits a bot's chat call that holds no poll, and answers
+// the bot, or writes the refusal itself.
+func (s *Server) chatCaller(w http.ResponseWriter, r *http.Request, botGRN machinegen.BotGrn) (grn.GRN, bool) {
+	caller, ok := s.botCaller(w, r, message.ActionSend)
+	if !ok {
+		return grn.GRN{}, false
+	}
+	if err := s.bots.AdmitChatCall(caller.Bot); err != nil {
+		writeError(w, err)
+		return grn.GRN{}, false
+	}
+	return s.chatBot(w, caller.Bot, botGRN)
 }
 
 // chatBot answers the bot the path names once it is the caller's own

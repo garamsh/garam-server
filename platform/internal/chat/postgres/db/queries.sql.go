@@ -267,6 +267,89 @@ func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMess
 	return items, nil
 }
 
+const deleteChatForget = `-- name: DeleteChatForget :exec
+DELETE FROM bot_chat_forgets WHERE bot_grn = $1 AND context_id = $2
+`
+
+type DeleteChatForgetParams struct {
+	BotGrn    string
+	ContextID pgtype.UUID
+}
+
+func (q *Queries) DeleteChatForget(ctx context.Context, arg DeleteChatForgetParams) error {
+	_, err := q.db.Exec(ctx, deleteChatForget, arg.BotGrn, arg.ContextID)
+	return err
+}
+
+const deleteChatMarks = `-- name: DeleteChatMarks :exec
+DELETE FROM org_chat_reads
+WHERE org_grn = $1
+  AND ((reader_grn = $2 AND conversation = $3) OR (reader_grn = $3 AND conversation = $2))
+`
+
+type DeleteChatMarksParams struct {
+	OrgGrn string
+	Me     string
+	Peer   string
+}
+
+// What each of the two had read of the other.
+func (q *Queries) DeleteChatMarks(ctx context.Context, arg DeleteChatMarksParams) error {
+	_, err := q.db.Exec(ctx, deleteChatMarks, arg.OrgGrn, arg.Me, arg.Peer)
+	return err
+}
+
+const deleteChatSettings = `-- name: DeleteChatSettings :exec
+DELETE FROM org_chat_settings
+WHERE org_grn = $1 AND owner_grn = $2 AND conversation = $3
+`
+
+type DeleteChatSettingsParams struct {
+	OrgGrn       string
+	OwnerGrn     string
+	Conversation string
+}
+
+func (q *Queries) DeleteChatSettings(ctx context.Context, arg DeleteChatSettingsParams) error {
+	_, err := q.db.Exec(ctx, deleteChatSettings, arg.OrgGrn, arg.OwnerGrn, arg.Conversation)
+	return err
+}
+
+const deleteDirectChat = `-- name: DeleteDirectChat :execrows
+DELETE FROM org_messages
+WHERE org_grn = $1 AND NOT to_group
+  AND ((sender_grn = $2 AND recipient_grn = $3) OR (sender_grn = $3 AND recipient_grn = $2))
+`
+
+type DeleteDirectChatParams struct {
+	OrgGrn string
+	Me     string
+	Peer   string
+}
+
+// Every message between the two; their turns go with them.
+func (q *Queries) DeleteDirectChat(ctx context.Context, arg DeleteDirectChatParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDirectChat, arg.OrgGrn, arg.Me, arg.Peer)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const dropOrphanedChatForgets = `-- name: DropOrphanedChatForgets :exec
+DELETE FROM bot_chat_forgets f
+WHERE NOT EXISTS (
+    SELECT 1 FROM placed_bots p WHERE p.org_grn = f.org_grn AND p.grn = f.bot_grn
+)
+`
+
+// A bot the organization no longer places on a cluster asks for
+// nothing, so the names kept for it are dropped.
+func (q *Queries) DropOrphanedChatForgets(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropOrphanedChatForgets)
+	return err
+}
+
 const endChatTurn = `-- name: EndChatTurn :one
 WITH target AS (
     SELECT c.id, c.completed_at IS NULL AS opening FROM bot_chat_turns c
@@ -296,6 +379,29 @@ func (q *Queries) EndChatTurn(ctx context.Context, arg EndChatTurnParams) (EndCh
 	var i EndChatTurnRow
 	err := row.Scan(&i.ID, &i.OrgGrn, &i.Unanswered)
 	return i, err
+}
+
+const forgetChatContext = `-- name: ForgetChatContext :exec
+WITH gone AS (
+    DELETE FROM bot_chat_contexts c
+    WHERE c.org_grn = $1 AND c.bot_grn = $2 AND c.person_grn = $3
+    RETURNING c.id AS context_id, c.org_grn AS of_org, c.bot_grn AS of_bot
+)
+INSERT INTO bot_chat_forgets (context_id, org_grn, bot_grn)
+SELECT context_id, of_org, of_bot FROM gone
+`
+
+type ForgetChatContextParams struct {
+	OrgGrn    string
+	BotGrn    string
+	PersonGrn string
+}
+
+// Moves the name of the person's conversation with the bot to those its
+// process has to forget, so the next turn draws another.
+func (q *Queries) ForgetChatContext(ctx context.Context, arg ForgetChatContextParams) error {
+	_, err := q.db.Exec(ctx, forgetChatContext, arg.OrgGrn, arg.BotGrn, arg.PersonGrn)
+	return err
 }
 
 const hasDirectChat = `-- name: HasDirectChat :one
@@ -475,6 +581,45 @@ func (q *Queries) IsClusterBot(ctx context.Context, arg IsClusterBotParams) (boo
 	return found, err
 }
 
+const listChatForgets = `-- name: ListChatForgets :many
+SELECT context_id, seq FROM bot_chat_forgets
+WHERE bot_grn = $1 AND seq > $2
+ORDER BY seq
+LIMIT $3
+`
+
+type ListChatForgetsParams struct {
+	BotGrn string
+	After  int64
+	Max    int32
+}
+
+type ListChatForgetsRow struct {
+	ContextID pgtype.UUID
+	Seq       int64
+}
+
+// The bot's names still to forget, the oldest first, after the cursor.
+func (q *Queries) ListChatForgets(ctx context.Context, arg ListChatForgetsParams) ([]ListChatForgetsRow, error) {
+	rows, err := q.db.Query(ctx, listChatForgets, arg.BotGrn, arg.After, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChatForgetsRow
+	for rows.Next() {
+		var i ListChatForgetsRow
+		if err := rows.Scan(&i.ContextID, &i.Seq); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listClusterBots = `-- name: ListClusterBots :many
 SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object
 FROM placed_bots p
@@ -547,6 +692,7 @@ SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq
        l.id AS last_id, COALESCE(l.sender_grn, '')::text AS last_sender, COALESCE(l.recipient_grn, '')::text AS last_recipient,
        COALESCE(l.to_group, false)::boolean AS last_to_group, COALESCE(l.body, '')::text AS last_body,
        l.replied_to AS last_replied_to, l.sent_at AS last_sent_at,
+       COALESCE(s.name, '')::text AS name, COALESCE(s.archived, false)::boolean AS archived,
        (SELECT count(*) FROM org_messages u
         WHERE u.org_grn = $1 AND u.sender_grn <> $2 AND u.seq > COALESCE(r.read_seq, 0) AND (
             (c.is_group AND u.to_group AND u.recipient_grn = c.with_grn AND u.sent_at >= c.joined_at)
@@ -555,6 +701,7 @@ SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq
 FROM convs c
 LEFT JOIN org_messages l ON l.seq = c.last_seq AND l.org_grn = $1
 LEFT JOIN org_chat_reads r ON r.org_grn = $1 AND r.reader_grn = $2 AND r.conversation = c.with_grn
+LEFT JOIN org_chat_settings s ON s.org_grn = $1 AND s.owner_grn = $2 AND s.conversation = c.with_grn
 WHERE c.last_seq < $3::bigint
    OR (c.last_seq = $3::bigint AND $4::text <> '' AND c.with_grn > $4::text)
 ORDER BY c.last_seq DESC, c.with_grn
@@ -580,6 +727,8 @@ type ListConversationsRow struct {
 	LastBody      string
 	LastRepliedTo pgtype.UUID
 	LastSentAt    pgtype.Timestamptz
+	Name          string
+	Archived      bool
 	Unread        int32
 }
 
@@ -613,11 +762,49 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 			&i.LastBody,
 			&i.LastRepliedTo,
 			&i.LastSentAt,
+			&i.Name,
+			&i.Archived,
 			&i.Unread,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockChatTurns = `-- name: LockChatTurns :many
+SELECT t.id FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.org_grn = $1 AND t.bot_grn = $2 AND m.sender_grn = $3
+ORDER BY t.message_seq
+FOR UPDATE OF t
+`
+
+type LockChatTurnsParams struct {
+	OrgGrn    string
+	BotGrn    string
+	PersonGrn string
+}
+
+// The turns the person gave the bot, locked before the organization's
+// chat, the order a reply takes them in: a claim in flight is waited
+// for and no later one takes them.
+func (q *Queries) LockChatTurns(ctx context.Context, arg LockChatTurnsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockChatTurns, arg.OrgGrn, arg.BotGrn, arg.PersonGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -714,7 +901,17 @@ const partyNames = `-- name: PartyNames :many
 SELECT w.grn::text AS grn,
        coalesce((SELECT p.name FROM cowork_parties p WHERE p.org_grn = $1::text AND p.grn = w.grn AND p.name <> '' LIMIT 1),
                 (SELECT g.name FROM groups g WHERE g.org_grn = $1::text AND g.grn = w.grn),
-                '')::text AS name
+                (SELECT d.name FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+                 WHERE i.org_grn = $1::text AND d.kind = 'Bot' AND d.tombstoned
+                   AND w.grn = 'grn:' || grn_id(i.org_grn) || '/iam/bot/' || d.id
+                 ORDER BY d.updated_at DESC LIMIT 1),
+                '')::text AS name,
+       (starts_with(w.grn, 'grn:' || grn_id($1::text) || '/iam/bot/')
+        AND NOT EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = $1::text AND a.grn = w.grn)
+        AND NOT EXISTS (SELECT 1 FROM registered_bots b
+                        WHERE b.org_grn = $1::text AND b.grn = w.grn AND b.state = 'active')
+        AND NOT EXISTS (SELECT 1 FROM placed_bots p WHERE p.org_grn = $1::text AND p.grn = w.grn)
+       )::boolean AS gone
 FROM unnest($2::text[]) AS w(grn)
 `
 
@@ -726,10 +923,12 @@ type PartyNamesParams struct {
 type PartyNamesRow struct {
 	Grn  string
 	Name string
+	Gone bool
 }
 
 // The names the organization shows for those a conversation is with: a
-// member, a bot or a group.
+// member, a bot or a group. gone is a bot it no longer has, whose name
+// is the one its deleted declaration or ended registration held.
 func (q *Queries) PartyNames(ctx context.Context, arg PartyNamesParams) ([]PartyNamesRow, error) {
 	rows, err := q.db.Query(ctx, partyNames, arg.OrgGrn, arg.Grns)
 	if err != nil {
@@ -739,7 +938,7 @@ func (q *Queries) PartyNames(ctx context.Context, arg PartyNamesParams) ([]Party
 	var items []PartyNamesRow
 	for rows.Next() {
 		var i PartyNamesRow
-		if err := rows.Scan(&i.Grn, &i.Name); err != nil {
+		if err := rows.Scan(&i.Grn, &i.Name, &i.Gone); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -828,6 +1027,34 @@ func (q *Queries) ResolvesParticipant(ctx context.Context, arg ResolvesParticipa
 	return found, err
 }
 
+const setChatSettings = `-- name: SetChatSettings :exec
+INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, name, archived)
+VALUES ($1, $2, $3, COALESCE($4::text, ''), COALESCE($5::boolean, false))
+ON CONFLICT (org_grn, owner_grn, conversation)
+DO UPDATE SET name = COALESCE($4::text, s.name),
+              archived = COALESCE($5::boolean, s.archived)
+`
+
+type SetChatSettingsParams struct {
+	OrgGrn       string
+	OwnerGrn     string
+	Conversation string
+	Name         pgtype.Text
+	Archived     pgtype.Bool
+}
+
+// A NULL argument leaves that setting as it is.
+func (q *Queries) SetChatSettings(ctx context.Context, arg SetChatSettingsParams) error {
+	_, err := q.db.Exec(ctx, setChatSettings,
+		arg.OrgGrn,
+		arg.OwnerGrn,
+		arg.Conversation,
+		arg.Name,
+		arg.Archived,
+	)
+	return err
+}
+
 const setChatTurnReply = `-- name: SetChatTurnReply :exec
 UPDATE bot_chat_turns SET reply_id = $1, reply_is_notice = $2 WHERE id = $3
 `
@@ -884,7 +1111,13 @@ SELECT count(*)::int AS unread FROM org_messages u
 LEFT JOIN org_chat_reads r ON r.org_grn = u.org_grn AND r.reader_grn = $1 AND r.conversation = (
     CASE WHEN u.to_group THEN u.recipient_grn ELSE u.sender_grn END
 )
-WHERE u.org_grn = $2 AND u.sender_grn <> $1 AND u.seq > COALESCE(r.read_seq, 0) AND (
+WHERE u.org_grn = $2 AND u.sender_grn <> $1 AND u.seq > COALESCE(r.read_seq, 0)
+  AND NOT EXISTS (
+      SELECT 1 FROM org_chat_settings s
+      WHERE s.org_grn = u.org_grn AND s.owner_grn = $1 AND s.archived
+        AND s.conversation = (CASE WHEN u.to_group THEN u.recipient_grn ELSE u.sender_grn END)
+  )
+  AND (
     (u.to_group AND EXISTS (
         SELECT 1 FROM groups g JOIN group_members gm ON gm.group_grn = g.grn
         WHERE g.org_grn = $2 AND g.grn = u.recipient_grn AND gm.member_grn = $1 AND u.sent_at >= gm.joined_at))
@@ -898,12 +1131,32 @@ type TotalUnreadParams struct {
 }
 
 // How many messages from others the reader has not read, over every
-// conversation: the rule of ListConversations, not limited to a page.
+// conversation they have not archived: the rule of ListConversations,
+// not limited to a page.
 func (q *Queries) TotalUnread(ctx context.Context, arg TotalUnreadParams) (int32, error) {
 	row := q.db.QueryRow(ctx, totalUnread, arg.Me, arg.OrgGrn)
 	var unread int32
 	err := row.Scan(&unread)
 	return unread, err
+}
+
+const unarchiveChat = `-- name: UnarchiveChat :exec
+UPDATE org_chat_settings SET archived = false
+WHERE org_grn = $1 AND archived
+  AND ((owner_grn = $2 AND conversation = $3) OR (owner_grn = $3 AND conversation = $2))
+`
+
+type UnarchiveChatParams struct {
+	OrgGrn    string
+	Sender    string
+	Recipient string
+}
+
+// A message a person or a bot writes takes the chat out of the archive
+// of whichever of the two had put it there (ADR-0413).
+func (q *Queries) UnarchiveChat(ctx context.Context, arg UnarchiveChatParams) error {
+	_, err := q.db.Exec(ctx, unarchiveChat, arg.OrgGrn, arg.Sender, arg.Recipient)
+	return err
 }
 
 const unclaimChatTurn = `-- name: UnclaimChatTurn :exec

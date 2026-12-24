@@ -15,6 +15,8 @@ import {
 import { logReadFailure } from "@/lib/log-read-failure";
 import { readTimeZone } from "@/lib/time-zone-server";
 
+import { madeByServer } from "./chat-kind";
+
 import type { ShellChats } from "./org-shell";
 
 /**
@@ -44,7 +46,13 @@ export function shellChats(
       orgName: c.orgName,
       with: c.with,
       group: c.group,
-      name: c.withName ?? slugFromGrn(c.with),
+      // A bot's identifier is never shown as its name.
+      name:
+        c.withName ??
+        (c.gone || madeByServer(c.with) ? "" : slugFromGrn(c.with)),
+      named: c.name || undefined,
+      archived: c.archived,
+      gone: c.gone,
       teams: c.teams.map((team) => team.name),
       moreTeams: c.moreTeams,
       unread: c.unread,
