@@ -111,7 +111,7 @@ func botLinkState(t *testing.T, w registrationWorld, bot grn.GRN) (worker bool, 
 
 // TestPolicyOutbox_ARegisteredBotsLinksFollowItsRegistration holds
 // ADR-0351 against the schema: the member who registered a bot holds
-// the owner link from the request until the row goes, ending included,
+// the owner link from the request until they leave, ending included,
 // and the bot holds the worker link only while active. A bot no table
 // holds reads as neither, which removes both.
 func TestPolicyOutbox_ARegisteredBotsLinksFollowItsRegistration(t *testing.T) {
@@ -139,15 +139,15 @@ func TestPolicyOutbox_ARegisteredBotsLinksFollowItsRegistration(t *testing.T) {
 
 	before := outboxMarks(t, w.pool)["Iam::BotLink "+b.GRN.String()]
 	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, w.owner, ""))
-	assert.Greater(t, outboxMarks(t, w.pool)["Iam::BotLink "+b.GRN.String()], before, "the row's going marks the links")
+	assert.Greater(t, outboxMarks(t, w.pool)["Iam::BotLink "+b.GRN.String()], before, "leaving marks the links")
 	worker, held = botLinkState(t, w, b.GRN)
 	assert.False(t, worker)
-	assert.Nil(t, held, "a bot no table holds has no owner link")
+	assert.Nil(t, held, "who left holds no owner link")
 }
 
 // TestRegistrationStore_EndingTakesTheBotsMembershipsInOneTransaction
 // holds ADR-0309 decision 2: ending a registration, and a member's
-// leaving, which takes their registrations, remove the bot's group and
+// leaving, which ends their registrations, remove the bot's group and
 // project memberships, so the roles they carry go with it, and the
 // bot keeps no worker link (ADR-0351). A person in the same group and project keeps their place, which
 // shows the delete is the bot's alone.
@@ -179,7 +179,8 @@ func TestRegistrationStore_EndingTakesTheBotsMembershipsInOneTransaction(t *test
 	require.ElementsMatch(t, []grn.GRN{left.GRN, w.sender}, groupMembers(t, w, group))
 	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, w.owner, ""))
 	assert.Equal(t, []grn.GRN{w.sender}, groupMembers(t, w, group), "the owner's leaving takes the bot's memberships")
-	assert.Nil(t, readEntityState(t, w.pool, "Iam::Bot", left.GRN.String()))
+	assert.Equal(t, readEntityState(t, w.pool, "Iam::Bot", ended.GRN.String()), readEntityState(t, w.pool, "Iam::Bot", left.GRN.String()),
+		"and ends it as an end does (ADR-0393 decision 7)")
 }
 
 func groupMembers(t *testing.T, w registrationWorld, group grn.GRN) []grn.GRN {

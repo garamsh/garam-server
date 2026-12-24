@@ -35,6 +35,12 @@ var _ teammail.Store = (*Store)(nil)
 // New constructs a Postgres-backed store.
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
 
+// Address implements teammail.Store.
+func (s *Store) Address(ctx context.Context, bot string) (string, error) {
+	address, err := s.q.Address(ctx, bot)
+	return address, pgxerr.Classify(err, "read where a bot is written to", nil, nil)
+}
+
 // Chart implements teammail.Store.
 func (s *Store) Chart(ctx context.Context, org grn.GRN) (teammail.Chart, error) {
 	return chart(ctx, s.q, org)
@@ -47,7 +53,7 @@ func chart(ctx context.Context, q *db.Queries, org grn.GRN) (teammail.Chart, err
 	}
 	c := teammail.Chart{Teams: make(map[string]teammail.Place, len(places))}
 	for _, p := range places {
-		c.Teams[p.Grn] = teammail.Place{Name: naming.Shown(p.Name), Parent: p.ParentGrn, Contact: partyAt(org, p.ContactGrn, p.ContactOwner)}
+		c.Teams[p.Grn] = teammail.Place{Name: naming.Shown(p.Name), Parent: p.ParentGrn, Contact: partyAt(org, p.ContactGrn, p.ContactBot, p.ContactOwner)}
 	}
 	if c.Admins, err = q.ListAdmins(ctx, org.String()); err != nil {
 		return teammail.Chart{}, pgxerr.Classify(err, "list owners and administrators", nil, nil)
@@ -55,15 +61,15 @@ func chart(ctx context.Context, q *db.Queries, org grn.GRN) (teammail.Chart, err
 	return c, nil
 }
 
-// partyAt is whoever is at address in org, zero for none. owner is whom
-// a member's bot answers to.
-func partyAt(org grn.GRN, address, owner string) teammail.Party {
+// partyAt is whoever is at address in org, zero for none. bot is the one
+// in the seat whose address that is, and owner whom it answers to.
+func partyAt(org grn.GRN, address, bot, owner string) teammail.Party {
 	g, err := grn.Parse(address)
 	switch {
 	case err != nil:
 		return teammail.Party{}
 	case contact.IsSeat(g):
-		return teammail.Party{GRN: contact.BotIn(org, g.Identifier).String(), Owner: owner}
+		return teammail.Party{GRN: bot, Owner: owner, Seat: address}
 	}
 	p := teammail.Party{GRN: address, Owner: address}
 	if p.IsBot() {
@@ -304,10 +310,10 @@ func (s *Store) TakeAnswer(ctx context.Context, org, bot grn.GRN, id string) err
 func pieceOf(org grn.GRN, r db.TeamMailRead) teammail.Piece {
 	return teammail.Piece{
 		ID: r.ID, Org: org, Team: r.TeamGrn, TeamName: naming.Shown(r.TeamName),
-		Writer: teammail.Party{GRN: r.WriterGrn, Owner: r.WriterOwner}, WriterName: nameOf(r.WriterBotName, r.WriterPersonName),
+		Writer: teammail.Party{GRN: r.WriterGrn, Owner: r.WriterOwner, Seat: r.WriterSeat}, WriterName: nameOf(r.WriterBotName, r.WriterPersonName),
 		InReplyTo: r.InReplyTo, CreatedAt: r.CreatedAt.Time.UTC(),
-		Received: teammail.Received(r.Received), Via: r.ViaGrn, ViaContact: partyAt(org, r.ViaContact, r.ViaOwner), ViaReceives: r.ViaReceives,
-		Holder: r.HolderGrn, HolderName: nameOf(r.HolderBotName, r.HolderPersonName), HeldAt: at(r.HeldAt), AnsweredAt: at(r.AnsweredAt),
+		Received: teammail.Received(r.Received), Via: r.ViaGrn, ViaContact: partyAt(org, r.ViaContact, r.ViaBot, r.ViaOwner), ViaReceives: r.ViaReceives,
+		Holder: r.HolderGrn, HolderBot: r.HolderBot, HolderName: nameOf(r.HolderBotName, r.HolderPersonName), HeldAt: at(r.HeldAt), AnsweredAt: at(r.AnsweredAt),
 	}
 }
 
@@ -337,7 +343,7 @@ func answerOf(r db.TeamMailRead, body string) (teammail.Answer, error) {
 	}
 	return teammail.Answer{
 		ID: r.ID, Org: org, Team: r.TeamGrn, TeamName: naming.Shown(r.TeamName),
-		By: teammail.Party{GRN: r.WriterGrn, Owner: r.WriterOwner}, ByName: nameOf(r.WriterBotName, r.WriterPersonName), ByGaram: r.ByGaram, For: r.ForGrn,
+		By: teammail.Party{GRN: r.WriterGrn, Owner: r.WriterOwner, Seat: r.WriterSeat}, ByName: nameOf(r.WriterBotName, r.WriterPersonName), ByGaram: r.ByGaram, For: r.ForGrn,
 		InReplyTo: r.InReplyTo, Body: body, CreatedAt: r.CreatedAt.Time.UTC(),
 	}, nil
 }

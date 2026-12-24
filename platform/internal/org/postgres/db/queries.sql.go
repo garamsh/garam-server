@@ -784,8 +784,7 @@ FROM groups g
     LEFT JOIN contact_intros i ON i.org_grn = g.org_grn AND i.entry_grn = g.grn
     LEFT JOIN org_members m ON m.org_grn = g.org_grn AND m.user_grn = g.contact_grn
     LEFT JOIN users u ON u.grn = m.user_grn
-    LEFT JOIN registered_bots b ON b.org_grn = g.org_grn AND b.state = 'active'
-        AND g.contact_grn LIKE 'grn:%/iam/seat/%' AND b.grn = replace(g.contact_grn, '/iam/seat/', '/iam/bot/reg-')
+    LEFT JOIN registered_bots b ON b.org_grn = g.org_grn AND b.state = 'active' AND b.seat_grn = g.contact_grn
     LEFT JOIN placed_bots p ON p.org_grn = g.org_grn AND p.grn = g.contact_grn AND p.id = grn_id(g.contact_grn)
 WHERE g.grn = ANY($1::text[]) AND (i.about IS NOT NULL OR g.contact_grn IS NOT NULL)
 `

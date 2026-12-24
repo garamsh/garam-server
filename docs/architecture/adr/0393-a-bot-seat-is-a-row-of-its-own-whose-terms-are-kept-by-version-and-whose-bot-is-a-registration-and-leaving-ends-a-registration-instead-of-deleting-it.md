@@ -1,9 +1,11 @@
 # ADR 0393: A bot seat is a row of its own whose terms are kept by version and whose bot is a registration, and leaving ends a registration instead of deleting it
 
 > Status: accepted; that a bot's memory is its owner's alone (the start
-> of decision 10) is built, the seats are not; amends ADR-0251 decisions
-> 3, 5 and 10, ADR-0276 and ADR-0309 decision 2, and ADR-0351 on who
-> reads a bot's memory
+> of decision 10) is built, and so are the seats' tables and steps
+> (decisions 1 to 4, 7 and 12), which no route answers yet; §Errata
+> says where decisions 1 to 4, 10, 12, 13 and 14 were settled since;
+> amends ADR-0251 decisions 3, 5 and 10, ADR-0276 and ADR-0309 decision
+> 2, and ADR-0351 on who reads a bot's memory
 > Date: 2026-12-22
 
 The server's side of garam ADR-0394, which holds what the owner decided:
@@ -18,6 +20,7 @@ are confirmed, how what is registered today moves, and what an installed
 - Rejected alternatives
 - Consequences
 - Signs the decision was wrong
+- Errata
 
 ## Context
 
@@ -342,3 +345,61 @@ are confirmed, how what is registered today moves, and what an installed
 - Administrators give each new bot a right by hand that the list did not
   have.
 - Messages wait at empty seats for months.
+
+## Errata
+
+- 2026-12-23 — decision 4's table says who reads the instructions of a
+  seat and leaves out who applied. An application opens nothing the
+  seat does not show to members (garam ADR-0394 and its
+  `api/openapi.yaml` §seat). Who applied reads them where the seat
+  shows them to members or they wrote that version, is answered
+  `instructionsHidden` otherwise, and reads them whole once they are
+  asked, before they accept.
+- 2026-12-23 — decision 13 lets the bot's four chat routes go, as if
+  they served only a member's chat with it. garam ADR-0394 §Errata has
+  what was settled: a bot on a cluster uses `postBotChatMessage` as now,
+  a bot in a seat is refused it with a sentence that says to use
+  `send_mail`, and the three routes that read are deprecated and go
+  later. The refusal of `postChatMessage` stands.
+- 2026-12-23 — decision 2 answers an acceptance sent again as it was the
+  first time. It is answered with the seat as it is now, `removed` where
+  the bot was taken out since, for the same PC and version alone.
+- 2026-12-23 — decision 2 has a step name the request and the version
+  its caller read. A step that has no request names what it changes as
+  well: a removal and a deletion the bot, and a move to another PC the
+  bot and the PC it moves from. One the seat does not have by then is
+  `bot_seat.changed`, and a removal of a bot that left already changes
+  nothing.
+- 2026-12-23 — decision 10 left open whose the memory of a member who
+  left before is. `bot_memory_owners` names the person of each bot's
+  memory apart from the registration
+  (`platform/migrations/000210_bot_seats.up.sql`), and the memory routes
+  go by it. The migration fills it from the registrations and, for a bot
+  whose registration went with its member, from the audit: each token
+  drawn for such a bot and each message it sent was recorded with whom
+  it acted for. Where the audit names nobody, or two, the pages stay and
+  are answered to nobody. Deleting the person's account deletes the
+  memory of their bots.
+- 2026-12-23 — decision 12 gives an application made to a server of
+  before its seat when the API next starts, and decision 3 has
+  `registered_bots` lose the state `requested`. The six old operations
+  answer beside the seats until the desktop and the console with the
+  seats' screens are out (garam ADR-0394 §Errata), so triggers on
+  `registered_bots` keep the seat of a registration in step with
+  whatever those write, on this server or one it replaces, and nothing
+  runs at start. `requested` stays as long as they do. An application
+  the organization approved or whose terms it changed by its seat is
+  revised and approved by the old ones no more.
+- 2026-12-23 — decision 14 has the 410 of the old six come with the
+  seats. It is turned on with those screens.
+- 2026-12-23 — decision 7 counts what a member's leaving ends among what
+  the removal's own transaction does. A registration is no longer held
+  by a membership, so the two foreign keys that hold it are its
+  organization's and its person's.
+- 2026-12-23 — decision 1 bounds an organization's seats at 1,000 and
+  does not say whether a member's application for a new seat is one. It
+  is counted apart, 1,000 of them at most, and is a seat from its
+  approval on, so members' applications leave the organization its
+  seats. A move also tells a team the seat was put in or taken out of
+  and a new keeper, and names it. A member's leaving names nobody, since
+  the database is not told whether they left or were taken out.

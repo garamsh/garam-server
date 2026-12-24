@@ -7,13 +7,13 @@ SELECT pg_advisory_xact_lock_shared(hashtextextended(@org_grn::text, 0));
 -- Every team, where it stands, and its contact where that one can
 -- receive now, with whom a member's bot answers to.
 SELECT g.grn, g.name, coalesce(g.parent_grn, '')::text AS parent_grn,
-       coalesce(g.contact_grn, '')::text AS contact_grn, coalesce(b.owner_grn, '')::text AS contact_owner
+       coalesce(g.contact_grn, '')::text AS contact_grn, coalesce(b.owner_grn, '')::text AS contact_owner,
+       coalesce(b.grn, '')::text AS contact_bot
 FROM (
     SELECT o.grn, o.org_grn, o.name, o.parent_grn,
            CASE WHEN o.contact_grn IS NOT NULL AND team_contact_receives(o.grn, o.contact_grn) THEN o.contact_grn END AS contact_grn
     FROM groups o WHERE o.org_grn = @org_grn
-) g LEFT JOIN registered_bots b ON b.org_grn = g.org_grn AND g.contact_grn LIKE 'grn:%/iam/seat/%'
-    AND b.grn = replace(g.contact_grn, '/iam/seat/', '/iam/bot/reg-');
+) g LEFT JOIN registered_bots b ON b.org_grn = g.org_grn AND b.seat_grn = g.contact_grn AND b.state = 'active';
 
 -- name: ListAdmins :many
 SELECT user_grn FROM org_members
@@ -108,3 +108,6 @@ ORDER BY m.created_at, m.id;
 UPDATE team_mail SET taken_at = coalesce(taken_at, now())
 WHERE id = @id AND org_grn = @org_grn AND direction = 'out' AND for_grn = @bot_grn::text
 RETURNING id;
+
+-- name: Address :one
+SELECT coalesce((SELECT b.seat_grn FROM registered_bots b WHERE b.grn = @bot_grn::text), @bot_grn::text)::text AS address;
