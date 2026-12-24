@@ -3187,3 +3187,6 @@ ADRs:
   — a chat is named and archived per person and deleted in one
   transaction, and the conversation's name is kept until the bot says it
   forgot; the server's side of garam ADR-0413; accepted
+- [0417](./adr/0417-a-personal-bots-record-keeps-the-engine-and-model-its-pc-declares.md)
+  — a personal bot's record keeps the engine and model its PC declares;
+  the server's side of garam ADR-0416; accepted
