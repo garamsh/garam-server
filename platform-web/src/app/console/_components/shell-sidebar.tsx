@@ -288,11 +288,12 @@ function useRows(org: string | null, onNavigate?: () => void) {
         ? {
             out: true,
             content: (
-              // Cowork's tree indents its own rows.
+              // Cowork's tree indents its own rows, and meets the rows
+              // above and below it.
               <div
                 className={cn(
-                  "animate-in pt-0.5 pb-1.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none",
-                  sublist !== "cowork" && "pl-4.5",
+                  "animate-in duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none",
+                  sublist !== "cowork" && "pt-0.5 pb-1.5 pl-4.5",
                 )}
               >
                 {sublist === "chat" ? (

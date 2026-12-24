@@ -17,6 +17,9 @@ pub enum Error {
     /// A stored document no longer parses.
     #[error("the stored entities do not fit the schema")]
     Stored(#[source] decision::Error),
+    /// A slice was asked of a read that did not name its entities.
+    #[error("the entity was not named when the batch was read")]
+    NotNamed,
     /// The store failed.
     #[error("the entity store failed")]
     Store(#[source] sqlx::Error),
