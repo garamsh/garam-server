@@ -47,7 +47,9 @@ func (s *Server) seatTasks(ctx context.Context, orgGRN grn.GRN, kept map[grn.GRN
 	}
 	tasks, err := s.cowork.GivenTo(ctx, orgGRN, who, "", 0)
 	for _, t := range tasks {
-		out[of[t.Assignee]]++
+		if !t.Sealed {
+			out[of[t.Assignee]]++
+		}
 	}
 	return out, err
 }
@@ -138,7 +140,7 @@ func (s *Server) openTasksOf(r *http.Request, t taskReader, given []string, afte
 	var out []movedTask
 	for len(named) > 0 && len(out) < max {
 		n := min(len(named), max-len(out))
-		tasks, err := s.openTasks(r, t, named[:n], false)
+		tasks, err := s.openable(r, t, named[:n])
 		if err != nil {
 			return nil, err
 		}
@@ -151,6 +153,26 @@ func (s *Server) openTasksOf(r *http.Request, t taskReader, given []string, afte
 		named = named[n:]
 	}
 	return out, nil
+}
+
+// openable is openTasks of the open ones, without a page that does not
+// open.
+func (s *Server) openable(r *http.Request, t taskReader, named []document.NamedTask) ([]document.TaskPage, error) {
+	tasks, err := s.openTasks(r, t, named, false)
+	if !errorx.IsKind(err, errorx.KindDataLoss) {
+		return tasks, err
+	}
+	if len(named) == 1 {
+		slog.ErrorContext(r.Context(), "a task of a seat is not listed", slog.String("node", named[0].Page), slog.String("error", err.Error()))
+		return nil, nil
+	}
+	half := len(named) / 2
+	first, err := s.openable(r, t, named[:half])
+	if err != nil {
+		return nil, err
+	}
+	rest, err := s.openable(r, t, named[half:])
+	return append(first, rest...), err
 }
 
 // MoveSeatTasks gives, every every until ctx ends, the open tasks of a
@@ -215,12 +237,13 @@ func (s *Server) moveTasksOf(ctx context.Context, due *seat.Tasks) error {
 		}
 		for _, page := range pages {
 			past, err := s.moveSeatTask(ctx, due, page, plans[page])
-			if err != nil {
-				return err
+			if err == nil {
+				err = s.seats.TaskPast(ctx, due, past)
 			}
-			if err := s.seats.TaskPast(ctx, due, past); errors.Is(err, seat.ErrChanged) {
+			if errors.Is(err, seat.ErrChanged) {
 				return nil
-			} else if err != nil {
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -255,6 +278,9 @@ type seatPlan struct {
 	// it may not be.
 	given   document.Given
 	refused bool
+	// left is who gave a task that is with nobody since a process that
+	// stopped took it from the deleted seat.
+	left grn.GRN
 	// err is why this page could not be planned.
 	err error
 }
@@ -338,6 +364,22 @@ func (s *Server) askOfSeatTasks(ctx context.Context, due *seat.Tasks, pages []st
 		}
 		answers = append(answers, a)
 	}
+	for _, page := range pages {
+		giver := due.Leaving[page]
+		if giver.IsZero() || plans[page] != nil {
+			continue
+		}
+		n, err := s.cowork.Node(ctx, due.Organization, page)
+		if errors.Is(err, document.ErrUnknownNode) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if n.TrashedAt == nil && n.Assignee() == "" {
+			plans[page] = &seatPlan{left: giver}
+		}
+	}
 	if len(asked) == 0 {
 		return plans, nil
 	}
@@ -363,64 +405,175 @@ func (s *Server) askOfSeatTasks(ctx context.Context, due *seat.Tasks, pages []st
 	return plans, nil
 }
 
+// stopped is an error that stops every page of a seat, not the one that
+// met it.
+type stopped struct{ error }
+
+func (e stopped) Unwrap() error { return e.error }
+
 // moveSeatTask moves the task of one page as p has it, planning anew
 // where the page changed since, and answers what became of it. An error
 // is one that stops every page.
 func (s *Server) moveSeatTask(ctx context.Context, due *seat.Tasks, page string, p *seatPlan) (seat.Past, error) {
 	past := seat.Past{Page: page}
-	var err error
-	for try := 0; p != nil; try++ {
-		if err = p.err; err == nil {
-			past.Giver, err = s.carrySeatTask(ctx, due, p)
+	for try := 1; p != nil; try++ {
+		var err error
+		past.Giver, err = s.carrySeatTask(ctx, due, p)
+		var all stopped
+		if errors.As(err, &all) || err != nil && ctx.Err() != nil {
+			return past, err
 		}
-		changed := errors.Is(err, document.ErrTaskMoved) || errors.Is(err, document.ErrConflict) || errors.Is(err, document.ErrGrant)
-		if !changed || try == grantTries-1 {
-			break
+		switch ends := endOf(err); {
+		case ends == taskPassed:
+			return past, nil
+		case ends == taskAnew && try < grantTries:
+			plans, err := s.planSeatTasks(ctx, due, []string{page})
+			if err != nil {
+				return past, err
+			}
+			p = plans[page]
+			continue
 		}
-		plans, planning := s.planSeatTasks(ctx, due, []string{page})
-		if planning != nil {
-			return past, planning
+		slog.WarnContext(ctx, "a task of a seat could not be moved", slog.String("seat", due.Seat.String()),
+			slog.String("page", page), slog.Bool("last", due.Last), slog.String("error", err.Error()))
+		if !due.Last {
+			return seat.Past{Page: page, Again: true}, nil
 		}
-		p, err = plans[page], nil
+		return s.giveUpSeatTask(ctx, due, page, p)
 	}
-	switch {
-	case err == nil || errors.Is(err, document.ErrUnknownNode):
+	return seat.Past{Page: page}, nil
+}
+
+// giveUpSeatTask ends a page that failed at every look as one that may
+// not go where it was to: its task is with nobody where the seat is gone
+// and the page takes that, and who gave it is told, or who made the page
+// where the task does not open.
+func (s *Server) giveUpSeatTask(ctx context.Context, due *seat.Tasks, page string, p *seatPlan) (seat.Past, error) {
+	past := seat.Past{Page: page}
+	if p.err == nil && !p.refused {
+		p.refused = true
+		giver, err := s.carrySeatTask(ctx, due, p)
+		if err == nil {
+			past.Giver = giver
+			return past, nil
+		}
+	}
+	giver := ""
+	if p.err == nil {
+		giver = giverOf(p.task.Task, p.task.Node)
+	} else {
+		authors, err := s.cowork.Authors(ctx, due.Organization, []string{page})
+		if err != nil {
+			return past, err
+		}
+		giver = authors[page]
+	}
+	if giver == "" {
 		return past, nil
-	case stopsAll(ctx, err):
-		return past, err
 	}
-	slog.WarnContext(ctx, "a task of a seat is left for later", slog.String("seat", due.Seat.String()),
-		slog.String("page", page), slog.String("error", err.Error()))
-	return seat.Past{Page: page, Again: true}, nil
+	var err error
+	if past.Giver, err = grn.Parse(giver); err != nil {
+		slog.ErrorContext(ctx, "nobody is told of a task of a seat", slog.String("page", page), slog.String("error", err.Error()))
+	}
+	return past, nil
 }
 
 // carrySeatTask makes the move of p, or leaves the task where it is, or
 // with nobody where its seat is gone, and answers whom to tell then.
 func (s *Server) carrySeatTask(ctx context.Context, due *seat.Tasks, p *seatPlan) (tell grn.GRN, err error) {
+	if p.err != nil || !p.left.IsZero() {
+		return p.left, p.err
+	}
 	by, n := due.By.String(), p.task.Node
+	if !p.refused && len(p.given.Shares) > 0 {
+		// The plan is of up to 50 pages, and the right to share may be gone
+		// since.
+		doc := docOf(due.Organization, n.ID)
+		may, err := s.allowsAll(ctx, questionsOn(&caller{user: &user.User{GRN: due.By}}, doc, []string{org.ActionDocumentManage}))
+		if err != nil {
+			if stopsAll(ctx, err) {
+				err = stopped{err}
+			}
+			return grn.GRN{}, err
+		}
+		p.refused = !may
+	}
 	if !p.refused {
-		step := document.TaskStep{Move: cowork.MoveAssign, Over: p.task.Last.ID, To: p.to, Given: p.given}
+		step := document.TaskStep{Move: cowork.MoveAssign, Over: p.task.Last.ID, From: due.Of, To: p.to, Given: p.given}
 		if due.To.IsZero() {
 			step.Note = seatDeleted
 		}
-		if err := s.cowork.MoveTask(ctx, due.Organization, by, n.ID, step); !refuses(err) {
-			return grn.GRN{}, err
-		}
-	}
-	if due.To.IsZero() {
-		nobody := map[string]json.RawMessage{string(cowork.PropertyAssignee): json.RawMessage("null")}
-		if _, err := s.cowork.AssignPage(ctx, due.Organization, by, n.ID, n.Version, nobody, document.Given{}); err != nil || p.none {
+		if err := s.cowork.MoveTask(ctx, due.Organization, by, n.ID, step); endOf(err) != taskRefused {
 			return grn.GRN{}, err
 		}
 	}
 	giver, err := grn.Parse(giverOf(p.task.Task, n))
-	return giver, errorx.Wrap(err, "stored task", errorx.KindInternal)
+	if err != nil {
+		return grn.GRN{}, errorx.Wrap(err, "stored task", errorx.KindInternal)
+	}
+	if !due.To.IsZero() {
+		return giver, nil
+	}
+	if !p.none {
+		if err := s.seats.TaskLeaving(ctx, due, n.ID, giver); err != nil {
+			return grn.GRN{}, stopped{err}
+		}
+	}
+	nobody := map[string]json.RawMessage{string(cowork.PropertyAssignee): json.RawMessage("null")}
+	if _, err := s.cowork.AssignPage(ctx, due.Organization, by, n.ID, n.Version, nobody, document.Given{}); err != nil || p.none {
+		return grn.GRN{}, err
+	}
+	return giver, nil
 }
 
-// refuses says whether err is an answer that the task may not go there,
-// rather than that it could not be written now.
-func refuses(err error) bool {
-	return errors.Is(err, document.ErrTaskOrg) || errors.Is(err, document.ErrTaskUnshared) || errorx.IsKind(err, errorx.KindPermissionDenied)
+// taskEnd is what an answer to the move of a seat's task makes of it.
+type taskEnd int
+
+const (
+	// taskLater is every answer that taskEnds does not name: the page is
+	// looked at later, seat.MaxTaskLooks times in all.
+	taskLater taskEnd = iota
+	// taskPassed is a task that moved, or is there to be moved no more.
+	taskPassed
+	// taskAnew is a page that changed since it was planned.
+	taskAnew
+	// taskRefused is a task that may not go there.
+	taskRefused
+)
+
+// taskEnds are the answers that more than looking later follows from. A
+// limit, such as document.ErrFull and document.ErrShares, and a page that
+// takes no write yet, such as document.ErrRoom, are for later.
+var taskEnds = []struct {
+	err  error
+	ends taskEnd
+}{
+	{document.ErrUnknownNode, taskPassed},
+	{document.ErrTrashed, taskPassed},
+	{document.ErrTaskMoved, taskAnew},
+	{document.ErrConflict, taskAnew},
+	{document.ErrGrant, taskAnew},
+	{document.ErrTaskOrg, taskRefused},
+	{document.ErrTaskUnshared, taskRefused},
+	{document.ErrRecipient, taskRefused},
+	{document.ErrNotShareable, taskRefused},
+	{document.ErrOutsideList(nil), taskRefused},
+}
+
+func endOf(err error) taskEnd {
+	if err == nil {
+		return taskPassed
+	}
+	code, _, _ := errorx.CodeOf(err)
+	for _, e := range taskEnds {
+		if of, _, _ := errorx.CodeOf(e.err); code == of {
+			return e.ends
+		}
+	}
+	if errorx.IsKind(err, errorx.KindPermissionDenied) {
+		return taskRefused
+	}
+	return taskLater
 }
 
 // stopsAll says whether err is of no one page: the server is stopping,

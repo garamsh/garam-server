@@ -91,6 +91,8 @@ Format: `<type>: <imperative summary>`
   the change, and nothing else tells it which of its citations to
   re-check.
 - Body follows `.github/PULL_REQUEST_TEMPLATE.md`.
+- A PR stacked on another PR, or still being fixed, stays a draft, on
+  which no check runs; it is marked ready for review to have them run.
 - A promotion is a PR from the default branch into a branch that only
   promotions move. It is merged by fast-forward, never by a squash, a
   rebase or a merge commit: each of those leaves that branch holding a

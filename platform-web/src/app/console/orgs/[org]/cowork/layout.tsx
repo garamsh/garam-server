@@ -8,6 +8,7 @@ import {
 import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
 
+import { DrawerActions } from "../../../_components/cowork/drawer-actions";
 import { KindActions } from "../../../_components/cowork/kind-actions";
 import { ReportShellCowork } from "../../../_components/cowork/report";
 import { Toasts } from "../../../_components/cowork/toasts";
@@ -50,6 +51,9 @@ export default async function CoworkLayout({
     roots.status === "ok"
       ? roots.data.pages.find((page) => page.reserved === "memory")?.id
       : undefined;
+  const user = people.find((person) => person.you)?.id ?? "";
+  const mayWrite = permissions.get("write") !== "denied";
+  const after = roots.status === "ok" ? lastOf(roots.data.pages) : undefined;
   return (
     <>
       {tree.status === "ok" && (
@@ -62,15 +66,20 @@ export default async function CoworkLayout({
           people={people}
           teams={teams}
           timeZone={timeZone}
-          mayWrite={permissions.get("write") !== "denied"}
+          mayWrite={mayWrite}
         />
       )}
       {children}
-      {roots.status === "ok" && permissions.get("write") !== "denied" && (
-        <KindActions
+      {roots.status === "ok" && mayWrite && (
+        <KindActions org={org} user={user} after={after} />
+      )}
+      {tree.status === "ok" && tree.data.drawers === true && (
+        <DrawerActions
           org={org}
-          user={people.find((person) => person.you)?.id ?? ""}
-          after={lastOf(roots.data.pages)}
+          user={user}
+          tree={tree.data.pages}
+          mayWrite={mayWrite}
+          after={after}
         />
       )}
       <Toasts />

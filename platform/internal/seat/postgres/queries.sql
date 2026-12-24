@@ -316,23 +316,24 @@ DELETE FROM bot_seat_task_moves WHERE seat_grn = @seat_grn;
 INSERT INTO bot_seat_task_moves (seat_grn, org_grn, by_grn) VALUES (@seat_grn, @org_grn, @by_grn);
 
 -- name: TakeTasks :one
--- Holds the seat whose tasks have waited longest to be moved.
-UPDATE bot_seat_task_moves m SET due_at = now() + @hold::interval
+-- Holds the seat whose tasks have waited longest to be moved. What took
+-- them before finds its id no more.
+UPDATE bot_seat_task_moves m SET id = gen_random_uuid(), due_at = now() + @hold::interval
 WHERE m.seat_grn = (SELECT d.seat_grn FROM bot_seat_task_moves d WHERE d.due_at <= now()
                     ORDER BY d.due_at, d.seat_grn LIMIT 1 FOR UPDATE SKIP LOCKED)
 RETURNING *;
 
 -- name: TasksAgain :many
-SELECT l.page FROM bot_seat_task_left l WHERE l.seat_grn = @seat_grn AND l.again ORDER BY l.page;
+SELECT l.page, coalesce(l.giver_grn, '')::text AS giver_grn FROM bot_seat_task_left l WHERE l.seat_grn = @seat_grn AND l.again ORDER BY l.page;
 
 -- name: TaskPast :one
 UPDATE bot_seat_task_moves SET after_page = CASE WHEN walked THEN after_page ELSE @page END, due_at = now() + @hold::interval
-WHERE id = @id AND after_page = @after_page
+WHERE id = @id
 RETURNING after_page;
 
 -- name: PutTaskLeft :exec
 INSERT INTO bot_seat_task_left (seat_grn, page, giver_grn, again)
-VALUES (@seat_grn, @page, sqlc.narg('giver_grn'), sqlc.narg('giver_grn')::text IS NULL)
+VALUES (@seat_grn, @page, sqlc.narg('giver_grn'), @again)
 ON CONFLICT (seat_grn, page) DO UPDATE SET giver_grn = EXCLUDED.giver_grn, again = EXCLUDED.again;
 
 -- name: DropTaskLeft :exec
@@ -363,10 +364,11 @@ DELETE FROM bot_seat_task_left WHERE seat_grn = @seat_grn AND NOT again;
 
 -- name: TasksLater :execrows
 -- Has the pages that failed looked at again, later each time and within
--- an hour.
+-- an hour, until they were looked at max times.
 UPDATE bot_seat_task_moves m SET walked = true, tries = m.tries + 1,
     due_at = now() + least(interval '1 minute' * power(2, least(m.tries, 6)), interval '1 hour')
-WHERE m.id = @id AND EXISTS (SELECT 1 FROM bot_seat_task_left l WHERE l.seat_grn = m.seat_grn AND l.again);
+WHERE m.id = @id AND m.tries + 1 < @max::integer
+    AND EXISTS (SELECT 1 FROM bot_seat_task_left l WHERE l.seat_grn = m.seat_grn AND l.again);
 
 -- name: TasksMoved :exec
 DELETE FROM bot_seat_task_moves WHERE id = @id;

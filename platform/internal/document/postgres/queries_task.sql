@@ -177,6 +177,9 @@ WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id > @after::uuid
 ORDER BY n.id
 LIMIT @max;
 
+-- name: NodeAuthors :many
+SELECT id, author_grn FROM cowork_nodes WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
 -- name: PutPageOnlyShare :exec
 -- Shares the page alone, for the task on it. The role held before stands
 -- where it lets them do as much.

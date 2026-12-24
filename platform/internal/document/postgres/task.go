@@ -824,6 +824,23 @@ func (s *Store) Naming(ctx context.Context, org grn.GRN, who []string) ([]docume
 	return out, nil
 }
 
+// Authors implements document.TaskStore.
+func (s *Store) Authors(ctx context.Context, org grn.GRN, pages []string) (map[string]string, error) {
+	ids := make([]pgtype.UUID, len(pages))
+	for i, page := range pages {
+		ids[i] = mustID(page)
+	}
+	rows, err := s.reads().NodeAuthors(ctx, db.NodeAuthorsParams{OrgGrn: org.String(), Ids: ids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read who made pages", nil, nil)
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[uuidString(r.ID)] = r.AuthorGrn
+	}
+	return out, nil
+}
+
 // GivenTo implements document.TaskStore.
 func (s *Store) GivenTo(ctx context.Context, org grn.GRN, who []string, after string, max int) ([]document.GivenTask, error) {
 	from, out := zeroID, []document.GivenTask{}
@@ -839,19 +856,18 @@ func (s *Store) GivenTo(ctx context.Context, org grn.GRN, who []string, after st
 			from = r.ID
 			id := uuidString(r.ID)
 			held, err := q.childProperties(ctx, org, id, r.KeyVersion, r.Properties, r.PropertiesSealed)
-			if errorx.IsKind(err, errorx.KindDataLoss) {
-				slog.ErrorContext(ctx, "a sealed page is not looked at for a task",
+			given := document.GivenTask{Page: id, Assignee: document.Node{Properties: held}.Assignee()}
+			switch {
+			case errorx.IsKind(err, errorx.KindDataLoss):
+				slog.ErrorContext(ctx, "whom the task of a sealed page is given to does not open",
 					slog.String("node", id), slog.String("error", err.Error()))
-				continue
-			}
-			if err != nil {
+				given = document.GivenTask{Page: id, Sealed: true}
+			case err != nil:
 				return nil, err
-			}
-			to := document.Node{Properties: held}.Assignee()
-			if !slices.Contains(who, to) {
+			case !slices.Contains(who, given.Assignee):
 				continue
 			}
-			out = append(out, document.GivenTask{Page: id, Assignee: to})
+			out = append(out, given)
 			if len(out) == max {
 				return out, nil
 			}

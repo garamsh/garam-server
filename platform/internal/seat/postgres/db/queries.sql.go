@@ -1039,7 +1039,7 @@ func (q *Queries) PutRight(ctx context.Context, arg PutRightParams) (string, err
 
 const putTaskLeft = `-- name: PutTaskLeft :exec
 INSERT INTO bot_seat_task_left (seat_grn, page, giver_grn, again)
-VALUES ($1, $2, $3, $3::text IS NULL)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (seat_grn, page) DO UPDATE SET giver_grn = EXCLUDED.giver_grn, again = EXCLUDED.again
 `
 
@@ -1047,10 +1047,16 @@ type PutTaskLeftParams struct {
 	SeatGrn  string
 	Page     pgtype.UUID
 	GiverGrn pgtype.Text
+	Again    bool
 }
 
 func (q *Queries) PutTaskLeft(ctx context.Context, arg PutTaskLeftParams) error {
-	_, err := q.db.Exec(ctx, putTaskLeft, arg.SeatGrn, arg.Page, arg.GiverGrn)
+	_, err := q.db.Exec(ctx, putTaskLeft,
+		arg.SeatGrn,
+		arg.Page,
+		arg.GiverGrn,
+		arg.Again,
+	)
 	return err
 }
 
@@ -1501,13 +1507,14 @@ func (q *Queries) TakeMail(ctx context.Context, arg TakeMailParams) (int64, erro
 }
 
 const takeTasks = `-- name: TakeTasks :one
-UPDATE bot_seat_task_moves m SET due_at = now() + $1::interval
+UPDATE bot_seat_task_moves m SET id = gen_random_uuid(), due_at = now() + $1::interval
 WHERE m.seat_grn = (SELECT d.seat_grn FROM bot_seat_task_moves d WHERE d.due_at <= now()
                     ORDER BY d.due_at, d.seat_grn LIMIT 1 FOR UPDATE SKIP LOCKED)
 RETURNING seat_grn, id, org_grn, to_bot, by_grn, after_page, due_at, walked, tries
 `
 
-// Holds the seat whose tasks have waited longest to be moved.
+// Holds the seat whose tasks have waited longest to be moved. What took
+// them before finds its id no more.
 func (q *Queries) TakeTasks(ctx context.Context, hold pgtype.Interval) (BotSeatTaskMove, error) {
 	row := q.db.QueryRow(ctx, takeTasks, hold)
 	var i BotSeatTaskMove
@@ -1527,46 +1534,45 @@ func (q *Queries) TakeTasks(ctx context.Context, hold pgtype.Interval) (BotSeatT
 
 const taskPast = `-- name: TaskPast :one
 UPDATE bot_seat_task_moves SET after_page = CASE WHEN walked THEN after_page ELSE $1 END, due_at = now() + $2::interval
-WHERE id = $3 AND after_page = $4
+WHERE id = $3
 RETURNING after_page
 `
 
 type TaskPastParams struct {
-	Page      pgtype.UUID
-	Hold      pgtype.Interval
-	ID        pgtype.UUID
-	AfterPage pgtype.UUID
+	Page pgtype.UUID
+	Hold pgtype.Interval
+	ID   pgtype.UUID
 }
 
 func (q *Queries) TaskPast(ctx context.Context, arg TaskPastParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, taskPast,
-		arg.Page,
-		arg.Hold,
-		arg.ID,
-		arg.AfterPage,
-	)
+	row := q.db.QueryRow(ctx, taskPast, arg.Page, arg.Hold, arg.ID)
 	var after_page pgtype.UUID
 	err := row.Scan(&after_page)
 	return after_page, err
 }
 
 const tasksAgain = `-- name: TasksAgain :many
-SELECT l.page FROM bot_seat_task_left l WHERE l.seat_grn = $1 AND l.again ORDER BY l.page
+SELECT l.page, coalesce(l.giver_grn, '')::text AS giver_grn FROM bot_seat_task_left l WHERE l.seat_grn = $1 AND l.again ORDER BY l.page
 `
 
-func (q *Queries) TasksAgain(ctx context.Context, seatGrn string) ([]pgtype.UUID, error) {
+type TasksAgainRow struct {
+	Page     pgtype.UUID
+	GiverGrn string
+}
+
+func (q *Queries) TasksAgain(ctx context.Context, seatGrn string) ([]TasksAgainRow, error) {
 	rows, err := q.db.Query(ctx, tasksAgain, seatGrn)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []TasksAgainRow
 	for rows.Next() {
-		var page pgtype.UUID
-		if err := rows.Scan(&page); err != nil {
+		var i TasksAgainRow
+		if err := rows.Scan(&i.Page, &i.GiverGrn); err != nil {
 			return nil, err
 		}
-		items = append(items, page)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1577,13 +1583,19 @@ func (q *Queries) TasksAgain(ctx context.Context, seatGrn string) ([]pgtype.UUID
 const tasksLater = `-- name: TasksLater :execrows
 UPDATE bot_seat_task_moves m SET walked = true, tries = m.tries + 1,
     due_at = now() + least(interval '1 minute' * power(2, least(m.tries, 6)), interval '1 hour')
-WHERE m.id = $1 AND EXISTS (SELECT 1 FROM bot_seat_task_left l WHERE l.seat_grn = m.seat_grn AND l.again)
+WHERE m.id = $1 AND m.tries + 1 < $2::integer
+    AND EXISTS (SELECT 1 FROM bot_seat_task_left l WHERE l.seat_grn = m.seat_grn AND l.again)
 `
 
+type TasksLaterParams struct {
+	ID  pgtype.UUID
+	Max int32
+}
+
 // Has the pages that failed looked at again, later each time and within
-// an hour.
-func (q *Queries) TasksLater(ctx context.Context, id pgtype.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, tasksLater, id)
+// an hour, until they were looked at max times.
+func (q *Queries) TasksLater(ctx context.Context, arg TasksLaterParams) (int64, error) {
+	result, err := q.db.Exec(ctx, tasksLater, arg.ID, arg.Max)
 	if err != nil {
 		return 0, err
 	}

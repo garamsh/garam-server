@@ -24,3 +24,10 @@ CREATE TABLE bot_chat_forgets (
 );
 
 CREATE INDEX bot_chat_forgets_bot_idx ON bot_chat_forgets (bot_grn, seq);
+
+-- Deleting a message sets these to NULL, which without an index reads
+-- the whole table once for each message of a deleted chat.
+CREATE INDEX org_messages_replied_to_idx ON org_messages (replied_to)
+    WHERE replied_to IS NOT NULL;
+CREATE INDEX bot_chat_turns_reply_idx ON bot_chat_turns (reply_id)
+    WHERE reply_id IS NOT NULL;

@@ -131,7 +131,9 @@ function When({ at, read }: { at: string; read: ReadAt }) {
     <time
       dateTime={at}
       suppressHydrationWarning
-      className="shrink-0 text-caption font-normal text-muted-foreground"
+      // The row's menu button lies over the time while it is shown,
+      // which on a touch screen it never is.
+      className="shrink-0 text-caption font-normal text-muted-foreground group-hover/chat:invisible group-has-[:focus-visible]/chat:invisible group-has-[[data-state=open]]/chat:invisible touch:visible!"
     >
       {dayOf(at, timeZone) === dayOf(read.now, timeZone)
         ? clockOf(at, timeZone)

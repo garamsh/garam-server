@@ -8,7 +8,7 @@ The server's side of garam ADR-0413.
 ## Context
 
 A person names, archives and deletes their chats. An organization's chat
-is kept here as messages, attachments, read marks, chat turns and the
+is kept here as messages, read marks, chat turns and the
 conversation's name (`bot_chat_contexts`); what the engine recorded under
 that name is in the bot's workspace, which this server cannot reach. A
 reply, a claim and a post may run while a person deletes.
@@ -39,7 +39,12 @@ reply, a claim and a post may run while a person deletes.
   the bot says the records are gone.
 - A turn a bot is answering is not stopped; its answer is refused.
 - A delete and a reply to a turn posted during it can deadlock;
-  PostgreSQL aborts one, and nothing of it is kept.
+  PostgreSQL aborts one, and nothing of it is kept. A deletion that was
+  stopped is made again, three times in all.
+- A turn's reply and a message's answer to another are indexed, so
+  deleting a message does not read either table whole.
+- A bot registered from a person's own computer is never told: what that
+  computer recorded of the chat stays, and the console says so.
 - A bot whose process predates the routes keeps its records until it is
   replaced.
 
