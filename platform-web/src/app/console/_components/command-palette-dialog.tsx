@@ -271,9 +271,11 @@ export function CommandPaletteDialog({
                       className="flex-col items-start gap-0.5"
                     >
                       <span>{action.label}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {action.consequence}
-                      </span>
+                      {action.consequence && (
+                        <span className="text-xs text-muted-foreground">
+                          {action.consequence}
+                        </span>
+                      )}
                     </CommandItem>
                   ))}
                 </CommandGroup>

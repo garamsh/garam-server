@@ -484,7 +484,7 @@ Members and bots of an organization talk in its chat
 - Each person names and archives a chat for themselves
   (`setChatSettings`), and a message written in an archived chat takes
   it out of the archive. `deleteChat` removes a person's chat with a
-  bot, its words and attachments, and asks the bot to forget the
+  bot and its words, and asks the bot to forget the
   engine's records
   ([ADR-0413](./adr/0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md),
   `platform/migrations/000209_chat_settings.up.sql`). Another's chat

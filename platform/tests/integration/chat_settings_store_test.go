@@ -278,3 +278,66 @@ func TestChatStore_ADeletionWaitsForATurnBeingTaken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, names, 1)
 }
+
+// TestChatStore_ADeletionStoppedByADeadlockIsMadeAgain holds that a
+// turn posted after the deletion locked the chat's turns, and answered
+// meanwhile, does not fail the deletion PostgreSQL stops.
+func TestChatStore_ADeletionStoppedByADeadlockIsMadeAgain(t *testing.T) {
+	ctx := context.Background()
+	c := newChatBots(t, "chatlock")
+	helper := c.helper.String()
+	c.say(t, c.ada, helper, "one")
+	const lockOrg = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`
+
+	// Holds the deletion where it has locked the turns and not yet the chat.
+	hold, err := c.world.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = hold.Rollback(ctx) }()
+	_, err = hold.Exec(ctx, lockOrg, c.world.org.String())
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() { done <- c.store.Delete(ctx, c.world.org, c.ada, helper) }()
+	waiting := func(n int) {
+		require.Eventually(t, func() bool {
+			var got int
+			err := c.world.pool.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+				AND (classid::bigint << 32 | objid::bigint) = hashtextextended($1, 0)`, c.world.org.String()).Scan(&got)
+			return err == nil && got == n
+		}, 5*time.Second, 10*time.Millisecond)
+	}
+	waiting(1)
+
+	// A message and its turn that the deletion did not see, written
+	// without the chat's lock as this test holds it.
+	var late string
+	require.NoError(t, c.world.pool.QueryRow(ctx, `INSERT INTO org_messages (org_grn, sender_grn, recipient_grn, to_group, body)
+		VALUES ($1, $2, $3, false, 'late') RETURNING id`, c.world.org.String(), c.ada, helper).Scan(&late))
+	_, err = c.world.pool.Exec(ctx, `INSERT INTO bot_chat_turns (org_grn, bot_grn, message_id, message_seq)
+		SELECT org_grn, $2, id, seq FROM org_messages WHERE id = $1`, late, helper)
+	require.NoError(t, err)
+
+	answer, err := c.world.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = answer.Rollback(ctx) }()
+	// The answer never looks for the deadlock, so the deletion is stopped.
+	_, err = answer.Exec(ctx, `SET LOCAL deadlock_timeout = '30s'`)
+	require.NoError(t, err)
+	_, err = answer.Exec(ctx, `SELECT 1 FROM bot_chat_turns WHERE message_id = $1 FOR UPDATE`, late)
+	require.NoError(t, err)
+	answered := make(chan error, 1)
+	go func() {
+		_, err := answer.Exec(ctx, lockOrg, c.world.org.String())
+		if err == nil {
+			err = answer.Commit(ctx)
+		}
+		answered <- err
+	}()
+	waiting(2)
+
+	require.NoError(t, hold.Commit(ctx))
+	require.NoError(t, <-answered)
+	require.NoError(t, <-done)
+	got, _ := c.of(t, c.ada)
+	assert.NotContains(t, got, helper)
+}

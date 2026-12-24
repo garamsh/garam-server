@@ -1,7 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use cedar_policy::EntityUid;
-use decision::{Cause, Engine, EntitySlice, EntitySource, OrgGrn};
+use decision::{BatchSource, Cause, Engine, EntitySlice, EntitySource, OrgGrn};
 use serde_json::Value;
 use sqlx::types::Json;
 use sqlx::{PgPool, Postgres, Row, Transaction};
@@ -51,19 +51,30 @@ impl EntityStore {
         Ok(applied)
     }
 
-    /// Reads the principal, the resource and everything each reaches.
-    pub async fn read_slice(
-        &self,
-        principal: &EntityUid,
-        resource: &EntityUid,
-    ) -> Result<EntitySlice, Error> {
+    /// Reads the entities of `named` and everything each reaches, in one
+    /// statement however many are named.
+    async fn read_held(&self, named: &[EntityUid]) -> Result<Held, Error> {
+        let named: HashSet<Key> = named.iter().map(key).collect();
+        let mut held = Held {
+            engine: self.engine.clone(),
+            found: HashMap::new(),
+            named,
+        };
+        if held.named.is_empty() {
+            return Ok(held);
+        }
+        let (types, ids): (Vec<&str>, Vec<&str>) = held
+            .named
+            .iter()
+            .map(|(entity_type, id)| (entity_type.as_str(), id.as_str()))
+            .unzip();
         let rows = sqlx::query(
             // Each step looks the keys it holds up one at a time: a join
             // the planner may hash reads both tables whole, so one
             // question would cost in proportion to every organization's
             // entities. `OFFSET 0` keeps the subquery from being joined so.
             "WITH RECURSIVE reached (entity_type, entity_id) AS (
-                 VALUES ($1::text, $2::text), ($3::text, $4::text)
+                 SELECT * FROM unnest($1::text[], $2::text[])
                  UNION
                  SELECT next.target_type, next.target_id
                  FROM reached
@@ -75,7 +86,8 @@ impl EntityStore {
                      OFFSET 0
                  ) next
              )
-             SELECT found.entity_type, found.entity_id, found.document
+             SELECT found.entity_type, found.entity_id, found.document,
+                    named.types, named.ids
              FROM reached
              CROSS JOIN LATERAL (
                  SELECT entity_type, entity_id, document
@@ -84,33 +96,45 @@ impl EntityStore {
                    AND entities.entity_id = reached.entity_id
                  OFFSET 0
              ) found
+             CROSS JOIN LATERAL (
+                 SELECT coalesce(array_agg(target_type), '{}') AS types,
+                        coalesce(array_agg(target_id), '{}') AS ids
+                 FROM entity_references
+                 WHERE entity_references.entity_type = reached.entity_type
+                   AND entity_references.entity_id = reached.entity_id
+             ) named
              WHERE found.document IS NOT NULL",
         )
-        .bind(principal.type_name().to_string())
-        .bind(principal.id().unescaped())
-        .bind(resource.type_name().to_string())
-        .bind(resource.id().unescaped())
+        .bind(&types)
+        .bind(&ids)
         .fetch_all(&self.pool)
         .await
         .map_err(Error::Store)?;
 
-        let mut documents = Vec::with_capacity(rows.len());
         for row in rows {
+            let read = |name: &str| row.try_get::<String, _>(name).map_err(Error::Store);
+            let of = |name: &str| row.try_get::<Vec<String>, _>(name).map_err(Error::Store);
             let document: Json<Value> = row.try_get("document").map_err(Error::Store)?;
-            documents.push(document.0);
+            held.found.insert(
+                (read("entity_type")?, read("entity_id")?),
+                Found {
+                    document: document.0,
+                    reaches: of("types")?.into_iter().zip(of("ids")?).collect(),
+                },
+            );
         }
-        let org = documents
-            .iter()
-            .find(|document| names(document, resource))
-            .and_then(|document| document.pointer("/attrs/org/__entity/id"))
-            .and_then(Value::as_str)
-            .map(OrgGrn::new);
-        keep_live_parents(&mut documents);
-        let entities = self
-            .engine
-            .entities(Value::Array(documents))
-            .map_err(Error::Stored)?;
-        Ok(EntitySlice { entities, org })
+        Ok(held)
+    }
+
+    /// Reads the principal, the resource and everything each reaches.
+    pub async fn read_slice(
+        &self,
+        principal: &EntityUid,
+        resource: &EntityUid,
+    ) -> Result<EntitySlice, Error> {
+        self.read_held(&[principal.clone(), resource.clone()])
+            .await?
+            .take(principal, resource)
     }
 }
 
@@ -126,10 +150,77 @@ impl EntitySource for EntityStore {
     }
 }
 
-fn names(document: &Value, uid: &EntityUid) -> bool {
-    document.pointer("/uid/type").and_then(Value::as_str)
-        == Some(uid.type_name().to_string().as_str())
-        && document.pointer("/uid/id").and_then(Value::as_str) == Some(uid.id().unescaped())
+impl BatchSource for EntityStore {
+    type Held = Held;
+
+    async fn hold(&self, named: &[EntityUid]) -> Result<Held, Cause> {
+        self.read_held(named).await.map_err(Cause::from)
+    }
+}
+
+/// An entity's type and identifier, as the tables key it.
+type Key = (String, String);
+
+fn key(uid: &EntityUid) -> Key {
+    (uid.type_name().to_string(), uid.id().unescaped().to_owned())
+}
+
+#[derive(Debug)]
+struct Found {
+    document: Value,
+    reaches: Vec<Key>,
+}
+
+/// Entities one statement read. A slice of it holds what its principal
+/// and its resource reach and nothing another question named.
+#[derive(Debug)]
+pub struct Held {
+    engine: Engine,
+    named: HashSet<Key>,
+    found: HashMap<Key, Found>,
+}
+
+impl Held {
+    fn take(&self, principal: &EntityUid, resource: &EntityUid) -> Result<EntitySlice, Error> {
+        let resource = key(resource);
+        let mut documents = Vec::new();
+        let mut reached = HashSet::new();
+        let mut next = vec![key(principal), resource.clone()];
+        // One that was not read is not one the store does not hold.
+        if !next.iter().all(|key| self.named.contains(key)) {
+            return Err(Error::NotNamed);
+        }
+        while let Some(key) = next.pop() {
+            if let Some(found) = self.found.get(&key)
+                && reached.insert(key)
+            {
+                documents.push(found.document.clone());
+                next.extend(found.reaches.iter().cloned());
+            }
+        }
+        let org = self
+            .found
+            .get(&resource)
+            .and_then(|found| found.document.pointer("/attrs/org/__entity/id"))
+            .and_then(Value::as_str)
+            .map(OrgGrn::new);
+        keep_live_parents(&mut documents);
+        let entities = self
+            .engine
+            .entities(Value::Array(documents))
+            .map_err(Error::Stored)?;
+        Ok(EntitySlice { entities, org })
+    }
+}
+
+impl EntitySource for Held {
+    async fn slice(
+        &self,
+        principal: &EntityUid,
+        resource: &EntityUid,
+    ) -> Result<EntitySlice, Cause> {
+        self.take(principal, resource).map_err(Cause::from)
+    }
 }
 
 /// Drops every parent with no row here. Cedar honours a parent that has
