@@ -28,11 +28,12 @@ func TestCoworkRecent_HoldsAgainstTheSchema(t *testing.T) {
 	first := made(document.NodeDraft{Title: "First"})
 	task := made(document.NodeDraft{Title: "Chore", Properties: document.Properties(assigneeOf(ada))})
 	made(document.NodeDraft{Title: "Notes of the chore", Parent: task.ID})
-	made(document.NodeDraft{Title: "scan.pdf", Kind: document.NodeFile, Parent: first.ID})
 	gone := made(document.NodeDraft{Title: "Old"})
 	_, err := store.TrashNode(ctx, w.org, ada, gone.ID, nil)
 	require.NoError(t, err)
 	second := made(document.NodeDraft{Title: "Second", Parent: first.ID})
+	// A file under a page further down can be in no drawer.
+	made(document.NodeDraft{Title: "scan.pdf", Kind: document.NodeFile, Parent: second.ID})
 
 	latest, err := store.Recent(ctx, w.org, document.Cursor{}, 1)
 	require.NoError(t, err)

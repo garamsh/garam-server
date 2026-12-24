@@ -82,6 +82,10 @@ func (s *Server) readableRecent(r *http.Request, c *caller, size int) ([]documen
 			sheet := n.SheetOf()
 			return cowork.IsDrawer(n.Kind, n.Parent, &sheet)
 		})
+		batch, err = s.withoutAttachments(r.Context(), c, batch)
+		if err != nil {
+			return nil, err
+		}
 		shown, err := visible(r.Context(), batch)
 		if err != nil {
 			return nil, err
@@ -92,6 +96,29 @@ func (s *Server) readableRecent(r *http.Request, c *caller, size int) ([]documen
 		}
 	}
 	return kept[:min(len(kept), size)], nil
+}
+
+// withoutAttachments drops the files under a page that is no drawer. The
+// store has left out those under anything but a page at the top, so the
+// mark of the page above decides, which only its sheet says.
+func (s *Server) withoutAttachments(ctx context.Context, c *caller, nodes []document.Node) ([]document.Node, error) {
+	var above []string
+	for _, n := range nodes {
+		if n.Kind == cowork.PageKindFile && n.Parent != "" && !slices.Contains(above, n.Parent) {
+			above = append(above, n.Parent)
+		}
+	}
+	if len(above) == 0 {
+		return nodes, nil
+	}
+	sheets, err := s.cowork.ParentSheets(ctx, c.org, above)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(nodes, func(n document.Node) bool {
+		return n.Kind == cowork.PageKindFile && n.Parent != "" &&
+			!cowork.IsDrawer(cowork.PageKindPage, "", sheets[n.Parent])
+	}), nil
 }
 
 // parentTitles answers the titles of the pages above nodes that the

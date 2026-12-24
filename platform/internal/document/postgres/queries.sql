@@ -544,15 +544,16 @@ WHERE n.org_grn = @org_grn AND v.node_id = @node_id AND v.version = @version;
 
 -- name: ListRecentPages :many
 -- The pages that changed last, without bodies, the latest first: none in
--- the trash, none of the bots' memory, no task or file under a page and
--- nothing under one (ADR-0416). (after_at, after_id) is the last page a
+-- the trash, none of the bots' memory, no task and nothing under one, and
+-- no file under a page that cannot be a drawer (ADR-0416). (after_at, after_id) is the last page a
 -- read opened.
 WITH RECURSIVE out_of_it AS (
     (SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = @org_grn AND m.reserved = 'memory'
      UNION ALL
      SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE c.org_grn = @org_grn
      UNION ALL
-     SELECT c.id FROM cowork_nodes c WHERE c.org_grn = @org_grn AND c.kind = 'file' AND c.parent_id IS NOT NULL)
+     SELECT c.id FROM cowork_nodes c JOIN cowork_nodes p ON p.id = c.parent_id
+     WHERE c.org_grn = @org_grn AND c.kind = 'file' AND (p.parent_id IS NOT NULL OR p.kind <> 'page'))
     UNION
     SELECT c.id FROM cowork_nodes c JOIN out_of_it o ON c.parent_id = o.id
 )

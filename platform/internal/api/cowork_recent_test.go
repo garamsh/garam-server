@@ -44,13 +44,24 @@ func (s recentCowork) PageTitles(_ context.Context, _ grn.GRN, ids []string) (ma
 	return out, nil
 }
 
+func (s recentCowork) ParentSheets(_ context.Context, _ grn.GRN, ids []string) (map[string]*cowork.Sheet, error) {
+	out := map[string]*cowork.Sheet{}
+	for _, id := range ids {
+		out[id] = s.nodes[id].Sheet
+	}
+	return out, nil
+}
+
 func pageID(n int) string { return fmt.Sprintf("7a000000-0000-4000-8000-%012d", n) }
 
 func recentFixture(t *testing.T, pages ...document.Node) (*registrationFixture, *[]policydecision.Question, map[string]bool) {
 	t.Helper()
 	f, store, _, _ := newBotCoworkFixture(t)
 	for i := range pages {
-		pages[i].Kind, pages[i].Version = document.NodePage, 1
+		if pages[i].Kind == "" {
+			pages[i].Kind = document.NodePage
+		}
+		pages[i].Version = 1
 		pages[i].ChangedAt = time.Date(2026, 1, 1, 0, 0, len(pages)-i, 0, time.UTC)
 		store.nodes[pages[i].ID] = pages[i]
 	}
@@ -120,6 +131,23 @@ func TestCoworkRecent_AsksOfABoundedNumberOfPages(t *testing.T) {
 	}
 	// Three batches of ten, and the right to read the organization's.
 	assert.LessOrEqual(t, reads, 31)
+}
+
+func TestCoworkRecent_ListsADrawersFilesAndNoAttachment(t *testing.T) {
+	shelf, plain := pageID(3), pageID(4)
+	drawer := cowork.NewDrawer()
+	f, _, _ := recentFixture(t,
+		document.Node{ID: pageID(1), Title: "prices.xlsx", Kind: document.NodeFile, Parent: shelf},
+		document.Node{ID: pageID(2), Title: "scan.pdf", Kind: document.NodeFile, Parent: plain},
+		document.Node{ID: shelf, Title: "Budget", Sheet: &drawer},
+		document.Node{ID: plain, Title: "Notes"},
+	)
+
+	var titles []string
+	for _, p := range recentList(t, f, "") {
+		titles = append(titles, p.Title)
+	}
+	assert.Equal(t, []string{"prices.xlsx", "Notes"}, titles)
 }
 
 func TestCoworkRecent_TakesNoParent(t *testing.T) {
