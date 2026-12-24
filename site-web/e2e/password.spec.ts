@@ -66,7 +66,7 @@ async function registerAccount(
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page).toHaveURL(
-    `${CONSOLE_URL}/console/orgs/${credential.orgSlug}`,
+    `${CONSOLE_URL}/console/chat?org=${credential.orgSlug}`,
   );
   await context.close();
 }

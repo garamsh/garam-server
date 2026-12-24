@@ -167,7 +167,12 @@ export {
   endBotRegistration,
   type RegistrationState,
 } from "./api/registration-writes";
-export { markChatRead, postChatMessage } from "./api/chat-writes";
+export {
+  deleteChat,
+  markChatRead,
+  postChatMessage,
+  setChatSettings,
+} from "./api/chat-writes";
 export { sendOrgMail, type OrgMailState } from "./api/org-mail-writes";
 export {
   changeWorkItem,
@@ -233,6 +238,7 @@ export {
   CoworkError,
   type WebCoworkPort,
 } from "./api/cowork-port";
+export { createFilePort } from "./api/cowork-files";
 export { commentMethods } from "./api/cowork-comments";
 export { dropUnsent, holdsUnsent, replyStore } from "./api/cowork-unsent";
 export { inTime } from "./api/cowork-wait";

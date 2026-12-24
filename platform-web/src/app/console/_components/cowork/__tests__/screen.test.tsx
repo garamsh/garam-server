@@ -994,3 +994,80 @@ describe("who a page is shared with", () => {
     ).toBeDisabled();
   });
 });
+
+describe("files let go on a drawer's page", () => {
+  it("are sent to it as they are", async () => {
+    const asked: unknown[] = [];
+    server.use(
+      http.get("*/api/v1/orgs/acme/cowork/usage", () =>
+        HttpResponse.json({
+          bytes: 0,
+          limit: 0,
+          files: {
+            available: true,
+            used: 0,
+            reserved: 0,
+            returning: 0,
+            limit: 100,
+            fileLimit: 100,
+          },
+        }),
+      ),
+      http.post("*/api/v1/orgs/acme/cowork/uploads", async ({ request }) => {
+        asked.push(await request.json());
+        return HttpResponse.json(
+          { detail: "no", reason: "storage_full", left: 0, returning: 0 },
+          { status: 409 },
+        );
+      }),
+    );
+    const drawer = page({
+      id: "p-scans",
+      title: "Scans",
+      sheet: { ...untouched, drawer: true },
+    });
+    const title = await open("p-scans", [drawer]);
+    const dataTransfer = {
+      types: ["Files"],
+      files: [new File(["abc"], "a.txt")],
+    };
+
+    fireEvent.dragOver(title, { dataTransfer });
+    fireEvent.drop(title, { dataTransfer });
+
+    await vi.waitFor(() =>
+      expect(asked).toEqual([{ name: "a.txt", size: 3, parent: "p-scans" }]),
+    );
+  });
+});
+
+describe("finding in a drawer", () => {
+  it("lists the pages below it that hold the words, and no other", async () => {
+    let asked = "";
+    const drawer = page({
+      id: "p-scans",
+      title: "Scans",
+      sheet: { ...untouched, drawer: true },
+    });
+    const inside = page({ id: "p-march", title: "March", parent: "p-scans" });
+    await open("p-scans", [drawer, inside]);
+    server.use(
+      http.get(`${BASE}/page-search`, ({ request }) => {
+        asked = new URL(request.url).search;
+        return HttpResponse.json({
+          pages: [page({ id: "p-deep", title: "Receipt", parent: "p-march" })],
+        });
+      }),
+    );
+    const user = userEvent.setup();
+
+    await user.click(
+      screen.getByRole("button", { name: en["cowork.w.drawer.find"] }),
+    );
+    await user.keyboard("rec");
+
+    const found = await screen.findByRole("option", { name: /Receipt/ });
+    expect(found).toHaveTextContent("March");
+    expect(asked).toBe("?q=rec&under=p-scans");
+  });
+});

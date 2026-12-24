@@ -21,6 +21,11 @@ const nextConfig: NextConfig = {
   // the runtime it needs (deploy/local/Dockerfile.web).
   output: "standalone",
   env: { EXCALIDRAW_PACKAGE: excalidraw },
+  // The console draws no picture through `next/image`, so the
+  // optimizer's address is closed, and it keeps no cache on disk:
+  // without the zero the server still makes the folder as it starts,
+  // which the image's account may not.
+  images: { unoptimized: true, maximumDiskCacheSize: 0 },
   // Dependencies are installed once for the workspace, in the root's
   // node_modules, so tracing starts there and the server sits at
   // .next/standalone/platform-web/server.js.

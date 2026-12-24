@@ -379,6 +379,10 @@ conversation and no other
   more, so `chat.SweepOrphanedTurns`, run by `serve machine`
   (`platform/internal/cli/machine.go`), ends its open turns with the
   notice every 30 seconds.
+- **A deleted chat is forgotten between tasks.** The process reads the
+  conversation names to forget from `listBotChatForgets` and drops each
+  with `ackBotChatForget` once its workspace says the records are gone
+  ([ADR-0413](./adr/0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md)).
 - **`replyBotChat` answers a turn** with the bot's message in its
   conversation, to the person and replying to their message, one per
   turn; a second reply answers the first. A reply writes no turn, and a

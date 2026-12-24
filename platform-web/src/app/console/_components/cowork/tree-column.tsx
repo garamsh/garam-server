@@ -5,6 +5,7 @@ import {
   PageTree,
   type TreeMove,
 } from "@garam/design/cowork/tree/page-tree.tsx";
+import { sendToDrawer } from "@garam/design/cowork/files/drawer-uploads.ts";
 import { Pin } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
@@ -15,9 +16,10 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { IntentLink } from "../intent-link";
 import { parseConsolePath } from "../navigation";
 import { moveReaches } from "./access";
+import { drawerWrite, mayBeDrawer } from "./drawers";
 import { useCoworkEnv } from "./env";
 import { coworkHref, TYPE_ICON } from "./links";
-import { usePort } from "./ports";
+import { useFiles, usePort } from "./ports";
 import { withoutFiles } from "./without-files";
 import { useShellCowork, type ShellCowork } from "./report";
 import { notify } from "./toasts";
@@ -43,7 +45,13 @@ function Column({
   shell: ShellCowork;
   onNavigate?: () => void;
 }) {
-  const env = useCoworkEnv(shell.people, shell.teams);
+  const user = shell.people.find((p) => p.you)?.id ?? "";
+  const files = useFiles(shell.org, usePort(user, shell.org));
+  const extra = useMemo(
+    () => ({ files, signedIn: { person: user, org: shell.org } }),
+    [files, user, shell.org],
+  );
+  const env = useCoworkEnv(shell.people, shell.teams, undefined, extra);
   return (
     <CoworkProvider env={env}>
       <Rows shell={shell} onNavigate={onNavigate} />
@@ -64,7 +72,8 @@ function Rows({
   const location = parseConsolePath(usePathname());
   const current = location.kind === "org" ? (location.item ?? null) : null;
   const port = usePort(shell.people.find((p) => p.you)?.id ?? "", org);
-  const { people, teams } = useEnv();
+  const env = useEnv();
+  const { people, teams } = env;
   // A page with access of its own takes none from those above, which the
   // tree says: no share list is read to draw it. A row is marked where the
   // server says its page is shared.
@@ -83,8 +92,8 @@ function Rows({
     () => new Map(shell.tree.map((p) => [p.id, p.access.role])),
     [shell.tree],
   );
-  const kinds = useMemo(
-    () => new Map(shell.tree.map((p) => [p.id, p.kind])),
+  const wires = useMemo(
+    () => new Map(shell.tree.map((p) => [p.id, p])),
     [shell.tree],
   );
   const run = async (work: () => Promise<unknown>) => {
@@ -124,19 +133,10 @@ function Rows({
       open: at ? (current ?? undefined) : undefined,
     });
   };
-  // A server that knows no drawers leaves a page behind, and is said so.
   const drawer = (
     work: () => Promise<unknown>,
     refusal: "cowork.noDrawers" | "cowork.pageNoDrawer",
-  ) =>
-    run(() =>
-      work().catch((error: unknown) => {
-        if ((error as { code?: string }).code !== "cowork.drawer_unknown") {
-          throw error;
-        }
-        notify(t(refusal));
-      }),
-    );
+  ) => run(() => drawerWrite(work, () => notify(t(refusal))));
   const newDrawer = () =>
     drawer(async () => {
       const made = await port.createPage(null, childrenOf(null).at(-1)?.id, {
@@ -208,11 +208,15 @@ function Rows({
         current={current}
         roleOn={(page) => roles.get(page.id) ?? "view"}
         rules={rules}
-        iconOf={(page) => TYPE_ICON[kinds.get(page.id) ?? "page"]}
+        iconOf={(page) => TYPE_ICON[wires.get(page.id)?.kind ?? "page"]}
         onOpen={open}
         onNewPage={(parent) => void create(parent)}
         onMove={(to) => void move(to)}
         onTrash={trash}
+        onFiles={(id, dropped, folder) => {
+          if (folder) notify(env.t("drawer.noFolders"));
+          sendToDrawer(env, id, dropped);
+        }}
         onNewDrawer={
           shell.drawers && shell.mayWrite ? () => void newDrawer() : undefined
         }
@@ -222,7 +226,10 @@ function Rows({
                 void drawer(() => port.setDrawer!(id, on), "cowork.noDrawers")
             : undefined
         }
-        mayBeDrawer={(page) => kinds.get(page.id) === "page"}
+        mayBeDrawer={(page) => {
+          const wire = wires.get(page.id);
+          return !!wire && mayBeDrawer(wire);
+        }}
       />
     </div>
   );

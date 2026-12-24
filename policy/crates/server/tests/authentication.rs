@@ -4,13 +4,17 @@
 #![cfg(test)]
 
 mod caller_tokens;
+mod held;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use caller_tokens::*;
 use cedar_policy::EntityUid;
-use decision::{Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource};
+use decision::{
+    BatchSource, Cause, Engine, EntitySlice, EntitySource, OrgGrn, OrgPolicies, PolicySource,
+};
 use entity::{Applied, EntityChange, Error};
+use held::Held;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use rsa::RsaPrivateKey;
 use rsa::pkcs1::{EncodeRsaPrivateKey, LineEnding};
@@ -24,6 +28,7 @@ use tokio_stream::wrappers::TcpListenerStream;
 use tonic::transport::{Channel, Server};
 use tonic::{Code, Request};
 
+#[derive(Clone)]
 struct Empty(Engine);
 
 impl PolicySource for Empty {
@@ -38,6 +43,14 @@ impl EntitySource for Empty {
             entities: self.0.entities(json!([]))?,
             org: None,
         })
+    }
+}
+
+impl BatchSource for Empty {
+    type Held = Held<Self>;
+
+    async fn hold(&self, named: &[EntityUid]) -> Result<Held<Self>, Cause> {
+        Ok(Held::of(self.clone(), named))
     }
 }
 

@@ -314,7 +314,9 @@ on hosted runners.
   runners at once, which every repository of the account shares.
   `ci-ok` needs all of them and fails
   when one failed, was cancelled, or was skipped while something was
-  selected for it. A promotion into `main` selects every module, and
+  selected for it. A draft runs none of these jobs: `ci-ok` alone runs
+  on it and fails, and marking it ready for review runs the checks on
+  the same head. A promotion into `main` selects every module, and
   so does a push to `dev`, so what a pull request skipped runs once
   after it lands. Merges that land during that run share the next one.
   A push to `dev` that changes `docs/` alone runs the gates that read
@@ -3148,7 +3150,8 @@ ADRs:
 - [0402](./adr/0402-a-batch-of-questions-reads-an-organizations-policies-once-and-is-decided-several-at-a-time.md)
   — a batch of questions reads and composes an organization's policies
   once, keeps nothing past the request, and is decided several
-  questions at a time, answered in the order asked; accepted
+  questions at a time, answered in the order asked; accepted; superseded
+  in part by 0414
 - [0403](./adr/0403-garam-names-the-conversation-a-person-has-with-a-cluster-bot-at-random-and-hands-the-name-out-with-each-chat-turn.md)
   — garam keeps a random name for the conversation of one person and one
   cluster bot and hands it out with each chat turn, so the bot continues
@@ -3183,3 +3186,12 @@ ADRs:
   received it; a bot that writes must be able to read the bot that would
   receive; supersedes in part 0394 (decisions 8, 10 and 16); accepted,
   built
+- [0413](./adr/0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md)
+  — a chat is named and archived per person and deleted in one
+  transaction, and the conversation's name is kept until the bot says it
+  forgot; the server's side of garam ADR-0413; accepted
+- [0414](./adr/0414-a-batch-of-questions-reads-its-entities-in-one-statement-and-the-policy-service-compiles-no-statement.md)
+  — the entities of a batch of questions are read in one statement, each
+  question is decided on what it reaches alone, and the policy service's
+  connections have `jit` off; supersedes in part 0402 (decision 3);
+  accepted, built

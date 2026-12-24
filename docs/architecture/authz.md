@@ -126,8 +126,11 @@ question is decided by policies older than its entities: the platform
 delivers a page's restriction before the page, so whoever finds the
 page finds it restricted.
 Nothing is kept past the request, so a write the service has answered
-is read by the next one. Each question still reads its own entities,
-by index lookups alone.
+is read by the next one. The entities of a batch are read in one
+statement, by index lookups alone, over a connection with `jit` off,
+each question is decided on those it would have read by itself, and a
+batch with a question its caller may not ask reads none
+([ADR-0414](./adr/0414-a-batch-of-questions-reads-its-entities-in-one-statement-and-the-policy-service-compiles-no-statement.md)).
 
 **An outside service asks the policy service** under
 [ADR-0348](./adr/0348-the-policy-service-decides-for-registered-outside-services-by-the-names-mvmd-gives-and-an-outside-service-asks-only-of-its-own-organizations-resources.md):

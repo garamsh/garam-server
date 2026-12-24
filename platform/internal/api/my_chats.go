@@ -143,6 +143,13 @@ func (s *Server) chatsAfter(r *http.Request, u *user.User, o ownOrg, from listfi
 		item := apigen.MyChat{
 			Org: o.grn.Identifier, OrgName: o.name, With: v.With, WithName: optional(party.Name),
 			Group: v.IsGroup, Unread: v.Unread, Teams: []apigen.MyChatTeam{},
+			Name: optional(v.Name),
+		}
+		if v.Archived {
+			item.Archived = &v.Archived
+		}
+		if party.Gone {
+			item.Gone = &party.Gone
 		}
 		for _, t := range party.Teams {
 			switch {

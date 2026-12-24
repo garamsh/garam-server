@@ -21,8 +21,16 @@ export type ShellChat = {
   /** The GRN of the other participant, or of the group. */
   with: string;
   group: boolean;
-  /** The name the organization has for it, else the GRN's last segment. */
+  /**
+   * The name the organization has for it, else the GRN's last segment;
+   * empty for a bot that is gone and left no name.
+   */
   name: string;
+  /** The caller's own name for the chat. */
+  named?: string;
+  archived?: boolean;
+  /** The other one is a bot that is gone. */
+  gone?: boolean;
   unread: number;
   /** When the last message was said. */
   at: string | null;

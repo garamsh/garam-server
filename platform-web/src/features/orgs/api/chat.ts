@@ -22,6 +22,8 @@ export type MyChat = Conversation & {
   org: string;
   orgName: string;
   withName?: string;
+  /** The other one is a bot that is gone. */
+  gone?: boolean;
   teams: { grn: string; name: string }[];
   moreTeams: number;
 };
@@ -72,6 +74,9 @@ const MyChatListParser = parserFor<MyChatList>()(
         orgName: z.string(),
         with: z.string(),
         withName: z.string().optional(),
+        gone: z.boolean().optional(),
+        name: z.string().optional(),
+        archived: z.boolean().optional(),
         group: z.boolean(),
         last: ChatMessageParser.optional(),
         unread: z.number(),
