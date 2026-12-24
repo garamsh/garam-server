@@ -146,14 +146,13 @@ function todoRows(
     timeZone: "UTC",
   });
   return entries.map(({ page }) => {
-    const { due, status } = page.properties;
+    const due = When.safeParse(page.properties.due);
+    const { status } = page.properties;
     return {
       id: page.id,
       title: page.title,
-      when:
-        typeof due === "string" && due !== ""
-          ? day.format(new Date(`${due.slice(0, 10)}T00:00:00Z`))
-          : "",
+      // A due date is a day, which reads as that day's midnight in UTC.
+      when: due.success ? day.format(new Date(due.data.start)) : "",
       aside:
         status === "doing" || status === "waiting"
           ? t(`cowork.w.status.${status}`)

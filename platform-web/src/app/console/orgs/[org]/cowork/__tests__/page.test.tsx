@@ -181,7 +181,7 @@ describe("the organization's Cowork home", () => {
               page: coworkPage({
                 id: "p-todo",
                 title: "Read the draft",
-                properties: { due: "2026-12-24", status: "waiting" },
+                properties: { due: { start: "2026-12-24" }, status: "waiting" },
               }),
               roles: ["assignee"],
             },
