@@ -96,8 +96,8 @@ report of every step to every viewer is load nobody reads.
     - A row is answered and kept while its work runs and for one hour
       after it ended, and for one hour after its PC was last heard. A
       running work whose PC has been silent for 90 seconds is not
-      answered until the PC is heard again. The read holds to the hour by itself, and a sweep each
-      minute deletes what is past it.
+      answered until the PC is heard again. The read holds to the hour
+      by itself, and a sweep each minute deletes what is past it.
     - Deleting a personal bot or a registration deletes its rows in the
       same transaction, and deleting the person deletes theirs. The PC
       takes back the rows of a chat it deletes, and signing the PC out
