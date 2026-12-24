@@ -20,10 +20,10 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -211,9 +211,11 @@ type Store interface {
 // or why it cannot be kept.
 func Name(s string) (string, error) {
 	s = strings.TrimSpace(s)
-	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > MaxNameRunes ||
-		strings.ContainsFunc(s, unicode.IsControl) {
+	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > MaxNameRunes {
 		return "", ErrName
+	}
+	if err := naming.Check(s); err != nil {
+		return "", err
 	}
 	return s, nil
 }

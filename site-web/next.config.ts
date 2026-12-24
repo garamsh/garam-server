@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
   // The optimizer resizes only the pictures the site ships with; any
   // other address of this origin is refused.
   images: {
+    // Below the size of the volume the chart mounts for it
+    // (deploy/charts/garam/templates/site.yaml).
+    maximumDiskCacheSize: 32_000_000,
     localPatterns: [
       { pathname: "/landing/**", search: "" },
       { pathname: "/apple/**", search: "" },

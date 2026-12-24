@@ -123,6 +123,14 @@ function routes(port: number, preview: "ok" | "refused") {
   return redeemed;
 }
 
+/**
+ * Lets React run the work it has already scheduled. Such work reads
+ * `window` even where it changes nothing, so a test waits for it before
+ * it takes `window` away, and before the page is left: what comes after
+ * the leaving is what the test is about.
+ */
+const reactIdle = () => new Promise((done) => setTimeout(done, 50));
+
 let vnc: Awaited<ReturnType<typeof vncServer>>;
 
 afterEach(() => {
@@ -193,6 +201,7 @@ describe("bot screen", () => {
       .click(screen.getByRole("button", { name: "View screen" }));
     await screen.findByRole("button", { name: "Operate" });
 
+    await reactIdle();
     unmount();
     // A state set now is one set after the page is gone: React reads
     // `window` for it, and the run fails on the error.
@@ -222,6 +231,7 @@ describe("bot screen", () => {
       .click(screen.getByRole("button", { name: "View screen" }));
     await asked.promise;
 
+    await reactIdle();
     unmount();
     // As above: a state set now fails the run.
     vi.stubGlobal("window", undefined);

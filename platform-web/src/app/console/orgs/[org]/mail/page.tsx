@@ -2,16 +2,21 @@ import type { Metadata } from "next";
 
 import { LocalTime } from "@/components/local-time";
 import Link from "next/link";
+import { Fragment, Suspense } from "react";
 
 import { getSession } from "@/features/auth";
 import { lookupMyOrgMail } from "@/features/orgs";
 import { tasksServed } from "@/features/orgs/actions";
 import { readLocale } from "@/lib/locale-server";
+import type { Locale } from "@/lib/locale";
 import { translator } from "@/lib/messages";
 import { Banner } from "@garam/design/components/banner";
+import { InboxRule } from "@garam/design/components/inbox";
 
 import { orgHref } from "../../../_components/navigation";
 import { Inbox } from "../../../_components/tasks/inbox";
+import { InOrgs, MailFrom } from "../../../_components/tasks/inbox-context";
+import { RowsLoading } from "../../../_components/tasks/rows-loading";
 import { UnreadLine } from "../../../_components/unread-line";
 import { ListPage } from "../../../_components/templates/list-page";
 import { MailHeader } from "./_components/mail-header";
@@ -55,47 +60,101 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
   const asked = [retry ?? []].flat();
   const locale = await readLocale();
   const t = translator(locale);
-  const [read, served, session] = await Promise.all([
-    lookupMyOrgMail(older, only),
-    tasksServed(),
-    getSession(),
-  ]);
+  const [served, session] = await Promise.all([tasksServed(), getSession()]);
   // Where the server holds tasks this is the person's Inbox, the
   // organization's mail under its notices; elsewhere it is the mail.
   const inbox = served && session.status === "signed-in";
-  const framed = (body: React.ReactNode, count?: number) =>
-    inbox ? (
+  const body = mail({ org, older, only, asked, tried, locale, inbox });
+  if (inbox) {
+    // The mail is not waited for: the Inbox shows its own lists first.
+    return (
       <Inbox
         person={session.user.grn}
         initialTab={older || tab === "notices" ? "notices" : "tasks"}
       >
-        <section
-          aria-label={t("orgMail.title")}
-          className="flex flex-col gap-4"
-        >
-          <h2 className="text-sm font-semibold text-muted-foreground">
-            {t("orgMail.title")}
-          </h2>
-          {body}
-        </section>
+        <Suspense fallback={<RowsLoading />}>
+          {body.then((read) =>
+            // Where no mail came there is nothing to head.
+            read.bare ? (
+              read.body
+            ) : (
+              <>
+                {/* Said only of organizations: with none named and
+                    something not read, there may yet be mail. */}
+                {read.orgs?.length ? <MailFrom orgs={read.orgs} /> : null}
+                {/* What names no organization stays however narrowed. */}
+                <InOrgs
+                  orgs={
+                    read.outside ? undefined : read.orgs?.map((one) => one.id)
+                  }
+                >
+                  <InboxRule />
+                  <section
+                    aria-label={t("orgMail.section")}
+                    className="flex flex-col gap-4 px-3"
+                  >
+                    <h2 className="text-sm font-semibold text-muted-foreground">
+                      {t("orgMail.section")}
+                    </h2>
+                    {read.body}
+                  </section>
+                </InOrgs>
+              </>
+            ),
+          )}
+        </Suspense>
       </Inbox>
-    ) : (
-      <ListPage title={t("orgMail.title")} count={count}>
-        {body}
-      </ListPage>
     );
+  }
+  const read = await body;
+  return (
+    <ListPage title={t("orgMail.title")} count={read.count}>
+      {read.body}
+    </ListPage>
+  );
+}
 
+/** The mail as this page lists it, and how many letters there are. */
+async function mail({
+  org,
+  older,
+  only,
+  asked,
+  tried,
+  locale,
+  inbox,
+}: {
+  org: string;
+  older?: string;
+  only?: string;
+  asked: string[];
+  tried?: string;
+  locale: Locale;
+  inbox: boolean;
+}): Promise<{
+  body: React.ReactNode;
+  count?: number;
+  bare?: boolean;
+  /** Whom the mail, or what is said to be missing of it, is from. */
+  orgs?: { id: string; name: string }[];
+  /** Whether some of it, of no organization named, was not read. */
+  outside?: boolean;
+}> {
+  const t = translator(locale);
+  const read = await lookupMyOrgMail(older, only);
   if (read.status !== "ok") {
-    return framed(
-      <Banner
-        tone={read.status === "unreachable" ? "warn" : "info"}
-        title={t(
-          read.status === "unreachable"
-            ? "orgMail.unreachable"
-            : "orgMail.readRefused",
-        )}
-      />,
-    );
+    return {
+      body: (
+        <Banner
+          tone={read.status === "unreachable" ? "warn" : "info"}
+          title={t(
+            read.status === "unreachable"
+              ? "orgMail.unreachable"
+              : "orgMail.readRefused",
+          )}
+        />
+      ),
+    };
   }
 
   // An organization asked for again is read alone, with the token this
@@ -126,7 +185,7 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
   const missed = lacking.filter(
     (one) => !found.some((part) => part.org === one.org),
   );
-  const mail =
+  const listed =
     found.length === 0
       ? read.data.mail
       : [
@@ -156,17 +215,28 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
   const olderHref = read.data.nextPageToken
     ? pageHref(read.data.nextPageToken, only)
     : undefined;
-  return framed(
+  const none = listed.length === 0 && missed.length === 0 && !outside;
+  if (inbox && none && !older)
+    return { body: <MailFrom orgs={[]} />, bare: true };
+  const body = (
     <>
-      {missed.map((one) => (
-        <UnreadLine
-          key={one.org}
-          words={t("orgMail.orgUnread", { name: one.name })}
-          retry={t("orgMail.retry")}
-          retryName={t("orgMail.retryOrg", { name: one.name })}
-          again={again(one.org)}
-        />
-      ))}
+      {missed.map((one) => {
+        const line = (
+          <UnreadLine
+            words={t("orgMail.orgUnread", { name: one.name })}
+            retry={t("orgMail.retry")}
+            retryName={t("orgMail.retryOrg", { name: one.name })}
+            again={again(one.org)}
+          />
+        );
+        return inbox ? (
+          <InOrgs key={one.org} orgs={[one.org]}>
+            {line}
+          </InOrgs>
+        ) : (
+          <Fragment key={one.org}>{line}</Fragment>
+        );
+      })}
       {outside && (
         <UnreadLine
           words={t("orgMail.outsideUnread")}
@@ -174,23 +244,32 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
           again={again()}
         />
       )}
-      {mail.length === 0 && missed.length === 0 && !outside ? (
+      {none ? (
         <p role="note" className="text-muted-foreground">
           {t("orgMail.none")}
         </p>
-      ) : mail.length === 0 ? null : (
+      ) : listed.length === 0 ? null : (
         <ul aria-label={t("orgMail.title")} className="flex flex-col gap-4">
-          {mail.map((one) => (
-            <li key={one.id}>
-              <article className="flex flex-col gap-2 rounded-xl border p-4">
-                <MailHeader
-                  mail={one}
-                  time={<LocalTime value={one.sentAt} locale={locale} />}
-                />
-                <p className="whitespace-pre-wrap break-words">{one.body}</p>
-              </article>
-            </li>
-          ))}
+          {listed.map((one) => {
+            const item = (
+              <li>
+                <article className="flex flex-col gap-2 rounded-xl border p-4">
+                  <MailHeader
+                    mail={one}
+                    time={<LocalTime value={one.sentAt} locale={locale} />}
+                  />
+                  <p className="whitespace-pre-wrap break-words">{one.body}</p>
+                </article>
+              </li>
+            );
+            return inbox ? (
+              <InOrgs key={one.id} orgs={[one.org]}>
+                {item}
+              </InOrgs>
+            ) : (
+              <Fragment key={one.id}>{item}</Fragment>
+            );
+          })}
         </ul>
       )}
       {(older || olderHref || found.some((part) => part.next)) && (
@@ -223,7 +302,16 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
           )}
         </nav>
       )}
-    </>,
-    mail.length,
+    </>
   );
+  const orgs = new Map([
+    ...missed.map((one) => [one.org, one.name] as const),
+    ...listed.map((one) => [one.org, one.orgName] as const),
+  ]);
+  return {
+    body,
+    outside,
+    count: listed.length,
+    orgs: [...orgs].map(([id, name]) => ({ id, name })),
+  };
 }

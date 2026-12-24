@@ -435,11 +435,16 @@ export async function getManagers(org: string, id: string) {
   });
 }
 
-/** The pages whose title or body holds the words, the best first. */
-export async function searchPages(org: string, words: string) {
+/**
+ * The pages whose title or body holds the words, the best first, those
+ * below `under` alone where it is named.
+ */
+export async function searchPages(org: string, words: string, under?: string) {
   return reply(async () => {
     const found = await called(
-      `${cowork(org)}/page-search?q=${encodeURIComponent(words)}`,
+      `${cowork(org)}/page-search?q=${encodeURIComponent(words)}${
+        under ? `&under=${encodeURIComponent(Id.parse(under))}` : ""
+      }`,
       PageListParser,
     );
     return found.pages;

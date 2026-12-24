@@ -103,6 +103,13 @@ export async function setChatSettings(
       },
     );
   } catch (error) {
+    if (
+      error instanceof GaramApiError &&
+      error.reason?.code === "name.unseen"
+    ) {
+      const t = translator(await readLocale());
+      return { status: "error", message: t("chat.nameUnseen") };
+    }
     return refusal(error);
   }
   revalidatePath(`/console/orgs/${org}/chat`, "layout");
@@ -125,8 +132,10 @@ export async function deleteChat(chat: {
       method: "DELETE",
     });
   } catch (error) {
-    if (!(error instanceof GaramApiError && error.status === 404))
-      return refusal(error);
+    const gone =
+      error instanceof GaramApiError &&
+      error.reason?.code === "message.chat_not_found";
+    if (!gone) return refusal(error);
   }
   revalidatePath(`/console/orgs/${org}/chat`, "layout");
   return { status: "done" };

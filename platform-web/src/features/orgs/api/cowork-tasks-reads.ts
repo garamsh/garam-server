@@ -3,13 +3,19 @@
 // The reads of tasks and notices (ADR-0377). Those a screen asks again
 // and again are asked over GET (`cowork-read-table.ts`) and answer a
 // refusal rather than throw it, so what is already drawn can stay.
+import { seen } from "./tasks-served";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { z } from "zod";
 
 import { GaramApiError, garamFetchAuthenticated, parserFor } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import { QuestionShape, TASK_WAIT, TaskShape } from "./cowork-task-model";
+import {
+  QuestionShape,
+  TASK_WAIT,
+  TaskShape,
+  Person,
+} from "./cowork-task-model";
 import { pagePath, reply, send, type TaskReply } from "./cowork-task-reply";
 import { everyOrgPath, type ListHow, ListHowShape, OrgId } from "./every-org";
 
@@ -50,7 +56,7 @@ const NoticeListParser = parserFor<Schemas["CoworkNoticeList"] & ListHow>()(
         thread: z.string().optional(),
         title: z.string(),
         kind: z.custom<Schemas["CoworkNotice"]["kind"]>(),
-        by: z.object({ id: z.string(), name: z.string(), bot: z.boolean() }),
+        by: Person,
         at: z.string(),
         read: z.boolean(),
       }),
@@ -146,10 +152,13 @@ export async function markNoticesRead(ids: string[]) {
  * screens with tasks say it where they read.
  */
 export async function tasksServed(): Promise<boolean> {
+  // No screen waits for this read again.
+  if (seen.tasks) return true;
   try {
     await garamFetchAuthenticated("/me/cowork/tasks?pageSize=1", z.unknown(), {
       signal: AbortSignal.timeout(TASK_WAIT),
     });
+    seen.tasks = true;
     return true;
   } catch (error) {
     if (error instanceof GaramApiError) return error.status !== 404;
