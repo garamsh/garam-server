@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
+import { useHomeWords } from "../_components/cowork/home-words";
 import { OpenMenu } from "../_components/tasks/open-menu";
 
 /**
@@ -23,6 +24,7 @@ export function SharedDocuments({
 }) {
   const t = useTranslator();
   const locale = useLocale();
+  const words = useHomeWords(t("cowork.sharedWithMe.none"));
   return (
     <CoworkHome
       title={t("shell.menu.documents")}
@@ -30,15 +32,7 @@ export function SharedDocuments({
       locale={locale}
       now={new Date(now)}
       timeZone={timeZone}
-      words={{
-        newPage: t("cowork.w.newPage"),
-        empty: t("cowork.sharedWithMe.none"),
-        untitled: t("cowork.w.untitled"),
-        justNow: t("cowork.w.justNow"),
-        mySchedule: t("cowork.home.mySchedule"),
-        myTodos: t("cowork.home.myTodos"),
-        reading: t("cowork.home.reading"),
-      }}
+      words={words}
       rows={rows.map((row) => ({ ...row, id: row.share, icon: FileText }))}
       open={(share, className, children) => (
         <Link

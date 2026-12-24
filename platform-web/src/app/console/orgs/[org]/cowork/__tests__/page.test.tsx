@@ -151,72 +151,15 @@ describe("the organization's Cowork home", () => {
     await shown();
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      /^Cowork$/,
+      /^Recent$/,
     );
+    expect(
+      screen.getByRole("region", { name: /Today|Yesterday|Earlier|Past 7/ }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /^Launch plan\s*Meetings/ }),
     ).toHaveAttribute("href", "/console/orgs/acme/cowork/p-plan");
     expect(screen.queryByRole("link", { name: /memory/ })).toBeNull();
-  });
-
-  it("shows the caller's to-dos and the meetings not over", async () => {
-    answer([PLAN]);
-    const meeting = (id: string, title: string, start: string) => ({
-      page: coworkPage({ id, title, properties: { when: { start } } }),
-      roles: ["attendee"],
-    });
-    server.use(
-      http.get(`${BASE}/agenda/scheduled`, () =>
-        HttpResponse.json({
-          entries: [
-            meeting("p-past", "Last week", "2000-01-01T09:00:00Z"),
-            meeting("p-next", "Review", "2999-01-01T09:00:00Z"),
-          ],
-        }),
-      ),
-      http.get(`${BASE}/agenda/assigned`, () =>
-        HttpResponse.json({
-          entries: [
-            {
-              page: coworkPage({
-                id: "p-todo",
-                title: "Read the draft",
-                properties: { due: { start: "2026-12-24" }, status: "waiting" },
-              }),
-              roles: ["assignee"],
-            },
-          ],
-        }),
-      ),
-    );
-    await shown();
-
-    const schedule = screen.getByRole("region", { name: "My schedule" });
-    expect(within(schedule).getByRole("link")).toHaveTextContent("Review");
-    expect(
-      within(screen.getByRole("region", { name: "My to-dos" })).getByRole(
-        "link",
-      ),
-    ).toHaveTextContent(/Dec 24.*Read the draft.*Waiting/);
-  });
-
-  it("makes a new page after the last at the top", async () => {
-    const sent: unknown[] = [];
-    answer([MEMORY, PLAN]);
-    server.use(
-      http.post(`${BASE}/pages`, async ({ request }) => {
-        sent.push(await request.json());
-        return HttpResponse.json(coworkPage({ id: "p-made", title: "" }));
-      }),
-    );
-    await shown();
-
-    fireEvent.click(screen.getByRole("button", { name: "New page" }));
-
-    await waitFor(() =>
-      expect(pushed.mock.calls).toEqual([["/console/orgs/acme/cowork/p-made"]]),
-    );
-    expect(sent).toEqual([{ after: "p-plan" }]);
   });
 
   it("says a refused read was refused, not that there is no page", async () => {

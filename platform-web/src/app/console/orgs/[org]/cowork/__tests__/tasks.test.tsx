@@ -109,7 +109,6 @@ describe("tasks in Cowork", () => {
     expect(asked.sort()).toEqual([
       "page-tree true",
       "pages true",
-      "pages true",
       // The home's list of what changed last holds no task by itself.
       "pages true",
     ]);

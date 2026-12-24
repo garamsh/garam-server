@@ -3,11 +3,13 @@
 import { Command as CommandPrimitive } from "cmdk";
 import {
   Building2,
+  Calendar,
   FolderGit2,
   Monitor,
   Moon,
   Plus,
   Search,
+  SquareCheck,
   Sun,
   Trash2,
 } from "lucide-react";
@@ -25,13 +27,14 @@ import {
 import { Kbd } from "@garam/design/ui/kbd";
 import { MemberMark } from "@/components/member-mark";
 import {
+  listMyCoworkAgenda,
   searchOrgObjects,
   type FoundKind,
   type FoundObject,
   type ObjectSearch,
 } from "@/features/orgs/actions";
 import { useTheme } from "@/hooks/use-theme";
-import { useTranslator } from "@/lib/messages/locale-context";
+import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 import type { MessageKey } from "@/lib/messages";
 
 import { TYPE_ICON, coworkHref } from "./cowork/links";
@@ -103,6 +106,52 @@ function useObjectSearch(org: string | null, query: string) {
     search,
   };
 }
+
+/**
+ * The caller's schedules and to-dos, which no screen lists (ADR-0416):
+ * the groups whose name what is typed begins, read the first time one
+ * is named.
+ */
+function useMine(org: string | null, query: string) {
+  const t = useTranslator();
+  const term = query.trim().toLowerCase();
+  const named = MINE.filter(
+    ({ heading }) => term !== "" && t(heading).toLowerCase().startsWith(term),
+  );
+  const wanted = org !== null && named.length > 0;
+  const [answer, setAnswer] = useState<{
+    org: string;
+    mine: Awaited<ReturnType<typeof listMyCoworkAgenda>>;
+  } | null>(null);
+  useEffect(() => {
+    if (!wanted || org === null) return;
+    let live = true;
+    listMyCoworkAgenda(org).then(
+      (mine) => live && setAnswer({ org, mine }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [org, wanted]);
+  if (answer?.org !== org) return [];
+  return named.map((group) => ({ ...group, rows: answer.mine[group.list] }));
+}
+
+const MINE = [
+  { list: "schedule", heading: "cowork.home.mySchedule", icon: Calendar },
+  { list: "todos", heading: "cowork.home.myTodos", icon: SquareCheck },
+] as const;
+
+// A meeting says its day and time, a to-do its day, which reads as that
+// day's midnight in UTC.
+const whenSaid = (list: string, at: string, locale: string) =>
+  new Intl.DateTimeFormat(
+    locale,
+    list === "schedule"
+      ? { weekday: "short", hour: "2-digit", minute: "2-digit" }
+      : { month: "short", day: "numeric", timeZone: "UTC" },
+  ).format(new Date(at));
 
 /** A found object's mark: a member's shape, or its section's icon. */
 function ObjectMark({
@@ -189,6 +238,8 @@ export function CommandPaletteDialog({
   const shell = useOrgShell(org);
   const actions = usePageActions();
   const [search, setSearch] = useState("");
+  const mine = useMine(actionsOnly ? null : org, search);
+  const locale = useLocale();
   // A page action opens its own dialog once this one has closed, so
   // the two never hold focus at once.
   const deferred = useRef<(() => void) | null>(null);
@@ -257,6 +308,34 @@ export function CommandPaletteDialog({
                     ? t("palette.empty.searching")
                     : t("palette.empty.nothing")}
               </CommandEmpty>
+              {org !== null &&
+                mine.map(
+                  ({ list, heading, icon: Icon, rows }) =>
+                    rows.length > 0 && (
+                      <CommandGroup key={list} heading={t(heading)}>
+                        {rows.map((row) => (
+                          <CommandItem
+                            key={row.id}
+                            value={`mine ${list} ${row.id}`}
+                            keywords={[t(heading)]}
+                            onSelect={() =>
+                              run(() => router.push(coworkHref(org, row.id)))
+                            }
+                          >
+                            <Icon />
+                            <span className="min-w-0 flex-1 truncate">
+                              {row.title || t("cowork.w.untitled")}
+                            </span>
+                            {row.at && (
+                              <span className="text-xs text-muted-foreground">
+                                {whenSaid(list, row.at, locale)}
+                              </span>
+                            )}
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    ),
+                )}
               {actions.length > 0 && (
                 <CommandGroup heading={t("palette.group.actions")}>
                   {actions.map((action) => (
