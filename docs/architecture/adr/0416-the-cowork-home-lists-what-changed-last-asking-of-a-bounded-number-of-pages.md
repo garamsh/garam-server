@@ -21,9 +21,11 @@ twenty.
    token, since it is a first screen and not a way through the tree. It
    takes neither `parent` nor `trashed`, and an errand is refused it.
 2. **It holds no page that is no work of its own**: none in the trash or
-   the bots' memory, no task or page under one, no file under a page, and
-   no drawer. All but the drawers are left out in the query; a drawer is
-   told apart by the sheet, as the screens tell it.
+   the bots' memory, no task or page under one, no drawer, and no file
+   attached to a page. A file at the top or in a drawer is listed. A
+   drawer is told apart by the sheet, as the screens tell it: the query
+   keeps a file only at the top or under a page at the top, and the
+   sheets of those parents say which of them are drawers.
 3. **It asks about at most three batches of the size asked for**
    (`readableRecent`). Each batch is asked at once, what the caller may
    not read is dropped and the next is read, so a caller who may read
@@ -35,9 +37,13 @@ twenty.
 5. **Index `cowork_nodes_recent`** (migration 000213) holds the pages
    outside the trash by organization and time of change.
 6. **The console draws `lib/design`'s `CoworkHome`** on the
-   organization's Cowork home, with the caller's schedules and to-dos
-   above the list, and on the pages shared with the person. The home's
-   rows carry no menu; the tree beside them has it.
+   organization's Cowork home and on the pages shared with the person:
+   one list by day, with no cards above it. The home's rows carry no
+   menu; the tree beside them has it.
+7. **The caller's schedules and to-dos open from the command palette**,
+   each under its group when the group's name is typed, read when the
+   palette opens. The console's menu has no way to the organization's
+   home, so the palette is where both apps keep them.
 
 ## Consequences
 
