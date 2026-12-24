@@ -74,9 +74,40 @@ report of every step to every viewer is load nobody reads.
 10. **A process or a client of before is served as it was.** A turn with
     no report has no work, and every new member is optional.
 
-The report of a person's own PC (`reportMyRunner`) may later carry the
-name of a work, sealed and answered to the bot's owner alone. garam
-takes and keeps none now.
+11. **The names a PC's bots gave their works are kept apart from
+    presence**, for their owner alone (garam ADR-0417 decision 10).
+    - The PC sends them by a route of the person's own session, for the
+      bots that session may report with `reportMyRunner`, at most once
+      in 2 seconds and only as a name comes, changes or ends. An entry
+      is the bot, a random identifier the PC made, the name, the state
+      and the two times. It has no member for a message, a step or an
+      output, an unknown member is refused, and so is a name of more
+      than 60 characters or more than one line. The refusal quotes no
+      part of the name. `reportMyRunner` itself is unchanged.
+    - The name is sealed under the owner's own space key, with an
+      information string of its own, bound to the owner, the bot and the
+      row. Where the key cannot be had the row is not written.
+    - One route answers them, to the session of the person who owns
+      them. It takes no organization and asks no policy, so no grant
+      opens it, and a bot's token and a delegated one are refused.
+      Asking for another person's bot answers as for one that does not
+      exist. The rows carry no organization, and no list, stream, audit
+      record, log or trace reads them.
+    - A row is answered and kept while its work runs and for one hour
+      after it ended, and for one hour after its PC was last heard. A
+      running work whose PC has been silent for 90 seconds is not
+      answered until the PC is heard again. The read holds to the hour by itself, and a sweep each
+      minute deletes what is past it.
+    - Deleting a personal bot or a registration deletes its rows in the
+      same transaction, and deleting the person deletes theirs. The PC
+      takes back the rows of a chat it deletes, and signing the PC out
+      deletes all it sent.
+    - The tests of the change put one marked name in and look for it in
+      the answers and errors of every route a teammate, an admin of the
+      organization and a bot may call that tells of the bot, in the
+      stream, the log, the traces and the audit records, and in the
+      stored row's bytes. A test stops the clock past the hour, and one
+      deletes the bot.
 
 ## Consequences
 
@@ -88,7 +119,11 @@ takes and keeps none now.
   each turn. A database backup holds it, sealed, as long as it is kept.
 - An organization whose key service is out of reach sees works without
   words until it is back; what was dropped meanwhile stays dropped.
-- The key's rotation reads two more tables.
+- The key's rotation reads three more tables, one of them under the
+  keys of persons.
+- garam-server opens a name to answer its owner, so its seal protects
+  the database and its backups and not against who holds the root key. A
+  backup holds a name, sealed, past its hour.
 
 ## Signs the decision was wrong
 
@@ -97,3 +132,5 @@ takes and keeps none now.
   removed.
 - A stop answered and a bot that still works a minute later.
 - Most kept output is never opened.
+- A row of a PC's name older than an hour after its end, or one of a bot
+  that is gone.

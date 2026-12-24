@@ -3199,5 +3199,6 @@ ADRs:
 - [0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
   — a chat turn keeps its work's name, steps and capped output sealed
   under the organization's space key, streamed to the person of the
-  conversation alone, and is stopped by them; the server's side of garam
-  ADR-0417; supersedes in part 0413; accepted, not built
+  conversation alone, and is stopped by them; the names a PC's bots give
+  their works are sealed for their owner alone; the server's side of
+  garam ADR-0417; supersedes in part 0413; accepted, not built
