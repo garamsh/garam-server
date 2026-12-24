@@ -38,6 +38,7 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.refused": "보내지 못했습니다. 작성한 내용을 확인하세요.",
   "chat.unread": "읽지 않음 {count}",
   "chat.messages": "메시지",
+  "chat.copy": "복사",
   "chat.you": "나",
   "chat.older": "이전 메시지 보기",
   "chat.latest": "최신 메시지로",

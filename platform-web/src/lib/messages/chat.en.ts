@@ -36,6 +36,7 @@ export const chatEn = {
   "chat.refused": "Couldn't send. Check what you wrote.",
   "chat.unread": "{count} unread",
   "chat.messages": "Messages",
+  "chat.copy": "Copy",
   "chat.you": "You",
   "chat.older": "Show earlier messages",
   "chat.latest": "Back to the latest",

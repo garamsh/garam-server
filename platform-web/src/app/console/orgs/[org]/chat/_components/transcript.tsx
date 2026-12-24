@@ -78,8 +78,18 @@ export function Transcript({
       ),
       under: <MessageCards id={message.id} />,
       after: message.after,
+      text: message.text,
     };
   });
   // No name of its own: the scrolling region around it is "Messages".
-  return <ChatTranscript lines={lines} direct={direct} />;
+  return (
+    <ChatTranscript
+      lines={lines}
+      direct={direct}
+      copy={{
+        label: t("chat.copy"),
+        write: (text) => navigator.clipboard.writeText(text),
+      }}
+    />
+  );
 }
