@@ -13,9 +13,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"fmt"
+	"sync"
+
 	"github.com/garamsh/garam-server/platform/internal/contact"
+	"github.com/garamsh/garam-server/platform/internal/document"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -286,4 +292,196 @@ func TestBotSeatAPI_AStopMovesNoTaskTwice(t *testing.T) {
 		assert.Len(t, moves, 2, "given to the seat, and once to the bot")
 	}
 	assert.Empty(t, w.told("ada", address))
+}
+
+// given gives a new page to the address as ada, under a page or none.
+func (w seatHTTP) given(title, under, address string) string {
+	w.t.Helper()
+	draft := map[string]any{"title": title, "kind": "page"}
+	if under != "" {
+		draft["parent"] = under
+	}
+	id := w.ok(http.StatusCreated, "ada", http.MethodPost, pages, draft)["id"].(string)
+	status, out := w.assign("ada", id, address)
+	require.Equal(w.t, http.StatusOK, status, out)
+	return id
+}
+
+// TestBotSeatAPI_ATaskUnderAListedPageIsRefused has the page of a task
+// be under one shared only to those listed, which neither the bot that
+// comes nor who gave it is. It is no failure to look at again.
+func TestBotSeatAPI_ATaskUnderAListedPageIsRefused(t *testing.T) {
+	w := newSeatHTTP(t)
+	w.moving()
+	w.defaultRole("edit")
+	address, seat := w.make("ada", nil)
+	top := w.page("Board", "page")["id"].(string)
+	id := w.ok(http.StatusCreated, "dee", http.MethodPost, tasks, map[string]any{"title": "Plan", "assignee": address, "parent": top})["page"].(string)
+	w.listOnly(top)
+
+	bot := w.accept("bob", w.ask("ada", address, "bob"))
+	w.moved()
+	assert.Equal(t, address, assigneeIn(w.task("ada", id)))
+	told := w.told("dee", address)
+	require.Len(t, told, 1)
+	assert.Contains(t, told[0], id)
+
+	w.ok(http.StatusNoContent, "ada", http.MethodDelete, seat+"?version=1&bot="+url.QueryEscape(bot.String()), nil)
+	w.moved()
+	assert.NotContains(t, w.ok(http.StatusOK, "ada", http.MethodGet, pages+"/"+id, nil)["properties"], "assignee", "the address of no seat")
+	assert.Len(t, w.told("dee", address), 2)
+}
+
+// crossed is a store of pages that somebody writes to while a page is
+// read: the page is as it was before and its last move as it is after.
+type crossed struct {
+	document.NodeStore
+	once  sync.Once
+	write func()
+}
+
+func (c *crossed) Tasks(ctx context.Context, of grn.GRN, who string, ids []string) ([]document.TaskPage, error) {
+	was, err := c.NodeStore.Tasks(ctx, of, who, ids)
+	if err != nil || len(was) == 0 {
+		return was, err
+	}
+	c.once.Do(func() {
+		c.write()
+		var now []document.TaskPage
+		if now, err = c.NodeStore.Tasks(ctx, of, who, ids); err == nil && len(now) == len(was) {
+			for i := range was {
+				was[i].Last = now[i].Last
+			}
+		}
+	})
+	return was, err
+}
+
+// TestBotSeatAPI_WhoIsGivenATaskMeanwhileKeepsIt has ada give a task to
+// dee between the reading of its page and of its last move.
+func TestBotSeatAPI_WhoIsGivenATaskMeanwhileKeepsIt(t *testing.T) {
+	for _, gone := range []bool{false, true} {
+		t.Run(map[bool]string{false: "a bot came", true: "the seat is gone"}[gone], func(t *testing.T) {
+			w := newSeatHTTP(t)
+			w.defaultRole("edit")
+			address, seat := w.make("ada", nil)
+			id := w.given("Plan", "", address)
+			crossing := &crossed{NodeStore: documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))}
+			crossing.write = func() {
+				last, err := crossing.NodeStore.Moves(context.Background(), orgRootGRN("acme"), id, "", 1)
+				if assert.NoError(t, err) && assert.Len(t, last, 1) {
+					assert.NoError(t, crossing.MoveTask(context.Background(), orgRootGRN("acme"), w.user("ada").String(), id,
+						document.TaskStep{Move: cowork.MoveAssign, Over: last[0].ID, To: w.user("dee").String()}))
+				}
+			}
+			if gone {
+				w.ok(http.StatusNoContent, "ada", http.MethodDelete, seat+"?version=1", nil)
+			} else {
+				w.accept("bob", w.ask("ada", address, "bob"))
+			}
+			w.srv.WithCowork(crossing)
+			w.moving()
+			w.moved()
+			assert.Equal(t, w.user("dee").String(), assigneeIn(w.task("ada", id)))
+			moves := listed(w.ok(http.StatusOK, "ada", http.MethodGet, pages+"/"+id+"/task/moves", nil)["moves"])
+			assert.Len(t, moves, 2, "to the seat and to dee")
+			assert.Empty(t, w.told("ada", address))
+		})
+	}
+}
+
+// TestBotSeatAPI_AStopKeepsNobodyFromBeingTold stops the moving of a
+// deleted seat's task after it is with nobody and before that is written
+// down.
+func TestBotSeatAPI_AStopKeepsNobodyFromBeingTold(t *testing.T) {
+	w := newSeatHTTP(t)
+	w.defaultRole("edit")
+	address, seat := w.make("ada", nil)
+	id := w.ok(http.StatusCreated, "dee", http.MethodPost, tasks, map[string]any{"title": "Plan", "assignee": address, "parent": w.page("Board", "page")["id"]})["page"].(string)
+	w.listOnly(id)
+	w.ok(http.StatusNoContent, "max", http.MethodDelete, seat+"?version=1", nil)
+	w.srv.WithSeats(&stopping{Store: seatpg.New(w.pool), past: 1})
+	stop := w.moving()
+	nobody := func() bool {
+		return w.ok(http.StatusOK, "ada", http.MethodGet, pages+"/"+id, nil)["properties"].(map[string]any)["assignee"] == nil
+	}
+	require.Eventually(t, nobody, 20*time.Second, 20*time.Millisecond)
+	stop()
+	assert.Empty(t, w.told("dee", address))
+
+	w.srv.WithSeats(seatpg.New(w.pool))
+	w.moving()
+	soon := func() bool {
+		execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET due_at = now()`)
+		return len(w.told("dee", address)) > 0
+	}
+	require.Eventually(t, soon, 20*time.Second, 100*time.Millisecond)
+	w.moved()
+	told := w.told("dee", address)
+	require.Len(t, told, 1)
+	assert.Contains(t, told[0], id)
+}
+
+// TestBotSeatAPI_ATaskThatNeverMovesEnds has two pages fail at the last
+// look too, one whose last move and one whose values do not open. Who
+// gave or made them is told, and nothing is looked at any more.
+func TestBotSeatAPI_ATaskThatNeverMovesEnds(t *testing.T) {
+	w := newSeatHTTP(t)
+	address, _ := w.make("ada", nil)
+	const spoilt = ` = set_byte(%[1]s, octet_length(%[1]s) - 1, get_byte(%[1]s, octet_length(%[1]s) - 1) # 1) WHERE `
+	move, values, fine := w.given("Move", "", address), w.given("Values", "", address), w.given("Fine", "", address)
+	execSQL(t, w.pool, `UPDATE cowork_task_moves SET said`+fmt.Sprintf(spoilt, "said")+`node_id = $1`, move)
+	execSQL(t, w.pool, `UPDATE cowork_nodes SET properties_sealed`+fmt.Sprintf(spoilt, "properties_sealed")+`id = $1`, values)
+	bot := w.accept("bob", w.ask("ada", address, "bob"))
+	w.moving()
+	left := func() (n int) {
+		require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT count(*) FROM bot_seat_task_left l JOIN bot_seat_task_moves m USING (seat_grn) WHERE l.again AND m.walked`).Scan(&n))
+		return n
+	}
+	require.Eventually(t, func() bool { return left() == 2 }, 20*time.Second, 20*time.Millisecond)
+	assert.Equal(t, bot.String(), assigneeIn(w.task("ada", fine)))
+	assert.Empty(t, w.told("ada", address))
+	execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET due_at = now(), tries = $1`, seat.MaxTaskLooks-1)
+	w.moved()
+	told := w.told("ada", address)
+	require.Len(t, told, 1)
+	assert.Contains(t, told[0], move)
+	assert.Contains(t, told[0], values)
+	assert.NotContains(t, told[0], fine)
+}
+
+// revoking takes the right to share from who moves a seat's tasks once
+// the first is moved.
+type revoking struct {
+	seat.Store
+	once   sync.Once
+	revoke func()
+}
+
+func (r *revoking) TaskPast(ctx context.Context, t *seat.Tasks, p seat.Past) error {
+	r.once.Do(r.revoke)
+	return r.Store.TaskPast(ctx, t, p)
+}
+
+// TestBotSeatAPI_ARightThatIsGoneSharesNoMorePages holds that the right
+// to share is asked for each page before it is shared, though the pages
+// were asked about together.
+func TestBotSeatAPI_ARightThatIsGoneSharesNoMorePages(t *testing.T) {
+	w := newSeatHTTP(t)
+	w.defaultRole("view")
+	address, _ := w.make("ada", nil)
+	ids := []string{w.given("One", "", address), w.given("Two", "", address), w.given("Three", "", address)}
+	slices.Sort(ids)
+	bot := w.accept("bob", w.ask("oli", address, "bob"))
+	w.srv.WithSeats(&revoking{Store: seatpg.New(w.pool), revoke: func() {
+		w.ok(http.StatusOK, "ada", http.MethodPatch, acmeAPI+"/members/"+url.PathEscape(w.user("oli").String()), map[string]any{"role": "member"})
+	}})
+	w.moving()
+	w.moved()
+	assert.Equal(t, bot.String(), assigneeIn(w.task("ada", ids[0])))
+	for _, id := range ids[1:] {
+		assert.Equal(t, address, assigneeIn(w.task("ada", id)))
+		assert.Zero(t, w.sharedAlone(id))
+	}
+	require.Len(t, w.told("ada", address), 1)
 }

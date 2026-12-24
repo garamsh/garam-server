@@ -25,10 +25,19 @@ type Tasks struct {
 	// After is the last page that was passed.
 	After string
 	// Walked says that every page was passed, and Again are those of them
-	// that failed and are to be looked at again.
+	// that failed and are to be looked at again. Last says that this is
+	// the last look at any page.
 	Walked bool
 	Again  []string
+	Last   bool
+	// Leaving are, by page, who gave the tasks that were about to be
+	// taken from a deleted seat when a process stopped.
+	Leaving map[string]grn.GRN
 }
+
+// MaxTaskLooks is how often a page that fails is looked at, which takes
+// about a day. It has then not gone where it was to.
+const MaxTaskLooks = 30
 
 // Past is a page that is done with for now. Giver is who gave its task,
 // to be told that it did not go where it was to, and the zero GRN where
@@ -45,9 +54,9 @@ const maxPagesTold = 100
 
 const (
 	tasksStayed = "Tasks that you or a bot of yours gave stay with this seat. A bot came to the seat, but whoever " +
-		"confirmed it may not share their pages with it. Share each page with the bot, or give its task to somebody else."
+		"confirmed it may not share their pages with it, or the pages could not be changed. Share each page with the bot, or give its task to somebody else."
 	tasksLeft = "Tasks that you or a bot of yours gave are with nobody now. The seat they were given to was deleted, " +
-		"and whoever deleted it may not share their pages with you."
+		"and whoever deleted it may not share their pages with you, or the pages could not be changed."
 )
 
 // Told is what a member is told of the tasks of pages, theirs or their
@@ -76,6 +85,10 @@ type TaskStore interface {
 	// another process goes on where one stopped, or returns nil where
 	// none are due.
 	TakeTasks(ctx context.Context) (*Tasks, error)
+	// TaskLeaving records who gave the task of a page before it is taken
+	// from a deleted seat, for the process that goes on where this one
+	// stops before TaskPast. It returns ErrChanged as TaskPast does.
+	TaskLeaving(ctx context.Context, t *Tasks, page string, giver grn.GRN) error
 	// TaskPast records a page as p has it. It returns ErrChanged where
 	// the tasks are another process's by now, or go elsewhere.
 	TaskPast(ctx context.Context, t *Tasks, p Past) error

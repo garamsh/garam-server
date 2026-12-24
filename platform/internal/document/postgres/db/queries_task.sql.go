@@ -490,6 +490,40 @@ func (q *Queries) ListTaskMoves(ctx context.Context, arg ListTaskMovesParams) ([
 	return items, nil
 }
 
+const nodeAuthors = `-- name: NodeAuthors :many
+SELECT id, author_grn FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type NodeAuthorsParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type NodeAuthorsRow struct {
+	ID        pgtype.UUID
+	AuthorGrn string
+}
+
+func (q *Queries) NodeAuthors(ctx context.Context, arg NodeAuthorsParams) ([]NodeAuthorsRow, error) {
+	rows, err := q.db.Query(ctx, nodeAuthors, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NodeAuthorsRow
+	for rows.Next() {
+		var i NodeAuthorsRow
+		if err := rows.Scan(&i.ID, &i.AuthorGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openTasksNaming = `-- name: OpenTasksNaming :many
 SELECT p.node_id, n.org_grn FROM cowork_task_people p
 JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL

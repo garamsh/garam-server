@@ -471,10 +471,20 @@ are confirmed, how what is registered today moves, and what an installed
   a member who is not suspended. Nothing is written to a bot from a
   seat's address.
 - 2026-12-24 — decision 8 has a task stay where the bot may not have it.
-  Only an answer that it may not is one. A page that could not be moved
-  for another reason, such as storage that is full, keeps back no other
-  task of the seat. It is looked at again after a minute, and after
-  twice as long each time, to an hour at most.
+  Which answers say so is one table (`taskEnds` in
+  `platform/internal/api/seat_task.go`). A page that could not be moved
+  for any other reason, such as storage that is full or a value that
+  does not open, keeps back no other task of the seat. It is looked at
+  again after a minute, and after twice as long each time, to an hour at
+  most. At the thirtieth look, after about a day, it ends as one the bot
+  may not have, and its giver has the notice, or who made the page where
+  its task does not open. A database or a policy service that does not
+  answer counts as no look.
+- 2026-12-24 — decision 8 moves a task that somebody else may write to
+  meanwhile. A move is refused where the task is given to anybody but
+  the seat or a bot that was in it by then. The right to share is asked
+  again of each page right before it is shared, as the pages are asked
+  about together.
 - 2026-12-24 — decision 8 has the seat's list show its tasks to those
   who may read their pages. garam's contract answers how many there are,
   to who may register bots, and no list of them.
