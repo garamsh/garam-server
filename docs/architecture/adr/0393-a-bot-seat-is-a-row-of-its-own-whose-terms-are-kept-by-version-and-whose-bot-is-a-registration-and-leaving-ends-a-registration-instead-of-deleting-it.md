@@ -430,6 +430,10 @@ are confirmed, how what is registered today moves, and what an installed
   the owners where they left, when a member declines a request, is mail
   from the seat's address. garam ADR-0394 has no other field for it, so
   the reader cannot tell garam's words from a bot's but by the sender.
+  It is to a person alone. What a member's bot wrote is told to its
+  owner, while they are a member and not suspended, and what a bot of
+  the organization's own wrote is told to nobody: a desktop of before
+  the seats cannot read mail from a seat's address.
 - 2026-12-23 — decision 13 refuses a message to a registered bot whole.
   A bot that runs on a cluster is written to as before; it is a member's
   bot, in a seat or registered without one, that takes messages alone.
@@ -461,7 +465,16 @@ are confirmed, how what is registered today moves, and what an installed
 - 2026-12-24 — decision 8 gives a task's giver a notice where the task
   stays. A notice of Cowork is of a page its reader may open, and this
   one may be of a page they no longer may, so it is mail from the seat's
-  address that names the page by its identifier alone.
+  address that names the pages by their identifiers alone. One moving
+  sends one person one message, of all their tasks that stayed. The
+  giver may be a bot, and its owner is told in its place while they are
+  a member who is not suspended. Nothing is written to a bot from a
+  seat's address.
+- 2026-12-24 — decision 8 has a task stay where the bot may not have it.
+  Only an answer that it may not is one. A page that could not be moved
+  for another reason, such as storage that is full, keeps back no other
+  task of the seat. It is looked at again after a minute, and after
+  twice as long each time, to an hour at most.
 - 2026-12-24 — decision 8 has the seat's list show its tasks to those
   who may read their pages. garam's contract answers how many there are,
   to who may register bots, and no list of them.
@@ -471,3 +484,5 @@ are confirmed, how what is registered today moves, and what an installed
   read, and tells nothing of the others: it gives no count, and its page
   token names the last task answered and is there only where another
   that they may read follows. The count stays that of every task.
+  What they may read is asked by the pages' identifiers, before any page
+  is opened.

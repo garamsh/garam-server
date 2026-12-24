@@ -598,6 +598,8 @@ type NamedTask struct {
 	Page string
 	// DoneAt is when it was done, zero for an open one.
 	DoneAt time.Time
+	// MovedAt is when it last moved, for one that Naming answers.
+	MovedAt time.Time
 }
 
 // Party is someone a page of an organization may name: a member, or a
@@ -645,6 +647,9 @@ type TaskStore interface {
 	// Named answers the tasks a query is for in every organization Who
 	// is active in, or in one.
 	Named(ctx context.Context, q TaskQuery) ([]NamedTask, error)
+	// Naming answers the open tasks of org that name one of who, whether
+	// given to them or not, the latest move first. It opens no page.
+	Naming(ctx context.Context, org grn.GRN, who []string) ([]NamedTask, error)
 	// GivenTo answers the open tasks given to one of who, by page after
 	// the page named, "" for the first, up to max, 0 for all. One in the
 	// trash is not among them, and one whose page does not open is logged
@@ -664,4 +669,6 @@ type TaskStore interface {
 	// Reach answers what decides who reaches the page id, which changes
 	// where that does.
 	Reach(ctx context.Context, org grn.GRN, id string) (string, error)
+	// Reaches is Reach of each of the pages ids.
+	Reaches(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error)
 }

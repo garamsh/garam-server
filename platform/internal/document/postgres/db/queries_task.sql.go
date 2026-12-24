@@ -534,40 +534,93 @@ func (q *Queries) OpenTasksNaming(ctx context.Context, arg OpenTasksNamingParams
 }
 
 const openTasksOf = `-- name: OpenTasksOf :many
-SELECT DISTINCT p.node_id FROM cowork_task_people p
-JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
-JOIN cowork_nodes n ON n.id = p.node_id AND n.trashed_at IS NULL AND n.org_grn = $1
-WHERE p.who_grn = ANY($2::text[]) AND p.node_id > $3::uuid
-ORDER BY p.node_id
+SELECT n.id, n.key_version, n.properties, n.properties_sealed FROM cowork_nodes n
+JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
+WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.id > $2::uuid
+  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY($3::text[]))
+ORDER BY n.id
 LIMIT $4
 `
 
 type OpenTasksOfParams struct {
 	OrgGrn string
-	Who    []string
 	After  pgtype.UUID
+	Who    []string
 	Max    int32
 }
 
-// The pages of the open tasks that name one of who, after a page.
-func (q *Queries) OpenTasksOf(ctx context.Context, arg OpenTasksOfParams) ([]pgtype.UUID, error) {
+type OpenTasksOfRow struct {
+	ID               pgtype.UUID
+	KeyVersion       int32
+	Properties       []byte
+	PropertiesSealed []byte
+}
+
+// The pages of the open tasks that name one of who, after a page, with
+// the values that say whom each is given to and nothing else of it.
+func (q *Queries) OpenTasksOf(ctx context.Context, arg OpenTasksOfParams) ([]OpenTasksOfRow, error) {
 	rows, err := q.db.Query(ctx, openTasksOf,
 		arg.OrgGrn,
-		arg.Who,
 		arg.After,
+		arg.Who,
 		arg.Max,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []OpenTasksOfRow
 	for rows.Next() {
-		var node_id pgtype.UUID
-		if err := rows.Scan(&node_id); err != nil {
+		var i OpenTasksOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.KeyVersion,
+			&i.Properties,
+			&i.PropertiesSealed,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, node_id)
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openTasksPlaced = `-- name: OpenTasksPlaced :many
+SELECT n.id, t.moved_at FROM cowork_nodes n
+JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
+WHERE n.org_grn = $1 AND n.trashed_at IS NULL
+  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY($2::text[]))
+ORDER BY t.moved_at DESC, n.id
+`
+
+type OpenTasksPlacedParams struct {
+	OrgGrn string
+	Who    []string
+}
+
+type OpenTasksPlacedRow struct {
+	ID      pgtype.UUID
+	MovedAt pgtype.Timestamptz
+}
+
+// The pages of the open tasks that name one of who, the latest move
+// first, and nothing that is sealed.
+func (q *Queries) OpenTasksPlaced(ctx context.Context, arg OpenTasksPlacedParams) ([]OpenTasksPlacedRow, error) {
+	rows, err := q.db.Query(ctx, openTasksPlaced, arg.OrgGrn, arg.Who)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenTasksPlacedRow
+	for rows.Next() {
+		var i OpenTasksPlacedRow
+		if err := rows.Scan(&i.ID, &i.MovedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
