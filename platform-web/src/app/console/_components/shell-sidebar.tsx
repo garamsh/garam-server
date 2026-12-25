@@ -4,6 +4,7 @@ import { Menu, Package, Plus, Receipt, UserRound } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { MenuColumn } from "@garam/design/menu/column.tsx";
 import { type MenuEnv, MenuProvider } from "@garam/design/menu/env.tsx";
 import { type MenuRow, SpaceMenu } from "@garam/design/menu/space-menu.tsx";
 import type { Word } from "@garam/design/menu/words.ts";
@@ -394,14 +395,28 @@ const WORDS: Record<Word, MessageKey> = {
   "menu.inbox": "shell.menu.inbox",
   "menu.mybots": "shell.menu.mybots",
   "menu.teams": "shell.menu.teams",
-  "shell.home": "shell.orgHome",
+  "shell.back": "shell.back",
   "shell.joinOrg": "shell.addOrg",
   "shell.menu": "shell.main",
   "shell.mine": "shell.group.mine",
+  "shell.newOrg": "shell.newOrg",
   "shell.organization": "shell.group.org",
+  "shell.resizeMenu": "shell.resizeMenu",
   "shell.search": "shell.search",
   "shell.switchOrg": "shell.switchOrg",
 };
+
+/** What the menu shared with the desktop asks of the console. */
+function useMenuEnv(): MenuEnv {
+  const t = useTranslator();
+  return useMemo<MenuEnv>(
+    () => ({
+      t: (word, values) => t(WORDS[word], values),
+      link: IntentLink,
+    }),
+    [t],
+  );
+}
 
 /** The menu the desktop draws too, with what the console reads. */
 function SidebarContent({
@@ -410,18 +425,11 @@ function SidebarContent({
   chosen = null,
   onNavigate,
 }: Props & Navigate) {
-  const t = useTranslator();
   const location = useConsoleLocation();
   const active = useMenuOrg(chosen);
   const org = isUnknownOrg(location, orgs) ? null : active;
   const { mine, organization, waiting } = useRows(org, onNavigate);
-  const env = useMemo<MenuEnv>(
-    () => ({
-      t: (word, values) => t(WORDS[word], values),
-      link: IntentLink,
-    }),
-    [t],
-  );
+  const env = useMenuEnv();
   return (
     <div className="flex h-full min-h-0 flex-col">
       <MenuProvider env={env}>
@@ -444,11 +452,6 @@ function SidebarContent({
               onNavigate?.();
             },
           }))}
-          home={{
-            href: active === null ? undefined : orgHref(active, ""),
-            current: location.kind === "org" && location.section.segment === "",
-            onSelect: onNavigate,
-          }}
           join={{ href: "/console/orgs", onSelect: onNavigate }}
           search={openPalette}
           mine={mine}
@@ -487,13 +490,16 @@ function useKept({ orgs, nickname, chosen }: Props): Props {
 export function ShellSidebar(read: Props) {
   const props = useKept(read);
   const t = useTranslator();
+  const env = useMenuEnv();
   return (
-    <aside
-      aria-label={t("shell.sidebar")}
-      className="sticky top-0 hidden h-svh w-65 shrink-0 flex-col border-r bg-sidebar md:flex"
-    >
-      <SidebarContent {...props} />
-    </aside>
+    <MenuProvider env={env}>
+      <MenuColumn
+        label={t("shell.sidebar")}
+        className="sticky top-0 hidden h-svh md:flex"
+      >
+        <SidebarContent {...props} />
+      </MenuColumn>
+    </MenuProvider>
   );
 }
 
@@ -627,7 +633,7 @@ export function ShellSidebarFallback() {
       />
       <div
         aria-hidden
-        className="sticky top-0 hidden h-svh w-65 shrink-0 flex-col border-r bg-sidebar md:flex"
+        className="sticky top-0 hidden h-svh w-75 shrink-0 flex-col border-r bg-sidebar md:flex"
       >
         <div className="flex items-center gap-2 px-4 pt-4 pb-3">
           <span className="size-6 animate-pulse rounded-md bg-sidebar-accent" />

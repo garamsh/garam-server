@@ -102,9 +102,8 @@ describe("the sidebar's top and foot", () => {
     expect(
       within(menu).getByRole("menuitem", { name: /Beta/ }),
     ).toHaveAttribute("aria-current", "true");
-    await user.keyboard("{Escape}");
     expect(
-      screen.getByRole("link", { name: "Join or create an organization" }),
+      within(menu).getByRole("menuitem", { name: "New organization" }),
     ).toHaveAttribute("href", "/console/orgs");
   });
 
@@ -117,9 +116,7 @@ describe("the sidebar's top and foot", () => {
     expect(screen.getByRole("button", { name: /Find/ })).toHaveTextContent(
       /^Find$/,
     );
-    expect(
-      screen.getByRole("button", { name: "Display settings" }),
-    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Your account" }),
     ).toHaveTextContent("sauce");
@@ -148,7 +145,7 @@ describe("the sidebar's top and foot", () => {
 });
 
 describe("the menu", () => {
-  it("lists the person's own entries, then the organization's", () => {
+  it("lists the person's own entries, then the organization's", async () => {
     renderSidebar("admin");
 
     expect(entries(["My space"])).toEqual([
@@ -166,7 +163,10 @@ describe("the menu", () => {
       "href",
       "/console/documents",
     );
-    expect(screen.getByRole("link", { name: "Acme, home" })).toHaveAttribute(
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Acme, switch organization" }));
+    expect(screen.getByRole("menuitem", { name: /Acme/ })).toHaveAttribute(
       "href",
       "/console/orgs/acme",
     );
@@ -260,8 +260,12 @@ describe("the menu", () => {
       </LocaleProvider>,
     );
 
-    expect(screen.getByRole("link", { name: "Acme, home" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Beta, home" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Acme, switch organization" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Beta, switch organization" }),
+    ).toBeNull();
   });
 
   it("unfolds the entry that holds the page and no other", () => {
