@@ -3,9 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
-	"slices"
 
-	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 
@@ -35,7 +33,7 @@ func (s *Server) listRecentPages(w http.ResponseWriter, r *http.Request, c *call
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "recent takes no parent, trashed or pageToken"))
 		return
 	}
-	nodes, err := s.readableRecent(r, c, size)
+	nodes, partial, err := s.readableRecent(r, c, size)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -51,6 +49,7 @@ func (s *Server) listRecentPages(w http.ResponseWriter, r *http.Request, c *call
 		return
 	}
 	out := pageList(nodes, a, nil)
+	out.Partial = &partial
 	// A page whose access was withdrawn while it was read is not in out,
 	// so its row is found by its id.
 	for i := range out.Pages {
@@ -63,62 +62,33 @@ func (s *Server) listRecentPages(w http.ResponseWriter, r *http.Request, c *call
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) readableRecent(r *http.Request, c *caller, size int) ([]document.Node, error) {
+// readableRecent answers the latest pages the caller may read, at most
+// size, and whether it stopped at recentRounds with fewer: an older one
+// they may read can then be there.
+func (s *Server) readableRecent(r *http.Request, c *caller, size int) ([]document.Node, bool, error) {
 	visible := s.visible(r, c)
 	var kept []document.Node
 	var after document.Cursor
-	for round := 0; round < recentRounds && len(kept) < size; round++ {
+	for range recentRounds {
 		batch, err := s.cowork.Recent(r.Context(), c.org, after, size)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if len(batch) == 0 {
-			break
-		}
-		last := batch[len(batch)-1]
-		after = document.Cursor{At: last.ChangedAt, ID: last.ID}
 		full := len(batch) == size
-		batch = slices.DeleteFunc(batch, func(n document.Node) bool {
-			sheet := n.SheetOf()
-			return cowork.IsDrawer(n.Kind, n.Parent, &sheet)
-		})
-		batch, err = s.withoutAttachments(r.Context(), c, batch)
-		if err != nil {
-			return nil, err
+		if len(batch) > 0 {
+			last := batch[len(batch)-1]
+			after = document.Cursor{At: last.ChangedAt, ID: last.ID}
 		}
 		shown, err := visible(r.Context(), batch)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		kept = append(kept, shown...)
-		if !full {
-			break
+		if !full || len(kept) >= size {
+			return kept[:min(len(kept), size)], false, nil
 		}
 	}
-	return kept[:min(len(kept), size)], nil
-}
-
-// withoutAttachments drops the files under a page that is no drawer. The
-// store has left out those under anything but a page at the top, so the
-// mark of the page above decides, which only its sheet says.
-func (s *Server) withoutAttachments(ctx context.Context, c *caller, nodes []document.Node) ([]document.Node, error) {
-	var above []string
-	for _, n := range nodes {
-		if n.Kind == cowork.PageKindFile && n.Parent != "" && !slices.Contains(above, n.Parent) {
-			above = append(above, n.Parent)
-		}
-	}
-	if len(above) == 0 {
-		return nodes, nil
-	}
-	sheets, err := s.cowork.ParentSheets(ctx, c.org, above)
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(nodes, func(n document.Node) bool {
-		return n.Kind == cowork.PageKindFile && n.Parent != "" &&
-			!cowork.IsDrawer(cowork.PageKindPage, "", sheets[n.Parent])
-	}), nil
+	return kept, true, nil
 }
 
 // parentTitles answers the titles of the pages above nodes that the

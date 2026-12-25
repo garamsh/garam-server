@@ -3,10 +3,12 @@
 import { CoworkHome, type HomeRow } from "@garam/design/cowork/home/home.tsx";
 import { FileText } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { useHomeWords } from "../_components/cowork/home-words";
+import { useViewerZone } from "../_components/cowork/viewer-zone";
 import { OpenMenu } from "../_components/tasks/open-menu";
 
 /**
@@ -25,13 +27,16 @@ export function SharedDocuments({
   const t = useTranslator();
   const locale = useLocale();
   const words = useHomeWords(t("cowork.sharedWithMe.none"));
+  const router = useRouter();
+  const zone = useViewerZone(timeZone);
   return (
     <CoworkHome
       title={t("shell.menu.documents")}
       lead={<OpenMenu />}
       locale={locale}
       now={new Date(now)}
-      timeZone={timeZone}
+      timeZone={zone}
+      again={() => router.refresh()}
       words={words}
       rows={rows.map((row) => ({ ...row, id: row.share, icon: FileText }))}
       open={(share, className, children) => (

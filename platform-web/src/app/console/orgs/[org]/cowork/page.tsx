@@ -51,6 +51,7 @@ export default async function CoworkHome({
       <OrgCoworkHome
         org={org}
         pages={recent.data.pages}
+        partial={recent.data.partial ?? false}
         names={Object.fromEntries(people.map((one) => [one.id, one.name]))}
         now={new Date().toISOString()}
         timeZone={timeZone}

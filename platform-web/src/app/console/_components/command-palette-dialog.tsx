@@ -143,13 +143,19 @@ const MINE = [
   { list: "todos", heading: "cowork.home.myTodos", icon: SquareCheck },
 ] as const;
 
-// A meeting says its day and time, a to-do its day, which reads as that
+// A meeting says its date and time, a to-do its day, which reads as that
 // day's midnight in UTC.
 const whenSaid = (list: string, at: string, locale: string) =>
   new Intl.DateTimeFormat(
     locale,
     list === "schedule"
-      ? { weekday: "short", hour: "2-digit", minute: "2-digit" }
+      ? {
+          month: "short",
+          day: "numeric",
+          weekday: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        }
       : { month: "short", day: "numeric", timeZone: "UTC" },
   ).format(new Date(at));
 

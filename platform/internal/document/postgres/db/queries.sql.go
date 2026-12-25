@@ -2647,10 +2647,7 @@ const listRecentPages = `-- name: ListRecentPages :many
 WITH RECURSIVE out_of_it AS (
     (SELECT c.id FROM cowork_nodes c JOIN cowork_nodes m ON c.parent_id = m.id WHERE m.org_grn = $1 AND m.reserved = 'memory'
      UNION ALL
-     SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE c.org_grn = $1
-     UNION ALL
-     SELECT c.id FROM cowork_nodes c JOIN cowork_nodes p ON p.id = c.parent_id
-     WHERE c.org_grn = $1 AND c.kind = 'file' AND (p.parent_id IS NOT NULL OR p.kind <> 'page'))
+     SELECT t.node_id FROM cowork_tasks t JOIN cowork_nodes c ON c.id = t.node_id WHERE c.org_grn = $1)
     UNION
     SELECT c.id FROM cowork_nodes c JOIN out_of_it o ON c.parent_id = o.id
 )
@@ -2666,14 +2663,17 @@ WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.reserved IS NULL
   AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid
        OR (n.changed_at, n.id) < ($3::timestamptz, $2::uuid))
   AND NOT EXISTS (SELECT 1 FROM out_of_it o WHERE o.id = n.id)
+  AND n.id <> ALL($4::uuid[])
+  AND (n.kind <> 'file' OR n.parent_id IS NULL OR n.parent_id = ANY($4::uuid[]))
 ORDER BY n.changed_at DESC, n.id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListRecentPagesParams struct {
 	OrgGrn  string
 	AfterID pgtype.UUID
 	AfterAt pgtype.Timestamptz
+	Drawers []pgtype.UUID
 	Max     int32
 }
 
@@ -2714,14 +2714,15 @@ type ListRecentPagesRow struct {
 }
 
 // The pages that changed last, without bodies, the latest first: none in
-// the trash, none of the bots' memory, no task and nothing under one, and
-// no file under a page that cannot be a drawer (ADR-0416). (after_at, after_id) is the last page a
-// read opened.
+// the trash, none of the bots' memory, no task and nothing under one, no
+// drawer, and no file under a page that is none (ADR-0416). drawers are
+// the drawers' ids. (after_at, after_id) is the last page a read opened.
 func (q *Queries) ListRecentPages(ctx context.Context, arg ListRecentPagesParams) ([]ListRecentPagesRow, error) {
 	rows, err := q.db.Query(ctx, listRecentPages,
 		arg.OrgGrn,
 		arg.AfterID,
 		arg.AfterAt,
+		arg.Drawers,
 		arg.Max,
 	)
 	if err != nil {
@@ -5137,6 +5138,47 @@ func (q *Queries) Subtree(ctx context.Context, arg SubtreeParams) ([]SubtreeRow,
 			&i.ParentID,
 			&i.Version,
 			&i.TrashedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const topSheets = `-- name: TopSheets :many
+SELECT id, sheet, sheet_sealed, key_version FROM cowork_nodes
+WHERE org_grn = $1 AND parent_id IS NULL AND kind = 'page' AND trashed_at IS NULL AND reserved IS NULL
+  AND (sheet IS NOT NULL OR sheet_sealed IS NOT NULL)
+`
+
+type TopSheetsRow struct {
+	ID          pgtype.UUID
+	Sheet       []byte
+	SheetSealed []byte
+	KeyVersion  int32
+}
+
+// The sheets of the pages that can be a drawer: those at the top with
+// one. Sheets are sealed, so which of them is marked is read off each
+// once it is open.
+func (q *Queries) TopSheets(ctx context.Context, orgGrn string) ([]TopSheetsRow, error) {
+	rows, err := q.db.Query(ctx, topSheets, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TopSheetsRow
+	for rows.Next() {
+		var i TopSheetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sheet,
+			&i.SheetSealed,
+			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}

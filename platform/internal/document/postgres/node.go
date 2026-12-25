@@ -512,13 +512,37 @@ func (s *Store) Recent(ctx context.Context, org grn.GRN, after document.Cursor, 
 		}
 	}
 	q := s.reads()
+	drawers, err := q.drawers(ctx, org)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := q.ListRecentPages(ctx, db.ListRecentPagesParams{
-		OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Max: int32(limit),
+		OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Drawers: drawers, Max: int32(limit),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list the latest pages", nil, nil)
 	}
 	return openNodes(ctx, q, org, rows, func(r db.ListRecentPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
+}
+
+// drawers answers the ids of org's drawers, never nil: the query leaves
+// out what is none of them, which a null array would not.
+func (q *queries) drawers(ctx context.Context, org grn.GRN) ([]pgtype.UUID, error) {
+	rows, err := q.TopSheets(ctx, org.String())
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read the sheets of the pages at the top", nil, nil)
+	}
+	out := []pgtype.UUID{}
+	for _, r := range rows {
+		sheet, err := q.nodeSheet(ctx, org, db.NodeSheetsRow(r))
+		if err != nil {
+			return nil, err
+		}
+		if cowork.IsDrawer(cowork.PageKindPage, "", sheet) {
+			out = append(out, r.ID)
+		}
+	}
+	return out, nil
 }
 
 // Trash implements document.NodeStore.

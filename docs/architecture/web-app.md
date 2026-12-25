@@ -204,7 +204,8 @@ The Cowork home and the pages shared with a person are the shared home
 (`_components/cowork/cowork-home.tsx`, `shared/shared-documents.tsx`,
 [ADR-0416](./adr/0416-the-cowork-home-lists-what-changed-last-asking-of-a-bounded-number-of-pages.md)): one
 list by day of the pages that changed last, each with the page above and
-who changed it. The caller's schedules and to-dos open from the command
+who changed it; a list that stopped before reading all says so and offers to
+find a page. The caller's schedules and to-dos open from the command
 palette, under their group's name.
 Cowork's screens are the ones `lib/design/src/cowork` draws for every
 app (garam ADR-0370), over a port the console implements on the server's

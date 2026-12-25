@@ -23,14 +23,16 @@ twenty.
 2. **It holds no page that is no work of its own**: none in the trash or
    the bots' memory, no task or page under one, no drawer, and no file
    attached to a page. A file at the top or in a drawer is listed. A
-   drawer is told apart by the sheet, as the screens tell it: the query
-   keeps a file only at the top or under a page at the top, and the
-   sheets of those parents say which of them are drawers.
+   drawer is told apart by its sheet, which is sealed: the store opens
+   the sheets of the pages at the top, and the query leaves out the
+   drawers among them and every file under a page that is none, so what
+   is left out takes no place in a batch.
 3. **It asks about at most three batches of the size asked for**
    (`readableRecent`). Each batch is asked at once, what the caller may
    not read is dropped and the next is read, so a caller who may read
    little of what changed lately is shown fewer rows, never a longer
-   wait.
+   wait. An answer that stopped there with fewer says so (`partial`), and
+   the screen offers to find a page instead of saying there is none.
 4. **`parentTitle` is set only where the caller may read the page
    above**, asked once for the distinct parents. A withdrawn right is
    gone from the next answer: nothing is kept between two.
@@ -39,7 +41,9 @@ twenty.
 6. **The console draws `lib/design`'s `CoworkHome`** on the
    organization's Cowork home and on the pages shared with the person:
    one list by day, with no cards above it. The home's rows carry no
-   menu; the tree beside them has it.
+   menu; the tree beside them has it. The days are counted in the
+   browser's time zone, the list is read again when the window returns,
+   and a narrow screen makes a page from the bar's `+`.
 7. **The caller's schedules and to-dos open from the command palette**,
    each under its group when the group's name is typed, read when the
    palette opens. The console's menu has no way to the organization's
@@ -47,8 +51,10 @@ twenty.
 
 ## Consequences
 
-- The page list gains a query parameter and a field, both optional, so a
-  desktop of 0.1.0 to 0.1.3 reads what it read.
+- The page list gains a query parameter and two fields, all optional, so
+  a desktop of 0.1.0 to 0.1.3 reads what it read.
+- Every batch read opens the sheets of the pages at the top, which grows
+  with their number and not with what lies under them.
 - The console's list of the top pages with a menu on each row goes.
 - What is shared with a person says whose it is and when it changed. What
   they may do with it is said on the page.

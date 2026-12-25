@@ -17,6 +17,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.home.yesterday": "어제",
   "cowork.home.week": "지난 7일",
   "cowork.home.earlier": "이전",
+  "cowork.home.find": "페이지 찾기",
   "cowork.memory": "봇 기억",
   "cowork.dismiss": "취소",
   "cowork.pending": "저장 중…",

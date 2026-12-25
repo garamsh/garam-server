@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -44,14 +43,6 @@ func (s recentCowork) PageTitles(_ context.Context, _ grn.GRN, ids []string) (ma
 	return out, nil
 }
 
-func (s recentCowork) ParentSheets(_ context.Context, _ grn.GRN, ids []string) (map[string]*cowork.Sheet, error) {
-	out := map[string]*cowork.Sheet{}
-	for _, id := range ids {
-		out[id] = s.nodes[id].Sheet
-	}
-	return out, nil
-}
-
 func pageID(n int) string { return fmt.Sprintf("7a000000-0000-4000-8000-%012d", n) }
 
 func recentFixture(t *testing.T, pages ...document.Node) (*registrationFixture, *[]policydecision.Question, map[string]bool) {
@@ -76,20 +67,24 @@ func recentFixture(t *testing.T, pages ...document.Node) (*registrationFixture, 
 
 func recentList(t *testing.T, f *registrationFixture, query string) []apigen.CoworkPage {
 	t.Helper()
+	return recentAnswer(t, f, query).Pages
+}
+
+func recentAnswer(t *testing.T, f *registrationFixture, query string) apigen.CoworkPageList {
+	t.Helper()
 	rec := f.do(t, "GET", f.path("/cowork/pages?recent=true"+query), "", f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	list := decodeBody[apigen.CoworkPageList](t, rec)
 	assert.Nil(t, list.NextPageToken)
-	return list.Pages
+	require.NotNil(t, list.Partial)
+	return list
 }
 
 func TestCoworkRecent_AnswersNoPageNorTitleTheCallerMayNotRead(t *testing.T) {
 	shown, secret := pageID(1), pageID(2)
-	drawer := cowork.NewDrawer()
 	f, _, hidden := recentFixture(t,
 		document.Node{ID: pageID(3), Title: "Under shown", Parent: shown},
 		document.Node{ID: pageID(4), Title: "Under secret", Parent: secret},
-		document.Node{ID: pageID(5), Title: "A drawer", Sheet: &drawer},
 		document.Node{ID: shown, Title: "Shown"},
 		document.Node{ID: secret, Title: "Secret"},
 	)
@@ -122,7 +117,9 @@ func TestCoworkRecent_AsksOfABoundedNumberOfPages(t *testing.T) {
 		hidden[n.ID] = true
 	}
 
-	assert.Empty(t, recentList(t, f, "&pageSize=10"))
+	list := recentAnswer(t, f, "&pageSize=10")
+	assert.Empty(t, list.Pages)
+	assert.True(t, *list.Partial)
 	reads := 0
 	for _, q := range *asked {
 		if q.Action == org.ActionDocumentRead {
@@ -133,21 +130,24 @@ func TestCoworkRecent_AsksOfABoundedNumberOfPages(t *testing.T) {
 	assert.LessOrEqual(t, reads, 31)
 }
 
-func TestCoworkRecent_ListsADrawersFilesAndNoAttachment(t *testing.T) {
-	shelf, plain := pageID(3), pageID(4)
-	drawer := cowork.NewDrawer()
-	f, _, _ := recentFixture(t,
-		document.Node{ID: pageID(1), Title: "prices.xlsx", Kind: document.NodeFile, Parent: shelf},
-		document.Node{ID: pageID(2), Title: "scan.pdf", Kind: document.NodeFile, Parent: plain},
-		document.Node{ID: shelf, Title: "Budget", Sheet: &drawer},
-		document.Node{ID: plain, Title: "Notes"},
-	)
-
-	var titles []string
-	for _, p := range recentList(t, f, "") {
-		titles = append(titles, p.Title)
+func TestCoworkRecent_SaysAListItStoppedShortIsNotAll(t *testing.T) {
+	var pages []document.Node
+	for i := range 61 {
+		pages = append(pages, document.Node{ID: pageID(i + 1), Title: "Plan"})
 	}
-	assert.Equal(t, []string{"prices.xlsx", "Notes"}, titles)
+	f, _, hidden := recentFixture(t, pages...)
+	for _, p := range pages[:60] {
+		hidden[p.ID] = true
+	}
+	// Sixty pages the caller may not read stand before the one they may.
+	list := recentAnswer(t, f, "")
+	assert.Empty(t, list.Pages)
+	assert.True(t, *list.Partial)
+
+	// Three batches that pass the end reach it, and the list is all.
+	list = recentAnswer(t, f, "&pageSize=25")
+	assert.Len(t, list.Pages, 1)
+	assert.False(t, *list.Partial)
 }
 
 func TestCoworkRecent_TakesNoParent(t *testing.T) {

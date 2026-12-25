@@ -7,6 +7,7 @@ export function useHomeWords(empty: string): HomeWords {
   const t = useTranslator();
   return {
     empty,
+    find: t("cowork.home.find"),
     untitled: t("cowork.w.untitled"),
     justNow: t("cowork.w.justNow"),
     reading: t("cowork.home.reading"),

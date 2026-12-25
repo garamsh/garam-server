@@ -14,6 +14,7 @@ export const coworkEn = {
   "cowork.home.yesterday": "Yesterday",
   "cowork.home.week": "Past 7 days",
   "cowork.home.earlier": "Earlier",
+  "cowork.home.find": "Find a page",
   "cowork.memory": "Bot memory",
   "cowork.dismiss": "Cancel",
   "cowork.pending": "Saving…",
