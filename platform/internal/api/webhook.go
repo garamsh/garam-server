@@ -252,7 +252,10 @@ func (s *Server) receive(w http.ResponseWriter, r *http.Request, address string,
 	}
 	switch {
 	case errors.Is(err, webhook.ErrUnopened):
-		s.webhooks.Unopened()
+		// A sender that left ended the opening itself.
+		if r.Context().Err() == nil {
+			s.webhooks.Unopened()
+		}
 		if line, ok := w.(causeRecorder); ok {
 			line.RecordCause(err)
 		}

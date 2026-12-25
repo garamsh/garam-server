@@ -112,6 +112,46 @@ func TestRates_ANetworksClientsShareABound(t *testing.T) {
 	assert.Zero(t, rates.Take("another", "", webhook.NewID()), "an address of no network has its own bound alone")
 }
 
+// The addresses of a few networks are more than a minute holds clients,
+// and those past a network's bound are not kept.
+func TestRates_AFewNetworksDoNotTakeTheClientsRoom(t *testing.T) {
+	rates := webhook.NewRates(func() time.Time { return time.Unix(1000, 0) })
+	flood := func(networks int) {
+		for n := range networks {
+			for i := range 2 * webhook.MaxFromNetwork {
+				rates.Take(fmt.Sprint("n", n, "c", i), fmt.Sprint("n", n), webhook.NewID())
+			}
+		}
+	}
+	flood(4)
+	// Each has a count of its own, which one that shares would not.
+	for _, client := range []string{"v4a", "v4b"} {
+		for i := range webhook.MaxFromClient {
+			require.Zero(t, rates.Take(client, "", webhook.NewID()), "%s %d", client, i)
+		}
+	}
+}
+
+func TestRates_AFloodOfIPv6LeavesAnIPv4ClientItsPlace(t *testing.T) {
+	rates := webhook.NewRates(func() time.Time { return time.Unix(1000, 0) })
+	// Eight networks fill the clients' room, and the last is refused.
+	for n := range 8 {
+		for i := range webhook.MaxFromNetwork {
+			rates.Take(fmt.Sprint("n", n, "c", i), fmt.Sprint("n", n), webhook.NewID())
+		}
+	}
+	require.NotZero(t, rates.Take("n9c1", "n9", webhook.NewID()), "control: the room is taken and IPv6's shared count spent")
+	assert.Zero(t, rates.Take("v4", "", webhook.NewID()))
+}
+
+func TestRates_AClientPastItsBoundSpendsNothingOfItsNetworks(t *testing.T) {
+	rates := webhook.NewRates(func() time.Time { return time.Unix(1000, 0) })
+	for range 2 * webhook.MaxFromNetwork {
+		rates.Take("loud", "n1", webhook.NewID())
+	}
+	assert.Zero(t, rates.Take("quiet", "n1", webhook.NewID()))
+}
+
 // Past as many clients as a minute holds, those that come are not
 // refused for it: they are counted as one.
 func TestRates_ClientsPastWhatAMinuteHoldsAreCountedAsOne(t *testing.T) {

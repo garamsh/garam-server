@@ -215,6 +215,22 @@ func TestReceiveWebhook_EveryRefusalIsTheSameToTheLetter(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), f.open.Address())
 }
 
+func TestReceiveWebhook_ASenderThatLeftIsNoSecretThatDoesNotOpen(t *testing.T) {
+	f := newWebhookFixture(t)
+	f.hooks.unopened = webhook.NewID()
+	post := func(ctx context.Context) {
+		req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/"+f.hooks.unopened.Address(), strings.NewReader("x"))
+		f.handler.ServeHTTP(httptest.NewRecorder(), req.WithContext(ctx))
+	}
+	left, leave := context.WithCancel(context.Background())
+	leave()
+
+	post(left)
+	assert.Zero(t, f.unopened)
+	post(context.Background())
+	assert.Equal(t, 1, f.unopened, "control: one that stayed is counted")
+}
+
 func TestReceiveWebhook_ASignedPingIsAnsweredAndNotKept(t *testing.T) {
 	f := newWebhookFixture(t)
 
