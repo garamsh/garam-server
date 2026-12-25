@@ -86,13 +86,44 @@ DELETE FROM sessions WHERE id = (
 WITH pruned AS (
     DELETE FROM oauth_states WHERE expires_at <= now()
 )
-INSERT INTO oauth_states (state_hash, expires_at, return_path)
-SELECT $1, $2, sqlc.narg('return_path')
+INSERT INTO oauth_states (state_hash, expires_at, return_path, age_confirmed)
+SELECT $1, $2, sqlc.narg('return_path'), sqlc.arg('age_confirmed')
 WHERE (SELECT count(*) FROM oauth_states live WHERE live.expires_at > now()) < sqlc.arg('max_live')::bigint;
 
 -- name: ConsumeOAuthState :one
 DELETE FROM oauth_states WHERE state_hash = $1 AND expires_at > now()
-RETURNING return_path;
+RETURNING return_path, age_confirmed;
+
+-- name: ReadOAuthState :one
+SELECT return_path, age_confirmed FROM oauth_states WHERE state_hash = $1 AND expires_at > now();
+
+-- FindSignIn answers the account a way to sign in leads to. An account
+-- with the way's former identifier and no way yet is given this one, by
+-- the same statement: of two at once, the second waits and answers the
+-- row of the first.
+-- name: FindSignIn :one
+WITH held AS (
+    SELECT s.user_grn FROM user_sign_ins s
+    WHERE s.kind = @kind AND s.value_hash = @value_hash
+), taken AS (
+    INSERT INTO user_sign_ins (kind, value_hash, user_grn, created_at)
+    SELECT @kind, @value_hash, u.grn, now() FROM users u
+    WHERE u.grn = sqlc.narg('former')::text
+      AND NOT EXISTS (SELECT 1 FROM held)
+      AND NOT EXISTS (SELECT 1 FROM user_sign_ins s WHERE s.user_grn = u.grn)
+    ON CONFLICT (kind, value_hash) DO UPDATE SET user_grn = user_sign_ins.user_grn
+    RETURNING user_grn
+)
+SELECT user_grn FROM held UNION ALL SELECT user_grn FROM taken;
+
+-- name: CreateSignIn :execrows
+INSERT INTO user_sign_ins (kind, value_hash, user_grn, created_at)
+SELECT @kind, @value_hash, @user_grn, now()
+WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sqlc.narg('former')::text)
+ON CONFLICT DO NOTHING;
+
+-- name: KeepSignInAddress :exec
+INSERT INTO sign_in_addresses (user_grn, address_hash, recorded_at) VALUES ($1, $2, now());
 
 -- name: CreatePasswordCredential :exec
 INSERT INTO password_credentials (user_grn, verifier, created_at, updated_at)

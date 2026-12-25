@@ -29,8 +29,9 @@ async function register(
 ) {
   const user = userEvent.setup();
   const form = within(
-    render(<PasswordRegisterForm locale="en" invitationToken={token} />)
-      .container,
+    render(
+      <PasswordRegisterForm ageConfirmed locale="en" invitationToken={token} />,
+    ).container,
   );
 
   await enter(user, form.getByLabelText("Username"), username);
@@ -61,7 +62,7 @@ describe("password register form", () => {
       {
         method: "POST",
         url: `${API_URL}/v1/auth/password/register`,
-        body: { username: "alice", password: PASSWORD },
+        body: { username: "alice", password: PASSWORD, ageConfirmed: true },
       },
     ]);
     expect(refusal).toBe("That username is taken. Choose another one.");
@@ -80,12 +81,17 @@ describe("password register form", () => {
     await register(TOKEN, "alice", PASSWORD);
 
     expect(seen).toEqual([
-      { invitationToken: TOKEN, username: "alice", password: PASSWORD },
+      {
+        invitationToken: TOKEN,
+        username: "alice",
+        password: PASSWORD,
+        ageConfirmed: true,
+      },
     ]);
   });
 
   it("asks for no invitation token", () => {
-    render(<PasswordRegisterForm locale="en" />);
+    render(<PasswordRegisterForm ageConfirmed locale="en" />);
 
     expect(screen.queryByLabelText("Invitation token")).toBeNull();
   });
@@ -121,8 +127,13 @@ describe("password register form", () => {
     );
     const user = userEvent.setup();
     const form = within(
-      render(<PasswordRegisterForm locale="en" invitationToken={TOKEN} />)
-        .container,
+      render(
+        <PasswordRegisterForm
+          ageConfirmed
+          locale="en"
+          invitationToken={TOKEN}
+        />,
+      ).container,
     );
     expect(form.queryByLabelText("Invitation token")).toBeNull();
     await enter(user, form.getByLabelText("Username"), "alice");
@@ -151,7 +162,7 @@ describe("password register form", () => {
   });
 
   it("states the bounds the action holds, so they are read before a submission", () => {
-    render(<PasswordRegisterForm locale="en" />);
+    render(<PasswordRegisterForm ageConfirmed locale="en" />);
 
     expect(
       screen.getByText(
@@ -164,7 +175,7 @@ describe("password register form", () => {
   });
 
   it("names every field with a label and never with a placeholder", () => {
-    render(<PasswordRegisterForm locale="en" />);
+    render(<PasswordRegisterForm ageConfirmed locale="en" />);
 
     for (const name of ["Username", "Password"]) {
       expect(screen.getByLabelText(name)).not.toHaveAttribute("placeholder");

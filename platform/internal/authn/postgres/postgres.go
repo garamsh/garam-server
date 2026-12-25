@@ -203,12 +203,13 @@ func NewOAuthStateStore(pool *pgxpool.Pool) *OAuthStateStore {
 // ErrOAuthStateRateLimited when MaxLiveOAuthStates are already live.
 // The statement decides: it inserts nothing past the bound, so the
 // rows it reports are the whole answer.
-func (s *OAuthStateStore) Issue(ctx context.Context, state string, ttl time.Duration, returnPath string) error {
+func (s *OAuthStateStore) Issue(ctx context.Context, state string, ttl time.Duration, asked authn.LoginAsked) error {
 	issued, err := s.q.IssueOAuthState(ctx, db.IssueOAuthStateParams{
-		StateHash:  authn.HashToken(state),
-		ExpiresAt:  pgxtype.Timestamptz(time.Now().UTC().Add(ttl)),
-		ReturnPath: pgtype.Text{String: returnPath, Valid: returnPath != ""},
-		MaxLive:    authn.MaxLiveOAuthStates,
+		StateHash:    authn.HashToken(state),
+		ExpiresAt:    pgxtype.Timestamptz(time.Now().UTC().Add(ttl)),
+		ReturnPath:   pgtype.Text{String: asked.ReturnPath, Valid: asked.ReturnPath != ""},
+		AgeConfirmed: asked.AgeConfirmed,
+		MaxLive:      authn.MaxLiveOAuthStates,
 	})
 	if err != nil {
 		return pgxerr.Classify(err, "issue oauth state", nil, nil)
@@ -219,16 +220,26 @@ func (s *OAuthStateStore) Issue(ctx context.Context, state string, ttl time.Dura
 	return nil
 }
 
-// Consume spends a live state and answers its return path, or returns
-// ErrOAuthStateNotLive. The delete is the whole decision: two
-// callbacks racing on one state, one row deleted, so only one of them
-// is told it spent it, and only that one reads the path.
-func (s *OAuthStateStore) Consume(ctx context.Context, state string) (string, error) {
-	returnPath, err := s.q.ConsumeOAuthState(ctx, authn.HashToken(state))
+// Asked answers what a live state was issued with, or returns
+// ErrOAuthStateNotLive.
+func (s *OAuthStateStore) Asked(ctx context.Context, state string) (authn.LoginAsked, error) {
+	row, err := s.q.ReadOAuthState(ctx, authn.HashToken(state))
 	if err != nil {
-		return "", pgxerr.Classify(err, "consume oauth state", authn.ErrOAuthStateNotLive, nil)
+		return authn.LoginAsked{}, pgxerr.Classify(err, "read oauth state", authn.ErrOAuthStateNotLive, nil)
 	}
-	return returnPath.String, nil
+	return authn.LoginAsked{ReturnPath: row.ReturnPath.String, AgeConfirmed: row.AgeConfirmed}, nil
+}
+
+// Consume spends a live state and answers what it was issued with, or
+// returns ErrOAuthStateNotLive. The delete is the whole decision: two
+// callbacks racing on one state, one row deleted, so only one of them
+// is told it spent it.
+func (s *OAuthStateStore) Consume(ctx context.Context, state string) (authn.LoginAsked, error) {
+	row, err := s.q.ConsumeOAuthState(ctx, authn.HashToken(state))
+	if err != nil {
+		return authn.LoginAsked{}, pgxerr.Classify(err, "consume oauth state", authn.ErrOAuthStateNotLive, nil)
+	}
+	return authn.LoginAsked{ReturnPath: row.ReturnPath.String, AgeConfirmed: row.AgeConfirmed}, nil
 }
 
 // PasswordCredentialStore implements PasswordCredentialStore

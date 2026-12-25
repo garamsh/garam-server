@@ -3,7 +3,8 @@
 > Status: accepted; superseded in part by
 > [ADR-0353](./0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)
 > (a password account is created only by an invitation, and registration
-> takes no attempt slot)
+> takes no attempt slot) and by garam ADR-0421 (an account's identifier
+> made from its username: it is drawn, and a row leads to it)
 > Date: 2026-08-25
 
 ## Contents

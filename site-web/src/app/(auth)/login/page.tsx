@@ -55,9 +55,6 @@ const WORDS = {
     tab: "Sign in — garam",
     title: "Sign in to garam",
     join: (org: string) => `Sign in to join ${org}`,
-    firstSignIn: (providers: string) =>
-      `Your first sign-in with ${providers} creates your account.`,
-    or: " or ",
     noAccount: "No account yet?",
     createAccount: "Create an account",
     unreachable: { en: "the way in", ko: "로그인 화면" },
@@ -72,9 +69,6 @@ const WORDS = {
     tab: "로그인 — garam",
     title: "garam에 로그인",
     join: (org: string) => `로그인하고 ${org}에 참여하기`,
-    firstSignIn: (providers: string) =>
-      `${providers}로 처음 로그인하면 계정이 만들어집니다.`,
-    or: " 또는 ",
     noAccount: "계정이 없나요?",
     createAccount: "계정 만들기",
     unreachable: { en: "the way in", ko: "로그인 화면" },
@@ -176,13 +170,6 @@ export default async function LoginPage({ searchParams }: Props) {
               <GoogleSignInButton next={landing} locale={locale} />
             )}
             <PasswordSignInReveal next={landing} locale={locale} />
-            <p className="text-center text-sm text-pretty text-muted-foreground break-keep">
-              {words.firstSignIn(
-                [offersApple && "Apple", offersGoogle && "Google"]
-                  .filter(Boolean)
-                  .join(words.or),
-              )}
-            </p>
           </div>
         ) : (
           <PasswordSignInForm next={landing} locale={locale} />

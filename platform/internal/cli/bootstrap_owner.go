@@ -5,24 +5,20 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 
-	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
-	authdb "github.com/garamsh/garam-server/platform/internal/authn/postgres/db"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgdb "github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/user"
-	userdb "github.com/garamsh/garam-server/platform/internal/user/postgres/db"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -97,7 +93,7 @@ func bootstrapOwner(ctx context.Context, pool *pgxpool.Pool, username, orgName s
 	if strings.TrimSpace(orgName) == "" {
 		return grn.GRN{}, errorx.New(errorx.KindInvalidArgument, "org-name is required")
 	}
-	g, err := api.LocalUserGRN(username)
+	signIn, err := authn.UsernameSignIn(username)
 	if err != nil {
 		return grn.GRN{}, err
 	}
@@ -111,6 +107,10 @@ func bootstrapOwner(ctx context.Context, pool *pgxpool.Pool, username, orgName s
 		return grn.GRN{}, err
 	}
 	orgGRN := grn.Org(id)
+	g, err := user.NewGRN()
+	if err != nil {
+		return grn.GRN{}, err
+	}
 	u := user.New(g, username)
 
 	// One transaction holds the lock, the emptiness check and every
@@ -134,21 +134,8 @@ func bootstrapOwner(ctx context.Context, pool *pgxpool.Pool, username, orgName s
 	if held {
 		return grn.GRN{}, ErrDatabaseNotEmpty
 	}
-	prefs, err := json.Marshal(u.Preferences)
-	if err != nil {
-		return grn.GRN{}, errorx.Wrap(err, "user preferences", errorx.KindInternal)
-	}
-	now := pgxtype.Timestamptz(time.Now().UTC())
-	if err := userdb.New(tx).CreateUser(ctx, userdb.CreateUserParams{
-		Grn: g.String(), Nickname: u.Nickname, Policies: []string{}, Preferences: prefs,
-		CreatedAt: pgxtype.Timestamptz(u.CreatedAt), UpdatedAt: pgxtype.Timestamptz(u.UpdatedAt),
-	}); err != nil {
-		return grn.GRN{}, pgxerr.Classify(err, "create user", nil, nil)
-	}
-	if err := authdb.New(tx).CreatePasswordCredential(ctx, authdb.CreatePasswordCredentialParams{
-		UserGrn: g.String(), Verifier: string(verifier), CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		return grn.GRN{}, pgxerr.Classify(err, "create password credential", nil, nil)
+	if err := authnpg.InsertAccount(ctx, tx, authn.Account{User: u, SignIn: signIn, Verifier: verifier}); err != nil {
+		return grn.GRN{}, err
 	}
 	o := org.NewOrganization(orgGRN, orgName)
 	q := orgdb.New(tx)
@@ -159,7 +146,7 @@ func bootstrapOwner(ctx context.Context, pool *pgxpool.Pool, username, orgName s
 		return grn.GRN{}, pgxerr.Classify(err, "create org", nil, nil)
 	}
 	if err := q.AddOrgMember(ctx, orgdb.AddOrgMemberParams{
-		OrgGrn: orgGRN.String(), UserGrn: g.String(), Role: string(org.RoleOwner), CreatedAt: now,
+		OrgGrn: orgGRN.String(), UserGrn: g.String(), Role: string(org.RoleOwner), CreatedAt: pgxtype.Timestamptz(u.CreatedAt),
 	}); err != nil {
 		return grn.GRN{}, pgxerr.Classify(err, "add owner", nil, nil)
 	}

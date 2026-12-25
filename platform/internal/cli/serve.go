@@ -308,6 +308,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
+		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool)).
 		WithSignInAddresses(mailpg.New(pool))
 	if invitationMail != nil {

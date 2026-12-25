@@ -8,6 +8,8 @@ import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 
 import type { Locale } from "@/lib/locale";
 
+import { AUTH_WORDS } from "./words";
+
 /** The sentence a form says when its fields did not reach the action. */
 export const FORM_INCOMPLETE = "The form did not arrive complete.";
 
@@ -19,6 +21,7 @@ export const FORM_INCOMPLETE = "The form did not arrive complete.";
  * entry is shown as written.
  */
 const KOREAN = new Map<string, string>([
+  [AUTH_WORDS.en.ageUnconfirmed, AUTH_WORDS.ko.ageUnconfirmed],
   [FORM_INCOMPLETE, "양식이 다 전달되지 않았습니다. 다시 시도하세요."],
   [PASSWORD_REFUSED, "사용자 이름이나 비밀번호가 맞지 않습니다."],
   ["Choose the username the account is to have.", "사용자 이름을 정하세요."],

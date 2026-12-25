@@ -52,6 +52,7 @@ const TOKEN = "invitation-token-nobody-guesses";
 
 function form(entries: Record<string, string>): FormData {
   const data = new FormData();
+  data.set("ageConfirmed", "true");
   for (const [key, value] of Object.entries(entries)) data.set(key, value);
   return data;
 }
@@ -103,7 +104,12 @@ describe("registerWithPassword", () => {
     );
 
     expect(posted).toEqual([
-      { invitationToken: TOKEN, username: "alice", password: PASSWORD },
+      {
+        invitationToken: TOKEN,
+        username: "alice",
+        password: PASSWORD,
+        ageConfirmed: true,
+      },
     ]);
     expect(planted).toEqual([
       {
@@ -280,6 +286,36 @@ describe("registerWithPassword", () => {
     expect(posted).toEqual([]);
   });
 
+  it("says no age was confirmed where the form does not, and shows garam's refusal in the page's language", async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(`${API_URL}/v1/auth/password/register`, async ({ request }) => {
+        bodies.push(await request.json());
+        return problem(
+          400,
+          "invalid_argument",
+          "an account is made for a person who confirmed they are 14 or older",
+          { reason: "age_unconfirmed" },
+        );
+      }),
+    );
+    const unconfirmed = form({ username: "alice", password: PASSWORD });
+    unconfirmed.delete("ageConfirmed");
+
+    incoming.set("accept-language", "ko");
+    const state = await registerWithPassword({ status: "idle" }, unconfirmed);
+    incoming.delete("accept-language");
+
+    expect(bodies).toEqual([
+      { username: "alice", password: PASSWORD, ageConfirmed: false },
+    ]);
+    expect(state).toEqual({
+      status: "error",
+      message: "만 14세 이상인지 확인해야 계정을 만들 수 있습니다.",
+      field: undefined,
+    });
+  });
+
   it("registers without an invitation, naming none, and lands on the console's front page", async () => {
     planted.length = 0;
     const posted = recordRegistrations();
@@ -292,7 +328,9 @@ describe("registerWithPassword", () => {
     ).rejects.toThrow(
       "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
     );
-    expect(posted).toEqual([{ username: "alice", password: PASSWORD }]);
+    expect(posted).toEqual([
+      { username: "alice", password: PASSWORD, ageConfirmed: true },
+    ]);
     expect(planted).toHaveLength(1);
   });
 
@@ -331,7 +369,9 @@ describe("registerWithPassword", () => {
     ).rejects.toThrow(
       "NEXT_REDIRECT:http://console.garam.localhost:3000/console",
     );
-    expect(posted).toEqual([{ username: "alice", password: PASSWORD }]);
+    expect(posted).toEqual([
+      { username: "alice", password: PASSWORD, ageConfirmed: true },
+    ]);
   });
 
   it("shows what garam refused the invitation or the username with", async () => {

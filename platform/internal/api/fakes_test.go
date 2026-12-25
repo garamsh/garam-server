@@ -243,14 +243,14 @@ func (s *fakeDeviceStore) Poll(context.Context, string, authn.CLITokens) (authn.
 type fakeOAuthStateStore struct {
 	mu       sync.Mutex
 	expiryOf map[string]time.Time
-	pathOf   map[string]string
+	askedOf  map[string]authn.LoginAsked
 }
 
 func newFakeOAuthStateStore() *fakeOAuthStateStore {
-	return &fakeOAuthStateStore{expiryOf: map[string]time.Time{}, pathOf: map[string]string{}}
+	return &fakeOAuthStateStore{expiryOf: map[string]time.Time{}, askedOf: map[string]authn.LoginAsked{}}
 }
 
-func (s *fakeOAuthStateStore) Issue(_ context.Context, state string, ttl time.Duration, returnPath string) error {
+func (s *fakeOAuthStateStore) Issue(_ context.Context, state string, ttl time.Duration, asked authn.LoginAsked) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now().UTC()
@@ -266,21 +266,80 @@ func (s *fakeOAuthStateStore) Issue(_ context.Context, state string, ttl time.Du
 		return authn.ErrOAuthStateRateLimited
 	}
 	s.expiryOf[state] = now.Add(ttl)
-	s.pathOf[state] = returnPath
+	s.askedOf[state] = asked
 	return nil
 }
 
-func (s *fakeOAuthStateStore) Consume(_ context.Context, state string) (string, error) {
+func (s *fakeOAuthStateStore) Asked(_ context.Context, state string) (authn.LoginAsked, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	expiry, ok := s.expiryOf[state]
 	if !ok || !time.Now().UTC().Before(expiry) {
-		return "", authn.ErrOAuthStateNotLive
+		return authn.LoginAsked{}, authn.ErrOAuthStateNotLive
 	}
-	returnPath := s.pathOf[state]
+	return s.askedOf[state], nil
+}
+
+func (s *fakeOAuthStateStore) Consume(ctx context.Context, state string) (authn.LoginAsked, error) {
+	asked, err := s.Asked(ctx, state)
+	if err != nil {
+		return authn.LoginAsked{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	delete(s.expiryOf, state)
-	delete(s.pathOf, state)
-	return returnPath, nil
+	delete(s.askedOf, state)
+	return asked, nil
+}
+
+// fakeSignInStore is an in-memory authn.SignInStore double over the
+// stores an account's parts are in, as one transaction writes them.
+type fakeSignInStore struct {
+	f    *fixture
+	mu   sync.Mutex
+	held map[string]grn.GRN
+}
+
+func signInKey(w authn.SignIn) string { return string(w.Kind) + string(w.Hash[:]) }
+
+func (s *fakeSignInStore) Find(ctx context.Context, w authn.SignIn) (grn.GRN, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.find(ctx, w)
+}
+
+func (s *fakeSignInStore) find(ctx context.Context, w authn.SignIn) (grn.GRN, error) {
+	if g, ok := s.held[signInKey(w)]; ok {
+		// A deleted user's way to sign in went with them.
+		if _, err := s.f.users.Get(ctx, g); err == nil {
+			return g, nil
+		}
+		return grn.GRN{}, authn.ErrSignInNotFound
+	}
+	if _, err := s.f.users.Get(ctx, w.Former); err != nil {
+		return grn.GRN{}, authn.ErrSignInNotFound
+	}
+	s.held[signInKey(w)] = w.Former
+	return w.Former, nil
+}
+
+func (s *fakeSignInStore) CreateAccount(ctx context.Context, a authn.Account) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.find(ctx, a.SignIn); err == nil {
+		return authn.ErrSignInTaken
+	}
+	if err := s.f.users.Create(ctx, a.User); err != nil {
+		return err
+	}
+	if a.Verifier != "" {
+		if err := s.f.credentials.Create(ctx, a.User.GRN, a.Verifier); err != nil {
+			s.f.users.remove(a.User.GRN)
+			return err
+		}
+	}
+	s.held[signInKey(a.SignIn)] = a.User.GRN
+	return s.f.orgs.RecordSignInAddress(ctx, a.User.GRN, a.Address)
 }
 
 // fakeOrgStore is an in-memory org.Store double for the org, group,

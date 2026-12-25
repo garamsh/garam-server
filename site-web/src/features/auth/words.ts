@@ -22,6 +22,8 @@ export const AUTH_WORDS = {
     passwordHint: `At least ${PASSWORD_MIN_LENGTH} characters.`,
     createAccount: "Create account",
     creating: "Creating…",
+    ageConfirmed: "I am 14 or older",
+    ageUnconfirmed: "Confirm that you are 14 or older to create an account.",
   },
   ko: {
     apple: "Apple로 로그인",
@@ -37,5 +39,7 @@ export const AUTH_WORDS = {
     passwordHint: `${PASSWORD_MIN_LENGTH}자 이상.`,
     createAccount: "계정 만들기",
     creating: "만드는 중…",
+    ageConfirmed: "만 14세 이상입니다",
+    ageUnconfirmed: "만 14세 이상인지 확인해야 계정을 만들 수 있습니다.",
   },
 } satisfies Record<Locale, Record<string, string>>;

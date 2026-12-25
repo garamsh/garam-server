@@ -4,6 +4,7 @@ import { RETURN_PARAM } from "@garam/platform-sdk-ts/return-path";
 
 import type { Locale } from "@/lib/locale";
 
+import { AGE_CONFIRMED } from "../age-confirmed";
 import { AUTH_WORDS } from "../words";
 
 /** The title's face, which the guidelines set as Roboto Medium; Korean
@@ -55,19 +56,25 @@ function GoogleMark() {
  * `next` — where the sign-in lands, the issuer's authorization request
  * or a console path — travels in the body, so it reaches no URL; the
  * backend holds it with the login's state and lands there once signed
- * in.
+ * in. `ageConfirmed` says the person confirmed the age an account takes,
+ * without which a first sign-in makes none and comes back to ask.
  */
 export function GoogleSignInButton({
   next = null,
+  ageConfirmed = false,
   locale,
 }: {
   next?: string | null;
+  ageConfirmed?: boolean;
   locale: Locale;
 }) {
   return (
     <form method="post" action="/api/v1/auth/login/google" className="w-full">
       {next !== null && (
         <input type="hidden" name={RETURN_PARAM} value={next} />
+      )}
+      {ageConfirmed && (
+        <input type="hidden" name={AGE_CONFIRMED} value="true" />
       )}
       <button
         type="submit"

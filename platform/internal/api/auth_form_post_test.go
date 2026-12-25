@@ -35,7 +35,7 @@ func newAppleFixture(t *testing.T) (*fixture, *fakeFormPostProvider) {
 	t.Helper()
 	apple := &fakeFormPostProvider{fakeProvider{
 		name:     "apple",
-		identity: &authn.Identity{Subject: appleSubjectForTest, Nickname: appleSubjectForTest},
+		identity: &authn.Identity{Subject: appleSubjectForTest},
 	}}
 	return newFixture(t, apple), apple
 }
@@ -51,8 +51,7 @@ func (f *fixture) postCallback(t *testing.T, provider string, form url.Values) *
 // startAppleLogin starts a login and returns its state and cookies.
 func startAppleLogin(t *testing.T, f *fixture) (string, []*http.Cookie) {
 	t.Helper()
-	rec := f.do(t, "GET", "/auth/login/apple", "")
-	require.Equal(t, http.StatusFound, rec.Code)
+	rec := f.startSignUp(t, "apple")
 	var state string
 	cookies := rec.Result().Cookies()
 	for _, c := range cookies {
@@ -113,7 +112,8 @@ func TestOauthFormCallback_FirstSignInCreatesTheAccountWithThePostedName(t *test
 	require.Equal(t, http.StatusOK, me.Code)
 	got := decodeBody[apigen.User](t, me)
 	assert.Equal(t, "Ada Lovelace", got.Nickname)
-	assert.Equal(t, "grn:root/iam/user/"+appleSubjectForTest, got.Grn)
+	assert.Equal(t, f.accountBy(t, "apple", appleSubjectForTest).String(), got.Grn)
+	assert.NotContains(t, got.Grn, appleSubjectForTest)
 }
 
 // TestOauthFormCallback_LaterSignInFindsTheAccount: Apple posts no name
@@ -161,7 +161,7 @@ func TestOauthFormCallback_NameBoundToAnotherStateIsIgnored(t *testing.T) {
 	rec := f.do(t, "GET", "/auth/callback/apple?code=ok&state="+state, "", append(cookies, planted)...)
 	require.Equal(t, http.StatusFound, rec.Code)
 	me := f.do(t, "GET", "/me", "", sessionCookie(rec.Result()))
-	assert.Equal(t, appleSubjectForTest, decodeBody[apigen.User](t, me).Nickname)
+	assert.Equal(t, "User", decodeBody[apigen.User](t, me).Nickname)
 }
 
 func TestOauthFormCallback_Refusals(t *testing.T) {
@@ -238,8 +238,7 @@ func TestOauthCallback_ProviderSubjectPrefixesAreTheirs(t *testing.T) {
 			identity := &authn.Identity{Subject: tc.subject, Nickname: "Someone"}
 			f.provider.identity = identity
 			apple.identity = identity
-			rec := f.do(t, "GET", "/auth/login/"+tc.provider, "")
-			require.Equal(t, http.StatusFound, rec.Code)
+			rec := f.startSignUp(t, tc.provider)
 			cookies := rec.Result().Cookies()
 			var state string
 			for _, c := range cookies {

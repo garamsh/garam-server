@@ -38,6 +38,13 @@ test.describe("signed-out pages", () => {
         .getByLabel("Password", { exact: true })
         .fill("a-password-long-enough");
       await page.getByRole("button", { name: "Create account" }).click();
+      await expect(page.getByLabel("I am 14 or older")).toHaveAttribute(
+        "aria-invalid",
+        "true",
+      );
+      expect(await axeViolations(page)).toEqual([]);
+      await page.getByLabel("I am 14 or older").check();
+      await page.getByRole("button", { name: "Create account" }).click();
 
       const username = page.getByLabel("Username");
       await expect(username).toHaveAttribute("aria-invalid", "true");

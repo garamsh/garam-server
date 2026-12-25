@@ -18,7 +18,7 @@ rather than copying what it was passed.
 
 | Field | Meaning |
 |-------|---------|
-| `GRN` | user identifier (`service_type = "user"`) |
+| `GRN` | user identifier (`service_type = "user"`): `usr-` and 32 hex digits drawn at random (`user.NewGRN`), so it says nothing of the person or of how they sign in. An account made before garam ADR-0421 keeps the one it had |
 | `Nickname` | display name, not enforced unique |
 | `Roles` | directly assigned roles |
 | `Policies` | directly assigned policies |
@@ -30,6 +30,10 @@ sign-in from the address the provider verified and removed where it
 verified none, and read only when a mailed invitation is accepted
 ([ADR-0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)).
 A user deleted takes the row with it.
+
+How a user signs in is not a field either: `user_sign_ins` leads from a
+way to sign in to the user, and goes with them
+([sign-in.md](./sign-in.md) §Which account a sign-in leads to).
 
 A user can belong to multiple orgs; membership is recorded only in the
 organizations domain (`Membership` / `org_members`), never duplicated on

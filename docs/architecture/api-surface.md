@@ -825,7 +825,8 @@ password sign-in (`platform/internal/api/return_path.go`,
 bytes and is tested on both sides against one table, garam's
 `api/return-path-vectors.json`, which the platform reads at the pinned
 garam version. What is kept
-is held on the login's `oauth_states` row: the console path. It is spent
+is held on the login's `oauth_states` row: the console path, and whether
+the person confirmed their age (`ageConfirmed`). It is spent
 with the state by the callback that completes and expires with it. The
 callback redirects to it, checked again, or to `/console`, and no answer
 repeats it. A cross-site form can start such a login, and the most it
