@@ -392,6 +392,7 @@ describe("Admin's overview", () => {
               whoName: "Birch",
               detail: "Notes",
               at: "2026-12-11T12:00:00Z",
+              botsLeft: 2,
             },
           ],
         }),
@@ -408,7 +409,7 @@ describe("Admin's overview", () => {
     ).toBeInTheDocument();
     expect(
       within(recent).getByText(
-        "Notes was removed: Birch, which owned it, was deleted",
+        "Notes was removed: Birch, which owned it, was deleted. Bots that ran through it stay on your clusters: 2",
       ),
     ).toBeInTheDocument();
     expect(

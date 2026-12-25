@@ -173,11 +173,27 @@ impl PolicyStore {
     }
 
     /// Stores a policy as a draft holding version 1. Its GRN is under
-    /// its organization, so no organization squats another's.
+    /// its organization, so no organization squats another's. A deleted
+    /// organization is `NotFound`.
     pub async fn create(&self, policy: NewPolicy<'_>) -> Result<(), Error> {
         owned(policy.org, policy.grn)?;
         policy.body.check_right(policy.org, policy.created_by)?;
         let mut transaction = self.pool.begin().await.map_err(Error::Store)?;
+        // An organization's policies leave with its tombstone (migration
+        // 000010). Its row is held until the commit, so the tombstone
+        // lands after this policy and takes it, or before and refuses it.
+        let held: Option<bool> = sqlx::query_scalar(
+            "SELECT document IS NOT NULL FROM entities
+             WHERE entity_type = 'Iam::Org' AND entity_id = $1
+             FOR SHARE",
+        )
+        .bind(policy.org.as_str())
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(Error::Store)?;
+        if held == Some(false) {
+            return Err(Error::NotFound(policy.org.as_str().to_owned()));
+        }
         let inserted = sqlx::query(
             "INSERT INTO policies (grn, org_grn, name, status, default_version)
              VALUES ($1, $2, $3, 'draft', 1)

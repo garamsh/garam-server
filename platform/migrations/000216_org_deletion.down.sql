@@ -1,4 +1,20 @@
+SET LOCAL lock_timeout = '5s';
+
+-- An order without a maker has no place in the schema before, and it is
+-- its orderer's: going back stops rather than delete it.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM store_orders WHERE maker_org_grn IS NULL) THEN
+        RAISE EXCEPTION 'orders of deleted organizations are kept for who placed them; 000216 cannot be undone';
+    END IF;
+END;
+$$;
+
+DROP TRIGGER orgs_forget ON orgs;
+DROP FUNCTION forget_deleted_org();
+DROP VIEW running_declarations;
 DROP TABLE installation_endings;
+DROP TRIGGER connections_not_while_deleted ON connections;
 DROP TRIGGER bot_declarations_not_while_deleted ON bot_declarations;
 DROP TRIGGER installations_not_while_deleted ON installations;
 DROP TRIGGER org_members_not_while_deleted ON org_members;
@@ -10,8 +26,6 @@ DROP TABLE org_deletions;
 DROP TRIGGER orgs_keep_orders ON orgs;
 DROP FUNCTION keep_orders_of_deleted_org();
 DROP FUNCTION order_is_makers_own(text, text, text);
--- An order went with its maker before.
-DELETE FROM store_orders WHERE maker_org_grn IS NULL;
 ALTER TABLE store_orders
     DROP CONSTRAINT store_orders_maker,
     DROP COLUMN deleted_maker,

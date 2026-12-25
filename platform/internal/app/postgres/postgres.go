@@ -168,14 +168,20 @@ func (s *Store) DeleteInstallation(ctx context.Context, g grn.GRN, why app.Endin
 	if n == 0 {
 		return nil, app.ErrInstallationNotFound
 	}
+	if why != app.EndedByItsOrganization {
+		ending := db.RecordInstallationEndingParams{Grn: g.String(), Kind: string(why)}
+		if why == app.EndedAppOwnerDeleted {
+			// Its owner is still there: migration 000216 turns this into
+			// app_owner_deleted as it goes.
+			ending.Kind, ending.WithOwner = string(app.EndedAppDeleted), true
+		}
+		if err := q.RecordInstallationEnding(ctx, ending); err != nil {
+			return nil, pgxerr.Classify(err, "record installation ending", nil, nil)
+		}
+	}
 	removed, err := q.DeleteInstallationInstances(ctx, g.String())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "delete instances", nil, nil)
-	}
-	if why != app.EndedByItsOrganization {
-		if err := q.RecordInstallationEnding(ctx, db.RecordInstallationEndingParams{Grn: g.String(), Kind: string(why)}); err != nil {
-			return nil, pgxerr.Classify(err, "record installation ending", nil, nil)
-		}
 	}
 	if _, err := q.DeleteInstallation(ctx, g.String()); err != nil {
 		return nil, pgxerr.Classify(err, "delete installation", nil, nil)

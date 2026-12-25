@@ -41,8 +41,9 @@ type oauthProvider struct {
 	codes     map[string]string // code to its PKCE challenge
 	refresh   map[string]bool   // the refresh tokens it renews by now
 	renewals  int
-	refuse    bool // refuse every renewal as invalid_grant
-	down      bool // answer every renewal 503
+	refuse    bool   // refuse every renewal as invalid_grant
+	down      bool   // answer every renewal 503
+	silent    string // hold the revocation of this token until the caller leaves
 	revoked   []string
 	secrets   []string
 	expiresIn int
@@ -162,7 +163,15 @@ func (p *oauthProvider) token(w http.ResponseWriter, r *http.Request) {
 		"expires_in": p.expiresIn, "refresh_token": refresh, "scope": "issues:read issues:write"})
 }
 
-func (p *oauthProvider) revoke(w http.ResponseWriter, r *http.Request) {
+func (p *oauthProvider) revoke(_ http.ResponseWriter, r *http.Request) {
+	token := r.PostFormValue("token")
+	p.mu.Lock()
+	silent := token == p.silent
+	p.mu.Unlock()
+	if silent {
+		<-r.Context().Done()
+		return
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.revoked = append(p.revoked, r.PostFormValue("token"))
@@ -312,6 +321,38 @@ func TestConnection_ConnectsRenewsAndIssuesOnlyToAnAllowedBot(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{"connected", "allow_list_changed", "allow_list_changed", "connected", "disconnected"}, events)
+}
+
+// TestConnection_DisconnectingAllAsksEachProviderAndWaitsForNone holds
+// what a deleted organization does with its connections (ADR-0422): each
+// is revoked, one whose provider never answers is let go after seconds,
+// and another organization's stays.
+func TestConnection_DisconnectingAllAsksEachProviderAndWaitsForNone(t *testing.T) {
+	ctx := context.Background()
+	s := newConnectionStack(t)
+	refresh := func() string { return s.provider.secrets[len(s.provider.secrets)-1] }
+	s.connect(t, "one", "tracker")
+	answered := []string{refresh()}
+	s.connect(t, "two", "dynamic")
+	answered = append(answered, refresh())
+	s.connect(t, "silent", "tracker")
+	s.provider.silent = refresh()
+	acme := s.acme
+	s.acme = s.globex
+	s.connect(t, "theirs", "tracker")
+
+	started := time.Now()
+	require.NoError(t, s.service.DisconnectAll(ctx, acme, s.ada))
+
+	assert.Less(t, time.Since(started), 10*time.Second)
+	assert.ElementsMatch(t, answered, s.provider.revoked)
+	held, err := s.service.List(ctx, acme)
+	require.NoError(t, err)
+	assert.Empty(t, held)
+	held, err = s.service.List(ctx, s.globex)
+	require.NoError(t, err)
+	assert.Len(t, held, 1)
+	assert.Contains(t, s.logs.String(), "app connection revocation failed")
 }
 
 // TestConnection_ARefusedRenewalNeedsConnectingAgain holds ADR 0342

@@ -1054,7 +1054,7 @@ ADRs:
   — garam stays the only route a message takes, and every send it
   decides writes one audit event without a body in the transaction of
   its outcome, kept until either party's organization is deleted and
-  read by nobody through garam yet
+  read by nobody through garam yet; superseded in part by 0422
 - [0107](./adr/0107-a-managed-replacement-is-authorized-by-an-agent-replace-reference-naming-the-agent-its-assignment-and-the-controller-it-moves-to.md)
   — a managed replacement under `agent-enrollment.v1` is authorized
   by a new `iam:bot.replace` reference, held by owners and
@@ -1868,7 +1868,7 @@ ADRs:
   the platform's send and change events on `iam:audit.read`, which the
   policy service decides; the policy service's records going with
   their organization is built (ADR-0148's trigger); accepted, built
-  (#2098)
+  (#2098); superseded in part by 0422
 - [0202](./adr/0202-the-desktop-app-is-a-wails-application-in-garam-desktop-with-a-go-core-and-two-clients-that-never-meet.md)
   — the desktop app is `garam-desktop/`, a Wails v3 application with a
   Go core: its two paths, the daemon's interface 12 and garam's public
@@ -3210,5 +3210,6 @@ ADRs:
 - [0422](./adr/0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
   — a deletion is of what the preview showed, compared under the
   organization's lock; its clusters delete its bots and their storage
-  first; orders others placed stay with them, and an organization reads
-  why an app of another is gone; accepted, built
+  first and its connections are revoked; what others hold stays with
+  them, and an organization reads why an app of another is gone;
+  supersedes 0106 and 0201 in part; accepted, built

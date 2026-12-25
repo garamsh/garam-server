@@ -30,7 +30,8 @@ type Lifecycle struct {
 type Ending string
 
 // The endings of an installation. All but the first are its app owner's
-// doing.
+// doing. EndedAppOwnerDeleted is told as EndedAppDeleted until the owner
+// is gone.
 const (
 	EndedByItsOrganization Ending = ""
 	EndedAppDeleted        Ending = "app_deleted"

@@ -135,7 +135,7 @@ func deletionReach(ctx context.Context, q *db.Queries, g grn.GRN) (org.Reach, er
 		if err != nil {
 			return org.Reach{}, errorx.Wrap(err, "installation row org grn", errorx.KindInternal)
 		}
-		reach.Installed = append(reach.Installed, org.InstalledApp{App: app, Name: r.Name, Organization: in})
+		reach.Installed = append(reach.Installed, org.InstalledApp{App: app, Name: r.Name, Organization: in, Bots: int(r.Bots)})
 	}
 	return reach, nil
 }
@@ -182,10 +182,8 @@ func (s *Store) BeginDeletion(ctx context.Context, g grn.GRN, confirmed org.Conf
 	return pgxerr.Classify(tx.Commit(ctx), op, nil, nil)
 }
 
-// CountOrgContents counts the Groups, Projects, Memberships and
-// Invitations that DeleteOrg's cascade would remove with the
-// Organization. One query, so the four numbers describe one moment
-// rather than four.
+// CountOrgContents implements org.Store. One query, so the numbers
+// describe one moment.
 func (s *Store) CountOrgContents(ctx context.Context, g grn.GRN) (org.Contents, error) {
 	row, err := s.q.CountOrgContents(ctx, g.String())
 	if err != nil {
@@ -196,6 +194,8 @@ func (s *Store) CountOrgContents(ctx context.Context, g grn.GRN) (org.Contents, 
 		Projects:    int(row.ProjectCount),
 		Members:     int(row.MemberCount),
 		Invitations: int(row.InvitationCount),
+		Documents:   int(row.DocumentCount),
+		Files:       int(row.FileCount),
 	}, nil
 }
 

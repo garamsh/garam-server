@@ -19,10 +19,16 @@ export const settingsEn = {
   "settings.delete.orders": "Orders others placed: {n}",
   "settings.delete.clusterKept":
     "Bots on {name}, with their storage: {n} (can’t be reached now)",
+  "settings.delete.appBotsKept":
+    "Bots other organizations run through {name}, on their clusters: {n}",
   "settings.delete.changed":
     "The members, the organizations using its connectors or a cluster’s connection changed meanwhile. Check what is listed above again.",
   "settings.delete.busy":
     "The clusters are still removing the bots and their storage. Delete it again in a moment.",
+  "settings.kind.documents.one": "document",
+  "settings.kind.documents.many": "documents",
+  "settings.kind.files.one": "file",
+  "settings.kind.files.many": "files",
   "settings.kind.members.one": "membership",
   "settings.kind.members.many": "memberships",
   "settings.kind.groups.one": "team",

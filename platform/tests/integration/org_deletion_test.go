@@ -4,17 +4,22 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/connection"
+	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -141,12 +146,27 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 	for _, slug := range []string{"deleted-app", "unpublished-app", "left-app", "own-doing"} {
 		installed[slug] = install(t, s, "globex", publishedApp(t, s, slug))
 	}
+	// globex runs a bot through one of them, and has told the cluster of a
+	// second one to delete its own, which it did.
+	place := instancesOf(t, p, installed["left-app"], 1)[0]
+	placing := botpg.New(p)
+	for _, id := range []string{"mira", "noah"} {
+		_, _, err := placing.Declare(ctx, place, id, object(t, id))
+		require.NoError(t, err)
+	}
+	contacts(t, p, place, 0)
+	_, err := placing.Tombstone(ctx, place, "noah")
+	require.NoError(t, err)
+	require.NoError(t, placing.KeepReport(ctx, place, running("apply", "mira")))
 	install(t, s, "acme", must(s.GetApp(ctx, installed["deleted-app"].App))(t))
 	lifecycle := app.Lifecycle{Store: s, Policies: &purgeRecorder{}}
 	actor := grn.New("acme", "user", "ada")
 	reach, err := orgpg.New(p).DeletionReach(ctx, orgRootGRN("acme"))
 	require.NoError(t, err)
 	assert.Len(t, reach.Installed, 4, "the owner's own installation reaches nobody else")
+	for _, i := range reach.Installed {
+		assert.Equal(t, i.App == installed["left-app"].App, i.Bots == 1, i.Name)
+	}
 
 	_, err = lifecycle.Delete(ctx, actor, must(s.GetApp(ctx, installed["deleted-app"].App))(t))
 	require.NoError(t, err)
@@ -162,6 +182,7 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 			if e.Kind == orgevent.AppDeleted || e.Kind == orgevent.AppUnpublished || e.Kind == orgevent.AppOwnerDeleted {
 				assert.Equal(t, orgRootGRN("acme"), e.Who)
 				assert.Equal(t, "acme", e.WhoName)
+				assert.Equal(t, e.Detail == "left-app", e.BotsLeft == 1, "%s left %d bots", e.Detail, e.BotsLeft)
 				out[e.Detail] = e.Kind
 			}
 		}
@@ -170,6 +191,7 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 	assert.Empty(t, told("acme"), "the owner reads nothing of its own doing")
 	_, err = lifecycle.EndOrg(ctx, actor, orgRootGRN("acme"))
 	require.NoError(t, err)
+	assert.Equal(t, orgevent.AppDeleted, told("globex")["left-app"], "its owner is not deleted yet")
 	require.NoError(t, orgpg.New(p).DeleteOrg(ctx, orgRootGRN("acme")))
 
 	assert.Equal(t, map[string]orgevent.Kind{
@@ -333,6 +355,11 @@ func TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting(t *testing.T) {
 		assert.ErrorIs(t, do(), pgxerr.ErrOrgDeleting)
 	}
 	refused(func() error { return orgs.AddMember(ctx, third) })
+	refused(func() error {
+		_, err := connectionpg.New(p).Connect(ctx, connection.Record{Org: acme, Name: "late", Provider: "tracker",
+			ConnectedBy: owner.User.String(), Status: connection.StatusConnected}, connection.Sealed{AccessToken: []byte("sealed")})
+		return err
+	})
 	require.NoError(t, orgs.CreateInvitation(ctx, org.NewInvitation("late", acme, org.RoleMember, owner.User, time.Now().Add(time.Hour))))
 	refused(func() error { _, err := orgs.AcceptInvitation(ctx, "late", third.User); return err })
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("initech"), "initech")))
@@ -416,4 +443,72 @@ func TestOrgDeletion_WhoJoinsAsItBeginsIsSeenOrRefused(t *testing.T) {
 			assert.NoError(t, begin)
 		}
 	}
+}
+
+// TestOrgDeletion_TakesWhatNoForeignKeyDoesAndLeavesTheOthersRecords
+// deletes acme beside globex: the messages of either side of acme and its
+// errands go, and a send between the two stays on record for globex.
+func TestOrgDeletion_TakesWhatNoForeignKeyDoesAndLeavesTheOthersRecords(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	orgs := orgpg.New(p)
+	acme, globex := orgRootGRN("acme"), orgRootGRN("globex")
+	createOrgs(t, p, "acme", "globex")
+	bots := map[string]string{"a": bot.BotGRN("acme", "a").String(), "g": bot.BotGRN("globex", "g").String()}
+	owners := map[string]string{"a": acme.String(), "g": globex.String()}
+	for _, way := range []string{"aa", "ag", "ga", "gg"} {
+		from, to := way[:1], way[1:]
+		execSQL(t, p, `INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, created_at)
+			VALUES ($1, $2, $3, $1, 'hello', now())`, way, bots[to], bots[from])
+		execSQL(t, p, `INSERT INTO audit_send_events (sender_grn, recipient_grn, sender_org, recipient_org, decision, recorded_at)
+			VALUES ($1, $2, $3, $4, 'refused', now())`, bots[from], bots[to], owners[from], owners[to])
+	}
+	for _, o := range owners {
+		execSQL(t, p, `INSERT INTO cowork_errands (owner_grn, id, org_grn, node_id, bot_grn, bot_name)
+			VALUES ('grn:root/iam/user/ada', gen_random_uuid(), $1, gen_random_uuid(), 'grn:root/iam/bot/scout', 'Scout')`, o)
+	}
+
+	require.NoError(t, orgs.DeleteOrg(ctx, acme))
+
+	left := func(query string) []string {
+		t.Helper()
+		rows, err := p.Query(ctx, query)
+		require.NoError(t, err)
+		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		require.NoError(t, err)
+		return out
+	}
+	assert.Equal(t, []string{"gg"}, left(`SELECT id FROM messages`))
+	assert.Equal(t, []string{globex.String()}, left(`SELECT org_grn FROM cowork_errands`))
+	assert.Equal(t, []string{globex.String()}, left(`SELECT DISTINCT org_grn FROM cowork_errand_events`))
+	sends, err := auditpg.NewEventStore(p).ListSends(ctx, globex, listfilter.Filter{Limit: 10})
+	require.NoError(t, err)
+	assert.Len(t, sends, 3, "each send globex took part in")
+	assert.Equal(t, 3, countRows(t, p, `SELECT count(*) FROM audit_send_events`), "and none of acme alone")
+
+	// The identifier names no reader of them, should it be taken again.
+	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "another by the same identifier")))
+	sends, err = auditpg.NewEventStore(p).ListSends(ctx, acme, listfilter.Filter{Limit: 10})
+	require.NoError(t, err)
+	assert.Empty(t, sends)
+}
+
+// TestOrgDeletion_IsNotUndoneOverAnOrderItKept holds that migration
+// 000216 goes back only where it kept nobody's order.
+func TestOrgDeletion_IsNotUndoneOverAnOrderItKept(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	down, err := os.ReadFile(migrationsDir(t) + "/000216_org_deletion.down.sql")
+	require.NoError(t, err)
+	undo := func() error {
+		tx, err := p.Begin(ctx)
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback(ctx) }()
+		_, err = tx.Exec(ctx, string(down))
+		return err
+	}
+	require.NoError(t, undo())
+	execSQL(t, p, `INSERT INTO store_orders (deleted_maker, product_name, placed_by_grn, for_kind, for_grn, title)
+		VALUES ('gone', 'mugs', 'grn:root/iam/user/ada', 'me', 'grn:root/iam/user/ada', 'A mug')`)
+	assert.ErrorContains(t, undo(), "orders of deleted organizations are kept")
 }

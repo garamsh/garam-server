@@ -38,6 +38,7 @@ const OrgEventListParser = parserFor<OrgEventList>()(
         whoName: z.string(),
         detail: z.string(),
         at: z.string(),
+        botsLeft: z.number().optional(),
       }),
     ),
     nextPageToken: z.string().optional(),

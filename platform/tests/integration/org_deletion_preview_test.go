@@ -104,6 +104,12 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, bots.Create(ctx, a))
 
+	for kind, n := range map[string]int{"page": 2, "canvas": 1, "file": 4, "chat_room": 1} {
+		execSQL(t, p, `INSERT INTO cowork_nodes (org_grn, title, kind, author_grn, editor_grn, size, position, trashed_at)
+			SELECT $1, 'x', $2, $3, $3, 1, i::text, CASE WHEN i = 1 THEN now() END FROM generate_series(1, $4::int) i`,
+			orgGRN.String(), kind, ownerGRN.String(), n)
+	}
+
 	// Before. Taken while the rows exist, because the delete below
 	// leaves nothing to compare against.
 	contents, err := orgs.CountOrgContents(ctx, orgGRN)
@@ -112,6 +118,8 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	assert.Equal(t, 1, contents.Projects)
 	assert.Equal(t, 1, contents.Members)
 	assert.Equal(t, 1, contents.Invitations)
+	assert.Equal(t, 3, contents.Documents)
+	assert.Equal(t, 4, contents.Files)
 
 	botCounts, err := bots.CountByOrg(ctx, orgGRN)
 	require.NoError(t, err)

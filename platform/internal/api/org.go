@@ -190,12 +190,29 @@ func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, err)
 		return
 	}
+	// The clusters take their time, in which the caller may cease to be
+	// an owner. What each step takes is not given back, so the right is
+	// asked again before the next.
+	if err := s.authorize(r, g, u, org.ActionOrgDelete); err != nil {
+		writeError(w, err)
+		return
+	}
 	// What the organization owns or installed ends through the app
 	// lifecycle first, so the permits other organizations wrote for it
 	// go with it and not only the rows that cascade (ADR-0192
 	// decision 4).
 	removed, err := s.endOrgApps(r.Context(), u.GRN, g)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if s.connections != nil {
+		if err := s.connections.DisconnectAll(r.Context(), g, u.GRN); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	if err := s.authorize(r, g, u, org.ActionOrgDelete); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -329,6 +346,8 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 			Policies:    len(policies),
 			Bots:        bots.Bots,
 			Operators:   operators,
+			Documents:   contents.Documents,
+			Files:       contents.Files,
 		},
 	})
 }
@@ -351,6 +370,7 @@ func (s *Server) deletionBeyond(ctx context.Context, orgGRN grn.GRN) (apigen.Org
 			out.Apps = append(out.Apps, apigen.OrgDeletionApp{Name: i.Name})
 		}
 		out.Apps[n].Organizations++
+		out.Apps[n].BotsLeft += i.Bots
 	}
 	var silent []grn.GRN
 	if places, held := s.removal(); held {

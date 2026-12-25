@@ -1,4 +1,5 @@
 -- Deleting an organization as its owner was shown it (ADR-0422).
+SET LOCAL lock_timeout = '5s';
 
 -- An order outlives the organization it was placed with: it stays with
 -- who placed it, with its conversation and files. deleted_maker is then
@@ -57,6 +58,9 @@ $$;
 CREATE TRIGGER org_members_not_while_deleted BEFORE INSERT ON org_members
     FOR EACH ROW EXECUTE FUNCTION refuse_joining_a_deleted_org();
 
+CREATE TRIGGER connections_not_while_deleted BEFORE INSERT ON connections
+    FOR EACH ROW EXECUTE FUNCTION refuse_joining_a_deleted_org();
+
 -- Neither the organization installs, nor another one installs its app.
 CREATE FUNCTION refuse_installing_of_a_deleted_org() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -85,14 +89,53 @@ CREATE TRIGGER bot_declarations_not_while_deleted BEFORE INSERT OR UPDATE ON bot
     FOR EACH ROW WHEN (NOT NEW.tombstoned) EXECUTE FUNCTION refuse_declaring_for_a_deleted_org();
 
 -- Why an app of another organization is no longer installed, for the
--- organization that had installed it.
+-- organization that had installed it. bots_left is how many bots it ran
+-- through the app on its own clusters: garam reaches them no more. One
+-- that ends for its owner's deletion reads as app_deleted until the
+-- owner is gone.
 CREATE TABLE installation_endings (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     org_grn    text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
     kind       text NOT NULL CHECK (kind IN ('app_deleted', 'app_unpublished', 'app_owner_deleted')),
+    with_owner boolean NOT NULL DEFAULT false,
     app_name   text NOT NULL,
     owner_grn  text NOT NULL,
     owner_name text NOT NULL,
+    bots_left  integer NOT NULL DEFAULT 0 CHECK (bots_left >= 0),
     at         timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX installation_endings_org_idx ON installation_endings (org_grn, at DESC);
+
+-- What an instance still runs of what garam declared on it: each live
+-- declaration, and each deleted one it has not reported gone since. A
+-- report that left its objects out says nothing of them (REP-6). An
+-- instance whose connector never made contact runs nothing.
+CREATE VIEW running_declarations AS
+SELECT d.instance_grn, d.id, d.kind, d.tombstoned, d.updated_at
+FROM bot_declarations d
+JOIN instance_contacts c ON c.instance_grn = d.instance_grn
+LEFT JOIN bot_reports r ON r.instance_grn = d.instance_grn
+WHERE NOT d.tombstoned OR r.received_at IS NULL OR r.received_at <= d.updated_at
+   OR COALESCE((r.report ->> 'objectsOmitted')::int, 0) > 0
+   OR r.report -> 'objects' @> jsonb_build_array(jsonb_build_object('owner', 'garam', 'declarationId', d.id));
+
+-- What leaves with an organization that no foreign key to it takes, and
+-- what another organization holds of it, which stays.
+CREATE FUNCTION forget_deleted_org() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM messages
+    WHERE grn_org(recipient_grn) = grn_id(OLD.grn) OR grn_org(sender_grn) = grn_id(OLD.grn);
+    DELETE FROM cowork_errand_events WHERE org_grn = OLD.grn;
+    DELETE FROM cowork_errands WHERE org_grn = OLD.grn;
+    -- A send between two organizations is on record for both. The other
+    -- one keeps it; the cascade takes what names nobody else.
+    UPDATE audit_send_events SET sender_org = NULL
+    WHERE sender_org = OLD.grn AND recipient_org <> OLD.grn;
+    UPDATE audit_send_events SET recipient_org = NULL
+    WHERE recipient_org = OLD.grn AND sender_org <> OLD.grn;
+    UPDATE installation_endings SET kind = 'app_owner_deleted' WHERE owner_grn = OLD.grn AND with_owner;
+    RETURN OLD;
+END;
+$$;
+CREATE TRIGGER orgs_forget BEFORE DELETE ON orgs
+    FOR EACH ROW EXECUTE FUNCTION forget_deleted_org();

@@ -17,6 +17,8 @@ type Counts = OrgDeletionPreview["counts"];
 
 /** What each counted kind is called, in the console's own words. */
 const KINDS = [
+  "documents",
+  "files",
   "members",
   "groups",
   "projects",
@@ -112,8 +114,9 @@ function DeletionList({ preview }: { preview: OrgDeletionPreview }) {
   const held = KINDS.filter((kind) => counts[kind] > 0);
   const told = clusters.filter((cluster) => cluster.reachable);
   const silent = clusters.filter((cluster) => !cluster.reachable);
+  const leaving = apps.filter((app) => app.botsLeft > 0);
   const goes = held.length + apps.length + told.length > 0;
-  const stays = ordersKept > 0 || silent.length > 0;
+  const stays = ordersKept > 0 || silent.length > 0 || leaving.length > 0;
   return (
     <div className="flex flex-col gap-4">
       {goes ? (
@@ -133,6 +136,14 @@ function DeletionList({ preview }: { preview: OrgDeletionPreview }) {
                 {t("settings.delete.clusterKept", {
                   name: cluster.name,
                   n: cluster.bots,
+                })}
+              </li>
+            ))}
+            {leaving.map((app) => (
+              <li key={app.name} className="wrap-anywhere">
+                {t("settings.delete.appBotsKept", {
+                  name: app.name,
+                  n: app.botsLeft,
                 })}
               </li>
             ))}

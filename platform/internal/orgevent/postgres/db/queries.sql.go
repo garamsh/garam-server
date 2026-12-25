@@ -139,10 +139,10 @@ func (q *Queries) ListMyOrgMail(ctx context.Context, arg ListMyOrgMailParams) ([
 
 const listOrgEvents = `-- name: ListOrgEvents :many
 SELECT id::text AS id, kind::text AS kind, who_grn::text AS who_grn, who_name::text AS who_name,
-       detail::text AS detail, at::timestamptz AS at
+       detail::text AS detail, at::timestamptz AS at, bots_left::int AS bots_left
 FROM (
 SELECT ('member:' || m.user_grn)::text AS id, 'member_joined'::text AS kind, m.user_grn::text AS who_grn,
-       u.nickname::text AS who_name, m.role::text AS detail, m.created_at::timestamptz AS at
+       u.nickname::text AS who_name, m.role::text AS detail, m.created_at::timestamptz AS at, 0 AS bots_left
 FROM org_members m JOIN users u ON u.grn = m.user_grn
 WHERE m.org_grn = $1 AND m.created_at <= $2
   AND NOT EXISTS (
@@ -150,30 +150,30 @@ WHERE m.org_grn = $1 AND m.created_at <= $2
       WHERE i.org_grn = m.org_grn AND i.accepted_by = m.user_grn
   )
 UNION ALL
-SELECT 'invitation:' || i.token, 'invitation_accepted', i.accepted_by, u.nickname, i.role, i.accepted_at
+SELECT 'invitation:' || i.token, 'invitation_accepted', i.accepted_by, u.nickname, i.role, i.accepted_at, 0
 FROM invitations i JOIN users u ON u.grn = i.accepted_by
 WHERE i.org_grn = $1 AND i.accepted_at <= $2
 UNION ALL
-SELECT 'bot-registered:' || b.grn, 'bot_registered', b.owner_grn, u.nickname, b.name, b.decided_at
+SELECT 'bot-registered:' || b.grn, 'bot_registered', b.owner_grn, u.nickname, b.name, b.decided_at, 0
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = $1 AND b.decided_at <= $2
 UNION ALL
-SELECT 'bot-ended:' || b.grn, 'bot_ended', b.owner_grn, u.nickname, b.name, b.ended_at
+SELECT 'bot-ended:' || b.grn, 'bot_ended', b.owner_grn, u.nickname, b.name, b.ended_at, 0
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = $1 AND b.ended_at <= $2
 UNION ALL
-SELECT 'mail:' || k.id::text, 'mail_sent', k.sender_grn, COALESCE(u.nickname, ''), k.subject, k.sent_at
+SELECT 'mail:' || k.id::text, 'mail_sent', k.sender_grn, COALESCE(u.nickname, ''), k.subject, k.sent_at, 0
 FROM org_mail k LEFT JOIN users u ON u.grn = k.sender_grn
 WHERE k.org_grn = $1 AND k.sent_at <= $2
 UNION ALL
 SELECT 'bot-model-limit:' || bu.instance_grn || ':' || bu.source || ':' || bu.event_id, 'bot_model_limit',
        'grn:' || grn_id(bu.org_grn) || '/iam/bot/' || bu.bot_id, bd.name,
-       bu.route || ' ' || bu.model || ' ' || bu.limit_kind, bu.at
+       bu.route || ' ' || bu.model || ' ' || bu.limit_kind, bu.at, 0
 FROM bot_model_usage bu JOIN bot_declarations bd ON bd.id = bu.bot_id
 WHERE bu.org_grn = $1 AND bu.limit_kind IS NOT NULL AND bu.at <= $2
     AND bot_is('grn:' || grn_id(bu.org_grn) || '/iam/bot/' || bu.bot_id, 'declared')
 UNION ALL
-SELECT 'installation-ended:' || n.id::text, n.kind, n.owner_grn, n.owner_name, n.app_name, n.at
+SELECT 'installation-ended:' || n.id::text, n.kind, n.owner_grn, n.owner_name, n.app_name, n.at, n.bots_left
 FROM installation_endings n
 WHERE n.org_grn = $1 AND n.at <= $2
 ) e
@@ -190,12 +190,13 @@ type ListOrgEventsParams struct {
 }
 
 type ListOrgEventsRow struct {
-	ID      string
-	Kind    string
-	WhoGrn  string
-	WhoName string
-	Detail  string
-	At      pgtype.Timestamptz
+	ID       string
+	Kind     string
+	WhoGrn   string
+	WhoName  string
+	Detail   string
+	At       pgtype.Timestamptz
+	BotsLeft int32
 }
 
 // A page is reached by the (time, id) of the oldest event held, so events
@@ -227,6 +228,7 @@ func (q *Queries) ListOrgEvents(ctx context.Context, arg ListOrgEventsParams) ([
 			&i.WhoName,
 			&i.Detail,
 			&i.At,
+			&i.BotsLeft,
 		); err != nil {
 			return nil, err
 		}

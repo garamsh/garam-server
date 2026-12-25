@@ -8250,7 +8250,9 @@ type OrgBotAccessList struct {
 
 // OrgDeletionApp defines model for OrgDeletionApp.
 type OrgDeletionApp struct {
-	Name string `json:"name"`
+	// BotsLeft The bots those organizations run through it on their own clusters. They stay there with their storage, and garam no longer reaches them.
+	BotsLeft int    `json:"botsLeft"`
+	Name     string `json:"name"`
 
 	// Organizations How many other organizations installed it.
 	Organizations int `json:"organizations"`
@@ -8266,12 +8268,18 @@ type OrgDeletionCluster struct {
 	Reachable bool `json:"reachable"`
 }
 
-// OrgDeletionCounts How many of each kind the deletion removes. Every one of these can be created again; what cannot is on `OrgDeletionPreview` itself.
+// OrgDeletionCounts How many of each kind the deletion removes. What it reaches outside the organization is on `OrgDeletionPreview` itself.
 //
 // A zero means the organization holds none of that kind. It never means the caller may not see them: no count here is filtered by what the caller could list, because the deletion is not filtered either — the cascade takes every row whatever the caller may read. A count narrowed to what one caller can see would under-report what the deletion destroys, which is the failure this operation exists to prevent. The one permission is on the operation itself.
 type OrgDeletionCounts struct {
 	// Bots Bots, each taking its operator assignment with it.
 	Bots int `json:"bots"`
+
+	// Documents Cowork pages and canvases, those in the trash and those the bots keep their memory in as well.
+	Documents int `json:"documents"`
+
+	// Files Files in Cowork, those in the trash as well.
+	Files int `json:"files"`
 
 	// Groups Groups, each taking its membership rows with it.
 	Groups int `json:"groups"`
@@ -8303,7 +8311,7 @@ type OrgDeletionPreview struct {
 	// Confirmation What `deleteOrg` takes to delete what this answered.
 	Confirmation string `json:"confirmation"`
 
-	// Counts How many of each kind the deletion removes. Every one of these can be created again; what cannot is on `OrgDeletionPreview` itself.
+	// Counts How many of each kind the deletion removes. What it reaches outside the organization is on `OrgDeletionPreview` itself.
 	//
 	// A zero means the organization holds none of that kind. It never means the caller may not see them: no count here is filtered by what the caller could list, because the deletion is not filtered either — the cascade takes every row whatever the caller may read. A count narrowed to what one caller can see would under-report what the deletion destroys, which is the failure this operation exists to prevent. The one permission is on the operation itself.
 	Counts OrgDeletionCounts `json:"counts"`
@@ -8316,11 +8324,14 @@ type OrgDeletionPreview struct {
 type OrgEvent struct {
 	At time.Time `json:"at"`
 
+	// BotsLeft Of an app no longer installed, the bots this organization ran through it on its own clusters. They stay there with their storage until the cluster's administrator removes them. Absent where there was none.
+	BotsLeft *int `json:"botsLeft,omitempty"`
+
 	// Detail The role a member came in with, the bot's name, the mail's subject, the app's name, or, for `bot_model_limit`, the route, the model and the limit, as `<route> <model> <limit>`.
 	Detail string `json:"detail"`
 	Id     string `json:"id"`
 
-	// Kind `bot_model_limit` is a limit of a model route an org bot's calls reached, as its cluster's egress gateway reported it (garam#3103). The three of an app say why one of another organization is no longer installed: its owner deleted it, made it private, or was deleted itself.
+	// Kind `bot_model_limit` is a limit of a model route an org bot's calls reached, as its cluster's egress gateway reported it (garam#3103). The three of an app say why one of another organization is no longer installed: its owner deleted it, made it private, or was deleted itself. The last is said once the owner is gone; until then the app reads as deleted.
 	Kind OrgEventKind `json:"kind"`
 
 	// Who The GRN of the principal it concerns; of an app, the organization that owned it.
@@ -8328,7 +8339,7 @@ type OrgEvent struct {
 	WhoName string `json:"whoName"`
 }
 
-// OrgEventKind `bot_model_limit` is a limit of a model route an org bot's calls reached, as its cluster's egress gateway reported it (garam#3103). The three of an app say why one of another organization is no longer installed: its owner deleted it, made it private, or was deleted itself.
+// OrgEventKind `bot_model_limit` is a limit of a model route an org bot's calls reached, as its cluster's egress gateway reported it (garam#3103). The three of an app say why one of another organization is no longer installed: its owner deleted it, made it private, or was deleted itself. The last is said once the owner is gone; until then the app reads as deleted.
 type OrgEventKind string
 
 // OrgEventList defines model for OrgEventList.

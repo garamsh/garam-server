@@ -388,18 +388,26 @@ directory alone changes, and bots outside SCIM.
   only an organization of the caller alone is deleted.
 - While it lasts, triggers of
   `platform/migrations/000216_org_deletion.up.sql` refuse a membership,
-  an installation and a declaration with `org.deleting`; a deletion that
-  did not finish lapses after ten minutes.
+  an installation, an app connection and a declaration with
+  `org.deleting`; a deletion that did not finish lapses after ten
+  minutes.
 - `bot.Removal` has the clusters delete what garam declared on them and
   waits for their reports, answering `org.clusters_busy` past 20
   seconds. One the owner was shown as unreachable is not waited for.
-- An organization event says why an app of another organization is gone.
+- `DeleteOrg` asks for the right again after the clusters and before the
+  last statement, and has every app connection revoked
+  (`connection.Service.DisconnectAll`).
+- An organization event says why an app of another organization is gone
+  and how many bots that left on its clusters.
 
 **Deleting an organization reaches past this domain, and the schema is
 what performs it.** `DeleteOrg` ends with one statement against `orgs`;
 every row that goes does so through a foreign key declared `ON DELETE
-CASCADE`, so what is taken is fixed by the migrations rather than by any
-code path. Directly: this domain's groups, projects, memberships and
+CASCADE` or, where none names the organization (messages, errands and
+their events), through migration 000216's trigger `orgs_forget`, so what
+is taken is fixed by the migrations rather than by any code path. The
+policy service deletes the organization's policies with its tombstone
+(`policy/migrations/000010`). Directly: this domain's groups, projects, memberships and
 invitations, the bots
 `platform/internal/bot` owns, and the operators
 `platform/internal/operator` registers. Through those:

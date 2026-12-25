@@ -63,9 +63,13 @@ func (s *Server) ListOrgEvents(w http.ResponseWriter, r *http.Request, orgSlug a
 	events, next := listfilter.Cut(events, p, func(e orgevent.Event) listfilter.Cursor { return listfilter.At(e.At, e.ID) })
 	out := apigen.OrgEventList{Events: make([]apigen.OrgEvent, 0, len(events)), NextPageToken: next}
 	for _, e := range events {
-		out.Events = append(out.Events, apigen.OrgEvent{
+		event := apigen.OrgEvent{
 			Id: e.ID, Kind: apigen.OrgEventKind(e.Kind), Who: e.Who.String(), WhoName: e.WhoName, Detail: e.Detail, At: e.At,
-		})
+		}
+		if e.BotsLeft > 0 {
+			event.BotsLeft = &e.BotsLeft
+		}
+		out.Events = append(out.Events, event)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

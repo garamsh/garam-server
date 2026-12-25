@@ -847,12 +847,9 @@ SELECT i.grn, i.name,
         AND NOT bool_or(d.tombstoned AND d.updated_at < now() - make_interval(secs => $3::float8)))::boolean AS reachable
 FROM instances i
 JOIN instance_contacts c ON c.instance_grn = i.grn
-JOIN bot_declarations d ON d.instance_grn = i.grn
+JOIN running_declarations d ON d.instance_grn = i.grn
 LEFT JOIN bot_reports r ON r.instance_grn = i.grn
 WHERE i.org_grn = $4::text
-  AND (NOT d.tombstoned OR r.received_at IS NULL OR r.received_at <= d.updated_at
-       OR COALESCE((r.report ->> 'objectsOmitted')::int, 0) > 0
-       OR r.report -> 'objects' @> jsonb_build_array(jsonb_build_object('owner', 'garam', 'declarationId', d.id)))
 GROUP BY i.grn, i.name, c.last_contact_at, r.instance_grn
 ORDER BY i.name, i.grn
 `
@@ -872,10 +869,6 @@ type ListPlacesRunningRow struct {
 	Reachable bool
 }
 
-// What an instance still runs of what garam declared on it: each live
-// declaration, and each deleted one it has not reported gone since. A
-// report that left its objects out says nothing of them (REP-6). An
-// instance whose connector never made contact runs nothing.
 func (q *Queries) ListPlacesRunning(ctx context.Context, arg ListPlacesRunningParams) ([]ListPlacesRunningRow, error) {
 	rows, err := q.db.Query(ctx, listPlacesRunning,
 		arg.IntervalSeconds,

@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -220,13 +222,55 @@ func (s *Service) Disconnect(ctx context.Context, org grn.GRN, name string, acto
 	if err != nil {
 		return err
 	}
-	if p, ok := s.providers[r.Provider]; ok && p.Revocation != "" && s.sealer != nil {
-		if err := s.revoke(ctx, p, r, sealed); err != nil {
-			s.logger.WarnContext(ctx, "app connection revocation failed", slog.String("org", org.String()),
-				slog.String("connection", name), slog.String("provider", p.ID), slog.String("reason", reasonOf(err)))
-		}
-	}
+	s.askRevocation(ctx, r, sealed)
 	return s.store.Delete(ctx, org, name, actor)
+}
+
+// Revocations of one DisconnectAll: how many are asked at once and how
+// long they all may take.
+const (
+	revocationsAtOnce = 8
+	revocationsWithin = 5 * time.Second
+)
+
+// DisconnectAll disconnects every connection of the organization, as
+// Disconnect does. The providers have revocationsWithin altogether.
+func (s *Service) DisconnectAll(ctx context.Context, org, actor grn.GRN) error {
+	held, err := s.store.List(ctx, org)
+	if err != nil {
+		return err
+	}
+	asking, cancel := context.WithTimeout(ctx, revocationsWithin)
+	defer cancel()
+	var all errgroup.Group
+	all.SetLimit(revocationsAtOnce)
+	for _, c := range held {
+		all.Go(func() error {
+			r, sealed, err := s.store.Get(ctx, org, c.Name)
+			if err == nil {
+				s.askRevocation(asking, r, sealed)
+				err = s.store.Delete(ctx, org, c.Name, actor)
+			}
+			if errors.Is(err, ErrNotFound) {
+				return nil
+			}
+			return err
+		})
+	}
+	return all.Wait()
+}
+
+// askRevocation asks r's provider to revoke it, where it names a
+// revocation endpoint. A failure is logged and holds nothing back.
+func (s *Service) askRevocation(ctx context.Context, r Record, sealed Sealed) {
+	p, ok := s.providers[r.Provider]
+	if !ok || p.Revocation == "" || s.sealer == nil {
+		return
+	}
+	if err := s.revoke(ctx, p, r, sealed); err != nil {
+		s.logger.WarnContext(ctx, "app connection revocation failed", slog.String("org", r.Org.String()),
+			slog.String("connection", r.Name), slog.String("provider", p.ID), slog.String("reason", reasonOf(err)))
+	}
 }
 
 func (s *Service) revoke(ctx context.Context, p Provider, r Record, sealed Sealed) error {

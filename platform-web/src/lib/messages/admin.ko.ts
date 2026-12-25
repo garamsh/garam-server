@@ -64,6 +64,8 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
     "{connector} 커넥터가 제거되었습니다: {who}에서 커넥터를 비공개로 바꿨습니다",
   "admin.overview.eventAppOwnerDeleted":
     "{connector} 커넥터가 제거되었습니다: {who} 조직이 삭제되었습니다",
+  "admin.overview.eventBotsLeft":
+    "{event}. 이 커넥터로 돌리던 봇 {n}개가 조직의 클러스터에 남아 있습니다",
   "admin.overview.eventMailSent":
     "{who}님이 모두에게 메일을 보냈습니다: {subject}",
   "admin.overview.subject.events": "최근 활동",

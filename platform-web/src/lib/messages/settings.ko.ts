@@ -19,10 +19,16 @@ export const settingsKo: Record<keyof typeof settingsEn, string> = {
   "settings.delete.orders": "다른 사람이 넣은 주문 {n}건",
   "settings.delete.clusterKept":
     "{name}에 있는 봇 {n}개와 저장소 (지금 연결할 수 없음)",
+  "settings.delete.appBotsKept":
+    "다른 조직이 {name} 커넥터로 자기 클러스터에서 돌리는 봇 {n}개",
   "settings.delete.changed":
     "그사이 구성원, 커넥터를 설치한 조직 또는 클러스터의 연결이 바뀌었습니다. 위의 내용을 다시 확인하세요.",
   "settings.delete.busy":
     "클러스터에서 봇과 저장소를 아직 지우고 있습니다. 잠시 뒤에 다시 삭제하세요.",
+  "settings.kind.documents.one": "문서",
+  "settings.kind.documents.many": "문서",
+  "settings.kind.files.one": "파일",
+  "settings.kind.files.many": "파일",
   "settings.kind.members.one": "멤버십",
   "settings.kind.members.many": "멤버십",
   "settings.kind.groups.one": "팀",

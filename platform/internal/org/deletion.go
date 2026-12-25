@@ -30,6 +30,9 @@ type InstalledApp struct {
 	App          grn.GRN
 	Name         string
 	Organization grn.GRN
+	// Bots is how many bots Organization runs through it. They stay on
+	// its clusters.
+	Bots int
 }
 
 // Reach is whom deleting an Organization concerns beyond what it holds:

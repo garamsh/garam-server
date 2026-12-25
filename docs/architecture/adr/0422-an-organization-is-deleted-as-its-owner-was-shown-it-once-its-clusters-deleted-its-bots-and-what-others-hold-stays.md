@@ -5,22 +5,22 @@
 
 ## Context
 
-Deleting an organization is one statement whose cascade takes every row
-that hangs from it. The schema decides what goes, and three things it
-reaches are not the organization's alone:
+An organization is not all its own. Others hold a part in what it has:
 
 - An order is a record of who placed it as well, with the conversation
   and the files they were handed.
 - An app of the organization is installed in others, whose bots work
   through it.
+- A send between two organizations is on the record of both.
 - A bot declared on a cluster runs on that cluster, with its storage.
-  The connector deletes both when garam tells it to. Once the
-  organization is gone its instance and the connector's token are gone,
-  and nobody can tell it any more.
+  The connector deletes both when garam tells it to, which takes an
+  organization that is still there.
+- An app connection is a grant at another company, which only that
+  company ends.
 
 An owner decides on a count of what the organization holds, read when
-the page was opened. A person who joins afterwards loses their
-membership to a decision nobody made about them.
+the page was opened, and who belongs to it may change until they press
+the button.
 
 ## Decision
 
@@ -34,13 +34,17 @@ membership to a decision nobody made about them.
    may name another organization later.
 2. **The owner is shown what the deletion reaches past the
    organization.** `getOrgDeletionPreview` names each of its apps that
-   others installed, with how many; each cluster that still runs what
+   others installed, with how many, and how many bots they run through
+   it, which stay on their clusters; each cluster that still runs what
    garam declared there, with how many bots and whether it can be told
-   to delete them; and how many orders stay.
+   to delete them; and how many orders stay. Among what goes it counts
+   the documents and files, which nothing brings back.
 3. **An organization an app was taken from reads why.** Uninstalling
-   for another organization records the app's name, its owner and
-   whether the app was deleted, made private or lost its owner, in the
-   transaction that uninstalls. `listOrgEvents` answers it.
+   for another organization records the app's name, its owner, whether
+   the app was deleted, made private or lost its owner, and how many
+   bots are left on that organization's clusters, in the transaction
+   that uninstalls. `listOrgEvents` answers it. An owner is said to be
+   deleted once it is: until then the app reads as deleted.
 4. **The deletion is of what was shown.** The preview answers a
    `confirmation`: a digest of the members and of the organizations that
    installed each app, and the clusters that could not be told. The
@@ -51,11 +55,11 @@ membership to a decision nobody made about them.
    can be told.
 5. **Nobody joins while it is deleted.** Beginning a deletion records
    who was a member. Until it ends, or for ten minutes, a membership, an
-   installation of or into the organization and a declaration on its
-   clusters are refused with `org.deleting`, by triggers that take the
-   organization's row in the mode the beginning excludes. The last
-   statement deletes the organization only where nobody is a member who
-   was not one then.
+   installation of or into the organization, an app connection and a
+   declaration on its clusters are refused with `org.deleting`, by
+   triggers that take the organization's row in the mode the beginning
+   excludes. The last statement deletes the organization only where
+   nobody is a member who was not one then.
 6. **The clusters delete first.** Every declaration on the
    organization's clusters is deleted, and garam waits until each
    reported its objects gone, for 20 seconds a request. After that it
@@ -67,6 +71,25 @@ membership to a decision nobody made about them.
    longer than five minutes. Its declarations are deleted as well, so
    that it deletes them should it come back in time. A cluster that
    became so after the preview is `org.changed`, not a silent loss.
+
+8. **The right is asked again before what cannot be given back.** The
+   caller is an owner when the deletion begins, when its apps end, and
+   right before the organization goes.
+9. **What the organization alone holds goes with it**, whether or not a
+   foreign key says so: its messages, sent and received, its bots' work
+   on tasks with its record, and, in the policy service, its role links
+   and guardrails with every version. A policy written for a deleted
+   organization is refused. **What two organizations hold stays with the
+   other:** the event of a send between them is deleted with the last of
+   the two. This supersedes the part of ADR-0106 and ADR-0201 that
+   deletes it with the first.
+10. **An app connection is revoked at its provider first**, as
+    disconnecting it does and as garam ADR-0420 decision 4 has it for an
+    account. The providers have five seconds altogether, and one that
+    fails or does not answer does not hold the deletion back.
+11. **A stored file is deleted from the object storage seven days after
+    its row**, as every deleted file is, so that a restored database
+    finds what it names.
 
 ## Consequences
 
@@ -80,6 +103,13 @@ membership to a decision nobody made about them.
   cluster.
 - What stays on a cluster that cannot be told is its administrator's to
   delete. The preview is where garam says so; nothing holds it later.
+- An organization that ran bots through a deleted app reads how many are
+  left. garam does not delete them: they are its own, on its clusters.
+- Undoing migration 000216 is refused where an order was kept, since the
+  schema before it has no place for one.
+- An api from before migration 000216 cannot read an order whose maker
+  is gone, so nobody deletes an organization until every api is a new
+  one.
 - The steps an order's item took go with the maker's board. The
   conversation, the result and the files are what stays.
 - A caller from before the `confirmation` is refused for an organization

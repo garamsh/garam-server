@@ -45,7 +45,9 @@ SELECT 1 FROM orgs WHERE grn = $1 FOR UPDATE;
 SELECT user_grn FROM org_members WHERE org_grn = $1 ORDER BY user_grn;
 
 -- name: InstalledElsewhere :many
-SELECT a.grn AS app_grn, a.name, n.org_grn
+SELECT a.grn AS app_grn, a.name, n.org_grn,
+       (SELECT count(*) FROM running_declarations d JOIN instances i ON i.grn = d.instance_grn
+        WHERE i.installation_grn = n.grn AND d.kind = 'Bot')::int AS bots
 FROM apps a JOIN installations n ON n.app_grn = a.grn
 WHERE a.org_grn = @org_grn::text AND n.org_grn <> a.org_grn
 ORDER BY a.name, a.grn, n.org_grn;
@@ -68,7 +70,7 @@ SELECT EXISTS (
 
 -- name: CountOrgContents :one
 -- What this organization holds of what DeleteOrg's cascade removes,
--- counted in one round trip so the four numbers describe one moment.
+-- counted in one round trip so the numbers describe one moment.
 -- Each count is of the rows keyed on the organization itself; the rows
 -- keyed on those in turn -- group_members, project_members -- go with
 -- their parent and are not counted separately.
@@ -76,7 +78,9 @@ SELECT
     (SELECT count(*) FROM groups      g WHERE g.org_grn = $1) AS group_count,
     (SELECT count(*) FROM projects    p WHERE p.org_grn = $1) AS project_count,
     (SELECT count(*) FROM org_members m WHERE m.org_grn = $1) AS member_count,
-    (SELECT count(*) FROM invitations i WHERE i.org_grn = $1) AS invitation_count;
+    (SELECT count(*) FROM invitations i WHERE i.org_grn = $1) AS invitation_count,
+    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind IN ('page', 'canvas')) AS document_count,
+    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind = 'file') AS file_count;
 
 -- name: CreateGroup :exec
 INSERT INTO groups (grn, org_grn, parent_grn, name, roles, policies, created_at, updated_at)

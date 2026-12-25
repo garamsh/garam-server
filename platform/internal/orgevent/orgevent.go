@@ -70,6 +70,9 @@ type Event struct {
 	WhoName string
 	Detail  string
 	At      time.Time
+	// BotsLeft is how many bots stayed on the organization's clusters
+	// when an app ended.
+	BotsLeft int
 }
 
 // Mail is one mail an administrator sent to every member.

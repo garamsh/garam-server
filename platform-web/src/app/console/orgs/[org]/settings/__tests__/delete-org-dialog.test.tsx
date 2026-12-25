@@ -79,6 +79,8 @@ describe("delete organization dialog", () => {
       .getAllByRole("listitem")
       .map((item) => item.textContent);
     expect(taken).toEqual([
+      "12documents",
+      "1file",
       "1membership",
       "1team",
       "1project",
@@ -94,7 +96,10 @@ describe("delete organization dialog", () => {
       status: "ok",
       preview: {
         ...acmeDeletionPreview,
-        apps: [{ name: "Notes", organizations: 2 }],
+        apps: [
+          { name: "Notes", organizations: 2, botsLeft: 0 },
+          { name: "Runner", organizations: 1, botsLeft: 5 },
+        ],
         clusters: [
           { name: "seoul", bots: 3, reachable: true },
           { name: "busan", bots: 1, reachable: false },
@@ -108,13 +113,15 @@ describe("delete organization dialog", () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     );
-    expect(goes?.slice(-2)).toEqual([
+    expect(goes?.slice(-3)).toEqual([
       "The connector Notes (uninstalled from other organizations: 2)",
+      "The connector Runner (uninstalled from other organizations: 1)",
       "Storage of bots on seoul: 3",
     ]);
     expect(stays).toEqual([
       "Orders others placed: 4",
       "Bots on busan, with their storage: 1 (can’t be reached now)",
+      "Bots other organizations run through Runner, on their clusters: 5",
     ]);
   });
 

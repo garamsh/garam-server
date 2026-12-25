@@ -99,8 +99,8 @@ func TestDeleteOrg_OnlyAsItWasShown(t *testing.T) {
 	reports, notes := grn.New(slug, "app", "reports"), grn.New(slug, "app", "notes")
 	f.orgs.installed = []org.InstalledApp{
 		{App: notes, Name: "Notes", Organization: grn.Org("globex")},
-		{App: reports, Name: "Reports", Organization: grn.Org("globex")},
-		{App: reports, Name: "Reports", Organization: grn.Org("initech")},
+		{App: reports, Name: "Reports", Organization: grn.Org("globex"), Bots: 2},
+		{App: reports, Name: "Reports", Organization: grn.Org("initech"), Bots: 1},
 	}
 	attempt := func(query string) (int, string) {
 		t.Helper()
@@ -122,7 +122,7 @@ func TestDeleteOrg_OnlyAsItWasShown(t *testing.T) {
 	}
 
 	shown := deletionShown(t, f, slug, owner)
-	assert.Equal(t, []apigen.OrgDeletionApp{{Name: "Notes", Organizations: 1}, {Name: "Reports", Organizations: 2}}, shown.Apps)
+	assert.Equal(t, []apigen.OrgDeletionApp{{Name: "Notes", Organizations: 1}, {Name: "Reports", Organizations: 2, BotsLeft: 3}}, shown.Apps)
 	require.Len(t, shown.Clusters, 1)
 	assert.Equal(t, 1, shown.Clusters[0].Bots)
 	assert.False(t, shown.Clusters[0].Reachable)
@@ -144,6 +144,33 @@ func TestDeleteOrg_OnlyAsItWasShown(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, status)
 	_, err = f.declared.GetDeclaration(testCtx(t), place, "mira")
 	assert.ErrorIs(t, err, bot.ErrDeclarationNotFound, "what runs on the cluster was told to go")
+}
+
+// TestDeleteOrg_AsksTheRightAgainBeforeWhatItCannotGiveBack takes the
+// owner's right away while their deletion runs, at each time it is asked:
+// the organization is there afterwards.
+func TestDeleteOrg_AsksTheRightAgainBeforeWhatItCannotGiveBack(t *testing.T) {
+	for allowed, name := range []string{"before it began", "while the clusters delete", "while the apps end"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			asked := 0
+			f.answers(func(q policydecision.Question) (bool, error) {
+				if q.Action != org.ActionOrgDelete {
+					return true, nil
+				}
+				asked++
+				return asked <= allowed, nil
+			})
+			owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+			slug := createOrg(t, f, owner, "acme")
+
+			rec := f.do(t, "DELETE", "/orgs/"+slug, "", owner)
+
+			assert.Equal(t, http.StatusForbidden, rec.Code)
+			_, err := f.orgs.GetOrg(testCtx(t), orgGRNOf(slug))
+			assert.NoError(t, err)
+		})
+	}
 }
 
 // The preview is the delete's own permission, so a member who may read

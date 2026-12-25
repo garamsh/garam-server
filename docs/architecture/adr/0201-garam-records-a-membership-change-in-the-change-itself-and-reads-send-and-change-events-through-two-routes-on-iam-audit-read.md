@@ -1,6 +1,8 @@
 # ADR 0201: garam records a membership change in the change itself and reads send and change events through two routes on `iam:audit.read`
 
-> Status: accepted
+> Status: accepted, superseded in part by
+> [ADR-0422](./0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
+> (a send event stays until both its organizations are deleted)
 > Date: 2026-11-29
 
 Append-only: once merged, the body below is not rewritten. A fact later

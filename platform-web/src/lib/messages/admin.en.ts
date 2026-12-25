@@ -61,6 +61,8 @@ export const adminEn = {
     "{connector} was removed: {who} made the connector private",
   "admin.overview.eventAppOwnerDeleted":
     "{connector} was removed: {who}, which owned it, was deleted",
+  "admin.overview.eventBotsLeft":
+    "{event}. Bots that ran through it stay on your clusters: {n}",
   "admin.overview.eventMailSent": "{who} mailed everyone: {subject}",
   "admin.overview.subject.events": "its recent events",
   "admin.overview.unknownFigure": "unknown",
