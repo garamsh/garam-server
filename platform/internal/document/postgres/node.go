@@ -566,6 +566,9 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 	if err != nil {
 		return document.Node{}, err
 	}
+	if d.Properties, err = d.Given.Values(d.Properties); err != nil {
+		return document.Node{}, err
+	}
 	d, err = d.Prepare(in)
 	if err != nil {
 		return document.Node{}, err
@@ -732,6 +735,10 @@ func (s *Store) AssignPage(ctx context.Context, org grn.GRN, editor, id string, 
 		if err != nil {
 			return err
 		}
+		patch, err := given.Values(patch)
+		if err != nil {
+			return err
+		}
 		if next, err = document.ApplyProperties(cur, in, editor, over, patch); err != nil {
 			return err
 		}
@@ -794,7 +801,11 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 			}
 		}
 		if len(c.Patch) > 0 {
-			set, err := document.ApplyProperties(next, in, editor, 0, c.Patch)
+			patch, err := c.Given.Values(c.Patch)
+			if err != nil {
+				return err
+			}
+			set, err := document.ApplyProperties(next, in, editor, 0, patch)
 			switch {
 			case err == nil:
 				if err := checkRoom(ctx, q, org, set.Properties); err != nil {
