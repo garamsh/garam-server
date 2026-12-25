@@ -48,7 +48,8 @@ export function NewTerms({ at }: { at: "" | "/upcoming" }) {
         <List>
           <li>
             You can delete your account in settings at any time. It is erased 7
-            days later, and you can cancel by signing in again before then.
+            days later, and you can cancel before then by signing in again and
+            choosing &ldquo;Keep account&rdquo;.
           </li>
           <li>
             What you wrote for an organization stays there without your name.

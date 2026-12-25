@@ -175,7 +175,7 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           <li>
             A confirmation code request, with its address hash and IP address:
             one day. A tried password&rsquo;s name hash and IP address: 10
-            minutes. Both are deleted at the next request after that.
+            minutes. Both are deleted within 10 minutes after that.
           </li>
           <li>A browser that has signed in: 180 days.</li>
           <li>
@@ -199,8 +199,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>
             As soon as you ask, you are signed out on every device and your bots
-            can no longer reach garam. Sign in again within 7 days to cancel the
-            deletion.
+            can no longer reach garam. To cancel the deletion, sign in again
+            within 7 days and choose &ldquo;Keep account&rdquo;. Signing in
+            alone does not cancel it.
           </li>
           <li>
             After 7 days garam permanently deletes your name, settings, sign-in
@@ -229,9 +230,11 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           <li>
             An organization&rsquo;s audit log keeps your account&rsquo;s
             identifier without your name, and is deleted with the organization.
-            garam also keeps the identifier and when the deletion was asked for
-            and done. For an account made earlier, that identifier was made from
-            its Google account ID or username.
+            A record of what was sent between two organizations stays until both
+            are deleted. garam also keeps the identifier and when the account
+            was deleted, to delete it again if a backup is restored. For an
+            account made earlier, that identifier was made from its Google
+            account ID or username.
           </li>
           <li>
             garam cannot delete the bots, their memory or the documents on your
@@ -240,7 +243,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           <li>
             If you are the only owner of an organization, you cannot delete your
             account, even if it has no other member. Hand over ownership or
-            delete the organization first.
+            delete the organization first. If you become the only owner of one
+            within the 7 days, your account is not erased until it has another
+            owner or is deleted, and until then you can cancel.
           </li>
         </List>
       </Part>
