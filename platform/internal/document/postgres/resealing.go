@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -96,6 +97,8 @@ type table struct {
 	// resize brings the size kept of a page or a copy the rows of
 	// another table belong to up to date.
 	resize func(ctx context.Context, q *queries, id pgtype.UUID) error
+	// scope is what a row's key is derived for, where it is not a page.
+	scope *seal.Scope
 	// stays is that a row is never in plaintext: Unseal leaves it, and
 	// the server before the sealing reads no file of the store.
 	stays bool
@@ -183,6 +186,34 @@ var sealedTables = []table{
 		beside:  " + coalesce((SELECT sum(coalesce(octet_length(k.body_sealed), octet_length(k.body)) + coalesce(octet_length(k.place), 0)) FROM cowork_comments k WHERE k.copy_id = t.id), 0)",
 		columns: []column{{"name", colCopyName, asText}, {"body", colCopyBody, asText}},
 	},
+	// A chat turn's work (ADR-0418), sealed under its conversation's key.
+	// These rows stay: nothing before the sealing reads them.
+	{
+		name: "bot_chat_works", from: "bot_chat_works t" + ofConversation, lock: "t", stays: true,
+		owner: "c.org_grn", page: "x.id", key: "t.turn_id", sub: "0", row: "t.turn_id::text",
+		columns: []column{{"name", chat.ColumnWorkName, asGiven}}, scope: &seal.Conversations,
+	},
+	{
+		name: "bot_chat_steps", from: "bot_chat_steps t" + ofConversation, lock: "t", stays: true,
+		owner: "c.org_grn", page: "x.id", key: "t.turn_id", sub: "t.seq", row: "t.turn_id::text || '/' || t.step_id",
+		columns: []column{{"words", chat.ColumnStepWords, asGiven}, {"output", chat.ColumnStepOutput, asGiven}},
+		scope:   &seal.Conversations,
+	},
+}
+
+// ofConversation joins a row that names its turn to the turn's
+// organization, c, and to the name of the sender's conversation with the
+// bot, x, whose key seals it.
+const ofConversation = ` JOIN bot_chat_turns c ON c.id = t.turn_id JOIN org_messages m ON m.id = c.message_id
+	JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn`
+
+// keyOf derives the key that seals the rows of page, a page's unless t
+// says otherwise.
+func (t table) keyOf(key seal.SpaceKey, page string) (*seal.Page, error) {
+	if t.scope != nil {
+		return key.Derive(*t.scope, page)
+	}
+	return key.Page(page)
 }
 
 // sealedRow is one row of a table as a batch reads it, its values plain
@@ -285,6 +316,9 @@ func (t table) nothing(i int, values [][]byte) bool {
 
 // open answers a row's values in plaintext.
 func (t table) open(ctx context.Context, q *queries, owner seal.Owner, r sealedRow) ([][]byte, error) {
+	if t.scope != nil && r.version > 0 {
+		return t.openScoped(ctx, q, owner, r)
+	}
 	out := make([][]byte, len(t.columns))
 	for i, c := range t.columns {
 		if t.nothing(i, r.values) {
@@ -296,6 +330,28 @@ func (t table) open(ctx context.Context, q *queries, owner seal.Owner, r sealedR
 			return nil, err
 		}
 		out[i] = held[0]
+	}
+	return out, nil
+}
+
+// openScoped is open for the rows of a table with a scope of its own.
+func (t table) openScoped(ctx context.Context, q *queries, owner seal.Owner, r sealedRow) ([][]byte, error) {
+	key, err := q.spaceKey(ctx, owner, r.version)
+	if err != nil {
+		return nil, err
+	}
+	page, err := t.keyOf(key, uuidString(r.page))
+	if err != nil {
+		return nil, err
+	}
+	out := make([][]byte, len(t.columns))
+	for i, c := range t.columns {
+		if t.nothing(i, r.values) {
+			continue
+		}
+		if out[i], err = page.Open(seal.Place{Column: c.bound, Row: r.row}, r.values[i]); err != nil {
+			return nil, errorx.Wrap(err, c.bound+" of "+r.row)
+		}
 	}
 	return out, nil
 }
@@ -401,7 +457,7 @@ func (t table) write(ctx context.Context, tx pgx.Tx, key seal.SpaceKey, r sealed
 			args = append(args, v)
 		}
 	} else {
-		page, err := key.Page(uuidString(r.page))
+		page, err := t.keyOf(key, uuidString(r.page))
 		if err != nil {
 			return err
 		}

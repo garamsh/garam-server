@@ -82,6 +82,25 @@ func (s *Store) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *
 	}
 }
 
+// WithSpaceKeys runs fn in one transaction with the space keys, for a
+// store of another domain that seals under them (ADR-0418). As in
+// transact, fn runs again where a key had to be fetched first, and the
+// run that needed it is rolled back whatever fn answered.
+func (s *Store) WithSpaceKeys(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.Keys) error) error {
+	return s.transact(ctx, what, func(t pgx.Tx, q *queries) error { return fn(t, spaceKeys{q}) })
+}
+
+// spaceKeys are a transaction's keys as another domain's store asks them.
+type spaceKeys struct{ q *queries }
+
+func (k spaceKeys) Write(ctx context.Context, owner seal.Owner) (seal.SpaceKey, error) {
+	return k.q.writeKey(ctx, owner)
+}
+
+func (k spaceKeys) Version(ctx context.Context, owner seal.Owner, version int32) (seal.SpaceKey, error) {
+	return k.q.spaceKey(ctx, owner, version)
+}
+
 // attempt is one run of fn, which is committed where it needs no key it
 // did not have.
 func (s *Store) attempt(ctx context.Context, what string, q *queries, fn func(t pgx.Tx, q *queries) error) error {
