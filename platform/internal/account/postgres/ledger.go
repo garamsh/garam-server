@@ -66,8 +66,12 @@ func (s *Store) Restored(ctx context.Context, environment string) (account.Resto
 		if err != nil {
 			return err
 		}
-		for _, id := range kept {
-			r.SavedFrom = append(r.SavedFrom, id.Bytes)
+		for _, l := range kept {
+			if l.Restored {
+				r.Carried = append(r.Carried, l.ID.Bytes)
+			} else {
+				r.SavedFrom = append(r.SavedFrom, l.ID.Bytes)
+			}
 		}
 		if r.Accounts, err = q.AccountGRNs(ctx); err != nil {
 			return err
@@ -178,6 +182,15 @@ func (s *Store) Restore(ctx context.Context, p account.Plan) error {
 			return err
 		}
 		return connectionpg.TakeAll(ctx, tx)
+	})
+}
+
+// Carried implements account.Restorer.
+func (s *Store) Carried(ctx context.Context, l account.Ledger) error {
+	return s.inTx(ctx, "keep that a ledger was restored", func(tx pgx.Tx) error {
+		return db.New(tx).KeepCarried(ctx, db.KeepCarriedParams{
+			ID: pgtype.UUID{Bytes: l.ID, Valid: true}, SavedAt: pgxtype.Timestamptz(l.SavedAt),
+		})
 	})
 }
 

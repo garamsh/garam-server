@@ -509,7 +509,7 @@ describe("teams screen", () => {
     await waitFor(() => expect(asked).toEqual(["eng"]));
   });
 
-  it("leaves what the account may not do where it is, and says why", async () => {
+  it("offers a member who may change nothing no button to make or change", async () => {
     server.use(
       http.post(
         `${API_URL}/v1/orgs/acme/permission-checks`,
@@ -525,12 +525,14 @@ describe("teams screen", () => {
     );
     await show();
 
-    const make = await screen.findByRole("button", { name: "New team" });
-    await waitFor(() => expect(make).toHaveAttribute("aria-disabled", "true"));
+    await card("Engineering");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "New team" })).toBeNull(),
+    );
     fireEvent.contextMenu(await card("Engineering"));
-    const rename = await screen.findByRole("menuitem", { name: /^Rename/ });
 
-    expect(rename).toHaveAttribute("aria-disabled", "true");
-    expect(rename).toHaveTextContent("No permission");
+    expect(
+      (await screen.findAllByRole("menuitem")).map((one) => one.textContent),
+    ).toEqual(["Permissions"]);
   });
 });

@@ -107,14 +107,10 @@ func TestAccountLedger_CarriesTheDeletionsOverToABackup(t *testing.T) {
 	assert.False(t, deletionOf(t, w.p, w.bob).Requested())
 	assert.Equal(t, 3, countRows(t, w.p, `SELECT count(*) FROM sessions`))
 
-	for range 2 {
-		out, err := accountDeletion(t, "restore", file, "--confirm")
-		require.NoError(t, err)
-		assert.Contains(t, out, " 0 left")
-
+	stands := func() {
 		assert.False(t, deletionOf(t, w.p, w.ada).Requested(), "ada kept the account")
 		assert.Nil(t, suspendedAt(t, w.orgs, w.acme, w.ada))
-		assert.WithinDuration(t, bobs.DueAt, deletionOf(t, w.p, w.bob).DueAt, time.Minute)
+		assert.WithinDuration(t, bobs.DueAt.Add(24*time.Hour), deletionOf(t, w.p, w.bob).DueAt, time.Minute)
 		assert.NotNil(t, suspendedAt(t, w.orgs, w.acme, w.bob))
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM sessions`), "everybody signs in again")
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM connections`), "every app is connected again")
@@ -124,6 +120,13 @@ func TestAccountLedger_CarriesTheDeletionsOverToABackup(t *testing.T) {
 		assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM audit_account_events WHERE subject_grn = $1`, sol.String()))
 		assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM audit_account_events WHERE subject_grn = $1 AND change = 'deletion_cancelled'`, w.ada.String()))
 	}
+	out, err = accountDeletion(t, "restore", file, "--confirm")
+	require.NoError(t, err)
+	assert.Contains(t, out, " 0 left")
+	stands()
+	_, err = accountDeletion(t, "restore", file, "--confirm")
+	require.ErrorIs(t, err, account.ErrCarried, "what people chose since stands")
+	stands()
 	again, err := os.ReadFile(savedLedger(t))
 	require.NoError(t, err)
 	assert.Contains(t, string(again), `{"account":"`+sol.String()+`","change":"deleted"`, "the next restore knows of sol too")

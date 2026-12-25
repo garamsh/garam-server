@@ -80,7 +80,9 @@ describe("ClosingAccount", () => {
       screen.getAllByRole("listitem").map((item) => item.textContent),
     ).toEqual(["Acme", "Beta"]);
     expect(
-      screen.getByText("Keep the account, hand these over, then ask again."),
+      screen.getByText(
+        "Keep the account, hand these over or delete them, then ask again.",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("button").map((button) => button.textContent),

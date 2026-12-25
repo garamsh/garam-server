@@ -257,7 +257,7 @@ describe("deleting the account", () => {
     ).toEqual([
       "Account: Ada",
       "You are signed out everywhere now, and your account is erased for good in 7 days.",
-      "Sign in again within 7 days to keep the account.",
+      "To keep the account, sign in again within 7 days and choose “Keep account”.",
       "2 services you connected are disconnected now.",
       "What you wrote for an organization stays without your name. The names and instructions of your bots there stay too.",
       "An owner will be able to see the organization’s pages that only you could.",

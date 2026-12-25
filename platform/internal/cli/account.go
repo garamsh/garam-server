@@ -60,7 +60,7 @@ func newAccountDeletionCommand() *cobra.Command {
 			"as `save` wrote them to the file, erase every account that is due, end every sign-in " +
 			"and take every app connection. It prints what it would do and does it with --confirm alone. " +
 			"Run it after the migrations and before any api. It ends with an error while an " +
-			"account that is due is left, and may be run again.",
+			"account that is due is left, and may be run again until it does not.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if from.lost == (len(args) == 1) {

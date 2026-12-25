@@ -60,7 +60,8 @@ export const AUTH_WORDS = {
     erasedOn: (day: string) => `This account will be erased on ${day}.`,
     account: (name: string) => `Account: ${name}`,
     notErasedYet: "Not erased yet because of:",
-    handOverFirst: "Keep the account, hand these over, then ask again.",
+    handOverFirst:
+      "Keep the account, hand these over or delete them, then ask again.",
     keepAccount: "Keep account",
     keepingAccount: "Keeping…",
     signOut: "Sign out",
@@ -117,7 +118,8 @@ export const AUTH_WORDS = {
     erasedOn: (day: string) => `이 계정은 ${day}에 삭제됩니다.`,
     account: (name: string) => `계정: ${name}`,
     notErasedYet: "이 조직 때문에 아직 삭제되지 않았습니다:",
-    handOverFirst: "계정을 유지하고, 소유권을 넘긴 뒤 다시 신청하세요.",
+    handOverFirst:
+      "계정을 유지하고, 소유권을 넘기거나 조직을 삭제한 뒤 다시 신청하세요.",
     keepAccount: "계정 유지",
     keepingAccount: "되돌리는 중…",
     signOut: "로그아웃",
