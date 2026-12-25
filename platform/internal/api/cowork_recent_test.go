@@ -22,10 +22,16 @@ import (
 // and the titles of the pages above them.
 type recentCowork struct {
 	*botCowork
-	latest []document.Node
+	latest      []document.Node
+	drawerReads *int
 }
 
-func (s recentCowork) Recent(_ context.Context, _ grn.GRN, after document.Cursor, limit int) ([]document.Node, error) {
+func (s recentCowork) Drawers(context.Context, grn.GRN) ([]string, error) {
+	*s.drawerReads++
+	return []string{}, nil
+}
+
+func (s recentCowork) Recent(_ context.Context, _ grn.GRN, _ []string, after document.Cursor, limit int) ([]document.Node, error) {
 	from := 0
 	for i, n := range s.latest {
 		if n.ID == after.ID {
@@ -56,7 +62,7 @@ func recentFixture(t *testing.T, pages ...document.Node) (*registrationFixture, 
 		pages[i].ChangedAt = time.Date(2026, 1, 1, 0, 0, len(pages)-i, 0, time.UTC)
 		store.nodes[pages[i].ID] = pages[i]
 	}
-	f.server.WithCowork(recentCowork{botCowork: store, latest: pages})
+	f.server.WithCowork(recentCowork{botCowork: store, latest: pages, drawerReads: new(int)})
 	asked, hidden := &[]policydecision.Question{}, map[string]bool{}
 	f.probe = func(q policydecision.Question) bool {
 		*asked = append(*asked, q)
@@ -128,6 +134,23 @@ func TestCoworkRecent_AsksOfABoundedNumberOfPages(t *testing.T) {
 	}
 	// Three batches of ten, and the right to read the organization's.
 	assert.LessOrEqual(t, reads, 31)
+}
+
+func TestCoworkRecent_ReadsTheDrawersOnceForAllItsBatches(t *testing.T) {
+	f, store, _, _ := newBotCoworkFixture(t)
+	var many []document.Node
+	for i := range 60 {
+		n := document.Node{ID: pageID(i + 1), Kind: document.NodePage, Version: 1}
+		store.nodes[n.ID] = n
+		many = append(many, n)
+	}
+	reads := new(int)
+	f.server.WithCowork(recentCowork{botCowork: store, latest: many, drawerReads: reads})
+	f.probe = func(q policydecision.Question) bool { return q.Action != org.ActionDocumentRead }
+
+	recentAnswer(t, f, "")
+
+	assert.Equal(t, 1, *reads)
 }
 
 func TestCoworkRecent_SaysAListItStoppedShortIsNotAll(t *testing.T) {

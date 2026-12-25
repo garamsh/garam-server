@@ -67,10 +67,14 @@ func (s *Server) listRecentPages(w http.ResponseWriter, r *http.Request, c *call
 // they may read can then be there.
 func (s *Server) readableRecent(r *http.Request, c *caller, size int) ([]document.Node, bool, error) {
 	visible := s.visible(r, c)
+	drawers, err := s.cowork.Drawers(r.Context(), c.org)
+	if err != nil {
+		return nil, false, err
+	}
 	var kept []document.Node
 	var after document.Cursor
 	for range recentRounds {
-		batch, err := s.cowork.Recent(r.Context(), c.org, after, size)
+		batch, err := s.cowork.Recent(r.Context(), c.org, drawers, after, size)
 		if err != nil {
 			return nil, false, err
 		}

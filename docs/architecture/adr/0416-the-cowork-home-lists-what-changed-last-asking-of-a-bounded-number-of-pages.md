@@ -24,7 +24,7 @@ twenty.
    the bots' memory, no task or page under one, no drawer, and no file
    attached to a page. A file at the top or in a drawer is listed. A
    drawer is told apart by its sheet, which is sealed: the store opens
-   the sheets of the pages at the top, and the query leaves out the
+   the sheets of the pages at the top once a request, and the query leaves out the
    drawers among them and every file under a page that is none, so what
    is left out takes no place in a batch.
 3. **It asks about at most three batches of the size asked for**
@@ -32,7 +32,8 @@ twenty.
    not read is dropped and the next is read, so a caller who may read
    little of what changed lately is shown fewer rows, never a longer
    wait. An answer that stopped there with fewer says so (`partial`), and
-   the screen offers to find a page instead of saying there is none.
+   the screen offers to find a page: at the list's end, or in place of
+   saying there is none.
 4. **`parentTitle` is set only where the caller may read the page
    above**, asked once for the distinct parents. A withdrawn right is
    gone from the next answer: nothing is kept between two.
@@ -53,8 +54,8 @@ twenty.
 
 - The page list gains a query parameter and two fields, all optional, so
   a desktop of 0.1.0 to 0.1.3 reads what it read.
-- Every batch read opens the sheets of the pages at the top, which grows
-  with their number and not with what lies under them.
+- Every list opens the sheets of the pages at the top, which grows with
+  their number and not with what lies under them.
 - The console's list of the top pages with a menu on each row goes.
 - What is shared with a person says whose it is and when it changed. What
   they may do with it is said on the page.

@@ -101,6 +101,7 @@ export const PageListParser = parserFor<Schemas["CoworkPageList"]>()(
     pages: z.array(PageShape),
     nextPageToken: z.string().optional(),
     drawers: z.boolean().optional(),
+    partial: z.boolean().optional(),
   }),
 );
 

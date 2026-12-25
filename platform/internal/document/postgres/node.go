@@ -503,7 +503,7 @@ func (s *Store) AllChildren(ctx context.Context, org grn.GRN, parent string) ([]
 }
 
 // Recent implements document.NodeStore.
-func (s *Store) Recent(ctx context.Context, org grn.GRN, after document.Cursor, limit int) ([]document.Node, error) {
+func (s *Store) Recent(ctx context.Context, org grn.GRN, drawers []string, after document.Cursor, limit int) ([]document.Node, error) {
 	afterID := zeroID
 	if after.ID != "" {
 		var err error
@@ -511,13 +511,18 @@ func (s *Store) Recent(ctx context.Context, org grn.GRN, after document.Cursor, 
 			return nil, err
 		}
 	}
-	q := s.reads()
-	drawers, err := q.drawers(ctx, org)
-	if err != nil {
-		return nil, err
+	// Never nil: the query would leave out every file under a null array.
+	left := make([]pgtype.UUID, 0, len(drawers))
+	for _, id := range drawers {
+		did, err := nodeID(id)
+		if err != nil {
+			return nil, err
+		}
+		left = append(left, did)
 	}
+	q := s.reads()
 	rows, err := q.ListRecentPages(ctx, db.ListRecentPagesParams{
-		OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Drawers: drawers, Max: int32(limit),
+		OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Drawers: left, Max: int32(limit),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list the latest pages", nil, nil)
@@ -525,21 +530,21 @@ func (s *Store) Recent(ctx context.Context, org grn.GRN, after document.Cursor, 
 	return openNodes(ctx, q, org, rows, func(r db.ListRecentPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
 }
 
-// drawers answers the ids of org's drawers, never nil: the query leaves
-// out what is none of them, which a null array would not.
-func (q *queries) drawers(ctx context.Context, org grn.GRN) ([]pgtype.UUID, error) {
+// Drawers implements document.NodeStore.
+func (s *Store) Drawers(ctx context.Context, org grn.GRN) ([]string, error) {
+	q := s.reads()
 	rows, err := q.TopSheets(ctx, org.String())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read the sheets of the pages at the top", nil, nil)
 	}
-	out := []pgtype.UUID{}
+	out := []string{}
 	for _, r := range rows {
 		sheet, err := q.nodeSheet(ctx, org, db.NodeSheetsRow(r))
 		if err != nil {
 			return nil, err
 		}
 		if cowork.IsDrawer(cowork.PageKindPage, "", sheet) {
-			out = append(out, r.ID)
+			out = append(out, uuidString(r.ID))
 		}
 	}
 	return out, nil

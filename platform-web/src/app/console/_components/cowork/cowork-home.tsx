@@ -61,7 +61,9 @@ export function OrgCoworkHome({
       words={words}
       rows={rows}
       again={() => router.refresh()}
-      more={partial ? openPalette : undefined}
+      more={
+        partial ? { label: t("cowork.home.find"), run: openPalette } : undefined
+      }
       create={
         shell?.mayWrite
           ? { label: t("cowork.w.newPage"), run: () => void create() }

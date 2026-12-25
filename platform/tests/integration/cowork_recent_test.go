@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/garamsh/garam/lib/cowork"
+	"github.com/garamsh/garam/lib/grn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -36,13 +37,13 @@ func TestCoworkRecent_HoldsAgainstTheSchema(t *testing.T) {
 	// A file under a page further down can be in no drawer.
 	made(document.NodeDraft{Title: "scan.pdf", Kind: document.NodeFile, Parent: second.ID})
 
-	latest, err := store.Recent(ctx, w.org, document.Cursor{}, 1)
+	latest, err := store.Recent(ctx, w.org, drawersOf(t, store, w.org), document.Cursor{}, 1)
 	require.NoError(t, err)
 	require.Len(t, latest, 1)
 	assert.Equal(t, second.ID, latest[0].ID)
 	assert.Equal(t, "Second", latest[0].Title)
 
-	older, err := store.Recent(ctx, w.org, document.Cursor{At: latest[0].ChangedAt, ID: latest[0].ID}, 10)
+	older, err := store.Recent(ctx, w.org, drawersOf(t, store, w.org), document.Cursor{At: latest[0].ChangedAt, ID: latest[0].ID}, 10)
 	require.NoError(t, err)
 	require.Len(t, older, 1)
 	assert.Equal(t, first.ID, older[0].ID)
@@ -69,9 +70,16 @@ func TestCoworkRecent_CountsNoAttachmentAndNoDrawer(t *testing.T) {
 		made(document.NodeDraft{Title: "scan.pdf", Kind: document.NodeFile, Parent: notes.ID})
 	}
 
-	latest, err := store.Recent(ctx, w.org, document.Cursor{}, 2)
+	latest, err := store.Recent(ctx, w.org, drawersOf(t, store, w.org), document.Cursor{}, 2)
 	require.NoError(t, err)
 	require.Len(t, latest, 2)
 	assert.Equal(t, notes.ID, latest[0].ID)
 	assert.Equal(t, held.ID, latest[1].ID)
+}
+
+func drawersOf(t *testing.T, store *documentpg.Store, org grn.GRN) []string {
+	t.Helper()
+	ids, err := store.Drawers(context.Background(), org)
+	require.NoError(t, err)
+	return ids
 }
