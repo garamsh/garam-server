@@ -40,6 +40,7 @@ export function ServiceList({
   org,
   locale,
   connections,
+  connectedBy,
   providers,
   bots,
   apps,
@@ -52,6 +53,8 @@ export function ServiceList({
   org: string;
   locale: Locale;
   connections: Connection[] | undefined;
+  /** Who connected each, by name, under the connection's name. */
+  connectedBy: Readonly<Record<string, string>>;
   providers: ConnectionProvider[];
   bots: Bot[] | undefined;
   apps: ServiceApp[];
@@ -77,6 +80,7 @@ export function ServiceList({
           org={org}
           locale={locale}
           connection={connection}
+          connectedBy={connectedBy[connection.name] ?? ""}
           provider={providers.find((p) => p.id === connection.provider)}
           bots={bots}
           canWrite={canWrite}
@@ -157,6 +161,7 @@ function ConnectionRow({
   org,
   locale,
   connection,
+  connectedBy,
   provider,
   bots,
   canWrite,
@@ -165,6 +170,7 @@ function ConnectionRow({
   org: string;
   locale: Locale;
   connection: Connection;
+  connectedBy: string;
   provider: ConnectionProvider | undefined;
   bots: Bot[] | undefined;
   canWrite: boolean;
@@ -236,6 +242,7 @@ function ConnectionRow({
           org={org}
           locale={locale}
           connection={connection}
+          connectedBy={connectedBy}
           provider={provider}
           bots={bots}
           canWrite={canWrite}

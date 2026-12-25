@@ -52,6 +52,7 @@ export const productsEn = {
   "products.orders.request": "Request",
   "products.orders.result": "Result",
   "products.orders.from": "From",
+  "products.orders.orderer": "Orderer",
   "products.orders.fromPerson": "{who} (person)",
   "products.orders.fromOrganization": "{who} · organization",
   "products.orders.fromBot": "{who} · bot",

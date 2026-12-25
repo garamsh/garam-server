@@ -122,7 +122,10 @@ describe("the composer", () => {
     const box = draw();
     await userEvent.type(box, "   {Enter}");
 
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(actions.postChatMessage).not.toHaveBeenCalled();
   });
 });

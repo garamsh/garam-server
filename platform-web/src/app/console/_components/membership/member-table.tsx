@@ -73,11 +73,14 @@ function columns(
               {t("console.membership.owner", { owner: member.owner })}
             </span>
           )}
-          <CopyId
-            value={member.identifier}
-            label={member.name}
-            className="flex"
-          />
+          {/* A person who left has no identifier shown (garam ADR-0420). */}
+          {!(member.type === "Member" && member.lookup === "missing") && (
+            <CopyId
+              value={member.identifier}
+              label={member.name}
+              className="flex"
+            />
+          )}
         </div>
       ),
     },

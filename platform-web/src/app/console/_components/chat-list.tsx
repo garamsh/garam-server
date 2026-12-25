@@ -421,7 +421,7 @@ export function ChatList({
             cancel: t("chat.cancel"),
           }}
           name={naming.named ?? ""}
-          placeholder={chatTitle({ name: naming.name }, t)}
+          placeholder={chatTitle({ ...naming, named: undefined }, t)}
           maxLength={CHAT_NAME}
           save={async (name) => {
             const answer = await setChatSettings(naming, { name });

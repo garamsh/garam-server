@@ -9,12 +9,13 @@ import {
   getOrg,
   listAuditRecords,
   lookupAgents,
+  lookupBotRegistrations,
   lookupOperators,
   lookupOrgEvents,
-  lookupBotRegistrations,
   lookupOrgMembers,
   lookupPendingInvitations,
   lookupProducts,
+  personNames,
   slugFromGrn,
   type AuditRecord,
   type OrgEvent,
@@ -103,12 +104,17 @@ function Stat({
 }
 
 /** What one audit record says, in a sentence. */
-function recordSentence(record: AuditRecord, t: Translate): string {
+function recordSentence(
+  record: AuditRecord,
+  t: Translate,
+  nameOf: (grn: string) => string,
+): string {
   if (record.kind === "write") return t("admin.overview.recentWrite");
   if (record.kind === "denial-overflow") {
     return t("admin.overview.recentOverflow");
   }
-  const subject = parseGrn(record.subject)?.identifier ?? record.subject;
+  const subject =
+    parseGrn(record.subject) === null ? record.subject : nameOf(record.subject);
   return record.count > 1
     ? t("admin.overview.recentDenialMany", {
         subject,
@@ -282,6 +288,7 @@ export default async function OverviewPage({ params }: Params) {
       ? registrations.data.filter((bot) => bot.state === "active").length
       : null;
 
+  const nameOf = personNames(t, members);
   const recent = [
     ...(audit.status === "ok" ? audit.data.records : [])
       // An installation's refusals are an app's, not a person's: the
@@ -294,7 +301,7 @@ export default async function OverviewPage({ params }: Params) {
       .map((record) => ({
         key: `audit-${record.id}`,
         at: record.lastAt,
-        sentence: recordSentence(record, t),
+        sentence: recordSentence(record, t, nameOf),
       })),
     ...(events.status === "ok" ? events.data : []).map((event) => ({
       key: `event-${event.id}`,

@@ -46,6 +46,81 @@ function continuing(next?: string) {
 }
 
 describe("login page", () => {
+  /** An account being deleted, due at `dueAt`, `acme` its alone. */
+  function closing(dueAt?: string) {
+    return [
+      http.get(`${API_URL}/v1/me`, () =>
+        problem(403, "permission_denied", "closing", {
+          reason: "account_closing",
+        }),
+      ),
+      http.get(`${API_URL}/v1/me/deletion`, () =>
+        HttpResponse.json({
+          nickname: "Ada",
+          dueAt,
+          handOver: [{ slug: "acme", name: "Acme" }],
+          connections: 0,
+        }),
+      ),
+    ];
+  }
+
+  it("shows an account being deleted its date and no way in, and what holds it up once past", async () => {
+    server.use(...closing(new Date(Date.now() + 86_400_000).toISOString()));
+    const before = await renderServerComponent(LoginPage(NO_PARAMS));
+    expect(
+      screen.getByRole("heading", { name: /^This account will be erased on/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Acme")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sign in/ })).toBeNull();
+    before.unmount();
+
+    server.use(...closing("2020-01-02T12:00:00Z"));
+    await renderServerComponent(LoginPage(NO_PARAMS));
+    expect(
+      screen.getByRole("heading", { name: "Not erased yet because of:" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Acme")).toBeInTheDocument();
+  });
+
+  it("sends on somebody whose account was kept meanwhile", async () => {
+    server.use(...closing());
+
+    await expect(LoginPage(NO_PARAMS)).rejects.toThrow(
+      "NEXT_REDIRECT:/console",
+    );
+  });
+
+  it("asks somebody signed in to sign in again where the issuer asked", async () => {
+    const { authorize } = continuing();
+    await expect(
+      LoginPage({ searchParams: Promise.resolve({ continue: authorize }) }),
+    ).rejects.toThrow(`NEXT_REDIRECT:${authorize}`);
+
+    await renderServerComponent(
+      LoginPage({
+        searchParams: Promise.resolve({ continue: authorize, again: "1" }),
+      }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Sign in with Google" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says a provider's account is being deleted", async () => {
+    server.use(...signedOutWith(["google"]));
+
+    await renderServerComponent(
+      LoginPage({
+        searchParams: Promise.resolve({ error: "account_erasing" }),
+      }),
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This account is being deleted.",
+    );
+  });
+
   it("offers the Google sign-in button while signed out", async () => {
     server.use(...signedOutWith(["google"]));
 

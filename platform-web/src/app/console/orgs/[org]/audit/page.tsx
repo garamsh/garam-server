@@ -4,12 +4,14 @@ import Link from "next/link";
 import { Button } from "@garam/design/ui/button";
 import {
   getOrg,
+  isPerson,
   listAuditRecords,
   listIamPolicies,
   lookupAgents,
   lookupGroups,
   lookupOrgMembers,
   lookupProjects,
+  personNames,
   slugFromGrn,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
@@ -60,10 +62,16 @@ export default async function AuditPage({ params, searchParams }: Params) {
     names[`org/${org}`] = organization.data.name;
   }
   if (members.status === "ok") {
-    for (const member of members.data) {
-      if (member.nickname) {
-        names[`user/${slugFromGrn(member.userGrn)}`] = member.nickname;
-      }
+    // Everybody a record names is a member or was one.
+    const nameOf = personNames(t, members);
+    const named = [
+      ...members.data.map((member) => member.userGrn),
+      ...(records.status === "ok"
+        ? records.data.records.flatMap((r) => [r.subject, r.resource])
+        : []),
+    ];
+    for (const grn of named.filter(isPerson)) {
+      names[`user/${slugFromGrn(grn)}`] = nameOf(grn);
     }
   }
   if (groups.status === "ok") {

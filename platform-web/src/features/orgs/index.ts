@@ -6,6 +6,7 @@
  * in `actions.ts` — reaching this file from a client module would pull
  * the server-only backend client into the browser bundle.
  */
+export { isPerson, personNames } from "./person-name";
 export {
   agentChoiceLabel,
   agentDisplayName,

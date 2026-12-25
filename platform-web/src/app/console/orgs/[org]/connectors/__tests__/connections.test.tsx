@@ -65,6 +65,7 @@ describe("app connections", () => {
     const { container } = render(
       <ConnectionDetails
         org="acme"
+        connectedBy="Sam"
         locale="en"
         connection={connection}
         provider={tracker}
@@ -94,6 +95,7 @@ describe("app connections", () => {
     const { container } = render(
       <ConnectionDetails
         org="acme"
+        connectedBy="Sam"
         locale="en"
         connection={connection}
         provider={tracker}

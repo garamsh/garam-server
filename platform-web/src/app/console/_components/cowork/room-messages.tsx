@@ -43,7 +43,7 @@ export function RoomMessages({
         <li key={said.id} className="flex min-w-0 flex-col gap-1">
           <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
             <span className="font-medium">
-              {names.get(said.sender) || t("cowork.room.someone")}
+              {names.get(said.sender) || t("people.formerMember")}
             </span>
             <time
               dateTime={said.sentAt}
