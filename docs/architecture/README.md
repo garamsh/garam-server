@@ -3229,3 +3229,7 @@ ADRs:
   first and its connections are revoked; what others hold stays with
   them, and an organization reads why an app of another is gone;
   supersedes 0106 and 0201 in part; accepted, built
+- [0424](./adr/0424-the-teams-screen-and-the-seats-on-it-draw-no-action-the-caller-may-not-take.md)
+  — the shared Teams screen, its seats and the Inbox's seat letters draw
+  only the actions the caller may take; supersedes 0113 in part;
+  accepted, built

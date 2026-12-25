@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import OrgMailPage from "@/app/console/orgs/[org]/mail/page";
-import { API_URL } from "@/testing/mocks/handlers";
+import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { answerTasks, coworkTask } from "@/testing/mocks/cowork-tasks";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
@@ -352,5 +352,204 @@ describe("the mail an administrator sent to every member", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Sam")).toBeInTheDocument();
     language.value = "en";
+  });
+});
+
+describe("a seat an organization asks the person's bot for", () => {
+  const asked = {
+    organization: { id: "grn:root/iam/org/acme", name: "Acme" },
+    seat: "grn:acme/iam/seat/4k7q2m",
+    state: "asked",
+    terms: {
+      version: 1,
+      name: "Support",
+      job: "Answers",
+      instructions: "Answer every customer the same day.",
+      at: "2026-12-20T09:00:00Z",
+    },
+    request: {
+      id: "r1",
+      by: "organization",
+      member: { id: "grn:root/iam/user/alice" },
+      version: 1,
+      at: "2026-12-21T09:00:00Z",
+    },
+  };
+
+  it("is read whole in the Inbox, and accepted nowhere but the desktop", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([]);
+    server.use(
+      http.get(`${API_URL}/v1/me/bot-seats`, () =>
+        HttpResponse.json({ seats: [asked] }),
+      ),
+    );
+
+    await act(async () => {
+      await renderServerComponent(OrgMailPage(params));
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: /Notifications/ }));
+    expect(await screen.findByText("Your turn")).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /Notifications/ }),
+    ).toHaveTextContent("1");
+    await user.click(
+      await screen.findByRole("button", {
+        name: /asks you to take the 'Support' seat/,
+      }),
+    );
+
+    expect(
+      screen.getByText("Answer every customer the same day."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Accept in the app" }),
+    ).toHaveAttribute("href", "garam://inbox/seat/acme/r1");
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  });
+
+  it("says where the requests could not be read", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([]);
+    server.use(
+      http.get(`${API_URL}/v1/me/bot-seats`, () => HttpResponse.error()),
+    );
+
+    await act(async () => {
+      await renderServerComponent(OrgMailPage(params));
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: /Notifications/ }));
+
+    expect(
+      await screen.findByText("The seat requests could not be read"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("a member's application for a seat the person keeps", () => {
+  it("is answered in the Inbox where it is read", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([]);
+    const refused: unknown[] = [];
+    server.use(
+      http.get(`${API_URL}/v1/orgs`, () =>
+        HttpResponse.json({
+          organizations: [
+            {
+              grn: "grn:root/iam/org/acme",
+              name: "Acme",
+              createdAt: "2026-01-01T00:00:00Z",
+            },
+          ],
+        }),
+      ),
+      answerPermissionChecks(() => "allow"),
+      http.get(`${API_URL}/v1/orgs/acme/seats`, () =>
+        HttpResponse.json({
+          seats: [
+            {
+              id: "grn:acme/iam/seat/4k7q2m",
+              state: "applied",
+              version: 2,
+              name: "Support",
+              job: "Answers",
+              instructionsShown: true,
+              teams: [],
+              createdAt: "2026-12-20T09:00:00Z",
+              request: {
+                id: "r7",
+                by: "member",
+                member: { id: "grn:root/iam/user/mina", name: "Mina" },
+                version: 2,
+                at: "2026-12-21T09:00:00Z",
+              },
+            },
+          ],
+        }),
+      ),
+      http.post(
+        `${API_URL}/v1/orgs/acme/seat-applications/r7/refusal`,
+        async ({ request }) => {
+          refused.push(await request.json());
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
+    );
+
+    await act(async () => {
+      await renderServerComponent(OrgMailPage(params));
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: /Notifications/ }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: /Mina applied for the 'Support' seat/,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Decline" }));
+
+    await vi.waitFor(() => expect(refused).toEqual([{ version: 2 }]));
+  });
+});
+
+describe("a seat an organization asks for, declined on the web", () => {
+  it("sends the version read", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([]);
+    const declined: unknown[] = [];
+    server.use(
+      http.get(`${API_URL}/v1/me/bot-seats`, () =>
+        HttpResponse.json({
+          seats: [
+            {
+              organization: { id: "grn:root/iam/org/acme", name: "Acme" },
+              seat: "grn:acme/iam/seat/4k7q2m",
+              state: "asked",
+              terms: {
+                version: 3,
+                name: "Support",
+                job: "Answers",
+                instructions: "Be kind.",
+                at: "2026-12-20T09:00:00Z",
+              },
+              request: {
+                id: "r1",
+                by: "organization",
+                member: { id: "grn:root/iam/user/alice" },
+                version: 3,
+                at: "2026-12-21T09:00:00Z",
+              },
+            },
+          ],
+        }),
+      ),
+      http.post(
+        `${API_URL}/v1/orgs/acme/seat-requests/r1/refusal`,
+        async ({ request }) => {
+          declined.push(await request.json());
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
+    );
+
+    await act(async () => {
+      await renderServerComponent(OrgMailPage(params));
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: /Notifications/ }));
+    await user.click(
+      await screen.findByRole("button", {
+        name: /asks you to take the 'Support' seat/,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Decline" }));
+
+    await vi.waitFor(() => expect(declined).toEqual([{ version: 3 }]));
   });
 });

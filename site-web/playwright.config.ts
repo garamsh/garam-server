@@ -7,6 +7,9 @@ const BASE_URL =
   process.env.GARAM_E2E_BASE_URL ?? "http://garam.localhost:3001";
 const CONSOLE_URL =
   process.env.GARAM_E2E_CONSOLE_URL ?? "http://console.garam.localhost:3000";
+// The mailbox of an api that signs people up by email. Naming it runs
+// the specs that need one, and those alone: the forms differ there.
+const MAILS = !!process.env.GARAM_E2E_MAILBOX_URL;
 const served = new URL(BASE_URL);
 const consoleApp = new URL(CONSOLE_URL);
 
@@ -53,24 +56,32 @@ export default defineConfig({
   },
   // Desktop runs every spec but the mobile ones, and the phone-width
   // project runs only those, as in the console's suite.
-  projects: [
-    {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
-      testIgnore: /\.mobile\.spec\.ts$/,
-    },
-    {
-      name: "mobile",
-      use: {
-        browserName: "chromium",
-        viewport: { width: 390, height: 844 },
-        deviceScaleFactor: 3,
-        isMobile: true,
-        hasTouch: true,
-      },
-      testMatch: /\.mobile\.spec\.ts$/,
-    },
-  ],
+  projects: MAILS
+    ? [
+        {
+          name: "email",
+          use: { ...devices["Desktop Chrome"] },
+          testMatch: /\.email\.spec\.ts$/,
+        },
+      ]
+    : [
+        {
+          name: "chromium",
+          use: { ...devices["Desktop Chrome"] },
+          testIgnore: /\.(mobile|email)\.spec\.ts$/,
+        },
+        {
+          name: "mobile",
+          use: {
+            browserName: "chromium",
+            viewport: { width: 390, height: 844 },
+            deviceScaleFactor: 3,
+            isMobile: true,
+            hasTouch: true,
+          },
+          testMatch: /\.mobile\.spec\.ts$/,
+        },
+      ],
   // Both apps, each served as the image ships it (deploy/local/
   // Dockerfile.web): the standalone server beside the static and public
   // assets it does not carry. Each binds the loopback address the

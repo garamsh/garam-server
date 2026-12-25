@@ -29,4 +29,6 @@ Setup, the dev server, and the Playwright run command live in the
 - `src/lib/garam.ts` — server-side API client, a configuration of
   `lib/platform-sdk-ts/`.
 - `src/testing/` — MSW handlers and the Server Component render helper.
-- `e2e/` — Playwright specs against the real backend.
+- `e2e/` — Playwright specs against the real backend. `make e2e-email`
+  runs those named `*.email.spec.ts` against an api that signs people up
+  by email, reading the codes from its mailbox.

@@ -5,7 +5,7 @@
 
 include ../../tooling/make/stack.mk
 
-.PHONY: db-up db-down db-prune backend-up
+.PHONY: db-up db-down db-prune backend-up mailing-up
 .PHONY: minikube-up minikube-down minikube-start minikube-images minikube-db
 .PHONY: minikube-secret minikube-migrate minikube-apps minikube-rebuild minikube-forward minikube-context
 
@@ -57,6 +57,12 @@ backend-up:
 	@$(COMPOSE_LOCAL) wait policy-feed >/dev/null 2>&1; \
 		test "$$($(COMPOSE_LOCAL) ps -a --status exited --format '{{.ExitCode}}' policy-feed)" = 0 \
 			|| { echo "backend-up: policy-feed did not exit 0" >&2; exit 1; }
+
+# mailing-up adds what the email suite drives to what backend-up
+# started: one more api, which signs people up by email, and the mailbox
+# its mail lands in.
+mailing-up:
+	$(COMPOSE_LOCAL) up -d --build --wait api-mailing
 
 # ---------------------------------------------------------------------
 # deploy/local/minikube — the whole stack on a local Kubernetes cluster.
