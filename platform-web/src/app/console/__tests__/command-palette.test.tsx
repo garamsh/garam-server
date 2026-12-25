@@ -9,6 +9,7 @@ import { ReportOrgShell } from "@/app/console/_components/org-shell";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 import { API_URL, COWORK_PLAN_ID } from "@/testing/mocks/handlers";
+import { coworkPage } from "@/testing/mocks/cowork";
 import { server } from "@/testing/setup";
 import { stubLocalStorage } from "@garam/design/testing/storage";
 
@@ -85,6 +86,56 @@ describe("command palette", () => {
     await openPalette(user);
 
     expect(route.dialogLoaded).toBe(true);
+  });
+
+  it("lists the caller's schedules and to-dos by the group's name", async () => {
+    const entry = (
+      id: string,
+      title: string,
+      properties: Record<string, unknown>,
+    ) => ({
+      page: coworkPage({ id, title, properties }),
+      roles: ["assignee"],
+    });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/cowork/agenda/scheduled`, () =>
+        HttpResponse.json({
+          entries: [
+            entry("p-past", "Last week", {
+              when: { start: "2000-01-01T09:00:00Z" },
+            }),
+            entry("p-next", "Weekly sync", {
+              when: { start: "2999-01-01T09:00:00Z" },
+            }),
+          ],
+        }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/cowork/agenda/assigned`, () =>
+        HttpResponse.json({
+          entries: [
+            entry("p-todo", "Read the draft", {
+              due: { start: "2026-12-24" },
+            }),
+          ],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderPalette();
+    await openPalette(user);
+
+    await user.keyboard("my to");
+    expect(
+      await screen.findByRole("option", { name: /Read the draft\s*Dec 24/ }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Control>}a{/Control}my sch");
+    expect(
+      await screen.findByRole("option", { name: /Weekly sync/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Last week/ })).toBeNull();
+    await user.click(screen.getByRole("option", { name: /Weekly sync/ }));
+
+    expect(route.push).toHaveBeenCalledWith("/console/orgs/acme/cowork/p-next");
   });
 
   it("opens on ⌘K and on Ctrl+K", async () => {

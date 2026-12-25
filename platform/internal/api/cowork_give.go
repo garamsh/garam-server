@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -65,7 +66,7 @@ func (s *Server) mayAssign(r *http.Request, c *caller, page, to string) (documen
 	if err := mayGiveTo(c, to); err != nil {
 		return document.Given{}, err
 	}
-	return s.givenTo(r, c, page, to, document.RoleEdit)
+	return s.givenTo(r.Context(), c, page, to, document.RoleEdit)
 }
 
 // mayGiveTo refuses a bot whose token is not for messages: it gives
@@ -80,7 +81,7 @@ func mayGiveTo(c *caller, to string) error {
 // sharing is giving for a role of the page: edit for whoever a task
 // goes to, and view for someone who is asked about it.
 func (s *Server) sharing(r *http.Request, c *caller, page, to string, role document.ShareRole, do func(document.Given) error) error {
-	return s.asking(func() (document.Given, error) { return s.givenTo(r, c, page, to, role) }, do)
+	return s.asking(func() (document.Given, error) { return s.givenTo(r.Context(), c, page, to, role) }, do)
 }
 
 // asking runs do with what ask answers, and again where who reaches the
@@ -116,22 +117,32 @@ func (s *Server) givingBack(r *http.Request, c *caller, to map[string]string) (m
 // givenTo answers whom the page has to be shared with for to to hold
 // role on it: to, and its owner too where to is a member's bot, since
 // the policy service decides such a bot's call for both. Nobody is where
-// they do already.
-func (s *Server) givenTo(r *http.Request, c *caller, page, to string, role document.ShareRole) (document.Given, error) {
+// they do already. A seat is the bot in it, and one with none in it takes
+// a task and no question, its page shared with nobody (ADR-0393
+// decision 8).
+func (s *Server) givenTo(ctx context.Context, c *caller, page, to string, role document.ShareRole) (document.Given, error) {
 	var out document.Given
 	if to == c.user.GRN.String() {
 		return out, nil
 	}
-	p, ok, err := s.cowork.Party(r.Context(), c.org, to)
+	p, ok, err := s.cowork.Party(ctx, c.org, to)
 	if err != nil {
 		return out, err
 	}
 	if !ok {
 		return out, document.ErrTaskOrg
 	}
+	if !p.Seat.IsZero() {
+		if out = inSeat(p); out.Bot == "" && role == document.RoleView {
+			return out, document.ErrTaskOrg
+		}
+		if out.Bot == "" || p.ID == c.user.GRN {
+			return out, nil
+		}
+	}
 	// The reach is read before anybody is asked about, and the store
 	// holds to it.
-	if out.Reach, err = s.cowork.Reach(r.Context(), c.org, page); err != nil {
+	if out.Reach, err = s.cowork.Reach(ctx, c.org, page); err != nil {
 		return out, err
 	}
 	target, action := c.org, org.ActionDocumentWrite
@@ -149,7 +160,7 @@ func (s *Server) givenTo(r *http.Request, c *caller, page, to string, role docum
 	for i, g := range who {
 		questions[i] = policydecision.Question{Subject: g, Action: action, Resource: target, Probe: true}
 	}
-	decisions, err := s.decisions.Evaluations(r.Context(), questions)
+	decisions, err := s.decisions.Evaluations(ctx, questions)
 	if err != nil {
 		return out, errorx.Wrap(err, "policy decision", errorx.KindUnavailable)
 	}
@@ -161,7 +172,9 @@ func (s *Server) givenTo(r *http.Request, c *caller, page, to string, role docum
 	if len(out.Shares) == 0 {
 		return out, nil
 	}
-	manages, err := s.allows(r.WithContext(policydecision.AsProbe(r.Context())), c, target, org.ActionDocumentManage)
+	asked := questionsOn(c, target, []string{org.ActionDocumentManage})
+	asked[0].Probe = true
+	manages, err := s.allowsAll(ctx, asked)
 	if err != nil {
 		return out, err
 	}
@@ -169,6 +182,16 @@ func (s *Server) givenTo(r *http.Request, c *caller, page, to string, role docum
 		return out, document.ErrTaskUnshared
 	}
 	return out, nil
+}
+
+// inSeat is the task given to the seat p names, before its page is shared
+// with anybody.
+func inSeat(p document.Party) document.Given {
+	out := document.Given{Seat: p.Seat.String()}
+	if !p.ID.IsZero() {
+		out.Bot = p.ID.String()
+	}
+	return out
 }
 
 // ownerOf is who answers for the caller: a bot's owner, and a person
@@ -193,15 +216,16 @@ func (s *Server) ownerOf(r *http.Request, c *caller) (grn.GRN, error) {
 // listedFor is who a task that goes under no page is shared with, and
 // nobody else: whoever made it as manage, a bot's owner for a bot, since
 // a bot manages nothing, and the bot and whoever it is given to as edit.
-// A bot its organization runs makes one only under a page.
-func (s *Server) listedFor(r *http.Request, c *caller, to string) ([]document.ShareDraft, error) {
+// A bot its organization runs makes one only under a page. A seat is
+// answered as given has it.
+func (s *Server) listedFor(r *http.Request, c *caller, to string) (listed []document.ShareDraft, given document.Given, err error) {
 	owner, err := s.ownerOf(r, c)
 	if err != nil {
-		return nil, err
+		return nil, given, err
 	}
 	if owner.ServiceType != user.ServiceType {
 		// A bot the organization runs has no person to manage the page.
-		return nil, document.ErrNoManager
+		return nil, given, document.ErrNoManager
 	}
 	out := []document.ShareDraft{{Recipient: owner.String(), Role: document.RoleManage}}
 	add := func(who grn.GRN) {
@@ -214,18 +238,23 @@ func (s *Server) listedFor(r *http.Request, c *caller, to string) ([]document.Sh
 	}
 	add(c.user.GRN)
 	if to == c.user.GRN.String() {
-		return out, nil
+		return out, given, nil
 	}
 	p, ok, err := s.cowork.Party(r.Context(), c.org, to)
 	if err != nil {
-		return nil, err
+		return nil, given, err
 	}
 	if !ok {
-		return nil, document.ErrTaskOrg
+		return nil, given, document.ErrTaskOrg
+	}
+	if !p.Seat.IsZero() {
+		if given = inSeat(p); given.Bot == "" {
+			return out, given, nil
+		}
 	}
 	add(p.ID)
 	if !p.Owner.IsZero() {
 		add(p.Owner)
 	}
-	return out, nil
+	return out, given, nil
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
@@ -401,8 +402,14 @@ func give(ctx context.Context, q *queries, org grn.GRN, by string, n document.No
 // holdReach is what a transaction that shares a page by given does
 // first: it holds the organization's lock, which every change of who
 // reaches a page takes, and refuses with ErrGrant where who reaches the
-// page id is not what it was when that was asked about.
+// page id is not what it was when that was asked about. One that names a
+// seat is refused so where the bot in it changed since.
 func holdReach(ctx context.Context, q *queries, org grn.GRN, id string, given document.Given) error {
+	if given.Seat != "" {
+		if err := holdSeat(ctx, q, org, given); err != nil {
+			return err
+		}
+	}
 	if len(given.Shares) == 0 {
 		return nil
 	}
@@ -417,6 +424,30 @@ func holdReach(ctx context.Context, q *queries, org grn.GRN, id string, given do
 		return document.ErrGrant
 	}
 	return nil
+}
+
+// holdSeat holds who is in the seat given names, which every step on a
+// seat holds the same lock to change.
+func holdSeat(ctx context.Context, q *queries, org grn.GRN, given document.Given) error {
+	if err := q.LockMoves(ctx, org.String()); err != nil {
+		return pgxerr.Classify(err, "lock moves", nil, nil)
+	}
+	now, ok, err := partyOf(ctx, q, org, given.Seat)
+	if err != nil {
+		return err
+	}
+	if !ok || now.Seat.IsZero() || nameOf(now.ID) != given.Bot {
+		return document.ErrGrant
+	}
+	return nil
+}
+
+// nameOf is g as a page names it, "" for nobody.
+func nameOf(g grn.GRN) string {
+	if g.IsZero() {
+		return ""
+	}
+	return g.String()
 }
 
 func reachOf(ctx context.Context, q *queries, org grn.GRN, id string) (string, error) {
@@ -463,6 +494,8 @@ func (s *Store) MakeTask(ctx context.Context, org grn.GRN, author string, d docu
 		if err := holdReach(ctx, q, org, d.Page.Parent, d.Page.Given); err != nil {
 			return err
 		}
+		d := d
+		d.Assignee = d.Page.Given.Named(d.Assignee)
 		var err error
 		made, err = s.create(ctx, q, org, author, d.Page, "", func(n document.Node) (document.Node, *document.TaskWrite, error) {
 			next, w, err := n.Start(d)
@@ -522,6 +555,8 @@ func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step 
 		if err != nil {
 			return err
 		}
+		step := step
+		step.To = step.Given.Named(step.To)
 		next, w, err := cur.Step(who, last[cur.ID].ID, step)
 		if err != nil {
 			return err
@@ -771,6 +806,66 @@ func (s *Store) Named(ctx context.Context, ask document.TaskQuery) ([]document.N
 	return out, nil
 }
 
+// Reaches implements document.TaskStore.
+func (s *Store) Reaches(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error) {
+	return reaches(ctx, s.reads(), org, ids)
+}
+
+// Authors implements document.TaskStore.
+func (s *Store) Authors(ctx context.Context, org grn.GRN, pages []string) (map[string]string, error) {
+	ids := make([]pgtype.UUID, len(pages))
+	for i, page := range pages {
+		ids[i] = mustID(page)
+	}
+	rows, err := s.reads().NodeAuthors(ctx, db.NodeAuthorsParams{OrgGrn: org.String(), Ids: ids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read who made pages", nil, nil)
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[uuidString(r.ID)] = r.AuthorGrn
+	}
+	return out, nil
+}
+
+// GivenTo implements document.TaskStore.
+func (s *Store) GivenTo(ctx context.Context, org grn.GRN, who []string, after string, max int) ([]document.GivenTask, error) {
+	from, out := zeroID, []document.GivenTask{}
+	if after != "" {
+		from = mustID(after)
+	}
+	for q := s.reads(); len(who) > 0; {
+		rows, err := q.OpenTasksOf(ctx, db.OpenTasksOfParams{OrgGrn: org.String(), Who: who, After: from, Max: unreadTasks})
+		if err != nil {
+			return nil, pgxerr.Classify(err, "list the tasks given to them", nil, nil)
+		}
+		for _, r := range rows {
+			from = r.ID
+			id := uuidString(r.ID)
+			held, err := q.childProperties(ctx, org, id, r.KeyVersion, r.Properties, r.PropertiesSealed)
+			given := document.GivenTask{Page: id, Assignee: document.Node{Properties: held}.Assignee()}
+			switch {
+			case errorx.IsKind(err, errorx.KindDataLoss):
+				slog.ErrorContext(ctx, "whom the task of a sealed page is given to does not open",
+					slog.String("node", id), slog.String("error", err.Error()))
+				given = document.GivenTask{Page: id, Sealed: true}
+			case err != nil:
+				return nil, err
+			case !slices.Contains(who, given.Assignee):
+				continue
+			}
+			out = append(out, given)
+			if len(out) == max {
+				return out, nil
+			}
+		}
+		if len(rows) < unreadTasks {
+			break
+		}
+	}
+	return out, nil
+}
+
 // Moves implements document.TaskStore.
 func (s *Store) Moves(ctx context.Context, org grn.GRN, id, after string, max int) ([]document.Moved, error) {
 	n, err := s.node(ctx, org, id, "")
@@ -834,6 +929,9 @@ func (s *Store) Party(ctx context.Context, org grn.GRN, id string) (document.Par
 }
 
 func partyOf(ctx context.Context, q *queries, org grn.GRN, id string) (document.Party, bool, error) {
+	if g, err := grn.Parse(id); err == nil && contact.IsSeat(g) {
+		return seatParty(ctx, q, org, g)
+	}
 	row, err := q.CoworkParty(ctx, db.CoworkPartyParams{OrgGrn: org.String(), Who: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return document.Party{}, false, nil
@@ -853,22 +951,49 @@ func partyOf(ctx context.Context, q *queries, org grn.GRN, id string) (document.
 	return out, true, nil
 }
 
+func seatParty(ctx context.Context, q *queries, org, address grn.GRN) (document.Party, bool, error) {
+	row, err := q.SeatParty(ctx, db.SeatPartyParams{OrgGrn: org.String(), Who: address.String()})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return document.Party{}, false, nil
+	}
+	if err != nil {
+		return document.Party{}, false, pgxerr.Classify(err, "read a seat a page may name", nil, nil)
+	}
+	out := document.Party{Seat: address, Bot: true}
+	if row.BotGrn == "" {
+		return out, true, nil
+	}
+	if out.ID, err = grn.Parse(row.BotGrn); err != nil {
+		return document.Party{}, false, errorx.Wrap(err, "stored party", errorx.KindInternal)
+	}
+	if out.Owner, err = grn.Parse(row.OwnerGrn); err != nil {
+		return document.Party{}, false, errorx.Wrap(err, "stored party", errorx.KindInternal)
+	}
+	return out, true, nil
+}
+
 // keepAssignable answers props, which cur goes back to, without giving
 // the page to somebody who is no longer in the organization: whoever has
-// it now keeps it.
+// it now keeps it. A seat with a bot in it gives it to that bot.
 func keepAssignable(ctx context.Context, q *queries, org grn.GRN, cur document.Node, props document.Properties) (document.Properties, error) {
 	was := document.Node{Properties: props}.Assignee()
 	if was == "" || was == cur.Assignee() {
 		return props, nil
 	}
-	_, ok, err := partyOf(ctx, q, org, was)
-	if err != nil || ok {
+	to, ok, err := partyOf(ctx, q, org, was)
+	switch {
+	case err != nil:
 		return props, err
+	case ok && (to.Seat.IsZero() || to.ID.IsZero()):
+		return props, nil
+	case ok:
+		return document.Given{Seat: was, Bot: to.ID.String()}.Values(props)
 	}
 	return withValue(props, string(cowork.PropertyAssignee), cur.Properties), nil
 }
 
-// unreadTasks is how many pages takeInTasks reads the names of at once.
+// unreadTasks is how many pages takeInTasks reads the names of at once,
+// and GivenTo the values of.
 const unreadTasks = 100
 
 // takeInTasks takes the tasks among the pages sealed before the index of
