@@ -489,10 +489,14 @@ func TestBotSeatAPI_ARightThatIsGoneSharesNoMorePages(t *testing.T) {
 type away struct {
 	document.NodeStore
 	once sync.Once
+	gone chan struct{}
 }
 
 func (a *away) MoveTask(ctx context.Context, of grn.GRN, who, id string, step document.TaskStep) (err error) {
-	a.once.Do(func() { err = errorx.New(errorx.KindUnavailable, "the database went away") })
+	a.once.Do(func() {
+		err = errorx.New(errorx.KindUnavailable, "the database went away")
+		close(a.gone)
+	})
 	if err != nil {
 		return err
 	}
@@ -507,13 +511,14 @@ func TestBotSeatAPI_ADatabaseThatIsAwayCountsAsNoLook(t *testing.T) {
 	id := w.given("Plan", "", address)
 	bot := w.accept("bob", w.ask("ada", address, "bob"))
 	execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET tries = $1`, seat.MaxTaskLooks-1)
-	w.srv.WithCowork(&away{NodeStore: documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))})
+	pages := &away{NodeStore: documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)), gone: make(chan struct{})}
+	w.srv.WithCowork(pages)
 	stop := w.moving()
-	require.Eventually(t, func() bool {
-		var held bool
-		require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT due_at > now() FROM bot_seat_task_moves`).Scan(&held))
-		return held
-	}, 20*time.Second, 20*time.Millisecond)
+	select {
+	case <-pages.gone:
+	case <-time.After(20 * time.Second):
+		require.Fail(t, "the page was not looked at")
+	}
 	stop()
 	execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET due_at = now()`)
 	w.moving()
