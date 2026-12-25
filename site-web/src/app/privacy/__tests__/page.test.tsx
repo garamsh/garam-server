@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import PrivacyKoPage from "@/app/privacy/ko/page";
+import PrivacyKoPreviousPage from "@/app/privacy/ko/previous/page";
 import PrivacyPage from "@/app/privacy/page";
 
 describe("privacy page", () => {
@@ -54,6 +55,19 @@ describe("privacy page", () => {
     ]) {
       expect(screen.getByRole("cell", { name })).toBeInTheDocument();
     }
+  });
+
+  it("links the previous version, which links back", () => {
+    render(<PrivacyKoPage />);
+    expect(screen.getByRole("link", { name: "이전 판 보기" })).toHaveAttribute(
+      "href",
+      "/privacy/ko/previous",
+    );
+
+    render(<PrivacyKoPreviousPage />);
+    expect(
+      screen.getByRole("link", { name: "지금의 판 보기" }),
+    ).toHaveAttribute("href", "/privacy/ko");
   });
 
   it("links its Korean version", () => {

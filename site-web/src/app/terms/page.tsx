@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { LegalPage, List, Part } from "../_components/legal-page";
+import { EFFECTIVE_DATE } from "../_components/legal-dates";
 
 export const metadata: Metadata = {
   title: "Terms — garam",
@@ -22,6 +23,7 @@ export default function TermsPage() {
       other={{ href: "/terms/ko", label: "한국어", lang: "ko" }}
       home="Back to the home page"
     >
+      <p>Effective: {EFFECTIVE_DATE}</p>
       <p>
         garam is where you make bots on your PC and work together with them in
         an organization. It is run by garam (가람), a sole proprietorship in
@@ -90,18 +92,33 @@ export default function TermsPage() {
 
       <Part title="Changes to these terms">
         <p>
-          We tell you 7 days before a change takes effect, and 30 days before
-          where it is to your disadvantage.
+          We tell you 7 days before a change takes effect, in a notice in garam
+          and at the top of this page, and 30 days before where it is to your
+          disadvantage.
         </p>
       </Part>
 
       <Part title="Law and contact">
         <p>
-          The law of Korea applies to these terms. Questions:{" "}
+          The law of Korea applies to these terms. garam is provided as is, as
+          far as the law allows, and disputes go to the court the Civil
+          Procedure Act gives. Questions:{" "}
           <a className="underline" href="mailto:support@garam.sh">
             support@garam.sh
           </a>
         </p>
+      </Part>
+
+      <Part title="History">
+        <List>
+          <li>{EFFECTIVE_DATE}: the current version.</li>
+          <li>
+            Before that:{" "}
+            <Link className="underline" href="/terms/previous">
+              see the previous version
+            </Link>
+          </li>
+        </List>
       </Part>
 
       <p>

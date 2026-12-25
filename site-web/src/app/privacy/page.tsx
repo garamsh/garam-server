@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { CookieTable, LegalPage, List, Part } from "../_components/legal-page";
+import { EFFECTIVE_DATE } from "../_components/legal-dates";
 
 export const metadata: Metadata = {
   title: "Privacy — garam",
@@ -23,22 +24,21 @@ export default function PrivacyPage() {
       other={{ href: "/privacy/ko", label: "한국어", lang: "ko" }}
       home="Back to the home page"
     >
+      <p>Effective: {EFFECTIVE_DATE}</p>
       <p>
         garam is run by garam (가람), a sole proprietorship in Korea. This page
         says what garam keeps about you, why, and how it is deleted. It covers
-        garam.sh, the console and garam&rsquo;s server. garam is for people aged
-        14 and over.
+        garam.sh, the console and garam&rsquo;s server. garam keeps only what
+        its purposes need. garam is for people aged 14 and over. Signing up asks
+        you to confirm that you are, and does not ask your date of birth.
       </p>
 
-      <Part title="What garam keeps, and why">
+      <Part title="What garam keeps, why, and on what basis">
+        <p>
+          To make and perform its contract with you (Personal Information
+          Protection Act, Article 15(1)4):
+        </p>
         <List>
-          <li>
-            To sign you in with Google: garam asks Google for your name and
-            email address. It keeps your Google account ID, to know you again,
-            and your name, as your nickname. Where Google gives no name, your
-            nickname is &ldquo;User&rdquo; until you change it. Your photo is
-            not read.
-          </li>
           <li>
             To sign you in with an email address: your nickname, a hash of your
             address and not the address, and your password only as an Argon2id
@@ -49,25 +49,46 @@ export default function PrivacyPage() {
             password only as an Argon2id hash.
           </li>
           <li>
-            To show garam your way: your language and notification settings.
+            To show garam your way: your language and notification settings
+            (chats, work handed to you, bot problems, and email as well).
           </li>
           <li>
-            To keep accounts from being guessed or flooded: when you ask for a
-            confirmation code, a hash of the address and your IP address; when a
-            password is tried, a hash of the name and your IP address; and, for
-            a browser that has signed in, a hash of a random value in its
+            To run your organization&rsquo;s work: what is listed under
+            Organizations and bots.
+          </li>
+          <li>To send mail: what is listed under Email.</li>
+        </List>
+        <p>
+          For its legitimate interest in protecting accounts and running the
+          service (Article 15(1)6):
+        </p>
+        <List>
+          <li>
+            To stop guessing at accounts and floods of requests: asking for a
+            confirmation code keeps a hash of the address and your IP address;
+            trying a password keeps a hash of the name and your IP address; a
+            browser that has signed in keeps a hash of a random value in a
             cookie.
           </li>
           <li>
-            To run and fix the service: a server log of each request, with its
-            time, what was asked, the result, your account&rsquo;s identifier
-            and a trace number. It holds no name and no email address.
-          </li>
-          <li>
-            To do the work of your organizations: what is made in them, and your
-            chats with bots.
+            To run the service and fix problems: a server log line for each
+            request, with the time, what was asked, the result, your account
+            identifier and a trace number, and no name or email address.
           </li>
         </List>
+      </Part>
+
+      <Part title="What garam receives from someone other than you">
+        <p>
+          If you choose to sign in with Google, garam receives your name, email
+          address and Google account ID from Google, to make and perform its
+          contract with you (Article 15(1)4).
+        </p>
+        <p>
+          It keeps your Google account ID, to know you again, and your name, as
+          your nickname. Where Google gives no name, your nickname is
+          &ldquo;User&rdquo; until you change it. Your photo is not read.
+        </p>
       </Part>
 
       <Part title="Email">
@@ -90,10 +111,32 @@ export default function PrivacyPage() {
 
       <Part title="Organizations and bots">
         <p>
-          For each organization, garam keeps its members and their roles,
-          groups, bots&rsquo; records, chats and messages, Cowork pages, files,
-          schedules, to-dos and the like, to show them to its members and bots.
+          For each organization, garam keeps the following and shows it to the
+          members and bots that have access:
         </p>
+        <List>
+          <li>
+            Members and their roles, invitations, teams, projects, and who is
+            online.
+          </li>
+          <li>
+            Bot seats&rsquo; names, roles and instructions, bots&rsquo; records
+            (state and model usage), and the steps of a bot&rsquo;s work.
+          </li>
+          <li>
+            Chats and messages, mail to bots and teams, and mail to every
+            member.
+          </li>
+          <li>
+            Cowork pages and their earlier versions, files, comments, tasks,
+            questions and answers, schedules, to-dos, meetings and chat room
+            messages.
+          </li>
+          <li>
+            Products, store orders and their attached files, connected apps,
+            connected PCs and clusters, and the audit log.
+          </li>
+        </List>
         <p>
           Bots run on your PC, or on a PC or cluster your organization connects,
           never on garam&rsquo;s servers. Personal documents and folders on your
@@ -208,10 +251,18 @@ export default function PrivacyPage() {
             Deleted information stays in backups for up to 70 more days, and is
             then gone.
           </li>
+          <li>
+            Destroying it means deleting the database records and the stored
+            files.
+          </li>
         </List>
       </Part>
 
       <Part title="Who handles data for garam">
+        <p>
+          garam does not hand your personal information on except where the law
+          requires it.
+        </p>
         <List>
           <li>
             Cloudflare carries the traffic to garam.sh, and so sees your IP
@@ -229,16 +280,41 @@ export default function PrivacyPage() {
 
       <Part title="Where it is, and transfer abroad">
         <p>
-          garam runs its servers and database itself, without a hosting
-          provider. Backup copies are in Seoul. Your traffic passes through
-          Cloudflare&rsquo;s network, which may be outside Korea:
+          garam&rsquo;s servers and database are in the Republic of Korea, and
+          garam runs them itself, without a hosting provider. Backup copies are
+          in Seoul. Your traffic passes through Cloudflare&rsquo;s network, so
+          information is transferred abroad:
         </p>
         <List>
-          <li>What: your IP address and what your requests carry.</li>
           <li>
-            To whom: Cloudflare, Inc. (privacyquestions@cloudflare.com).
-            Cloudflare says it mainly stores information in the United States
-            and the European Economic Area.
+            Basis: Personal Information Protection Act, Article 28-8(1)3
+            (outsourced processing or storage abroad needed to perform the
+            contract).
+          </li>
+          <li>What: your IP address and what your requests carry.</li>
+          <li>To whom: Cloudflare, Inc. (privacyquestions@cloudflare.com).</li>
+          <li>
+            Countries: Cloudflare says it mainly stores information in the
+            United States and the European Economic Area, and may transfer and
+            access it from around the world. The countries its documents name
+            are the United States, the European Economic Area (with subsidiaries
+            in Germany, Portugal, France, the Netherlands and Sweden), the
+            United Kingdom, Switzerland, Canada, Mexico, Japan, Singapore,
+            Malaysia, India, Australia and the United Arab Emirates (
+            <a
+              className="underline"
+              href="https://www.cloudflare.com/privacypolicy/"
+            >
+              privacy policy
+            </a>
+            ,{" "}
+            <a
+              className="underline"
+              href="https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/"
+            >
+              sub-processor list
+            </a>
+            ).
           </li>
           <li>When and how: over the network, each time you use garam.</li>
           <li>
@@ -293,7 +369,12 @@ export default function PrivacyPage() {
           </li>
           <li>Tries at passwords and codes are limited.</li>
           <li>
-            What an organization keeps is shown only to those it lets see it.
+            What you write in Cowork (titles, bodies, comments, chat room
+            messages and files) is stored encrypted.
+          </li>
+          <li>
+            Access is controlled: what an organization keeps is shown only to
+            those it lets see it.
           </li>
         </List>
       </Part>
@@ -316,16 +397,30 @@ export default function PrivacyPage() {
         </p>
         <p>
           In Korea you can also get help from the Personal Information
-          Infringement Report Center (118) or the Personal Information Dispute
-          Mediation Committee (1833-6972).
+          Infringement Report Center (118), the Personal Information Dispute
+          Mediation Committee (1833-6972) or the National Police Agency (182,
+          ecrm.police.go.kr).
         </p>
       </Part>
 
       <Part title="Changes to this page">
         <p>
-          We tell you 7 days before a change takes effect, and 30 days before
-          where it is to your disadvantage.
+          We tell you 7 days before a change takes effect, in a notice in garam
+          and at the top of this page, and 30 days before where it is to your
+          disadvantage.
         </p>
+      </Part>
+
+      <Part title="History">
+        <List>
+          <li>{EFFECTIVE_DATE}: the current version.</li>
+          <li>
+            Before that:{" "}
+            <Link className="underline" href="/privacy/previous">
+              see the previous version
+            </Link>
+          </li>
+        </List>
       </Part>
 
       <p>
