@@ -381,14 +381,28 @@ as addresses and CIDR ranges, and is empty by default
 ([ADR-0353](../../../docs/architecture/adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)).
 It renders `GARAM_API_TRUSTED_PROXIES`. From a listed peer the
 rightmost `X-Forwarded-For` address no listed proxy holds is the
-client a password sign-up without an invitation is counted against;
+client a password sign-up without an invitation and a failed password
+sign-in are counted against;
 entries left of it are the client's own and are not read. The site
 calls the api from its server and carries on the chain the proxy in
 front of it wrote, so a deployment lists the range the site and the
 console reach the api from, and the proxy in front of the site must
-append the client's address. Empty, the peer is the client, and every
-sign-up through the site shares one address's bound of five per ten
-minutes.
+append the client's address. Empty, the peer is the client, and all who
+come through the site share one address's bounds per ten minutes: five
+sign-ups, and a hundred failed sign-ins, past which every password
+sign-in through the site is refused
+([ADR-0415](../../../docs/architecture/adr/0415-a-password-is-tried-a-few-times-for-one-username-from-one-client-and-no-client-keeps-another-out.md)).
+A deployment that takes sign-ins lists them. It lists only what nobody
+else sends from: each address of the list is passed, however many
+follow one another.
+
+`api.edgeProxies` lists the addresses of a service in front of those,
+such as a CDN, which others send through too, and is empty by default.
+It renders `GARAM_API_EDGE_PROXIES`. One of them is passed once: the
+address before it in the chain is the client, even where a list holds
+it. A range in both lists is the edge's. List them only where the chain
+the api receives still holds the edge's address: behind a source NAT or
+a tunnel it does not, and the list stays empty.
 
 `machine.trustedProxies` lists the L4 proxies in front of the machine
 listener, as addresses and CIDR ranges, and is empty by default

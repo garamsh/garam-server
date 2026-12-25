@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
@@ -146,6 +147,13 @@ func newFakeSessionStore() *fakeSessionStore {
 func (s *fakeSessionStore) Create(_ context.Context, token string, sess *authn.Session) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if sess.ID == "" {
+		// The database names every session it stores.
+		sess.ID = uuid.NewString()
+	}
+	if sess.SignIn == "" {
+		sess.SignIn = sess.ID
+	}
 	s.byID[token] = sess
 	return nil
 }
@@ -1380,7 +1388,7 @@ type fakeSignUpAttemptStore struct {
 }
 
 type fakeSignUp struct {
-	client string
+	client authn.Client
 	expiry time.Time
 }
 
@@ -1389,23 +1397,26 @@ func newFakeSignUpAttemptStore() *fakeSignUpAttemptStore {
 }
 
 // Record decides as the statement it stands in for decides: it prunes
-// what lapsed and writes nothing past MaxLiveSignUps or past
-// MaxSignUpsPerClient for client.
-func (s *fakeSignUpAttemptStore) Record(_ context.Context, attempt, client string) error {
+// what lapsed and writes nothing past MaxLiveSignUps, or past
+// MaxSignUpsPerNetwork or MaxSignUpsPerClient for client.
+func (s *fakeSignUpAttemptStore) Record(_ context.Context, attempt string, client authn.Client) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now().UTC()
-	fromClient := 0
+	fromClient, fromNetwork := 0, 0
 	for held, row := range s.live {
 		if !now.Before(row.expiry) {
 			delete(s.live, held)
 			continue
 		}
-		if row.client == client {
+		if row.client.Address == client.Address {
 			fromClient++
 		}
+		if client.Network != "" && row.client.Network == client.Network {
+			fromNetwork++
+		}
 	}
-	if len(s.live) >= authn.MaxLiveSignUps || fromClient >= authn.MaxSignUpsPerClient {
+	if len(s.live) >= authn.MaxLiveSignUps || fromClient >= authn.MaxSignUpsPerClient || fromNetwork >= authn.MaxSignUpsPerNetwork {
 		return authn.ErrSignUpRateLimited
 	}
 	s.live[attempt] = fakeSignUp{client: client, expiry: now.Add(authn.SignUpWindow)}
@@ -1418,7 +1429,7 @@ func (s *fakeSignUpAttemptStore) clients() []string {
 	defer s.mu.Unlock()
 	out := make([]string, 0, len(s.live))
 	for _, row := range s.live {
-		out = append(out, row.client)
+		out = append(out, row.client.Address)
 	}
 	return out
 }
@@ -1430,39 +1441,52 @@ func (s *fakeSignUpAttemptStore) fill(n int) {
 	defer s.mu.Unlock()
 	expiry := time.Now().UTC().Add(authn.SignUpWindow)
 	for i := range n {
-		s.live[fmt.Sprintf("filled-%d", i)] = fakeSignUp{client: fmt.Sprintf("filled-client-%d", i), expiry: expiry}
+		s.live[fmt.Sprintf("filled-%d", i)] = fakeSignUp{client: authn.Client{Address: fmt.Sprintf("filled-client-%d", i)}, expiry: expiry}
 	}
 }
 
 // fakePasswordAttemptStore is an in-memory
-// authn.PasswordAttemptStore double. It holds each live attempt's
-// expiry, as the table holds a row's.
+// authn.PasswordAttemptStore double. It holds each live attempt, as the
+// table holds a row.
 type fakePasswordAttemptStore struct {
 	mu             sync.Mutex
-	expiryOf       map[string]time.Time
+	live           map[string]authn.PasswordAttempt
 	releaseRefused bool
 }
 
 func newFakePasswordAttemptStore() *fakePasswordAttemptStore {
-	return &fakePasswordAttemptStore{expiryOf: map[string]time.Time{}}
+	return &fakePasswordAttemptStore{live: map[string]authn.PasswordAttempt{}}
 }
 
-// Record decides as the statement it stands in for decides: it prunes
-// what lapsed and writes nothing past MaxLivePasswordAttempts, so a
-// test meets the bound the real store enforces.
-func (s *fakePasswordAttemptStore) Record(_ context.Context, attempt string, ttl time.Duration) error {
+// Record writes nothing past any of the bounds, so a test meets
+// the ones the real store enforces.
+func (s *fakePasswordAttemptStore) Record(_ context.Context, a authn.PasswordAttempt) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := time.Now().UTC()
-	for held, expiry := range s.expiryOf {
-		if !now.Before(expiry) {
-			delete(s.expiryOf, held)
+	signIns, ofClient, ofNetwork, ofHolder, ofName := 0, 0, 0, 0, 0
+	for _, held := range s.live {
+		if !held.IsChange() {
+			signIns++
+		}
+		if held.Client.Address == a.Client.Address {
+			ofClient++
+		}
+		if a.Client.Network != "" && held.Client.Network == a.Client.Network {
+			ofNetwork++
+		}
+		if held.Holder == a.Holder {
+			ofHolder++
+		}
+		if held.Name == a.Name {
+			ofName++
 		}
 	}
-	if len(s.expiryOf) >= authn.MaxLivePasswordAttempts {
+	if ofHolder >= authn.MaxPasswordAttemptsPerHolder || ofName >= int(a.MaxPerName()) ||
+		!a.IsChange() && (signIns >= authn.MaxLivePasswordAttempts || ofClient >= authn.MaxPasswordAttemptsPerClient ||
+			ofNetwork >= authn.MaxPasswordAttemptsPerNetwork) {
 		return authn.ErrPasswordAttemptRateLimited
 	}
-	s.expiryOf[attempt] = now.Add(ttl)
+	s.live[a.ID] = a
 	return nil
 }
 
@@ -1472,7 +1496,7 @@ func (s *fakePasswordAttemptStore) Release(_ context.Context, attempt string) er
 	if s.releaseRefused {
 		return errorx.New(errorx.KindUnavailable, "password attempt store is gone")
 	}
-	delete(s.expiryOf, attempt)
+	delete(s.live, attempt)
 	return nil
 }
 
@@ -1484,27 +1508,29 @@ func (s *fakePasswordAttemptStore) refuseRelease() {
 	s.releaseRefused = true
 }
 
-// fill records n attempts, standing in for the verifications a caller
-// already drove. Filling the store directly rather than through the
-// endpoint keeps the test off n Argon2id computations, which are the
+// fill records n attempts of others, standing in for the verifications
+// callers already drove. Filling the store directly rather than through
+// the endpoint keeps the test off n Argon2id computations, which are the
 // cost the bound exists to refuse.
 func (s *fakePasswordAttemptStore) fill(n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	expiry := time.Now().UTC().Add(time.Hour)
 	for i := range n {
-		s.expiryOf[fmt.Sprintf("filled-%d", i)] = expiry
+		id := fmt.Sprintf("filled-%d", i)
+		s.live[id] = authn.NewSignInAttempt(id, authn.Client{Address: "client of " + id}, "name of "+id)
 	}
 }
 
-// releaseOne frees a single slot, standing in for a verification that
-// succeeded.
+// releaseOne frees a single sign-in's slot, standing in for a
+// verification that succeeded.
 func (s *fakePasswordAttemptStore) releaseOne() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for held := range s.expiryOf {
-		delete(s.expiryOf, held)
-		return
+	for id, held := range s.live {
+		if !held.IsChange() {
+			delete(s.live, id)
+			return
+		}
 	}
 }
 

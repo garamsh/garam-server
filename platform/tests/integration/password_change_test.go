@@ -52,6 +52,11 @@ func TestPasswordChange_EndsEveryOtherSignInAndRecordsIt(t *testing.T) {
 	require.NoError(t, err)
 	current, err := sessions.Get(ctx, "console")
 	require.NoError(t, err)
+	root, err := sessions.Get(ctx, "sign-in")
+	require.NoError(t, err)
+	require.Equal(t, root.ID, root.SignIn)
+	require.Equal(t, root.ID, current.SignIn, "a session names the sign-in it was opened from, whose tries it shares")
+	require.NotEqual(t, root.ID, current.ID)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	// A preview session and its unused code name the person and no sign-in.

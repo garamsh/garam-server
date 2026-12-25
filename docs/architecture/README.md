@@ -677,7 +677,7 @@ ADRs:
 - [0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)
   — a password is garam's own credential, verified by Argon2id and
   minted by an invitation; invitation-only registration is superseded
-  by 0353
+  by 0353, and the bound of its verifications by 0415
 - [0042](./adr/0042-a-chart-is-the-description-of-a-garam-deployment.md)
   — a chart at `deploy/charts/garam/` describes the deployment,
   superseding ADR-0020; its "nothing publishes the chart" and pinning
@@ -3196,6 +3196,14 @@ ADRs:
   question is decided on what it reaches alone, and the policy service's
   connections have `jit` off; supersedes in part 0402 (decision 3);
   accepted, built
+- [0415](./adr/0415-a-password-is-tried-a-few-times-for-one-username-from-one-client-and-no-client-keeps-another-out.md)
+  — a failed password sign-in holds a slot of one username from one
+  client, of the username from one IPv6 /48 and from everywhere, which
+  are loose, of the client, of its /48 and of the deployment; one client
+  is an IPv4 address or an IPv6 /64, for sign-ups too; a password change
+  is counted apart, for its sign-in and its account; an edge proxy is
+  passed once; supersedes in part 0041 and 0353 (decision 4); accepted,
+  built
 - [0416](./adr/0416-the-cowork-home-lists-what-changed-last-asking-of-a-bounded-number-of-pages.md)
   — the Cowork home lists the pages that changed last, asking about at
   most three batches and naming a parent only where it may be read; the

@@ -47,15 +47,8 @@ const MaxLiveOAuthStates = 1024
 var ErrPasswordCredentialNotFound = errorx.New(errorx.KindNotFound, "password credential not found")
 
 // ErrPasswordAttemptRateLimited is returned when a password
-// verification is recorded while MaxLivePasswordAttempts are already
-// live.
+// verification is recorded while one of its bounds is full.
 var ErrPasswordAttemptRateLimited = errorx.New(errorx.KindResourceExhausted, "password attempt rate exceeded")
-
-// MaxLivePasswordAttempts bounds the password verifications live at one
-// time: the store refuses past this many in the statement that writes,
-// and nothing is hashed past it (ADR-0041). A verification that succeeds
-// releases its own attempt, so only failures accumulate.
-const MaxLivePasswordAttempts = 1024
 
 // ErrPasswordRejected is the single answer to a password that does not
 // verify and to a username no credential belongs to. Telling the two
