@@ -126,7 +126,7 @@ test.describe("teams", () => {
     await expect(page).toHaveURL(/\/(people|agents)[/?]/);
   });
 
-  test("says why a member may not rename a team", async ({
+  test("offers a member who may change nothing a team's permissions alone", async ({
     page,
     context,
     signedIn,
@@ -141,9 +141,8 @@ test.describe("teams", () => {
     await page
       .getByRole("button", { name: `Actions for ${signedIn.groupName}` })
       .click();
-    const rename = page.getByRole("menuitem", { name: /^Rename/ });
-    await expect(rename).toHaveAttribute("aria-disabled", "true");
-    await expect(rename).toContainText("No permission");
+    await expect(page.getByRole("menuitem")).toHaveText(["Permissions"]);
+    await expect(page.getByRole("button", { name: "New team" })).toHaveCount(0);
   });
 
   test("sends a person under the old Members address to People, and keeps no older one", async ({

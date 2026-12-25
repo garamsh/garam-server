@@ -80,6 +80,15 @@ func (q *Queries) DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) er
 	return err
 }
 
+const emptyRequest = `-- name: EmptyRequest :exec
+UPDATE webhook_requests SET body_sealed = NULL, event_sealed = NULL WHERE id = $1
+`
+
+func (q *Queries) EmptyRequest(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, emptyRequest, id)
+	return err
+}
+
 const forgetRequests = `-- name: ForgetRequests :exec
 UPDATE webhook_requests SET body_sealed = NULL, event_sealed = NULL
 WHERE body_sealed IS NOT NULL AND received_at <= now() - $1::interval

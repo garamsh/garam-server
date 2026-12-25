@@ -61,11 +61,15 @@ describe("audit page", () => {
     expect(screen.queryByText("Older records")).not.toBeInTheDocument();
   });
 
-  it("reads a GRN by its type and identifier, and copies it whole", async () => {
+  it("says a former member asked, with their identifier behind a copy button alone", async () => {
     await renderAudit();
 
     const denial = screen.getByRole("row", { name: /iam:project\.delete/ });
-    expect(within(denial).getByText("user/bob")).toBeInTheDocument();
+    expect(within(denial).getByText("Former member")).toBeInTheDocument();
+    expect(within(denial).queryByText(/bob/)).toBeNull();
+    expect(
+      within(denial).getAllByTitle("grn:root/iam/user/bob").length,
+    ).toBeGreaterThan(0);
     expect(within(denial).getAllByText("Frontend").length).toBeGreaterThan(0);
     expect(
       within(denial).queryByText("grn:acme/iam/project/frontend"),

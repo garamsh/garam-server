@@ -14,6 +14,8 @@ export const peopleKo: Record<keyof typeof peopleEn, string> = {
   "people.you": "나",
   "people.owner": "소유자: {owner}",
   "people.noName": "이름이 기록되지 않았습니다",
+  // Who a GRN of somebody no longer in the organization is.
+  "people.formerMember": "나간 사람",
   "people.empty": "아직 아무도 없습니다.",
   "people.manage": "구성원 초대 및 관리",
   "people.unreachable":

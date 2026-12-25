@@ -4,9 +4,9 @@ import Link from "next/link";
 import {
   lookupOrgMembers,
   lookupProductBoard,
-  storeKinds,
   lookupProductOrders,
-  slugFromGrn,
+  personNames,
+  storeKinds,
   type ProductBoard,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
@@ -57,10 +57,9 @@ export default async function ProductPage({ params, searchParams }: Params) {
 
   const members = (people.status === "ok" ? people.data : []).map((member) => ({
     grn: member.userGrn,
-    label: member.nickname ?? slugFromGrn(member.userGrn),
+    label: member.nickname ?? t("people.noName"),
   }));
-  const nameOf = (grn: string) =>
-    members.find((member) => member.grn === grn)?.label ?? slugFromGrn(grn);
+  const nameOf = personNames(t, people);
   const { processes, items } = board.data as ProductBoard;
   const about = tab === "about";
   const base = `/console/orgs/${org}/products/${product}`;
@@ -116,7 +115,7 @@ export default async function ProductPage({ params, searchParams }: Params) {
                     {t(`products.orders.state.${order.state}`)}
                   </Badge>
                   <span className="text-muted-foreground">
-                    {fromLabel(t, order.for, order.forSubject)}
+                    {fromLabel(t, order.for, order.forSubject, people)}
                   </span>
                   <span className="text-muted-foreground">
                     {new Intl.DateTimeFormat(locale, {

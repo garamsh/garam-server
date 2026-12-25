@@ -44,3 +44,20 @@ export async function listMySessions(): Promise<SessionsRead> {
     throw error;
   }
 }
+
+/** How old a sign-in deletes an account at most, as the backend holds it. */
+const FRESH_SIGN_IN = 10 * 60 * 1000;
+
+/**
+ * Whether the session this page was opened on began within the last ten
+ * minutes. The backend is the one that decides, by the sign-in on the
+ * site; this keeps a page opened from an address from offering what it
+ * would refuse.
+ */
+export function signedInJustNow(sessions: readonly Session[]): boolean {
+  const current = sessions.find((session) => session.current);
+  return (
+    current !== undefined &&
+    Date.now() - Date.parse(current.createdAt) < FRESH_SIGN_IN
+  );
+}

@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
@@ -110,12 +111,16 @@ func (m *memoryWebhooks) Waits(_ context.Context, _ grn.GRN, runner string) (boo
 	return len(m.waiting) > 0, nil
 }
 
-const hookSecret = "a secret"
+const (
+	hookSecret = "a secret"
+	deskPC     = "desk-0123456789abcdef"
+)
 
 type webhookFixture struct {
 	*personalFixture
-	hooks *memoryWebhooks
-	open  webhook.ID
+	hooks    *memoryWebhooks
+	open     webhook.ID
+	unopened int
 }
 
 func newWebhookFixture(t *testing.T) *webhookFixture {
@@ -125,7 +130,7 @@ func newWebhookFixture(t *testing.T) *webhookFixture {
 	console, err := url.Parse("https://garam.example")
 	require.NoError(t, err)
 	f.server.WithBotRecords(&memoryBotRecords{}, memoryPlaces{}).
-		WithWebhooks(f.hooks, webhook.NewRates(time.Now), console)
+		WithWebhooks(api.Webhooks{Store: f.hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: func() { f.unopened++ }})
 	return f
 }
 
@@ -202,6 +207,7 @@ func TestReceiveWebhook_EveryRefusalIsTheSameToTheLetter(t *testing.T) {
 		assert.NotContains(t, rec.Body.String(), c.address, name)
 	}
 	assert.Empty(t, f.hooks.kept)
+	assert.Equal(t, 1, f.unopened, "the one that garam failed on is counted")
 
 	f.hooks.broken = errorx.New(errorx.KindInternal, "the database is away")
 	rec := f.send(f.open.Address(), body, signatureHeader, right)
@@ -271,11 +277,11 @@ func TestWebhooks_APersonMakesListsAndResignsTheirs(t *testing.T) {
 	rec = f.do(t, "PUT", path, `{"bot":"`+bot+`"}`, f.member)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "secret", "the secret is answered once")
-	rec = f.do(t, "GET", "/me/webhooks?pc=desk", "", f.member)
+	rec = f.do(t, "GET", "/me/webhooks?pc="+deskPC, "", f.member)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, []apigen.Webhook{made.Webhook}, decodeBody[apigen.WebhookList](t, rec).Items)
 	assert.NotContains(t, rec.Body.String(), made.Secret)
-	assert.Empty(t, decodeBody[apigen.WebhookList](t, f.do(t, "GET", "/me/webhooks?pc=desk", "", f.reader)).Items)
+	assert.Empty(t, decodeBody[apigen.WebhookList](t, f.do(t, "GET", "/me/webhooks?pc="+deskPC, "", f.reader)).Items)
 
 	assert.Equal(t, http.StatusNotFound, f.do(t, "POST", path+"/secret", "", f.reader).Code)
 	rec = f.do(t, "POST", path+"/secret", "", f.member)
@@ -296,12 +302,18 @@ func TestWebhooks_APersonMakesListsAndResignsTheirs(t *testing.T) {
 	} {
 		assert.Equal(t, c.status, f.do(t, "PUT", c.path, c.body, f.member).Code, name)
 	}
-	assert.Equal(t, http.StatusUnauthorized, f.do(t, "GET", "/me/webhooks?pc=desk", "").Code)
+	for _, c := range [][2]string{
+		{"POST", "/me/webhooks/a1/secret"}, {"DELETE", "/me/webhooks/a1"},
+		{"GET", "/me/webhooks?pc=%00"}, {"GET", "/me/webhook-requests?pc=" + deskPC + "%00"},
+	} {
+		assert.Equal(t, http.StatusBadRequest, f.do(t, c[0], c[1], "", f.member).Code, c)
+	}
+	assert.Equal(t, http.StatusUnauthorized, f.do(t, "GET", "/me/webhooks?pc="+deskPC, "").Code)
 }
 
 func TestWebhooks_NoneIsMadeWithoutAnAddressToGive(t *testing.T) {
 	f := newWebhookFixture(t)
-	f.server.WithWebhooks(f.hooks, webhook.NewRates(time.Now), nil)
+	f.server.WithWebhooks(api.Webhooks{Store: f.hooks})
 	bot := grn.New(grn.RootOwner, botrecord.ServiceType, "pb-1").String()
 
 	rec := f.do(t, "PUT", "/me/webhooks/"+strings.Repeat("A", 26), `{"bot":"`+bot+`"}`, f.member)
@@ -314,7 +326,7 @@ func TestWebhooks_ThePCIsToldThatARequestWaitsAndTakesIt(t *testing.T) {
 	f := newPersonalFixture(t)
 	hooks := &memoryWebhooks{}
 	f.server.WithPresence(&memoryPresence{revisions: map[string]int64{}, said: map[grn.GRN]map[string]presence.Said{}})
-	f.server.WithBotRecords(&memoryBotRecords{}, nil).WithWebhooks(hooks, webhook.NewRates(time.Now), nil)
+	f.server.WithBotRecords(&memoryBotRecords{}, nil).WithWebhooks(api.Webhooks{Store: hooks})
 	report := func(revision string) *bool {
 		rec := f.do(t, "PUT", "/me/runner", `{"revision":`+revision+`,"changes":[]}`, f.member)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -328,7 +340,7 @@ func TestWebhooks_ThePCIsToldThatARequestWaitsAndTakesIt(t *testing.T) {
 	assert.True(t, *report("3"))
 	assert.True(t, strings.HasPrefix(hooks.waitsWith, "pc/"), "the session's own PC: %s", hooks.waitsWith)
 
-	rec := f.do(t, "GET", "/me/webhook-requests?pc=desk", "", f.member)
+	rec := f.do(t, "GET", "/me/webhook-requests?pc="+deskPC, "", f.member)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, []apigen.WebhookRequest{{Id: id, Automation: "A", ReceivedAt: time.Unix(5, 0).UTC(), Body: "b", Cut: true}},
 		decodeBody[apigen.WebhookRequestList](t, rec).Items)

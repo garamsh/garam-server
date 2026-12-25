@@ -18,11 +18,23 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// WithWebhooks serves the webhooks of a person's automations (garam
-// ADR-0428) from hooks. Requests are sent to them under console, the
-// console's origin; nil makes and lists none.
-func (s *Server) WithWebhooks(hooks webhook.Store, rates *webhook.Rates, console *url.URL) *Server {
-	s.webhooks, s.webhookRates, s.webhookOrigin = hooks, rates, console
+// Webhooks is what the webhooks of a person's automations need (garam
+// ADR-0428).
+type Webhooks struct {
+	Store webhook.Store
+	// Rates bounds what is sent to them.
+	Rates *webhook.Rates
+	// Console is the console's origin, which their addresses are under;
+	// nil makes and lists none.
+	Console *url.URL
+	// Unopened is told of each request refused because garam could not
+	// open the webhook's secret, which its sender is not told.
+	Unopened func()
+}
+
+// WithWebhooks serves the webhooks of people's automations.
+func (s *Server) WithWebhooks(w Webhooks) *Server {
+	s.webhooks = &w
 	return s
 }
 
@@ -44,9 +56,16 @@ func (s *Server) webhookCall(r *http.Request) (grn.GRN, error) {
 	return u.GRN, nil
 }
 
+func checkAutomation(id string) error {
+	if !automationIDForm.MatchString(id) {
+		return errAutomationID
+	}
+	return nil
+}
+
 func (s *Server) webhookToAPI(h webhook.Webhook) apigen.Webhook {
 	return apigen.Webhook{
-		Address:    s.webhookOrigin.JoinPath("/api/v1/webhooks", h.ID.Address()).String(),
+		Address:    s.webhooks.Console.JoinPath("/api/v1/webhooks", h.ID.Address()).String(),
 		Automation: h.Automation, Bot: h.Bot.String(), CreatedAt: h.CreatedAt,
 	}
 }
@@ -54,14 +73,17 @@ func (s *Server) webhookToAPI(h webhook.Webhook) apigen.Webhook {
 // ListMyWebhooks answers those of the PC's bots.
 func (s *Server) ListMyWebhooks(w http.ResponseWriter, r *http.Request, params apigen.ListMyWebhooksParams) {
 	owner, err := s.webhookCall(r)
-	if err == nil && s.webhookOrigin == nil {
+	if err == nil && s.webhooks.Console == nil {
 		err = errNoWebhooks
+	}
+	if err == nil {
+		err = botrecord.CheckPC(params.Pc)
 	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	hooks, err := s.webhooks.List(r.Context(), owner, params.Pc)
+	hooks, err := s.webhooks.Store.List(r.Context(), owner, params.Pc)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -77,11 +99,11 @@ func (s *Server) ListMyWebhooks(w http.ResponseWriter, r *http.Request, params a
 // it has. The secret is answered to the request that made it alone.
 func (s *Server) PutMyWebhook(w http.ResponseWriter, r *http.Request, automation apigen.WebhookAutomation) {
 	owner, err := s.webhookCall(r)
-	if err == nil && s.webhookOrigin == nil {
+	if err == nil && s.webhooks.Console == nil {
 		err = errNoWebhooks
 	}
-	if err == nil && !automationIDForm.MatchString(automation) {
-		err = errAutomationID
+	if err == nil {
+		err = checkAutomation(automation)
 	}
 	if err != nil {
 		writeError(w, err)
@@ -102,7 +124,7 @@ func (s *Server) PutMyWebhook(w http.ResponseWriter, r *http.Request, automation
 		return
 	}
 	secret := webhook.NewSecret()
-	hook, made, err := s.webhooks.Put(r.Context(), owner, bot, automation, secret)
+	hook, made, err := s.webhooks.Store.Put(r.Context(), owner, bot, automation, secret)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -119,12 +141,15 @@ func (s *Server) PutMyWebhook(w http.ResponseWriter, r *http.Request, automation
 // nothing from then on.
 func (s *Server) ReplaceMyWebhookSecret(w http.ResponseWriter, r *http.Request, automation apigen.WebhookAutomation) {
 	owner, err := s.webhookCall(r)
+	if err == nil {
+		err = checkAutomation(automation)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	secret := webhook.NewSecret()
-	if err := s.webhooks.ReplaceSecret(r.Context(), owner, automation, secret); err != nil {
+	if err := s.webhooks.Store.ReplaceSecret(r.Context(), owner, automation, secret); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -137,7 +162,10 @@ func (s *Server) ReplaceMyWebhookSecret(w http.ResponseWriter, r *http.Request, 
 func (s *Server) DeleteMyWebhook(w http.ResponseWriter, r *http.Request, automation apigen.WebhookAutomation) {
 	owner, err := s.webhookCall(r)
 	if err == nil {
-		err = s.webhooks.Delete(r.Context(), owner, automation)
+		err = checkAutomation(automation)
+	}
+	if err == nil {
+		err = s.webhooks.Store.Delete(r.Context(), owner, automation)
 	}
 	if err != nil {
 		writeError(w, err)
@@ -150,11 +178,14 @@ func (s *Server) DeleteMyWebhook(w http.ResponseWriter, r *http.Request, automat
 // webhook of the PC's bots.
 func (s *Server) ListMyWebhookRequests(w http.ResponseWriter, r *http.Request, params apigen.ListMyWebhookRequestsParams) {
 	owner, err := s.webhookCall(r)
+	if err == nil {
+		err = botrecord.CheckPC(params.Pc)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	waiting, err := s.webhooks.Waiting(r.Context(), owner, params.Pc)
+	waiting, err := s.webhooks.Store.Waiting(r.Context(), owner, params.Pc)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -177,7 +208,7 @@ func (s *Server) ListMyWebhookRequests(w http.ResponseWriter, r *http.Request, p
 func (s *Server) TakeMyWebhookRequest(w http.ResponseWriter, r *http.Request, request openapi_types.UUID) {
 	owner, err := s.webhookCall(r)
 	if err == nil {
-		err = s.webhooks.Take(r.Context(), owner, request.String())
+		err = s.webhooks.Store.Take(r.Context(), owner, request.String())
 	}
 	if err != nil {
 		writeError(w, err)
@@ -202,7 +233,8 @@ func (s *Server) receive(w http.ResponseWriter, r *http.Request, address string,
 		return errNoWebhooks
 	}
 	id, formed := webhook.ParseID(address)
-	if wait := s.webhookRates.Take(s.cfg.Proxies.clientOf(r).Address, id); wait > 0 {
+	client := s.cfg.Proxies.clientOf(r)
+	if wait := s.webhooks.Rates.Take(client.Address, client.Network, id); wait > 0 {
 		return &operator.Exceeded{RetryAfter: wait}
 	}
 	// A byte past the most, which tells a longer body from one as long.
@@ -216,10 +248,11 @@ func (s *Server) receive(w http.ResponseWriter, r *http.Request, address string,
 	}
 	var at webhook.Receiver
 	if formed {
-		at, err = s.webhooks.Receiver(r.Context(), id)
+		at, err = s.webhooks.Store.Receiver(r.Context(), id)
 	}
 	switch {
 	case errors.Is(err, webhook.ErrUnopened):
+		s.webhooks.Unopened()
 		if line, ok := w.(causeRecorder); ok {
 			line.RecordCause(err)
 		}
@@ -235,7 +268,7 @@ func (s *Server) receive(w http.ResponseWriter, r *http.Request, address string,
 		return nil
 	}
 	kept, cut := webhook.KeptBody(body)
-	err = s.webhooks.Keep(r.Context(), id, at.Secret, webhook.Delivery{Signature: signature, Event: event, Body: kept, Cut: cut})
+	err = s.webhooks.Store.Keep(r.Context(), id, at.Secret, webhook.Delivery{Signature: signature, Event: event, Body: kept, Cut: cut})
 	var full *webhook.Full
 	if errors.As(err, &full) {
 		return &operator.Exceeded{RetryAfter: full.Retry}

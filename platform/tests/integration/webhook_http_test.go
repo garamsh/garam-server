@@ -59,7 +59,7 @@ func (w hookWorld) serve(hooks webhook.Store) *httptest.Server {
 	srv := api.NewServer(w.users, nil, nil, nil, nil, authnpg.NewSessionStore(w.pool), nil, nil, nil, nil, nil, nil,
 		api.Config{SessionTTL: time.Hour}).
 		WithBotRecords(w.bots, nil).WithPresence(presencepg.New(w.pool)).
-		WithWebhooks(hooks, webhook.NewRates(time.Now), console)
+		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: func() {}})
 	served := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	w.t.Cleanup(served.Close)
 	return served

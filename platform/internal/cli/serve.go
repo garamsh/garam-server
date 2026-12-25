@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/cobra"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
@@ -273,6 +274,13 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	hooks := webhookpg.New(pool, documents, obs.logger)
+	unopened := prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "garam_webhook_secrets_unopened_total",
+		Help: "Requests to webhooks refused because the webhook's secret did not open.",
+	})
+	if err := obs.registry.Register(unopened); err != nil {
+		return errorx.Wrap(err, "register the webhooks counter", errorx.KindInternal)
+	}
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool),
@@ -308,7 +316,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithRegistrations(registrationpg.New(pool)).
 		WithSeats(seatpg.New(pool)).
 		WithBotRecords(botrecordpg.New(pool), bots).
-		WithWebhooks(hooks, webhook.NewRates(time.Now), console).
+		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
 		WithOrgEvents(orgeventpg.New(pool)).

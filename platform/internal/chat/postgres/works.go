@@ -39,7 +39,8 @@ func NewWorks(keys KeySpace, log *slog.Logger) *Works { return &Works{keys: keys
 
 // ReportWork implements chat.Works. Where the organization's key cannot
 // be had, what the report says without a word is kept and its words are
-// dropped.
+// dropped. A step holding output under an older key that cannot be had
+// keeps its words and output as they stand.
 func (w *Works) ReportWork(ctx context.Context, bot grn.GRN, turn string, r chat.WorkReport) error {
 	id, err := uuid.Parse(turn)
 	if err != nil {
@@ -50,9 +51,9 @@ func (w *Works) ReportWork(ctx context.Context, bot grn.GRN, turn string, r chat
 		return chat.ErrStaleTurn
 	}
 	r = r.Sized()
-	var unsealed error
+	var unsealed, stuck error
 	err = w.keys.WithSpaceKeys(ctx, "report chat work", func(t pgx.Tx, keys seal.Keys) error {
-		unsealed = nil
+		unsealed, stuck = nil, nil
 		q := db.New(t)
 		turnID := pgtype.UUID{Bytes: id, Valid: true}
 		row, err := q.LockWorkTurn(ctx, db.LockWorkTurnParams{ID: turnID, BotGrn: bot.String()})
@@ -67,12 +68,18 @@ func (w *Works) ReportWork(ctx context.Context, bot grn.GRN, turn string, r chat
 		}
 		s := sealing{q: q, keys: keys, owner: seal.Owner{GRN: row.OrgGrn}, conversation: uuidString(row.Conversation)}
 		s.page, unsealed = s.writing(ctx)
-		return s.keep(ctx, turnID, row.ClaimID, r)
+		err = s.keep(ctx, turnID, row.ClaimID, r)
+		stuck = s.stuck
+		return err
 	})
 	if err == nil && unsealed != nil {
 		// The error says why there is no key, and no word of the report.
 		w.log.WarnContext(ctx, "a chat work's words were dropped: the space key cannot be had",
 			"turn", id.String(), "error", unsealed)
+	}
+	if err == nil && stuck != nil {
+		w.log.WarnContext(ctx, "a chat work's step kept its words and output: an older space key cannot be had",
+			"turn", id.String(), "error", stuck)
 	}
 	return err
 }
@@ -85,6 +92,8 @@ type sealing struct {
 	conversation string
 	// page is the key writes seal under, nil where it cannot be had.
 	page *seal.Page
+	// stuck is why a step's words were left as they stood.
+	stuck error
 }
 
 func (s *sealing) writing(ctx context.Context) (*seal.Page, error) {
@@ -159,6 +168,9 @@ func (s *sealing) keepStep(ctx context.Context, turn pgtype.UUID, step chat.Step
 	if err != nil && !added {
 		return false, pgxerr.Classify(err, "read a step", nil, nil)
 	}
+	if kept.Dropped {
+		return false, nil
+	}
 	put := db.PutStepParams{
 		TurnID: turn, StepID: step.ID, State: string(step.State), Withheld: step.Withheld,
 		ParentID:  pgtype.Text{String: step.Parent, Valid: step.Parent != ""},
@@ -181,8 +193,16 @@ func (s *sealing) keepStep(ctx context.Context, turn pgtype.UUID, step chat.Step
 		if err := s.sealStep(&put, turn, step); err != nil {
 			return false, err
 		}
-		s.moveOutput(ctx, &put, turn, step, kept)
-		put.KeyVersion = version(s.page, put.Words, put.Output)
+		movable, err := s.moveOutput(ctx, &put, turn, step, kept)
+		if err != nil {
+			return false, err
+		}
+		if movable {
+			put.KeyVersion = version(s.page, put.Words, put.Output)
+		} else {
+			// The row has one version, which stays the output's.
+			put.Words = kept.Words
+		}
 	} else if put.Words == nil && put.Output == nil {
 		put.KeyVersion = pgtype.Int4{}
 	}
@@ -225,23 +245,29 @@ func (s *sealing) sealStep(put *db.PutStepParams, turn pgtype.UUID, step chat.St
 
 // moveOutput seals the output a report did not name again, where it
 // stands under another version of the key than the row's words now do.
-// One that does not open is dropped: a row has one version.
-func (s *sealing) moveOutput(ctx context.Context, put *db.PutStepParams, turn pgtype.UUID, step chat.Step, kept db.LockStepRow) {
+// It answers false where that older key cannot be had, for whatever
+// reason, and put is left as it was: the key may come back. Output that
+// its key does not open is dropped, and what it held in bytes stays.
+func (s *sealing) moveOutput(ctx context.Context, put *db.PutStepParams, turn pgtype.UUID, step chat.Step, kept db.LockStepRow) (bool, error) {
 	if step.Output != nil || step.Withheld || kept.Output == nil || kept.KeyVersion.Int32 == s.page.Version() {
-		return
+		return true, nil
+	}
+	old, err := s.reading(ctx, kept.KeyVersion.Int32)
+	if err != nil {
+		s.stuck = err
+		return false, nil
 	}
 	at := place(chat.ColumnStepOutput, turn, step.ID)
-	old, err := s.reading(ctx, kept.KeyVersion.Int32)
-	if err == nil {
-		var plain []byte
-		if plain, err = old.Open(at, kept.Output); err == nil {
-			put.Output, err = s.page.Seal(at, plain)
-		}
-	}
+	plain, err := old.Open(at, kept.Output)
 	if err != nil {
-		put.Output, put.OutputSize, put.OutputAt = nil, 0, pgtype.Timestamptz{}
-		put.CutAt, put.CutBytes = pgtype.Int4{}, pgtype.Int8{}
+		if !put.CutBytes.Valid {
+			put.CutBytes = pgtype.Int8{Int64: int64(put.OutputSize), Valid: true}
+		}
+		put.Output, put.OutputSize, put.OutputAt, put.CutAt = nil, 0, pgtype.Timestamptz{}, pgtype.Int4{}
+		return true, nil
 	}
+	put.Output, err = s.page.Seal(at, plain)
+	return true, err
 }
 
 func (s *sealing) reading(ctx context.Context, v int32) (*seal.Page, error) {
@@ -254,7 +280,7 @@ func (s *sealing) reading(ctx context.Context, v int32) (*seal.Page, error) {
 
 // Work implements chat.Works. A word whose key cannot be had is answered
 // empty.
-func (w *Works) Work(ctx context.Context, org grn.GRN, turn string) (chat.Work, error) {
+func (w *Works) Work(ctx context.Context, org, person grn.GRN, turn string) (chat.Work, error) {
 	id, err := uuid.Parse(turn)
 	if err != nil {
 		return chat.Work{}, chat.ErrNoTurn
@@ -268,7 +294,7 @@ func (w *Works) Work(ctx context.Context, org grn.GRN, turn string) (chat.Work, 
 	err = w.keys.WithSpaceKeys(ctx, "read chat work", func(t pgx.Tx, keys seal.Keys) error {
 		unread, missing = nil, 0
 		q := db.New(t)
-		row, err := q.ReadWork(ctx, db.ReadWorkParams{ID: turnID, OrgGrn: org.String()})
+		row, err := q.ReadWork(ctx, db.ReadWorkParams{ID: turnID, OrgGrn: org.String(), PersonGrn: person.String()})
 		if err != nil {
 			return pgxerr.Classify(err, "read a chat work", chat.ErrNoTurn, nil)
 		}
@@ -350,10 +376,15 @@ func timeOf(t pgtype.Timestamptz) *time.Time {
 // ForgetOutputs implements chat.Outputs.
 func (s *Store) ForgetOutputs(ctx context.Context) error {
 	kept := pgtype.Interval{Microseconds: chat.OutputKept.Microseconds(), Valid: true}
-	if err := s.q.ForgetStepOutputs(ctx, kept); err != nil {
-		return pgxerr.Classify(err, "remove old step output", nil, nil)
+	for {
+		n, err := s.q.ForgetStepOutputs(ctx, db.ForgetStepOutputsParams{Kept: kept, Batch: chat.OutputForgetBatch})
+		if err != nil {
+			return pgxerr.Classify(err, "remove old step output", nil, nil)
+		}
+		if n < chat.OutputForgetBatch {
+			return nil
+		}
 	}
-	return nil
 }
 
 var _ chat.Outputs = (*Store)(nil)

@@ -65,7 +65,7 @@ one a person was told stands when the wait is changed.
 - **While it lasts** the person may sign in, and the session does three
   things: read the deletion, take it back and sign out. Everything else
   answers 403 `account_closing` ([sign-in.md](./sign-in.md) §An account
-  being deleted).
+  being deleted), and the site's `/login` shows the three.
 - **Taking it back**, `DELETE /v1/me/deletion`, ends the suspensions the
   request made, known by their mark, and none an administrator made
   before it or since. App connections and ended sign-ins do not come
@@ -138,6 +138,8 @@ alone. A webhook is an address outside garam that is to start one
 - **An address holds 128 random bits**, the row's `id` in hex, under
   the console's `/api`. No log, trace or error holds it: a trace of any
   path that may hold one names the route instead (`nameWebhookPaths`).
+  The console, which hands the request on, logs the route alone too
+  (`platform-web/src/lib/proxy-log.ts`).
 - **The secret and what a request says are sealed** under the person's
   own space key, with the information string `seal.Webhooks`, bound to
   the person, the webhook, the column, the row and the key's version.
@@ -148,15 +150,20 @@ alone. A webhook is an address outside garam that is to start one
   sent is deleted, which is when the PC has it or after 7 days. At most
   20 wait at a webhook, and 100 of a person's are kept in 24 hours. A
   new secret deletes them all, and one that was checked against the
-  secret before is not kept.
+  secret before is not kept. What a new secret or a deletion takes goes
+  out of the day's 100 as well, which the person alone can bring about.
+- **A request that does not open is emptied** when its PC asks for it,
+  and the next one is answered. Where the key cannot be had it stays.
 - **A request is taken on its signature alone**, `X-Hub-Signature-256`
   over the bytes of the body, under the secret as the person was given
-  it. One client sends 3,000 a minute, and 120 to one webhook, counted
-  by each process before anything is read; a body has at most 256 KiB,
+  it. One client, an IPv6 /64 being one, sends 3,000 a minute, and 120
+  to one webhook, and an IPv6 /48 sends 30,000, counted by each process
+  before anything is read; a body has at most 256 KiB,
   of which the first 32 KiB are kept as text. No such webhook, no right
   signature, a bot that is switched off, an account whose deletion was
   asked for and a secret that does not open have one answer, 404, the
-  same to the letter. A signed `ping` is answered and not kept.
+  same to the letter; the last is counted by
+  `garam_webhook_secrets_unopened_total`. A signed `ping` is answered and not kept.
 - **Only the person's own session reaches the rest**
   (`platform/internal/api/webhook.go`), and a secret is in the answer
   that made it alone. The lists choose by the PC in the bot's record. The

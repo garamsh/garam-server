@@ -74,9 +74,15 @@ function Rows({
   // server says its page is shared.
   const pages = useMemo(() => {
     const read = readTree(shell.tree, timeZone);
-    for (const { id, access, reserved } of shell.tree) {
-      // The bots' memory is no row of the tree (ADR-0390).
-      if (reserved === "memory") delete read[id];
+    const wire = new Map(shell.tree.map((p) => [p.id, p]));
+    // A reserved page is no row, nor is a page under it (ADR-0390).
+    const reserved = (id: string): boolean => {
+      const page = wire.get(id);
+      if (!page) return false;
+      return !!page.reserved || (!!page.parent && reserved(page.parent));
+    };
+    for (const { id, access } of shell.tree) {
+      if (reserved(id)) delete read[id];
       else if (access.own && read[id]) read[id] = { ...read[id], share: [] };
     }
     return read;

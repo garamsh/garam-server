@@ -959,7 +959,7 @@ func TestAPIHandler_KeepsAWebhookOutOfTheLogAndTheSpans(t *testing.T) {
 		{http.MethodPost, strings.Replace(path, "webhooks/", "webhooks%2F", 1), http.StatusNotFound, nil},
 	} {
 		hooks.keep = c.keep
-		srv.WithWebhooks(hooks, webhook.NewRates(time.Now), nil)
+		srv.WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Unopened: func() {}})
 		req := httptest.NewRequest(c.method, "http://garam.example"+c.path, strings.NewReader(body))
 		req.Header.Set("X-Hub-Signature-256", "sha256="+signature)
 		req.Header.Set("X-GitHub-Event", event)

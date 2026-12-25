@@ -84,6 +84,9 @@ export default async function RegisterPage({ searchParams }: Props) {
   const [session, locale] = await Promise.all([getSession(), readLocale()]);
   const words = WORDS[locale];
   if (session.status === "signed-in") redirect(landingOf(target));
+  if (session.status === "closing") {
+    redirect(withSignInTarget("/login", target));
+  }
   if (session.status === "unreachable") {
     return <ApiUnreachableCard subject={words.unreachable} locale={locale} />;
   }

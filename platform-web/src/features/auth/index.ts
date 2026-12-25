@@ -6,9 +6,12 @@
  * module would pull the server-only backend client into the browser
  * bundle.
  */
+export { DELETE_ACCOUNT_PATH } from "./delete-account-path";
+export { lookupMyDeletion, type AccountDeletion } from "./api/account-deletion";
 export { getSession, type User } from "./api/get-session";
 export {
   listMySessions,
+  signedInJustNow,
   type Session,
   type SessionsRead,
 } from "./api/sessions";

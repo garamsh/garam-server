@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -86,7 +86,7 @@ func (f *fixture) withEveryStore() {
 		WithOrgEvents(struct{ orgevent.Store }{}).WithBotUsage(struct{ bot.UsageStore }{}).
 		WithTrustPolicies(struct{ bot.TrustPolicyStore }{}).
 		WithBotRecords(struct{ botrecord.Store }{}, memoryPlaces{}).
-		WithWebhooks(struct{ webhook.Store }{}, webhook.NewRates(time.Now), nil).
+		WithWebhooks(api.Webhooks{Store: struct{ webhook.Store }{}}).
 		WithConnections(connection.NewService(newMemConnections(), connection.Config{})).
 		WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}), botplugin.Config{})).
 		WithAccounts(&fakeAccounts{f: f})

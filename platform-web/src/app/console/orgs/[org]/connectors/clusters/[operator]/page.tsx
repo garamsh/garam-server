@@ -11,10 +11,12 @@ import {
   getOperator,
   getOperatorDelegation,
   getOrg,
+  isPerson,
   listHostedOperators,
   listOperatorKeys,
   lookupOperators,
   lookupOrgMembers,
+  personNames,
   slugFromGrn,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
@@ -192,9 +194,8 @@ export default async function OperatorPage({ params, searchParams }: Params) {
     control === undefined ? "" : `?pair=${slugFromGrn(control.grn)}`
   }`;
   const registeredBy =
-    members.status === "ok"
-      ? members.data.find((member) => member.userGrn === o.registeredBy)
-          ?.nickname
+    members.status === "ok" && isPerson(o.registeredBy)
+      ? personNames(t, members)(o.registeredBy)
       : undefined;
   const keyList = keys.status === "ok" ? keys.data : null;
   const connection = keyList ? keyConnection(keyList) : null;

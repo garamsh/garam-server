@@ -217,7 +217,10 @@ file not yet written fails a request and not the start.
 
 **Listeners.** One: `GARAM_HTTP_ADDR`, HTTP, plaintext, no TLS. Callers
 are browsers through the site's and the console's `/api` proxy
-(`site-web/src/proxy.ts:21-26`, `platform-web/src/proxy.ts:41-43`).
+(`src/proxy.ts` of `site-web` and of `platform-web`). Either logs a
+request it could not hand on by its route and the failure's code alone,
+such as `Failed to proxy /api/v1/orgs/{org}: ECONNREFUSED`, and never by
+its address (`src/lib/proxy-log.ts`).
 Read timeout 30s, a request body bounded at 1 MiB and a file of the
 Cowork or of an order at 8 MiB, keep-alives off (`cli.go:263,273`,
 `serve.go:168-176,200`).
@@ -970,6 +973,11 @@ Once `rewrap` ends, `min_decryption_version` may be raised to the new
 version. `garam cowork rotate` gives every space a new key instead, or
 one space with `--owner <GRN>`; `serve api` seals the rows again and
 deletes the old keys, and `garam cowork status` shows how far it is.
+
+While a deployment is gone back to a release that has no
+`bot_chat_works` and `bot_chat_steps` (before migration 000222), no
+space key is rotated: that release seals none of their rows again and
+deletes the old key, after which their words do not open.
 
 **A key that does not open.** `garam cowork status` ends its line with
 `does not open: data_loss`, and `serve api` logs `the sealing goes past

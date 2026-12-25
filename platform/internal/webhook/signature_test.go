@@ -1,6 +1,7 @@
 package webhook_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -83,20 +84,45 @@ func TestRates_BoundAClientAndEachOfItsWebhooksInAMinute(t *testing.T) {
 	rates := webhook.NewRates(func() time.Time { return now })
 	a, b := webhook.NewID(), webhook.NewID()
 	for i := range webhook.MaxFromClientToOne {
-		require.Zero(t, rates.Take("c1", a), i)
-		require.Zero(t, rates.Take("c1", b), "each webhook has its own: %d", i)
+		require.Zero(t, rates.Take("c1", "", a), i)
+		require.Zero(t, rates.Take("c1", "", b), "each webhook has its own: %d", i)
 	}
 	now = now.Add(20 * time.Second)
-	assert.Equal(t, 40*time.Second, rates.Take("c1", a))
-	assert.Zero(t, rates.Take("c2", a), "another client's are its own")
+	assert.Equal(t, 40*time.Second, rates.Take("c1", "", a))
+	assert.Zero(t, rates.Take("c2", "", a), "another client's are its own")
 
 	// The one refused for its webhook alone counts all the same.
 	for i := 2*webhook.MaxFromClientToOne + 1; i < webhook.MaxFromClient; i++ {
-		require.Zero(t, rates.Take("c1", webhook.NewID()), i)
+		require.Zero(t, rates.Take("c1", "", webhook.NewID()), i)
 	}
-	assert.Equal(t, 40*time.Second, rates.Take("c1", webhook.NewID()), "the client's own bound")
-	assert.Zero(t, rates.Take("c2", webhook.NewID()))
+	assert.Equal(t, 40*time.Second, rates.Take("c1", "", webhook.NewID()), "the client's own bound")
+	assert.Zero(t, rates.Take("c2", "", webhook.NewID()))
 
 	now = now.Add(40 * time.Second)
-	assert.Zero(t, rates.Take("c1", a), "a new minute counts anew")
+	assert.Zero(t, rates.Take("c1", "", a), "a new minute counts anew")
+}
+
+func TestRates_ANetworksClientsShareABound(t *testing.T) {
+	rates := webhook.NewRates(func() time.Time { return time.Unix(1000, 0) })
+	for i := range webhook.MaxFromNetwork {
+		require.Zero(t, rates.Take(fmt.Sprint("c", i%100), "n1", webhook.NewID()), i)
+	}
+	assert.Equal(t, time.Minute, rates.Take("another", "n1", webhook.NewID()))
+	assert.Zero(t, rates.Take("another", "n2", webhook.NewID()))
+	assert.Zero(t, rates.Take("another", "", webhook.NewID()), "an address of no network has its own bound alone")
+}
+
+// Past as many clients as a minute holds, those that come are not
+// refused for it: they are counted as one.
+func TestRates_ClientsPastWhatAMinuteHoldsAreCountedAsOne(t *testing.T) {
+	rates := webhook.NewRates(func() time.Time { return time.Unix(1000, 0) })
+	held := webhook.NewID()
+	for i := range 200_000 {
+		require.Zero(t, rates.Take(fmt.Sprint("c", i), "", held))
+	}
+	for i := range webhook.MaxFromClient {
+		require.Zero(t, rates.Take(fmt.Sprint("late", i), "", webhook.NewID()), i)
+	}
+	assert.Equal(t, time.Minute, rates.Take("later", "", webhook.NewID()))
+	assert.Zero(t, rates.Take("c7", "", held), "one that was held has its own")
 }

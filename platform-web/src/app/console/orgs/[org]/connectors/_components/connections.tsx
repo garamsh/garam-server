@@ -47,6 +47,7 @@ export function ConnectionDetails({
   provider,
   bots,
   canWrite,
+  connectedBy,
 }: {
   org: string;
   locale: Locale;
@@ -55,6 +56,8 @@ export function ConnectionDetails({
   provider: ConnectionProvider | undefined;
   bots: Bot[] | undefined;
   canWrite: boolean;
+  /** Who connected it, by name. */
+  connectedBy: string;
 }) {
   const t = useTranslator();
   const lapsed = connection.status === "reconnect_needed";
@@ -92,7 +95,7 @@ export function ConnectionDetails({
         <dt className="text-muted-foreground">
           {t("connections.connectedBy")}
         </dt>
-        <dd>{slugFromGrn(connection.connectedBy)}</dd>
+        <dd>{connectedBy}</dd>
         <dt className="text-muted-foreground">
           {t("connections.connectedAt")}
         </dt>

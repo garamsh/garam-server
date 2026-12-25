@@ -75,6 +75,9 @@ UPDATE webhook_requests r SET body_sealed = NULL, event_sealed = NULL
 FROM webhooks w JOIN personal_bots b ON b.grn = w.bot_grn
 WHERE r.id = @id AND w.id = r.webhook_id AND b.owner_grn = @owner_grn;
 
+-- name: EmptyRequest :exec
+UPDATE webhook_requests SET body_sealed = NULL, event_sealed = NULL WHERE id = $1;
+
 -- name: ForgetRequests :exec
 UPDATE webhook_requests SET body_sealed = NULL, event_sealed = NULL
 WHERE body_sealed IS NOT NULL AND received_at <= now() - @kept::interval;

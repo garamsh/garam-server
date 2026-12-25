@@ -1,6 +1,7 @@
 -- The webhooks of a person's automations (garam ADR-0428). One is its
--- bot's record's: deleting the record or the person deletes it and every
--- request it holds. id is 128 random bits, which an address names it by.
+-- bot's record's: deleting the record or the person deletes it and
+-- every request it holds. id is 128 random bits, which an address names
+-- it by.
 --
 -- The secret, and what came in a request, are sealed under the owner's
 -- space key and are never in plaintext.
@@ -28,4 +29,5 @@ CREATE TABLE webhook_requests (
     UNIQUE (webhook_id, signature)
 );
 CREATE INDEX webhook_requests_received ON webhook_requests (webhook_id, received_at);
+CREATE INDEX webhook_requests_waiting ON webhook_requests (webhook_id, received_at) WHERE body_sealed IS NOT NULL;
 CREATE INDEX webhook_requests_held ON webhook_requests (received_at) WHERE body_sealed IS NOT NULL;

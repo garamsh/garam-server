@@ -1,5 +1,10 @@
 /** The auth feature's Server Actions: what a client module may call. */
 export {
+  keepAccount,
+  signOutOfClosing,
+  type KeepAccountState,
+} from "./api/account-deletion";
+export {
   requestEmailCode,
   verifyEmailCode,
   type EmailCodeVerification,

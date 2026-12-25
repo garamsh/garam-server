@@ -7,7 +7,6 @@ package api
 
 import (
 	"cmp"
-	"net/url"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -36,7 +35,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam-server/platform/internal/watch"
-	"github.com/garamsh/garam-server/platform/internal/webhook"
 )
 
 // Config tunes the HTTP layer.
@@ -115,16 +113,13 @@ type Server struct {
 	// (ADR-0368); nil serves neither.
 	botRecords botrecord.Store
 	botPlaces  BotPlaces
-	// webhooks keeps the webhooks of people's automations (garam ADR-0428),
-	// webhookRates bounds what is sent to them and webhookOrigin is what
-	// their addresses begin with; nil answers their routes unavailable.
-	webhooks      webhook.Store
-	webhookRates  *webhook.Rates
-	webhookOrigin *url.URL
-	products      product.Store
-	chats         chat.Store
-	orgEvents     orgevent.Store
-	presences     presence.Store
+	// webhooks serves the webhooks of people's automations (garam
+	// ADR-0428); nil answers their routes unavailable.
+	webhooks  *Webhooks
+	products  product.Store
+	chats     chat.Store
+	orgEvents orgevent.Store
+	presences presence.Store
 	// contacts answers whom a member or a bot can write to (ADR-0394),
 	// and contactSearches bounds each caller's searches; nil answers
 	// those routes unavailable.

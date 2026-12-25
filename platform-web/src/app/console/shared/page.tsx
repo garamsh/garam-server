@@ -39,7 +39,7 @@ export default async function SharedWithMePage() {
           who:
             page.kind === "node"
               ? (page.orgName ?? "")
-              : page.ownerName || page.owner,
+              : page.ownerName || t("people.formerMember"),
           at: page.changedAt,
         }))}
         now={new Date().toISOString()}

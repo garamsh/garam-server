@@ -455,7 +455,7 @@ UPDATE bot_chat_works SET
 WHERE turn_id = @turn_id;
 
 -- name: LockStep :one
-SELECT key_version, words, output, output_size, output_at, cut_at, cut_bytes
+SELECT key_version, words, output, output_size, output_at, cut_at, cut_bytes, dropped
 FROM bot_chat_steps WHERE turn_id = @turn_id AND step_id = @step_id
 FOR NO KEY UPDATE;
 
@@ -475,18 +475,22 @@ ON CONFLICT (turn_id, step_id) DO UPDATE SET
 
 -- name: DropStepsPast :exec
 -- Keeps the work's steps to their number, the oldest ended going first.
-DELETE FROM bot_chat_steps s
+UPDATE bot_chat_steps s SET
+    dropped = true, parent_id = NULL, key_version = NULL, words = NULL,
+    output = NULL, output_size = 0, output_at = NULL, cut_at = NULL, cut_bytes = NULL
 WHERE s.turn_id = @turn_id AND s.step_id IN (
-    SELECT o.step_id FROM bot_chat_steps o WHERE o.turn_id = @turn_id
+    SELECT o.step_id FROM bot_chat_steps o WHERE o.turn_id = @turn_id AND NOT o.dropped
     ORDER BY o.state = 'running', o.seq
-    LIMIT greatest((SELECT count(*) FROM bot_chat_steps n WHERE n.turn_id = @turn_id) - @keep::bigint, 0)
+    LIMIT greatest((SELECT count(*) FROM bot_chat_steps n WHERE n.turn_id = @turn_id AND NOT n.dropped) - @keep::bigint, 0)
 );
 
 -- name: DropOutputPast :exec
 -- Keeps the work's output to its bytes: the running steps' and then the
--- newest ended keep theirs, and those past the bound lose it.
+-- newest ended keep theirs, and those past the bound lose it. The size
+-- the output had stays, which tells it from a step that had none.
 UPDATE bot_chat_steps s SET
-    output = NULL, output_size = 0, output_at = NULL, cut_at = NULL, cut_bytes = NULL,
+    output = NULL, output_size = 0, output_at = NULL,
+    cut_at = NULL, cut_bytes = coalesce(s.cut_bytes, s.output_size),
     key_version = CASE WHEN s.words IS NULL THEN NULL ELSE s.key_version END
 FROM (
     SELECT o.step_id, sum(o.output_size) OVER (ORDER BY o.state = 'running' DESC, o.seq DESC) AS upto
@@ -494,12 +498,20 @@ FROM (
 ) kept
 WHERE s.turn_id = @turn_id AND s.step_id = kept.step_id AND kept.upto > @keep::bigint;
 
--- name: ForgetStepOutputs :exec
--- Removes the output garam took longer ago than it is kept.
-UPDATE bot_chat_steps SET
-    output = NULL, output_size = 0, output_at = NULL, cut_at = NULL, cut_bytes = NULL,
-    key_version = CASE WHEN words IS NULL THEN NULL ELSE key_version END
-WHERE output IS NOT NULL AND output_at < now() - @kept::interval;
+-- name: ForgetStepOutputs :execrows
+-- Removes at most batch of the outputs garam took longer ago than they
+-- are kept, leaving the size each had.
+UPDATE bot_chat_steps s SET
+    output = NULL, output_size = 0, output_at = NULL,
+    cut_at = NULL, cut_bytes = coalesce(s.cut_bytes, s.output_size),
+    key_version = CASE WHEN s.words IS NULL THEN NULL ELSE s.key_version END
+WHERE (s.turn_id, s.step_id) IN (
+    SELECT o.turn_id, o.step_id FROM bot_chat_steps o
+    WHERE o.output IS NOT NULL AND o.output_at < now() - @kept::interval
+    ORDER BY o.output_at
+    LIMIT @batch
+    FOR UPDATE SKIP LOCKED
+);
 
 -- name: ReadWork :one
 -- The work of a turn of the organization under its present hand-out.
@@ -509,8 +521,8 @@ FROM bot_chat_works w
 JOIN bot_chat_turns c ON c.id = w.turn_id AND c.claim_id = w.claim_id
 JOIN org_messages m ON m.id = c.message_id
 JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
-WHERE c.id = @id AND c.org_grn = @org_grn;
+WHERE c.id = @id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn;
 
 -- name: ReadSteps :many
 SELECT step_id, parent_id, state, started_at, ended_at, key_version, words, output, cut_at, cut_bytes, withheld, exit_code
-FROM bot_chat_steps WHERE turn_id = @turn_id ORDER BY seq;
+FROM bot_chat_steps WHERE turn_id = @turn_id AND NOT dropped ORDER BY seq;
