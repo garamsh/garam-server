@@ -282,8 +282,14 @@ func TestBotSeatAPI_AStopMovesNoTaskTwice(t *testing.T) {
 	assert.Equal(t, 2, given(), "it is held for whoever goes on")
 
 	w.srv.WithSeats(seatpg.New(w.pool))
-	execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET due_at = now()`)
 	w.moving()
+	// The stop may have cut off a take that the database still makes, and
+	// that holds the seat anew, so it is made due until it is moved.
+	soon := func() bool {
+		execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET due_at = now()`)
+		return given() == 4
+	}
+	require.Eventually(t, soon, 20*time.Second, 100*time.Millisecond)
 	w.moved()
 	assert.Equal(t, 4, given())
 	for _, id := range ids {
@@ -516,15 +522,16 @@ func TestBotSeatAPI_ADatabaseThatIsAwayCountsAsNoLook(t *testing.T) {
 	execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET tries = $1`, seat.MaxTaskLooks-1)
 	pages := &away{NodeStore: documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)), gone: make(chan struct{})}
 	w.srv.WithCowork(pages)
-	stop := w.moving()
+	w.moving()
 	select {
 	case <-pages.gone:
 	case <-time.After(20 * time.Second):
 		require.Fail(t, "the page was not looked at")
 	}
-	stop()
+	// The seat is held for a minute from when it was taken. The moving
+	// goes on, since a stop may cut off a take that the database still
+	// makes, and that would hold the seat for another minute.
 	execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET due_at = now()`)
-	w.moving()
 	w.moved()
 	assert.Equal(t, bot.String(), assigneeIn(w.task("ada", id)))
 	assert.Empty(t, w.told("ada", address))

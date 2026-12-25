@@ -10,9 +10,10 @@ starts only its `postgres`, `openbao` and `rustfs` services, the last
 with its bucket, for the Go
 suites `make integration` and `make e2e`, and `make db-down` removes
 them again; `make
-backend-up` starts everything but the profile-gated `web` service, the
+backend-up` starts everything but the profile-gated services, the
 policy service and its feed included, which is the backend `make
-web-e2e` drives. Every concern shares the one
+web-e2e` drives, and `make -C deploy/local mailing-up` adds the api that
+signs people up by email. Every concern shares the one
 compose project `garam-local` and its `postgres-data` volume — there is
 no second compose file.
 
@@ -23,6 +24,7 @@ no second compose file.
 - Startup order
 - policy
 - machine
+- mail
 - codehub-e2e
 - Probes
 - Metrics
@@ -93,7 +95,7 @@ moves that one server rather than standing up a second.
 
 ## Files
 
-- `docker-compose.yml` — the stack; the `web` service is
+- `docker-compose.yml` — the stack; `web` and the services of `mail` are
   profile-gated.
 - `Dockerfile` — multi-stage build of the `garam` binary; context is the
   repository root.
@@ -101,7 +103,7 @@ moves that one server rather than standing up a second.
   context is the repository root, kept to `policy/` by
   `Dockerfile.policy.dockerignore`.
 - `policy-tls.sh` — the throwaway certificate the policy service
-  serves under, made once.
+  serves under, and the mailbox of `mail` another, made once.
 - `policy-keys.sh` — the signing key the api mints policy tokens with
   and the JWKS the policy service verifies them against, made once.
 - `policy-local/` — not in git: what `make backend-up` leaves for a
@@ -252,6 +254,20 @@ The service serves no plaintext, here or anywhere (`policy/README.md`
 that is plaintext, because this Postgres serves no TLS. `make
 policy-image-e2e` checks the image outside the stack, against a Postgres
 that refuses anything else.
+
+## mail
+
+`api` mails nothing, which is what most suites run on. Profile `mail`
+adds `api-mailing`, the same api on the same database with sign-up by
+email on, and `mailbox`, a Mailpit that takes its mail over STARTTLS and
+delivers none. Each publishes a free port on the loopback address.
+
+```sh
+make backend-up && make -C deploy/local mailing-up
+make -C site-web e2e-email
+```
+
+`mailbox` keeps mail in memory, so it goes with the container.
 
 ## codehub-e2e
 
