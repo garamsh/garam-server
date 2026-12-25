@@ -3087,7 +3087,7 @@ ADRs:
   shown in every list; the old registration routes answer 410, never
   404, for the installed 0.1.0, and the one that reads does so for an
   end or a 404 a release before; amends 0251, 0276, 0309 and 0351 in
-  part; accepted, the memory built and the seats not
+  part; accepted; the memory and the seats' tables and steps are built
 - [0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
   — garam's side of garam ADR-0396: contacts are read from the rows
   there are, matched in the platform by pairs of syllables and stems
@@ -3189,9 +3189,16 @@ ADRs:
 - [0413](./adr/0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md)
   — a chat is named and archived per person and deleted in one
   transaction, and the conversation's name is kept until the bot says it
-  forgot; the server's side of garam ADR-0413; accepted
+  forgot; the server's side of garam ADR-0413; accepted, superseded in
+  part by 0418
 - [0414](./adr/0414-a-batch-of-questions-reads-its-entities-in-one-statement-and-the-policy-service-compiles-no-statement.md)
   — the entities of a batch of questions are read in one statement, each
   question is decided on what it reaches alone, and the policy service's
   connections have `jit` off; supersedes in part 0402 (decision 3);
   accepted, built
+- [0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
+  — a chat turn keeps its work's name, steps and capped output sealed
+  under the organization's space key, streamed to the person of the
+  conversation alone, and is stopped by them; the names a PC's bots give
+  their works are sealed for their owner alone; the server's side of
+  garam ADR-0417; supersedes in part 0413; accepted, not built

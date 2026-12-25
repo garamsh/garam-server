@@ -388,6 +388,10 @@ conversation and no other
   turn; a second reply answers the first. A reply writes no turn, and a
   turn is written only for a person's message, so no answer returns to
   a bot.
+- **What the bot does for a turn is not kept yet.** Decided and not
+  built: the turn keeps its work's name, steps and output, sealed, shows
+  them to the person of the conversation alone, and that person can stop
+  it ([ADR-0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)).
 - A turn is not signed: it reaches the bot only over its binding's
   origin, in answer to its own token.
 - garam's `api/machine.yaml` §pollBotChat and §replyBotChat are

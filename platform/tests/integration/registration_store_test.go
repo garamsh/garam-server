@@ -56,8 +56,7 @@ var offer = registration.Offer{
 // against the schema: only a member applies, an offer waits until it is
 // accepted for the SOUL that was read, mail reaches only an active
 // registration, ending keeps the record and its mail, and
-// a person who leaves the organization takes the registrations with
-// them.
+// a person who leaves the organization ends their registrations.
 func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "reghand")
@@ -150,7 +149,8 @@ func TestRegistrationStore_TheHandshakeHoldsAgainstTheSchema(t *testing.T) {
 	require.NoError(t, w.orgs.RemoveMember(ctx, w.org, w.owner, org.RoleMember))
 	all, err = w.store.ListAll(ctx, w.org)
 	require.NoError(t, err)
-	assert.Empty(t, all, "leaving the organization takes the registrations")
+	require.Len(t, all, 1, "leaving the organization ends a registration and does not take it")
+	assert.Equal(t, registration.StateEnded, all[0].State)
 }
 
 // TestRegistrationStore_HoldsItsLimits holds what keeps one member from
@@ -384,7 +384,10 @@ func TestRegistrationStore_RemovalAndLeavingRevokeTheCredential(t *testing.T) {
 			assert.ErrorIs(t, err, registration.ErrCredentialInvalid)
 			entries, err := w.store.Accesses(ctx, b.GRN, listfilter.Filter{})
 			require.NoError(t, err)
-			assert.Empty(t, entries, "the registrant's registration and what hangs on it go with them")
+			assert.Len(t, entries, 1, "who opened the bot stays with the organization")
+			kept, err := w.store.Get(ctx, b.GRN)
+			require.NoError(t, err)
+			assert.Equal(t, registration.StateEnded, kept.State, "leaving ends the registration (ADR-0393 decision 7)")
 		})
 	}
 }
@@ -477,4 +480,17 @@ func TestRegistrationStore_AFloodNeitherErasesNorHidesEntries(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, w.pool,
 		`SELECT count(*) FROM registered_bot_access_traces WHERE bot_grn = $1 AND target = 'credential'`, b.GRN.String()),
 		"a rotation is written beside a full record")
+}
+
+// seatOf is the address of the seat a member's bot is in.
+func (w registrationWorld) seatOf(bot grn.GRN) grn.GRN {
+	var address string
+	if err := w.pool.QueryRow(context.Background(), `SELECT seat_grn FROM registered_bots WHERE grn = $1`, bot.String()).Scan(&address); err != nil {
+		panic(err)
+	}
+	g, err := grn.Parse(address)
+	if err != nil {
+		panic(err)
+	}
+	return g
 }

@@ -326,8 +326,8 @@ func textPatch(raw json.RawMessage, member string) (*string, error) {
 // caller may not write to is answered as one that is not there
 // (ADR-0409 decision 3).
 func (s *Server) SendSeatMail(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, seat apigen.SeatSlug) {
-	target := contact.BotIn(orgGRN(orgSlug), seat)
-	m, err := s.mailBot(r, orgSlug, target)
+	address := contact.SeatGRN(orgGRN(orgSlug), seat)
+	m, err := s.mailBot(r, orgSlug, func(ctx context.Context) (grn.GRN, error) { return s.registrations.InSeat(ctx, address) })
 	if errorx.IsKind(err, errorx.KindNotFound) {
 		err = errorx.New(errorx.KindNotFound, "seat not found")
 	}
@@ -337,16 +337,17 @@ func (s *Server) SendSeatMail(w http.ResponseWriter, r *http.Request, orgSlug ap
 	}
 	bot := m.Bot.String()
 	writeJSON(w, http.StatusCreated, apigen.SeatMail{
-		Id: m.ID, Seat: contact.SeatOf(m.Bot).String(), Bot: &bot, Body: m.Body, CreatedAt: m.CreatedAt,
+		Id: m.ID, Seat: address.String(), Bot: &bot, Body: m.Body, CreatedAt: m.CreatedAt,
 	})
 }
 
-// mailBot stores the request's body as mail for target, from a member
+// mailBot stores the request's body as mail for the bot find answers,
+// which is looked for once the caller is known, from a member
 // who may read that bot or from another bot that may read it and
 // message it (ADR-0388). One the caller may not is answered as one that
 // is not there, and a bot's token need carry the sending alone
 // (ADR-0409 decision 3).
-func (s *Server) mailBot(r *http.Request, orgSlug apigen.Org, target grn.GRN) (registration.Mail, error) {
+func (s *Server) mailBot(r *http.Request, orgSlug apigen.Org, find func(context.Context) (grn.GRN, error)) (registration.Mail, error) {
 	if s.registrations == nil {
 		return registration.Mail{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
 	}
@@ -354,10 +355,11 @@ func (s *Server) mailBot(r *http.Request, orgSlug apigen.Org, target grn.GRN) (r
 	if err != nil {
 		return registration.Mail{}, err
 	}
-	if err := target.Validate(); err != nil {
+	c, err := s.reachingCaller(r, orgSlug, u, message.ActionSend)
+	if err != nil {
 		return registration.Mail{}, err
 	}
-	c, err := s.reachingCaller(r, orgSlug, u, message.ActionSend)
+	target, err := find(r.Context())
 	if err != nil {
 		return registration.Mail{}, err
 	}
@@ -497,7 +499,7 @@ func contactToAPI(c contact.Contact, there map[string]apigen.PresenceState, rece
 	}
 	if c.About != "" {
 		by := apigen.ContactAboutByOrganization
-		if c.Kind == contact.Person {
+		if c.AboutByMember {
 			by = apigen.ContactAboutBySelf
 		}
 		out.About, out.AboutBy = &c.About, &by
@@ -505,7 +507,10 @@ func contactToAPI(c contact.Contact, there map[string]apigen.PresenceState, rece
 	if c.Kind == contact.Team {
 		out.Path, out.ReceivedBy = &c.Path, received[c.ID]
 	}
-	if c.ID != c.GRN {
+	if c.Vacant() {
+		vacant := true
+		out.Vacant = &vacant
+	} else if c.InSeat() {
 		out.FilledBy = &apigen.ContactName{Id: c.GRN, Name: given(c.Name)}
 	}
 	if c.AnswersFor {

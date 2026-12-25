@@ -1,10 +1,12 @@
 -- name: HoldMembership :one
 SELECT 1 FROM org_members WHERE org_grn = @org_grn AND user_grn = @user_grn FOR UPDATE;
 
--- name: CountRegistrations :one
-SELECT (count(*) FILTER (WHERE state <> 'ended'))::int AS open, count(*)::int AS total
-FROM registered_bots
-WHERE org_grn = @org_grn AND owner_grn = @owner_grn;
+-- name: CountHeld :one
+SELECT h.open::integer AS open, h.total::integer AS total FROM bot_seats_held(@org_grn, @owner_grn) h;
+
+-- name: LockOrgPages :exec
+-- LockPages in internal/org: a registration and its seat change under it.
+SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
 
 -- name: IdentifierTaken :one
 -- Whether a bot has or had the identifier (migration 000190).
@@ -13,6 +15,28 @@ SELECT EXISTS (SELECT 1 FROM bot_identifiers WHERE grn = @grn)::boolean AS taken
 -- name: InsertRegisteredBot :exec
 INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
 VALUES (@grn, @org_grn, @owner_grn, @name, 'requested', @isolation, @soul, 1);
+
+-- name: PutSeatedBot :one
+-- The bot an acceptance puts in a seat: a new registration, or the one an
+-- application of before is, which keeps its GRN.
+INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version, job, seat_grn, decided_at,
+                             engine, company, model, ai_told_at)
+VALUES (@grn, @org_grn, @owner_grn, @name, 'active', @isolation, @soul, @soul_version, @job, @seat_grn, now(),
+        sqlc.narg('engine')::text, sqlc.narg('company'), sqlc.narg('model'), CASE WHEN sqlc.narg('engine')::text IS NOT NULL THEN now() END)
+ON CONFLICT (grn) DO UPDATE SET
+    name = EXCLUDED.name, state = 'active', isolation = EXCLUDED.isolation, soul = EXCLUDED.soul,
+    soul_version = EXCLUDED.soul_version, job = EXCLUDED.job, seat_grn = EXCLUDED.seat_grn, decided_at = now(),
+    engine = EXCLUDED.engine, company = EXCLUDED.company, model = EXCLUDED.model, ai_told_at = EXCLUDED.ai_told_at
+WHERE registered_bots.state = 'requested' AND registered_bots.owner_grn = EXCLUDED.owner_grn
+RETURNING grn;
+
+-- name: RetellSeatedBot :exec
+-- The terms a bot in a seat runs with from now on.
+UPDATE registered_bots SET name = @name, soul = @soul, soul_version = @soul_version, job = @job
+WHERE grn = @grn AND state = 'active';
+
+-- name: MemoryOwner :one
+SELECT owner_grn FROM bot_memory_owners WHERE bot_grn = @bot_grn;
 
 -- name: GetRegisteredBot :one
 SELECT sqlc.embed(b), u.nickname AS owner_name
@@ -35,12 +59,12 @@ LIMIT @max;
 
 -- name: ReviseRegisteredBotSoul :one
 UPDATE registered_bots SET soul = @soul, soul_version = soul_version + 1
-WHERE grn = @grn AND state = 'requested'
+WHERE grn = @grn AND state = 'requested' AND bot_seat_in_step(grn)
 RETURNING grn;
 
 -- name: ApproveRegisteredBot :one
 UPDATE registered_bots SET state = 'active', decided_at = now()
-WHERE grn = @grn AND state = 'requested' AND soul_version = @soul_version
+WHERE grn = @grn AND state = 'requested' AND soul_version = @soul_version AND bot_seat_in_step(grn)
 RETURNING grn;
 
 -- name: SetRegisteredBotIsolation :one
@@ -48,7 +72,7 @@ UPDATE registered_bots
 SET isolation = @isolation,
     place_changed_at = CASE WHEN state = 'active' AND isolation IS DISTINCT FROM @isolation
         THEN now() ELSE place_changed_at END,
-    soul_version = CASE WHEN state = 'requested' AND isolation IS DISTINCT FROM @isolation
+    soul_version = CASE WHEN state = 'requested' AND isolation IS DISTINCT FROM @isolation AND bot_seat_in_step(grn)
         THEN soul_version + 1 ELSE soul_version END
 WHERE grn = @grn AND state IN ('requested', 'active')
 RETURNING grn;
@@ -58,11 +82,6 @@ UPDATE registered_bots
 SET engine = @engine, company = sqlc.narg('company'), model = sqlc.narg('model'), ai_told_at = now()
 WHERE grn = @grn AND state IN ('requested', 'active')
 RETURNING grn;
-
--- name: LockBotPages :exec
--- LockPages in internal/org for the organization of a bot: what is
--- shared with it goes as it ends, under this lock.
-SELECT pg_advisory_xact_lock(hashtextextended(b.org_grn, 0)) FROM registered_bots b WHERE b.grn = @grn::text;
 
 -- name: EndRegisteredBot :exec
 UPDATE registered_bots SET state = 'ended', ended_at = now()
@@ -148,9 +167,6 @@ WHERE (SELECT count(*) FROM registered_bot_access_traces t
        WHERE t.bot_grn = @bot_grn AND t.target = 'credential') < @max_rotations::bigint
 RETURNING id;
 
--- name: DeleteRegisteredBotCredential :exec
-DELETE FROM registered_bot_credentials WHERE bot_grn = @bot_grn;
-
 -- name: AuthenticateRegisteredBot :one
 SELECT c.bot_grn FROM registered_bot_credentials c JOIN registered_bots b ON b.grn = c.bot_grn
 WHERE c.token_hash = @token_hash AND b.state = 'active';
@@ -190,3 +206,6 @@ WHERE b.org_grn = @org_grn
   AND (t.opened_at < @before OR (t.opened_at = @before AND t.id < @before_id::text))
 ORDER BY t.opened_at DESC, t.id DESC
 LIMIT @max;
+
+-- name: BotInSeat :one
+SELECT grn FROM registered_bots WHERE seat_grn = @seat_grn::text AND state = 'active';

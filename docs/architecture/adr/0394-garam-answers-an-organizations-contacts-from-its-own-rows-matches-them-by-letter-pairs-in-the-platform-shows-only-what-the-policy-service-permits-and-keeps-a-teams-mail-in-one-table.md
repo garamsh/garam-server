@@ -531,3 +531,10 @@ foretell an organization's.
   §Decision states, which looks at the names of entries that fit
   equally before their ids; 89% was measured with such entries told
   apart by id alone. `lib/contacts/found_test.go` of garam asserts 88.
+- 2026-12-23 — decision 14's rule for a time without `bot_seats` is
+  gone with migration `000210_bot_seats.up.sql`. A contact, the teams it
+  stands in, who receives for a team, and who holds a piece are read by
+  `registered_bots.seat_grn` and `bot_seat_teams`. Putting the bot of a
+  seat in a team, or taking it out, does the same to the seat. What a
+  seat holds of a team's mail is let go when the seat is deleted, and
+  not when its bot is.

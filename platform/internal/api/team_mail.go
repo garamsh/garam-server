@@ -160,17 +160,17 @@ func (s *Server) seenBy(ctx context.Context, c *caller, asked []contact.Question
 	return seen, nil
 }
 
-// seeing is what decides whether a caller in of may be told who is at
-// address.
-func seeing(of grn.GRN, address string) contact.Question {
-	g, err := grn.Parse(address)
+// seeing is what decides whether a caller in of may be told of who: a
+// person or a bot by their own GRN, or a seat with no bot in it.
+func seeing(of grn.GRN, who string) contact.Question {
+	g, err := grn.Parse(who)
 	switch {
 	case err != nil:
 		return contact.Question{}
 	case contact.IsSeat(g):
-		return contact.Question{Action: org.ActionBotRead, On: contact.BotIn(of, g.Identifier).String()}
+		return contact.Question{Action: org.ActionBotRead, On: of.String()}
 	case g.ServiceType == registration.ServiceType:
-		return contact.Question{Action: org.ActionBotRead, On: address}
+		return contact.Question{Action: org.ActionBotRead, On: who}
 	}
 	return contact.Question{Action: org.ActionOrgMemberList, On: of.String()}
 }
@@ -384,7 +384,7 @@ func (s *Server) everyTeamMail(r *http.Request, u *user.User, only *string, size
 	read, err := eachOrg(s, r, orgs, only != nil, func(r *http.Request, o ownOrg) (readWaits, error) {
 		var part readWaits
 		var err error
-		part.waits, err = s.teamMail.Received(r.Context(), o.grn, contact.AddressOf(u.GRN.String()), size+1, at.after(o.grn.String()), s.maySend)
+		part.waits, err = s.teamMail.Received(r.Context(), o.grn, u.GRN.String(), size+1, at.after(o.grn.String()), s.maySend)
 		if err != nil {
 			return part, err
 		}
@@ -460,7 +460,7 @@ func (s *Server) teamMailToAPI(ctx context.Context, c *caller, pieces []teammail
 	for i, p := range pieces {
 		out[i] = apigen.TeamMail{
 			Id: p.ID, Org: c.org.Identifier, Team: teamNamed(p.Team, p.TeamName, seen[readingTeam(p.Team)]),
-			From:      apigen.ContactName{Id: contact.AddressOf(p.Writer.GRN), Name: given(p.WriterName)},
+			From:      apigen.ContactName{Id: p.Writer.Address(), Name: given(p.WriterName)},
 			InReplyTo: given(p.InReplyTo), Body: p.Body, CreatedAt: p.CreatedAt,
 		}
 		if p.Holder != "" {
@@ -476,7 +476,7 @@ func (s *Server) seenOf(ctx context.Context, c *caller, pieces []teammail.Piece)
 	for _, p := range pieces {
 		asked = append(asked, readingTeam(p.Team))
 		if p.Holder != "" {
-			asked = append(asked, seeing(c.org, p.Holder))
+			asked = append(asked, seeing(c.org, cmp.Or(p.HolderBot, p.Holder)))
 		}
 	}
 	return s.seenBy(ctx, c, asked)
@@ -486,7 +486,7 @@ func (s *Server) seenOf(ctx context.Context, c *caller, pieces []teammail.Piece)
 // themself whatever their token carries: a piece with no holder named
 // reads as another's, and nobody would answer it.
 func (s *Server) holderSeen(c *caller, p teammail.Piece, seen map[contact.Question]bool) *apigen.ContactName {
-	if p.Holder != contact.AddressOf(c.user.GRN.String()) && !seen[seeing(c.org, p.Holder)] {
+	if by := cmp.Or(p.HolderBot, p.Holder); by != c.user.GRN.String() && !seen[seeing(c.org, by)] {
 		return nil
 	}
 	return &apigen.ContactName{Id: p.Holder, Name: given(p.HolderName)}
@@ -504,8 +504,8 @@ func teamRepliesToAPI(u *user.User, answers []teammail.Answer, seen map[contact.
 		if a.ByGaram {
 			out[i].ByGaram = &a.ByGaram
 		}
-		if by := contact.AddressOf(a.By.GRN); answererSeen(u, a, seen) {
-			out[i].By = &apigen.ContactName{Id: by, Name: given(a.ByName)}
+		if answererSeen(u, a, seen) {
+			out[i].By = &apigen.ContactName{Id: a.By.Address(), Name: given(a.ByName)}
 		}
 	}
 	return out
@@ -521,7 +521,7 @@ func (s *Server) answersSeen(ctx context.Context, u *user.User, answers []teamma
 		}
 		asked[a.Org] = append(asked[a.Org], readingTeam(a.Team))
 		if a.By.GRN != "" {
-			asked[a.Org] = append(asked[a.Org], seeing(a.Org, contact.AddressOf(a.By.GRN)))
+			asked[a.Org] = append(asked[a.Org], seeing(a.Org, a.By.GRN))
 		}
 	}
 	seen := map[contact.Question]bool{}
@@ -550,5 +550,5 @@ func (s *Server) answersSeenIfTold(ctx context.Context, u *user.User, answers []
 
 // answererSeen says whether u may be told who wrote a for the team.
 func answererSeen(u *user.User, a teammail.Answer, seen map[contact.Question]bool) bool {
-	return a.By.GRN != "" && (a.By.GRN == u.GRN.String() || seen[seeing(a.Org, contact.AddressOf(a.By.GRN))])
+	return a.By.GRN != "" && (a.By.GRN == u.GRN.String() || seen[seeing(a.Org, a.By.GRN)])
 }
