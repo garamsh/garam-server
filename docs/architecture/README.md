@@ -3219,6 +3219,10 @@ ADRs:
   conversation alone, and is stopped by them; the names a PC's bots give
   their works are sealed for their owner alone; the server's side of
   garam ADR-0417; supersedes in part 0413; accepted, not built
+- [0419](./adr/0419-the-server-gives-a-reply-the-message-it-quotes-and-gives-a-cluster-bot-the-quote-with-its-turn.md)
+  — a page of chat messages gives a reply the message it quotes, and a
+  cluster bot's turn carries it; the server's side of garam ADR-0418;
+  accepted, built
 - [0422](./adr/0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
   — a deletion is of what the preview showed, compared under the
   organization's lock; its clusters delete its bots and their storage

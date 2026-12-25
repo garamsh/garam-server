@@ -13,7 +13,7 @@ import { coworkPage } from "@/testing/mocks/cowork";
 import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
 
-import { ChatTasks, MessageTasks } from "../chat-tasks";
+import { ChatTasks, MessageCards, MessageMenu } from "../chat-tasks";
 
 // One router for every render, as Next gives.
 const router = vi.hoisted(() => ({ push: () => {}, refresh: () => {} }));
@@ -68,7 +68,12 @@ const chat = (person = ME, id = "m1") => (
           { ...bob, you: false, owner: false },
         ]}
       >
-        <MessageTasks id={id} body={"Look at the plan\nby Friday"} />
+        <MessageMenu
+          id={id}
+          body={"Look at the plan\nby Friday"}
+          sentAt="2026-01-02T03:04:00Z"
+        />
+        <MessageCards id={id} />
       </ChatTasks>
     </TooltipProvider>
   </LocaleProvider>

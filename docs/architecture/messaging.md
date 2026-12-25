@@ -350,6 +350,10 @@ conversation and no other
   (`platform/migrations/000168_bot_chat_turns.up.sql`). The post's
   checks are the chat's ([organizations.md](./organizations.md)
   §Chat); a refused post writes neither.
+- **A turn that replies carries what it quotes.** The claim joins the
+  message `repliedTo` names and gives its sender and words, none where
+  the person only said them again
+  ([ADR-0419](./adr/0419-the-server-gives-a-reply-the-message-it-quotes-and-gives-a-cluster-bot-the-quote-with-its-turn.md)).
 - **The turns are not this queue.** A turn is the person's
   instruction, and `messages` stays the mail that starts a task; no
   turn is handed out by `pollBotMailbox` and no message by

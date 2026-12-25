@@ -9,6 +9,10 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Composer } from "@/app/console/orgs/[org]/chat/_components/composer";
+import {
+  ReplyKeeper,
+  useReplying,
+} from "@/app/console/orgs/[org]/chat/_components/reply";
 
 const actions = vi.hoisted(() => {
   const kept = new Map<string, string>();
@@ -84,6 +88,34 @@ describe("the composer", () => {
     await waitFor(() => expect(back).toHaveValue("half"));
     await userEvent.type(back, "{Enter}");
     await waitFor(() => expect(actions.kept.size).toBe(0));
+  });
+
+  it("sends what it quotes with the message, then quotes nothing", async () => {
+    function Choose() {
+      const { quote } = useReplying();
+      return (
+        <button
+          type="button"
+          onClick={() => quote({ id: "7", author: "Loa", text: "done" })}
+        >
+          Choose
+        </button>
+      );
+    }
+    render(
+      <ReplyKeeper>
+        <Choose />
+        <Composer org="acme" me="grn:me" to="grn:x" placeholder="Message Loa" />
+      </ReplyKeeper>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Choose" }));
+    await userEvent.type(screen.getByRole("textbox"), "why?{Enter}");
+
+    await waitFor(() =>
+      expect(screen.queryByText("done")).not.toBeInTheDocument(),
+    );
+    const sent = actions.postChatMessage.mock.calls[0][1] as FormData;
+    expect(sent.get("repliedTo")).toBe("7");
   });
 
   it("offers no sending of nothing", async () => {

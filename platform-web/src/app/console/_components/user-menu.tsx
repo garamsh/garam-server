@@ -6,12 +6,12 @@ import {
   LogOut,
   Monitor,
   Moon,
-  Settings,
   Store,
   Sun,
   UserRound,
 } from "lucide-react";
 
+import { SettingsRow } from "@garam/design/menu/space-menu.tsx";
 import { Avatar, AvatarFallback } from "@garam/design/ui/avatar";
 import {
   DropdownMenu,
@@ -24,12 +24,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@garam/design/ui/tooltip";
 import {
   logOut,
   readNotifications,
@@ -160,25 +154,12 @@ export function AppSettingsMenu() {
 
   return (
     <DropdownMenu>
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={t("shell.settings")}
-                className="flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none max-md:size-11 transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:bg-sidebar-accent"
-              >
-                <Settings className="size-4" />
-              </button>
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent side="top">{t("shell.settings")}</TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+      <DropdownMenuTrigger asChild>
+        <SettingsRow label={t("shell.settings")} />
+      </DropdownMenuTrigger>
       <DropdownMenuContent
         className="min-w-56"
-        align="end"
+        align="start"
         side="top"
         sideOffset={8}
       >
