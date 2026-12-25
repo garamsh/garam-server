@@ -27,13 +27,6 @@ const ServiceType = "user"
 // ErrUserNotFound is returned when a user lookup misses.
 var ErrUserNotFound = errorx.New(errorx.KindNotFound, "user not found")
 
-// ErrUserReferenced is a delete another row refuses. The user is there
-// and stays there, which is why this is not ErrUserNotFound: a caller
-// told the row is referenced can remove what references it and ask
-// again. It names no table and no constraint, which would put the
-// schema in an answer a caller reads (#733).
-var ErrUserReferenced = errorx.New(errorx.KindFailedPrecondition, "user is referenced by another record")
-
 // User is a human account. Every field is one the store writes and
 // reads back, and the aggregate holds no invariant over any of them,
 // so they are exported and whatever restores a row does it from

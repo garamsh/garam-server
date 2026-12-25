@@ -53,3 +53,6 @@ func (d Deletion) Requested() bool { return !d.RequestedAt.IsZero() }
 
 // Started reports whether erasing has begun.
 func (d Deletion) Started() bool { return !d.StartedAt.IsZero() }
+
+// Due reports whether the account is to be erased at now.
+func (d Deletion) Due(now time.Time) bool { return d.Requested() && !now.Before(d.DueAt) }

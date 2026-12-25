@@ -86,6 +86,45 @@ one a person was told stands when the wait is changed.
   the later sees the earlier. Locks are taken in one order: the
   organizations by GRN, then the user.
 
+### Erasing it
+
+Every `serve api` looks once a minute for accounts past their date
+(`account.Erasing`, `platform/internal/cli/account.go`), and one process
+at a time erases an account, under an advisory lock of its connection.
+Each step does nothing where it was done before, so a process that
+stops, or a try that is over its five minutes, leaves an account the
+next look goes on with. The gauge `garam_account_deletions_stuck` counts
+the accounts an hour or more past their date in the database, -1 where
+they cannot be counted.
+
+1. **Every organization is looked at first.** Where the person is the
+   one active owner of any, nothing is erased: one line is logged that
+   names the organizations, and it is tried again an hour later. Until
+   then the person may still keep the account. Otherwise
+   `deletion_started_at` is written, from where nothing takes it back.
+2. **The chats with bots go**, by the person's GRN and so in an
+   organization they left too, and each bot is told to forget them, as
+   when a person deletes a chat.
+3. **The person leaves each organization** the way a removed member
+   does, so their registered bots, seats, places in teams and projects
+   and the sharing with them end as they do there.
+4. **One transaction erases the rest**, the user row last, and leaves
+   one record, `deleted`.
+
+What stays is the organization's: pages, comments, messages between
+people, orders and the records of who did what. They name the person by
+GRN alone, which says nothing of who they were and is given to nobody
+again. An invitation the person made still stands.
+
+A database restored from a backup is told what was asked for, taken back
+and erased since, and which organizations were deleted, by
+`garam account-deletion restore`
+([deployment-needs.md](./deployment-needs.md) §Restoring a backup).
+
+`tests/integration/account_columns_test.go` lists what erasing does with
+every column that can hold a person, words or bytes, and a test fails
+for a column in none of its lists.
+
 ## Memberships, names and settings
 
 A user can belong to multiple orgs; membership is recorded only in the
