@@ -462,6 +462,9 @@ func registeredBotToAPI(b registration.Bot, withSoul bool) apigen.RegisteredBot 
 	out.Owner.Grn, out.Owner.Name = b.Owner.String(), b.OwnerName
 	notice := memberPCNotice
 	out.Notice = &notice
+	if b.Seat != "" {
+		out.Seat = &b.Seat
+	}
 	if b.Isolation != "" {
 		isolation := apigen.BotIsolation(b.Isolation)
 		out.Isolation = &isolation

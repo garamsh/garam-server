@@ -24,6 +24,10 @@ import { getSession } from "@/features/auth";
 import { slugFromGrn } from "@/lib/grn";
 import { checkPermissions } from "@/lib/permission-check";
 
+import {
+  lookupBotRegistration,
+  lookupBotRegistrations,
+} from "./registered-bots";
 import { listOrgs, lookupGroups, lookupOrgMembers, orgPath } from "./orgs";
 
 /**
@@ -562,6 +566,10 @@ export async function approveSeatApplication(
   rights: string[],
 ): Promise<SeatAnswer<null>> {
   return answer(async () => {
+    // Rights that were confirmed are given by the seat's approval alone.
+    if (!rights.length && (await approveOlder(org, request, version))) {
+      return null;
+    }
     await garamFetchAuthenticated(
       `/orgs/${orgPath(org)}/seat-applications/${orgPath(request)}/approval`,
       z.unknown(),
@@ -569,6 +577,42 @@ export async function approveSeatApplication(
     );
     return null;
   });
+}
+
+/**
+ * An app from before the seats waits for its registration to be
+ * approved, which approving the seat does not do, so such an
+ * application is approved as that app knows it, while the organization
+ * still answers that. Its registration is named for its seat
+ * (ADR-0393).
+ */
+async function approveOlder(org: string, request: string, version: number) {
+  const seats = await readSeats(org);
+  const seat = seats.ok && seats.data.find((s) => s.request?.id === request);
+  if (!seat) return false;
+  const slug = `reg-${seat.id.slice(seat.id.lastIndexOf("/") + 1)}`;
+  const all = await lookupBotRegistrations(org).catch((error: unknown) => {
+    if (error instanceof GaramApiError && error.status === 410) return null;
+    throw error;
+  });
+  // A read that failed is not a registration that is not there.
+  if (all?.status === "unreachable") throw new GaramUnreachableError();
+  const waits =
+    all?.status === "ok" &&
+    all.data.some(
+      (b) => slugFromGrn(b.grn) === slug && b.state === "requested",
+    );
+  if (!waits) return false;
+  const read = await lookupBotRegistration(org, slug);
+  if (read.status !== "ok") throw new GaramUnreachableError();
+  // Terms changed by the seat since are approved by the seat alone.
+  if (read.data.soulVersion !== version) return false;
+  await garamFetchAuthenticated(
+    `/orgs/${orgPath(org)}/registered-bots/${orgPath(slug)}/approval`,
+    z.unknown(),
+    json("POST", { soulVersion: version }),
+  );
+  return true;
 }
 
 export async function refuseSeatApplication(
