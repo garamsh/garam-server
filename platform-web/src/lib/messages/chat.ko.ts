@@ -40,7 +40,7 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.messages": "메시지",
   "chat.copy": "복사",
   "chat.reply": "답장",
-  "chat.quoteGone": "지워진 메시지",
+  "chat.quoteUnknown": "답장",
   "chat.unreply": "답장 취소",
   "chat.you": "나",
   "chat.older": "이전 메시지 보기",

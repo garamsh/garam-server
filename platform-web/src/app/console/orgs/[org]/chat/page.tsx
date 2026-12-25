@@ -435,6 +435,16 @@ function readNow(timeZone: string): ReadAt {
  * conversation is open to take its place, so nothing but what is inside
  * it scrolls.
  */
+/** What the writer of the message `quoted` has a reply quote is called. */
+function quotedName(
+  quoted:
+    { sender: string; again: boolean; quoted?: { sender: string } } | undefined,
+  nameOf: (grn: string) => string,
+) {
+  const said = quoted?.again ? quoted.quoted : quoted;
+  return said && nameOf(said.sender);
+}
+
 function Pane({
   title,
   thread = false,
@@ -633,7 +643,7 @@ function Thread({
         body: <Markdown text={message.body} />,
         repliedTo: message.repliedTo,
         quoted: message.quoted,
-        quotedName: message.quoted && nameOf(message.quoted.sender),
+        quotedName: quotedName(message.quoted, nameOf),
       }))}
     />
   );

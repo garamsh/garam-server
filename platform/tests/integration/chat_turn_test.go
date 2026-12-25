@@ -154,10 +154,20 @@ func TestChatTurns_AReplyQuotesWhatItRepliesToUnlessItSaysTheSameWords(t *testin
 
 	said := conversation(t, w, store, ada, bot.String())
 	require.Len(t, said, 3)
+	why := said[1]
+	resent, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: bot.String(), Body: "why?", RepliedTo: why.ID})
+	require.NoError(t, err)
+	_, err = store.Post(ctx, w.org, ada, false, chat.Draft{To: bot.String(), Body: "why?", RepliedTo: resent.ID})
+	require.NoError(t, err)
+	said = conversation(t, w, store, ada, bot.String())
+	require.Len(t, said, 5)
 	cut := strings.Repeat("가", 200)
 	assert.Nil(t, said[0].Quoted, "a message that replies to none quotes none")
 	assert.Equal(t, &chat.Quote{Sender: ada, Body: cut}, said[1].Quoted)
 	assert.Equal(t, &chat.Quote{Sender: ada, Body: cut, Again: true}, said[2].Quoted)
+	followed := &chat.Quote{Sender: ada, Body: "why?", Again: true, Quoted: &chat.Said{Sender: ada, Body: cut}}
+	assert.Equal(t, followed, said[3].Quoted, "a message said again carries what it quoted")
+	assert.Equal(t, followed, said[4].Quoted, "through every earlier time it was said")
 
 	var quotes []*chat.Quote
 	cursor := ""
@@ -166,7 +176,8 @@ func TestChatTurns_AReplyQuotesWhatItRepliesToUnlessItSaysTheSameWords(t *testin
 		require.NoError(t, err)
 		quotes, cursor = append(quotes, turn.Quoted), turn.Cursor
 	}
-	assert.Equal(t, []*chat.Quote{nil, {Sender: ada, Body: long}, nil}, quotes)
+	first := &chat.Quote{Sender: ada, Body: long}
+	assert.Equal(t, []*chat.Quote{nil, first, nil, first, first}, quotes)
 }
 
 // TestChatTurns_ATurnNotAcknowledgedIsHandedOutAgainAndAStaleCursorIsRefused

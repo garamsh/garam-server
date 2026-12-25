@@ -4443,9 +4443,21 @@ type ChatMessageList struct {
 
 // ChatQuote The message `repliedTo` names, given with the reply so that a reader of one page needs no other. Present where `repliedTo` is and that message is still kept.
 type ChatQuote struct {
-	// Again Whether the reply has the same sender and the same whole body as this message: it says it again, and quotes nothing (garam ADR-0418).
+	// Again Whether the reply has the same sender and the same whole body as this message: it says it again, and quotes what this message quotes (garam ADR-0418).
 	Again bool `json:"again"`
 
+	// Body Its first 200 characters.
+	Body string `json:"body"`
+
+	// Quoted The message that one said again quotes, through every earlier time it was said. Present where `again` is true and there is one.
+	Quoted *ChatSaid `json:"quoted,omitempty"`
+
+	// Sender The GRN of the member or bot who wrote it.
+	Sender string `json:"sender"`
+}
+
+// ChatSaid The message that one said again quotes, through every earlier time it was said. Present where `again` is true and there is one.
+type ChatSaid struct {
 	// Body Its first 200 characters.
 	Body string `json:"body"`
 

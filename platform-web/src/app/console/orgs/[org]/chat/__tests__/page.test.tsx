@@ -619,7 +619,7 @@ describe("the organization's Chat", () => {
     expect(screen.getAllByText("done")).toHaveLength(1);
   });
 
-  it("draws what a message of the caller's quotes, one that is gone included", async () => {
+  it("draws what a message of the caller's quotes, one the server does not give included", async () => {
     answer(
       { conversations: [], unread: 0 },
       {
@@ -631,16 +631,29 @@ describe("the organization's Chat", () => {
           },
           { ...message("3", ALICE, BOT, "and this?"), repliedTo: "9" },
           { ...message("4", BOT, ALICE, "because"), repliedTo: "2" },
+          // Said again: it quotes what "why?" quotes, loaded or not.
+          { ...message("5", ALICE, BOT, "why?"), repliedTo: "2" },
+          {
+            ...message("6", ALICE, BOT, "since when?"),
+            repliedTo: "1",
+            quoted: {
+              sender: ALICE,
+              body: "since when?",
+              again: true,
+              quoted: { sender: BOT, body: "**the** first\n\nanswer" },
+            },
+          },
         ],
         canPost: true,
       },
     );
     await render(BOT);
 
-    expect(screen.getByText("an older answer")).toBeInTheDocument();
-    expect(screen.getByText("Deleted message")).toBeInTheDocument();
+    expect(screen.getAllByText("an older answer")).toHaveLength(2);
+    expect(screen.getByText("Reply", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("the first answer")).toBeInTheDocument();
     // The bot's answer is not drawn as a quote of what it answers.
-    expect(screen.getAllByText("why?")).toHaveLength(1);
+    expect(screen.getAllByText("why?")).toHaveLength(2);
   });
 
   it("says a conversation with nothing said yet", async () => {

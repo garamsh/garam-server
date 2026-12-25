@@ -1026,6 +1026,59 @@ func (q *Queries) ReleaseChatTurns(ctx context.Context, arg ReleaseChatTurnsPara
 	return err
 }
 
+const repeatedQuotes = `-- name: RepeatedQuotes :many
+WITH RECURSIVE said AS (
+    SELECT m.id AS message_id, m.sender_grn AS sender, m.body AS words,
+        m.sender_grn AS at_sender, m.body AS at_body, m.replied_to AS next
+    FROM org_messages m
+    WHERE m.org_grn = $2 AND m.id = ANY($3::uuid[])
+    UNION ALL
+    SELECT s.message_id, s.sender, s.words, q.sender_grn, q.body, q.replied_to
+    FROM said s
+    JOIN org_messages q ON q.id = s.next AND q.org_grn = $2
+    WHERE s.at_sender = s.sender AND s.at_body = s.words
+)
+SELECT message_id, at_sender AS sender_grn, left(at_body, $1::int)::text AS body
+FROM said
+WHERE at_sender <> sender OR at_body <> words
+`
+
+type RepeatedQuotesParams struct {
+	Length int32
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type RepeatedQuotesRow struct {
+	MessageID pgtype.UUID
+	SenderGrn string
+	Body      string
+}
+
+// What each of ids, a message said again, quotes: the first message
+// behind it that it does not only say again, through every earlier time
+// it was said (garam ADR-0418). One with none behind it has no row. body
+// is cut at length.
+func (q *Queries) RepeatedQuotes(ctx context.Context, arg RepeatedQuotesParams) ([]RepeatedQuotesRow, error) {
+	rows, err := q.db.Query(ctx, repeatedQuotes, arg.Length, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RepeatedQuotesRow
+	for rows.Next() {
+		var i RepeatedQuotesRow
+		if err := rows.Scan(&i.MessageID, &i.SenderGrn, &i.Body); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const resolvesParticipant = `-- name: ResolvesParticipant :one
 SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = $1 AND m.user_grn = $2)

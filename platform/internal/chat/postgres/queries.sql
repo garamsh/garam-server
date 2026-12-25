@@ -73,6 +73,26 @@ WHERE m.org_grn = @org_grn AND (@before::bigint = 0 OR m.seq < @before) AND (
     )
 ORDER BY m.seq DESC LIMIT @max;
 
+-- name: RepeatedQuotes :many
+-- What each of ids, a message said again, quotes: the first message
+-- behind it that it does not only say again, through every earlier time
+-- it was said (garam ADR-0418). One with none behind it has no row. body
+-- is cut at length.
+WITH RECURSIVE said AS (
+    SELECT m.id AS message_id, m.sender_grn AS sender, m.body AS words,
+        m.sender_grn AS at_sender, m.body AS at_body, m.replied_to AS next
+    FROM org_messages m
+    WHERE m.org_grn = @org_grn AND m.id = ANY(@ids::uuid[])
+    UNION ALL
+    SELECT s.message_id, s.sender, s.words, q.sender_grn, q.body, q.replied_to
+    FROM said s
+    JOIN org_messages q ON q.id = s.next AND q.org_grn = @org_grn
+    WHERE s.at_sender = s.sender AND s.at_body = s.words
+)
+SELECT message_id, at_sender AS sender_grn, left(at_body, @length::int)::text AS body
+FROM said
+WHERE at_sender <> sender OR at_body <> words;
+
 -- name: ListConversations :many
 -- A page of the conversations, the latest first and a group nobody has
 -- written in last, after the cursor (cursor_seq, cursor_with); the first

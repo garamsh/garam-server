@@ -4,6 +4,7 @@ import { useTimeZone } from "@/hooks/use-time-zone";
 import { clockOf, dayName, dayOf } from "@/lib/chat-time";
 import { formatTime } from "@/lib/format-time";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
+import { plainText } from "@/components/markdown";
 import { quoteOf } from "@garam/design/chat/quote.tsx";
 import {
   type ChatLine,
@@ -30,8 +31,13 @@ export type Said = {
   body: React.ReactNode;
   /** The message it replies to, and what the server says of that one. */
   repliedTo?: string;
-  quoted?: { sender: string; body: string; again: boolean };
-  /** What the writer of `quoted` is called. */
+  quoted?: {
+    sender: string;
+    body: string;
+    again: boolean;
+    quoted?: { sender: string; body: string };
+  };
+  /** What the writer of the message `quoted` has it quote is called. */
   quotedName?: string;
   /** The list item that stands under it, where it has no answer. */
   after?: React.ReactNode;
@@ -70,12 +76,12 @@ export function Transcript({
     if (!message.mine) return undefined;
     const said = quoteOf({ ...message, body: message.text }, (id) => {
       const found = byId.get(id);
-      return found && { sender: found.sender, body: found.text };
+      return found && { ...found, body: found.text };
     });
-    if (said === "gone") return { text: t("chat.quoteGone") };
+    if (said === "unknown") return { text: t("chat.quoteUnknown") };
     if (!said) return undefined;
-    const loaded = byId.get(message.repliedTo!);
-    return { author: loaded?.name ?? message.quotedName, text: said.body };
+    const author = "name" in said ? said.name : message.quotedName;
+    return { author, text: plainText(said.body) };
   };
   const lines = messages.map((message): ChatLine => {
     return {
@@ -118,7 +124,8 @@ export function Transcript({
               label: t("chat.reply"),
               start: (id) => {
                 const said = byId.get(id);
-                if (said) quote({ id, author: said.name, text: said.text });
+                if (said)
+                  quote({ id, author: said.name, text: plainText(said.text) });
               },
             }
           : undefined
