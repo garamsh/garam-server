@@ -43,19 +43,20 @@ const NODE = {
 };
 
 describe("the pages shared with me", () => {
-  it("lists each with where it is from and what I may do", async () => {
+  it("lists each with whose it is", async () => {
     server.use(
       http.get(`${API_URL}/v1/me/cowork/shared`, () =>
         HttpResponse.json({ pages: [COPY, NODE] }),
       ),
     );
     await renderServerComponent(SharedWithMePage());
-    expect(screen.getByRole("link", { name: "Diary" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /^Diary\s*Ada/ })).toHaveAttribute(
       "href",
       "/console/documents/s-copy",
     );
-    expect(screen.getByText(/From Ada/)).toBeVisible();
-    expect(screen.getByText(/From Acme/)).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: /^Recovery\s*Acme/ }),
+    ).toBeVisible();
   });
 
   it("reads a personal page's copy, with Edit where its owner allowed it", async () => {

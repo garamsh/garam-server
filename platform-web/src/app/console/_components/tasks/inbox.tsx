@@ -2,6 +2,16 @@
 
 import { InboxTabs, inboxTabId } from "@garam/design/inbox/heading.tsx";
 import { InboxEmpty } from "@garam/design/inbox/notice-list.tsx";
+import {
+  InboxDetailHead,
+  InboxInitial,
+  OrgBadge,
+} from "@garam/design/components/inbox";
+import {
+  InboxChoose,
+  InboxLetter,
+  InboxReading,
+} from "@garam/design/inbox/reading.tsx";
 import { OrgFilter } from "@garam/design/inbox/org-filter.tsx";
 import { TaskList } from "@garam/design/inbox/task-list.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
@@ -12,20 +22,22 @@ import { ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { LocalTime } from "@/components/local-time";
+import { Markdown } from "@/components/markdown";
 import {
   answered,
   listMyDoneTasks,
   listMyTasks,
   taskModel,
 } from "@/features/orgs/actions";
-import { useTranslator } from "@/lib/messages/locale-context";
+import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "../cowork/links";
 import { Toasts } from "../cowork/toasts";
 import { UnreadLine } from "../unread-line";
 import { useStatuses } from "../use-statuses";
 import { merged, type Missed, readEveryOrg, without } from "./every-org";
-import { InboxContext, type MailOrg } from "./inbox-context";
+import { InboxContext, type Letter, type MailOrg } from "./inbox-context";
 import { kept, narrowedTo } from "./inbox-kept";
 import { Notices, useNotices } from "./notices";
 import { OpenMenu } from "./open-menu";
@@ -193,6 +205,13 @@ export function Inbox({
       .find((row) => row.dataset.row === back)
       ?.focus();
   }, [back]);
+  // The mail read beside the list.
+  const [letter, setLetter] = useState<Letter>();
+  const openLetter = useCallback((one: Letter) => {
+    setHidden(narrow());
+    setBack(undefined);
+    setLetter(one);
+  }, []);
   const yours = tasks?.counts.yours ?? 0;
   const unread = notices.data?.unread ?? 0;
 
@@ -222,6 +241,13 @@ export function Inbox({
     setChosen(org);
   };
   const only = named.has(chosen ?? "") ? chosen : undefined;
+  const inOrg = (org: string | undefined) => !only || org === only;
+  // Narrowing takes an open mail of another organization out of sight.
+  const shownLetter =
+    letter && inOrg(letter.org.split("/").pop()) ? letter : undefined;
+
+  // What the pane holds on this tab.
+  const opened = tab === "tasks" ? selected : shownLetter;
 
   // Nothing has come at all: the screen is its heading and one line.
   const empty =
@@ -244,19 +270,27 @@ export function Inbox({
     read ? String(count) : undefined;
 
   return (
-    <InboxContext.Provider value={{ only, mailFrom }}>
+    <InboxContext.Provider
+      value={{
+        only,
+        noticed: notices.data?.notices.some((one) => inOrg(one.org)),
+        mailFrom,
+        opened: letter?.id,
+        open: openLetter,
+      }}
+    >
       {/* Below the sidebar's width the list's heading is the page's one
           bar, and an opened row has the shell's back. */}
       <div
         data-fill
-        data-own-bar={selected ? undefined : ""}
-        className={`flex min-h-0 md:h-dvh ${selected ? "h-[calc(100dvh-var(--spacing-topbar))]" : "h-dvh"}`}
+        data-own-bar={opened ? undefined : ""}
+        className={`flex min-h-0 md:h-dvh ${opened ? "h-[calc(100dvh-var(--spacing-topbar))]" : "h-dvh"}`}
       >
         <div
           ref={list}
           className={`flex shrink-0 flex-col overflow-y-auto px-2 ${
             empty ? "w-full" : "w-full md:w-105 md:border-r"
-          } ${selected ? "hidden md:flex" : ""}`}
+          } ${opened ? "hidden md:flex" : ""}`}
         >
           <div className={empty ? "md:w-101" : undefined}>
             <InboxTabs
@@ -336,47 +370,86 @@ export function Inbox({
             hidden={empty || tab !== "notices"}
             className={empty || tab !== "notices" ? "hidden" : "pb-4"}
           >
-            {tab === "notices" && <Notices notices={notices} only={only} />}
+            {tab === "notices" && (
+              <Notices
+                notices={notices}
+                only={only}
+                mailed={mail?.some((one) => inOrg(one.id))}
+              />
+            )}
             {children}
           </div>
         </div>
         {!empty && (
           <section
             aria-label={t("tasks.opened")}
-            className={`min-h-0 min-w-0 flex-1 flex-col ${selected ? "flex" : "hidden md:flex"}`}
+            className={`min-h-0 min-w-0 flex-1 flex-col ${opened ? "flex" : "hidden md:flex"}`}
           >
-            {tab !== "tasks" ? null : selected ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="m-2 self-start md:hidden touch:h-11"
-                  onClick={() => {
+            {opened && (
+              <Button
+                variant="ghost"
+                size="sm"
+                // The row it was opened from is out of sight by now.
+                autoFocus={hidden && tab === "notices"}
+                className="m-2 self-start md:hidden touch:h-11"
+                onClick={() => {
+                  if (tab === "tasks" && selected) {
                     setBack(taskKey(selected));
                     setSelected(undefined);
-                  }}
-                >
-                  {t("tasks.back")}
-                </Button>
-                <TaskPane
-                  key={taskKey(selected)}
-                  org={selected.org}
-                  page={selected.page}
-                  seen={selected}
-                  person={person}
-                  takeFocus={hidden}
-                />
-              </>
+                  } else {
+                    setBack(letter?.id);
+                    setLetter(undefined);
+                  }
+                }}
+              >
+                {t("tasks.back")}
+              </Button>
+            )}
+            {tab === "tasks" && selected ? (
+              <TaskPane
+                key={taskKey(selected)}
+                org={selected.org}
+                page={selected.page}
+                seen={selected}
+                person={person}
+                takeFocus={hidden}
+              />
+            ) : tab === "notices" && shownLetter ? (
+              <LetterPane letter={shownLetter} />
             ) : (
-              <p className="px-8 py-9 text-sm text-muted-foreground">
-                {t("tasks.choose")}
-              </p>
+              <InboxChoose
+                line={t(
+                  tab === "tasks" ? "tasks.choose" : "tasks.chooseMessage",
+                )}
+              />
             )}
           </section>
         )}
       </div>
       <Toasts />
     </InboxContext.Provider>
+  );
+}
+
+// An organization's mail, read beside the list.
+function LetterPane({ letter }: { letter: Letter }) {
+  const locale = useLocale();
+  return (
+    <>
+      <InboxDetailHead
+        avatar={<InboxInitial name={letter.senderName} size="head" />}
+        name={letter.senderName}
+        affiliation={<OrgBadge name={letter.orgName} />}
+      />
+      <InboxReading>
+        <InboxLetter
+          subject={letter.subject}
+          when={<LocalTime value={letter.sentAt} locale={locale} />}
+        >
+          <Markdown text={letter.body} />
+        </InboxLetter>
+      </InboxReading>
+    </>
   );
 }
 

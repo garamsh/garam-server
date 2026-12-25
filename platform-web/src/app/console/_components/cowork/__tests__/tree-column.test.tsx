@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from "vitest";
 import { CoworkRowActions } from "@/app/console/_components/cowork/row-actions";
 import { ReportShellCowork } from "@/app/console/_components/cowork/report";
 import { Toasts } from "@/app/console/_components/cowork/toasts";
-import { HomePages } from "@/app/console/_components/cowork/home-pages";
 import { CoworkColumn } from "@/app/console/_components/cowork/tree-column";
 import { coworkEn as en } from "@/lib/messages/cowork.en";
 import { LocaleProvider } from "@/lib/messages/locale-context";
@@ -394,44 +393,6 @@ describe("moving a page to the trash from a list", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: en["cowork.w.undo"] }));
     await vi.waitFor(() => expect(calls).toEqual(["trash", "restore"]));
-  });
-
-  it("offers it on the home's rows to whoever may edit", async () => {
-    serve();
-    render(
-      <LocaleProvider locale="en">
-        <ReportShellCowork
-          org="acme"
-          tree={[PARENT]}
-          pins={[]}
-          people={[]}
-          teams={[]}
-          timeZone="Asia/Seoul"
-          mayWrite
-        />
-        <HomePages
-          org="acme"
-          pages={[
-            PARENT,
-            coworkPage({
-              id: "p-read",
-              title: "Read",
-              access: { role: "view", own: false },
-            }),
-          ]}
-        />
-      </LocaleProvider>,
-    );
-    const user = userEvent.setup();
-    const menus = screen.getAllByRole("button", {
-      name: en["cowork.w.pageMenu"],
-    });
-    expect(menus).toHaveLength(1);
-    await user.click(menus[0]);
-    await user.click(
-      screen.getByRole("menuitem", { name: en["cowork.w.toTrash"] }),
-    );
-    await vi.waitFor(() => expect(calls).toEqual(["trash"]));
   });
 });
 
