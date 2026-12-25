@@ -27,7 +27,6 @@ import { logReadFailure } from "@/lib/log-read-failure";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
-import { madeIn } from "@garam/design/chat/made.ts";
 import { Button } from "@garam/design/ui/button";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
@@ -507,7 +506,7 @@ function Thread({
 }: {
   frame: Omit<
     React.ComponentProps<typeof ThreadFrame>,
-    "children" | "foot" | "made" | "read"
+    "children" | "foot" | "said" | "read"
   >;
   /** The open bot, where a list names it. */
   bot: OpenBot | null;
@@ -557,7 +556,7 @@ function Thread({
       <ThreadFrame
         key={grn}
         {...frame}
-        made={withBot ? [] : undefined}
+        said={withBot ? [] : undefined}
         read={read}
         // An older page that was not read keeps what is being written.
         foot={
@@ -658,16 +657,14 @@ function Thread({
       // Another conversation starts with its profile closed.
       key={grn}
       {...frame}
-      made={
+      said={
         withBot
-          ? madeIn(
-              messages.map(({ sender, sentAt, body }) => ({
-                sender,
-                sentAt,
-                text: body,
-              })),
-              grn,
-            )
+          ? messages.map(({ id, sender, sentAt, body }) => ({
+              id,
+              sender,
+              sentAt,
+              text: body,
+            }))
           : undefined
       }
       read={read}

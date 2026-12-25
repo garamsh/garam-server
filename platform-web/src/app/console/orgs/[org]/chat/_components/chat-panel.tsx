@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { BotLookAvatar } from "@/components/bot-look-avatar";
 import { Markdown } from "@/components/markdown";
@@ -9,18 +9,21 @@ import { readCoworkPage } from "@/features/orgs/actions";
 import { useTimeZone } from "@/hooks/use-time-zone";
 import { clockOf, dayName, dayOf } from "@/lib/chat-time";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
-import type { Made } from "@garam/design/chat/made.ts";
+import { madeIn, type Made, type Said } from "@garam/design/chat/made.ts";
 import {
   ChatOverview,
   PanelBack,
   PanelFrame,
   PanelHead,
+  PanelPage,
 } from "@garam/design/chat/panel.tsx";
 import { Button } from "@garam/design/ui/button";
 
 import type { ReadAt } from "../../../../_components/chat-rows";
 import { orgHref } from "../../../../_components/navigation";
 import { usePanelKeys } from "../../../../_components/panel-keys";
+import { RowsLoading } from "../../../../_components/tasks/rows-loading";
+import { earlierMessages } from "./earlier-messages";
 
 /** What the panel shows: the chat's overview, or a page the bot made. */
 export type PanelView =
@@ -35,21 +38,25 @@ type Page = Extract<PanelView, { view: "page" }>;
  */
 export function ChatPanel({
   org,
+  grn,
   name,
   view,
   show,
   close,
-  made,
+  said,
   read,
   openSettings,
 }: {
   org: string;
+  /** The chat's bot. */
+  grn: string;
   /** What the chat's bot is called. */
   name: string;
   view: PanelView;
   show: (view: PanelView) => void;
   close: () => void;
-  made: readonly Made[];
+  /** The chat's messages the page holds, oldest first. */
+  said: readonly Said[];
   read: ReadAt;
   /** Opens the bot's settings in the panel; none where it is unknown. */
   openSettings?: () => void;
@@ -57,7 +64,9 @@ export function ChatPanel({
   const t = useTranslator();
   const locale = useLocale();
   const timeZone = useTimeZone(read.timeZone);
-  const keys = usePanelKeys(close);
+  const keys = usePanelKeys(close, view.view === "page" ? view.id : "");
+  const earlier = useEarlier(org, grn, said);
+  const made = useMadeByBot(org, grn, madeIn(earlier.said, grn));
   const time = (at: string) =>
     dayOf(at, timeZone) === dayOf(read.now, timeZone)
       ? clockOf(at, timeZone)
@@ -79,15 +88,10 @@ export function ChatPanel({
           <MadePage
             key={view.id}
             org={org}
+            name={name}
             page={view}
             close={close}
-            by={
-              <>
-                <BotLookAvatar name={name} size={20} />
-                {name}
-                <time dateTime={view.at}>{time(view.at)}</time>
-              </>
-            }
+            time={time(view.at)}
           />
         </PanelBack.Provider>
       ) : (
@@ -97,6 +101,11 @@ export function ChatPanel({
             close={close}
             closeLabel={t("chatPanel.close")}
           />
+          {earlier.failed && (
+            <p role="alert" className="px-5 pt-3 text-xs text-danger">
+              {t("chatPanel.earlierFailed")}
+            </p>
+          )}
           <ChatOverview
             labels={{
               made: t("chatPanel.made"),
@@ -118,6 +127,13 @@ export function ChatPanel({
                 });
               }
             }}
+            older={
+              earlier.more && {
+                label: t("chatPanel.earlier"),
+                busy: earlier.busy,
+                load: earlier.more,
+              }
+            }
             bot={
               openSettings && {
                 face: <BotLookAvatar name={name} size={28} />,
@@ -131,18 +147,92 @@ export function ChatPanel({
   );
 }
 
+// Every message of the chat seen while the panel stands, so that none is
+// lost as the latest page moves on, with the way to read earlier ones
+// where there are more.
+function useEarlier(org: string, grn: string, said: readonly Said[]) {
+  const [seen, setSeen] = useState<ReadonlyMap<string, Said>>(new Map());
+  const [next, setNext] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const all = new Map(seen);
+  for (const one of said) all.set(one.id, one);
+  if (all.size !== seen.size) setSeen(all);
+  const load = useCallback(
+    (token: string) => {
+      setBusy(true);
+      setFailed(false);
+      earlierMessages(org, grn, token)
+        .then(
+          (page) => {
+            if (page.status !== "ok") return setFailed(true);
+            setSeen((now) => {
+              const more = new Map(now);
+              for (const one of page.said) more.set(one.id, one);
+              return more;
+            });
+            setNext(page.next);
+          },
+          () => setFailed(true),
+        )
+        .finally(() => setBusy(false));
+    },
+    [org, grn],
+  );
+  // The latest page is read once for where the earlier ones start.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    load("");
+  }, [load]);
+  return {
+    said: [...all.values()].sort(
+      (a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt),
+    ),
+    more: next ? () => load(next) : undefined,
+    busy,
+    failed,
+  };
+}
+
+// What of `made` the bot made itself: a page it only links is another's.
+function useMadeByBot(org: string, grn: string, made: readonly Made[]) {
+  const [own, setOwn] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const asked = useRef(new Set<string>());
+  const unread = made
+    .flatMap((one) => (one.kind === "page" && !own.has(one.id) ? [one.id] : []))
+    .join(" ");
+  useEffect(() => {
+    for (const id of unread.split(" ")) {
+      if (!id || asked.current.has(id)) continue;
+      asked.current.add(id);
+      // Asked again when the list next changes.
+      const again = () => void asked.current.delete(id);
+      readCoworkPage(org, id).then((answer) => {
+        if (!answer.ok) return again();
+        setOwn((now) => new Map(now).set(id, answer.value.author === grn));
+      }, again);
+    }
+  }, [org, grn, unread]);
+  return made.filter((one) => one.kind === "page" && own.get(one.id));
+}
+
 type Read = Awaited<ReturnType<typeof readCoworkPage>>;
 
 function MadePage({
   org,
+  name,
   page,
-  by,
+  time,
   close,
 }: {
   org: string;
+  /** The bot that made it. */
+  name: string;
   page: Page;
-  /** Who made it and when. */
-  by: ReactNode;
+  /** When it was linked, as the panel says a time. */
+  time: string;
   close: () => void;
 }) {
   const t = useTranslator();
@@ -165,33 +255,35 @@ function MadePage({
       : read?.ok === false
         ? read.message
         : undefined;
-  const title = found?.title || page.name;
   return (
-    <>
-      <PanelHead
-        title={title}
-        close={close}
-        closeLabel={t("chatPanel.close")}
-        action={
-          <Button asChild variant="outline" size="sm">
-            <Link href={orgHref(org, `cowork/${encodeURIComponent(page.id)}`)}>
-              {t("chatPanel.openInCowork")}
-            </Link>
-          </Button>
-        }
-      />
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-7 text-[0.9375rem] leading-7 max-md:px-5 max-md:py-6 max-md:text-base">
-        <h1 className="text-2xl font-semibold break-words">{title}</h1>
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          {by}
+    <PanelPage
+      title={found?.title || page.name}
+      face={<BotLookAvatar name={name} size={16} />}
+      author={name}
+      time={<time dateTime={page.at}>{time}</time>}
+      close={close}
+      closeLabel={t("chatPanel.close")}
+      action={
+        <Button asChild variant="outline" size="sm">
+          <Link href={orgHref(org, `cowork/${encodeURIComponent(page.id)}`)}>
+            {t("chatPanel.openInCowork")}
+          </Link>
+        </Button>
+      }
+    >
+      {failure !== undefined ? (
+        <p role="alert" className="text-sm text-danger">
+          {t("chatPanel.readFailed", { reason: failure })}
         </p>
-        {failure !== undefined && (
-          <p role="alert" className="text-sm text-danger">
-            {t("chatPanel.readFailed", { reason: failure })}
-          </p>
-        )}
-        {found?.kind === "page" && found.body && <Markdown text={found.body} />}
-      </div>
-    </>
+      ) : !found ? (
+        <RowsLoading />
+      ) : found.kind !== "page" ? (
+        <p className="text-muted-foreground">{t("chatPanel.elsewhere")}</p>
+      ) : found.body ? (
+        <Markdown text={found.body} page />
+      ) : (
+        <p className="text-muted-foreground">{t("chatPanel.empty")}</p>
+      )}
+    </PanelPage>
   );
 }

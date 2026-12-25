@@ -1,7 +1,16 @@
 "use client";
 
 import { ChevronLeft } from "lucide-react";
-import { Suspense, use, useRef, useState } from "react";
+import {
+  createContext,
+  Suspense,
+  use,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 import {
@@ -10,7 +19,7 @@ import {
   chatFoot,
   chatHead,
 } from "@garam/design/chat/shape.ts";
-import type { Made } from "@garam/design/chat/made.ts";
+import type { Said } from "@garam/design/chat/made.ts";
 import { PanelBack, PanelToggle } from "@garam/design/chat/panel.tsx";
 import { Button } from "@garam/design/ui/button";
 
@@ -31,6 +40,25 @@ import type { ShellChat } from "../../../../_components/org-shell";
 import { useStatuses } from "../../../../_components/use-statuses";
 import { ChatPanel, type PanelView } from "./chat-panel";
 
+// Whether the panel stands open, held through one chat being left for
+// another.
+type Held = { open: () => boolean; keep: (open: boolean) => void };
+const PanelHeld = createContext<Held | null>(null);
+
+function heldPanel(): Held {
+  let kept = false;
+  return { open: () => kept, keep: (open) => void (kept = open) };
+}
+
+/** Keeps the panel open from one chat to the next beneath it. */
+export function KeepPanel({ children }: { children: ReactNode }) {
+  const [held] = useState(heldPanel);
+  return <PanelHeld value={held}>{children}</PanelHeld>;
+}
+
+// The width a phone is, as `max-md` reads it.
+const PHONE = "(max-width: 767px)";
+
 /**
  * The open conversation: one line on who it is with, what was said, which
  * alone scrolls, and at the bottom where to write or why one cannot.
@@ -47,7 +75,7 @@ export function ThreadFrame({
   caption,
   profile,
   whose,
-  made,
+  said,
   read,
   foot,
   children,
@@ -66,8 +94,8 @@ export function ThreadFrame({
   profile: BotProfile | null;
   /** The chat as the list has it, with its organization and teams. */
   whose?: Pick<ShellChat, "org" | "orgName" | "teams" | "moreTeams">;
-  /** What the chat's bot made in it; none where the other end is none. */
-  made?: readonly Made[];
+  /** The messages of a chat with a bot; none where the other end is none. */
+  said?: readonly Said[];
   /** What the panel's times are read against. */
   read: ReadAt;
   /** What stands under the messages; none where they were not read. */
@@ -78,13 +106,43 @@ export function ThreadFrame({
   const panel = useBotProfile();
   const shown = profile !== null && panel.grn === profile.grn;
   const statusOf = useStatuses([org]);
-  const [view, setView] = useState<PanelView>();
+  const held = useContext(PanelHeld);
+  // Another chat finds an open panel at its first view.
+  const [view, setView] = useState<PanelView | undefined>(() =>
+    held?.open() && said ? { view: "chat" } : undefined,
+  );
+  const open = shown || view !== undefined;
+  useEffect(() => {
+    if (said) held?.keep(open);
+  });
   const toggle = useRef<HTMLButtonElement>(null);
+  // A phone's panel is the whole screen, and the way back leaves it
+  // before it leaves the chat: opening it adds a step to go back from.
+  const stepped = useRef(false);
+  const step = () => {
+    if (stepped.current || !window.matchMedia?.(PHONE).matches) return;
+    window.history.pushState({ panel: true }, "");
+    stepped.current = true;
+  };
   const closeAll = () => {
     setView(undefined);
     if (shown) panel.close();
     else toggle.current?.focus();
+    if (stepped.current) {
+      stepped.current = false;
+      window.history.back();
+    }
   };
+  useEffect(() => {
+    const back = () => {
+      if (!stepped.current) return;
+      stepped.current = false;
+      setView(undefined);
+      panel.close();
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  });
   const title = later ? (
     <Suspense fallback={name}>
       <LaterName later={later} name={name} />
@@ -125,11 +183,11 @@ export function ThreadFrame({
                   type="button"
                   data-bot-opener={profile.grn}
                   aria-expanded={shown}
-                  onClick={(event) =>
-                    shown
-                      ? panel.close()
-                      : panel.open(profile.grn, event.currentTarget)
-                  }
+                  onClick={(event) => {
+                    if (shown) return view ? panel.close() : closeAll();
+                    step();
+                    panel.open(profile.grn, event.currentTarget);
+                  }}
                   // The whole block opens it, the state's line included.
                   className="flex min-w-0 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
                 >
@@ -153,15 +211,17 @@ export function ThreadFrame({
               )
             )}
           </div>
-          {made && (
+          {said && (
             <PanelToggle
               ref={toggle}
               className="ml-auto"
               label={t("chatPanel.title")}
-              open={shown || view !== undefined}
-              onClick={() =>
-                shown || view ? closeAll() : setView({ view: "chat" })
-              }
+              open={open}
+              onClick={() => {
+                if (open) return closeAll();
+                step();
+                setView({ view: "chat" });
+              }}
             />
           )}
         </header>
@@ -184,14 +244,15 @@ export function ThreadFrame({
         </PanelBack.Provider>
       ) : (
         view &&
-        made && (
+        said && (
           <ChatPanel
             org={org}
+            grn={grn}
             name={name}
             view={view}
             show={setView}
             close={closeAll}
-            made={made}
+            said={said}
             read={read}
             openSettings={
               profile

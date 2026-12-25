@@ -2,12 +2,13 @@ import { useEffect, useRef } from "react";
 
 /**
  * What the keyboard does with a panel beside a screen: the panel takes
- * focus as it opens, and Escape closes it, unless something over it (a
+ * focus as it opens and as `view` changes, what held it being gone with
+ * the view left behind; Escape closes it, unless something over it (a
  * menu, a dialog) took the key first: those prevent its default as they
  * close, and a key that ends an input method's composition is theirs
  * too.
  */
-export function usePanelKeys(onClose: () => void) {
+export function usePanelKeys(onClose: () => void, view = "") {
   const panel = useRef<HTMLElement>(null);
   const close = useRef(onClose);
   useEffect(() => {
@@ -31,5 +32,11 @@ export function usePanelKeys(onClose: () => void) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
+  const shown = useRef(view);
+  useEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    panel.current?.focus();
+  }, [view]);
   return panel;
 }

@@ -104,7 +104,9 @@ export function BotProfilePanel({
         <div
           aria-hidden
           className="hidden shrink-0 xl:block"
-          style={{ width }}
+          // The screen keeps 480, as beside a chat; the panel stands
+          // over it where the room is short.
+          style={{ width: `min(${width}px, max(0px, 100% - 480px))` }}
         />
       )}
       <ProfilePanel
