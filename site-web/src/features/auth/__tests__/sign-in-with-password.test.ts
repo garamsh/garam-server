@@ -11,11 +11,12 @@ import { problem } from "@/testing/mocks/problem";
 // The cookie jar the action writes the session through. The shared
 // setup stubs `next/headers` for every file; this one also reads back
 // what was written, which is how the planted session is observed.
-const { planted } = vi.hoisted(() => ({
+const { planted, incoming } = vi.hoisted(() => ({
   planted: [] as Record<string, unknown>[],
+  incoming: new Headers(),
 }));
 vi.mock("next/headers", () => ({
-  headers: () => Promise.resolve(new Headers()),
+  headers: () => Promise.resolve(incoming),
   cookies: () =>
     Promise.resolve({
       get: (name: string) => ({ name, value: "test-session-token" }),
@@ -58,6 +59,25 @@ function refuses(message = "username or password is incorrect") {
 }
 
 describe("signInWithPassword", () => {
+  it("carries the visitor's forwarded address on to the api", async () => {
+    const forwarded: (string | null)[] = [];
+    server.use(
+      http.post(`${API_URL}/v1/auth/password/login`, ({ request }) => {
+        forwarded.push(request.headers.get("x-forwarded-for"));
+        return problem(401, "unauthenticated", "username or password");
+      }),
+    );
+    const credential = () => form({ username: "alice", password: PASSWORD });
+
+    incoming.set("x-forwarded-for", "203.0.113.9");
+    await signInWithPassword({ status: "idle" }, credential());
+    // The control: a request with no chain sends none.
+    incoming.delete("x-forwarded-for");
+    await signInWithPassword({ status: "idle" }, credential());
+
+    expect(forwarded).toEqual(["203.0.113.9", null]);
+  });
+
   it("posts the credential and plants the session garam issued", async () => {
     planted.length = 0;
     let sent: unknown;

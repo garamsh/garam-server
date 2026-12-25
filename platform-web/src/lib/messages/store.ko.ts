@@ -31,6 +31,7 @@ export const storeKo = {
   "store.order.state.withdrawn": "취소됨",
   "store.order.sent": "주문함",
   "store.order.deliveredStep": "전달",
+  "store.order.makerDeleted": "만든 조직이 삭제되어 답할 사람이 없습니다.",
   "store.order.steps": "단계",
   "store.order.talk": "{maker}와 대화",
   "store.order.noMessages": "아직 메시지가 없습니다.",

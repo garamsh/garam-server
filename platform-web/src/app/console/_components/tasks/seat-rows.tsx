@@ -11,8 +11,9 @@ import { InboxContext, type Letter } from "./inbox-context";
 import { When } from "./when";
 
 /**
- * The organizations' requests for the person's bot, above everything
- * else of the notifications for as long as they wait for an answer.
+ * The organizations' requests for the person's bot, and members'
+ * applications for the seats the person keeps, above everything else of
+ * the notifications for as long as they wait for an answer.
  */
 export function SeatRows({ letters }: { letters: readonly Letter[] }) {
   const t = useTranslator();
@@ -33,7 +34,7 @@ export function SeatRows({ letters }: { letters: readonly Letter[] }) {
             more={t("tasks.more.row")}
             avatar={<InboxInitial name={one.senderName} />}
             title={one.subject}
-            time={<When value={one.sentAt} />}
+            time={one.sentAt ? <When value={one.sentAt} /> : undefined}
             sender={one.senderName}
             organization={one.orgName}
             reason={t("seat.title")}

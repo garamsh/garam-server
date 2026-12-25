@@ -62,6 +62,10 @@ connector is `garamsh/garam-bot-operator`'s interface
   decision 11).
   `look` names the parts the bot is drawn with, set and kept in the same
   way ([garam ADR-0403](https://github.com/garamsh/garam/blob/b412706d0890142373ec8ea2e8835b325ff1f660/docs/architecture/adr/0403-a-personal-bots-record-holds-the-look-it-is-drawn-with-as-names-of-parts-and-an-errand-keeps-it-as-picked.md)).
+  `ai` is the engine and the model the bot runs on as its PC said
+  them, set and removed in the same way, shown to the owner and deciding
+  nothing
+  ([ADR-0417](./adr/0417-a-personal-bots-record-keeps-the-engine-and-model-its-pc-declares.md)).
   The first PC that declares its name takes a record that names none,
   and a request that does not name the record's PC neither deletes it
   nor declares over it (`bot.other_pc`). A declared bot's GRN
@@ -159,7 +163,10 @@ connector is `garamsh/garam-bot-operator`'s interface
   tombstone is a delete at the next generation carrying the identifier
   alone. Deleting the instance, or the installation it is an instance
   of, cascades to its declarations and their log, all but the
-  identifiers.
+  identifiers. Deleting the organization has each cluster delete what it
+  runs first (`bot.Removal`,
+  [ADR-0422](./adr/0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
+  decisions 6 and 7).
 - **A declared object is refused at the write unless the connector
   would admit it**, and is stored as admitted:
   - interface 1's own parser, `manifest.Parse` of

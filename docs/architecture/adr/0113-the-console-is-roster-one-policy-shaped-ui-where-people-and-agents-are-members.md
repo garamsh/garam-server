@@ -1,7 +1,8 @@
 # ADR 0113: The console is Roster, one policy-shaped UI where people and agents are members
 
-> Status: superseded in part by ADR-0116 (Members and the sidebar) and
-> ADR-0354 (Home's generated lede sentence)
+> Status: superseded in part by ADR-0116 (Members and the sidebar),
+> ADR-0354 (Home's generated lede sentence) and ADR-0424 (denied actions
+> on the shared Teams screen and its seats)
 > Date: 2026-10-18
 
 Drafted for #1547, which reserved this number. It supersedes

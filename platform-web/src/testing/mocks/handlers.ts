@@ -398,7 +398,13 @@ export const acmeDeletionPreview: OrgDeletionPreview = {
     policies: 2,
     bots: 1,
     operators: 1,
+    documents: 12,
+    files: 1,
   },
+  apps: [],
+  clusters: [],
+  ordersKept: 0,
+  confirmation: "as-shown",
 };
 
 /**
@@ -776,6 +782,9 @@ export const handlers = [
       params: Promise.resolve({ name: String(params.name) }),
     });
   }),
+  http.get(`${API_URL}/v1/orgs/:org/seats`, () =>
+    HttpResponse.json({ seats: [] }),
+  ),
   http.get(`${API_URL}/v1/me/bot-seats`, () =>
     HttpResponse.json({ seats: [] }),
   ),

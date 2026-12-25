@@ -61,7 +61,6 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.menu.admin": "관리",
   "shell.admin.overview": "개요",
   "shell.admin.members": "구성원",
-  "shell.admin.seats": "자리",
   "shell.admin.registeredBots": "등록된 봇",
   "shell.admin.teams": "팀",
   "shell.admin.projects": "프로젝트",

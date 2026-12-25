@@ -24,7 +24,7 @@ import { getSession } from "@/features/auth";
 import { slugFromGrn } from "@/lib/grn";
 import { checkPermissions } from "@/lib/permission-check";
 
-import { lookupGroups, lookupOrgMembers, orgPath } from "./orgs";
+import { listOrgs, lookupGroups, lookupOrgMembers, orgPath } from "./orgs";
 
 /**
  * The console's reads and writes of an organization's seats (garam
@@ -263,7 +263,7 @@ type Mine = Pick<
 > & {
   terms: Version;
   acceptedTerms?: Version;
-  request?: Pick<Schemas["BotSeatRequest"], "at">;
+  request?: Pick<Schemas["BotSeatRequest"], "id" | "at">;
 };
 
 const VersionParser = z.object({
@@ -284,7 +284,7 @@ const MyPageParser = parserFor<{ seats: Mine[]; nextPageToken?: string }>()(
         declinedVersion: z.number().int().optional(),
         terms: VersionParser,
         acceptedTerms: VersionParser.optional(),
-        request: z.object({ at: z.string() }).optional(),
+        request: z.object({ id: z.string(), at: z.string() }).optional(),
       }),
     ),
     nextPageToken: z.string().optional(),
@@ -300,6 +300,10 @@ export type SeatLetter = {
   terms: SeatTerms;
   // The terms the bot runs with, where these are a change of them.
   before?: SeatTerms;
+  // Which answer of the member's an answer names: the request's, and
+  // the version of the terms read.
+  request?: string;
+  version: number;
 };
 
 const termsOf = ({ name, job, instructions }: Version): SeatTerms => ({
@@ -330,6 +334,8 @@ export async function readSeatLetters(): Promise<SeatAnswer<SeatLetter[]>> {
           orgName: named(mine.organization),
           at: (state === "asked" && mine.request?.at) || terms.at,
           terms: termsOf(terms),
+          request: state === "asked" ? mine.request?.id : undefined,
+          version: terms.version,
           before: changed ? termsOf(accepted) : undefined,
         },
       ];
@@ -384,7 +390,6 @@ export async function makeSeat(
   org: string,
   draft: {
     terms: SeatTerms & { instructions: string };
-    about: string;
     teams: string[];
   },
 ): Promise<SeatAnswer<{ teamsFailed: boolean }>> {
@@ -394,7 +399,6 @@ export async function makeSeat(
       SeatParser,
       json("POST", {
         terms: draft.terms,
-        about: draft.about || undefined,
         teams: draft.teams,
       }),
     );
@@ -427,16 +431,13 @@ export async function setSeatTeams(
   return answer(async () => {
     const read = await garamFetchAuthenticated(seatPath(org, seat), SeatParser);
     const before = read.teams.map((team) => team.id);
-    await garamFetchAuthenticated(
-      seatPath(org, seat),
-      z.unknown(),
-      json("PATCH", { teams }),
-    );
     const { rights } = await garamFetchAuthenticated(
       `${seatPath(org, seat)}/rights`,
       RightListParser,
     );
     const held = rights.filter((right) => right.kind === "team");
+    // A left team's right goes first, so a change that stops halfway
+    // leaves the seat with less, never with a team it isn't in.
     for (const right of held) {
       if (before.includes(right.resource) && !teams.includes(right.resource)) {
         await garamFetchAuthenticated(
@@ -446,6 +447,11 @@ export async function setSeatTeams(
         );
       }
     }
+    await garamFetchAuthenticated(
+      seatPath(org, seat),
+      z.unknown(),
+      json("PATCH", { teams }),
+    );
     for (const team of teams) {
       if (!held.some((right) => right.resource === team)) {
         await addTeamRight(org, seat, team);
@@ -625,5 +631,73 @@ export async function endSeat(
       { method: "DELETE" },
     );
     return null;
+  });
+}
+
+/** The member declines a request made of them. */
+export async function declineSeat(
+  org: string,
+  request: string,
+  version: number,
+): Promise<SeatAnswer<null>> {
+  return answer(async () => {
+    await garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/seat-requests/${orgPath(request)}/refusal`,
+      z.unknown(),
+      json("POST", { version }),
+    );
+    return null;
+  });
+}
+
+/** The member declines the later terms of the seat their bot is in. */
+export async function declineSeatTerms(
+  org: string,
+  seat: string,
+  version: number,
+): Promise<SeatAnswer<null>> {
+  return answer(async () => {
+    await garamFetchAuthenticated(
+      `${seatPath(org, seat)}/terms/refusal`,
+      z.unknown(),
+      json("POST", { version }),
+    );
+    return null;
+  });
+}
+
+/** A member's application for a seat of an organization the caller keeps. */
+export type SeatApplicationLetter = {
+  org: string;
+  orgName: string;
+  seat: Seat;
+};
+
+/**
+ * The applications that wait in every organization whose seats the
+ * caller keeps, and why one of them could not be read, which leaves the
+ * others standing.
+ */
+export async function readSeatApplications(): Promise<
+  SeatAnswer<{ list: SeatApplicationLetter[]; failure?: string }>
+> {
+  return answer(async () => {
+    let failure: string | undefined;
+    const read = await Promise.all(
+      (await listOrgs()).map(async (org) => {
+        const slug = slugFromGrn(org.grn);
+        // A question that fails is no refusal.
+        if (!(await mayKeepSeats(slug).catch(() => true))) return [];
+        const seats = await readSeats(slug);
+        if (!seats.ok) {
+          failure = seats.message;
+          return [];
+        }
+        return seats.data
+          .filter((seat) => seat.state === "applied" && seat.request)
+          .map((seat) => ({ org: slug, orgName: org.name, seat }));
+      }),
+    );
+    return { list: read.flat(), failure };
   });
 }

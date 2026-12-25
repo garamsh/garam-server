@@ -88,14 +88,6 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     items: {},
   },
   {
-    // The places the organization keeps for members' bots (ADR-0394).
-    segment: "seats",
-    label: "nav.seats",
-    icon: Bot,
-    reads: ["iam:bot.read"],
-    items: {},
-  },
-  {
     // The personal bots members registered with the organization
     // (ADR-0251), each with where it runs and its isolation.
     segment: "registered-bots",

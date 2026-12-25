@@ -15,6 +15,7 @@ import {
 import { OrgFilter } from "@garam/design/inbox/org-filter.tsx";
 import { TaskList } from "@garam/design/inbox/task-list.tsx";
 import { SeatsProvider } from "@garam/design/seats/env.tsx";
+import { SeatApplication } from "@garam/design/seats/application.tsx";
 import { SeatRequest } from "@garam/design/seats/request.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { lookOfAnswer } from "@garam/design/lib/bot-look";
@@ -42,8 +43,12 @@ import {
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "../cowork/links";
-import { seatLetters } from "../seats/seat-letters";
-import { seatsEnv } from "../seats/seats-port";
+import {
+  declineLetter,
+  seatApplications,
+  seatLetters,
+} from "../seats/seat-letters";
+import { seatsEnv, seatsPort } from "../seats/seats-port";
 import { UnreadLine } from "../unread-line";
 import { useStatuses } from "../use-statuses";
 import { merged, type Missed, readEveryOrg, without } from "./every-org";
@@ -174,11 +179,14 @@ function useDone(pages: number, asked: ReadonlySet<string>) {
 export function Inbox({
   person,
   initialTab,
+  download,
   children,
 }: {
   /** The signed-in person's GRN. */
   person: string;
   initialTab: "tasks" | "notices";
+  /** Where the desktop app is had. */
+  download: string;
   children: React.ReactNode;
 }) {
   const t = useTranslator();
@@ -206,7 +214,22 @@ export function Inbox({
   }, [person, tasks, notices.data]);
   // What of the person's seats waits for an answer.
   const seats = usePolled(seatLetters, INBOX_MS);
-  const asking: Letter[] = (seats.data ?? []).map((one) => ({
+  // And the applications for the seats the person keeps.
+  const applications = usePolled(seatApplications, INBOX_MS);
+  const applied: Letter[] = (applications.data?.list ?? []).map((one) => ({
+    id: one.seat.id,
+    org: one.org,
+    orgName: one.orgName,
+    senderName: one.seat.request!.member,
+    subject: t("seat.applied.subject", {
+      member: one.seat.request!.member,
+      name: one.seat.name,
+    }),
+    body: "",
+    sentAt: "",
+    application: one.seat,
+  }));
+  const requests: Letter[] = (seats.data ?? []).map((one) => ({
     id: one.id,
     org: one.org,
     orgName: one.orgName,
@@ -217,8 +240,19 @@ export function Inbox({
     }),
     body: "",
     sentAt: one.at,
-    seat: { terms: one.terms, before: one.before },
+    seat: {
+      terms: one.terms,
+      before: one.before,
+      id: one.id,
+      request: one.request,
+      version: one.version,
+    },
   }));
+  const asking = [...requests, ...applied];
+  const seatsUnread =
+    !!seats.failure ||
+    !!applications.failure ||
+    applications.data?.failure !== undefined;
   const [selected, setSelected] = useState<Task>();
   const [hidden, setHidden] = useState(false);
   // The row to return the focus to, once the list is in sight again.
@@ -274,7 +308,9 @@ export function Inbox({
   const inOrg = (org: string | undefined) => !only || org === only;
   // Narrowing takes an open mail of another organization out of sight.
   const answeredSeat =
-    letter?.seat && seats.data && !asking.some((one) => one.id === letter.id);
+    ((letter?.seat && seats.data) ||
+      (letter?.application && applications.data)) &&
+    !asking.some((one) => one.id === letter.id);
   const shownLetter =
     letter && !answeredSeat && inOrg(letter.org.split("/").pop())
       ? letter
@@ -288,8 +324,9 @@ export function Inbox({
     mail?.length === 0 &&
     !open.failure &&
     !read.failure &&
-    !seats.failure &&
+    !seatsUnread &&
     seats.data?.length === 0 &&
+    applications.data?.list.length === 0 &&
     !!open.data &&
     !!read.data &&
     !!tasks &&
@@ -406,11 +443,14 @@ export function Inbox({
             hidden={empty || tab !== "notices"}
             className={empty || tab !== "notices" ? "hidden" : "pb-4"}
           >
-            {tab === "notices" && !!seats.failure && (
+            {tab === "notices" && seatsUnread && (
               <UnreadLine
                 words={t("seat.inbox.unread")}
                 retry={t("orgMail.retry")}
-                again={seats.refresh}
+                again={() => {
+                  seats.refresh();
+                  applications.refresh();
+                }}
               />
             )}
             {tab === "notices" && (
@@ -465,7 +505,15 @@ export function Inbox({
                 takeFocus={hidden}
               />
             ) : tab === "notices" && shownLetter ? (
-              <LetterPane letter={shownLetter} />
+              <LetterPane
+                key={shownLetter.id}
+                letter={shownLetter}
+                download={download}
+                answered={() => {
+                  seats.refresh();
+                  applications.refresh();
+                }}
+              />
             ) : (
               <InboxChoose
                 line={t(
@@ -480,12 +528,25 @@ export function Inbox({
   );
 }
 
+const slugOf = (grn: string) => grn.split("/").pop()!;
+
 // An organization's mail, read beside the list.
-function LetterPane({ letter }: { letter: Letter }) {
+function LetterPane({
+  letter,
+  download,
+  answered,
+}: {
+  letter: Letter;
+  download: string;
+  /** Called once a seat's letter is answered. */
+  answered: () => void;
+}) {
   const locale = useLocale();
   const t = useTranslator();
   const env = useMemo(() => seatsEnv(t), [t]);
-  const when = <LocalTime value={letter.sentAt} locale={locale} />;
+  const when = letter.sentAt ? (
+    <LocalTime value={letter.sentAt} locale={locale} />
+  ) : null;
   return (
     <>
       <InboxDetailHead
@@ -498,15 +559,39 @@ function LetterPane({ letter }: { letter: Letter }) {
       />
       <InboxReading>
         {letter.seat ? (
-          // A seat is accepted on the PC its bot will run on.
+          // A seat is accepted on the PC its bot will run on, and
+          // declined here too.
           <SeatsProvider env={env}>
             <SeatRequest
               organization={letter.orgName}
               when={when}
               terms={letter.seat.terms}
               before={letter.seat.before}
+              decline={() =>
+                declineLetter(slugOf(letter.org), {
+                  ...letter.seat!,
+                  seat: letter.seat!.id,
+                }).then(answered)
+              }
+              app={
+                letter.seat.request
+                  ? {
+                      open: `garam://inbox/seat/${slugOf(letter.org)}/${slugOf(letter.seat.request)}`,
+                      download,
+                    }
+                  : undefined
+              }
             />
           </SeatsProvider>
+        ) : letter.application ? (
+          <SeatApplication
+            env={env}
+            port={seatsPort}
+            org={letter.org}
+            organization={letter.orgName}
+            seat={letter.application}
+            done={answered}
+          />
         ) : (
           <InboxLetter subject={letter.subject} when={when}>
             <Markdown text={letter.body} />

@@ -134,6 +134,30 @@ func (q *Queries) AnswerTeamMail(ctx context.Context, arg AnswerTeamMailParams) 
 	return err
 }
 
+const beginDeletion = `-- name: BeginDeletion :exec
+INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
+VALUES ($1, $2, $3, now() + make_interval(secs => $4::float8))
+ON CONFLICT (org_grn) DO UPDATE
+SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at
+`
+
+type BeginDeletionParams struct {
+	OrgGrn       string
+	Confirmation string
+	MemberGrns   []string
+	LastsSeconds float64
+}
+
+func (q *Queries) BeginDeletion(ctx context.Context, arg BeginDeletionParams) error {
+	_, err := q.db.Exec(ctx, beginDeletion,
+		arg.OrgGrn,
+		arg.Confirmation,
+		arg.MemberGrns,
+		arg.LastsSeconds,
+	)
+	return err
+}
+
 const claimInvitation = `-- name: ClaimInvitation :one
 UPDATE invitations SET accepted_at = $1
 WHERE token = $2 AND accepted_at IS NULL
@@ -196,7 +220,9 @@ SELECT
     (SELECT count(*) FROM groups      g WHERE g.org_grn = $1) AS group_count,
     (SELECT count(*) FROM projects    p WHERE p.org_grn = $1) AS project_count,
     (SELECT count(*) FROM org_members m WHERE m.org_grn = $1) AS member_count,
-    (SELECT count(*) FROM invitations i WHERE i.org_grn = $1) AS invitation_count
+    (SELECT count(*) FROM invitations i WHERE i.org_grn = $1) AS invitation_count,
+    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind IN ('page', 'canvas')) AS document_count,
+    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind = 'file') AS file_count
 `
 
 type CountOrgContentsRow struct {
@@ -204,10 +230,12 @@ type CountOrgContentsRow struct {
 	ProjectCount    int64
 	MemberCount     int64
 	InvitationCount int64
+	DocumentCount   int64
+	FileCount       int64
 }
 
 // What this organization holds of what DeleteOrg's cascade removes,
-// counted in one round trip so the four numbers describe one moment.
+// counted in one round trip so the numbers describe one moment.
 // Each count is of the rows keyed on the organization itself; the rows
 // keyed on those in turn -- group_members, project_members -- go with
 // their parent and are not counted separately.
@@ -219,6 +247,8 @@ func (q *Queries) CountOrgContents(ctx context.Context, orgGrn string) (CountOrg
 		&i.ProjectCount,
 		&i.MemberCount,
 		&i.InvitationCount,
+		&i.DocumentCount,
+		&i.FileCount,
 	)
 	return i, err
 }
@@ -447,6 +477,23 @@ DELETE FROM team_mail WHERE team_grn = $1 AND direction = 'in'
 func (q *Queries) DeleteTeamMail(ctx context.Context, grn string) error {
 	_, err := q.db.Exec(ctx, deleteTeamMail, grn)
 	return err
+}
+
+const deletionStands = `-- name: DeletionStands :one
+SELECT EXISTS (
+    SELECT 1 FROM org_deletions d
+    WHERE d.org_grn = $1 AND d.expires_at > now()
+      AND NOT EXISTS (SELECT 1 FROM org_members m
+                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns))
+) AS stands
+`
+
+// Whether a deletion that has not lapsed is of who is a member now.
+func (q *Queries) DeletionStands(ctx context.Context, orgGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, deletionStands, orgGrn)
+	var stands bool
+	err := row.Scan(&stands)
+	return stands, err
 }
 
 const getGroup = `-- name: GetGroup :one
@@ -691,6 +738,61 @@ func (q *Queries) GroupsNear(ctx context.Context, grns []string) ([]GroupsNearRo
 			&i.Grn,
 			&i.Name,
 			&i.Side,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const holdOrg = `-- name: HoldOrg :execrows
+SELECT 1 FROM orgs WHERE grn = $1 FOR UPDATE
+`
+
+// Held while a deletion begins, so whoever joins meanwhile is either
+// among the members it reads or refused by migration 000216's trigger.
+func (q *Queries) HoldOrg(ctx context.Context, grn string) (int64, error) {
+	result, err := q.db.Exec(ctx, holdOrg, grn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const installedElsewhere = `-- name: InstalledElsewhere :many
+SELECT a.grn AS app_grn, a.name, n.org_grn,
+       (SELECT count(*) FROM running_declarations d JOIN instances i ON i.grn = d.instance_grn
+        WHERE i.installation_grn = n.grn AND d.kind = 'Bot')::int AS bots
+FROM apps a JOIN installations n ON n.app_grn = a.grn
+WHERE a.org_grn = $1::text AND n.org_grn <> a.org_grn
+ORDER BY a.name, a.grn, n.org_grn
+`
+
+type InstalledElsewhereRow struct {
+	AppGrn string
+	Name   string
+	OrgGrn string
+	Bots   int32
+}
+
+func (q *Queries) InstalledElsewhere(ctx context.Context, orgGrn string) ([]InstalledElsewhereRow, error) {
+	rows, err := q.db.Query(ctx, installedElsewhere, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InstalledElsewhereRow
+	for rows.Next() {
+		var i InstalledElsewhereRow
+		if err := rows.Scan(
+			&i.AppGrn,
+			&i.Name,
+			&i.OrgGrn,
+			&i.Bots,
 		); err != nil {
 			return nil, err
 		}
@@ -1454,6 +1556,41 @@ func (q *Queries) MoveGroup(ctx context.Context, arg MoveGroupParams) (Group, er
 	return i, err
 }
 
+const nameDeletion = `-- name: NameDeletion :exec
+SELECT set_config('garam.org_deletion', $1::text, true)
+`
+
+// Names the organization this transaction deletes, which the trigger
+// orgs_begun asks for.
+func (q *Queries) NameDeletion(ctx context.Context, org string) error {
+	_, err := q.db.Exec(ctx, nameDeletion, org)
+	return err
+}
+
+const orgMemberGRNs = `-- name: OrgMemberGRNs :many
+SELECT user_grn FROM org_members WHERE org_grn = $1 ORDER BY user_grn
+`
+
+func (q *Queries) OrgMemberGRNs(ctx context.Context, orgGrn string) ([]string, error) {
+	rows, err := q.db.Query(ctx, orgMemberGRNs, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_grn string
+		if err := rows.Scan(&user_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, user_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putGroupGrant = `-- name: PutGroupGrant :execrows
 INSERT INTO group_grants (group_grn, resource_grn, project_grn, role, granted_by, granted_at)
 SELECT g.grn, $1, p.grn, $2, $3, $4
@@ -1594,6 +1731,25 @@ type RemoveProjectMembershipsInOrgParams struct {
 func (q *Queries) RemoveProjectMembershipsInOrg(ctx context.Context, arg RemoveProjectMembershipsInOrgParams) error {
 	_, err := q.db.Exec(ctx, removeProjectMembershipsInOrg, arg.MemberGrn, arg.OrgGrn)
 	return err
+}
+
+const renewDeletion = `-- name: RenewDeletion :execrows
+UPDATE org_deletions SET expires_at = now() + make_interval(secs => $1::float8)
+WHERE org_grn = $2 AND confirmation = $3 AND expires_at > now()
+`
+
+type RenewDeletionParams struct {
+	LastsSeconds float64
+	OrgGrn       string
+	Confirmation string
+}
+
+func (q *Queries) RenewDeletion(ctx context.Context, arg RenewDeletionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renewDeletion, arg.LastsSeconds, arg.OrgGrn, arg.Confirmation)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const resumeOrgMember = `-- name: ResumeOrgMember :one

@@ -102,6 +102,25 @@ func lookFromAPI(in *apigen.BotLook) (botlook.Look, error) {
 	return out, nil
 }
 
+// personalAIFromAPI is what a declaration says the bot runs on, none
+// where it says nothing. An engine or a model sent empty is refused,
+// since it names nothing and an absent one says that.
+func personalAIFromAPI(in *apigen.PersonalBotAI) (botrecord.AI, error) {
+	if in == nil {
+		return botrecord.AI{}, nil
+	}
+	out := botrecord.AI{Engine: in.Engine}
+	if in.Model != nil {
+		if out.Model = *in.Model; out.Model == "" {
+			return botrecord.AI{}, botrecord.ErrAIInvalid
+		}
+	}
+	if out.Engine == "" {
+		return botrecord.AI{}, botrecord.ErrAIInvalid
+	}
+	return out, nil
+}
+
 func personalBotToAPI(b botrecord.PersonalBot) apigen.PersonalBot {
 	out := apigen.PersonalBot{Grn: b.GRN.String(), Name: b.Name, CreatedAt: b.CreatedAt,
 		SwitchedOffAt: b.SwitchedOffAt}
@@ -115,6 +134,9 @@ func personalBotToAPI(b botrecord.PersonalBot) apigen.PersonalBot {
 		out.DisplayName = &b.DisplayName
 	}
 	out.Look = lookToAPI(b.Look)
+	if b.AI.Engine != "" {
+		out.Ai = &apigen.PersonalBotAI{Engine: b.AI.Engine, Model: optional(b.AI.Model)}
+	}
 	return out
 }
 
@@ -183,6 +205,10 @@ func (s *Server) DeclarePersonalBot(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if d.Look, err = lookFromAPI(req.Look); err != nil {
+		writeError(w, err)
+		return
+	}
+	if d.AI, err = personalAIFromAPI(req.Ai); err != nil {
 		writeError(w, err)
 		return
 	}

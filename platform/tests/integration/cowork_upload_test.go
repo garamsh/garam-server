@@ -662,7 +662,7 @@ func TestCoworkUpload_AnOrganizationsObjectsOutliveIt(t *testing.T) {
 	u, err := w.store.StartUpload(ctx, w.org, w.ada, document.UploadDraft{Name: "b.bin", Size: 5})
 	require.NoError(t, err)
 	require.NoError(t, w.store.PutUploadPart(ctx, w.org, w.ada, u.ID, 0, randomBytes(5)))
-	require.NoError(t, w.orgs.DeleteOrg(ctx, w.org))
+	require.NoError(t, deleteOrg(ctx, w.orgs, w.org))
 	for _, table := range []string{"cowork_space_keys", "cowork_blobs", "cowork_blob_pieces", "cowork_nodes"} {
 		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table), table)
 	}

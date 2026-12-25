@@ -1,21 +1,12 @@
-import { act, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import SeatsPage from "@/app/console/orgs/[org]/seats/page";
+import { SeatList } from "@/app/console/_components/seats/seat-list";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
-import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
-vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
-vi.mock("next/navigation", async (original) => ({
-  ...(await original<typeof import("next/navigation")>()),
-  useRouter: () => ({ push: () => {}, refresh: () => {} }),
-  usePathname: () => "/console/orgs/acme/seats",
-}));
-
-const params = { params: Promise.resolve({ org: "acme" }) };
 const SEAT = "grn:acme/iam/seat/4k7q2m";
 
 const seat = {
@@ -37,13 +28,9 @@ function seats(more: Record<string, unknown> = {}) {
   );
 }
 
-async function open() {
-  await act(async () => {
-    await renderServerComponent(SeatsPage(params));
-  });
-}
+const open = () => render(<SeatList org="acme" />);
 
-describe("the organization's seats", () => {
+describe("the organization's seats beside its bots", () => {
   it("asks a member for a bot with the confirmed rights, naming the version read", async () => {
     seats();
     const sent: unknown[] = [];
@@ -79,7 +66,7 @@ describe("the organization's seats", () => {
         },
       ),
     );
-    await open();
+    open();
     const user = userEvent.setup();
 
     await user.click(
@@ -130,7 +117,7 @@ describe("the organization's seats", () => {
         ),
       ),
     );
-    await open();
+    open();
     const user = userEvent.setup();
 
     await user.click(
@@ -164,7 +151,7 @@ describe("the organization's seats", () => {
         },
       ),
     );
-    await open();
+    open();
     const user = userEvent.setup();
 
     await user.click(
@@ -225,7 +212,7 @@ describe("the organization's seats", () => {
         },
       ),
     );
-    await open();
+    open();
     const user = userEvent.setup();
 
     await user.click(
@@ -238,8 +225,8 @@ describe("the organization's seats", () => {
 
     await vi.waitFor(() =>
       expect(sent).toEqual([
-        { teams: [care] },
         "e1 gone",
+        { teams: [care] },
         { kind: "team", resource: care },
       ]),
     );

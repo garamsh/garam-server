@@ -60,7 +60,6 @@ export const shellEn = {
   "shell.menu.admin": "Admin",
   "shell.admin.overview": "Overview",
   "shell.admin.members": "Members",
-  "shell.admin.seats": "Seats",
   "shell.admin.registeredBots": "Registered bots",
   "shell.admin.teams": "Teams",
   "shell.admin.projects": "Projects",

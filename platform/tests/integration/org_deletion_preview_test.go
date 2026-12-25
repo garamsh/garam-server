@@ -35,7 +35,7 @@ func TestOrgDeletionPreview_CountsRowsNotAPage(t *testing.T) {
 	orgs := orgpg.New(p)
 	orgGRN := orgRootGRN("preview-paging")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgGRN, "preview-paging")))
-	t.Cleanup(func() { _ = orgs.DeleteOrg(ctx, orgGRN) })
+	t.Cleanup(func() { _ = deleteOrg(ctx, orgs, orgGRN) })
 
 	const groups = 5
 	for i := range groups {
@@ -78,8 +78,8 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgGRN, "cascade")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(otherGRN, "other")))
 	t.Cleanup(func() {
-		_ = orgs.DeleteOrg(ctx, orgGRN)
-		_ = orgs.DeleteOrg(ctx, otherGRN)
+		_ = deleteOrg(ctx, orgs, orgGRN)
+		_ = deleteOrg(ctx, orgs, otherGRN)
 	})
 
 	ownerGRN := grn.New(grn.RootOwner, user.ServiceType, "preview-owner")
@@ -104,6 +104,12 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, bots.Create(ctx, a))
 
+	for kind, n := range map[string]int{"page": 2, "canvas": 1, "file": 4, "chat_room": 1} {
+		execSQL(t, p, `INSERT INTO cowork_nodes (org_grn, title, kind, author_grn, editor_grn, size, position, trashed_at)
+			SELECT $1, 'x', $2, $3, $3, 1, i::text, CASE WHEN i = 1 THEN now() END FROM generate_series(1, $4::int) i`,
+			orgGRN.String(), kind, ownerGRN.String(), n)
+	}
+
 	// Before. Taken while the rows exist, because the delete below
 	// leaves nothing to compare against.
 	contents, err := orgs.CountOrgContents(ctx, orgGRN)
@@ -112,6 +118,8 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 	assert.Equal(t, 1, contents.Projects)
 	assert.Equal(t, 1, contents.Members)
 	assert.Equal(t, 1, contents.Invitations)
+	assert.Equal(t, 3, contents.Documents)
+	assert.Equal(t, 4, contents.Files)
 
 	botCounts, err := bots.CountByOrg(ctx, orgGRN)
 	require.NoError(t, err)
@@ -123,7 +131,7 @@ func TestOrgDeletionPreview_CountsMatchWhatTheCascadeTakes(t *testing.T) {
 
 	// After. Everything counted is gone, which is what makes the
 	// numbers above a statement about the delete and not a census.
-	require.NoError(t, orgs.DeleteOrg(ctx, orgGRN))
+	require.NoError(t, deleteOrg(ctx, orgs, orgGRN))
 
 	_, err = orgs.GetGroup(ctx, groupGRN)
 	assert.True(t, errorx.IsKind(err, errorx.KindNotFound), "groups go")
@@ -153,10 +161,10 @@ func TestOrgDeletionPreview_CertificateAuthorityTableIsGone(t *testing.T) {
 
 	held := orgRootGRN("preview-ca-former")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(held, "former")))
-	t.Cleanup(func() { _ = orgs.DeleteOrg(ctx, held) })
+	t.Cleanup(func() { _ = deleteOrg(ctx, orgs, held) })
 
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM information_schema.tables
 		WHERE table_schema = current_schema() AND table_name = 'certificate_authorities'`),
 		"the table an earlier release wrote is dropped")
-	require.NoError(t, orgs.DeleteOrg(ctx, held), "deleting the organization needs no row of it")
+	require.NoError(t, deleteOrg(ctx, orgs, held), "deleting the organization needs no row of it")
 }

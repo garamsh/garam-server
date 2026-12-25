@@ -197,11 +197,15 @@ func TestBotRecord_ADeclarationSetsOrRemovesTheNameAndTheLook(t *testing.T) {
 		assert.Equal(t, d.DisplayName, got.DisplayName, "and kept")
 		assert.Equal(t, d.Look, b.Look, "answered")
 		assert.Equal(t, d.Look, got.Look, "and kept")
+		assert.Equal(t, d.AI, b.AI, "answered")
+		assert.Equal(t, d.AI, got.AI, "and kept")
 		return got
 	}
 
-	plain := declare(botrecord.Declaration{Name: "bot-2", DisplayName: "검토 봇", Look: botlook.Look{Color: "mint", Head: "beret"}})
-	bound := declare(botrecord.Declaration{Name: "bot-2", PC: deskPC, DisplayName: "첫 이름", Look: botlook.Look{Color: "coral", Face: "glasses", Tool: "pen"}})
+	plain := declare(botrecord.Declaration{Name: "bot-2", DisplayName: "검토 봇", Look: botlook.Look{Color: "mint", Head: "beret"},
+		AI: botrecord.AI{Engine: "claude-code", Model: "claude-opus-5-6"}})
+	bound := declare(botrecord.Declaration{Name: "bot-2", PC: deskPC, DisplayName: "첫 이름", Look: botlook.Look{Color: "coral", Face: "glasses", Tool: "pen"},
+		AI: botrecord.AI{Engine: "codex"}})
 	assert.Equal(t, plain.GRN, bound.GRN, "the record a PC takes")
 	renamed := declare(botrecord.Declaration{Name: "bot-2", PC: deskPC, DisplayName: "새 이름", Look: botlook.Look{Color: "coral"}})
 	assert.Equal(t, plain.GRN, renamed.GRN, "a rename is the same bot")
@@ -287,7 +291,7 @@ func TestBotRecord_AnOrganizationsBotSwitchIsKeptUntilUndone(t *testing.T) {
 
 	_, err = s.SetSwitch(ctx, acme, reviewer, true)
 	require.NoError(t, err)
-	require.NoError(t, orgpg.New(p).DeleteOrg(ctx, orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgpg.New(p), orgRootGRN("acme")))
 	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM bot_switch_offs"), "a deleted organization's switches go with it")
 }
 

@@ -80,7 +80,7 @@ func TestChangeAudit_RecordsMembershipChangesInTheChange(t *testing.T) {
 	// A membership that goes with its organization writes no event of
 	// its own, and the organization's events go with it.
 	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(orgG, member, org.RoleOwner)))
-	require.NoError(t, orgs.DeleteOrg(ctx, orgG))
+	require.NoError(t, deleteOrg(ctx, orgs, orgG))
 	var left int
 	require.NoError(t, p.QueryRow(ctx, `SELECT count(*) FROM audit_change_events WHERE org_grn = $1`,
 		orgG.String()).Scan(&left))

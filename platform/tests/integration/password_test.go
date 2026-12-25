@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -106,56 +107,219 @@ func TestPasswordCredentialStore_ClassifiesWhatTheSchemaRefuses(t *testing.T) {
 		"a credential for a user that does not exist names the missing row")
 }
 
-// TestPasswordAttemptStore_BoundsWhatIsLive drives the statement that
-// enforces the bound, against the database that enforces it. ADR-0030
-// put the decision in the writing statement so it holds across every
-// replica; ADR-0041 applies the same shape to the Argon2id
-// computation, and this is the SQL doing it.
-//
-// Releasing a slot and recording once more is the control: it shows the
-// refusal tracks the attempts still live rather than the number of
-// calls made, which would refuse the last one too.
+// fillAttempts writes n live verifications of others, each of its own
+// client and holder, in one statement.
+func fillAttempts(t *testing.T, p *pgxpool.Pool, n int, lasts string) {
+	t.Helper()
+	execSQL(t, p, `INSERT INTO password_attempts (attempt_id, client, holder, name, expires_at)
+		SELECT 'filled-' || i, 'client-' || i, 'holder-' || i, 'name-' || i, now() + $2::interval FROM generate_series(1, $1::int) i`, n, lasts)
+}
+
+// TestPasswordAttemptStore_BoundsWhatIsLive drives the statements that
+// hold the bounds of ADR-0415, against the database that holds
+// them. Releasing a slot and recording once more is the control: a
+// refusal tracks the attempts still live and not the calls made.
 func TestPasswordAttemptStore_BoundsWhatIsLive(t *testing.T) {
+	p := pool(t)
+	ctx := context.Background()
+	attempts := authnpg.NewPasswordAttemptStore(p)
+	rows := func() int { return countRows(t, p, "SELECT count(*) FROM password_attempts") }
+	for _, tc := range []struct {
+		name  string
+		bound int
+		// at is the i-th attempt under the bound, and beside are those the
+		// bound does not hold.
+		at     func(i int) authn.PasswordAttempt
+		beside []authn.PasswordAttempt
+	}{
+		{"one username from one client", authn.MaxPasswordAttemptsPerHolder,
+			func(i int) authn.PasswordAttempt {
+				return authn.NewSignInAttempt(fmt.Sprint(i), near, "alice")
+			},
+			[]authn.PasswordAttempt{authn.NewSignInAttempt("beside", far, "alice")}},
+		{"one sign-in's changes", authn.MaxPasswordAttemptsPerHolder,
+			func(i int) authn.PasswordAttempt { return authn.NewChangeAttempt(fmt.Sprint(i), "sign-in", "alice") },
+			[]authn.PasswordAttempt{authn.NewChangeAttempt("beside", "another", "alice")}},
+		{"one account's changes", authn.MaxPasswordChangeAttemptsPerAccount,
+			func(i int) authn.PasswordAttempt {
+				return authn.NewChangeAttempt(fmt.Sprint(i), fmt.Sprint("sign-in-", i), "alice")
+			},
+			[]authn.PasswordAttempt{
+				authn.NewChangeAttempt("beside", "sign-in-0", "bob"),
+				authn.NewSignInAttempt("beside-too", near, "alice"),
+			}},
+		{"one IPv6 network", authn.MaxPasswordAttemptsPerNetwork,
+			func(i int) authn.PasswordAttempt {
+				return authn.NewSignInAttempt(fmt.Sprint(i),
+					authn.Client{Address: fmt.Sprint("network-client-", i), Network: "2001:db8:1::/48"}, fmt.Sprint("user-", i))
+			},
+			[]authn.PasswordAttempt{
+				authn.NewSignInAttempt("beside", authn.Client{Address: "network-client-0", Network: "2001:db8:2::/48"}, "user-0"),
+				authn.NewSignInAttempt("beside-too", near, "user-0"),
+			}},
+		// One network's many clients leave the username to everybody else.
+		{"one username from one IPv6 network", authn.MaxPasswordAttemptsPerNameAndNetwork,
+			func(i int) authn.PasswordAttempt {
+				return authn.NewSignInAttempt(fmt.Sprint(i),
+					authn.Client{Address: fmt.Sprint("network-client-", i), Network: "2001:db8:1::/48"}, "alice")
+			},
+			[]authn.PasswordAttempt{
+				authn.NewSignInAttempt("beside", authn.Client{Address: "elsewhere", Network: "2001:db8:2::/48"}, "alice"),
+				authn.NewSignInAttempt("beside-too", near, "alice"),
+				authn.NewSignInAttempt("beside-it", authn.Client{Address: "network-client-0", Network: "2001:db8:1::/48"}, "bob"),
+			}},
+		{"one client", authn.MaxPasswordAttemptsPerClient,
+			func(i int) authn.PasswordAttempt {
+				return authn.NewSignInAttempt(fmt.Sprint(i), near, fmt.Sprint("user-", i))
+			},
+			[]authn.PasswordAttempt{authn.NewSignInAttempt("beside", far, "user-0")}},
+		{"one username from everywhere", authn.MaxPasswordAttemptsPerName,
+			func(i int) authn.PasswordAttempt {
+				return authn.NewSignInAttempt(fmt.Sprint(i), authn.Client{Address: fmt.Sprint("client-", i)}, "alice")
+			},
+			[]authn.PasswordAttempt{
+				authn.NewSignInAttempt("beside", authn.Client{Address: "client-0"}, "bob"),
+				authn.NewChangeAttempt("beside-too", "alices-sign-in", "alice"),
+			}},
+		{"the deployment", authn.MaxLivePasswordAttempts,
+			func(i int) authn.PasswordAttempt {
+				return authn.NewSignInAttempt(fmt.Sprint(i), authn.Client{Address: fmt.Sprint("another-", i)}, fmt.Sprint("user-", i))
+			},
+			[]authn.PasswordAttempt{authn.NewChangeAttempt("beside", "sign-in", "alice")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			truncate(t, p)
+			first := 0
+			if tc.bound == authn.MaxLivePasswordAttempts {
+				first = tc.bound - 3
+				fillAttempts(t, p, first, "1 hour")
+			}
+			for i := first; i < tc.bound; i++ {
+				require.NoError(t, attempts.Record(ctx, tc.at(i)))
+			}
+			err := attempts.Record(ctx, tc.at(tc.bound))
+			assert.ErrorIs(t, err, authn.ErrPasswordAttemptRateLimited)
+			assert.True(t, errorx.IsKind(err, errorx.KindResourceExhausted))
+			assert.Equal(t, tc.bound, rows(), "the refused attempt wrote nothing")
+			for _, beside := range tc.beside {
+				require.NoError(t, attempts.Record(ctx, beside))
+			}
+			require.NoError(t, attempts.Release(ctx, tc.at(tc.bound-1).ID))
+			assert.NoError(t, attempts.Record(ctx, tc.at(tc.bound+1)))
+		})
+	}
+}
+
+// near and far are two clients of different networks.
+var near, far = authn.Client{Address: "203.0.113.7"}, authn.Client{Address: "198.51.100.4"}
+
+// TestAttemptStores_WaitForOthersOnlySoLong holds the lock the attempts
+// are recorded under for longer than one waits for it, and has a caller
+// past a bound answered meanwhile.
+func TestAttemptStores_WaitForOthersOnlySoLong(t *testing.T) {
 	p := pool(t)
 	truncate(t, p)
 	ctx := context.Background()
-
-	attempts := authnpg.NewPasswordAttemptStore(p)
-	for i := range authn.MaxLivePasswordAttempts {
-		require.NoError(t, attempts.Record(ctx, fmt.Sprintf("attempt-%d", i), time.Hour))
+	passwords, signUps := authnpg.NewPasswordAttemptStore(p), authnpg.NewSignUpAttemptStore(p)
+	for i := range authn.MaxPasswordAttemptsPerHolder {
+		require.NoError(t, passwords.Record(ctx, authn.NewSignInAttempt(fmt.Sprint(i), near, "alice")))
 	}
-	assert.Equal(t, authn.MaxLivePasswordAttempts,
-		countRows(t, p, "SELECT count(*) FROM password_attempts"))
+	tx, err := p.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('attempts/' || k, 0)) FROM unnest('{password,sign-up}'::text[]) k`)
+	require.NoError(t, err)
 
-	err := attempts.Record(ctx, "one-too-many", time.Hour)
-	assert.ErrorIs(t, err, authn.ErrPasswordAttemptRateLimited)
-	assert.True(t, errorx.IsKind(err, errorx.KindResourceExhausted))
-	assert.Equal(t, authn.MaxLivePasswordAttempts,
-		countRows(t, p, "SELECT count(*) FROM password_attempts"),
-		"the refused attempt wrote nothing")
+	assert.ErrorIs(t, passwords.Record(ctx, authn.NewSignInAttempt("refused", near, "alice")), authn.ErrPasswordAttemptRateLimited)
+	busy := make(chan error, 2)
+	go func() { busy <- passwords.Record(ctx, authn.NewSignInAttempt("waits", far, "alice")) }()
+	go func() { busy <- signUps.Record(ctx, "waits", far) }()
+	for range cap(busy) {
+		err := <-busy
+		assert.ErrorIs(t, err, authn.ErrAttemptsBusy)
+		assert.True(t, errorx.IsKind(err, errorx.KindUnavailable))
+	}
+	// The control: a change of a password waits for no sign-in.
+	assert.NoError(t, passwords.Record(ctx, authn.NewChangeAttempt("change", "sign-in", "alice")))
 
-	require.NoError(t, attempts.Release(ctx, "attempt-0"))
-	assert.NoError(t, attempts.Record(ctx, "one-more", time.Hour))
+	require.NoError(t, tx.Rollback(ctx))
+	assert.NoError(t, passwords.Record(ctx, authn.NewSignInAttempt("again", far, "alice")))
+}
+
+// TestAttemptStores_ThoseAtOncePassNoBoundTogether records three times
+// what a bound has room for, all at the same time.
+func TestAttemptStores_ThoseAtOncePassNoBoundTogether(t *testing.T) {
+	p := pool(t)
+	truncate(t, p)
+	ctx := context.Background()
+	passwords, signUps := authnpg.NewPasswordAttemptStore(p), authnpg.NewSignUpAttemptStore(p)
+	for name, tc := range map[string]struct {
+		bound  int
+		record func(i int) error
+	}{
+		"sign-ins": {authn.MaxPasswordAttemptsPerHolder, func(i int) error {
+			return passwords.Record(ctx, authn.NewSignInAttempt(fmt.Sprint(i), near, "alice"))
+		}},
+		"sign-ups": {authn.MaxSignUpsPerClient, func(i int) error { return signUps.Record(ctx, fmt.Sprint(i), near) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			begin, answers := make(chan struct{}), make(chan error, 3*tc.bound)
+			for i := range 3 * tc.bound {
+				go func() { <-begin; answers <- tc.record(i) }()
+			}
+			close(begin)
+			taken := 0
+			for range 3 * tc.bound {
+				if err := <-answers; err == nil {
+					taken++
+				} else {
+					assert.True(t, errorx.IsKind(err, errorx.KindResourceExhausted), "%v", err)
+				}
+			}
+			assert.Equal(t, tc.bound, taken)
+		})
+	}
 }
 
 // TestPasswordAttemptStore_PrunesWhatLapsed holds the property that
 // keeps the table from wedging: an attempt past its lifetime frees its
-// slot without anybody releasing it, and the prune runs on the write
-// that is itself refused.
+// slot without anybody releasing it, and the next record deletes it.
 func TestPasswordAttemptStore_PrunesWhatLapsed(t *testing.T) {
 	p := pool(t)
 	truncate(t, p)
 	ctx := context.Background()
 
 	attempts := authnpg.NewPasswordAttemptStore(p)
-	for i := range authn.MaxLivePasswordAttempts {
-		require.NoError(t, attempts.Record(ctx, fmt.Sprintf("lapsed-%d", i), -time.Second))
-	}
+	fillAttempts(t, p, authn.MaxLivePasswordAttempts, "-1 second")
 	// Every row is already past its lifetime, so none of them is live
 	// and the next record both sweeps them and is accepted.
-	require.NoError(t, attempts.Record(ctx, "after-the-sweep", time.Hour))
+	require.NoError(t, attempts.Record(ctx, authn.NewChangeAttempt("after-the-sweep", "sign-in", "alice")))
 	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM password_attempts"),
 		"the sweep left only the attempt that is live")
+}
+
+// TestAttemptStores_LeaveALapsedRowSomebodyHolds has another transaction
+// hold a lapsed row: the next attempt is recorded and waits for nobody.
+func TestAttemptStores_LeaveALapsedRowSomebodyHolds(t *testing.T) {
+	p := pool(t)
+	truncate(t, p)
+	ctx := context.Background()
+	fillAttempts(t, p, 2, "-1 second")
+	execSQL(t, p, `INSERT INTO sign_up_attempts (attempt_id, client, network, expires_at)
+		SELECT 'filled-' || i, 'client', '', now() - interval '1 second' FROM generate_series(1, 2) i`)
+	tx, err := p.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, table := range []string{"password_attempts", "sign_up_attempts"} {
+		_, err = tx.Exec(ctx, `SELECT 1 FROM `+table+` WHERE attempt_id = 'filled-1' FOR UPDATE`)
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, authnpg.NewPasswordAttemptStore(p).Record(ctx, authn.NewSignInAttempt("new", near, "alice")))
+	require.NoError(t, authnpg.NewSignUpAttemptStore(p).Record(ctx, "new", near))
+	for _, table := range []string{"password_attempts", "sign_up_attempts"} {
+		assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM `+table), "the row held and the new one")
+	}
 }
 
 // TestRegisterPassword_ADuplicateCarriesNoneOfPostgresText is the

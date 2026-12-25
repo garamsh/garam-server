@@ -58,6 +58,8 @@ type Store interface {
 	GetOrg(ctx context.Context, g grn.GRN) (*Organization, error)
 	ListOrgs(ctx context.Context, f listfilter.Filter) ([]*Organization, error)
 	UpdateOrg(ctx context.Context, g grn.GRN, p Patch) (*Organization, error)
+	// DeleteOrg removes the Organization with what it holds. Where its
+	// deletion began, a member who joined since is ErrOrgChanged.
 	DeleteOrg(ctx context.Context, g grn.GRN) error
 	// CountOrgContents counts what the Organization holds of what
 	// DeleteOrg removes with it. An Organization that does not exist
@@ -65,6 +67,14 @@ type Store interface {
 	// error: the caller asking what a delete would take is told it
 	// would take nothing.
 	CountOrgContents(ctx context.Context, g grn.GRN) (Contents, error)
+	// DeletionReach answers whom deleting the Organization concerns.
+	DeletionReach(ctx context.Context, g grn.GRN) (Reach, error)
+	// BeginDeletion holds back whoever joins the Organization, installs an
+	// app of it or in it, or declares a bot on its instances, for
+	// DeletionLasts, where confirmed is of its Reach as it stands; it is
+	// ErrOrgChanged otherwise. Begun again with what a live one was
+	// confirmed with, it goes on whatever that one removed since.
+	BeginDeletion(ctx context.Context, g grn.GRN, confirmed Confirmation) error
 
 	// Group
 

@@ -84,7 +84,7 @@ func TestPolicyScopedLinks_EachRoleEventIsTheLinkWriteOrRemoval(t *testing.T) {
 		{"an organization with roles on its team and project is deleted",
 			[]string{`UPDATE groups SET roles = ARRAY['admin'] WHERE grn = '` + outboxTeam + `'`,
 				`UPDATE projects SET roles = ARRAY['member']`, `PASS`,
-				`DELETE FROM orgs WHERE grn = '` + outboxOrg + `'`},
+				deleteOrgSQL(outboxOrg)},
 			nil},
 	}
 	for _, tt := range tests {

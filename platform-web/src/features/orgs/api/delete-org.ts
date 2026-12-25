@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { garamFetchAuthenticated, refusal } from "@/lib/garam";
+import { GaramApiError, garamFetchAuthenticated, refusal } from "@/lib/garam";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
 /**
  * What the delete control has to show: nothing yet, or a refusal. A
@@ -14,30 +16,50 @@ import { garamFetchAuthenticated, refusal } from "@/lib/garam";
 export type DeleteOrgState =
   { status: "idle" } | { status: "error"; message: string };
 
-const Schema = z.object({ org: z.string().min(1) });
+const Schema = z.object({
+  org: z.string().min(1),
+  confirmation: z.string().min(1),
+});
+
+/** The refusals after which the person reads the preview again. */
+const WORDED = {
+  "org.changed": "settings.delete.changed",
+  "org.clusters_busy": "settings.delete.busy",
+} as const;
 
 /**
  * Deletes the organization and everything it holds, its certificate
- * authority included, which nothing restores (ADR-0065).
+ * authority included, which nothing restores (ADR-0065). It sends the
+ * confirmation the preview answered, so garam refuses to delete more
+ * than the dialog showed.
  */
 export async function deleteOrg(
   _state: DeleteOrgState,
   formData: FormData,
 ): Promise<DeleteOrgState> {
-  const parsed = Schema.safeParse({ org: formData.get("org") });
+  const parsed = Schema.safeParse({
+    org: formData.get("org"),
+    confirmation: formData.get("confirmation"),
+  });
   if (!parsed.success) {
     return { status: "error", message: "Name the organization to delete." };
   }
 
-  const { org } = parsed.data;
+  const { org, confirmation } = parsed.data;
   try {
     await garamFetchAuthenticated(
-      `/orgs/${encodeURIComponent(org)}`,
+      `/orgs/${encodeURIComponent(org)}?confirmation=${encodeURIComponent(confirmation)}`,
       z.unknown(),
       { method: "DELETE" },
     );
   } catch (error) {
-    return refusal(error);
+    const code =
+      error instanceof GaramApiError ? error.reason?.code : undefined;
+    const worded = WORDED[code as keyof typeof WORDED];
+    if (worded === undefined) return refusal(error);
+    // The dialog stays open over what the preview answers now.
+    revalidatePath(`/console/orgs/${org}/settings`);
+    return { status: "error", message: translator(await readLocale())(worded) };
   }
 
   revalidatePath("/console", "layout");

@@ -32,6 +32,7 @@ import { readMemberChoices } from "../../../_components/member-choices";
 import { MemberList, type MemberRow } from "../../../_components/member-list";
 import { chatHref, orgHref } from "../../../_components/navigation";
 import { RefusedRead } from "../../../_components/refused-read";
+import { SeatList } from "../../../_components/seats/seat-list";
 import { ListPage } from "../../../_components/templates/list-page";
 import {
   clusterBotState,
@@ -192,13 +193,13 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       (!query.runs || row.runsOn?.key === query.runs),
   );
 
-  // An organization with no bot shows its actions once, in the empty
-  // state, and no filters with nothing to narrow.
+  // An organization with no bot keeps its action where one with bots has
+  // it, and shows no filters with nothing to narrow.
   return (
     <ListPage
       title={t("agentPage.list.title")}
       count={all.length}
-      primaryAction={all.length === 0 ? undefined : create}
+      primaryAction={create}
     >
       {missing.map(({ read, what }) => (
         <Banner
@@ -217,6 +218,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
           {t("agentPage.list.filterOff")}
         </RefusedRead>
       )}
+      <SeatList org={org} />
       <MemberList
         key={org}
         org={org}
@@ -248,7 +250,6 @@ export default async function AgentsPage({ params, searchParams }: Params) {
                 ? t("agentPage.list.empty")
                 : t("agentPage.list.noMatch")
             }
-            action={all.length === 0 ? create : undefined}
           />
         }
       />
@@ -309,7 +310,7 @@ function registeredBotRow(
   // It does not chat: it is written to at its seat (ADR-0394).
   const writeHref = orgHref(
     org,
-    bot.seat ? `seats?write=${encodeURIComponent(bot.seat)}` : "seats",
+    bot.seat ? `teams?write=${encodeURIComponent(bot.seat)}` : "teams",
   );
   return {
     kind: "agent",

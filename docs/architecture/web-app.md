@@ -721,6 +721,18 @@ explanation fails. A bot's page makes 11 requests to garam, five
 of them Your access's: more where a hosted operator's control service is
 asked or an action is denied, beside the shell's own reads.
 
+**The shared Teams screen, its seats and the Inbox's seat letters draw
+only the actions the caller may take**
+([ADR-0424](./adr/0424-the-teams-screen-and-the-seats-on-it-draw-no-action-the-caller-may-not-take.md)).
+A button is drawn once the server has answered, a failed check is no
+refusal, and a failed read is said without hiding what was read. The
+seats of garam ADR-0394 have no page of their own: the Teams screen
+shows those no bot is in beside its teams and every seat above its list
+of bots, and a member's "Bots" page shows the same list. A member
+declines a seat request or changed instructions in the Inbox, which
+accepts neither and leads to the desktop app, and a keeper's Inbox
+lists the applications to approve or refuse.
+
 Unbuilt:
 
 - a denied action kept visible as an inactive control everywhere:
@@ -1002,6 +1014,9 @@ These decide the application itself:
   caller may do rather than rendering what it will refuse; the
   foundation and the permission check are built, and the areas on the
   design system are marked under §What it serves
+- [ADR-0424](./adr/0424-the-teams-screen-and-the-seats-on-it-draw-no-action-the-caller-may-not-take.md)
+  — the shared Teams screen and its seats draw only what the caller may
+  do
 - [ADR-0113](./adr/0113-the-console-is-roster-one-policy-shaped-ui-where-people-and-agents-are-members.md)
   — the console is Roster, one UI shaped by the caller's policies,
   with a Home, people and bots as members, and a Your access panel

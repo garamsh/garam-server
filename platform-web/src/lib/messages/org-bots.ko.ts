@@ -60,4 +60,16 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.editConflict":
     "다른 사람이 이 봇을 고쳤습니다. 저장하지 않았습니다. 다시 읽고 고치세요.",
   "orgBots.editReload": "다시 읽기",
+  "bots.ai": "AI",
+  "bots.clear": "선택 해제",
+  "bots.everywhere": "전체",
+  "bots.menu": "메뉴",
+  "bots.name": "이름",
+  "bots.pick": "{name} 선택",
+  "bots.pickAll": "모두 선택",
+  "bots.picked": "{count}개 선택됨",
+  "bots.state": "상태",
+  "bots.where": "실행 위치",
+  "bots.works": "{name}의 하는 일 {count}개 펼치기",
+  "bots.worksFold": "{name}의 하는 일 접기",
 };

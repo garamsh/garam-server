@@ -9,7 +9,6 @@ export const navigationKo: Record<keyof typeof navigationEn, string> = {
   "nav.mail": "받은 편지함",
   "nav.projects": "프로젝트",
   "nav.bots": "봇",
-  "nav.seats": "자리",
   "nav.registeredBots": "등록된 봇",
   "nav.people": "사람",
   "nav.members": "구성원",
@@ -55,6 +54,5 @@ export const navigationKo: Record<keyof typeof navigationEn, string> = {
     "커넥터 서비스 연결 설치 클러스터 쿠버네티스 등록 모델",
   "palette.terms.settings": "일반 이름 삭제 식별자 조직",
   "palette.terms.overview": "시작 요약 이벤트 메일",
-  "palette.terms.seats": "자리 봇 부탁 승인",
   "palette.terms.registered-bots": "등록 봇 신청 승인",
 };

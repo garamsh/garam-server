@@ -26,6 +26,7 @@ import type { Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { seatsEnv, seatsPort } from "../../../../_components/seats/seats-port";
+import { SeatListProvider } from "../../../../_components/seats/seat-list";
 import { orgHref } from "../../../../_components/navigation";
 import { OpenMenu } from "../../../../_components/tasks/open-menu";
 import { giveTaskFrom } from "./give-task";
@@ -145,7 +146,14 @@ export function TeamScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const seatWords = useMemo(() => seatsEnv(translate), [translate]);
-  const { seats, dialog } = useTeamSeats(seatWords, seatsPort, org);
+  // A seat to write to, by address, where a list of bots led here.
+  const write = query.get("write") ?? undefined;
+  const { seats, list, dialog } = useTeamSeats(
+    seatWords,
+    seatsPort,
+    org,
+    write,
+  );
   const env = useMemo<TeamsEnv>(
     () => ({
       t: (word: Word, values) => translate(`teams.w.${word}`, values),
@@ -198,7 +206,9 @@ export function TeamScreen({
           }}
         >
           <div className="flex flex-col gap-6 overflow-y-auto p-4 md:p-10">
-            {team === undefined && children}
+            <SeatListProvider value={list}>
+              {team === undefined && children}
+            </SeatListProvider>
           </div>
         </TeamsScreen>
       </TeamsProvider>

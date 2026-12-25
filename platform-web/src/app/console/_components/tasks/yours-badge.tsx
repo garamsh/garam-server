@@ -5,20 +5,25 @@ import { useEffect } from "react";
 
 import { answered, listMyTasks } from "@/features/orgs/actions";
 
-import { seatLetters } from "../seats/seat-letters";
+import { seatApplications, seatLetters } from "../seats/seat-letters";
 import { usePolled } from "./use-polled";
 
 /** How often the menu's number is read again. */
 export const YOURS_MS = 30_000;
 
-// The tasks that are the person's turn, and the seats asked of them; a
-// server that keeps no seats has none of the latter.
+// The tasks that are the person's turn, the seats asked of them and the
+// applications for the seats they keep; a server that keeps no seats
+// has none of the latter two.
 const read = async () => {
-  const [tasks, seats] = await Promise.all([
+  const [tasks, seats, applications] = await Promise.all([
     answered(listMyTasks()),
     seatLetters().catch(() => []),
+    seatApplications().then(
+      (read) => read.list,
+      () => [],
+    ),
   ]);
-  return tasks.counts.yours + seats.length;
+  return tasks.counts.yours + seats.length + applications.length;
 };
 
 /**

@@ -26,7 +26,17 @@ const (
 	codeCheckViolation  = "23514" // 23514 check_violation
 	codeRaiseException  = "P0001" // P0001 raise_exception
 	codeDeadlock        = "40P01" // 40P01 deadlock_detected
+	codeLockTimeout     = "55P03" // 55P03 lock_not_available
 )
+
+// ErrOrgDeleting refuses what joins an organization that is being
+// deleted: a member, an installation and a declaration. Migration
+// 000216's triggers raise it by the constraint name orgDeleting, whatever
+// store writes the row (ADR-0422).
+var ErrOrgDeleting = errorx.NewWithCode(errorx.KindFailedPrecondition, "org.deleting",
+	"the organization is being deleted", nil)
+
+const orgDeleting = "org_deleting"
 
 // IsForeignKeyViolation reports whether err is postgres refusing a
 // statement on a foreign key.
@@ -49,6 +59,14 @@ func IsDeadlock(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == codeDeadlock
 }
 
+// IsLockTimeout reports whether err is postgres giving up a wait for a
+// lock that lock_timeout bounds. The transaction did nothing, and is safe
+// to run again from its start.
+func IsLockTimeout(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == codeLockTimeout
+}
+
 // Classify maps a postgres driver error to an errorx error. op is the
 // caller's own label for the operation (e.g. "create org"); it
 // appears in the wrap message so the operation is recoverable from
@@ -66,7 +84,8 @@ func IsDeadlock(err error) bool {
 //	                          the column's check is a caller mistake,
 //	                          not an outage.
 //	P0001 (raise_exception)  → KindFailedPrecondition: a trigger that
-//	                          fires is a system-state refusal.
+//	                          fires is a system-state refusal. One that
+//	                          names orgDeleting is ErrOrgDeleting.
 //	a lost connection        → KindUnavailable; see [connectionLost].
 //	anything else            → wrapped with op and the chain's kind.
 func Classify(err error, op string, notFound, conflict error) error {
@@ -95,6 +114,9 @@ func Classify(err error, op string, notFound, conflict error) error {
 		case codeCheckViolation:
 			return errorx.Wrap(err, op, errorx.KindInvalidArgument)
 		case codeRaiseException:
+			if pgErr.ConstraintName == orgDeleting {
+				return ErrOrgDeleting
+			}
 			return errorx.Wrap(err, op, errorx.KindFailedPrecondition)
 		}
 		return errorx.Wrap(err, op)
