@@ -17,6 +17,7 @@ import (
 type Store interface {
 	RightStore
 	MailStore
+	TaskStore
 
 	// Create makes an open seat, or returns ErrTooMany.
 	Create(ctx context.Context, org, by grn.GRN, d Draft) (Seat, error)

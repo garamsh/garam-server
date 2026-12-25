@@ -158,8 +158,8 @@ github.com/fsnotify/fsnotify v1.9.0 h1:2Ml+OJNzbYCTzsxtv8vKSFD9PbJjmhYF14k/jKC7S
 github.com/fsnotify/fsnotify v1.9.0/go.mod h1:8jBTzvmWwFyi3Pb8djgCCO5IBqzKJ/Jwo8TRcHyHii0=
 github.com/fxamacker/cbor/v2 v2.9.1 h1:2rWm8B193Ll4VdjsJY28jxs70IdDsHRWgQYAI80+rMQ=
 github.com/fxamacker/cbor/v2 v2.9.1/go.mod h1:vM4b+DJCtHn+zz7h3FFp/hDAI9WNWCsZj23V5ytsSxQ=
-github.com/garamsh/garam/api v0.0.0-20261225142351-eee2f026813f h1:KOBhG6Ruic2y4nmq2M7K8q9mTRPMPfA0ZbkrVL+sOIs=
-github.com/garamsh/garam/api v0.0.0-20261225142351-eee2f026813f/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
+github.com/garamsh/garam/api v0.0.0-20261225154946-93345be57f60 h1:I/2GUIpnFQ36Jfe8NdHKUO6Q8LRvPt6l3AES73Ar48o=
+github.com/garamsh/garam/api v0.0.0-20261225154946-93345be57f60/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261223015059-d0850eb053fd h1:4yjOPHpqSk78H4EPN91LYKnhB1mrwgFs7wQWmOGNZM4=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261223015059-d0850eb053fd/go.mod h1:9H3i4KgpwmV+gtfVpHf+ULHQ/G+nRDzipnHDag+U5Uw=
 github.com/garamsh/garam/garam-cli v0.0.0-20261223015059-d0850eb053fd h1:2sH2AOSAleG+NcN5WcWDx7cfNZ4B6RhBqThS7AaMqIU=

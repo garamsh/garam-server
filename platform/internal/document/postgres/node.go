@@ -502,6 +502,54 @@ func (s *Store) AllChildren(ctx context.Context, org grn.GRN, parent string) ([]
 	}
 }
 
+// Recent implements document.NodeStore.
+func (s *Store) Recent(ctx context.Context, org grn.GRN, drawers []string, after document.Cursor, limit int) ([]document.Node, error) {
+	afterID := zeroID
+	if after.ID != "" {
+		var err error
+		if afterID, err = nodeID(after.ID); err != nil {
+			return nil, err
+		}
+	}
+	// Never nil: the query would leave out every file under a null array.
+	left := make([]pgtype.UUID, 0, len(drawers))
+	for _, id := range drawers {
+		did, err := nodeID(id)
+		if err != nil {
+			return nil, err
+		}
+		left = append(left, did)
+	}
+	q := s.reads()
+	rows, err := q.ListRecentPages(ctx, db.ListRecentPagesParams{
+		OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Drawers: left, Max: int32(limit),
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the latest pages", nil, nil)
+	}
+	return openNodes(ctx, q, org, rows, func(r db.ListRecentPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
+}
+
+// Drawers implements document.NodeStore.
+func (s *Store) Drawers(ctx context.Context, org grn.GRN) ([]string, error) {
+	q := s.reads()
+	rows, err := q.TopSheets(ctx, org.String())
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read the sheets of the pages at the top", nil, nil)
+	}
+	out := []string{}
+	for _, r := range rows {
+		sheet, err := q.nodeSheet(ctx, org, db.NodeSheetsRow(r))
+		if err != nil {
+			return nil, err
+		}
+		if cowork.IsDrawer(cowork.PageKindPage, "", sheet) {
+			out = append(out, uuidString(r.ID))
+		}
+	}
+	return out, nil
+}
+
 // Trash implements document.NodeStore.
 func (s *Store) Trash(ctx context.Context, org grn.GRN) ([]document.Node, error) {
 	var out []document.Node
@@ -564,6 +612,9 @@ func (s *Store) create(ctx context.Context, q *queries, org grn.GRN, author stri
 func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype.UUID, author string, d document.NodeDraft, file *document.FileInfo, reach string, start func(document.Node) (document.Node, *document.TaskWrite, error)) (document.Node, error) {
 	in, err := above(ctx, q, org, d.Parent, reach)
 	if err != nil {
+		return document.Node{}, err
+	}
+	if d.Properties, err = d.Given.Values(d.Properties); err != nil {
 		return document.Node{}, err
 	}
 	d, err = d.Prepare(in)
@@ -732,6 +783,10 @@ func (s *Store) AssignPage(ctx context.Context, org grn.GRN, editor, id string, 
 		if err != nil {
 			return err
 		}
+		patch, err := given.Values(patch)
+		if err != nil {
+			return err
+		}
 		if next, err = document.ApplyProperties(cur, in, editor, over, patch); err != nil {
 			return err
 		}
@@ -794,7 +849,11 @@ func (s *Store) ChangeLegacy(ctx context.Context, org grn.GRN, editor, id string
 			}
 		}
 		if len(c.Patch) > 0 {
-			set, err := document.ApplyProperties(next, in, editor, 0, c.Patch)
+			patch, err := c.Given.Values(c.Patch)
+			if err != nil {
+				return err
+			}
+			set, err := document.ApplyProperties(next, in, editor, 0, patch)
 			switch {
 			case err == nil:
 				if err := checkRoom(ctx, q, org, set.Properties); err != nil {

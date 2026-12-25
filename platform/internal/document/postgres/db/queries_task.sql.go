@@ -490,6 +490,40 @@ func (q *Queries) ListTaskMoves(ctx context.Context, arg ListTaskMovesParams) ([
 	return items, nil
 }
 
+const nodeAuthors = `-- name: NodeAuthors :many
+SELECT id, author_grn FROM cowork_nodes WHERE org_grn = $1 AND id = ANY($2::uuid[])
+`
+
+type NodeAuthorsParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+}
+
+type NodeAuthorsRow struct {
+	ID        pgtype.UUID
+	AuthorGrn string
+}
+
+func (q *Queries) NodeAuthors(ctx context.Context, arg NodeAuthorsParams) ([]NodeAuthorsRow, error) {
+	rows, err := q.db.Query(ctx, nodeAuthors, arg.OrgGrn, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NodeAuthorsRow
+	for rows.Next() {
+		var i NodeAuthorsRow
+		if err := rows.Scan(&i.ID, &i.AuthorGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openTasksNaming = `-- name: OpenTasksNaming :many
 SELECT p.node_id, n.org_grn FROM cowork_task_people p
 JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
@@ -523,6 +557,101 @@ func (q *Queries) OpenTasksNaming(ctx context.Context, arg OpenTasksNamingParams
 	for rows.Next() {
 		var i OpenTasksNamingRow
 		if err := rows.Scan(&i.NodeID, &i.OrgGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openTasksOf = `-- name: OpenTasksOf :many
+SELECT n.id, n.key_version, n.properties, n.properties_sealed FROM cowork_nodes n
+JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
+WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.id > $2::uuid
+  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY($3::text[]))
+ORDER BY n.id
+LIMIT $4
+`
+
+type OpenTasksOfParams struct {
+	OrgGrn string
+	After  pgtype.UUID
+	Who    []string
+	Max    int32
+}
+
+type OpenTasksOfRow struct {
+	ID               pgtype.UUID
+	KeyVersion       int32
+	Properties       []byte
+	PropertiesSealed []byte
+}
+
+// The pages of the open tasks that name one of who, after a page, with
+// the values that say whom each is given to and nothing else of it.
+func (q *Queries) OpenTasksOf(ctx context.Context, arg OpenTasksOfParams) ([]OpenTasksOfRow, error) {
+	rows, err := q.db.Query(ctx, openTasksOf,
+		arg.OrgGrn,
+		arg.After,
+		arg.Who,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenTasksOfRow
+	for rows.Next() {
+		var i OpenTasksOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.KeyVersion,
+			&i.Properties,
+			&i.PropertiesSealed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openTasksPlaced = `-- name: OpenTasksPlaced :many
+SELECT n.id, t.moved_at FROM cowork_nodes n
+JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
+WHERE n.org_grn = $1 AND n.trashed_at IS NULL
+  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY($2::text[]))
+ORDER BY t.moved_at DESC, n.id
+`
+
+type OpenTasksPlacedParams struct {
+	OrgGrn string
+	Who    []string
+}
+
+type OpenTasksPlacedRow struct {
+	ID      pgtype.UUID
+	MovedAt pgtype.Timestamptz
+}
+
+// The pages of the open tasks that name one of who, the latest move
+// first, and nothing that is sealed.
+func (q *Queries) OpenTasksPlaced(ctx context.Context, arg OpenTasksPlacedParams) ([]OpenTasksPlacedRow, error) {
+	rows, err := q.db.Query(ctx, openTasksPlaced, arg.OrgGrn, arg.Who)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenTasksPlacedRow
+	for rows.Next() {
+		var i OpenTasksPlacedRow
+		if err := rows.Scan(&i.ID, &i.MovedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -609,6 +738,32 @@ type PutTaskPeopleParams struct {
 func (q *Queries) PutTaskPeople(ctx context.Context, arg PutTaskPeopleParams) error {
 	_, err := q.db.Exec(ctx, putTaskPeople, arg.Who, arg.NodeID)
 	return err
+}
+
+const seatParty = `-- name: SeatParty :one
+SELECT s.grn, coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::text AS owner_grn
+FROM bot_seats s LEFT JOIN registered_bots b ON b.grn = s.bot_grn
+WHERE s.org_grn = $1 AND s.grn = $2 AND NOT s.provisional
+`
+
+type SeatPartyParams struct {
+	OrgGrn string
+	Who    string
+}
+
+type SeatPartyRow struct {
+	Grn      string
+	BotGrn   string
+	OwnerGrn string
+}
+
+// The bot in a seat a page may name, and its owner, ” for each while
+// the seat is empty. One that is a member's application still is none.
+func (q *Queries) SeatParty(ctx context.Context, arg SeatPartyParams) (SeatPartyRow, error) {
+	row := q.db.QueryRow(ctx, seatParty, arg.OrgGrn, arg.Who)
+	var i SeatPartyRow
+	err := row.Scan(&i.Grn, &i.BotGrn, &i.OwnerGrn)
+	return i, err
 }
 
 const taskIndex = `-- name: TaskIndex :many

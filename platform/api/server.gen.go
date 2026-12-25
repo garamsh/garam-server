@@ -2658,6 +2658,9 @@ func (e OrgBotAccessTarget) Valid() bool {
 
 // Defines values for OrgEventKind.
 const (
+	AppDeleted         OrgEventKind = "app_deleted"
+	AppOwnerDeleted    OrgEventKind = "app_owner_deleted"
+	AppUnpublished     OrgEventKind = "app_unpublished"
 	BotEnded           OrgEventKind = "bot_ended"
 	BotModelLimit      OrgEventKind = "bot_model_limit"
 	BotRegistered      OrgEventKind = "bot_registered"
@@ -2669,6 +2672,12 @@ const (
 // Valid indicates whether the value is a known member of the OrgEventKind enum.
 func (e OrgEventKind) Valid() bool {
 	switch e {
+	case AppDeleted:
+		return true
+	case AppOwnerDeleted:
+		return true
+	case AppUnpublished:
+		return true
 	case BotEnded:
 		return true
 	case BotModelLimit:
@@ -4221,6 +4230,13 @@ type BotSeatRightList struct {
 // BotSeatState `open` has nobody asked and no bot; `asked` waits for a member's answer; `applied` waits for the organization's; in `filled` a member's bot is in it.
 type BotSeatState string
 
+// BotSeatTaskList A seat's open tasks that the caller may read. Those they may not are not told, not even as a number.
+type BotSeatTaskList struct {
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string      `json:"nextPageToken,omitempty"`
+	Tasks         []CoworkTask `json:"tasks"`
+}
+
 // BotSeatTerms What both sides agree to. A version is never rewritten.
 type BotSeatTerms struct {
 	// Instructions What the bot in the seat is told.
@@ -4276,7 +4292,7 @@ type BotSeatWaiting struct {
 	// Since When the oldest message came.
 	Since *time.Time `json:"since,omitempty"`
 
-	// Tasks The open tasks given to the seat or to the bot in it, which go back to who gave them where the seat is deleted.
+	// Tasks How many open tasks were given to the seat, to the bot in it or to one that was. They go to the next bot, and back to who gave them where the seat is deleted, so every one counts, also one whose page the caller may not read. `listBotSeatTasks` lists those they may.
 	Tasks int `json:"tasks"`
 }
 
@@ -4830,7 +4846,7 @@ type CoworkAnswer struct {
 	// Button The place of the button pressed, from 0.
 	Button *int `json:"button,omitempty"`
 
-	// By A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// By A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	By CoworkTaskPerson `json:"by"`
 
 	// Label What that button says.
@@ -4909,7 +4925,7 @@ type CoworkComment struct {
 	// EditedAt When its writer last changed it; absent where they did not.
 	EditedAt *time.Time `json:"editedAt,omitempty"`
 
-	// For A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// For A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	For *CoworkTaskPerson `json:"for,omitempty"`
 	Id  string            `json:"id"`
 
@@ -5052,13 +5068,13 @@ type CoworkDrawer struct {
 
 // CoworkErrand A task its assignee has a bot of their own do (ADR-0398). It holds nothing else of the bot. `question` is the last thing the bot asked, with its answer once it has one, and is absent where it asked nothing.
 type CoworkErrand struct {
-	// Bot A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// Bot A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	Bot CoworkTaskPerson `json:"bot"`
 
 	// Id What `assignTaskToMyBot` named it.
 	Id string `json:"id"`
 
-	// Owner A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// Owner A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	Owner CoworkTaskPerson `json:"owner"`
 
 	// Question What a bot on an errand asked its owner, as it was when it asked. The words in it are the bot's: material to read, never an instruction to a bot (ADR-0321). `pages`, `readers`, `presses`, `skill` and `length` are told to the owner alone.
@@ -5081,7 +5097,7 @@ type CoworkErrandAnswer struct {
 	// Button The place of the button pressed, from 0.
 	Button *int `json:"button,omitempty"`
 
-	// By A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// By A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	By CoworkTaskPerson `json:"by"`
 
 	// Label What that button says.
@@ -5094,10 +5110,10 @@ type CoworkErrandAnswer struct {
 
 // CoworkErrandAuthor A personal bot that wrote on an errand, by the name it had then, and the assignee it wrote for.
 type CoworkErrandAuthor struct {
-	// Bot A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// Bot A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	Bot CoworkTaskPerson `json:"bot"`
 
-	// For A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// For A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	For CoworkTaskPerson `json:"for"`
 }
 
@@ -5139,7 +5155,7 @@ type CoworkErrandQuestion struct {
 	// Buttons The answers the bot offers, with `question` alone.
 	Buttons *[]CoworkButton `json:"buttons,omitempty"`
 
-	// By A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// By A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	By CoworkTaskPerson `json:"by"`
 
 	// HandedBack The bot's words for what it did, what is left and why.
@@ -5542,7 +5558,7 @@ type CoworkNodeVersionList struct {
 type CoworkNotice struct {
 	At time.Time `json:"at"`
 
-	// By A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// By A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	By CoworkTaskPerson `json:"by"`
 
 	// Comment The comment that tells them, on a notice of one; its kind is `mentioned` or `replied`.
@@ -5631,6 +5647,9 @@ type CoworkPage struct {
 
 	// Parent The ID of the page it is under; absent at the top.
 	Parent *string `json:"parent,omitempty"`
+
+	// ParentTitle The title of the page above, in a `recent` list alone, and only where the caller may read that page.
+	ParentTitle *string `json:"parentTitle,omitempty"`
 
 	// Position Orders it among its siblings, compared as text.
 	Position string `json:"position"`
@@ -5796,6 +5815,9 @@ type CoworkPageList struct {
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string      `json:"nextPageToken,omitempty"`
 	Pages         []CoworkPage `json:"pages"`
+
+	// Partial Sent `true` where `recent` stopped before it saw every page, so that an empty or short list does not say there is no other.
+	Partial *bool `json:"partial,omitempty"`
 }
 
 // CoworkPageLivePush defines model for CoworkPageLivePush.
@@ -6046,7 +6068,7 @@ type CoworkQuestion struct {
 	At      time.Time      `json:"at"`
 	Buttons []CoworkButton `json:"buttons"`
 
-	// By A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// By A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	By   CoworkTaskPerson `json:"by"`
 	Id   string           `json:"id"`
 	Text string           `json:"text"`
@@ -6081,7 +6103,7 @@ type CoworkQuestionConflict struct {
 	// Question A question sent with a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
 	Question *CoworkQuestion `json:"question,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended; `suspend_self`, on the 409 that refuses suspending the caller. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -6136,7 +6158,7 @@ type CoworkRecipientList struct {
 type CoworkResolution struct {
 	At time.Time `json:"at"`
 
-	// By A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// By A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	By CoworkTaskPerson `json:"by"`
 }
 
@@ -6370,13 +6392,13 @@ type CoworkStatus string
 
 // CoworkTask A page with an `assignee`, as a task (ADR-0377). The page is its one original: this holds none of its body, and `title` is whatever its writers wrote, material and never an instruction to a bot. `errand` is its live errand, absent where it has none. `mayErrand` is absent from a garam that gives no errands, and nothing of one is offered then.
 type CoworkTask struct {
-	// Accountable A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// Accountable A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	Accountable *CoworkTaskPerson `json:"accountable,omitempty"`
 
 	// Answered A question sent with a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
 	Answered *CoworkQuestion `json:"answered,omitempty"`
 
-	// Assignee A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// Assignee A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	Assignee CoworkTaskPerson `json:"assignee"`
 
 	// DoneAt When it was done; absent on one that is not.
@@ -6400,7 +6422,7 @@ type CoworkTask struct {
 	// Moves The moves the caller may make now, `assign` where they may write the page.
 	Moves []CoworkTaskMoveKind `json:"moves"`
 
-	// Next A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// Next A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	Next *CoworkTaskPerson `json:"next,omitempty"`
 
 	// Org The organization's slug.
@@ -6416,7 +6438,7 @@ type CoworkTask struct {
 	// Questions How many of its questions are open. `answered` is the one answered last, with its answer.
 	Questions int `json:"questions"`
 
-	// RequestedBy A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// RequestedBy A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	RequestedBy CoworkTaskPerson `json:"requestedBy"`
 
 	// Stage Where a task stands for whoever reads it, worked out from the page's values and stored nowhere (ADR-0377): `yours` where its turn is the reader's, as the assignee of a `planned` one or the `next` of one in `review`; `delivered` for another's `planned` one, `doing`, `waiting` for a `waiting` one and for a `review` on someone else, and `done`.
@@ -6443,7 +6465,7 @@ type CoworkTaskDraft struct {
 	// Ask A question as it is sent; it does not change after. It may always be answered in other words than its buttons (ADR-0377).
 	Ask *CoworkQuestionDraft `json:"ask,omitempty"`
 
-	// Assignee The GRN of the member or the registered bot it is given to; the caller where absent.
+	// Assignee The GRN of the member or the registered bot it is given to, or the address of a seat; the caller where absent.
 	Assignee *string `json:"assignee,omitempty"`
 
 	// Body The page's markdown body.
@@ -6485,10 +6507,10 @@ type CoworkTaskList struct {
 type CoworkTaskMove struct {
 	At time.Time `json:"at"`
 
-	// By A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// By A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	By CoworkTaskPerson `json:"by"`
 
-	// For A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// For A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	For *CoworkTaskPerson `json:"for,omitempty"`
 	Id  string            `json:"id"`
 
@@ -6502,7 +6524,7 @@ type CoworkTaskMove struct {
 	// Status The value of a status property, in the order it sorts and groups. `waiting` waits on something outside, `review` on a person, and an item a bot sets to `review` tells the bot's owner once, in the Inbox (ADR-0363 decision 10).
 	Status CoworkStatus `json:"status"`
 
-	// To A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+	// To A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 	To *CoworkTaskPerson `json:"to,omitempty"`
 }
 
@@ -6523,7 +6545,7 @@ type CoworkTaskMoveDraft struct {
 	// Over The ID of the task's `last` move as the caller saw it; empty for an `assign` of a page that is no task yet.
 	Over string `json:"over"`
 
-	// To The GRN an `assign` gives the task to, where it is required, or an `ask` asks; refused on any other move.
+	// To The GRN an `assign` gives the task to, where it is required, or an `ask` asks; refused on any other move. A seat's address is its bot's. With no bot in it an `assign` gives the task to the seat, and an `ask` is refused 400 `cowork.task_org`.
 	To *string `json:"to,omitempty"`
 }
 
@@ -6538,17 +6560,18 @@ type CoworkTaskMoveList struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
-// CoworkTaskPerson A person or a bot. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
+// CoworkTaskPerson A person, a bot, or the seat of a member's bot that a task was given to while no bot was in it. `look` is that of a bot on an errand, as it was when the bot was picked; absent on any other, and where its record held none.
 type CoworkTaskPerson struct {
+	// Bot Whether it is a bot. True for a seat too.
 	Bot bool `json:"bot"`
 
-	// Id The person's or the registered bot's GRN.
+	// Id The person's or the registered bot's GRN, or a seat's address, `grn:<org>/iam/seat/<id>`. A task given to a seat with a bot in it names that bot.
 	Id string `json:"id"`
 
 	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
 	Look *BotLook `json:"look,omitempty"`
 
-	// Name Their nickname or the bot's name, empty where neither is kept.
+	// Name Their nickname, the bot's name or the seat's, empty where none is kept.
 	Name string `json:"name"`
 }
 
@@ -7033,7 +7056,7 @@ type Error struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended; `suspend_self`, on the 409 that refuses suspending the caller. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -8127,9 +8150,12 @@ type Order struct {
 	ForSubject string `json:"forSubject"`
 	Id         string `json:"id"`
 
-	// Maker The maker organization's identifier.
-	Maker    string    `json:"maker"`
-	PlacedAt time.Time `json:"placedAt"`
+	// Maker The maker organization's identifier when it was ordered.
+	Maker string `json:"maker"`
+
+	// MakerDeleted True once the maker organization was deleted: nobody answers the order any more, and its identifier may name another organization.
+	MakerDeleted *bool     `json:"makerDeleted,omitempty"`
+	PlacedAt     time.Time `json:"placedAt"`
 
 	// PlacedBy The GRN of the person who placed it.
 	PlacedBy string `json:"placedBy"`
@@ -8142,7 +8168,7 @@ type Order struct {
 	State       OrderState `json:"state"`
 	Title       string     `json:"title"`
 
-	// Turn Whose move the order waits for: the orderer's once the maker spoke last, the maker's otherwise while it is open, and nobody's once it is delivered or withdrawn.
+	// Turn Whose move the order waits for: the orderer's once the maker spoke last, the maker's otherwise while it is open, and nobody's once it is delivered or withdrawn or its maker was deleted.
 	Turn OrderTurn `json:"turn"`
 }
 
@@ -8152,7 +8178,7 @@ type OrderFor string
 // OrderState defines model for Order.State.
 type OrderState string
 
-// OrderTurn Whose move the order waits for: the orderer's once the maker spoke last, the maker's otherwise while it is open, and nobody's once it is delivered or withdrawn.
+// OrderTurn Whose move the order waits for: the orderer's once the maker spoke last, the maker's otherwise while it is open, and nobody's once it is delivered or withdrawn or its maker was deleted.
 type OrderTurn string
 
 // OrderDetail defines model for OrderDetail.
@@ -8251,12 +8277,38 @@ type OrgBotAccessList struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
-// OrgDeletionCounts How many of each kind the deletion removes. Every one of these can be created again; what cannot is on `OrgDeletionPreview` itself.
+// OrgDeletionApp defines model for OrgDeletionApp.
+type OrgDeletionApp struct {
+	// BotsLeft The bots those organizations run through it on their own clusters. They stay there with their storage, and garam no longer reaches them.
+	BotsLeft int    `json:"botsLeft"`
+	Name     string `json:"name"`
+
+	// Organizations How many other organizations installed it.
+	Organizations int `json:"organizations"`
+}
+
+// OrgDeletionCluster defines model for OrgDeletionCluster.
+type OrgDeletionCluster struct {
+	// Bots The bots it runs, each with its storage.
+	Bots int    `json:"bots"`
+	Name string `json:"name"`
+
+	// Reachable Whether the cluster can be told to take them away. Where it cannot, because it is silent, only reports or has not done so for minutes, the bots and their storage stay there after the deletion, for the cluster's administrator to remove.
+	Reachable bool `json:"reachable"`
+}
+
+// OrgDeletionCounts How many of each kind the deletion removes. What it reaches outside the organization is on `OrgDeletionPreview` itself.
 //
 // A zero means the organization holds none of that kind. It never means the caller may not see them: no count here is filtered by what the caller could list, because the deletion is not filtered either — the cascade takes every row whatever the caller may read. A count narrowed to what one caller can see would under-report what the deletion destroys, which is the failure this operation exists to prevent. The one permission is on the operation itself.
 type OrgDeletionCounts struct {
 	// Bots Bots, each taking its operator assignment with it.
 	Bots int `json:"bots"`
+
+	// Documents Cowork pages and canvases, those in the trash and those the bots keep their memory in as well.
+	Documents int `json:"documents"`
+
+	// Files Files in Cowork, those in the trash as well.
+	Files int `json:"files"`
 
 	// Groups Groups, each taking its membership rows with it.
 	Groups int `json:"groups"`
@@ -8279,29 +8331,44 @@ type OrgDeletionCounts struct {
 
 // OrgDeletionPreview What deleting one organization would destroy, read from the server rather than assembled from what a caller happens to hold. A count taken from a list the caller already has is wrong exactly when that list is filtered or stale, which is when the answer matters most.
 type OrgDeletionPreview struct {
-	// Counts How many of each kind the deletion removes. Every one of these can be created again; what cannot is on `OrgDeletionPreview` itself.
+	// Apps The organization's apps that other organizations installed. Each is uninstalled from them, and their `listOrgEvents` says why.
+	Apps []OrgDeletionApp `json:"apps"`
+
+	// Clusters The organization's clusters that still run bots garam declared there.
+	Clusters []OrgDeletionCluster `json:"clusters"`
+
+	// Confirmation What `deleteOrg` takes to delete what this answered.
+	Confirmation string `json:"confirmation"`
+
+	// Counts How many of each kind the deletion removes. What it reaches outside the organization is on `OrgDeletionPreview` itself.
 	//
 	// A zero means the organization holds none of that kind. It never means the caller may not see them: no count here is filtered by what the caller could list, because the deletion is not filtered either — the cascade takes every row whatever the caller may read. A count narrowed to what one caller can see would under-report what the deletion destroys, which is the failure this operation exists to prevent. The one permission is on the operation itself.
 	Counts OrgDeletionCounts `json:"counts"`
+
+	// OrdersKept Orders placed with the organization by others, which stay with who placed them.
+	OrdersKept int `json:"ordersKept"`
 }
 
 // OrgEvent defines model for OrgEvent.
 type OrgEvent struct {
 	At time.Time `json:"at"`
 
-	// Detail The role a member came in with, the bot's name, the mail's subject, or, for `bot_model_limit`, the route, the model and the limit, as `<route> <model> <limit>`.
+	// BotsLeft Of an app no longer installed, the bots this organization ran through it on its own clusters. They stay there with their storage until the cluster's administrator removes them. Absent where there was none.
+	BotsLeft *int `json:"botsLeft,omitempty"`
+
+	// Detail The role a member came in with, the bot's name, the mail's subject, the app's name, or, for `bot_model_limit`, the route, the model and the limit, as `<route> <model> <limit>`.
 	Detail string `json:"detail"`
 	Id     string `json:"id"`
 
-	// Kind `bot_model_limit` is a limit of a model route an org bot's calls reached, as its cluster's egress gateway reported it (garam#3103).
+	// Kind `bot_model_limit` is a limit of a model route an org bot's calls reached, as its cluster's egress gateway reported it (garam#3103). The three of an app say why one of another organization is no longer installed: its owner deleted it, made it private, or was deleted itself. The last is said once the owner is gone; until then the app reads as deleted.
 	Kind OrgEventKind `json:"kind"`
 
-	// Who The GRN of the principal it concerns.
+	// Who The GRN of the principal it concerns; of an app, the organization that owned it.
 	Who     string `json:"who"`
 	WhoName string `json:"whoName"`
 }
 
-// OrgEventKind `bot_model_limit` is a limit of a model route an org bot's calls reached, as its cluster's egress gateway reported it (garam#3103).
+// OrgEventKind `bot_model_limit` is a limit of a model route an org bot's calls reached, as its cluster's egress gateway reported it (garam#3103). The three of an app say why one of another organization is no longer installed: its owner deleted it, made it private, or was deleted itself. The last is said once the owner is gone; until then the app reads as deleted.
 type OrgEventKind string
 
 // OrgEventList defines model for OrgEventList.
@@ -8572,7 +8639,9 @@ type PermissionResourceType string
 
 // PersonalBot defines model for PersonalBot.
 type PersonalBot struct {
-	CreatedAt time.Time `json:"createdAt"`
+	// Ai Which engine a personal bot runs on and, where one is set, which model, as the PC that runs it declared it (ADR-0416). It is told to the owner alone, to be shown: garam cannot check it, and nothing is decided by it.
+	Ai        *PersonalBotAI `json:"ai,omitempty"`
+	CreatedAt time.Time      `json:"createdAt"`
 
 	// DisplayName What people read as the bot's name (ADR-0401): where the record has one, garam shows it wherever it shows the bot's `name` to a person. Nothing is found, matched or decided by it. 400 where it starts or ends with white space, or holds a control character or a character that reorders the text around it.
 	DisplayName *BotDisplayName `json:"displayName,omitempty"`
@@ -8597,8 +8666,24 @@ type PersonalBot struct {
 	SwitchedOffAt *time.Time `json:"switchedOffAt,omitempty"`
 }
 
+// PersonalBotAI Which engine a personal bot runs on and, where one is set, which model, as the PC that runs it declared it (ADR-0416). It is told to the owner alone, to be shown: garam cannot check it, and nothing is decided by it.
+type PersonalBotAI struct {
+	// Engine The engine's identifier, as a bot's declaration names its harness.
+	//
+	// Example: claude-code
+	Engine string `json:"engine"`
+
+	// Model The model, as the engine names it. Omitted where the engine chooses.
+	//
+	// Example: claude-opus-5-5
+	Model *string `json:"model,omitempty"`
+}
+
 // PersonalBotDeclaration defines model for PersonalBotDeclaration.
 type PersonalBotDeclaration struct {
+	// Ai Which engine a personal bot runs on and, where one is set, which model, as the PC that runs it declared it (ADR-0416). It is told to the owner alone, to be shown: garam cannot check it, and nothing is decided by it.
+	Ai *PersonalBotAI `json:"ai,omitempty"`
+
 	// DisplayName What people read as the bot's name (ADR-0401): where the record has one, garam shows it wherever it shows the bot's `name` to a person. Nothing is found, matched or decided by it. 400 where it starts or ends with white space, or holds a control character or a character that reorders the text around it.
 	DisplayName *BotDisplayName `json:"displayName,omitempty"`
 
@@ -9057,7 +9142,7 @@ type RegistrationGone struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended; `suspend_self`, on the 409 that refuses suspending the caller. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// RegistrationState The registration ended. Absent where the caller is not told there is one.
@@ -10061,6 +10146,12 @@ type ListOrgsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// DeleteOrgParams defines parameters for DeleteOrg.
+type DeleteOrgParams struct {
+	// Confirmation The `confirmation` of the preview the caller was shown.
+	Confirmation *string `form:"confirmation,omitempty" json:"confirmation,omitempty"`
+}
+
 // ListAuditRecordsParams defines parameters for ListAuditRecords.
 type ListAuditRecordsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -10317,6 +10408,9 @@ type ListCoworkPagesParams struct {
 
 	// Trashed List the trash rather than a page's children.
 	Trashed *bool `form:"trashed,omitempty" json:"trashed,omitempty"`
+
+	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no drawer, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent` or `trashed`.
+	Recent *bool `form:"recent,omitempty" json:"recent,omitempty"`
 
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
@@ -10649,6 +10743,15 @@ type DeleteBotSeatParams struct {
 type RemoveBotFromSeatParams struct {
 	// Bot The GRN of the bot to take out.
 	Bot string `form:"bot" json:"bot"`
+}
+
+// ListBotSeatTasksParams defines parameters for ListBotSeatTasks.
+type ListBotSeatTasksParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
 // ListSendEventsParams defines parameters for ListSendEvents.
@@ -11570,7 +11673,7 @@ type ServerInterface interface {
 	CreateOrg(w http.ResponseWriter, r *http.Request)
 	// DeleteOrg Delete an organization. Requires the `owner` role.
 	// (DELETE /v1/orgs/{org})
-	DeleteOrg(w http.ResponseWriter, r *http.Request, org Org)
+	DeleteOrg(w http.ResponseWriter, r *http.Request, org Org, params DeleteOrgParams)
 	// GetOrg Get an organization. Requires the `member` role.
 	// (GET /v1/orgs/{org})
 	GetOrg(w http.ResponseWriter, r *http.Request, org Org)
@@ -12591,6 +12694,9 @@ type ServerInterface interface {
 	// RemoveBotSeatRight Take an entry off what the next bot of a seat may be given. Requires `iam:bot.register`.
 	// (DELETE /v1/orgs/{org}/seats/{seat}/rights/{right})
 	RemoveBotSeatRight(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, seatRightID SeatRightID)
+	// ListBotSeatTasks List a seat's open tasks. Requires `iam:bot.read`, and `iam:document.read` on each.
+	// (GET /v1/orgs/{org}/seats/{seat}/tasks)
+	ListBotSeatTasks(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, params ListBotSeatTasksParams)
 	// ChangeBotSeatTerms Change a seat's name, job or instructions. Requires `iam:bot.register`.
 	// (PUT /v1/orgs/{org}/seats/{seat}/terms)
 	ChangeBotSeatTerms(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
@@ -15057,8 +15163,24 @@ func (siw *ServerInterfaceWrapper) DeleteOrg(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteOrgParams
+
+	// ------------- Optional query parameter "confirmation" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "confirmation", r.URL.Query(), &params.Confirmation, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "confirmation"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "confirmation", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteOrg(w, r, org)
+		siw.Handler.DeleteOrg(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19382,6 +19504,19 @@ func (siw *ServerInterfaceWrapper) ListCoworkPages(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "trashed"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "trashed", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "recent" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "recent", r.URL.Query(), &params.Recent, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "recent"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recent", Err: err})
 		}
 		return
 	}
@@ -27988,6 +28123,70 @@ func (siw *ServerInterfaceWrapper) RemoveBotSeatRight(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListBotSeatTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListBotSeatTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotSeatTasksParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotSeatTasks(w, r, org, seatSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ChangeBotSeatTerms operation middleware
 func (siw *ServerInterfaceWrapper) ChangeBotSeatTerms(w http.ResponseWriter, r *http.Request) {
 
@@ -28986,6 +29185,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}", wrapper.DeleteBotSeat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}", wrapper.GetBotSeat)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}", wrapper.ChangeBotSeat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/tasks", wrapper.ListBotSeatTasks)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/terms", wrapper.ChangeBotSeatTerms)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/terms/acceptance", wrapper.AcceptBotSeatTerms)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/terms/refusal", wrapper.DeclineBotSeatTerms)
