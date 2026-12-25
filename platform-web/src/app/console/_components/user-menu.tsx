@@ -48,6 +48,7 @@ import { parseThemePreference } from "@garam/design/lib/theme";
 
 import { dropPorts } from "./cowork/ports";
 import { IntentLink } from "./intent-link";
+import { sendWaitingActs } from "./undo-toast";
 
 const THEMES = [
   { value: "system", label: "shell.theme.system", icon: Monitor },
@@ -267,6 +268,7 @@ export function UserMenu({
         <form
           action={logOut}
           onSubmit={() => {
+            sendWaitingActs();
             dropPorts();
             dropUnsent();
           }}

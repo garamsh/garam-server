@@ -11,7 +11,6 @@ import { readTimeZone } from "@/lib/time-zone-server";
 import { DrawerActions } from "../../../_components/cowork/drawer-actions";
 import { KindActions } from "../../../_components/cowork/kind-actions";
 import { ReportShellCowork } from "../../../_components/cowork/report";
-import { Toasts } from "../../../_components/cowork/toasts";
 
 /** The page a new one at the top goes after. */
 function lastOf(
@@ -82,7 +81,6 @@ export default async function CoworkLayout({
           after={after}
         />
       )}
-      <Toasts />
     </>
   );
 }

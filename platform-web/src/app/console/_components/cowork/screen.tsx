@@ -86,7 +86,7 @@ import { withoutFiles } from "./without-files";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
 import { coworkHref, TYPE_ICON } from "./links";
-import { notify } from "./toasts";
+import { notify, notifyFailure } from "./toasts";
 
 export interface CoworkScreenProps {
   org: string;
@@ -287,7 +287,7 @@ function Screen({
       try {
         return await work();
       } catch (error) {
-        notify(said(error));
+        notifyFailure(said(error));
         return undefined;
       }
     },
@@ -296,7 +296,13 @@ function Screen({
 
   const versions = useVersions(port, id, history, notify, live.adopt);
 
-  const sharingWrites = useSharingWrites(port, id, sharing, viewer, notify);
+  const sharingWrites = useSharingWrites(
+    port,
+    id,
+    sharing,
+    viewer,
+    notifyFailure,
+  );
   // A page with no access of its own takes it from one above, whose
   // grants the share window draws.
   const inherits =
@@ -364,12 +370,12 @@ function Screen({
     ) {
       sortBy(last.sort);
       setAsked({ list: last.list, answers: last.answers });
-      notify(t("cowork.sortFailed"));
+      notifyFailure(t("cowork.sortFailed"));
       return;
     }
     // The next press of "more" asks for this answer again.
     if (last?.list === list) setAsked({ list, answers: last.answers });
-    notify(said(error));
+    notifyFailure(said(error));
   });
   useEffect(() => {
     if (!hydrated || !reads || !view) return;
@@ -511,7 +517,7 @@ function Screen({
   const setView = (of: ViewType) => {
     // A sheet keeps no list view: a page with no view opens as one.
     if (of === "list") {
-      notify(t("cowork.noListDefault"));
+      notifyFailure(t("cowork.noListDefault"));
       return;
     }
     void onSheet(id, (s) => withView(s, of, t(`cowork.w.view.${of}`)));
@@ -546,7 +552,7 @@ function Screen({
     list: List = "properties",
   ) => {
     if (!of || isBuiltin(prop)) {
-      notify(t("cowork.builtin"));
+      notifyFailure(t("cowork.builtin"));
       return "";
     }
     const made = { id: newId(), name: option, color: "gray" as const };
@@ -593,7 +599,7 @@ function Screen({
       );
       if (of === id) live.adopt(next);
     } catch (error) {
-      notify(said(error));
+      notifyFailure(said(error));
       throw error;
     }
     reload();
@@ -607,7 +613,7 @@ function Screen({
     list: List = "properties",
   ) => {
     if (!of || isBuiltin(prop)) {
-      notify(t("cowork.builtin"));
+      notifyFailure(t("cowork.builtin"));
       return;
     }
     void onSheet(of, listed(list, change));
@@ -815,7 +821,7 @@ function Screen({
         { status: "idle" },
         data,
       );
-      if (done.status === "error" && done.message) notify(done.message);
+      if (done.status === "error" && done.message) notifyFailure(done.message);
     });
   const more: MoreItem[] = [];
   if (mayWrite) {
@@ -893,7 +899,7 @@ function Screen({
           // holds.
           setBlocks: (blocks) => {
             if (!lined) {
-              notify(t("cowork.noLines"));
+              notifyFailure(t("cowork.noLines"));
               return;
             }
             live.setBlocks(blocks);
@@ -932,7 +938,7 @@ function Screen({
           },
           setShare: (grants, restricted) => {
             if (!accessRead()) {
-              notify(t("cowork.sharingUnread"));
+              notifyFailure(t("cowork.sharingUnread"));
               return;
             }
             // No grants is "same as above", which narrows nothing.
@@ -1006,7 +1012,7 @@ function Screen({
                 return writes.title(of, title, item.version).then(
                   () => reload(),
                   (error: unknown) => {
-                    notify(said(error));
+                    notifyFailure(said(error));
                     reload();
                     throw error;
                   },

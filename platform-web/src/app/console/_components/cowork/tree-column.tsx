@@ -22,7 +22,7 @@ import { coworkHref, TYPE_ICON } from "./links";
 import { useFiles, usePort } from "./ports";
 import { withoutFiles } from "./without-files";
 import { useShellCowork, type ShellCowork } from "./report";
-import { notify } from "./toasts";
+import { notify, notifyFailure } from "./toasts";
 import { trashPage } from "./trash-page";
 
 const ROW =
@@ -100,7 +100,7 @@ function Rows({
     try {
       await work();
     } catch (error) {
-      notify(error instanceof Error ? error.message : String(error));
+      notifyFailure(error instanceof Error ? error.message : String(error));
     }
   };
   const open = (id: string) => {
@@ -135,7 +135,7 @@ function Rows({
   };
   // A server that knows no drawers leaves the page a page, and is said so.
   const drawer = (work: () => Promise<unknown>) =>
-    run(() => drawerWrite(work, () => notify(t("cowork.noDrawers"))));
+    run(() => drawerWrite(work, () => notifyFailure(t("cowork.noDrawers"))));
   const rules = {
     owner: shell.people.find((p) => p.owner)?.id ?? "",
     orgDefault: "edit" as const,
@@ -166,10 +166,15 @@ function Rows({
         drawerNested && t("cowork.w.moved.nested"),
       ].filter(Boolean);
       if (said.length > 0) {
-        notify(said.join(" "), {
-          label: t("cowork.moveBack"),
-          run: () => void run(() => port.movePage(id, was, after)),
-        });
+        notify(
+          said.join(" "),
+          {
+            label: t("cowork.moveBack"),
+            undoFailed: t("undo.notUndone"),
+            run: () => port.movePage(id, was, after),
+          },
+          org,
+        );
       }
     });
 
@@ -205,7 +210,7 @@ function Rows({
         onMove={(to) => void move(to)}
         onTrash={trash}
         onFiles={(id, dropped, folder) => {
-          if (folder) notify(env.t("drawer.noFolders"));
+          if (folder) notifyFailure(env.t("drawer.noFolders"));
           sendToDrawer(env, id, dropped);
         }}
         onDrawer={
