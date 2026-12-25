@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { LegalPage, List, Part } from "../../_components/legal-page";
+import { EFFECTIVE_DATE } from "../../_components/legal-dates";
 
 export const metadata: Metadata = {
   title: "서비스 약관 — garam",
@@ -18,6 +19,7 @@ export default function TermsKoPage() {
       other={{ href: "/terms", label: "English", lang: "en" }}
       home="첫 화면으로"
     >
+      <p>시행일: {EFFECTIVE_DATE}</p>
       <p>
         garam은 PC에서 봇을 만들고 조직에서 봇과 함께 일하는 곳입니다.
         가람(개인사업자)이 운영합니다.
@@ -81,18 +83,31 @@ export default function TermsKoPage() {
 
       <Part title="약관이 바뀔 때">
         <p>
-          바뀌면 시행 7일 전에 알립니다. 여러분에게 불리한 변경은 30일 전에
-          알립니다.
+          바뀌면 시행 7일 전에 garam 안의 알림과 이 페이지 맨 위에서 알립니다.
+          여러분에게 불리한 변경은 30일 전에 알립니다.
         </p>
       </Part>
 
       <Part title="적용하는 법과 문의">
         <p>
-          이 약관에는 대한민국 법이 적용됩니다. 문의:{" "}
+          이 약관에는 대한민국 법이 적용됩니다. garam은 법이 허용하는 만큼 있는
+          그대로 제공하며, 다툼은 민사소송법에 따른 법원에서 다룹니다. 문의:{" "}
           <a className="underline" href="mailto:support@garam.sh">
             support@garam.sh
           </a>
         </p>
+      </Part>
+
+      <Part title="바뀐 이력">
+        <List>
+          <li>{EFFECTIVE_DATE}: 지금의 판.</li>
+          <li>
+            그 전:{" "}
+            <Link className="underline" href="/terms/ko/previous">
+              이전 판 보기
+            </Link>
+          </li>
+        </List>
       </Part>
 
       <p>

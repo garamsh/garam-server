@@ -7,6 +7,7 @@ import {
   List,
   Part,
 } from "../../_components/legal-page";
+import { EFFECTIVE_DATE } from "../../_components/legal-dates";
 
 export const metadata: Metadata = {
   title: "개인정보 처리방침 — garam",
@@ -23,20 +24,20 @@ export default function PrivacyKoPage() {
       other={{ href: "/privacy", label: "English", lang: "en" }}
       home="첫 화면으로"
     >
+      <p>시행일: {EFFECTIVE_DATE}</p>
       <p>
         garam은 가람(개인사업자)이 운영합니다. 이 글은 garam이 여러분에 대해
         무엇을 왜 두고 어떻게 지우는지 적습니다. garam.sh, 콘솔, garam 서버가
-        대상입니다. garam은 만 14세 이상이 씁니다.
+        대상입니다. garam은 처리 목적에 필요한 최소한의 정보만 둡니다. garam은
+        만 14세 이상이 씁니다. 가입할 때 만 14세 이상인지 확인하며, 생년월일은
+        받지 않습니다.
       </p>
 
-      <Part title="두는 정보와 목적">
+      <Part title="두는 정보, 목적, 법적 근거">
+        <p>
+          계약을 맺고 지키려고 둡니다(「개인정보 보호법」 제15조제1항제4호).
+        </p>
         <List>
-          <li>
-            Google 로그인: garam은 Google에 이름과 이메일 주소를 요청합니다.
-            다시 알아보기 위해 Google 계정 ID를, 닉네임으로 이름을 둡니다.
-            Google이 이름을 주지 않으면 바꾸기 전까지 닉네임은
-            &ldquo;사용자&rdquo;입니다. 사진은 읽지 않습니다.
-          </li>
           <li>
             이메일 로그인: 닉네임, 주소가 아닌 주소의 해시, 그리고 비밀번호의
             Argon2id 해시만 둡니다.
@@ -45,7 +46,18 @@ export default function PrivacyKoPage() {
             전에 사용자 이름으로 만든 계정: 사용자 이름, 그리고 비밀번호의
             Argon2id 해시만 둡니다.
           </li>
-          <li>설정대로 보여 주기: 언어와 알림 설정을 둡니다.</li>
+          <li>
+            설정대로 보여 주기: 언어와 알림 설정(채팅, 넘겨받은 일, 봇 문제,
+            이메일로도 받기)을 둡니다.
+          </li>
+          <li>조직의 일 처리: 아래 「조직과 봇」에 적은 것을 둡니다.</li>
+          <li>메일 보내기: 아래 「이메일」에 적은 것을 둡니다.</li>
+        </List>
+        <p>
+          계정을 지키고 서비스를 운영하는 정당한 이익을 위해 둡니다(같은 항
+          제6호).
+        </p>
+        <List>
           <li>
             계정을 함부로 맞혀 보거나 요청을 퍼붓지 못하게 하기: 확인 코드를
             부탁하면 주소의 해시와 IP 주소, 비밀번호를 넣어 보면 이름의 해시와
@@ -57,8 +69,20 @@ export default function PrivacyKoPage() {
             일, 결과, 계정 번호, 추적 번호가 담기고 이름과 이메일 주소는 담기지
             않습니다.
           </li>
-          <li>조직의 일 처리: 조직에서 만든 것과 봇과 나눈 채팅을 둡니다.</li>
         </List>
+      </Part>
+
+      <Part title="이용자가 아닌 곳에서 받는 정보">
+        <p>
+          Google로 로그인하기를 고르면 garam은 Google에서 이름, 이메일 주소,
+          Google 계정 ID를 받습니다. 계약을 맺고 지키려는 것입니다(「개인정보
+          보호법」 제15조제1항제4호).
+        </p>
+        <p>
+          다시 알아보기 위해 Google 계정 ID를, 닉네임으로 이름을 둡니다.
+          Google이 이름을 주지 않으면 바꾸기 전까지 닉네임은
+          &ldquo;사용자&rdquo;입니다. 사진은 읽지 않습니다.
+        </p>
       </Part>
 
       <Part title="이메일">
@@ -79,10 +103,27 @@ export default function PrivacyKoPage() {
 
       <Part title="조직과 봇">
         <p>
-          garam은 조직마다 구성원과 역할, 그룹, 봇 기록, 채팅과 메시지, Cowork
-          페이지, 파일, 일정, 할 일 같은 것을 두고 조직의 구성원과 봇에게 보여
+          garam은 조직마다 다음을 두고, 접근 권한이 있는 구성원과 봇에게 보여
           줍니다.
         </p>
+        <List>
+          <li>구성원과 역할, 초대, 팀, 프로젝트, 접속 상태.</li>
+          <li>
+            봇 자리의 이름, 역할, 지시문, 봇 기록(상태와 모델 사용량), 봇이 일한
+            과정.
+          </li>
+          <li>
+            채팅과 메시지, 봇과 팀에 보낸 메일, 모든 구성원에게 보낸 메일.
+          </li>
+          <li>
+            Cowork 페이지와 이전 버전, 파일, 댓글, 태스크, 질문과 답, 일정, 할
+            일, 회의, 채팅방 메시지.
+          </li>
+          <li>
+            제품, 스토어 주문과 첨부 파일, 연결한 앱, 연결한 PC와 클러스터, 감사
+            기록.
+          </li>
+        </List>
         <p>
           봇은 내 PC나 조직이 연결한 PC, 클러스터에서 돌고 garam 서버에서는 돌지
           않습니다. 내 PC의 개인 문서와 폴더는 garam에 보내지 않습니다. 조직의
@@ -182,10 +223,15 @@ export default function PrivacyKoPage() {
             지워집니다.
           </li>
           <li>삭제한 정보는 백업에 최대 70일 더 남아 있다가 없어집니다.</li>
+          <li>
+            파기는 데이터베이스의 기록과 저장소의 파일을 삭제하는 방법으로
+            합니다.
+          </li>
         </List>
       </Part>
 
       <Part title="처리를 맡기는 곳">
+        <p>garam은 법이 요구할 때 말고는 개인정보를 넘기지 않습니다.</p>
         <List>
           <li>
             Cloudflare: garam.sh로 오가는 통신을 전달하므로 여러분의 IP 주소를
@@ -201,16 +247,37 @@ export default function PrivacyKoPage() {
 
       <Part title="저장 위치와 국외 이전">
         <p>
-          garam은 서버와 데이터베이스를 호스팅 업체 없이 직접 운영합니다. 백업
-          사본은 서울에 있습니다. 통신은 Cloudflare의 망을 지나며, 그 망은 한국
-          밖일 수 있습니다.
+          garam의 서버와 데이터베이스는 대한민국에 있고, 호스팅 업체 없이 직접
+          운영합니다. 백업 사본은 서울에 있습니다. 통신은 Cloudflare의 망을
+          지나므로 정보가 국외로 이전됩니다.
         </p>
         <List>
-          <li>항목: IP 주소와 요청에 담긴 내용.</li>
           <li>
-            받는 곳: Cloudflare, Inc.(privacyquestions@cloudflare.com).
-            Cloudflare는 정보를 주로 미국과 유럽경제지역에 저장한다고 밝히고
-            있습니다.
+            근거: 「개인정보 보호법」 제28조의8제1항제3호(계약 이행을 위한 국외
+            처리위탁·보관).
+          </li>
+          <li>항목: IP 주소와 요청에 담긴 내용.</li>
+          <li>받는 곳: Cloudflare, Inc.(privacyquestions@cloudflare.com).</li>
+          <li>
+            나라: Cloudflare는 정보를 주로 미국과 유럽경제지역에 저장하며 세계
+            곳곳에서 옮기거나 접근할 수 있다고 밝히고 있습니다. Cloudflare의
+            문서에 적힌 나라는 미국, 유럽경제지역(자회사가 있는 곳은 독일,
+            포르투갈, 프랑스, 네덜란드, 스웨덴), 영국, 스위스, 캐나다, 멕시코,
+            일본, 싱가포르, 말레이시아, 인도, 호주, 아랍에미리트입니다(
+            <a
+              className="underline"
+              href="https://www.cloudflare.com/privacypolicy/"
+            >
+              개인정보 정책
+            </a>
+            ,{" "}
+            <a
+              className="underline"
+              href="https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/"
+            >
+              수탁업체 목록
+            </a>
+            ).
           </li>
           <li>때와 방법: garam을 쓸 때마다 통신망으로.</li>
           <li>
@@ -264,7 +331,13 @@ export default function PrivacyKoPage() {
             둡니다.
           </li>
           <li>비밀번호와 코드를 넣어 보는 횟수를 제한합니다.</li>
-          <li>조직의 것은 조직이 허락한 사람에게만 보여 줍니다.</li>
+          <li>
+            Cowork에 쓰는 제목, 본문, 댓글, 채팅방 메시지, 파일은 암호화해
+            저장합니다.
+          </li>
+          <li>
+            접근 권한을 관리해, 조직의 것은 허락한 사람에게만 보여 줍니다.
+          </li>
         </List>
       </Part>
 
@@ -285,16 +358,28 @@ export default function PrivacyKoPage() {
           </a>
         </p>
         <p>
-          개인정보침해 신고센터(118)와 개인정보 분쟁조정위원회(1833-6972)에서도
-          도움을 받을 수 있습니다.
+          개인정보침해 신고센터(118), 개인정보 분쟁조정위원회(1833-6972),
+          경찰청(182, ecrm.police.go.kr)에서도 도움을 받을 수 있습니다.
         </p>
       </Part>
 
       <Part title="이 글이 바뀔 때">
         <p>
-          바뀌면 시행 7일 전에 알립니다. 여러분에게 불리한 변경은 30일 전에
-          알립니다.
+          바뀌면 시행 7일 전에 garam 안의 알림과 이 페이지 맨 위에서 알립니다.
+          여러분에게 불리한 변경은 30일 전에 알립니다.
         </p>
+      </Part>
+
+      <Part title="바뀐 이력">
+        <List>
+          <li>{EFFECTIVE_DATE}: 지금의 판.</li>
+          <li>
+            그 전:{" "}
+            <Link className="underline" href="/privacy/ko/previous">
+              이전 판 보기
+            </Link>
+          </li>
+        </List>
       </Part>
 
       <p>
