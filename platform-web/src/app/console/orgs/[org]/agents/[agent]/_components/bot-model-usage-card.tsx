@@ -78,9 +78,6 @@ export function BotModelUsageCard({
             </li>
           ))}
         </ul>
-        <p className="text-xs text-muted-foreground">
-          {t("botModelUsage.note")}
-        </p>
       </>
     );
   };

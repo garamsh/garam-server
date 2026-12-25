@@ -32,7 +32,6 @@ export const teamsEn = {
   "teamMember.label.unnamedMember": "a member with no name on record",
   "teams.page.access": "Access",
   "teams.access.give": "Give access",
-  "teams.tag.grant": "{role} on {name}",
   "teams.grants.title": "Access",
   "teams.grants.empty": "This team has been given no access.",
   "teams.grants.kind.organization": "organization",

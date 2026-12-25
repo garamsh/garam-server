@@ -102,12 +102,15 @@ test.describe("teams", () => {
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: "People" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Bots", exact: true }).click();
-    await expect(page).toHaveURL(`${teams}?view=list&kind=bot`);
+    await page.goto(`${teams}?view=list&kind=bot`);
+    await expectHydrated(page);
+    await expect(
+      page.getByRole("navigation", { name: "breadcrumb" }).getByText("Bots"),
+    ).toBeVisible();
 
     // The seeded team holds no one until someone is added.
     await page.goto(teamUrl(signedIn.orgSlug));
-    await choose(page, signedIn.groupName, "Add member");
+    await page.getByRole("button", { name: "Add member", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog
       .getByRole("combobox", { name: "Who", exact: true })

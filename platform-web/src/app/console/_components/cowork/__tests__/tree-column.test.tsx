@@ -22,6 +22,8 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/console/orgs/acme/cowork",
 }));
 
+const more = () => screen.getByRole("button", { name: en["cowork.w.rowMore"] });
+
 const BASE = `${API_URL}/v1/orgs/acme/cowork`;
 const BOB = "grn:root/iam/user/bob";
 
@@ -462,6 +464,7 @@ describe("drawers in the tree", () => {
           timeZone="Asia/Seoul"
           mayWrite
         />
+        <CoworkRowActions />
         <CoworkColumn />
         <Toasts />
       </LocaleProvider>,
@@ -471,8 +474,9 @@ describe("drawers in the tree", () => {
     column(false);
 
     await screen.findByRole("treeitem", { name: /Scans/ });
+    await userEvent.click(more());
     expect(
-      screen.queryByRole("button", { name: en["cowork.w.newDrawer"] }),
+      screen.queryByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
     ).toBeNull();
   });
 
@@ -487,8 +491,9 @@ describe("drawers in the tree", () => {
     column(true);
     const user = userEvent.setup();
 
+    await user.click(more());
     await user.click(
-      await screen.findByRole("button", { name: en["cowork.w.newDrawer"] }),
+      await screen.findByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
     );
 
     await vi.waitFor(() =>
@@ -536,6 +541,7 @@ describe("drawers in the tree", () => {
           drawers
           {...over}
         />
+        <CoworkRowActions />
         <CoworkColumn />
         <Toasts />
       </LocaleProvider>,
@@ -545,13 +551,14 @@ describe("drawers in the tree", () => {
     fireEvent.keyDown(row, { key: "F10", shiftKey: true });
   };
   const newDrawer = () =>
-    screen.queryByRole("button", { name: en["cowork.w.newDrawer"] });
+    screen.queryByRole("menuitem", { name: en["cowork.w.newDrawer"] });
   const toDrawer = () =>
     screen.queryByRole("menuitem", { name: en["cowork.w.makeDrawer"] });
 
   it("offers no new drawer to a caller who may not write", async () => {
     column({ mayWrite: false });
     await screen.findByRole("treeitem", { name: /Plan/ });
+    await userEvent.click(more());
 
     expect(newDrawer()).toBeNull();
   });
@@ -561,8 +568,10 @@ describe("drawers in the tree", () => {
     await menu(/Plan/);
 
     expect(await screen.findByRole("menu")).toBeInTheDocument();
-    expect(newDrawer()).toBeNull();
     expect(toDrawer()).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(more());
+    expect(newDrawer()).toBeNull();
   });
 
   it("marks a page a drawer from its menu", async () => {
@@ -649,6 +658,7 @@ describe("drawers in the tree", () => {
     server.use(http.post(`${BASE}/pages`, () => HttpResponse.json(PLAN)));
     column();
     await screen.findByRole("treeitem", { name: /Plan/ });
+    await userEvent.click(more());
     await userEvent.click(newDrawer()!);
 
     expect(

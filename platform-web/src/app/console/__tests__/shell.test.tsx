@@ -108,7 +108,7 @@ describe("the sidebar's top and foot", () => {
     ).toHaveAttribute("href", "/console/orgs");
   });
 
-  it("has no rail: one sidebar, with search, the store, settings and the account", () => {
+  it("has no rail: one sidebar, with search, settings and the account", () => {
     renderSidebar("member");
 
     expect(
@@ -116,10 +116,6 @@ describe("the sidebar's top and foot", () => {
     ).toHaveLength(1);
     expect(screen.getByRole("button", { name: /Find/ })).toHaveTextContent(
       /^Find$/,
-    );
-    expect(screen.getByRole("link", { name: "Store" })).toHaveAttribute(
-      "href",
-      "/console/store",
     );
     expect(
       screen.getByRole("button", { name: "Display settings" }),
@@ -204,14 +200,22 @@ describe("the menu", () => {
     expect(current).toEqual(["Inbox"]);
   });
 
-  it("marks the Store's page once, on its own menu and not its icon", () => {
+  it("marks the Store's page once, on its own menu", () => {
     path.current = "/console/store";
     renderSidebar("member");
 
     const current = [...document.querySelectorAll('[aria-current="page"]')];
     expect(current).toHaveLength(1);
-    expect(screen.getByRole("link", { name: "Store" })).not.toHaveAttribute(
-      "aria-current",
+  });
+
+  it("offers the Store in the account menu", async () => {
+    renderSidebar("member");
+
+    await userEvent.click(screen.getByRole("button", { name: "Your account" }));
+
+    expect(screen.getByRole("menuitem", { name: "Store" })).toHaveAttribute(
+      "href",
+      "/console/store",
     );
   });
 
@@ -261,7 +265,7 @@ describe("the menu", () => {
   });
 
   it("unfolds the entry that holds the page and no other", () => {
-    path.current = "/console/orgs/acme/agents";
+    path.current = "/console/orgs/acme/teams";
     const view = renderSidebar("admin");
     expect(screen.queryByRole("list", { name: "Admin" })).toBeNull();
 
@@ -269,7 +273,7 @@ describe("the menu", () => {
     view.rerender(sidebar("admin"));
     expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
 
-    path.current = "/console/orgs/acme/agents";
+    path.current = "/console/orgs/acme/teams";
     view.rerender(sidebar("admin"));
     expect(
       screen.queryByRole("list", { name: "Admin" }),
@@ -289,6 +293,7 @@ describe("the menu", () => {
     ).toEqual([
       "Products",
       "Members",
+      "Bots",
       "Permissions",
       "Access log",
       "Connectors",

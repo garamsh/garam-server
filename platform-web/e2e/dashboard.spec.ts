@@ -62,7 +62,6 @@ test.describe("signed in", () => {
     signedIn,
   }) => {
     const menu = page.getByRole("list", { name: "Organization" });
-    const teams = page.getByRole("list", { name: "Teams", exact: true });
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
     await menu.getByRole("link", { name: "Teams", exact: true }).click();
@@ -73,8 +72,14 @@ test.describe("signed in", () => {
     await expect(
       page.getByText(signedIn.groupName, { exact: true }),
     ).toBeVisible();
-    await teams.getByRole("link", { name: "Bots", exact: true }).click();
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/agents`);
+    // The menu lists no one under Teams; the people's page still marks it.
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/people`);
+    await expect(
+      menu.getByRole("link", { name: "Teams", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      page.getByRole("link", { name: signedIn.nickname, exact: true }),
+    ).toBeVisible();
 
     // The menu stays: Admin unfolds in place rather than replacing it.
     await menu.getByRole("link", { name: "Admin", exact: true }).click();
@@ -91,13 +96,6 @@ test.describe("signed in", () => {
     ).toHaveAttribute("aria-current", "page");
     await expect(
       page.getByText(signedIn.projectName, { exact: true }),
-    ).toBeVisible();
-
-    await menu.getByRole("link", { name: "Teams", exact: true }).click();
-    await teams.getByRole("link", { name: "People", exact: true }).click();
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/people`);
-    await expect(
-      page.getByRole("link", { name: signedIn.nickname, exact: true }),
     ).toBeVisible();
   });
 

@@ -5,7 +5,7 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../_components/api-unreachable";
-import { PageHeader } from "../_components/page-header";
+import { ScreenPage } from "../_components/screen-page";
 import { MyBots } from "./_components/my-bots";
 
 /** Head metadata for the person's bots, in the request's language. */
@@ -23,10 +23,9 @@ export default async function MyBotsPage() {
   const read = await lookupPersonalBots();
   if (read.status !== "ok") {
     return (
-      <div className="flex flex-col gap-6">
-        <PageHeader title={t("shell.menu.mybots")} />
+      <ScreenPage title={t("shell.menu.mybots")}>
         <ApiUnreachable subject={t("shell.mybots.subject")} />
-      </div>
+      </ScreenPage>
     );
   }
   return <MyBots bots={read.data.bots} />;
