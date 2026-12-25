@@ -21,16 +21,14 @@ import {
 import { useLast } from "@/hooks/use-last";
 import { useServedMenuWidth } from "@/lib/menu-width";
 import type { MessageKey } from "@/lib/messages";
-import { cn } from "@garam/design/lib/utils";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
 import { useYoursCount } from "./tasks/yours-badge";
 import { OPEN_PALETTE, openPalette } from "./command-palette";
 import { OPEN_SIDEBAR } from "./tasks/open-menu";
-import { CoworkRowActions } from "./cowork/row-actions";
-import { CoworkColumn } from "./cowork/tree-column";
-import { useShellCowork } from "./cowork/report";
+import { CoworkEntered, CoworkNewPage, useCameFrom } from "./cowork/entered";
+import { CoworkRowMore } from "./cowork/row-actions";
 import { IntentLink } from "./intent-link";
 import {
   MY_CHAT,
@@ -137,15 +135,10 @@ function ItemRow({
 }
 
 /** What an entry holds one level down, or null for a single page. */
-function sublistOf(
-  entry: ShellEntry,
-  shown: readonly ShellItem[],
-  cowork: boolean,
-) {
+function sublistOf(entry: ShellEntry, shown: readonly ShellItem[]) {
   if (entry.id === "chat") return "chat" as const;
-  // Cowork's tree is the Cowork route's to read; elsewhere Cowork is
-  // one page.
-  if (entry.id === "cowork") return cowork ? ("cowork" as const) : null;
+  // Cowork is entered: its menu takes the column's place.
+  if (entry.id === "cowork") return null;
   // The Teams screen holds its people and bots itself. A member has no
   // such screen, so their row keeps the pages under it.
   if (entry.id === "teams" && shown[0]?.segment === "teams") return null;
@@ -194,7 +187,6 @@ function useRows(org: string | null, onNavigate?: () => void) {
   const location = useConsoleLocation();
   const shell = useOrgShell(org);
   const chats = useMyChats(org);
-  const cowork = useShellCowork();
   const yours = useYoursCount();
   const openChat = useSearchParams().get("with");
   const hidden = new Set(shell?.hidden);
@@ -214,7 +206,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
 
   const row = (entry: ShellEntry): MenuRow => {
     const shown = shownItems(entry, role, hidden);
-    const sublist = sublistOf(entry, shown, !!cowork);
+    const sublist = sublistOf(entry, shown);
     // The entry that holds the page on screen is the one unfolded.
     const open =
       segment === null
@@ -233,7 +225,8 @@ function useRows(org: string | null, onNavigate?: () => void) {
     return {
       key: entry.id,
       href: entryHref(entry, org, shown),
-      onSelect: onNavigate,
+      // Entering Cowork keeps the sheet open over its menu.
+      onSelect: entry.id === "cowork" && org !== null ? undefined : onNavigate,
       here: open,
       // A chat on screen is marked on its own row under Chat.
       current:
@@ -242,9 +235,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
           segment === null ||
           segment === homeOf(entry, shown)) &&
         !(sublist === "chat" && openChat !== null),
-      // Cowork's row nests in an organization whether or not its tree is
-      // read yet.
-      nests: org !== null && (sublist !== null || entry.id === "cowork"),
+      nests: org !== null && sublist !== null,
       held: listing && entry.id !== "chat",
       // The count over every conversation, not the first page's;
       // unfolded, each chat carries its own.
@@ -281,28 +272,20 @@ function useRows(org: string | null, onNavigate?: () => void) {
                 </IntentLink>
               ),
             }
-          : unfolded && sublist === "cowork"
+          : entry.id === "cowork" && org !== null
             ? {
-                buttons: cowork?.mayWrite ? 2 : 1,
-                content: <CoworkRowActions onNavigate={onNavigate} />,
+                buttons: 1,
+                quiet: true,
+                content: <CoworkRowMore org={org} onNavigate={onNavigate} />,
               }
             : undefined,
       list: unfolded
         ? {
             out: true,
             content: (
-              // Cowork's tree indents its own rows, and meets the rows
-              // above and below it.
-              <div
-                className={cn(
-                  "animate-in duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none",
-                  sublist !== "cowork" && "pt-0.5 pb-1.5 pl-4.5",
-                )}
-              >
+              <div className="animate-in pt-0.5 pb-1.5 pl-4.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
                 {sublist === "chat" ? (
                   <ChatList org={org} chats={chats} onNavigate={onNavigate} />
-                ) : sublist === "cowork" ? (
-                  <CoworkColumn onNavigate={onNavigate} />
                 ) : (
                   <ul aria-label={label} className="flex flex-col gap-px">
                     {sublist
@@ -427,10 +410,17 @@ function SidebarContent({
   chosen = null,
   onNavigate,
 }: Props & Navigate) {
+  const t = useTranslator();
   const location = useConsoleLocation();
   const active = useMenuOrg(chosen);
   const org = isUnknownOrg(location, orgs) ? null : active;
   const { mine, organization, waiting } = useRows(org, onNavigate);
+  const cowork =
+    org !== null &&
+    location.kind === "org" &&
+    location.org === org &&
+    location.section.segment === "cowork";
+  const cameFrom = useCameFrom(cowork);
   const env = useMenuEnv();
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -456,6 +446,17 @@ function SidebarContent({
           }))}
           join={{ href: "/console/orgs", onSelect: onNavigate }}
           search={openPalette}
+          inside={
+            cowork
+              ? {
+                  title: t("shell.menu.cowork"),
+                  back: { href: cameFrom ?? orgHref(org, "") },
+                  action: <CoworkNewPage org={org} onNavigate={onNavigate} />,
+                  find: { label: t("cowork.find"), run: openPalette },
+                  content: <CoworkEntered org={org} onNavigate={onNavigate} />,
+                }
+              : undefined
+          }
           mine={mine}
           organization={organization}
           organizationHeld={waiting}

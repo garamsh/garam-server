@@ -2,6 +2,8 @@
 
 import { Command as CommandPrimitive } from "cmdk";
 import {
+  Archive,
+  Brain,
   Building2,
   Calendar,
   FolderGit2,
@@ -38,6 +40,8 @@ import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 import type { MessageKey } from "@/lib/messages";
 
 import { TYPE_ICON, coworkHref } from "./cowork/links";
+import { useNewPage } from "./cowork/new-page";
+import { useShellCowork } from "./cowork/report";
 import { CONSOLE_SECTIONS, orgHref, type ConsoleOrg } from "./navigation";
 import { useOrgShell } from "./org-shell";
 import { usePageActions } from "./page-actions";
@@ -254,6 +258,12 @@ export function CommandPaletteDialog({
     onOpenChange(false);
     action();
   }
+
+  // What Cowork reported, while its pages are on screen.
+  const cowork = useShellCowork();
+  const create = useNewPage(cowork?.org ?? "", cowork, (href) =>
+    router.push(href),
+  );
 
   const hidden = new Set(shell?.hidden);
   const sections = org
@@ -504,6 +514,28 @@ export function CommandPaletteDialog({
                     >
                       <Trash2 />
                       {t("cowork.w.trash")}
+                    </CommandItem>
+                  )}
+                  {cowork?.org === org && cowork.drawers && cowork.mayWrite && (
+                    <CommandItem
+                      value="section cowork drawer"
+                      keywords={[t("cowork.w.newDrawer"), t("nav.cowork")]}
+                      onSelect={() => run(() => void create(true))}
+                    >
+                      <Archive />
+                      {t("cowork.w.newDrawer")}
+                    </CommandItem>
+                  )}
+                  {cowork?.org === org && cowork.memory && (
+                    <CommandItem
+                      value="section cowork memory"
+                      keywords={[t("cowork.memory"), t("nav.cowork")]}
+                      onSelect={() =>
+                        run(() => router.push(coworkHref(org, cowork.memory)))
+                      }
+                    >
+                      <Brain />
+                      {t("cowork.memory")}
                     </CommandItem>
                   )}
                 </CommandGroup>

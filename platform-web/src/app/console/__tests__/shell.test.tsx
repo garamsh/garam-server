@@ -1144,3 +1144,35 @@ describe("the menu before the page's report is in", () => {
     expect(held(row("Teams"))).toBe(false);
   });
 });
+
+describe("Cowork entered", () => {
+  it("takes the column, and leads back to where it was entered from", () => {
+    path.current = "/console/orgs/acme/mail";
+    const view = renderSidebar("member");
+
+    path.current = "/console/orgs/acme/cowork";
+    view.rerender(sidebar("member"));
+
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/mail",
+    );
+    const menu = screen.getByRole("navigation", { name: "Cowork" });
+    expect(within(menu).getByRole("link", { name: "Recent" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // The column's own rows are not drawn under it.
+    expect(screen.queryByRole("list", { name: "My space" })).toBeNull();
+  });
+
+  it("is not entered for the organization's other pages", () => {
+    path.current = "/console/orgs/acme/mail";
+    renderSidebar("member");
+
+    expect(screen.queryByRole("link", { name: "Back" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Cowork menu" }),
+    ).toBeInTheDocument();
+  });
+});

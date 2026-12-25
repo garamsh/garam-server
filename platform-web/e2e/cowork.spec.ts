@@ -18,7 +18,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.locator("html")).toHaveClass(
         theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/,
       );
-      // A wide screen makes a page from the menu's Cowork row (ADR-0416).
+      // A wide screen makes a page from the entered menu (ADR-0423).
       await page
         .getByRole("button", { name: "New page", exact: true })
         .first()

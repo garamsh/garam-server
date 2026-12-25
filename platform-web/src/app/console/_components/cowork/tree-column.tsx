@@ -6,14 +6,12 @@ import {
   type TreeMove,
 } from "@garam/design/cowork/tree/page-tree.tsx";
 import { sendToDrawer } from "@garam/design/cowork/files/drawer-uploads.ts";
-import { Pin } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { readTree } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { IntentLink } from "../intent-link";
 import { parseConsolePath } from "../navigation";
 import { moveReaches } from "./access";
 import { drawerWrite, mayBeDrawer } from "./drawers";
@@ -25,12 +23,9 @@ import { useShellCowork, type ShellCowork } from "./report";
 import { notify } from "./toasts";
 import { trashPage } from "./trash-page";
 
-const ROW =
-  "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-accent aria-[current=page]:font-medium";
-
 /**
- * The organization's Cowork in the list column: the pins and the shared
- * page tree (ADR-0390).
+ * The organization's shared page tree, in Cowork's menu (ADR-0390,
+ * ADR-0423).
  */
 export function CoworkColumn({ onNavigate }: { onNavigate?: () => void }) {
   const shell = useShellCowork();
@@ -174,50 +169,29 @@ function Rows({
     });
 
   return (
-    <div className="flex flex-col gap-2">
-      {shell.pins.length > 0 && (
-        <ul aria-label={t("cowork.pinned")} className="flex flex-col gap-px">
-          {shell.pins.map((pin) => (
-            <li key={pin.id}>
-              <IntentLink
-                href={coworkHref(org, pin.id)}
-                onClick={onNavigate}
-                aria-current={pin.id === current ? "page" : undefined}
-                className={ROW}
-              >
-                <Pin aria-hidden className="size-4" />
-                <span className="truncate">
-                  {pin.title || t("cowork.w.untitled")}
-                </span>
-              </IntentLink>
-            </li>
-          ))}
-        </ul>
-      )}
-      <PageTree
-        pages={drawn}
-        current={current}
-        roleOn={(page) => roles.get(page.id) ?? "view"}
-        rules={rules}
-        iconOf={(page) => TYPE_ICON[wires.get(page.id)?.kind ?? "page"]}
-        onOpen={open}
-        onNewPage={(parent) => void create(parent)}
-        onMove={(to) => void move(to)}
-        onTrash={trash}
-        onFiles={(id, dropped, folder) => {
-          if (folder) notify(env.t("drawer.noFolders"));
-          sendToDrawer(env, id, dropped);
-        }}
-        onDrawer={
-          shell.drawers
-            ? (id, on) => void drawer(() => port.setDrawer!(id, on))
-            : undefined
-        }
-        mayBeDrawer={(page) => {
-          const wire = wires.get(page.id);
-          return !!wire && mayBeDrawer(wire);
-        }}
-      />
-    </div>
+    <PageTree
+      pages={drawn}
+      current={current}
+      roleOn={(page) => roles.get(page.id) ?? "view"}
+      rules={rules}
+      iconOf={(page) => TYPE_ICON[wires.get(page.id)?.kind ?? "page"]}
+      onOpen={open}
+      onNewPage={(parent) => void create(parent)}
+      onMove={(to) => void move(to)}
+      onTrash={trash}
+      onFiles={(id, dropped, folder) => {
+        if (folder) notify(env.t("drawer.noFolders"));
+        sendToDrawer(env, id, dropped);
+      }}
+      onDrawer={
+        shell.drawers
+          ? (id, on) => void drawer(() => port.setDrawer!(id, on))
+          : undefined
+      }
+      mayBeDrawer={(page) => {
+        const wire = wires.get(page.id);
+        return !!wire && mayBeDrawer(wire);
+      }}
+    />
   );
 }
