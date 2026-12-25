@@ -739,9 +739,6 @@ fn summary(row: &sqlx::postgres::PgRow) -> Result<Summary, Error> {
     })
 }
 
-/// Refuses a GRN that is not `grn:<org>/iam/policy/<id>` under this
-/// organization, which also keeps a policy's id from the system tier's:
-/// those hold no segments.
 /// Holds the organization's entity for the rest of the transaction, and
 /// answers whether it stands: `None` where it was never written. An
 /// organization's policies leave with its tombstone (migration 000010),
@@ -762,6 +759,9 @@ async fn hold_org(
     .map_err(Error::Store)
 }
 
+/// Refuses a GRN that is not `grn:<org>/iam/policy/<id>` under this
+/// organization, which also keeps a policy's id from the system tier's:
+/// those hold no segments.
 fn owned(org: &OrgGrn, grn: &str) -> Result<(), Error> {
     if org.owns_policy(grn) {
         return Ok(());

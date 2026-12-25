@@ -1556,6 +1556,17 @@ func (q *Queries) MoveGroup(ctx context.Context, arg MoveGroupParams) (Group, er
 	return i, err
 }
 
+const nameDeletion = `-- name: NameDeletion :exec
+SELECT set_config('garam.org_deletion', $1::text, true)
+`
+
+// Names the organization this transaction deletes, which the trigger
+// orgs_begun asks for.
+func (q *Queries) NameDeletion(ctx context.Context, org string) error {
+	_, err := q.db.Exec(ctx, nameDeletion, org)
+	return err
+}
+
 const orgMemberGRNs = `-- name: OrgMemberGRNs :many
 SELECT user_grn FROM org_members WHERE org_grn = $1 ORDER BY user_grn
 `

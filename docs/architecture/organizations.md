@@ -391,7 +391,8 @@ directory alone changes, and bots outside SCIM.
   an installation, an app connection and a declaration with
   `org.deleting`; a deletion that did not finish lapses after ten
   minutes. The trigger `orgs_begun` refuses to delete an organization
-  whose deletion was not begun, or lapsed.
+  whose deletion was not begun, or lapsed, or that the transaction does
+  not name in `garam.org_deletion`, as `Store.DeleteOrg` does.
 - `bot.Removal` has the clusters delete what garam declared on them and
   waits for their reports, answering `org.clusters_busy` past 20
   seconds. One the owner was shown as unreachable is not waited for.

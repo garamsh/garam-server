@@ -60,7 +60,8 @@ the button.
    triggers that take the organization's row in the mode the beginning
    excludes. The last statement deletes the organization only where
    nobody is a member who was not one then. The database refuses to
-   delete one whose deletion was not begun so or lapsed, whoever asks.
+   delete one whose deletion was not begun so or lapsed, or that the
+   deleting transaction does not name, whoever asks.
 6. **The clusters delete first.** Every declaration on the
    organization's clusters is deleted, and garam waits until each
    reported its objects gone, for 20 seconds a request. After that it

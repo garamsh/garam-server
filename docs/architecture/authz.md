@@ -562,7 +562,9 @@ own fault, as one that breaks a limit of the schema. The pass sends
 that entity's delete under a second sequence, logs an error naming the
 entity and the reason, and deletes its mark. A bad entity then denies
 rather than decides on what it last said (ADR-0137). Nothing retries
-it: a later write to the entity marks it again. The log line is the
+it: a later write to the entity marks it again. An organization is the
+exception: no delete is sent for it, since its policies would leave with
+it, and the service keeps what it held (ADR-0422). The log line is the
 only record of it, since its mark is gone; a refused link keeps its
 mark and is read as §Role links says.
 

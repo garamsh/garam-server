@@ -384,11 +384,14 @@ func TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting(t *testing.T) {
 // pattern, each begun first, as a statement of a test that reads what
 // the deletion of a row marks.
 func deleteOrgSQL(pattern string) string {
-	return `DO $$ BEGIN
+	return `DO $$ DECLARE going text; BEGIN
 		INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
 		SELECT o.grn, '', ARRAY(SELECT m.user_grn FROM org_members m WHERE m.org_grn = o.grn), now() + interval '1 minute'
 		FROM orgs o WHERE o.grn LIKE '` + pattern + `' ON CONFLICT DO NOTHING;
-		DELETE FROM orgs WHERE grn LIKE '` + pattern + `';
+		FOR going IN SELECT grn FROM orgs WHERE grn LIKE '` + pattern + `' LOOP
+			PERFORM set_config('garam.org_deletion', going, true);
+			DELETE FROM orgs WHERE grn = going;
+		END LOOP;
 	END $$`
 }
 
@@ -406,8 +409,8 @@ func deleteOrg(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
 }
 
 // TestOrgDeletion_IsOfAnOrganizationWhoseDeletionBegan holds that no
-// statement deletes an organization the api did not begin to delete, or
-// whose deletion lapsed, and that one begun goes.
+// statement deletes an organization whose deletion was not begun or
+// lapsed, or that its transaction does not name, and that one begun goes.
 func TestOrgDeletion_IsOfAnOrganizationWhoseDeletionBegan(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
@@ -418,13 +421,24 @@ func TestOrgDeletion_IsOfAnOrganizationWhoseDeletionBegan(t *testing.T) {
 		_, err := p.Exec(ctx, `DELETE FROM orgs WHERE grn = $1`, acme.String())
 		return err
 	}
+	naming := func(named grn.GRN) error {
+		return pgx.BeginFunc(ctx, p, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SELECT set_config('garam.org_deletion', $1, true)`, named.String()); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `DELETE FROM orgs WHERE grn = $1`, acme.String())
+			return err
+		})
+	}
 	left := func() int { return countRows(t, p, `SELECT count(*) FROM orgs WHERE grn = $1`, acme.String()) }
 
 	assert.ErrorContains(t, straight(), "was not begun")
 	assert.ErrorIs(t, orgs.DeleteOrg(ctx, acme), org.ErrOrgChanged)
 	require.NoError(t, orgs.BeginDeletion(ctx, acme, org.Confirm(org.Reach{}, nil)))
+	assert.ErrorContains(t, straight(), "was not begun", "a deletion that stands is not enough")
+	assert.ErrorContains(t, naming(orgRootGRN("globex")), "was not begun", "nor is another one's")
 	execSQL(t, p, `UPDATE org_deletions SET expires_at = now()`)
-	assert.ErrorContains(t, straight(), "was not begun")
+	assert.ErrorContains(t, naming(acme), "was not begun", "nor is one that lapsed")
 	assert.ErrorIs(t, orgs.DeleteOrg(ctx, acme), org.ErrOrgChanged)
 	assert.Equal(t, 1, left())
 

@@ -40,11 +40,14 @@ CREATE TABLE org_deletions (
 
 -- An organization is deleted through org_deletions alone: whoever writes
 -- its row has shown the owner what goes and had the clusters and the
--- app connections let go first. It runs before the other BEFORE DELETE
+-- app connections let go first. The row stands while the owner tries
+-- again, so the transaction that deletes also names the organization in
+-- garam.org_deletion. It runs before the other BEFORE DELETE
 -- triggers of orgs, which PostgreSQL runs by name.
 CREATE FUNCTION refuse_deletion_not_begun() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = OLD.grn AND d.expires_at > now()) THEN
+    IF current_setting('garam.org_deletion', true) IS DISTINCT FROM OLD.grn
+       OR NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = OLD.grn AND d.expires_at > now()) THEN
         RAISE EXCEPTION 'the deletion of the organization was not begun' USING ERRCODE = 'object_not_in_prerequisite_state';
     END IF;
     RETURN OLD;
@@ -157,12 +160,3 @@ $$;
 -- locks a message in flight waits for in their order.
 CREATE TRIGGER orgs_leave_nothing BEFORE DELETE ON orgs
     FOR EACH ROW EXECUTE FUNCTION forget_deleted_org();
-
--- What the function reads by, while it holds the organization's row.
--- Building an index holds back writes to its table until this commits.
--- An index calls no function of this schema that calls another, as
--- grn_org does: it is built with neither on the path.
-CREATE INDEX messages_recipient_org_idx ON messages (split_part(recipient_grn, '/', 1));
-CREATE INDEX messages_sender_org_idx ON messages (split_part(sender_grn, '/', 1));
-CREATE INDEX cowork_errand_events_org_idx ON cowork_errand_events (org_grn);
-CREATE INDEX cowork_errands_org_idx ON cowork_errands (org_grn);

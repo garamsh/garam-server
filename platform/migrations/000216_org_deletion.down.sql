@@ -10,10 +10,6 @@ BEGIN
 END;
 $$;
 
-DROP INDEX cowork_errands_org_idx;
-DROP INDEX cowork_errand_events_org_idx;
-DROP INDEX messages_sender_org_idx;
-DROP INDEX messages_recipient_org_idx;
 DROP TRIGGER orgs_leave_nothing ON orgs;
 DROP FUNCTION forget_deleted_org();
 DROP VIEW running_declarations;

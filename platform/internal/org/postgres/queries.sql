@@ -36,6 +36,11 @@ RETURNING *;
 -- name: DeleteOrg :execrows
 DELETE FROM orgs WHERE grn = $1;
 
+-- name: NameDeletion :exec
+-- Names the organization this transaction deletes, which the trigger
+-- orgs_begun asks for.
+SELECT set_config('garam.org_deletion', sqlc.arg('org')::text, true);
+
 -- name: HoldOrg :execrows
 -- Held while a deletion begins, so whoever joins meanwhile is either
 -- among the members it reads or refused by migration 000216's trigger.

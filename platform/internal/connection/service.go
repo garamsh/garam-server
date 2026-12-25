@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -204,7 +205,7 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Recor
 		}
 	}
 	if _, err := s.store.Connect(ctx, r, sealed); err != nil {
-		if errorx.IsKind(err, errorx.KindFailedPrecondition) {
+		if errors.Is(err, pgxerr.ErrOrgDeleting) {
 			s.giveBack(ctx, p, c, r, t)
 		}
 		return Record{}, err
@@ -212,8 +213,10 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Recor
 	return r, nil
 }
 
-// giveBack asks p to revoke the tokens of a connection that was refused,
-// as one of an organization being deleted is: nobody keeps them.
+// giveBack asks p to revoke the tokens of a connection refused because
+// its organization is being deleted: nobody keeps them. Any other refusal
+// revokes nothing, for a provider may end with one token the connection
+// the organization already has.
 func (s *Service) giveBack(ctx context.Context, p Provider, c client, r Record, t tokens) {
 	if p.Revocation == "" {
 		return

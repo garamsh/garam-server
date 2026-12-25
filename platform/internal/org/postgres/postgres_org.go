@@ -100,6 +100,9 @@ func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 			if !stands {
 				return 0, org.ErrOrgChanged
 			}
+			if err := q.NameDeletion(ctx, g.String()); err != nil {
+				return 0, err
+			}
 			return q.DeleteOrg(ctx, g.String())
 		})
 }

@@ -385,6 +385,30 @@ func TestConnection_OneThatIsRefusedIsGivenBack(t *testing.T) {
 	assert.Empty(t, held)
 }
 
+// TestConnection_OnePastTheBoundRevokesNothing holds that a connection
+// refused for how many the organization has asks the provider nothing,
+// which could end one that is there.
+func TestConnection_OnePastTheBoundRevokesNothing(t *testing.T) {
+	ctx := context.Background()
+	s := newConnectionStack(t)
+	started, err := s.service.Start(ctx, s.acme, s.ada, "late", "tracker", nil)
+	require.NoError(t, err)
+	state, code := s.provider.consent(t, started)
+	flow, err := s.service.Take(ctx, s.ada, state)
+	require.NoError(t, err)
+	for i := range connection.MaxConnections {
+		_, err := connectionpg.New(s.pool).Connect(ctx, connection.Record{Org: s.acme, Name: fmt.Sprint("held-", i),
+			Provider: "tracker", ConnectedBy: s.ada.String(), ConnectedAt: time.Now().UTC(), Status: connection.StatusConnected},
+			connection.Sealed{AccessToken: []byte("sealed")})
+		require.NoError(t, err)
+	}
+
+	_, err = s.service.Finish(ctx, flow, state, code)
+
+	assert.ErrorIs(t, err, connection.ErrTooManyConnections)
+	assert.Empty(t, s.provider.revoked)
+}
+
 // TestConnection_ARefusedRenewalNeedsConnectingAgain holds ADR 0342
 // decision 5: a provider that cannot be reached refuses one request and
 // changes nothing; one that refuses the renewal marks the connection
