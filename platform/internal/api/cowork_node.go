@@ -1261,7 +1261,7 @@ func (s *Server) RememberCowork(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.Remember(r.Context(), c.org, bot, d)
+	n, err := s.remember(r, c, bot, d)
 	if err != nil {
 		writeError(w, err)
 		return

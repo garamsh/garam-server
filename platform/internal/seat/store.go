@@ -15,10 +15,16 @@ import (
 // or whose bot is in the seat; whether an administrator may take theirs
 // is asked of the policy service before it is called.
 type Store interface {
+	RightStore
+	MailStore
+
 	// Create makes an open seat, or returns ErrTooMany.
 	Create(ctx context.Context, org, by grn.GRN, d Draft) (Seat, error)
 	// Get answers a seat with its instructions, or ErrNotFound.
 	Get(ctx context.Context, org, seat grn.GRN) (Seat, error)
+	// SeatOf answers the seat a request or an application is for, over or
+	// not, or ErrRequestNotFound.
+	SeatOf(ctx context.Context, org grn.GRN, request string) (grn.GRN, error)
 	// List answers the organization's seats by name, without their
 	// instructions, a page of f's limit after its cursor, whose key is
 	// Seat.Last.Name.
@@ -34,15 +40,18 @@ type Store interface {
 	// none, and ends that bot's registration.
 	Delete(ctx context.Context, org, seat, by grn.GRN, version int, bot grn.GRN) error
 
-	// Ask opens a request to a member for an open seat.
-	Ask(ctx context.Context, org, seat, by, member grn.GRN, version int) (Seat, error)
+	// Ask opens a request to a member for an open seat, and confirms the
+	// entries of its list that rights names, each of which `by` may give
+	// themself. One that is not on the list any more is ErrChanged.
+	Ask(ctx context.Context, org, seat, by, member grn.GRN, version int, rights []string) (Seat, error)
 	// TakeBack ends a request that waits for its member.
 	TakeBack(ctx context.Context, org, by grn.GRN, request string, version int) error
 	// Accept fills the seat with a bot of the member's, and is the only
 	// thing that does. Sent again by the PC it was accepted on, it is
 	// answered with the seat as it is now.
 	Accept(ctx context.Context, org, member grn.GRN, request string, a Acceptance) (Mine, error)
-	// Decline ends a request by the member it names.
+	// Decline ends a request by the member it names, and tells who
+	// answers for the seat.
 	Decline(ctx context.Context, org, member grn.GRN, request string, version int) error
 
 	// Apply opens an application for an open seat.
@@ -53,8 +62,8 @@ type Store interface {
 	// Withdraw ends an application by who applied.
 	Withdraw(ctx context.Context, org, member grn.GRN, request string, version int) error
 	// Approve ends an application and opens a request to its member in
-	// its place.
-	Approve(ctx context.Context, org, by grn.GRN, request string, version int) (Seat, error)
+	// its place, with rights as Ask has them.
+	Approve(ctx context.Context, org, by grn.GRN, request string, version int, rights []string) (Seat, error)
 	// DeclineApplication ends an application by the organization.
 	DeclineApplication(ctx context.Context, org, by grn.GRN, request string, version int) error
 
@@ -67,6 +76,10 @@ type Store interface {
 	// Remove takes bot out of a seat and ends its registration. One that
 	// left the seat already changes nothing.
 	Remove(ctx context.Context, org, seat, by, bot grn.GRN) error
+
+	// Kept answers what is kept beside each of seats for those who may
+	// fill them.
+	Kept(ctx context.Context, org grn.GRN, seats []grn.GRN) (map[grn.GRN]Kept, error)
 
 	// Mine answers what waits on a person, their bots in seats, and those
 	// that were removed, in every organization, the latest first, a page

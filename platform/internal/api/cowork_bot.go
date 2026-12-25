@@ -117,12 +117,23 @@ func (s *Server) RememberCoworkPage(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	n, err := s.cowork.Remember(r.Context(), c.org, bot, d)
+	n, err := s.remember(r, c, bot, d)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	s.writePage(w, r, c, http.StatusCreated, n, saidOf(d))
+}
+
+// remember makes a page of bot's memory. What was made is answered as a
+// read of it, so it waits until the policy service knows the page.
+func (s *Server) remember(r *http.Request, c *caller, bot grn.GRN, d document.NodeDraft) (document.Node, error) {
+	ctx, raised := s.recording(r.Context())
+	n, err := s.cowork.Remember(ctx, c.org, bot, d)
+	if err != nil {
+		return document.Node{}, err
+	}
+	return n, s.awaitRaised(r.Context(), raised, c.org.String())
 }
 
 // GetCoworkMemoryPage reads a page of a bot's own memory.

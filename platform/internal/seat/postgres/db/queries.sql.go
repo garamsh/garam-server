@@ -82,6 +82,58 @@ func (q *Queries) ClearTeams(ctx context.Context, arg ClearTeamsParams) ([]strin
 	return items, nil
 }
 
+const confirm = `-- name: Confirm :exec
+INSERT INTO bot_seat_request_rights (request_id, right_id, kind, resource, role)
+SELECT $1::text, r.id, r.kind, r.resource, r.role FROM bot_seat_rights r
+WHERE r.seat_grn = $2 AND r.id = ANY($3::text[])
+`
+
+type ConfirmParams struct {
+	RequestID string
+	SeatGrn   string
+	Ids       []string
+}
+
+func (q *Queries) Confirm(ctx context.Context, arg ConfirmParams) error {
+	_, err := q.db.Exec(ctx, confirm, arg.RequestID, arg.SeatGrn, arg.Ids)
+	return err
+}
+
+const confirmer = `-- name: Confirmer :one
+SELECT q.seat_grn, coalesce(q.by_grn, '')::text AS by_grn FROM bot_seat_requests q JOIN bot_seats s ON s.grn = q.seat_grn
+WHERE q.id = $1 AND s.org_grn = $2 AND q.member_grn = $3
+`
+
+type ConfirmerParams struct {
+	ID        string
+	OrgGrn    string
+	MemberGrn string
+}
+
+type ConfirmerRow struct {
+	SeatGrn string
+	ByGrn   string
+}
+
+// Who confirmed what goes with a request of the member's that waits.
+func (q *Queries) Confirmer(ctx context.Context, arg ConfirmerParams) (ConfirmerRow, error) {
+	row := q.db.QueryRow(ctx, confirmer, arg.ID, arg.OrgGrn, arg.MemberGrn)
+	var i ConfirmerRow
+	err := row.Scan(&i.SeatGrn, &i.ByGrn)
+	return i, err
+}
+
+const countMail = `-- name: CountMail :one
+SELECT count(*) FROM bot_seat_mail WHERE seat_grn = $1
+`
+
+func (q *Queries) CountMail(ctx context.Context, seatGrn string) (int64, error) {
+	row := q.db.QueryRow(ctx, countMail, seatGrn)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countSeats = `-- name: CountSeats :one
 SELECT count(*) FROM bot_seats WHERE org_grn = $1 AND provisional = $2
 `
@@ -148,6 +200,46 @@ func (q *Queries) DeleteSeat(ctx context.Context, grn string) error {
 	return err
 }
 
+const dropConfirmed = `-- name: DropConfirmed :exec
+DELETE FROM bot_seat_request_rights x USING bot_seat_requests q
+WHERE q.id = x.request_id AND q.seat_grn = $1 AND q.ended_at IS NULL AND x.right_id = $2
+`
+
+type DropConfirmedParams struct {
+	SeatGrn string
+	RightID string
+}
+
+// What an administrator takes off the list is given with no request
+// that waits either.
+func (q *Queries) DropConfirmed(ctx context.Context, arg DropConfirmedParams) error {
+	_, err := q.db.Exec(ctx, dropConfirmed, arg.SeatGrn, arg.RightID)
+	return err
+}
+
+const dropRight = `-- name: DropRight :exec
+DELETE FROM bot_seat_rights WHERE seat_grn = $1 AND id = $2
+`
+
+type DropRightParams struct {
+	SeatGrn string
+	ID      string
+}
+
+func (q *Queries) DropRight(ctx context.Context, arg DropRightParams) error {
+	_, err := q.db.Exec(ctx, dropRight, arg.SeatGrn, arg.ID)
+	return err
+}
+
+const dropRolesOfBot = `-- name: DropRolesOfBot :exec
+DELETE FROM bot_seat_rights WHERE seat_grn = $1 AND from_bot AND kind IN ('role', 'policy')
+`
+
+func (q *Queries) DropRolesOfBot(ctx context.Context, seatGrn string) error {
+	_, err := q.db.Exec(ctx, dropRolesOfBot, seatGrn)
+	return err
+}
+
 const empty = `-- name: Empty :exec
 UPDATE bot_seats SET state = 'open', bot_grn = NULL, accepted_version = NULL, declined_version = NULL,
     pc_id = NULL, pc_name = NULL, filled_at = NULL
@@ -193,6 +285,96 @@ func (q *Queries) Fill(ctx context.Context, arg FillParams) error {
 		arg.Grn,
 	)
 	return err
+}
+
+const giveConnection = `-- name: GiveConnection :execrows
+INSERT INTO connection_allowed_bots (org_grn, name, bot_grn)
+SELECT c.org_grn, c.name, $1::text FROM connections c WHERE c.org_grn = $2 AND c.name = $3
+ON CONFLICT DO NOTHING
+`
+
+type GiveConnectionParams struct {
+	BotGrn string
+	OrgGrn string
+	Name   string
+}
+
+func (q *Queries) GiveConnection(ctx context.Context, arg GiveConnectionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, giveConnection, arg.BotGrn, arg.OrgGrn, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const giveProject = `-- name: GiveProject :execrows
+INSERT INTO project_members (project_grn, member_grn)
+SELECT p.grn, $1::text FROM projects p WHERE p.org_grn = $2 AND p.grn = $3
+ON CONFLICT DO NOTHING
+`
+
+type GiveProjectParams struct {
+	BotGrn string
+	OrgGrn string
+	Grn    string
+}
+
+func (q *Queries) GiveProject(ctx context.Context, arg GiveProjectParams) (int64, error) {
+	result, err := q.db.Exec(ctx, giveProject, arg.BotGrn, arg.OrgGrn, arg.Grn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const giveRole = `-- name: GiveRole :exec
+INSERT INTO bot_seat_roles (policy_id, request_id, right_id, org_grn, bot_grn, resource, role, by_grn)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type GiveRoleParams struct {
+	PolicyID  string
+	RequestID string
+	RightID   string
+	OrgGrn    string
+	BotGrn    string
+	Resource  string
+	Role      string
+	ByGrn     string
+}
+
+func (q *Queries) GiveRole(ctx context.Context, arg GiveRoleParams) error {
+	_, err := q.db.Exec(ctx, giveRole,
+		arg.PolicyID,
+		arg.RequestID,
+		arg.RightID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.Resource,
+		arg.Role,
+		arg.ByGrn,
+	)
+	return err
+}
+
+const giveTeam = `-- name: GiveTeam :execrows
+INSERT INTO group_members (group_grn, member_grn)
+SELECT g.grn, $1::text FROM groups g WHERE g.org_grn = $2 AND g.grn = $3
+ON CONFLICT DO NOTHING
+`
+
+type GiveTeamParams struct {
+	BotGrn string
+	OrgGrn string
+	Grn    string
+}
+
+func (q *Queries) GiveTeam(ctx context.Context, arg GiveTeamParams) (int64, error) {
+	result, err := q.db.Exec(ctx, giveTeam, arg.BotGrn, arg.OrgGrn, arg.Grn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const holdMember = `-- name: HoldMember :one
@@ -246,7 +428,7 @@ func (q *Queries) HoldRequest(ctx context.Context, arg HoldRequestParams) (BotSe
 }
 
 const holdSeat = `-- name: HoldSeat :one
-SELECT grn, org_grn, state, version, keeper_grn, instructions_shown, provisional, bot_grn, accepted_version, declined_version, pc_id, pc_name, filled_at, created_at FROM bot_seats WHERE org_grn = $1 AND grn = $2 FOR UPDATE
+SELECT grn, org_grn, state, version, keeper_grn, instructions_shown, provisional, bot_grn, accepted_version, declined_version, pc_id, pc_name, filled_at, created_at, unread_bot FROM bot_seats WHERE org_grn = $1 AND grn = $2 FOR UPDATE
 `
 
 type HoldSeatParams struct {
@@ -272,8 +454,20 @@ func (q *Queries) HoldSeat(ctx context.Context, arg HoldSeatParams) (BotSeat, er
 		&i.PcName,
 		&i.FilledAt,
 		&i.CreatedAt,
+		&i.UnreadBot,
 	)
 	return i, err
+}
+
+const inSeat = `-- name: InSeat :one
+SELECT EXISTS (SELECT 1 FROM registered_bots WHERE grn = $1 AND state = 'active')::boolean AS seated
+`
+
+func (q *Queries) InSeat(ctx context.Context, grn string) (bool, error) {
+	row := q.db.QueryRow(ctx, inSeat, grn)
+	var seated bool
+	err := row.Scan(&seated)
+	return seated, err
 }
 
 const insertSeat = `-- name: InsertSeat :exec
@@ -330,6 +524,20 @@ func (q *Queries) InsertTerms(ctx context.Context, arg InsertTermsParams) error 
 	return err
 }
 
+const leaveOut = `-- name: LeaveOut :exec
+UPDATE bot_seat_request_rights SET left_out = true WHERE request_id = $1 AND right_id = $2
+`
+
+type LeaveOutParams struct {
+	RequestID string
+	RightID   string
+}
+
+func (q *Queries) LeaveOut(ctx context.Context, arg LeaveOutParams) error {
+	_, err := q.db.Exec(ctx, leaveOut, arg.RequestID, arg.RightID)
+	return err
+}
+
 const leftSeat = `-- name: LeftSeat :one
 SELECT EXISTS (SELECT 1 FROM registered_bots WHERE grn = $1 AND seat_grn = $2::text AND state = 'ended')::boolean AS has_left
 `
@@ -366,6 +574,81 @@ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 func (q *Queries) LockOrg(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, lockOrg, orgGrn)
 	return err
+}
+
+const mailGiven = `-- name: MailGiven :one
+SELECT EXISTS (SELECT 1 FROM registered_bot_mail m JOIN registered_bots b ON b.grn = m.bot_grn
+    WHERE m.id = $1 AND b.seat_grn = $2::text AND coalesce(m.person_grn, m.from_bot_grn) = $3::text)::boolean AS given
+`
+
+type MailGivenParams struct {
+	ID      string
+	SeatGrn string
+	Writer  string
+}
+
+// Whether a bot of the seat has been given the piece the writer wrote.
+func (q *Queries) MailGiven(ctx context.Context, arg MailGivenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, mailGiven, arg.ID, arg.SeatGrn, arg.Writer)
+	var given bool
+	err := row.Scan(&given)
+	return given, err
+}
+
+const mailOf = `-- name: MailOf :many
+SELECT m.id, m.seat_grn, m.body, m.created_at FROM bot_seat_mail m JOIN bot_seats s ON s.grn = m.seat_grn
+WHERE s.org_grn = $1
+  AND (m.person_grn = $2::text OR m.from_bot_grn = $2)
+  AND ($3::timestamptz IS NULL OR (m.created_at, m.id) > ($3::timestamptz, $4::text))
+ORDER BY m.created_at, m.id
+LIMIT $5
+`
+
+type MailOfParams struct {
+	OrgGrn  string
+	Writer  string
+	After   pgtype.Timestamptz
+	AfterID string
+	Max     int32
+}
+
+type MailOfRow struct {
+	ID        string
+	SeatGrn   string
+	Body      string
+	CreatedAt pgtype.Timestamptz
+}
+
+// What a person or a bot wrote that waits at an organization's seats.
+func (q *Queries) MailOf(ctx context.Context, arg MailOfParams) ([]MailOfRow, error) {
+	rows, err := q.db.Query(ctx, mailOf,
+		arg.OrgGrn,
+		arg.Writer,
+		arg.After,
+		arg.AfterID,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MailOfRow
+	for rows.Next() {
+		var i MailOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SeatGrn,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const mine = `-- name: Mine :many
@@ -614,6 +897,64 @@ func (q *Queries) PutIntro(ctx context.Context, arg PutIntroParams) error {
 	return err
 }
 
+const putMail = `-- name: PutMail :one
+INSERT INTO bot_seat_mail (seat_grn, person_grn, from_bot_grn, body)
+VALUES ($1, $2, $3, $4)
+RETURNING id, created_at
+`
+
+type PutMailParams struct {
+	SeatGrn    string
+	PersonGrn  pgtype.Text
+	FromBotGrn pgtype.Text
+	Body       string
+}
+
+type PutMailRow struct {
+	ID        string
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) PutMail(ctx context.Context, arg PutMailParams) (PutMailRow, error) {
+	row := q.db.QueryRow(ctx, putMail,
+		arg.SeatGrn,
+		arg.PersonGrn,
+		arg.FromBotGrn,
+		arg.Body,
+	)
+	var i PutMailRow
+	err := row.Scan(&i.ID, &i.CreatedAt)
+	return i, err
+}
+
+const putRight = `-- name: PutRight :one
+INSERT INTO bot_seat_rights (seat_grn, kind, resource, role, from_bot)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (seat_grn, kind, resource, role) DO UPDATE SET from_bot = bot_seat_rights.from_bot AND EXCLUDED.from_bot
+RETURNING id
+`
+
+type PutRightParams struct {
+	SeatGrn  string
+	Kind     string
+	Resource string
+	Role     string
+	FromBot  bool
+}
+
+func (q *Queries) PutRight(ctx context.Context, arg PutRightParams) (string, error) {
+	row := q.db.QueryRow(ctx, putRight,
+		arg.SeatGrn,
+		arg.Kind,
+		arg.Resource,
+		arg.Role,
+		arg.FromBot,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const putTeams = `-- name: PutTeams :many
 INSERT INTO bot_seat_teams (seat_grn, group_grn)
 SELECT $1::text, unnest($2::text[])
@@ -646,6 +987,24 @@ func (q *Queries) PutTeams(ctx context.Context, arg PutTeamsParams) ([]string, e
 	return items, nil
 }
 
+const readBot = `-- name: ReadBot :execrows
+UPDATE bot_seats SET unread_bot = NULL WHERE grn = $1 AND unread_bot = $2::text
+`
+
+type ReadBotParams struct {
+	Grn string
+	Bot string
+}
+
+// That the policies naming the bot that left are on the list now.
+func (q *Queries) ReadBot(ctx context.Context, arg ReadBotParams) (int64, error) {
+	result, err := q.db.Exec(ctx, readBot, arg.Grn, arg.Bot)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const recordAcceptance = `-- name: RecordAcceptance :exec
 UPDATE bot_seat_requests SET bot_grn = $1, pc_id = $2 WHERE id = $3
 `
@@ -661,8 +1020,184 @@ func (q *Queries) RecordAcceptance(ctx context.Context, arg RecordAcceptancePara
 	return err
 }
 
+const rights = `-- name: Rights :many
+SELECT r.seat_grn::text AS seat_grn, r.id::text AS id, r.kind::text AS kind, r.resource::text AS resource, r.role::text AS role,
+       coalesce(g.name, p.name, o.name, '')::text AS name,
+       (r.kind = 'policy' OR coalesce(g.grn, p.grn, o.grn, c.name, n.id::text) IS NOT NULL)::boolean AS there
+FROM (SELECT l.seat_grn, l.id, l.kind, l.resource, l.role FROM bot_seat_rights l WHERE l.seat_grn = $1::text
+      UNION ALL
+      SELECT q.seat_grn, x.right_id, x.kind, x.resource, x.role
+      FROM bot_seats s JOIN bot_seat_requests q ON q.seat_grn = s.grn AND q.bot_grn = s.bot_grn AND q.ended_as = 'accepted'
+          JOIN bot_seat_request_rights x ON x.request_id = q.id AND x.left_out
+      WHERE s.grn = ANY($2::text[])
+      UNION ALL
+      SELECT q.seat_grn, x.right_id, x.kind, x.resource, x.role
+      FROM bot_seat_requests q JOIN bot_seat_request_rights x ON x.request_id = q.id
+      WHERE q.id = $3::text) r
+    LEFT JOIN groups g ON r.kind IN ('team', 'role') AND g.grn = r.resource AND g.org_grn = $4
+    LEFT JOIN projects p ON r.kind IN ('project', 'role') AND p.grn = r.resource AND p.org_grn = $4
+    LEFT JOIN orgs o ON r.kind = 'role' AND o.grn = r.resource AND o.grn = $4
+    LEFT JOIN connections c ON r.kind = 'app_connection' AND c.org_grn = $4 AND c.name = r.resource
+    LEFT JOIN cowork_nodes n ON r.kind = 'page' AND n.org_grn = $4 AND n.id::text = r.resource AND n.trashed_at IS NULL
+ORDER BY r.kind, 6, r.resource, r.role
+`
+
+type RightsParams struct {
+	ListOf        string
+	LeftOutOf     []string
+	ConfirmedWith string
+	OrgGrn        string
+}
+
+type RightsRow struct {
+	SeatGrn  string
+	ID       string
+	Kind     string
+	Resource string
+	Role     string
+	Name     string
+	There    bool
+}
+
+// What the next bot of a seat may be given, or what was confirmed with
+// the requests named and left out. `there` says whether it is still
+// something that can be given, and `name` what it is called, but for a
+// page, whose title is sealed.
+func (q *Queries) Rights(ctx context.Context, arg RightsParams) ([]RightsRow, error) {
+	rows, err := q.db.Query(ctx, rights,
+		arg.ListOf,
+		arg.LeftOutOf,
+		arg.ConfirmedWith,
+		arg.OrgGrn,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RightsRow
+	for rows.Next() {
+		var i RightsRow
+		if err := rows.Scan(
+			&i.SeatGrn,
+			&i.ID,
+			&i.Kind,
+			&i.Resource,
+			&i.Role,
+			&i.Name,
+			&i.There,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const roleTold = `-- name: RoleTold :one
+DELETE FROM bot_seat_roles WHERE policy_id = $1 RETURNING request_id, right_id
+`
+
+type RoleToldRow struct {
+	RequestID string
+	RightID   string
+}
+
+func (q *Queries) RoleTold(ctx context.Context, policyID string) (RoleToldRow, error) {
+	row := q.db.QueryRow(ctx, roleTold, policyID)
+	var i RoleToldRow
+	err := row.Scan(&i.RequestID, &i.RightID)
+	return i, err
+}
+
+const rolesDue = `-- name: RolesDue :many
+SELECT policy_id, org_grn, bot_grn, resource, role, by_grn FROM bot_seat_roles
+WHERE ($1::text = '' OR bot_grn = $1) AND made_at <= $2
+ORDER BY made_at, policy_id
+LIMIT $3
+`
+
+type RolesDueParams struct {
+	BotGrn string
+	Before pgtype.Timestamptz
+	Max    int32
+}
+
+type RolesDueRow struct {
+	PolicyID string
+	OrgGrn   string
+	BotGrn   string
+	Resource string
+	Role     string
+	ByGrn    string
+}
+
+// The roles of a bot, or those anybody waits for since before a time,
+// that the policy service is still to be told.
+func (q *Queries) RolesDue(ctx context.Context, arg RolesDueParams) ([]RolesDueRow, error) {
+	rows, err := q.db.Query(ctx, rolesDue, arg.BotGrn, arg.Before, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RolesDueRow
+	for rows.Next() {
+		var i RolesDueRow
+		if err := rows.Scan(
+			&i.PolicyID,
+			&i.OrgGrn,
+			&i.BotGrn,
+			&i.Resource,
+			&i.Role,
+			&i.ByGrn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const seatForMail = `-- name: SeatForMail :one
+SELECT coalesce(bot_grn, '')::text AS bot FROM bot_seats WHERE org_grn = $1 AND grn = $2 FOR SHARE
+`
+
+type SeatForMailParams struct {
+	OrgGrn string
+	Grn    string
+}
+
+// Holds who is in a seat until the mail for it is stored.
+func (q *Queries) SeatForMail(ctx context.Context, arg SeatForMailParams) (string, error) {
+	row := q.db.QueryRow(ctx, seatForMail, arg.OrgGrn, arg.Grn)
+	var bot string
+	err := row.Scan(&bot)
+	return bot, err
+}
+
+const seatOfRequest = `-- name: SeatOfRequest :one
+SELECT q.seat_grn FROM bot_seat_requests q JOIN bot_seats s ON s.grn = q.seat_grn WHERE q.id = $1 AND s.org_grn = $2
+`
+
+type SeatOfRequestParams struct {
+	ID     string
+	OrgGrn string
+}
+
+func (q *Queries) SeatOfRequest(ctx context.Context, arg SeatOfRequestParams) (string, error) {
+	row := q.db.QueryRow(ctx, seatOfRequest, arg.ID, arg.OrgGrn)
+	var seat_grn string
+	err := row.Scan(&seat_grn)
+	return seat_grn, err
+}
+
 const seats = `-- name: Seats :many
-SELECT s.grn, s.org_grn, s.state, s.version, s.keeper_grn, s.instructions_shown, s.provisional, s.bot_grn, s.accepted_version, s.declined_version, s.pc_id, s.pc_name, s.filled_at, s.created_at, t.name, t.job, t.written_at, i.about, k.user_grn AS keeper_grn, ku.nickname AS keeper_name,
+SELECT s.grn, s.org_grn, s.state, s.version, s.keeper_grn, s.instructions_shown, s.provisional, s.bot_grn, s.accepted_version, s.declined_version, s.pc_id, s.pc_name, s.filled_at, s.created_at, s.unread_bot, t.name, t.job, t.written_at, i.about, k.user_grn AS keeper_grn, ku.nickname AS keeper_name,
        b.name AS bot_name, b.owner_grn, bu.nickname AS owner_name, b.isolation, b.engine, b.company, b.model, b.ai_told_at,
        q.id AS request_id, q.began, q.member_grn, qu.nickname AS member_name, q.version AS request_version, q.made_at
 FROM bot_seats s
@@ -745,6 +1280,7 @@ func (q *Queries) Seats(ctx context.Context, arg SeatsParams) ([]SeatsRow, error
 			&i.BotSeat.PcName,
 			&i.BotSeat.FilledAt,
 			&i.BotSeat.CreatedAt,
+			&i.BotSeat.UnreadBot,
 			&i.Name,
 			&i.Job,
 			&i.WrittenAt,
@@ -847,6 +1383,24 @@ func (q *Queries) SetVersion(ctx context.Context, arg SetVersionParams) error {
 	return err
 }
 
+const takeMail = `-- name: TakeMail :execrows
+DELETE FROM bot_seat_mail WHERE id = $1 AND seat_grn = $2 AND coalesce(person_grn, from_bot_grn) = $3::text
+`
+
+type TakeMailParams struct {
+	ID      string
+	SeatGrn string
+	Writer  string
+}
+
+func (q *Queries) TakeMail(ctx context.Context, arg TakeMailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeMail, arg.ID, arg.SeatGrn, arg.Writer)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const teamsOfSeats = `-- name: TeamsOfSeats :many
 SELECT a.seat_grn, g.grn, g.name, bool_or(a.of_seat)::boolean AS of_seat, bool_or(NOT a.of_seat)::boolean AS of_bot
 FROM (SELECT t.seat_grn, t.group_grn, true AS of_seat FROM bot_seat_teams t WHERE t.seat_grn = ANY($1::text[])
@@ -893,6 +1447,32 @@ func (q *Queries) TeamsOfSeats(ctx context.Context, seats []string) ([]TeamsOfSe
 	return items, nil
 }
 
+const tellDeclined = `-- name: TellDeclined :exec
+INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body)
+SELECT s.grn, m.user_grn, 'out', u.nickname || ' declined to put a bot in the seat "' || t.name || '". The seat is open again.'
+FROM bot_seats s
+    JOIN bot_seat_terms t ON t.seat_grn = s.grn AND t.version = s.version
+    JOIN users u ON u.grn = $1
+    JOIN org_members m ON m.org_grn = s.org_grn
+        AND CASE WHEN EXISTS (SELECT 1 FROM org_members k WHERE k.org_grn = s.org_grn AND k.user_grn = s.keeper_grn
+                          AND k.role IN ('owner', 'admin') AND k.suspended_at IS NULL)
+                 THEN m.user_grn = s.keeper_grn ELSE m.role = 'owner' END
+WHERE s.grn = $2 AND m.user_grn <> u.grn
+`
+
+type TellDeclinedParams struct {
+	MemberGrn string
+	SeatGrn   string
+}
+
+// A message from the seat to who answers for it, its keeper or, where
+// they administer the organization no more, its owners. A member who
+// declines what they asked themself is told nothing.
+func (q *Queries) TellDeclined(ctx context.Context, arg TellDeclinedParams) error {
+	_, err := q.db.Exec(ctx, tellDeclined, arg.MemberGrn, arg.SeatGrn)
+	return err
+}
+
 const terms = `-- name: Terms :one
 SELECT seat_grn, version, name, job, instructions, written_by, by_member, written_at FROM bot_seat_terms WHERE seat_grn = $1 AND version = $2
 `
@@ -916,4 +1496,106 @@ func (q *Queries) Terms(ctx context.Context, arg TermsParams) (BotSeatTerm, erro
 		&i.WrittenAt,
 	)
 	return i, err
+}
+
+const unreadBot = `-- name: UnreadBot :one
+SELECT coalesce(unread_bot, '')::text AS bot FROM bot_seats WHERE org_grn = $1 AND grn = $2
+`
+
+type UnreadBotParams struct {
+	OrgGrn string
+	Grn    string
+}
+
+func (q *Queries) UnreadBot(ctx context.Context, arg UnreadBotParams) (string, error) {
+	row := q.db.QueryRow(ctx, unreadBot, arg.OrgGrn, arg.Grn)
+	var bot string
+	err := row.Scan(&bot)
+	return bot, err
+}
+
+const waiting = `-- name: Waiting :many
+SELECT s.grn AS seat_grn, count(m.id) AS messages, min(m.created_at)::timestamptz AS since,
+       (SELECT count(*) FROM cowork_task_people p
+            JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
+            JOIN cowork_nodes n ON n.id = p.node_id AND n.trashed_at IS NULL AND n.org_grn = s.org_grn
+        WHERE p.who_grn = s.bot_grn) AS tasks
+FROM bot_seats s LEFT JOIN bot_seat_mail m ON m.seat_grn = s.grn
+WHERE s.grn = ANY($1::text[])
+GROUP BY s.grn
+`
+
+type WaitingRow struct {
+	SeatGrn  string
+	Messages int64
+	Since    pgtype.Timestamptz
+	Tasks    int64
+}
+
+// What waits for the next bot of each seat, and the open tasks of the
+// one in it.
+func (q *Queries) Waiting(ctx context.Context, seats []string) ([]WaitingRow, error) {
+	rows, err := q.db.Query(ctx, waiting, seats)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WaitingRow
+	for rows.Next() {
+		var i WaitingRow
+		if err := rows.Scan(
+			&i.SeatGrn,
+			&i.Messages,
+			&i.Since,
+			&i.Tasks,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const writers = `-- name: Writers :many
+SELECT w.seat_grn, w.who::text AS who, cowork_name(w.who)::text AS name FROM (
+    SELECT f.seat_grn, f.who, f.since, row_number() OVER (PARTITION BY f.seat_grn ORDER BY f.since, f.who) AS place FROM (
+        SELECT m.seat_grn, coalesce(m.person_grn, m.from_bot_grn) AS who, min(m.created_at) AS since
+        FROM bot_seat_mail m WHERE m.seat_grn = ANY($1::text[]) GROUP BY 1, 2) f) w
+WHERE w.place <= $2::bigint
+ORDER BY w.seat_grn, w.place
+`
+
+type WritersParams struct {
+	Seats []string
+	Max   int64
+}
+
+type WritersRow struct {
+	SeatGrn string
+	Who     string
+	Name    string
+}
+
+// Who wrote what waits at each seat, whoever has waited longest first.
+func (q *Queries) Writers(ctx context.Context, arg WritersParams) ([]WritersRow, error) {
+	rows, err := q.db.Query(ctx, writers, arg.Seats, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WritersRow
+	for rows.Next() {
+		var i WritersRow
+		if err := rows.Scan(&i.SeatGrn, &i.Who, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

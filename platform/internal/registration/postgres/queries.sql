@@ -38,6 +38,11 @@ WHERE grn = @grn AND state = 'active';
 -- name: MemoryOwner :one
 SELECT owner_grn FROM bot_memory_owners WHERE bot_grn = @bot_grn;
 
+-- name: Memories :many
+SELECT m.bot_grn, coalesce(b.name, '')::text AS name, m.org_grn, o.name AS org_name
+FROM bot_memory_owners m JOIN orgs o ON o.grn = m.org_grn LEFT JOIN registered_bots b ON b.grn = m.bot_grn
+WHERE m.owner_grn = @owner_grn ORDER BY m.bot_grn;
+
 -- name: GetRegisteredBot :one
 SELECT sqlc.embed(b), u.nickname AS owner_name
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn

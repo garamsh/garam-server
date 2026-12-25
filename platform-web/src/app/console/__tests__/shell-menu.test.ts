@@ -42,9 +42,27 @@ describe("the organization's menu", () => {
     expect(entryOf("documents")).toBeUndefined();
   });
 
-  it("reaches every section exactly once", () => {
-    const listed = SHELL_MENU.flatMap((entry) =>
-      flatItems(entry.items).map((item) => item.segment),
+  it.each(["member", "owner"] as const)(
+    "reaches no section twice as %s",
+    (role) => {
+      const listed = SHELL_MENU.flatMap((entry) =>
+        shownItems(entry, role, new Set()).map((item) => item.segment),
+      );
+      expect(new Set(listed).size).toBe(listed.length);
+    },
+  );
+
+  it("places the bots under Admin for an administrator, Teams otherwise", () => {
+    expect(entryOf("agents", "owner")?.id).toBe("admin");
+    expect(entryOf("agents", "member")?.id).toBe("teams");
+    expect(entryOf("agents")?.id).toBe("teams");
+  });
+
+  it("reaches every section", () => {
+    const listed = new Set(
+      SHELL_MENU.flatMap((entry) =>
+        flatItems(entry.items).map((item) => item.segment),
+      ),
     );
 
     // Home, the organization's today, is opened from its name.

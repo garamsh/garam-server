@@ -311,13 +311,25 @@ func (s *Server) PostChatMessage(w http.ResponseWriter, r *http.Request, orgSlug
 	})
 }
 
+// Sentinel errors of a chat with a member's bot, which has a seat.
+var (
+	errBotTakesMessages = errorx.NewWithCode(errorx.KindInvalidArgument, "chat.bot_takes_messages",
+		"a member's bot takes messages and does not chat; write to it at its seat", nil)
+	errSeatedBotChats = errorx.NewWithCode(errorx.KindInvalidArgument, "chat.bot_takes_messages",
+		"a member's bot does not chat; use send_mail to write to this member", nil)
+)
+
 // mayChatWith refuses a member's message to a bot placed on a cluster
-// of the organization that `iam:bot.chat` on that bot does not allow.
-// Any other recipient asks nothing more.
+// of the organization that `iam:bot.chat` on that bot does not allow, and
+// every message to a member's bot, which is mailed at its seat (ADR-0393
+// decision 13).
 func (s *Server) mayChatWith(r *http.Request, c *caller, to string) error {
 	isBot, err := s.chats.ClusterBot(r.Context(), c.org, to)
-	if err != nil || !isBot {
+	if err != nil {
 		return err
+	}
+	if !isBot {
+		return errBotTakesMessages
 	}
 	bot, err := grn.Parse(to)
 	if err != nil {
@@ -417,8 +429,19 @@ func aiToAPI(engine, company, model string, by apigen.BotAIReportedBy) *apigen.B
 
 // PostBotChatMessage says something as the bot that presents its
 // credential.
+//
+// A member's bot chats with nobody: what it opened a member could answer,
+// and that is a chat (ADR-0393 decision 13).
 func (s *Server) PostBotChatMessage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
 	who, err := s.botChat(r, orgSlug, bot)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	onCluster, err := s.chats.ClusterBot(r.Context(), who.org, who.me)
+	if err == nil && !onCluster {
+		err = errSeatedBotChats
+	}
 	if err != nil {
 		writeError(w, err)
 		return

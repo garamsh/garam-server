@@ -440,6 +440,22 @@ impl Platform {
             .decides)
     }
 
+    async fn naming(&mut self, org: &str, of: Named) -> Result<Vec<String>, tonic::Status> {
+        let request = self.request(pb::PoliciesNamingRequest {
+            org: org.into(),
+            entity: entity(of),
+        });
+        let found = self.grpc.policies_naming(request).await?.into_inner();
+        Ok(found
+            .policies
+            .into_iter()
+            .map(|p| {
+                assert!(p.body.is_some_and(|b| b.body.is_some()));
+                p.policy.unwrap().policy
+            })
+            .collect())
+    }
+
     async fn watches(&mut self, who: Named) -> bool {
         let request = self.request(EvaluateRequest {
             subject: subject(who),
@@ -940,6 +956,47 @@ async fn any_policy_decides_counts_an_active_permit_or_guardrail_alone(pool: PgP
     refused(service.decides(ACME, "doc_%").await, Code::InvalidArgument);
 }
 
+/// What a bot was given is read when it leaves its seat: the active
+/// policies somebody wrote that name it, and none the platform wrote.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn policies_naming_answers_what_somebody_wrote_and_is_active(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    for (slug, body) in [
+        ("p-link", role_link(Role::Member, BOT)),
+        ("p-permit", permit(LEE_WATCHES_BOT)),
+        ("p-guard", guardrail(NO_ONE_WATCHES_BOT)),
+        ("p-other", role_link(Role::Member, KIM)),
+    ] {
+        service.create(Some(OWEN), slug, body).await.unwrap();
+        assert!(
+            !service
+                .naming(ACME, BOT)
+                .await
+                .unwrap()
+                .contains(&policy_of(slug)),
+            "{slug} in draft"
+        );
+        service.activate(Some(OWEN), slug).await.unwrap();
+    }
+    assert_eq!(
+        service.naming(ACME, BOT).await.unwrap(),
+        ["p-guard", "p-link", "p-permit"].map(policy_of)
+    );
+    // The version that decides is the one that is read.
+    service
+        .append(Some(OWEN), "p-link", role_link(Role::Member, KIM))
+        .await
+        .unwrap();
+    service.roll_back(Some(OWEN), "p-link", 2).await.unwrap();
+    assert_eq!(
+        service.naming(ACME, BOT).await.unwrap(),
+        ["p-guard", "p-permit"].map(policy_of)
+    );
+    refused(service.naming(ACME, GIL).await, Code::InvalidArgument);
+}
+
 #[sqlx::test(migrator = "MIGRATIONS")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn a_write_with_no_writer_is_for_a_memberships_role_link_alone(pool: PgPool) {
@@ -1111,6 +1168,7 @@ async fn a_scoped_caller_is_refused_every_write(pool: PgPool) {
         );
         refused(scoped.list(who, ACME).await, Code::PermissionDenied);
         refused(scoped.decides(ACME, "").await, Code::PermissionDenied);
+        refused(scoped.naming(ACME, BOT).await, Code::PermissionDenied);
     }
     // Control: nothing a scoped caller sent was stored, and the
     // platform's own policy is still there, and the platform writes

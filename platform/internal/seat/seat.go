@@ -84,6 +84,8 @@ type Version struct {
 	Terms
 	Number int
 	At     time.Time
+	// By is who wrote it, read with the seat alone.
+	By grn.GRN
 	// Hidden says that Instructions were left out, since whoever reads
 	// this applied and may not read them yet.
 	Hidden bool
@@ -158,6 +160,22 @@ type Seat struct {
 	CreatedAt  time.Time
 }
 
+// ShownTo says whether member may read the seat's instructions where the
+// organization's administrators may (ADR-0393 decision 4): whom it asks,
+// whose bot is in it, everybody while it is open and shows them, and who
+// applied where it shows them or they wrote them.
+func (s Seat) ShownTo(member grn.GRN) bool {
+	switch {
+	case s.Bot != nil:
+		return s.Bot.Owner.GRN == member
+	case s.Request == nil:
+		return s.State == Open && s.InstructionsShown
+	case s.Request.Member.GRN != member:
+		return false
+	}
+	return s.Request.By == ByOrganization || s.InstructionsShown || s.Last.By == member
+}
+
 // Mine is a seat as the member it asks, who applied, or whose bot is or
 // was in it reads it.
 type Mine struct {
@@ -219,6 +237,9 @@ type Acceptance struct {
 	Isolation registration.Isolation
 	// AI is nil where the PC did not tell it.
 	AI *registration.AI
+	// May names the entries confirmed with the request that whoever
+	// confirmed them may give now. The rest is left out.
+	May []string
 }
 
 // ValidateTerms refuses terms past the bounds.
