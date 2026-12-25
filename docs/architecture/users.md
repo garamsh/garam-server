@@ -36,6 +36,47 @@ How a user signs in is not a field either: `user_sign_ins` leads from a
 way to sign in to the user, and goes with them
 ([sign-in.md](./sign-in.md) §Which account a sign-in leads to).
 
+## Deleting an account
+
+garam ADR-0420 decides what a person's deletion of their account does.
+It reaches past the user row, so it is a package of its own,
+`platform/internal/account`, whose store changes the rows of the other
+domains in one transaction; the user row keeps when it was asked for and
+when erasing began (`user.Deletion`). An account is erased
+`user.DeletionWait`, seven days, after it was asked for, and is cut off
+from the moment it is.
+
+- **Asking.** `PUT /v1/me/deletion` takes a browser session whose
+  sign-in is at most `user.FreshSignIn`, ten minutes, old: the sign-in a
+  web client's session was opened from, read from the database. An
+  older one is refused `sign_in_again`.
+- **The one active owner of an organization is refused** `last_owner`
+  with the organizations named, and nothing changes. A suspended owner
+  is not an active one.
+- **What the request does**, all or nothing: it suspends the person's
+  active memberships, at the instant the deletion was asked for; ends
+  their sessions, approved devices and preview sessions, the
+  credentials of the bots they registered and what their PCs said of
+  presence; removes the app connections they made; and records
+  `deletion_requested` ([audit.md](./audit.md)). Once it stands, the
+  apps' providers are asked to revoke, for five seconds at most, and the
+  policy service is waited for. Neither takes the request back.
+- **While it lasts** the person may sign in, and the session does three
+  things: read the deletion, take it back and sign out. Everything else
+  answers 403 `account_closing` ([sign-in.md](./sign-in.md) §An account
+  being deleted).
+- **Taking it back**, `DELETE /v1/me/deletion`, ends the suspensions the
+  request made, known by their instant, and none an administrator made
+  before it or since. App connections and ended sign-ins do not come
+  back. Once erasing has begun it is refused 409 `account_erasing`.
+- **Nobody joins meanwhile.** Making an organization, an invitation or a
+  membership, and connecting an app, hold the user row open
+  (`userpg.HoldOpen`), so of one of them and a request at the same time
+  the later sees the earlier. Locks are taken in one order: the
+  organizations by GRN, then the user.
+
+## Memberships, names and settings
+
 A user can belong to multiple orgs; membership is recorded only in the
 organizations domain (`Membership` / `org_members`), never duplicated on
 the user. Roles on the user are direct grants, collected by the api

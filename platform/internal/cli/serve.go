@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
@@ -313,6 +314,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
+		WithAccounts(accountpg.New(pool)).
 		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool)).

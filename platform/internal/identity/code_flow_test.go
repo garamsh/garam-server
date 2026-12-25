@@ -158,6 +158,7 @@ func TestAuthorize_NoSignInSendsTheBrowserToTheSitesLoginContinuingHere(t *testi
 	u, err := url.Parse(location)
 	require.NoError(t, err)
 	assert.Equal(t, "https://garam.test/login", u.Scheme+"://"+u.Host+u.Path)
+	assert.Equal(t, "1", u.Query().Get("again"), "the page asks although somebody is signed in")
 	next, err := url.Parse(u.Query().Get("continue"))
 	require.NoError(t, err)
 	assert.Equal(t, "/api/oauth/authorize", next.Path)

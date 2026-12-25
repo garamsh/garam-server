@@ -6,10 +6,3 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
-  # Operations of the pinned specification this server does not serve
-  # yet (garam ADR-0420, ADR-0421). Each goes with the change that
-  # serves it.
-  exclude-operation-ids:
-    - getMyDeletion
-    - requestMyDeletion
-    - cancelMyDeletion

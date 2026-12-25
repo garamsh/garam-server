@@ -67,7 +67,10 @@ var (
 	ErrLastOwner              = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonLastOwner}, "an organization keeps at least one owner")
 	// ErrSuspendSelf refuses a member suspending themselves: another
 	// owner or administrator does, so one is always left to resume them.
-	ErrSuspendSelf         = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonSuspendSelf}, "a member cannot suspend themselves")
+	ErrSuspendSelf = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonSuspendSelf}, "a member cannot suspend themselves")
+	// ErrMemberClosing refuses giving access back to a member who asked for
+	// their account to be deleted: they alone keep it (garam ADR-0420).
+	ErrMemberClosing       = errorx.New(errorx.KindFailedPrecondition, "the member's account is being deleted")
 	ErrRoleChanged         = errorx.New(errorx.KindFailedPrecondition, "the member's role changed since it was read; read it again")
 	ErrAlreadyOwner        = errorx.New(errorx.KindFailedPrecondition, "the member already owns the organization")
 	ErrNotOwner            = errorx.New(errorx.KindPermissionDenied, "only an owner hands over ownership")

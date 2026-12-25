@@ -1527,6 +1527,17 @@ func (q *Queries) LockProjectPages(ctx context.Context, projectGrn string) error
 	return err
 }
 
+const memberIsClosing = `-- name: MemberIsClosing :one
+SELECT EXISTS (SELECT 1 FROM users WHERE grn = $1 AND deletion_requested_at IS NOT NULL)
+`
+
+func (q *Queries) MemberIsClosing(ctx context.Context, userGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, memberIsClosing, userGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const moveGroup = `-- name: MoveGroup :one
 UPDATE groups SET parent_grn = $1, updated_at = $2 WHERE grn = $3
 RETURNING grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn, contact_grn
@@ -1960,7 +1971,9 @@ func (q *Queries) SignInAddress(ctx context.Context, userGrn string) ([]byte, er
 }
 
 const suspendOrgMember = `-- name: SuspendOrgMember :one
-UPDATE org_members SET suspended_at = COALESCE(suspended_at, $1)
+UPDATE org_members m SET suspended_at = CASE
+    WHEN m.suspended_at = (SELECT u.deletion_requested_at FROM users u WHERE u.grn = m.user_grn) THEN $1
+    ELSE COALESCE(m.suspended_at, $1) END
 WHERE org_grn = $2 AND user_grn = $3 RETURNING org_grn, user_grn, role, created_at, suspended_at
 `
 
@@ -1970,6 +1983,9 @@ type SuspendOrgMemberParams struct {
 	UserGrn string
 }
 
+// A suspension the member's own request to delete their account made
+// becomes an administrator's, which keeping the account does not end
+// (garam ADR-0420 decision 7).
 func (q *Queries) SuspendOrgMember(ctx context.Context, arg SuspendOrgMemberParams) (OrgMember, error) {
 	row := q.db.QueryRow(ctx, suspendOrgMember, arg.At, arg.OrgGrn, arg.UserGrn)
 	var i OrgMember

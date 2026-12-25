@@ -9,10 +9,12 @@ import (
 )
 
 type User struct {
-	Grn         string
-	Nickname    string
-	Policies    []string
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-	Preferences []byte
+	Grn                 string
+	Nickname            string
+	Policies            []string
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	Preferences         []byte
+	DeletionRequestedAt pgtype.Timestamptz
+	DeletionStartedAt   pgtype.Timestamptz
 }

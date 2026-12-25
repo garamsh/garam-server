@@ -10,6 +10,7 @@ import (
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
@@ -69,6 +70,7 @@ type Server struct {
 	operators   operator.Store
 	watches     watch.Service
 	sessions    authn.SessionStore
+	accounts    account.Store
 	states      authn.OAuthStateStore
 	credentials authn.PasswordCredentialStore
 	attempts    authn.PasswordAttemptStore

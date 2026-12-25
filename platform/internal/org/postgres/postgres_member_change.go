@@ -158,6 +158,13 @@ func (s *Store) ResumeMember(ctx context.Context, orgGRN, userGRN grn.GRN, autho
 		if authorizedAs != "" && cur != authorizedAs {
 			return org.ErrRoleChanged
 		}
+		closing, err := db.New(tx).MemberIsClosing(ctx, userGRN.String())
+		if err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		if closing {
+			return org.ErrMemberClosing
+		}
 		row, err := db.New(tx).ResumeOrgMember(ctx, db.ResumeOrgMemberParams{
 			OrgGrn: orgGRN.String(), UserGrn: userGRN.String(),
 		})

@@ -24,13 +24,7 @@ import (
 // (ADR-0197). The engine's policy documents' are not among them: they
 // reached HTTP only through the policy endpoints ADR-0174 removes.
 var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/plugin_support.go", "../bot/route.go",
-	"../livechannel", "../preview", "../mail/mail.go", "../authn"}
-
-// undeliveredReasons are the codes the specification lists for operations
-// this server does not serve yet (platform/api/oapi-codegen.yaml), and
-// what an account being deleted answers. Each leaves this list with the
-// constant that raises it.
-var undeliveredReasons = []string{"account_closing", "account_erasing", "sign_in_again"}
+	"../livechannel", "../preview", "../mail/mail.go", "../authn", "../user"}
 
 // reasonConstants reads every `Reason*` string constant the reason
 // packages declare, from their source, so a code added there is in this
@@ -117,10 +111,5 @@ func TestReasonCodes_AreTheOnesTheSpecificationLists(t *testing.T) {
 	require.NotEmpty(t, constants)
 	require.NotEmpty(t, documented)
 
-	for _, code := range undeliveredReasons {
-		assert.NotContains(t, constants, code, "it is raised, so it leaves the list")
-	}
-	constants = append(constants, undeliveredReasons...)
-	slices.Sort(constants)
 	assert.Equal(t, constants, documented)
 }

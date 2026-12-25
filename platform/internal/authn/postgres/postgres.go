@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -84,11 +85,32 @@ func (s *SessionStore) CreateByPassword(ctx context.Context, token string, sess 
 // Get returns the live session for the raw token, or
 // ErrSessionNotFound.
 func (s *SessionStore) Get(ctx context.Context, token string) (*authn.Session, error) {
+	sess, closing, err := s.get(ctx, token)
+	if err == nil && closing {
+		return nil, user.ErrAccountClosing
+	}
+	return sess, err
+}
+
+// GetClosing implements authn.SessionStore.
+func (s *SessionStore) GetClosing(ctx context.Context, token string) (*authn.Session, error) {
+	sess, _, err := s.get(ctx, token)
+	return sess, err
+}
+
+// get answers the live session of token and whether its account is being
+// deleted.
+func (s *SessionStore) get(ctx context.Context, token string) (*authn.Session, bool, error) {
 	row, err := s.q.GetSession(ctx, authn.HashToken(token))
 	if err != nil {
-		return nil, pgxerr.Classify(err, "get session", authn.ErrSessionNotFound, nil)
+		return nil, false, pgxerr.Classify(err, "get session", authn.ErrSessionNotFound, nil)
 	}
-	return rowToSession(row)
+	sess, err := rowToSession(row.Session)
+	if err != nil {
+		return nil, false, err
+	}
+	sess.SignedInAt = row.SignedInAt.Time
+	return sess, row.Closing, nil
 }
 
 // GetByID answers the live session whose row id is id, or
@@ -104,7 +126,15 @@ func (s *SessionStore) GetByID(ctx context.Context, id string) (*authn.Session, 
 	if err != nil {
 		return nil, pgxerr.Classify(err, "get session by id", authn.ErrSessionNotFound, nil)
 	}
-	return rowToSession(row)
+	if row.Closing {
+		return nil, user.ErrAccountClosing
+	}
+	sess, err := rowToSession(row.Session)
+	if err != nil {
+		return nil, err
+	}
+	sess.SignedInAt = row.SignedInAt.Time
+	return sess, nil
 }
 
 // rowToSession converts a stored session. A user GRN that no longer
@@ -739,5 +769,5 @@ func (s *AuthorizationCodeStore) OpenDevice(ctx context.Context, user grn.GRN, c
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read device session", authn.ErrSessionNotFound, nil)
 	}
-	return rowToSession(row)
+	return rowToSession(row.Session)
 }

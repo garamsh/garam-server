@@ -417,54 +417,79 @@ func (q *Queries) GetPasswordCredential(ctx context.Context, userGrn string) (st
 }
 
 const getSession = `-- name: GetSession :one
-SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at FROM sessions WHERE token_hash = $1 AND expires_at > now()
+SELECT s.token_hash, s.user_grn, s.created_at, s.expires_at, s.id, s.kind, s.name, s.refresh_hash, s.refresh_expires_at, s.signed_in_from, s.cnf_jkt, s.device_name, s.last_used_at, coalesce(o.created_at, s.created_at)::timestamptz AS signed_in_at,
+       (u.deletion_requested_at IS NOT NULL)::boolean AS closing
+FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
+WHERE s.token_hash = $1 AND s.expires_at > now()
 `
 
-func (q *Queries) GetSession(ctx context.Context, tokenHash string) (Session, error) {
+type GetSessionRow struct {
+	Session    Session
+	SignedInAt pgtype.Timestamptz
+	Closing    bool
+}
+
+// A session is read with whether its account is being deleted, which the
+// store refuses it for (garam ADR-0420), and with when its person signed
+// in: a web client's session was opened from that sign-in.
+func (q *Queries) GetSession(ctx context.Context, tokenHash string) (GetSessionRow, error) {
 	row := q.db.QueryRow(ctx, getSession, tokenHash)
-	var i Session
+	var i GetSessionRow
 	err := row.Scan(
-		&i.TokenHash,
-		&i.UserGrn,
-		&i.CreatedAt,
-		&i.ExpiresAt,
-		&i.ID,
-		&i.Kind,
-		&i.Name,
-		&i.RefreshHash,
-		&i.RefreshExpiresAt,
-		&i.SignedInFrom,
-		&i.CnfJkt,
-		&i.DeviceName,
-		&i.LastUsedAt,
+		&i.Session.TokenHash,
+		&i.Session.UserGrn,
+		&i.Session.CreatedAt,
+		&i.Session.ExpiresAt,
+		&i.Session.ID,
+		&i.Session.Kind,
+		&i.Session.Name,
+		&i.Session.RefreshHash,
+		&i.Session.RefreshExpiresAt,
+		&i.Session.SignedInFrom,
+		&i.Session.CnfJkt,
+		&i.Session.DeviceName,
+		&i.Session.LastUsedAt,
+		&i.SignedInAt,
+		&i.Closing,
 	)
 	return i, err
 }
 
 const getSessionByID = `-- name: GetSessionByID :one
-SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at FROM sessions WHERE id = $1 AND expires_at > now()
+SELECT s.token_hash, s.user_grn, s.created_at, s.expires_at, s.id, s.kind, s.name, s.refresh_hash, s.refresh_expires_at, s.signed_in_from, s.cnf_jkt, s.device_name, s.last_used_at, coalesce(o.created_at, s.created_at)::timestamptz AS signed_in_at,
+       (u.deletion_requested_at IS NOT NULL)::boolean AS closing
+FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
+WHERE s.id = $1 AND s.expires_at > now()
 `
+
+type GetSessionByIDRow struct {
+	Session    Session
+	SignedInAt pgtype.Timestamptz
+	Closing    bool
+}
 
 // A token the issuer signed names the session it was exchanged from by
 // id, and introspection asks whether that row is still live
 // (ADR-0141).
-func (q *Queries) GetSessionByID(ctx context.Context, id pgtype.UUID) (Session, error) {
+func (q *Queries) GetSessionByID(ctx context.Context, id pgtype.UUID) (GetSessionByIDRow, error) {
 	row := q.db.QueryRow(ctx, getSessionByID, id)
-	var i Session
+	var i GetSessionByIDRow
 	err := row.Scan(
-		&i.TokenHash,
-		&i.UserGrn,
-		&i.CreatedAt,
-		&i.ExpiresAt,
-		&i.ID,
-		&i.Kind,
-		&i.Name,
-		&i.RefreshHash,
-		&i.RefreshExpiresAt,
-		&i.SignedInFrom,
-		&i.CnfJkt,
-		&i.DeviceName,
-		&i.LastUsedAt,
+		&i.Session.TokenHash,
+		&i.Session.UserGrn,
+		&i.Session.CreatedAt,
+		&i.Session.ExpiresAt,
+		&i.Session.ID,
+		&i.Session.Kind,
+		&i.Session.Name,
+		&i.Session.RefreshHash,
+		&i.Session.RefreshExpiresAt,
+		&i.Session.SignedInFrom,
+		&i.Session.CnfJkt,
+		&i.Session.DeviceName,
+		&i.Session.LastUsedAt,
+		&i.SignedInAt,
+		&i.Closing,
 	)
 	return i, err
 }
@@ -587,8 +612,9 @@ WITH pruned AS (
 INSERT INTO oauth_authorization_codes (code_hash, session_id, client_id, redirect_uri, code_challenge, nonce, scope, expires_at)
 SELECT $1, coalesce(s.signed_in_from, s.id), $2, $3,
        $4, $5, $6, $7
-FROM sessions s
+FROM sessions s JOIN users u ON u.grn = s.user_grn
 WHERE s.token_hash = $8 AND s.expires_at > now() AND s.kind = 'browser'
+  AND u.deletion_requested_at IS NULL
 `
 
 type IssueAuthorizationCodeParams struct {
@@ -604,7 +630,8 @@ type IssueAuthorizationCodeParams struct {
 
 // An authorization code is issued on a live browser session and names
 // the sign-in that session belongs to, so every session a code opens
-// is one step from a sign-in (garam ADR 0340). A token naming no live browser session writes nothing.
+// is one step from a sign-in (garam ADR 0340). A token naming no live
+// browser session, or one of an account being deleted, writes nothing.
 func (q *Queries) IssueAuthorizationCode(ctx context.Context, arg IssueAuthorizationCodeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, issueAuthorizationCode,
 		arg.CodeHash,
@@ -975,6 +1002,7 @@ SET token_hash = $1, expires_at = $2,
     refresh_hash = $3, refresh_expires_at = $4
 WHERE refresh_hash = $5 AND refresh_expires_at > now() AND kind = 'cli'
   AND cnf_jkt IS NULL AND (name IS NULL OR name <> ALL($6::text[]))
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sessions.user_grn AND u.deletion_requested_at IS NOT NULL)
 RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
 `
 
@@ -1024,6 +1052,7 @@ SET token_hash = $1, expires_at = $2,
     last_used_at = now()
 WHERE refresh_hash = $5 AND refresh_expires_at > now() AND kind = 'cli'
   AND cnf_jkt = $6 AND name = $7
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sessions.user_grn AND u.deletion_requested_at IS NOT NULL)
 RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
 `
 

@@ -54,7 +54,10 @@ type ProjectPatch struct {
 // and Projects in the same call.
 type Store interface {
 	// Organization
-	CreateOrg(ctx context.Context, o *Organization) error
+	// CreateOrg stores o with the members it begins with, all or nothing.
+	// It answers user.ErrAccountClosing where the account of one is being
+	// deleted, as AddMember, CreateInvitation and AcceptInvitation do.
+	CreateOrg(ctx context.Context, o *Organization, members ...*Membership) error
 	GetOrg(ctx context.Context, g grn.GRN) (*Organization, error)
 	ListOrgs(ctx context.Context, f listfilter.Filter) ([]*Organization, error)
 	UpdateOrg(ctx context.Context, g grn.GRN, p Patch) (*Organization, error)
@@ -162,13 +165,16 @@ type Store interface {
 	SetMemberRole(ctx context.Context, orgGRN, userGRN grn.GRN, role, authorizedAs Role) (*Membership, error)
 	// SuspendMember sets a member's access aside while they keep their
 	// role, teams and projects (ADR-0366), and returns the Membership as
-	// it now stands. Suspending one already suspended changes nothing. It
+	// it now stands. Suspending one already suspended changes nothing,
+	// but for one the deletion of their account suspended: they stay
+	// suspended should they keep the account. It
 	// returns ErrMemberNotFound for a pair that names no Membership and
 	// ErrLastOwner when it would leave the org no owner who is not
 	// suspended. authorizedAs is as for RemoveMember.
 	SuspendMember(ctx context.Context, orgGRN, userGRN grn.GRN, authorizedAs Role) (*Membership, error)
 	// ResumeMember ends a suspension and returns the Membership as it now
-	// stands; resuming one who is not suspended changes nothing.
+	// stands; resuming one who is not suspended changes nothing, and one
+	// whose account is being deleted is ErrMemberClosing.
 	// authorizedAs is as for RemoveMember.
 	ResumeMember(ctx context.Context, orgGRN, userGRN grn.GRN, authorizedAs Role) (*Membership, error)
 	// TransferOwnership swaps the roles of from, an owner, and to, in one
