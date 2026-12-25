@@ -36,12 +36,7 @@ async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
 
 // The console's answers to the Teams screen. It reads all of it in one
 // request, made when the screen asks for the teams, which it does first.
-function teamsPort(
-  translate: Translate,
-  bots: Map<string, ScreenBot>,
-  // Whom a task may be written for, as the screen last read them.
-  people: CoworkPerson[],
-) {
+function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
   type Screen = Extract<
     Awaited<ReturnType<typeof readTeamsScreen>>,
     { ok: true }
@@ -54,24 +49,6 @@ function teamsPort(
     if (!found.ok) throw new Error(found.message);
     bots.clear();
     for (const bot of found.data.bots ?? []) bots.set(bot.id, bot);
-    people.splice(
-      0,
-      people.length,
-      ...(found.data.members ?? []).map(({ id, name, role, you }) => ({
-        id,
-        name,
-        you,
-        bot: false,
-        owner: role === "owner",
-      })),
-      ...(found.data.bots ?? []).map(({ id, name }) => ({
-        id,
-        name,
-        bot: true,
-        you: false,
-        owner: false,
-      })),
-    );
     return found.data;
   };
   const port: TeamsPort = {
@@ -131,12 +108,12 @@ const QUERIES: Record<TeamsPart, string> = {
  */
 export function TeamScreen({
   org,
-  tasks,
+  assignees,
   children,
 }: {
   org: string;
-  // Whether the server keeps tasks.
-  tasks: boolean;
+  // Whom a task may be written for; absent where none may be made.
+  assignees?: CoworkPerson[];
   // The list of the people or of the bots, where one is shown.
   children?: React.ReactNode;
 }) {
@@ -149,14 +126,10 @@ export function TeamScreen({
   const below = path.startsWith(`${base}/`) && path.slice(base.length + 1);
   const team = below ? decodeURIComponent(below) : undefined;
   const bots = useMemo(() => new Map<string, ScreenBot>(), []);
-  const people = useMemo<CoworkPerson[]>(() => [], []);
-  const port = useMemo(
-    () => teamsPort(translate, bots, people),
-    [translate, bots, people],
-  );
+  const port = useMemo(() => teamsPort(translate, bots), [translate, bots]);
   const giveTask = useMemo(
-    () => (tasks ? giveTaskFrom(org, people) : undefined),
-    [tasks, org, people],
+    () => (assignees ? giveTaskFrom(org, assignees) : undefined),
+    [org, assignees],
   );
   // The view chosen last is the one the menu comes back to.
   const kept = `garam.teams.view.${org}`;

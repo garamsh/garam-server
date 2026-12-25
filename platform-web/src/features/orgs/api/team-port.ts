@@ -354,7 +354,10 @@ const LOOKED_AT_ONCE = 50;
 
 const ContactsAtParser = z.object({
   entries: z.array(
-    z.object({ id: z.string(), contact: z.object({ about: z.string() }) }),
+    z.object({
+      id: z.string(),
+      contact: z.object({ about: z.string().optional() }),
+    }),
   ),
 });
 
