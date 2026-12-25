@@ -1,5 +1,5 @@
 import { HttpResponse, http } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET } from "@/app/reads/chats/route";
 import { API_URL } from "@/testing/mocks/handlers";
@@ -9,6 +9,26 @@ import { server } from "@/testing/setup";
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 
 const CHATS = `${API_URL}/v1/me/chats`;
+const USER = "grn:acme/iam/user/u1";
+
+/** The signed-in person, with the "Chat" notifications `chats`. */
+const person = (chats = true) =>
+  server.use(
+    http.get(`${API_URL}/v1/me`, () =>
+      HttpResponse.json({ grn: USER, nickname: "Kim" }),
+    ),
+    http.get(`${API_URL}/v1/me/preferences`, () =>
+      HttpResponse.json({
+        notifications: {
+          chats,
+          handOffs: true,
+          faults: true,
+          email: true,
+        },
+        language: "en",
+      }),
+    ),
+  );
 
 const ask = (from = "same-origin") =>
   GET(
@@ -45,6 +65,8 @@ const chat = (
 const BOT = "grn:acme/iam/serviceaccount/mira";
 
 describe("GET /reads/chats", () => {
+  beforeEach(() => void person());
+
   it("answers the unread chats with bots and where it read, kept by nothing", async () => {
     server.use(
       http.get(CHATS, () =>
@@ -68,6 +90,8 @@ describe("GET /reads/chats", () => {
 
     expect(response.headers.get("cache-control")).toBe("no-store, private");
     await expect(response.json()).resolves.toEqual({
+      account: USER,
+      wanted: true,
       chats: [
         {
           bot: BOT,
@@ -80,6 +104,51 @@ describe("GET /reads/chats", () => {
       ],
       sources: ["acme"],
     });
+  });
+
+  it("names a chat as the person named it, also one whose bot has no name", async () => {
+    server.use(
+      http.get(CHATS, () =>
+        HttpResponse.json({
+          conversations: [
+            { ...chat(BOT), name: "Release" },
+            {
+              ...chat(`${BOT}-two`),
+              name: "Billing",
+              withName: undefined,
+            },
+          ],
+          unread: 2,
+        }),
+      ),
+    );
+
+    const response = await ask();
+
+    await expect(response.json()).resolves.toMatchObject({
+      chats: [{ name: "Release" }, { name: "Billing" }],
+    });
+  });
+
+  it("reads no chat for a person who has the chat notifications off", async () => {
+    person(false);
+    const reached = vi.fn();
+    server.use(
+      http.get(CHATS, () => {
+        reached();
+        return HttpResponse.json({ conversations: [], unread: 0 });
+      }),
+    );
+
+    const response = await ask();
+
+    await expect(response.json()).resolves.toEqual({
+      account: USER,
+      wanted: false,
+      chats: [],
+      sources: [],
+    });
+    expect(reached).not.toHaveBeenCalled();
   });
 
   it("refuses a request another site started, reaching nothing", async () => {

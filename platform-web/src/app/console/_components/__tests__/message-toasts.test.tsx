@@ -9,7 +9,6 @@ const at = vi.hoisted(() => ({
   path: "/console/orgs/acme/cowork",
   search: "",
   push: vi.fn(),
-  chats: true,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -17,16 +16,11 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(at.search),
   useRouter: () => ({ push: at.push }),
 }));
-vi.mock("@/features/auth/actions", () => ({
-  readNotifications: async () => ({
-    status: "ok",
-    notifications: { chats: at.chats, handOffs: true, faults: true },
-  }),
-}));
-
 const BOT = "grn:acme/iam/serviceaccount/mira";
 
-const unread = (message: string) => ({
+const unread = (message: string, account = "kim") => ({
+  account,
+  wanted: true,
   chats: [
     {
       bot: BOT,
@@ -60,8 +54,8 @@ async function mount(first: string) {
   );
   await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
   // The window is come back to, which reads at once.
-  const next = async (message: string) => {
-    answered.last = unread(message);
+  const next = async (message: string, over: { account?: string } = {}) => {
+    answered.last = unread(message, over.account);
     const before = read.mock.calls.length;
     act(() => void window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(before + 1));
@@ -73,7 +67,6 @@ async function mount(first: string) {
 afterEach(() => {
   at.path = "/console/orgs/acme/cowork";
   at.search = "";
-  at.chats = true;
   at.push.mockReset();
   vi.unstubAllGlobals();
 });
@@ -101,12 +94,17 @@ describe("The console's notices of new messages", () => {
     expect(screen.queryByText("said 2")).toBeNull();
   });
 
-  it("tells nothing where chat notifications are off", async () => {
-    at.chats = false;
+  it("drops what it told once another account is signed in", async () => {
     const { next } = await mount("1");
-
     await next("2");
+    expect(await screen.findByText("said 2")).toBeVisible();
 
-    expect(screen.queryByText("said 2")).toBeNull();
+    await next("3", { account: "lee" });
+
+    await waitFor(() => expect(screen.queryByText("said 2")).toBeNull());
+    // What the other account had unread at its first look is not news.
+    expect(screen.queryByText("said 3")).toBeNull();
+    await next("4", { account: "lee" });
+    expect(await screen.findByText("said 4")).toBeVisible();
   });
 });
