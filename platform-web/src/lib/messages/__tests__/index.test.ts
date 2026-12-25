@@ -53,6 +53,7 @@ describe("the message catalogue", () => {
   it("calls nothing an app but the desktop program", () => {
     const desktop = new Set([
       "agentPage.new.download",
+      "console.deletion.pc",
       "shell.mybots.howto",
       "shell.mybots.deleteLine",
       "seat.request.onDesktop",

@@ -72,6 +72,8 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
     return (
       <Inbox
         download={siteUrl("/download")}
+        // What one person was read is dropped with them.
+        key={session.user.grn}
         person={session.user.grn}
         initialTab={older || tab === "notices" ? "notices" : "tasks"}
       >

@@ -215,8 +215,7 @@ export function Inbox({
   // What of the person's seats waits for an answer.
   const seats = usePolled(seatLetters, INBOX_MS);
   // And the applications for the seats the person keeps.
-  // Another person's lines are never carried over.
-  const readApplications = useMemo(() => applicationsReader(), [person]);
+  const [readApplications] = useState(applicationsReader);
   const applications = usePolled(readApplications, INBOX_MS);
   const applied: Letter[] = (applications.data?.list ?? []).map((one) => ({
     id: one.seat.id,

@@ -772,6 +772,18 @@ describe("the organization's Chat", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
+  it("sends nobody to write by mail to a person who left", async () => {
+    const LEFT = "grn:root/iam/user/u-left";
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", LEFT, ALICE, "farewell")], canPost: false },
+    );
+    await render(LEFT);
+
+    expect(screen.getByText(/^You can read this chat/)).toBeInTheDocument();
+    expect(screen.queryByText(/by mail/)).toBeNull();
+  });
+
   it("offers the composer to a participant who is still here", async () => {
     answer(
       { conversations: [], unread: 0 },

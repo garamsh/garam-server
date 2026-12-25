@@ -35,11 +35,15 @@ export function madeByServer(grn: string): boolean {
 
 /**
  * What a chat is called: the caller's own name for it, else the other
- * one's, and a bot that left none as a bot, or a deleted one.
+ * one's. A person who has none left the organization, and a bot that
+ * left none is said as a bot, or a deleted one.
  */
 export function chatTitle(
-  chat: Pick<ShellChat, "name" | "named" | "gone">,
-  t: (key: "chat.gone" | "chat.aBot") => string,
+  chat: Pick<ShellChat, "with" | "name" | "named" | "gone">,
+  t: (key: "chat.gone" | "chat.aBot" | "people.formerMember") => string,
 ): string {
-  return chat.named ?? (chat.name || t(chat.gone ? "chat.gone" : "chat.aBot"));
+  const name = chat.named ?? chat.name;
+  if (name) return name;
+  if (chatKind(chat.with) === "person") return t("people.formerMember");
+  return t(chat.gone ? "chat.gone" : "chat.aBot");
 }

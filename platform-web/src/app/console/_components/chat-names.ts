@@ -1,5 +1,6 @@
 import {
   agentDisplayName,
+  personNames,
   slugFromGrn,
   type lookupAgents,
   type lookupChatBots,
@@ -7,6 +8,7 @@ import {
   type lookupOrgMembers,
   type lookupRegisteredBots,
 } from "@/features/orgs";
+import type { Translate } from "@/lib/messages";
 
 /** The lists a chat's names are read from; a refused one names nobody. */
 export type ChatNameReads = {
@@ -23,15 +25,17 @@ export type ChatCandidate = { grn: string; name: string; where?: string };
 
 /**
  * Who each GRN of the chat is (ADR-0274): a name where a list gave one,
- * else the GRN's own last segment, so a participant whose list was
- * refused is still shown. A person and a bot are drawn alike. The page,
+ * else what `personNames` says of a person and the GRN's own last
+ * segment of a bot, so a participant whose list was refused is still
+ * shown. A person and a bot are drawn alike. The page,
  * the list column and the dock all name through this, so they agree.
  */
-export function chatNames(reads: ChatNameReads) {
+export function chatNames(t: Translate, reads: ChatNameReads) {
+  const personOr = personNames(t, reads.members);
   const names = new Map<string, string>();
   if (reads.members.status === "ok") {
     for (const member of reads.members.data) {
-      names.set(member.userGrn, member.nickname ?? slugFromGrn(member.userGrn));
+      names.set(member.userGrn, personOr(member.userGrn));
     }
   }
   if (reads.agents.status === "ok") {
@@ -54,7 +58,7 @@ export function chatNames(reads: ChatNameReads) {
   if (reads.groups.status === "ok") {
     for (const group of reads.groups.data) names.set(group.grn, group.name);
   }
-  const nameOf = (grn: string) => names.get(grn) ?? slugFromGrn(grn);
+  const nameOf = (grn: string) => names.get(grn) ?? personOr(grn);
 
   /**
    * Who a new chat can start with: the agents and the bots declared on
