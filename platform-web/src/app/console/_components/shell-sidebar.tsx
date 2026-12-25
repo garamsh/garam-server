@@ -4,8 +4,9 @@ import { Menu, Package, Plus, Receipt, UserRound } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { MenuColumn } from "@garam/design/menu/column.tsx";
+import { MenuColumn, useMenuWidth } from "@garam/design/menu/column.tsx";
 import { type MenuEnv, MenuProvider } from "@garam/design/menu/env.tsx";
+import { MENU_WIDTH } from "@garam/design/menu/width.ts";
 import { type MenuRow, SpaceMenu } from "@garam/design/menu/space-menu.tsx";
 import type { Word } from "@garam/design/menu/words.ts";
 import { Button } from "@garam/design/ui/button";
@@ -18,6 +19,7 @@ import {
   SheetTrigger,
 } from "@garam/design/ui/sheet";
 import { useLast } from "@/hooks/use-last";
+import { useServedMenuWidth } from "@/lib/menu-width";
 import type { MessageKey } from "@/lib/messages";
 import { cn } from "@garam/design/lib/utils";
 import { useTranslator } from "@/lib/messages/locale-context";
@@ -491,9 +493,11 @@ export function ShellSidebar(read: Props) {
   const props = useKept(read);
   const t = useTranslator();
   const env = useMenuEnv();
+  const served = useServedMenuWidth();
   return (
     <MenuProvider env={env}>
       <MenuColumn
+        served={served}
         label={t("shell.sidebar")}
         className="sticky top-0 hidden h-svh md:flex"
       >
@@ -573,11 +577,19 @@ export function ShellTopBar(read: Props) {
             <Menu />
           </Button>
         </SheetTrigger>
-        {/* The sheet closes from outside it and on Escape; its own close
-            button would sit over the organization's +. */}
+        {/* The sheet closes from outside it and on Escape; a close button
+            of its own would sit over the organization's name. */}
         <SheetContent
           side="left"
           showCloseButton={false}
+          // A menu that was entered opens on its way back.
+          onOpenAutoFocus={(event) => {
+            const sheet = event.currentTarget as HTMLElement;
+            const back = sheet.querySelector<HTMLElement>("[data-back]");
+            if (!back) return;
+            event.preventDefault();
+            back.focus();
+          }}
           onCloseAutoFocus={(event) => {
             const from = asker.current;
             asker.current = null;
@@ -625,6 +637,7 @@ export function ShellTopBar(read: Props) {
  * not move down when the bar arrives.
  */
 export function ShellSidebarFallback() {
+  const width = useMenuWidth(useServedMenuWidth());
   return (
     <>
       <div
@@ -633,14 +646,18 @@ export function ShellSidebarFallback() {
       />
       <div
         aria-hidden
-        className="sticky top-0 hidden h-svh w-75 shrink-0 flex-col border-r bg-sidebar md:flex"
+        style={{ width, maxWidth: `max(${MENU_WIDTH.least}px, 50vw)` }}
+        className="sticky top-0 hidden h-svh shrink-0 flex-col border-r bg-sidebar md:flex"
       >
-        <div className="flex items-center gap-2 px-4 pt-4 pb-3">
-          <span className="size-6 animate-pulse rounded-md bg-sidebar-accent" />
+        <div className="flex h-12.5 items-center gap-2 px-4 pt-2.5">
+          <span className="size-6.5 animate-pulse rounded-md bg-sidebar-accent" />
           <span className="h-4 w-24 animate-pulse rounded bg-sidebar-accent" />
         </div>
-        <div className="mx-2 h-8 animate-pulse rounded-md bg-sidebar-accent/60" />
-        <div className="mt-auto flex items-center gap-2 border-t px-4 py-3">
+        <div className="mx-2 mt-2 h-8.5 animate-pulse rounded-md bg-sidebar-accent/60" />
+        <div className="mx-4.5 mt-auto mb-1.5 flex h-8.5 items-center">
+          <span className="h-4 w-14 animate-pulse rounded bg-sidebar-accent" />
+        </div>
+        <div className="flex items-center gap-2 border-t px-4 py-3">
           <UserRound className="size-5 text-muted-foreground" />
         </div>
       </div>

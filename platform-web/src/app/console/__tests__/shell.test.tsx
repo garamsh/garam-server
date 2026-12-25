@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -16,6 +17,7 @@ import { answerTasks, coworkTask } from "@/testing/mocks/cowork-tasks";
 import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
+import { MenuWidthProvider } from "@/lib/menu-width";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import type { OrgRole } from "@/app/console/_components/org-role";
 import type { ShellChats } from "@/app/console/_components/org-shell";
@@ -980,6 +982,15 @@ describe("the sidebar's frame while it is read", () => {
     const [bar, frame] = Array.from(container.children);
     expect(bar).toHaveClass("h-12", "md:hidden");
     expect(frame).toHaveClass("hidden", "md:flex");
+  });
+
+  it("is drawn by the server at the width the request's cookie kept", () => {
+    const markup = renderToString(
+      <MenuWidthProvider width={360}>
+        <ShellSidebarFallback />
+      </MenuWidthProvider>,
+    );
+    expect(markup).toContain("width:360px");
   });
 });
 
