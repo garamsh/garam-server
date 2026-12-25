@@ -33,6 +33,7 @@ export const AUTH_WORDS = {
     sendCode: "Send code",
     sendingCode: "Sending…",
     codeSent: "Code sent. Enter it within 10 minutes.",
+    codeSentAgain: "New code sent. Enter the code from the new email.",
     providerInstead: (providers: string) =>
       `If you signed up with ${providers}, use that button.`,
     googleOrApple: "Google or Apple",
@@ -82,6 +83,7 @@ export const AUTH_WORDS = {
     sendCode: "코드 보내기",
     sendingCode: "보내는 중…",
     codeSent: "코드를 보냈습니다. 10분 안에 입력하세요.",
+    codeSentAgain: "새 코드를 보냈습니다. 새 메일의 코드를 입력하세요.",
     providerInstead: (providers: string) =>
       `${providers}로 가입했다면 그 단추로 로그인하세요.`,
     googleOrApple: "Google이나 Apple",

@@ -13,6 +13,7 @@ import { Refusal } from "@garam/design/components/refusal";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 
+import { useHydrated } from "@/hooks/use-hydrated";
 import type { Locale } from "@/lib/locale";
 import { navigate } from "@/lib/navigate";
 
@@ -41,6 +42,10 @@ const SEND_AGAIN_AFTER_MS = 30_000;
  * said of their age where the box is outside (`RegisterOptions`).
  * `providers` are the buttons on the page, which somebody who signed up
  * with one is pointed to.
+ *
+ * The script sends the form. Until it runs the button is off, and a form
+ * a browser sends by itself is a POST, which shows the page again: what
+ * was typed is in no address.
  */
 export function EmailCodeForm({
   purpose,
@@ -63,7 +68,9 @@ export function EmailCodeForm({
   const box = useRef<HTMLInputElement>(null);
   const [nickname, setNickname] = useState("");
   const [email, setEmail] = useState("");
-  const [sent, setSent] = useState<{ flow: string } | null>(null);
+  const [sent, setSent] = useState<{ flow: string; again: boolean } | null>(
+    null,
+  );
   const [mayResend, setMayResend] = useState(false);
   const [found, setFound] = useState<"exists" | "absent" | null>(null);
   const [nameRefused, setNameRefused] = useState(false);
@@ -74,10 +81,12 @@ export function EmailCodeForm({
   } | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [pending, startTransition] = useTransition();
+  const hydrated = useHydrated();
   const busy = pending || leaving;
 
   useEffect(() => {
     if (sent === null) return;
+    if (sent.again) focusField(form.current, "code");
     const timer = setTimeout(() => setMayResend(true), SEND_AGAIN_AFTER_MS);
     return () => clearTimeout(timer);
   }, [sent]);
@@ -110,11 +119,11 @@ export function EmailCodeForm({
       if (answer.status === "error") {
         setError(answer);
         // The field an address is refused at is the first step's.
-        if (answer.field === "email") setSent(null);
+        if (answer.field === "email") firstStep();
         return;
       }
       setMayResend(false);
-      setSent({ flow: answer.flow });
+      setSent((was) => ({ flow: answer.flow, again: was !== null }));
     });
   }
 
@@ -168,10 +177,15 @@ export function EmailCodeForm({
     else verify(naming);
   }
 
-  function startOver() {
+  /** Back to the address, with nothing left of what a code found. */
+  function firstStep() {
     setSent(null);
     setFound(null);
     setNameRefused(false);
+  }
+
+  function startOver() {
+    firstStep();
     setError(null);
   }
 
@@ -200,7 +214,12 @@ export function EmailCodeForm({
   );
 
   return (
-    <form ref={form} onSubmit={submit} className="flex w-full flex-col gap-4">
+    <form
+      ref={form}
+      method="post"
+      onSubmit={submit}
+      className="flex w-full flex-col gap-4"
+    >
       {sent === null ? (
         <>
           {purpose === "register" && nameField}
@@ -225,7 +244,7 @@ export function EmailCodeForm({
             role="status"
             className="flex flex-col gap-1 text-pretty break-keep"
           >
-            <p>{words.codeSent}</p>
+            <p>{sent.again ? words.codeSentAgain : words.codeSent}</p>
             {named.length > 0 && (
               <p className="text-muted-foreground">
                 {words.providerInstead(
@@ -313,7 +332,7 @@ export function EmailCodeForm({
       ) : (
         <Button
           type="submit"
-          disabled={busy}
+          disabled={busy || !hydrated}
           className="mt-1 h-10 w-full pointer-coarse:h-11"
         >
           {submitLabel()}

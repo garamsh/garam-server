@@ -61,6 +61,14 @@ const KOREAN = new Map<string, string>([
     "여기서는 메일을 보내지 않아 이메일로 계정을 만들 수 없습니다.",
   ],
   [
+    refusalCopy({ ...REFUSED, reason: "mail_failed" }, "requestEmailCode"),
+    "메일을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.",
+  ],
+  [
+    refusalCopy({ ...REFUSED, reason: "email_required" }),
+    "이메일, Google, Apple 가운데 하나로 가입해 주세요.",
+  ],
+  [
     REFUSAL_COPY.tooManyRequests,
     "요청이 너무 많습니다. 잠시 뒤 다시 시도하세요.",
   ],

@@ -78,10 +78,14 @@ describe("a call that signs in", () => {
       await calls[path]();
       jar.set("garam_known", "held-token");
       await calls[path]();
+      // A value garam never wrote goes nowhere.
+      jar.set("garam_known", "held; garam_session=other");
+      await calls[path]();
 
       expect(seen).toEqual([
         ["203.0.113.9", null],
         ["203.0.113.9", "garam_known=held-token"],
+        ["203.0.113.9", null],
       ]);
       fetched.mockRestore();
     },

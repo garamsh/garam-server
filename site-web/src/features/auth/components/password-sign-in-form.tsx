@@ -28,9 +28,9 @@ const initialState: SignInWithPasswordState = { status: "idle" };
  *
  * `next` is where the sign-in lands: the issuer's authorization request
  * it continues to, or a console path; the action lands there once
- * signed in. `onForgot` opens the way to replace a password, and is there
- * where this garam mails codes, whose accounts sign in with an address in
- * the username's field.
+ * signed in. An account signs in with its address or its username,
+ * whichever it was made with. `onForgot` opens the way to replace a
+ * password, and is there where this garam mails codes.
  */
 export function PasswordSignInForm({
   next = null,
@@ -60,9 +60,7 @@ export function PasswordSignInForm({
       {next !== null && (
         <input type="hidden" name={RETURN_PARAM} value={next} />
       )}
-      <FormField
-        label={onForgot === undefined ? words.username : words.emailOrUsername}
-      >
+      <FormField label={words.emailOrUsername}>
         {(control) => (
           <Input
             {...control}

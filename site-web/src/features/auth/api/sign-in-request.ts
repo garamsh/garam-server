@@ -12,19 +12,23 @@ import { forwardedChain } from "./forwarded-chain";
  */
 const KNOWN_BROWSER_COOKIE = "garam_known";
 
+/** What garam writes the cookie's value in: base64url. */
+const TOKEN = /^[A-Za-z0-9_-]+$/;
+
 /**
  * The headers a call that signs in, or leads to one, carries for the
  * browser it is made for: the action calls the api from the server, so
- * neither its address nor the cookie it is known by goes by itself.
+ * neither its address nor the cookie it is known by goes by itself. A
+ * value garam does not write is left out: the header holds one cookie.
  */
 export async function signInHeaders(): Promise<Record<string, string>> {
   const known = (await cookies()).get(KNOWN_BROWSER_COOKIE);
   return {
     "content-type": "application/json",
     ...(await forwardedChain()),
-    ...(known === undefined
-      ? {}
-      : { cookie: `${KNOWN_BROWSER_COOKIE}=${known.value}` }),
+    ...(known !== undefined && TOKEN.test(known.value)
+      ? { cookie: `${KNOWN_BROWSER_COOKIE}=${known.value}` }
+      : {}),
   };
 }
 

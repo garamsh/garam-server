@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -207,6 +208,39 @@ describe("email code form", () => {
     });
   });
 
+  it("forgets what a code found once the address is asked for again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      garam(() => conflict("account_absent"));
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      resetting();
+      await reachCode(user);
+      await press(user, "Change password and sign in");
+      expect(await screen.findByRole("checkbox")).toBeInTheDocument();
+
+      server.use(
+        http.post(`${API_URL}/v1/auth/email/code`, () =>
+          problem(409, "failed_precondition", "x", {
+            reason: "mail_suppressed",
+          }),
+        ),
+      );
+      act(() => void vi.advanceTimersByTime(30_000));
+      await press(user, "Send again");
+      expect(await screen.findByLabelText("Email")).toBeInvalid();
+
+      // Nothing of the account not found is asked for at this step.
+      garam(() => signedIn(200));
+      const before = asked.length;
+      await press(user, "Send code");
+      await waitFor(() => expect(asked).toHaveLength(before + 1));
+      expect(await screen.findByLabelText("Code")).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("puts a refused code under its field and keeps the password", async () => {
     garam(() =>
       problem(401, "unauthenticated", "refused", { reason: "code_rejected" }),
@@ -252,6 +286,11 @@ describe("email code form", () => {
       problem(409, "failed_precondition", "x", { reason: "mail_suppressed" }),
       "garam cannot send mail to this address. Use another one, or contact garam.",
       "이 주소로는 메일을 보낼 수 없습니다. 다른 주소를 쓰거나 garam에 문의하세요.",
+    ],
+    [
+      problem(503, "unavailable", "x", { reason: "mail_failed" }),
+      "The email couldn't be sent. Try again in a moment.",
+      "메일을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.",
     ],
     [
       problem(429, "resource_exhausted", "x"),
@@ -301,6 +340,9 @@ describe("email code form", () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       resetting();
       await reachCode(user);
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Code sent. Enter it within 10 minutes.",
+      );
       expect(screen.getByRole("button", { name: "Send again" })).toBeDisabled();
       act(() => void vi.advanceTimersByTime(30_000));
       await press(user, "Send again");
@@ -310,6 +352,10 @@ describe("email code form", () => {
           screen.getByRole("button", { name: "Change password and sign in" }),
         ).toBeEnabled(),
       );
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "New code sent. Enter the code from the new email.",
+      );
+      expect(screen.getByLabelText("Code")).toHaveFocus();
       expect(screen.getByRole("button", { name: "Send again" })).toBeDisabled();
       await press(user, "Change password and sign in");
       await waitFor(() => expect(verified).toHaveLength(1));
@@ -318,6 +364,28 @@ describe("email code form", () => {
       vi.useRealTimers();
     }
   });
+});
+
+describe("the form before its script runs", () => {
+  it.each(["register", "reset"] as const)(
+    "is a POST with its button off, so nothing typed to %s is in an address",
+    (purpose) => {
+      const page = document.createElement("div");
+      page.innerHTML = renderToString(
+        <EmailCodeForm
+          purpose={purpose}
+          next={NEXT}
+          providers={["email"]}
+          locale="en"
+        />,
+      );
+
+      const form = page.querySelector("form");
+      expect(form).toHaveAttribute("method", "post");
+      expect(form).not.toHaveAttribute("action");
+      expect(page.querySelector('button[type="submit"]')).toBeDisabled();
+    },
+  );
 });
 
 describe("the ways in, where garam mails codes", () => {
@@ -349,7 +417,7 @@ describe("the ways in, where garam mails codes", () => {
   it("offers a forgotten password's form only there, and the way back", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<PasswordWayIn providers={[]} locale="en" />);
-    expect(screen.getByLabelText("Username")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email or username")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Forgot your password?" }),
     ).toBeNull();

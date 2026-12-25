@@ -25,7 +25,7 @@ describe("password sign-in reveal", () => {
       screen.getByRole("button", { name: "Sign in with password" }),
     );
 
-    expect(screen.getByLabelText("Username")).toHaveFocus();
+    expect(screen.getByLabelText("Email or username")).toHaveFocus();
     expect(screen.getByLabelText("Password")).toHaveAttribute(
       "type",
       "password",
@@ -57,7 +57,7 @@ describe("password sign-in reveal", () => {
     await user.click(
       screen.getByRole("button", { name: "Sign in with password" }),
     );
-    await enter(user, screen.getByLabelText("Username"), "alice");
+    await enter(user, screen.getByLabelText("Email or username"), "alice");
     await enter(user, screen.getByLabelText("Password"), PASSWORD);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
@@ -75,7 +75,7 @@ describe("password sign-in reveal", () => {
     await user.click(
       screen.getByRole("button", { name: "Sign in with password" }),
     );
-    await enter(user, screen.getByLabelText("Username"), "alice");
+    await enter(user, screen.getByLabelText("Email or username"), "alice");
     await enter(user, screen.getByLabelText("Password"), "wrong-password-here");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
