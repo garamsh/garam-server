@@ -26,7 +26,8 @@ export type BotPlace = "pc" | "cluster";
 export type BotProfile = {
   grn: string;
   name: string;
-  state: { tone: StatusTone; label: string; working?: boolean };
+  /** How the bot is; none where nothing says. */
+  state?: { tone: StatusTone; label: string; working?: boolean };
   /** The sentence saying what makes the state so; none where it says all. */
   detail: string | null;
   place: BotPlace;
@@ -86,9 +87,15 @@ export function PlaceTag({
  */
 export function BotProfilePanel({
   profile,
+  avatar,
+  actions,
   onClose,
 }: {
   profile: BotProfile;
+  /** The bot drawn, where it is not drawn by its name. */
+  avatar?: React.ReactNode;
+  /** What can be done with it besides what the profile links to. */
+  actions?: React.ReactNode;
   onClose: () => void;
 }) {
   const t = useTranslator();
@@ -134,12 +141,16 @@ export function BotProfilePanel({
         className="fixed inset-y-0 right-0 z-40 w-full shadow-xl sm:w-90 xl:shadow-none"
       >
         <ProfileTop
-          avatar={<BotLookAvatar name={profile.name} size={72} />}
+          avatar={avatar ?? <BotLookAvatar name={profile.name} size={72} />}
           name={profile.name}
-          state={<StatusDot {...profile.state} className="text-[13px]" />}
+          state={
+            profile.state && (
+              <StatusDot {...profile.state} className="text-[13px]" />
+            )
+          }
           place={<PlaceTag place={profile.place} name={profile.placeName} />}
           actions={
-            (profile.chatHref || profile.settingsHref) && (
+            (actions || profile.chatHref || profile.settingsHref) && (
               <>
                 {profile.chatHref && (
                   <Button
@@ -165,6 +176,7 @@ export function BotProfilePanel({
                     </Link>
                   </Button>
                 )}
+                {actions}
               </>
             )
           }

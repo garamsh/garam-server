@@ -185,6 +185,12 @@ them, and `next.config.ts` rewrites them to the page files. On a page of no orga
 the menu's lower group is the one this tab was last in, else the one a
 cookie says was last opened, else the caller's first.
 
+My bots lists the person's bots and makes none. A row's menu and its
+profile delete garam's record of one through `deletePersonalBot`, naming
+the PC the record names; the dialog says the name, the PC and when it
+was registered, and that the files on that PC stay. `?bot=` names the
+open profile by the bot's identifier.
+
 **Not built:** Chat and Inbox of every organization in one list, team
 screens in the place of Bots and People, and "Assign to my bot" (garam
 ADR-0398,
