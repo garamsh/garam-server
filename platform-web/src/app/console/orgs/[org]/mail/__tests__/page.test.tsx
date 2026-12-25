@@ -391,7 +391,15 @@ describe("a seat an organization asks the person's bot for", () => {
     });
     const user = userEvent.setup();
     await user.click(screen.getByRole("tab", { name: /Notifications/ }));
-    await user.click(await screen.findByRole("button", { name: /Support/ }));
+    expect(await screen.findByText("Your turn")).toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: /Notifications/ }),
+    ).toHaveTextContent("1");
+    await user.click(
+      await screen.findByRole("button", {
+        name: /asks you to take the 'Support' seat/,
+      }),
+    );
 
     expect(
       screen.getByText("Answer every customer the same day."),

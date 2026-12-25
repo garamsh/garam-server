@@ -20,6 +20,7 @@ import {
 } from "@/lib/garam";
 import { readLocale } from "@/lib/locale-server";
 import { translator, type MessageKey } from "@/lib/messages";
+import { getSession } from "@/features/auth";
 import { slugFromGrn } from "@/lib/grn";
 import { checkPermissions } from "@/lib/permission-check";
 
@@ -175,7 +176,7 @@ const seatsPath = (org: string) => `/orgs/${orgPath(org)}/seats`;
 const seatPath = (org: string, seat: string) =>
   `${seatsPath(org)}/${orgPath(slugFromGrn(seat))}`;
 
-function seatOf(seat: Listed): Seat {
+function seatOf(seat: Listed, me: string | undefined): Seat {
   return {
     id: seat.id,
     state: seat.state,
@@ -191,11 +192,13 @@ function seatOf(seat: Listed): Seat {
       owner: named(seat.bot.owner),
       acceptedVersion: seat.bot.acceptedVersion,
       declinedVersion: seat.bot.declinedVersion,
+      mine: seat.bot.owner.id === me,
     },
     request: seat.request && {
       id: seat.request.id,
       member: named(seat.request.member),
       version: seat.request.version,
+      mine: seat.request.member.id === me,
     },
     waiting: seat.waiting && {
       tasks: seat.waiting.tasks,
@@ -207,12 +210,12 @@ function seatOf(seat: Listed): Seat {
 
 export async function readSeats(org: string): Promise<SeatAnswer<Seat[]>> {
   return answer(async () => {
-    const seats = await garamFetchEveryPage(
-      seatsPath(org),
-      SeatPageParser,
-      (page) => page.seats,
-    );
-    return seats.map(seatOf);
+    const [seats, session] = await Promise.all([
+      garamFetchEveryPage(seatsPath(org), SeatPageParser, (page) => page.seats),
+      getSession(),
+    ]);
+    const me = session.status === "signed-in" ? session.user.grn : undefined;
+    return seats.map((seat) => seatOf(seat, me));
   });
 }
 
@@ -368,6 +371,15 @@ export async function mayKeepSeats(org: string): Promise<boolean> {
   return may.get("keep") !== "denied";
 }
 
+// A team's rights reach the bot only where the seat's list holds the
+// team and whoever asks confirms it.
+const addTeamRight = (org: string, seat: string, team: string) =>
+  garamFetchAuthenticated(
+    `${seatPath(org, seat)}/rights`,
+    z.unknown(),
+    json("POST", { kind: "team", resource: team }),
+  );
+
 export async function makeSeat(
   org: string,
   draft: {
@@ -375,7 +387,7 @@ export async function makeSeat(
     about: string;
     teams: string[];
   },
-): Promise<SeatAnswer<null>> {
+): Promise<SeatAnswer<{ teamsFailed: boolean }>> {
   return answer(async () => {
     const made = await garamFetchAuthenticated(
       seatsPath(org),
@@ -386,21 +398,90 @@ export async function makeSeat(
         teams: draft.teams,
       }),
     );
-    // A team's rights reach the bot only where the seat's list holds
-    // the team and whoever asks confirms it. The seat stands without
-    // it, so a refusal here is no failure of making it.
+    // The seat is made, so a right that was not added is said and not
+    // thrown: asking again would make another seat.
+    let teamsFailed = false;
     for (const team of draft.teams) {
       try {
-        await garamFetchAuthenticated(
-          `${seatPath(org, made.id)}/rights`,
-          z.unknown(),
-          json("POST", { kind: "team", resource: team }),
-        );
+        await addTeamRight(org, made.id, team);
       } catch (error) {
         unstable_rethrow(error);
         console.error(error);
+        teamsFailed = true;
       }
     }
+    return { teamsFailed };
+  });
+}
+
+/**
+ * The seat's teams, and the rights the list holds for them: a team left
+ * has its right taken off, and every chosen team lacking one gets it,
+ * one that failed before too.
+ */
+export async function setSeatTeams(
+  org: string,
+  seat: string,
+  teams: string[],
+): Promise<SeatAnswer<null>> {
+  return answer(async () => {
+    const read = await garamFetchAuthenticated(seatPath(org, seat), SeatParser);
+    const before = read.teams.map((team) => team.id);
+    await garamFetchAuthenticated(
+      seatPath(org, seat),
+      z.unknown(),
+      json("PATCH", { teams }),
+    );
+    const { rights } = await garamFetchAuthenticated(
+      `${seatPath(org, seat)}/rights`,
+      RightListParser,
+    );
+    const held = rights.filter((right) => right.kind === "team");
+    for (const right of held) {
+      if (before.includes(right.resource) && !teams.includes(right.resource)) {
+        await garamFetchAuthenticated(
+          `${seatPath(org, seat)}/rights/${encodeURIComponent(right.id)}`,
+          z.unknown(),
+          { method: "DELETE" },
+        );
+      }
+    }
+    for (const team of teams) {
+      if (!held.some((right) => right.resource === team)) {
+        await addTeamRight(org, seat, team);
+      }
+    }
+    return null;
+  });
+}
+
+export async function applyForSeat(
+  org: string,
+  of:
+    | { seat: string; version: number }
+    | { terms: SeatTerms & { instructions: string } },
+): Promise<SeatAnswer<null>> {
+  return answer(async () => {
+    await garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/seat-applications`,
+      z.unknown(),
+      json("POST", of),
+    );
+    return null;
+  });
+}
+
+export async function withdrawSeatApplication(
+  org: string,
+  request: string,
+  version: number,
+): Promise<SeatAnswer<null>> {
+  return answer(async () => {
+    await garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/seat-applications/${orgPath(request)}?version=${version}`,
+      z.unknown(),
+      { method: "DELETE" },
+    );
     return null;
   });
 }

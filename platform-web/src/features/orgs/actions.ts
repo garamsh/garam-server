@@ -290,6 +290,9 @@ export {
   removeSeatBot,
   showSeatInstructions,
   takeBackSeatRequest,
+  withdrawSeatApplication,
+  applyForSeat,
+  setSeatTeams,
   type SeatAnswer,
   type SeatLetter,
 } from "./api/seat-port";

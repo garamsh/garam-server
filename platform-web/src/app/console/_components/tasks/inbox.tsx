@@ -42,6 +42,7 @@ import {
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "../cowork/links";
+import { seatLetters } from "../seats/seat-letters";
 import { seatsEnv } from "../seats/seats-port";
 import { UnreadLine } from "../unread-line";
 import { useStatuses } from "../use-statuses";
@@ -52,6 +53,7 @@ import { Notices, useNotices } from "./notices";
 import { OpenMenu } from "./open-menu";
 import { PartyFace } from "./party-face";
 import { RowsLoading } from "./rows-loading";
+import { SeatRows } from "./seat-rows";
 import { TaskPane } from "./task-pane";
 import { usePolled } from "./use-polled";
 import { When } from "./when";
@@ -202,6 +204,21 @@ export function Inbox({
   useEffect(() => {
     kept.set(person, { tasks, notices: notices.data });
   }, [person, tasks, notices.data]);
+  // What of the person's seats waits for an answer.
+  const seats = usePolled(seatLetters, INBOX_MS);
+  const asking: Letter[] = (seats.data ?? []).map((one) => ({
+    id: one.id,
+    org: one.org,
+    orgName: one.orgName,
+    senderName: one.orgName,
+    subject: t(one.before ? "seat.request.changed" : "seat.request.subject", {
+      organization: one.orgName,
+      name: one.terms.name,
+    }),
+    body: "",
+    sentAt: one.at,
+    seat: { terms: one.terms, before: one.before },
+  }));
   const [selected, setSelected] = useState<Task>();
   const [hidden, setHidden] = useState(false);
   // The row to return the focus to, once the list is in sight again.
@@ -216,13 +233,16 @@ export function Inbox({
   }, [back]);
   // The mail read beside the list.
   const [letter, setLetter] = useState<Letter>();
-  const openLetter = useCallback((one: Letter) => {
-    setHidden(narrow());
-    setBack(undefined);
-    setLetter(one);
-  }, []);
+  const openLetter = useCallback(
+    (one: Letter) => {
+      setHidden(narrow());
+      setBack(undefined);
+      setLetter(one);
+    },
+    [setBack, setHidden, setLetter],
+  );
   const yours = tasks?.counts.yours ?? 0;
-  const unread = notices.data?.unread ?? 0;
+  const unread = (notices.data?.unread ?? 0) + asking.length;
 
   // Whom the mail under the notices is from; unknown until it says.
   const [mail, mailFrom] = useState<readonly MailOrg[]>();
@@ -230,6 +250,7 @@ export function Inbox({
   // The organizations to narrow to: those of what is listed.
   const named = new Map<string, string>([
     ...(mail ?? []).map((one) => [one.id, one.name] as const),
+    ...asking.map((one) => [one.org.split("/").pop()!, one.orgName] as const),
     ...(tasks?.tasks ?? []).flatMap((one) =>
       one.org ? [[one.org, one.orgName || one.org] as const] : [],
     ),
@@ -252,8 +273,12 @@ export function Inbox({
   const only = named.has(chosen ?? "") ? chosen : undefined;
   const inOrg = (org: string | undefined) => !only || org === only;
   // Narrowing takes an open mail of another organization out of sight.
+  const answeredSeat =
+    letter?.seat && seats.data && !asking.some((one) => one.id === letter.id);
   const shownLetter =
-    letter && inOrg(letter.org.split("/").pop()) ? letter : undefined;
+    letter && !answeredSeat && inOrg(letter.org.split("/").pop())
+      ? letter
+      : undefined;
 
   // What the pane holds on this tab.
   const opened = tab === "tasks" ? selected : shownLetter;
@@ -263,6 +288,8 @@ export function Inbox({
     mail?.length === 0 &&
     !open.failure &&
     !read.failure &&
+    !seats.failure &&
+    seats.data?.length === 0 &&
     !!open.data &&
     !!read.data &&
     !!tasks &&
@@ -379,11 +406,25 @@ export function Inbox({
             hidden={empty || tab !== "notices"}
             className={empty || tab !== "notices" ? "hidden" : "pb-4"}
           >
+            {tab === "notices" && !!seats.failure && (
+              <UnreadLine
+                words={t("seat.inbox.unread")}
+                retry={t("orgMail.retry")}
+                again={seats.refresh}
+              />
+            )}
+            {tab === "notices" && (
+              <SeatRows
+                letters={asking.filter((one) =>
+                  inOrg(one.org.split("/").pop()),
+                )}
+              />
+            )}
             {tab === "notices" && (
               <Notices
                 notices={notices}
                 only={only}
-                mailed={mail?.some((one) => inOrg(one.id))}
+                mailed={asking.length > 0 || mail?.some((one) => inOrg(one.id))}
               />
             )}
             {children}
@@ -460,6 +501,7 @@ function LetterPane({ letter }: { letter: Letter }) {
           // A seat is accepted on the PC its bot will run on.
           <SeatsProvider env={env}>
             <SeatRequest
+              organization={letter.orgName}
               when={when}
               terms={letter.seat.terms}
               before={letter.seat.before}

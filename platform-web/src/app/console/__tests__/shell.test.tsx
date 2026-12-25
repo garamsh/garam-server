@@ -230,7 +230,7 @@ describe("the menu", () => {
     );
     expect(screen.getByRole("link", { name: "Teams" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/agents",
+      "/console/orgs/acme/teams",
     );
   });
 
@@ -248,7 +248,7 @@ describe("the menu", () => {
     );
     expect(screen.getByRole("link", { name: "Teams" })).toHaveAttribute(
       "href",
-      "/console/orgs/beta/agents",
+      "/console/orgs/beta/teams",
     );
   });
 

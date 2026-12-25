@@ -173,7 +173,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
     )),
     ...owned
       .filter((bot) => bot.state === "active")
-      .map((bot) => registeredBotRow(org, bot, presence, mayPost, t)),
+      .map((bot) => registeredBotRow(org, bot, presence, t)),
   ];
   // What a read could not give is said, never left looking like no bot.
   // A refusal (403) is told from a source that did not answer.
@@ -303,16 +303,20 @@ function registeredBotRow(
   org: string,
   bot: RegisteredBot,
   presence: Awaited<ReturnType<typeof lookupStatuses>>,
-  mayPost: boolean,
   t: ReturnType<typeof translator>,
 ): MemberRow {
   const { tone, label, working } = registeredBotState(bot, presence, t);
+  // It does not chat: it is written to at its seat (ADR-0394).
+  const writeHref = orgHref(
+    org,
+    bot.seat ? `seats?write=${encodeURIComponent(bot.seat)}` : "seats",
+  );
   return {
     kind: "agent",
     grn: bot.grn,
     identifier: slugFromGrn(bot.grn),
     name: bot.name,
-    href: chatHref(org, bot.grn),
+    href: writeHref,
     status: { tone, label, working },
     runsOn: { key: "owner-pc", label: t("botProfile.place.pc") },
     profile: {
@@ -323,7 +327,8 @@ function registeredBotRow(
       place: "pc",
       placeName: null,
       owner: bot.owner.name,
-      chatHref: mayPost ? chatHref(org, bot.grn) : null,
+      chatHref: null,
+      writeHref,
       settingsHref: null,
     },
   };

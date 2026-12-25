@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import SeatsPage from "@/app/console/orgs/[org]/seats/page";
-import { API_URL } from "@/testing/mocks/handlers";
+import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
@@ -87,10 +87,8 @@ describe("the organization's seats", () => {
     );
     await user.click(screen.getByRole("menuitem", { name: "Ask" }));
     await screen.findByText("Sales");
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: "Member" }),
-      "Sam",
-    );
+    await user.click(screen.getByRole("combobox", { name: "Member" }));
+    await user.click(await screen.findByRole("option", { name: "Sam" }));
     await user.click(screen.getByRole("button", { name: "Ask" }));
 
     await vi.waitFor(() =>
@@ -146,5 +144,104 @@ describe("the organization's seats", () => {
     );
 
     expect(await screen.findByText(/It changed meanwhile/)).toBeInTheDocument();
+  });
+
+  it("applies for an empty seat at the version read", async () => {
+    seats();
+    const sent: unknown[] = [];
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:bot.register" ? "deny" : "allow",
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/seats/4k7q2m`, () =>
+        HttpResponse.json({ ...seat, instructions: "Be kind." }),
+      ),
+      http.post(
+        `${API_URL}/v1/orgs/acme/seat-applications`,
+        async ({ request }) => {
+          sent.push(await request.json());
+          return HttpResponse.json({}, { status: 201 });
+        },
+      ),
+    );
+    await open();
+    const user = userEvent.setup();
+
+    await user.click(
+      await screen.findByRole("button", { name: "More for Support" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Apply" }));
+    await screen.findByText("Be kind.");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    await vi.waitFor(() => expect(sent).toEqual([{ seat: SEAT, version: 2 }]));
+  });
+
+  it("moves a team's right with the team it changes", async () => {
+    const sales = "grn:acme/iam/group/sales";
+    const care = "grn:acme/iam/group/care";
+    seats({ teams: [{ id: sales, name: "Sales" }] });
+    const sent: unknown[] = [];
+    const team = (grn: string, name: string) => ({
+      grn,
+      orgGrn: "grn:root/iam/org/acme",
+      name,
+      parent: null,
+      path: [name],
+      roles: [],
+      grants: [],
+      createdAt: "2026-12-01T00:00:00Z",
+    });
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/groups`, () =>
+        HttpResponse.json({
+          groups: [team(sales, "Sales"), team(care, "Care")],
+        }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/seats/4k7q2m`, () =>
+        HttpResponse.json({ ...seat, teams: [{ id: sales, name: "Sales" }] }),
+      ),
+      http.patch(
+        `${API_URL}/v1/orgs/acme/seats/4k7q2m`,
+        async ({ request }) => {
+          sent.push(await request.json());
+          return HttpResponse.json(seat);
+        },
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/seats/4k7q2m/rights`, () =>
+        HttpResponse.json({
+          rights: [{ id: "e1", kind: "team", resource: sales, givable: true }],
+        }),
+      ),
+      http.delete(`${API_URL}/v1/orgs/acme/seats/4k7q2m/rights/e1`, () => {
+        sent.push("e1 gone");
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post(
+        `${API_URL}/v1/orgs/acme/seats/4k7q2m/rights`,
+        async ({ request }) => {
+          sent.push(await request.json());
+          return HttpResponse.json({}, { status: 201 });
+        },
+      ),
+    );
+    await open();
+    const user = userEvent.setup();
+
+    await user.click(
+      await screen.findByRole("button", { name: "More for Support" }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Change teams" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Sales" }));
+    await user.click(screen.getByRole("checkbox", { name: "Care" }));
+    await user.click(screen.getByRole("button", { name: "Change teams" }));
+
+    await vi.waitFor(() =>
+      expect(sent).toEqual([
+        { teams: [care] },
+        "e1 gone",
+        { kind: "team", resource: care },
+      ]),
+    );
   });
 });

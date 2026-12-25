@@ -503,6 +503,24 @@ describe("agents", () => {
     expect(within(row).getAllByText("Owner's PC").length).toBeGreaterThan(0);
   });
 
+  it("leads a member's bot to its seat and never to a chat", async () => {
+    answerRegistered();
+    await renderAgents();
+
+    const row = openerOf("Rex").closest("tr") as HTMLElement;
+    const hrefs = within(row)
+      .queryAllByRole("link")
+      .map((link) => link.getAttribute("href"));
+    expect(hrefs.filter((href) => href?.includes("/chat"))).toEqual([]);
+    await userEvent.click(openerOf("Rex"));
+
+    const panel = screen.getByRole("complementary");
+    expect(within(panel).queryByRole("link", { name: "Chat" })).toBeNull();
+    expect(
+      within(panel).getByRole("link", { name: "Write a message" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/seats");
+  });
+
   it("tells a cluster's bots refused from not answered, beside the bots it did read", async () => {
     server.use(refuse("chat/bots"));
     await renderAgents();

@@ -2,6 +2,7 @@ import type { SeatsEnv } from "@garam/design/seats/env.tsx";
 import type { SeatsPort } from "@garam/design/seats/port.ts";
 
 import {
+  applyForSeat,
   approveSeatApplication,
   askForSeatBot,
   changeSeatTerms,
@@ -16,8 +17,10 @@ import {
   readSeatTerms,
   refuseSeatApplication,
   removeSeatBot,
+  setSeatTeams,
   showSeatInstructions,
   takeBackSeatRequest,
+  withdrawSeatApplication,
   type SeatAnswer,
 } from "@/features/orgs/actions";
 import type { Translate } from "@/lib/messages";
@@ -37,6 +40,10 @@ export const seatsPort: SeatsPort = {
   teams: (org) => taken(readSeatTeams(org)),
   mayKeep: (org) => mayKeepSeats(org),
   create: (org, draft) => taken(makeSeat(org, draft)),
+  setTeams: (org, seat, teams) => taken(setSeatTeams(org, seat, teams)),
+  apply: (org, of) => taken(applyForSeat(org, of)),
+  withdraw: (org, request, version) =>
+    taken(withdrawSeatApplication(org, request, version)),
   changeTerms: (org, seat, version, terms) =>
     taken(changeSeatTerms(org, seat, version, terms)),
   setShown: (org, seat, shown) => taken(showSeatInstructions(org, seat, shown)),

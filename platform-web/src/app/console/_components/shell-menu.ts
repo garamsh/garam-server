@@ -89,10 +89,15 @@ export const ORG_MENU: readonly ShellEntry[] = [
     label: "shell.menu.teams",
     icon: Users,
     items: [
-      // The server refuses a member this page, so a member's row opens
-      // the organization's bots.
-      { label: "shell.menu.teams", segment: "teams", adminOnly: true },
-      { label: "shell.bots.bots", segment: "agents", memberOnly: true },
+      { label: "shell.menu.teams", segment: "teams" },
+      // The Teams screen lists the bots, so a member has no row for
+      // them; their pages mark Teams.
+      {
+        label: "shell.bots.bots",
+        segment: "agents",
+        under: "teams",
+        memberOnly: true,
+      },
       { label: "shell.menu.people", segment: "people" },
     ],
   },

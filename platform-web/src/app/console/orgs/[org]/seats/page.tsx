@@ -18,14 +18,18 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function SeatsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ org: string }>;
+  searchParams?: Promise<{ write?: string }>;
 }) {
   const { org } = await params;
+  // A seat to write to, by address, where a list of bots led here.
+  const { write } = (await searchParams) ?? {};
   await getOrg(org);
   return (
     <div className="p-4 md:p-10">
-      <SeatScreen org={org} />
+      <SeatScreen org={org} write={write} />
     </div>
   );
 }

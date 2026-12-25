@@ -10,12 +10,17 @@ import { seatsEnv, seatsPort } from "../../../../_components/seats/seats-port";
 import { OpenMenu } from "../../../../_components/tasks/open-menu";
 
 /** The organization's seats, as the desktop draws them too. */
-export function SeatScreen({ org }: { org: string }) {
+export function SeatScreen({ org, write }: { org: string; write?: string }) {
   const translate = useTranslator();
   const env = useMemo(() => seatsEnv(translate), [translate]);
   return (
     <SeatsProvider env={env}>
-      <SeatsScreen port={seatsPort} org={org} lead={<OpenMenu />} />
+      <SeatsScreen
+        port={seatsPort}
+        org={org}
+        write={write}
+        lead={<OpenMenu />}
+      />
     </SeatsProvider>
   );
 }

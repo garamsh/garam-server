@@ -38,7 +38,7 @@ export function MailRows({ mail }: { mail: readonly Letter[] }) {
               time={<When value={one.sentAt} />}
               sender={one.senderName}
               organization={one.orgName}
-              reason={t(one.seat ? "seat.title" : "orgMail.section")}
+              reason={t("orgMail.section")}
             />
           ),
         }))}
