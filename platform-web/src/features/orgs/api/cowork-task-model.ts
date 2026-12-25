@@ -10,7 +10,13 @@ type Schemas = components["schemas"];
 /** How long a task call waits before it is told as unanswered. */
 export const TASK_WAIT = 20_000;
 
-const Person = z.object({ id: z.string(), name: z.string(), bot: z.boolean() });
+export const Person = z.object({
+  id: z.string(),
+  name: z.string(),
+  bot: z.boolean(),
+  // How the bot on an errand is drawn, as it was when it was picked.
+  look: z.custom<Schemas["BotLook"]>().optional(),
+});
 const Time = z.string();
 
 export const QuestionShape = z.object({

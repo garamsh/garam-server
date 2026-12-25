@@ -11,7 +11,6 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
-	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -379,7 +378,9 @@ func TestBotSeatMail_IsGivenByTheOperationsOfBefore(t *testing.T) {
 }
 
 // TestBotSeatMail_OfADeletedSeatIsAnswered holds decision 9: who wrote
-// what waited is told that it came to nobody.
+// what waited is told that it came to nobody, and for a bot its owner
+// while they are in the organization. No bot has mail from a seat, which
+// a desktop of before the seats cannot read.
 func TestBotSeatMail_OfADeletedSeatIsAnswered(t *testing.T) {
 	ctx := t.Context()
 	w := newSeatWorld(t, "seatgone")
@@ -391,7 +392,17 @@ func TestBotSeatMail_OfADeletedSeatIsAnswered(t *testing.T) {
 	require.NoError(t, err)
 	_, err = w.seats.Leave(ctx, w.org, made.GRN, writer, "and this")
 	require.NoError(t, err)
+	_, err = w.seats.Leave(ctx, w.org, made.GRN, grn.New("seatgone", "bot", "own"), "the organization's own bot")
+	require.NoError(t, err)
 	require.NoError(t, w.seats.Delete(ctx, w.org, made.GRN, w.admin, 1, grn.GRN{}))
+	again := w.make(t)
+	_, err = w.seats.Leave(ctx, w.org, again.GRN, writer, "its owner is away")
+	require.NoError(t, err)
+	_, err = w.orgs.SuspendMember(ctx, w.org, w.owner, org.RoleMember)
+	require.NoError(t, err)
+	require.NoError(t, w.seats.Delete(ctx, w.org, again.GRN, w.admin, 1, grn.GRN{}))
+	_, err = w.orgs.ResumeMember(ctx, w.org, w.owner, org.RoleMember)
+	require.NoError(t, err)
 
 	told, err := w.store.Replies(ctx, w.sender, listfilter.Filter{})
 	require.NoError(t, err)
@@ -399,12 +410,18 @@ func TestBotSeatMail_OfADeletedSeatIsAnswered(t *testing.T) {
 	assert.Equal(t, made.GRN, told[0].Bot)
 	assert.Contains(t, told[0].Body, "not delivered")
 	assert.Contains(t, told[0].Body, "read this")
+	told, err = w.store.Replies(ctx, w.owner, listfilter.Filter{})
+	require.NoError(t, err)
+	require.Len(t, told, 1, "not while they were suspended")
+	assert.Equal(t, made.GRN, told[0].Bot)
+	for _, says := range []string{`Your bot "Other"`, "not delivered", "and this"} {
+		assert.Contains(t, told[0].Body, says)
+	}
+	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail WHERE body LIKE '%own bot%'`), "a bot of the organization has nobody to tell")
 	got, err := w.store.Waiting(ctx, writer, listfilter.Filter{})
 	require.NoError(t, err)
-	require.Len(t, got, 1)
-	assert.Equal(t, made.GRN, got[0].Person)
-	_, err = w.store.Reply(ctx, writer, got[0].ID, "thanks")
-	require.ErrorIs(t, err, registration.ErrMailNotFound, "nobody reads an answer to it")
+	assert.Empty(t, got)
+	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail WHERE direction = 'in' AND grn_type(from_bot_grn) = 'seat'`))
 
 	require.NoError(t, w.orgs.DeleteOrg(ctx, w.org))
 	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail`), "it goes with the organization")

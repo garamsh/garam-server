@@ -427,7 +427,10 @@ type TaskStep struct {
 	Move cowork.Move
 	// Over is the ID of the last move its maker saw, "" on a page that
 	// is no task.
-	Over  string
+	Over string
+	// From holds whom the open task must still be given to, nil for
+	// anybody.
+	From  []string
 	To    string
 	Note  string
 	Ask   *cowork.Question
@@ -444,6 +447,9 @@ func (n Node) Step(who, last string, s TaskStep) (Node, *TaskWrite, error) {
 		return Node{}, nil, ErrTaskMoved
 	}
 	was := TaskOf(n)
+	if s.From != nil && (was.Status == cowork.StatusDone || !slices.Contains(s.From, was.Assignee)) {
+		return Node{}, nil, ErrTaskMoved
+	}
 	now, err := was.Apply(s.Move, who, s.To)
 	if err != nil {
 		return Node{}, nil, err
@@ -598,6 +604,8 @@ type NamedTask struct {
 	Page string
 	// DoneAt is when it was done, zero for an open one.
 	DoneAt time.Time
+	// MovedAt is when it last moved, for one that Naming answers.
+	MovedAt time.Time
 }
 
 // Party is someone a page of an organization may name: a member, or a
@@ -612,7 +620,12 @@ type Party struct {
 }
 
 // GivenTask is an open task and whom it is given to.
-type GivenTask struct{ Page, Assignee string }
+type GivenTask struct {
+	Page, Assignee string
+	// Sealed says that whom it is given to does not open, only that it
+	// names one of those asked for.
+	Sealed bool
+}
 
 // TaskStore keeps the tasks: the moves, the questions and the index of
 // whom each names. Whether a caller may read or write a page, and who
@@ -645,11 +658,16 @@ type TaskStore interface {
 	// Named answers the tasks a query is for in every organization Who
 	// is active in, or in one.
 	Named(ctx context.Context, q TaskQuery) ([]NamedTask, error)
+	// Naming answers the open tasks of org that name one of who, whether
+	// given to them or not, the latest move first. It opens no page.
+	Naming(ctx context.Context, org grn.GRN, who []string) ([]NamedTask, error)
 	// GivenTo answers the open tasks given to one of who, by page after
 	// the page named, "" for the first, up to max, 0 for all. One in the
-	// trash is not among them, and one whose page does not open is logged
-	// and left out.
+	// trash is not among them, and one that does not open is logged and
+	// answered as Sealed.
 	GivenTo(ctx context.Context, org grn.GRN, who []string, after string, max int) ([]GivenTask, error)
+	// Authors answers who made each of pages, by page.
+	Authors(ctx context.Context, org grn.GRN, pages []string) (map[string]string, error)
 	// Moves answers up to max of what happened to the task of a page,
 	// the latest first, after the move named, "" for the first.
 	Moves(ctx context.Context, org grn.GRN, id, after string, max int) ([]Moved, error)
@@ -664,4 +682,6 @@ type TaskStore interface {
 	// Reach answers what decides who reaches the page id, which changes
 	// where that does.
 	Reach(ctx context.Context, org grn.GRN, id string) (string, error)
+	// Reaches is Reach of each of the pages ids.
+	Reaches(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error)
 }

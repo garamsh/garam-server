@@ -90,10 +90,13 @@ routes are garam's `api/openapi.yaml` §seat, in
   every ten seconds (`MoveSeatTasks`) gives the open tasks of a seat to
   the bot that came, in the name of who confirmed it and by their right
   to share each page, and those of a deleted seat back to who gave them.
-  It goes on where it stopped. A task that may not go there stays, or is
-  with nobody where the seat is gone, and its giver has mail of it. A
-  seat's open tasks are listed to who may read their pages
-  (`listBotSeatTasks`), which tells nothing of the others.
+  It goes on where it stopped. A page that fails is looked at again for
+  about a day, and keeps back no other. A task that may not go there
+  stays, or is with nobody where the seat is gone, and its giver has one
+  message of all such tasks of theirs. A bot's owner has it in the bot's
+  place. A seat's open tasks are listed to who may read their pages
+  (`listBotSeatTasks`), which tells nothing of the others: what one may
+  read is asked by the pages' identifiers, before any page is opened.
 
 Each registration has its seat, and the operations below, which write
 none, are followed by triggers on `registered_bots` that keep it in step.
@@ -483,7 +486,7 @@ Members and bots of an organization talk in its chat
 - Each person names and archives a chat for themselves
   (`setChatSettings`), and a message written in an archived chat takes
   it out of the archive. `deleteChat` removes a person's chat with a
-  bot, its words and attachments, and asks the bot to forget the
+  bot and its words, and asks the bot to forget the
   engine's records
   ([ADR-0413](./adr/0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md),
   `platform/migrations/000209_chat_settings.up.sql`). Another's chat

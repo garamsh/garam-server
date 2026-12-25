@@ -136,12 +136,14 @@ LANGUAGE sql STABLE STRICT AS $$
 $$;
 
 -- Tells who wrote what waits at a seat that is deleted that it came to
--- nobody, with how it began. It is an answer to a person, and mail to a
--- bot.
+-- nobody, with how it began. For a member's bot its owner is told, while
+-- they are a member and not suspended, and for one the organization runs
+-- nobody is: no bot has mail from a seat's address, which no desktop of
+-- before the seats can read and nobody would read an answer to.
 CREATE FUNCTION bot_seat_mail_undelivered() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    v_body constant text := 'What you wrote to this seat was not delivered: the seat was deleted while no bot was in it. '
+    v_body constant text := 'What was written to this seat was not delivered: the seat was deleted while no bot was in it. '
         'Write to somebody else in the organization if it still needs an answer.' || E'\n\nIt began: ';
 BEGIN
     IF EXISTS (SELECT 1 FROM orgs WHERE grn = OLD.org_grn) THEN
@@ -149,9 +151,12 @@ BEGIN
         SELECT OLD.grn, m.person_grn, 'out', v_body || left(m.body, 200) FROM bot_seat_mail m
         WHERE m.seat_grn = OLD.grn AND m.person_grn IS NOT NULL
         ORDER BY m.created_at;
-        INSERT INTO registered_bot_mail (bot_grn, from_bot_grn, direction, body)
-        SELECT m.from_bot_grn, OLD.grn, 'in', v_body || left(m.body, 200) FROM bot_seat_mail m
-        WHERE m.seat_grn = OLD.grn AND bot_mail_org(m.from_bot_grn) = OLD.org_grn
+        INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body)
+        SELECT OLD.grn, o.user_grn, 'out', 'Your bot "' || b.name || '" wrote to this seat. ' || v_body || left(m.body, 200)
+        FROM bot_seat_mail m
+            JOIN registered_bots b ON b.grn = m.from_bot_grn AND b.org_grn = OLD.org_grn
+            JOIN org_members o ON o.org_grn = b.org_grn AND o.user_grn = b.owner_grn AND o.suspended_at IS NULL
+        WHERE m.seat_grn = OLD.grn
         ORDER BY m.created_at;
     END IF;
     RETURN OLD;

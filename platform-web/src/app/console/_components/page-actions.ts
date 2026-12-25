@@ -4,12 +4,12 @@ import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 
 /**
  * An action the page on screen offers, as the palette lists it: what
- * it does and, in one line, what follows from it.
+ * it does and, where the label does not say it, one line of what follows.
  */
 export type PageAction = {
   id: string;
   label: string;
-  consequence: string;
+  consequence?: string;
   /** Opens the page's own control for it. */
   run: () => void;
 };
@@ -37,7 +37,7 @@ function subscribe(listener: () => void): () => void {
  * mounted. `run` may change between renders; the latest is called.
  */
 export function usePageAction(
-  command: { label: string; consequence: string } | undefined,
+  command: { label: string; consequence?: string } | undefined,
   run: () => void,
 ) {
   const id = useId();
@@ -48,7 +48,7 @@ export function usePageAction(
   const label = command?.label;
   const consequence = command?.consequence;
   useEffect(() => {
-    if (label === undefined || consequence === undefined) return;
+    if (label === undefined) return;
     publish([
       ...actions,
       { id, label, consequence, run: () => latest.current() },

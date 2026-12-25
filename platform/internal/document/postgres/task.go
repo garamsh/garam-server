@@ -1,7 +1,6 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -807,6 +806,41 @@ func (s *Store) Named(ctx context.Context, ask document.TaskQuery) ([]document.N
 	return out, nil
 }
 
+// Reaches implements document.TaskStore.
+func (s *Store) Reaches(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error) {
+	return reaches(ctx, s.reads(), org, ids)
+}
+
+// Naming implements document.TaskStore.
+func (s *Store) Naming(ctx context.Context, org grn.GRN, who []string) ([]document.NamedTask, error) {
+	rows, err := s.reads().OpenTasksPlaced(ctx, db.OpenTasksPlacedParams{OrgGrn: org.String(), Who: who})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the tasks that name them", nil, nil)
+	}
+	out := make([]document.NamedTask, len(rows))
+	for i, r := range rows {
+		out[i] = document.NamedTask{Org: org, Page: uuidString(r.ID), MovedAt: r.MovedAt.Time}
+	}
+	return out, nil
+}
+
+// Authors implements document.TaskStore.
+func (s *Store) Authors(ctx context.Context, org grn.GRN, pages []string) (map[string]string, error) {
+	ids := make([]pgtype.UUID, len(pages))
+	for i, page := range pages {
+		ids[i] = mustID(page)
+	}
+	rows, err := s.reads().NodeAuthors(ctx, db.NodeAuthorsParams{OrgGrn: org.String(), Ids: ids})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read who made pages", nil, nil)
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[uuidString(r.ID)] = r.AuthorGrn
+	}
+	return out, nil
+}
+
 // GivenTo implements document.TaskStore.
 func (s *Store) GivenTo(ctx context.Context, org grn.GRN, who []string, after string, max int) ([]document.GivenTask, error) {
 	from, out := zeroID, []document.GivenTask{}
@@ -814,37 +848,33 @@ func (s *Store) GivenTo(ctx context.Context, org grn.GRN, who []string, after st
 		from = mustID(after)
 	}
 	for q := s.reads(); len(who) > 0; {
-		ids, err := q.OpenTasksOf(ctx, db.OpenTasksOfParams{OrgGrn: org.String(), Who: who, After: from, Max: unreadTasks})
+		rows, err := q.OpenTasksOf(ctx, db.OpenTasksOfParams{OrgGrn: org.String(), Who: who, After: from, Max: unreadTasks})
 		if err != nil {
 			return nil, pgxerr.Classify(err, "list the tasks given to them", nil, nil)
 		}
-		rows, err := q.TaskPages(ctx, db.TaskPagesParams{OrgGrn: org.String(), Ids: ids})
-		if err != nil {
-			return nil, pgxerr.Classify(err, "read the tasks given to them", nil, nil)
-		}
-		slices.SortFunc(rows, func(a, b db.TaskPagesRow) int { return bytes.Compare(a.ID.Bytes[:], b.ID.Bytes[:]) })
 		for _, r := range rows {
-			n, err := q.openNode(ctx, org, db.GetNodeRow(r))
-			if errorx.IsKind(err, errorx.KindDataLoss) {
-				slog.ErrorContext(ctx, "a sealed page is not looked at for a task",
-					slog.String("node", uuidString(r.ID)), slog.String("error", err.Error()))
-				continue
-			}
-			if err != nil {
+			from = r.ID
+			id := uuidString(r.ID)
+			held, err := q.childProperties(ctx, org, id, r.KeyVersion, r.Properties, r.PropertiesSealed)
+			given := document.GivenTask{Page: id, Assignee: document.Node{Properties: held}.Assignee()}
+			switch {
+			case errorx.IsKind(err, errorx.KindDataLoss):
+				slog.ErrorContext(ctx, "whom the task of a sealed page is given to does not open",
+					slog.String("node", id), slog.String("error", err.Error()))
+				given = document.GivenTask{Page: id, Sealed: true}
+			case err != nil:
 				return nil, err
-			}
-			if !slices.Contains(who, n.Assignee()) {
+			case !slices.Contains(who, given.Assignee):
 				continue
 			}
-			out = append(out, document.GivenTask{Page: n.ID, Assignee: n.Assignee()})
+			out = append(out, given)
 			if len(out) == max {
 				return out, nil
 			}
 		}
-		if len(ids) < unreadTasks {
+		if len(rows) < unreadTasks {
 			break
 		}
-		from = ids[len(ids)-1]
 	}
 	return out, nil
 }

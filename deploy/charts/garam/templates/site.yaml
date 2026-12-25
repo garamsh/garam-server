@@ -61,6 +61,21 @@ spec:
               path: /readyz
               port: 3000
           resources: {{- toYaml .Values.site.resources | nindent 12 }}
+          # Where the image optimizer keeps a resized picture, the one
+          # folder under `.next/` the server may write. It is a volume
+          # and not a folder of the image, so what is written has a
+          # bound and leaves with the pod; the pages' own caches stay
+          # unwritable.
+          volumeMounts:
+            - name: images
+              mountPath: /app/site-web/.next/cache/images
+      volumes:
+        - name: images
+          emptyDir:
+            # Above `images.maximumDiskCacheSize` in
+            # site-web/next.config.ts, which is what keeps the pod from
+            # reaching this and being evicted.
+            sizeLimit: 64Mi
 ---
 apiVersion: v1
 kind: Service
