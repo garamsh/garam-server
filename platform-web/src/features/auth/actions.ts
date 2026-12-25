@@ -7,6 +7,7 @@ export {
   changePassword,
   type ChangePasswordState,
 } from "./api/change-password";
+export { deleteAccount, type DeleteAccountState } from "./api/delete-account";
 export { logOut } from "./api/log-out";
 export { revokeSession, type RevokeSessionState } from "./api/revoke-session";
 export {

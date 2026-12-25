@@ -2,7 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
-import { getIamPolicy, getOrg } from "@/features/orgs";
+import {
+  getIamPolicy,
+  getOrg,
+  isPerson,
+  lookupOrgMembers,
+  personNames,
+} from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
@@ -69,10 +75,11 @@ function Unshown({
 export default async function PolicyPage({ params }: Params) {
   const t = translator(await readLocale());
   const { org, policy: slug } = await params;
-  const [organization, read, permissions] = await Promise.all([
+  const [organization, read, permissions, members] = await Promise.all([
     getOrg(org),
     getIamPolicy(org, slug),
     checkPermissions(org, asked()),
+    lookupOrgMembers(org),
   ]);
 
   if (organization.status === "unreachable" || read.status === "unreachable") {
@@ -94,6 +101,7 @@ export default async function PolicyPage({ params }: Params) {
   const actions = WRITE_ACTION[policy.kind];
   const canWrite = permissions.get(actions.write) !== "denied";
   const canRemove = permissions.get(actions.remove) !== "denied";
+  const nameOf = personNames(t, members);
   const active = policy.status === "active";
   const defaultVersion = versions.find(
     (version) => version.version === policy.defaultVersion,
@@ -167,7 +175,9 @@ export default async function PolicyPage({ params }: Params) {
                   rows={versions.map((version) => ({
                     version: version.version,
                     body: version.body,
-                    author: version.createdBy,
+                    author: isPerson(version.createdBy)
+                      ? nameOf(version.createdBy)
+                      : version.createdBy,
                   }))}
                   context={{
                     org,

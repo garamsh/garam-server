@@ -133,15 +133,17 @@ async function reports(org: string) {
 }
 
 async function people(org: string) {
-  const [found, session] = await Promise.all([
+  const [found, session, locale] = await Promise.all([
     lookupOrgMembers(org),
     getSession(),
+    readLocale(),
   ]);
+  const t = translator(locale);
   if (found.status !== "ok") return null;
   const me = session.status === "signed-in" ? session.user.grn : null;
   return found.data.map((person) => ({
     id: person.userGrn,
-    name: person.nickname ?? slugFromGrn(person.userGrn),
+    name: person.nickname ?? t("people.noName"),
     role: person.role,
     you: person.userGrn === me,
   }));

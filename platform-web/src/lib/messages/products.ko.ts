@@ -55,6 +55,7 @@ export const productsKo: Record<keyof typeof productsEn, string> = {
   "products.orders.request": "요청",
   "products.orders.result": "결과",
   "products.orders.from": "보낸 쪽",
+  "products.orders.orderer": "주문한 사람",
   "products.orders.fromPerson": "{who} (개인)",
   "products.orders.fromOrganization": "{who} · 조직",
   "products.orders.fromBot": "{who} · 봇",

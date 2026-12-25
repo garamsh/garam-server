@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import {
+  lookupOrgMembers,
   lookupProductBoard,
   lookupProductOrder,
-  slugFromGrn,
+  personNames,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -13,7 +14,7 @@ import { Badge } from "@garam/design/ui/badge";
 import { ApiUnreachable } from "../../../../../../_components/api-unreachable";
 import { PageHeader } from "../../../../../../_components/page-header";
 import { RefusedRead } from "../../../../../../_components/refused-read";
-import { fromLabel } from "../../_components/order-from";
+import { fromLabel, ordererName } from "../../_components/order-from";
 import { ResultFiles } from "../../_components/result-files";
 import { SayToOrderer } from "../../_components/say-to-orderer";
 
@@ -35,9 +36,10 @@ export default async function ProductOrderPage({ params }: Params) {
   const { org, product, order: id } = await params;
   const locale = await readLocale();
   const t = translator(locale);
-  const [detail, board] = await Promise.all([
+  const [detail, board, people] = await Promise.all([
     lookupProductOrder(org, id),
     lookupProductBoard(org, product),
+    lookupOrgMembers(org),
   ]);
   if (detail.status === "unreachable") {
     return <ApiUnreachable subject={t("products.subject")} />;
@@ -46,6 +48,7 @@ export default async function ProductOrderPage({ params }: Params) {
     return <RefusedRead subject={t("products.subject")} />;
   }
   const { order, steps, messages, files } = detail.data;
+  const nameOf = personNames(t, people);
   const processes = board.status === "ok" ? board.data.processes : [];
   const processName = (process: string) =>
     processes.find((candidate) => candidate.id === process)?.name ?? process;
@@ -74,7 +77,7 @@ export default async function ProductOrderPage({ params }: Params) {
           </Badge>
         )}
         <span className="text-muted-foreground">
-          {fromLabel(t, order.for, order.forSubject)}
+          {fromLabel(t, order.for, order.forSubject, people)}
         </span>
         <span className="text-muted-foreground">
           {t("products.orders.placed")} {when(order.placedAt)}
@@ -132,7 +135,10 @@ export default async function ProductOrderPage({ params }: Params) {
             {messages.map((message) => (
               <li key={message.id} className="rounded-md border p-3">
                 <div className="text-muted-foreground">
-                  {slugFromGrn(message.author)} · {when(message.at)}
+                  {message.author === order.placedBy
+                    ? ordererName(t, message.author, people)
+                    : nameOf(message.author)}{" "}
+                  · {when(message.at)}
                   {message.kind === "change" &&
                     ` · ${t("products.orders.change")}`}
                 </div>

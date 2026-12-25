@@ -35,6 +35,29 @@ export const consoleEn = {
   "console.password.none": "This account has no password.",
   "console.password.tooMany": "Too many attempts. Try again later.",
 
+  // Deleting the account, at the end of that page (garam ADR-0420).
+  "console.deletion.button": "Delete account",
+  "console.deletion.line":
+    "You are signed out everywhere now, and your account is erased for good in 7 days.",
+  "console.deletion.account": "Account: {name}",
+  "console.deletion.keep":
+    "To keep the account, sign in again within 7 days and choose “Keep account”.",
+  "console.deletion.service": "{n} service you connected is disconnected now.",
+  "console.deletion.services":
+    "{n} services you connected are disconnected now.",
+  "console.deletion.stays":
+    "What you wrote for an organization stays without your name. The names and instructions of your bots there stay too.",
+  "console.deletion.pages":
+    "An owner will be able to see the organization’s pages that only you could.",
+  "console.deletion.pc":
+    "Bots and documents on your PC stay. Delete them in the app.",
+  "console.deletion.pending": "Deleting…",
+  "console.deletion.first": "Hand over or delete these first:",
+  "console.deletion.handOver": "Hand over",
+  "console.deletion.handOverOrg": "Hand over {org}",
+  "console.deletion.deleteOrg": "Delete",
+  "console.deletion.deleteOrgNamed": "Delete {org}",
+
   // The "Your access" panel (your-access.tsx, access-reading.ts).
   "console.access.title": "Your access",
   "console.access.everything": "You can do everything.",

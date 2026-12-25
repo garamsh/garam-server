@@ -6,7 +6,6 @@ import {
   lookupOrgMembers,
   lookupProductLimits,
   lookupProducts,
-  slugFromGrn,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -68,7 +67,7 @@ export default async function ProductsPage({ params }: Params) {
         locale={locale}
         members={members.data.map((member) => ({
           grn: member.userGrn,
-          label: member.nickname ?? slugFromGrn(member.userGrn),
+          label: member.nickname ?? t("people.noName"),
         }))}
       />
     );
