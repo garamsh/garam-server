@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,6 +131,42 @@ func TestChatTurns_APersonsMessageToAClusterBotIsOneTurnAndItsReplyReturnsToTheC
 	_, err = chat.PollTurn(ctx, store, bot, "key-1", turn.Cursor, 0, time.Millisecond, admitAll)
 	assert.ErrorIs(t, err, chat.ErrNoTurn, "the cursor acknowledged the turn")
 	assert.NoError(t, store.CompleteTurn(ctx, bot, turn.Cursor), "a turn acknowledged before is not refused")
+}
+
+// TestChatTurns_AReplyQuotesWhatItRepliesToUnlessItSaysTheSameWords holds
+// garam ADR-0418: a page carries the message each reply names, cut to its
+// first 200 characters, and a turn carries it whole, except where the
+// reply only says it again.
+func TestChatTurns_AReplyQuotesWhatItRepliesToUnlessItSaysTheSameWords(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatquotes")
+	store := chatpg.New(w.pool)
+	bot := placeClusterBot(t, w, "decl-chatquotes-pong")
+	ada := w.owner.String()
+	long := strings.Repeat("가", 201)
+
+	asked, err := store.Post(ctx, w.org, ada, false, chat.Draft{To: bot.String(), Body: long})
+	require.NoError(t, err)
+	_, err = store.Post(ctx, w.org, ada, false, chat.Draft{To: bot.String(), Body: "why?", RepliedTo: asked.ID})
+	require.NoError(t, err)
+	_, err = store.Post(ctx, w.org, ada, false, chat.Draft{To: bot.String(), Body: long, RepliedTo: asked.ID})
+	require.NoError(t, err)
+
+	said := conversation(t, w, store, ada, bot.String())
+	require.Len(t, said, 3)
+	cut := strings.Repeat("가", 200)
+	assert.Nil(t, said[0].Quoted, "a message that replies to none quotes none")
+	assert.Equal(t, &chat.Quote{Sender: ada, Body: cut}, said[1].Quoted)
+	assert.Equal(t, &chat.Quote{Sender: ada, Body: cut, Again: true}, said[2].Quoted)
+
+	var quotes []*chat.Quote
+	cursor := ""
+	for range said {
+		turn, err := chat.PollTurn(ctx, store, bot, "key-1", cursor, time.Second, 10*time.Millisecond, admitAll)
+		require.NoError(t, err)
+		quotes, cursor = append(quotes, turn.Quoted), turn.Cursor
+	}
+	assert.Equal(t, []*chat.Quote{nil, {Sender: ada, Body: long}, nil}, quotes)
 }
 
 // TestChatTurns_ATurnNotAcknowledgedIsHandedOutAgainAndAStaleCursorIsRefused

@@ -4,6 +4,7 @@ import { useTimeZone } from "@/hooks/use-time-zone";
 import { clockOf, dayName, dayOf } from "@/lib/chat-time";
 import { formatTime } from "@/lib/format-time";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
+import { quoteOf } from "@garam/design/chat/quote.tsx";
 import {
   type ChatLine,
   ChatTranscript,
@@ -15,6 +16,7 @@ import {
   MessageMenu,
   useMessageMenu,
 } from "../../../../_components/tasks/chat-tasks";
+import { useReplying } from "./reply";
 
 /** One message as the transcript draws it. */
 export type Said = {
@@ -26,6 +28,11 @@ export type Said = {
   /** What was written, and as it is drawn. */
   text: string;
   body: React.ReactNode;
+  /** The message it replies to, and what the server says of that one. */
+  repliedTo?: string;
+  quoted?: { sender: string; body: string; again: boolean };
+  /** What the writer of `quoted` is called. */
+  quotedName?: string;
   /** The list item that stands under it, where it has no answer. */
   after?: React.ReactNode;
 };
@@ -41,19 +48,38 @@ export function Transcript({
   messages,
   read,
   direct,
+  replies,
 }: {
   messages: readonly Said[];
   read: ReadAt;
   /** Whether the chat is of two. */
   direct: boolean;
+  /** Whether the reader may write here, and so reply. */
+  replies: boolean;
 }) {
   const t = useTranslator();
   const locale = useLocale();
   const timeZone = useTimeZone(read.timeZone);
   const menu = useMessageMenu();
   const today = dayOf(read.now, timeZone);
+  const { quote } = useReplying();
+  const byId = new Map(messages.map((message) => [message.id, message]));
+  // What the reader's own message quotes. An answer replies to the
+  // message it answers, which is not a quote.
+  const quoted = (message: Said): ChatLine["quote"] => {
+    if (!message.mine) return undefined;
+    const said = quoteOf({ ...message, body: message.text }, (id) => {
+      const found = byId.get(id);
+      return found && { sender: found.sender, body: found.text };
+    });
+    if (said === "gone") return { text: t("chat.quoteGone") };
+    if (!said) return undefined;
+    const loaded = byId.get(message.repliedTo!);
+    return { author: loaded?.name ?? message.quotedName, text: said.body };
+  };
   const lines = messages.map((message): ChatLine => {
     return {
+      quote: quoted(message),
       id: message.id,
       mine: message.mine,
       name: message.name,
@@ -86,6 +112,17 @@ export function Transcript({
     <ChatTranscript
       lines={lines}
       direct={direct}
+      reply={
+        replies
+          ? {
+              label: t("chat.reply"),
+              start: (id) => {
+                const said = byId.get(id);
+                if (said) quote({ id, author: said.name, text: said.text });
+              },
+            }
+          : undefined
+      }
       copy={{
         label: t("chat.copy"),
         write: (text) => navigator.clipboard.writeText(text),

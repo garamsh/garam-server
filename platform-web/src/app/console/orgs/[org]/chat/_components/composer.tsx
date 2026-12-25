@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 
 import {
   postChatMessage,
@@ -10,6 +10,9 @@ import {
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { MessageBox } from "@garam/design/chat/message-box.tsx";
+import { ChatQuote } from "@garam/design/chat/quote.tsx";
+
+import { useReplying } from "./reply";
 
 const initialState: RegistrationState = { status: "idle" };
 
@@ -34,6 +37,12 @@ export function Composer({
   const t = useTranslator();
   const hydrated = useHydrated();
   const [draft, setDraft] = useState("");
+  const { quoting, quote } = useReplying();
+  const form = useRef<HTMLFormElement>(null);
+  // Choosing what to reply to is followed by writing the reply.
+  useEffect(() => {
+    if (quoting) form.current?.querySelector("textarea")?.focus();
+  }, [quoting]);
   // What is written and not sent is kept in this browser, for each
   // chat of each person, and dropped at sign-out.
   const key = me && `${me} ${org} chat/${to}`;
@@ -66,6 +75,8 @@ export function Composer({
         // What was typed meanwhile stays.
         const sent = data.get("body");
         setDraft((now) => (now === sent ? "" : now));
+        const replied = data.get("repliedTo");
+        quote((now) => (now?.id === replied ? undefined : now));
         // The box may be gone by now, its chat left for another.
         if (key) {
           void replyStore.readReply(key).then((kept) => {
@@ -79,15 +90,29 @@ export function Composer({
   );
   const sendable = hydrated && !pending && draft.trim() !== "";
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form ref={form} action={action} className="flex flex-col gap-2">
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="to" value={to} />
+      {quoting && <input type="hidden" name="repliedTo" value={quoting.id} />}
       {state.status === "error" && (
         <p role="alert" className="text-sm text-destructive">
           {state.message}
         </p>
       )}
       <MessageBox
+        above={
+          quoting && (
+            <ChatQuote
+              author={quoting.author}
+              text={quoting.text}
+              className="mt-0.5 mb-2.5"
+              remove={{
+                label: t("chat.unreply"),
+                press: () => quote(undefined),
+              }}
+            />
+          )
+        }
         name="body"
         required
         maxLength={32768}

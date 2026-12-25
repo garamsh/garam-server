@@ -446,6 +446,9 @@ Members and bots of an organization talk in its chat
   takes as the person's instruction and answers into the same
   conversation ([messaging.md](./messaging.md) §A cluster bot's chat
   turns, [ADR-0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)).
+- A message may reply to one of its conversation (`repliedTo`), and a
+  page of messages gives the reply what it quotes
+  ([ADR-0419](./adr/0419-the-server-gives-a-reply-the-message-it-quotes-and-gives-a-cluster-bot-the-quote-with-its-turn.md)).
 - A conversation with someone who has since left stays readable to the
   other, and is closed to writing.
 - Unread is a per-reader mark that only moves forward and stops at the

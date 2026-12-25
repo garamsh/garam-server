@@ -58,8 +58,14 @@ SELECT EXISTS (
 -- name: ConversationMessages :many
 -- The page is read newest first, one more than a page long, so the store
 -- can tell whether an older page exists. before is a seq, 0 for the latest.
-SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.replied_to, m.sent_at
+-- quoted_sender is empty where a message replies to none that is kept, and
+-- quoted_again says it has the sender and the whole body of the one it
+-- replies to (garam ADR-0418).
+SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.replied_to, m.sent_at,
+       COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(left(q.body, 200), '')::text AS quoted_body,
+       COALESCE(q.sender_grn = m.sender_grn AND q.body = m.body, false)::boolean AS quoted_again
 FROM org_messages m
+LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.org_grn = @org_grn AND (@before::bigint = 0 OR m.seq < @before) AND (
         (@is_group::boolean AND m.to_group AND m.recipient_grn = @peer)
      OR (NOT @is_group::boolean AND NOT m.to_group
@@ -215,6 +221,7 @@ UPDATE bot_chat_turns t SET
     claim_expires_at = now() + @lease::interval,
     attempts         = t.attempts + 1
 FROM org_messages m
+LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.id = t.message_id AND t.id = (
     SELECT r.id FROM bot_chat_turns r
     WHERE r.bot_grn = @bot_grn
@@ -230,7 +237,9 @@ WHERE m.id = t.message_id AND t.id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at;
+RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at,
+    COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.body, '')::text AS quoted_body,
+    COALESCE(q.sender_grn = m.sender_grn AND q.body = m.body, false)::boolean AS quoted_again;
 
 -- name: ChatContext :one
 -- The name of the conversation person has with the bot, drawn the first

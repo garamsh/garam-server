@@ -240,6 +240,7 @@ func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGr
 		page.Messages = append(page.Messages, chat.Message{
 			ID: uuid.UUID(r.ID.Bytes).String(), Sender: r.SenderGrn, Recipient: r.RecipientGrn, ToGroup: r.ToGroup,
 			Body: r.Body, RepliedTo: uuidString(r.RepliedTo), SentAt: r.SentAt.Time,
+			Quoted: quote(r.QuotedSender, r.QuotedBody, r.QuotedAgain),
 		})
 	}
 	return page, nil
@@ -578,7 +579,24 @@ func (s *Store) ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (chat
 		ID: uuid.UUID(row.ID.Bytes).String(), Cursor: claim.String(), Attempt: int(row.Attempts),
 		Sender: row.SenderGrn, Message: uuid.UUID(row.MessageID.Bytes).String(), Body: row.Body,
 		SentAt: row.SentAt.Time, Traceparent: row.Traceparent.String,
+		Quoted: turnQuote(row.QuotedSender, row.QuotedBody, row.QuotedAgain),
 	}, nil
+}
+
+// quote is the message a reply names, nil where the row names none.
+func quote(sender, body string, again bool) *chat.Quote {
+	if sender == "" {
+		return nil
+	}
+	return &chat.Quote{Sender: sender, Body: body, Again: again}
+}
+
+// turnQuote is what a turn quotes: a message said again quotes nothing.
+func turnQuote(sender, body string, again bool) *chat.Quote {
+	if again {
+		return nil
+	}
+	return quote(sender, body, again)
 }
 
 // ReplyTurn implements chat.Turns. The turn is locked for the answer,

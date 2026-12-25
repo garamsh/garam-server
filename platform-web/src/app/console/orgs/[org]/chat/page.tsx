@@ -55,6 +55,7 @@ import { openBot, type OpenBot } from "./_components/open-bot-profile";
 import { outcomes, type Outcome } from "./_components/outcomes";
 import { ThreadFrame } from "./_components/thread-frame";
 import { ThreadScroll } from "./_components/thread-scroll";
+import { ReplyKeeper } from "./_components/reply";
 import { Transcript } from "./_components/transcript";
 import { Unanswered } from "./_components/unanswered";
 
@@ -349,31 +350,33 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       : false;
   const drawing = (
     <Pane thread>
-      <Thread
-        marks={marks}
-        asked={asked}
-        noModel={noModel}
-        frame={frame}
-        bot={bot}
-        withBot={kind === "agent"}
-        // The open conversation may be on another page of the list; an
-        // unread count that is not known is asked to be marked.
-        unread={conversations.find((c) => c.with === open)?.unread ?? 1}
-        page={page}
-        pageToken={query.page}
-        mayPost={permissions.get("post") !== "denied"}
-        // The bot's own page, where the organization's records hold it.
-        settingsHref={
-          agents.status === "ok" && agents.data.some((a) => a.grn === open)
-            ? orgHref(org, `agents/${slugFromGrn(open)}`)
-            : null
-        }
-        nameOf={(grn) => (grn === open ? name : nameOf(grn))}
-        me={me}
-        people={people}
-        read={read}
-        t={t}
-      />
+      <ReplyKeeper key={open}>
+        <Thread
+          marks={marks}
+          asked={asked}
+          noModel={noModel}
+          frame={frame}
+          bot={bot}
+          withBot={kind === "agent"}
+          // The open conversation may be on another page of the list; an
+          // unread count that is not known is asked to be marked.
+          unread={conversations.find((c) => c.with === open)?.unread ?? 1}
+          page={page}
+          pageToken={query.page}
+          mayPost={permissions.get("post") !== "denied"}
+          // The bot's own page, where the organization's records hold it.
+          settingsHref={
+            agents.status === "ok" && agents.data.some((a) => a.grn === open)
+              ? orgHref(org, `agents/${slugFromGrn(open)}`)
+              : null
+          }
+          nameOf={(grn) => (grn === open ? name : nameOf(grn))}
+          me={me}
+          people={people}
+          read={read}
+          t={t}
+        />
+      </ReplyKeeper>
       {query.new !== undefined && (
         <NewChat org={org} candidates={candidates} back={chatHref(org, open)} />
       )}
@@ -618,6 +621,7 @@ function Thread({
       read={read}
       // A chat of two says who the other is in its head.
       direct={chatKind(grn) !== "team"}
+      replies={canPost}
       messages={messages.map((message) => ({
         after: unanswered(message),
         id: message.id,
@@ -627,6 +631,9 @@ function Thread({
         sentAt: message.sentAt,
         text: message.body,
         body: <Markdown text={message.body} />,
+        repliedTo: message.repliedTo,
+        quoted: message.quoted,
+        quotedName: message.quoted && nameOf(message.quoted.sender),
       }))}
     />
   );

@@ -3195,3 +3195,7 @@ ADRs:
   question is decided on what it reaches alone, and the policy service's
   connections have `jit` off; supersedes in part 0402 (decision 3);
   accepted, built
+- [0419](./adr/0419-the-server-gives-a-reply-the-message-it-quotes-and-gives-a-cluster-bot-the-quote-with-its-turn.md)
+  — a page of chat messages gives a reply the message it quotes, and a
+  cluster bot's turn carries it; the server's side of garam ADR-0418;
+  accepted, built

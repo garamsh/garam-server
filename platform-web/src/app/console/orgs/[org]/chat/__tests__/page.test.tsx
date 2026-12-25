@@ -604,6 +604,45 @@ describe("the organization's Chat", () => {
     expect(within(menu).getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
   });
 
+  it("quotes the message chosen to reply to over the box", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "done")], canPost: true },
+    );
+    await render(BOT);
+
+    await userEvent.click(screen.getByRole("button", { name: "Reply" }));
+
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    expect(screen.getAllByText("done")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Do not reply" }));
+    expect(screen.getAllByText("done")).toHaveLength(1);
+  });
+
+  it("draws what a message of the caller's quotes, one that is gone included", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      {
+        messages: [
+          {
+            ...message("2", ALICE, BOT, "why?"),
+            repliedTo: "0",
+            quoted: { sender: BOT, body: "an older answer", again: false },
+          },
+          { ...message("3", ALICE, BOT, "and this?"), repliedTo: "9" },
+          { ...message("4", BOT, ALICE, "because"), repliedTo: "2" },
+        ],
+        canPost: true,
+      },
+    );
+    await render(BOT);
+
+    expect(screen.getByText("an older answer")).toBeInTheDocument();
+    expect(screen.getByText("Deleted message")).toBeInTheDocument();
+    // The bot's answer is not drawn as a quote of what it answers.
+    expect(screen.getAllByText("why?")).toHaveLength(1);
+  });
+
   it("says a conversation with nothing said yet", async () => {
     answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
     await render(BOT);
@@ -1287,6 +1326,7 @@ describe("the organization's Chat", () => {
           {
             ...message("2", ALICE, CLUSTER_BOT, "are you there"),
             repliedTo: "1",
+            quoted: { sender: ALICE, body: "are you there", again: true },
           },
           { ...message("3", CLUSTER_BOT, ALICE, "yes"), repliedTo: "2" },
         ],

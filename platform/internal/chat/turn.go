@@ -65,8 +65,11 @@ type Turn struct {
 	Sender string
 	// Message is the chat message the turn is, which the answer replies
 	// to.
-	Message     string
-	Body        string
+	Message string
+	Body    string
+	// Quoted is the earlier message Body quotes, nil where it quotes
+	// none.
+	Quoted      *Quote
 	SentAt      time.Time
 	Traceparent string
 	// Context is garam's name of the conversation the sender has with

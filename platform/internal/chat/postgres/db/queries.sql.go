@@ -99,6 +99,7 @@ UPDATE bot_chat_turns t SET
     claim_expires_at = now() + $3::interval,
     attempts         = t.attempts + 1
 FROM org_messages m
+LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.id = t.message_id AND t.id = (
     SELECT r.id FROM bot_chat_turns r
     WHERE r.bot_grn = $4
@@ -114,7 +115,9 @@ WHERE m.id = t.message_id AND t.id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at
+RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at,
+    COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.body, '')::text AS quoted_body,
+    COALESCE(q.sender_grn = m.sender_grn AND q.body = m.body, false)::boolean AS quoted_again
 `
 
 type ClaimChatTurnParams struct {
@@ -126,15 +129,18 @@ type ClaimChatTurnParams struct {
 }
 
 type ClaimChatTurnRow struct {
-	ID          pgtype.UUID
-	OrgGrn      string
-	MessageSeq  int64
-	Attempts    int32
-	Traceparent pgtype.Text
-	MessageID   pgtype.UUID
-	SenderGrn   string
-	Body        string
-	SentAt      pgtype.Timestamptz
+	ID           pgtype.UUID
+	OrgGrn       string
+	MessageSeq   int64
+	Attempts     int32
+	Traceparent  pgtype.Text
+	MessageID    pgtype.UUID
+	SenderGrn    string
+	Body         string
+	SentAt       pgtype.Timestamptz
+	QuotedSender string
+	QuotedBody   string
+	QuotedAgain  bool
 }
 
 // Hands the bot's oldest ready turn, in the order the messages
@@ -161,6 +167,9 @@ func (q *Queries) ClaimChatTurn(ctx context.Context, arg ClaimChatTurnParams) (C
 		&i.SenderGrn,
 		&i.Body,
 		&i.SentAt,
+		&i.QuotedSender,
+		&i.QuotedBody,
+		&i.QuotedAgain,
 	)
 	return i, err
 }
@@ -199,8 +208,11 @@ func (q *Queries) CompleteChatTurn(ctx context.Context, arg CompleteChatTurnPara
 }
 
 const conversationMessages = `-- name: ConversationMessages :many
-SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.replied_to, m.sent_at
+SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.replied_to, m.sent_at,
+       COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(left(q.body, 200), '')::text AS quoted_body,
+       COALESCE(q.sender_grn = m.sender_grn AND q.body = m.body, false)::boolean AS quoted_again
 FROM org_messages m
+LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.org_grn = $1 AND ($2::bigint = 0 OR m.seq < $2) AND (
         ($3::boolean AND m.to_group AND m.recipient_grn = $4)
      OR (NOT $3::boolean AND NOT m.to_group
@@ -227,10 +239,16 @@ type ConversationMessagesRow struct {
 	Body         string
 	RepliedTo    pgtype.UUID
 	SentAt       pgtype.Timestamptz
+	QuotedSender string
+	QuotedBody   string
+	QuotedAgain  bool
 }
 
 // The page is read newest first, one more than a page long, so the store
 // can tell whether an older page exists. before is a seq, 0 for the latest.
+// quoted_sender is empty where a message replies to none that is kept, and
+// quoted_again says it has the sender and the whole body of the one it
+// replies to (garam ADR-0418).
 func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMessagesParams) ([]ConversationMessagesRow, error) {
 	rows, err := q.db.Query(ctx, conversationMessages,
 		arg.OrgGrn,
@@ -256,6 +274,9 @@ func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMess
 			&i.Body,
 			&i.RepliedTo,
 			&i.SentAt,
+			&i.QuotedSender,
+			&i.QuotedBody,
+			&i.QuotedAgain,
 		); err != nil {
 			return nil, err
 		}
