@@ -364,6 +364,13 @@ WHERE t.org_grn = @org_grn AND t.bot_grn = @bot_grn AND m.sender_grn = @person_g
 ORDER BY t.message_seq
 FOR UPDATE OF t;
 
+-- name: LockLateChatTurns :many
+-- The turns of LockChatTurns again, with those posted since, and an
+-- error where another transaction holds one.
+SELECT t.id FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.org_grn = @org_grn AND t.bot_grn = @bot_grn AND m.sender_grn = @person_grn
+FOR UPDATE OF t NOWAIT;
+
 -- name: DeleteDirectChat :execrows
 -- Every message between the two; their turns go with them.
 DELETE FROM org_messages

@@ -386,6 +386,10 @@ conversation and no other
   more, so `chat.SweepOrphanedTurns`, run by `serve machine`
   (`platform/internal/cli/machine.go`), ends its open turns with the
   notice every 30 seconds.
+- **What ends a turn and what deletes a chat lock in one order**: the
+  turns, then the organization's chat (`LockOrgChat`). A deletion that
+  finds a turn posted after it locked the others, and held, lets go of
+  its locks and starts again.
 - **A deleted chat is forgotten between tasks.** The process reads the
   conversation names to forget from `listBotChatForgets` and drops each
   with `ackBotChatForget` once its workspace says the records are gone
