@@ -308,16 +308,16 @@ function registeredBotRow(
 ): MemberRow {
   const { tone, label, working } = registeredBotState(bot, presence, t);
   // It does not chat: it is written to at its seat (ADR-0394).
-  const writeHref = orgHref(
-    org,
-    bot.seat ? `teams?write=${encodeURIComponent(bot.seat)}` : "teams",
-  );
+  const writeHref = bot.seat
+    ? orgHref(org, `teams?write=${encodeURIComponent(bot.seat)}`)
+    : undefined;
   return {
     kind: "agent",
     grn: bot.grn,
     identifier: slugFromGrn(bot.grn),
     name: bot.name,
-    href: writeHref,
+    // Not drawn: the row opens its profile.
+    href: writeHref ?? orgHref(org, "teams"),
     status: { tone, label, working },
     runsOn: { key: "owner-pc", label: t("botProfile.place.pc") },
     profile: {

@@ -75,7 +75,7 @@ function names(): string[] {
 }
 
 /** One active bot a member registered from their PC. */
-function answerRegistered() {
+function answerRegistered({ seated = true } = {}) {
   server.use(
     http.get(`${API_URL}/v1/orgs/acme/registered-bots`, () =>
       HttpResponse.json({
@@ -86,7 +86,7 @@ function answerRegistered() {
             state: "active",
             startedBy: "owner",
             owner: { grn: "grn:root/iam/user/ada", name: "Ada" },
-            seat: "grn:acme/iam/seat/4k7q2m",
+            seat: seated ? "grn:acme/iam/seat/4k7q2m" : undefined,
             createdAt: "2026-12-01T00:00:00Z",
           },
         ],
@@ -523,6 +523,17 @@ describe("agents", () => {
       "href",
       "/console/orgs/acme/teams?write=grn%3Aacme%2Fiam%2Fseat%2F4k7q2m",
     );
+  });
+
+  it("offers no message to a member's bot that has no seat", async () => {
+    answerRegistered({ seated: false });
+    await renderAgents();
+    await userEvent.click(openerOf("Rex"));
+
+    const panel = screen.getByRole("complementary");
+    expect(
+      within(panel).queryByRole("link", { name: "Write a message" }),
+    ).toBeNull();
   });
 
   it("tells a cluster's bots refused from not answered, beside the bots it did read", async () => {

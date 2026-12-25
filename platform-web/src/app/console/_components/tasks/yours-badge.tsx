@@ -1,30 +1,43 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { answered, listMyTasks } from "@/features/orgs/actions";
 
-import { seatApplications, seatLetters } from "../seats/seat-letters";
+import { applicationsReader, seatLetters } from "../seats/seat-letters";
 import { usePolled } from "./use-polled";
 
 /** How often the menu's number is read again. */
 export const YOURS_MS = 30_000;
 
 // The tasks that are the person's turn, the seats asked of them and the
-// applications for the seats they keep; a server that keeps no seats
-// has none of the latter two.
-const read = async () => {
-  const [tasks, seats, applications] = await Promise.all([
-    answered(listMyTasks()),
-    seatLetters().catch(() => []),
-    seatApplications().then(
-      (read) => read.list,
-      () => [],
-    ),
-  ]);
-  return tasks.counts.yours + seats.length + applications.length;
-};
+// applications for the seats they keep. A read of seats that fails
+// leaves its number as it was; a server that keeps no seats never
+// answers one.
+function yoursReader() {
+  const applications = applicationsReader();
+  let asked = 0;
+  let applied = 0;
+  return async () => {
+    const [tasks] = await Promise.all([
+      answered(listMyTasks()),
+      seatLetters().then(
+        (list) => {
+          asked = list.length;
+        },
+        () => {},
+      ),
+      applications().then(
+        ({ list }) => {
+          applied = list.length;
+        },
+        () => {},
+      ),
+    ]);
+    return tasks.counts.yours + asked + applied;
+  };
+}
 
 /**
  * How many tasks of every organization are the person's turn, with the
@@ -33,6 +46,7 @@ const read = async () => {
  * where the server holds no tasks.
  */
 export function useYoursCount(): number | undefined {
+  const [read] = useState(yoursReader);
   const { data, failure, refresh } = usePolled(read, YOURS_MS);
   const path = usePathname();
   // Another screen may have been opened because of what changed it.

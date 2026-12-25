@@ -728,35 +728,28 @@ export type SeatApplicationLetter = {
 
 /**
  * The applications that wait in every organization whose seats the
- * caller keeps, and why one of them could not be read, which leaves the
- * others standing. `known` holds what an earlier read answered of which
- * organizations the caller keeps, so that each is asked of once.
+ * caller keeps. An organization whose seats could not be read is named
+ * in `failed`, with why, and leaves the others standing.
  */
-export async function readSeatApplications(
-  known: Record<string, boolean> = {},
-): Promise<
+export async function readSeatApplications(): Promise<
   SeatAnswer<{
     list: SeatApplicationLetter[];
+    failed: string[];
     failure?: string;
-    keeps: Record<string, boolean>;
   }>
 > {
   return answer(async () => {
+    const failed: string[] = [];
     let failure: string | undefined;
-    const keeps = { ...known };
     const read = await Promise.all(
       (await listOrgs()).map(async (org) => {
         const slug = slugFromGrn(org.grn);
-        let keep = keeps[slug];
-        if (keep === undefined) {
-          // A question that fails is no refusal, and is asked again.
-          const said = await keepSeats(slug).catch(() => "unknown" as const);
-          keep = said !== "denied";
-          if (said !== "unknown") keeps[slug] = keep;
-        }
+        // A question that fails is no refusal.
+        const keep = await mayKeepSeats(slug).catch(() => true);
         if (!keep) return [];
         const seats = await readSeats(slug);
         if (!seats.ok) {
+          failed.push(slug);
           failure = seats.message;
           return [];
         }
@@ -765,6 +758,6 @@ export async function readSeatApplications(
           .map((seat) => ({ org: slug, orgName: org.name, seat }));
       }),
     );
-    return { list: read.flat(), failure, keeps };
+    return { list: read.flat(), failed, failure };
   });
 }

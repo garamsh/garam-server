@@ -3,6 +3,7 @@ import {
   declineSeatTerms,
   readSeatApplications,
   readSeatLetters,
+  type SeatApplicationLetter,
   type SeatLetter,
 } from "@/features/orgs/actions";
 
@@ -13,15 +14,21 @@ export async function seatLetters() {
   return answer.data;
 }
 
-// Which organizations' seats the caller keeps, as far as it was asked.
-let keeps: Record<string, boolean> = {};
-
-/** The applications that wait for the caller, thrown where not read. */
-export async function seatApplications() {
-  const answer = await readSeatApplications(keeps);
-  if (!answer.ok) throw new Error(answer.message);
-  keeps = answer.data.keeps;
-  return answer.data;
+/**
+ * A reader of the applications that wait for the caller, thrown where
+ * not read. An organization whose seats could not be read keeps the
+ * lines it answered last, so that they are not taken for answered. Each
+ * reader holds its own lines, which are dropped with it.
+ */
+export function applicationsReader() {
+  let last: SeatApplicationLetter[] = [];
+  return async () => {
+    const answer = await readSeatApplications();
+    if (!answer.ok) throw new Error(answer.message);
+    const { list, failed, failure } = answer.data;
+    last = [...list, ...last.filter((one) => failed.includes(one.org))];
+    return { list: last, failure };
+  };
 }
 
 /** Declines what a letter asks of the caller, thrown where refused. */

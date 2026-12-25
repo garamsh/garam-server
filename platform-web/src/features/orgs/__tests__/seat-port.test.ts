@@ -56,8 +56,7 @@ describe("a seat's steps", () => {
     expect(removed).toEqual(["b"]);
   });
 
-  it("asks once whether the caller keeps an organization's seats", async () => {
-    let asked = 0;
+  it("names the organization whose seats could not be read", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs`, () =>
         HttpResponse.json({
@@ -70,19 +69,11 @@ describe("a seat's steps", () => {
           ],
         }),
       ),
-      http.post(`${ORG}/permission-checks`, () => {
-        asked++;
-        return HttpResponse.json({
-          results: [{ action: "iam:bot.register", decision: "deny" }],
-        });
-      }),
+      http.get(`${ORG}/seats`, () => problem(503, "unavailable", "no")),
     );
 
-    const first = await readSeatApplications();
-    if (!first.ok) throw new Error(first.message);
-    await readSeatApplications(first.data.keeps);
+    const answer = await readSeatApplications();
 
-    expect(first.data.keeps).toEqual({ acme: false });
-    expect(asked).toBe(1);
+    expect(answer.ok && answer.data.failed).toEqual(["acme"]);
   });
 });
