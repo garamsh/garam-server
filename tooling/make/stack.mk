@@ -32,12 +32,19 @@ export COMPOSE_LOCAL
 # report rather than dial.
 API_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port api 8080 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
 DB_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port postgres 5432 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
+# The api that signs people up by email and the mailbox its mail lands
+# in, which mailing-up publishes on a free port each.
+MAILING_API_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port api-mailing 8080 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
+MAILBOX_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port mailbox 8025 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
 # The dev OpenBao `integration` signs against (ADR-0104), rewritten to
 # localhost because its TLS certificate names that; GARAM_OPENBAO_PORT
 # moves it. The container is named so the suite can read the CA and
 # root token the dev server generated.
 OPENBAO_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port openbao 8200 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')
 OPENBAO_CONTAINER = $(shell $(COMPOSE_LOCAL) ps -q openbao 2>/dev/null)
+# The dev Postgres's container, which holds the pg_dump and the psql of
+# the server's own version.
+DB_CONTAINER = $(shell $(COMPOSE_LOCAL) ps -q postgres 2>/dev/null)
 # The dev RustFS `integration` keeps objects in (ADR-0385), and the
 # bucket rustfs-bucket makes in it; GARAM_RUSTFS_PORT moves it.
 RUSTFS_HOST_ADDR = $(shell $(COMPOSE_LOCAL) port rustfs 9000 2>/dev/null | sed 's/^127\.0\.0\.1/localhost/')

@@ -559,3 +559,24 @@ func TestMigration000221_GoesDownPastWhoWasErased(t *testing.T) {
 	require.NoError(t, m.Migrate(221))
 	execSQL(t, p, invite, "again")
 }
+
+// The work a bot reported for a person's message goes with the message.
+func TestAccountErasing_TakesTheWorksOfThePersonsTurns(t *testing.T) {
+	w := newErasingWorld(t)
+	ctx := t.Context()
+	const helper = "grn:acme/iam/bot/helper"
+	w.chat(t, w.acme, w.ada, helper)
+	execSQL(t, w.p, `INSERT INTO bot_chat_turns (org_grn, bot_grn, message_id, message_seq)
+		SELECT org_grn, recipient_grn, id, seq FROM org_messages WHERE sender_grn = $1`, w.ada.String())
+	execSQL(t, w.p, `INSERT INTO bot_chat_works (turn_id, claim_id, key_version, name)
+		SELECT id, gen_random_uuid(), 1, '\x00' FROM bot_chat_turns`)
+	execSQL(t, w.p, `INSERT INTO bot_chat_steps (turn_id, step_id, state, started_at, key_version, words, output)
+		SELECT turn_id, 's1', 'done', now(), 1, '\x00', '\x00' FROM bot_chat_works`)
+	require.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM bot_chat_steps`))
+	w.ask(t, w.ada)
+
+	require.NoError(t, w.accounts.Erase(ctx, w.ada))
+
+	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_works`))
+	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_steps`))
+}
