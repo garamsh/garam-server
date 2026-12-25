@@ -15,8 +15,18 @@ import { Toast } from "@garam/design/ui/toast";
 import { CircleAlertIcon } from "lucide-react";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-/** How long a person may take back an act before it is sent. */
-export const UNDO_MS = 8000;
+/** How long a person may take back an act, the app's too. */
+export const UNDO_MS = 10_000;
+
+const LEAVING = "garam:leaving-console";
+
+/**
+ * Sends every act still waiting. Called before what ends the session,
+ * while a request still carries it.
+ */
+export function sendWaitingActs() {
+  window.dispatchEvent(new Event(LEAVING));
+}
 
 /** What an act answers: done, or the sentence that says why not. */
 export type UndoResult = { ok: true } | { ok: false; message: string };
@@ -29,6 +39,8 @@ export type UndoResult = { ok: true } | { ok: false; message: string };
 export type Undoable = {
   message: string;
   done: string;
+  /** What the notice says where the act was refused. */
+  failed: string;
   commit: () => Promise<UndoResult>;
   /**
    * Called once the act is as it was: at once where it waited, and
@@ -42,7 +54,7 @@ export type Undoable = {
 };
 
 /**
- * An act that waits before it is sent. A page that closes while it
+ * An act that waits before it is sent. A page that is left while it
  * waits cannot count on a Server Action finishing, so the act also says
  * the request the browser may send as the page goes: `path` is the
  * platform route that does the same as `commit`, called with DELETE.
@@ -62,17 +74,19 @@ type Entry = {
 
 type Api = {
   /**
-   * Waits `UNDO_MS`, then sends the act, unless the person takes it
-   * back first. An act that cannot be sent again (a cancelled
+   * Sends the act once its notice has been seen for `UNDO_MS`, or is
+   * closed, unless the person takes it back first. An act that cannot be sent again (a cancelled
    * invitation, a removed member) is deferred this way rather than
    * undone afterwards, since nothing could put it back as it was.
-   * Where the page closes first the act is sent at once, as a
+   * Where the console is left first the act is sent at once, as a
    * request the browser finishes after the page is gone, and the
    * undo is given up.
    */
   defer: (act: Deferred) => void;
   /**
-   * Sends the act now and offers `undo`, which sends its reverse. An
+   * Sends the act now and offers `undo`, which sends its reverse, for
+   * `UNDO_MS` of the clock: a late reverse would write over what was
+   * changed since. An
    * act that can be reversed exactly (a role) is sent this way.
    */
   sendNow: (act: Undoable & { undo: () => Promise<UndoResult> }) => void;
@@ -92,10 +106,10 @@ const DONE_MS = 3000;
 
 /**
  * Holds the acts waiting to be sent and shows each as a notice with its
- * Undo. A tab that closes while one waits
- * sends it first, since the person asked for it, with a `keepalive`
- * request that outlives the page, and gives up the undo; Escape is left
- * to the dialogs.
+ * Undo. The time of one not sent yet runs while its notice is seen. A
+ * tab that closes or a console that is left while one waits sends it
+ * first, since the person asked for it, with a `keepalive` request that
+ * outlives the page, and gives up the undo.
  */
 export function UndoToasts({
   children,
@@ -108,7 +122,7 @@ export function UndoToasts({
   const t = useTranslator();
   const [entries, setEntries] = useState<Entry[]>([]);
   const next = useRef(0);
-  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const sends = useRef(new Map<number, () => void>());
   const leaving = useRef(new Map<number, () => void>());
   const cancels = useRef(new Map<number, () => void>());
 
@@ -125,7 +139,6 @@ export function UndoToasts({
   const finish = useCallback(
     async (id: number, act: Undoable) => {
       leaving.current.delete(id);
-      timers.current.delete(id);
       patch(id, { phase: "sending" });
       const result = await act
         .commit()
@@ -134,7 +147,12 @@ export function UndoToasts({
       if (result.ok) {
         patch(id, { phase: "done", message: act.done });
       } else {
-        patch(id, { phase: "failed", detail: result.message, closed: false });
+        patch(id, {
+          phase: "failed",
+          message: act.failed,
+          detail: result.message,
+          closed: false,
+        });
       }
     },
     [patch, t],
@@ -147,18 +165,17 @@ export function UndoToasts({
         ...all,
         { id, message: act.message, phase: "waiting" },
       ]);
-      const send = () => {
-        const timer = timers.current.get(id);
-        if (timer !== undefined) clearTimeout(timer);
-        cancels.current.delete(id);
-        void finish(id, act);
-      };
-      leaving.current.set(id, () => {
-        const timer = timers.current.get(id);
-        if (timer !== undefined) clearTimeout(timer);
-        timers.current.delete(id);
+      const settle = () => {
+        sends.current.delete(id);
         leaving.current.delete(id);
         cancels.current.delete(id);
+      };
+      sends.current.set(id, () => {
+        settle();
+        void finish(id, act);
+      });
+      leaving.current.set(id, () => {
+        settle();
         patch(id, null);
         void fetch(`/api/v1${act.leaveWith.path}`, {
           method: "DELETE",
@@ -166,17 +183,13 @@ export function UndoToasts({
           credentials: "same-origin",
         }).catch(() => undefined);
       });
-      timers.current.set(id, setTimeout(send, delay));
       cancels.current.set(id, () => {
-        const timer = timers.current.get(id);
-        if (timer !== undefined) clearTimeout(timer);
-        timers.current.delete(id);
-        leaving.current.delete(id);
+        settle();
         act.onUndo?.();
         patch(id, null);
       });
     },
-    [delay, finish, patch],
+    [finish, patch],
   );
   const sendNow = useCallback(
     (act: Undoable & { undo: () => Promise<UndoResult> }) => {
@@ -193,13 +206,25 @@ export function UndoToasts({
           if (!result.ok) {
             patch(id, {
               phase: "failed",
+              message: act.failed,
               detail: result.message,
               closed: false,
             });
             return;
           }
           patch(id, { phase: "waiting", sent: true, message: act.done });
+          const until = Date.now() + delay;
+          const lapse = setTimeout(() => {
+            cancels.current.delete(id);
+            patch(id, null);
+          }, delay);
           cancels.current.set(id, () => {
+            clearTimeout(lapse);
+            // A timer held back by a sleeping machine is not waited for.
+            if (Date.now() >= until) {
+              patch(id, null);
+              return;
+            }
             patch(id, { phase: "sending" });
             void act
               .undo()
@@ -214,6 +239,7 @@ export function UndoToasts({
                 } else {
                   patch(id, {
                     phase: "failed",
+                    message: t("undo.notUndone"),
                     detail: back.message,
                     closed: false,
                   });
@@ -222,30 +248,40 @@ export function UndoToasts({
           });
         });
     },
-    [patch, t],
+    [delay, patch, t],
   );
 
   useEffect(() => {
+    const waiting = leaving.current;
     const flush = () => {
-      for (const leave of [...leaving.current.values()]) leave();
+      for (const leave of [...waiting.values()]) leave();
     };
     window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
+    window.addEventListener(LEAVING, flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener(LEAVING, flush);
+      flush();
+    };
   }, []);
 
   const undo = (id: number) => {
     const cancel = cancels.current.get(id);
-    const timer = timers.current.get(id);
-    if (timer !== undefined) clearTimeout(timer);
-    timers.current.delete(id);
     cancels.current.delete(id);
     cancel?.();
   };
 
-  // One whose act is still to be sent or answered is only put out of
-  // sight; any other is gone, and with it the way to take the act back.
+  // One not sent yet is sent: its time is up, or the person put it
+  // away. One being sent is only put out of sight, so that a refusal
+  // can open it. Any other is gone, and with it the way to take the act
+  // back.
   const close = (entry: Entry) => {
-    if (entry.phase === "sending" || leaving.current.has(entry.id)) {
+    const send = sends.current.get(entry.id);
+    if (send) {
+      send();
+      return;
+    }
+    if (entry.phase === "sending") {
       patch(entry.id, { closed: true });
       return;
     }
@@ -273,23 +309,30 @@ export function UndoToasts({
             // An undo not yet taken is not pushed out by newer notices.
             first={entry.phase === "waiting"}
             title={entry.message}
-            text={entry.phase === "failed" ? entry.detail : undefined}
             action={
               entry.phase === "waiting"
                 ? { label: t("undo.action"), run: () => undo(entry.id) }
                 : undefined
             }
-            // One not sent yet goes as it is sent, and one that failed
-            // stays until it is closed.
+            // A failure stays until it is closed, and the reverse of
+            // a sent act is timed by the clock, not by being seen.
             duration={
               entry.phase === "done"
                 ? DONE_MS
-                : entry.phase === "waiting" && entry.sent
+                : entry.phase === "waiting" && !entry.sent
                   ? delay
                   : undefined
             }
             close={() => close(entry)}
-          />
+          >
+            {entry.phase === "failed" && entry.detail ? (
+              // Under `children` and not `text`, which is cut at two
+              // lines: what to do comes at the end of the sentence.
+              <span className="mt-px block text-xs break-words text-muted-foreground">
+                {entry.detail}
+              </span>
+            ) : null}
+          </Toast>
         ))}
     </Context.Provider>
   );
