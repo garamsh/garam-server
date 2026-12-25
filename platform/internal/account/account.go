@@ -6,6 +6,7 @@ package account
 
 import (
 	"context"
+	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -29,6 +30,15 @@ type Owned struct {
 type LastOwnerError struct{ Organizations []Owned }
 
 func (e *LastOwnerError) Error() string { return org.ErrLastOwner.Error() }
+
+// GRNs are the GRNs of the organizations.
+func (e *LastOwnerError) GRNs() []string {
+	grns := make([]string, len(e.Organizations))
+	for i, o := range e.Organizations {
+		grns[i] = o.GRN.String()
+	}
+	return grns
+}
 
 // Unwrap makes e what org.ErrLastOwner is.
 func (e *LastOwnerError) Unwrap() error { return org.ErrLastOwner }
@@ -63,4 +73,19 @@ type Store interface {
 	// nothing where no deletion was asked for. It answers
 	// user.ErrAccountErasing where erasing has begun, and ErrBusy.
 	Cancel(ctx context.Context, who grn.GRN) error
+}
+
+// Eraser erases the accounts whose deletion is due.
+type Eraser interface {
+	// Due lists the accounts past the date they are erased on, the longest
+	// past first.
+	Due(ctx context.Context) ([]grn.GRN, error)
+	// Overdue counts the accounts more than past beyond that date.
+	Overdue(ctx context.Context, past time.Duration) (int, error)
+	// Erase takes who out of every organization and erases what is theirs,
+	// or goes on with what an earlier call left. It does nothing where the
+	// deletion was taken back or another process is at it. Where who is the
+	// one owner of an organization it answers a *LastOwnerError, and nothing
+	// anywhere has changed.
+	Erase(ctx context.Context, who grn.GRN) error
 }

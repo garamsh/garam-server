@@ -237,6 +237,7 @@ func NewRootCommand() *cobra.Command {
 		newAdapterCommand(), newRetireMessageSigningKeyCommand(),
 		newInstallationCommand(),
 		newPolicyFeedCommand(), newBootstrapOwnerCommand(), newMailCommand(),
+		newAccountDeletionCommand(),
 		newAppCommand(), newCoworkCommand())
 	silenceUsageOnRun(root)
 	return root
