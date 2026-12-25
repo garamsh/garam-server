@@ -408,3 +408,95 @@ DELETE FROM bot_chat_forgets f
 WHERE NOT EXISTS (
     SELECT 1 FROM placed_bots p WHERE p.org_grn = f.org_grn AND p.grn = f.bot_grn
 );
+
+-- name: LockWorkTurn :one
+-- The bot's turn a work is reported for, locked so that its reports are
+-- kept one at a time and its chat is not deleted meanwhile, with the
+-- name of the conversation its words are sealed for.
+SELECT c.org_grn, c.claim_id, x.id AS conversation
+FROM bot_chat_turns c
+JOIN org_messages m ON m.id = c.message_id
+JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
+WHERE c.id = @id AND c.bot_grn = @bot_grn
+FOR NO KEY UPDATE OF c;
+
+-- name: DeleteStaleWork :exec
+-- A turn handed out again begins its work anew; its steps go with it.
+DELETE FROM bot_chat_works WHERE turn_id = @turn_id AND claim_id <> @claim_id;
+
+-- name: EnsureWork :exec
+INSERT INTO bot_chat_works (turn_id, claim_id) VALUES (@turn_id, @claim_id)
+ON CONFLICT (turn_id) DO NOTHING;
+
+-- name: UpdateWork :exec
+-- A NULL argument leaves that member as it is.
+UPDATE bot_chat_works SET
+    name        = coalesce(sqlc.narg('name'), name),
+    key_version = coalesce(sqlc.narg('key_version'), key_version),
+    news_at     = coalesce(sqlc.narg('news_at'), news_at),
+    done        = coalesce(sqlc.narg('done'), done),
+    total       = coalesce(sqlc.narg('total'), total),
+    failed      = coalesce(sqlc.narg('failed'), failed),
+    step_count  = step_count + @added_steps
+WHERE turn_id = @turn_id;
+
+-- name: LockStep :one
+SELECT key_version, words, output, output_size, output_at, cut_at, cut_bytes
+FROM bot_chat_steps WHERE turn_id = @turn_id AND step_id = @step_id
+FOR NO KEY UPDATE;
+
+-- name: PutStep :exec
+-- A step keeps the place it was first reported at.
+INSERT INTO bot_chat_steps (turn_id, step_id, parent_id, state, started_at, ended_at,
+    key_version, words, output, output_size, output_at, cut_at, cut_bytes, withheld, exit_code)
+VALUES (@turn_id, @step_id, sqlc.narg('parent_id'), @state, @started_at, sqlc.narg('ended_at'),
+    sqlc.narg('key_version'), sqlc.narg('words'), sqlc.narg('output'), @output_size, sqlc.narg('output_at'),
+    sqlc.narg('cut_at'), sqlc.narg('cut_bytes'), @withheld, sqlc.narg('exit_code'))
+ON CONFLICT (turn_id, step_id) DO UPDATE SET
+    parent_id = EXCLUDED.parent_id, state = EXCLUDED.state, started_at = EXCLUDED.started_at,
+    ended_at = EXCLUDED.ended_at, key_version = EXCLUDED.key_version, words = EXCLUDED.words,
+    output = EXCLUDED.output, output_size = EXCLUDED.output_size, output_at = EXCLUDED.output_at,
+    cut_at = EXCLUDED.cut_at, cut_bytes = EXCLUDED.cut_bytes, withheld = EXCLUDED.withheld,
+    exit_code = EXCLUDED.exit_code;
+
+-- name: DropStepsPast :exec
+-- Keeps the work's steps to their number, the oldest ended going first.
+DELETE FROM bot_chat_steps s
+WHERE s.turn_id = @turn_id AND s.step_id IN (
+    SELECT o.step_id FROM bot_chat_steps o WHERE o.turn_id = @turn_id
+    ORDER BY o.state = 'running', o.seq
+    LIMIT greatest((SELECT count(*) FROM bot_chat_steps n WHERE n.turn_id = @turn_id) - @keep::bigint, 0)
+);
+
+-- name: DropOutputPast :exec
+-- Keeps the work's output to its bytes: the running steps' and then the
+-- newest ended keep theirs, and those past the bound lose it.
+UPDATE bot_chat_steps s SET
+    output = NULL, output_size = 0, output_at = NULL, cut_at = NULL, cut_bytes = NULL,
+    key_version = CASE WHEN s.words IS NULL THEN NULL ELSE s.key_version END
+FROM (
+    SELECT o.step_id, sum(o.output_size) OVER (ORDER BY o.state = 'running' DESC, o.seq DESC) AS upto
+    FROM bot_chat_steps o WHERE o.turn_id = @turn_id AND o.output IS NOT NULL
+) kept
+WHERE s.turn_id = @turn_id AND s.step_id = kept.step_id AND kept.upto > @keep::bigint;
+
+-- name: ForgetStepOutputs :exec
+-- Removes the output garam took longer ago than it is kept.
+UPDATE bot_chat_steps SET
+    output = NULL, output_size = 0, output_at = NULL, cut_at = NULL, cut_bytes = NULL,
+    key_version = CASE WHEN words IS NULL THEN NULL ELSE key_version END
+WHERE output IS NOT NULL AND output_at < now() - @kept::interval;
+
+-- name: ReadWork :one
+-- The work of a turn of the organization under its present hand-out.
+SELECT w.key_version, w.name, w.started_at, c.completed_at, w.news_at, w.done, w.total, w.failed, w.step_count,
+    x.id AS conversation
+FROM bot_chat_works w
+JOIN bot_chat_turns c ON c.id = w.turn_id AND c.claim_id = w.claim_id
+JOIN org_messages m ON m.id = c.message_id
+JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
+WHERE c.id = @id AND c.org_grn = @org_grn;
+
+-- name: ReadSteps :many
+SELECT step_id, parent_id, state, started_at, ended_at, key_version, words, output, cut_at, cut_bytes, withheld, exit_code
+FROM bot_chat_steps WHERE turn_id = @turn_id ORDER BY seq;

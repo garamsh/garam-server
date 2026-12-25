@@ -25,6 +25,7 @@ import (
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
+	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
@@ -330,6 +331,10 @@ func serveAPI(cmd *cobra.Command) error {
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
 	// A page's updates are kept for thirty days (ADR-0380).
 	go documents.ForgetHistory(ctx, historyForgottenEvery)
+	// The output of a bot's steps is kept for seven days (ADR-0418).
+	go chat.SweepOutputs(ctx, chatpg.New(pool), chat.OutputSweep, func(err error) {
+		obs.logger.Warn("old step output was not removed", slog.String("error", err.Error()))
+	})
 	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
 	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
 
