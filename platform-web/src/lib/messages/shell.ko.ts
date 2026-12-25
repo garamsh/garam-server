@@ -36,6 +36,7 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.mybots.howto": "봇은 데스크톱 앱에서 만들어요",
   "shell.mybots.working": "작업 중",
   "shell.mybots.online": "온라인",
+  "shell.mybots.engineOwn": "{engine} 기본값",
   "shell.mybots.off": "꺼짐",
   "shell.mybots.subject": "내 봇",
   "shell.menu.chat": "채팅",

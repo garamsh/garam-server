@@ -7,6 +7,7 @@ import { BotsEmpty } from "@garam/design/bots/empty.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { PlaceTag } from "@garam/design/bots/profile.tsx";
 import { BotsTable } from "@garam/design/bots/table.tsx";
+import { modelLabel } from "@garam/design/lib/models";
 
 import { BotWords } from "../../_components/bot-words";
 import { ScreenPage } from "../../_components/screen-page";
@@ -18,6 +19,15 @@ const STATES = {
   away: { tone: "warn", word: "people.presence.away" },
   offline: { tone: "neutral", word: "people.presence.offline" },
 } as const satisfies Record<string, { tone: StatusTone; word: string }>;
+
+// The engines a PC runs bots on, by the names their makers give them.
+const ENGINES: Record<string, string> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  opencode: "opencode",
+  antigravity: "Google Antigravity",
+  pi: "pi",
+};
 
 /**
  * The person's own bots, in the table the desktop lists bots in: how
@@ -43,6 +53,15 @@ export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
         />
       ),
       word: state ? t(state.word) : "",
+      // The model alone (garam ADR-0412), and the engine's own where
+      // none is set; nothing of a PC that has not said.
+      ai:
+        bot.ai &&
+        (bot.ai.model
+          ? modelLabel(bot.ai.model).name
+          : t("shell.mybots.engineOwn", {
+              engine: ENGINES[bot.ai.engine] ?? bot.ai.engine,
+            })),
       where: bot.pcName ?? undefined,
       place: bot.pcName && (
         <PlaceTag place="pc" label={bot.pcName} title={bot.pcName} />
