@@ -799,6 +799,14 @@ it is under Roster.
   sends it. Where it was sent, they run by the clock, so a late reverse
   writes over nothing changed since. Cowork's notices are dropped as the
   console is left or another organization is entered.
+- **New messages.** The stack also tells what a bot wrote in a chat that
+  is not on the screen, by the rules the desktop app tells it by
+  (`@garam/design/chat/message-toasts`): one notice a bot, gone once the
+  chat is read, none where the person has the "Chat" notifications off.
+  The console reads the unread chats every 30 seconds and as the window
+  is come back to (`platform-web/src/app/reads/chats/route.ts`), from
+  the first page of `GET /me/chats`, so a chat that enters that page
+  only because another left it can be told as new.
   Every write confirmed in a dialog goes through
   `platform-web/src/app/console/_components/action-dialog.tsx`, which
   stays open until garam answers, keeps a refusal until it closes and,

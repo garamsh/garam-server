@@ -4,6 +4,7 @@ import { TooltipProvider } from "@garam/design/ui/tooltip";
 
 import { CommandPalette } from "./_components/command-palette";
 import { ConsoleCommand } from "./_components/console-command";
+import { ConsoleMessageToasts } from "./_components/message-toasts";
 import { ConsoleShell } from "./_components/console-shell";
 import { ConsoleToaster } from "./_components/console-toaster";
 import { Toasts } from "./_components/cowork/toasts";
@@ -49,6 +50,9 @@ export default function ConsoleLayout({
           </div>
         </UndoToasts>
         <Toasts />
+        <Suspense fallback={null}>
+          <ConsoleMessageToasts />
+        </Suspense>
       </ConsoleToaster>
     </TooltipProvider>
   );
