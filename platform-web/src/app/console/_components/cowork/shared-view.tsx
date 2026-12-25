@@ -156,7 +156,7 @@ export function SharedView(props: SharedViewProps) {
           wire.kind === "node"
             ? t("cowork.shared.fromOrg", { org: wire.orgName ?? "" })
             : t("cowork.shared.fromPerson", {
-                name: wire.ownerName || wire.owner,
+                name: wire.ownerName || t("people.formerMember"),
               })
         }
       >

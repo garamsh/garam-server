@@ -57,6 +57,11 @@ export const AUTH_WORDS = {
     mailSuppressed:
       "garam cannot send mail to this address. Use another one, or contact garam.",
     accountErasing: "This account is being deleted.",
+    erasedOn: (day: string) => `This account will be erased on ${day}.`,
+    notErasedYet: "Not erased yet because of:",
+    keepAccount: "Keep account",
+    keepingAccount: "Keeping…",
+    signOut: "Sign out",
   },
   ko: {
     apple: "Apple로 로그인",
@@ -107,8 +112,13 @@ export const AUTH_WORDS = {
     mailSuppressed:
       "이 주소로는 메일을 보낼 수 없습니다. 다른 주소를 쓰거나 garam에 문의하세요.",
     accountErasing: "이 계정은 삭제되고 있습니다.",
+    erasedOn: (day: string) => `이 계정은 ${day}에 삭제됩니다.`,
+    notErasedYet: "이 조직 때문에 아직 삭제되지 않았습니다:",
+    keepAccount: "계정 유지",
+    keepingAccount: "되돌리는 중…",
+    signOut: "로그아웃",
   },
 } satisfies Record<
   Locale,
-  Record<string, string | ((providers: string) => string)>
+  Record<string, string | ((value: string) => string)>
 >;

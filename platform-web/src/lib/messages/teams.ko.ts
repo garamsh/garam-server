@@ -23,7 +23,7 @@ export const teamsKo: Record<keyof typeof teamsEn, string> = {
   "teamMember.name.unknownIdentity": "알 수 없는 신원",
   "teamMember.name.unavailable": "이름을 알 수 없음",
   "teamMember.name.unknownAgent": "알 수 없는 에이전트",
-  "teamMember.name.unknownMember": "알 수 없는 구성원",
+  "teamMember.name.unknownMember": "나간 사람",
   "teamMember.name.noName": "등록된 이름 없음",
   "teamMember.label.unknown": "알 수 없는 구성원",
   "teamMember.label.agentUnavailable": "이름을 알 수 없는 에이전트",

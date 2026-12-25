@@ -7,11 +7,13 @@ import {
   getInstallation,
   getInstance,
   getOrg,
+  isPerson,
   listInstanceBots,
   listInstanceKeys,
   lookupBotAvailability,
   lookupInstanceReport,
   lookupOrgMembers,
+  personNames,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -138,8 +140,8 @@ export default async function InstancePage({ params, searchParams }: Params) {
   const allowed = (name: Parameters<typeof permissions.get>[0]) =>
     permissions.get(name) !== "denied";
   const createdBy =
-    members.status === "ok"
-      ? members.data.find((member) => member.userGrn === r.createdBy)?.nickname
+    members.status === "ok" && isPerson(r.createdBy)
+      ? personNames(t, members)(r.createdBy)
       : undefined;
 
   const overview = (

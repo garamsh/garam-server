@@ -302,12 +302,12 @@ describe("members", () => {
       expect(revoked).toEqual([]);
     });
 
-    it("names an inviter who left by their identifier", async () => {
+    it("says an inviter who left is a former member", async () => {
       server.use(pendingOne("grn:root/iam/user/gone"));
 
       await renderPeople();
 
-      expect(screen.getByText("Invited by gone")).toBeInTheDocument();
+      expect(screen.getByText("Invited by Former member")).toBeInTheDocument();
     });
 
     it("shows no such part with none pending", async () => {

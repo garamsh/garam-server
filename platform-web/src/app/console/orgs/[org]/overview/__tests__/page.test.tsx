@@ -305,7 +305,9 @@ describe("Admin's overview", () => {
     // The subject by its identifier; an app's own refusal is left to
     // the access log.
     expect(
-      within(recent).getByText("mina was refused iam:org.delete, 3 times"),
+      within(recent).getByText(
+        "Former member was refused iam:org.delete, 3 times",
+      ),
     ).toBeInTheDocument();
     expect(recent).not.toHaveTextContent("grn:");
     expect(recent).not.toHaveTextContent("codehub");

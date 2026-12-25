@@ -6,7 +6,9 @@ import {
   lookupApps,
   lookupBots,
   lookupInstallations,
+  lookupOrgMembers,
   lookupProjects,
+  personNames,
   slugFromGrn,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
@@ -60,6 +62,7 @@ export async function ServiceGroup({
     apps,
     installations,
     projects,
+    members,
     permissions,
     locale,
   ] = await Promise.all([
@@ -69,6 +72,7 @@ export async function ServiceGroup({
     lookupApps(org),
     lookupInstallations(org),
     lookupProjects(org),
+    lookupOrgMembers(org),
     checkPermissions(org, {
       write: { action: "iam:org.update" },
       install: { action: "iam:installation.create" },
@@ -97,6 +101,7 @@ export async function ServiceGroup({
     connections.status === "ok" ? providers.status : connections.status;
   const appReads = [apps.status, installations.status];
   const offered = providers.status === "ok" ? providers.data : [];
+  const nameOf = personNames(t, members);
   const connected = connections.status === "ok" ? connections.data : undefined;
   const rows =
     services.length +
@@ -132,6 +137,12 @@ export async function ServiceGroup({
           org={org}
           locale={locale}
           connections={connected}
+          connectedBy={Object.fromEntries(
+            (connected ?? []).map((each) => [
+              each.name,
+              nameOf(each.connectedBy),
+            ]),
+          )}
           providers={offered}
           bots={bots.status === "ok" ? bots.data : undefined}
           apps={services.map((app) => ({

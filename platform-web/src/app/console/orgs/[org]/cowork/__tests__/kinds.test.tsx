@@ -145,7 +145,7 @@ describe("opening a page of each kind", () => {
     );
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain("Anyone there?");
-    expect(lines[1]).toContain(en["cowork.room.someone"]);
+    expect(lines[1]).toContain("Former member");
   });
 
   it("opens a room whose messages cannot be read, and says so", async () => {

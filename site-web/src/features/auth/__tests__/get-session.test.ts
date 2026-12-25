@@ -20,6 +20,35 @@ describe("getSession", () => {
     await expect(getSession()).resolves.toEqual({ status: "signed-out" });
   });
 
+  it("answers the deletion of an account being deleted", async () => {
+    const deletion = {
+      dueAt: "2027-01-02T12:00:00Z",
+      handOver: [{ slug: "acme", name: "Acme" }],
+      connections: 0,
+    };
+    server.use(
+      http.get(`${API_URL}/v1/me`, () =>
+        problem(403, "permission_denied", "closing", {
+          reason: "account_closing",
+        }),
+      ),
+      http.get(`${API_URL}/v1/me/deletion`, () => HttpResponse.json(deletion)),
+    );
+
+    await expect(getSession()).resolves.toEqual({
+      status: "closing",
+      deletion,
+    });
+
+    // Signed out between the two reads.
+    server.use(
+      http.get(`${API_URL}/v1/me/deletion`, () =>
+        problem(401, "unauthenticated", "no session"),
+      ),
+    );
+    await expect(getSession()).resolves.toEqual({ status: "signed-out" });
+  });
+
   it("answers unreachable when the API never answered", async () => {
     server.use(http.get(`${API_URL}/v1/me`, () => HttpResponse.error()));
 

@@ -6,8 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 import SessionsPage from "@/app/console/sessions/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
+import { deleteAccount } from "@/features/auth/actions";
 import { API_URL } from "@/testing/mocks/handlers";
+import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
+import type { components } from "@garam/platform-sdk-ts/api";
 
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
@@ -18,8 +21,11 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-function renderSessions() {
-  return renderServerComponent(SessionsPage(), { wrapper: TooltipProvider });
+function renderSessions(query: Record<string, string> = {}) {
+  return renderServerComponent(
+    SessionsPage({ searchParams: Promise.resolve(query) }),
+    { wrapper: TooltipProvider },
+  );
 }
 
 describe("sessions page", () => {
@@ -166,5 +172,159 @@ describe("changing the password", () => {
     await renderSessions();
 
     expect(screen.queryByLabelText("Current password")).toBeNull();
+  });
+});
+
+describe("deleting the account", () => {
+  const SIGN_IN = `/auth/sign-in?${new URLSearchParams({
+    next: "/console/sessions?delete=1",
+    again: "1",
+  })}`;
+
+  /** A sign-in `minutes` old, of a person whose deletion would do `does`. */
+  function signedIn(
+    minutes: number,
+    does: Partial<components["schemas"]["AccountDeletion"]> = {},
+  ) {
+    server.use(
+      http.get(`${API_URL}/v1/me/sessions`, () =>
+        HttpResponse.json([
+          {
+            id: "s-browser",
+            kind: "browser",
+            createdAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+            expiresAt: "2099-01-01T00:00:00Z",
+            current: true,
+          },
+        ]),
+      ),
+      http.get(`${API_URL}/v1/me/deletion`, () =>
+        HttpResponse.json({ handOver: [], connections: 0, ...does }),
+      ),
+    );
+  }
+
+  it("leads to signing in again, and opens nothing by itself", async () => {
+    signedIn(1);
+    await renderSessions();
+
+    expect(
+      screen.getByRole("link", { name: "Delete account" }),
+    ).toHaveAttribute("href", SIGN_IN);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("opens no dialog for a sign-in older than ten minutes, and one for a new one", async () => {
+    signedIn(11);
+    const old = await renderSessions({ delete: "1" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    old.unmount();
+
+    signedIn(9);
+    await renderSessions({ delete: "1" });
+    expect(
+      screen.getByRole("alertdialog", { name: "Delete account" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens no dialog, and keeps the page, against an api that deletes no account", async () => {
+    signedIn(1);
+    server.use(
+      http.get(`${API_URL}/v1/me/deletion`, () =>
+        HttpResponse.json({ message: "not found" }, { status: 404 }),
+      ),
+    );
+    await renderSessions({ delete: "1" });
+
+    expect(
+      screen.getByRole("link", { name: "Delete account" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("says what it does, with the focus on Cancel", async () => {
+    signedIn(1, { connections: 2 });
+    await renderSessions({ delete: "1" });
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(
+      [...dialog.querySelectorAll("p")].map((line) => line.textContent),
+    ).toEqual([
+      "You are signed out everywhere now, and your account is erased for good in 7 days.",
+      "2 services you connected are disconnected now.",
+      "What you wrote for an organization stays without your name, your bots’ instructions there included.",
+      "An owner will be able to see the organization’s pages that only you could.",
+      "Bots and documents on your PC stay. Delete them in the app.",
+    ]);
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toHaveFocus();
+  });
+
+  it("leaves out what is not of somebody with no connection and no organization", async () => {
+    signedIn(1);
+    server.use(
+      http.get(`${API_URL}/v1/orgs`, () =>
+        HttpResponse.json({ organizations: [] }),
+      ),
+    );
+    await renderSessions({ delete: "1" });
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).not.toHaveTextContent("disconnected");
+    expect(dialog).not.toHaveTextContent("An owner will be able");
+  });
+
+  it("shows the one owner of an organization which, and no way to delete", async () => {
+    signedIn(1, { handOver: [{ slug: "acme", name: "Acme" }] });
+    await renderSessions({ delete: "1" });
+
+    const dialog = screen.getByRole("dialog", { name: "Delete account" });
+    expect(dialog).toHaveTextContent("Hand over or delete these first:");
+    expect(
+      within(dialog).getByRole("link", { name: "Hand over Acme" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/members");
+    expect(
+      within(dialog).getByRole("link", { name: "Delete Acme" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/settings");
+    expect(
+      within(dialog).queryByRole("button", { name: "Delete account" }),
+    ).toBeNull();
+  });
+
+  /** What the action does with garam answering the request `answer`. */
+  function asking(answer: () => Response) {
+    let asked = 0;
+    server.use(
+      http.put(`${API_URL}/v1/me/deletion`, () => {
+        asked += 1;
+        return answer();
+      }),
+    );
+    return { done: deleteAccount(), asked: () => asked };
+  }
+
+  it("asks garam and lands on the site's sign-in", async () => {
+    const { done, asked } = asking(() =>
+      HttpResponse.json({ dueAt: "2027-01-02T00:00:00Z" }),
+    );
+    await expect(done).rejects.toThrow(/NEXT_REDIRECT:.*\/login$/);
+    expect(asked()).toBe(1);
+  });
+
+  it("sends an old sign-in to sign in again and back to the dialog", async () => {
+    await expect(
+      asking(() =>
+        problem(403, "permission_denied", "old", { reason: "sign_in_again" }),
+      ).done,
+    ).rejects.toThrow(`NEXT_REDIRECT:${SIGN_IN}`);
+  });
+
+  it("deletes nothing for who became an organization's one owner meanwhile", async () => {
+    await expect(
+      asking(() =>
+        problem(409, "failed_precondition", "owner", { reason: "last_owner" }),
+      ).done,
+    ).resolves.toEqual({ status: "held" });
   });
 });

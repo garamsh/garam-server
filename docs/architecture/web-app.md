@@ -114,7 +114,7 @@ probes and the `/api/*` proxy rewrite.
 | Path | For | Served by | Reached by |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ----------------------------------- |
 | `/` | the public landing page: one sentence, the one Download button and the desktop app at work, in the browser's language ([ADR-0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md)) | site | anyone |
-| `/login` | sign in — a button per provider the backend answers with, Apple's above Google's, the password form behind a link under them (shown directly where it answers none), and the way to register under all; signing in lands on the console path the visitor was sent here from, and a visitor already holding a session is sent on to it | site | anyone |
+| `/login` | sign in — a button per provider the backend answers with, Apple's above Google's, the password form behind a link under them (shown directly where it answers none), and the way to register under all; signing in lands on the console path the visitor was sent here from, and a visitor already holding a session is sent on to it, or, where the account is being deleted, keeps the account or signs out here | site | anyone |
 | `/register` | create a password account, open to anyone ([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)); from an invitation link it carries the token and lands in the organization joined, says a spent one instead of the form, and without one joins nothing | site | anyone |
 | `/abuse` | where to report phishing, malware or other abuse on `garam.run`, the domain serving what users and bots make; it names `security@garam.sh` and the answer time | site | anyone |
 | `/privacy`, `/privacy/ko` | what garam keeps about a person and an organization, why, and how it is deleted, read from what the server stores; English and Korean, linked from the landing's and the sign-in pages' footers | site | anyone |
@@ -505,7 +505,20 @@ browser and CLI sessions (`GET /v1/me/sessions`) with when each signed in
 and expires, marks the one the page was opened on, and revokes any
 after a confirmation (`DELETE /v1/me/sessions/{session}`). Revoking the
 current one signs that browser out. garam records no last use, so none
-is shown. The code is not a token: approving a code someone else
+is shown. The page ends with deleting the account (garam ADR-0420): its
+button signs the person in again, `/auth/sign-in?again=1`, which asks
+the issuer for `prompt=login`, and the dialog opens on the page they
+come back to. It says what happens to what, or names the organizations
+the person alone owns, with the way to hand over or delete each. Once
+asked for, the console answers every page with the site's `/login`,
+which says the day the account is erased, or the organizations that hold
+it up past that day, and keeps the account or signs out. Where the
+console names people itself, one who left is "Former member", with no
+identifier in the name's place
+(`platform-web/src/features/orgs/person-name.ts`); the pages of Cowork
+take their names from `@garam/design`.
+
+The code is not a token: approving a code someone else
 started signs their CLI in as the approver, so the page says whom, and
 it sends no referrer, since the code can ride in its address.
 

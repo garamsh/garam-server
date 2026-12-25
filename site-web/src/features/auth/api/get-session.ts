@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  GaramApiError,
   GaramUnreachableError,
   garamFetch,
   isUnauthenticated,
@@ -23,13 +24,27 @@ const UserParser = parserFor<User>()(
   }),
 );
 
+/** The deletion of the account, as the backend describes one. */
+export type AccountDeletion = components["schemas"]["AccountDeletion"];
+
+const DeletionParser = parserFor<AccountDeletion>()(
+  z.object({
+    dueAt: z.string().optional(),
+    handOver: z.array(z.object({ slug: z.string(), name: z.string() })),
+    connections: z.number(),
+  }),
+);
+
 /**
- * What the backend was able to say about the caller's session. An API
+ * What the backend was able to say about the caller's session. `closing`
+ * is the session of an account being deleted, which reaches its deletion
+ * and signing out alone (garam ADR-0420). An API
  * that never answered is its own answer: a caller that collapsed it into
  * "signed out" would send a visitor to a login page that cannot work.
  */
 export type SessionState =
   | { status: "signed-in"; user: User }
+  | { status: "closing"; deletion: AccountDeletion }
   | { status: "signed-out" }
   | { status: "unreachable" };
 
@@ -40,13 +55,30 @@ export type SessionState =
  */
 export async function getSession(): Promise<SessionState> {
   try {
-    return { status: "signed-in", user: await garamFetch("/me", UserParser) };
+    return await readSession();
   } catch (error) {
     if (isUnauthenticated(error)) {
       return { status: "signed-out" };
     }
     if (error instanceof GaramUnreachableError) {
       return { status: "unreachable" };
+    }
+    throw error;
+  }
+}
+
+async function readSession(): Promise<SessionState> {
+  try {
+    return { status: "signed-in", user: await garamFetch("/me", UserParser) };
+  } catch (error) {
+    if (
+      error instanceof GaramApiError &&
+      error.reason?.code === "account_closing"
+    ) {
+      return {
+        status: "closing",
+        deletion: await garamFetch("/me/deletion", DeletionParser),
+      };
     }
     throw error;
   }

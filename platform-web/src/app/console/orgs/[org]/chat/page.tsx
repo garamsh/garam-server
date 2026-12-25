@@ -149,7 +149,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     nameOf,
     listed: listedName,
     candidates: startable,
-  } = chatNames({
+  } = chatNames(t, {
     members,
     agents,
     bots,

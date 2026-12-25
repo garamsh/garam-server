@@ -4,6 +4,7 @@ import { checkPermissions } from "@/lib/permission-check";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 
 import {
+  isPerson,
   lookupAgents,
   lookupChatBots,
   lookupMyChats,
@@ -46,10 +47,12 @@ export function shellChats(
       orgName: c.orgName,
       with: c.with,
       group: c.group,
-      // A bot's identifier is never shown as its name.
+      // The identifier of a person or a bot is never shown as a name.
       name:
         c.withName ??
-        (c.gone || madeByServer(c.with) ? "" : slugFromGrn(c.with)),
+        (c.gone || isPerson(c.with) || madeByServer(c.with)
+          ? ""
+          : slugFromGrn(c.with)),
       named: c.name || undefined,
       archived: c.archived,
       gone: c.gone,
