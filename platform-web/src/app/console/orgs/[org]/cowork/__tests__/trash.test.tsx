@@ -16,6 +16,7 @@ vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 const pushed = vi.hoisted(() => [] as string[]);
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/console/orgs/acme/cowork/trash",
   useRouter: () => ({ push: (url: string) => pushed.push(url) }),
 }));
 

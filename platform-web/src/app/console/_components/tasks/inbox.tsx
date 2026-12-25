@@ -33,7 +33,6 @@ import {
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "../cowork/links";
-import { Toasts } from "../cowork/toasts";
 import { UnreadLine } from "../unread-line";
 import { useStatuses } from "../use-statuses";
 import { merged, type Missed, readEveryOrg, without } from "./every-org";
@@ -426,7 +425,6 @@ export function Inbox({
           </section>
         )}
       </div>
-      <Toasts />
     </InboxContext.Provider>
   );
 }

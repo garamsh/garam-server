@@ -790,8 +790,23 @@ it is under Roster.
   for a secret shown once (an invitation link is not one, ADR-0357),
   a destructive action, lifecycle stages, the
   operator onboarding wizard and feedback. Success
-  shows inline and an error attaches to its field, with no error
-  toasts. Every write confirmed in a dialog goes through
+  shows inline, and a failure of a field or of one screen is said
+  beside it; a failure of the whole app is said in a notice, and no
+  failure in both places (garam ADR-0425).
+- **Notices.** What a page does not keep where it happened (a change
+  that can be taken back, and what Cowork says was done) stands in one
+  stack at the bottom right, the design package's `Toaster`, which the
+  console's layout holds
+  (`platform-web/src/app/console/_components/console-toaster.tsx`), so
+  one is still there on the page the person moves to. A refused act a
+  notice stood for is said in that notice, under a title that says what
+  was not done, and it stays until closed. An Undo lasts ten seconds, the
+  app's too. Where the act is not sent yet, the ten seconds run while the
+  notice is seen, and closing it, leaving the console or closing the tab
+  sends it. Where it was sent, they run by the clock, so a late reverse
+  writes over nothing changed since. Cowork's notices are dropped as the
+  console is left or another organization is entered.
+  Every write confirmed in a dialog goes through
   `platform-web/src/app/console/_components/action-dialog.tsx`, which
   stays open until garam answers, keeps a refusal until it closes and,
   for an act nothing undoes, asks for a typed name. A call garam's
