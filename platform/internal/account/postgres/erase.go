@@ -1,0 +1,151 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/garamsh/garam-server/platform/internal/account"
+	"github.com/garamsh/garam-server/platform/internal/account/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// Due implements account.Eraser.
+func (s *Store) Due(ctx context.Context) ([]grn.GRN, error) {
+	const op = "list the accounts to erase"
+	rows, err := db.New(s.pool).Due(ctx)
+	if err != nil {
+		return nil, pgxerr.Classify(err, op, nil, nil)
+	}
+	due := make([]grn.GRN, len(rows))
+	for i, row := range rows {
+		if due[i], err = grn.Parse(row); err != nil {
+			return nil, errorx.Wrap(err, op, errorx.KindInternal)
+		}
+	}
+	return due, nil
+}
+
+// Erase implements account.Eraser. Each step is a transaction of its own
+// or several, and does nothing where it was done before, so what a process
+// left is taken up from the first.
+func (s *Store) Erase(ctx context.Context, who grn.GRN) error {
+	const op = "erase account"
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	defer conn.Release()
+	q, g := db.New(conn), who.String()
+	mine, err := q.TryErasing(ctx, g)
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	if !mine {
+		return nil
+	}
+	defer func() {
+		// The lock lasts as long as the connection, so one it is not given
+		// back on is closed.
+		if err := q.LeaveErasing(context.WithoutCancel(ctx), g); err != nil {
+			_ = conn.Conn().Close(context.WithoutCancel(ctx))
+		}
+	}()
+
+	due, err := s.begin(ctx, who)
+	if err != nil || !due {
+		return err
+	}
+	if err := s.chats.EraseOf(ctx, who); err != nil {
+		return err
+	}
+	orgs, err := q.OrgsOf(ctx, g)
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	for _, o := range orgs {
+		in, err := grn.Parse(o)
+		if err != nil {
+			return errorx.Wrap(err, op, errorx.KindInternal)
+		}
+		// An organization deleted meanwhile has no member to remove.
+		if err := s.orgs.RemoveMember(ctx, in, who, ""); err != nil && !errors.Is(err, org.ErrMemberNotFound) {
+			return err
+		}
+	}
+	return s.finish(ctx, who)
+}
+
+// begin records that erasing who's account begins, after which nobody
+// takes it back, or answers false where there is nothing to erase: it was
+// taken back, or erased by another process. It answers a
+// *account.LastOwnerError, and begins nothing, where who is the one owner
+// of an organization.
+func (s *Store) begin(ctx context.Context, who grn.GRN) (bool, error) {
+	due := false
+	err := s.hold(ctx, "begin erasing", who, func(tx pgx.Tx, held user.Deletion) error {
+		due = held.Due(time.Now())
+		if !due || held.Started() {
+			return nil
+		}
+		q := db.New(tx)
+		owned, err := ownedAlone(ctx, q, who)
+		if err != nil {
+			return err
+		}
+		if len(owned) > 0 {
+			return &account.LastOwnerError{Organizations: owned}
+		}
+		return q.BeginErasing(ctx, who.String())
+	})
+	if errors.Is(err, user.ErrUserNotFound) {
+		return false, nil
+	}
+	return due, err
+}
+
+// finish erases what is left of the account, its row last, and leaves one
+// record that it was deleted.
+func (s *Store) finish(ctx context.Context, who grn.GRN) error {
+	const op = "finish erasing"
+	g := who.String()
+	erase := func(tx pgx.Tx) error {
+		q := db.New(tx)
+		if err := q.BoundLockWait(ctx, lockWait); err != nil {
+			return err
+		}
+		orgs, err := q.OrgsToClear(ctx, g)
+		if err != nil {
+			return err
+		}
+		if err := q.LockOrgPages(ctx, orgs); err != nil {
+			return err
+		}
+		if _, err := q.LockUser(ctx, g); err != nil {
+			return err
+		}
+		// What a request ended is ended again: one already on its way then
+		// may have written after it, and an older backup holds what was
+		// there before. The connections' providers were asked then.
+		if _, err := takeConnections(ctx, tx, who); err != nil {
+			return err
+		}
+		if err := each(ctx, g, q.EndConnectionFlowsOf, q.EndPresenceOf, q.EraseSeatMail, q.EraseChatMarksOf,
+			q.EraseChatSettingsOf, q.EraseRoomPlaces, q.ErasePresenceStates, q.ErasePresence, q.EraseSharesWith, q.EraseIntro,
+			q.EraseStagedFiles, q.EraseErrandPages, q.UnnameErrandBots, q.EraseAccountEvents, q.EraseUser); err != nil {
+			return err
+		}
+		return q.RecordDeletion(ctx, db.RecordDeletionParams{SubjectGrn: g, Change: "deleted"})
+	}
+	err := outlastRenewal(ctx, func() error { return pgx.BeginFunc(ctx, s.pool, erase) })
+	if errorx.KindOf(err) != errorx.KindUnknown {
+		return err
+	}
+	return pgxerr.Classify(err, op, nil, nil)
+}

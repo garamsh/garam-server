@@ -64,3 +64,16 @@ type Store interface {
 	// user.ErrAccountErasing where erasing has begun, and ErrBusy.
 	Cancel(ctx context.Context, who grn.GRN) error
 }
+
+// Eraser erases the accounts whose deletion is due.
+type Eraser interface {
+	// Due lists the accounts past the date they are erased on, the longest
+	// past first.
+	Due(ctx context.Context) ([]grn.GRN, error)
+	// Erase takes who out of every organization and erases what is theirs,
+	// or goes on with what an earlier call left. It does nothing where the
+	// deletion was taken back or another process is at it. Where who is the
+	// one owner of an organization it answers a *LastOwnerError, and nothing
+	// anywhere has changed.
+	Erase(ctx context.Context, who grn.GRN) error
+}

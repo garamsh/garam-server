@@ -11,6 +11,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const beginErasing = `-- name: BeginErasing :exec
+UPDATE users SET deletion_started_at = now() WHERE grn = $1
+`
+
+func (q *Queries) BeginErasing(ctx context.Context, grn string) error {
+	_, err := q.db.Exec(ctx, beginErasing, grn)
+	return err
+}
+
 const boundLockWait = `-- name: BoundLockWait :exec
 SELECT set_config('lock_timeout', $1::text, true)
 `
@@ -39,6 +48,32 @@ func (q *Queries) CountConnectionsOf(ctx context.Context, connectedBy string) (i
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const due = `-- name: Due :many
+SELECT grn FROM users
+WHERE deletion_due_at <= now() ORDER BY deletion_due_at, grn
+`
+
+// An account whose erasing did not finish is past its date too.
+func (q *Queries) Due(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, due)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const endBotCredentialsOf = `-- name: EndBotCredentialsOf :exec
@@ -106,6 +141,121 @@ func (q *Queries) EndSessionsOf(ctx context.Context, userGrn string) error {
 	return err
 }
 
+const eraseAccountEvents = `-- name: EraseAccountEvents :exec
+DELETE FROM audit_account_events WHERE subject_grn = $1
+`
+
+func (q *Queries) EraseAccountEvents(ctx context.Context, subjectGrn string) error {
+	_, err := q.db.Exec(ctx, eraseAccountEvents, subjectGrn)
+	return err
+}
+
+const eraseChatMarksOf = `-- name: EraseChatMarksOf :exec
+DELETE FROM org_chat_reads WHERE reader_grn = $1
+`
+
+func (q *Queries) EraseChatMarksOf(ctx context.Context, readerGrn string) error {
+	_, err := q.db.Exec(ctx, eraseChatMarksOf, readerGrn)
+	return err
+}
+
+const eraseChatSettingsOf = `-- name: EraseChatSettingsOf :exec
+DELETE FROM org_chat_settings WHERE owner_grn = $1
+`
+
+func (q *Queries) EraseChatSettingsOf(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, eraseChatSettingsOf, ownerGrn)
+	return err
+}
+
+const eraseErrandPages = `-- name: EraseErrandPages :exec
+DELETE FROM cowork_errand_pages WHERE owner_grn = $1
+`
+
+func (q *Queries) EraseErrandPages(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, eraseErrandPages, ownerGrn)
+	return err
+}
+
+const eraseIntro = `-- name: EraseIntro :exec
+DELETE FROM contact_intros WHERE entry_grn = $1
+`
+
+func (q *Queries) EraseIntro(ctx context.Context, entryGrn string) error {
+	_, err := q.db.Exec(ctx, eraseIntro, entryGrn)
+	return err
+}
+
+const erasePresence = `-- name: ErasePresence :exec
+DELETE FROM org_presence WHERE participant_grn = $1
+`
+
+func (q *Queries) ErasePresence(ctx context.Context, participantGrn string) error {
+	_, err := q.db.Exec(ctx, erasePresence, participantGrn)
+	return err
+}
+
+const erasePresenceStates = `-- name: ErasePresenceStates :exec
+DELETE FROM presence_states WHERE participant_grn = $1
+`
+
+// What another computer said of the person: their own says no more.
+func (q *Queries) ErasePresenceStates(ctx context.Context, participantGrn string) error {
+	_, err := q.db.Exec(ctx, erasePresenceStates, participantGrn)
+	return err
+}
+
+const eraseRoomPlaces = `-- name: EraseRoomPlaces :exec
+DELETE FROM cowork_room_members WHERE member_grn = $1
+`
+
+func (q *Queries) EraseRoomPlaces(ctx context.Context, memberGrn string) error {
+	_, err := q.db.Exec(ctx, eraseRoomPlaces, memberGrn)
+	return err
+}
+
+const eraseSeatMail = `-- name: EraseSeatMail :exec
+DELETE FROM bot_seat_mail m USING registered_bots b
+WHERE b.owner_grn = $1 AND m.from_bot_grn = b.grn
+`
+
+// What a bot of theirs wrote to a seat no bot sits at: the next bot there
+// would read it.
+func (q *Queries) EraseSeatMail(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, eraseSeatMail, ownerGrn)
+	return err
+}
+
+const eraseSharesWith = `-- name: EraseSharesWith :exec
+DELETE FROM cowork_shares WHERE recipient_grn = $1
+`
+
+// What leaving an organization did not take: a copy of another person's
+// page is of no organization.
+func (q *Queries) EraseSharesWith(ctx context.Context, recipientGrn string) error {
+	_, err := q.db.Exec(ctx, eraseSharesWith, recipientGrn)
+	return err
+}
+
+const eraseStagedFiles = `-- name: EraseStagedFiles :exec
+DELETE FROM store_files WHERE owner_grn = $1 AND order_id IS NULL
+`
+
+// A file staged for an order that was never placed.
+func (q *Queries) EraseStagedFiles(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, eraseStagedFiles, ownerGrn)
+	return err
+}
+
+const eraseUser = `-- name: EraseUser :exec
+DELETE FROM users WHERE grn = $1
+`
+
+func (q *Queries) EraseUser(ctx context.Context, grn string) error {
+	_, err := q.db.Exec(ctx, eraseUser, grn)
+	return err
+}
+
 const getDeletion = `-- name: GetDeletion :one
 SELECT deletion_requested_at, deletion_due_at, deletion_started_at FROM users WHERE grn = $1
 `
@@ -121,6 +271,15 @@ func (q *Queries) GetDeletion(ctx context.Context, grn string) (GetDeletionRow, 
 	var i GetDeletionRow
 	err := row.Scan(&i.DeletionRequestedAt, &i.DeletionDueAt, &i.DeletionStartedAt)
 	return i, err
+}
+
+const leaveErasing = `-- name: LeaveErasing :exec
+SELECT pg_advisory_unlock(hashtextextended('erasing ' || $1::text, 0))
+`
+
+func (q *Queries) LeaveErasing(ctx context.Context, userGrn string) error {
+	_, err := q.db.Exec(ctx, leaveErasing, userGrn)
+	return err
 }
 
 const lockOrgPages = `-- name: LockOrgPages :exec
@@ -167,6 +326,36 @@ SELECT org_grn FROM org_members WHERE user_grn = $1 ORDER BY org_grn
 
 func (q *Queries) OrgsOf(ctx context.Context, userGrn string) ([]string, error) {
 	rows, err := q.db.Query(ctx, orgsOf, userGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var org_grn string
+		if err := rows.Scan(&org_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, org_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgsToClear = `-- name: OrgsToClear :many
+SELECT b.org_grn FROM bot_memory_owners b WHERE b.owner_grn = $1
+UNION
+SELECT r.org_grn FROM registered_bots r WHERE r.owner_grn = $1
+ORDER BY org_grn
+`
+
+// The organizations whose pages, seats or mail go with the account's row,
+// which its triggers and cascades take the locks of. The person is in none
+// of them any more.
+func (q *Queries) OrgsToClear(ctx context.Context, userGrn string) ([]string, error) {
+	rows, err := q.db.Query(ctx, orgsToClear, userGrn)
 	if err != nil {
 		return nil, err
 	}
@@ -276,5 +465,28 @@ FROM users u WHERE u.grn = $1 AND m.user_grn = u.grn AND m.suspended_at IS NULL
 
 func (q *Queries) SuspendMemberships(ctx context.Context, grn string) error {
 	_, err := q.db.Exec(ctx, suspendMemberships, grn)
+	return err
+}
+
+const tryErasing = `-- name: TryErasing :one
+SELECT pg_try_advisory_lock(hashtextextended('erasing ' || $1::text, 0))
+`
+
+// One process erases an account at a time. The lock is the connection's.
+func (q *Queries) TryErasing(ctx context.Context, userGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, tryErasing, userGrn)
+	var pg_try_advisory_lock bool
+	err := row.Scan(&pg_try_advisory_lock)
+	return pg_try_advisory_lock, err
+}
+
+const unnameErrandBots = `-- name: UnnameErrandBots :exec
+UPDATE cowork_errands SET bot_name = '', bot_look = NULL
+WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL)
+`
+
+// The work stays the organization's, without the bot's name and look.
+func (q *Queries) UnnameErrandBots(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, unnameErrandBots, ownerGrn)
 	return err
 }

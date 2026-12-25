@@ -289,8 +289,29 @@ func (s *Store) SetSettings(ctx context.Context, org grn.GRN, me, with string, s
 // them, so a reply to it can deadlock with the deletion; the deletion
 // PostgreSQL ends for it is run again.
 func (s *Store) Delete(ctx context.Context, org grn.GRN, me, bot string) error {
+	return s.deleteChat(ctx, org.String(), me, bot, true)
+}
+
+// EraseOf deletes every chat a person has with a bot, in an organization
+// they left too, and has each bot forget it, as Delete does.
+func (s *Store) EraseOf(ctx context.Context, who grn.GRN) error {
+	chats, err := s.q.ListChatsWithBots(ctx, who.String())
+	if err != nil {
+		return pgxerr.Classify(err, "list a person's chats with bots", nil, nil)
+	}
+	for _, c := range chats {
+		if err := s.deleteChat(ctx, c.OrgGrn, who.String(), c.BotGrn, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// deleteChat deletes the chat of me and bot, with what is kept of it. With
+// none there it answers ErrNoChat and deletes nothing where wanted says so.
+func (s *Store) deleteChat(ctx context.Context, org, me, bot string, wanted bool) error {
 	for attempt := 1; ; attempt++ {
-		err := s.deleteOnce(ctx, org, me, bot)
+		err := s.deleteOnce(ctx, org, me, bot, wanted)
 		if attempt == deleteAttempts || !pgxerr.IsDeadlock(err) {
 			return err
 		}
@@ -300,28 +321,28 @@ func (s *Store) Delete(ctx context.Context, org grn.GRN, me, bot string) error {
 // deleteAttempts bounds how often a deletion ended by a deadlock is run.
 const deleteAttempts = 3
 
-func (s *Store) deleteOnce(ctx context.Context, org grn.GRN, me, bot string) error {
+func (s *Store) deleteOnce(ctx context.Context, org, me, bot string, wanted bool) error {
 	return s.inTx(ctx, "delete chat", func(q *db.Queries) error {
-		if _, err := q.LockChatTurns(ctx, db.LockChatTurnsParams{OrgGrn: org.String(), BotGrn: bot, PersonGrn: me}); err != nil {
+		if _, err := q.LockChatTurns(ctx, db.LockChatTurnsParams{OrgGrn: org, BotGrn: bot, PersonGrn: me}); err != nil {
 			return pgxerr.Classify(err, "lock the chat's turns", nil, nil)
 		}
-		if err := q.LockOrgChat(ctx, org.String()); err != nil {
+		if err := q.LockOrgChat(ctx, org); err != nil {
 			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
 		}
-		n, err := q.DeleteDirectChat(ctx, db.DeleteDirectChatParams{OrgGrn: org.String(), Me: me, Peer: bot})
+		n, err := q.DeleteDirectChat(ctx, db.DeleteDirectChatParams{OrgGrn: org, Me: me, Peer: bot})
 		if err != nil {
 			return pgxerr.Classify(err, "delete messages", nil, nil)
 		}
-		if n == 0 {
+		if n == 0 && wanted {
 			return chat.ErrNoChat
 		}
-		if err := q.DeleteChatMarks(ctx, db.DeleteChatMarksParams{OrgGrn: org.String(), Me: me, Peer: bot}); err != nil {
+		if err := q.DeleteChatMarks(ctx, db.DeleteChatMarksParams{OrgGrn: org, Me: me, Peer: bot}); err != nil {
 			return pgxerr.Classify(err, "delete read marks", nil, nil)
 		}
-		if err := q.DeleteChatSettings(ctx, db.DeleteChatSettingsParams{OrgGrn: org.String(), OwnerGrn: me, Conversation: bot}); err != nil {
+		if err := q.DeleteChatSettings(ctx, db.DeleteChatSettingsParams{OrgGrn: org, OwnerGrn: me, Conversation: bot}); err != nil {
 			return pgxerr.Classify(err, "delete chat settings", nil, nil)
 		}
-		if err := q.ForgetChatContext(ctx, db.ForgetChatContextParams{OrgGrn: org.String(), BotGrn: bot, PersonGrn: me}); err != nil {
+		if err := q.ForgetChatContext(ctx, db.ForgetChatContextParams{OrgGrn: org, BotGrn: bot, PersonGrn: me}); err != nil {
 			return pgxerr.Classify(err, "keep the conversation to forget", nil, nil)
 		}
 		return nil

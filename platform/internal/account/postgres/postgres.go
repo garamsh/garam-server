@@ -14,8 +14,10 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/account/postgres/db"
+	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -25,14 +27,21 @@ import (
 
 // Store implements account.Store against PostgreSQL.
 type Store struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	orgs  *orgpg.Store
+	chats *chatpg.Store
 }
 
-// Compile-time check that Store satisfies account.Store.
-var _ account.Store = (*Store)(nil)
+// Compile-time checks that Store satisfies the interfaces of account.
+var (
+	_ account.Store  = (*Store)(nil)
+	_ account.Eraser = (*Store)(nil)
+)
 
 // New constructs a Postgres-backed account.Store.
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+func New(pool *pgxpool.Pool) *Store {
+	return &Store{pool: pool, orgs: orgpg.New(pool), chats: chatpg.New(pool)}
+}
 
 // Standing implements account.Store.
 func (s *Store) Standing(ctx context.Context, who grn.GRN) (account.Standing, error) {
@@ -173,6 +182,16 @@ func outlastRenewal(ctx context.Context, try func() error) error {
 // and then who's account, unless erasing it has begun. The policy marks it
 // raised are recorded before the commit.
 func (s *Store) change(ctx context.Context, op string, who grn.GRN, do func(tx pgx.Tx, held user.Deletion) error) error {
+	return s.hold(ctx, op, who, func(tx pgx.Tx, held user.Deletion) error {
+		if held.Started() {
+			return user.ErrAccountErasing
+		}
+		return do(tx, held)
+	})
+}
+
+// hold is change for an account whatever stands of its deletion.
+func (s *Store) hold(ctx context.Context, op string, who grn.GRN, do func(tx pgx.Tx, held user.Deletion) error) error {
 	for range changeTries {
 		err := outlastRenewal(ctx, func() error { return s.try(ctx, who, do) })
 		switch {
@@ -220,11 +239,7 @@ func (s *Store) try(ctx context.Context, who grn.GRN, do func(tx pgx.Tx, held us
 	if slices.ContainsFunc(now, func(org string) bool { return !slices.Contains(orgs, org) }) {
 		return errJoined
 	}
-	held := deletionOf(row.DeletionRequestedAt, row.DeletionDueAt, row.DeletionStartedAt)
-	if held.Started() {
-		return user.ErrAccountErasing
-	}
-	if err := do(tx, held); err != nil {
+	if err := do(tx, deletionOf(row.DeletionRequestedAt, row.DeletionDueAt, row.DeletionStartedAt)); err != nil {
 		return err
 	}
 	if err := policyfeedpg.Record(ctx, tx); err != nil {

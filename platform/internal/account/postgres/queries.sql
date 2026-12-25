@@ -75,3 +75,75 @@ UPDATE users SET deletion_requested_at = NULL, deletion_due_at = NULL WHERE grn 
 
 -- name: RecordDeletion :exec
 INSERT INTO audit_account_events (subject_grn, change) VALUES ($1, $2);
+
+-- An account whose erasing did not finish is past its date too.
+-- name: Due :many
+SELECT grn FROM users
+WHERE deletion_due_at <= now() ORDER BY deletion_due_at, grn;
+
+-- One process erases an account at a time. The lock is the connection's.
+-- name: TryErasing :one
+SELECT pg_try_advisory_lock(hashtextextended('erasing ' || @user_grn::text, 0));
+
+-- name: LeaveErasing :exec
+SELECT pg_advisory_unlock(hashtextextended('erasing ' || @user_grn::text, 0));
+
+-- name: BeginErasing :exec
+UPDATE users SET deletion_started_at = now() WHERE grn = $1;
+
+-- The organizations whose pages, seats or mail go with the account's row,
+-- which its triggers and cascades take the locks of. The person is in none
+-- of them any more.
+-- name: OrgsToClear :many
+SELECT b.org_grn FROM bot_memory_owners b WHERE b.owner_grn = @user_grn
+UNION
+SELECT r.org_grn FROM registered_bots r WHERE r.owner_grn = @user_grn
+ORDER BY org_grn;
+
+-- What a bot of theirs wrote to a seat no bot sits at: the next bot there
+-- would read it.
+-- name: EraseSeatMail :exec
+DELETE FROM bot_seat_mail m USING registered_bots b
+WHERE b.owner_grn = $1 AND m.from_bot_grn = b.grn;
+
+-- name: EraseChatMarksOf :exec
+DELETE FROM org_chat_reads WHERE reader_grn = $1;
+
+-- name: EraseChatSettingsOf :exec
+DELETE FROM org_chat_settings WHERE owner_grn = $1;
+
+-- name: EraseRoomPlaces :exec
+DELETE FROM cowork_room_members WHERE member_grn = $1;
+
+-- What another computer said of the person: their own says no more.
+-- name: ErasePresenceStates :exec
+DELETE FROM presence_states WHERE participant_grn = $1;
+
+-- name: ErasePresence :exec
+DELETE FROM org_presence WHERE participant_grn = $1;
+
+-- What leaving an organization did not take: a copy of another person's
+-- page is of no organization.
+-- name: EraseSharesWith :exec
+DELETE FROM cowork_shares WHERE recipient_grn = $1;
+
+-- name: EraseIntro :exec
+DELETE FROM contact_intros WHERE entry_grn = $1;
+
+-- A file staged for an order that was never placed.
+-- name: EraseStagedFiles :exec
+DELETE FROM store_files WHERE owner_grn = $1 AND order_id IS NULL;
+
+-- name: EraseErrandPages :exec
+DELETE FROM cowork_errand_pages WHERE owner_grn = $1;
+
+-- The work stays the organization's, without the bot's name and look.
+-- name: UnnameErrandBots :exec
+UPDATE cowork_errands SET bot_name = '', bot_look = NULL
+WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL);
+
+-- name: EraseAccountEvents :exec
+DELETE FROM audit_account_events WHERE subject_grn = $1;
+
+-- name: EraseUser :exec
+DELETE FROM users WHERE grn = $1;

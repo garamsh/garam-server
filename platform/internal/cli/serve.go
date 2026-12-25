@@ -342,6 +342,9 @@ func serveAPI(cmd *cobra.Command) error {
 	go srv.TellSeatRoles(ctx, seatRolesToldEvery)
 	// The open tasks of a seat a bot came to, or that was deleted.
 	go srv.MoveSeatTasks(ctx, seatTasksMovedEvery)
+	if err := eraseAccounts(ctx, pool, obs.logger, obs.registry); err != nil {
+		return err
+	}
 
 	live, err := newLivePreview(pool)
 	if err != nil {

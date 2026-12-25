@@ -433,7 +433,12 @@ account).
 2. **The api with `api.recreate: true`**: an api of the version before
    does not know an account that is being deleted, so none runs beside
    the new one.
-3. **There is no way back to the version before while a deletion
+3. **An alert on `garam_account_deletions_stuck > 0`.** It counts the
+   accounts past their date that could not be erased, and the log line
+   "account not erased" beside it says why. Where it is an organization
+   the person alone owns, an operator finds it another owner or deletes
+   it.
+4. **There is no way back to the version before while a deletion
    waits.** `SELECT count(*) FROM users WHERE deletion_requested_at IS
    NOT NULL` tells whether one does; a fault is mended by a later
    release.
@@ -441,6 +446,28 @@ account).
 The provider of an app connection is asked once to revoke what the
 person had connected. garam keeps nothing to ask with again, so where
 the provider did not answer, the person ends it there.
+
+### Restoring a backup from before accounts were erased
+
+A backup holds an erased account until the backup itself goes, 70 days
+at most. One of the last seven days holds the date of every deletion
+that has come since, and the api erases those by itself. After restoring
+an older one, or where it is not known, the accounts erased since are
+erased again before anybody reaches the api:
+
+1. **The api stays closed**: nothing public leads to it.
+2. **Who was erased is read from the database being replaced**, before
+   it goes: `SELECT subject_grn FROM audit_account_events WHERE change =
+   'deleted'`. Where it is lost, the policy service's database tells:
+   each `entity_id` of its `entities` with `entity_type = 'Iam::User'`
+   and a null `document` is a user who is gone.
+3. **Each is made due in the restored database**: `UPDATE users SET
+   deletion_requested_at = now(), deletion_due_at = now(),
+   deletion_started_at = NULL WHERE grn = ANY(…)`.
+4. **The api starts**, still closed, and erases them within minutes.
+   `SELECT count(*) FROM users WHERE grn = ANY(…)` answers 0, and so
+   does `garam_account_deletions_stuck`.
+5. **The api is opened.**
 
 ## garam/console
 

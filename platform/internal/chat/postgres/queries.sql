@@ -341,6 +341,20 @@ DELETE FROM org_messages
 WHERE org_grn = @org_grn AND NOT to_group
   AND ((sender_grn = @me AND recipient_grn = @peer) OR (sender_grn = @peer AND recipient_grn = @me));
 
+-- Every bot a person has something kept with, by organization.
+-- name: ListChatsWithBots :many
+WITH chats AS (
+    SELECT org_grn, CASE WHEN sender_grn = @person_grn THEN recipient_grn ELSE sender_grn END AS with_grn
+    FROM org_messages WHERE NOT to_group AND (sender_grn = @person_grn OR recipient_grn = @person_grn)
+    UNION SELECT org_grn, bot_grn FROM bot_chat_contexts WHERE person_grn = @person_grn
+    UNION SELECT org_grn, conversation FROM org_chat_reads WHERE reader_grn = @person_grn
+    UNION SELECT org_grn, reader_grn FROM org_chat_reads WHERE conversation = @person_grn
+    UNION SELECT org_grn, conversation FROM org_chat_settings WHERE owner_grn = @person_grn
+)
+SELECT org_grn, with_grn::text AS bot_grn FROM chats
+WHERE split_part(with_grn, '/', 2) = 'iam' AND split_part(with_grn, '/', 3) = 'bot'
+ORDER BY org_grn, with_grn;
+
 -- name: DeleteChatMarks :exec
 -- What each of the two had read of the other.
 DELETE FROM org_chat_reads
