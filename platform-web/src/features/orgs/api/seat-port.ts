@@ -386,9 +386,9 @@ export async function makeSeat(
         teams: draft.teams,
       }),
     );
-    // A team's rights reach the bot only where the seat's list holds the
-    // team and whoever asks confirms it. The seat stands without it, so a
-    // refusal here is no failure of making it.
+    // A team's rights reach the bot only where the seat's list holds
+    // the team and whoever asks confirms it. The seat stands without
+    // it, so a refusal here is no failure of making it.
     for (const team of draft.teams) {
       try {
         await garamFetchAuthenticated(
