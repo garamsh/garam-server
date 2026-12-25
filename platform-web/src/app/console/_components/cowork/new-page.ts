@@ -43,3 +43,19 @@ export function useNewPage(
     }
   };
 }
+
+// The organization a new drawer was asked of from outside Cowork, whose
+// pages are read once its screen is shown.
+let drawerAsked: string | null = null;
+
+/** Asks Cowork's screen to make a drawer as it opens. */
+export function askNewDrawer(org: string): void {
+  drawerAsked = org;
+}
+
+/** Whether a drawer was asked of this organization, which is then taken. */
+export function takeNewDrawer(org: string): boolean {
+  const asked = drawerAsked === org;
+  if (asked) drawerAsked = null;
+  return asked;
+}

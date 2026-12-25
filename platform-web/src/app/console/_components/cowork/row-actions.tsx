@@ -12,10 +12,11 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "./links";
+import { askNewDrawer } from "./new-page";
 
 /**
  * What the sidebar's Cowork row offers without entering it: Cowork in a
- * new tab, and its trash (ADR-0423).
+ * new tab, a new drawer and its trash (ADR-0423).
  */
 export function CoworkRowMore({
   org,
@@ -43,6 +44,15 @@ export function CoworkRowMore({
           <a href={coworkHref(org)} target="_blank" rel="noopener">
             {t("shell.openNewTab")}
           </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={() => {
+            onNavigate?.();
+            askNewDrawer(org);
+            router.push(coworkHref(org));
+          }}
+        >
+          {t("cowork.w.newDrawer")}
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={() => {

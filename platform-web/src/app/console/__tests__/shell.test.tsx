@@ -1166,6 +1166,33 @@ describe("Cowork entered", () => {
     expect(screen.queryByRole("list", { name: "My space" })).toBeNull();
   });
 
+  it("leads back to the organization's home once another is chosen", () => {
+    path.current = "/console/orgs/acme/mail";
+    const view = renderSidebar("member");
+
+    path.current = "/console/orgs/beta/cowork";
+    view.rerender(sidebar("member"));
+
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
+      "href",
+      "/console/orgs/beta",
+    );
+  });
+
+  it("leads back to the organization's home after a reload", () => {
+    // Another organization's screen leaves nothing kept, as a reload does.
+    path.current = "/console/orgs/beta/cowork";
+    renderSidebar("member").unmount();
+
+    path.current = "/console/orgs/acme/cowork";
+    renderSidebar("member");
+
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme",
+    );
+  });
+
   it("is not entered for the organization's other pages", () => {
     path.current = "/console/orgs/acme/mail";
     renderSidebar("member");

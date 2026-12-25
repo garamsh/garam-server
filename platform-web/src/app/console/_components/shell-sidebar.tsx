@@ -25,7 +25,11 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
 import { useYoursCount } from "./tasks/yours-badge";
-import { OPEN_PALETTE, openPalette } from "./command-palette";
+import {
+  OPEN_PALETTE,
+  openCoworkPalette,
+  openPalette,
+} from "./command-palette";
 import { OPEN_SIDEBAR } from "./tasks/open-menu";
 import { CoworkEntered, CoworkNewPage, useCameFrom } from "./cowork/entered";
 import { CoworkRowMore } from "./cowork/row-actions";
@@ -420,7 +424,7 @@ function SidebarContent({
     location.kind === "org" &&
     location.org === org &&
     location.section.segment === "cowork";
-  const cameFrom = useCameFrom(cowork);
+  const cameFrom = useCameFrom(cowork, org ?? "");
   const env = useMenuEnv();
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -452,7 +456,7 @@ function SidebarContent({
                   title: t("shell.menu.cowork"),
                   back: { href: cameFrom ?? orgHref(org, "") },
                   action: <CoworkNewPage org={org} onNavigate={onNavigate} />,
-                  find: { label: t("cowork.find"), run: openPalette },
+                  find: { label: t("cowork.find"), run: openCoworkPalette },
                   content: <CoworkEntered org={org} onNavigate={onNavigate} />,
                 }
               : undefined

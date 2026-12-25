@@ -13,18 +13,23 @@ import { useNewPage } from "./new-page";
 import { useShellCowork } from "./report";
 import { CoworkColumn } from "./tree-column";
 
-// The last address outside Cowork, where its way back leads. Held here
-// since the sheet's menu mounts only while it is open.
-let outside: string | null = null;
+// The last address outside Cowork, where its way back leads, and the
+// organization the menu was of there. Held here since the sheet's menu
+// mounts only while it is open.
+let outside: { org: string; href: string } | null = null;
 
-/** Where Cowork was entered from, or null where it was opened by address. */
-export function useCameFrom(entered: boolean): string | null {
+/**
+ * Where Cowork was entered from, or null where it was opened by address
+ * or another organization has been chosen since.
+ */
+export function useCameFrom(entered: boolean, org: string): string | null {
   const path = usePathname();
   const query = useSearchParams().toString();
   useEffect(() => {
-    if (!entered) outside = query ? `${path}?${query}` : path;
-  }, [entered, path, query]);
-  return outside;
+    if (outside && outside.org !== org) outside = null;
+    if (!entered) outside = { org, href: query ? `${path}?${query}` : path };
+  }, [entered, org, path, query]);
+  return outside?.org === org ? outside.href : null;
 }
 
 /** A new page, at the end of the entered menu's title line. */

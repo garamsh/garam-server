@@ -5,6 +5,7 @@ import { delay, HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { CommandPalette } from "@/app/console/_components/command-palette";
+import { AskedDrawer } from "@/app/console/_components/cowork/asked-drawer";
 import { CoworkNewPage } from "@/app/console/_components/cowork/entered";
 import { CoworkRowMore } from "@/app/console/_components/cowork/row-actions";
 import { ReportShellCowork } from "@/app/console/_components/cowork/report";
@@ -281,6 +282,50 @@ describe("the Cowork row", () => {
     );
 
     expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/trash");
+  });
+
+  it("asks Cowork's screen for a new drawer, which makes one", async () => {
+    const made: unknown[] = [];
+    server.use(
+      http.post(`${BASE}/pages`, async ({ request }) => {
+        made.push(await request.json());
+        return HttpResponse.json({
+          ...PLAN,
+          id: "p-new",
+          sheet: { properties: [], views: [], drawer: true },
+        });
+      }),
+    );
+    row();
+    const user = userEvent.setup();
+
+    await user.click(more());
+    await user.click(
+      screen.getByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
+    );
+    expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork");
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PLAN]}
+          pins={[]}
+          people={[
+            { id: BOB, name: "Bob", bot: false, you: true, owner: false },
+          ]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          drawers
+          mayWrite
+        />
+        <AskedDrawer org="acme" />
+      </LocaleProvider>,
+    );
+
+    await vi.waitFor(() =>
+      expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/p-new"),
+    );
+    expect(made).toEqual([{ after: "p-plan", drawer: true }]);
   });
 
   it("offers Cowork in a new tab from its menu", async () => {
