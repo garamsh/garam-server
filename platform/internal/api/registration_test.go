@@ -529,6 +529,8 @@ func TestRegistration_AnOwnerRequestsAndAnAdministratorAccepts(t *testing.T) {
 	assert.Len(t, decodeBody[apigen.RegisteredBotList](t, f.do(t, "GET", f.path("/bot-registrations"), "", f.admin)).Bots, 1,
 		"an administrator reads them all")
 	assert.Nil(t, mine[0].Soul, "a list carries no SOUL")
+	require.NotNil(t, mine[0].Seat, "the list says which seat the bot is written to at")
+	assert.Contains(t, *mine[0].Seat, "/iam/seat/")
 
 	revised := f.do(t, "PUT", f.botPath(bot, "/soul"), `{"soul":"Reads and answers."}`, f.member)
 	require.Equal(t, http.StatusOK, revised.Code, revised.Body.String())

@@ -39,6 +39,8 @@ export type BotProfile = {
   owner: string | null;
   /** Where its chat opens; none on Chat itself, which holds it. */
   chatHref: string | null;
+  // Where a member's bot, which does not chat, is written to.
+  writeHref?: string;
   /** Its own page, where it has one. */
   settingsHref: string | null;
 };
@@ -136,7 +138,10 @@ export function BotProfilePanel({
           }
           place={<PlaceTag place={profile.place} name={profile.placeName} />}
           actions={
-            (actions || profile.chatHref || profile.settingsHref) && (
+            (actions ||
+              profile.chatHref ||
+              profile.writeHref ||
+              profile.settingsHref) && (
               <>
                 {profile.chatHref && (
                   <Button
@@ -147,6 +152,18 @@ export function BotProfilePanel({
                     <Link href={profile.chatHref}>
                       <MessageSquare aria-hidden />
                       {t("botProfile.chat")}
+                    </Link>
+                  </Button>
+                )}
+                {profile.writeHref && (
+                  <Button
+                    asChild
+                    size="sm"
+                    className="bg-brand text-brand-foreground hover:bg-brand/80 max-sm:h-11"
+                  >
+                    <Link href={profile.writeHref}>
+                      <MessageSquare aria-hidden />
+                      {t("seat.mail")}
                     </Link>
                   </Button>
                 )}

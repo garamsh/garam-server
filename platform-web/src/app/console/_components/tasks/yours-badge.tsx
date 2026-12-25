@@ -5,16 +5,31 @@ import { useEffect } from "react";
 
 import { answered, listMyTasks } from "@/features/orgs/actions";
 
+import { seatApplications, seatLetters } from "../seats/seat-letters";
 import { usePolled } from "./use-polled";
 
 /** How often the menu's number is read again. */
 export const YOURS_MS = 30_000;
 
-const read = async () => (await answered(listMyTasks())).counts.yours;
+// The tasks that are the person's turn, the seats asked of them and the
+// applications for the seats they keep; a server that keeps no seats
+// has none of the latter two.
+const read = async () => {
+  const [tasks, seats, applications] = await Promise.all([
+    answered(listMyTasks()),
+    seatLetters().catch(() => []),
+    seatApplications().then(
+      (read) => read.list,
+      () => [],
+    ),
+  ]);
+  return tasks.counts.yours + seats.length + applications.length;
+};
 
 /**
- * How many tasks of every organization are the person's turn, for the
- * number beside the Inbox in the menu. Undefined where there is none, or
+ * How many tasks of every organization are the person's turn, with the
+ * seats that wait for their answer, for the number beside the Inbox in
+ * the menu. Undefined where there is none, or
  * where the server holds no tasks.
  */
 export function useYoursCount(): number | undefined {

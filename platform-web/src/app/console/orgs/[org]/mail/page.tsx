@@ -20,6 +20,7 @@ import { MailRows } from "../../../_components/tasks/mail-rows";
 import { RowsLoading } from "../../../_components/tasks/rows-loading";
 import { UnreadLine } from "../../../_components/unread-line";
 import { ListPage } from "../../../_components/templates/list-page";
+import { siteUrl } from "@/lib/site-url";
 import { MailHeader } from "./_components/mail-header";
 
 /** Head metadata for the mail route, in the request's language. */
@@ -70,6 +71,7 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
     // The mail is not waited for: the Inbox shows its own lists first.
     return (
       <Inbox
+        download={siteUrl("/download")}
         person={session.user.grn}
         initialTab={older || tab === "notices" ? "notices" : "tasks"}
       >

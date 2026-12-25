@@ -40,7 +40,11 @@ afterEach(() => {
 const inbox = () =>
   render(
     <LocaleProvider locale="en">
-      <Inbox person={ME} initialTab="tasks">
+      <Inbox
+        person={ME}
+        initialTab="tasks"
+        download="http://site.test/download"
+      >
         <p>mail</p>
       </Inbox>
     </LocaleProvider>,

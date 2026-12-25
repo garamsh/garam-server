@@ -62,4 +62,16 @@ export const orgBotsEn = {
   "orgBots.editConflict":
     "Someone else changed this bot. Nothing was saved. Reload and try again.",
   "orgBots.editReload": "Reload",
+  "bots.ai": "AI",
+  "bots.clear": "Clear",
+  "bots.everywhere": "All",
+  "bots.menu": "Menu",
+  "bots.name": "Name",
+  "bots.pick": "Choose {name}",
+  "bots.pickAll": "Choose all",
+  "bots.picked": "{count} chosen",
+  "bots.state": "Status",
+  "bots.where": "Runs on",
+  "bots.works": "Show {count} things {name} is doing",
+  "bots.worksFold": "Hide what {name} is doing",
 } as const;

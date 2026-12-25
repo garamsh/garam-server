@@ -50,7 +50,11 @@ const draw = (node: React.ReactNode) =>
 const inbox = () =>
   draw(
     <>
-      <Inbox person={ME} initialTab="tasks">
+      <Inbox
+        person={ME}
+        initialTab="tasks"
+        download="http://site.test/download"
+      >
         <p>organization mail</p>
       </Inbox>
       {/* The console's layout holds where a notice stands. */}

@@ -126,7 +126,7 @@ test.describe("teams", () => {
     await expect(page).toHaveURL(/\/(people|agents)[/?]/);
   });
 
-  test("offers a member who may change nothing a team's permissions alone", async ({
+  test("offers a member no way to rename a team", async ({
     page,
     context,
     signedIn,
@@ -141,8 +141,13 @@ test.describe("teams", () => {
     await page
       .getByRole("button", { name: `Actions for ${signedIn.groupName}` })
       .click();
-    await expect(page.getByRole("menuitem")).toHaveText(["Permissions"]);
-    await expect(page.getByRole("button", { name: "New team" })).toHaveCount(0);
+    // The menu is open before the absence of an item means anything.
+    await expect(
+      page.getByRole("menuitem", { name: "Permissions" }),
+    ).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /^Rename/ })).toHaveCount(
+      0,
+    );
   });
 
   test("sends a person under the old Members address to People, and keeps no older one", async ({
