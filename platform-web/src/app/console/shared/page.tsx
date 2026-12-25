@@ -1,15 +1,13 @@
-import { Share2 } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 
-import { LocalTime } from "@/components/local-time";
 import { lookupSharedWithMe } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
+import { readTimeZone } from "@/lib/time-zone-server";
 
 import { ApiUnreachable } from "../_components/api-unreachable";
-import { EmptyState } from "../_components/empty-state";
-import { PageHeader } from "../_components/page-header";
+import { ScreenPage } from "../_components/screen-page";
+import { SharedDocuments } from "./shared-documents";
 
 /** Head metadata for the shared pages route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -19,55 +17,34 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * The pages shared with the signed-in person (ADR-0299): organizations'
  * pages and personal pages' copies, the latest shared first, each with
- * who shared it and whether they may edit it.
+ * whose it is and when it changed.
  */
 export default async function SharedWithMePage() {
-  const locale = await readLocale();
+  const [locale, timeZone] = await Promise.all([readLocale(), readTimeZone()]);
   const t = translator(locale);
   const read = await lookupSharedWithMe();
-  const header = (
-    <PageHeader
-      title={t("shell.menu.documents")}
-      description={t("cowork.sharedWithMe.said")}
-    />
-  );
   if (read.status !== "ok") {
     return (
-      <div className="flex flex-col gap-6">
-        {header}
+      <ScreenPage title={t("shell.menu.documents")}>
         <ApiUnreachable subject={t("cowork.sharedWithMe.subject")} />
-      </div>
+      </ScreenPage>
     );
   }
-  const pages = read.data.pages;
   return (
-    <div className="flex flex-col gap-6">
-      {header}
-      {pages.length === 0 ? (
-        <EmptyState icon={Share2} title={t("cowork.sharedWithMe.none")} />
-      ) : (
-        <ul className="flex flex-col divide-y rounded-lg border">
-          {pages.map((page) => (
-            <li key={page.share} className="flex flex-col gap-1 p-4">
-              <Link
-                href={`/console/documents/${encodeURIComponent(page.share)}`}
-                className="font-medium underline-offset-4 hover:underline"
-              >
-                {page.name}
-              </Link>
-              <p className="text-sm text-muted-foreground">
-                {page.kind === "node"
-                  ? t("cowork.shared.fromOrg", { org: page.orgName ?? "" })
-                  : t("cowork.shared.fromPerson", {
-                      name: page.ownerName || page.owner,
-                    })}{" "}
-                · {t(`cowork.share.${page.role}`)} ·{" "}
-                <LocalTime value={page.changedAt} locale={locale} />
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div data-fill className="flex min-h-0 flex-1 flex-col">
+      <SharedDocuments
+        rows={read.data.pages.map((page) => ({
+          share: page.share,
+          title: page.name,
+          who:
+            page.kind === "node"
+              ? (page.orgName ?? "")
+              : page.ownerName || page.owner,
+          at: page.changedAt,
+        }))}
+        now={new Date().toISOString()}
+        timeZone={timeZone}
+      />
     </div>
   );
 }

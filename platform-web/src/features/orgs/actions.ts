@@ -156,6 +156,7 @@ export {
   type FoundObject,
   type ObjectSearch,
 } from "./api/search-org-objects";
+export { listMyCoworkAgenda } from "./api/my-cowork-agenda";
 export {
   updateOperator,
   type UpdateOperatorState,
@@ -258,6 +259,8 @@ export {
   endTeam,
   joinTeam,
   leaveTeam,
+  mailTeam,
+  readAbouts,
   makeTeam,
   readTeamsScreen,
   type Answer,

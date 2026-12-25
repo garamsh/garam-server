@@ -3196,6 +3196,11 @@ ADRs:
   question is decided on what it reaches alone, and the policy service's
   connections have `jit` off; supersedes in part 0402 (decision 3);
   accepted, built
+- [0416](./adr/0416-the-cowork-home-lists-what-changed-last-asking-of-a-bounded-number-of-pages.md)
+  — the Cowork home lists the pages that changed last, asking about at
+  most three batches and naming a parent only where it may be read; the
+  console draws the shared home there and on the pages shared with the
+  person; accepted, built
 - [0417](./adr/0417-a-personal-bots-record-keeps-the-engine-and-model-its-pc-declares.md)
   — a personal bot's record keeps the engine and model its PC declares;
   the server's side of garam ADR-0416; accepted

@@ -45,8 +45,29 @@ test("a bot of one's own says how it is and which PC it is of", () => {
       ]}
     />,
   );
-  expect(cells("Loa")).toEqual(["Loa", "Online", "desk"]);
-  expect(cells("rex")).toEqual(["rex", "Switched off", ""]);
+  expect(cells("Loa")).toEqual(["Loa", "Online", "desk", ""]);
+  expect(cells("rex")).toEqual(["rex", "Switched off", "", ""]);
+});
+
+test("the AI is said by its model, or as the engine's own", () => {
+  const bot = (name: string, ai?: { engine: string; model?: string }) => ({
+    grn: `grn:root/iam/bot/${name}`,
+    name,
+    createdAt,
+    ai,
+  });
+  render(
+    <MyBots
+      bots={[
+        bot("loa", { engine: "claude-code", model: "claude-opus-5-6" }),
+        bot("rex", { engine: "codex" }),
+        bot("old"),
+      ]}
+    />,
+  );
+  expect(cells("loa")[2]).toBe("Claude Opus 5.6");
+  expect(cells("rex")[2]).toBe("Codex’s own");
+  expect(cells("old")[2]).toBe("");
 });
 
 const loa = {

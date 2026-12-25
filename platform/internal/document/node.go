@@ -302,6 +302,14 @@ type NodeStore interface {
 	// AllChildren answers every child of parent outside the trash, with
 	// no body, for a view to filter and sort.
 	AllChildren(ctx context.Context, org grn.GRN, parent string) ([]Node, error)
+	// Drawers answers the ids of org's drawers, never nil. Each is told
+	// by its sheet, so the answer opens the sheets of the pages at the top.
+	Drawers(ctx context.Context, org grn.GRN) ([]string, error)
+	// Recent answers the pages that changed last, with no body, after the
+	// cursor: none in the trash or the bots' memory, no task and nothing
+	// under one, none of drawers, which are Drawers' answer, and no file
+	// under a page that is none of them.
+	Recent(ctx context.Context, org grn.GRN, drawers []string, after Cursor, limit int) ([]Node, error)
 	// Trash answers the pages in the trash whose parent is not, and none
 	// of the bots' memory, which has no trash.
 	Trash(ctx context.Context, org grn.GRN) ([]Node, error)

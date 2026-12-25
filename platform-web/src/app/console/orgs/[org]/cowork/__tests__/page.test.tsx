@@ -132,41 +132,34 @@ function Listed() {
 }
 
 describe("the organization's Cowork home", () => {
-  it("lists the pages at the top, without the bots' memory", async () => {
-    answer([MEMORY, PLAN]);
-    await renderServerComponent(
+  const shown = () =>
+    renderServerComponent(
       CoworkHome({ params: Promise.resolve({ org: "acme" }) }),
     );
 
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      /^Acme\s*1$/,
-    );
-    expect(screen.getByRole("link", { name: "Launch plan" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/cowork/p-plan",
-    );
-    expect(screen.queryByRole("link", { name: ".memory" })).toBeNull();
-  });
-
-  it("lists every page at the top, past the first list garam answers", async () => {
-    const more = coworkPage({ id: "p-more", title: "The last one" });
-    answer([PLAN, more]);
+  it("lists the pages that changed last, each with the page above", async () => {
+    answer([MEMORY, PLAN]);
     server.use(
       http.get(`${BASE}/pages`, ({ request }) =>
-        HttpResponse.json(
-          new URL(request.url).searchParams.has("pageToken")
-            ? { pages: [more] }
-            : { pages: [PLAN], nextPageToken: "next" },
-        ),
+        HttpResponse.json({
+          pages: new URL(request.url).searchParams.has("recent")
+            ? [{ ...PLAN, parent: "p-up", parentTitle: "Meetings" }]
+            : [],
+        }),
       ),
     );
-    await renderServerComponent(
-      CoworkHome({ params: Promise.resolve({ org: "acme" }) }),
-    );
+    await shown();
 
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      /^Recent$/,
+    );
     expect(
-      screen.getByRole("link", { name: "The last one" }),
+      screen.getByRole("region", { name: /Today|Yesterday|Earlier|Past 7/ }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /^Launch plan\s*Meetings/ }),
+    ).toHaveAttribute("href", "/console/orgs/acme/cowork/p-plan");
+    expect(screen.queryByRole("link", { name: /memory/ })).toBeNull();
   });
 
   it("says a refused read was refused, not that there is no page", async () => {
@@ -174,11 +167,9 @@ describe("the organization's Cowork home", () => {
     server.use(
       http.get(`${BASE}/pages`, () => problem(403, "permission_denied", "no")),
     );
-    await renderServerComponent(
-      CoworkHome({ params: Promise.resolve({ org: "acme" }) }),
-    );
+    await shown();
 
-    expect(screen.queryByText("No pages yet.")).toBeNull();
+    expect(screen.queryByText("No pages yet")).toBeNull();
     expect(
       screen.getByText("You can't view this organization's Cowork"),
     ).toBeInTheDocument();

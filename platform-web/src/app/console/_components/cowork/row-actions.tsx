@@ -3,7 +3,6 @@
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 
-import { readTree } from "@/features/orgs/actions";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,9 +12,8 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "./links";
-import { usePort } from "./ports";
+import { useNewPage } from "./new-page";
 import { useShellCowork, type ShellCowork } from "./report";
-import { notify } from "./toasts";
 
 const ACTION =
   "flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring max-md:size-11";
@@ -40,23 +38,11 @@ function Actions({
   const { org } = shell;
   const t = useTranslator();
   const router = useRouter();
-  const port = usePort(shell.people.find((p) => p.you)?.id ?? "", org);
   const go = (href: string) => {
     onNavigate?.();
     router.push(href);
   };
-  const create = async () => {
-    const last = Object.values(readTree(shell.tree, shell.timeZone))
-      .filter((p) => p.parent === null)
-      .sort((a, b) => a.order - b.order)
-      .at(-1);
-    try {
-      const made = await port.createPage(null, last?.id);
-      go(coworkHref(org, made.id));
-    } catch (error) {
-      notify(error instanceof Error ? error.message : String(error));
-    }
-  };
+  const create = useNewPage(org, shell, go);
   return (
     <>
       {shell.mayWrite && (
@@ -90,6 +76,11 @@ function Actions({
           <DropdownMenuItem onSelect={() => go(coworkHref(org))}>
             {t("cowork.w.home")}
           </DropdownMenuItem>
+          {shell.drawers && shell.mayWrite && (
+            <DropdownMenuItem onSelect={() => void create(true)}>
+              {t("cowork.w.newDrawer")}
+            </DropdownMenuItem>
+          )}
           {shell.memory && (
             <DropdownMenuItem
               onSelect={() => go(coworkHref(org, shell.memory))}

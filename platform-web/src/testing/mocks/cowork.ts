@@ -43,8 +43,15 @@ export function answerCowork(pages: CoworkPage[]) {
     http.get(`${BASE}/pinned-pages`, () =>
       HttpResponse.json({ pages: listed.filter((p) => p.id === "p-plan") }),
     ),
+    http.get(`${BASE}/agenda/:kind`, () => HttpResponse.json({ entries: [] })),
     http.get(`${BASE}/pages`, ({ request }) => {
-      const parent = new URL(request.url).searchParams.get("parent");
+      const query = new URL(request.url).searchParams;
+      // The latest first is the server's to order; the mock keeps the
+      // order given and leaves out what the server leaves out.
+      if (query.has("recent")) {
+        return HttpResponse.json({ pages: listed.filter((p) => !p.reserved) });
+      }
+      const parent = query.get("parent");
       return HttpResponse.json({
         pages: listed.filter((p) => (p.parent ?? null) === parent),
       });

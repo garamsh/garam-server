@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from "vitest";
 import { CoworkRowActions } from "@/app/console/_components/cowork/row-actions";
 import { ReportShellCowork } from "@/app/console/_components/cowork/report";
 import { Toasts } from "@/app/console/_components/cowork/toasts";
-import { HomePages } from "@/app/console/_components/cowork/home-pages";
 import { CoworkColumn } from "@/app/console/_components/cowork/tree-column";
 import { coworkEn as en } from "@/lib/messages/cowork.en";
 import { LocaleProvider } from "@/lib/messages/locale-context";
@@ -21,6 +20,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, push: pushed }),
   usePathname: () => "/console/orgs/acme/cowork",
 }));
+
+const more = () => screen.getByRole("button", { name: en["cowork.w.rowMore"] });
 
 const BASE = `${API_URL}/v1/orgs/acme/cowork`;
 const BOB = "grn:root/iam/user/bob";
@@ -393,44 +394,6 @@ describe("moving a page to the trash from a list", () => {
     await user.click(screen.getByRole("button", { name: en["cowork.w.undo"] }));
     await vi.waitFor(() => expect(calls).toEqual(["trash", "restore"]));
   });
-
-  it("offers it on the home's rows to whoever may edit", async () => {
-    serve();
-    render(
-      <LocaleProvider locale="en">
-        <ReportShellCowork
-          org="acme"
-          tree={[PARENT]}
-          pins={[]}
-          people={[]}
-          teams={[]}
-          timeZone="Asia/Seoul"
-          mayWrite
-        />
-        <HomePages
-          org="acme"
-          pages={[
-            PARENT,
-            coworkPage({
-              id: "p-read",
-              title: "Read",
-              access: { role: "view", own: false },
-            }),
-          ]}
-        />
-      </LocaleProvider>,
-    );
-    const user = userEvent.setup();
-    const menus = screen.getAllByRole("button", {
-      name: en["cowork.w.pageMenu"],
-    });
-    expect(menus).toHaveLength(1);
-    await user.click(menus[0]);
-    await user.click(
-      screen.getByRole("menuitem", { name: en["cowork.w.toTrash"] }),
-    );
-    await vi.waitFor(() => expect(calls).toEqual(["trash"]));
-  });
 });
 
 describe("drawers in the tree", () => {
@@ -462,6 +425,7 @@ describe("drawers in the tree", () => {
           timeZone="Asia/Seoul"
           mayWrite
         />
+        <CoworkRowActions />
         <CoworkColumn />
         <Toasts />
       </LocaleProvider>,
@@ -471,8 +435,9 @@ describe("drawers in the tree", () => {
     column(false);
 
     await screen.findByRole("treeitem", { name: /Scans/ });
+    await userEvent.click(more());
     expect(
-      screen.queryByRole("button", { name: en["cowork.w.newDrawer"] }),
+      screen.queryByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
     ).toBeNull();
   });
 
@@ -487,8 +452,9 @@ describe("drawers in the tree", () => {
     column(true);
     const user = userEvent.setup();
 
+    await user.click(more());
     await user.click(
-      await screen.findByRole("button", { name: en["cowork.w.newDrawer"] }),
+      await screen.findByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
     );
 
     await vi.waitFor(() =>
@@ -536,6 +502,7 @@ describe("drawers in the tree", () => {
           drawers
           {...over}
         />
+        <CoworkRowActions />
         <CoworkColumn />
         <Toasts />
       </LocaleProvider>,
@@ -545,13 +512,14 @@ describe("drawers in the tree", () => {
     fireEvent.keyDown(row, { key: "F10", shiftKey: true });
   };
   const newDrawer = () =>
-    screen.queryByRole("button", { name: en["cowork.w.newDrawer"] });
+    screen.queryByRole("menuitem", { name: en["cowork.w.newDrawer"] });
   const toDrawer = () =>
     screen.queryByRole("menuitem", { name: en["cowork.w.makeDrawer"] });
 
   it("offers no new drawer to a caller who may not write", async () => {
     column({ mayWrite: false });
     await screen.findByRole("treeitem", { name: /Plan/ });
+    await userEvent.click(more());
 
     expect(newDrawer()).toBeNull();
   });
@@ -561,8 +529,10 @@ describe("drawers in the tree", () => {
     await menu(/Plan/);
 
     expect(await screen.findByRole("menu")).toBeInTheDocument();
-    expect(newDrawer()).toBeNull();
     expect(toDrawer()).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(more());
+    expect(newDrawer()).toBeNull();
   });
 
   it("marks a page a drawer from its menu", async () => {
@@ -649,6 +619,7 @@ describe("drawers in the tree", () => {
     server.use(http.post(`${BASE}/pages`, () => HttpResponse.json(PLAN)));
     column();
     await screen.findByRole("treeitem", { name: /Plan/ });
+    await userEvent.click(more());
     await userEvent.click(newDrawer()!);
 
     expect(
