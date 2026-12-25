@@ -11,11 +11,11 @@ import {
 } from "@garam/platform-sdk-ts/return-path";
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import { keepSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
 import { readLocale } from "@/lib/locale-server";
 
 import { FORM_INCOMPLETE, refusalIn } from "../refusal-words";
-import { forwardedChain } from "./forwarded-chain";
+import { AUTH_WORDS } from "../words";
+import { keepSignIn, signInHeaders } from "./sign-in-request";
 
 /** What the sign-in form has to show: nothing yet, or a refusal. */
 export type SignInWithPasswordState =
@@ -31,7 +31,7 @@ export type SignInWithPasswordState =
 const Schema = z.object({ username: z.string(), password: z.string() });
 
 /**
- * Signs in with a username and a password and lands where the form
+ * Signs in with a username or an address and a password, and lands where the form
  * says — the issuer's authorization request it continues to, or a
  * console path (garam ADR-0340) — or on the console.
  * The password travels in this request's body and nowhere else: no
@@ -63,15 +63,12 @@ async function signIn(
   try {
     const response = await garamRequest("/auth/password/login", {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(await forwardedChain()),
-      },
+      headers: await signInHeaders(),
       body: JSON.stringify(
         parsed.data satisfies components["schemas"]["PasswordLogin"],
       ),
     });
-    await keepSessionCookie(response);
+    await keepSignIn(response);
   } catch (error) {
     // A refused credential renders the console's own sentence, so the
     // one answer the interface gives rests on nothing it cannot check.
@@ -81,7 +78,14 @@ async function signIn(
     // the form renders, not a throw: the boundary would replace the
     // form and lose what was typed into it.
     if (error instanceof GaramApiError && error.status === 401) {
-      return { status: "error", message: PASSWORD_REFUSED };
+      // Which of the two was typed is the person's own word, so naming it
+      // tells nothing of whether an account holds it.
+      return {
+        status: "error",
+        message: parsed.data.username.includes("@")
+          ? AUTH_WORDS.en.emailPasswordRefused
+          : PASSWORD_REFUSED,
+      };
     }
     return refusal(error);
   }
