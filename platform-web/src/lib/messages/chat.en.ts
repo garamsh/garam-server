@@ -57,6 +57,7 @@ export const chatEn = {
   "chatPanel.bot": "Bot",
   "chatPanel.settings": "Settings of {name}",
   "chatPanel.earlier": "Show earlier",
+  "chatPanel.again": "Try again",
   "chatPanel.earlierFailed": "Could not read the earlier messages.",
   "chatPanel.elsewhere": "This cannot be shown here. Open it in Cowork.",
   "chatPanel.empty": "Nothing is written yet.",

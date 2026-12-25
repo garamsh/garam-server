@@ -129,7 +129,9 @@ export function ChatPanel({
             }}
             older={
               earlier.more && {
-                label: t("chatPanel.earlier"),
+                label: t(
+                  earlier.failed ? "chatPanel.again" : "chatPanel.earlier",
+                ),
                 busy: earlier.busy,
                 load: earlier.more,
               }
@@ -154,18 +156,19 @@ function useEarlier(org: string, grn: string, said: readonly Said[]) {
   const [seen, setSeen] = useState<ReadonlyMap<string, Said>>(new Map());
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // The token of the read that failed.
+  const [failed, setFailed] = useState<string>();
   const all = new Map(seen);
   for (const one of said) all.set(one.id, one);
   if (all.size !== seen.size) setSeen(all);
   const load = useCallback(
     (token: string) => {
       setBusy(true);
-      setFailed(false);
+      setFailed(undefined);
       earlierMessages(org, grn, token)
         .then(
           (page) => {
-            if (page.status !== "ok") return setFailed(true);
+            if (page.status !== "ok") return setFailed(token);
             setSeen((now) => {
               const more = new Map(now);
               for (const one of page.said) more.set(one.id, one);
@@ -173,7 +176,7 @@ function useEarlier(org: string, grn: string, said: readonly Said[]) {
             });
             setNext(page.next);
           },
-          () => setFailed(true),
+          () => setFailed(token),
         )
         .finally(() => setBusy(false));
     },
@@ -190,9 +193,12 @@ function useEarlier(org: string, grn: string, said: readonly Said[]) {
     said: [...all.values()].sort(
       (a, b) => Date.parse(a.sentAt) - Date.parse(b.sentAt),
     ),
-    more: next ? () => load(next) : undefined,
+    more:
+      (failed ?? (next || undefined)) === undefined
+        ? undefined
+        : () => load(failed ?? next),
     busy,
-    failed,
+    failed: failed !== undefined,
   };
 }
 

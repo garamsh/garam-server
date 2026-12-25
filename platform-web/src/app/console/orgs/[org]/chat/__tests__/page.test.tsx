@@ -1112,6 +1112,32 @@ describe("the organization's Chat", () => {
     vi.restoreAllMocks();
   });
 
+  it("stands the panel again where Back lands on the step it added", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: true,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    window.history.replaceState({ panel: true }, "");
+    answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
+    answerClusterBots([clusterBot]);
+    await render(CLUSTER_BOT);
+
+    expect(
+      await screen.findByRole("complementary", { name: "This chat" }),
+    ).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    window.history.replaceState(null, "");
+    vi.restoreAllMocks();
+  });
+
   it("widens the panel by the keyboard and keeps the width", async () => {
     const user = userEvent.setup();
     answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });

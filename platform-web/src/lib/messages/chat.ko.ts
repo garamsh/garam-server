@@ -59,6 +59,7 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chatPanel.bot": "봇",
   "chatPanel.settings": "{name}의 설정",
   "chatPanel.earlier": "이전 것 더 보기",
+  "chatPanel.again": "다시 시도",
   "chatPanel.earlierFailed": "이전 글을 읽지 못했습니다.",
   "chatPanel.elsewhere": "이 화면에서는 볼 수 없습니다. Cowork에서 여세요.",
   "chatPanel.empty": "아직 내용이 없습니다.",

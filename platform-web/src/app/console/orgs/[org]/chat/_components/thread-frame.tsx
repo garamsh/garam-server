@@ -124,6 +124,15 @@ export function ThreadFrame({
     window.history.pushState({ panel: true }, "");
     stepped.current = true;
   };
+  // Back from a page the panel led to lands on the step opening it added:
+  // the panel stands again, so the next way back closes it rather than
+  // doing nothing.
+  const inChat = said !== undefined;
+  useEffect(() => {
+    if (!inChat || !window.history.state?.panel) return;
+    stepped.current = true;
+    queueMicrotask(() => setView({ view: "chat" }));
+  }, [inChat]);
   const closeAll = () => {
     setView(undefined);
     if (shown) panel.close();
