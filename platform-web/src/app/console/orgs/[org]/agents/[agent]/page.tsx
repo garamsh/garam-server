@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ControlNotice, NO_FIX } from "@/components/control-notice";
-import { CopyField } from "@/components/copy-field";
 import {
   agentDisplayName,
   getOrg,
@@ -483,18 +482,6 @@ export default async function AgentPage({ params, searchParams }: Params) {
                   <dd>{reported.generation}</dd>
                 </div>
               )}
-              <div>
-                <dt className="text-xs text-muted-foreground">
-                  {t("agentPage.id")}
-                </dt>
-                <dd>
-                  <CopyField
-                    label={t("agentPage.identifier")}
-                    value={agent}
-                    hideLabel
-                  />
-                </dd>
-              </div>
             </dl>
           </Section>
         }

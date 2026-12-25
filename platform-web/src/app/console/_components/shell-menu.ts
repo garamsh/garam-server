@@ -2,7 +2,7 @@ import {
   Bot,
   FileText,
   Inbox,
-  LayoutGrid,
+  NotebookText,
   MessageCircle,
   Settings,
   Users,
@@ -30,6 +30,8 @@ export type ShellItem = {
   under?: string;
   /** Shown to administrators only. */
   adminOnly?: boolean;
+  /** Shown to everyone else only: an administrator finds it in Admin. */
+  memberOnly?: boolean;
 };
 
 /** An entry of the menu (ADR-0399). */
@@ -90,14 +92,14 @@ export const ORG_MENU: readonly ShellEntry[] = [
       // The server refuses a member this page, so a member's row opens
       // the organization's bots.
       { label: "shell.menu.teams", segment: "teams", adminOnly: true },
-      { label: "shell.bots.bots", segment: "agents" },
+      { label: "shell.bots.bots", segment: "agents", memberOnly: true },
       { label: "shell.menu.people", segment: "people" },
     ],
   },
   {
     id: "cowork",
     label: "shell.menu.cowork",
-    icon: LayoutGrid,
+    icon: NotebookText,
     items: [{ label: "shell.cowork.cowork", segment: "cowork" }],
   },
   {
@@ -119,6 +121,7 @@ export const ORG_MENU: readonly ShellEntry[] = [
         under: "members",
         adminOnly: true,
       },
+      { label: "shell.bots.bots", segment: "agents", adminOnly: true },
       {
         label: "shell.admin.permissions",
         segment: "permissions",
@@ -163,9 +166,13 @@ export function shownItems(
   hidden: ReadonlySet<string>,
 ): readonly ShellItem[] {
   return flatItems(entry.items).filter(
-    (item) =>
-      !hidden.has(item.segment) && (!item.adminOnly || mayAdminister(role)),
+    (item) => !hidden.has(item.segment) && offered(item, role),
   );
+}
+
+// Whether the role's menu holds the item.
+function offered(item: ShellItem, role: OrgRole | null | undefined): boolean {
+  return mayAdminister(role) ? !item.memberOnly : !item.adminOnly;
 }
 
 /**
@@ -183,12 +190,20 @@ export function flatItems(items: readonly ShellItem[]): readonly ShellItem[] {
 
 /**
  * The menu entry a section belongs to, or none on the organization's
- * landing page, where the menu itself is the first screen.
+ * landing page, where the menu itself is the first screen. A section
+ * two entries hold belongs to the one the role's menu lists it under.
  */
-export function entryOf(segment: string): ShellEntry | undefined {
+export function entryOf(
+  segment: string,
+  role?: OrgRole | null,
+): ShellEntry | undefined {
   if (segment === "") return undefined;
-  return SHELL_MENU.find((entry) =>
-    flatItems(entry.items).some((item) => item.segment === segment),
+  const holds = (entry: ShellEntry) =>
+    flatItems(entry.items).filter((item) => item.segment === segment);
+  return (
+    SHELL_MENU.find((entry) =>
+      holds(entry).some((item) => offered(item, role)),
+    ) ?? SHELL_MENU.find((entry) => holds(entry).length > 0)
   );
 }
 

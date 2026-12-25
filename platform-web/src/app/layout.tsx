@@ -11,6 +11,7 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
+import { TitleHints } from "@garam/design/ui/title-hints";
 import { ThemeKeeper } from "@/components/theme-keeper";
 import "@garam/design/styles/globals.css";
 import "./overlays.css";
@@ -53,6 +54,7 @@ export default async function RootLayout({
       </head>
       <body className="flex min-h-full flex-col">
         <ThemeKeeper />
+        <TitleHints />
         <LocaleProvider locale={locale}>{children}</LocaleProvider>
       </body>
     </html>

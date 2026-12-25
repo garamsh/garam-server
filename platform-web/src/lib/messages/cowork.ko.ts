@@ -125,8 +125,6 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
     "응답이 없습니다. 반영됐는지 알 수 없습니다.",
   "cowork.comment.failed.failed": "하지 못했습니다.",
   "cowork.sharedWithMe": "나에게 공유됨",
-  "cowork.sharedWithMe.said":
-    "다른 사람이 공유한 페이지입니다. 개인 페이지는 주인의 PC가 마지막으로 맞춘 내용을 보여 줍니다.",
   "cowork.sharedWithMe.subject": "공유받은 페이지",
   "cowork.sharedWithMe.none": "아직 공유받은 페이지가 없습니다.",
   "cowork.shared.moved":

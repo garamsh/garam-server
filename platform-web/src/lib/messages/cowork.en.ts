@@ -121,8 +121,6 @@ export const coworkEn = {
     "No answer. It may or may not have been done.",
   "cowork.comment.failed.failed": "It did not work.",
   "cowork.sharedWithMe": "Shared with me",
-  "cowork.sharedWithMe.said":
-    "Pages people shared with you. A personal page shows what its owner's PC last sent.",
   "cowork.sharedWithMe.subject": "the pages shared with you",
   "cowork.sharedWithMe.none": "Nothing is shared with you yet.",
   "cowork.shared.moved":
