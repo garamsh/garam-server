@@ -212,7 +212,7 @@ func serveAPI(cmd *cobra.Command) error {
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
 	})
 	issuer, err := identityIssuer(sessions, obs.logger,
-		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool), botrecordpg.New(pool)),
+		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
 			identity.WithDevices(apppg.New(pool)), identity.WithPlacedBots(botpg.New(pool)),
 			identity.WithErrands(documents))...)
@@ -329,8 +329,8 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
 		WithBotUsage(bots).
 		WithTrustPolicies(bots).
-		WithRegistrations(registrationpg.New(pool)).
-		WithSeats(seatpg.New(pool)).
+		WithRegistrations(registrationpg.New(pool, documents)).
+		WithSeats(seatpg.New(pool, documents)).
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
 		WithProducts(productpg.New(pool)).

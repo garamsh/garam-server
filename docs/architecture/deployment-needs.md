@@ -913,7 +913,7 @@ export BAO_NAMESPACE=garam
    account is the api's own. Where `api.serviceAccount.name` is empty
    the pod runs as the namespace's `default`, and the role would admit
    every pod that does. `serve machine` has a role of its own,
-   `garam-machine`, bound to its own service account in the same way,
+   `garam-machine-cowork`, bound to its own service account in the same way,
    with a policy that holds the first two paths above and not
    `rewrap`, which only `garam cowork` calls.
 5. **The chart's values**, then the deploy:
@@ -945,7 +945,7 @@ export BAO_NAMESPACE=garam
        caSecretName: garam-openbao-ca
        identityFile: /run/garam/openbao/token
        authMount: kubernetes
-       authRole: garam-machine
+       authRole: garam-machine-cowork
    ```
 
    `caSecretName` is a Secret with OpenBao's CA under `ca.crt`, and the

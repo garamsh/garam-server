@@ -143,7 +143,7 @@ func serveMachine(cmd *cobra.Command) error {
 	}
 
 	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger,
-		identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool), botrecordpg.New(pool)),
+		identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)), identity.WithDevices(apppg.New(pool)),
 		identity.WithPlacedBots(botpg.New(pool)))
 	if err != nil {

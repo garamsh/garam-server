@@ -219,7 +219,7 @@ machine:
     signingKey: garam-message-signing
     caSecretName: garam-openbao-ca
     identityFile: /run/garam/openbao/token
-    authRole: garam-machine
+    authRole: garam-machine-cowork
   podAnnotations:
     vault.hashicorp.com/agent-inject: "true"
 web:

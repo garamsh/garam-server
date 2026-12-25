@@ -31,7 +31,7 @@ type seatWorld struct {
 func newSeatWorld(t testing.TB, name string) seatWorld {
 	t.Helper()
 	w := seatWorld{registrationWorld: newRegistrationWorld(t, name), admin: grnOf("user", name+"-admin")}
-	w.seats = seatpg.New(w.pool)
+	w.seats = seatpg.New(w.pool, keySpace(t, w.pool))
 	require.NoError(t, w.users.Create(t.Context(), user.New(w.admin, "Cho")))
 	require.NoError(t, w.orgs.AddMember(t.Context(), org.NewMembership(w.org, w.admin, org.RoleOwner)))
 	return w

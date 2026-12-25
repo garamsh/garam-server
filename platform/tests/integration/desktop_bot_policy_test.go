@@ -93,7 +93,7 @@ func newDesktopWorld(t *testing.T) *desktopWorld {
 			{ID: desktopClient, Kind: identity.ClientNative, RedirectURIs: []string{desktopCallback}},
 		}, authnpg.NewAuthorizationCodeStore(p), sessions, userpg.New(p)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(p), nil)),
-		identity.WithBotOwners(registrationpg.New(p), orgpg.New(p), botrecordpg.New(p)),
+		identity.WithBotOwners(registrationpg.New(p, keySpace(t, p)), orgpg.New(p), botrecordpg.New(p)),
 		identity.WithErrands(documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))),
 		identity.WithDevices(apppg.New(p)), identity.WithPlacedBots(botpg.New(p)))
 	require.NoError(t, err)

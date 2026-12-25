@@ -104,7 +104,7 @@ func TestMigration000190_AnIdentifierIsOneBots(t *testing.T) {
 	// The stores below read the schema of now.
 	require.NoError(t, m.Up())
 
-	s, regs := botpg.New(p), registrationpg.New(p)
+	s, regs := botpg.New(p), registrationpg.New(p, keySpace(t, p))
 	signing, _ := newKey(t)
 	issuer, err := identity.NewIssuer(issuerURL, signing, nil, time.Now,
 		identity.WithBotOwners(regs, orgpg.New(p), postgres.New(p)), identity.WithPlacedBots(s))

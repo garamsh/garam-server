@@ -64,7 +64,7 @@ func TestBotWorkNames_AreInNoOtherRoutesAnswer(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	w := newNamesWorld(t, "namesunseen")
-	orgs, registrations := orgpg.New(w.pool), registrationpg.New(w.pool)
+	orgs, registrations := orgpg.New(w.pool), registrationpg.New(w.pool, keySpace(t, w.pool))
 	acme := orgRootGRN("namesunseen-org")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "namesunseen-org")))
 	owner := createPerson(t, w.users, "namesunseen-owner")
@@ -109,7 +109,7 @@ func TestBotWorkNames_AreInNoOtherRoutesAnswer(t *testing.T) {
 		WithCredentialAudit(auditpg.NewCredentialStore(w.pool)).
 		WithEventAudit(auditpg.NewEventStore(w.pool)).
 		WithRegistrations(registrations).
-		WithSeats(seatpg.New(w.pool)).
+		WithSeats(seatpg.New(w.pool, keySpace(t, w.pool))).
 		WithBotRecords(botrecordpg.New(w.pool), bots).
 		WithChat(chatpg.New(w.pool, keySpace(t, w.pool))).
 		WithChatWorks(chatpg.NewWorks(w.docs.Scoped(seal.Conversations), slog.Default()),

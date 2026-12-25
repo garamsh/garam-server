@@ -100,7 +100,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	require.NoError(t, orgs.CreateGroup(ctx, org.NewGroup(w.eng, "eng", acme)))
 	require.NoError(t, orgs.AddGroupMember(ctx, w.eng, w.user("dee")))
 
-	regs := registrationpg.New(p)
+	regs := registrationpg.New(p, keySpace(t, p))
 	requested, err := regs.Request(ctx, acme, w.user("ada"), offer)
 	require.NoError(t, err)
 	w.bot, err = regs.Approve(ctx, requested.GRN, requested.SoulVersion)
@@ -137,7 +137,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithSkills(documents).
 		WithContacts(contact.NewService(contactpg.New(p)), nil).
 		WithTeamMail(teammail.NewService(teammailpg.New(p))).
-		WithSeats(seatpg.New(p))
+		WithSeats(seatpg.New(p, keySpace(t, p)))
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(w.srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},

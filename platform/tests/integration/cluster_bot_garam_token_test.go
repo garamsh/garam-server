@@ -190,7 +190,7 @@ func TestClusterBot_TheTokenItsConnectorExchangesOpensGaramsOwnRoutes(t *testing
 	require.NoError(t, err)
 	// The options `serve machine` gives its issuer.
 	issuer, err := identity.NewIssuer(issuerURL, signing, authnpg.NewSessionStore(w.pool), nil,
-		identity.WithBotOwners(registrationpg.New(w.pool), orgpg.New(w.pool), botrecordpg.New(w.pool)),
+		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgpg.New(w.pool), botrecordpg.New(w.pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(w.pool), nil)), identity.WithDevices(apppg.New(w.pool)),
 		identity.WithPlacedBots(botpg.New(w.pool)))
 	require.NoError(t, err)

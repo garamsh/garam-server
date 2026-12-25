@@ -18,6 +18,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -241,6 +242,8 @@ var sealedTables = []table{
 	},
 	ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", column{"body", chat.ColumnMessage, asText}),
 	ofMessages("org_chat_settings", "''", column{"name", chat.ColumnChatName, asText}),
+	ofMail("registered_bot_mail", "bot_grn"),
+	ofMail("bot_seat_mail", "seat_grn"),
 	{
 		// A completed message has no body and is at version 0.
 		name: "messages", from: "(SELECT * FROM messages WHERE completed_at IS NULL) t", lock: "t", message: true,
@@ -257,6 +260,17 @@ func ofMessages(name, row string, columns ...column) table {
 	return table{
 		name: name, from: name + " t", lock: "t", owner: "t.org_grn", page: "t.id", key: "t.id", sub: "0", row: row,
 		columns: columns, scope: &seal.Messages, message: true,
+	}
+}
+
+// ofMail answers the description of a table of mail whose address, a
+// bot or a seat, is in the column address.
+func ofMail(name, address string) table {
+	return table{
+		name: name, from: name + " t", lock: "t", message: true,
+		owner: "'grn:root/iam/org/' || grn_org(t." + address + ")", page: "t.id::uuid", key: "t.id::uuid", sub: "0", row: "''",
+		match:   "t.id = $1::uuid::text",
+		columns: []column{{"body", registration.ColumnMail, asText}}, scope: &seal.Messages,
 	}
 }
 

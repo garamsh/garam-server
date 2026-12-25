@@ -40,6 +40,9 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message/transit"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/seat"
+	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	skillpkg "github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
@@ -57,7 +60,7 @@ var sealedTables = []string{
 	"cowork_live_checkpoints", "cowork_changes", "cowork_comments", "cowork_room_messages", "cowork_runs", "cowork_wakes", "cowork_copies",
 	"cowork_task_moves", "cowork_questions", "cowork_answers", "cowork_errand_questions", "cowork_errand_answers", "cowork_blobs",
 	"org_skill_versions",
-	"org_messages", "org_chat_settings", "messages",
+	"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail",
 }
 
 // plainTables are those of sealedTables whose rows an unsealing writes
@@ -80,6 +83,8 @@ type sealedWorld struct {
 	sent   string
 	files  documentpg.Files
 	keeper grn.GRN
+	// mailed is a bot that holds mail.
+	mailed grn.GRN
 }
 
 // asksOnAnErrand has a personal bot of Bob's ask him something on the
@@ -218,6 +223,15 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	_, err = messagepg.New(w.pool, w.store).Enqueue(ctx, told, nil)
 	require.NoError(t, err)
 
+	seats := seatpg.New(w.pool, w.store)
+	desk, err := seats.Create(ctx, w.org, w.owner, seat.Draft{Terms: seat.Terms{Name: "Desk", Instructions: "x"}})
+	require.NoError(t, err)
+	_, err = seats.Leave(ctx, w.org, desk.GRN, w.sender, secret+" left")
+	require.NoError(t, err)
+	w.mailed = declareClusterBot(t, w.registrationWorld, instancesOf(t, w.pool, connectorIn(t, w.pool, name), 1)[0], "decl-"+name)
+	_, err = w.registrationWorld.store.Send(ctx, w.mailed, w.sender, secret+" mail")
+	require.NoError(t, err)
+
 	_, err = w.store.PutCopy(ctx, ada, "n-1", document.CopyWrite{Name: secret + " copy", Body: secret + " diary"})
 	require.NoError(t, err)
 	_, err = w.store.Comment(ctx, onCopy(ada, "n-1"), ada, onWords(secret+" reply", secret+" diary"), document.CommentTelling{})
@@ -302,6 +316,10 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	keep("copy", mine, err)
 	chats, err := chatpg.New(w.pool, store).Conversations(ctx, w.org, w.owner.String(), firstChatPage)
 	keep("chats", chats, err)
+	left, err := seatpg.New(w.pool, store).Left(ctx, w.org, w.sender, listfilter.Filter{})
+	keep("left at a seat", left, err)
+	mail, err := registrationpg.New(w.pool, store).Waiting(ctx, w.mailed, listfilter.Filter{})
+	keep("mail", mail, err)
 	raw, err := json.Marshal(out)
 	require.NoError(w.t, err)
 	return string(raw)
@@ -355,7 +373,7 @@ func TestCoworkSealing_NoTableHoldsWhatAPageSays(t *testing.T) {
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_nodes WHERE links <> '{}'`), "a link names a page in plaintext")
 
 	before := w.everything(w.store)
-	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told", " question", " label", " line", " words", " move", " asked", " answered", " chat", " chat name"} {
+	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told", " question", " label", " line", " words", " move", " asked", " answered", " chat", " chat name", " left", " mail"} {
 		assert.Contains(t, before, secret+said, "the store opens what it sealed")
 	}
 	require.NoError(t, w.store.Unseal(context.Background()))

@@ -357,7 +357,23 @@ ORDER BY m.user_grn;
 
 -- name: TellMember :exec
 -- Mail to a member from the address of a seat, one that is deleted too.
-INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body) VALUES (@seat_grn, @who, 'out', @body);
+INSERT INTO registered_bot_mail (id, bot_grn, person_grn, direction, body, body_sealed, key_version)
+VALUES (@id, @seat_grn, @who, 'out', @body, @body_sealed, @key_version);
+
+-- name: Undelivered :many
+-- What waits at a seat with whom to tell that it came to nobody: who
+-- wrote it, and for a member's bot, which is named, its owner while they
+-- are a member and not suspended. For a bot the organization runs nobody
+-- is, as no bot has mail from a seat's address.
+SELECT m.id, m.body, m.body_sealed, m.key_version, coalesce(m.person_grn, o.user_grn)::text AS who, coalesce(b.name, '')::text AS bot
+FROM bot_seat_mail m
+    LEFT JOIN registered_bots b ON b.grn = m.from_bot_grn AND b.org_grn = @org_grn
+    LEFT JOIN org_members o ON o.org_grn = b.org_grn AND o.user_grn = b.owner_grn AND o.suspended_at IS NULL
+WHERE m.seat_grn = @seat_grn AND (m.person_grn IS NOT NULL OR o.user_grn IS NOT NULL)
+ORDER BY m.created_at;
+
+-- name: DropMail :exec
+DELETE FROM bot_seat_mail WHERE seat_grn = @seat_grn;
 
 -- name: TasksTold :exec
 DELETE FROM bot_seat_task_left WHERE seat_grn = @seat_grn AND NOT again;
@@ -390,13 +406,13 @@ SELECT coalesce(bot_grn, '')::text AS bot FROM bot_seats WHERE org_grn = @org_gr
 SELECT count(*) FROM bot_seat_mail WHERE seat_grn = @seat_grn;
 
 -- name: PutMail :one
-INSERT INTO bot_seat_mail (seat_grn, person_grn, from_bot_grn, body)
-VALUES (@seat_grn, sqlc.narg('person_grn'), sqlc.narg('from_bot_grn'), @body)
-RETURNING id, created_at;
+INSERT INTO bot_seat_mail (id, seat_grn, person_grn, from_bot_grn, body, body_sealed, key_version)
+VALUES (@id, @seat_grn, sqlc.narg('person_grn'), sqlc.narg('from_bot_grn'), @body, @body_sealed, @key_version)
+RETURNING created_at;
 
 -- name: MailOf :many
 -- What a person or a bot wrote that waits at an organization's seats.
-SELECT m.id, m.seat_grn, m.body, m.created_at FROM bot_seat_mail m JOIN bot_seats s ON s.grn = m.seat_grn
+SELECT m.id, m.seat_grn, m.body, m.body_sealed, m.key_version, m.created_at FROM bot_seat_mail m JOIN bot_seats s ON s.grn = m.seat_grn
 WHERE s.org_grn = @org_grn
   AND (m.person_grn = @writer::text OR m.from_bot_grn = @writer)
   AND (sqlc.narg('after')::timestamptz IS NULL OR (m.created_at, m.id) > (sqlc.narg('after')::timestamptz, @after_id::text))
@@ -414,12 +430,12 @@ SELECT EXISTS (SELECT 1 FROM registered_bot_mail m JOIN registered_bots b ON b.g
 -- name: SeatOfRequest :one
 SELECT q.seat_grn FROM bot_seat_requests q JOIN bot_seats s ON s.grn = q.seat_grn WHERE q.id = @id AND s.org_grn = @org_grn;
 
--- name: TellDeclined :exec
--- A message from the seat to who answers for it, its keeper or, where
--- they administer the organization no more, its owners. A member who
--- declines what they asked themself is told nothing.
-INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body)
-SELECT s.grn, m.user_grn, 'out', u.nickname || ' declined to put a bot in the seat "' || t.name || '". The seat is open again.'
+-- name: DeclinedToTell :many
+-- Who answers for a seat, its keeper or, where they administer the
+-- organization no more, its owners, with the names of the member who
+-- declined and of the seat. A member who declines what they asked
+-- themself is told nothing.
+SELECT m.user_grn, u.nickname, t.name AS seat
 FROM bot_seats s
     JOIN bot_seat_terms t ON t.seat_grn = s.grn AND t.version = s.version
     JOIN users u ON u.grn = @member_grn
