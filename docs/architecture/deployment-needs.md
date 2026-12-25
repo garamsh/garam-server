@@ -185,6 +185,7 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_MAIL_SMTP_PASSWORD`, `GARAM_MAIL_SMTP_PASSWORD_FILE` | with the username | refused at start where both are set; the file is read at start |
 | `GARAM_MAIL_FROM`, `GARAM_MAIL_CONSOLE_URL` | with the host | refused at start where either is missing; the console URL is where a mailed link points |
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
+| `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
 | `GARAM_MAIL_EVENT_TOPICS` | no | `POST /mail/sns` is not served, so no bounce or complaint is heard and a bounced address is mailed again; a comma-separated list of SNS topic ARNs (ADR-0359) |
 
 - Declarations: `cli.go:200-242`. What each Google, policy and issuer
@@ -243,7 +244,7 @@ the policy service where configured, Google where configured, and, where
 mutual TLS (ADR-0347). Where `GARAM_PREVIEW_HOST` is set, the same
 listener answers `*.preview.<host>` before the API's middleware. Where
 `GARAM_MAIL_SMTP_HOST` is set, it dials that host to send an
-invitation's mail, requiring STARTTLS, and an
+invitation's mail or a code's, requiring STARTTLS, and an
 `sns.<region>.amazonaws.com` host over HTTPS for a signing certificate
 or a subscription confirmation (ADR-0359). It holds one session
 connection for `LISTEN`, from which a goroutine relays turn events
@@ -384,6 +385,62 @@ or `local-` and a username. `garam migrate` then leaves version 218
 marked dirty ([deployment-contract.md](./deployment-contract.md) §The
 migrate job), and every later run refuses until
 an operator sets the version back to 217.
+
+### Turning on sign-up with an address
+
+`api.emailSignUp` in the chart, `GARAM_EMAIL_SIGN_UP`, mails codes to
+sign up and to replace a forgotten password (garam ADR-0421;
+[sign-in.md](./sign-in.md) §Signing up with an address). It is off until
+a deployment turns it on, after these:
+
+1. **The mail service knows of it.** It carries invitations and codes,
+   up to 2,000 codes a day and 300 an hour, and one more mail for each
+   code that replaced a password: 4,000 a day at most beside the
+   invitations.
+2. **`api.trustedProxies` names every proxy of the deployment's own.**
+   Codes are counted by client, and the api does not start without it.
+3. **The site offers it.** From then on an account with a username is
+   not made any more, so a site of before leaves only the providers. Its
+   server passes the `garam_known` cookie both ways and
+   `x-forwarded-for` on, for signing in, asking for a code and using
+   one: without them no browser is known and everybody is one client.
+4. **A code arrives** in the inbox of the mail services people use, and
+   not among the spam.
+
+`garam_email_codes_total` counts the codes asked for by `result`:
+`sent`, `limited`, `suppressed` or `unsent`. Warn an operator where a
+day's `sent` passes 1,000, half of what a day takes:
+`sum(increase(garam_email_codes_total{result="sent"}[1d])) > 1000`.
+
+Turning it off mails no more codes. Accounts made with an address go on
+signing in with their password, and a forgotten one waits.
+
+**Letting an address be mailed again.** One that bounced or reported
+garam's mail is refused 409 `mail_suppressed`. Once the person who holds
+it asks, an operator runs `garam mail allow` where `garam migrate` runs
+and types the address on standard input, never as an argument. The mail
+service may keep a list of its own, which the address has to leave too:
+with Amazon SES, the account's suppression list.
+
+### The release that deletes accounts
+
+A person may ask for their account to be deleted, and it is erased
+seven days later (garam ADR-0420; [users.md](./users.md) §Deleting an
+account).
+
+1. **The site first.** It has to answer 403 `account_closing` with the
+   page where the person keeps the account.
+2. **The api with `api.recreate: true`**: an api of the version before
+   does not know an account that is being deleted, so none runs beside
+   the new one.
+3. **There is no way back to the version before while a deletion
+   waits.** `SELECT count(*) FROM users WHERE deletion_requested_at IS
+   NOT NULL` tells whether one does; a fault is mended by a later
+   release.
+
+The provider of an app connection is asked once to revoke what the
+person had connected. garam keeps nothing to ask with again, so where
+the provider did not answer, the person ends it there.
 
 ## garam/console
 

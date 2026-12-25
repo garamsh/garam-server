@@ -11,8 +11,8 @@ import {
 import {
   AppleSignInButton,
   GoogleSignInButton,
-  PasswordSignInForm,
   PasswordSignInReveal,
+  PasswordWayIn,
   getSession,
   listProviders,
 } from "@/features/auth";
@@ -169,10 +169,14 @@ export default async function LoginPage({ searchParams }: Props) {
             {offersGoogle && (
               <GoogleSignInButton next={landing} locale={locale} />
             )}
-            <PasswordSignInReveal next={landing} locale={locale} />
+            <PasswordSignInReveal
+              next={landing}
+              providers={providers}
+              locale={locale}
+            />
           </div>
         ) : (
-          <PasswordSignInForm next={landing} locale={locale} />
+          <PasswordWayIn next={landing} providers={providers} locale={locale} />
         )}
       </CardContent>
       <CardFooter className="justify-center text-muted-foreground">

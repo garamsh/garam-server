@@ -1,0 +1,141 @@
+package postgres
+
+import (
+	"bytes"
+	"context"
+	"crypto/subtle"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/authn/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/mail"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+)
+
+// EmailCodeStore implements authn.EmailCodeStore against PostgreSQL.
+type EmailCodeStore struct {
+	pool *pgxpool.Pool
+}
+
+// Compile-time check that EmailCodeStore satisfies authn.EmailCodeStore.
+var _ authn.EmailCodeStore = (*EmailCodeStore)(nil)
+
+// NewEmailCodeStore constructs a Postgres-backed authn.EmailCodeStore.
+func NewEmailCodeStore(pool *pgxpool.Pool) *EmailCodeStore { return &EmailCodeStore{pool: pool} }
+
+// Issue implements authn.EmailCodeStore.
+func (s *EmailCodeStore) Issue(ctx context.Context, r authn.EmailCodeRequest) error {
+	flow, code := r.Flow.Hash(), r.Code.HashWith(r.Flow)
+	address, counted := mail.HashOf(r.Address), mail.CountedAs(r.Address)
+	client, inAll := r.Client, authn.CodesPerStrangers
+	if r.Known {
+		client, inAll = authn.Client{}, authn.CodesPerDeployment
+	}
+	issued, err := recordAttempt(ctx, s.pool, attemptKind{
+		name: "email code",
+		hasRoom: func(q *db.Queries) (bool, error) {
+			return q.EmailCodeHasRoom(ctx, db.EmailCodeHasRoomParams{
+				CountHash: counted[:], Known: r.Known, Client: client.Address, Network: client.Network,
+				PerAddressHour: authn.CodesPerAddress.Hour, PerAddressDay: authn.CodesPerAddress.Day,
+				PerClientHour: authn.CodesPerClient.Hour, PerClientDay: authn.CodesPerClient.Day,
+				PerNetworkHour: authn.CodesPerNetwork.Hour, PerNetworkDay: authn.CodesPerNetwork.Day,
+				InAllHour: inAll.Hour, InAllDay: inAll.Day,
+			})
+		},
+		prune: func(q *db.Queries) error { return q.PruneEmailCodes(ctx) },
+		insert: func(q *db.Queries) error {
+			return q.InsertEmailCode(ctx, db.InsertEmailCodeParams{
+				FlowHash: flow[:], CodeHash: code[:], AddressHash: address[:], CountHash: counted[:],
+				Client: client.Address, Network: client.Network, Known: r.Known,
+				TtlSeconds: authn.EmailCodeTTL.Seconds(),
+			})
+		},
+	})
+	if err != nil {
+		return err
+	}
+	if !issued {
+		return authn.ErrEmailCodeRateLimited
+	}
+	return nil
+}
+
+// Abandon implements authn.EmailCodeStore.
+func (s *EmailCodeStore) Abandon(ctx context.Context, flow authn.EmailFlow) error {
+	hash := flow.Hash()
+	return pgxerr.Classify(db.New(s.pool).AbandonEmailCode(ctx, hash[:]), "abandon email code", nil, nil)
+}
+
+// Try implements authn.EmailCodeStore.
+func (s *EmailCodeStore) Try(ctx context.Context, flow authn.EmailFlow, address mail.Address, code authn.EmailCode) error {
+	hash := flow.Hash()
+	row, err := db.New(s.pool).TryEmailCode(ctx, db.TryEmailCodeParams{FlowHash: hash[:], MaxTries: authn.MaxEmailCodeTries})
+	if err != nil {
+		return pgxerr.Classify(err, "try email code", authn.ErrCodeRejected, nil)
+	}
+	wantAddress, wantCode := mail.HashOf(address), code.HashWith(flow)
+	if subtle.ConstantTimeCompare(row.AddressHash, wantAddress[:])&subtle.ConstantTimeCompare(row.CodeHash, wantCode[:]) != 1 {
+		return authn.ErrCodeRejected
+	}
+	return nil
+}
+
+// GiveBack implements authn.EmailCodeStore.
+func (s *EmailCodeStore) GiveBack(ctx context.Context, flow authn.EmailFlow) error {
+	hash := flow.Hash()
+	return pgxerr.Classify(db.New(s.pool).GiveBackEmailCodeTry(ctx, hash[:]), "give back email code try", nil, nil)
+}
+
+// SignUp implements authn.EmailCodeStore.
+func (s *EmailCodeStore) SignUp(ctx context.Context, flow authn.EmailFlow, address mail.Address, a authn.Account, token string, sess *authn.Session) error {
+	return s.spend(ctx, flow, address, "sign up with email", func(tx pgx.Tx, q *db.Queries) error {
+		if err := InsertAccount(ctx, tx, a); err != nil {
+			return err
+		}
+		return createSession(ctx, q, token, sess)
+	})
+}
+
+// Reset implements authn.EmailCodeStore.
+func (s *EmailCodeStore) Reset(ctx context.Context, flow authn.EmailFlow, address mail.Address, fresh authn.Verifier, token string, sess *authn.Session) error {
+	return s.spend(ctx, flow, address, "reset password", func(_ pgx.Tx, q *db.Queries) error {
+		user := sess.User.String()
+		if err := q.LockPassword(ctx, user); err != nil {
+			return pgxerr.Classify(err, "lock password", nil, nil)
+		}
+		reset, err := q.ResetPassword(ctx, db.ResetPasswordParams{UserGrn: user, Verifier: string(fresh)})
+		if err != nil {
+			return pgxerr.Classify(err, "reset password", nil, nil)
+		}
+		if reset == 0 {
+			return authn.ErrAccountAbsent
+		}
+		return createSession(ctx, q, token, sess)
+	})
+}
+
+// spend does what flow's code allows in the transaction that spends it
+// and every other code of address.
+func (s *EmailCodeStore) spend(ctx context.Context, flow authn.EmailFlow, address mail.Address, action string,
+	do func(pgx.Tx, *db.Queries) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, action, nil, nil)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	q, of, own := db.New(tx), mail.HashOf(address), flow.Hash()
+	spent, err := q.SpendEmailCodes(ctx, of[:])
+	if err != nil {
+		return pgxerr.Classify(err, action, nil, nil)
+	}
+	if !slices.ContainsFunc(spent, func(hash []byte) bool { return bytes.Equal(hash, own[:]) }) {
+		return authn.ErrCodeRejected
+	}
+	if err := do(tx, q); err != nil {
+		return err
+	}
+	return pgxerr.Classify(tx.Commit(ctx), action, nil, nil)
+}

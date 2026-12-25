@@ -16,13 +16,12 @@ import {
   safeContinuePath,
 } from "@garam/platform-sdk-ts/return-path";
 
-import { keepSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
 import { readLocale } from "@/lib/locale-server";
 import { registeredLandingOf } from "@/lib/sign-in-target";
 
 import { AGE_CONFIRMED } from "../age-confirmed";
 import { FORM_INCOMPLETE, refusalIn } from "../refusal-words";
-import { forwardedChain } from "./forwarded-chain";
+import { keepSignIn, signInHeaders } from "./sign-in-request";
 
 /** A field of the register form a refusal can be about. */
 export type RegisterField = "invitationToken" | "username" | "password";
@@ -95,10 +94,7 @@ async function register(
   try {
     const response = await garamRequest("/auth/password/register", {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(await forwardedChain()),
-      },
+      headers: await signInHeaders(),
       body: JSON.stringify({
         ...(invitationToken === null ? {} : { invitationToken }),
         username: username.value,
@@ -106,7 +102,7 @@ async function register(
         ageConfirmed: formData.get(AGE_CONFIRMED) === "true",
       } satisfies components["schemas"]["PasswordRegistration"]),
     });
-    await keepSessionCookie(response);
+    await keepSignIn(response);
   } catch (error) {
     // An unreachable API is a state the form renders, not a throw: the
     // boundary would replace the form and lose what was typed into it.

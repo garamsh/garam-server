@@ -189,6 +189,7 @@ func rowToUser(row db.User) (*user.User, error) {
 		Preferences: prefs,
 		CreatedAt:   row.CreatedAt.Time,
 		UpdatedAt:   row.UpdatedAt.Time,
+		Deletion:    user.Deletion{RequestedAt: row.DeletionRequestedAt.Time, DueAt: row.DeletionDueAt.Time, StartedAt: row.DeletionStartedAt.Time},
 	}, nil
 }
 

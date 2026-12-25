@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -11,19 +12,34 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// CreateOrg persists a new Organization.
-func (s *Store) CreateOrg(ctx context.Context, o *org.Organization) error {
-	err := s.q.CreateOrg(ctx, db.CreateOrgParams{
-		Grn:       o.GRN.String(),
-		Name:      o.Name,
-		CreatedAt: pgxtype.Timestamptz(o.CreatedAt),
-		UpdatedAt: pgxtype.Timestamptz(o.UpdatedAt),
+// CreateOrg persists a new Organization with the members it begins with.
+func (s *Store) CreateOrg(ctx context.Context, o *org.Organization, members ...*org.Membership) error {
+	return s.inTx(ctx, "create org", func(tx pgx.Tx) error {
+		for _, m := range members {
+			if err := userpg.HoldOpen(ctx, tx, m.User); err != nil {
+				return err
+			}
+		}
+		if err := db.New(tx).CreateOrg(ctx, db.CreateOrgParams{
+			Grn:       o.GRN.String(),
+			Name:      o.Name,
+			CreatedAt: pgxtype.Timestamptz(o.CreatedAt),
+			UpdatedAt: pgxtype.Timestamptz(o.UpdatedAt),
+		}); err != nil {
+			return pgxerr.Classify(err, "create org", nil, nil)
+		}
+		for _, m := range members {
+			if err := addMember(ctx, tx, m); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
-	return pgxerr.Classify(err, "create org", nil, nil)
 }
 
 // GetOrg returns the Organization with the given GRN, or

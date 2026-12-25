@@ -51,7 +51,7 @@ func newBootstrapOwnerCommand() *cobra.Command {
 			"is never an argument, so it reaches neither a process list nor a shell history.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			password, err := readPasswordLine(cmd.InOrStdin())
+			password, err := readLine(cmd.InOrStdin(), "password")
 			if err != nil {
 				return err
 			}
@@ -75,11 +75,11 @@ func newBootstrapOwnerCommand() *cobra.Command {
 	return cmd
 }
 
-// readPasswordLine reads the password from the first line of r.
-func readPasswordLine(r io.Reader) (string, error) {
+// readLine reads what from the first line of r.
+func readLine(r io.Reader, what string) (string, error) {
 	line, err := bufio.NewReader(r).ReadString('\n')
 	if err != nil && !(errors.Is(err, io.EOF) && line != "") {
-		return "", errorx.New(errorx.KindInvalidArgument, "the password is read from standard input, one line")
+		return "", errorx.New(errorx.KindInvalidArgument, "the "+what+" is read from standard input, one line")
 	}
 	return strings.TrimRight(line, "\r\n"), nil
 }

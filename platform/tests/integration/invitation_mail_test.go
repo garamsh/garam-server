@@ -27,7 +27,7 @@ func mailedInvitation(t *testing.T, orgs *orgpg.Store, owner grn.GRN, address st
 	require.NoError(t, err)
 	inv := org.NewInvitation(token, grn.Org("acme"), org.RoleMember, owner, time.Now().UTC().Add(time.Hour))
 	if address != "" {
-		h := mail.HashOf(address)
+		h := addressHash(t, address)
 		inv.Email = &h
 	}
 	require.NoError(t, orgs.CreateInvitation(context.Background(), inv))
@@ -59,7 +59,7 @@ func TestAcceptInvitation_AdmitsOnlyTheAccountVerifiedForTheAddress(t *testing.T
 	ctx := context.Background()
 	addresses := mailpg.New(p)
 	ada, eve := newUser("ada"), newUser("eve")
-	adaHash, eveHash := mail.HashOf("ada@example.com"), mail.HashOf("eve@example.com")
+	adaHash, eveHash := addressHash(t, "ada@example.com"), addressHash(t, "eve@example.com")
 	require.NoError(t, addresses.RecordSignInAddress(ctx, ada, &adaHash))
 	require.NoError(t, addresses.RecordSignInAddress(ctx, eve, &eveHash))
 
@@ -84,7 +84,7 @@ func TestAcceptInvitation_TakesAMailedInvitationFromAnAccountWithNoVerifiedAddre
 	ctx := context.Background()
 	addresses := mailpg.New(p)
 	pat := newUser("pat")
-	elsewhere := mail.HashOf("pat@elsewhere.example")
+	elsewhere := addressHash(t, "pat@elsewhere.example")
 	require.NoError(t, addresses.RecordSignInAddress(ctx, pat, &elsewhere))
 	_, err := orgs.AcceptInvitation(ctx, mailedInvitation(t, orgs, owner, "pat@example.com"), pat)
 	require.ErrorIs(t, err, org.ErrInvitationOtherAccount, "control: a verified address is checked")
@@ -169,7 +169,7 @@ func TestSuppressions_KeepTheFirstCause(t *testing.T) {
 	p := pool(t)
 	ctx := context.Background()
 	store := mailpg.New(p)
-	h := mail.HashOf("gone@example.com")
+	h := addressHash(t, "gone@example.com")
 
 	ok, err := store.Suppressed(ctx, h)
 	require.NoError(t, err)
@@ -183,4 +183,11 @@ func TestSuppressions_KeepTheFirstCause(t *testing.T) {
 	var cause string
 	require.NoError(t, p.QueryRow(ctx, `SELECT reason FROM mail_suppressions WHERE address_hash = $1`, h[:]).Scan(&cause))
 	assert.Equal(t, "bounce", cause)
+}
+
+func addressHash(t *testing.T, s string) mail.Hash {
+	t.Helper()
+	a, err := mail.ParseAddress(s)
+	require.NoError(t, err)
+	return mail.HashOf(a)
 }

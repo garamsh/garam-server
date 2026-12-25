@@ -208,7 +208,7 @@ func (i *Issuer) Authorize(ctx context.Context, query url.Values, signIn string)
 		if slices.Contains(prompts, "none") {
 			return refuse("login_required", "no one is signed in"), nil
 		}
-		return i.signInFirst(query), nil
+		return i.signInFirst(query, slices.Contains(prompts, "login")), nil
 	}
 	code, err := authn.NewToken()
 	if err != nil {
@@ -222,7 +222,7 @@ func (i *Issuer) Authorize(ctx context.Context, query url.Values, signIn string)
 	case errors.Is(err, authn.ErrSessionNotFound) && slices.Contains(prompts, "none"):
 		return refuse("login_required", "no one is signed in"), nil
 	case errors.Is(err, authn.ErrSessionNotFound):
-		return i.signInFirst(query), nil
+		return i.signInFirst(query, false), nil
 	case err != nil:
 		return "", err
 	}
@@ -255,8 +255,9 @@ func (i *Issuer) redirect(uri string, params url.Values, state string) string {
 // origin's /login, and the request it continues to a path on that
 // origin. The prompt is dropped from it, so the request made after a
 // sign-in that `prompt=login` asked for issues the code rather than
-// asking again.
-func (i *Issuer) signInFirst(query url.Values) string {
+// asking again. again has the page ask although somebody is signed in,
+// which it otherwise passes by.
+func (i *Issuer) signInFirst(query url.Values, again bool) string {
 	next := url.Values{}
 	for name, values := range query {
 		if name != "prompt" {
@@ -265,7 +266,11 @@ func (i *Issuer) signInFirst(query url.Values) string {
 	}
 	origin := strings.TrimSuffix(i.issuer, "/api")
 	continueTo := "/api" + AuthorizePath + "?" + next.Encode()
-	return origin + "/login?" + url.Values{"continue": {continueTo}}.Encode()
+	page := url.Values{"continue": {continueTo}}
+	if again {
+		page.Set("again", "1")
+	}
+	return origin + "/login?" + page.Encode()
 }
 
 // grantedScope answers the scope granted for requested: `openid`, and
@@ -484,7 +489,7 @@ func (i *Issuer) UserInfo(ctx context.Context, token string) (UserInfo, error) {
 	}
 	session, err := i.sessions.Get(ctx, token)
 	switch {
-	case errors.Is(err, authn.ErrSessionNotFound):
+	case noSession(err):
 		return UserInfo{}, ErrInvalidToken
 	case err != nil:
 		return UserInfo{}, err

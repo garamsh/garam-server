@@ -50,6 +50,8 @@ type Host struct {
 	calls    Sender
 	log      *slog.Logger
 	now      func() time.Time
+	// recheckEvery is RecheckEvery outside a test.
+	recheckEvery time.Duration
 
 	mu      sync.Mutex
 	checked map[string]checked
@@ -67,7 +69,7 @@ func NewHost(host string, sessions *Sessions, check Checker, calls Sender, log *
 		log = slog.New(slog.DiscardHandler)
 	}
 	return &Host{host: host, sessions: sessions, check: check, calls: calls, log: log, now: time.Now,
-		checked: map[string]checked{}}
+		recheckEvery: RecheckEvery, checked: map[string]checked{}}
 }
 
 // Serves answers whether r is for a preview host.
@@ -147,7 +149,7 @@ func (h *Host) authorized(r *http.Request, token string, s Session) (string, err
 	h.mu.Lock()
 	last, ok := h.checked[key]
 	h.mu.Unlock()
-	if ok && now.Sub(last.at) < RecheckEvery {
+	if ok && now.Sub(last.at) < h.recheckEvery {
 		return last.record, nil
 	}
 	record, err := h.check(r, s)
@@ -162,7 +164,7 @@ func (h *Host) authorized(r *http.Request, token string, s Session) (string, err
 	}
 	h.mu.Lock()
 	for k, c := range h.checked {
-		if now.Sub(c.at) >= RecheckEvery {
+		if now.Sub(c.at) >= h.recheckEvery {
 			delete(h.checked, k)
 		}
 	}
@@ -259,10 +261,10 @@ func (h *Host) socket(w http.ResponseWriter, r *http.Request, s Session, token, 
 	_, _ = io.Copy(conn, resp.Body)
 }
 
-// watch ends a WebSocket when its session lapses or its person may no
-// longer read the bot, asking at least every RecheckEvery.
+// watch ends a WebSocket when its session lapses or is ended, or its
+// person may no longer read the bot, asking at least every RecheckEvery.
 func (h *Host) watch(ctx context.Context, cancel context.CancelFunc, conn net.Conn, r *http.Request, s Session, token string) {
-	ticker := time.NewTicker(RecheckEvery)
+	ticker := time.NewTicker(h.recheckEvery)
 	defer ticker.Stop()
 	lapse := time.NewTimer(time.Until(s.ExpiresAt))
 	defer lapse.Stop()
@@ -272,7 +274,7 @@ func (h *Host) watch(ctx context.Context, cancel context.CancelFunc, conn net.Co
 			return
 		case <-lapse.C:
 		case <-ticker.C:
-			if _, err := h.authorized(r.WithContext(ctx), token, s); err == nil {
+			if h.stands(ctx, r, token, s) {
 				continue
 			}
 		}
@@ -280,6 +282,16 @@ func (h *Host) watch(ctx context.Context, cancel context.CancelFunc, conn net.Co
 		_ = conn.Close()
 		return
 	}
+}
+
+// stands reports whether token still opens s and its person may still
+// read the bot.
+func (h *Host) stands(ctx context.Context, r *http.Request, token string, s Session) bool {
+	if _, ok, err := h.sessions.Find(ctx, token, s.Target); err != nil || !ok {
+		return false
+	}
+	_, err := h.authorized(r.WithContext(ctx), token, s)
+	return err == nil
 }
 
 // callURL is the call on s's workspace for the browser's u: the port

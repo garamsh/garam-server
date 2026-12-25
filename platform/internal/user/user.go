@@ -47,6 +47,8 @@ type User struct {
 	Preferences Preferences
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// Deletion is where the deletion of the account stands.
+	Deletion Deletion
 	// OnBehalfOf is the person or organization a bot acts for where the
 	// bot is a *User only because it presented a delegated token, and
 	// zero for everyone else. Only the API's authentication of that

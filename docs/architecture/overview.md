@@ -444,6 +444,7 @@ list below is today's tree
 - `platform/internal/org/` — organizations, groups, projects,
   memberships, invitations.
 - `platform/internal/user/` — human identities.
+- `platform/internal/account/` — deleting an account across the domains.
 
 `grn`, `errorx` and `listfilter` are the packages domains share with
 each other; `keyfile` holds the one rule key material files are read

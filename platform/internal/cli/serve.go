@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
@@ -259,6 +260,11 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	proxies := api.Proxies{Own: trustedProxies, Edge: edgeProxies}
+	emailCodes, err := emailSignUp(pool, invitationMail, proxies, obs.registry)
+	if err != nil {
+		return err
+	}
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool),
@@ -277,7 +283,7 @@ func serveAPI(cmd *cobra.Command) error {
 			CookieSecure: cookieSecure,
 			TokenURL:     tokenURL,
 			Connection:   connection,
-			Proxies:      api.Proxies{Own: trustedProxies, Edge: edgeProxies},
+			Proxies:      proxies,
 			// One connection stays for everything that is not a list.
 			OrgReadsAtOnce: max(1, int(pool.Config().MaxConns)-1),
 		},
@@ -308,17 +314,24 @@ func serveAPI(cmd *cobra.Command) error {
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
 		WithConnections(connections).
+		WithAccounts(accountpg.New(pool)).
 		WithSignIns(authnpg.NewSignInStore(pool)).
+		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool)).
 		WithSignInAddresses(mailpg.New(pool))
 	if invitationMail != nil {
 		srv.WithMail(*invitationMail)
+	}
+	if emailCodes != nil {
+		srv.WithEmailSignUp(*emailCodes)
 	}
 
 	// A meeting's start wakes the registered bots it names (ADR-0295).
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
 	// A page's updates are kept for thirty days (ADR-0380).
 	go documents.ForgetHistory(ctx, historyForgottenEvery)
+	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
+	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
 
 	gate, stopDelivery, err := startPolicyDelivery(ctx, pool, obs.logger, obs.registry)
 	if err != nil {
@@ -408,6 +421,10 @@ const seatTasksMovedEvery = 10 * time.Second
 // historyForgottenEvery is how often `serve api` deletes what is past
 // the time a page's updates are kept (ADR-0380).
 const historyForgottenEvery = time.Hour
+
+// attemptsForgottenEvery is how often `serve api` deletes the codes and
+// the attempts that bound nothing any more.
+const attemptsForgottenEvery = 10 * time.Minute
 
 // contactSearchersKept is how many callers' searches of a minute one
 // process counts at once.

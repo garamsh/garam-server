@@ -46,11 +46,12 @@ type Org struct {
 }
 
 type OrgMember struct {
-	OrgGrn      string
-	UserGrn     string
-	Role        string
-	CreatedAt   pgtype.Timestamptz
-	SuspendedAt pgtype.Timestamptz
+	OrgGrn              string
+	UserGrn             string
+	Role                string
+	CreatedAt           pgtype.Timestamptz
+	SuspendedAt         pgtype.Timestamptz
+	SuspendedByDeletion bool
 }
 
 type Project struct {

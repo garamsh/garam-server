@@ -561,7 +561,7 @@ func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
 }
 
 const getOrgMember = `-- name: GetOrgMember :one
-SELECT org_grn, user_grn, role, created_at, suspended_at FROM org_members WHERE org_grn = $1 AND user_grn = $2
+SELECT org_grn, user_grn, role, created_at, suspended_at, suspended_by_deletion FROM org_members WHERE org_grn = $1 AND user_grn = $2
 `
 
 type GetOrgMemberParams struct {
@@ -578,6 +578,7 @@ func (q *Queries) GetOrgMember(ctx context.Context, arg GetOrgMemberParams) (Org
 		&i.Role,
 		&i.CreatedAt,
 		&i.SuspendedAt,
+		&i.SuspendedByDeletion,
 	)
 	return i, err
 }
@@ -1239,7 +1240,7 @@ func (q *Queries) ListMemberGroups(ctx context.Context, arg ListMemberGroupsPara
 }
 
 const listOrgMembers = `-- name: ListOrgMembers :many
-SELECT org_grn, user_grn, role, created_at, suspended_at FROM org_members WHERE org_grn = $1 ORDER BY user_grn
+SELECT org_grn, user_grn, role, created_at, suspended_at, suspended_by_deletion FROM org_members WHERE org_grn = $1 ORDER BY user_grn
 `
 
 func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMember, error) {
@@ -1257,6 +1258,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 			&i.Role,
 			&i.CreatedAt,
 			&i.SuspendedAt,
+			&i.SuspendedByDeletion,
 		); err != nil {
 			return nil, err
 		}
@@ -1527,6 +1529,17 @@ func (q *Queries) LockProjectPages(ctx context.Context, projectGrn string) error
 	return err
 }
 
+const memberIsClosing = `-- name: MemberIsClosing :one
+SELECT EXISTS (SELECT 1 FROM users WHERE grn = $1 AND deletion_requested_at IS NOT NULL)
+`
+
+func (q *Queries) MemberIsClosing(ctx context.Context, userGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, memberIsClosing, userGrn)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const moveGroup = `-- name: MoveGroup :one
 UPDATE groups SET parent_grn = $1, updated_at = $2 WHERE grn = $3
 RETURNING grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn, contact_grn
@@ -1754,7 +1767,7 @@ func (q *Queries) RenewDeletion(ctx context.Context, arg RenewDeletionParams) (i
 
 const resumeOrgMember = `-- name: ResumeOrgMember :one
 UPDATE org_members SET suspended_at = NULL
-WHERE org_grn = $1 AND user_grn = $2 RETURNING org_grn, user_grn, role, created_at, suspended_at
+WHERE org_grn = $1 AND user_grn = $2 RETURNING org_grn, user_grn, role, created_at, suspended_at, suspended_by_deletion
 `
 
 type ResumeOrgMemberParams struct {
@@ -1771,6 +1784,7 @@ func (q *Queries) ResumeOrgMember(ctx context.Context, arg ResumeOrgMemberParams
 		&i.Role,
 		&i.CreatedAt,
 		&i.SuspendedAt,
+		&i.SuspendedByDeletion,
 	)
 	return i, err
 }
@@ -1925,7 +1939,7 @@ func (q *Queries) SetGroupIntro(ctx context.Context, arg SetGroupIntroParams) er
 }
 
 const setOrgMemberRole = `-- name: SetOrgMemberRole :one
-UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2 RETURNING org_grn, user_grn, role, created_at, suspended_at
+UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2 RETURNING org_grn, user_grn, role, created_at, suspended_at, suspended_by_deletion
 `
 
 type SetOrgMemberRoleParams struct {
@@ -1943,6 +1957,7 @@ func (q *Queries) SetOrgMemberRole(ctx context.Context, arg SetOrgMemberRolePara
 		&i.Role,
 		&i.CreatedAt,
 		&i.SuspendedAt,
+		&i.SuspendedByDeletion,
 	)
 	return i, err
 }
@@ -1960,8 +1975,9 @@ func (q *Queries) SignInAddress(ctx context.Context, userGrn string) ([]byte, er
 }
 
 const suspendOrgMember = `-- name: SuspendOrgMember :one
-UPDATE org_members SET suspended_at = COALESCE(suspended_at, $1)
-WHERE org_grn = $2 AND user_grn = $3 RETURNING org_grn, user_grn, role, created_at, suspended_at
+UPDATE org_members SET suspended_by_deletion = false,
+    suspended_at = CASE WHEN suspended_by_deletion THEN $1 ELSE COALESCE(suspended_at, $1) END
+WHERE org_grn = $2 AND user_grn = $3 RETURNING org_grn, user_grn, role, created_at, suspended_at, suspended_by_deletion
 `
 
 type SuspendOrgMemberParams struct {
@@ -1970,6 +1986,9 @@ type SuspendOrgMemberParams struct {
 	UserGrn string
 }
 
+// A suspension the member's own request to delete their account made
+// becomes an administrator's, which keeping the account does not end
+// (garam ADR-0420 decision 7).
 func (q *Queries) SuspendOrgMember(ctx context.Context, arg SuspendOrgMemberParams) (OrgMember, error) {
 	row := q.db.QueryRow(ctx, suspendOrgMember, arg.At, arg.OrgGrn, arg.UserGrn)
 	var i OrgMember
@@ -1979,6 +1998,7 @@ func (q *Queries) SuspendOrgMember(ctx context.Context, arg SuspendOrgMemberPara
 		&i.Role,
 		&i.CreatedAt,
 		&i.SuspendedAt,
+		&i.SuspendedByDeletion,
 	)
 	return i, err
 }

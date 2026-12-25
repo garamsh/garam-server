@@ -42,7 +42,7 @@ async function signIn(username: string, password: string) {
   const { container } = render(<PasswordSignInForm locale="en" />);
   const form = within(container);
 
-  await enter(user, form.getByLabelText("Username"), username);
+  await enter(user, form.getByLabelText("Email or username"), username);
   await enter(user, form.getByLabelText("Password"), password);
   await user.click(form.getByRole("button", { name: "Sign in" }));
 
@@ -84,7 +84,7 @@ describe("password sign-in form", () => {
     refuses(401, "unauthenticated", "no");
     const user = userEvent.setup();
     const form = within(render(<PasswordSignInForm locale="en" />).container);
-    await enter(user, form.getByLabelText("Username"), "alice");
+    await enter(user, form.getByLabelText("Email or username"), "alice");
     await enter(user, form.getByLabelText("Password"), PASSWORD);
     await user.click(form.getByRole("button", { name: "Sign in" }));
 
@@ -92,7 +92,7 @@ describe("password sign-in form", () => {
     expect(refusal).toHaveTextContent(PASSWORD_REFUSED);
     // ADR-0041: the answer names neither field, so neither is invalid
     // and neither is described by the sentence.
-    for (const label of ["Username", "Password"]) {
+    for (const label of ["Email or username", "Password"]) {
       const field = form.getByLabelText(label);
       expect(field).not.toHaveAttribute("aria-invalid");
       expect(field).not.toHaveAccessibleDescription(PASSWORD_REFUSED);
@@ -122,7 +122,7 @@ describe("password sign-in form", () => {
         next="/console/invitations/secret-token"
       />,
     );
-    await enter(user, screen.getByLabelText("Username"), "alice");
+    await enter(user, screen.getByLabelText("Email or username"), "alice");
     await enter(user, screen.getByLabelText("Password"), PASSWORD);
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
@@ -179,7 +179,7 @@ describe("password sign-in form", () => {
     const refused = await signIn("alice", PASSWORD);
 
     expect(refused.refusal).toBe(REFUSAL_COPY.unreachable);
-    expect(screen.getByLabelText("Username")).toHaveValue("alice");
+    expect(screen.getByLabelText("Email or username")).toHaveValue("alice");
   });
 
   it("names both fields with a label and never with a placeholder", () => {
@@ -187,7 +187,7 @@ describe("password sign-in form", () => {
 
     // A placeholder is gone as soon as the field is typed into, so a
     // form that named its fields that way names them only while empty.
-    expect(screen.getByLabelText("Username")).not.toHaveAttribute(
+    expect(screen.getByLabelText("Email or username")).not.toHaveAttribute(
       "placeholder",
     );
     expect(screen.getByLabelText("Password")).not.toHaveAttribute(

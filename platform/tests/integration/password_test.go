@@ -140,7 +140,7 @@ func TestPasswordAttemptStore_BoundsWhatIsLive(t *testing.T) {
 		{"one sign-in's changes", authn.MaxPasswordAttemptsPerHolder,
 			func(i int) authn.PasswordAttempt { return authn.NewChangeAttempt(fmt.Sprint(i), "sign-in", "alice") },
 			[]authn.PasswordAttempt{authn.NewChangeAttempt("beside", "another", "alice")}},
-		{"one account's changes", authn.MaxPasswordChangeAttemptsPerAccount,
+		{"one account's changes", authn.MaxPasswordAttemptsPerAccount,
 			func(i int) authn.PasswordAttempt {
 				return authn.NewChangeAttempt(fmt.Sprint(i), fmt.Sprint("sign-in-", i), "alice")
 			},

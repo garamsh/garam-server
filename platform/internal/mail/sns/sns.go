@@ -193,12 +193,20 @@ func (h *Handler) take(ctx context.Context, message string) (int, error) {
 			addresses = append(addresses, r.EmailAddress)
 		}
 	}
-	for _, a := range addresses {
+	taken := 0
+	for _, sent := range addresses {
+		// garam mailed to no address it does not parse, so an event about
+		// one names nobody it would mail again.
+		a, err := mail.ParseAddress(sent)
+		if err != nil {
+			continue
+		}
 		if err := h.cfg.Suppressions.Suppress(ctx, mail.HashOf(a), cause); err != nil {
 			return 0, err
 		}
+		taken++
 	}
-	return len(addresses), nil
+	return taken, nil
 }
 
 // verify checks env's signature against the certificate SNS names,

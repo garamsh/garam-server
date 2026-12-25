@@ -96,7 +96,7 @@ func TestPasswordChange_EndsEveryOtherSignInAndRecordsIt(t *testing.T) {
 	// A sign-in that checked the old password re-hashes it after the change.
 	rehashed, err := authn.NewVerifier(integrationPassword)
 	require.NoError(t, err)
-	require.NoError(t, credentials.Replace(ctx, alice, held, rehashed))
+	require.ErrorIs(t, credentials.Replace(ctx, alice, held, rehashed), authn.ErrPasswordRejected)
 	stored, err = credentials.Get(ctx, alice)
 	require.NoError(t, err)
 	assert.Equal(t, fresh, stored, "the new password stands")

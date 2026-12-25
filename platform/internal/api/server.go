@@ -10,6 +10,7 @@ import (
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
@@ -69,6 +70,7 @@ type Server struct {
 	operators   operator.Store
 	watches     watch.Service
 	sessions    authn.SessionStore
+	accounts    account.Store
 	states      authn.OAuthStateStore
 	credentials authn.PasswordCredentialStore
 	attempts    authn.PasswordAttemptStore
@@ -78,6 +80,12 @@ type Server struct {
 	// signUps bounds the sign-ups that present no invitation
 	// (ADR-0353); nil refuses them.
 	signUps authn.SignUpAttemptStore
+	// emailSignUp mails the codes that prove an address (garam ADR-0421);
+	// nil mails none.
+	emailSignUp *EmailSignUp
+	// knownBrowsers are those a person signed in on with a password; nil
+	// knows none.
+	knownBrowsers authn.KnownBrowserStore
 	// mail mails an invitation (ADR-0359); nil sends none.
 	mail *InvitationMail
 	// signInAddresses keeps the verified address each user signs in

@@ -5,7 +5,7 @@ import {
   parseUsername,
   PASSWORD_REFUSED,
 } from "@garam/platform-sdk-ts/password-credentials";
-import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { REFUSAL_COPY, refusalCopy } from "@garam/platform-sdk-ts/refusal-copy";
 
 import { FORM_INCOMPLETE, refusalIn } from "../refusal-words";
 
@@ -30,6 +30,15 @@ describe("refusalIn", () => {
     ["a short password", refused(parsePassword("short"))],
     ["too many requests", REFUSAL_COPY.tooManyRequests],
     ["garam not answering", REFUSAL_COPY.unreachable],
+    [
+      "a username where an address is needed",
+      refusalCopy({
+        status: 409,
+        kind: "failed_precondition",
+        message: "",
+        reason: "email_required",
+      }),
+    ],
   ])("says %s in Korean on a Korean page", (_case, sentence) => {
     const korean = refusalIn("ko", sentence);
 

@@ -15,6 +15,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/connection/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -77,6 +79,13 @@ func (s *Store) TakeFlow(ctx context.Context, stateHash []byte, user grn.GRN) (c
 func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connection.Sealed) (bool, error) {
 	var replaced bool
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		by, err := grn.Parse(r.ConnectedBy)
+		if err != nil {
+			return err
+		}
+		if err := userpg.HoldOpen(ctx, tx, by, r.Org); err != nil {
+			return err
+		}
 		q := db.New(tx)
 		held, err := q.LockConnection(ctx, db.LockConnectionParams{OrgGrn: r.Org.String(), Name: r.Name})
 		switch {
@@ -110,7 +119,8 @@ func (s *Store) Connect(ctx context.Context, r connection.Record, sealed connect
 		}
 		return record(ctx, q, r.Org, r.Name, event, r.ConnectedBy)
 	})
-	if errors.Is(err, connection.ErrProviderMismatch) || errors.Is(err, connection.ErrTooManyConnections) {
+	if errors.Is(err, connection.ErrProviderMismatch) || errors.Is(err, connection.ErrTooManyConnections) ||
+		errors.Is(err, user.ErrAccountClosing) {
 		return false, err
 	}
 	return replaced, pgxerr.Classify(err, "connect", nil, nil)
@@ -169,6 +179,31 @@ func (s *Store) Delete(ctx context.Context, org grn.GRN, name string, actor grn.
 		return err
 	}
 	return pgxerr.Classify(err, "delete connection", nil, nil)
+}
+
+// TakeOf removes in tx every connection who made, in whatever
+// organization, records each as disconnected by them and answers what is
+// to be revoked once tx commits.
+func TakeOf(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.Taken, error) {
+	const op = "take a person's connections"
+	q := db.New(tx)
+	rows, err := q.TakeConnectionsOf(ctx, who.String())
+	if err != nil {
+		return nil, pgxerr.Classify(err, op, nil, nil)
+	}
+	taken := make([]connection.Taken, 0, len(rows))
+	for _, row := range rows {
+		org, err := grn.Parse(row.OrgGrn)
+		if err != nil {
+			return nil, errorx.Wrap(err, op, errorx.KindInternal)
+		}
+		if err := record(ctx, q, org, row.Name, connection.EventDisconnected, who.String()); err != nil {
+			return nil, pgxerr.Classify(err, op, nil, nil)
+		}
+		r, sealed := fromRow(org, db.LockConnectionRow(row))
+		taken = append(taken, connection.Taken{Record: r, Sealed: sealed})
+	}
+	return taken, nil
 }
 
 // SetAllowList implements connection.Store: the list is replaced in

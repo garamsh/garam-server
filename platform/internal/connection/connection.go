@@ -147,6 +147,13 @@ type Renewal struct {
 	ReconnectNeeded bool
 }
 
+// Taken is a connection that was removed and whose tokens its provider is
+// still to revoke.
+type Taken struct {
+	Record Record
+	Sealed Sealed
+}
+
 // Store keeps an organization's connections, its connecting flows and
 // their audit events.
 type Store interface {
@@ -160,7 +167,9 @@ type Store interface {
 	// Connect keeps r and its tokens, replacing those of a connection
 	// of that name and keeping its allow list, and records who did it.
 	// It answers whether it replaced one, ErrProviderMismatch where the
-	// name is held with another provider, and ErrTooManyConnections.
+	// name is held with another provider, ErrTooManyConnections, and
+	// user.ErrAccountClosing where who connects it asked for their account
+	// to be deleted.
 	Connect(ctx context.Context, r Record, s Sealed) (bool, error)
 	// List answers the organization's connections by name.
 	List(ctx context.Context, org grn.GRN) ([]Record, error)

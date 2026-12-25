@@ -17,6 +17,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -205,7 +206,7 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Recor
 		}
 	}
 	if _, err := s.store.Connect(ctx, r, sealed); err != nil {
-		if errors.Is(err, pgxerr.ErrOrgDeleting) {
+		if errors.Is(err, pgxerr.ErrOrgDeleting) || errors.Is(err, user.ErrAccountClosing) {
 			s.giveBack(ctx, p, c, r, t)
 		}
 		return Record{}, err
@@ -214,7 +215,8 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Recor
 }
 
 // giveBack asks p to revoke the tokens of a connection refused because
-// its organization is being deleted: nobody keeps them. Any other refusal
+// its organization, or the account that made it, is being deleted: nobody
+// keeps them. Any other refusal
 // revokes nothing, for a provider may end with one token the connection
 // the organization already has.
 func (s *Service) giveBack(ctx context.Context, p Provider, c client, r Record, t tokens) {
@@ -249,7 +251,7 @@ func (s *Service) Disconnect(ctx context.Context, org grn.GRN, name string, acto
 	return s.store.Delete(ctx, org, name, actor)
 }
 
-// Revocations nobody waits long for: how many DisconnectAll asks at once,
+// Revocations nobody waits long for: how many are asked at once,
 // and how long a provider has for one.
 const (
 	revocationsAtOnce = 8
@@ -282,6 +284,22 @@ func (s *Service) DisconnectAll(ctx context.Context, org, actor grn.GRN) error {
 		})
 	}
 	return all.Wait()
+}
+
+// RevokeTaken asks the providers of connections already removed to revoke
+// them, for as long as ctx lasts. A failure is logged.
+func (s *Service) RevokeTaken(ctx context.Context, taken []Taken) {
+	var all errgroup.Group
+	all.SetLimit(revocationsAtOnce)
+	for _, t := range taken {
+		all.Go(func() error {
+			asking, cancel := context.WithTimeout(ctx, revocationWithin)
+			defer cancel()
+			s.askRevocation(asking, t.Record, t.Sealed)
+			return nil
+		})
+	}
+	_ = all.Wait()
 }
 
 // askRevocation asks r's provider to revoke it, where it names a
