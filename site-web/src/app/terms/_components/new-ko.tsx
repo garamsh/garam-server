@@ -42,7 +42,7 @@ export function NewTermsKo({ at }: { at: "" | "/upcoming" }) {
         <List>
           <li>
             설정에서 언제든 계정을 삭제할 수 있습니다. 7일 뒤에 지워지며, 그
-            전에 다시 로그인해 취소할 수 있습니다.
+            전에 다시 로그인해 &ldquo;계정 유지&rdquo;를 누르면 취소됩니다.
           </li>
           <li>조직에 쓴 글은 내 이름 없이 조직에 남습니다.</li>
           <li>
