@@ -1020,6 +1020,14 @@ in PostgreSQL's dead tuples until `VACUUM FULL` or a repack of the
 `cowork_` tables, and in the write-ahead log and the backups until those
 expire.
 
+**Checking.** `garam cowork check` opens every sealed row and prints, by
+table, how many rows there are, how many are in plaintext and how many
+do not open, and ends with an error where there is any of the last two.
+It holds no row and shows no text, so it runs beside `serve api`. The
+line `garam cowork check --count` printed before an upgrade, given to
+`--before`, has it end with an error where a table holds fewer rows than
+it did.
+
 **Going back a release.** No older pod starts before the last row is in
 plaintext. In this order:
 

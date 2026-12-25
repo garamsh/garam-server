@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -29,7 +28,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
-	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
@@ -884,19 +882,7 @@ func TestCoworkSealing_NoLogOrErrorNamesTextOrAKey(t *testing.T) {
 // the four commands through the root command, over a key file.
 func TestCoworkCommand_ShowsRotatesRewrapsAndUnsealsAsADeploymentDoes(t *testing.T) {
 	w := newSealedWorld(t, "sealcli")
-	kek := t.TempDir() + "/kek.hex"
-	require.NoError(t, os.WriteFile(kek, []byte(strings.Repeat("07", ca.KeySize)), 0o600))
-	t.Setenv("GARAM_DATABASE_URL", os.Getenv("GARAM_TEST_DATABASE_URL"))
-	t.Setenv("GARAM_COWORK_DEV_KEY_FILE", kek)
-	run := func(args ...string) (string, error) {
-		root := cli.NewRootCommand()
-		var out strings.Builder
-		root.SetArgs(append([]string{"cowork"}, args...))
-		root.SetOut(&out)
-		root.SetErr(io.Discard)
-		err := root.Execute()
-		return out.String(), err
-	}
+	run := coworkCommand(t, os.Getenv("GARAM_TEST_DATABASE_URL"))
 
 	out, err := run("status")
 	require.NoError(t, err)

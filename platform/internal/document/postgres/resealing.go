@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -106,6 +107,9 @@ type table struct {
 	// stays is that a row is never in plaintext: Unseal leaves it, and
 	// the server before the sealing reads no file of the store.
 	stays bool
+	// message is that its rows are what people and bots write to one
+	// another, which UnsealMessages takes alone.
+	message bool
 }
 
 func resizeNode(ctx context.Context, q *queries, id pgtype.UUID) error {
@@ -273,8 +277,8 @@ func (t table) batch() int {
 }
 
 // selection reads a batch of owner's rows under one version, past a
-// cursor.
-func (t table) selection(version int32) string {
+// cursor, and holds them where hold is set.
+func (t table) selection(version int32, hold bool) string {
 	values := make([]string, len(t.columns))
 	for i, c := range t.columns {
 		values[i] = "t." + c.sealed()
@@ -282,17 +286,20 @@ func (t table) selection(version int32) string {
 			values[i] = fmt.Sprintf(c.form.read, "t."+c.name)
 		}
 	}
-	shared := ""
-	if t.shared != "" {
-		shared = " FOR KEY SHARE OF " + t.shared + " SKIP LOCKED"
+	locks := ""
+	if hold {
+		locks = " FOR NO KEY UPDATE OF " + t.lock + " SKIP LOCKED"
+		if t.shared != "" {
+			locks += " FOR KEY SHARE OF " + t.shared + " SKIP LOCKED"
+		}
 	}
 	// The version is written out: the index over the rows at 0 serves
 	// a statement that names it.
 	return fmt.Sprintf(`SELECT %s, (%s)::bigint, %s, %s, %s FROM %s
 WHERE %s = $1 AND t.key_version = %d AND (%s, (%s)::bigint) > ($2::uuid, $3::bigint)
-ORDER BY 1, 2 LIMIT $4 FOR NO KEY UPDATE OF %s SKIP LOCKED%s`,
+ORDER BY 1, 2 LIMIT $4%s`,
 		t.key, t.sub, t.page, t.row, strings.Join(values, ", "), t.from,
-		t.owner, version, t.key, t.sub, t.lock, shared)
+		t.owner, version, t.key, t.sub, locks)
 }
 
 // change writes a row's values, sealed or plain at version 0, with the
@@ -325,8 +332,8 @@ func (t table) change(version int32) string {
 	return fmt.Sprintf("UPDATE %s t SET %s WHERE %s = $1 AND (%s)::bigint = $2", t.name, strings.Join(set, ", "), t.key, t.sub)
 }
 
-func (t table) read(ctx context.Context, tx pgx.Tx, owner seal.Owner, version int32, after cursor) ([]sealedRow, error) {
-	rows, err := tx.Query(ctx, t.selection(version), owner.GRN, after.key, after.sub, t.batch())
+func (t table) read(ctx context.Context, tx pgx.Tx, owner seal.Owner, version int32, after cursor, hold bool) ([]sealedRow, error) {
+	rows, err := tx.Query(ctx, t.selection(version, hold), owner.GRN, after.key, after.sub, t.batch())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read rows to seal", nil, nil)
 	}
@@ -391,6 +398,15 @@ func (t table) openScoped(ctx context.Context, q *queries, owner seal.Owner, r s
 	return out, nil
 }
 
+func (t table) logUnopened(ctx context.Context, r sealedRow, err error) {
+	id := uuidString(r.key)
+	if t.unnamed {
+		id = ""
+	}
+	slog.ErrorContext(ctx, "a sealed row does not open and is left",
+		slog.String("table", t.name), slog.String("id", id), slog.String("error", err.Error()))
+}
+
 // cursor is the last row a batch took.
 type cursor struct {
 	key pgtype.UUID
@@ -441,7 +457,7 @@ func (s *Store) rewrite(ctx context.Context, t table, owner seal.Owner, version 
 					return err
 				}
 			}
-			rows, err := t.read(ctx, tx, owner, version, after)
+			rows, err := t.read(ctx, tx, owner, version, after, true)
 			if err != nil {
 				return err
 			}
@@ -449,12 +465,7 @@ func (s *Store) rewrite(ctx context.Context, t table, owner seal.Owner, version 
 			for _, r := range rows {
 				values, err := t.open(ctx, q, owner, r)
 				if errorx.IsKind(err, errorx.KindDataLoss) {
-					id := uuidString(r.key)
-					if t.unnamed {
-						id = ""
-					}
-					slog.ErrorContext(ctx, "a sealed row does not open and is left",
-						slog.String("table", t.name), slog.String("id", id), slog.String("error", err.Error()))
+					t.logUnopened(ctx, r, err)
 					continue
 				}
 				if err != nil {
@@ -535,12 +546,12 @@ func (s *Store) owners(ctx context.Context, t table, condition string) (map[seal
 
 // Unsealed counts, by table, the rows still in plaintext.
 func (s *Store) Unsealed(ctx context.Context) (map[string]int64, error) {
-	return s.count(ctx, "= 0")
+	return s.count(ctx, sealedTables, "= 0")
 }
 
-func (s *Store) count(ctx context.Context, condition string) (map[string]int64, error) {
+func (s *Store) count(ctx context.Context, tables []table, condition string) (map[string]int64, error) {
 	out := map[string]int64{}
-	for _, t := range sealedTables {
+	for _, t := range tables {
 		if t.stays {
 			continue
 		}
@@ -571,7 +582,11 @@ type SpaceKey struct {
 
 // SpaceKeys lists every version of every owner's key.
 func (s *Store) SpaceKeys(ctx context.Context) ([]SpaceKey, error) {
-	rows, err := s.reads().AllSpaceKeys(ctx)
+	return listSpaceKeys(ctx, s.reads())
+}
+
+func listSpaceKeys(ctx context.Context, q *queries) ([]SpaceKey, error) {
+	rows, err := q.AllSpaceKeys(ctx)
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list the space keys", nil, nil)
 	}
@@ -783,7 +798,16 @@ const (
 // an error while a row is left sealed. No process may serve the api
 // meanwhile: it would go on sealing what it writes, and seal the rest
 // again once this returns.
-func (s *Store) Unseal(ctx context.Context) error {
+func (s *Store) Unseal(ctx context.Context) error { return s.unseal(ctx, sealedTables) }
+
+// UnsealMessages is Unseal for the rows people and bots write to one
+// another alone, for the release that seals the Cowork and not them. No
+// process may serve the api or the machines meanwhile.
+func (s *Store) UnsealMessages(ctx context.Context) error {
+	return s.unseal(ctx, slices.DeleteFunc(slices.Clone(sealedTables), func(t table) bool { return !t.message }))
+}
+
+func (s *Store) unseal(ctx context.Context, tables []table) error {
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return pgxerr.Classify(err, "unseal", nil, nil)
@@ -801,7 +825,7 @@ func (s *Store) Unseal(ctx context.Context) error {
 	}
 	for pass := 1; ; pass++ {
 		for _, k := range keys {
-			for _, t := range sealedTables {
+			for _, t := range tables {
 				if t.person != k.owner.Person || t.stays {
 					continue
 				}
@@ -814,7 +838,7 @@ func (s *Store) Unseal(ctx context.Context) error {
 				}
 			}
 		}
-		left, err := s.count(ctx, "> 0")
+		left, err := s.count(ctx, tables, "> 0")
 		if err != nil {
 			return err
 		}
@@ -835,7 +859,7 @@ func (s *Store) Unseal(ctx context.Context) error {
 		}
 	}
 	return errorx.New(errorx.KindFailedPrecondition,
-		"cowork: rows are left sealed; stop every process that serves the api and see the owners and the rows logged as not opening")
+		"cowork: rows are left sealed; stop every process that writes them and see the owners and the rows logged as not opening")
 }
 
 // RunSealing makes a pass at once and then every interval until ctx
