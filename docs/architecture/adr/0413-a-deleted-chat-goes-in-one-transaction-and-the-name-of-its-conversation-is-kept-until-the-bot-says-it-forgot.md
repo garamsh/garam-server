@@ -1,6 +1,8 @@
 # ADR 0413: A deleted chat goes in one transaction, and the name of its conversation is kept until the bot says it forgot
 
-> Status: accepted
+> Status: accepted, superseded in part by
+> [ADR-0418](./0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
+> (a turn being answered is not stopped)
 > Date: 2026-12-23
 
 The server's side of garam ADR-0413.
