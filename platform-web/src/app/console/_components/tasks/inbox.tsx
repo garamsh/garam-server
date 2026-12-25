@@ -450,7 +450,10 @@ function LetterPane({ letter }: { letter: Letter }) {
       <InboxDetailHead
         avatar={<InboxInitial name={letter.senderName} size="head" />}
         name={letter.senderName}
-        affiliation={<OrgBadge name={letter.orgName} />}
+        // A seat's request is from the organization itself.
+        affiliation={
+          letter.seat ? undefined : <OrgBadge name={letter.orgName} />
+        }
       />
       <InboxReading>
         {letter.seat ? (

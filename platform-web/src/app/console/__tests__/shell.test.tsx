@@ -300,6 +300,7 @@ describe("the menu", () => {
       "Products",
       "Members",
       "Bots",
+      "Seats",
       "Permissions",
       "Access log",
       "Connectors",
