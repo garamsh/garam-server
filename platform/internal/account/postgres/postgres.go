@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -49,7 +50,7 @@ func (s *Store) Standing(ctx context.Context, who grn.GRN) (account.Standing, er
 	if err != nil {
 		return account.Standing{}, pgxerr.Classify(err, op, nil, nil)
 	}
-	return account.Standing{Deletion: deletionOf(row.DeletionRequestedAt, row.DeletionStartedAt),
+	return account.Standing{Deletion: deletionOf(row.DeletionRequestedAt, row.DeletionDueAt, row.DeletionStartedAt),
 		HandOver: owned, Connections: int(connections)}, nil
 }
 
@@ -69,25 +70,21 @@ func (s *Store) Request(ctx context.Context, who grn.GRN) (user.Deletion, []conn
 			if len(owned) > 0 {
 				return &account.LastOwnerError{Organizations: owned}
 			}
-			at, err := q.RequestDeletion(ctx, g)
+			at, err := q.RequestDeletion(ctx, db.RequestDeletionParams{Grn: g, WaitSeconds: user.DeletionWait.Seconds()})
 			if err != nil {
 				return err
 			}
-			deletion.RequestedAt = at.Time
+			deletion = deletionOf(at.DeletionRequestedAt, at.DeletionDueAt, pgtype.Timestamptz{})
 			if err := q.RecordDeletion(ctx, db.RecordDeletionParams{SubjectGrn: g, Change: "deletion_requested"}); err != nil {
 				return err
 			}
 		}
-		for _, end := range []func(context.Context, string) error{
-			q.SuspendMemberships, q.EndSessionsOf, q.EndDeviceApprovalsOf, q.EndPreviewsOf,
-			q.EndConnectionFlowsOf, q.EndPresenceOf, q.EndBotCredentialsOf,
-		} {
-			if err := end(ctx, g); err != nil {
-				return err
-			}
+		err := each(ctx, g, q.SuspendMemberships, q.EndSessionsOf, q.EndDeviceApprovalsOf, q.EndPreviewsOf,
+			q.EndConnectionFlowsOf, q.EndPresenceOf, q.EndBotCredentialsOf)
+		if err != nil {
+			return err
 		}
-		var err error
-		taken, err = connectionpg.TakeOf(ctx, tx, who)
+		taken, err = takeConnections(ctx, tx, who)
 		return err
 	})
 	if err != nil {
@@ -103,10 +100,10 @@ func (s *Store) Cancel(ctx context.Context, who grn.GRN) error {
 			return nil
 		}
 		q, g := db.New(tx), who.String()
-		if err := q.ResumeMemberships(ctx, g); err != nil {
-			return err
-		}
-		if err := q.CancelDeletion(ctx, g); err != nil {
+		// A sign-in, an approval or a credential that was under way as the
+		// request was made may have been stored after it.
+		if err := each(ctx, g, q.EndDeviceSessionsOf, q.EndDeviceApprovalsOf, q.EndPreviewsOf, q.EndConnectionFlowsOf,
+			q.EndBotCredentialsOf, q.ResumeMemberships, q.CancelDeletion); err != nil {
 			return err
 		}
 		return q.RecordDeletion(ctx, db.RecordDeletionParams{SubjectGrn: g, Change: "deletion_cancelled"})
@@ -121,18 +118,63 @@ const (
 	// joined an organization, or a deadlock ended it, while it took its
 	// locks.
 	changeTries = 5
+	// connectionWait bounds the wait for the person's connections. A
+	// renewal keeps one locked while it asks the app's provider, and
+	// nobody waits for that in the person's organizations.
+	connectionWait = "500ms"
+	// connectionPause is how long nothing is held between two tries for the
+	// connections, and connectionTries is how many are made: with the waits
+	// they outlast the 15 seconds a provider is given.
+	connectionPause = time.Second
+	connectionTries = 14
 )
 
 // errJoined ends a try whose person is in an organization it does not
 // hold.
 var errJoined = errors.New("the account joined an organization meanwhile")
 
+// errRenewing ends a try that found one of the person's connections held.
+var errRenewing = errors.New("an app connection of the account is being renewed")
+
+// takeConnections is connectionpg.TakeOf, or errRenewing where one of them
+// is held longer than connectionWait.
+func takeConnections(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.Taken, error) {
+	q := db.New(tx)
+	if err := q.BoundLockWait(ctx, connectionWait); err != nil {
+		return nil, err
+	}
+	taken, err := connectionpg.TakeOf(ctx, tx, who)
+	if pgxerr.IsLockTimeout(err) {
+		return nil, errRenewing
+	}
+	if err != nil {
+		return nil, err
+	}
+	return taken, q.BoundLockWait(ctx, lockWait)
+}
+
+// outlastRenewal runs try, a transaction with takeConnections in it, until
+// none of the connections is held, or answers account.ErrBusy.
+func outlastRenewal(ctx context.Context, try func() error) error {
+	for range connectionTries {
+		if err := try(); !errors.Is(err, errRenewing) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(connectionPause):
+		}
+	}
+	return account.ErrBusy
+}
+
 // change runs do in a transaction that holds every organization who is in
 // and then who's account, unless erasing it has begun. The policy marks it
 // raised are recorded before the commit.
 func (s *Store) change(ctx context.Context, op string, who grn.GRN, do func(tx pgx.Tx, held user.Deletion) error) error {
 	for range changeTries {
-		err := s.try(ctx, who, do)
+		err := outlastRenewal(ctx, func() error { return s.try(ctx, who, do) })
 		switch {
 		case errors.Is(err, errJoined), pgxerr.IsDeadlock(err):
 			continue
@@ -178,7 +220,7 @@ func (s *Store) try(ctx context.Context, who grn.GRN, do func(tx pgx.Tx, held us
 	if slices.ContainsFunc(now, func(org string) bool { return !slices.Contains(orgs, org) }) {
 		return errJoined
 	}
-	held := deletionOf(row.DeletionRequestedAt, row.DeletionStartedAt)
+	held := deletionOf(row.DeletionRequestedAt, row.DeletionDueAt, row.DeletionStartedAt)
 	if held.Started() {
 		return user.ErrAccountErasing
 	}
@@ -207,6 +249,16 @@ func ownedAlone(ctx context.Context, q *db.Queries, who grn.GRN) ([]account.Owne
 	return owned, nil
 }
 
-func deletionOf(requested, started pgtype.Timestamptz) user.Deletion {
-	return user.Deletion{RequestedAt: requested.Time, StartedAt: started.Time}
+func deletionOf(requested, due, started pgtype.Timestamptz) user.Deletion {
+	return user.Deletion{RequestedAt: requested.Time, DueAt: due.Time, StartedAt: started.Time}
+}
+
+// each runs every one of do for the person g, in order.
+func each(ctx context.Context, g string, do ...func(context.Context, string) error) error {
+	for _, f := range do {
+		if err := f(ctx, g); err != nil {
+			return err
+		}
+	}
+	return nil
 }

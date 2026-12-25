@@ -41,10 +41,11 @@ way to sign in to the user, and goes with them
 garam ADR-0420 decides what a person's deletion of their account does.
 It reaches past the user row, so it is a package of its own,
 `platform/internal/account`, whose store changes the rows of the other
-domains in one transaction; the user row keeps when it was asked for and
-when erasing began (`user.Deletion`). An account is erased
-`user.DeletionWait`, seven days, after it was asked for, and is cut off
-from the moment it is.
+domains in one transaction; the user row keeps when it was asked for,
+when it is due and when erasing began (`user.Deletion`). An account is
+erased `user.DeletionWait`, seven days, after it was asked for, and is
+cut off from the moment it is. The date is stored at the request, so
+one a person was told stands when the wait is changed.
 
 - **Asking.** `PUT /v1/me/deletion` takes a browser session whose
   sign-in is at most `user.FreshSignIn`, ten minutes, old: the sign-in a
@@ -54,7 +55,7 @@ from the moment it is.
   with the organizations named, and nothing changes. A suspended owner
   is not an active one.
 - **What the request does**, all or nothing: it suspends the person's
-  active memberships, at the instant the deletion was asked for; ends
+  active memberships and marks them `suspended_by_deletion`; ends
   their sessions, approved devices and preview sessions, the
   credentials of the bots they registered and what their PCs said of
   presence; removes the app connections they made; and records
@@ -66,9 +67,19 @@ from the moment it is.
   answers 403 `account_closing` ([sign-in.md](./sign-in.md) §An account
   being deleted).
 - **Taking it back**, `DELETE /v1/me/deletion`, ends the suspensions the
-  request made, known by their instant, and none an administrator made
+  request made, known by their mark, and none an administrator made
   before it or since. App connections and ended sign-ins do not come
-  back. Once erasing has begun it is refused 409 `account_erasing`.
+  back, and it ends the sessions and approvals of devices and the
+  credentials of the person's bots once more, so that none that was
+  under way at the request outlives it. Once erasing has begun it is
+  refused 409 `account_erasing`.
+- **A connection being renewed** is locked while its provider is asked,
+  for 15 seconds at most. The request waits half a second for it, lets
+  go of everything it holds and begins again, so the person's
+  organizations are not held up meanwhile.
+- **What is open already ends** within a minute: a watch of a bot, a
+  live page and a preview's WebSocket ask again whether the sign-in
+  they were opened with stands.
 - **Nobody joins meanwhile.** Making an organization, an invitation or a
   membership, and connecting an app, hold the user row open
   (`userpg.HoldOpen`), so of one of them and a request at the same time

@@ -15,10 +15,10 @@ FROM (SELECT unnest(@org_grns::text[]) AS org_grn ORDER BY org_grn) o;
 SELECT 1 FROM orgs WHERE grn = ANY(@org_grns::text[]) ORDER BY grn FOR UPDATE;
 
 -- name: LockUser :one
-SELECT deletion_requested_at, deletion_started_at FROM users WHERE grn = $1 FOR UPDATE;
+SELECT deletion_requested_at, deletion_due_at, deletion_started_at FROM users WHERE grn = $1 FOR UPDATE;
 
 -- name: GetDeletion :one
-SELECT deletion_requested_at, deletion_started_at FROM users WHERE grn = $1;
+SELECT deletion_requested_at, deletion_due_at, deletion_started_at FROM users WHERE grn = $1;
 
 -- The organizations a person owns that no other owner is active in,
 -- whether or not the person is suspended there.
@@ -35,14 +35,20 @@ ORDER BY o.grn;
 SELECT count(*) FROM connections WHERE connected_by = $1;
 
 -- name: RequestDeletion :one
-UPDATE users SET deletion_requested_at = now() WHERE grn = $1 RETURNING deletion_requested_at;
+UPDATE users SET deletion_requested_at = now(),
+    deletion_due_at = now() + make_interval(secs => @wait_seconds::float8)
+WHERE grn = @grn RETURNING deletion_requested_at, deletion_due_at;
 
 -- name: SuspendMemberships :exec
-UPDATE org_members m SET suspended_at = u.deletion_requested_at
+UPDATE org_members m SET suspended_at = u.deletion_requested_at, suspended_by_deletion = true
 FROM users u WHERE u.grn = $1 AND m.user_grn = u.grn AND m.suspended_at IS NULL;
 
 -- name: EndSessionsOf :exec
 DELETE FROM sessions WHERE user_grn = $1;
+
+-- The sessions of devices. A browser's stay, the caller's among them.
+-- name: EndDeviceSessionsOf :exec
+DELETE FROM sessions WHERE user_grn = $1 AND kind = 'cli';
 
 -- name: EndDeviceApprovalsOf :exec
 DELETE FROM device_authorizations WHERE user_grn = @user_grn::text;
@@ -61,11 +67,11 @@ DELETE FROM registered_bot_credentials c USING registered_bots b
 WHERE b.grn = c.bot_grn AND b.owner_grn = $1;
 
 -- name: ResumeMemberships :exec
-UPDATE org_members m SET suspended_at = NULL
-FROM users u WHERE u.grn = $1 AND m.user_grn = u.grn AND m.suspended_at = u.deletion_requested_at;
+UPDATE org_members SET suspended_at = NULL, suspended_by_deletion = false
+WHERE user_grn = $1 AND suspended_by_deletion;
 
 -- name: CancelDeletion :exec
-UPDATE users SET deletion_requested_at = NULL WHERE grn = $1;
+UPDATE users SET deletion_requested_at = NULL, deletion_due_at = NULL WHERE grn = $1;
 
 -- name: RecordDeletion :exec
 INSERT INTO audit_account_events (subject_grn, change) VALUES ($1, $2);

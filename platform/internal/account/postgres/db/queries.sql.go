@@ -22,7 +22,7 @@ func (q *Queries) BoundLockWait(ctx context.Context, wait string) error {
 }
 
 const cancelDeletion = `-- name: CancelDeletion :exec
-UPDATE users SET deletion_requested_at = NULL WHERE grn = $1
+UPDATE users SET deletion_requested_at = NULL, deletion_due_at = NULL WHERE grn = $1
 `
 
 func (q *Queries) CancelDeletion(ctx context.Context, grn string) error {
@@ -69,6 +69,16 @@ func (q *Queries) EndDeviceApprovalsOf(ctx context.Context, userGrn string) erro
 	return err
 }
 
+const endDeviceSessionsOf = `-- name: EndDeviceSessionsOf :exec
+DELETE FROM sessions WHERE user_grn = $1 AND kind = 'cli'
+`
+
+// The sessions of devices. A browser's stay, the caller's among them.
+func (q *Queries) EndDeviceSessionsOf(ctx context.Context, userGrn string) error {
+	_, err := q.db.Exec(ctx, endDeviceSessionsOf, userGrn)
+	return err
+}
+
 const endPresenceOf = `-- name: EndPresenceOf :exec
 DELETE FROM presence_runners WHERE owner_grn = $1
 `
@@ -97,18 +107,19 @@ func (q *Queries) EndSessionsOf(ctx context.Context, userGrn string) error {
 }
 
 const getDeletion = `-- name: GetDeletion :one
-SELECT deletion_requested_at, deletion_started_at FROM users WHERE grn = $1
+SELECT deletion_requested_at, deletion_due_at, deletion_started_at FROM users WHERE grn = $1
 `
 
 type GetDeletionRow struct {
 	DeletionRequestedAt pgtype.Timestamptz
+	DeletionDueAt       pgtype.Timestamptz
 	DeletionStartedAt   pgtype.Timestamptz
 }
 
 func (q *Queries) GetDeletion(ctx context.Context, grn string) (GetDeletionRow, error) {
 	row := q.db.QueryRow(ctx, getDeletion, grn)
 	var i GetDeletionRow
-	err := row.Scan(&i.DeletionRequestedAt, &i.DeletionStartedAt)
+	err := row.Scan(&i.DeletionRequestedAt, &i.DeletionDueAt, &i.DeletionStartedAt)
 	return i, err
 }
 
@@ -134,18 +145,19 @@ func (q *Queries) LockOrgs(ctx context.Context, orgGrns []string) error {
 }
 
 const lockUser = `-- name: LockUser :one
-SELECT deletion_requested_at, deletion_started_at FROM users WHERE grn = $1 FOR UPDATE
+SELECT deletion_requested_at, deletion_due_at, deletion_started_at FROM users WHERE grn = $1 FOR UPDATE
 `
 
 type LockUserRow struct {
 	DeletionRequestedAt pgtype.Timestamptz
+	DeletionDueAt       pgtype.Timestamptz
 	DeletionStartedAt   pgtype.Timestamptz
 }
 
 func (q *Queries) LockUser(ctx context.Context, grn string) (LockUserRow, error) {
 	row := q.db.QueryRow(ctx, lockUser, grn)
 	var i LockUserRow
-	err := row.Scan(&i.DeletionRequestedAt, &i.DeletionStartedAt)
+	err := row.Scan(&i.DeletionRequestedAt, &i.DeletionDueAt, &i.DeletionStartedAt)
 	return i, err
 }
 
@@ -225,28 +237,40 @@ func (q *Queries) RecordDeletion(ctx context.Context, arg RecordDeletionParams) 
 }
 
 const requestDeletion = `-- name: RequestDeletion :one
-UPDATE users SET deletion_requested_at = now() WHERE grn = $1 RETURNING deletion_requested_at
+UPDATE users SET deletion_requested_at = now(),
+    deletion_due_at = now() + make_interval(secs => $1::float8)
+WHERE grn = $2 RETURNING deletion_requested_at, deletion_due_at
 `
 
-func (q *Queries) RequestDeletion(ctx context.Context, grn string) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, requestDeletion, grn)
-	var deletion_requested_at pgtype.Timestamptz
-	err := row.Scan(&deletion_requested_at)
-	return deletion_requested_at, err
+type RequestDeletionParams struct {
+	WaitSeconds float64
+	Grn         string
+}
+
+type RequestDeletionRow struct {
+	DeletionRequestedAt pgtype.Timestamptz
+	DeletionDueAt       pgtype.Timestamptz
+}
+
+func (q *Queries) RequestDeletion(ctx context.Context, arg RequestDeletionParams) (RequestDeletionRow, error) {
+	row := q.db.QueryRow(ctx, requestDeletion, arg.WaitSeconds, arg.Grn)
+	var i RequestDeletionRow
+	err := row.Scan(&i.DeletionRequestedAt, &i.DeletionDueAt)
+	return i, err
 }
 
 const resumeMemberships = `-- name: ResumeMemberships :exec
-UPDATE org_members m SET suspended_at = NULL
-FROM users u WHERE u.grn = $1 AND m.user_grn = u.grn AND m.suspended_at = u.deletion_requested_at
+UPDATE org_members SET suspended_at = NULL, suspended_by_deletion = false
+WHERE user_grn = $1 AND suspended_by_deletion
 `
 
-func (q *Queries) ResumeMemberships(ctx context.Context, grn string) error {
-	_, err := q.db.Exec(ctx, resumeMemberships, grn)
+func (q *Queries) ResumeMemberships(ctx context.Context, userGrn string) error {
+	_, err := q.db.Exec(ctx, resumeMemberships, userGrn)
 	return err
 }
 
 const suspendMemberships = `-- name: SuspendMemberships :exec
-UPDATE org_members m SET suspended_at = u.deletion_requested_at
+UPDATE org_members m SET suspended_at = u.deletion_requested_at, suspended_by_deletion = true
 FROM users u WHERE u.grn = $1 AND m.user_grn = u.grn AND m.suspended_at IS NULL
 `
 

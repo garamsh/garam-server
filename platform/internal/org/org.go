@@ -68,9 +68,12 @@ var (
 	// ErrSuspendSelf refuses a member suspending themselves: another
 	// owner or administrator does, so one is always left to resume them.
 	ErrSuspendSelf = errorx.NewWithReason(errorx.KindFailedPrecondition, errorx.Reason{Code: ReasonSuspendSelf}, "a member cannot suspend themselves")
-	// ErrMemberClosing refuses giving access back to a member who asked for
-	// their account to be deleted: they alone keep it (garam ADR-0420).
-	ErrMemberClosing       = errorx.New(errorx.KindFailedPrecondition, "the member's account is being deleted")
+	// ErrMemberStaysSuspended refuses giving access back to a member who
+	// asked for their account to be deleted: they alone keep it. It does not
+	// say why, since to an administrator they are a suspended member as any
+	// other (garam ADR-0420).
+	ErrMemberStaysSuspended = errorx.NewWithCode(errorx.KindFailedPrecondition, "org.member_stays_suspended",
+		"this member cannot be given access back now", nil)
 	ErrRoleChanged         = errorx.New(errorx.KindFailedPrecondition, "the member's role changed since it was read; read it again")
 	ErrAlreadyOwner        = errorx.New(errorx.KindFailedPrecondition, "the member already owns the organization")
 	ErrNotOwner            = errorx.New(errorx.KindPermissionDenied, "only an owner hands over ownership")

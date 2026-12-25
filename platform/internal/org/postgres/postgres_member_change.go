@@ -163,7 +163,7 @@ func (s *Store) ResumeMember(ctx context.Context, orgGRN, userGRN grn.GRN, autho
 			return pgxerr.Classify(err, op, nil, nil)
 		}
 		if closing {
-			return org.ErrMemberClosing
+			return org.ErrMemberStaysSuspended
 		}
 		row, err := db.New(tx).ResumeOrgMember(ctx, db.ResumeOrgMemberParams{
 			OrgGrn: orgGRN.String(), UserGrn: userGRN.String(),

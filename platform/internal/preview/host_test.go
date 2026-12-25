@@ -120,6 +120,7 @@ func guest(sandbox string) http.Handler {
 type harness struct {
 	sessions *preview.Sessions
 	store    *previewtest.Store
+	host     *preview.Host
 	preview  *httptest.Server
 }
 
@@ -163,9 +164,10 @@ func newHarness(t *testing.T, sandbox string) *harness {
 		}
 		return record, nil
 	}
-	srv := httptest.NewServer(preview.NewHost(hostSetting, sessions, check, calls, nil))
+	host := preview.NewHost(hostSetting, sessions, check, calls, nil)
+	srv := httptest.NewServer(host)
 	t.Cleanup(srv.Close)
-	return &harness{sessions: sessions, store: store, preview: srv}
+	return &harness{sessions: sessions, store: store, host: host, preview: srv}
 }
 
 var target = preview.Target{Sandbox: sandboxKey, Port: 3000}
@@ -287,10 +289,30 @@ func TestHost_EndsTheSessionOfAPersonWhoMayNotReadTheBot(t *testing.T) {
 // bytes then pass both ways.
 func TestHost_CarriesAWebSocketOnTheSocketCall(t *testing.T) {
 	h := newHarness(t, sandboxUID)
+	h.socket(t, h.redeem(t, h.start(t, alice)))
+}
+
+// TestHost_EndsAWebSocketWhoseSessionWasEnded: one whose session stands
+// goes on past the time it is asked again after.
+func TestHost_EndsAWebSocketWhoseSessionWasEnded(t *testing.T) {
+	h := newHarness(t, sandboxUID)
+	h.host.SetRecheckEvery(20 * time.Millisecond)
 	cookie := h.redeem(t, h.start(t, alice))
+	conn, reader := h.socket(t, cookie)
+	time.Sleep(200 * time.Millisecond)
+	echo(t, conn, reader)
+
+	require.NoError(t, h.sessions.End(context.Background(), cookie.Value))
+	_, err := reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF)
+}
+
+// socket opens a WebSocket to the guest port in cookie's session.
+func (h *harness) socket(t *testing.T, cookie *http.Cookie) (net.Conn, *bufio.Reader) {
+	t.Helper()
 	conn, err := net.Dial("tcp", strings.TrimPrefix(h.preview.URL, "http://"))
 	require.NoError(t, err)
-	defer func() { _ = conn.Close() }()
+	t.Cleanup(func() { _ = conn.Close() })
 	require.NoError(t, conn.SetDeadline(time.Now().Add(10*time.Second)))
 	_, err = io.WriteString(conn, "GET /hmr HTTP/1.1\r\nHost: "+preview.Hostname(hostSetting, target)+"\r\n"+
 		"Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n"+
@@ -302,8 +324,14 @@ func TestHost_CarriesAWebSocketOnTheSocketCall(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, http.StatusSwitchingProtocols, resp.StatusCode)
 	assert.Equal(t, "accepted", resp.Header.Get("Sec-Websocket-Accept"))
+	echo(t, conn, reader)
+	return conn, reader
+}
 
-	_, err = io.WriteString(conn, "frame bytes")
+// echo passes bytes to the guest port and back.
+func echo(t *testing.T, conn net.Conn, reader *bufio.Reader) {
+	t.Helper()
+	_, err := io.WriteString(conn, "frame bytes")
 	require.NoError(t, err)
 	echoed := make([]byte, len("frame bytes"))
 	_, err = io.ReadFull(reader, echoed)

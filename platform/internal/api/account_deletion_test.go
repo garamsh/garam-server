@@ -51,6 +51,7 @@ func (s *fakeAccounts) Request(ctx context.Context, who grn.GRN) (user.Deletion,
 		return user.Deletion{}, nil, err
 	}
 	u.Deletion.RequestedAt = time.Now()
+	u.Deletion.DueAt = u.Deletion.RequestedAt.Add(user.DeletionWait)
 	return u.Deletion, nil, nil
 }
 
@@ -88,7 +89,7 @@ func (f *fixture) erase(t *testing.T, g grn.GRN) {
 	t.Helper()
 	u, err := f.users.Get(testCtx(t), g)
 	require.NoError(t, err)
-	u.Deletion = user.Deletion{RequestedAt: time.Now().Add(-user.DeletionWait), StartedAt: time.Now()}
+	u.Deletion = user.Deletion{RequestedAt: time.Now().Add(-user.DeletionWait), DueAt: time.Now(), StartedAt: time.Now()}
 }
 
 // TestMyDeletion_IsAskedForAndTakenBack: the date is seven days off, the

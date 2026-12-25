@@ -50,7 +50,7 @@ func (q *Queries) DeleteUser(ctx context.Context, grn string) (int64, error) {
 }
 
 const getUser = `-- name: GetUser :one
-SELECT grn, nickname, policies, created_at, updated_at, preferences, deletion_requested_at, deletion_started_at FROM users WHERE grn = $1
+SELECT grn, nickname, policies, created_at, updated_at, preferences, deletion_requested_at, deletion_due_at, deletion_started_at FROM users WHERE grn = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, grn string) (User, error) {
@@ -64,6 +64,7 @@ func (q *Queries) GetUser(ctx context.Context, grn string) (User, error) {
 		&i.UpdatedAt,
 		&i.Preferences,
 		&i.DeletionRequestedAt,
+		&i.DeletionDueAt,
 		&i.DeletionStartedAt,
 	)
 	return i, err
@@ -90,7 +91,7 @@ func (q *Queries) KeepOrg(ctx context.Context, grn string) error {
 }
 
 const listUsersByGRNs = `-- name: ListUsersByGRNs :many
-SELECT grn, nickname, policies, created_at, updated_at, preferences, deletion_requested_at, deletion_started_at FROM users
+SELECT grn, nickname, policies, created_at, updated_at, preferences, deletion_requested_at, deletion_due_at, deletion_started_at FROM users
 WHERE grn = ANY($1::text[])
 ORDER BY grn
 `
@@ -112,6 +113,7 @@ func (q *Queries) ListUsersByGRNs(ctx context.Context, grns []string) ([]User, e
 			&i.UpdatedAt,
 			&i.Preferences,
 			&i.DeletionRequestedAt,
+			&i.DeletionDueAt,
 			&i.DeletionStartedAt,
 		); err != nil {
 			return nil, err
@@ -144,7 +146,7 @@ func (q *Queries) LockUserPages(ctx context.Context, grn string) error {
 }
 
 const searchUsersByGRNs = `-- name: SearchUsersByGRNs :many
-SELECT grn, nickname, policies, created_at, updated_at, preferences, deletion_requested_at, deletion_started_at FROM users
+SELECT grn, nickname, policies, created_at, updated_at, preferences, deletion_requested_at, deletion_due_at, deletion_started_at FROM users
 WHERE grn = ANY($1::text[])
   AND (nickname ILIKE $2 OR grn ILIKE $3)
 ORDER BY grn
@@ -177,6 +179,7 @@ func (q *Queries) SearchUsersByGRNs(ctx context.Context, arg SearchUsersByGRNsPa
 			&i.UpdatedAt,
 			&i.Preferences,
 			&i.DeletionRequestedAt,
+			&i.DeletionDueAt,
 			&i.DeletionStartedAt,
 		); err != nil {
 			return nil, err
@@ -203,7 +206,7 @@ UPDATE users SET
     END,
     updated_at = $4
 WHERE grn = $5
-RETURNING grn, nickname, policies, created_at, updated_at, preferences, deletion_requested_at, deletion_started_at
+RETURNING grn, nickname, policies, created_at, updated_at, preferences, deletion_requested_at, deletion_due_at, deletion_started_at
 `
 
 type UpdateUserParams struct {
@@ -231,6 +234,7 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.UpdatedAt,
 		&i.Preferences,
 		&i.DeletionRequestedAt,
+		&i.DeletionDueAt,
 		&i.DeletionStartedAt,
 	)
 	return i, err

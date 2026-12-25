@@ -16,5 +16,6 @@ type User struct {
 	UpdatedAt           pgtype.Timestamptz
 	Preferences         []byte
 	DeletionRequestedAt pgtype.Timestamptz
+	DeletionDueAt       pgtype.Timestamptz
 	DeletionStartedAt   pgtype.Timestamptz
 }

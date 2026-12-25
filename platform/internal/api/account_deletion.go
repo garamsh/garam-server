@@ -60,7 +60,7 @@ func (s *Server) GetMyDeletion(w http.ResponseWriter, r *http.Request) {
 	}
 	out := apigen.AccountDeletion{HandOver: ownedToAPI(standing.HandOver), Connections: standing.Connections}
 	if standing.Deletion.Requested() {
-		due := standing.Deletion.DueAt()
+		due := standing.Deletion.DueAt
 		out.DueAt = &due
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -98,7 +98,7 @@ func (s *Server) RequestMyDeletion(w http.ResponseWriter, r *http.Request) {
 	s.awaitSuspension(r, raised, current.user)
 	both.Wait()
 	s.expireCookie(w, sessionCookie)
-	writeJSON(w, http.StatusOK, apigen.AccountDeletionDue{DueAt: deletion.DueAt()})
+	writeJSON(w, http.StatusOK, apigen.AccountDeletionDue{DueAt: deletion.DueAt})
 }
 
 // CancelMyDeletion keeps the caller's account.

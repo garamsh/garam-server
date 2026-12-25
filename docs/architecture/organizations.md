@@ -289,8 +289,10 @@ team that holds a grant asks `iam:policy.attach` as well.
 
 **A member whose account is being deleted is suspended until it is
 gone** ([users.md](./users.md) §Deleting an account). `resumeOrgMember`
-refuses them 409; suspending them makes the suspension the
-administrator's, which stays if the person keeps the account. An
+refuses them 409 `org.member_stays_suspended` and does not say why: to
+an administrator they are a suspended member as any other. Suspending
+them makes the suspension the administrator's, which is recorded as any
+is and stays if the person keeps the account. An
 organization is made with its owner in one transaction, so none is ever
 without one.
 

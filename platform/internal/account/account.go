@@ -57,7 +57,9 @@ type Store interface {
 	// has begun, and ErrBusy. Asked again it answers the date it was first
 	// asked for on.
 	Request(ctx context.Context, who grn.GRN) (user.Deletion, []connection.Taken, error)
-	// Cancel ends the suspensions Request made and those alone, and does
+	// Cancel ends the suspensions Request made and those alone, and what a
+	// sign-in under way at the request left behind it: the sessions and
+	// approvals of devices and the credentials of the person's bots. It does
 	// nothing where no deletion was asked for. It answers
 	// user.ErrAccountErasing where erasing has begun, and ErrBusy.
 	Cancel(ctx context.Context, who grn.GRN) error

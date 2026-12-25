@@ -130,16 +130,17 @@ func TestAccountDeletion_CutsOffHoweverThePersonSignsIn(t *testing.T) {
 			require.ErrorIs(t, err, user.ErrAccountClosing)
 			require.ErrorIs(t, codes.Issue(ctx, again, name+"-late", authn.AuthorizationCode{ClientID: "console"}, time.Minute),
 				authn.ErrSessionNotFound)
-			device, _ = openDevice(t, p, who, key, "PC")
-			_, err = sessions.RefreshDevice(ctx, device.Refresh, "desktop", key, next)
+			late, _ := openDevice(t, p, who, key, "PC")
+			_, err = sessions.RefreshDevice(ctx, late.Refresh, "desktop", key, next)
 			require.ErrorIs(t, err, authn.ErrRefreshTokenNotLive)
 
 			require.NoError(t, accounts.Cancel(ctx, who))
 			assert.False(t, deletionOf(t, p, who).Requested())
 			_, err = sessions.Get(ctx, again)
 			require.NoError(t, err)
-			_, err = sessions.RefreshDevice(ctx, device.Refresh, "desktop", key, next)
-			require.NoError(t, err)
+			_, err = sessions.RefreshDevice(ctx, late.Refresh, "desktop", key, next)
+			require.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "a device signs in anew")
+			assert.Zero(t, countRows(t, p, `SELECT count(*) FROM device_authorizations WHERE user_grn = $1`, who.String()))
 			require.NoError(t, accounts.Cancel(ctx, who), "there is nothing left to take back")
 			assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM audit_account_events
 				WHERE subject_grn = $1 AND change IN ('deletion_requested', 'deletion_cancelled')`, who.String()))
@@ -259,14 +260,23 @@ func TestAccountDeletion_GivesBackTheMembershipsItTook(t *testing.T) {
 	first, _, err := accounts.Request(ctx, who)
 	require.NoError(t, err)
 	assert.True(t, first.RequestedAt.Equal(*suspendedAt(t, orgs, acme, who)))
+	assert.Equal(t, user.DeletionWait, first.DueAt.Sub(first.RequestedAt))
 	again, _, err := accounts.Request(ctx, who)
 	require.NoError(t, err)
 	assert.Equal(t, first, again)
 
 	_, err = orgs.ResumeMember(ctx, acme, who, org.RoleMember)
-	require.ErrorIs(t, err, org.ErrMemberClosing)
-	_, err = orgs.SuspendMember(ctx, third, who, org.RoleMember)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, org.ErrMemberStaysSuspended)
+	recorded := func() int {
+		return countRows(t, p, `SELECT count(*) FROM audit_change_events
+			WHERE org_grn = $1 AND subject_grn = $2 AND change = 'member_suspended'`, third.String(), who.String())
+	}
+	require.Equal(t, 1, recorded(), "the request's own")
+	for range 2 {
+		_, err = orgs.SuspendMember(ctx, third, who, org.RoleMember)
+		require.NoError(t, err)
+		assert.Equal(t, 2, recorded(), "an administrator's is recorded, once")
+	}
 
 	require.NoError(t, accounts.Cancel(ctx, who))
 	assert.Nil(t, suspendedAt(t, orgs, acme, who))
@@ -386,6 +396,41 @@ func TestAccountDeletion_EndsWhatTheirBotsPresent(t *testing.T) {
 	require.ErrorIs(t, err, registration.ErrCredentialInvalid)
 	_, err = w.store.Authenticate(ctx, kept.Hash)
 	require.NoError(t, err)
+
+	require.NoError(t, accountpg.New(w.pool).Cancel(ctx, w.owner))
+	_, err = w.store.Authenticate(ctx, late.Hash)
+	require.ErrorIs(t, err, registration.ErrCredentialInvalid)
+}
+
+// TestAccountDeletion_WaitsForAConnectionWithNothingHeld: while a renewal
+// keeps a connection of the person locked, their organizations are others'
+// to change, and the request stands once it is let go.
+func TestAccountDeletion_WaitsForAConnectionWithNothingHeld(t *testing.T) {
+	ctx := context.Background()
+	s := newConnectionStack(t)
+	require.NoError(t, userpg.New(s.pool).Create(ctx, user.New(s.ada, "Ada")))
+	require.NoError(t, orgpg.New(s.pool).AddMember(ctx, org.NewMembership(s.acme, s.ada, org.RoleMember)))
+	s.connect(t, "tracked", "tracker")
+	renewal, err := s.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = renewal.Rollback(ctx) }()
+	_, err = renewal.Exec(ctx, `SELECT 1 FROM connections FOR UPDATE`)
+	require.NoError(t, err)
+
+	asked := make(chan error, 1)
+	go func() {
+		_, _, err := accountpg.New(s.pool).Request(ctx, s.ada)
+		asked <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+	started := time.Now()
+	execSQL(t, s.pool, `UPDATE orgs SET name = 'renamed' WHERE grn = $1`, s.acme.String())
+	assert.Less(t, time.Since(started), 2*time.Second)
+	assert.False(t, deletionOf(t, s.pool, s.ada).Requested())
+	require.NoError(t, renewal.Rollback(ctx))
+	require.NoError(t, <-asked)
+	assert.True(t, deletionOf(t, s.pool, s.ada).Requested())
+	assert.Zero(t, countRows(t, s.pool, `SELECT count(*) FROM connections`))
 }
 
 // TestAccountDeletion_GivesBackTheAppsTheyConnected: a refused request
@@ -448,7 +493,7 @@ func TestMigration000220_GoesDownWithWhatWasAskedFor(t *testing.T) {
 	p, err := pgxpool.New(t.Context(), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
-	execSQL(t, p, `INSERT INTO users (grn, nickname, created_at, updated_at, deletion_requested_at) VALUES ('ada', 'Ada', now(), now(), now())`)
+	execSQL(t, p, `INSERT INTO users (grn, nickname, created_at, updated_at, deletion_requested_at, deletion_due_at) VALUES ('ada', 'Ada', now(), now(), now(), now())`)
 	const record = `INSERT INTO audit_account_events (subject_grn, change) VALUES ('ada', $1)`
 	execSQL(t, p, record, "deletion_requested")
 	require.NoError(t, m.Migrate(219))

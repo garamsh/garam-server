@@ -174,7 +174,7 @@ type Store interface {
 	SuspendMember(ctx context.Context, orgGRN, userGRN grn.GRN, authorizedAs Role) (*Membership, error)
 	// ResumeMember ends a suspension and returns the Membership as it now
 	// stands; resuming one who is not suspended changes nothing, and one
-	// whose account is being deleted is ErrMemberClosing.
+	// whose account is being deleted is ErrMemberStaysSuspended.
 	// authorizedAs is as for RemoveMember.
 	ResumeMember(ctx context.Context, orgGRN, userGRN grn.GRN, authorizedAs Role) (*Membership, error)
 	// TransferOwnership swaps the roles of from, an owner, and to, in one

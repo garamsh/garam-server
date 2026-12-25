@@ -41,6 +41,9 @@ var (
 // not asked for.
 type Deletion struct {
 	RequestedAt time.Time
+	// DueAt is when the account is erased: DeletionWait after the request,
+	// as the wait was then.
+	DueAt time.Time
 	// StartedAt is when erasing began, from where nothing takes it back.
 	StartedAt time.Time
 }
@@ -50,6 +53,3 @@ func (d Deletion) Requested() bool { return !d.RequestedAt.IsZero() }
 
 // Started reports whether erasing has begun.
 func (d Deletion) Started() bool { return !d.StartedAt.IsZero() }
-
-// DueAt is when the account is erased, of a deletion that was asked for.
-func (d Deletion) DueAt() time.Time { return d.RequestedAt.Add(DeletionWait) }

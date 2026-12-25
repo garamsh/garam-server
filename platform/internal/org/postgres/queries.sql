@@ -466,9 +466,8 @@ UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2 RETURNING 
 -- becomes an administrator's, which keeping the account does not end
 -- (garam ADR-0420 decision 7).
 -- name: SuspendOrgMember :one
-UPDATE org_members m SET suspended_at = CASE
-    WHEN m.suspended_at = (SELECT u.deletion_requested_at FROM users u WHERE u.grn = m.user_grn) THEN sqlc.arg('at')
-    ELSE COALESCE(m.suspended_at, sqlc.arg('at')) END
+UPDATE org_members SET suspended_by_deletion = false,
+    suspended_at = CASE WHEN suspended_by_deletion THEN sqlc.arg('at') ELSE COALESCE(suspended_at, sqlc.arg('at')) END
 WHERE org_grn = sqlc.arg('org_grn') AND user_grn = sqlc.arg('user_grn') RETURNING *;
 
 -- name: MemberIsClosing :one
