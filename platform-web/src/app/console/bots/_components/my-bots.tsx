@@ -18,6 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
+import { modelLabel } from "@garam/design/lib/models";
 
 import { BotProfilePanel, useBotProfile } from "../../_components/bot-profile";
 import { BotWords } from "../../_components/bot-words";
@@ -34,6 +35,15 @@ const STATES = {
 
 // A personal bot's GRN, before its identifier.
 const PERSONAL = "grn:root/iam/bot/";
+
+// The engines a PC runs bots on, by the names their makers give them.
+const ENGINES: Record<string, string> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  opencode: "opencode",
+  antigravity: "Google Antigravity",
+  pi: "pi",
+};
 
 /**
  * The person's own bots, in the table the desktop lists bots in: how
@@ -85,6 +95,15 @@ export function MyBots({
         />
       ),
       word: state ? t(state.word) : "",
+      // The model alone (garam ADR-0412), and the engine's own where
+      // none is set; nothing of a PC that has not said.
+      ai:
+        bot.ai &&
+        (bot.ai.model
+          ? modelLabel(bot.ai.model).name
+          : t("shell.mybots.engineOwn", {
+              engine: ENGINES[bot.ai.engine] ?? bot.ai.engine,
+            })),
       where: bot.pcName ?? undefined,
       place: bot.pcName && (
         <PlaceTag place="pc" label={bot.pcName} title={bot.pcName} />
@@ -116,7 +135,7 @@ export function MyBots({
   const shown = bots.find((bot) => bot.grn === panel.grn);
   const state = shown && stateOf(shown);
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 flex-1 gap-6">
       <ScreenPage title={t("shell.menu.mybots")} count={bots.length}>
         {bots.length === 0 ? (
           <BotsEmpty line={t("shell.mybots.howto")} />

@@ -18,6 +18,7 @@ export const botProfileEn = {
   "bots.state": "Status",
   "bots.ai": "AI",
   "bots.where": "Runs on",
+  "bots.menu": "Menu",
   "bots.everywhere": "All",
   "bots.pick": "Select {name}",
   "bots.pickAll": "Select all bots",

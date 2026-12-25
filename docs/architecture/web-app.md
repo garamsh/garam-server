@@ -188,8 +188,9 @@ cookie says was last opened, else the caller's first.
 My bots lists the person's bots and makes none. A row's menu and its
 profile delete garam's record of one through `deletePersonalBot`, naming
 the PC the record names; the dialog says the name, the PC and when it
-was registered, and that the files on that PC stay. `?bot=` names the
-open profile by the bot's identifier.
+was registered, and that only garam's record goes: the app on that PC
+registers the bot again when it starts again. `?bot=` names the open
+profile by the bot's identifier.
 
 **Not built:** Chat and Inbox of every organization in one list, team
 screens in the place of Bots and People, and "Assign to my bot" (garam

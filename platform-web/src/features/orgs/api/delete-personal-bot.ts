@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { GaramApiError, garamFetchAuthenticated, refusal } from "@/lib/garam";
+import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
 /** What the delete dialog has to show: nothing, done, or a refusal. */
 export type DeletePersonalBotState =
@@ -30,7 +32,8 @@ export async function deletePersonalBot(
     pc: formData.get("pc") ?? undefined,
   });
   if (!parsed.success) {
-    return { status: "error", message: "Name the bot to delete." };
+    const t = translator(await readLocale());
+    return { status: "error", message: t("shell.mybots.nameless") };
   }
 
   const { bot, pc } = parsed.data;
