@@ -491,9 +491,7 @@ describe("a member's application for a seat the person keeps", () => {
         name: /Mina applied for the 'Support' seat/,
       }),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Refuse application" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Decline" }));
 
     await vi.waitFor(() => expect(refused).toEqual([{ version: 2 }]));
   });
