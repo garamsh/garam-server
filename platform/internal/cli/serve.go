@@ -50,6 +50,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/product"
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
@@ -287,6 +288,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotUsage(bots).
 		WithTrustPolicies(bots).
 		WithRegistrations(registrationpg.New(pool)).
+		WithSeats(seatpg.New(pool)).
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
@@ -319,6 +321,9 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	defer stopDelivery()
 	srv.WithFeed(gate)
+	// A role a bot was given with its seat, that the request that gave it
+	// did not tell the policy service of (ADR-0393).
+	go srv.TellSeatRoles(ctx, seatRolesToldEvery)
 
 	live, err := newLivePreview(pool)
 	if err != nil {
@@ -384,6 +389,10 @@ func connectionService(pool *pgxpool.Pool, logger *slog.Logger) (*appconn.Servic
 // whose time came, so a bot is woken at most this long after its
 // meeting starts (ADR-0295).
 const meetingWakeEvery = 30 * time.Second
+
+// seatRolesToldEvery is how often `serve api` looks for a role of a bot
+// in a seat the policy service is still to be told of (ADR-0393).
+const seatRolesToldEvery = time.Minute
 
 // historyForgottenEvery is how often `serve api` deletes what is past
 // the time a page's updates are kept (ADR-0380).

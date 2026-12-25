@@ -97,6 +97,7 @@ SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq
        l.id AS last_id, COALESCE(l.sender_grn, '')::text AS last_sender, COALESCE(l.recipient_grn, '')::text AS last_recipient,
        COALESCE(l.to_group, false)::boolean AS last_to_group, COALESCE(l.body, '')::text AS last_body,
        l.replied_to AS last_replied_to, l.sent_at AS last_sent_at,
+       COALESCE(s.name, '')::text AS name, COALESCE(s.archived, false)::boolean AS archived,
        (SELECT count(*) FROM org_messages u
         WHERE u.org_grn = @org_grn AND u.sender_grn <> @me AND u.seq > COALESCE(r.read_seq, 0) AND (
             (c.is_group AND u.to_group AND u.recipient_grn = c.with_grn AND u.sent_at >= c.joined_at)
@@ -105,6 +106,7 @@ SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq
 FROM convs c
 LEFT JOIN org_messages l ON l.seq = c.last_seq AND l.org_grn = @org_grn
 LEFT JOIN org_chat_reads r ON r.org_grn = @org_grn AND r.reader_grn = @me AND r.conversation = c.with_grn
+LEFT JOIN org_chat_settings s ON s.org_grn = @org_grn AND s.owner_grn = @me AND s.conversation = c.with_grn
 WHERE c.last_seq < @cursor_seq::bigint
    OR (c.last_seq = @cursor_seq::bigint AND @cursor_with::text <> '' AND c.with_grn > @cursor_with::text)
 ORDER BY c.last_seq DESC, c.with_grn
@@ -112,12 +114,19 @@ LIMIT @max;
 
 -- name: TotalUnread :one
 -- How many messages from others the reader has not read, over every
--- conversation: the rule of ListConversations, not limited to a page.
+-- conversation they have not archived: the rule of ListConversations,
+-- not limited to a page.
 SELECT count(*)::int AS unread FROM org_messages u
 LEFT JOIN org_chat_reads r ON r.org_grn = u.org_grn AND r.reader_grn = @me AND r.conversation = (
     CASE WHEN u.to_group THEN u.recipient_grn ELSE u.sender_grn END
 )
-WHERE u.org_grn = @org_grn AND u.sender_grn <> @me AND u.seq > COALESCE(r.read_seq, 0) AND (
+WHERE u.org_grn = @org_grn AND u.sender_grn <> @me AND u.seq > COALESCE(r.read_seq, 0)
+  AND NOT EXISTS (
+      SELECT 1 FROM org_chat_settings s
+      WHERE s.org_grn = u.org_grn AND s.owner_grn = @me AND s.archived
+        AND s.conversation = (CASE WHEN u.to_group THEN u.recipient_grn ELSE u.sender_grn END)
+  )
+  AND (
     (u.to_group AND EXISTS (
         SELECT 1 FROM groups g JOIN group_members gm ON gm.group_grn = g.grn
         WHERE g.org_grn = @org_grn AND g.grn = u.recipient_grn AND gm.member_grn = @me AND u.sent_at >= gm.joined_at))
@@ -278,11 +287,22 @@ LIMIT @max;
 
 -- name: PartyNames :many
 -- The names the organization shows for those a conversation is with: a
--- member, a bot or a group.
+-- member, a bot or a group. gone is a bot it no longer has, whose name
+-- is the one its deleted declaration or ended registration held.
 SELECT w.grn::text AS grn,
        coalesce((SELECT p.name FROM cowork_parties p WHERE p.org_grn = @org_grn::text AND p.grn = w.grn AND p.name <> '' LIMIT 1),
                 (SELECT g.name FROM groups g WHERE g.org_grn = @org_grn::text AND g.grn = w.grn),
-                '')::text AS name
+                (SELECT d.name FROM bot_declarations d JOIN instances i ON i.grn = d.instance_grn
+                 WHERE i.org_grn = @org_grn::text AND d.kind = 'Bot' AND d.tombstoned
+                   AND w.grn = 'grn:' || grn_id(i.org_grn) || '/iam/bot/' || d.id
+                 ORDER BY d.updated_at DESC LIMIT 1),
+                '')::text AS name,
+       (starts_with(w.grn, 'grn:' || grn_id(@org_grn::text) || '/iam/bot/')
+        AND NOT EXISTS (SELECT 1 FROM bots a WHERE a.org_grn = @org_grn::text AND a.grn = w.grn)
+        AND NOT EXISTS (SELECT 1 FROM registered_bots b
+                        WHERE b.org_grn = @org_grn::text AND b.grn = w.grn AND b.state = 'active')
+        AND NOT EXISTS (SELECT 1 FROM placed_bots p WHERE p.org_grn = @org_grn::text AND p.grn = w.grn)
+       )::boolean AS gone
 FROM unnest(@grns::text[]) AS w(grn);
 
 -- name: PartyTeams :many
@@ -290,3 +310,72 @@ SELECT m.member_grn, g.grn, g.name
 FROM group_members m JOIN groups g ON g.grn = m.group_grn
 WHERE g.org_grn = @org_grn::text AND m.member_grn = ANY(@grns::text[])
 ORDER BY g.name, g.grn;
+
+-- name: UnarchiveChat :exec
+-- A message a person or a bot writes takes the chat out of the archive
+-- of whichever of the two had put it there (ADR-0413).
+UPDATE org_chat_settings SET archived = false
+WHERE org_grn = @org_grn AND archived
+  AND ((owner_grn = @sender AND conversation = @recipient) OR (owner_grn = @recipient AND conversation = @sender));
+
+-- name: SetChatSettings :exec
+-- A NULL argument leaves that setting as it is.
+INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, name, archived)
+VALUES (@org_grn, @owner_grn, @conversation, COALESCE(sqlc.narg('name')::text, ''), COALESCE(sqlc.narg('archived')::boolean, false))
+ON CONFLICT (org_grn, owner_grn, conversation)
+DO UPDATE SET name = COALESCE(sqlc.narg('name')::text, s.name),
+              archived = COALESCE(sqlc.narg('archived')::boolean, s.archived);
+
+-- name: LockChatTurns :many
+-- The turns the person gave the bot, locked before the organization's
+-- chat, the order a reply takes them in: a claim in flight is waited
+-- for and no later one takes them.
+SELECT t.id FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.org_grn = @org_grn AND t.bot_grn = @bot_grn AND m.sender_grn = @person_grn
+ORDER BY t.message_seq
+FOR UPDATE OF t;
+
+-- name: DeleteDirectChat :execrows
+-- Every message between the two; their turns go with them.
+DELETE FROM org_messages
+WHERE org_grn = @org_grn AND NOT to_group
+  AND ((sender_grn = @me AND recipient_grn = @peer) OR (sender_grn = @peer AND recipient_grn = @me));
+
+-- name: DeleteChatMarks :exec
+-- What each of the two had read of the other.
+DELETE FROM org_chat_reads
+WHERE org_grn = @org_grn
+  AND ((reader_grn = @me AND conversation = @peer) OR (reader_grn = @peer AND conversation = @me));
+
+-- name: DeleteChatSettings :exec
+DELETE FROM org_chat_settings
+WHERE org_grn = @org_grn AND owner_grn = @owner_grn AND conversation = @conversation;
+
+-- name: ForgetChatContext :exec
+-- Moves the name of the person's conversation with the bot to those its
+-- process has to forget, so the next turn draws another.
+WITH gone AS (
+    DELETE FROM bot_chat_contexts c
+    WHERE c.org_grn = @org_grn AND c.bot_grn = @bot_grn AND c.person_grn = @person_grn
+    RETURNING c.id AS context_id, c.org_grn AS of_org, c.bot_grn AS of_bot
+)
+INSERT INTO bot_chat_forgets (context_id, org_grn, bot_grn)
+SELECT context_id, of_org, of_bot FROM gone;
+
+-- name: ListChatForgets :many
+-- The bot's names still to forget, the oldest first, after the cursor.
+SELECT context_id, seq FROM bot_chat_forgets
+WHERE bot_grn = @bot_grn AND seq > @after
+ORDER BY seq
+LIMIT @max;
+
+-- name: DeleteChatForget :exec
+DELETE FROM bot_chat_forgets WHERE bot_grn = @bot_grn AND context_id = @context_id;
+
+-- name: DropOrphanedChatForgets :exec
+-- A bot the organization no longer places on a cluster asks for
+-- nothing, so the names kept for it are dropped.
+DELETE FROM bot_chat_forgets f
+WHERE NOT EXISTS (
+    SELECT 1 FROM placed_bots p WHERE p.org_grn = f.org_grn AND p.grn = f.bot_grn
+);

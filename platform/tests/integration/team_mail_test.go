@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
@@ -71,7 +70,7 @@ func (w *teamMailWorld) names(g grn.GRN, address string) {
 	require.NoError(w.t, w.patch(g, org.GroupPatch{Contact: &address}))
 }
 
-func (w *teamMailWorld) seat() string { return contact.SeatOf(w.registered).String() }
+func (w *teamMailWorld) seat() string { return w.seatOf(w.registered).String() }
 
 func (w *teamMailWorld) ask(_ context.Context, pairs []teammail.Pair) ([]bool, error) {
 	out := make([]bool, len(pairs))
@@ -105,7 +104,7 @@ func (w *teamMailWorld) sent(from, to grn.GRN, body string) string {
 // reads answers the bodies of what who receives.
 func (w *teamMailWorld) reads(who grn.GRN) []string {
 	w.t.Helper()
-	got, err := w.mail.Received(context.Background(), w.org, contact.AddressOf(who.String()), teammail.MaxPage, listfilter.Cursor{}, w.ask)
+	got, err := w.mail.Received(context.Background(), w.org, who.String(), teammail.MaxPage, listfilter.Cursor{}, w.ask)
 	require.NoError(w.t, err)
 	assert.False(w.t, got.More)
 	out := []string{}
@@ -581,8 +580,8 @@ func TestTeamMail_GoesWithWhoWroteIt(t *testing.T) {
 	assert.Empty(t, w.reads(w.sender))
 }
 
-// TestTeamMail_ADeletedBotIsNamedInNothingItReceived has a bot of each
-// kind hold a piece that it received for the team beneath the one that
+// TestTeamMail_ADeletedBotIsNamedInNothingItReceived has a seat and a
+// declared bot hold a piece that it received for the team beneath the one that
 // names it, and go.
 func TestTeamMail_ADeletedBotIsNamedInNothingItReceived(t *testing.T) {
 	w := newTeamMailWorld(t, "tmbotgone")
@@ -594,7 +593,7 @@ func TestTeamMail_ADeletedBotIsNamedInNothingItReceived(t *testing.T) {
 		address string
 		remove  string
 	}{
-		{w.registered, w.seat(), `DELETE FROM registered_bots WHERE grn = 'grn:' || $1 || '/iam/bot/' || $2`},
+		{w.registered, w.seat(), `DELETE FROM bot_seats WHERE bot_grn = 'grn:' || $1 || '/iam/bot/' || $2`},
 		{w.declared, w.declared.String(), `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE grn_org(instance_grn) = $1 AND id = $2`},
 	} {
 		w.names(w.top, bot.address)

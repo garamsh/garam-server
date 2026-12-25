@@ -7,6 +7,7 @@ import {
   Monitor,
   Moon,
   Settings,
+  Store,
   Sun,
   UserRound,
 } from "lucide-react";
@@ -254,6 +255,12 @@ export function UserMenu({
           <IntentLink href="/console/sessions">
             <KeyRound />
             {t("shell.sessions")}
+          </IntentLink>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <IntentLink href="/console/store">
+            <Store />
+            {t("store.rail")}
           </IntentLink>
         </DropdownMenuItem>
         {/* What the person had not kept leaves with them. */}

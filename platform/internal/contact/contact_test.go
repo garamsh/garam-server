@@ -48,7 +48,7 @@ func (w *world) Entries(_ context.Context, _ grn.GRN, sel contact.Selection) ([]
 	w.selected = append(w.selected, sel)
 	var out []contact.Entry
 	for _, e := range w.entries {
-		if sel.Every || slices.Contains(sel.GRNs, e.GRN) || sel.Owner != "" && e.Owner == sel.Owner {
+		if sel.Every || slices.Contains(sel.Addresses, e.ID) || slices.Contains(sel.Addresses, e.GRN) || sel.Owner != "" && e.Owner == sel.Owner {
 			out = append(out, e)
 		}
 	}
@@ -66,7 +66,7 @@ func (w *world) EveryMembership(context.Context, grn.GRN) ([]contact.Membership,
 func (w *world) Memberships(_ context.Context, _ grn.GRN, teams, members []string) ([]contact.Membership, error) {
 	var out []contact.Membership
 	for _, m := range w.memberships {
-		if slices.Contains(teams, m.Team) || slices.Contains(members, m.Member) {
+		if slices.Contains(teams, m.Team) || slices.Contains(members, m.Address) || slices.Contains(members, strings.Replace(m.Address, "/iam/seat/", "/iam/bot/reg-", 1)) {
 			out = append(out, m)
 		}
 	}
@@ -85,12 +85,10 @@ func (w *world) person(id, name string, teams ...string) {
 
 // membersBot adds the bot reg-<id> of owner's.
 func (w *world) membersBot(id, name, owner string, teams ...string) {
-	g, err := grn.Parse(bot("reg-" + id))
-	if err != nil {
-		panic(err)
-	}
-	w.entries = append(w.entries, contact.NewMembersBot(g, name, person(owner), "Owner "+owner, "", false))
-	w.join(g.String(), teams...)
+	w.entries = append(w.entries, contact.NewSeat(contact.Seat{
+		Address: seat(id), Bot: bot("reg-" + id), Name: name, ByMember: true, AnsweredFor: person(owner), AnsweredForName: "Owner " + owner,
+	}))
+	w.join(seat(id), teams...)
 }
 
 // declared adds a bot the organization declares.
@@ -101,7 +99,7 @@ func (w *world) declared(id, name, role string, teams ...string) {
 
 func (w *world) join(who string, teams ...string) {
 	for _, t := range teams {
-		w.memberships = append(w.memberships, contact.Membership{Team: team(t), Member: who})
+		w.memberships = append(w.memberships, contact.Membership{Team: team(t), Address: who})
 	}
 }
 
@@ -569,7 +567,7 @@ func TestLookup_LeavesOutWhatIsNotThereAndWhatIsNotSeenAlike(t *testing.T) {
 	looked, err := contact.NewService(w).Lookup(context.Background(), acme, w.asPerson("kim"), addresses)
 	require.NoError(t, err)
 	for _, sel := range w.selected {
-		for _, id := range sel.GRNs {
+		for _, id := range sel.Addresses {
 			_, err := grn.Parse(id)
 			assert.NoError(t, err, "only an address is read by: %q", id)
 		}
@@ -583,6 +581,31 @@ func TestLookup_LeavesOutWhatIsNotThereAndWhatIsNotSeenAlike(t *testing.T) {
 		_, err := contact.NewService(w).Lookup(context.Background(), acme, w.asPerson("kim"), make([]string, n))
 		assert.ErrorIs(t, err, contact.ErrAddresses)
 	}
+}
+
+// TestVacantSeat_IsAContactThatIsAskedOnTheOrganization holds ADR-0394
+// decision 14: no policy names a seat, so one with no bot is seen by who
+// may read the organization's bots, and is sent nothing yet.
+func TestVacantSeat_IsAContactThatIsAskedOnTheOrganization(t *testing.T) {
+	w := small()
+	w.entries = append(w.entries, contact.NewSeat(contact.Seat{
+		Address: seat("empty"), Name: "Reviewer", Job: "Reads pulls", AnsweredFor: person("lee"), AnsweredForName: "Lee",
+	}))
+	w.join(seat("empty"), "ops")
+	looked, err := contact.NewService(w).Lookup(context.Background(), acme, w.asPerson("kim"), []string{seat("empty")})
+	require.NoError(t, err)
+	e := looked.At[seat("empty")]
+	assert.True(t, e.Vacant())
+	assert.Equal(t, "Lee", e.OwnerName, "its keeper answers for it")
+	assert.Empty(t, e.Accepts)
+	require.Len(t, e.Teams, 1)
+	assert.Equal(t, team("ops"), e.Teams[0].ID)
+
+	w.refuse(org.ActionBotRead, acme.String())
+	looked, err = contact.NewService(w).Lookup(context.Background(), acme, w.asPerson("kim"), []string{seat("empty"), seat("one")})
+	require.NoError(t, err)
+	assert.NotContains(t, looked.At, seat("empty"))
+	assert.Contains(t, looked.At, seat("one"), "a filled one is asked on its bot")
 }
 
 func TestAccepts(t *testing.T) {
@@ -659,14 +682,13 @@ func TestSearch_AnswersTheRowsThereAreNow(t *testing.T) {
 
 func TestNames_AreMaterial(t *testing.T) {
 	t.Parallel()
-	g, err := grn.Parse(bot("reg-0123456789abcdef"))
-	require.NoError(t, err)
 	assert.Empty(t, contact.NewPerson(person("a"), "ada@example.com", "", false).Name)
-	e := contact.NewMembersBot(g, "He\u200blper", person("a"), "ada@example.com", "", false)
+	e := contact.NewSeat(contact.Seat{Address: seat("a"), Name: "He\u200blper", Job: "Reads\npulls", ByMember: true, AnsweredForName: "ada@example.com"})
 	assert.Equal(t, "Helper", e.Name)
 	assert.Empty(t, e.OwnerName)
-	assert.Equal(t, seat("0123456789abcdef"), e.ID)
-	assert.Equal(t, g, contact.BotIn(acme, "0123456789abcdef"), "a seat leads back to its bot")
+	assert.Equal(t, "Reads pulls", e.About, "a job introduces a seat until somebody does")
+	assert.True(t, e.AboutByMember)
+	assert.False(t, contact.NewSeat(contact.Seat{Job: "Reads", ByMember: true, Intro: "Ask it."}).AboutByMember, "an introduction is an administrator's")
 
 	role := contact.NewDeclaredBot(bot("d"), "D", "Answers\n  refunds\u202e "+string(slices.Repeat([]rune{'x'}, 300)), "", false).About
 	assert.Equal(t, "Answers refunds ", role[:16])

@@ -48,7 +48,7 @@ of an org, and the groups of the org a member belongs to
 project is listed by its organization alone. Orgs grow by invitation and
 acceptance, not open signup.
 
-**Decided, not built: a member's bot comes in by a seat**
+**Built in part: a member's bot comes in by a seat**
 ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)).
 A seat is the organization's: a name, a job and instructions kept by
 version, an address, teams, a keeper, and one member who is asked, has
@@ -60,8 +60,35 @@ The seat stays in its teams, which gives no right; what the last bot was
 given is listed, and the next has of it what an administrator confirms
 where they ask or approve. Messages and tasks for an empty seat wait at
 it and go to the next bot with the open ones. The organization's chat
-will take no message to a registered bot. Until it is built, what
-follows is how a bot is registered.
+takes no message to a member's bot.
+
+`platform/internal/seat` holds the seats: `After` is every step a seat
+takes and what state it leaves it in, and `Store` is a transaction for
+each, under the organization's lock, over the tables of
+`platform/migrations/000210_bot_seats.up.sql` and
+`000211_bot_seat_rights.up.sql`. The routes are garam's
+`api/openapi.yaml` §seat, in `platform/internal/api/seat*.go`:
+
+- **What an answer shows is decided for its reader.** Instructions go to
+  who may register bots, to who is asked and to the bot's owner, and to
+  a member where the seat shows them. A live request goes to the first
+  two, and a team to who may read it.
+- **A right is given by who confirms it.** The routes ask the policy
+  service whether they may give each when they confirm it, and again
+  when the member accepts; what they no longer may is left out and named
+  on the seat. A role is linked as that administrator's own policy, by
+  the relay after the acceptance, and a sweep each minute tells what was
+  not told.
+- **Mail to an empty seat is its sender's until a bot comes.** Nobody
+  else reads it, the seat says how many wait, and what fills the seat
+  gives them to the bot, an approval of before too. A bot that writes to
+  one is asked `iam:message.send` of the organization and of each of the
+  seat's teams. A seat that is deleted sends each back.
+
+Each registration has its seat, and the operations below, which write
+none, are followed by triggers on `registered_bots` that keep it in step.
+Not built: tasks at an empty seat. Until the screens for seats are out,
+what follows is how a bot is registered.
 
 **A registered personal bot is a SOUL its owner hands the organization
 by a handshake, and nothing else of it crosses**
@@ -118,7 +145,8 @@ person to create a bot, and no PC hosts an organization's bot: the
 creation requests and the member-hosted supervisor of ADR-0257 and
 ADR-0315 are removed, and migration 000146 drops their tables and
 columns ([garam ADR-0335](https://github.com/garamsh/garam/blob/630cecfaeb9b6ee520dee80031823327748cb7d6/docs/architecture/adr/0335-an-organization-asks-no-member-for-a-bot-and-an-owner-applies-to-register-their-own.md)).
-A member who leaves or is removed takes their registrations with them.
+A member who leaves or is removed ends their registrations, and the
+record and its mail stay (ADR-0393 decision 7).
 garam's `api/openapi.yaml` §registration is authoritative for the
 routes. The desktop's side is #2776.
 
@@ -279,9 +307,12 @@ configure it and a member's bot's for who may register one with the
 organization, and `updateGroup` a team's. It goes with what it is of. A
 declared bot is introduced by its role until somebody writes one. No
 bot's token writes any. An email address is never answered as a name. A
-member's bot is answered as its seat, `grn:<org>/iam/seat/<id>`, whose
-id is the registration's until seats are built and after, and
-`sendSeatMail` stores mail for the bot in it. A caller searches 60 times
+member's bot is answered as its seat, `grn:<org>/iam/seat/<id>`, read
+from `bot_seats`, so the next bot of a seat is at the same address, and
+`sendSeatMail` stores mail for the bot in it. A seat with no bot is
+answered to who may read the organization's bots (`iam:bot.read`). They
+may write to it, and it waits for the next bot. A seat stands in the teams of `bot_seat_teams`,
+which putting its bot in a team or out of one changes too. A caller searches 60 times
 a minute, counted by each process. An entry is matched by
 those of its teams alone that the caller may read, and a team under one
 the caller may not read stands at the top for them
@@ -439,6 +470,15 @@ Members and bots of an organization talk in its chat
 - Unread is a per-reader mark that only moves forward and stops at the
   last message the reader was shown; a group's unread starts when the
   member joined it. Both lists are read in pages by a cursor.
+- Each person names and archives a chat for themselves
+  (`setChatSettings`), and a message written in an archived chat takes
+  it out of the archive. `deleteChat` removes a person's chat with a
+  bot and its words, and asks the bot to forget the
+  engine's records
+  ([ADR-0413](./adr/0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md),
+  `platform/migrations/000209_chat_settings.up.sql`). Another's chat
+  answers as one that is not there. A bot that is gone is listed by the
+  name it had, marked gone.
 - A registered bot reads and answers the chat with its own credential
   ([ADR-0276](./adr/0276-a-registered-bot-chats-through-its-own-credential-and-the-console-shows-the-chats-in-a-dock-and-in-its-list-column.md)):
   `listBotChats`, `listBotChatMessages`, `postBotChatMessage` and
@@ -510,10 +550,13 @@ page nothing narrows, and that what a page says is sealed
 - `.trash` and `.memory` are reserved. Deleting moves into the trash;
   restoring returns to the drawer left, or the top. Deleting for good is
   the author's or theirs with `iam:document.manage`. Members do not reach
-  the memory, but for a bot's owner, whom its registration names,
+  the memory, but for a bot's owner, whom `bot_memory_owners` names,
   reading its drawer. No policy is asked of that, so no permit opens it
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
-  decision 10).
+  decision 10). They list and delete it across organizations, a member
+  still or not (`listMyBotMemories`, `deleteMyBotMemory`), and the bot's
+  PC deletes the pages it has written down (`forgetMovedMemory`), each
+  at the version it wrote.
 - Every change is merged over the version it was written on, and is a
   row of its own in `cowork_changes`: who, when, the item, revert or
   take-back it was for, a note, and what stood before

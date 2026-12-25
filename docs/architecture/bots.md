@@ -55,6 +55,11 @@ connector is `garamsh/garam-bot-operator`'s interface
   read when it was pressed
   ([ADR-0404](./adr/0404-a-personal-bot-is-named-to-people-by-its-display-name-and-an-errand-keeps-the-name-read-when-it-was-pressed.md),
   [garam ADR-0401](https://github.com/garamsh/garam/blob/082ac962ff16986c8827012a25f0257502dc38fd/docs/architecture/adr/0401-a-personal-bots-record-holds-a-display-name-which-is-what-people-read-as-the-bots-name-and-decides-nothing.md)).
+  What a PC's bot works on will be kept by the name the bot gave it,
+  sealed and answered to its owner alone, for an hour after the work
+  ends (not built,
+  [ADR-0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
+  decision 11).
   `look` names the parts the bot is drawn with, set and kept in the same
   way ([garam ADR-0403](https://github.com/garamsh/garam/blob/b412706d0890142373ec8ea2e8835b325ff1f660/docs/architecture/adr/0403-a-personal-bots-record-holds-the-look-it-is-drawn-with-as-names-of-parts-and-an-errand-keeps-it-as-picked.md)).
   The first PC that declares its name takes a record that names none,
@@ -385,7 +390,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   node, and the memory routes (`listCoworkMemory`, `rememberCowork`,
   `getCoworkMemory`, `changeCoworkMemory`, `forgetCoworkMemory`) reach
   `.memory/<bot slug>`, written by the bot alone and read by it and its
-  owner, whom the registration names and no policy
+  owner, whom `bot_memory_owners` names and no policy
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
   decision 10). The two also read the versions of its pages and take
   them back by the page routes. `editCoworkPage` changes

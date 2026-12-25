@@ -4,7 +4,7 @@ import {
   House,
   Mail,
   LayoutDashboard,
-  LayoutGrid,
+  NotebookText,
   MessagesSquare,
   Package,
   Plug,
@@ -130,7 +130,7 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     // The organization's tree of drawers and pages (ADR-0287, ADR-0288).
     segment: "cowork",
     label: "nav.cowork",
-    icon: LayoutGrid,
+    icon: NotebookText,
     reads: ["iam:document.read"],
     items: {},
   },

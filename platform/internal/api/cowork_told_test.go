@@ -85,6 +85,10 @@ func (s tellingCowork) ChangeMemory(_ context.Context, _, _ grn.GRN, id string, 
 
 func (s tellingCowork) Forget(context.Context, grn.GRN, grn.GRN, string) error { return nil }
 
+func (s tellingCowork) ForgetMoved(context.Context, grn.GRN, grn.GRN, []document.MovedPage) ([]string, error) {
+	return nil, nil
+}
+
 func (s tellingCowork) SharedPage(_ context.Context, _, share string) (document.SharedPage, error) {
 	return document.SharedPage{Share: share, Kind: document.SharedCopy, Owner: kept, OwnerName: kept, Name: kept, Body: kept, Version: 3, Role: document.RoleEdit,
 		Comments: []document.Comment{{Body: kept}}}, nil
@@ -185,6 +189,7 @@ var coworkWrites = map[string]coworkWrite{
 	"changeCoworkMemoryPage": {body: `{"version":1,"body":"Sent"}`},
 	"changeCoworkMemory":     {body: `{"version":1,"body":"Sent"}`},
 	"forgetCoworkMemory":     {body: ``},
+	"forgetMovedMemory":      {body: `{"pages":[{"id":"` + liveID + `","version":1}]}`},
 	// A file gives no page to anybody.
 	"startCoworkUpload":   {body: `{"name":"Sent","size":4}`},
 	"putCoworkUploadPart": {body: `Sent`},

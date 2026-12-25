@@ -131,10 +131,6 @@ describe("agent page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "1c3d5e7f90a2b4c6" }),
     ).toBeInTheDocument();
-    // The identifier is offered to copy as well, in mono.
-    expect(screen.getByRole("group", { name: "Identifier" })).toHaveTextContent(
-      "1c3d5e7f90a2b4c6",
-    );
     // One state in the shared word, and each report once, under it.
     const status = screen.getByRole("region", { name: "Status" });
     expect(within(status).getByText("Setup failed")).toBeInTheDocument();

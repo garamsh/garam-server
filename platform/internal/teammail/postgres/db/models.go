@@ -33,4 +33,7 @@ type TeamMailRead struct {
 	HeldAt           pgtype.Timestamptz
 	AnsweredAt       pgtype.Timestamptz
 	TakenAt          pgtype.Timestamptz
+	WriterSeat       string
+	ViaBot           string
+	HolderBot        string
 }

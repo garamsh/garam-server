@@ -20,6 +20,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/presence"
+	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/wire"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -48,7 +49,7 @@ func (c contactRows) Introduce(_ context.Context, _ grn.GRN, e contact.Entry, ab
 
 func (c contactRows) Entries(_ context.Context, _ grn.GRN, sel contact.Selection) ([]contact.Entry, error) {
 	return slices.DeleteFunc(slices.Clone(c.entries), func(e contact.Entry) bool {
-		return !sel.Every && !slices.Contains(sel.GRNs, e.GRN) && (sel.Owner == "" || sel.Owner != e.Owner)
+		return !sel.Every && !slices.Contains(sel.Addresses, e.GRN) && !slices.Contains(sel.Addresses, e.ID) && (sel.Owner == "" || sel.Owner != e.Owner)
 	}), nil
 }
 
@@ -59,15 +60,21 @@ func (c contactRows) Groups(context.Context, grn.GRN) ([]contact.Group, error) {
 func (c contactRows) EveryMembership(context.Context, grn.GRN) ([]contact.Membership, error) {
 	var out []contact.Membership
 	for _, e := range c.entries {
-		out = append(out, contact.Membership{Team: c.team.ID, Member: e.GRN})
+		out = append(out, contact.Membership{Team: c.team.ID, Address: e.ID})
 	}
 	return out, nil
 }
 
 func (c contactRows) Memberships(ctx context.Context, o grn.GRN, teams, members []string) ([]contact.Membership, error) {
 	every, err := c.EveryMembership(ctx, o)
+	members = slices.Clone(members)
+	for _, e := range c.entries {
+		if e.InSeat() && slices.Contains(members, e.GRN) {
+			members = append(members, e.ID)
+		}
+	}
 	return slices.DeleteFunc(every, func(m contact.Membership) bool {
-		return !slices.Contains(teams, m.Team) && !slices.Contains(members, m.Member)
+		return !slices.Contains(teams, m.Team) && !slices.Contains(members, m.Address)
 	}), err
 }
 
@@ -87,6 +94,13 @@ type contactFixture struct {
 	seen     []policydecision.Question
 }
 
+// noSeats has no seat without a bot in it.
+type noSeats struct{ seat.Store }
+
+func (noSeats) Leave(context.Context, grn.GRN, grn.GRN, grn.GRN, string) (seat.Mail, error) {
+	return seat.Mail{}, seat.ErrNotFound
+}
+
 func newContactFixture(t *testing.T) *contactFixture {
 	t.Helper()
 	f := &contactFixture{delegatedRead: newDelegatedRead(t, deskSession{}), refused: map[contact.Question]bool{}}
@@ -98,7 +112,9 @@ func newContactFixture(t *testing.T) *contactFixture {
 		contact.NewPerson(userGRNOf("admin-sub").String(), "Admin", "", false),
 		contact.NewPerson(member, "Member", "", false),
 		contact.NewPerson(userGRNOf("reader-sub").String(), "reader@example.com", "", false),
-		contact.NewMembersBot(f.bot, "Helper", member, "Member", "", false),
+		contact.NewSeat(contact.Seat{
+			Address: contact.SeatGRN(o, f.seat).String(), Bot: f.bot.String(), Name: "Helper", ByMember: true, AnsweredFor: member, AnsweredForName: "Member",
+		}),
 	}}
 	f.contacts = contact.NewService(f.rows)
 	there := &memoryPresence{
@@ -108,7 +124,7 @@ func newContactFixture(t *testing.T) *contactFixture {
 	require.NoError(t, there.Report(testCtx(t), presence.Word{
 		Org: o, Runner: "pc", Who: f.bot.String(), Doing: presence.Doing{Status: presence.AtWork},
 	}, time.Now().UTC()))
-	f.f.server.WithPresence(there).WithContacts(f.contacts,
+	f.f.server.WithSeats(noSeats{}).WithPresence(there).WithContacts(f.contacts,
 		operator.NewLimiter(operator.LimiterConfig{Limit: 3, Window: time.Minute, MaxKeys: 10}))
 	clear(f.f.allowed)
 	f.f.probe = func(q policydecision.Question) bool {

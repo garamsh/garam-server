@@ -37,44 +37,59 @@ var _ registration.Store = (*Store)(nil)
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
 
 // Request writes the owner's offer as requested, within the member's
-// bounds. The member's row is held first, so two registrations of one
-// member are counted one after the other.
+// bounds. The organization's lock is held first, so two registrations of
+// one member are counted one after the other. The database gives it its
+// seat, as it does whatever else a registration is changed by here
+// (migration 000210).
 func (s *Store) Request(ctx context.Context, org, owner grn.GRN, offer registration.Offer) (registration.Bot, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return registration.Bot{}, errorx.Wrap(err, "begin", errorx.KindUnavailable)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
-	if _, err := q.HoldMembership(ctx, db.HoldMembershipParams{OrgGrn: org.String(), UserGrn: owner.String()}); err != nil {
-		return registration.Bot{}, pgxerr.Classify(err, "hold membership", registration.ErrMemberNotFound, nil)
-	}
-	held, err := q.CountRegistrations(ctx, db.CountRegistrationsParams{OrgGrn: org.String(), OwnerGrn: owner.String()})
-	if err != nil {
-		return registration.Bot{}, pgxerr.Classify(err, "count registrations", nil, nil)
-	}
-	if int(held.Open) >= registration.MaxOpen || int(held.Total) >= registration.MaxRecords {
-		return registration.Bot{}, registration.ErrTooManyRegistrations
-	}
-	bot, err := freeBot(ctx, q, org)
+	var bot grn.GRN
+	err := s.locked(ctx, org, func(q *db.Queries) error {
+		if _, err := q.HoldMembership(ctx, db.HoldMembershipParams{OrgGrn: org.String(), UserGrn: owner.String()}); err != nil {
+			return pgxerr.Classify(err, "hold membership", registration.ErrMemberNotFound, nil)
+		}
+		if err := room(ctx, q, org, owner); err != nil {
+			return err
+		}
+		var err error
+		if bot, err = freeBot(ctx, q, org); err != nil {
+			return err
+		}
+		return pgxerr.Classify(q.InsertRegisteredBot(ctx, db.InsertRegisteredBotParams{
+			Grn: bot.String(), OrgGrn: org.String(), OwnerGrn: owner.String(), Name: offer.Name,
+			Isolation: text(string(offer.Isolation)), Soul: text(offer.Soul),
+		}), "register bot", nil, nil)
+	})
 	if err != nil {
 		return registration.Bot{}, err
-	}
-	if err := q.InsertRegisteredBot(ctx, db.InsertRegisteredBotParams{
-		Grn: bot.String(), OrgGrn: org.String(), OwnerGrn: owner.String(), Name: offer.Name,
-		Isolation: text(string(offer.Isolation)), Soul: text(offer.Soul),
-	}); err != nil {
-		return registration.Bot{}, pgxerr.Classify(err, "register bot", nil, nil)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return registration.Bot{}, errorx.Wrap(err, "commit", errorx.KindUnavailable)
 	}
 	return s.read(ctx, bot)
 }
 
+// locked runs do in a transaction that holds the organization's lock,
+// which a step on a seat takes before any row.
+func (s *Store) locked(ctx context.Context, org grn.GRN, do func(q *db.Queries) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := s.q.WithTx(tx)
+	if err := q.LockOrgPages(ctx, org.String()); err != nil {
+		return pgxerr.Classify(err, "lock pages", nil, nil)
+	}
+	if err := do(q); err != nil {
+		return err
+	}
+	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
+}
+
+// orgOf is the organization a registered bot's GRN names.
+func orgOf(bot grn.GRN) grn.GRN { return grn.New(grn.RootOwner, grn.ServiceTypeOrg, bot.Organization) }
+
 func (s *Store) ReviseSoul(ctx context.Context, bot grn.GRN, soul string) (registration.Bot, error) {
-	_, err := s.q.ReviseRegisteredBotSoul(ctx, db.ReviseRegisteredBotSoulParams{
-		Soul: text(soul), Grn: bot.String(),
+	err := s.locked(ctx, orgOf(bot), func(q *db.Queries) error {
+		_, err := q.ReviseRegisteredBotSoul(ctx, db.ReviseRegisteredBotSoulParams{Soul: text(soul), Grn: bot.String()})
+		return err
 	})
 	if err != nil {
 		return registration.Bot{}, s.refused(ctx, err, bot, "revise the SOUL")
@@ -83,11 +98,15 @@ func (s *Store) ReviseSoul(ctx context.Context, bot grn.GRN, soul string) (regis
 }
 
 func (s *Store) Approve(ctx context.Context, bot grn.GRN, soulVersion int) (registration.Bot, error) {
-	_, err := s.q.ApproveRegisteredBot(ctx, db.ApproveRegisteredBotParams{Grn: bot.String(), SoulVersion: pgtype.Int4{Int32: int32(soulVersion), Valid: true}})
+	err := s.locked(ctx, orgOf(bot), func(q *db.Queries) error {
+		_, err := q.ApproveRegisteredBot(ctx, db.ApproveRegisteredBotParams{Grn: bot.String(), SoulVersion: pgtype.Int4{Int32: int32(soulVersion), Valid: true}})
+		return err
+	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			// The update selects the row and the version, so no row is
-			// no bot, a bot not requested, or a SOUL revised since.
+			// no bot, a bot not requested, or a SOUL revised since, by
+			// its owner here or by its seat.
 			held, err := s.Get(ctx, bot)
 			if err != nil {
 				return registration.Bot{}, err
@@ -103,8 +122,11 @@ func (s *Store) Approve(ctx context.Context, bot grn.GRN, soulVersion int) (regi
 }
 
 func (s *Store) SetIsolation(ctx context.Context, bot grn.GRN, isolation registration.Isolation) (registration.Bot, error) {
-	_, err := s.q.SetRegisteredBotIsolation(ctx, db.SetRegisteredBotIsolationParams{
-		Isolation: text(string(isolation)), Grn: bot.String(),
+	err := s.locked(ctx, orgOf(bot), func(q *db.Queries) error {
+		_, err := q.SetRegisteredBotIsolation(ctx, db.SetRegisteredBotIsolationParams{
+			Isolation: text(string(isolation)), Grn: bot.String(),
+		})
+		return err
 	})
 	if err != nil {
 		return registration.Bot{}, s.refused(ctx, err, bot, "set isolation")
@@ -136,25 +158,51 @@ func (s *Store) refused(ctx context.Context, err error, bot grn.GRN, op string) 
 	return registration.ErrWrongState
 }
 
-// End ends the registration and deletes its credential in one
-// transaction, so no credential outlives the registration.
+// End ends the registration. Its credential goes in the same
+// transaction, however a registration ends (migration 000210).
 func (s *Store) End(ctx context.Context, bot grn.GRN) error {
-	tx, err := s.pool.Begin(ctx)
+	return s.locked(ctx, orgOf(bot), func(q *db.Queries) error {
+		return pgxerr.Classify(q.EndRegisteredBot(ctx, bot.String()), "end registration", nil, nil)
+	})
+}
+
+// InSeat implements registration.Store.
+func (s *Store) InSeat(ctx context.Context, seat grn.GRN) (grn.GRN, error) {
+	bot, err := s.q.BotInSeat(ctx, seat.String())
 	if err != nil {
-		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
+		return grn.GRN{}, pgxerr.Classify(err, "read who is in the seat", registration.ErrBotNotFound, nil)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
-	if err := q.LockBotPages(ctx, bot.String()); err != nil {
-		return pgxerr.Classify(err, "lock pages", nil, nil)
+	return grn.Parse(bot)
+}
+
+// MemoryOwner implements registration.Store.
+func (s *Store) MemoryOwner(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
+	owner, err := s.q.MemoryOwner(ctx, bot.String())
+	if err != nil {
+		return grn.GRN{}, pgxerr.Classify(err, "read whose the memory is", registration.ErrBotNotFound, nil)
 	}
-	if err := q.EndRegisteredBot(ctx, bot.String()); err != nil {
-		return pgxerr.Classify(err, "end registration", nil, nil)
+	return grn.Parse(owner)
+}
+
+// Memories implements registration.Store.
+func (s *Store) Memories(ctx context.Context, person grn.GRN) ([]registration.Remembering, error) {
+	rows, err := s.q.Memories(ctx, person.String())
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read whose memory is a person's", nil, nil)
 	}
-	if err := q.DeleteRegisteredBotCredential(ctx, bot.String()); err != nil {
-		return pgxerr.Classify(err, "revoke credential", nil, nil)
+	out := make([]registration.Remembering, len(rows))
+	for i, r := range rows {
+		bot, err := grn.Parse(r.BotGrn)
+		if err != nil {
+			return nil, err
+		}
+		of, err := grn.Parse(r.OrgGrn)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = registration.Remembering{Bot: bot, Name: r.Name, Organization: of, OrganizationName: r.OrgName}
 	}
-	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
+	return out, nil
 }
 
 func (s *Store) ListActive(ctx context.Context, org grn.GRN) ([]registration.Bot, error) {
@@ -536,6 +584,7 @@ func bot(r db.RegisteredBot, ownerName string) (registration.Bot, error) {
 		Soul: r.Soul.String, SoulVersion: int(r.SoulVersion.Int32),
 		CreatedAt: r.CreatedAt.Time.UTC(), DecidedAt: r.DecidedAt.Time.UTC(), EndedAt: r.EndedAt.Time.UTC(),
 		PlaceChangedAt: r.PlaceChangedAt.Time.UTC(), TraceFullAt: r.TraceFullAt.Time.UTC(),
+		Seat: r.SeatGrn.String, Job: r.Job,
 	}, nil
 }
 

@@ -20,6 +20,4 @@ export const botModelUsageKo: Record<keyof typeof botModelUsageEn, string> = {
   "botModelUsage.limitsReached.other": "한도에 {count}번 닿음, 마지막",
   "botModelUsage.limitName.requests": "분당 요청",
   "botModelUsage.limitName.tokens": "하루 토큰",
-  "botModelUsage.note":
-    "모델 사용량은 클러스터의 LLM 게이트웨이가 알려 준 그대로이며 참고용입니다. 요금제 한도에는 세지 않습니다.",
 };

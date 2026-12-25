@@ -32,6 +32,7 @@ const (
 	PolicyService_GetPolicy_FullMethodName           = "/garam.policy.v1.PolicyService/GetPolicy"
 	PolicyService_ListPolicies_FullMethodName        = "/garam.policy.v1.PolicyService/ListPolicies"
 	PolicyService_AnyPolicyDecides_FullMethodName    = "/garam.policy.v1.PolicyService/AnyPolicyDecides"
+	PolicyService_PoliciesNaming_FullMethodName      = "/garam.policy.v1.PolicyService/PoliciesNaming"
 	PolicyService_ListAuditRecords_FullMethodName    = "/garam.policy.v1.PolicyService/ListAuditRecords"
 )
 
@@ -96,6 +97,13 @@ type PolicyServiceClient interface {
 	// that only such a policy could answer otherwise. It names no reader,
 	// and answers a yes or a no and no policy.
 	AnyPolicyDecides(ctx context.Context, in *AnyPolicyDecidesRequest, opts ...grpc.CallOption) (*AnyPolicyDecidesResponse, error)
+	// PoliciesNaming answers the active policies of the organization that
+	// name one entity of it, each at its default version: a role link as
+	// its principal or resource, a guardrail or a permit as an entity its
+	// text names. What the platform wrote for itself, under an identifier
+	// reserved to it, is left out. The platform alone calls it, for itself,
+	// once a bot has left its seat, so it names no reader (ADR-0393).
+	PoliciesNaming(ctx context.Context, in *PoliciesNamingRequest, opts ...grpc.CallOption) (*PoliciesNamingResponse, error)
 	// ListAuditRecords reads the organization's records of every policy
 	// write and every denial (ADR-0148), newest first. The platform
 	// alone calls it, for a reader that holds `iam:audit.read` on the
@@ -231,6 +239,16 @@ func (c *policyServiceClient) AnyPolicyDecides(ctx context.Context, in *AnyPolic
 	return out, nil
 }
 
+func (c *policyServiceClient) PoliciesNaming(ctx context.Context, in *PoliciesNamingRequest, opts ...grpc.CallOption) (*PoliciesNamingResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PoliciesNamingResponse)
+	err := c.cc.Invoke(ctx, PolicyService_PoliciesNaming_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *policyServiceClient) ListAuditRecords(ctx context.Context, in *ListAuditRecordsRequest, opts ...grpc.CallOption) (*ListAuditRecordsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListAuditRecordsResponse)
@@ -302,6 +320,13 @@ type PolicyServiceServer interface {
 	// that only such a policy could answer otherwise. It names no reader,
 	// and answers a yes or a no and no policy.
 	AnyPolicyDecides(context.Context, *AnyPolicyDecidesRequest) (*AnyPolicyDecidesResponse, error)
+	// PoliciesNaming answers the active policies of the organization that
+	// name one entity of it, each at its default version: a role link as
+	// its principal or resource, a guardrail or a permit as an entity its
+	// text names. What the platform wrote for itself, under an identifier
+	// reserved to it, is left out. The platform alone calls it, for itself,
+	// once a bot has left its seat, so it names no reader (ADR-0393).
+	PoliciesNaming(context.Context, *PoliciesNamingRequest) (*PoliciesNamingResponse, error)
 	// ListAuditRecords reads the organization's records of every policy
 	// write and every denial (ADR-0148), newest first. The platform
 	// alone calls it, for a reader that holds `iam:audit.read` on the
@@ -352,6 +377,9 @@ func (UnimplementedPolicyServiceServer) ListPolicies(context.Context, *ListPolic
 }
 func (UnimplementedPolicyServiceServer) AnyPolicyDecides(context.Context, *AnyPolicyDecidesRequest) (*AnyPolicyDecidesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method AnyPolicyDecides not implemented")
+}
+func (UnimplementedPolicyServiceServer) PoliciesNaming(context.Context, *PoliciesNamingRequest) (*PoliciesNamingResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PoliciesNaming not implemented")
 }
 func (UnimplementedPolicyServiceServer) ListAuditRecords(context.Context, *ListAuditRecordsRequest) (*ListAuditRecordsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAuditRecords not implemented")
@@ -593,6 +621,24 @@ func _PolicyService_AnyPolicyDecides_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PolicyService_PoliciesNaming_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PoliciesNamingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).PoliciesNaming(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_PoliciesNaming_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).PoliciesNaming(ctx, req.(*PoliciesNamingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PolicyService_ListAuditRecords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListAuditRecordsRequest)
 	if err := dec(in); err != nil {
@@ -665,6 +711,10 @@ var PolicyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AnyPolicyDecides",
 			Handler:    _PolicyService_AnyPolicyDecides_Handler,
+		},
+		{
+			MethodName: "PoliciesNaming",
+			Handler:    _PolicyService_PoliciesNaming_Handler,
 		},
 		{
 			MethodName: "ListAuditRecords",

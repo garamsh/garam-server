@@ -13,15 +13,17 @@ test.describe("console shell", () => {
       page.getByRole("heading", { level: 1, name: "Page not found" }),
     ).toBeVisible();
     // The sidebar still names the organization the page is inside and
-    // holds the part of the menu the page belongs to unfolded.
+    // marks the part of the menu the page belongs to.
     await expect(
       page.getByRole("button", {
         name: `${signedIn.orgName}, switch organization`,
       }),
     ).toBeVisible();
     await expect(
-      page.getByRole("list", { name: "Teams", exact: true }),
-    ).toBeVisible();
+      page
+        .getByRole("list", { name: "Organization" })
+        .getByRole("link", { name: "Teams", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
   });
 
   test("unfolds Admin inside Admin alone, and holds the composer's pane to the window", async ({
