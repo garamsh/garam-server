@@ -41,7 +41,8 @@ CREATE TABLE bot_chat_steps (
     cut_bytes    bigint,
     withheld     boolean NOT NULL DEFAULT false,
     exit_code    integer,
-    -- A step past the work's number keeps its id and nothing it said, so
+    -- A step past the work's number keeps its row with its id, state,
+    -- times and exit code, and none of its parent, words or output, so
     -- that a later report of it is neither kept nor counted again.
     dropped      boolean NOT NULL DEFAULT false,
     PRIMARY KEY (turn_id, step_id)

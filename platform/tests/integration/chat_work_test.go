@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -352,11 +353,39 @@ func TestChatWork_IsCutToItsSizesAndCountsEveryStep(t *testing.T) {
 		"and nothing it says is stored")
 }
 
-// A key that cannot be had for a moment costs no output: the report that
-// would have moved it is refused and sent again.
-func TestChatWork_AnOldKeyOutOfReachRefusesTheReportAndKeepsTheOutput(t *testing.T) {
+// refusingRoot is a root key that answers err to what it is asked to
+// open, while it holds one.
+type refusingRoot struct {
+	seal.Root
+	err atomic.Pointer[error]
+}
+
+func (r *refusingRoot) Unwrap(ctx context.Context, wrapped string) ([]byte, error) {
+	if err := r.err.Load(); err != nil {
+		return nil, *err
+	}
+	return r.Root.Unwrap(ctx, wrapped)
+}
+
+// storedStep is what the step's row holds of what a key opens.
+func (w workWorld) storedStep() (stored struct {
+	Words, Output []byte
+	Version       int
+	Cut           *int64
+}) {
+	w.t.Helper()
+	require.NoError(w.t, w.pool.QueryRow(context.Background(),
+		`SELECT words, output, coalesce(key_version, 0), cut_bytes FROM bot_chat_steps WHERE turn_id = $1 AND step_id = 's1'`,
+		w.turn.ID).Scan(&stored.Words, &stored.Output, &stored.Version, &stored.Cut))
+	return stored
+}
+
+// rotated answers a world whose step s1 stands under an older version of
+// the organization's key than writes seal under.
+func rotated(t *testing.T, name string) workWorld {
+	t.Helper()
 	ctx := context.Background()
-	w := newWorkWorld(t, "workoldkey")
+	w := newWorkWorld(t, name)
 	w.tell(w.report())
 	keys, err := w.docs.SpaceKeys(ctx)
 	require.NoError(t, err)
@@ -366,24 +395,73 @@ func TestChatWork_AnOldKeyOutOfReachRefusesTheReportAndKeepsTheOutput(t *testing
 			require.NoError(t, err)
 		}
 	}
-	root := &watchedRoot{Root: fileRoot(t)}
-	keyring := seal.NewKeyring(root)
-	works := chatpg.NewWorks(documentpg.New(w.pool, yjsEngine(t), keyring), slog.New(slog.DiscardHandler))
-	// The process has opened the version that writes and not the one the
-	// output is under.
-	opening := w.report()
-	opening.Name, opening.Steps[0].ID = nil, "s2"
-	require.NoError(t, works.ReportWork(ctx, w.bot, w.turn.ID, opening))
-	root.down.Store(true)
+	return w
+}
+
+// An older key that cannot be had, for whatever reason, costs no words
+// and no output: the step's state is kept and the rest stands.
+func TestChatWork_AnOldKeyThatCannotBeHadLeavesTheStepAsItStands(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		refuses error
+		removed bool
+	}{
+		"refused":      {refuses: errorx.New(errorx.KindDataLoss, "transit: decrypt: HTTP 400")},
+		"out-of-reach": {refuses: errorx.New(errorx.KindUnavailable, "the root key is out of reach")},
+		"gone":         {removed: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := rotated(t, "workoldkey"+name)
+			root := &refusingRoot{Root: fileRoot(t)}
+			works := chatpg.NewWorks(documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)), slog.New(slog.DiscardHandler))
+			// The process has opened the version that writes and not the
+			// one the step is under.
+			opening := w.report()
+			opening.Name, opening.Steps[0].ID = nil, "s2"
+			require.NoError(t, works.ReportWork(ctx, w.bot, w.turn.ID, opening))
+			before := w.storedStep()
+			var wrapped string
+			const row = ` FROM cowork_space_keys WHERE owner_grn = $1 AND version = $2`
+			if c.refuses != nil {
+				root.err.Store(&c.refuses)
+			}
+			if c.removed {
+				require.NoError(t, w.pool.QueryRow(ctx, `SELECT wrapped`+row, w.org.String(), before.Version).Scan(&wrapped))
+				execSQL(t, w.pool, `DELETE`+row, w.org.String(), before.Version)
+			}
+			r := w.report()
+			r.Steps[0].Output, r.Steps[0].State = nil, chat.StepDone
+			r.Steps[0].Words.Label = "a later label"
+
+			require.NoError(t, works.ReportWork(ctx, w.bot, w.turn.ID, r))
+
+			assert.Equal(t, before, w.storedStep())
+			assert.Equal(t, 1, count(t, w.pool, "bot_chat_steps", "step_id = 's1' AND state = 'done'"))
+			if c.removed {
+				execSQL(t, w.pool, `INSERT INTO cowork_space_keys (org_grn, version, wrapped) VALUES ($1, $2, $3)`,
+					w.org.String(), before.Version, wrapped)
+			}
+			step := w.read().Steps[0]
+			assert.Equal(t, w.report().Steps[0].Words, step.Words)
+			require.NotNil(t, step.Output)
+			assert.Equal(t, secret+" output", *step.Output)
+		})
+	}
+}
+
+// Output its key does not open is dropped, and what it held in bytes
+// stays.
+func TestChatWork_OutputThatDoesNotOpenIsDroppedWithItsSize(t *testing.T) {
+	w := rotated(t, "workbadoutput")
+	execSQL(t, w.pool, `UPDATE bot_chat_steps SET output = set_byte(output, 20, get_byte(output, 20) # 1)`)
 	r := w.report()
 	r.Steps[0].Output = nil
 
-	err = works.ReportWork(ctx, w.bot, w.turn.ID, r)
+	w.tell(r)
 
-	require.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%v", err)
-	root.down.Store(false)
-	require.NotNil(t, w.read().Steps[0].Output)
-	assert.Equal(t, secret+" output", *w.read().Steps[0].Output)
-	w.tell(r) // sent again, with the key
-	assert.Equal(t, secret+" output", *w.read().Steps[0].Output)
+	step := w.read().Steps[0]
+	assert.Nil(t, step.Output)
+	require.NotNil(t, step.Cut)
+	assert.Equal(t, int64(len(secret+" output")), step.Cut.Bytes)
+	assert.Equal(t, r.Steps[0].Words, step.Words)
 }
