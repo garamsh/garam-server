@@ -5,7 +5,7 @@
 
 ## Context
 
-[garam ADR-0416](https://github.com/garamsh/garam/blob/f5194bd2c562b6237fb1211f77e963a7d35efb4e/docs/architecture/adr/0416-a-personal-bots-record-says-the-engine-and-model-it-runs-on.md)
+[garam ADR-0416](https://github.com/garamsh/garam/blob/dec0fc987340cf8763acc47bf3cd5d71775b17fa/docs/architecture/adr/0416-a-personal-bots-record-holds-the-engine-and-model-its-pc-says-it-runs-on-shown-to-its-owner-and-deciding-nothing.md)
 has a personal bot's declaration carry `ai`, the engine the bot runs on
 and the model, so that its owner reads on the web what runs on a PC the
 web cannot reach. The record kept neither.
