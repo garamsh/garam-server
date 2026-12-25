@@ -69,6 +69,9 @@ type accessWorld struct {
 	// issuer signs the delegated tokens of ada's desktop, which asks as
 	// the bot ada registered.
 	issuer *identity.Issuer
+	// srv answers the calls, and does what a server does on its own only
+	// where a test starts it.
+	srv *api.Server
 }
 
 func newAccessWorld(t *testing.T) *accessWorld {
@@ -120,7 +123,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	require.NoError(t, err)
 	w.issuer = issuer
 
-	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
+	w.srv = api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
 		sessions, nil, nil, nil, nil, rp.asked,
 		cli.NewAuthorityService(p, rp.asked),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
@@ -133,7 +136,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithContacts(contact.NewService(contactpg.New(p)), nil).
 		WithTeamMail(teammail.NewService(teammailpg.New(p))).
 		WithSeats(seatpg.New(p))
-	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
+	w.server = httptest.NewServer(apigen.HandlerWithOptions(w.srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},
 	}))

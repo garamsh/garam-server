@@ -296,16 +296,82 @@ DELETE FROM bot_seat_roles WHERE policy_id = @policy_id RETURNING request_id, ri
 SELECT EXISTS (SELECT 1 FROM registered_bots WHERE grn = @grn AND state = 'active')::boolean AS seated;
 
 -- name: Waiting :many
--- What waits for the next bot of each seat, and the open tasks of the
--- one in it.
-SELECT s.grn AS seat_grn, count(m.id) AS messages, min(m.created_at)::timestamptz AS since,
-       (SELECT count(*) FROM cowork_task_people p
-            JOIN cowork_tasks t ON t.node_id = p.node_id AND t.done_at IS NULL
-            JOIN cowork_nodes n ON n.id = p.node_id AND n.trashed_at IS NULL AND n.org_grn = s.org_grn
-        WHERE p.who_grn = s.bot_grn) AS tasks
+-- What waits for the next bot of each seat.
+SELECT s.grn AS seat_grn, count(m.id) AS messages, min(m.created_at)::timestamptz AS since
 FROM bot_seats s LEFT JOIN bot_seat_mail m ON m.seat_grn = s.grn
 WHERE s.grn = ANY(@seats::text[])
 GROUP BY s.grn;
+
+-- name: BotsOf :many
+-- Every bot that is or was in each of seats, one that is gone too.
+SELECT DISTINCT m.seat_grn, m.bot_grn::text AS bot_grn FROM bot_seat_moves m
+WHERE m.seat_grn = ANY(@seats::text[]) AND m.bot_grn IS NOT NULL
+ORDER BY 1, 2;
+
+-- name: DropTaskMoves :exec
+DELETE FROM bot_seat_task_moves WHERE seat_grn = @seat_grn;
+
+-- name: GiveTasksBack :exec
+-- Has the tasks of a seat that is deleted go back to who gave them.
+INSERT INTO bot_seat_task_moves (seat_grn, org_grn, by_grn) VALUES (@seat_grn, @org_grn, @by_grn);
+
+-- name: TakeTasks :one
+-- Holds the seat whose tasks have waited longest to be moved. What took
+-- them before finds its id no more.
+UPDATE bot_seat_task_moves m SET id = gen_random_uuid(), due_at = now() + @hold::interval
+WHERE m.seat_grn = (SELECT d.seat_grn FROM bot_seat_task_moves d WHERE d.due_at <= now()
+                    ORDER BY d.due_at, d.seat_grn LIMIT 1 FOR UPDATE SKIP LOCKED)
+RETURNING *;
+
+-- name: TasksAgain :many
+SELECT l.page, coalesce(l.giver_grn, '')::text AS giver_grn FROM bot_seat_task_left l WHERE l.seat_grn = @seat_grn AND l.again ORDER BY l.page;
+
+-- name: TaskPast :one
+UPDATE bot_seat_task_moves SET after_page = CASE WHEN walked THEN after_page ELSE @page END, due_at = now() + @hold::interval, passed_at = now()
+WHERE id = @id
+RETURNING after_page;
+
+-- name: PutTaskLeft :exec
+INSERT INTO bot_seat_task_left (seat_grn, page, giver_grn, again)
+VALUES (@seat_grn, @page, sqlc.narg('giver_grn'), @again)
+ON CONFLICT (seat_grn, page) DO UPDATE SET giver_grn = EXCLUDED.giver_grn, again = EXCLUDED.again;
+
+-- name: DropTaskLeft :exec
+DELETE FROM bot_seat_task_left WHERE seat_grn = @seat_grn AND page = @page;
+
+-- name: HoldTaskMoves :one
+SELECT seat_grn FROM bot_seat_task_moves WHERE id = @id FOR UPDATE;
+
+-- name: TasksToTell :many
+-- Whom to tell which pages: each member who gave them, and for a
+-- member's bot its owner, while they are not suspended. No bot has mail
+-- from a seat's address (bot_seat_mail_undelivered).
+SELECT m.user_grn, array_agg(l.page::text ORDER BY l.page)::text[] AS pages
+FROM bot_seat_task_left l
+    LEFT JOIN registered_bots b ON b.grn = l.giver_grn AND b.org_grn = @org_grn
+    JOIN org_members m ON m.org_grn = @org_grn AND m.user_grn = coalesce(b.owner_grn, l.giver_grn)
+        AND (b.grn IS NULL OR m.suspended_at IS NULL)
+WHERE l.seat_grn = @seat_grn AND NOT l.again
+GROUP BY m.user_grn
+ORDER BY m.user_grn;
+
+-- name: TellMember :exec
+-- Mail to a member from the address of a seat, one that is deleted too.
+INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body) VALUES (@seat_grn, @who, 'out', @body);
+
+-- name: TasksTold :exec
+DELETE FROM bot_seat_task_left WHERE seat_grn = @seat_grn AND NOT again;
+
+-- name: TasksLater :execrows
+-- Has the pages that failed looked at again, later each time and within
+-- an hour, until they were looked at max times.
+UPDATE bot_seat_task_moves m SET walked = true, tries = m.tries + 1, passed_at = now(),
+    due_at = now() + least(interval '1 minute' * power(2, least(m.tries, 6)), interval '1 hour')
+WHERE m.id = @id AND m.tries + 1 < @max::integer
+    AND EXISTS (SELECT 1 FROM bot_seat_task_left l WHERE l.seat_grn = m.seat_grn AND l.again);
+
+-- name: TasksMoved :exec
+DELETE FROM bot_seat_task_moves WHERE id = @id;
 
 -- name: Writers :many
 -- Who wrote what waits at each seat, whoever has waited longest first.

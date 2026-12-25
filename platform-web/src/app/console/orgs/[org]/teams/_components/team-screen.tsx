@@ -14,16 +14,19 @@ import {
   leaveTeam,
   mailTeam,
   makeTeam,
+  readAbouts,
   readTeamsScreen,
   type Answer,
   type ScreenBot,
 } from "@/features/orgs/actions";
+import type { CoworkPerson } from "@/features/orgs";
 import { slugFromGrn } from "@/lib/grn";
 import type { Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { orgHref } from "../../../../_components/navigation";
 import { OpenMenu } from "../../../../_components/tasks/open-menu";
+import { giveTaskFrom } from "./give-task";
 
 async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
   const found = await answer;
@@ -59,6 +62,8 @@ function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
       return held;
     },
     members: async () => (await screen).members ?? undefined,
+    abouts: async (org, ids) =>
+      new Map(Object.entries(await taken(readAbouts(org, ids)))),
     teamBots: async () => {
       const found = (await screen).bots;
       if (!found) throw new Error(translate("teams.w.why.unreachable"));
@@ -103,9 +108,12 @@ const QUERIES: Record<TeamsPart, string> = {
  */
 export function TeamScreen({
   org,
+  assignees,
   children,
 }: {
   org: string;
+  // Whom a task may be written for; absent where none may be made.
+  assignees?: CoworkPerson[];
   // The list of the people or of the bots, where one is shown.
   children?: React.ReactNode;
 }) {
@@ -119,6 +127,10 @@ export function TeamScreen({
   const team = below ? decodeURIComponent(below) : undefined;
   const bots = useMemo(() => new Map<string, ScreenBot>(), []);
   const port = useMemo(() => teamsPort(translate, bots), [translate, bots]);
+  const giveTask = useMemo(
+    () => (assignees ? giveTaskFrom(org, assignees) : undefined),
+    [org, assignees],
+  );
   // The view chosen last is the one the menu comes back to.
   const kept = `garam.teams.view.${org}`;
   const bare = path === base && !query.toString();
@@ -136,10 +148,11 @@ export function TeamScreen({
       why: (error) => (error instanceof Error ? error.message : String(error)),
       looks: new Map(),
       menu: <OpenMenu />,
+      giveTask,
       access: (to) =>
         router.push(`${base}/${encodeURIComponent(to.id)}/access`),
     }),
-    [translate, router, base],
+    [translate, router, base, giveTask],
   );
   // A team's permissions are a page of the console's own under this
   // layout.
