@@ -348,3 +348,45 @@ export async function mailTeam(org: string, team: string, body: string) {
     );
   });
 }
+
+// The most addresses one lookup of contacts takes.
+const LOOKED_AT_ONCE = 50;
+
+const ContactsAtParser = z.object({
+  entries: z.array(
+    z.object({
+      id: z.string(),
+      contact: z.object({ about: z.string().optional() }),
+    }),
+  ),
+});
+
+/**
+ * The one line each of these says of themselves (ADR-0394), by ID; who
+ * has written none, or may not be read, is absent.
+ */
+export async function readAbouts(org: string, ids: string[]) {
+  return write(async () => {
+    const parts = [];
+    for (let at = 0; at < ids.length; at += LOOKED_AT_ONCE) {
+      parts.push(ids.slice(at, at + LOOKED_AT_ONCE));
+    }
+    const found = await Promise.all(
+      parts.map((part) =>
+        garamFetchAuthenticated(
+          `/orgs/${orgPath(org)}/contacts/lookup?${new URLSearchParams(
+            part.map((id) => ["id", id]),
+          )}`,
+          ContactsAtParser,
+        ),
+      ),
+    );
+    return Object.fromEntries(
+      found
+        .flatMap(({ entries }) => entries)
+        .flatMap(({ id, contact }) =>
+          contact.about ? [[id, contact.about]] : [],
+        ),
+    ) as Record<string, string>;
+  });
+}

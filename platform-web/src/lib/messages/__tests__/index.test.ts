@@ -26,6 +26,8 @@ const SAME = new Set([
   "audit.versionTo",
   // The CLI is named as its program is.
   "sessions.cli",
+  // The bots table heads the column as its mockup does.
+  "bots.ai",
   "apps.token.urlHint",
   "apps.page.by",
   "places.op.by",
