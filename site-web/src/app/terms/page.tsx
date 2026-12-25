@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { LegalPage, Part } from "../_components/legal-page";
+import { LegalPage, List, Part } from "../_components/legal-page";
 
 export const metadata: Metadata = {
   title: "Terms — garam",
@@ -10,8 +10,9 @@ export const metadata: Metadata = {
 };
 
 /**
- * What garam is and how its accounts and organizations work, as the
- * service does it today. The Korean page at `/terms/ko` says the same.
+ * What garam is, how its accounts and organizations work, and what the
+ * operator decided for its terms. The Korean page at `/terms/ko` says
+ * the same.
  */
 export default function TermsPage() {
   return (
@@ -23,15 +24,36 @@ export default function TermsPage() {
     >
       <p>
         garam is where you make bots on your PC and work together with them in
-        an organization.
+        an organization. It is run by garam (가람), a sole proprietorship in
+        Korea.
       </p>
 
       <Part title="Accounts">
-        <p>
-          Anyone may create an account with a username and password. Where
-          sign-in with Google or Apple is offered, your first sign-in with it
-          creates your account.
-        </p>
+        <List>
+          <li>You must be 14 or older.</li>
+          <li>
+            You make an account with an email address, or by signing in with
+            Google for the first time. Accounts made earlier with a username
+            sign in as before.
+          </li>
+        </List>
+      </Part>
+
+      <Part title="Deleting your account">
+        <List>
+          <li>
+            You can delete your account in settings at any time. It is erased 7
+            days later, and you can cancel by signing in again before then.
+          </li>
+          <li>
+            What you wrote for an organization stays there without your name.
+          </li>
+          <li>
+            If you are the only owner of an organization, hand over ownership or
+            delete it first.
+          </li>
+          <li>Deleted information stays in backups for up to 70 more days.</li>
+        </List>
       </Part>
 
       <Part title="Organizations">
@@ -44,19 +66,41 @@ export default function TermsPage() {
 
       <Part title="Bots">
         <p>
-          Bots run on a PC or cluster your organization connects, never on
-          garam&rsquo;s servers. The model API keys they use are registered
+          Bots run on your PC, or on a PC or cluster your organization connects,
+          never on garam&rsquo;s servers. The model API keys they use are
+          registered there.
+        </p>
+      </Part>
+
+      <Part title="What you make">
+        <p>What you and your bots make is yours.</p>
+      </Part>
+
+      <Part title="Abuse">
+        <p>
+          Do not use garam for phishing, malware or other abuse. garam may
+          suspend an account that does. garam.run serves what users and bots
+          publish:{" "}
+          <Link className="underline" href="/abuse">
+            report abuse
+          </Link>{" "}
           there.
         </p>
       </Part>
 
-      <Part title="garam.run">
+      <Part title="Changes to these terms">
         <p>
-          garam.run serves what users and bots publish. Report abuse on it at{" "}
-          <Link className="underline" href="/abuse">
-            Report abuse
-          </Link>
-          .
+          We tell you 7 days before a change takes effect, and 30 days before
+          where it is to your disadvantage.
+        </p>
+      </Part>
+
+      <Part title="Law and contact">
+        <p>
+          The law of Korea applies to these terms. Questions:{" "}
+          <a className="underline" href="mailto:support@garam.sh">
+            support@garam.sh
+          </a>
         </p>
       </Part>
 

@@ -20,25 +20,43 @@ describe("privacy page", () => {
     ).toBeInTheDocument();
   });
 
-  it("says an invited address is kept only as a hash", () => {
+  it("says an address is kept only as a hash", () => {
     render(<PrivacyPage />);
 
     expect(
-      screen.getByText(
-        /keeps\s+only a hash of your address, never the address/,
-      ),
+      screen.getByText(/keeps a hash of an address, never the address/),
+    ).toBeInTheDocument();
+  });
+
+  it("says when a deleted account is erased and what an only owner does", () => {
+    render(<PrivacyPage />);
+
+    expect(
+      screen.getByText(/After 7 days garam permanently deletes/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/only owner of an organization, you cannot delete/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/in backups for up to 70 more days/),
     ).toBeInTheDocument();
   });
 
   it("lists each cookie garam sets", () => {
     render(<PrivacyPage />);
 
-    for (const name of ["garam_session", "garam-locale", "garam-tz"]) {
+    for (const name of [
+      "garam_session",
+      "garam_known",
+      "garam_org",
+      "garam-locale",
+      "garam-tz",
+    ]) {
       expect(screen.getByRole("cell", { name })).toBeInTheDocument();
     }
   });
 
-  it("links its Korean version, which says the same parts", () => {
+  it("links its Korean version", () => {
     render(<PrivacyPage />);
     expect(screen.getByRole("link", { name: "한국어" })).toHaveAttribute(
       "href",
@@ -53,6 +71,20 @@ describe("privacy page", () => {
       "href",
       "/privacy",
     );
-    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(2 * 7);
+  });
+
+  it("has the same parts, points and rows in both languages", () => {
+    const shape = (page: React.ReactElement) => {
+      const { container, unmount } = render(page);
+      const parts = [...container.querySelectorAll("section")].map((part) => [
+        part.querySelectorAll("p").length,
+        part.querySelectorAll("li").length,
+        part.querySelectorAll("tr").length,
+      ]);
+      unmount();
+      return parts;
+    };
+
+    expect(shape(<PrivacyKoPage />)).toEqual(shape(<PrivacyPage />));
   });
 });

@@ -34,4 +34,18 @@ describe("terms page", () => {
       screen.getByRole("link", { name: "개인정보 처리방침" }),
     ).toHaveAttribute("href", "/privacy/ko");
   });
+
+  it("has the same parts and points in both languages", () => {
+    const shape = (page: React.ReactElement) => {
+      const { container, unmount } = render(page);
+      const parts = [...container.querySelectorAll("section")].map((part) => [
+        part.querySelectorAll("p").length,
+        part.querySelectorAll("li").length,
+      ]);
+      unmount();
+      return parts;
+    };
+
+    expect(shape(<TermsKoPage />)).toEqual(shape(<TermsPage />));
+  });
 });
