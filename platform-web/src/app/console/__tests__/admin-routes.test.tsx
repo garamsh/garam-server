@@ -126,6 +126,8 @@ describe("the routes Admin holds, opened by a member", () => {
         "agents",
         "products",
         "registered-bots",
+        // The list of seats is read by every member.
+        "seats",
         "settings",
       ].sort(),
     );

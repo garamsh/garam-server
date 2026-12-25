@@ -116,6 +116,12 @@ export const ORG_MENU: readonly ShellEntry[] = [
         adminOnly: true,
       },
       {
+        label: "shell.admin.seats",
+        segment: "seats",
+        under: "members",
+        adminOnly: true,
+      },
+      {
         label: "shell.admin.registeredBots",
         segment: "registered-bots",
         under: "members",

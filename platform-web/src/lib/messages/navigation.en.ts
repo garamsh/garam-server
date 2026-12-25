@@ -7,6 +7,7 @@ export const navigationEn = {
   "nav.mail": "Inbox",
   "nav.projects": "Projects",
   "nav.bots": "Bots",
+  "nav.seats": "Seats",
   "nav.registeredBots": "Registered bots",
   "nav.people": "People",
   "nav.members": "Members",
@@ -53,5 +54,6 @@ export const navigationEn = {
     "connector service connection install cluster kubernetes register model",
   "palette.terms.settings": "general rename delete identifier organization",
   "palette.terms.overview": "start summary events mail",
+  "palette.terms.seats": "seat bot ask approve",
   "palette.terms.registered-bots": "registered bot request approve",
 } as const;

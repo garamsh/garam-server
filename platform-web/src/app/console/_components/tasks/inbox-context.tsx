@@ -1,5 +1,6 @@
 "use client";
 
+import type { SeatTerms } from "@garam/design/seats/model.ts";
 import { createContext, useContext, useEffect } from "react";
 
 /** An organization the mail under the lists is from. */
@@ -14,6 +15,8 @@ export type Letter = {
   subject: string;
   body: string;
   sentAt: string;
+  // A seat's request, read in the letter's place; its `body` is unused.
+  seat?: { terms: SeatTerms; before?: SeatTerms };
 };
 
 /** What the Inbox tells what is drawn under its lists, and hears back. */

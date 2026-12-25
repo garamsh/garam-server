@@ -115,6 +115,7 @@ describe("the organization's menu", () => {
           .map((item) => [item.segment, item.under]),
       ),
     ).toEqual({
+      seats: "members",
       "registered-bots": "members",
       projects: "permissions",
     });

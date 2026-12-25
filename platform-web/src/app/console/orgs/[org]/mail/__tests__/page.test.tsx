@@ -354,3 +354,68 @@ describe("the mail an administrator sent to every member", () => {
     language.value = "en";
   });
 });
+
+describe("a seat an organization asks the person's bot for", () => {
+  const asked = {
+    organization: { id: "grn:root/iam/org/acme", name: "Acme" },
+    seat: "grn:acme/iam/seat/4k7q2m",
+    state: "asked",
+    terms: {
+      version: 1,
+      name: "Support",
+      job: "Answers",
+      instructions: "Answer every customer the same day.",
+      at: "2026-12-20T09:00:00Z",
+    },
+    request: {
+      id: "r1",
+      by: "organization",
+      member: { id: "grn:root/iam/user/alice" },
+      version: 1,
+      at: "2026-12-21T09:00:00Z",
+    },
+  };
+
+  it("is read whole in the Inbox, and accepted nowhere but the desktop", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([]);
+    server.use(
+      http.get(`${API_URL}/v1/me/bot-seats`, () =>
+        HttpResponse.json({ seats: [asked] }),
+      ),
+    );
+
+    await act(async () => {
+      await renderServerComponent(OrgMailPage(params));
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: /Notifications/ }));
+    await user.click(await screen.findByRole("button", { name: /Support/ }));
+
+    expect(
+      screen.getByText("Answer every customer the same day."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Accept in the desktop app")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+  });
+
+  it("says where the requests could not be read", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([]);
+    server.use(
+      http.get(`${API_URL}/v1/me/bot-seats`, () => HttpResponse.error()),
+    );
+
+    await act(async () => {
+      await renderServerComponent(OrgMailPage(params));
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: /Notifications/ }));
+
+    expect(
+      await screen.findByText("The seat requests could not be read"),
+    ).toBeInTheDocument();
+  });
+});

@@ -14,13 +14,22 @@ import {
 } from "@garam/design/inbox/reading.tsx";
 import { OrgFilter } from "@garam/design/inbox/org-filter.tsx";
 import { TaskList } from "@garam/design/inbox/task-list.tsx";
+import { SeatsProvider } from "@garam/design/seats/env.tsx";
+import { SeatRequest } from "@garam/design/seats/request.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { lookOfAnswer } from "@garam/design/lib/bot-look";
 import type { Task } from "@garam/design/cowork/port/model.ts";
 import { Button } from "@garam/design/ui/button";
 import { ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
@@ -33,6 +42,7 @@ import {
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "../cowork/links";
+import { seatsEnv } from "../seats/seats-port";
 import { UnreadLine } from "../unread-line";
 import { useStatuses } from "../use-statuses";
 import { merged, type Missed, readEveryOrg, without } from "./every-org";
@@ -432,6 +442,9 @@ export function Inbox({
 // An organization's mail, read beside the list.
 function LetterPane({ letter }: { letter: Letter }) {
   const locale = useLocale();
+  const t = useTranslator();
+  const env = useMemo(() => seatsEnv(t), [t]);
+  const when = <LocalTime value={letter.sentAt} locale={locale} />;
   return (
     <>
       <InboxDetailHead
@@ -440,12 +453,20 @@ function LetterPane({ letter }: { letter: Letter }) {
         affiliation={<OrgBadge name={letter.orgName} />}
       />
       <InboxReading>
-        <InboxLetter
-          subject={letter.subject}
-          when={<LocalTime value={letter.sentAt} locale={locale} />}
-        >
-          <Markdown text={letter.body} />
-        </InboxLetter>
+        {letter.seat ? (
+          // A seat is accepted on the PC its bot will run on.
+          <SeatsProvider env={env}>
+            <SeatRequest
+              when={when}
+              terms={letter.seat.terms}
+              before={letter.seat.before}
+            />
+          </SeatsProvider>
+        ) : (
+          <InboxLetter subject={letter.subject} when={when}>
+            <Markdown text={letter.body} />
+          </InboxLetter>
+        )}
       </InboxReading>
     </>
   );

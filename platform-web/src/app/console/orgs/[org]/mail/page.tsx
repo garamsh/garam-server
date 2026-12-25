@@ -7,7 +7,7 @@ import { Fragment, Suspense } from "react";
 
 import { getSession } from "@/features/auth";
 import { lookupMyOrgMail } from "@/features/orgs";
-import { tasksServed } from "@/features/orgs/actions";
+import { readSeatLetters, tasksServed } from "@/features/orgs/actions";
 import { readLocale } from "@/lib/locale-server";
 import type { Locale } from "@/lib/locale";
 import { translator } from "@/lib/messages";
@@ -135,7 +135,23 @@ async function mail({
   outside?: boolean;
 }> {
   const t = translator(locale);
-  const read = await lookupMyOrgMail(older, only);
+  // The seats that wait for the person are listed with the newest mail.
+  const [read, seats] = await Promise.all([
+    lookupMyOrgMail(older, only),
+    inbox && !older ? readSeatLetters() : undefined,
+  ]);
+  const asking = seats?.ok
+    ? seats.data.map((one) => ({
+        id: one.id,
+        org: one.org,
+        orgName: one.orgName,
+        senderName: one.orgName,
+        subject: one.terms.name,
+        body: "",
+        sentAt: one.at,
+        seat: { terms: one.terms, before: one.before },
+      }))
+    : [];
   if (read.status !== "ok") {
     return {
       body: (
@@ -209,7 +225,10 @@ async function mail({
   const olderHref = read.data.nextPageToken
     ? pageHref(read.data.nextPageToken, only)
     : undefined;
-  const none = listed.length === 0 && missed.length === 0 && !outside;
+  const rows = [...asking, ...listed];
+  const unreadSeats = seats?.ok === false;
+  const none =
+    rows.length === 0 && missed.length === 0 && !outside && !unreadSeats;
   if (inbox && none && !older)
     return { body: <MailFrom orgs={[]} />, bare: true };
   const body = (
@@ -238,12 +257,19 @@ async function mail({
           again={again()}
         />
       )}
+      {unreadSeats && (
+        <UnreadLine
+          words={t("seat.inbox.unread")}
+          retry={t("orgMail.retry")}
+          again={again()}
+        />
+      )}
       {none ? (
         <p role="note" className="px-3 py-2 text-muted-foreground">
           {t("orgMail.none")}
         </p>
-      ) : listed.length === 0 ? null : inbox ? (
-        <MailRows mail={listed} />
+      ) : rows.length === 0 ? null : inbox ? (
+        <MailRows mail={rows} />
       ) : (
         <ul aria-label={t("orgMail.title")} className="flex flex-col gap-4">
           {listed.map((one) => (
@@ -296,7 +322,7 @@ async function mail({
   );
   const orgs = new Map([
     ...missed.map((one) => [one.org, one.name] as const),
-    ...listed.map((one) => [one.org, one.orgName] as const),
+    ...rows.map((one) => [one.org, one.orgName] as const),
   ]);
   return {
     body,

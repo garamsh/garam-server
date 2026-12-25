@@ -776,6 +776,9 @@ export const handlers = [
       params: Promise.resolve({ name: String(params.name) }),
     });
   }),
+  http.get(`${API_URL}/v1/me/bot-seats`, () =>
+    HttpResponse.json({ seats: [] }),
+  ),
   // A server that holds no tasks, until a test says one does.
   http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
     problem(404, "not_found", "no such route"),

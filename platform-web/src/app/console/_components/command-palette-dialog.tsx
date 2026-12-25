@@ -199,6 +199,7 @@ const SECTION_TERMS: Readonly<Record<string, MessageKey>> = {
   settings: "palette.terms.settings",
   overview: "palette.terms.overview",
   "registered-bots": "palette.terms.registered-bots",
+  seats: "palette.terms.seats",
 };
 
 /**
