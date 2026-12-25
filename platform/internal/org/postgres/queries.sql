@@ -462,9 +462,16 @@ DELETE FROM org_members WHERE org_grn = $1 AND user_grn = $2;
 -- name: SetOrgMemberRole :one
 UPDATE org_members SET role = $3 WHERE org_grn = $1 AND user_grn = $2 RETURNING *;
 
+-- A suspension the member's own request to delete their account made
+-- becomes an administrator's, which keeping the account does not end
+-- (garam ADR-0420 decision 7).
 -- name: SuspendOrgMember :one
-UPDATE org_members SET suspended_at = COALESCE(suspended_at, sqlc.arg('at'))
+UPDATE org_members SET suspended_by_deletion = false,
+    suspended_at = CASE WHEN suspended_by_deletion THEN sqlc.arg('at') ELSE COALESCE(suspended_at, sqlc.arg('at')) END
 WHERE org_grn = sqlc.arg('org_grn') AND user_grn = sqlc.arg('user_grn') RETURNING *;
+
+-- name: MemberIsClosing :one
+SELECT EXISTS (SELECT 1 FROM users WHERE grn = @user_grn AND deletion_requested_at IS NOT NULL);
 
 -- name: ResumeOrgMember :one
 UPDATE org_members SET suspended_at = NULL

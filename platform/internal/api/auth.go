@@ -140,6 +140,11 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 		return
 	}
 	identify(r, u)
+	if u.Deletion.Started() {
+		s.expireLoginCookies(w)
+		http.Redirect(w, r, "/login?"+url.Values{"error": {loginErrorErasing}}.Encode(), http.StatusFound)
+		return
+	}
 	if !created {
 		if err := s.recordSignInAddress(r, u, identity); err != nil {
 			writeError(w, err)
@@ -294,11 +299,12 @@ func (s *Server) OauthFormCallback(w http.ResponseWriter, r *http.Request, provi
 // stateBytes is how many random bytes startLogin draws for a state.
 const stateBytes = 16
 
-// The values of the login page's error parameter a form callback sends.
+// The values of the login page's error parameter a callback sends.
 // The site's login page names them in turn.
 const (
 	loginErrorCancelled = "oauth_cancelled"
 	loginErrorFailed    = "oauth_failed"
+	loginErrorErasing   = user.ReasonAccountErasing
 )
 
 // issuedStateShape reports whether state has the shape startLogin
@@ -566,11 +572,19 @@ type signedIn struct {
 // currentSession resolves the presented session, a bearer or the
 // cookie, to its row and its user.
 func (s *Server) currentSession(r *http.Request) (signedIn, error) {
+	return s.sessionBy(r, s.sessions.Get)
+}
+
+// sessionBy is currentSession with the session read by get.
+func (s *Server) sessionBy(r *http.Request, get func(context.Context, string) (*authn.Session, error)) (signedIn, error) {
 	token, _, ok := presentedSession(r)
 	if !ok {
 		return signedIn{}, errorx.New(errorx.KindUnauthenticated, "no session")
 	}
-	sess, err := s.sessions.Get(r.Context(), token)
+	sess, err := get(r.Context(), token)
+	if errors.Is(err, user.ErrAccountClosing) {
+		return signedIn{}, err
+	}
 	if err != nil {
 		return signedIn{}, errorx.Wrap(err, "session", errorx.KindUnauthenticated)
 	}

@@ -43,17 +43,13 @@ func (s *Server) CreateOrg(w http.ResponseWriter, r *http.Request) {
 	// Organizations are owned by the reserved root owner (ADR-0001).
 	g := grn.Org(id)
 	o := org.NewOrganization(g, body.Name)
-	if err := s.orgs.CreateOrg(r.Context(), o); err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := s.orgs.AddMember(r.Context(), org.NewMembership(g, u.GRN, org.RoleOwner)); err != nil {
+	if err := s.orgs.CreateOrg(r.Context(), o, org.NewMembership(g, u.GRN, org.RoleOwner)); err != nil {
 		writeError(w, err)
 		return
 	}
 	// The organization's entities, the owner's role link and the
 	// owner's own entity, whose parent the organization now is, are
-	// marked by the same two writes, and one wait covers them.
+	// marked by that write, and one wait covers them.
 	if err := s.awaitMarks(r.Context(), g.String(),
 		policyfeed.Entity{Type: policyfeed.OrgType, ID: g.String()},
 		policyfeed.Entity{Type: policyfeed.OrgMembersType, ID: g.String()},

@@ -422,6 +422,26 @@ and types the address on standard input, never as an argument. The mail
 service may keep a list of its own, which the address has to leave too:
 with Amazon SES, the account's suppression list.
 
+### The release that deletes accounts
+
+A person may ask for their account to be deleted, and it is erased
+seven days later (garam ADR-0420; [users.md](./users.md) §Deleting an
+account).
+
+1. **The site first.** It has to answer 403 `account_closing` with the
+   page where the person keeps the account.
+2. **The api with `api.recreate: true`**: an api of the version before
+   does not know an account that is being deleted, so none runs beside
+   the new one.
+3. **There is no way back to the version before while a deletion
+   waits.** `SELECT count(*) FROM users WHERE deletion_requested_at IS
+   NOT NULL` tells whether one does; a fault is mended by a later
+   release.
+
+The provider of an app connection is asked once to revoke what the
+person had connected. garam keeps nothing to ask with again, so where
+the provider did not answer, the person ends it there.
+
 ## garam/console
 
 `garam/console` is the web app a signed-in person uses, Next.js on port

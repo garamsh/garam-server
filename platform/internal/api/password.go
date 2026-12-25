@@ -407,6 +407,9 @@ func (s *Server) verifyPassword(r *http.Request, typed string, p authn.Password)
 		return nil, err
 	}
 	s.releaseAttempt(r, g, attempt)
+	if u.Deletion.Started() {
+		return nil, user.ErrAccountErasing
+	}
 	return &verified{user: u, signIn: signIn, held: verifier}, nil
 }
 

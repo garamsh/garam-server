@@ -17,9 +17,12 @@ type SessionStore interface {
 	// replacement that comes at the same time ends the session or keeps it
 	// from being made.
 	CreateByPassword(ctx context.Context, token string, s *Session, held Verifier) error
-	// Get returns the live session for the raw token, or
-	// ErrSessionNotFound.
+	// Get returns the live session for the raw token, ErrSessionNotFound,
+	// or user.ErrAccountClosing where its account is being deleted.
 	Get(ctx context.Context, token string) (*Session, error)
+	// GetClosing is Get for what an account being deleted may still do:
+	// read its deletion and take it back (garam ADR-0420 decision 6).
+	GetClosing(ctx context.Context, token string) (*Session, error)
 	// Delete ends the sign-in the raw token's session belongs to: that
 	// session, the sign-in it was opened from, and every session a web
 	// client opened from that sign-in (garam ADR 0340).
@@ -27,7 +30,8 @@ type SessionStore interface {
 	// Refresh spends a live CLI session's refresh token, one no key is
 	// bound to, for next, both
 	// tokens replaced in one write, and answers the session, or
-	// ErrRefreshTokenNotLive (ADR-0120).
+	// ErrRefreshTokenNotLive (ADR-0120), which an account being deleted is
+	// answered too, as RefreshDevice answers it.
 	Refresh(ctx context.Context, refresh string, next CLITokens) (*Session, error)
 	// RefreshDevice spends a device session's refresh token for next,
 	// both tokens replaced and the last use moved in one write, but only

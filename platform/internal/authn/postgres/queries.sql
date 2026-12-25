@@ -24,6 +24,7 @@ SET token_hash = sqlc.arg('token_hash'), expires_at = sqlc.arg('expires_at'),
     refresh_hash = sqlc.arg('next_refresh_hash'), refresh_expires_at = sqlc.arg('refresh_expires_at')
 WHERE refresh_hash = sqlc.arg('refresh_hash') AND refresh_expires_at > now() AND kind = 'cli'
   AND cnf_jkt IS NULL AND (name IS NULL OR name <> ALL(sqlc.arg('native_clients')::text[]))
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sessions.user_grn AND u.deletion_requested_at IS NOT NULL)
 RETURNING *;
 
 -- A device's session is bound to a key (ADR-0362 decision 8): the
@@ -45,6 +46,7 @@ SET token_hash = sqlc.arg('token_hash'), expires_at = sqlc.arg('expires_at'),
     last_used_at = now()
 WHERE refresh_hash = sqlc.arg('refresh_hash') AND refresh_expires_at > now() AND kind = 'cli'
   AND cnf_jkt = sqlc.arg('cnf_jkt') AND name = sqlc.arg('name')
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sessions.user_grn AND u.deletion_requested_at IS NOT NULL)
 RETURNING *;
 
 -- name: ListUserSessions :many
@@ -60,14 +62,23 @@ DELETE FROM sessions WHERE id = (
     SELECT coalesce(s.signed_in_from, s.id) FROM sessions s
     WHERE s.user_grn = $1 AND s.id = $2);
 
+-- A session is read with whether its account is being deleted, which the
+-- store refuses it for (garam ADR-0420), and with when its person signed
+-- in: a web client's session was opened from that sign-in.
 -- name: GetSession :one
-SELECT * FROM sessions WHERE token_hash = $1 AND expires_at > now();
+SELECT sqlc.embed(s), coalesce(o.created_at, s.created_at)::timestamptz AS signed_in_at,
+       (u.deletion_requested_at IS NOT NULL)::boolean AS closing
+FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
+WHERE s.token_hash = $1 AND s.expires_at > now();
 
 -- A token the issuer signed names the session it was exchanged from by
 -- id, and introspection asks whether that row is still live
 -- (ADR-0141).
 -- name: GetSessionByID :one
-SELECT * FROM sessions WHERE id = $1 AND expires_at > now();
+SELECT sqlc.embed(s), coalesce(o.created_at, s.created_at)::timestamptz AS signed_in_at,
+       (u.deletion_requested_at IS NOT NULL)::boolean AS closing
+FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
+WHERE s.id = $1 AND s.expires_at > now();
 
 -- Signing out ends the sign-in, on whichever host it is asked on.
 -- name: DeleteSession :exec
@@ -252,7 +263,8 @@ DELETE FROM device_authorizations WHERE device_code_hash = $1;
 
 -- An authorization code is issued on a live browser session and names
 -- the sign-in that session belongs to, so every session a code opens
--- is one step from a sign-in (garam ADR 0340). A token naming no live browser session writes nothing.
+-- is one step from a sign-in (garam ADR 0340). A token naming no live
+-- browser session, or one of an account being deleted, writes nothing.
 -- name: IssueAuthorizationCode :execrows
 WITH pruned AS (
     DELETE FROM oauth_authorization_codes WHERE expires_at <= now()
@@ -260,8 +272,9 @@ WITH pruned AS (
 INSERT INTO oauth_authorization_codes (code_hash, session_id, client_id, redirect_uri, code_challenge, nonce, scope, expires_at)
 SELECT sqlc.arg('code_hash'), coalesce(s.signed_in_from, s.id), sqlc.arg('client_id'), sqlc.arg('redirect_uri'),
        sqlc.arg('code_challenge'), sqlc.arg('nonce'), sqlc.arg('scope'), sqlc.arg('expires_at')
-FROM sessions s
-WHERE s.token_hash = sqlc.arg('token_hash') AND s.expires_at > now() AND s.kind = 'browser';
+FROM sessions s JOIN users u ON u.grn = s.user_grn
+WHERE s.token_hash = sqlc.arg('token_hash') AND s.expires_at > now() AND s.kind = 'browser'
+  AND u.deletion_requested_at IS NULL;
 
 -- Spending deletes the code and reads the sign-in it names in one
 -- statement, so two token requests racing on one code spend it once.

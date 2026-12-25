@@ -30,10 +30,13 @@ func (q *Queries) ApproveRegisteredBot(ctx context.Context, arg ApproveRegistere
 }
 
 const authenticateRegisteredBot = `-- name: AuthenticateRegisteredBot :one
-SELECT c.bot_grn FROM registered_bot_credentials c JOIN registered_bots b ON b.grn = c.bot_grn
-WHERE c.token_hash = $1 AND b.state = 'active'
+SELECT c.bot_grn FROM registered_bot_credentials c
+JOIN registered_bots b ON b.grn = c.bot_grn JOIN users u ON u.grn = b.owner_grn
+WHERE c.token_hash = $1 AND b.state = 'active' AND u.deletion_requested_at IS NULL
 `
 
+// A bot does nothing while its registrant's account is being deleted
+// (garam ADR-0420), under a credential stored as that was asked for too.
 func (q *Queries) AuthenticateRegisteredBot(ctx context.Context, tokenHash string) (string, error) {
 	row := q.db.QueryRow(ctx, authenticateRegisteredBot, tokenHash)
 	var bot_grn string

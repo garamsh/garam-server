@@ -11709,6 +11709,15 @@ type ServerInterface interface {
 	// ListMyDoneCoworkTasks List the caller's tasks that are done, in every organization.
 	// (GET /v1/me/cowork/tasks/done)
 	ListMyDoneCoworkTasks(w http.ResponseWriter, r *http.Request, params ListMyDoneCoworkTasksParams)
+	// CancelMyDeletion Keep the signed-in user's account.
+	// (DELETE /v1/me/deletion)
+	CancelMyDeletion(w http.ResponseWriter, r *http.Request)
+	// GetMyDeletion Read what deleting the signed-in user's account would do, and whether it is due.
+	// (GET /v1/me/deletion)
+	GetMyDeletion(w http.ResponseWriter, r *http.Request)
+	// RequestMyDeletion Ask for the signed-in user's account to be deleted.
+	// (PUT /v1/me/deletion)
+	RequestMyDeletion(w http.ResponseWriter, r *http.Request)
 	// ListMyErrands List the errands a PC of the caller's is to do or has in hand.
 	// (GET /v1/me/errands)
 	ListMyErrands(w http.ResponseWriter, r *http.Request, params ListMyErrandsParams)
@@ -14695,6 +14704,48 @@ func (siw *ServerInterfaceWrapper) ListMyDoneCoworkTasks(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMyDoneCoworkTasks(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelMyDeletion operation middleware
+func (siw *ServerInterfaceWrapper) CancelMyDeletion(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelMyDeletion(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyDeletion operation middleware
+func (siw *ServerInterfaceWrapper) GetMyDeletion(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyDeletion(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestMyDeletion operation middleware
+func (siw *ServerInterfaceWrapper) RequestMyDeletion(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestMyDeletion(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -29276,6 +29327,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/sessions/{session}", wrapper.RevokeMySession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.Me)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me", wrapper.UpdateMe)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/deletion", wrapper.CancelMyDeletion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/deletion", wrapper.GetMyDeletion)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/deletion", wrapper.RequestMyDeletion)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/password", wrapper.ChangeMyPassword)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/preferences", wrapper.GetMyPreferences)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/preferences", wrapper.UpdateMyPreferences)

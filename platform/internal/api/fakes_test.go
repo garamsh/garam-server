@@ -138,6 +138,10 @@ func (s *fakeUserStore) Delete(_ context.Context, g grn.GRN) error {
 type fakeSessionStore struct {
 	mu   sync.Mutex
 	byID map[string]*authn.Session
+	// closing says whose account is being deleted, and nil that nobody's is.
+	closing func(grn.GRN) bool
+	// closingReads counts what GetClosing was asked.
+	closingReads int
 }
 
 func newFakeSessionStore() *fakeSessionStore {
@@ -165,12 +169,30 @@ func (s *fakeSessionStore) CreateByPassword(ctx context.Context, token string, s
 	return s.Create(ctx, token, sess)
 }
 
-func (s *fakeSessionStore) Get(_ context.Context, token string) (*authn.Session, error) {
+func (s *fakeSessionStore) Get(ctx context.Context, token string) (*authn.Session, error) {
+	sess, err := s.read(token)
+	if err == nil && s.closing != nil && s.closing(sess.User) {
+		return nil, user.ErrAccountClosing
+	}
+	return sess, err
+}
+
+func (s *fakeSessionStore) GetClosing(_ context.Context, token string) (*authn.Session, error) {
+	s.mu.Lock()
+	s.closingReads++
+	s.mu.Unlock()
+	return s.read(token)
+}
+
+func (s *fakeSessionStore) read(token string) (*authn.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess, ok := s.byID[token]
 	if !ok {
 		return nil, authn.ErrSessionNotFound
+	}
+	if sess.SignedInAt.IsZero() {
+		sess.SignedInAt = sess.CreatedAt
 	}
 	return sess, nil
 }
@@ -397,10 +419,15 @@ func newFakeOrgStore() *fakeOrgStore {
 
 func memberKey(orgGRN, userGRN grn.GRN) string { return orgGRN.String() + "|" + userGRN.String() }
 
-func (s *fakeOrgStore) CreateOrg(_ context.Context, o *org.Organization) error {
+func (s *fakeOrgStore) CreateOrg(ctx context.Context, o *org.Organization, members ...*org.Membership) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.orgs[o.GRN.String()] = o
+	s.mu.Unlock()
+	for _, m := range members {
+		if err := s.AddMember(ctx, m); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

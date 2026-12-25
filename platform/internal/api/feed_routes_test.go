@@ -86,6 +86,7 @@ var feedClassification = map[string]string{
 	"loginWithReturnPath": "stores a login state", "logout": "ends a session",
 	"oauthFormCallback": "sets a cookie and redirects to oauthCallback",
 	"loginPassword":     "opens a session of a user that exists", "requestDeviceCode": "stores a device grant",
+	"requestMyDeletion": waitsForDelivery + ", and answers as stored where the wait ends first", "cancelMyDeletion": waitsForDelivery + ", and answers as stored where the wait ends first",
 	"requestEmailCode": "stores and mails a code",
 	"verifyEmailCode":  "makes a user in no organization, whom no decision reads until they join one, or replaces a password",
 	"deviceToken":      "spends a device grant", "decideDeviceCode": "decides a device grant",

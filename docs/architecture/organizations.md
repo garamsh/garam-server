@@ -287,6 +287,15 @@ suspended member, or of a bot whose owner is suspended, is
 `suspended`. Adding a member to a
 team that holds a grant asks `iam:policy.attach` as well.
 
+**A member whose account is being deleted is suspended until it is
+gone** ([users.md](./users.md) §Deleting an account). `resumeOrgMember`
+refuses them 409 `org.member_stays_suspended` and does not say why: to
+an administrator they are a suspended member as any other. Suspending
+them makes the suspension the administrator's, which is recorded as any
+is and stays if the person keeps the account. An
+organization is made with its owner in one transaction, so none is ever
+without one.
+
 **A team may stand under one other team of its organization**
 ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
 decisions 15 to 17). `groups.parent_grn` names it, null at the top, and

@@ -166,7 +166,8 @@ func (s *Server) VerifyEmailCode(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := do(r.Context(), v, token)
 	if err != nil {
-		if errors.Is(err, authn.ErrAccountExists) || errors.Is(err, authn.ErrAccountAbsent) {
+		if errors.Is(err, authn.ErrAccountExists) || errors.Is(err, authn.ErrAccountAbsent) ||
+			errors.Is(err, user.ErrAccountErasing) {
 			s.giveBackTry(r, v.flow)
 		}
 		writeError(w, err)
@@ -219,7 +220,7 @@ func (s *Server) signUpWithEmail(ctx context.Context, v verification, token stri
 	signIn := authn.EmailSignIn(v.address)
 	// Looked for before the verifier is derived, so an answer that changes
 	// nothing costs no hash.
-	if _, err := s.signIns.Find(ctx, signIn); !errors.Is(err, authn.ErrSignInNotFound) {
+	if _, err := s.accountToOpen(ctx, signIn); !errors.Is(err, authn.ErrSignInNotFound) {
 		if err == nil {
 			err = authn.ErrAccountExists
 		}
@@ -246,14 +247,10 @@ func (s *Server) signUpWithEmail(ctx context.Context, v verification, token stri
 // resetPassword replaces the password of the account v's address has and
 // makes the session of token, or answers authn.ErrAccountAbsent.
 func (s *Server) resetPassword(ctx context.Context, v verification, token string) (*user.User, error) {
-	g, err := s.signIns.Find(ctx, authn.EmailSignIn(v.address))
+	u, err := s.accountToOpen(ctx, authn.EmailSignIn(v.address))
 	if errors.Is(err, authn.ErrSignInNotFound) {
 		return nil, authn.ErrAccountAbsent
 	}
-	if err != nil {
-		return nil, err
-	}
-	u, err := s.users.Get(ctx, g)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +258,22 @@ func (s *Server) resetPassword(ctx context.Context, v verification, token string
 	if err != nil {
 		return nil, err
 	}
-	return u, s.emailSignUp.Codes.Reset(ctx, v.flow, v.address, fresh, token, authn.NewSession(g, s.cfg.SessionTTL))
+	return u, s.emailSignUp.Codes.Reset(ctx, v.flow, v.address, fresh, token, authn.NewSession(u.GRN, s.cfg.SessionTTL))
+}
+
+// accountToOpen answers the account signIn leads to, or
+// authn.ErrSignInNotFound, or user.ErrAccountErasing where its erasing has
+// begun.
+func (s *Server) accountToOpen(ctx context.Context, signIn authn.SignIn) (*user.User, error) {
+	g, err := s.signIns.Find(ctx, signIn)
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.users.Get(ctx, g)
+	if err == nil && u.Deletion.Started() {
+		err = user.ErrAccountErasing
+	}
+	return u, err
 }
 
 func (s *Server) giveBackTry(r *http.Request, flow authn.EmailFlow) {

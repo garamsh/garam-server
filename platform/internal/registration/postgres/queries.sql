@@ -172,9 +172,12 @@ WHERE (SELECT count(*) FROM registered_bot_access_traces t
        WHERE t.bot_grn = @bot_grn AND t.target = 'credential') < @max_rotations::bigint
 RETURNING id;
 
+-- A bot does nothing while its registrant's account is being deleted
+-- (garam ADR-0420), under a credential stored as that was asked for too.
 -- name: AuthenticateRegisteredBot :one
-SELECT c.bot_grn FROM registered_bot_credentials c JOIN registered_bots b ON b.grn = c.bot_grn
-WHERE c.token_hash = @token_hash AND b.state = 'active';
+SELECT c.bot_grn FROM registered_bot_credentials c
+JOIN registered_bots b ON b.grn = c.bot_grn JOIN users u ON u.grn = b.owner_grn
+WHERE c.token_hash = @token_hash AND b.state = 'active' AND u.deletion_requested_at IS NULL;
 
 -- name: RecordRegisteredBotAccess :one
 INSERT INTO registered_bot_access_traces (bot_grn, actor, target, opened_at)

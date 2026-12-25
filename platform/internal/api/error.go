@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
@@ -233,6 +234,11 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	}
 	if size != nil {
 		body.Limit = &size.Limit
+	}
+	var alone *account.LastOwnerError
+	if errors.As(err, &alone) {
+		owned := ownedToAPI(alone.Organizations)
+		body.Organizations = &owned
 	}
 	var full *document.FilesFullError
 	if errors.As(err, &full) {

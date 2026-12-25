@@ -148,6 +148,23 @@ An account made with an address signs in by `loginPassword`, whose
 `registerPassword` is refused 409 `email_required`, with an invitation
 as without one; accounts with a username sign in as before.
 
+## An account being deleted
+
+One place refuses an account whose deletion was asked for (garam
+ADR-0420, [users.md](./users.md) §Deleting an account): the
+`SessionStore`. `Get` and `GetByID` answer `user.ErrAccountClosing`, and
+`Refresh` and `RefreshDevice` find no live token, so every route, every
+exchange and every bot's delegated token that stands on a session is
+refused with it. `GetClosing` answers such a session, and only the
+routes of `/v1/me/deletion` call it. A registered bot's own credential
+is refused while its registrant's account is being deleted.
+
+Signing in is not refused, so that the person can take it back, until
+erasing begins: then each way to sign in answers `account_erasing`, and
+only to who gave the right password, the right code or the provider's
+word. An authorization request on such a session is sent to `/login`,
+as one with no session is.
+
 ## Passwords
 
 A signed-in person replaces their password from a browser session by
@@ -256,7 +273,9 @@ chart renders https alone.
 - **Authorization.** `GET /oauth/authorize` under the issuer, which is
   the site's origin with `/api`, so it reads the site's `garam_session`
   cookie and never a bearer. With no session it redirects to the
-  site's `/login?continue=` and the request; with one, to the client's
+  site's `/login?continue=` and the request, with `again=1` where
+  `prompt=login` asks for a sign-in although there is a session; with
+  one, to the client's
   redirect URI with `code`, `state` and `iss`. `S256` is required; an
   unknown client or a redirect URI the client did not register is
   answered 400 and never redirected.
