@@ -408,3 +408,24 @@ func TestMigration000219_GoesDownWithWhatWasRecorded(t *testing.T) {
 	require.NoError(t, m.Migrate(219))
 	assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM audit_account_events`))
 }
+
+// TestPruneLapsed_KeepsWhatStillBounds: with nobody asking again, the rows
+// past their time go and the others stay.
+func TestPruneLapsed_KeepsWhatStillBounds(t *testing.T) {
+	p := pool(t)
+	for _, ago := range []string{"23 hours", "25 hours"} {
+		execSQL(t, p, `INSERT INTO email_codes (flow_hash, code_hash, address_hash, count_hash, client, network, known, created_at, expires_at)
+			VALUES (sha256($1::text::bytea), sha256('c'), sha256('a'), sha256('a'), '192.0.2.1', '', false, now() - $1::text::interval, now())`, ago)
+	}
+	for _, left := range []string{"-1 minute", "1 minute"} {
+		execSQL(t, p, `INSERT INTO sign_up_attempts (attempt_id, client, expires_at) VALUES (gen_random_uuid(), '192.0.2.1', now() + $1::text::interval)`, left)
+		execSQL(t, p, `INSERT INTO password_attempts (attempt_id, client, expires_at) VALUES (gen_random_uuid(), '192.0.2.1', now() + $1::text::interval)`, left)
+	}
+
+	require.NoError(t, authnpg.PruneLapsed(t.Context(), p))
+
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM email_codes WHERE created_at > now() - interval '1 day'`))
+	for _, table := range []string{"email_codes", "sign_up_attempts", "password_attempts"} {
+		assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM `+table), table)
+	}
+}
