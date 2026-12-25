@@ -133,37 +133,40 @@ WITH changed AS (
 INSERT INTO audit_account_events (subject_grn, change)
 SELECT user_grn, 'password_changed' FROM changed;
 
--- Recording writes nothing once max_live attempts are live, which is
--- what bounds the Argon2id computations an unauthenticated caller can
--- drive on /auth/password/login: the handler hashes nothing when this
--- inserts nothing. The prune runs whether or not the insert does, so a
--- refused attempt still sweeps what lapsed and the table cannot wedge
--- full of dead rows. The count reads the statement's own snapshot, so
--- it sees rows this same statement prunes — the bound it enforces is
--- conservative, never loose. This is ADR-0030's shape applied to a cost
--- that is not a write (ADR-0041).
--- name: RecordPasswordAttempt :execrows
+-- Holds the attempts of one kind until the transaction ends, so that
+-- those recorded at once are counted one after another.
+-- name: LockAttempts :exec
+SELECT pg_advisory_xact_lock(hashtextextended('attempts/' || @kind::text, 0));
+
+-- Whether each bound of a password verification has room (ADR-0415). The
+-- prune runs whatever the answer, so a refused attempt still sweeps what
+-- lapsed.
+-- name: PasswordAttemptHasRoom :one
 WITH pruned AS (
     DELETE FROM password_attempts WHERE expires_at <= now()
 )
-INSERT INTO password_attempts (attempt_id, expires_at)
-SELECT $1, $2
-WHERE (SELECT count(*) FROM password_attempts live WHERE live.expires_at > now()) < sqlc.arg('max_live')::bigint;
+SELECT ((SELECT count(*) FROM password_attempts live WHERE live.holder = @holder AND live.expires_at > now()) < @max_per_holder::bigint
+    AND (@client::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.client = @client AND live.expires_at > now()) < @max_per_client::bigint)
+    AND (@name::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.name = @name AND live.expires_at > now()) < @max_per_name::bigint)
+    AND (SELECT count(*) FROM password_attempts live WHERE live.expires_at > now()) < @max_live::bigint)::boolean AS room;
+
+-- name: InsertPasswordAttempt :exec
+INSERT INTO password_attempts (attempt_id, client, holder, name, expires_at) VALUES (@attempt_id, @client, @holder, @name, @expires_at);
 
 -- name: ReleasePasswordAttempt :exec
 DELETE FROM password_attempts WHERE attempt_id = $1;
 
--- A sign-up without an invitation writes nothing once max_live are live
--- in the deployment or max_per_client are live for its client, so the
--- bound holds across every replica (ADR-0353, ADR-0030's shape).
--- name: RecordSignUpAttempt :execrows
+-- Whether both bounds of a sign-up without an invitation have room
+-- (ADR-0353), as PasswordAttemptHasRoom answers it.
+-- name: SignUpHasRoom :one
 WITH pruned AS (
     DELETE FROM sign_up_attempts WHERE expires_at <= now()
 )
-INSERT INTO sign_up_attempts (attempt_id, client, expires_at)
-SELECT $1, $2, $3
-WHERE (SELECT count(*) FROM sign_up_attempts live WHERE live.expires_at > now()) < sqlc.arg('max_live')::bigint
-  AND (SELECT count(*) FROM sign_up_attempts live WHERE live.client = $2 AND live.expires_at > now()) < sqlc.arg('max_per_client')::bigint;
+SELECT ((SELECT count(*) FROM sign_up_attempts live WHERE live.client = @client AND live.expires_at > now()) < @max_per_client::bigint
+    AND (SELECT count(*) FROM sign_up_attempts live WHERE live.expires_at > now()) < @max_live::bigint)::boolean AS room;
+
+-- name: InsertSignUpAttempt :exec
+INSERT INTO sign_up_attempts (attempt_id, client, expires_at) VALUES (@attempt_id, @client, @expires_at);
 
 -- Issuing writes nothing once max_live authorizations are live, which
 -- bounds the write rate an unauthenticated caller can drive on

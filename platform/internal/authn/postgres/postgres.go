@@ -299,10 +299,39 @@ func (s *PasswordCredentialStore) Change(ctx context.Context, userGRN grn.GRN, h
 	return nil
 }
 
+// recordAttempt records an attempt where its bounds have room, and
+// answers whether they had. They are asked twice: first without the
+// lock, so that a caller past a bound is refused without waiting for
+// anybody, and then under it, one attempt after another, so that those
+// recorded at once do not pass a bound together. The bounds hold across
+// every replica.
+func recordAttempt(ctx context.Context, pool *pgxpool.Pool, kind string, hasRoom func(*db.Queries) (bool, error), insert func(*db.Queries) error) (bool, error) {
+	action := "record " + kind + " attempt"
+	if room, err := hasRoom(db.New(pool)); err != nil || !room {
+		return false, pgxerr.Classify(err, action, nil, nil)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return false, errorx.Wrap(err, "begin", errorx.KindUnavailable)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := db.New(tx)
+	if err := q.LockAttempts(ctx, kind); err != nil {
+		return false, pgxerr.Classify(err, action, nil, nil)
+	}
+	if room, err := hasRoom(q); err != nil || !room {
+		return false, pgxerr.Classify(err, action, nil, nil)
+	}
+	if err := insert(q); err != nil {
+		return false, pgxerr.Classify(err, action, nil, nil)
+	}
+	return true, pgxerr.Classify(tx.Commit(ctx), action, nil, nil)
+}
+
 // PasswordAttemptStore implements PasswordAttemptStore against
 // PostgreSQL.
 type PasswordAttemptStore struct {
-	q *db.Queries
+	pool *pgxpool.Pool
 }
 
 // Compile-time check that PasswordAttemptStore satisfies
@@ -312,23 +341,31 @@ var _ authn.PasswordAttemptStore = (*PasswordAttemptStore)(nil)
 // NewPasswordAttemptStore constructs a Postgres-backed
 // PasswordAttemptStore.
 func NewPasswordAttemptStore(pool *pgxpool.Pool) *PasswordAttemptStore {
-	return &PasswordAttemptStore{q: db.New(pool)}
+	return &PasswordAttemptStore{pool: pool}
 }
 
-// Record marks an attempt live for ttl, or returns
-// ErrPasswordAttemptRateLimited when MaxLivePasswordAttempts are
-// already live. The statement decides: it inserts nothing past the
-// bound, so the rows it reports are the whole answer.
-func (s *PasswordAttemptStore) Record(ctx context.Context, attempt string, ttl time.Duration) error {
-	recorded, err := s.q.RecordPasswordAttempt(ctx, db.RecordPasswordAttemptParams{
-		AttemptID: attempt,
-		ExpiresAt: pgxtype.Timestamptz(time.Now().UTC().Add(ttl)),
-		MaxLive:   authn.MaxLivePasswordAttempts,
-	})
+// Record implements authn.PasswordAttemptStore.
+func (s *PasswordAttemptStore) Record(ctx context.Context, a authn.PasswordAttempt) error {
+	recorded, err := recordAttempt(ctx, s.pool, "password",
+		func(q *db.Queries) (bool, error) {
+			return q.PasswordAttemptHasRoom(ctx, db.PasswordAttemptHasRoomParams{
+				Holder: a.Holder, Client: a.Client, Name: a.Name,
+				MaxPerHolder: authn.MaxPasswordAttemptsPerHolder,
+				MaxPerClient: authn.MaxPasswordAttemptsPerClient,
+				MaxPerName:   authn.MaxPasswordAttemptsPerName,
+				MaxLive:      authn.MaxLivePasswordAttempts,
+			})
+		},
+		func(q *db.Queries) error {
+			return q.InsertPasswordAttempt(ctx, db.InsertPasswordAttemptParams{
+				AttemptID: a.ID, Client: a.Client, Holder: a.Holder, Name: a.Name,
+				ExpiresAt: pgxtype.Timestamptz(time.Now().UTC().Add(authn.PasswordAttemptWindow)),
+			})
+		})
 	if err != nil {
-		return pgxerr.Classify(err, "record password attempt", nil, nil)
+		return err
 	}
-	if recorded == 0 {
+	if !recorded {
 		return authn.ErrPasswordAttemptRateLimited
 	}
 	return nil
@@ -337,12 +374,12 @@ func (s *PasswordAttemptStore) Record(ctx context.Context, attempt string, ttl t
 // Release frees a recorded attempt's slot. Releasing an unknown attempt
 // is not an error: the slot is gone either way.
 func (s *PasswordAttemptStore) Release(ctx context.Context, attempt string) error {
-	return pgxerr.Classify(s.q.ReleasePasswordAttempt(ctx, attempt), "release password attempt", nil, nil)
+	return pgxerr.Classify(db.New(s.pool).ReleasePasswordAttempt(ctx, attempt), "release password attempt", nil, nil)
 }
 
 // SignUpAttemptStore implements SignUpAttemptStore against PostgreSQL.
 type SignUpAttemptStore struct {
-	q *db.Queries
+	pool *pgxpool.Pool
 }
 
 // Compile-time check that SignUpAttemptStore satisfies
@@ -352,25 +389,27 @@ var _ authn.SignUpAttemptStore = (*SignUpAttemptStore)(nil)
 // NewSignUpAttemptStore constructs a Postgres-backed
 // SignUpAttemptStore.
 func NewSignUpAttemptStore(pool *pgxpool.Pool) *SignUpAttemptStore {
-	return &SignUpAttemptStore{q: db.New(pool)}
+	return &SignUpAttemptStore{pool: pool}
 }
 
-// Record marks a sign-up from client live, or returns
-// ErrSignUpRateLimited past either bound. The statement decides: it
-// inserts nothing past them, so the rows it reports are the whole
-// answer.
+// Record implements authn.SignUpAttemptStore.
 func (s *SignUpAttemptStore) Record(ctx context.Context, attempt, client string) error {
-	recorded, err := s.q.RecordSignUpAttempt(ctx, db.RecordSignUpAttemptParams{
-		AttemptID:    attempt,
-		Client:       client,
-		ExpiresAt:    pgxtype.Timestamptz(time.Now().UTC().Add(authn.SignUpWindow)),
-		MaxLive:      authn.MaxLiveSignUps,
-		MaxPerClient: authn.MaxSignUpsPerClient,
-	})
+	recorded, err := recordAttempt(ctx, s.pool, "sign-up",
+		func(q *db.Queries) (bool, error) {
+			return q.SignUpHasRoom(ctx, db.SignUpHasRoomParams{
+				Client: client, MaxPerClient: authn.MaxSignUpsPerClient, MaxLive: authn.MaxLiveSignUps,
+			})
+		},
+		func(q *db.Queries) error {
+			return q.InsertSignUpAttempt(ctx, db.InsertSignUpAttemptParams{
+				AttemptID: attempt, Client: client,
+				ExpiresAt: pgxtype.Timestamptz(time.Now().UTC().Add(authn.SignUpWindow)),
+			})
+		})
 	if err != nil {
-		return pgxerr.Classify(err, "record sign-up attempt", nil, nil)
+		return err
 	}
-	if recorded == 0 {
+	if !recorded {
 		return authn.ErrSignUpRateLimited
 	}
 	return nil

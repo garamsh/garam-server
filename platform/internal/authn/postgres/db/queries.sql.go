@@ -297,6 +297,44 @@ func (q *Queries) GetSessionByID(ctx context.Context, id pgtype.UUID) (Session, 
 	return i, err
 }
 
+const insertPasswordAttempt = `-- name: InsertPasswordAttempt :exec
+INSERT INTO password_attempts (attempt_id, client, holder, name, expires_at) VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertPasswordAttemptParams struct {
+	AttemptID string
+	Client    string
+	Holder    string
+	Name      string
+	ExpiresAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertPasswordAttempt(ctx context.Context, arg InsertPasswordAttemptParams) error {
+	_, err := q.db.Exec(ctx, insertPasswordAttempt,
+		arg.AttemptID,
+		arg.Client,
+		arg.Holder,
+		arg.Name,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const insertSignUpAttempt = `-- name: InsertSignUpAttempt :exec
+INSERT INTO sign_up_attempts (attempt_id, client, expires_at) VALUES ($1, $2, $3)
+`
+
+type InsertSignUpAttemptParams struct {
+	AttemptID string
+	Client    string
+	ExpiresAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertSignUpAttempt(ctx context.Context, arg InsertSignUpAttemptParams) error {
+	_, err := q.db.Exec(ctx, insertSignUpAttempt, arg.AttemptID, arg.Client, arg.ExpiresAt)
+	return err
+}
+
 const issueAuthorizationCode = `-- name: IssueAuthorizationCode :execrows
 WITH pruned AS (
     DELETE FROM oauth_authorization_codes WHERE expires_at <= now()
@@ -454,6 +492,17 @@ func (q *Queries) ListUserSessions(ctx context.Context, userGrn string) ([]Sessi
 	return items, nil
 }
 
+const lockAttempts = `-- name: LockAttempts :exec
+SELECT pg_advisory_xact_lock(hashtextextended('attempts/' || $1::text, 0))
+`
+
+// Holds the attempts of one kind until the transaction ends, so that
+// those recorded at once are counted one after another.
+func (q *Queries) LockAttempts(ctx context.Context, kind string) error {
+	_, err := q.db.Exec(ctx, lockAttempts, kind)
+	return err
+}
+
 const lockDeviceAuthorization = `-- name: LockDeviceAuthorization :one
 SELECT device_code_hash, client_name, interval_seconds, decision, user_grn,
        expires_at <= clock_timestamp() AS expired,
@@ -525,71 +574,42 @@ func (q *Queries) OpenSessionOfSignIn(ctx context.Context, arg OpenSessionOfSign
 	return i, err
 }
 
-const recordPasswordAttempt = `-- name: RecordPasswordAttempt :execrows
+const passwordAttemptHasRoom = `-- name: PasswordAttemptHasRoom :one
 WITH pruned AS (
     DELETE FROM password_attempts WHERE expires_at <= now()
 )
-INSERT INTO password_attempts (attempt_id, expires_at)
-SELECT $1, $2
-WHERE (SELECT count(*) FROM password_attempts live WHERE live.expires_at > now()) < $3::bigint
+SELECT ((SELECT count(*) FROM password_attempts live WHERE live.holder = $1 AND live.expires_at > now()) < $2::bigint
+    AND ($3::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.client = $3 AND live.expires_at > now()) < $4::bigint)
+    AND ($5::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.name = $5 AND live.expires_at > now()) < $6::bigint)
+    AND (SELECT count(*) FROM password_attempts live WHERE live.expires_at > now()) < $7::bigint)::boolean AS room
 `
 
-type RecordPasswordAttemptParams struct {
-	AttemptID string
-	ExpiresAt pgtype.Timestamptz
-	MaxLive   int64
-}
-
-// Recording writes nothing once max_live attempts are live, which is
-// what bounds the Argon2id computations an unauthenticated caller can
-// drive on /auth/password/login: the handler hashes nothing when this
-// inserts nothing. The prune runs whether or not the insert does, so a
-// refused attempt still sweeps what lapsed and the table cannot wedge
-// full of dead rows. The count reads the statement's own snapshot, so
-// it sees rows this same statement prunes — the bound it enforces is
-// conservative, never loose. This is ADR-0030's shape applied to a cost
-// that is not a write (ADR-0041).
-func (q *Queries) RecordPasswordAttempt(ctx context.Context, arg RecordPasswordAttemptParams) (int64, error) {
-	result, err := q.db.Exec(ctx, recordPasswordAttempt, arg.AttemptID, arg.ExpiresAt, arg.MaxLive)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const recordSignUpAttempt = `-- name: RecordSignUpAttempt :execrows
-WITH pruned AS (
-    DELETE FROM sign_up_attempts WHERE expires_at <= now()
-)
-INSERT INTO sign_up_attempts (attempt_id, client, expires_at)
-SELECT $1, $2, $3
-WHERE (SELECT count(*) FROM sign_up_attempts live WHERE live.expires_at > now()) < $4::bigint
-  AND (SELECT count(*) FROM sign_up_attempts live WHERE live.client = $2 AND live.expires_at > now()) < $5::bigint
-`
-
-type RecordSignUpAttemptParams struct {
-	AttemptID    string
+type PasswordAttemptHasRoomParams struct {
+	Holder       string
+	MaxPerHolder int64
 	Client       string
-	ExpiresAt    pgtype.Timestamptz
-	MaxLive      int64
 	MaxPerClient int64
+	Name         string
+	MaxPerName   int64
+	MaxLive      int64
 }
 
-// A sign-up without an invitation writes nothing once max_live are live
-// in the deployment or max_per_client are live for its client, so the
-// bound holds across every replica (ADR-0353, ADR-0030's shape).
-func (q *Queries) RecordSignUpAttempt(ctx context.Context, arg RecordSignUpAttemptParams) (int64, error) {
-	result, err := q.db.Exec(ctx, recordSignUpAttempt,
-		arg.AttemptID,
+// Whether each bound of a password verification has room (ADR-0415). The
+// prune runs whatever the answer, so a refused attempt still sweeps what
+// lapsed.
+func (q *Queries) PasswordAttemptHasRoom(ctx context.Context, arg PasswordAttemptHasRoomParams) (bool, error) {
+	row := q.db.QueryRow(ctx, passwordAttemptHasRoom,
+		arg.Holder,
+		arg.MaxPerHolder,
 		arg.Client,
-		arg.ExpiresAt,
-		arg.MaxLive,
 		arg.MaxPerClient,
+		arg.Name,
+		arg.MaxPerName,
+		arg.MaxLive,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var room bool
+	err := row.Scan(&room)
+	return room, err
 }
 
 const refreshCLISession = `-- name: RefreshCLISession :one
@@ -742,6 +762,29 @@ func (q *Queries) RevokeUserSession(ctx context.Context, arg RevokeUserSessionPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const signUpHasRoom = `-- name: SignUpHasRoom :one
+WITH pruned AS (
+    DELETE FROM sign_up_attempts WHERE expires_at <= now()
+)
+SELECT ((SELECT count(*) FROM sign_up_attempts live WHERE live.client = $1 AND live.expires_at > now()) < $2::bigint
+    AND (SELECT count(*) FROM sign_up_attempts live WHERE live.expires_at > now()) < $3::bigint)::boolean AS room
+`
+
+type SignUpHasRoomParams struct {
+	Client       string
+	MaxPerClient int64
+	MaxLive      int64
+}
+
+// Whether both bounds of a sign-up without an invitation have room
+// (ADR-0353), as PasswordAttemptHasRoom answers it.
+func (q *Queries) SignUpHasRoom(ctx context.Context, arg SignUpHasRoomParams) (bool, error) {
+	row := q.db.QueryRow(ctx, signUpHasRoom, arg.Client, arg.MaxPerClient, arg.MaxLive)
+	var room bool
+	err := row.Scan(&room)
+	return room, err
 }
 
 const spendAuthorizationCode = `-- name: SpendAuthorizationCode :one

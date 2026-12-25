@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
@@ -146,6 +147,10 @@ func newFakeSessionStore() *fakeSessionStore {
 func (s *fakeSessionStore) Create(_ context.Context, token string, sess *authn.Session) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if sess.ID == "" {
+		// The database names every session it stores.
+		sess.ID = uuid.NewString()
+	}
 	s.byID[token] = sess
 	return nil
 }
@@ -1413,34 +1418,40 @@ func (s *fakeSignUpAttemptStore) fill(n int) {
 }
 
 // fakePasswordAttemptStore is an in-memory
-// authn.PasswordAttemptStore double. It holds each live attempt's
-// expiry, as the table holds a row's.
+// authn.PasswordAttemptStore double. It holds each live attempt, as the
+// table holds a row.
 type fakePasswordAttemptStore struct {
 	mu             sync.Mutex
-	expiryOf       map[string]time.Time
+	live           map[string]authn.PasswordAttempt
 	releaseRefused bool
 }
 
 func newFakePasswordAttemptStore() *fakePasswordAttemptStore {
-	return &fakePasswordAttemptStore{expiryOf: map[string]time.Time{}}
+	return &fakePasswordAttemptStore{live: map[string]authn.PasswordAttempt{}}
 }
 
-// Record decides as the statement it stands in for decides: it prunes
-// what lapsed and writes nothing past MaxLivePasswordAttempts, so a
-// test meets the bound the real store enforces.
-func (s *fakePasswordAttemptStore) Record(_ context.Context, attempt string, ttl time.Duration) error {
+// Record writes nothing past any of the bounds, so a test meets
+// the ones the real store enforces.
+func (s *fakePasswordAttemptStore) Record(_ context.Context, a authn.PasswordAttempt) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := time.Now().UTC()
-	for held, expiry := range s.expiryOf {
-		if !now.Before(expiry) {
-			delete(s.expiryOf, held)
+	ofClient, ofHolder, ofName := 0, 0, 0
+	for _, held := range s.live {
+		if a.Client != "" && held.Client == a.Client {
+			ofClient++
+		}
+		if held.Holder == a.Holder {
+			ofHolder++
+		}
+		if a.Name != "" && held.Name == a.Name {
+			ofName++
 		}
 	}
-	if len(s.expiryOf) >= authn.MaxLivePasswordAttempts {
+	if len(s.live) >= authn.MaxLivePasswordAttempts || ofClient >= authn.MaxPasswordAttemptsPerClient ||
+		ofHolder >= authn.MaxPasswordAttemptsPerHolder || ofName >= authn.MaxPasswordAttemptsPerName {
 		return authn.ErrPasswordAttemptRateLimited
 	}
-	s.expiryOf[attempt] = now.Add(ttl)
+	s.live[a.ID] = a
 	return nil
 }
 
@@ -1450,7 +1461,7 @@ func (s *fakePasswordAttemptStore) Release(_ context.Context, attempt string) er
 	if s.releaseRefused {
 		return errorx.New(errorx.KindUnavailable, "password attempt store is gone")
 	}
-	delete(s.expiryOf, attempt)
+	delete(s.live, attempt)
 	return nil
 }
 
@@ -1462,16 +1473,16 @@ func (s *fakePasswordAttemptStore) refuseRelease() {
 	s.releaseRefused = true
 }
 
-// fill records n attempts, standing in for the verifications a caller
-// already drove. Filling the store directly rather than through the
-// endpoint keeps the test off n Argon2id computations, which are the
+// fill records n attempts of others, standing in for the verifications
+// callers already drove. Filling the store directly rather than through
+// the endpoint keeps the test off n Argon2id computations, which are the
 // cost the bound exists to refuse.
 func (s *fakePasswordAttemptStore) fill(n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	expiry := time.Now().UTC().Add(time.Hour)
 	for i := range n {
-		s.expiryOf[fmt.Sprintf("filled-%d", i)] = expiry
+		id := fmt.Sprintf("filled-%d", i)
+		s.live[id] = authn.NewSignInAttempt(id, "client of "+id, "somebody")
 	}
 }
 
@@ -1480,8 +1491,8 @@ func (s *fakePasswordAttemptStore) fill(n int) {
 func (s *fakePasswordAttemptStore) releaseOne() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for held := range s.expiryOf {
-		delete(s.expiryOf, held)
+	for held := range s.live {
+		delete(s.live, held)
 		return
 	}
 }

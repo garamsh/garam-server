@@ -381,14 +381,18 @@ as addresses and CIDR ranges, and is empty by default
 ([ADR-0353](../../../docs/architecture/adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)).
 It renders `GARAM_API_TRUSTED_PROXIES`. From a listed peer the
 rightmost `X-Forwarded-For` address no listed proxy holds is the
-client a password sign-up without an invitation is counted against;
+client a password sign-up without an invitation and a failed password
+sign-in are counted against;
 entries left of it are the client's own and are not read. The site
 calls the api from its server and carries on the chain the proxy in
 front of it wrote, so a deployment lists the range the site and the
 console reach the api from, and the proxy in front of the site must
-append the client's address. Empty, the peer is the client, and every
-sign-up through the site shares one address's bound of five per ten
-minutes.
+append the client's address. Empty, the peer is the client, and all who
+come through the site share one address's bounds per ten minutes: five
+sign-ups, and a hundred failed sign-ins, past which every password
+sign-in through the site is refused
+([ADR-0415](../../../docs/architecture/adr/0415-a-password-is-tried-a-few-times-for-one-username-from-one-client-and-no-client-keeps-another-out.md)).
+A deployment that takes sign-ins lists them.
 
 `machine.trustedProxies` lists the L4 proxies in front of the machine
 listener, as addresses and CIDR ranges, and is empty by default

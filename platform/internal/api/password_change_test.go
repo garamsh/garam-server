@@ -57,7 +57,7 @@ func TestChangeMyPassword_RefusesAWrongCurrentPasswordAsASignInIsRefused(t *test
 	assert.Equal(t, problem(http.StatusUnauthorized, "unauthenticated", authn.ErrPasswordRejected.Error()),
 		decodeBody[apigen.Error](t, rec))
 	assert.NotContains(t, rec.Body.String(), "not-the-password-at-all")
-	assert.Len(t, f.attempts.expiryOf, 1, "a failure keeps its slot")
+	assert.Len(t, f.attempts.live, 1, "a failure keeps its slot")
 	assert.Equal(t, http.StatusOK,
 		f.do(t, "POST", "/auth/password/login", loginBody("alice", registeredPassword)).Code)
 }
@@ -72,6 +72,25 @@ func TestChangeMyPassword_IsHeldToTheSignInsAttemptBound(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
 }
 
+// TestChangeMyPassword_IsCountedForEachSession has one session spend its
+// own tries, which are no sign-in's and no other session's.
+func TestChangeMyPassword_IsCountedForEachSession(t *testing.T) {
+	f := newFixture(t)
+	cookie := signedUp(t, f)
+	signIn := f.do(t, "POST", "/auth/password/login", loginBody("alice", registeredPassword))
+	require.Equal(t, http.StatusOK, signIn.Code)
+	other := sessionCookie(signIn.Result())
+	change := func(from *http.Cookie, current string) int {
+		return f.do(t, "PUT", "/me/password", changeBody(current, changedPassword), from).Code
+	}
+	for range authn.MaxPasswordAttemptsPerHolder {
+		require.Equal(t, http.StatusUnauthorized, change(cookie, "not-the-password-at-all"))
+	}
+	assert.Equal(t, http.StatusTooManyRequests, change(cookie, registeredPassword))
+	assert.Equal(t, http.StatusOK, f.do(t, "POST", "/auth/password/login", loginBody("alice", registeredPassword)).Code)
+	assert.Equal(t, http.StatusNoContent, change(other, registeredPassword))
+}
+
 func TestChangeMyPassword_HoldsTheNewPasswordToTheRegistrationRule(t *testing.T) {
 	f := newFixture(t)
 	cookie := signedUp(t, f)
@@ -79,7 +98,7 @@ func TestChangeMyPassword_HoldsTheNewPasswordToTheRegistrationRule(t *testing.T)
 	rec := f.do(t, "PUT", "/me/password", changeBody(registeredPassword, "short"), cookie)
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Empty(t, f.attempts.expiryOf)
+	assert.Empty(t, f.attempts.live)
 }
 
 func TestChangeMyPassword_RefusesAnAccountWithoutAPassword(t *testing.T) {

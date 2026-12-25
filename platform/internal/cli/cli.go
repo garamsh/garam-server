@@ -27,7 +27,8 @@
 //	                       api (the site, the console and what fronts
 //	                       them); from a peer in the list the rightmost
 //	                       X-Forwarded-For address no listed proxy holds
-//	                       is the client a sign-up is counted against
+//	                       is the client a sign-up and a failed sign-in
+//	                       are counted against
 //	                       (default: none, the peer is the client;
 //	                       ADR-0353)
 //	GOOGLE_CLIENT_ID       Google OAuth client ID (optional; both

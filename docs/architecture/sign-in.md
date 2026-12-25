@@ -17,7 +17,7 @@ persists through `platform/internal/authn/postgres` (ADR-0069).
 | `Password` | a password as typed; renders as a redaction marker in every form, so it cannot reach a log line, a response, or a message (ADR-0041) |
 | `Verifier` | the stored Argon2id form of a password, carrying the parameters it was computed under |
 | `PasswordCredentialStore` | persists one verifier per user that has a password |
-| `PasswordAttemptStore` | bounds the verifications live at once; recording refuses past `MaxLivePasswordAttempts` (ADR-0041) |
+| `PasswordAttemptStore` | bounds the verifications live at once, for one username from one client, for one username, for one client and for the deployment (ADR-0041, ADR-0415) |
 
 A further provider is a new file implementing `Provider`; call sites
 depend only on the interface. Raw session tokens live in cookies, or
@@ -56,10 +56,21 @@ either a registration answers 429 and creates nothing. The table is
 the sign-ups' own, so filling it sheds no password sign-in. The
 client's address is the peer, or, from a peer
 `GARAM_API_TRUSTED_PROXIES` lists, the rightmost `X-Forwarded-For`
-address no listed proxy holds; the site's register action carries the
-chain on. `registerOpen` in
-`platform/internal/api/password.go` and `clientAddress` in
-`platform/internal/api/client_address.go` carry it.
+address no listed proxy holds; the site's register and sign-in actions
+carry the chain on. One client is an IPv4 address or an IPv6 /64.
+`registerOpen` in `platform/internal/api/password.go` and
+`clientAddress` in `platform/internal/api/client_address.go` carry it.
+
+A password is tried a few times and no client keeps another out
+([ADR-0415](./adr/0415-a-password-is-tried-a-few-times-for-one-username-from-one-client-and-no-client-keeps-another-out.md)).
+A verification that fails holds its slot for ten minutes in four
+bounds: ten of one username from one client, 500 of one username from
+everywhere, 100 of one client, and the deployment's, the last resort.
+Past any of them a sign-in answers 429, hashes nothing and takes no
+slot, so one client fills no username's bound. An account that is not
+there is counted as one that is. A password change is counted for its
+session in place of a client. The bounds are read and the row written
+under one lock, so requests that arrive at once pass none together.
 
 Every cookie the api sets is host-only (ADR-0131). A person signs in
 on the site, and another of garam's apps signs in as a client of the

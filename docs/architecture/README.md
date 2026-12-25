@@ -677,7 +677,7 @@ ADRs:
 - [0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)
   — a password is garam's own credential, verified by Argon2id and
   minted by an invitation; invitation-only registration is superseded
-  by 0353
+  by 0353, and the bound of its verifications by 0415
 - [0042](./adr/0042-a-chart-is-the-description-of-a-garam-deployment.md)
   — a chart at `deploy/charts/garam/` describes the deployment,
   superseding ADR-0020; its "nothing publishes the chart" and pinning
@@ -3196,6 +3196,12 @@ ADRs:
   question is decided on what it reaches alone, and the policy service's
   connections have `jit` off; supersedes in part 0402 (decision 3);
   accepted, built
+- [0415](./adr/0415-a-password-is-tried-a-few-times-for-one-username-from-one-client-and-no-client-keeps-another-out.md)
+  — a failed password verification holds a slot of one username from
+  one client, of the username alone, which is loose, of the client and
+  of the deployment; one client is an IPv4 address or an IPv6 /64, for
+  sign-ups too; a password change is counted for its session;
+  supersedes in part 0041 and 0353 (decision 4); accepted, built
 - [0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
   — a chat turn keeps its work's name, steps and capped output sealed
   under the organization's space key, streamed to the person of the

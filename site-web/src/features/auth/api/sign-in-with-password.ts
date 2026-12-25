@@ -15,6 +15,7 @@ import { keepSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
 import { readLocale } from "@/lib/locale-server";
 
 import { FORM_INCOMPLETE, refusalIn } from "../refusal-words";
+import { forwardedChain } from "./forwarded-chain";
 
 /** What the sign-in form has to show: nothing yet, or a refusal. */
 export type SignInWithPasswordState =
@@ -62,7 +63,10 @@ async function signIn(
   try {
     const response = await garamRequest("/auth/password/login", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(await forwardedChain()),
+      },
       body: JSON.stringify(
         parsed.data satisfies components["schemas"]["PasswordLogin"],
       ),

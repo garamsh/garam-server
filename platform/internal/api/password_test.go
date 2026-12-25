@@ -124,7 +124,11 @@ func TestRegisterPassword_WithoutAnInvitationCreatesAnAccountInNoOrganization(t 
 // carrying forwarded as its X-Forwarded-For where it is not empty.
 func signUpFrom(t *testing.T, f *fixture, remote, forwarded, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(body))
+	return postFrom(f, "/v1/auth/password/register", remote, forwarded, body)
+}
+
+func postFrom(f *fixture, path, remote, forwarded, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.RemoteAddr = remote
 	if forwarded != "" {
@@ -148,7 +152,7 @@ func TestRegisterPassword_WithoutAnInvitationKeepsToABoundOfItsOwn(t *testing.T)
 	require.Equal(t, http.StatusCreated,
 		f.do(t, "POST", "/auth/password/register", openRegisterBody("bob", registeredPassword)).Code)
 	assert.Len(t, f.signUps.clients(), 1, "the sign-up keeps its slot")
-	assert.Empty(t, f.attempts.expiryOf, "and takes none of the password sign-ins'")
+	assert.Empty(t, f.attempts.live, "and takes none of the password sign-ins'")
 
 	f.signUps.fill(authn.MaxLiveSignUps)
 	rec := f.do(t, "POST", "/auth/password/register", openRegisterBody("carol", registeredPassword))
@@ -204,6 +208,9 @@ func TestRegisterPassword_ReadsTheClientThroughTrustedProxiesAlone(t *testing.T)
 		{"an untrusted peer's header", "198.51.100.4:5000", "203.0.113.9", "198.51.100.4"},
 		{"a trusted peer with no header", "10.1.2.3:5000", "", "10.1.2.3"},
 		{"a hop that does not parse", "10.1.2.3:5000", "not-an-address", "10.1.2.3"},
+		{"an IPv6 address, by its /64", "10.1.2.3:5000", "2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"},
+		{"an IPv6 peer", "[2001:db8:1:2::9]:5000", "", "2001:db8:1:2::/64"},
+		{"an IPv4 address written as IPv6", "10.1.2.3:5000", "::ffff:203.0.113.9", "203.0.113.9"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixtureConfigured(t, cfg)
@@ -351,6 +358,39 @@ func TestLoginPassword_ShedsLoadPastTheLiveAttemptBound(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code)
 }
 
+// TestLoginPassword_OneClientKeepsNobodyElseOut holds ADR-0415: what one
+// client gets wrong, for one username or for many, refuses that client
+// and leaves everybody else's way in open.
+func TestLoginPassword_OneClientKeepsNobodyElseOut(t *testing.T) {
+	const near, far = "203.0.113.7:4000", "198.51.100.4:4000"
+	f := newFixture(t)
+	for _, name := range []string{"alice", "bob"} {
+		require.Equal(t, http.StatusCreated, signUpFrom(t, f, far, "", openRegisterBody(name, registeredPassword)).Code)
+	}
+	login := func(from, username, password string) *httptest.ResponseRecorder {
+		return postFrom(f, "/v1/auth/password/login", from, "", loginBody(username, password))
+	}
+	wrong := func(username string) string {
+		var last *httptest.ResponseRecorder
+		for range authn.MaxPasswordAttemptsPerHolder {
+			require.Equal(t, http.StatusUnauthorized, login(near, username, "wrong-password-entirely").Code)
+		}
+		last = login(near, username, "wrong-password-entirely")
+		require.Equal(t, http.StatusTooManyRequests, last.Code)
+		return last.Body.String()
+	}
+	assert.Equal(t, wrong("alice"), wrong("mallory"), "an account that is not there is counted and refused alike")
+	assert.Equal(t, http.StatusTooManyRequests, login(near, "alice", registeredPassword).Code, "nor is the right one tried there")
+	assert.Equal(t, http.StatusOK, login(far, "alice", registeredPassword).Code, "who holds the account signs in from elsewhere")
+	assert.Equal(t, http.StatusOK, login(near, "bob", registeredPassword).Code, "and another person from there")
+
+	for i := range authn.MaxPasswordAttemptsPerClient - 2*authn.MaxPasswordAttemptsPerHolder {
+		require.NoError(t, f.attempts.Record(testCtx(t), authn.NewSignInAttempt(fmt.Sprint(i), "203.0.113.7", fmt.Sprint("name-", i))))
+	}
+	assert.Equal(t, http.StatusTooManyRequests, login(near, "bob", registeredPassword).Code, "the client has spent all of its own")
+	assert.Equal(t, http.StatusOK, login(far, "bob", registeredPassword).Code)
+}
+
 // TestLoginPassword_ReleasesTheSlotItVerified holds the property that
 // keeps the bound off ordinary traffic: only failures accumulate.
 func TestLoginPassword_ReleasesTheSlotItVerified(t *testing.T) {
@@ -361,11 +401,11 @@ func TestLoginPassword_ReleasesTheSlotItVerified(t *testing.T) {
 
 	require.Equal(t, http.StatusOK,
 		f.do(t, "POST", "/auth/password/login", loginBody("alice", registeredPassword)).Code)
-	assert.Empty(t, f.attempts.expiryOf, "a verification that succeeded holds no slot")
+	assert.Empty(t, f.attempts.live, "a verification that succeeded holds no slot")
 
 	require.Equal(t, http.StatusUnauthorized,
 		f.do(t, "POST", "/auth/password/login", loginBody("alice", "wrong-password-entirely")).Code)
-	assert.Len(t, f.attempts.expiryOf, 1, "one that failed does")
+	assert.Len(t, f.attempts.live, 1, "one that failed does")
 }
 
 // TestLoginPassword_ReportsASlotItCouldNotRelease covers the failure

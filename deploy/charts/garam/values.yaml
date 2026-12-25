@@ -115,10 +115,10 @@ api:
   # ranges: the site and the console, whose `/api/*` and server calls
   # reach it, and what fronts them (ADR-0353). From a listed peer the
   # rightmost `X-Forwarded-For` address no listed proxy holds is the
-  # client a password sign-up is counted against. Empty, the peer is the
-  # client, so every sign-up through the site shares one address's
-  # bound. The binary refuses an entry that is neither an address nor a
-  # range.
+  # client a password sign-up and a failed password sign-in are counted
+  # against. Empty, the peer is the client, so all who come through the
+  # site share one address's bounds (ADR-0415). The binary refuses an
+  # entry that is neither an address nor a range.
   trustedProxies: []
   # Mail (ADR-0359): an invitation is mailed over SMTP with STARTTLS,
   # to whichever service smtpHost names; nothing here is any one
