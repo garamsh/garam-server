@@ -75,7 +75,7 @@ func TestChangeMyPassword_AndSignInsFillNoBoundOfEachOther(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent,
 		f.do(t, "PUT", "/me/password", changeBody(registeredPassword, changedPassword), cookie).Code)
 
-	for i := range authn.MaxPasswordChangeAttemptsPerAccount {
+	for i := range authn.MaxPasswordAttemptsPerAccount {
 		require.NoError(t, f.attempts.Record(testCtx(t), authn.NewChangeAttempt(fmt.Sprint(i), fmt.Sprint("sign-in-", i), f.accountNamed(t, "alice").String())))
 	}
 	assert.Equal(t, http.StatusTooManyRequests,
@@ -112,7 +112,7 @@ func TestChangeMyPassword_MoreSessionsAreNoMoreTries(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, wrong(first))
 
 	taken := authn.MaxPasswordAttemptsPerHolder
-	for signIn := 0; taken < authn.MaxPasswordChangeAttemptsPerAccount; signIn++ {
+	for signIn := 0; taken < authn.MaxPasswordAttemptsPerAccount; signIn++ {
 		for range authn.MaxPasswordAttemptsPerHolder {
 			require.NoError(t, f.attempts.Record(testCtx(t),
 				authn.NewChangeAttempt(fmt.Sprint("try-", taken), fmt.Sprint("sign-in-", signIn), held.User.String())))

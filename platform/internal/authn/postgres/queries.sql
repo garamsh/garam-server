@@ -175,8 +175,9 @@ SELECT set_config('lock_timeout', @wait::text, true);
 
 -- Whether each bound of a password verification has room (ADR-0415).
 -- What lapsed is counted in none, and this deletes nothing. A password
--- change has no client, so it is counted for its holder and its name
--- alone, and no sign-in's bound counts it.
+-- change and a sign-in from a known browser have no client, so each is
+-- counted for its holder and its name alone, and no other bound counts
+-- it.
 -- name: PasswordAttemptHasRoom :one
 SELECT ((SELECT count(*) FROM password_attempts live WHERE live.holder = @holder AND live.expires_at > now()) < @max_per_holder::bigint
     AND (SELECT count(*) FROM password_attempts live WHERE live.name = @name AND live.expires_at > now()) < @max_per_name::bigint
@@ -284,3 +285,99 @@ SELECT sqlc.arg('token_hash'), s.user_grn, sqlc.arg('created_at'), s.expires_at,
 FROM sessions s
 WHERE s.id = sqlc.arg('sign_in') AND s.expires_at > now()
 RETURNING *;
+
+-- Whether each bound of a code has room (garam ADR-0421 decision 10). A
+-- known browser's is counted for its address apart from a stranger's, for
+-- no client, and up to the whole of the deployment's day.
+-- name: EmailCodeHasRoom :one
+SELECT ((SELECT count(*) FROM email_codes c WHERE c.count_hash = @count_hash AND c.known = @known AND c.created_at > now() - interval '1 hour') < @per_address_hour::bigint
+    AND (SELECT count(*) FROM email_codes c WHERE c.count_hash = @count_hash AND c.known = @known AND c.created_at > now() - interval '1 day') < @per_address_day::bigint
+    AND (@client::text = '' OR (
+        (SELECT count(*) FROM email_codes c WHERE c.client = @client AND c.created_at > now() - interval '1 hour') < @per_client_hour::bigint
+        AND (SELECT count(*) FROM email_codes c WHERE c.client = @client AND c.created_at > now() - interval '1 day') < @per_client_day::bigint))
+    AND (@network::text = '' OR (
+        (SELECT count(*) FROM email_codes c WHERE c.network = @network AND c.created_at > now() - interval '1 hour') < @per_network_hour::bigint
+        AND (SELECT count(*) FROM email_codes c WHERE c.network = @network AND c.created_at > now() - interval '1 day') < @per_network_day::bigint))
+    AND (SELECT count(*) FROM email_codes c WHERE c.created_at > now() - interval '1 hour') < @in_all_hour::bigint
+    AND (SELECT count(*) FROM email_codes c WHERE c.created_at > now() - interval '1 day') < @in_all_day::bigint)::boolean AS room;
+
+-- name: PruneEmailCodes :exec
+DELETE FROM email_codes WHERE flow_hash IN (
+    SELECT counted.flow_hash FROM email_codes counted WHERE counted.created_at <= now() - interval '1 day' FOR UPDATE SKIP LOCKED);
+
+-- name: InsertEmailCode :exec
+INSERT INTO email_codes (flow_hash, code_hash, address_hash, count_hash, client, network, known, expires_at)
+VALUES (@flow_hash, @code_hash, @address_hash, @count_hash, @client, @network, @known, now() + make_interval(secs => @ttl_seconds::double precision));
+
+-- name: AbandonEmailCode :exec
+UPDATE email_codes SET spent_at = now() WHERE flow_hash = $1 AND spent_at IS NULL;
+
+-- A try is counted before the code is compared, so of many at once no
+-- more than the bound are.
+-- name: TryEmailCode :one
+UPDATE email_codes SET tries = tries + 1
+WHERE flow_hash = @flow_hash AND tries < @max_tries::integer AND spent_at IS NULL AND expires_at > now()
+RETURNING address_hash, code_hash;
+
+-- name: GiveBackEmailCodeTry :exec
+UPDATE email_codes SET tries = tries - 1 WHERE flow_hash = $1 AND tries > 0;
+
+-- Spends every code of an address and answers whose were still good. The
+-- rows are locked in one order, so of two that spend them at once one
+-- waits and finds none.
+-- name: SpendEmailCodes :many
+WITH unspent AS (
+    SELECT c.flow_hash FROM email_codes c WHERE c.address_hash = $1 AND c.spent_at IS NULL ORDER BY c.flow_hash FOR UPDATE
+)
+UPDATE email_codes c SET spent_at = now() FROM unspent WHERE c.flow_hash = unspent.flow_hash
+RETURNING c.flow_hash;
+
+-- Holds an account's password until the transaction ends. What ends the
+-- account's sessions afterwards is a statement of its own, so it sees one
+-- made under the old password while this waited.
+-- name: LockPassword :exec
+SELECT 1 FROM password_credentials WHERE user_grn = $1 FOR UPDATE;
+
+-- A password replaced by a code ends every sign-in, as ChangePassword
+-- ends every other.
+-- name: ResetPassword :execrows
+WITH changed AS (
+    UPDATE password_credentials SET verifier = @verifier, updated_at = now()
+    WHERE user_grn = @user_grn::text
+    RETURNING user_grn
+), ended AS (
+    DELETE FROM sessions s USING changed WHERE s.user_grn = changed.user_grn
+), approvals AS (
+    DELETE FROM device_authorizations d USING changed WHERE d.user_grn = changed.user_grn
+), previews AS (
+    DELETE FROM preview_sessions p USING changed WHERE p.user_grn = changed.user_grn
+)
+INSERT INTO audit_account_events (subject_grn, change)
+SELECT user_grn, 'password_reset' FROM changed;
+
+-- A session made by a password holds the verifier that was checked until
+-- it is written, and waits for one that is being replaced: it is made
+-- under the password there is or not at all.
+-- name: CreateSessionByPassword :execrows
+WITH held AS (
+    SELECT p.user_grn FROM password_credentials p
+    WHERE p.user_grn = @user_grn AND p.verifier = @held FOR SHARE
+), pruned AS (
+    DELETE FROM sessions WHERE expires_at <= now()
+        AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
+)
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at)
+SELECT @token_hash, held.user_grn, @created_at, @expires_at FROM held;
+
+-- name: IsKnownBrowser :one
+SELECT EXISTS (SELECT 1 FROM known_browsers
+    WHERE token_hash = @token_hash AND kind = @kind AND value_hash = @value_hash AND last_used_at > @since);
+
+-- name: PruneKnownBrowsers :exec
+DELETE FROM known_browsers WHERE token_hash IN (
+    SELECT lapsed.token_hash FROM known_browsers lapsed WHERE lapsed.last_used_at <= $1 FOR UPDATE SKIP LOCKED);
+
+-- name: KeepKnownBrowser :exec
+INSERT INTO known_browsers (token_hash, kind, value_hash, last_used_at) VALUES (@token_hash, @kind, @value_hash, now())
+ON CONFLICT (token_hash) DO UPDATE
+SET kind = EXCLUDED.kind, value_hash = EXCLUDED.value_hash, last_used_at = EXCLUDED.last_used_at;

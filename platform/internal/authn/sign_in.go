@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"regexp"
+	"strings"
 
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -76,6 +77,27 @@ func UsernameSignIn(username string) (SignIn, error) {
 		return SignIn{}, ErrUsernameInvalid
 	}
 	return SignIn{Kind: SignInUsername, Hash: sha256.Sum256([]byte(username)), Former: former}, nil
+}
+
+// EmailSignIn is signing in with an email address and a password.
+func EmailSignIn(address mail.Address) SignIn {
+	return SignIn{Kind: SignInEmail, Hash: mail.HashOf(address)}
+}
+
+// PasswordSignIn is signing in as whoever typed names: a value with `@`
+// is an address and any other a username. It answers too the one form of
+// that name, which wrong passwords are counted by, and refuses a value
+// that can name no account.
+func PasswordSignIn(typed string) (SignIn, string, error) {
+	if !strings.Contains(typed, "@") {
+		signIn, err := UsernameSignIn(typed)
+		return signIn, typed, err
+	}
+	address, err := mail.ParseAddress(typed)
+	if err != nil {
+		return SignIn{}, "", err
+	}
+	return EmailSignIn(address), address.Mailbox(), nil
 }
 
 func userGRN(id string) grn.GRN { return grn.New(grn.RootOwner, user.ServiceType, id) }

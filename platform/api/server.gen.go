@@ -10891,6 +10891,12 @@ type DecideDeviceCodeJSONRequestBody = DeviceDecision
 // DeviceTokenFormdataRequestBody defines body for DeviceToken for application/x-www-form-urlencoded ContentType.
 type DeviceTokenFormdataRequestBody = DeviceTokenRequest
 
+// RequestEmailCodeJSONRequestBody defines body for RequestEmailCode for application/json ContentType.
+type RequestEmailCodeJSONRequestBody = EmailCodeRequest
+
+// VerifyEmailCodeJSONRequestBody defines body for VerifyEmailCode for application/json ContentType.
+type VerifyEmailCodeJSONRequestBody = EmailCodeVerification
+
 // LoginWithReturnPathFormdataRequestBody defines body for LoginWithReturnPath for application/x-www-form-urlencoded ContentType.
 type LoginWithReturnPathFormdataRequestBody = LoginReturnPath
 
@@ -11568,6 +11574,12 @@ type ServerInterface interface {
 	// DeviceToken Poll a device sign-in, or refresh a CLI session.
 	// (POST /v1/auth/device/token)
 	DeviceToken(w http.ResponseWriter, r *http.Request)
+	// RequestEmailCode Mail a code that proves an email address.
+	// (POST /v1/auth/email/code)
+	RequestEmailCode(w http.ResponseWriter, r *http.Request)
+	// VerifyEmailCode Make an account or replace its password with a mailed code, and sign in.
+	// (POST /v1/auth/email/verify)
+	VerifyEmailCode(w http.ResponseWriter, r *http.Request)
 	// Login Start the OAuth authorization code flow.
 	// (GET /v1/auth/login/{provider})
 	Login(w http.ResponseWriter, r *http.Request, provider Provider)
@@ -13223,6 +13235,34 @@ func (siw *ServerInterfaceWrapper) DeviceToken(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeviceToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestEmailCode operation middleware
+func (siw *ServerInterfaceWrapper) RequestEmailCode(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestEmailCode(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifyEmailCode operation middleware
+func (siw *ServerInterfaceWrapper) VerifyEmailCode(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifyEmailCode(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -29221,6 +29261,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/providers", wrapper.ListProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/register", wrapper.RegisterPassword)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/login", wrapper.LoginPassword)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/email/code", wrapper.RequestEmailCode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/email/verify", wrapper.VerifyEmailCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device", wrapper.RequestDeviceCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device/token", wrapper.DeviceToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device/approval", wrapper.DecideDeviceCode)

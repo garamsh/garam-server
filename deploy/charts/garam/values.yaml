@@ -150,6 +150,12 @@ api:
     replyTo: support@garam.sh
     consoleUrl: ""
     eventTopics: []
+  # Signing up, and replacing a forgotten password, with a code mailed to
+  # an address (garam ADR-0421). true needs `mail` and `trustedProxies`,
+  # and refuses a new account with a username. Tell the mail service what
+  # is sent, and how much, before turning it on
+  # (docs/architecture/deployment-needs.md).
+  emailSignUp: false
   # Set all of these or none of them. Setting any one makes the rest
   # required: garam refuses to start holding one half of the credential,
   # so the render refuses first rather than installing a release whose

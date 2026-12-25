@@ -644,6 +644,11 @@ password Secret, console URL or topic set without it is refused at
 render. A bounce or a complaint reaches garam only where
 `api.mail.eventTopics` names the SNS topics the mail service publishes
 to, subscribed to `<api.mail.consoleUrl>/api/mail/sns` (ADR 0359).
+`api.emailSignUp` mails codes to sign up with (garam ADR-0421) and is
+refused at render without `api.mail.smtpHost` or `api.trustedProxies`;
+what comes before turning it on is in
+`docs/architecture/deployment-needs.md` §Turning on sign-up with an
+address.
 
 `cluster/key-material.sh <new-directory>`, beside this chart, produces
 the five rows it is named for as files, and nothing else. It needs

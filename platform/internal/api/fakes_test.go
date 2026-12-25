@@ -158,6 +158,13 @@ func (s *fakeSessionStore) Create(_ context.Context, token string, sess *authn.S
 	return nil
 }
 
+// CreateByPassword creates the session: that the password is still the
+// one that was checked is the Postgres store's, which the integration
+// tests exercise.
+func (s *fakeSessionStore) CreateByPassword(ctx context.Context, token string, sess *authn.Session, _ authn.Verifier) error {
+	return s.Create(ctx, token, sess)
+}
+
 func (s *fakeSessionStore) Get(_ context.Context, token string) (*authn.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -298,6 +305,8 @@ type fakeSignInStore struct {
 	f    *fixture
 	mu   sync.Mutex
 	held map[string]grn.GRN
+	// finds counts the times an account was looked for.
+	finds int
 }
 
 func signInKey(w authn.SignIn) string { return string(w.Kind) + string(w.Hash[:]) }
@@ -305,6 +314,7 @@ func signInKey(w authn.SignIn) string { return string(w.Kind) + string(w.Hash[:]
 func (s *fakeSignInStore) Find(ctx context.Context, w authn.SignIn) (grn.GRN, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.finds++
 	return s.find(ctx, w)
 }
 
@@ -1524,7 +1534,7 @@ func (s *fakePasswordAttemptStore) Record(_ context.Context, a authn.PasswordAtt
 	defer s.mu.Unlock()
 	signIns, ofClient, ofNetwork, ofHolder, ofName := 0, 0, 0, 0, 0
 	for _, held := range s.live {
-		if !held.IsChange() {
+		if !held.Apart() {
 			signIns++
 		}
 		if held.Client.Address == a.Client.Address {
@@ -1541,7 +1551,7 @@ func (s *fakePasswordAttemptStore) Record(_ context.Context, a authn.PasswordAtt
 		}
 	}
 	if ofHolder >= authn.MaxPasswordAttemptsPerHolder || ofName >= int(a.MaxPerName()) ||
-		!a.IsChange() && (signIns >= authn.MaxLivePasswordAttempts || ofClient >= authn.MaxPasswordAttemptsPerClient ||
+		!a.Apart() && (signIns >= authn.MaxLivePasswordAttempts || ofClient >= authn.MaxPasswordAttemptsPerClient ||
 			ofNetwork >= authn.MaxPasswordAttemptsPerNetwork) {
 		return authn.ErrPasswordAttemptRateLimited
 	}
@@ -1586,7 +1596,7 @@ func (s *fakePasswordAttemptStore) releaseOne() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for id, held := range s.live {
-		if !held.IsChange() {
+		if !held.Apart() {
 			delete(s.live, id)
 			return
 		}

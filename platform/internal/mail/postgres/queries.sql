@@ -8,6 +8,9 @@ ON CONFLICT (address_hash) DO NOTHING;
 -- name: Suppressed :one
 SELECT EXISTS (SELECT 1 FROM mail_suppressions WHERE address_hash = $1);
 
+-- name: Allow :execrows
+DELETE FROM mail_suppressions WHERE address_hash = $1;
+
 -- name: RecordSignInAddress :exec
 INSERT INTO sign_in_addresses (user_grn, address_hash, recorded_at)
 VALUES ($1, $2, $3)

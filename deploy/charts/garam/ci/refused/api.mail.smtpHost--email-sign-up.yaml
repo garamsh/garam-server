@@ -1,0 +1,12 @@
+# Signing up with an address and no mail. The render must refuse and name
+# api.mail.smtpHost: no code could be mailed.
+# expects: signing up with an address mails a code
+api:
+  mail:
+    smtpHost: ""
+    username: ""
+    consoleUrl: ""
+    eventTopics: []
+    password:
+      secretName: ""
+  emailSignUp: true

@@ -12,7 +12,6 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
-	"github.com/garamsh/garam-server/platform/internal/mail"
 )
 
 // signInBy starts a login with provider by posting form, and answers
@@ -102,7 +101,7 @@ func TestOauthCallback_NamesWhomTheProviderDidNot(t *testing.T) {
 			assert.Regexp(t, `^grn:root/iam/user/usr-[0-9a-f]{32}$`, me.Grn)
 			kept, ok := f.orgs.signInAddress(f.accountBy(t, "google", "123"))
 			require.True(t, ok)
-			assert.Equal(t, mail.HashOf("ada@example.com"), kept)
+			assert.Equal(t, addressHash(t, "ada@example.com"), kept)
 		})
 	}
 }

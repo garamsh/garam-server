@@ -340,13 +340,17 @@ func formNickname(r *http.Request, state string) string {
 	return authn.CleanNickname(string(raw))
 }
 
-// ListProviders returns the names of the registered sign-in providers.
+// ListProviders returns the names of the registered sign-in providers,
+// and emailProvider where codes are mailed.
 // A name absent from it has no login route: /auth/login/{provider} is
 // generic and answers 404 for a provider nothing registered.
 func (s *Server) ListProviders(w http.ResponseWriter, _ *http.Request) {
 	names := make([]string, 0, len(s.providers))
 	for name := range s.providers {
 		names = append(names, name)
+	}
+	if s.emailSignUp != nil {
+		names = append(names, emailProvider)
 	}
 	slices.Sort(names)
 	writeJSON(w, http.StatusOK, names)

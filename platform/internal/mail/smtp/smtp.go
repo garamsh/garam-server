@@ -80,12 +80,13 @@ func New(cfg Config) (*Sender, error) {
 	return &Sender{cfg: cfg, from: from}, nil
 }
 
-// Send submits m. The address is checked again here, since a line
-// break in it would be a header of the caller's choosing.
+// Send submits m. An Address nobody parsed names no mailbox and is
+// refused; one that was parsed holds no line break, which would be a
+// header of the caller's choosing.
 func (s *Sender) Send(ctx context.Context, m garammail.Message) error {
-	to, err := garammail.ParseAddress(m.To)
-	if err != nil {
-		return err
+	to := m.To.Mailbox()
+	if to == "" {
+		return garammail.ErrAddressInvalid
 	}
 	body, err := s.compose(to, m)
 	if err != nil {

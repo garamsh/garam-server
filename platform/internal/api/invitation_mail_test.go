@@ -47,6 +47,12 @@ func (s fakeSuppressions) Suppress(_ context.Context, h mail.Hash, _ mail.Cause)
 	return nil
 }
 
+func (s fakeSuppressions) Allow(_ context.Context, h mail.Hash) (bool, error) {
+	held := s[h]
+	delete(s, h)
+	return held, nil
+}
+
 func (s fakeSuppressions) Suppressed(_ context.Context, h mail.Hash) (bool, error) {
 	return s[h], nil
 }
@@ -132,7 +138,7 @@ func TestCreateInvitation_MailsTheAddressAndAnswersNoToken(t *testing.T) {
 	require.Len(t, sender.sent, 1)
 	m := sender.sent[0]
 	token := mailedToken(t, m)
-	assert.Equal(t, "Ada@example.com", m.To)
+	assert.Equal(t, "ada@example.com", m.To.Mailbox())
 	assert.Contains(t, m.Subject, "acme")
 	for _, body := range []string{m.Text, m.HTML} {
 		assert.Contains(t, body, "https://garam.sh/console/invitations/"+token)
@@ -144,7 +150,7 @@ func TestCreateInvitation_MailsTheAddressAndAnswersNoToken(t *testing.T) {
 	stored, err := f.orgs.GetInvitation(testCtx(t), token)
 	require.NoError(t, err)
 	require.NotNil(t, stored.Email)
-	assert.Equal(t, mail.HashOf("ada@example.com"), *stored.Email)
+	assert.Equal(t, addressHash(t, "ada@example.com"), *stored.Email)
 
 	page := decodeBody[apigen.PendingInvitationPage](t, f.do(t, "GET", "/orgs/"+slug+"/invitations", "", owner))
 	assert.True(t, page.Mails)
@@ -182,7 +188,7 @@ func TestCreateInvitation_RefusesAnAddressWhereNoMailIsSent(t *testing.T) {
 // sent; another address is the control that mail is sent.
 func TestCreateInvitation_RefusesASuppressedAddress(t *testing.T) {
 	f, sender, suppressed, owner, slug := mailFixture(t)
-	suppressed[mail.HashOf("gone@example.com")] = true
+	suppressed[addressHash(t, "gone@example.com")] = true
 
 	rec := f.do(t, "POST", "/orgs/"+slug+"/invitations", `{"role":"member","email":"gone@example.com"}`, owner)
 	require.Equal(t, http.StatusConflict, rec.Code)
@@ -269,7 +275,7 @@ func TestAcceptInvitation_AdmitsOnlyTheAccountTheAddressIsVerifiedFor(t *testing
 	f, sender, _, owner, slug := mailFixture(t)
 	ada := f.sessionCookieFor(t, "ada-sub", "Ada")
 	eve := f.sessionCookieFor(t, "eve-sub", "Eve")
-	adaHash, eveHash := mail.HashOf("ada@example.com"), mail.HashOf("eve@example.com")
+	adaHash, eveHash := addressHash(t, "ada@example.com"), addressHash(t, "eve@example.com")
 	require.NoError(t, f.orgs.RecordSignInAddress(testCtx(t), userGRNOf("ada-sub"), &adaHash))
 	require.NoError(t, f.orgs.RecordSignInAddress(testCtx(t), userGRNOf("eve-sub"), &eveHash))
 
@@ -330,11 +336,18 @@ func TestOauthCallback_RecordsTheVerifiedAddress(t *testing.T) {
 	require.Equal(t, http.StatusFound, f.callback(t, "state-1").Code)
 	h, ok := f.orgs.signInAddress(f.accountBy(t, "google", "123"))
 	require.True(t, ok)
-	assert.Equal(t, mail.HashOf("ada@example.com"), h)
+	assert.Equal(t, addressHash(t, "ada@example.com"), h)
 
 	f.provider.identity.VerifiedEmail = ""
 	require.NoError(t, f.states.Issue(testCtx(t), "state-2", time.Minute, signingUp))
 	require.Equal(t, http.StatusFound, f.callback(t, "state-2").Code)
 	_, ok = f.orgs.signInAddress(f.accountBy(t, "google", "123"))
 	assert.False(t, ok)
+}
+
+func addressHash(t *testing.T, s string) mail.Hash {
+	t.Helper()
+	a, err := mail.ParseAddress(s)
+	require.NoError(t, err)
+	return mail.HashOf(a)
 }

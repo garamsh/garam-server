@@ -11,6 +11,12 @@ import (
 type SessionStore interface {
 	// Create persists a new session for the raw token.
 	Create(ctx context.Context, token string, s *Session) error
+	// CreateByPassword persists a new session for the raw token where held
+	// is still the verifier of its user, and answers ErrPasswordRejected
+	// where another replaced it since the password was checked. A
+	// replacement that comes at the same time ends the session or keeps it
+	// from being made.
+	CreateByPassword(ctx context.Context, token string, s *Session, held Verifier) error
 	// Get returns the live session for the raw token, or
 	// ErrSessionNotFound.
 	Get(ctx context.Context, token string) (*Session, error)
