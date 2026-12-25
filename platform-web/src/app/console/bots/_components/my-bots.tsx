@@ -1,20 +1,20 @@
 "use client";
 
-import { BotLookAvatar } from "@/components/bot-look-avatar";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import type { PersonalBot } from "@/features/orgs";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { BotsEmpty } from "@garam/design/bots/empty.tsx";
+import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { PlaceTag } from "@garam/design/bots/profile.tsx";
 import { BotsTable } from "@garam/design/bots/table.tsx";
 
 import { BotWords } from "../../_components/bot-words";
-import { EmptyState } from "../../_components/empty-state";
-import { PageHeader } from "../../_components/page-header";
+import { ScreenPage } from "../../_components/screen-page";
 import { useMyBots } from "./use-my-bots";
 
 const STATES = {
-  working: { tone: "ok", word: "people.work.state.working" },
-  online: { tone: "ok", word: "people.presence.online" },
+  working: { tone: "ok", word: "shell.mybots.working" },
+  online: { tone: "ok", word: "shell.mybots.online" },
   away: { tone: "warn", word: "people.presence.away" },
   offline: { tone: "neutral", word: "people.presence.offline" },
 } as const satisfies Record<string, { tone: StatusTone; word: string }>;
@@ -34,7 +34,7 @@ export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
     return {
       id: bot.grn,
       name: bot.displayName ?? bot.name,
-      avatar: <BotLookAvatar name={bot.grn} size={32} />,
+      avatar: <BotAvatar botId={bot.grn} size={28} />,
       dot: state && (
         <StatusDot
           tone={state.tone}
@@ -43,24 +43,21 @@ export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
         />
       ),
       word: state ? t(state.word) : "",
+      where: bot.pcName ?? undefined,
       place: bot.pcName && (
         <PlaceTag place="pc" label={bot.pcName} title={bot.pcName} />
       ),
     };
   });
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title={t("shell.menu.mybots")} count={bots.length} />
+    <ScreenPage title={t("shell.menu.mybots")} count={bots.length}>
       {bots.length === 0 ? (
-        <EmptyState
-          title={t("shell.mybots.none")}
-          description={t("shell.mybots.howto")}
-        />
+        <BotsEmpty line={t("shell.mybots.howto")} />
       ) : (
         <BotWords>
           <BotsTable groups={[{ rows }]} />
         </BotWords>
       )}
-    </div>
+    </ScreenPage>
   );
 }

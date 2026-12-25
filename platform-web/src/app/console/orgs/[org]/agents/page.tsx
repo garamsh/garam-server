@@ -93,13 +93,13 @@ export default async function AgentsPage({ params, searchParams }: Params) {
 
   const create =
     choices.may.get("create") === "denied" ? (
-      <InactiveButton variant="default" reason={t("agentPage.list.noCreate")}>
+      <InactiveButton variant="outline" reason={t("agentPage.list.noCreate")}>
         {t("agentPage.list.newBot")}
       </InactiveButton>
     ) : (
       // One button (ADR-0354): New bot asks what the organization's
       // setup leaves open.
-      <Button asChild>
+      <Button asChild variant="outline">
         <Link href={orgHref(org, "agents/new")}>
           {t("agentPage.list.newBot")}
         </Link>

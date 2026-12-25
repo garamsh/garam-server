@@ -258,6 +258,7 @@ export {
   endTeam,
   joinTeam,
   leaveTeam,
+  mailTeam,
   makeTeam,
   readTeamsScreen,
   type Answer,
