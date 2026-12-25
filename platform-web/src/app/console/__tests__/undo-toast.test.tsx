@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  sendWaitingActs,
   useUndo,
   UndoToasts,
   type UndoResult,
@@ -26,6 +27,7 @@ function Deferrer({ commit, onUndo, onSettled }: Deferring) {
         defer({
           message: "Removing Bob.",
           done: "Bob was removed.",
+          failed: "Bob was not removed.",
           commit: commit ?? (async () => ok),
           leaveWith: { path: "/orgs/acme/members/bob" },
           onUndo,
@@ -54,6 +56,7 @@ function Sender({ commit, undo, onUndo, onSettled }: Sending) {
         sendNow({
           message: "Changing Bob.",
           done: "Bob is now admin.",
+          failed: "Bob's role was not changed.",
           commit: commit ?? (async () => ok),
           undo: undo ?? (async () => ok),
           onUndo,
@@ -70,7 +73,18 @@ function renderToasts(children: React.ReactNode) {
   return render(<UndoToasts delay={DELAY}>{children}</UndoToasts>);
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const away = () => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  act(() => {
+    window.dispatchEvent(new Event("blur"));
+  });
+};
+const past = () => new Promise((resolve) => setTimeout(resolve, DELAY * 3));
 
 describe("undo toasts, an act that waits", () => {
   it("sends the act once the delay is out and says it was done", async () => {
@@ -133,9 +147,79 @@ describe("undo toasts, an act that waits", () => {
 
     await user.click(screen.getByRole("button", { name: "Remove" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "It was not done.",
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Bob was not removed.");
+    expect(alert).toHaveTextContent("Try again in a moment.");
+  });
+
+  it("gives the whole reason, after a title that says the act failed", async () => {
+    const user = userEvent.setup();
+    renderToasts(
+      <Deferrer
+        commit={async () => ({ ok: false, message: "Bob is the last owner." })}
+      />,
     );
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Bob was not removed.",
+    );
+    expect(screen.queryByText("Removing Bob.")).toBeNull();
+    expect(screen.getByText("Bob is the last owner.")).not.toHaveClass(
+      "line-clamp-2",
+    );
+  });
+
+  it("does not send while the person is not looking at the notice", async () => {
+    const commit = vi.fn(async () => ok);
+    const user = userEvent.setup();
+    renderToasts(<Deferrer commit={commit} />);
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    away();
+    await past();
+
+    expect(commit).not.toHaveBeenCalled();
+  });
+
+  it("sends at once where the notice is closed, and says a refusal", async () => {
+    const commit = vi.fn(async () => ({
+      ok: false as const,
+      message: "Bob is the last owner.",
+    }));
+    const user = userEvent.setup();
+    render(
+      <UndoToasts delay={60_000}>
+        <Deferrer commit={commit} />
+      </UndoToasts>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(commit).toHaveBeenCalledOnce();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Bob is the last owner.",
+    );
+  });
+
+  it.each([
+    ["the console is left", (leave: () => void) => leave()],
+    ["the session is about to end", () => act(() => sendWaitingActs())],
+  ])("sends the waiting act once where %s", async (_, go) => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const commit = vi.fn(async () => ok);
+    const user = userEvent.setup();
+    const view = renderToasts(<Deferrer commit={commit} />);
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    go(view.unmount);
+    await past();
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(commit).not.toHaveBeenCalled();
   });
 
   it("sends the waiting act as the page goes, by a request that outlives it, and gives up the undo", async () => {
@@ -225,6 +309,35 @@ describe("undo toasts, an act sent at once", () => {
     expect(undo).not.toHaveBeenCalled();
   });
 
+  it("ends the offer by the clock, though the person is not looking", async () => {
+    const user = userEvent.setup();
+    renderToasts(<Sender />);
+
+    await user.click(screen.getByRole("button", { name: "Change" }));
+    await screen.findByText("Bob is now admin.");
+    away();
+    await past();
+
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("opens again with the refusal where it was closed while the send was out", async () => {
+    let answer!: (result: UndoResult) => void;
+    const user = userEvent.setup();
+    renderToasts(
+      <Sender commit={() => new Promise((resolve) => (answer = resolve))} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Change" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("Changing Bob.")).toBeNull();
+    await act(async () => answer({ ok: false, message: "Only an owner may." }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Only an owner may.",
+    );
+  });
+
   it("keeps the refusal of the send with a Close, and offers no Undo for it", async () => {
     const onSettled = vi.fn();
     const user = userEvent.setup();
@@ -263,9 +376,9 @@ describe("undo toasts, an act sent at once", () => {
     await user.click(screen.getByRole("button", { name: "Change" }));
     await user.click(await screen.findByRole("button", { name: "Undo" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "You may no longer change an owner.",
-    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("That was not undone.");
+    expect(alert).toHaveTextContent("You may no longer change an owner.");
     expect(onUndo).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -281,7 +394,7 @@ describe("undo toasts, an act sent at once", () => {
     await user.click(await screen.findByRole("button", { name: "Undo" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "It was not done.",
+      "Try again in a moment.",
     );
   });
 

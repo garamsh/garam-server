@@ -147,6 +147,7 @@ function RoleSelect({ org, row }: { org: string; row: MemberRow }) {
         sendNow({
           message: t("undo.roleChanging", { name: row.name, role: label }),
           done: t("undo.roleChanged", { name: row.name, role: label }),
+          failed: t("undo.roleFailed", { name: row.name }),
           commit: () => send(to),
           undo: () => send(from),
           onUndo: () => {
@@ -196,6 +197,10 @@ function SuspendItem({ org, row }: { org: string; row: MemberRow }) {
       done: t(act === "suspend" ? "undo.suspended" : "undo.resumed", {
         name: row.name,
       }),
+      failed: t(
+        act === "suspend" ? "undo.suspendFailed" : "undo.resumeFailed",
+        { name: row.name },
+      ),
       commit: () => sendSuspension(org, row.grn, act),
       undo: () => sendSuspension(org, row.grn, back),
       onUndo: () => router.refresh(),
@@ -221,6 +226,7 @@ function RemoveItem({ org, row }: { org: string; row: MemberRow }) {
     defer({
       message: t("undo.removing", { name: row.name }),
       done: t("undo.removed", { name: row.name }),
+      failed: t("undo.removeFailed", { name: row.name }),
       commit: async () => {
         const state = await removeOrgMember(
           { status: "idle" },
@@ -267,6 +273,7 @@ function CancelItem({
     defer({
       message: t("undo.cancelling"),
       done: t("undo.cancelled"),
+      failed: t("undo.cancelFailed"),
       commit: async () => {
         const state = await revokeInvitation(
           { status: "idle" },

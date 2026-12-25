@@ -22,6 +22,7 @@ import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
 
+import { Toasts } from "../../cowork/toasts";
 import { Inbox } from "../inbox";
 
 // One router for every render, as Next gives.
@@ -48,9 +49,13 @@ const draw = (node: React.ReactNode) =>
   render(<LocaleProvider locale="en">{node}</LocaleProvider>);
 const inbox = () =>
   draw(
-    <Inbox person={ME} initialTab="tasks">
-      <p>organization mail</p>
-    </Inbox>,
+    <>
+      <Inbox person={ME} initialTab="tasks">
+        <p>organization mail</p>
+      </Inbox>
+      {/* The console's layout holds where a notice stands. */}
+      <Toasts />
+    </>,
   );
 const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
 const again = () => window.dispatchEvent(new Event(TASK_CHANGED));

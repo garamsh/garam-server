@@ -18,7 +18,7 @@ import { Button } from "@garam/design/ui/button";
 
 import { ActionDialog } from "../action-dialog";
 import { coworkHref } from "./links";
-import { notify } from "./toasts";
+import { notify, notifyFailure } from "./toasts";
 
 /** A page in the trash, as its row says it. */
 export type TrashRow = {
@@ -140,16 +140,20 @@ function Restore({ org, row }: { org: string; row: TrashRow }) {
       fields.set("id", row.id);
       try {
         const next = await restoreCoworkNode(idle, fields);
-        if (next.status === "error") notify(next.message);
+        if (next.status === "error") notifyFailure(next.message);
         else {
-          notify(t("cowork.restored", { name: row.title }), {
-            label: t("cowork.openRestored"),
-            run: () => router.push(coworkHref(org, row.id)),
-          });
+          notify(
+            t("cowork.restored", { name: row.title }),
+            {
+              label: t("cowork.openRestored"),
+              run: () => router.push(coworkHref(org, row.id)),
+            },
+            org,
+          );
         }
       } catch (error) {
         if (!isUnsent(error)) throw error;
-        notify(t("shared.unsent"));
+        notifyFailure(t("shared.unsent"));
       }
     });
   return (

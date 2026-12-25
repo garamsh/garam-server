@@ -35,6 +35,7 @@ export const shellEn = {
   "shell.mybots.howto": "Bots are made in the desktop app.",
   "shell.mybots.working": "Working",
   "shell.mybots.online": "Online",
+  "shell.mybots.engineOwn": "{engine}’s own",
   "shell.mybots.off": "Switched off",
   "shell.mybots.subject": "your bots",
   "shell.menu.chat": "Chat",
