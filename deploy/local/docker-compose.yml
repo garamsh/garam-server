@@ -25,7 +25,7 @@ services:
     # and the dev cluster in garamsh/gitops — read there on 2026-08-26 —
     # run that same major, so a bump crossing it lands at all three sites
     # or at none.
-    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:17.12-alpine3.24@sha256:b1a82bbd00d3a590fa07ae000cf6043af30b41589fe4d1bfc758239d5ea610d7
     environment:
       POSTGRES_USER: garam
       POSTGRES_PASSWORD: garam
@@ -57,7 +57,7 @@ services:
   # Dependabot's docker-compose entry moves the pair, as it does
   # postgres's.
   openbao:
-    image: openbao/openbao:2.7.3@sha256:ba4b133eb9586630024e71a617e66f37f29cc3534cdd46a6233e098ceded8dc9
+    image: openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
     command: ["server", "-dev", "-dev-tls", "-dev-tls-cert-dir=/openbao/file"]
     ports:
       - "127.0.0.1:${GARAM_OPENBAO_PORT:-28200}:8200"
@@ -273,7 +273,7 @@ services:
 
   mail-tls:
     profiles: ["mail"]
-    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     command: ["sh", "/policy-tls.sh", "mailbox", "0"]
     volumes:
       - ./policy-tls.sh:/policy-tls.sh:ro
@@ -339,7 +339,7 @@ services:
   # The policy service keeps a database of its own on the one Postgres
   # (ADR-0130), created by the one-shot below.
   policy-db:
-    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:17.12-alpine3.24@sha256:b1a82bbd00d3a590fa07ae000cf6043af30b41589fe4d1bfc758239d5ea610d7
     environment:
       PGHOST: postgres
       PGUSER: garam
@@ -371,7 +371,7 @@ services:
   # it a certificate only this stack trusts, once, owned by the account
   # the image runs as. The api trusts that certificate as its CA.
   policy-tls:
-    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     command: ["sh", "/policy-tls.sh", "policy", "10001", "DNS:localhost", "IP:127.0.0.1"]
     volumes:
       - ./policy-tls.sh:/policy-tls.sh:ro
@@ -383,7 +383,7 @@ services:
   # JWKS. Both are this stack's alone, held in a volume and printed
   # nowhere.
   policy-keys:
-    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     command: ["sh", "/policy-keys.sh", "10001"]
     volumes:
       - ./policy-keys.sh:/policy-keys.sh:ro
@@ -436,7 +436,7 @@ services:
   # The key is this stack's alone and is printed nowhere. Run again it
   # copies again, so the files follow the volumes.
   policy-host:
-    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     command:
       - sh
       - -c
@@ -481,7 +481,7 @@ services:
   # because the listener refuses key material another account owns
   # (ADR-0017).
   machine-material:
-    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    image: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
     command: ["sh", "/machine-material.sh", "10001"]
     volumes:
       - ./machine-material.sh:/machine-material.sh:ro
