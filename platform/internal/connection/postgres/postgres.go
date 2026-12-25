@@ -206,6 +206,26 @@ func TakeOf(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.Taken, er
 	return taken, nil
 }
 
+// TakeAll removes in tx every connection there is, as garam's own act.
+func TakeAll(ctx context.Context, tx pgx.Tx) error {
+	const op = "take every connection"
+	q := db.New(tx)
+	rows, err := q.TakeEveryConnection(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	for _, row := range rows {
+		org, err := grn.Parse(row.OrgGrn)
+		if err != nil {
+			return errorx.Wrap(err, op, errorx.KindInternal)
+		}
+		if err := record(ctx, q, org, row.Name, connection.EventDisconnected, ""); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+	}
+	return nil
+}
+
 // SetAllowList implements connection.Store: the list is replaced in
 // one transaction, so a reader sees the old list or the new. A bot
 // that neither a bots row nor a live Bot declaration on one of the

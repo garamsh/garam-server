@@ -3,15 +3,20 @@ package postgres
 import (
 	"context"
 	"errors"
-	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/account/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/app"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -19,94 +24,209 @@ import (
 
 var _ account.Restorer = (*Store)(nil)
 
-// Ledger implements account.Restorer, as of one moment.
-func (s *Store) Ledger(ctx context.Context) (account.Ledger, error) {
-	l := account.Ledger{Waiting: []account.Waiting{}, Events: []account.LedgerEvent{}, Owners: map[string][]string{}}
-	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+// Save implements account.Restorer.
+func (s *Store) Save(ctx context.Context, environment string) (account.Ledger, error) {
+	l := account.Ledger{ID: uuid.New()}
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		waiting, err := q.WaitingAccounts(ctx)
+		at, err := q.KeepLedger(ctx, pgtype.UUID{Bytes: l.ID, Valid: true})
 		if err != nil {
 			return err
 		}
-		for _, w := range waiting {
-			row := account.Waiting{Account: w.Grn, AskedAt: w.DeletionRequestedAt.Time, DueAt: w.DeletionDueAt.Time}
-			if w.DeletionStartedAt.Valid {
-				row.StartedAt = &w.DeletionStartedAt.Time
-			}
-			l.Waiting = append(l.Waiting, row)
-		}
-		events, err := q.DeletionEvents(ctx)
-		if err != nil {
+		l.SavedAt = at.Time
+		if l.Source, err = source(ctx, q, environment); err != nil {
 			return err
 		}
-		for _, e := range events {
-			l.Events = append(l.Events, account.LedgerEvent{Account: e.SubjectGrn, Change: e.Change, At: e.RecordedAt.Time})
-		}
-		owners, err := q.ActiveOwners(ctx)
-		if err != nil {
+		if l.Waiting, l.Events, err = deletions(ctx, q); err != nil {
 			return err
 		}
-		for _, o := range owners {
-			l.Owners[o.OrgGrn] = append(l.Owners[o.OrgGrn], o.UserGrn)
-		}
-		return nil
+		l.Organizations, err = organizations(ctx, q, false)
+		return err
 	})
 	if err != nil {
-		return account.Ledger{}, pgxerr.Classify(err, "read the ledger of deletions", nil, nil)
+		return account.Ledger{}, pgxerr.Classify(err, "save the ledger of deletions", nil, nil)
 	}
 	return l, nil
 }
 
-// Restore implements account.Restorer. The records come first, so a run
-// that stops half-way has lost none of who was erased.
-func (s *Store) Restore(ctx context.Context, l account.Ledger) error {
-	const op = "restore the ledger of deletions"
-	stands := map[string]account.Waiting{}
-	for _, w := range l.Waiting {
-		stands[w.Account] = w
-	}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+// Restored implements account.Restorer.
+func (s *Store) Restored(ctx context.Context, environment string) (account.Restored, error) {
+	var r account.Restored
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		for _, e := range l.Events {
-			if err := q.RestoreEvent(ctx, db.RestoreEventParams{SubjectGrn: e.Account, Change: e.Change, RecordedAt: pgxtype.Timestamptz(e.At)}); err != nil {
+		times, err := q.LedgerTimes(ctx)
+		if err != nil {
+			return err
+		}
+		r.Now, r.NewestAt = times.Now.Time, times.NewestAt.Time
+		if r.Source, err = source(ctx, q, environment); err != nil {
+			return err
+		}
+		kept, err := q.KeptLedgers(ctx)
+		if err != nil {
+			return err
+		}
+		for _, id := range kept {
+			r.SavedFrom = append(r.SavedFrom, id.Bytes)
+		}
+		if r.Accounts, err = q.AccountGRNs(ctx); err != nil {
+			return err
+		}
+		if r.Waiting, r.Events, err = deletions(ctx, q); err != nil {
+			return err
+		}
+		r.Organizations, err = organizations(ctx, q, true)
+		return err
+	})
+	if err != nil {
+		return account.Restored{}, pgxerr.Classify(err, "read the restored database", nil, nil)
+	}
+	return r, nil
+}
+
+func source(ctx context.Context, q *db.Queries, environment string) (account.Source, error) {
+	began, err := q.DatabaseBegan(ctx)
+	return account.Source{Environment: environment, Began: began.Time}, err
+}
+
+func deletions(ctx context.Context, q *db.Queries) ([]account.Waiting, []account.LedgerEvent, error) {
+	rows, err := q.WaitingAccounts(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	waiting := make([]account.Waiting, len(rows))
+	for i, w := range rows {
+		waiting[i] = account.Waiting{Account: w.Grn, AskedAt: w.DeletionRequestedAt.Time, DueAt: w.DeletionDueAt.Time}
+		if w.DeletionStartedAt.Valid {
+			waiting[i].StartedAt = &w.DeletionStartedAt.Time
+		}
+	}
+	recorded, err := q.DeletionEvents(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	events := make([]account.LedgerEvent, len(recorded))
+	for i, e := range recorded {
+		events[i] = account.LedgerEvent{Account: e.SubjectGrn, Change: e.Change, At: e.RecordedAt.Time}
+	}
+	return waiting, events, nil
+}
+
+// organizations reads each with its active owners, and where leaving is
+// true those that asked for their deletion suspended.
+func organizations(ctx context.Context, q *db.Queries, leaving bool) ([]account.Organization, error) {
+	rows, err := q.OrganizationsOwned(ctx, leaving)
+	if err != nil {
+		return nil, err
+	}
+	all := make([]account.Organization, len(rows))
+	for i, row := range rows {
+		all[i] = account.Organization{GRN: row.Grn, CreatedAt: row.CreatedAt.Time, Owners: row.Owners}
+	}
+	return all, nil
+}
+
+// Restore implements account.Restorer. The records come first, so a run
+// that stops half-way has lost none of who was erased, and what it left is
+// in the next Plan.
+func (s *Store) Restore(ctx context.Context, p account.Plan) error {
+	if err := s.inTx(ctx, "restore the records of deletions", func(tx pgx.Tx) error {
+		for _, e := range p.Events {
+			if err := db.New(tx).RestoreEvent(ctx, db.RestoreEventParams{
+				SubjectGrn: e.Account, Change: e.Change, RecordedAt: pgxtype.Timestamptz(e.At),
+			}); err != nil {
 				return err
 			}
 		}
 		return nil
-	})
-	if err != nil {
-		return pgxerr.Classify(err, op, nil, nil)
+	}); err != nil {
+		return err
 	}
-	for _, e := range l.Events {
-		if e.Change == account.EventDeleted {
-			stands[e.Account] = account.Waiting{Account: e.Account, AskedAt: e.At, DueAt: e.At, StartedAt: &e.At}
+	for _, o := range p.Delete {
+		if err := s.deleteOrg(ctx, o.GRN); err != nil {
+			return err
 		}
 	}
-
-	held, err := db.New(s.pool).WaitingAccounts(ctx)
-	if err != nil {
-		return pgxerr.Classify(err, op, nil, nil)
-	}
-	for _, h := range held {
-		if _, still := stands[h.Grn]; still {
-			continue
-		}
-		if err := s.settle(ctx, h.Grn, func(tx pgx.Tx, who grn.GRN) error {
-			return each(ctx, who.String(), db.New(tx).ResumeMemberships, db.New(tx).CancelDeletion)
+	for _, who := range p.Keep {
+		if err := s.settle(ctx, who, func(tx pgx.Tx, _ grn.GRN) error {
+			return each(ctx, who, db.New(tx).ResumeMemberships, db.New(tx).CancelDeletion)
 		}); err != nil {
 			return err
 		}
 	}
-	for _, w := range stands {
-		if err := s.settle(ctx, w.Account, func(tx pgx.Tx, who grn.GRN) error { return stand(ctx, tx, who, w, l.Owners) }); err != nil {
-			return err
+	for _, standing := range [][]account.Waiting{p.Wait, p.Erase} {
+		for _, w := range standing {
+			if err := s.settle(ctx, w.Account, func(tx pgx.Tx, who grn.GRN) error { return stand(ctx, tx, who, w) }); err != nil {
+				return err
+			}
 		}
 	}
-	return nil
+	if err := s.inTx(ctx, "hand organizations over", func(tx pgx.Tx) error {
+		for _, o := range p.HandOver {
+			for _, owner := range o.Owners {
+				if err := db.New(tx).HandOver(ctx, db.HandOverParams{OrgGrn: o.GRN, UserGrn: owner}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	return s.inTx(ctx, "end every sign-in", func(tx pgx.Tx) error {
+		if err := db.New(tx).EndEverySignIn(ctx); err != nil {
+			return err
+		}
+		return connectionpg.TakeAll(ctx, tx)
+	})
 }
 
-// settle does do with the account held, or nothing where the backup is
-// from before the account was made or after it was erased.
+// inTx runs do in a transaction that records the policy marks it raised.
+func (s *Store) inTx(ctx context.Context, op string, do func(tx pgx.Tx) error) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := do(tx); err != nil {
+			return err
+		}
+		return policyfeedpg.Record(ctx, tx)
+	})
+	return pgxerr.Classify(err, op, nil, nil)
+}
+
+// deleteOrg deletes an organization that was deleted after the backup was
+// made, with what it holds, as its owner did then: the organizations its
+// apps are installed in are told so. Its clusters, its connections'
+// providers and the policy service were told that time.
+func (s *Store) deleteOrg(ctx context.Context, organization string) error {
+	g, err := grn.Parse(organization)
+	if err != nil {
+		return errorx.Wrap(err, "delete an organization again", errorx.KindInternal)
+	}
+	reach, err := s.orgs.DeletionReach(ctx, g)
+	if err != nil {
+		return err
+	}
+	if err := s.orgs.BeginDeletion(ctx, g, org.Confirm(reach, nil)); err != nil {
+		return err
+	}
+	apps := apppg.New(s.pool)
+	for _, installed := range reach.Installed {
+		installations, err := apps.ListAppInstallations(ctx, installed.App)
+		if err != nil {
+			return err
+		}
+		for _, i := range installations {
+			if i.Organization == g {
+				continue
+			}
+			if _, err := apps.DeleteInstallation(ctx, i.GRN, app.EndedAppOwnerDeleted); err != nil {
+				return err
+			}
+		}
+	}
+	return s.orgs.DeleteOrg(ctx, g)
+}
+
+// settle does do with the account held.
 func (s *Store) settle(ctx context.Context, account string, do func(tx pgx.Tx, who grn.GRN) error) error {
 	const op = "restore a deletion"
 	who, err := grn.Parse(account)
@@ -120,31 +240,18 @@ func (s *Store) settle(ctx context.Context, account string, do func(tx pgx.Tx, w
 	return err
 }
 
-// stand makes the deletion w stand in tx, and hands each organization who
-// alone owns to its owners.
-func stand(ctx context.Context, tx pgx.Tx, who grn.GRN, w account.Waiting, owners map[string][]string) error {
-	q := db.New(tx)
+// stand makes the deletion w stand in tx.
+func stand(ctx context.Context, tx pgx.Tx, who grn.GRN, w account.Waiting) error {
 	started := pgtype.Timestamptz{}
 	if w.StartedAt != nil {
 		started = pgxtype.Timestamptz(*w.StartedAt)
 	}
-	if err := q.RestoreDeletion(ctx, db.RestoreDeletionParams{
+	if err := db.New(tx).RestoreDeletion(ctx, db.RestoreDeletionParams{
 		Grn: who.String(), RequestedAt: pgxtype.Timestamptz(w.AskedAt), DueAt: pgxtype.Timestamptz(w.DueAt), StartedAt: started,
 	}); err != nil {
 		return err
 	}
-	owned, err := ownedAlone(ctx, q, who)
-	if err != nil {
-		return err
-	}
-	for _, o := range owned {
-		for _, owner := range owners[o.GRN.String()] {
-			if err := q.HandOver(ctx, db.HandOverParams{OrgGrn: o.GRN.String(), UserGrn: owner, CreatedAt: pgxtype.Timestamptz(time.Now())}); err != nil {
-				return err
-			}
-		}
-	}
 	// The apps' providers were asked to revoke when the person asked.
-	_, err = cutOff(ctx, tx, who)
+	_, err := cutOff(ctx, tx, who)
 	return err
 }

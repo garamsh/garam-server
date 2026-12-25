@@ -1,27 +1,52 @@
 package account
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"slices"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Ledger is what a database says of the deletions of its accounts. A
-// backup restored in that database's place says what stood when it was
-// made, so the ledger is saved before and restored into it after.
+// Ledger is what a database says of the deletions of its accounts and
+// organizations. A backup restored in that database's place says what
+// stood when it was made, so the ledger is saved before and restored into
+// it after.
 type Ledger struct {
+	Source
+	// ID names this ledger. The database it was saved from keeps it.
+	ID uuid.UUID `json:"id"`
+	// SavedAt is when, by the clock of the database.
+	SavedAt time.Time `json:"saved_at"`
 	// Waiting are the accounts whose deletion was asked for.
 	Waiting []Waiting `json:"waiting"`
 	// Events are the records of deletions asked for, taken back and
 	// carried out.
 	Events []LedgerEvent `json:"events"`
-	// Owners are the active owners of each organization, by its GRN.
-	Owners map[string][]string `json:"owners"`
+	// Organizations are all there were.
+	Organizations []Organization `json:"organizations"`
+}
+
+// Source is which database a ledger is of. A backup says of itself what
+// the database it was made of does.
+type Source struct {
+	// Environment is the address the deployment is reached at
+	// (GARAM_IDENTITY_ISSUER).
+	Environment string `json:"environment"`
+	// Began is when the database was first migrated, to the microsecond.
+	Began time.Time `json:"began"`
+}
+
+func (s Source) is(other Source) bool {
+	return s.Environment == other.Environment && s.Began.Equal(other.Began)
 }
 
 // Waiting is an account whose deletion was asked for.
@@ -42,6 +67,19 @@ type LedgerEvent struct {
 // EventDeleted is the change of the one record an erased account leaves.
 const EventDeleted = "deleted"
 
+// Organization is one organization with its active owners. Another may
+// take its GRN once it is deleted, so it is the same one only where
+// CreatedAt is the same too.
+type Organization struct {
+	GRN       string    `json:"grn"`
+	CreatedAt time.Time `json:"created_at"`
+	Owners    []string  `json:"owners"`
+}
+
+func (o Organization) is(other Organization) bool {
+	return o.GRN == other.GRN && o.CreatedAt.Equal(other.CreatedAt)
+}
+
 // ReadLedger reads a ledger as `garam account-deletion save` wrote it.
 func ReadLedger(r io.Reader) (Ledger, error) {
 	var l Ledger
@@ -50,42 +88,210 @@ func ReadLedger(r io.Reader) (Ledger, error) {
 	if err := d.Decode(&l); err != nil {
 		return Ledger{}, errorx.Wrap(err, "read the ledger", errorx.KindInvalidArgument)
 	}
-	if l.Waiting == nil || l.Events == nil || l.Owners == nil {
-		return Ledger{}, errorx.New(errorx.KindInvalidArgument, "the ledger says nothing of waiting, events or owners")
+	if l.ID == uuid.Nil || l.SavedAt.IsZero() || l.Began.IsZero() || l.Waiting == nil || l.Events == nil || l.Organizations == nil {
+		return Ledger{}, errorx.New(errorx.KindInvalidArgument, "the ledger is not whole")
 	}
 	return l, nil
 }
 
-// Lost is the ledger to restore where the replaced database's is lost, l
-// being the restored one's own: everybody who asked may have taken it back
-// since, so each is given the whole wait from now, and erased are the
-// accounts somebody established to have been erased.
-func (l Ledger) Lost(now time.Time, erased []string) Ledger {
-	waiting := make([]Waiting, len(l.Waiting))
-	for i, w := range l.Waiting {
-		if w.StartedAt == nil {
-			w.DueAt = now.Add(user.DeletionWait)
+// Restored is a database a backup was restored into, before a ledger is.
+type Restored struct {
+	Source
+	// Now is its clock.
+	Now time.Time
+	// SavedFrom are the ledgers saved from it.
+	SavedFrom []uuid.UUID
+	// NewestAt is when the last of its accounts and organizations was made.
+	NewestAt time.Time
+	// Accounts are the GRNs of all its accounts.
+	Accounts []string
+	Waiting  []Waiting
+	Events   []LedgerEvent
+	// Organizations names each owner who is active or was suspended by
+	// asking for deletion alone.
+	Organizations []Organization
+}
+
+// Refusals of a ledger.
+var (
+	ErrOtherSource = errorx.New(errorx.KindFailedPrecondition,
+		"the ledger was saved from a database of another environment, or from another database")
+	ErrSavedHere = errorx.New(errorx.KindFailedPrecondition,
+		"the ledger was saved from this very database: it is saved from the one the backup replaces, before it does")
+	ErrOlderLedger = errorx.New(errorx.KindFailedPrecondition,
+		"this database holds an account or an organization made after the ledger was saved: the ledger is of an earlier restore, or an api has run")
+)
+
+// Plan is what restoring does to a database.
+type Plan struct {
+	// Events are the records to keep.
+	Events []LedgerEvent
+	// Delete are the organizations deleted since the backup.
+	Delete []Organization
+	// Keep are the accounts whose deletion was taken back.
+	Keep []string
+	// Wait are the accounts whose deletion stands until its date.
+	Wait []Waiting
+	// Erase are the accounts that are due.
+	Erase []Waiting
+	// HandOver are the organizations nobody but accounts of Wait and Erase
+	// owns, each with the Owners it is given.
+	HandOver []Organization
+	// Ownerless are those nobody is known to be given to. While one is, no
+	// account that owns it is erased.
+	Ownerless []Ownerless
+}
+
+// Ownerless is an organization without an owner to give it to, and why.
+type Ownerless struct {
+	Organization string
+	Why          string
+}
+
+// Plan is what makes of db what l says. Each account that had not reached
+// its date as l was saved is given the time since on top, in which nobody
+// could sign in to keep it. owners name, by its GRN, who is to own an
+// organization l names no owner of that db knows.
+func (l Ledger) Plan(db Restored, owners map[string][]string) (Plan, error) {
+	switch {
+	case slices.Contains(db.SavedFrom, l.ID):
+		return Plan{}, ErrSavedHere
+	case !l.is(db.Source):
+		return Plan{}, ErrOtherSource
+	case db.NewestAt.After(l.SavedAt):
+		return Plan{}, ErrOlderLedger
+	}
+	closed := db.Now.Sub(l.SavedAt)
+	p := Plan{Events: l.Events}
+	for _, o := range db.Organizations {
+		if !slices.ContainsFunc(l.Organizations, o.is) {
+			p.Delete = append(p.Delete, o)
 		}
-		waiting[i] = w
 	}
-	l.Waiting = waiting
+	waiting := slices.Clone(l.Waiting)
+	for i := range waiting {
+		if waiting[i].StartedAt == nil {
+			waiting[i].DueAt = waiting[i].DueAt.Add(closed)
+		}
+	}
+	p.stand(db, waiting)
+	for _, h := range db.Waiting {
+		if !p.stands(h.Account) {
+			p.Keep = append(p.Keep, h.Account)
+		}
+	}
+	return p, p.giveOwners(db, l.Organizations, owners, "its owners since joined after the backup was made")
+}
+
+// PlanLost is Plan where the ledger is lost: everybody who asked may have
+// taken it back since, so each is given the whole wait from now; erased
+// are the accounts somebody established to have been erased, and nothing
+// is known of the organizations.
+func PlanLost(db Restored, erased []string, owners map[string][]string) (Plan, error) {
+	p := Plan{Events: slices.Clone(db.Events)}
 	for _, who := range erased {
-		l.Events = append(l.Events, LedgerEvent{Account: who, Change: EventDeleted, At: now})
+		if p.recordsDeleted(who) {
+			continue
+		}
+		if !slices.Contains(db.Accounts, who) {
+			return Plan{}, errorx.New(errorx.KindInvalidArgument, fmt.Sprintf("no account %s is there to be erased", who))
+		}
+		p.Events = append(p.Events, LedgerEvent{Account: who, Change: EventDeleted, At: db.Now})
 	}
-	return l
+	waiting := slices.Clone(db.Waiting)
+	for i := range waiting {
+		if waiting[i].StartedAt == nil {
+			waiting[i].DueAt = db.Now.Add(user.DeletionWait)
+		}
+	}
+	p.stand(db, waiting)
+	return p, p.giveOwners(db, db.Organizations, owners, "no other owner is known")
+}
+
+func (p *Plan) recordsDeleted(who string) bool {
+	return slices.ContainsFunc(p.Events, func(e LedgerEvent) bool { return e.Account == who && e.Change == EventDeleted })
+}
+
+// stand sorts waiting, and the accounts recorded as deleted that db holds
+// still, into Wait and Erase.
+func (p *Plan) stand(db Restored, waiting []Waiting) {
+	for _, e := range p.Events {
+		if e.Change == EventDeleted {
+			waiting = slices.DeleteFunc(waiting, func(w Waiting) bool { return w.Account == e.Account })
+			waiting = append(waiting, Waiting{Account: e.Account, AskedAt: e.At, DueAt: e.At, StartedAt: &e.At})
+		}
+	}
+	slices.SortFunc(waiting, func(a, b Waiting) int { return cmp.Compare(a.Account, b.Account) })
+	for _, w := range waiting {
+		switch {
+		case !slices.Contains(db.Accounts, w.Account):
+		case w.DueAt.After(db.Now):
+			p.Wait = append(p.Wait, w)
+		default:
+			p.Erase = append(p.Erase, w)
+		}
+	}
+}
+
+func (p *Plan) stands(who string) bool {
+	is := func(w Waiting) bool { return w.Account == who }
+	return slices.ContainsFunc(p.Wait, is) || slices.ContainsFunc(p.Erase, is)
+}
+
+// giveOwners finds the owners of each organization that stays and that
+// only accounts whose deletion stands own: those known name, or else the
+// ones named. why is what is said of one with neither.
+func (p *Plan) giveOwners(db Restored, known []Organization, named map[string][]string, why string) error {
+	mayOwn := func(who string) bool { return slices.Contains(db.Accounts, who) && !p.stands(who) }
+	given := map[string]bool{}
+	for _, o := range db.Organizations {
+		if len(o.Owners) == 0 || slices.ContainsFunc(p.Delete, o.is) || slices.ContainsFunc(o.Owners, mayOwn) {
+			continue
+		}
+		var owners []string
+		if i := slices.IndexFunc(known, o.is); i >= 0 {
+			owners = slices.DeleteFunc(slices.Clone(known[i].Owners), func(who string) bool { return !mayOwn(who) })
+		}
+		if len(owners) == 0 {
+			for _, who := range named[o.GRN] {
+				if !mayOwn(who) {
+					return errorx.New(errorx.KindInvalidArgument, fmt.Sprintf("%s cannot own %s: no such account, or one being deleted", who, o.GRN))
+				}
+				owners = append(owners, who)
+			}
+			given[o.GRN] = len(owners) > 0
+		}
+		if len(owners) == 0 {
+			p.Ownerless = append(p.Ownerless, Ownerless{Organization: o.GRN, Why: why})
+			continue
+		}
+		p.HandOver = append(p.HandOver, Organization{GRN: o.GRN, CreatedAt: o.CreatedAt, Owners: owners})
+	}
+	for organization, owners := range named {
+		// Run again, the same command finds what it gave.
+		has := slices.ContainsFunc(db.Organizations, func(o Organization) bool {
+			return o.GRN == organization && !slices.ContainsFunc(owners, func(who string) bool { return !slices.Contains(o.Owners, who) })
+		}) && !slices.ContainsFunc(p.Delete, func(o Organization) bool { return o.GRN == organization })
+		if !given[organization] && !has {
+			return errorx.New(errorx.KindInvalidArgument, fmt.Sprintf("%s needs no owner named: it is not there, or has one", organization))
+		}
+	}
+	return nil
 }
 
 // Restorer brings a restored database to what a ledger says.
 type Restorer interface {
 	Eraser
-	// Ledger is what the database says.
-	Ledger(ctx context.Context) (Ledger, error)
-	// Restore takes back every deletion that stands and l does not name,
-	// and makes stand those it does: the accounts waiting are cut off until
-	// their date, and those recorded as deleted are due with no way back.
-	// An organization one of them alone owns is given the owners l names.
-	// Run again it changes nothing more. No account may be in use meanwhile.
-	Restore(ctx context.Context, l Ledger) error
+	// Save answers the ledger of the database, as of one moment, and has
+	// the database keep its ID.
+	Save(ctx context.Context, environment string) (Ledger, error)
+	// Restored reads the database for a Plan.
+	Restored(ctx context.Context, environment string) (Restored, error)
+	// Restore does what p says short of erasing: the accounts of Erase are
+	// due with no way back. It then ends every sign-in, of bots too, and
+	// takes every app connection, since one ended after the backup would
+	// be good again. No account may be in use meanwhile.
+	Restore(ctx context.Context, p Plan) error
 }
 
 // Left is an account that could not be erased.
@@ -94,10 +300,10 @@ type Left struct {
 	Err     error
 }
 
-// Restore restores l and erases every account that is due then, and
+// Restore does what p says and erases every account that is due then, and
 // answers those that could not be.
-func Restore(ctx context.Context, accounts Restorer, l Ledger) (erased int, left []Left, err error) {
-	if err := accounts.Restore(ctx, l); err != nil {
+func Restore(ctx context.Context, accounts Restorer, p Plan) (erased int, left []Left, err error) {
+	if err := accounts.Restore(ctx, p); err != nil {
 		return 0, nil, err
 	}
 	due, err := accounts.Due(ctx)

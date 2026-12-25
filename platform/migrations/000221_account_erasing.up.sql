@@ -21,3 +21,11 @@ CREATE INDEX cowork_task_laters_user_idx ON cowork_task_laters (user_grn);
 CREATE INDEX org_chat_reads_reader_idx ON org_chat_reads (reader_grn);
 CREATE INDEX org_chat_settings_owner_idx ON org_chat_settings (owner_grn);
 CREATE INDEX org_presence_participant_idx ON org_presence (participant_grn);
+
+-- The ledgers of deletions saved from this database, by which one is not
+-- restored into the database it was saved from (deployment-needs.md
+-- §Restoring a backup).
+CREATE TABLE account_deletion_ledgers (
+    id       uuid PRIMARY KEY,
+    saved_at timestamptz NOT NULL DEFAULT now()
+);

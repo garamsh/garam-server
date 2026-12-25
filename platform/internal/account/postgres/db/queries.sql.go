@@ -11,28 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const activeOwners = `-- name: ActiveOwners :many
-SELECT org_grn, user_grn FROM org_members WHERE role = 'owner' AND suspended_at IS NULL ORDER BY org_grn, user_grn
+const accountGRNs = `-- name: AccountGRNs :many
+SELECT grn FROM users ORDER BY grn
 `
 
-type ActiveOwnersRow struct {
-	OrgGrn  string
-	UserGrn string
-}
-
-func (q *Queries) ActiveOwners(ctx context.Context) ([]ActiveOwnersRow, error) {
-	rows, err := q.db.Query(ctx, activeOwners)
+func (q *Queries) AccountGRNs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, accountGRNs)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ActiveOwnersRow
+	var items []string
 	for rows.Next() {
-		var i ActiveOwnersRow
-		if err := rows.Scan(&i.OrgGrn, &i.UserGrn); err != nil {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, grn)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -88,6 +83,19 @@ func (q *Queries) CountOverdue(ctx context.Context, pastSeconds float64) (int64,
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const databaseBegan = `-- name: DatabaseBegan :one
+SELECT created_at FROM apps WHERE grn = 'grn:root/iam/app/garam-bot-connector'
+`
+
+// A migration registers this app of garam's own, at a moment no two
+// databases share and every backup of one holds.
+func (q *Queries) DatabaseBegan(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, databaseBegan)
+	var created_at pgtype.Timestamptz
+	err := row.Scan(&created_at)
+	return created_at, err
 }
 
 const deletionEvents = `-- name: DeletionEvents :many
@@ -182,6 +190,23 @@ DELETE FROM sessions WHERE user_grn = $1 AND kind = 'cli'
 // The sessions of devices. A browser's stay, the caller's among them.
 func (q *Queries) EndDeviceSessionsOf(ctx context.Context, userGrn string) error {
 	_, err := q.db.Exec(ctx, endDeviceSessionsOf, userGrn)
+	return err
+}
+
+const endEverySignIn = `-- name: EndEverySignIn :exec
+WITH devices AS (DELETE FROM device_authorizations),
+    previews AS (DELETE FROM preview_sessions),
+    flows AS (DELETE FROM connection_flows),
+    codes AS (DELETE FROM email_codes),
+    states AS (DELETE FROM oauth_states),
+    bots AS (DELETE FROM registered_bot_credentials)
+DELETE FROM sessions
+`
+
+// Every sign-in there is, whatever is short of one, and what the bots of
+// people's own computers sign in with.
+func (q *Queries) EndEverySignIn(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, endEverySignIn)
 	return err
 }
 
@@ -359,21 +384,57 @@ func (q *Queries) GetDeletion(ctx context.Context, grn string) (GetDeletionRow, 
 
 const handOver = `-- name: HandOver :exec
 INSERT INTO org_members AS m (org_grn, user_grn, role, created_at)
-SELECT $1, u.grn, 'owner', $2 FROM users u WHERE u.grn = $3 AND u.deletion_requested_at IS NULL
+SELECT $1, u.grn, 'owner', now() FROM users u WHERE u.grn = $2 AND u.deletion_requested_at IS NULL
 ON CONFLICT (org_grn, user_grn) DO UPDATE SET role = 'owner', suspended_at = NULL, suspended_by_deletion = false
 `
 
 type HandOverParams struct {
-	OrgGrn    string
-	CreatedAt pgtype.Timestamptz
-	UserGrn   string
+	OrgGrn  string
+	UserGrn string
 }
 
 // Makes one more owner of an organization, who is active and not being
 // deleted.
 func (q *Queries) HandOver(ctx context.Context, arg HandOverParams) error {
-	_, err := q.db.Exec(ctx, handOver, arg.OrgGrn, arg.CreatedAt, arg.UserGrn)
+	_, err := q.db.Exec(ctx, handOver, arg.OrgGrn, arg.UserGrn)
 	return err
+}
+
+const keepLedger = `-- name: KeepLedger :one
+INSERT INTO account_deletion_ledgers (id) VALUES ($1) RETURNING saved_at
+`
+
+// The database keeps which ledgers were saved from it, so a ledger is not
+// taken for one of the database it replaced.
+func (q *Queries) KeepLedger(ctx context.Context, id pgtype.UUID) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, keepLedger, id)
+	var saved_at pgtype.Timestamptz
+	err := row.Scan(&saved_at)
+	return saved_at, err
+}
+
+const keptLedgers = `-- name: KeptLedgers :many
+SELECT id FROM account_deletion_ledgers
+`
+
+func (q *Queries) KeptLedgers(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, keptLedgers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const leaveErasing = `-- name: LeaveErasing :exec
@@ -383,6 +444,23 @@ SELECT pg_advisory_unlock(hashtextextended('erasing ' || $1::text, 0))
 func (q *Queries) LeaveErasing(ctx context.Context, userGrn string) error {
 	_, err := q.db.Exec(ctx, leaveErasing, userGrn)
 	return err
+}
+
+const ledgerTimes = `-- name: LedgerTimes :one
+SELECT now()::timestamptz AS now,
+    greatest('-infinity', (SELECT max(created_at) FROM users), (SELECT max(created_at) FROM orgs))::timestamptz AS newest_at
+`
+
+type LedgerTimesRow struct {
+	Now      pgtype.Timestamptz
+	NewestAt pgtype.Timestamptz
+}
+
+func (q *Queries) LedgerTimes(ctx context.Context) (LedgerTimesRow, error) {
+	row := q.db.QueryRow(ctx, ledgerTimes)
+	var i LedgerTimesRow
+	err := row.Scan(&i.Now, &i.NewestAt)
+	return i, err
 }
 
 const lockOrgPages = `-- name: LockOrgPages :exec
@@ -421,6 +499,42 @@ func (q *Queries) LockUser(ctx context.Context, grn string) (LockUserRow, error)
 	var i LockUserRow
 	err := row.Scan(&i.DeletionRequestedAt, &i.DeletionDueAt, &i.DeletionStartedAt)
 	return i, err
+}
+
+const organizationsOwned = `-- name: OrganizationsOwned :many
+SELECT o.grn, o.created_at,
+    COALESCE(array_agg(m.user_grn ORDER BY m.user_grn) FILTER (WHERE m.user_grn IS NOT NULL), '{}')::text[] AS owners
+FROM orgs o LEFT JOIN org_members m ON m.org_grn = o.grn AND m.role = 'owner'
+    AND (m.suspended_at IS NULL OR ($1::boolean AND m.suspended_by_deletion))
+GROUP BY o.grn, o.created_at ORDER BY o.grn
+`
+
+type OrganizationsOwnedRow struct {
+	Grn       string
+	CreatedAt pgtype.Timestamptz
+	Owners    []string
+}
+
+// Every organization with its owners who are active, or suspended by
+// having asked for the deletion of their account where leaving is true.
+func (q *Queries) OrganizationsOwned(ctx context.Context, leaving bool) ([]OrganizationsOwnedRow, error) {
+	rows, err := q.db.Query(ctx, organizationsOwned, leaving)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrganizationsOwnedRow
+	for rows.Next() {
+		var i OrganizationsOwnedRow
+		if err := rows.Scan(&i.Grn, &i.CreatedAt, &i.Owners); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const orgsOf = `-- name: OrgsOf :many

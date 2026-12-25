@@ -117,7 +117,8 @@ GRN alone, which says nothing of who they were and is given to nobody
 again. An invitation the person made still stands.
 
 A database restored from a backup is told what was asked for, taken back
-and erased since, by `garam account-deletion restore`
+and erased since, and which organizations were deleted, by
+`garam account-deletion restore`
 ([deployment-needs.md](./deployment-needs.md) §Restoring a backup).
 
 `tests/integration/account_columns_test.go` lists what erasing does with

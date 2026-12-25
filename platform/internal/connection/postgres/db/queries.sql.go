@@ -555,6 +555,35 @@ func (q *Queries) TakeConnectionsOf(ctx context.Context, userGrn string) ([]Take
 	return items, nil
 }
 
+const takeEveryConnection = `-- name: TakeEveryConnection :many
+DELETE FROM connections RETURNING org_grn, name
+`
+
+type TakeEveryConnectionRow struct {
+	OrgGrn string
+	Name   string
+}
+
+func (q *Queries) TakeEveryConnection(ctx context.Context) ([]TakeEveryConnectionRow, error) {
+	rows, err := q.db.Query(ctx, takeEveryConnection)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TakeEveryConnectionRow
+	for rows.Next() {
+		var i TakeEveryConnectionRow
+		if err := rows.Scan(&i.OrgGrn, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateConnectionTokens = `-- name: UpdateConnectionTokens :exec
 UPDATE connections
 SET sealed_access_token = $1, access_expires_at = $2,

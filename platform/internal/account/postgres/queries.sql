@@ -166,8 +166,34 @@ WHERE deletion_requested_at IS NOT NULL ORDER BY grn;
 SELECT subject_grn, change, recorded_at FROM audit_account_events
 WHERE change IN ('deletion_requested', 'deletion_cancelled', 'deleted') ORDER BY id;
 
--- name: ActiveOwners :many
-SELECT org_grn, user_grn FROM org_members WHERE role = 'owner' AND suspended_at IS NULL ORDER BY org_grn, user_grn;
+-- Every organization with its owners who are active, or suspended by
+-- having asked for the deletion of their account where leaving is true.
+-- name: OrganizationsOwned :many
+SELECT o.grn, o.created_at,
+    COALESCE(array_agg(m.user_grn ORDER BY m.user_grn) FILTER (WHERE m.user_grn IS NOT NULL), '{}')::text[] AS owners
+FROM orgs o LEFT JOIN org_members m ON m.org_grn = o.grn AND m.role = 'owner'
+    AND (m.suspended_at IS NULL OR (@leaving::boolean AND m.suspended_by_deletion))
+GROUP BY o.grn, o.created_at ORDER BY o.grn;
+
+-- name: AccountGRNs :many
+SELECT grn FROM users ORDER BY grn;
+
+-- The database keeps which ledgers were saved from it, so a ledger is not
+-- taken for one of the database it replaced.
+-- name: KeepLedger :one
+INSERT INTO account_deletion_ledgers (id) VALUES ($1) RETURNING saved_at;
+
+-- name: KeptLedgers :many
+SELECT id FROM account_deletion_ledgers;
+
+-- A migration registers this app of garam's own, at a moment no two
+-- databases share and every backup of one holds.
+-- name: DatabaseBegan :one
+SELECT created_at FROM apps WHERE grn = 'grn:root/iam/app/garam-bot-connector';
+
+-- name: LedgerTimes :one
+SELECT now()::timestamptz AS now,
+    greatest('-infinity', (SELECT max(created_at) FROM users), (SELECT max(created_at) FROM orgs))::timestamptz AS newest_at;
 
 -- An account is recorded as deleted once, whenever that was.
 -- name: RestoreEvent :exec
@@ -184,5 +210,16 @@ WHERE grn = @grn;
 -- deleted.
 -- name: HandOver :exec
 INSERT INTO org_members AS m (org_grn, user_grn, role, created_at)
-SELECT @org_grn, u.grn, 'owner', @created_at FROM users u WHERE u.grn = @user_grn AND u.deletion_requested_at IS NULL
+SELECT @org_grn, u.grn, 'owner', now() FROM users u WHERE u.grn = @user_grn AND u.deletion_requested_at IS NULL
 ON CONFLICT (org_grn, user_grn) DO UPDATE SET role = 'owner', suspended_at = NULL, suspended_by_deletion = false;
+
+-- Every sign-in there is, whatever is short of one, and what the bots of
+-- people's own computers sign in with.
+-- name: EndEverySignIn :exec
+WITH devices AS (DELETE FROM device_authorizations),
+    previews AS (DELETE FROM preview_sessions),
+    flows AS (DELETE FROM connection_flows),
+    codes AS (DELETE FROM email_codes),
+    states AS (DELETE FROM oauth_states),
+    bots AS (DELETE FROM registered_bot_credentials)
+DELETE FROM sessions;

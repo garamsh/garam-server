@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 	"time"
 
@@ -47,22 +48,25 @@ func eraseAccounts(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger,
 
 // newAccountDeletionCommand constructs `garam account-deletion
 // save|restore`: what a backup restored in a database's place is told of
-// the deletions asked for, taken back and carried out since
+// the accounts and organizations deleted since
 // (docs/architecture/deployment-needs.md §Restoring a backup).
 func newAccountDeletionCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "account-deletion", Short: "Carry the deletions of accounts over to a restored database"}
-	var lost bool
-	var erased, owners []string
+	cmd := &cobra.Command{Use: "account-deletion", Short: "Carry the deletions of accounts and organizations over to a restored database"}
+	var from restoreFlags
 	restore := &cobra.Command{
-		Use:   "restore",
+		Use:   "restore [file]",
 		Short: "Make the deletions of a restored database those of the one it replaces",
 		Long: "Make the deletions of a restored database those of the one it replaces, " +
-			"as `save` wrote them, read from standard input, and erase every account that is due. " +
+			"as `save` wrote them to the file, erase every account that is due, end every sign-in " +
+			"and take every app connection. It prints what it would do and does it with --confirm alone. " +
 			"Run it after the migrations and before any api. It ends with an error while an " +
 			"account that is due is left, and may be run again.",
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			if len(erased) > 0 && !lost {
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if from.lost == (len(args) == 1) {
+				return errorx.New(errorx.KindInvalidArgument, "name the file `save` wrote, or --lost where there is none")
+			}
+			if len(from.erased) > 0 && !from.lost {
 				return errorx.New(errorx.KindInvalidArgument, "--erased is for --lost: what was saved names who was erased")
 			}
 			pool, err := openPool(cmd.Context())
@@ -70,62 +74,107 @@ func newAccountDeletionCommand() *cobra.Command {
 				return err
 			}
 			defer pool.Close()
-			accounts := accountpg.New(pool)
-			var ledger account.Ledger
-			if lost {
-				ledger, err = accounts.Ledger(cmd.Context())
-				ledger = ledger.Lost(time.Now(), erased)
-			} else {
-				ledger, err = account.ReadLedger(cmd.InOrStdin())
-			}
-			if err != nil {
-				return err
-			}
-			for _, o := range owners {
-				organization, person, ok := strings.Cut(o, "=")
-				if !ok {
-					return errorx.New(errorx.KindInvalidArgument, "--owner is <organization GRN>=<user GRN>")
-				}
-				ledger.Owners[organization] = append(ledger.Owners[organization], person)
-			}
-			return restoreDeletions(cmd, accounts, ledger)
+			return restoreDeletions(cmd, accountpg.New(pool), args, from)
 		},
 	}
-	restore.Flags().BoolVar(&lost, "lost", false, "nothing was saved: give every account that waits the whole wait from now")
-	restore.Flags().StringArrayVar(&erased, "erased", nil, "with --lost, the GRN of an account known to have been erased (repeatable)")
-	restore.Flags().StringArrayVar(&owners, "owner", nil, "who is to own an organization a deleted account alone owns, <organization GRN>=<user GRN> (repeatable)")
+	restore.Flags().BoolVar(&from.confirm, "confirm", false, "do what is printed without it")
+	restore.Flags().BoolVar(&from.lost, "lost", false, "nothing was saved: give every account that waits the whole wait from now")
+	restore.Flags().StringArrayVar(&from.erased, "erased", nil, "with --lost, the GRN of an account known to have been erased (repeatable)")
+	restore.Flags().StringArrayVar(&from.owners, "owner", nil, "who is to own an organization printed as without an owner, <organization GRN>=<user GRN> (repeatable)")
 	cmd.AddCommand(&cobra.Command{
-		Use:   "save",
-		Short: "Print what a database says of the deletions of its accounts, before a backup replaces it",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Use:   "save <file>",
+		Short: "Write what a database says of the deletions to a new file, before a backup replaces it",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
 			pool, err := openPool(cmd.Context())
 			if err != nil {
 				return err
 			}
 			defer pool.Close()
-			ledger, err := accountpg.New(pool).Ledger(cmd.Context())
-			if err != nil {
-				return err
-			}
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(ledger)
+			return saveDeletions(cmd, accountpg.New(pool), args[0])
 		},
 	}, restore)
 	return cmd
 }
 
-// restoreDeletions restores ledger, prints what became of it and answers
-// an error where an account that is due is left.
-func restoreDeletions(cmd *cobra.Command, accounts account.Restorer, ledger account.Ledger) error {
-	erased, left, err := account.Restore(cmd.Context(), accounts, ledger)
+// saveDeletions writes the ledger to a new file that its owner alone reads.
+func saveDeletions(cmd *cobra.Command, accounts account.Restorer, path string) (err error) {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return errorx.Wrap(err, "make the file", errorx.KindInvalidArgument)
+	}
+	defer func() {
+		if err = errors.Join(err, file.Close()); err != nil {
+			err = errors.Join(err, os.Remove(path))
+		}
+	}()
+	ledger, err := accounts.Save(cmd.Context(), envOr(envIdentityIssuer, ""))
 	if err != nil {
 		return err
 	}
-	now, err := accounts.Ledger(cmd.Context())
+	if err := json.NewEncoder(file).Encode(ledger); err != nil {
+		return errorx.Wrap(err, "write the file", errorx.KindInternal)
+	}
+	if err := file.Sync(); err != nil {
+		return errorx.Wrap(err, "write the file", errorx.KindInternal)
+	}
+	cmd.Printf("saved %s: %d accounts wait, %d organizations\n", ledger.SavedAt.Format(time.RFC3339), len(ledger.Waiting), len(ledger.Organizations))
+	return nil
+}
+
+type restoreFlags struct {
+	confirm, lost  bool
+	erased, owners []string
+}
+
+// plan is what restoring from would do to db: what the file args names
+// says, or what is assumed where nothing was saved.
+func (from restoreFlags) plan(args []string, db account.Restored) (account.Plan, error) {
+	owners := map[string][]string{}
+	for _, o := range from.owners {
+		organization, person, ok := strings.Cut(o, "=")
+		if !ok {
+			return account.Plan{}, errorx.New(errorx.KindInvalidArgument, "--owner is <organization GRN>=<user GRN>")
+		}
+		owners[organization] = append(owners[organization], person)
+	}
+	if from.lost {
+		return account.PlanLost(db, from.erased, owners)
+	}
+	file, err := os.Open(args[0])
+	if err != nil {
+		return account.Plan{}, errorx.Wrap(err, "open the file", errorx.KindInvalidArgument)
+	}
+	defer func() { _ = file.Close() }()
+	ledger, err := account.ReadLedger(file)
+	if err != nil {
+		return account.Plan{}, err
+	}
+	return ledger.Plan(db, owners)
+}
+
+// restoreDeletions prints what restoring does and, confirmed, does it and
+// prints what became of it. It answers an error where an account that is
+// due is left.
+func restoreDeletions(cmd *cobra.Command, accounts account.Restorer, args []string, from restoreFlags) error {
+	db, err := accounts.Restored(cmd.Context(), envOr(envIdentityIssuer, ""))
 	if err != nil {
 		return err
 	}
-	cmd.Printf("%d erased, %d waiting for their date, %d left\n", erased, len(now.Waiting)-len(left), len(left))
+	plan, err := from.plan(args, db)
+	if err != nil {
+		return err
+	}
+	printPlan(cmd, db, plan)
+	if !from.confirm {
+		cmd.Println("nothing was changed: --confirm does this")
+		return nil
+	}
+	erased, left, err := account.Restore(cmd.Context(), accounts, plan)
+	if err != nil {
+		return err
+	}
+	cmd.Printf("done: %d organizations deleted, %d accounts erased, %d left\n", len(plan.Delete), erased, len(left))
 	for _, l := range left {
 		why := l.Err.Error()
 		if held, ok := errors.AsType[*account.LastOwnerError](l.Err); ok {
@@ -137,4 +186,33 @@ func restoreDeletions(cmd *cobra.Command, accounts account.Restorer, ledger acco
 		return errorx.New(errorx.KindFailedPrecondition, fmt.Sprintf("%d accounts are still to be erased", len(left)))
 	}
 	return nil
+}
+
+func printPlan(cmd *cobra.Command, db account.Restored, p account.Plan) {
+	cmd.Printf("this database: %d accounts, %d organizations, of %q\n", len(db.Accounts), len(db.Organizations), db.Environment)
+	cmd.Printf("delete %d organizations, which were deleted after the backup\n", len(p.Delete))
+	for _, o := range p.Delete {
+		cmd.Printf("  %s, made %s\n", o.GRN, o.CreatedAt.Format(time.RFC3339))
+	}
+	cmd.Printf("erase %d accounts\n", len(p.Erase))
+	for _, w := range p.Erase {
+		cmd.Printf("  %s\n", w.Account)
+	}
+	cmd.Printf("cut off %d accounts until their date\n", len(p.Wait))
+	for _, w := range p.Wait {
+		cmd.Printf("  %s, until %s\n", w.Account, w.DueAt.Format(time.RFC3339))
+	}
+	cmd.Printf("keep %d accounts, whose deletion was taken back\n", len(p.Keep))
+	for _, who := range p.Keep {
+		cmd.Printf("  %s\n", who)
+	}
+	cmd.Printf("hand %d organizations over\n", len(p.HandOver))
+	for _, o := range p.HandOver {
+		cmd.Printf("  %s to %s\n", o.GRN, strings.Join(o.Owners, ", "))
+	}
+	cmd.Printf("leave %d organizations without an owner, until --owner names one\n", len(p.Ownerless))
+	for _, o := range p.Ownerless {
+		cmd.Printf("  %s: %s\n", o.Organization, o.Why)
+	}
+	cmd.Println("end every sign-in, of bots too, and take every app connection")
 }
