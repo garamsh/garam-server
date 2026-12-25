@@ -387,6 +387,12 @@ func (s *Store) Delete(ctx context.Context, org, address, by grn.GRN, version in
 		if err := t.endRegistration(ctx, ends); err != nil {
 			return err
 		}
+		if err := t.q.DropTaskMoves(ctx, held.Grn); err != nil {
+			return pgxerr.Classify(err, "end the moving of a seat's tasks", nil, nil)
+		}
+		if err := t.q.GiveTasksBack(ctx, db.GiveTasksBackParams{SeatGrn: held.Grn, OrgGrn: t.org.String(), ByGrn: text(by.String())}); err != nil {
+			return pgxerr.Classify(err, "give a seat's tasks back", nil, nil)
+		}
 		return t.move(ctx, db.MoveParams{SeatGrn: held.Grn, What: "deleted", Version: number(held.Version), BotGrn: held.BotGrn}, by)
 	})
 }

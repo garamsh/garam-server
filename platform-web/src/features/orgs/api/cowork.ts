@@ -79,6 +79,18 @@ export function lookupCoworkRootPages(
 }
 
 /**
+ * The pages that changed last, the latest first, each with the title of
+ * the page above where the caller may read it (ADR-0416).
+ */
+export function lookupCoworkRecentPages(
+  org: string,
+): Promise<RefusableRead<CoworkPageList>> {
+  return refusableRead(
+    garamFetchAuthenticated(`${base(org)}/pages?recent=true`, PageListParser),
+  );
+}
+
+/**
  * The pages in the trash whose parent is not, the last trashed first,
  * without their bodies.
  */
