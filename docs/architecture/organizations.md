@@ -94,7 +94,9 @@ routes are garam's `api/openapi.yaml` §seat, in
   about a day, and keeps back no other. A task that may not go there
   stays, or is with nobody where the seat is gone, and its giver has one
   message of all such tasks of theirs. A bot's owner has it in the bot's
-  place.
+  place. A seat's open tasks are listed to who may read their pages
+  (`listBotSeatTasks`), which tells nothing of the others: what one may
+  read is asked by the pages' identifiers, before any page is opened.
 
 Each registration has its seat, and the operations below, which write
 none, are followed by triggers on `registered_bots` that keep it in step.

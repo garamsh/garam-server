@@ -7,10 +7,14 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"net/http"
 	"slices"
 	"time"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/seat"
@@ -52,6 +56,127 @@ func (s *Server) seatTasks(ctx context.Context, orgGRN grn.GRN, kept map[grn.GRN
 		}
 	}
 	return out, err
+}
+
+// ListBotSeatTasks lists the open tasks given to a seat or to a bot that
+// is or was in it, those the caller may read. The answer tells nothing
+// of the others: the token names the last task it holds, and there is
+// one only where another they may read follows.
+func (s *Server) ListBotSeatTasks(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug, params apigen.ListBotSeatTasksParams) {
+	out, err := s.listSeatTasks(r, orgSlug, slug, params)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) listSeatTasks(r *http.Request, orgSlug apigen.Org, slug apigen.SeatSlug, params apigen.ListBotSeatTasksParams) (apigen.BotSeatTaskList, error) {
+	var out apigen.BotSeatTaskList
+	c, err := s.seatCallAs(r, orgSlug, org.ActionBotRead)
+	if err != nil {
+		return out, err
+	}
+	p, err := listfilter.ParsePage(params.PageSize, params.PageToken, document.TasksPerPage)
+	if err != nil {
+		return out, err
+	}
+	after := document.TaskPlace{Page: p.After.ID}
+	if !p.After.IsZero() {
+		if after.At, err = p.After.Time(); err != nil {
+			return out, err
+		}
+	}
+	address := contact.SeatGRN(c.org, slug)
+	if _, err := s.seats.Get(r.Context(), c.org, address); err != nil {
+		return out, err
+	}
+	kept, err := s.seats.Kept(r.Context(), c.org, []grn.GRN{address})
+	if err != nil {
+		return out, err
+	}
+	tasks, err := s.openTasksOf(r, taskReader{who: c.user, org: c.org}, append([]string{address.String()}, kept[address].Bots...), after, p.Size+1)
+	if err != nil {
+		return out, err
+	}
+	tasks, out.NextPageToken = listfilter.Cut(tasks, p, func(t movedTask) listfilter.Cursor {
+		return listfilter.At(t.moved, t.Node.ID)
+	})
+	pages := make([]document.TaskPage, len(tasks))
+	for i, t := range tasks {
+		pages[i] = t.TaskPage
+	}
+	out.Tasks, err = s.tasksToAPI(r, c.user, pages)
+	return out, err
+}
+
+// movedTask is a task and when it last moved, which is its place in the
+// list of a seat.
+type movedTask struct {
+	document.TaskPage
+	moved time.Time
+}
+
+// openTasksOf answers up to max of the open tasks given to one of given
+// that the reader may read, the latest move first, after the one at
+// after. No page is opened before it is known that they may read it, so
+// that the time it takes does not tell of the others.
+func (s *Server) openTasksOf(r *http.Request, t taskReader, given []string, after document.TaskPlace, max int) ([]movedTask, error) {
+	if s.cowork == nil {
+		return nil, nil
+	}
+	named, err := s.cowork.Naming(r.Context(), t.org, given)
+	if err != nil {
+		return nil, err
+	}
+	if named, err = s.readable(r, t, named); err != nil {
+		return nil, err
+	}
+	if after.Page != "" {
+		named = slices.DeleteFunc(named, func(n document.NamedTask) bool {
+			return document.TaskPlace{At: n.MovedAt, Page: n.Page}.Compare(after) <= 0
+		})
+	}
+	moved := make(map[string]time.Time, len(named))
+	for _, n := range named {
+		moved[n.Page] = n.MovedAt
+	}
+	var out []movedTask
+	for len(named) > 0 && len(out) < max {
+		n := min(len(named), max-len(out))
+		tasks, err := s.openable(r, t, named[:n])
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range tasks {
+			// A task names more than whom it is given to.
+			if slices.Contains(given, p.Task.Assignee) {
+				out = append(out, movedTask{TaskPage: p, moved: moved[p.Node.ID]})
+			}
+		}
+		named = named[n:]
+	}
+	return out, nil
+}
+
+// openable is openTasks of the open ones, without a page that does not
+// open.
+func (s *Server) openable(r *http.Request, t taskReader, named []document.NamedTask) ([]document.TaskPage, error) {
+	tasks, err := s.openTasks(r, t, named, false)
+	if !errorx.IsKind(err, errorx.KindDataLoss) {
+		return tasks, err
+	}
+	if len(named) == 1 {
+		slog.ErrorContext(r.Context(), "a task of a seat is not listed", slog.String("node", named[0].Page), slog.String("error", err.Error()))
+		return nil, nil
+	}
+	half := len(named) / 2
+	first, err := s.openable(r, t, named[:half])
+	if err != nil {
+		return nil, err
+	}
+	rest, err := s.openable(r, t, named[half:])
+	return append(first, rest...), err
 }
 
 // MoveSeatTasks gives, every every until ctx ends, the open tasks of a

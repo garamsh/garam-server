@@ -811,6 +811,19 @@ func (s *Store) Reaches(ctx context.Context, org grn.GRN, ids []string) (map[str
 	return reaches(ctx, s.reads(), org, ids)
 }
 
+// Naming implements document.TaskStore.
+func (s *Store) Naming(ctx context.Context, org grn.GRN, who []string) ([]document.NamedTask, error) {
+	rows, err := s.reads().OpenTasksPlaced(ctx, db.OpenTasksPlacedParams{OrgGrn: org.String(), Who: who})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the tasks that name them", nil, nil)
+	}
+	out := make([]document.NamedTask, len(rows))
+	for i, r := range rows {
+		out[i] = document.NamedTask{Org: org, Page: uuidString(r.ID), MovedAt: r.MovedAt.Time}
+	}
+	return out, nil
+}
+
 // Authors implements document.TaskStore.
 func (s *Store) Authors(ctx context.Context, org grn.GRN, pages []string) (map[string]string, error) {
 	ids := make([]pgtype.UUID, len(pages))
