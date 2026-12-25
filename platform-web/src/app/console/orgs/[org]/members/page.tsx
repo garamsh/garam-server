@@ -7,6 +7,7 @@ import {
   lookupBotRegistrations,
   lookupLastActive,
   lookupOrgMembers,
+  personNames,
   readPendingInvitations,
   slugFromGrn,
   type PendingInvitationList,
@@ -178,9 +179,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
             };
           })
       : [];
-  const nameOf = (grn: string) =>
-    people.data.find((member) => member.userGrn === grn)?.nickname ??
-    slugFromGrn(grn);
+  const nameOf = personNames(t, people);
   const peopleRows: MemberRow[] = people.data.map((person) => {
     const identifier = slugFromGrn(person.userGrn);
     // Who may touch an owner, or make one, is an owner's alone

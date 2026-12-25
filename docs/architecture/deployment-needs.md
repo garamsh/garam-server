@@ -216,7 +216,10 @@ file not yet written fails a request and not the start.
 
 **Listeners.** One: `GARAM_HTTP_ADDR`, HTTP, plaintext, no TLS. Callers
 are browsers through the site's and the console's `/api` proxy
-(`site-web/src/proxy.ts:21-26`, `platform-web/src/proxy.ts:41-43`).
+(`src/proxy.ts` of `site-web` and of `platform-web`). Either logs a
+request it could not hand on by its route and the failure's code alone,
+such as `Failed to proxy /api/v1/orgs/{org}: ECONNREFUSED`, and never by
+its address (`src/lib/proxy-log.ts`).
 Read timeout 30s, a request body bounded at 1 MiB and a file of the
 Cowork or of an order at 8 MiB, keep-alives off (`cli.go:263,273`,
 `serve.go:168-176,200`).

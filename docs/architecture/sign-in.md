@@ -163,7 +163,8 @@ Signing in is not refused, so that the person can take it back, until
 erasing begins: then each way to sign in answers `account_erasing`, and
 only to who gave the right password, the right code or the provider's
 word. An authorization request on such a session is sent to `/login`,
-as one with no session is.
+as one with no session is, and there the site reads the deletion and
+offers to take it back.
 
 ## Passwords
 

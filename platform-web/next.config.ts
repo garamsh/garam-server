@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import type { NextConfig } from "next";
@@ -12,6 +12,23 @@ const excalidraw = path.relative(
   realpathSync(path.join(__dirname, "node_modules/@excalidraw/excalidraw")),
 );
 
+/**
+ * The paths of the browser API, read from the types the SDK ships:
+ * a type is gone when the server runs, and the log of a request that
+ * could not be proxied names its route (src/lib/proxy-log.ts).
+ */
+function apiPaths(): string[] {
+  const types = readFileSync(
+    path.join(__dirname, "node_modules/@garam/platform-sdk-ts/src/api.ts"),
+    "utf8",
+  );
+  const paths = [...types.matchAll(/^ {4}"(\/[^"]*)": \{$/gm)].map(
+    ([, found]) => found,
+  );
+  if (paths.length === 0) throw new Error("no path in the SDK's types");
+  return paths;
+}
+
 const nextConfig: NextConfig = {
   reactCompiler: true,
   // lib/design/ and lib/platform-sdk-ts/ ship TypeScript source, which
@@ -20,7 +37,10 @@ const nextConfig: NextConfig = {
   // Emit a self-contained server so the container image carries only
   // the runtime it needs (deploy/local/Dockerfile.web).
   output: "standalone",
-  env: { EXCALIDRAW_PACKAGE: excalidraw },
+  env: {
+    EXCALIDRAW_PACKAGE: excalidraw,
+    API_PATHS: JSON.stringify(apiPaths()),
+  },
   // The console draws no picture through `next/image`, so the
   // optimizer's address is closed, and it keeps no cache on disk:
   // without the zero the server still makes the folder as it starts,

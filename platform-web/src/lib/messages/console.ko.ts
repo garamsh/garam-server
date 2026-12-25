@@ -36,6 +36,28 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.password.none": "비밀번호가 없는 계정입니다.",
   "console.password.tooMany": "시도가 너무 많습니다. 잠시 뒤에 다시 하세요.",
 
+  // Deleting the account, at the end of that page (garam ADR-0420).
+  "console.deletion.button": "계정 삭제",
+  "console.deletion.line":
+    "지금 모든 곳에서 로그아웃되고, 7일 뒤 계정이 영구히 삭제됩니다.",
+  "console.deletion.account": "계정: {name}",
+  "console.deletion.keep":
+    "7일 안에 다시 로그인해 ‘계정 유지’를 누르면 계정이 유지됩니다.",
+  "console.deletion.service": "연결한 서비스 {n}개의 연결이 지금 끊깁니다.",
+  "console.deletion.services": "연결한 서비스 {n}개의 연결이 지금 끊깁니다.",
+  "console.deletion.stays":
+    "조직에 쓴 글은 내 이름 없이 남습니다. 조직에 등록한 봇의 이름과 지시문도 남습니다.",
+  "console.deletion.pages":
+    "조직에서 나만 보던 문서는 조직 소유자가 볼 수 있게 됩니다.",
+  "console.deletion.pc":
+    "PC에 있는 봇과 문서는 그대로 남습니다. 앱에서 직접 지우세요.",
+  "console.deletion.pending": "삭제하는 중…",
+  "console.deletion.first": "먼저 소유권을 넘기거나 삭제하세요:",
+  "console.deletion.handOver": "소유권 넘기기",
+  "console.deletion.handOverOrg": "{org} 소유권 넘기기",
+  "console.deletion.deleteOrg": "삭제",
+  "console.deletion.deleteOrgNamed": "{org} 삭제",
+
   // The "Your access" panel (your-access.tsx, access-reading.ts).
   "console.access.title": "내 접근 권한",
   "console.access.everything": "모든 것을 할 수 있습니다.",

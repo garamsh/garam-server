@@ -65,7 +65,7 @@ one a person was told stands when the wait is changed.
 - **While it lasts** the person may sign in, and the session does three
   things: read the deletion, take it back and sign out. Everything else
   answers 403 `account_closing` ([sign-in.md](./sign-in.md) §An account
-  being deleted).
+  being deleted), and the site's `/login` shows the three.
 - **Taking it back**, `DELETE /v1/me/deletion`, ends the suspensions the
   request made, known by their mark, and none an administrator made
   before it or since. App connections and ended sign-ins do not come

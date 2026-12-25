@@ -2,6 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { env } from "@/env";
 import { LOCALE_HEADER, localeOfPath } from "@/lib/locale";
+import { logRoutesOfFailedProxies } from "@/lib/proxy-log";
+
+// The proxy is loaded before the first request it can hand on.
+logRoutesOfFailedProxies(
+  env.GARAM_API_URL,
+  JSON.parse(process.env.API_PATHS ?? "[]") as string[],
+);
 
 /**
  * Sends every address the console answers to the console's own origin
