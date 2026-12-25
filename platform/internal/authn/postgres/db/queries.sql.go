@@ -599,20 +599,23 @@ SELECT ((SELECT count(*) FROM password_attempts live WHERE live.holder = $1 AND 
     AND (SELECT count(*) FROM password_attempts live WHERE live.name = $3 AND live.expires_at > now()) < $4::bigint
     AND ($5::text = '' OR (
         (SELECT count(*) FROM password_attempts live WHERE live.client = $5 AND live.expires_at > now()) < $6::bigint
-        AND ($7::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.network = $7 AND live.expires_at > now()) < $8::bigint)
-        AND (SELECT count(*) FROM password_attempts live WHERE live.client <> '' AND live.expires_at > now()) < $9::bigint)))::boolean AS room
+        AND ($7::text = '' OR (
+            (SELECT count(*) FROM password_attempts live WHERE live.network = $7 AND live.expires_at > now()) < $8::bigint
+            AND (SELECT count(*) FROM password_attempts live WHERE live.name = $3 AND live.network = $7 AND live.expires_at > now()) < $9::bigint))
+        AND (SELECT count(*) FROM password_attempts live WHERE live.client <> '' AND live.expires_at > now()) < $10::bigint)))::boolean AS room
 `
 
 type PasswordAttemptHasRoomParams struct {
-	Holder        string
-	MaxPerHolder  int64
-	Name          string
-	MaxPerName    int64
-	Client        string
-	MaxPerClient  int64
-	Network       string
-	MaxPerNetwork int64
-	MaxLive       int64
+	Holder               string
+	MaxPerHolder         int64
+	Name                 string
+	MaxPerName           int64
+	Client               string
+	MaxPerClient         int64
+	Network              string
+	MaxPerNetwork        int64
+	MaxPerNameAndNetwork int64
+	MaxLive              int64
 }
 
 // Whether each bound of a password verification has room (ADR-0415).
@@ -629,6 +632,7 @@ func (q *Queries) PasswordAttemptHasRoom(ctx context.Context, arg PasswordAttemp
 		arg.MaxPerClient,
 		arg.Network,
 		arg.MaxPerNetwork,
+		arg.MaxPerNameAndNetwork,
 		arg.MaxLive,
 	)
 	var room bool
@@ -637,16 +641,20 @@ func (q *Queries) PasswordAttemptHasRoom(ctx context.Context, arg PasswordAttemp
 }
 
 const prunePasswordAttempts = `-- name: PrunePasswordAttempts :exec
-DELETE FROM password_attempts WHERE expires_at <= now()
+DELETE FROM password_attempts WHERE attempt_id IN (
+    SELECT lapsed.attempt_id FROM password_attempts lapsed WHERE lapsed.expires_at <= now() FOR UPDATE SKIP LOCKED)
 `
 
+// Leaves a row that is being released, which goes by itself, so that an
+// attempt waits for no row under the lock.
 func (q *Queries) PrunePasswordAttempts(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, prunePasswordAttempts)
 	return err
 }
 
 const pruneSignUpAttempts = `-- name: PruneSignUpAttempts :exec
-DELETE FROM sign_up_attempts WHERE expires_at <= now()
+DELETE FROM sign_up_attempts WHERE attempt_id IN (
+    SELECT lapsed.attempt_id FROM sign_up_attempts lapsed WHERE lapsed.expires_at <= now() FOR UPDATE SKIP LOCKED)
 `
 
 func (q *Queries) PruneSignUpAttempts(ctx context.Context) error {

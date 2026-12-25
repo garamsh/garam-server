@@ -28,6 +28,10 @@ const (
 	// MaxPasswordAttemptsPerHolder bounds those for one username from one
 	// client address, and the changes of a password by one sign-in.
 	MaxPasswordAttemptsPerHolder = 10
+	// MaxPasswordAttemptsPerNameAndNetwork bounds those for one username
+	// from one Client.Network, whose holder has many client addresses, so
+	// that it does not fill MaxPasswordAttemptsPerName alone either.
+	MaxPasswordAttemptsPerNameAndNetwork = 50
 	// MaxPasswordAttemptsPerName bounds the sign-ins as one username from
 	// everywhere. It is loose, so that no client fills it alone and keeps
 	// the account's holder out.

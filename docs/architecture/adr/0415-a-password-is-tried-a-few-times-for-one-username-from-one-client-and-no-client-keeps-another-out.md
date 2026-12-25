@@ -26,12 +26,13 @@ garam ADR-0421 (decisions 11 and 13) sets the numbers of a username.
 
 ## Decision
 
-1. **A sign-in that failed holds a slot for ten minutes in five
+1. **A sign-in that failed holds a slot for ten minutes in six
    bounds.** One that succeeds gives its slot back at once.
 
    | Bound | Slots |
    | --- | --- |
    | One username from one client | 10 |
+   | One username from one IPv6 /48 | 50 |
    | One username from everywhere | 500 |
    | One client, whatever the usernames | 100 |
    | One IPv6 /48 | 500 |
@@ -41,16 +42,17 @@ garam ADR-0421 (decisions 11 and 13) sets the numbers of a username.
    hashed and no slot is taken. The numbers are in
    `platform/internal/authn/password_attempt_store.go`.
 2. **The bound of a username alone is loose.** One client holds ten of
-   its 500 slots at most, as an attempt that is refused takes none, so
-   nobody keeps a person out of their account from one place.
+   its 500 slots at most and one IPv6 /48 fifty, as an attempt that is
+   refused takes none, so nobody keeps a person out of their account
+   from one place.
 3. **The deployment's bound is the last resort.** It holds the cost of
    Argon2id where the callers have many addresses, at about 14
    computations a second.
 4. **One client is an IPv4 address or the /64 of an IPv6 one,** for
    sign-ups too. A network hands a customer at least a /64, and every
    address in it is theirs to use. It may hand them a /56 or a /48, so a
-   /48 has a looser bound of its own, five times a client's: 500 for sign-ins and
-   25 for sign-ups.
+   /48 has looser bounds of its own, five times a client's: 50 for one
+   username, 500 for all sign-ins and 25 for sign-ups.
 5. **A password change is counted apart from the sign-ins:** ten for the
    sign-in its session belongs to, and 100 for its account. A session a
    web client opens shares the tries of the sign-in it was opened from.
@@ -87,9 +89,10 @@ garam ADR-0421 (decisions 11 and 13) sets the numbers of a username.
   address they send from,** shared with others who do.
 - **Many addresses still try one account,** 500 times in ten minutes
   between them. A password is at least the length ADR-0041 has it.
-- **Fifty clients can hold a username at its bound,** and its person
-  then waits up to ten minutes to sign in with a password. A session
-  they have goes on, and changes its password.
+- **Fifty clients can hold a username at its bound,** the IPv6 ones from
+  ten /48 at least, and its person then waits up to ten minutes to sign
+  in with a password. A session they have goes on, and changes its
+  password.
 - **A caller with many IPv4 addresses can fill the deployment's bound**
   and refuse password sign-ins for up to ten minutes.
 - **The columns are read by this api alone,** so an older one is put
@@ -99,6 +102,8 @@ garam ADR-0421 (decisions 11 and 13) sets the numbers of a username.
 
 - People in one office are refused while none of them guesses.
 - A username meets its bound of 500 more than now and then.
+- People are refused a sign-up whose network gives each phone a /64, so
+  that many of them share the 25 of one /48.
 - Sign-ins answer 503 for the lock that attempts are recorded under.
 
 ## Rejected alternatives

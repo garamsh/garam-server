@@ -126,6 +126,9 @@ api:
   # others send through too, as addresses and CIDR ranges (ADR-0415). One
   # of them is passed once, and the address before it is the client
   # whatever list holds it. Empty where nothing of the kind is in front.
+  # List them only where the chain the api receives still holds the
+  # edge's address: behind a source NAT or a tunnel it does not, and the
+  # list stays empty.
   edgeProxies: []
   # Mail (ADR-0359): an invitation is mailed over SMTP with STARTTLS,
   # to whichever service smtpHost names; nothing here is any one

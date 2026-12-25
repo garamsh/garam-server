@@ -387,6 +387,8 @@ func (s *PasswordAttemptStore) Record(ctx context.Context, a authn.PasswordAttem
 				MaxPerClient:  authn.MaxPasswordAttemptsPerClient,
 				MaxPerNetwork: authn.MaxPasswordAttemptsPerNetwork,
 				MaxLive:       authn.MaxLivePasswordAttempts,
+
+				MaxPerNameAndNetwork: authn.MaxPasswordAttemptsPerNameAndNetwork,
 			})
 		},
 		prune: func(q *db.Queries) error { return q.PrunePasswordAttempts(ctx) },

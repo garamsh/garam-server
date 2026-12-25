@@ -151,11 +151,16 @@ SELECT ((SELECT count(*) FROM password_attempts live WHERE live.holder = @holder
     AND (SELECT count(*) FROM password_attempts live WHERE live.name = @name AND live.expires_at > now()) < @max_per_name::bigint
     AND (@client::text = '' OR (
         (SELECT count(*) FROM password_attempts live WHERE live.client = @client AND live.expires_at > now()) < @max_per_client::bigint
-        AND (@network::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.network = @network AND live.expires_at > now()) < @max_per_network::bigint)
+        AND (@network::text = '' OR (
+            (SELECT count(*) FROM password_attempts live WHERE live.network = @network AND live.expires_at > now()) < @max_per_network::bigint
+            AND (SELECT count(*) FROM password_attempts live WHERE live.name = @name AND live.network = @network AND live.expires_at > now()) < @max_per_name_and_network::bigint))
         AND (SELECT count(*) FROM password_attempts live WHERE live.client <> '' AND live.expires_at > now()) < @max_live::bigint)))::boolean AS room;
 
+-- Leaves a row that is being released, which goes by itself, so that an
+-- attempt waits for no row under the lock.
 -- name: PrunePasswordAttempts :exec
-DELETE FROM password_attempts WHERE expires_at <= now();
+DELETE FROM password_attempts WHERE attempt_id IN (
+    SELECT lapsed.attempt_id FROM password_attempts lapsed WHERE lapsed.expires_at <= now() FOR UPDATE SKIP LOCKED);
 
 -- name: InsertPasswordAttempt :exec
 INSERT INTO password_attempts (attempt_id, client, network, holder, name, expires_at)
@@ -172,7 +177,8 @@ SELECT ((SELECT count(*) FROM sign_up_attempts live WHERE live.client = @client 
     AND (SELECT count(*) FROM sign_up_attempts live WHERE live.expires_at > now()) < @max_live::bigint)::boolean AS room;
 
 -- name: PruneSignUpAttempts :exec
-DELETE FROM sign_up_attempts WHERE expires_at <= now();
+DELETE FROM sign_up_attempts WHERE attempt_id IN (
+    SELECT lapsed.attempt_id FROM sign_up_attempts lapsed WHERE lapsed.expires_at <= now() FOR UPDATE SKIP LOCKED);
 
 -- name: InsertSignUpAttempt :exec
 INSERT INTO sign_up_attempts (attempt_id, client, network, expires_at)

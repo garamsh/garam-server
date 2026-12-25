@@ -400,7 +400,9 @@ follow one another.
 such as a CDN, which others send through too, and is empty by default.
 It renders `GARAM_API_EDGE_PROXIES`. One of them is passed once: the
 address before it in the chain is the client, even where a list holds
-it. A range in both lists is the edge's.
+it. A range in both lists is the edge's. List them only where the chain
+the api receives still holds the edge's address: behind a source NAT or
+a tunnel it does not, and the list stays empty.
 
 `machine.trustedProxies` lists the L4 proxies in front of the machine
 listener, as addresses and CIDR ranges, and is empty by default

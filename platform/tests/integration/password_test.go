@@ -157,6 +157,17 @@ func TestPasswordAttemptStore_BoundsWhatIsLive(t *testing.T) {
 				authn.NewSignInAttempt("beside", authn.Client{Address: "network-client-0", Network: "2001:db8:2::/48"}, "user-0"),
 				authn.NewSignInAttempt("beside-too", near, "user-0"),
 			}},
+		// One network's many clients leave the username to everybody else.
+		{"one username from one IPv6 network", authn.MaxPasswordAttemptsPerNameAndNetwork,
+			func(i int) authn.PasswordAttempt {
+				return authn.NewSignInAttempt(fmt.Sprint(i),
+					authn.Client{Address: fmt.Sprint("network-client-", i), Network: "2001:db8:1::/48"}, "alice")
+			},
+			[]authn.PasswordAttempt{
+				authn.NewSignInAttempt("beside", authn.Client{Address: "elsewhere", Network: "2001:db8:2::/48"}, "alice"),
+				authn.NewSignInAttempt("beside-too", near, "alice"),
+				authn.NewSignInAttempt("beside-it", authn.Client{Address: "network-client-0", Network: "2001:db8:1::/48"}, "bob"),
+			}},
 		{"one client", authn.MaxPasswordAttemptsPerClient,
 			func(i int) authn.PasswordAttempt {
 				return authn.NewSignInAttempt(fmt.Sprint(i), near, fmt.Sprint("user-", i))
@@ -285,6 +296,30 @@ func TestPasswordAttemptStore_PrunesWhatLapsed(t *testing.T) {
 	require.NoError(t, attempts.Record(ctx, authn.NewChangeAttempt("after-the-sweep", "sign-in", "alice")))
 	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM password_attempts"),
 		"the sweep left only the attempt that is live")
+}
+
+// TestAttemptStores_LeaveALapsedRowSomebodyHolds has another transaction
+// hold a lapsed row: the next attempt is recorded and waits for nobody.
+func TestAttemptStores_LeaveALapsedRowSomebodyHolds(t *testing.T) {
+	p := pool(t)
+	truncate(t, p)
+	ctx := context.Background()
+	fillAttempts(t, p, 2, "-1 second")
+	execSQL(t, p, `INSERT INTO sign_up_attempts (attempt_id, client, network, expires_at)
+		SELECT 'filled-' || i, 'client', '', now() - interval '1 second' FROM generate_series(1, 2) i`)
+	tx, err := p.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, table := range []string{"password_attempts", "sign_up_attempts"} {
+		_, err = tx.Exec(ctx, `SELECT 1 FROM `+table+` WHERE attempt_id = 'filled-1' FOR UPDATE`)
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, authnpg.NewPasswordAttemptStore(p).Record(ctx, authn.NewSignInAttempt("new", near, "alice")))
+	require.NoError(t, authnpg.NewSignUpAttemptStore(p).Record(ctx, "new", near))
+	for _, table := range []string{"password_attempts", "sign_up_attempts"} {
+		assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM `+table), "the row held and the new one")
+	}
 }
 
 // TestRegisterPassword_ADuplicateCarriesNoneOfPostgresText is the
