@@ -60,7 +60,9 @@ export function outcomes(
       else if (latestPage) marks.set(id, "waiting");
     }
     passed ||= ended;
-    if (repliedTo) resent.add(repliedTo);
+    // A reply in the same words says the message again; any other one
+    // quotes it.
+    if (repliedTo && message.quoted?.again) resent.add(repliedTo);
   }
   return new Map([...marks].reverse());
 }

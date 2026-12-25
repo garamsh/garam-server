@@ -8,6 +8,8 @@ import { Geist_Mono } from "next/font/google";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 import { readLocale } from "@/lib/locale-server";
+import { MenuWidthProvider } from "@/lib/menu-width";
+import { readMenuWidth } from "@/lib/menu-width-server";
 import { translator } from "@/lib/messages";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
@@ -42,7 +44,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const locale = await readLocale();
+  const [locale, menuWidth] = await Promise.all([
+    readLocale(),
+    readMenuWidth(),
+  ]);
   return (
     <html
       lang={locale}
@@ -55,7 +60,9 @@ export default async function RootLayout({
       <body className="flex min-h-full flex-col">
         <ThemeKeeper />
         <TitleHints />
-        <LocaleProvider locale={locale}>{children}</LocaleProvider>
+        <LocaleProvider locale={locale}>
+          <MenuWidthProvider width={menuWidth}>{children}</MenuWidthProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

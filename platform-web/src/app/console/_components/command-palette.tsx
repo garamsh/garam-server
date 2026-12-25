@@ -23,6 +23,11 @@ export function openPalette(): void {
   window.dispatchEvent(new Event(OPEN_PALETTE));
 }
 
+/** Opens the palette on Cowork's pages and files alone. */
+export function openCoworkPalette(): void {
+  window.dispatchEvent(new CustomEvent(OPEN_PALETTE, { detail: "cowork" }));
+}
+
 /** Whether a key press landed where text is being typed. */
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -56,6 +61,7 @@ export function CommandPalette({
   const [open, setOpen] = useState(false);
   const [requested, setRequested] = useState(false);
   const [actionsOnly, setActionsOnly] = useState(false);
+  const [coworkOnly, setCoworkOnly] = useState(false);
   const location = useConsoleLocation();
   const menuOrg = useMenuOrg(chosen);
 
@@ -75,11 +81,13 @@ export function CommandPalette({
       event.preventDefault();
       setRequested(true);
       setActionsOnly(dot);
+      setCoworkOnly(false);
       setOpen((wasOpen) => (chord ? !wasOpen : true));
     }
-    function onOpen() {
+    function onOpen(event: Event) {
       setRequested(true);
       setActionsOnly(false);
+      setCoworkOnly((event as CustomEvent).detail === "cowork");
       setOpen(true);
     }
     window.addEventListener("keydown", onKeyDown);
@@ -99,6 +107,7 @@ export function CommandPalette({
           open={open}
           onOpenChange={setOpen}
           actionsOnly={actionsOnly}
+          coworkOnly={coworkOnly}
           org={org}
           orgs={orgs}
         />

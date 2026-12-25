@@ -19,7 +19,11 @@ const PersonalBotListParser = parserFor<Schemas["PersonalBotList"]>()(
         displayName: z.string().optional(),
         createdAt: z.string(),
         switchedOffAt: z.string().optional(),
+        pc: z.string().optional(),
         pcName: z.string().optional(),
+        ai: z
+          .object({ engine: z.string(), model: z.string().optional() })
+          .optional(),
         // A state this build does not know is one it does not say: the
         // list is read all the same.
         status: z

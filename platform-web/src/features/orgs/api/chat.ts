@@ -47,6 +47,14 @@ const ChatMessageParser = parserFor<ChatMessage>()(
     toGroup: z.boolean(),
     body: z.string(),
     repliedTo: z.string().optional(),
+    quoted: z
+      .object({
+        sender: z.string(),
+        body: z.string(),
+        again: z.boolean(),
+        quoted: z.object({ sender: z.string(), body: z.string() }).optional(),
+      })
+      .optional(),
     sentAt: z.string(),
   }),
 );

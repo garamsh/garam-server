@@ -4,7 +4,11 @@ import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ActionDialog } from "@/app/console/_components/action-dialog";
-import { CommandPalette } from "@/app/console/_components/command-palette";
+import {
+  CommandPalette,
+  openCoworkPalette,
+} from "@/app/console/_components/command-palette";
+import { ReportShellCowork } from "@/app/console/_components/cowork/report";
 import { ReportOrgShell } from "@/app/console/_components/org-shell";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
@@ -86,6 +90,31 @@ describe("command palette", () => {
     await openPalette(user);
 
     expect(route.dialogLoaded).toBe(true);
+  });
+
+  it("looks through Cowork's pages alone when Cowork asks", async () => {
+    route.pathname = "/console/orgs/acme/cowork";
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[coworkPage({ id: "p-plan", title: "Plan" })]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CommandPalette orgs={orgs} />
+      </LocaleProvider>,
+    );
+
+    act(() => openCoworkPalette());
+    await screen.findByRole("dialog", { name: "Find in Cowork" });
+
+    expect(screen.getAllByRole("option").map((one) => one.textContent)).toEqual(
+      ["Plan"],
+    );
   });
 
   it("lists the caller's schedules and to-dos by the group's name", async () => {

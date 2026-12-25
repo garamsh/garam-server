@@ -2,7 +2,7 @@ import type { useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "./links";
 import type { usePort } from "./ports";
-import { notify } from "./toasts";
+import { notify, notifyFailure } from "./toasts";
 
 /**
  * Moves a page to the trash and says so, with the way back. A reader
@@ -30,7 +30,7 @@ export async function trashPage({
   open?: string;
 }) {
   const said = (error: unknown) =>
-    notify(error instanceof Error ? error.message : String(error));
+    notifyFailure(error instanceof Error ? error.message : String(error));
   try {
     await port.trashPage(id);
   } catch (error) {
@@ -39,12 +39,17 @@ export async function trashPage({
   }
   // What is inside goes too. The tree holds no files, so no count of it
   // is given.
-  notify(t("cowork.trashed", { name }), {
-    label: t("cowork.w.undo"),
-    run: () =>
-      void port.restorePage(id).then(() => {
-        if (open) router.push(coworkHref(org, open));
-      }, said),
-  });
+  notify(
+    t("cowork.trashed", { name }),
+    {
+      label: t("cowork.w.undo"),
+      undoFailed: t("undo.notUndone"),
+      run: () =>
+        port.restorePage(id).then(() => {
+          if (open) router.push(coworkHref(org, open));
+        }),
+    },
+    org,
+  );
   if (open) router.push(coworkHref(org, parent ?? undefined));
 }

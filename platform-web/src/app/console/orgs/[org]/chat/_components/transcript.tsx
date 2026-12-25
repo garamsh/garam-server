@@ -4,13 +4,20 @@ import { useTimeZone } from "@/hooks/use-time-zone";
 import { clockOf, dayName, dayOf } from "@/lib/chat-time";
 import { formatTime } from "@/lib/format-time";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
+import { plainText } from "@/components/markdown";
+import { quoteOf } from "@garam/design/chat/quote.tsx";
 import {
   type ChatLine,
   ChatTranscript,
 } from "@garam/design/chat/transcript.tsx";
 
 import { ChatMark, type ReadAt } from "../../../../_components/chat-rows";
-import { MessageTasks } from "../../../../_components/tasks/chat-tasks";
+import {
+  MessageCards,
+  MessageMenu,
+  useMessageMenu,
+} from "../../../../_components/tasks/chat-tasks";
+import { useReplying } from "./reply";
 
 /** One message as the transcript draws it. */
 export type Said = {
@@ -22,33 +29,63 @@ export type Said = {
   /** What was written, and as it is drawn. */
   text: string;
   body: React.ReactNode;
+  /** The message it replies to, and what the server says of that one. */
+  repliedTo?: string;
+  quoted?: {
+    sender: string;
+    body: string;
+    again: boolean;
+    quoted?: { sender: string; body: string };
+  };
+  /** What the writer of the message `quoted` has it quote is called. */
+  quotedName?: string;
   /** The list item that stands under it, where it has no answer. */
   after?: React.ReactNode;
 };
 
 /**
  * What a conversation holds, the oldest first: the reader's own words in
- * a bubble at the right, anyone else's at the left under their face and
- * name. A time is the clock alone, and a day is named once above its
- * first message, both in the reader's zone.
+ * a bubble at the right, anyone else's at the left, under their face and
+ * name in a team's. A time is the clock alone, and days are named above
+ * their first messages once an earlier day's is among them, both in the
+ * reader's zone.
  */
 export function Transcript({
   messages,
   read,
+  direct,
+  replies,
 }: {
   messages: readonly Said[];
   read: ReadAt;
+  /** Whether the chat is of two. */
+  direct: boolean;
+  /** Whether the reader may write here, and so reply. */
+  replies: boolean;
 }) {
   const t = useTranslator();
   const locale = useLocale();
   const timeZone = useTimeZone(read.timeZone);
+  const menu = useMessageMenu();
+  const today = dayOf(read.now, timeZone);
+  const { quote } = useReplying();
+  const byId = new Map(messages.map((message) => [message.id, message]));
+  // What the reader's own message quotes. An answer replies to the
+  // message it answers, which is not a quote.
+  const quoted = (message: Said): ChatLine["quote"] => {
+    if (!message.mine) return undefined;
+    const said = quoteOf({ ...message, body: message.text }, (id) => {
+      const found = byId.get(id);
+      return found && { ...found, body: found.text };
+    });
+    if (said === "unknown") return { text: t("chat.quoteUnknown") };
+    if (!said) return undefined;
+    const author = "name" in said ? said.name : message.quotedName;
+    return { author, text: plainText(said.body) };
+  };
   const lines = messages.map((message): ChatLine => {
-    const actions = (className: string) => (
-      <Actions className={className}>
-        <MessageTasks id={message.id} body={message.text} />
-      </Actions>
-    );
     return {
+      quote: quoted(message),
       id: message.id,
       mine: message.mine,
       name: message.name,
@@ -61,37 +98,42 @@ export function Transcript({
       title: formatTime(message.sentAt, { locale, timeZone })?.absolute,
       dayKey: dayOf(message.sentAt, timeZone),
       day: dayName(message.sentAt, { now: read.now, timeZone, locale, t }),
-      body: message.body,
-      under: actions(
-        message.mine
-          ? "[&>div>[aria-haspopup]]:top-0.5 [&>div>[aria-haspopup]]:right-full [&>div>[aria-haspopup]]:mr-1"
-          : "[&>div>[aria-haspopup]]:-top-1 [&>div>[aria-haspopup]]:right-0 touch:[&>div>[aria-haspopup]]:-top-3",
+      today: dayOf(message.sentAt, timeZone) === today,
+      // The words take their line's height from the transcript.
+      body: <div className="[&>div]:leading-[inherit]">{message.body}</div>,
+      menu: menu && (
+        <MessageMenu
+          id={message.id}
+          body={message.text}
+          sentAt={message.sentAt}
+        />
       ),
+      under: <MessageCards id={message.id} />,
       after: message.after,
+      text: message.text,
     };
   });
   // No name of its own: the scrolling region around it is "Messages".
-  return <ChatTranscript lines={lines} />;
-}
-
-/**
- * A message's tasks: the cards of those made from it stand under it, and
- * the button that makes one is laid over the message's corner, shown
- * while a pointer is on the message, or it was tapped or holds the
- * keyboard's focus.
- */
-function Actions({
-  className,
-  children,
-}: {
-  className: string;
-  children: React.ReactNode;
-}) {
   return (
-    <div
-      className={`contents [&>div>[aria-haspopup]]:pointer-events-none [&>div>[aria-haspopup]]:absolute [&>div>[aria-haspopup]]:opacity-0 group-focus-within/said:[&>div>[aria-haspopup]]:pointer-events-auto group-focus-within/said:[&>div>[aria-haspopup]]:opacity-100 group-hover/said:[&>div>[aria-haspopup]]:pointer-events-auto group-hover/said:[&>div>[aria-haspopup]]:opacity-100 [&>div>[aria-haspopup]]:data-[state=open]:opacity-100 touch:[&>div>[aria-haspopup]]:size-11 ${className}`}
-    >
-      {children}
-    </div>
+    <ChatTranscript
+      lines={lines}
+      direct={direct}
+      reply={
+        replies
+          ? {
+              label: t("chat.reply"),
+              start: (id) => {
+                const said = byId.get(id);
+                if (said)
+                  quote({ id, author: said.name, text: plainText(said.text) });
+              },
+            }
+          : undefined
+      }
+      copy={{
+        label: t("chat.copy"),
+        write: (text) => navigator.clipboard.writeText(text),
+      }}
+    />
   );
 }

@@ -18,7 +18,12 @@ export async function generateMetadata(): Promise<Metadata> {
  * organization. They are made on the person's computer, so the screen
  * lists them and offers no way to make one.
  */
-export default async function MyBotsPage() {
+export default async function MyBotsPage({
+  searchParams,
+}: {
+  // `bot` names the bot whose profile is open, by its identifier.
+  searchParams: Promise<{ bot?: string }>;
+}) {
   const t = translator(await readLocale());
   const read = await lookupPersonalBots();
   if (read.status !== "ok") {
@@ -28,5 +33,6 @@ export default async function MyBotsPage() {
       </ScreenPage>
     );
   }
-  return <MyBots bots={read.data.bots} />;
+  const { bot } = await searchParams;
+  return <MyBots bots={read.data.bots} open={bot} />;
 }

@@ -14,12 +14,23 @@ type Chip = (reference: Reference) => ReactNode;
  * shown as the text it is and never becomes markup, so there is
  * nothing to sanitize afterwards. Where `chip` is given, a link to
  * `node:` or `person:` is drawn by it. It renders on the server: only a
- * code block's copy button runs in the browser.
+ * code block's copy button runs in the browser. A `page` is a document
+ * read on its own, set as the desktop sets one.
  */
-export function Markdown({ text, chip }: { text: string; chip?: Chip }) {
+export function Markdown({
+  text,
+  chip,
+  page,
+}: {
+  text: string;
+  chip?: Chip;
+  page?: boolean;
+}) {
   return (
-    <div className="flex flex-col gap-3 leading-relaxed break-words">
-      {blocks(Lexer.lex(text, { gfm: true, breaks: true }), chip)}
+    <div
+      className={`flex flex-col leading-relaxed break-words ${page ? "gap-2" : "gap-3"}`}
+    >
+      {blocks(Lexer.lex(text, { gfm: true, breaks: true }), chip, page)}
     </div>
   );
 }
@@ -127,7 +138,16 @@ const HEADINGS = [
   "mt-2 font-medium",
 ];
 
-function blocks(tokens: Token[], chip?: Chip): ReactNode[] {
+const PAGE_HEADINGS = [
+  "mt-4 text-[1.4375rem] leading-snug font-[550] tracking-tight",
+  "mt-3 text-lg leading-snug font-[550]",
+  "mt-2 text-base font-semibold",
+  "mt-1 text-sm font-semibold",
+  "text-sm font-medium",
+  "text-sm font-medium",
+];
+
+function blocks(tokens: Token[], chip?: Chip, page?: boolean): ReactNode[] {
   return tokens.flatMap((token, index): ReactNode[] => {
     switch (token.type) {
       case "space":
@@ -136,7 +156,10 @@ function blocks(tokens: Token[], chip?: Chip): ReactNode[] {
         const heading = token as Tokens.Heading;
         const Tag = `h${heading.depth}` as "h1";
         return [
-          <Tag key={index} className={HEADINGS[heading.depth - 1]}>
+          <Tag
+            key={index}
+            className={(page ? PAGE_HEADINGS : HEADINGS)[heading.depth - 1]}
+          >
             {inline(heading.tokens, chip)}
           </Tag>,
         ];
@@ -157,13 +180,20 @@ function blocks(tokens: Token[], chip?: Chip): ReactNode[] {
             key={index}
             className="flex flex-col gap-2 border-l-2 pl-3 text-muted-foreground"
           >
-            {blocks((token as Tokens.Blockquote).tokens, chip)}
+            {blocks((token as Tokens.Blockquote).tokens, chip, page)}
           </blockquote>,
         ];
       case "hr":
         return [<hr key={index} />];
       case "list":
-        return [<List key={index} list={token as Tokens.List} chip={chip} />];
+        return [
+          <List
+            key={index}
+            list={token as Tokens.List}
+            chip={chip}
+            page={page}
+          />,
+        ];
       case "table": {
         const table = token as Tokens.Table;
         return [
@@ -212,7 +242,15 @@ function blocks(tokens: Token[], chip?: Chip): ReactNode[] {
  * A list. A task item has no bullet: its box stands in the bullet's
  * place, on the line its text is on.
  */
-function List({ list, chip }: { list: Tokens.List; chip?: Chip }) {
+function List({
+  list,
+  chip,
+  page,
+}: {
+  list: Tokens.List;
+  chip?: Chip;
+  page?: boolean;
+}) {
   const Tag = list.ordered ? "ol" : "ul";
   const tasks = list.items.every((item) => item.task);
   return (
@@ -235,11 +273,11 @@ function List({ list, chip }: { list: Tokens.List; chip?: Chip }) {
               className="mt-1.5 size-3.5 shrink-0 accent-primary"
             />
             <div className="flex min-w-0 flex-col gap-1">
-              {blocks(item.tokens, chip)}
+              {blocks(item.tokens, chip, page)}
             </div>
           </li>
         ) : (
-          <li key={at}>{blocks(item.tokens, chip)}</li>
+          <li key={at}>{blocks(item.tokens, chip, page)}</li>
         ),
       )}
     </Tag>

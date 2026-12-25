@@ -37,6 +37,9 @@ const (
 	MaxName = 128
 	// MaxDisplayName bounds the name people read for a bot.
 	MaxDisplayName = 100
+	// MaxEngine and MaxModel bound what a PC says a bot runs on.
+	MaxEngine = 64
+	MaxModel  = 128
 )
 
 // identifierBytes is the randomness of a drawn identifier, rendered as
@@ -59,6 +62,10 @@ var (
 	// bot: see [CheckDisplayName].
 	ErrDisplayNameInvalid = errorx.New(errorx.KindInvalidArgument,
 		"a bot's display name is 1 to 100 characters with no space at either end and no control or reordering character")
+	// ErrAIInvalid refuses an engine or a model that names nothing: see
+	// [AI.Check].
+	ErrAIInvalid = errorx.New(errorx.KindInvalidArgument,
+		"a bot's engine is 1 to 64 characters and its model, which needs an engine, up to 128, with no control character")
 	// ErrPCInvalid refuses a PC's ID that is not of the form a PC draws.
 	ErrPCInvalid = errorx.New(errorx.KindInvalidArgument, "a PC's ID is 16 to 64 letters, digits, - or _")
 	// ErrOtherPC refuses to delete a record that names a PC without
@@ -93,6 +100,29 @@ type PersonalBot struct {
 	DisplayName string
 	// Look is how the bot is drawn, none where its PC declared none.
 	Look botlook.Look
+	// AI is what the bot runs on as its PC said it, none where it said
+	// none. It is shown to the owner, and nothing is decided by it.
+	AI AI
+}
+
+// AI is the engine a bot runs on, by the identifier a declaration names
+// its harness by, and the model, empty where none is set.
+type AI struct {
+	Engine string
+	Model  string
+}
+
+// Check refuses a model with no engine, and either one over its bound,
+// not UTF-8 or holding a control character. The zero AI says none and
+// passes.
+func (a AI) Check() error {
+	bad := func(v string, most int) bool {
+		return !utf8.ValidString(v) || utf8.RuneCountInString(v) > most || strings.ContainsFunc(v, unicode.IsControl)
+	}
+	if a.Engine == "" && a.Model != "" || bad(a.Engine, MaxEngine) || bad(a.Model, MaxModel) {
+		return ErrAIInvalid
+	}
+	return nil
 }
 
 // Declaration is what a declaration of a personal bot says. PC and
@@ -105,6 +135,8 @@ type Declaration struct {
 	DisplayName string
 	// Look is kept as DisplayName is, none removing the one kept.
 	Look botlook.Look
+	// AI is kept as DisplayName is, none removing the one kept.
+	AI AI
 }
 
 // Switch is an organization's bot's switch: when it was switched off,
@@ -119,7 +151,7 @@ type Store interface {
 	// DeclarePersonal records what d says as bot, owned by owner, and
 	// reports that it did. With a PC, owner's bot of that name and PC
 	// is answered instead, or else the oldest of that name that names
-	// no PC takes this one; either keeps d.PCName and d.DisplayName. With no PC, a bot of
+	// no PC takes this one; either keeps d.PCName, d.DisplayName, d.Look and d.AI. With no PC, a bot of
 	// that name that names one is ErrOtherPC. Past MaxPersonalBots of
 	// owner's a new one is ErrTooManyBots; an owner who is no person
 	// garam holds is ErrBotNotFound.
@@ -213,6 +245,9 @@ func DeclarePersonal(ctx context.Context, store Store, owner grn.GRN, d Declarat
 		return PersonalBot{}, false, err
 	}
 	if err := d.Look.Check(); err != nil {
+		return PersonalBot{}, false, err
+	}
+	if err := d.AI.Check(); err != nil {
 		return PersonalBot{}, false, err
 	}
 	if err := CheckPC(d.PC); err != nil {
