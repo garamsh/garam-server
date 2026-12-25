@@ -1,15 +1,29 @@
 "use client";
 
+import { EllipsisIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import type { PersonalBot } from "@/features/orgs";
+import { slugFromGrn } from "@/lib/grn";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { BotsEmpty } from "@garam/design/bots/empty.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { PlaceTag } from "@garam/design/bots/profile.tsx";
 import { BotsTable } from "@garam/design/bots/table.tsx";
+import { Button } from "@garam/design/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@garam/design/ui/dropdown-menu";
+import { modelLabel } from "@garam/design/lib/models";
 
+import { BotProfilePanel, useBotProfile } from "../../_components/bot-profile";
 import { BotWords } from "../../_components/bot-words";
 import { ScreenPage } from "../../_components/screen-page";
+import { DeleteBot } from "./delete-bot";
 import { useMyBots } from "./use-my-bots";
 
 const STATES = {
@@ -19,21 +33,59 @@ const STATES = {
   offline: { tone: "neutral", word: "people.presence.offline" },
 } as const satisfies Record<string, { tone: StatusTone; word: string }>;
 
+// A personal bot's GRN, before its identifier.
+const PERSONAL = "grn:root/iam/bot/";
+
+// The engines a PC runs bots on, by the names their makers give them.
+const ENGINES: Record<string, string> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  opencode: "opencode",
+  antigravity: "Google Antigravity",
+  pi: "pi",
+};
+
 /**
  * The person's own bots, in the table the desktop lists bots in: how
  * each is, as the PC that runs it last said, and which PC that is. The
- * count and the empty screen follow the list as it is read again.
+ * count and the empty screen follow the list as it is read again. A
+ * row's name opens its profile, which the address names by the bot's
+ * identifier; a bot of a PC that is gone is deleted from either.
  */
-export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
+export function MyBots({
+  bots: first,
+  open,
+}: {
+  bots: PersonalBot[];
+  // The identifier of the bot whose profile the address opens.
+  open?: string;
+}) {
   const t = useTranslator();
-  const bots = useMyBots(first);
-  const rows = bots.map((bot) => {
-    const state = bot.switchedOffAt
+  const read = useMyBots(first);
+  // Deleted here, and gone before the list is read again.
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const bots = read.filter((bot) => !gone.has(bot.grn));
+  const panel = useBotProfile(open ? `${PERSONAL}${open}` : null);
+  const [deleting, setDeleting] = useState<PersonalBot>();
+  useEffect(() => {
+    const path = window.location.pathname;
+    window.history.replaceState(
+      null,
+      "",
+      panel.grn ? `${path}?bot=${slugFromGrn(panel.grn)}` : path,
+    );
+  }, [panel.grn]);
+  const stateOf = (bot: PersonalBot) =>
+    bot.switchedOffAt
       ? ({ tone: "neutral", word: "shell.mybots.off" } as const)
       : bot.status && STATES[bot.status];
+  const nameOf = (bot: PersonalBot) => bot.displayName ?? bot.name;
+  const rows = bots.map((bot) => {
+    const state = stateOf(bot);
+    const name = nameOf(bot);
     return {
       id: bot.grn,
-      name: bot.displayName ?? bot.name,
+      name,
       avatar: <BotAvatar botId={bot.grn} size={28} />,
       dot: state && (
         <StatusDot
@@ -43,21 +95,100 @@ export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
         />
       ),
       word: state ? t(state.word) : "",
+      // The model alone (garam ADR-0412), and the engine's own where
+      // none is set; nothing of a PC that has not said.
+      ai:
+        bot.ai &&
+        (bot.ai.model
+          ? modelLabel(bot.ai.model).name
+          : t("shell.mybots.engineOwn", {
+              engine: ENGINES[bot.ai.engine] ?? bot.ai.engine,
+            })),
       where: bot.pcName ?? undefined,
       place: bot.pcName && (
         <PlaceTag place="pc" label={bot.pcName} title={bot.pcName} />
       ),
+      menu: (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              data-more
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("shell.mybots.actions", { name })}
+            >
+              <EllipsisIcon aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto min-w-44">
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => setDeleting(bot)}
+            >
+              {t("shell.mybots.delete")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
     };
   });
+  const shown = bots.find((bot) => bot.grn === panel.grn);
+  const state = shown && stateOf(shown);
   return (
-    <ScreenPage title={t("shell.menu.mybots")} count={bots.length}>
-      {bots.length === 0 ? (
-        <BotsEmpty line={t("shell.mybots.howto")} />
-      ) : (
-        <BotWords>
-          <BotsTable groups={[{ rows }]} />
-        </BotWords>
+    <div className="flex min-h-0 flex-1 gap-6">
+      <ScreenPage title={t("shell.menu.mybots")} count={bots.length}>
+        {bots.length === 0 ? (
+          <BotsEmpty line={t("shell.mybots.howto")} />
+        ) : (
+          <BotWords>
+            <BotsTable
+              groups={[{ rows }]}
+              chosen={shown?.grn}
+              choose={(id) =>
+                panel.open(id, document.activeElement as HTMLElement)
+              }
+            />
+          </BotWords>
+        )}
+      </ScreenPage>
+      {shown && (
+        <BotProfilePanel
+          key={shown.grn}
+          profile={{
+            grn: shown.grn,
+            name: nameOf(shown),
+            state: state && { tone: state.tone, label: t(state.word) },
+            detail: null,
+            place: "pc",
+            placeName: shown.pcName ?? null,
+            owner: null,
+            chatHref: null,
+            settingsHref: null,
+          }}
+          avatar={<BotAvatar botId={shown.grn} size={72} />}
+          actions={
+            <Button
+              size="sm"
+              variant="destructive"
+              className="max-sm:h-11"
+              onClick={() => setDeleting(shown)}
+            >
+              {t("shell.mybots.delete")}
+            </Button>
+          }
+          onClose={panel.close}
+        />
       )}
-    </ScreenPage>
+      {deleting && (
+        <DeleteBot
+          bot={deleting}
+          close={() => setDeleting(undefined)}
+          deleted={() => {
+            setGone(new Set([...gone, deleting.grn]));
+            if (panel.grn === deleting.grn) panel.close();
+          }}
+        />
+      )}
+    </div>
   );
 }

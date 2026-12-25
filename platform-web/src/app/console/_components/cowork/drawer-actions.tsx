@@ -12,7 +12,7 @@ import { usePageAction } from "../page-actions";
 import { drawerWrite, mayBeDrawer } from "./drawers";
 import { coworkHref } from "./links";
 import { usePort } from "./ports";
-import { notify } from "./toasts";
+import { notifyFailure } from "./toasts";
 
 /**
  * Lists the drawer commands in the command palette while the Cowork
@@ -48,8 +48,9 @@ export function DrawerActions({
       : null;
 
   const run = (work: () => Promise<unknown>, refusal: string) =>
-    void drawerWrite(work, () => notify(refusal)).catch((error: unknown) =>
-      notify(error instanceof Error ? error.message : String(error)),
+    void drawerWrite(work, () => notifyFailure(refusal)).catch(
+      (error: unknown) =>
+        notifyFailure(error instanceof Error ? error.message : String(error)),
     );
   const [make, mark] = drawerCommands(
     (word) => t(`cowork.w.${word}`),

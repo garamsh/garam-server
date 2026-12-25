@@ -1,6 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { notify } from "@/app/console/_components/cowork/toasts";
+import { useUndo } from "@/app/console/_components/undo-toast";
 import ConsoleLayout from "@/app/console/layout";
 
 // react-dom cannot render the shell's async Server Components under
@@ -67,5 +69,41 @@ describe("console layout", () => {
     });
     expect(screen.getByText("Sidebar")).toBeInTheDocument();
     expect(screen.getByText("Command palette")).toBeInTheDocument();
+  });
+
+  it("stands a page's undo notices and Cowork's in one stack", async () => {
+    function Page() {
+      const { sendNow } = useUndo();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            sendNow({
+              message: "Changing Bob.",
+              done: "Bob is now admin.",
+              failed: "Bob was not changed.",
+              commit: async () => ({ ok: true }),
+              undo: async () => ({ ok: true }),
+            })
+          }
+        >
+          Change
+        </button>
+      );
+    }
+    render(
+      <ConsoleLayout>
+        <Page />
+      </ConsoleLayout>,
+    );
+
+    await act(async () =>
+      screen.getByRole("button", { name: "Change" }).click(),
+    );
+    act(() => notify("The page was saved."));
+
+    const stack = screen.getByRole("region", { name: "Notifications" });
+    expect(stack).toContainElement(screen.getByText("Bob is now admin."));
+    expect(stack).toContainElement(screen.getByText("The page was saved."));
   });
 });

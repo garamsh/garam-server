@@ -14,6 +14,7 @@ const SIZE = {
   28: "size-7",
   32: "size-8",
   36: "size-9",
+  38: "size-9.5",
   44: "size-11 text-base",
 } as const;
 

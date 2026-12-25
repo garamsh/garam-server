@@ -13,7 +13,7 @@ import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
 
-import { ChatTasks, MessageTasks } from "../chat-tasks";
+import { ChatTasks, MessageCards, MessageMenu } from "../chat-tasks";
 import { Inbox } from "../inbox";
 
 // One router for every render, as Next gives.
@@ -139,7 +139,12 @@ const chat = (person = ME) => (
           { id: person, name: "Me", bot: false, you: true, owner: false },
         ]}
       >
-        <MessageTasks id="m1" body="Look at the plan" />
+        <MessageMenu
+          id="m1"
+          body="Look at the plan"
+          sentAt="2026-01-02T03:04:00Z"
+        />
+        <MessageCards id="m1" />
       </ChatTasks>
     </TooltipProvider>
   </LocaleProvider>

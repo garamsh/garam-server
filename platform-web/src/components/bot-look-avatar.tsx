@@ -1,9 +1,8 @@
 import { BotAvatar } from "@garam/design/components/bot-avatar";
-import { cn } from "@garam/design/lib/utils";
 
 /**
- * The character a bot is drawn as on its round ground: the one its name
- * picks, as the desktop draws it, so a bot is the same character
+ * The character a bot is drawn as: the one its name picks, on no ground
+ * of its own, as the desktop draws it, so a bot is the same character
  * wherever it is listed.
  */
 export function BotLookAvatar({
@@ -15,11 +14,5 @@ export function BotLookAvatar({
   size: number;
   className?: string;
 }) {
-  return (
-    <BotAvatar
-      botId={name}
-      size={size}
-      className={cn("rounded-full bg-muted dark:bg-foreground/90", className)}
-    />
-  );
+  return <BotAvatar botId={name} size={size} className={className} />;
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import { MoreHorizontal, Plus } from "lucide-react";
+import { MoreHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import {
   DropdownMenu,
@@ -9,90 +10,69 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
+import { offersNewDrawer } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "./links";
-import { useNewPage } from "./new-page";
-import { useShellCowork, type ShellCowork } from "./report";
-
-const ACTION =
-  "flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring max-md:size-11";
+import { askNewDrawer } from "./new-page";
 
 /**
- * A new page, and the way to Cowork's home, the bots' memory and the
- * trash, on the sidebar's unfolded Cowork row (ADR-0390).
+ * What the sidebar's Cowork row offers without entering it: Cowork in a
+ * new tab, a new drawer and its trash (ADR-0423).
  */
-export function CoworkRowActions({ onNavigate }: { onNavigate?: () => void }) {
-  const shell = useShellCowork();
-  if (shell === undefined) return null;
-  return <Actions shell={shell} onNavigate={onNavigate} />;
-}
-
-function Actions({
-  shell,
+export function CoworkRowMore({
+  org,
   onNavigate,
 }: {
-  shell: ShellCowork;
+  org: string;
   onNavigate?: () => void;
 }) {
-  const { org } = shell;
   const t = useTranslator();
   const router = useRouter();
-  const go = (href: string) => {
-    onNavigate?.();
-    router.push(href);
+  const [drawers, setDrawers] = useState(false);
+  const ask = (open: boolean) => {
+    if (!open) return;
+    // A question that fails offers no drawer.
+    offersNewDrawer(org).then(setDrawers, () => setDrawers(false));
   };
-  const create = useNewPage(org, shell, go);
   return (
-    <>
-      {shell.mayWrite && (
-        <button
-          type="button"
-          onClick={() => void create()}
-          aria-label={t("cowork.w.newPage")}
-          title={t("cowork.w.newPage")}
-          className={ACTION}
+    <DropdownMenu onOpenChange={ask}>
+      <DropdownMenuTrigger
+        aria-label={t("cowork.w.rowMore")}
+        title={t("cowork.w.rowMore")}
+        className="flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring max-md:size-11"
+        data-more
+      >
+        <MoreHorizontal aria-hidden className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {/* The row's right click opens this menu in place of the
+            browser's, so it offers what that one did for a link. */}
+        <DropdownMenuItem asChild>
+          <a href={coworkHref(org)} target="_blank" rel="noopener">
+            {t("shell.openNewTab")}
+          </a>
+        </DropdownMenuItem>
+        {drawers && (
+          <DropdownMenuItem
+            onSelect={() => {
+              onNavigate?.();
+              askNewDrawer(org);
+              router.push(coworkHref(org));
+            }}
+          >
+            {t("cowork.w.newDrawer")}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
+          onSelect={() => {
+            onNavigate?.();
+            router.push(`${coworkHref(org)}/trash`);
+          }}
         >
-          <Plus aria-hidden className="size-4" />
-        </button>
-      )}
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          aria-label={t("cowork.w.rowMore")}
-          title={t("cowork.w.rowMore")}
-          className={ACTION}
-          data-more
-        >
-          <MoreHorizontal aria-hidden className="size-4" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {/* The row's right click opens this menu in place of the
-              browser's, so it offers what that one did for a link. */}
-          <DropdownMenuItem asChild>
-            <a href={coworkHref(org)} target="_blank" rel="noopener">
-              {t("shell.openNewTab")}
-            </a>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => go(coworkHref(org))}>
-            {t("cowork.w.home")}
-          </DropdownMenuItem>
-          {shell.drawers && shell.mayWrite && (
-            <DropdownMenuItem onSelect={() => void create(true)}>
-              {t("cowork.w.newDrawer")}
-            </DropdownMenuItem>
-          )}
-          {shell.memory && (
-            <DropdownMenuItem
-              onSelect={() => go(coworkHref(org, shell.memory))}
-            >
-              {t("cowork.memory")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onSelect={() => go(`${coworkHref(org)}/trash`)}>
-            {t("cowork.w.trash")}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
+          {t("cowork.w.trash")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

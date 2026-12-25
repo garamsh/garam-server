@@ -1,9 +1,17 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render as rtlRender,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OPEN_PALETTE } from "@/app/console/_components/command-palette";
+import { KeepPanel } from "@/app/console/orgs/[org]/chat/_components/thread-frame";
 import ChatPage from "@/app/console/orgs/[org]/chat/page";
 import { renderServerComponent } from "@/testing/render";
 import {
@@ -16,6 +24,7 @@ import {
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 import { answerTasks } from "@/testing/mocks/cowork-tasks";
+import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
 
 const push = vi.hoisted(() => vi.fn());
 const replace = vi.hoisted(() => vi.fn());
@@ -155,6 +164,13 @@ function answerClusterBots(bots: JsonBodyType[]) {
     ),
   );
 }
+
+const botPage = coworkPage({
+  id: "p1",
+  title: "Payment failures",
+  body: "287 failed",
+  author: CLUSTER_BOT,
+});
 
 // What a test leaves written is kept in the browser for that chat.
 afterEach(() => localStorage.clear());
@@ -583,6 +599,73 @@ describe("the organization's Chat", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens a message's menu by a right click on it, which says when it was sent", async () => {
+    answerTasks([]);
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "done")], canPost: true },
+    );
+    await render(BOT);
+    await screen.findByRole("button", { name: "Message actions" });
+
+    fireEvent.contextMenu(screen.getByText("done"));
+
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByText(/^\d\d:\d\d$/)).toBeInTheDocument();
+  });
+
+  it("quotes the message chosen to reply to over the box", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", BOT, ALICE, "done")], canPost: true },
+    );
+    await render(BOT);
+
+    await userEvent.click(screen.getByRole("button", { name: "Reply" }));
+
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    expect(screen.getAllByText("done")).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Do not reply" }));
+    expect(screen.getAllByText("done")).toHaveLength(1);
+  });
+
+  it("draws what a message of the caller's quotes, one the server does not give included", async () => {
+    answer(
+      { conversations: [], unread: 0 },
+      {
+        messages: [
+          {
+            ...message("2", ALICE, BOT, "why?"),
+            repliedTo: "0",
+            quoted: { sender: BOT, body: "an older answer", again: false },
+          },
+          { ...message("3", ALICE, BOT, "and this?"), repliedTo: "9" },
+          { ...message("4", BOT, ALICE, "because"), repliedTo: "2" },
+          // Said again: it quotes what "why?" quotes, loaded or not.
+          { ...message("5", ALICE, BOT, "why?"), repliedTo: "2" },
+          {
+            ...message("6", ALICE, BOT, "since when?"),
+            repliedTo: "1",
+            quoted: {
+              sender: ALICE,
+              body: "since when?",
+              again: true,
+              quoted: { sender: BOT, body: "**the** first\n\nanswer" },
+            },
+          },
+        ],
+        canPost: true,
+      },
+    );
+    await render(BOT);
+
+    expect(screen.getAllByText("an older answer")).toHaveLength(2);
+    expect(screen.getByText("Reply", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByText("the first answer")).toBeInTheDocument();
+    // The bot's answer is not drawn as a quote of what it answers.
+    expect(screen.getAllByText("why?")).toHaveLength(2);
+  });
+
   it("says a conversation with nothing said yet", async () => {
     answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
     await render(BOT);
@@ -803,6 +886,270 @@ describe("the organization's Chat", () => {
 
     expect(screen.queryByRole("complementary")).toBeNull();
     expect(name).toHaveFocus();
+  });
+
+  it("opens what the bot made beside the chat, a page in the same place, and its settings and back", async () => {
+    const user = userEvent.setup();
+    const linked = "[Payment failures](node:p1)";
+    answer(
+      { conversations: [], unread: 0 },
+      {
+        messages: [message("1", CLUSTER_BOT, ALICE, linked)],
+        canPost: true,
+      },
+    );
+    answerClusterBots([clusterBot]);
+    server.use(
+      http.get(
+        `${API_URL}/v1/orgs/acme/cowork/pages/p1`,
+        () => HttpResponse.json(botPage),
+        { once: true },
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/cowork/pages/p1`, () =>
+        problem(403, "permission_denied", "You may not read this page."),
+      ),
+    );
+    await render(CLUSTER_BOT);
+    const toggle = screen.getByRole("button", { name: "This chat" });
+
+    await user.click(toggle);
+
+    const panel = screen.getByRole("complementary", { name: "This chat" });
+    expect(panel).toHaveFocus();
+    await user.click(
+      await within(panel).findByRole("button", { name: /Payment failures/ }),
+    );
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(
+      "Could not read the page",
+    );
+    expect(
+      within(panel).getByRole("link", { name: "Open in Cowork" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/cowork/p1");
+
+    await user.click(within(panel).getByRole("button", { name: "Back" }));
+    await user.click(
+      within(panel).getByRole("button", { name: "Settings of Researcher" }),
+    );
+    const profile = screen.getByRole("complementary", {
+      name: "Profile: Researcher",
+    });
+    await user.click(within(profile).getByRole("button", { name: "Back" }));
+    await user.keyboard("{Escape}");
+    await user.click(toggle);
+    await user.click(toggle);
+
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("shows the words of a page the bot made in the panel", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      {
+        messages: [
+          message("1", CLUSTER_BOT, ALICE, "[Payment failures](node:p1)"),
+        ],
+        canPost: true,
+      },
+    );
+    answerClusterBots([clusterBot]);
+    answerCowork([botPage]);
+    await render(CLUSTER_BOT);
+
+    await user.click(screen.getByRole("button", { name: "This chat" }));
+    const panel = screen.getByRole("complementary", { name: "This chat" });
+    await user.click(
+      await within(panel).findByRole("button", { name: /Payment failures/ }),
+    );
+
+    expect(await within(panel).findByText("287 failed")).toBeVisible();
+  });
+
+  it("lists only the pages the bot made, and reads older messages for more", async () => {
+    const user = userEvent.setup();
+    const linking = "[Payment failures](node:p1) [Their plan](node:p2)";
+    answer(
+      { conversations: [], unread: 0 },
+      {
+        messages: [message("2", CLUSTER_BOT, ALICE, linking)],
+        canPost: true,
+      },
+    );
+    answerClusterBots([clusterBot]);
+    answerCowork([
+      botPage,
+      coworkPage({ id: "p2", title: "Their plan" }),
+      coworkPage({ id: "p3", title: "Old board", author: CLUSTER_BOT }),
+    ]);
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/messages`, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.has("pageToken")
+            ? {
+                messages: [
+                  message("1", CLUSTER_BOT, ALICE, "[Old board](node:p3)"),
+                ],
+                canPost: true,
+              }
+            : {
+                messages: [message("2", CLUSTER_BOT, ALICE, linking)],
+                canPost: true,
+                nextPageToken: "older",
+              },
+        ),
+      ),
+    );
+    await render(CLUSTER_BOT);
+
+    await user.click(screen.getByRole("button", { name: "This chat" }));
+    const panel = screen.getByRole("complementary", { name: "This chat" });
+    await within(panel).findByRole("button", { name: /Payment failures/ });
+    await user.click(
+      await within(panel).findByRole("button", { name: "Show earlier" }),
+    );
+
+    expect(
+      await within(panel).findByRole("button", { name: /Old board/ }),
+    ).toBeVisible();
+    expect(
+      within(panel).queryByRole("button", { name: /Their plan/ }),
+    ).toBeNull();
+  });
+
+  it("says where a canvas is read and that a page is empty, and Escape still closes", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      {
+        messages: [
+          message("1", CLUSTER_BOT, ALICE, "[Board](node:p3) [Memo](node:p4)"),
+        ],
+        canPost: true,
+      },
+    );
+    answerClusterBots([clusterBot]);
+    answerCowork([
+      coworkPage({
+        id: "p3",
+        title: "Board",
+        kind: "canvas",
+        author: CLUSTER_BOT,
+      }),
+      coworkPage({ id: "p4", title: "Memo", author: CLUSTER_BOT }),
+    ]);
+    await render(CLUSTER_BOT);
+
+    await user.click(screen.getByRole("button", { name: "This chat" }));
+    const panel = screen.getByRole("complementary", { name: "This chat" });
+    await user.click(
+      await within(panel).findByRole("button", { name: /Board/ }),
+    );
+    expect(
+      await within(panel).findByText(
+        "This cannot be shown here. Open it in Cowork.",
+      ),
+    ).toBeVisible();
+    await user.click(within(panel).getByRole("button", { name: "Back" }));
+    expect(panel).toHaveFocus();
+    await user.click(within(panel).getByRole("button", { name: /Memo/ }));
+    expect(
+      await within(panel).findByText("Nothing is written yet."),
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("keeps the panel open at its first view in another bot's chat", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [], canPost: true },
+      [],
+      [bot(BOT, "Helper", "active")],
+    );
+    answerClusterBots([clusterBot]);
+    const chat = async (withGrn: string) => (
+      <KeepPanel>
+        {await ChatPage({
+          params: Promise.resolve({ org: "acme" }),
+          searchParams: Promise.resolve({ with: withGrn }),
+        })}
+      </KeepPanel>
+    );
+    const { rerender } = rtlRender(await chat(CLUSTER_BOT));
+
+    await user.click(screen.getByRole("button", { name: "This chat" }));
+    rerender(await chat(BOT));
+
+    expect(
+      screen.getByRole("complementary", { name: "This chat" }),
+    ).toHaveTextContent("Settings of Helper");
+  });
+
+  it("closes a phone's panel on the way back, before the chat", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: true,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
+    answerClusterBots([clusterBot]);
+    await render(CLUSTER_BOT);
+
+    await user.click(screen.getByRole("button", { name: "This chat" }));
+    expect(window.history.state).toEqual({ panel: true });
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+
+    expect(screen.queryByRole("complementary")).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("stands the panel again where Back lands on the step it added", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: true,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    window.history.replaceState({ panel: true }, "");
+    answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
+    answerClusterBots([clusterBot]);
+    await render(CLUSTER_BOT);
+
+    expect(
+      await screen.findByRole("complementary", { name: "This chat" }),
+    ).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    window.history.replaceState(null, "");
+    vi.restoreAllMocks();
+  });
+
+  it("widens the panel by the keyboard and keeps the width", async () => {
+    const user = userEvent.setup();
+    answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
+    answerClusterBots([clusterBot]);
+    await render(CLUSTER_BOT);
+
+    await user.click(screen.getByRole("button", { name: "This chat" }));
+    const edge = screen.getByRole("separator", { name: "Panel width" });
+    fireEvent.keyDown(edge, { key: "ArrowLeft" });
+
+    expect(edge).toHaveAttribute("aria-valuenow", "416");
+    expect(localStorage.getItem("garam-chat-panel-width")).toBe("416");
   });
 
   it("opens a registered bot's profile with its presence and owner, and no Chat button", async () => {
@@ -1266,6 +1613,7 @@ describe("the organization's Chat", () => {
           {
             ...message("2", ALICE, CLUSTER_BOT, "are you there"),
             repliedTo: "1",
+            quoted: { sender: ALICE, body: "are you there", again: true },
           },
           { ...message("3", CLUSTER_BOT, ALICE, "yes"), repliedTo: "2" },
         ],

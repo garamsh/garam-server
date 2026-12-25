@@ -21,7 +21,7 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { conversationHref, coworkHref } from "../cowork/links";
-import { notify } from "../cowork/toasts";
+import { notifyFailure } from "../cowork/toasts";
 import { UnreadLine } from "../unread-line";
 import { useStatuses } from "../use-statuses";
 import { merged, readEveryOrg } from "./every-org";
@@ -132,7 +132,7 @@ export function Notices({
   );
   const read = (notice: Notice) => {
     if (notice.read) return;
-    notices.markRead(notice.id, () => notify(t("tasks.markReadFailed")));
+    notices.markRead(notice.id, () => notifyFailure(t("tasks.markReadFailed")));
   };
   const row = (notice: Notice) => {
     const href = noticeHref(notice);

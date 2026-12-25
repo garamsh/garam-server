@@ -40,3 +40,7 @@ vi.stubGlobal(
 // on a starved host the slowest took 0.9 to 1.8 s on one CPU (#1551):
 // a second, shorter clock inside the test's own measured the host.
 configure({ asyncUtilTimeout: 5_000 });
+
+// jsdom says the window is never focused, and a notice counts none of
+// its time away from the person.
+document.hasFocus = () => true;
