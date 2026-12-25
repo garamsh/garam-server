@@ -502,6 +502,78 @@ func (e BotRuntimeState) Valid() bool {
 	}
 }
 
+// Defines values for BotSeatRequestBy.
+const (
+	BotSeatRequestByMember       BotSeatRequestBy = "member"
+	BotSeatRequestByOrganization BotSeatRequestBy = "organization"
+)
+
+// Valid indicates whether the value is a known member of the BotSeatRequestBy enum.
+func (e BotSeatRequestBy) Valid() bool {
+	switch e {
+	case BotSeatRequestByMember:
+		return true
+	case BotSeatRequestByOrganization:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotSeatRightKind.
+const (
+	BotSeatRightAppConnection BotSeatRightKind = "app_connection"
+	BotSeatRightPage          BotSeatRightKind = "page"
+	BotSeatRightPolicy        BotSeatRightKind = "policy"
+	BotSeatRightProject       BotSeatRightKind = "project"
+	BotSeatRightRole          BotSeatRightKind = "role"
+	BotSeatRightTeam          BotSeatRightKind = "team"
+)
+
+// Valid indicates whether the value is a known member of the BotSeatRightKind enum.
+func (e BotSeatRightKind) Valid() bool {
+	switch e {
+	case BotSeatRightAppConnection:
+		return true
+	case BotSeatRightPage:
+		return true
+	case BotSeatRightPolicy:
+		return true
+	case BotSeatRightProject:
+		return true
+	case BotSeatRightRole:
+		return true
+	case BotSeatRightTeam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BotSeatState.
+const (
+	BotSeatApplied BotSeatState = "applied"
+	BotSeatAsked   BotSeatState = "asked"
+	BotSeatFilled  BotSeatState = "filled"
+	BotSeatOpen    BotSeatState = "open"
+)
+
+// Valid indicates whether the value is a known member of the BotSeatState enum.
+func (e BotSeatState) Valid() bool {
+	switch e {
+	case BotSeatApplied:
+		return true
+	case BotSeatAsked:
+		return true
+	case BotSeatFilled:
+		return true
+	case BotSeatOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotUsageNoticesKind.
 const (
 	BotUsageNoticesKindDiskFull    BotUsageNoticesKind = "disk-full"
@@ -2218,6 +2290,30 @@ func (e ModelRouteProvider) Valid() bool {
 	}
 }
 
+// Defines values for MyBotSeatState.
+const (
+	MyBotSeatApplied MyBotSeatState = "applied"
+	MyBotSeatAsked   MyBotSeatState = "asked"
+	MyBotSeatFilled  MyBotSeatState = "filled"
+	MyBotSeatRemoved MyBotSeatState = "removed"
+)
+
+// Valid indicates whether the value is a known member of the MyBotSeatState enum.
+func (e MyBotSeatState) Valid() bool {
+	switch e {
+	case MyBotSeatApplied:
+		return true
+	case MyBotSeatAsked:
+		return true
+	case MyBotSeatFilled:
+		return true
+	case MyBotSeatRemoved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MyErrandState.
 const (
 	MyErrandAsking  MyErrandState = "asking"
@@ -3668,7 +3764,7 @@ type BotMail struct {
 	// HeldAt When a piece written to a team was taken. Absent where nobody holds it, and on any other mail.
 	HeldAt *time.Time `json:"heldAt,omitempty"`
 
-	// Holder Who took a piece written to a team, as `TeamMail.holder`.
+	// Holder Who took a piece written to a team, as `TeamMail.holder`. A bot that holds it itself is named whatever its token carries.
 	Holder    *ContactName `json:"holder,omitempty"`
 	Id        string       `json:"id"`
 	InReplyTo *string      `json:"inReplyTo,omitempty"`
@@ -3888,6 +3984,302 @@ type BotProvisioningState string
 // BotRuntimeState What the bot reports about itself. `unknown` is a bot that has not reported since it was created. `connected` and `disconnected` are what the bot last reported about whether it is running: garam records the report and checks nothing behind it, so each names what the bot last said rather than what is true now.
 type BotRuntimeState string
 
+// BotSeat A place the organization keeps for a member's bot. It is a record and no principal.
+type BotSeat struct {
+	// About Its introduction. Absent where nobody wrote one.
+	About *string `json:"about,omitempty"`
+
+	// Bot Present while the seat is `filled`.
+	Bot       *BotSeatBot `json:"bot,omitempty"`
+	CreatedAt time.Time   `json:"createdAt"`
+
+	// Id Its address, which stays whatever bot is in it.
+	//
+	// Example: grn:acme/iam/seat/4k7q2m
+	Id string `json:"id"`
+
+	// Instructions Answered by `getBotSeat` alone, to who may read them.
+	Instructions *string `json:"instructions,omitempty"`
+
+	// InstructionsShown Whether every member may read the instructions while the seat is open.
+	InstructionsShown bool `json:"instructionsShown"`
+
+	// Job What it is for; empty where nobody wrote it.
+	Job string `json:"job"`
+
+	// Keeper The administrator who answers for it. Absent where they left or are none any more; the organization's owners answer then.
+	Keeper *ContactName `json:"keeper,omitempty"`
+
+	// LeftOut What was confirmed for the bot in it and not given, since who confirmed it could not give it any more at the acceptance. Answered to a holder of `iam:bot.register`.
+	LeftOut *[]BotSeatRight `json:"leftOut,omitempty"`
+	Name    string          `json:"name"`
+
+	// Request The live one, while the seat is `asked` or `applied`. Answered to a holder of `iam:bot.register` and to the member it names.
+	Request *BotSeatRequest `json:"request,omitempty"`
+
+	// State `open` has nobody asked and no bot; `asked` waits for a member's answer; `applied` waits for the organization's; in `filled` a member's bot is in it.
+	State BotSeatState `json:"state"`
+
+	// Teams The teams it is in that the caller may read.
+	Teams []ContactName `json:"teams"`
+
+	// TeamsApart Of a filled seat, each team that it or its bot is in and the other is not.
+	TeamsApart *[]ContactName `json:"teamsApart,omitempty"`
+
+	// Version The last version of its terms.
+	Version int `json:"version"`
+
+	// Waiting What waits for the next bot of a seat, answered to a holder of `iam:bot.register`. No text of it is answered to anybody but who sent it.
+	Waiting *BotSeatWaiting `json:"waiting,omitempty"`
+}
+
+// BotSeatAcceptance defines model for BotSeatAcceptance.
+type BotSeatAcceptance struct {
+	Ai        *BotAIBody   `json:"ai,omitempty"`
+	Isolation BotIsolation `json:"isolation"`
+
+	// Pc A PC of the member's, by their word.
+	Pc BotSeatPC `json:"pc"`
+
+	// Version The version of the terms the member read.
+	Version int `json:"version"`
+}
+
+// BotSeatApplication An application for an open seat has `seat` and `version`, and one for a new seat `terms`. Both, or neither, is 400.
+type BotSeatApplication struct {
+	// Seat The address of the open seat.
+	Seat *string `json:"seat,omitempty"`
+
+	// Terms What both sides agree to. A version is never rewritten.
+	Terms *BotSeatTerms `json:"terms,omitempty"`
+
+	// Version The version of that seat's terms the caller read.
+	Version *int `json:"version,omitempty"`
+}
+
+// BotSeatApproval defines model for BotSeatApproval.
+type BotSeatApproval struct {
+	// Rights The confirmed entries, as `BotSeatAsk.rights` has them.
+	Rights []string `json:"rights"`
+
+	// Version The version of the terms the caller read.
+	Version int `json:"version"`
+}
+
+// BotSeatAsk defines model for BotSeatAsk.
+type BotSeatAsk struct {
+	// Member The GRN of the member.
+	Member string `json:"member"`
+
+	// Rights The identifiers of the entries of `listBotSeatRights` that are confirmed. Empty gives the bot nothing.
+	Rights []string `json:"rights"`
+
+	// Seat The seat's address.
+	Seat string `json:"seat"`
+
+	// Version The version of the terms the caller read.
+	Version int `json:"version"`
+}
+
+// BotSeatBot The bot in a seat.
+type BotSeatBot struct {
+	// AcceptedVersion The version of the terms it runs with.
+	AcceptedVersion int `json:"acceptedVersion"`
+
+	// Ai Which AI runs a bot. It is shown, and nothing is decided by it. A bot whose AI garam was not told carries none.
+	Ai *BotAI `json:"ai,omitempty"`
+
+	// DeclinedVersion The later version its owner declined, while that is the last.
+	DeclinedVersion *int          `json:"declinedVersion,omitempty"`
+	Grn             string        `json:"grn"`
+	Isolation       *BotIsolation `json:"isolation,omitempty"`
+
+	// Name What it is called now: the name of the terms it runs with, which is not the seat's until its owner accepts a later one.
+	Name string `json:"name"`
+
+	// Owner Another entry an entry names.
+	Owner ContactName `json:"owner"`
+	Since time.Time   `json:"since"`
+}
+
+// BotSeatDraft defines model for BotSeatDraft.
+type BotSeatDraft struct {
+	// About The seat's introduction, one line.
+	About *string `json:"about,omitempty"`
+
+	// InstructionsShown Whether every member may read the instructions while the seat is open.
+	InstructionsShown *bool `json:"instructionsShown,omitempty"`
+
+	// Keeper The GRN of the administrator who answers for the seat; the caller where absent.
+	Keeper *string `json:"keeper,omitempty"`
+
+	// Teams The GRNs of the teams the seat is in. That gives its bot none of what a team has.
+	Teams *[]string `json:"teams,omitempty"`
+
+	// Terms What both sides agree to. A version is never rewritten.
+	Terms BotSeatTerms `json:"terms"`
+}
+
+// BotSeatList defines model for BotSeatList.
+type BotSeatList struct {
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string   `json:"nextPageToken,omitempty"`
+	Seats         []BotSeat `json:"seats"`
+}
+
+// BotSeatMove defines model for BotSeatMove.
+type BotSeatMove struct {
+	// Bot The GRN of the bot in the seat.
+	Bot string `json:"bot"`
+
+	// From The identifier of the PC the seat named when it was read. Absent where it named none.
+	From *string `json:"from,omitempty"`
+
+	// Pc A PC of the member's, by their word.
+	Pc BotSeatPC `json:"pc"`
+}
+
+// BotSeatPC A PC of the member's, by their word.
+type BotSeatPC struct {
+	// Id An identifier the desktop draws once and keeps.
+	Id string `json:"id"`
+
+	// Name A name for people to read.
+	Name string `json:"name"`
+}
+
+// BotSeatPatch What is absent stays as it is.
+type BotSeatPatch struct {
+	// About The seat's introduction, one line; null takes it away.
+	About json.RawMessage `json:"about,omitempty"`
+
+	// InstructionsShown Whether every member may read the instructions while the seat is open.
+	InstructionsShown *bool `json:"instructionsShown,omitempty"`
+
+	// Keeper The GRN of the administrator who answers for the seat.
+	Keeper *string `json:"keeper,omitempty"`
+
+	// Teams The GRNs of every team the seat is in.
+	Teams *[]string `json:"teams,omitempty"`
+}
+
+// BotSeatRequest One request of the organization's or one application of a member's. Every answer to it names it, and it is good once.
+type BotSeatRequest struct {
+	At time.Time `json:"at"`
+
+	// By Which side waits for the other's answer. An approved application is a request of the organization's.
+	By BotSeatRequestBy `json:"by"`
+	Id string           `json:"id"`
+
+	// Member Another entry an entry names.
+	Member ContactName `json:"member"`
+
+	// Version The version of the terms it is for.
+	Version int `json:"version"`
+}
+
+// BotSeatRequestBy Which side waits for the other's answer. An approved application is a request of the organization's.
+type BotSeatRequestBy string
+
+// BotSeatRight defines model for BotSeatRight.
+type BotSeatRight struct {
+	// Givable Whether the caller may give it now. It is asked again where it is confirmed and where the member accepts.
+	Givable bool   `json:"givable"`
+	Id      string `json:"id"`
+
+	// Kind `policy` is a policy the organization wrote that names the last bot. garam does not write it again: it is listed to be written by hand, and confirming it is 400.
+	Kind BotSeatRightKind `json:"kind"`
+
+	// Name What the resource is called. Absent where the caller may not read it.
+	Name *string `json:"name,omitempty"`
+
+	// Resource As `BotSeatRightDraft.resource` has it; of a `policy`, its name.
+	Resource string  `json:"resource"`
+	Role     *string `json:"role,omitempty"`
+}
+
+// BotSeatRightDraft defines model for BotSeatRightDraft.
+type BotSeatRightDraft struct {
+	// Kind `policy` is a policy the organization wrote that names the last bot. garam does not write it again: it is listed to be written by hand, and confirming it is 400.
+	Kind BotSeatRightKind `json:"kind"`
+
+	// Resource The GRN of the team, the project or what a role is linked on, the identifier of the page, or the name of the app connection.
+	Resource string `json:"resource"`
+
+	// Role Of a `role`, the role's name, and of a `page`, a `CoworkShareRole`. Absent otherwise.
+	Role *string `json:"role,omitempty"`
+}
+
+// BotSeatRightKind `policy` is a policy the organization wrote that names the last bot. garam does not write it again: it is listed to be written by hand, and confirming it is 400.
+type BotSeatRightKind string
+
+// BotSeatRightList defines model for BotSeatRightList.
+type BotSeatRightList struct {
+	Rights []BotSeatRight `json:"rights"`
+}
+
+// BotSeatState `open` has nobody asked and no bot; `asked` waits for a member's answer; `applied` waits for the organization's; in `filled` a member's bot is in it.
+type BotSeatState string
+
+// BotSeatTerms What both sides agree to. A version is never rewritten.
+type BotSeatTerms struct {
+	// Instructions What the bot in the seat is told.
+	Instructions string `json:"instructions"`
+
+	// Job What the seat is for, in a few words. It gives no right.
+	Job string `json:"job"`
+
+	// Name The seat's name, and that of the bot in it.
+	Name string `json:"name"`
+}
+
+// BotSeatTermsAnswer defines model for BotSeatTermsAnswer.
+type BotSeatTermsAnswer struct {
+	// Version The version of the terms the caller read.
+	Version int `json:"version"`
+}
+
+// BotSeatTermsChange defines model for BotSeatTermsChange.
+type BotSeatTermsChange struct {
+	// Terms What both sides agree to. A version is never rewritten.
+	Terms BotSeatTerms `json:"terms"`
+
+	// Version The version the caller read.
+	Version int `json:"version"`
+}
+
+// BotSeatVersion One version of a seat's terms.
+type BotSeatVersion struct {
+	// At When it was written.
+	At time.Time `json:"at"`
+
+	// Instructions What the bot in the seat is told. Absent where `instructionsHidden` is true.
+	Instructions *string `json:"instructions,omitempty"`
+
+	// InstructionsHidden True where the seat does not show its instructions to members, and the caller applied, is not asked yet and did not write this version. Absent otherwise.
+	InstructionsHidden *bool `json:"instructionsHidden,omitempty"`
+
+	// Job What the seat is for, in a few words. It gives no right.
+	Job string `json:"job"`
+
+	// Name The seat's name, and that of the bot in it.
+	Name    string `json:"name"`
+	Version int    `json:"version"`
+}
+
+// BotSeatWaiting What waits for the next bot of a seat, answered to a holder of `iam:bot.register`. No text of it is answered to anybody but who sent it.
+type BotSeatWaiting struct {
+	// From Who sent the messages, the one who has waited longest first.
+	From     []ContactName `json:"from"`
+	Messages int           `json:"messages"`
+
+	// Since When the oldest message came.
+	Since *time.Time `json:"since,omitempty"`
+
+	// Tasks The open tasks given to the seat or to the bot in it, which go back to who gave them where the seat is deleted.
+	Tasks int `json:"tasks"`
+}
+
 // BotSoul defines model for BotSoul.
 type BotSoul struct {
 	Soul string `json:"soul"`
@@ -4042,6 +4434,14 @@ type ChatMessageList struct {
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// ChatSettings defines model for ChatSettings.
+type ChatSettings struct {
+	Archived *bool `json:"archived,omitempty"`
+
+	// Name Empty takes the name away.
+	Name *string `json:"name,omitempty"`
 }
 
 // ClientRefreshTokenRequest RFC 6749's refresh request of a native client (ADR-0340).
@@ -4338,12 +4738,23 @@ type ControlEndpointWrite struct {
 
 // Conversation defines model for Conversation.
 type Conversation struct {
-	Group  bool         `json:"group"`
-	Last   *ChatMessage `json:"last,omitempty"`
-	Unread int          `json:"unread"`
+	// Archived Whether the caller archived the chat; absent means not.
+	Archived *bool `json:"archived,omitempty"`
+
+	// Gone The other one is a bot the organization no longer has; absent means not. Nothing can be said to it.
+	Gone  *bool        `json:"gone,omitempty"`
+	Group bool         `json:"group"`
+	Last  *ChatMessage `json:"last,omitempty"`
+
+	// Name The caller's own name for the chat, absent where they gave none.
+	Name   *string `json:"name,omitempty"`
+	Unread int     `json:"unread"`
 
 	// With The GRN of the other member or bot, or of the group.
 	With string `json:"with"`
+
+	// WithName Of a `gone` bot, the name it had, absent where none was kept.
+	WithName *string `json:"withName,omitempty"`
 }
 
 // CoworkActionItem defines model for CoworkActionItem.
@@ -7287,13 +7698,112 @@ type ModelRouteList struct {
 	Routes []ModelRoute `json:"routes"`
 }
 
+// MovedMemory defines model for MovedMemory.
+type MovedMemory struct {
+	Pages []struct {
+		Id string `json:"id"`
+
+		// Version The version the PC wrote.
+		Version int `json:"version"`
+	} `json:"pages"`
+}
+
+// MovedMemoryKept defines model for MovedMemoryKept.
+type MovedMemoryKept struct {
+	// Kept The identifiers of the pages named that were kept: each that changed since its version, and each with a page beneath it that is still there. A page beneath it that was not named is found by reading the memory again.
+	Kept []string `json:"kept"`
+}
+
+// MyBotMemory defines model for MyBotMemory.
+type MyBotMemory struct {
+	Body string `json:"body"`
+
+	// Bot Another entry an entry names.
+	Bot       ContactName `json:"bot"`
+	ChangedAt time.Time   `json:"changedAt"`
+	Id        string      `json:"id"`
+
+	// Organization Another entry an entry names.
+	Organization ContactName `json:"organization"`
+
+	// Path The titles of the pages above it in the bot's memory, the top one first.
+	Path    []string `json:"path"`
+	Title   string   `json:"title"`
+	Version int      `json:"version"`
+}
+
+// MyBotMemoryList defines model for MyBotMemoryList.
+type MyBotMemoryList struct {
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string       `json:"nextPageToken,omitempty"`
+	Pages         []MyBotMemory `json:"pages"`
+}
+
+// MyBotSeat A seat as the member it asks, who applied, or whose bot is or was in it reads it.
+type MyBotSeat struct {
+	// AcceptedTerms The version the bot runs with, where that is not `terms`.
+	AcceptedTerms *BotSeatVersion `json:"acceptedTerms,omitempty"`
+
+	// Bot The GRN of the member's bot that is or was in the seat.
+	Bot *string `json:"bot,omitempty"`
+
+	// DeclinedVersion Present where the member declined `terms` for the bot in the seat.
+	DeclinedVersion *int `json:"declinedVersion,omitempty"`
+
+	// Keeper Another entry an entry names.
+	Keeper *ContactName `json:"keeper,omitempty"`
+
+	// Organization Another entry an entry names.
+	Organization ContactName `json:"organization"`
+
+	// Pc Where the bot runs. Absent where no PC has said so yet.
+	Pc        *BotSeatPC `json:"pc,omitempty"`
+	RemovedAt *time.Time `json:"removedAt,omitempty"`
+
+	// Request The live one, while the state is `asked` or `applied`.
+	Request *BotSeatRequest `json:"request,omitempty"`
+
+	// Seat The seat's address.
+	Seat string `json:"seat"`
+
+	// Since When the bot came to the seat.
+	Since *time.Time `json:"since,omitempty"`
+
+	// State `removed` says that the bot was taken out. garam keeps no word on what becomes of it on the PC.
+	State MyBotSeatState `json:"state"`
+
+	// Teams The teams the seat is in that the member may read.
+	Teams *[]ContactName `json:"teams,omitempty"`
+
+	// Terms The last version; of a `removed` one, the version its owner accepted. While the state is `applied` its instructions may be hidden.
+	Terms BotSeatVersion `json:"terms"`
+}
+
+// MyBotSeatState `removed` says that the bot was taken out. garam keeps no word on what becomes of it on the PC.
+type MyBotSeatState string
+
+// MyBotSeatList defines model for MyBotSeatList.
+type MyBotSeatList struct {
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string     `json:"nextPageToken,omitempty"`
+	Seats         []MyBotSeat `json:"seats"`
+}
+
 // MyChat A conversation of the caller's, with the organization it is in.
 type MyChat struct {
+	// Archived Whether the caller archived the chat; absent means not.
+	Archived *bool `json:"archived,omitempty"`
+
+	// Gone The other one is a bot the organization no longer has; absent means not. Nothing can be said to it.
+	Gone  *bool        `json:"gone,omitempty"`
 	Group bool         `json:"group"`
 	Last  *ChatMessage `json:"last,omitempty"`
 
 	// MoreTeams How many more there are of those on which the caller holds `iam:group.read`.
 	MoreTeams int `json:"moreTeams"`
+
+	// Name The caller's own name for the chat, absent where they gave none.
+	Name *string `json:"name,omitempty"`
 
 	// Org The organization's identifier.
 	Org     string `json:"org"`
@@ -7306,7 +7816,7 @@ type MyChat struct {
 	// With The GRN of the other member or bot, or of the group.
 	With string `json:"with"`
 
-	// WithName Their name in that organization; absent where they have none to show.
+	// WithName Their name in that organization, or of a `gone` bot the name it had; absent where there is none to show.
 	WithName *string `json:"withName,omitempty"`
 }
 
@@ -8448,7 +8958,10 @@ type RegisteredBot struct {
 	EndedAt   *time.Time    `json:"endedAt,omitempty"`
 	Grn       string        `json:"grn"`
 	Isolation *BotIsolation `json:"isolation,omitempty"`
-	Name      string        `json:"name"`
+
+	// Job What its seat is for. Absent where nobody wrote it.
+	Job  *string `json:"job,omitempty"`
+	Name string  `json:"name"`
 
 	// Notice That the bot runs on its owner's PC, where the owner and their personal bot can open it.
 	Notice *string `json:"notice,omitempty"`
@@ -8459,6 +8972,9 @@ type RegisteredBot struct {
 
 	// PlaceChangedAt When its isolation last changed while active.
 	PlaceChangedAt *time.Time `json:"placeChangedAt,omitempty"`
+
+	// Seat The address of the seat it is in, or was in last. Absent where the server keeps no seats yet.
+	Seat *string `json:"seat,omitempty"`
 
 	// Soul The SOUL text. Only `getBotRegistration` answers it.
 	Soul        *string            `json:"soul,omitempty"`
@@ -8729,6 +9245,14 @@ type SeatMail struct {
 	Waiting bool `json:"waiting"`
 }
 
+// SeatMailList defines model for SeatMailList.
+type SeatMailList struct {
+	Mail []SeatMail `json:"mail"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
 // SendEvent defines model for SendEvent.
 type SendEvent struct {
 	Decision SendEventDecision `json:"decision"`
@@ -8858,7 +9382,7 @@ type TeamMail struct {
 	// HeldAt When it was taken. Absent where nobody holds it.
 	HeldAt *time.Time `json:"heldAt,omitempty"`
 
-	// Holder Who took it. Absent where nobody holds it, and with `heldAt` where the reader may not see who does.
+	// Holder Who took it. Absent where nobody holds it, and with `heldAt` where the reader may not see who does. A reader who holds it is always named, so one they are not named on is another's.
 	Holder *ContactName `json:"holder,omitempty"`
 	Id     string       `json:"id"`
 
@@ -9249,6 +9773,15 @@ type RegistryHost = string
 // SeatSlug defines model for seat.
 type SeatSlug = string
 
+// SeatMailID defines model for seatMailId.
+type SeatMailID = string
+
+// SeatRequestID defines model for seatRequest.
+type SeatRequestID = string
+
+// SeatRightID defines model for seatRight.
+type SeatRightID = string
+
 // TeamMailId defines model for teamMailId.
 type TeamMailId = string
 
@@ -9319,8 +9852,29 @@ type CompleteConnectionParams struct {
 	Error *string `form:"error,omitempty" json:"error,omitempty"`
 }
 
+// ListMyBotMemoriesParams defines parameters for ListMyBotMemories.
+type ListMyBotMemoriesParams struct {
+	// Bot Lists those of this bot alone, by its GRN.
+	Bot *string `form:"bot,omitempty" json:"bot,omitempty"`
+
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListMyBotRepliesParams defines parameters for ListMyBotReplies.
 type ListMyBotRepliesParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListMyBotSeatsParams defines parameters for ListMyBotSeats.
+type ListMyBotSeatsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
 
@@ -9523,6 +10077,12 @@ type ListChangeEventsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// DeleteChatParams defines parameters for DeleteChat.
+type DeleteChatParams struct {
+	// With The GRN of the other member or bot, or of the group.
+	With ChatWith `form:"with" json:"with"`
+}
+
 // ListChatsParams defines parameters for ListChats.
 type ListChatsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -9551,6 +10111,12 @@ type ReadChatParams struct {
 
 	// UpTo The identifier of the last message of the conversation the caller was shown.
 	UpTo ChatUpTo `form:"upTo" json:"upTo"`
+}
+
+// SetChatSettingsParams defines parameters for SetChatSettings.
+type SetChatSettingsParams struct {
+	// With The GRN of the other member or bot, or of the group.
+	With ChatWith `form:"with" json:"with"`
 }
 
 // ListContactsParams defines parameters for ListContacts.
@@ -10011,6 +10577,51 @@ type SearchOrgParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// WithdrawBotSeatApplicationParams defines parameters for WithdrawBotSeatApplication.
+type WithdrawBotSeatApplicationParams struct {
+	// Version The version of the terms the caller read.
+	Version int `form:"version" json:"version"`
+}
+
+// ListMySeatMailParams defines parameters for ListMySeatMail.
+type ListMySeatMailParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// TakeBackBotSeatParams defines parameters for TakeBackBotSeat.
+type TakeBackBotSeatParams struct {
+	// Version The version of the terms the caller read.
+	Version int `form:"version" json:"version"`
+}
+
+// ListBotSeatsParams defines parameters for ListBotSeats.
+type ListBotSeatsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// DeleteBotSeatParams defines parameters for DeleteBotSeat.
+type DeleteBotSeatParams struct {
+	// Version The version of the terms the caller read.
+	Version int `form:"version" json:"version"`
+
+	// Bot The GRN of the bot in the seat. Absent where the seat was read with none.
+	Bot *string `form:"bot,omitempty" json:"bot,omitempty"`
+}
+
+// RemoveBotFromSeatParams defines parameters for RemoveBotFromSeat.
+type RemoveBotFromSeatParams struct {
+	// Bot The GRN of the bot to take out.
+	Bot string `form:"bot" json:"bot"`
+}
+
 // ListSendEventsParams defines parameters for ListSendEvents.
 type ListSendEventsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -10158,6 +10769,9 @@ type PutBotPluginsJSONRequestBody = BotPluginsWrite
 // PostChatMessageJSONRequestBody defines body for PostChatMessage for application/json ContentType.
 type PostChatMessageJSONRequestBody = ChatDraft
 
+// SetChatSettingsJSONRequestBody defines body for SetChatSettings for application/json ContentType.
+type SetChatSettingsJSONRequestBody = ChatSettings
+
 // StartConnectionJSONRequestBody defines body for StartConnection for application/json ContentType.
 type StartConnectionJSONRequestBody = ConnectionStart
 
@@ -10169,6 +10783,9 @@ type PutContactIntroJSONRequestBody = ContactIntro
 
 // RememberCoworkPageJSONRequestBody defines body for RememberCoworkPage for application/json ContentType.
 type RememberCoworkPageJSONRequestBody = CoworkPageDraft
+
+// ForgetMovedMemoryJSONRequestBody defines body for ForgetMovedMemory for application/json ContentType.
+type ForgetMovedMemoryJSONRequestBody = MovedMemory
 
 // ChangeCoworkMemoryPageJSONRequestBody defines body for ChangeCoworkMemoryPage for application/json ContentType.
 type ChangeCoworkMemoryPageJSONRequestBody = CoworkPageChange
@@ -10421,6 +11038,8 @@ type UpdateProjectJSONRequestBody = ProjectPatch
 type AddProjectMemberJSONRequestBody = MemberRef
 
 // RequestBotRegistrationJSONRequestBody defines body for RequestBotRegistration for application/json ContentType.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type RequestBotRegistrationJSONRequestBody = BotOffer
 
 // RecordRegisteredBotAccessJSONRequestBody defines body for RecordRegisteredBotAccess for application/json ContentType.
@@ -10430,6 +11049,8 @@ type RecordRegisteredBotAccessJSONRequestBody = BotAccessBody
 type SetBotAIJSONRequestBody = BotAIBody
 
 // ApproveBotRegistrationJSONRequestBody defines body for ApproveBotRegistration for application/json ContentType.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type ApproveBotRegistrationJSONRequestBody = BotApproval
 
 // PostBotChatMessageJSONRequestBody defines body for PostBotChatMessage for application/json ContentType.
@@ -10474,10 +11095,51 @@ type ReplyRegisteredBotMailJSONRequestBody = BotMailBody
 type ReportRegisteredBotPresenceJSONRequestBody = BotPresenceReport
 
 // ReviseBotSoulJSONRequestBody defines body for ReviseBotSoul for application/json ContentType.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type ReviseBotSoulJSONRequestBody = BotSoul
+
+// ApplyForBotSeatJSONRequestBody defines body for ApplyForBotSeat for application/json ContentType.
+type ApplyForBotSeatJSONRequestBody = BotSeatApplication
+
+// ApproveBotSeatJSONRequestBody defines body for ApproveBotSeat for application/json ContentType.
+type ApproveBotSeatJSONRequestBody = BotSeatApproval
+
+// DeclineBotSeatApplicationJSONRequestBody defines body for DeclineBotSeatApplication for application/json ContentType.
+type DeclineBotSeatApplicationJSONRequestBody = BotSeatTermsAnswer
+
+// AskForBotSeatJSONRequestBody defines body for AskForBotSeat for application/json ContentType.
+type AskForBotSeatJSONRequestBody = BotSeatAsk
+
+// AcceptBotSeatJSONRequestBody defines body for AcceptBotSeat for application/json ContentType.
+type AcceptBotSeatJSONRequestBody = BotSeatAcceptance
+
+// DeclineBotSeatJSONRequestBody defines body for DeclineBotSeat for application/json ContentType.
+type DeclineBotSeatJSONRequestBody = BotSeatTermsAnswer
+
+// CreateBotSeatJSONRequestBody defines body for CreateBotSeat for application/json ContentType.
+type CreateBotSeatJSONRequestBody = BotSeatDraft
+
+// ChangeBotSeatJSONRequestBody defines body for ChangeBotSeat for application/json ContentType.
+type ChangeBotSeatJSONRequestBody = BotSeatPatch
 
 // SendSeatMailJSONRequestBody defines body for SendSeatMail for application/json ContentType.
 type SendSeatMailJSONRequestBody = BotMailBody
+
+// MoveBotSeatJSONRequestBody defines body for MoveBotSeat for application/json ContentType.
+type MoveBotSeatJSONRequestBody = BotSeatMove
+
+// AddBotSeatRightJSONRequestBody defines body for AddBotSeatRight for application/json ContentType.
+type AddBotSeatRightJSONRequestBody = BotSeatRightDraft
+
+// ChangeBotSeatTermsJSONRequestBody defines body for ChangeBotSeatTerms for application/json ContentType.
+type ChangeBotSeatTermsJSONRequestBody = BotSeatTermsChange
+
+// AcceptBotSeatTermsJSONRequestBody defines body for AcceptBotSeatTerms for application/json ContentType.
+type AcceptBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
+
+// DeclineBotSeatTermsJSONRequestBody defines body for DeclineBotSeatTerms for application/json ContentType.
+type DeclineBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
 
 // ReplyTeamMailJSONRequestBody defines body for ReplyTeamMail for application/json ContentType.
 type ReplyTeamMailJSONRequestBody = BotMailBody
@@ -10721,9 +11383,18 @@ type ServerInterface interface {
 	// UpdateMe Change the signed-in user's nickname.
 	// (PATCH /v1/me)
 	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// ListMyBotMemories Read what garam still holds of the memory of the signed-in person's bots.
+	// (GET /v1/me/bot-memories)
+	ListMyBotMemories(w http.ResponseWriter, r *http.Request, params ListMyBotMemoriesParams)
+	// DeleteMyBotMemory Delete a page of the memory of the signed-in person's bot.
+	// (DELETE /v1/me/bot-memories/{page})
+	DeleteMyBotMemory(w http.ResponseWriter, r *http.Request, coworkPageID CoworkPageID)
 	// ListMyBotReplies List the replies registered bots sent the signed-in person.
 	// (GET /v1/me/bot-replies)
 	ListMyBotReplies(w http.ResponseWriter, r *http.Request, params ListMyBotRepliesParams)
+	// ListMyBotSeats List the seats that wait on the signed-in person or hold their bot, in every organization.
+	// (GET /v1/me/bot-seats)
+	ListMyBotSeats(w http.ResponseWriter, r *http.Request, params ListMyBotSeatsParams)
 	// ListPersonalBots List the signed-in person's personal bots.
 	// (GET /v1/me/bots)
 	ListPersonalBots(w http.ResponseWriter, r *http.Request)
@@ -10909,6 +11580,8 @@ type ServerInterface interface {
 	GetBotModelUsage(w http.ResponseWriter, r *http.Request, org Org)
 	// ListBotRegistrations List an organization's bot registrations in every state. Requires membership of it.
 	// (GET /v1/orgs/{org}/bot-registrations)
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListBotRegistrations(w http.ResponseWriter, r *http.Request, org Org)
 	// GetBotUsage Read the stops of the organization's bots this month. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bot-usage)
@@ -10973,6 +11646,9 @@ type ServerInterface interface {
 	// ListChangeEvents List the changes garam made to who belongs to the organization, newest first. Requires `iam:audit.read`.
 	// (GET /v1/orgs/{org}/change-events)
 	ListChangeEvents(w http.ResponseWriter, r *http.Request, org Org, params ListChangeEventsParams)
+	// DeleteChat Delete the caller's chat with a bot. Requires `iam:chat.read`.
+	// (DELETE /v1/orgs/{org}/chat)
+	DeleteChat(w http.ResponseWriter, r *http.Request, org Org, params DeleteChatParams)
 	// ListChats List the caller's conversations. Requires `iam:chat.read`.
 	// (GET /v1/orgs/{org}/chat)
 	ListChats(w http.ResponseWriter, r *http.Request, org Org, params ListChatsParams)
@@ -10988,6 +11664,9 @@ type ServerInterface interface {
 	// ReadChat Mark a conversation read. Requires `iam:chat.read`.
 	// (POST /v1/orgs/{org}/chat/read)
 	ReadChat(w http.ResponseWriter, r *http.Request, org Org, params ReadChatParams)
+	// SetChatSettings Name or archive one of the caller's chats. Requires `iam:chat.read`.
+	// (PATCH /v1/orgs/{org}/chat/settings)
+	SetChatSettings(w http.ResponseWriter, r *http.Request, org Org, params SetChatSettingsParams)
 	// ListConnectionProviders List the apps the organization can connect, as this deployment offers them. Requires the `member` role.
 	// (GET /v1/orgs/{org}/connection-providers)
 	ListConnectionProviders(w http.ResponseWriter, r *http.Request, org Org)
@@ -11027,6 +11706,9 @@ type ServerInterface interface {
 	// RememberCoworkPage Make a page in a registered bot's own memory. Requires being the bot, and `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/memory-pages/{bot})
 	RememberCoworkPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// ForgetMovedMemory Delete the memory pages a bot's PC has taken over. Presents the bot's credential.
+	// (POST /v1/orgs/{org}/cowork/memory-pages/{bot}/moved)
+	ForgetMovedMemory(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// GetCoworkMemoryPage Read a page of a registered bot's own memory. Requires being the bot or its owner, and `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/memory-pages/{bot}/{page})
 	GetCoworkMemoryPage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, coworkPageID CoworkPageID)
@@ -11696,12 +12378,18 @@ type ServerInterface interface {
 	ListRegisteredBots(w http.ResponseWriter, r *http.Request, org Org)
 	// RequestBotRegistration Offer a personal bot to an organization. Requires membership of it.
 	// (POST /v1/orgs/{org}/registered-bots)
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RequestBotRegistration(w http.ResponseWriter, r *http.Request, org Org)
 	// EndBotRegistration End a registration. Requires being its owner or holding `iam:bot.register`.
 	// (DELETE /v1/orgs/{org}/registered-bots/{bot})
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	EndBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// GetBotRegistration Read one registration with its SOUL. Requires being its owner or holding `iam:bot.register`.
 	// (GET /v1/orgs/{org}/registered-bots/{bot})
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	GetBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ListRegisteredBotAccess Read who opened a registered bot's mailbox or chat. Requires the `admin` role.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/access)
@@ -11714,18 +12402,26 @@ type ServerInterface interface {
 	SetBotAI(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ApproveBotRegistration Accept a member's offer. Requires `iam:bot.register`.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/approval)
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ApproveBotRegistration(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ListBotChats List the registered bot's conversations. Presents the bot's credential.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/chat)
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListBotChats(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListBotChatsParams)
 	// ListBotChatMessages Read one conversation of the registered bot. Presents the bot's credential.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/chat/messages)
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListBotChatMessages(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListBotChatMessagesParams)
 	// PostBotChatMessage Say something as the registered bot. Presents the bot's credential.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/chat/messages)
 	PostBotChatMessage(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ReadBotChat Mark a conversation of the registered bot read. Presents the bot's credential.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/chat/read)
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ReadBotChat(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ReadBotChatParams)
 	// IssueRegisteredBotConnectionToken Answer an app connection's short access token for the registered bot. Presents the bot's credential.
 	// (POST /v1/orgs/{org}/registered-bots/{bot}/connections/token)
@@ -11797,13 +12493,84 @@ type ServerInterface interface {
 	ReportRegisteredBotPresence(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ReviseBotSoul Replace the SOUL of a requested registration. Requires being its owner.
 	// (PUT /v1/orgs/{org}/registered-bots/{bot}/soul)
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ReviseBotSoul(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// SearchOrg Find an organization's people, bots, teams, policies and projects by name. Requires the `member` role.
 	// (GET /v1/orgs/{org}/search)
 	SearchOrg(w http.ResponseWriter, r *http.Request, org Org, params SearchOrgParams)
+	// ApplyForBotSeat Apply for a seat for one's own bot. Requires membership of the organization.
+	// (POST /v1/orgs/{org}/seat-applications)
+	ApplyForBotSeat(w http.ResponseWriter, r *http.Request, org Org)
+	// WithdrawBotSeatApplication Take back an application. Requires being who applied.
+	// (DELETE /v1/orgs/{org}/seat-applications/{request})
+	WithdrawBotSeatApplication(w http.ResponseWriter, r *http.Request, org Org, seatRequestID SeatRequestID, params WithdrawBotSeatApplicationParams)
+	// ApproveBotSeat Approve an application. Requires `iam:bot.register`.
+	// (POST /v1/orgs/{org}/seat-applications/{request}/approval)
+	ApproveBotSeat(w http.ResponseWriter, r *http.Request, org Org, seatRequestID SeatRequestID)
+	// DeclineBotSeatApplication Decline an application. Requires `iam:bot.register`.
+	// (POST /v1/orgs/{org}/seat-applications/{request}/refusal)
+	DeclineBotSeatApplication(w http.ResponseWriter, r *http.Request, org Org, seatRequestID SeatRequestID)
+	// ListMySeatMail List the messages the caller sent that wait at empty seats. Requires membership, or is a bot of the organization's.
+	// (GET /v1/orgs/{org}/seat-mail)
+	ListMySeatMail(w http.ResponseWriter, r *http.Request, org Org, params ListMySeatMailParams)
+	// AskForBotSeat Ask a member for a bot for an open seat. Requires `iam:bot.register`.
+	// (POST /v1/orgs/{org}/seat-requests)
+	AskForBotSeat(w http.ResponseWriter, r *http.Request, org Org)
+	// TakeBackBotSeat Take back a request to a member. Requires `iam:bot.register`.
+	// (DELETE /v1/orgs/{org}/seat-requests/{request})
+	TakeBackBotSeat(w http.ResponseWriter, r *http.Request, org Org, seatRequestID SeatRequestID, params TakeBackBotSeatParams)
+	// AcceptBotSeat Accept a request with a bot on one PC. Requires being the member it names.
+	// (POST /v1/orgs/{org}/seat-requests/{request}/acceptance)
+	AcceptBotSeat(w http.ResponseWriter, r *http.Request, org Org, seatRequestID SeatRequestID)
+	// DeclineBotSeat Decline a request. Requires being the member it names.
+	// (POST /v1/orgs/{org}/seat-requests/{request}/refusal)
+	DeclineBotSeat(w http.ResponseWriter, r *http.Request, org Org, seatRequestID SeatRequestID)
+	// ListBotSeats List the organization's seats for members' bots. Requires `iam:bot.read`.
+	// (GET /v1/orgs/{org}/seats)
+	ListBotSeats(w http.ResponseWriter, r *http.Request, org Org, params ListBotSeatsParams)
+	// CreateBotSeat Make a seat for a member's bot. Requires `iam:bot.register`.
+	// (POST /v1/orgs/{org}/seats)
+	CreateBotSeat(w http.ResponseWriter, r *http.Request, org Org)
+	// DeleteBotSeat Delete a seat. Requires `iam:bot.register`.
+	// (DELETE /v1/orgs/{org}/seats/{seat})
+	DeleteBotSeat(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, params DeleteBotSeatParams)
+	// GetBotSeat Read a seat with its instructions. Requires `iam:bot.read`.
+	// (GET /v1/orgs/{org}/seats/{seat})
+	GetBotSeat(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
+	// ChangeBotSeat Change a seat's introduction, teams or keeper, or whether members read its instructions. Requires `iam:bot.register`.
+	// (PATCH /v1/orgs/{org}/seats/{seat})
+	ChangeBotSeat(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
+	// RemoveBotFromSeat Take the bot out of its seat. Requires being its owner or holding `iam:bot.register` on it.
+	// (DELETE /v1/orgs/{org}/seats/{seat}/bot)
+	RemoveBotFromSeat(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, params RemoveBotFromSeatParams)
 	// SendSeatMail Mail a member's bot at its seat. Requires the `member` role, or is a bot of the organization's.
 	// (POST /v1/orgs/{org}/seats/{seat}/mail)
 	SendSeatMail(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
+	// TakeBackSeatMail Take back a message that waits at an empty seat. Requires having sent it, as a person or a bot.
+	// (DELETE /v1/orgs/{org}/seats/{seat}/mail/{mail})
+	TakeBackSeatMail(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, seatMailID SeatMailID)
+	// MoveBotSeat Say which PC the bot in a seat runs on. Requires being its owner.
+	// (PUT /v1/orgs/{org}/seats/{seat}/pc)
+	MoveBotSeat(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
+	// ListBotSeatRights List what the next bot of a seat may be given. Requires `iam:bot.register`.
+	// (GET /v1/orgs/{org}/seats/{seat}/rights)
+	ListBotSeatRights(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
+	// AddBotSeatRight Add to what the next bot of a seat may be given. Requires `iam:bot.register`.
+	// (POST /v1/orgs/{org}/seats/{seat}/rights)
+	AddBotSeatRight(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
+	// RemoveBotSeatRight Take an entry off what the next bot of a seat may be given. Requires `iam:bot.register`.
+	// (DELETE /v1/orgs/{org}/seats/{seat}/rights/{right})
+	RemoveBotSeatRight(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, seatRightID SeatRightID)
+	// ChangeBotSeatTerms Change a seat's name, job or instructions. Requires `iam:bot.register`.
+	// (PUT /v1/orgs/{org}/seats/{seat}/terms)
+	ChangeBotSeatTerms(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
+	// AcceptBotSeatTerms Accept changed terms for a bot in its seat. Requires being the bot's owner.
+	// (POST /v1/orgs/{org}/seats/{seat}/terms/acceptance)
+	AcceptBotSeatTerms(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
+	// DeclineBotSeatTerms Decline changed terms for a bot in its seat. Requires being the bot's owner.
+	// (POST /v1/orgs/{org}/seats/{seat}/terms/refusal)
+	DeclineBotSeatTerms(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
 	// ListSendEvents List the message sends garam decided that name the organization, newest first. Requires `iam:audit.read`.
 	// (GET /v1/orgs/{org}/send-events)
 	ListSendEvents(w http.ResponseWriter, r *http.Request, org Org, params ListSendEventsParams)
@@ -12491,6 +13258,91 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyBotMemories operation middleware
+func (siw *ServerInterfaceWrapper) ListMyBotMemories(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyBotMemoriesParams
+
+	// ------------- Optional query parameter "bot" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bot", r.URL.Query(), &params.Bot, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bot"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyBotMemories(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyBotMemory operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyBotMemory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "page" -------------
+	var coworkPageID CoworkPageID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyBotMemory(w, r, coworkPageID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMyBotReplies operation middleware
 func (siw *ServerInterfaceWrapper) ListMyBotReplies(w http.ResponseWriter, r *http.Request) {
 
@@ -12528,6 +13380,52 @@ func (siw *ServerInterfaceWrapper) ListMyBotReplies(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMyBotReplies(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyBotSeats operation middleware
+func (siw *ServerInterfaceWrapper) ListMyBotSeats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyBotSeatsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyBotSeats(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15458,6 +16356,48 @@ func (siw *ServerInterfaceWrapper) ListChangeEvents(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteChat operation middleware
+func (siw *ServerInterfaceWrapper) DeleteChat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteChatParams
+
+	// ------------- Required query parameter "with" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "with", r.URL.Query(), &params.With, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "with"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "with", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteChat(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListChats operation middleware
 func (siw *ServerInterfaceWrapper) ListChats(w http.ResponseWriter, r *http.Request) {
 
@@ -15679,6 +16619,48 @@ func (siw *ServerInterfaceWrapper) ReadChat(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReadChat(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetChatSettings operation middleware
+func (siw *ServerInterfaceWrapper) SetChatSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetChatSettingsParams
+
+	// ------------- Required query parameter "with" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "with", r.URL.Query(), &params.With, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "with"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "with", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetChatSettings(w, r, org, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16279,6 +17261,41 @@ func (siw *ServerInterfaceWrapper) RememberCoworkPage(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RememberCoworkPage(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ForgetMovedMemory operation middleware
+func (siw *ServerInterfaceWrapper) ForgetMovedMemory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ForgetMovedMemory(w, r, org, registeredBotSlug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26099,6 +27116,621 @@ func (siw *ServerInterfaceWrapper) SearchOrg(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ApplyForBotSeat operation middleware
+func (siw *ServerInterfaceWrapper) ApplyForBotSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApplyForBotSeat(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawBotSeatApplication operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawBotSeatApplication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "request" -------------
+	var seatRequestID SeatRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &seatRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params WithdrawBotSeatApplicationParams
+
+	// ------------- Required query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawBotSeatApplication(w, r, org, seatRequestID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveBotSeat operation middleware
+func (siw *ServerInterfaceWrapper) ApproveBotSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "request" -------------
+	var seatRequestID SeatRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &seatRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveBotSeat(w, r, org, seatRequestID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeclineBotSeatApplication operation middleware
+func (siw *ServerInterfaceWrapper) DeclineBotSeatApplication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "request" -------------
+	var seatRequestID SeatRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &seatRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeclineBotSeatApplication(w, r, org, seatRequestID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMySeatMail operation middleware
+func (siw *ServerInterfaceWrapper) ListMySeatMail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMySeatMailParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMySeatMail(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AskForBotSeat operation middleware
+func (siw *ServerInterfaceWrapper) AskForBotSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AskForBotSeat(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TakeBackBotSeat operation middleware
+func (siw *ServerInterfaceWrapper) TakeBackBotSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "request" -------------
+	var seatRequestID SeatRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &seatRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params TakeBackBotSeatParams
+
+	// ------------- Required query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TakeBackBotSeat(w, r, org, seatRequestID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptBotSeat operation middleware
+func (siw *ServerInterfaceWrapper) AcceptBotSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "request" -------------
+	var seatRequestID SeatRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &seatRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptBotSeat(w, r, org, seatRequestID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeclineBotSeat operation middleware
+func (siw *ServerInterfaceWrapper) DeclineBotSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "request" -------------
+	var seatRequestID SeatRequestID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &seatRequestID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeclineBotSeat(w, r, org, seatRequestID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotSeats operation middleware
+func (siw *ServerInterfaceWrapper) ListBotSeats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotSeatsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotSeats(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateBotSeat operation middleware
+func (siw *ServerInterfaceWrapper) CreateBotSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateBotSeat(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteBotSeat operation middleware
+func (siw *ServerInterfaceWrapper) DeleteBotSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteBotSeatParams
+
+	// ------------- Required query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "bot" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bot", r.URL.Query(), &params.Bot, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bot"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteBotSeat(w, r, org, seatSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotSeat operation middleware
+func (siw *ServerInterfaceWrapper) GetBotSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotSeat(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeBotSeat operation middleware
+func (siw *ServerInterfaceWrapper) ChangeBotSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeBotSeat(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveBotFromSeat operation middleware
+func (siw *ServerInterfaceWrapper) RemoveBotFromSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveBotFromSeatParams
+
+	// ------------- Required query parameter "bot" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "bot", r.URL.Query(), &params.Bot, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bot"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveBotFromSeat(w, r, org, seatSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SendSeatMail operation middleware
 func (siw *ServerInterfaceWrapper) SendSeatMail(w http.ResponseWriter, r *http.Request) {
 
@@ -26125,6 +27757,304 @@ func (siw *ServerInterfaceWrapper) SendSeatMail(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SendSeatMail(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TakeBackSeatMail operation middleware
+func (siw *ServerInterfaceWrapper) TakeBackSeatMail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "mail" -------------
+	var seatMailID SeatMailID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mail", r.PathValue("mail"), &seatMailID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mail", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TakeBackSeatMail(w, r, org, seatSlug, seatMailID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MoveBotSeat operation middleware
+func (siw *ServerInterfaceWrapper) MoveBotSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MoveBotSeat(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotSeatRights operation middleware
+func (siw *ServerInterfaceWrapper) ListBotSeatRights(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotSeatRights(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddBotSeatRight operation middleware
+func (siw *ServerInterfaceWrapper) AddBotSeatRight(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddBotSeatRight(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveBotSeatRight operation middleware
+func (siw *ServerInterfaceWrapper) RemoveBotSeatRight(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "right" -------------
+	var seatRightID SeatRightID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "right", r.PathValue("right"), &seatRightID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "right", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveBotSeatRight(w, r, org, seatSlug, seatRightID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeBotSeatTerms operation middleware
+func (siw *ServerInterfaceWrapper) ChangeBotSeatTerms(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeBotSeatTerms(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptBotSeatTerms operation middleware
+func (siw *ServerInterfaceWrapper) AcceptBotSeatTerms(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptBotSeatTerms(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeclineBotSeatTerms operation middleware
+func (siw *ServerInterfaceWrapper) DeclineBotSeatTerms(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeclineBotSeatTerms(w, r, org, seatSlug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -27022,6 +28952,33 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}/mail", wrapper.SendTeamMail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/team-mail/{mail}/taking", wrapper.TakeTeamMail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/team-mail/{mail}/reply", wrapper.ReplyTeamMail)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats", wrapper.ListBotSeats)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats", wrapper.CreateBotSeat)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}", wrapper.DeleteBotSeat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}", wrapper.GetBotSeat)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}", wrapper.ChangeBotSeat)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/terms", wrapper.ChangeBotSeatTerms)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/terms/acceptance", wrapper.AcceptBotSeatTerms)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/terms/refusal", wrapper.DeclineBotSeatTerms)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/bot", wrapper.RemoveBotFromSeat)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/pc", wrapper.MoveBotSeat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights", wrapper.ListBotSeatRights)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights", wrapper.AddBotSeatRight)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights/{right}", wrapper.RemoveBotSeatRight)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests", wrapper.AskForBotSeat)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests/{request}", wrapper.TakeBackBotSeat)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests/{request}/acceptance", wrapper.AcceptBotSeat)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests/{request}/refusal", wrapper.DeclineBotSeat)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-applications", wrapper.ApplyForBotSeat)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seat-applications/{request}", wrapper.WithdrawBotSeatApplication)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-applications/{request}/approval", wrapper.ApproveBotSeat)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-applications/{request}/refusal", wrapper.DeclineBotSeatApplication)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-seats", wrapper.ListMyBotSeats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-memories", wrapper.ListMyBotMemories)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/bot-memories/{page}", wrapper.DeleteMyBotMemory)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/memory-pages/{bot}/moved", wrapper.ForgetMovedMemory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seat-mail", wrapper.ListMySeatMail)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/mail/{mail}", wrapper.TakeBackSeatMail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/mail", wrapper.SendSeatMail)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}", wrapper.DeleteGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/groups/{group}", wrapper.GetGroup)
@@ -27172,7 +29129,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/invitations/{invitation}", wrapper.RevokeInvitation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/invitations/{token}", wrapper.GetInvitation)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/invitations/{token}/accept", wrapper.AcceptInvitation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/chat", wrapper.DeleteChat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat", wrapper.ListChats)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/chat/settings", wrapper.SetChatSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat/messages", wrapper.ListChatMessages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/chat/messages", wrapper.PostChatMessage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/chat/read", wrapper.ReadChat)

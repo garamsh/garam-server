@@ -121,8 +121,9 @@ describe("the routes Admin holds, opened by a member", () => {
 
     expect([...listed].sort()).toEqual(
       [
-        // Products is every member's.
+        // Products and the bots are every member's.
         ...ROUTES.map(([segment]) => segment),
+        "agents",
         "products",
         "registered-bots",
         "settings",

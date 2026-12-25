@@ -139,7 +139,7 @@ describe("the organization's Cowork home", () => {
     );
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      /^Acme\s*1$/,
+      /^Cowork$/,
     );
     expect(screen.getByRole("link", { name: "Launch plan" })).toHaveAttribute(
       "href",

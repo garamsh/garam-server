@@ -133,18 +133,9 @@ function Rows({
       open: at ? (current ?? undefined) : undefined,
     });
   };
-  const drawer = (
-    work: () => Promise<unknown>,
-    refusal: "cowork.noDrawers" | "cowork.pageNoDrawer",
-  ) => run(() => drawerWrite(work, () => notify(t(refusal))));
-  const newDrawer = () =>
-    drawer(async () => {
-      const made = await port.createPage(null, childrenOf(null).at(-1)?.id, {
-        drawer: true,
-      });
-      open(made.id);
-    }, "cowork.pageNoDrawer");
-
+  // A server that knows no drawers leaves the page a page, and is said so.
+  const drawer = (work: () => Promise<unknown>) =>
+    run(() => drawerWrite(work, () => notify(t("cowork.noDrawers"))));
   const rules = {
     owner: shell.people.find((p) => p.owner)?.id ?? "",
     orgDefault: "edit" as const,
@@ -217,13 +208,9 @@ function Rows({
           if (folder) notify(env.t("drawer.noFolders"));
           sendToDrawer(env, id, dropped);
         }}
-        onNewDrawer={
-          shell.drawers && shell.mayWrite ? () => void newDrawer() : undefined
-        }
         onDrawer={
           shell.drawers
-            ? (id, on) =>
-                void drawer(() => port.setDrawer!(id, on), "cowork.noDrawers")
+            ? (id, on) => void drawer(() => port.setDrawer!(id, on))
             : undefined
         }
         mayBeDrawer={(page) => {

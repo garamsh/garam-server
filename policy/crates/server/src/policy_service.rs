@@ -1,10 +1,9 @@
-use std::str::FromStr;
 use std::sync::Arc;
 
-use cedar_policy::{EntityId, EntityTypeName, EntityUid};
+use cedar_policy::EntityUid;
 use decision::{
-    Decision, Engine, EntityRef, EntitySource, Evaluation, Gathered, OnePass, OrgGrn, Outcome,
-    PolicySource, Reason,
+    BatchSource, Decision, Engine, EntityRef, EntitySource, Evaluation, Gathered, OnePass, OrgGrn,
+    Outcome, PolicySource, Reason, entity_uid,
 };
 use futures_util::stream::{self, StreamExt, TryStreamExt};
 use serde_json::json;
@@ -29,6 +28,9 @@ const QUESTIONS_AT_ONCE: usize = 4;
 /// once. Each holds a connection while it reads, so this leaves some of
 /// the pool to the calls that are no batch.
 const BATCHED_QUESTIONS_AT_ONCE: usize = 8;
+/// How many questions of a batch are posed before the thread is let go,
+/// a few milliseconds of work.
+const POSED_AT_ONCE: usize = 32;
 /// The most changes one request holds.
 const MAX_CHANGES: usize = 1000;
 /// The one kind of actor a question names (ADR-0362 decision 6).
@@ -172,7 +174,7 @@ impl<P, E> Service<P, E> {
     }
 }
 
-impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
+impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
     /// Answers one question: what both transports' single evaluation
     /// reaches.
     pub(crate) async fn evaluate_one(
@@ -189,7 +191,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             without_permits: request.without_permits,
             actor: request.actor.as_ref(),
         };
-        let posed = self.pose(principal, question).await?;
+        let posed = self.pose(&self.entities, principal, question).await?;
         self.answer(&self.policies, principal, posed).await
     }
 
@@ -200,16 +202,15 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
     /// `owner` is its organization's own and is the subject's only
     /// where the subject is that organization. A bot the store does not
     /// hold is nobody's, so the question is refused.
-    async fn check_owner(&self, subject: &EntityRef<'_>, bot: &str) -> Result<(), ServiceError> {
+    async fn check_owner(
+        entities: &impl EntitySource,
+        subject: &EntityRef<'_>,
+        bot: &str,
+    ) -> Result<(), ServiceError> {
         const NOT_OWNED: ServiceError = ServiceError::ActorNotSubjects;
-        let uid = |entity_type: &str, id: &str| {
-            EntityTypeName::from_str(entity_type)
-                .map(|name| EntityUid::from_type_name_and_id(name, EntityId::new(id)))
-                .map_err(|_| NOT_OWNED)
-        };
-        let (bot_uid, subject_uid) = (uid(BOT_TYPE, bot)?, uid(subject.entity_type, subject.id)?);
-        let slice = self
-            .entities
+        let uid = |entity| entity_uid(entity).map_err(|_| NOT_OWNED);
+        let (bot_uid, subject_uid) = (uid(bot_named(bot))?, uid(*subject)?);
+        let slice = entities
             .slice(&bot_uid, &subject_uid)
             .await
             .map_err(|cause| ServiceError::Decision(decision::Error::EntityRead(cause)))?;
@@ -241,20 +242,18 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
     /// its own side is tenant isolation alone (ADR-0366).
     async fn pose<'a>(
         &self,
+        entities: &(impl EntitySource + Sync),
         principal: &Principal,
         question: Question<'a>,
     ) -> Result<Posed<'a>, ServiceError> {
         let outside = principal.outside();
-        let asked = question.evaluation(outside.is_some())?;
-        if !principal.asks(asked.action, &asked.resource) {
-            return Err(ServiceError::OutOfScope("a question"));
-        }
+        let asked = in_scope(principal, &question)?;
         let bot = self.bot(question.actor)?;
         let asked = asked.acted(bot.is_some());
         // What a registered service asks names no entity this store
         // holds, so its bot is held to the registration alone.
         if let (Some(bot), None) = (bot, &outside) {
-            self.check_owner(&asked.subject, bot).await?;
+            Self::check_owner(entities, &asked.subject, bot).await?;
         }
         let owner = self.organization_asking(outside.is_some(), asked.subject);
         if owner.is_some() && bot.is_none() {
@@ -279,8 +278,11 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         });
         let evaluation = as_named(&asked, named.as_ref());
         let owner_side = match &owner {
-            Some(org) => Side::Decided(self.decide_org_owner(outside, &evaluation, org).await?),
-            None => Side::Gathered(Box::new(self.gather(outside, &evaluation).await?)),
+            Some(org) => Side::Decided(
+                self.decide_org_owner(entities, outside, &evaluation, org)
+                    .await?,
+            ),
+            None => Side::Gathered(Box::new(self.gather(entities, outside, &evaluation).await?)),
         };
         let bot_side = match bot {
             Some(bot) => {
@@ -289,16 +291,13 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
                         entity_type: evaluation.subject.entity_type,
                         id: caller,
                     },
-                    _ => EntityRef {
-                        entity_type: BOT_TYPE,
-                        id: bot,
-                    },
+                    _ => bot_named(bot),
                 };
                 let as_bot = Evaluation {
                     subject,
                     ..evaluation.clone()
                 };
-                Some(self.gather(outside, &as_bot).await?)
+                Some(self.gather(entities, outside, &as_bot).await?)
             }
             None => None,
         };
@@ -359,6 +358,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
     /// binds, and any other's from the store.
     async fn gather(
         &self,
+        entities: &(impl EntitySource + Sync),
         outside: Option<&Registration>,
         evaluation: &Evaluation<'_>,
     ) -> Result<Gathered, ServiceError> {
@@ -370,7 +370,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             )?;
             return Ok(self.engine.gather(&Fixed::of(slice), evaluation).await?);
         }
-        Ok(self.engine.gather(&self.entities, evaluation).await?)
+        Ok(self.engine.gather(entities, evaluation).await?)
     }
 
     /// Decides an organization's own side of a question its bot asks,
@@ -378,6 +378,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
     /// reads the rest.
     async fn decide_org_owner(
         &self,
+        entities: &(impl EntitySource + Sync),
         outside: Option<&Registration>,
         evaluation: &Evaluation<'_>,
         org: &OrgGrn,
@@ -395,19 +396,8 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         }
         Ok(self
             .engine
-            .evaluate_org_owner(&self.entities, org, evaluation.resource)
+            .evaluate_org_owner(entities, org, evaluation.resource)
             .await?)
-    }
-
-    /// Poses one entry of a batch, or gives the answer that refuses it.
-    async fn pose_entry<'a>(
-        &self,
-        principal: &Principal,
-        question: Question<'a>,
-    ) -> Result<Result<Posed<'a>, proto::EvaluateResponse>, ServiceError> {
-        // Never closed, so this waits for a permit and does not fail.
-        let _permit = self.batched.acquire().await.ok();
-        or_refused(self.pose(principal, question).await)
     }
 
     /// Answers one entry of a batch, one refused as it was posed with
@@ -427,8 +417,39 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         Ok(answer.unwrap_or_else(|refusal| refusal))
     }
 
-    /// Answers a batch: every question's entities are read before any
-    /// policy, so none is decided by policies older than its entities.
+    /// The entities a question names, to be read ahead of it: none for
+    /// what a registered service asks, which reads no store. One that
+    /// names no entity is left to be refused as it is posed, and one the
+    /// caller may not ask is refused before anything is read.
+    fn named_by(
+        &self,
+        principal: &Principal,
+        question: &Question<'_>,
+    ) -> Result<Vec<EntityUid>, ServiceError> {
+        let asked = match in_scope(principal, question) {
+            Ok(asked) => asked,
+            Err(refused @ ServiceError::OutOfScope(_)) => return Err(refused),
+            Err(_) => return Ok(Vec::new()),
+        };
+        let (Ok(bot), None) = (self.bot(question.actor), principal.outside()) else {
+            return Ok(Vec::new());
+        };
+        Ok([
+            Some(asked.subject),
+            Some(asked.resource),
+            bot.map(bot_named),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(|entity| entity_uid(entity).ok())
+        .collect())
+    }
+}
+
+impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
+    /// Answers a batch: every question's entities are read, at once,
+    /// before any policy, so none is decided by policies older than its
+    /// entities.
     pub(crate) async fn answer_batch(
         &self,
         principal: &Principal,
@@ -450,22 +471,38 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
                 .map(|entry| Question::of_entry(request, entry))
                 .collect()
         };
-        // Taken several at a time and kept in the order asked: the first
-        // fault of the whole call in that order is the one it answers,
-        // one of reading entities before one of reading policies.
-        // Collected before they are streamed: a closure the stream held
-        // would have to name the lifetime of every entry it borrows.
-        let posing: Vec<_> = questions
-            .into_iter()
-            .map(|question| self.pose_entry(principal, question))
-            .collect();
-        let posed: Vec<_> = stream::iter(posing)
-            .buffered(QUESTIONS_AT_ONCE)
-            .try_collect()
-            .await?;
+        let mut named = Vec::with_capacity(questions.len() * 2);
+        for question in &questions {
+            named.extend(self.named_by(principal, question)?);
+        }
+        let entities = {
+            // Never closed, so this waits for a permit and does not fail.
+            let _permit = self.batched.acquire().await.ok();
+            self.entities
+                .hold(&named)
+                .await
+                .map_err(|cause| ServiceError::Decision(decision::Error::EntityRead(cause)))?
+        };
+        // The first fault of the whole call in the order asked is the one
+        // it answers, one of reading entities before one of reading
+        // policies.
+        let mut posed = Vec::with_capacity(questions.len());
+        let mut questions = questions.into_iter().peekable();
+        while questions.peek().is_some() {
+            // Posing what was read waits for nothing, so a long batch
+            // lets other calls have the thread, and takes its turn among
+            // the other batches again.
+            tokio::task::yield_now().await;
+            let _permit = self.batched.acquire().await.ok();
+            for question in questions.by_ref().take(POSED_AT_ONCE) {
+                posed.push(or_refused(self.pose(&entities, principal, question).await)?);
+            }
+        }
         // What one question reads of the organization's policies answers
         // the rest of this batch, and no later one.
         let policies = OnePass::new(&self.policies);
+        // Collected before they are streamed: a closure the stream held
+        // would have to name the lifetime of every entry it borrows.
         let answering: Vec<_> = posed
             .into_iter()
             .map(|posed| self.answer_entry(&policies, principal, posed))
@@ -540,6 +577,27 @@ impl<P, E: EntitySink> Service<P, E> {
     }
 }
 
+/// What a question asks, refused where the caller may not ask it.
+fn in_scope<'a>(
+    principal: &Principal,
+    question: &Question<'a>,
+) -> Result<Evaluation<'a>, ServiceError> {
+    let asked = question.evaluation(principal.outside().is_some())?;
+    if principal.asks(asked.action, &asked.resource) {
+        Ok(asked)
+    } else {
+        Err(ServiceError::OutOfScope("a question"))
+    }
+}
+
+/// The bot a question's actor names.
+fn bot_named(id: &str) -> EntityRef<'_> {
+    EntityRef {
+        entity_type: BOT_TYPE,
+        id,
+    }
+}
+
 /// A count the wire carries. `MAX_CHANGES` keeps it far below the limit
 /// this saturates at.
 fn count(value: usize) -> u32 {
@@ -550,7 +608,7 @@ fn count(value: usize) -> u32 {
 impl<P, E> PolicyService for Service<P, E>
 where
     P: PolicySource + Send + Sync + 'static,
-    E: EntitySource + EntitySink + Send + Sync + 'static,
+    E: BatchSource + EntitySink + Send + Sync + 'static,
 {
     async fn evaluate(
         &self,
@@ -682,6 +740,17 @@ where
     ) -> Result<Response<proto::AnyPolicyDecidesResponse>, Status> {
         let principal = principal_of(&request).map_err(|e| to_status(&e))?;
         let done = Service::any_policy_decides(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
+    async fn policies_naming(
+        &self,
+        request: Request<proto::PoliciesNamingRequest>,
+    ) -> Result<Response<proto::PoliciesNamingResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::policies_naming(self, &principal, request.get_ref())
             .await
             .map_err(|e| to_status(&e))?;
         Ok(Response::new(done))

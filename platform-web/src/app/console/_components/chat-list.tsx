@@ -1,9 +1,16 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
+import {
+  ArchiveFilter,
+  ChatSelectionBar,
+  DeleteChatDialog,
+  ManagedChatRow,
+  RenameChatDialog,
+} from "@garam/design/chat/manage.tsx";
 import { UnreadDot } from "@garam/design/components/unread-dot";
 import { Button } from "@garam/design/ui/button";
 import {
@@ -13,13 +20,19 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
+import { deleteChat, setChatSettings } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { UnreadLine } from "./unread-line";
+import { chatKind, chatTitle, onOwnPc } from "./chat-kind";
 import { ChatPreviewRow, ChatRow, OrgMark } from "./chat-rows";
 import { moreChats } from "./load-more-chats";
+import { chatHref, orgHref } from "./navigation";
 import type { ShellChat, ShellChats } from "./org-shell";
 import { useStatuses } from "./use-statuses";
+
+/** As long as a chat's name may be. */
+const CHAT_NAME = 80;
 
 /**
  * The caller's chats, the latest first, with an unread count on each
@@ -28,7 +41,9 @@ import { useStatuses } from "./use-statuses";
  * last message. The first page is what the server read; "More chats"
  * reads the next by its cursor and adds it below. What was added stays
  * through a new read of the first page, whose rows lead: a chat both
- * hold is shown once, as the newer read has it.
+ * hold is shown once, as the newer read has it. A row's menu names,
+ * archives and deletes the chat, and the archived ones are listed in
+ * their place while asked for (ADR-0413).
  */
 export function ChatList({
   org,
@@ -64,8 +79,31 @@ export function ChatList({
     setSeen(current);
     if (only && open !== null && only !== org) setOnly(undefined);
   }
+  const router = useRouter();
+  const [inArchive, setInArchive] = useState(false);
+  // The chats picked, while picking.
+  const [picked, setPicked] = useState<ReadonlySet<string>>();
+  const [naming, setNaming] = useState<ShellChat>();
+  const [removing, setRemoving] = useState<ShellChat[]>();
+  const [refused, setRefused] = useState<string>();
   const [pending, start] = useTransition();
   const [failed, setFailed] = useState(false);
+  const list = useRef<HTMLElement>(null);
+  // Where focus goes once the dialog closes over deleted rows: the row
+  // beside them, or with none, the list.
+  const afterDelete = useRef<{ href: string | null }>(undefined);
+  useEffect(() => {
+    const to = afterDelete.current;
+    if (removing || !to) return;
+    afterDelete.current = undefined;
+    // After the dialog's own return of focus, to a button now gone.
+    setTimeout(() => {
+      const row =
+        to.href &&
+        list.current?.querySelector<HTMLElement>(`a[href="${to.href}"]`);
+      (row || list.current)?.focus();
+    });
+  }, [removing]);
   // An organization the newest read does not name, or whose chat the
   // caller may no longer read, leaves nothing behind.
   const member = (id: string) =>
@@ -151,12 +189,102 @@ export function ChatList({
     ]),
   ].sort((x, y) => x[1].localeCompare(y[1]));
   const chosen = orgs.length > 1 ? orgs.find(([id]) => id === only) : undefined;
-  const shown = chosen ? rows.filter((c) => c.org === chosen[0]) : rows;
+  // With nothing archived there is no archive to be in.
+  const anyArchived = rows.some((c) => c.archived);
+  // A page not read yet may hold one, so the archive is offered then too.
+  const mayArchive = anyArchived || more !== null;
+  const archive = inArchive && mayArchive;
+  const shown = rows.filter(
+    (c) => !!c.archived === archive && (!chosen || c.org === chosen[0]),
+  );
+  const marked = shown.filter((c) => picked?.has(keyOf(c)));
+  const stopPicking = () => setPicked(undefined);
+  const flip = (key: string) =>
+    setPicked((was) => {
+      const next = new Set(was);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  // A new read carries what was done to the first page's rows; the rows
+  // added under it are read no more, so theirs is kept here.
+  const amend = (chat: ShellChat, to: Partial<ShellChat> | null) =>
+    setAdded(
+      (was) =>
+        was && {
+          ...was,
+          rows: was.rows.flatMap((c) =>
+            keyOf(c) !== keyOf(chat) ? [c] : to ? [{ ...c, ...to }] : [],
+          ),
+        },
+    );
+  // The chat on screen leaves it once it is put away or deleted.
+  const leave = (chats: readonly ShellChat[]) => {
+    if (chats.some((c) => keyOf(c) === current))
+      router.push(orgHref(org, "chat"));
+  };
+  const archiveThese = async (ones: ShellChat[]) => {
+    setRefused(undefined);
+    stopPicking();
+    const done: ShellChat[] = [];
+    for (const one of ones) {
+      const answer = await setChatSettings(one, { archived: !archive });
+      if (answer.status === "error") {
+        setRefused(answer.message);
+        continue;
+      }
+      amend(one, { archived: !archive });
+      done.push(one);
+    }
+    if (!archive) leave(done);
+  };
+  const removeThese = async (ones: ShellChat[]) => {
+    const left: ShellChat[] = [];
+    let reason = "";
+    for (const one of ones) {
+      const answer = await deleteChat(one);
+      if (answer.status === "error") {
+        left.push(one);
+        reason = answer.message;
+      } else amend(one, null);
+    }
+    const gone = ones.filter((one) => !left.includes(one));
+    if (gone.length > 0) {
+      const went = new Set(gone.map(keyOf));
+      const first = shown.findIndex((c) => went.has(keyOf(c)));
+      const stays = (c: ShellChat) => !went.has(keyOf(c));
+      const beside =
+        shown.slice(first + 1).find(stays) ??
+        shown.slice(0, first).findLast(stays);
+      afterDelete.current = {
+        href: beside ? chatHref(beside.org, beside.with) : null,
+      };
+    }
+    leave(gone);
+    stopPicking();
+    if (left.length === 0) return;
+    // Confirming again goes on with what did not go.
+    setRemoving(left);
+    return {
+      failure:
+        left.length > 1
+          ? t("chat.deleteSomeFailed", { count: left.length })
+          : t("chat.deleteFailed", { reason }),
+    };
+  };
+  // Only a chat with a bot is deleted: one between members is the
+  // other's too.
+  const deletable = (chat: ShellChat) => chatKind(chat.with) === "agent";
+  const remove = (ones: ShellChat[]) => {
+    const some = ones.filter(deletable);
+    if (some.length > 0) setRemoving(some);
+  };
 
   return (
     <nav
+      ref={list}
+      tabIndex={-1}
       aria-label={t("chat.list")}
-      className="flex flex-col [--status-surface:var(--sidebar)]"
+      className="flex flex-col rounded-md outline-none [--status-surface:var(--sidebar)] focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       {orgs.length > 1 && (
         <OrgFilter
@@ -178,31 +306,83 @@ export function ChatList({
           again={() => readPage(one.token, one.org)}
         />
       ))}
-      <ul className="flex flex-col gap-px">
-        {shown.map((chat) =>
-          preview ? (
-            <ChatPreviewRow
-              key={keyOf(chat)}
-              chat={chat}
-              status={statusOf(chat.org, chat.with)}
-              read={chats.read}
-            />
-          ) : (
-            <ChatRow
-              key={keyOf(chat)}
-              chat={chat}
-              current={keyOf(chat) === current}
-              status={statusOf(chat.org, chat.with)}
-              read={chats.read}
-              onNavigate={onNavigate}
-            />
-          ),
-        )}
+      {picked && (
+        <ChatSelectionBar
+          count={marked.length}
+          words={{
+            count: (count) => t("chat.picked", { count }),
+            archive: t("chat.archive"),
+            unarchive: t("chat.unarchive"),
+            remove: t("chat.delete"),
+            cancel: t("chat.cancel"),
+          }}
+          archived={archive}
+          archive={() => void archiveThese(marked)}
+          remove={() => remove(marked)}
+          cancel={stopPicking}
+        />
+      )}
+      {refused && (
+        <p role="alert" className="px-2 py-1 text-xs text-danger">
+          {refused}
+        </p>
+      )}
+      <ul
+        aria-label={archive ? t("chat.archived") : t("chat.chats")}
+        className="flex flex-col gap-px"
+      >
+        {shown.map((chat) => {
+          const key = keyOf(chat);
+          return (
+            <ManagedChatRow
+              key={key}
+              name={chatTitle(chat, t)}
+              words={{
+                more: (name) => t("chat.manage", { name }),
+                rename: t("chat.rename"),
+                archive: t("chat.archive"),
+                unarchive: t("chat.unarchive"),
+                select: t("chat.select"),
+                remove: t("chat.delete"),
+              }}
+              archived={archive}
+              selection={
+                picked && {
+                  picked: picked.has(key),
+                  toggle: () => flip(key),
+                }
+              }
+              rename={() => setNaming(chat)}
+              archive={() => void archiveThese([chat])}
+              remove={deletable(chat) ? () => remove([chat]) : undefined}
+              select={() => flip(key)}
+            >
+              {preview ? (
+                <ChatPreviewRow
+                  chat={chat}
+                  status={statusOf(chat.org, chat.with)}
+                  read={chats.read}
+                />
+              ) : (
+                <ChatRow
+                  chat={chat}
+                  current={key === current}
+                  status={statusOf(chat.org, chat.with)}
+                  read={chats.read}
+                  onNavigate={onNavigate}
+                />
+              )}
+            </ManagedChatRow>
+          );
+        })}
       </ul>
-      {chosen && shown.length === 0 && (
+      {chosen && !archive && shown.length === 0 && (
         <p role="note" className="px-2 py-1.5 text-sm text-muted-foreground">
           {t("chat.orgNone")}
         </p>
+      )}
+      {shown.length === 0 && more && !pending && !failed && (
+        <ReadOn more={more} />
       )}
       {more && (
         <Button
@@ -220,8 +400,69 @@ export function ChatList({
           {t("chat.moreFailed")}
         </p>
       )}
+      {mayArchive && (
+        <div className="flex px-2 py-1">
+          <ArchiveFilter
+            label={t("chat.archived")}
+            on={archive}
+            toggle={() => {
+              setInArchive(!archive);
+              stopPicking();
+            }}
+          />
+        </div>
+      )}
+      {naming && (
+        <RenameChatDialog
+          words={{
+            title: t("chat.rename"),
+            field: t("chat.name"),
+            save: t("chat.save"),
+            cancel: t("chat.cancel"),
+          }}
+          name={naming.named ?? ""}
+          placeholder={chatTitle({ name: naming.name }, t)}
+          maxLength={CHAT_NAME}
+          save={async (name) => {
+            const answer = await setChatSettings(naming, { name });
+            if (answer.status === "error") return answer.message;
+            amend(naming, { named: name || undefined });
+            return undefined;
+          }}
+          close={() => setNaming(undefined)}
+        />
+      )}
+      {removing && (
+        <DeleteChatDialog
+          words={{
+            title:
+              removing.length === 1
+                ? t("chat.deleteTitle", { name: chatTitle(removing[0], t) })
+                : t("chat.deleteTitleMany", { count: removing.length }),
+            line: removing.some((c) => onOwnPc(c.with))
+              ? t("chat.deleteLinePc")
+              : t("chat.deleteLine"),
+            action: t("chat.delete"),
+            working: t("chat.deleting"),
+            cancel: t("chat.cancel"),
+            done: t("chat.ok"),
+          }}
+          confirm={() => removeThese(removing)}
+          close={() => setRemoving(undefined)}
+        />
+      )}
     </nav>
   );
+}
+
+/**
+ * Reads the next page where those read hold nothing to list, as when
+ * every chat of the first page is archived.
+ */
+function ReadOn({ more }: { more: () => void }) {
+  const read = useRef(more);
+  useEffect(() => read.current(), []);
+  return null;
 }
 
 /** Above this many, the organizations are one button's menu. */

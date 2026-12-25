@@ -20,6 +20,4 @@ export const botModelUsageEn = {
     "reached a limit {count} times, the last",
   "botModelUsage.limitName.requests": "requests per minute",
   "botModelUsage.limitName.tokens": "tokens per day",
-  "botModelUsage.note":
-    "Model usage is as the cluster's LLM gateway reports it, for your information. It never counts toward a plan.",
 } as const;

@@ -16,14 +16,15 @@ mod status;
 mod tls;
 
 use std::future::Future;
+use std::str::FromStr;
 use std::time::Duration;
 
 use audit::Recorder;
-use decision::{Engine, EntitySource, PolicySource};
+use decision::{BatchSource, Engine, PolicySource};
 use entity::EntityStore;
 use grant::PolicyStore;
 use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tls::Incoming;
 use tokio::net::TcpListener;
 use tonic::service::Routes;
@@ -80,9 +81,16 @@ pub struct Listeners {
 
 /// Opens the service's database. It applies nothing: `migrate` does,
 /// as a job of its own.
+///
+/// Every statement here looks keys up and takes milliseconds, and the
+/// planner, which cannot know how few rows a recursive one reaches,
+/// guesses so many that `PostgreSQL` would compile it for over 100 ms.
 pub async fn connect(url: &str) -> Result<PgPool, Error> {
+    let options = PgConnectOptions::from_str(url)
+        .map_err(Error::Database)?
+        .options([("jit", "off")]);
     PgPoolOptions::new()
-        .connect(url)
+        .connect_with(options)
         .await
         .map_err(Error::Database)
 }
@@ -104,7 +112,7 @@ pub fn authenticated<P, E>(
 ) -> InterceptedService<PolicyServiceServer<Service<P, E>>, Verifier>
 where
     P: PolicySource + Send + Sync + 'static,
-    E: EntitySource + EntitySink + Send + Sync + 'static,
+    E: BatchSource + EntitySink + Send + Sync + 'static,
 {
     PolicyServiceServer::with_interceptor(service, verifier)
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/machineapi"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -36,6 +37,22 @@ type chatTurns struct {
 	claimed map[string]chat.Turn
 	calls   []string
 	replies map[string]string
+	// forgets are the names yet to be forgotten, and next the token a
+	// page of them answers.
+	forgets []string
+	next    *string
+}
+
+func (c *chatTurns) Forgets(_ context.Context, b grn.GRN, _ listfilter.Page) ([]string, *string, error) {
+	c.record("forgets " + b.String())
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.forgets, c.next, nil
+}
+
+func (c *chatTurns) Forgot(_ context.Context, b grn.GRN, conversation string) error {
+	c.record("forgot " + b.String() + " " + conversation)
+	return nil
 }
 
 func (c *chatTurns) record(call string) {
@@ -138,14 +155,20 @@ func chatOf(g grn.GRN, route string) string {
 // for path, and answers the status and the body.
 func (c chatServed) call(t *testing.T, path, query, body string) (int, []byte) {
 	t.Helper()
+	return c.send(t, http.MethodPost, path, query, body)
+}
+
+// send is call with a method of its own.
+func (c chatServed) send(t *testing.T, method, path, query, body string) (int, []byte) {
+	t.Helper()
 	var reader io.Reader
 	if body != "" {
 		reader = strings.NewReader(body)
 	}
-	req, err := http.NewRequest(http.MethodPost, c.base+path+query, reader)
+	req, err := http.NewRequest(method, c.base+path+query, reader)
 	require.NoError(t, err)
 	req.Header.Set("Authorization", "DPoP "+botValue)
-	req.Header.Set(dpop.Header, c.key.Proof(t, http.MethodPost, mailboxOrigin+path, "", botValue))
+	req.Header.Set(dpop.Header, c.key.Proof(t, method, mailboxOrigin+path, "", botValue))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -286,4 +309,33 @@ func TestReplyBotChat_KeepsOneAnswerPerTurnAndRefusesAnyOther(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, status, "an empty answer")
 	status, _ = c.call(t, chatOf(g, "/turns/turn-9/reply"), "", `{"body":"pong"}`)
 	assert.Equal(t, http.StatusNotFound, status, "a turn the bot was not handed")
+}
+
+// TestBotChatForgets_NamesTheTokensBotsOwnAndTakesAnAcknowledgedOneOff
+// holds the two routes of ADR-0413.
+func TestBotChatForgets_NamesTheTokensBotsOwnAndTakesAnAcknowledgedOneOff(t *testing.T) {
+	g := botGRN("acme", "0a1b2c3d4e5f6071")
+	served := serveChat(t, g, &decider{})
+	next := "page-2"
+	served.turns.forgets = []string{"00000000-0000-0000-0000-000000000001"}
+	served.turns.next = &next
+
+	status, body := served.send(t, http.MethodGet, chatOf(g, "/forgets"), "", "")
+	require.Equal(t, http.StatusOK, status, string(body))
+	var list machinegen.BotChatForgetList
+	require.NoError(t, json.Unmarshal(body, &list))
+	assert.Equal(t, machinegen.BotChatForgetList{Conversations: served.turns.forgets, NextPageToken: &next}, list)
+
+	status, body = served.send(t, http.MethodDelete, chatOf(g, "/forgets/00000000-0000-0000-0000-000000000001"), "", "")
+	assert.Equal(t, http.StatusNoContent, status, string(body))
+	status, _ = served.send(t, http.MethodDelete, chatOf(g, "/forgets/short"), "", "")
+	assert.Equal(t, http.StatusBadRequest, status)
+	other := botGRN("acme", "0a1b2c3d4e5f6072")
+	status, _ = served.send(t, http.MethodGet, chatOf(other, "/forgets"), "", "")
+	assert.Equal(t, http.StatusForbidden, status, "another bot's")
+
+	assert.Equal(t, []string{
+		"forgets " + g.String(),
+		"forgot " + g.String() + " 00000000-0000-0000-0000-000000000001",
+	}, served.turns.calls)
 }

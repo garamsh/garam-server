@@ -7,8 +7,8 @@
 // never starts one. Only the bot's SOUL crosses, and both sides can
 // read it before the registration is active. The bot runs on its
 // owner's PC. The bot is a
-// principal of its own in the organization, and its owner is a member
-// whose membership holds the registration.
+// principal of its own in the organization. Its owner is a member, and
+// their leaving ends the registration (ADR-0393 decision 7).
 package registration
 
 import (
@@ -151,6 +151,10 @@ type Bot struct {
 	PlaceChangedAt time.Time
 	// AI is nil until the owner's PC tells it.
 	AI *ToldAI
+	// Seat is the address of the seat the bot is in, or was in last, and
+	// Job what that is for.
+	Seat string
+	Job  string
 }
 
 // Offer is what an owner puts forward: a bot's name, SOUL and how it
@@ -215,6 +219,15 @@ type Store interface {
 	// newest first.
 	ListAll(ctx context.Context, org grn.GRN) ([]Bot, error)
 	Get(ctx context.Context, bot grn.GRN) (*Bot, error)
+	// InSeat answers the bot in the seat at an address, or
+	// ErrBotNotFound.
+	InSeat(ctx context.Context, seat grn.GRN) (grn.GRN, error)
+	// MemoryOwner answers the person whose the memory of a bot is, which
+	// no end of its registration changes, or ErrBotNotFound.
+	MemoryOwner(ctx context.Context, bot grn.GRN) (grn.GRN, error)
+	// Memories answers the bots whose memory is person's, in every
+	// organization, by GRN.
+	Memories(ctx context.Context, person grn.GRN) ([]Remembering, error)
 	// Send stores mail from writer, a member or another bot of the
 	// organization, to an active or declared bot, or refuses it with
 	// ErrBotNotFound, ErrNotActive or ErrMailboxFull. It wakes nobody.
@@ -257,6 +270,15 @@ type Store interface {
 	// active or ended, newest first, after the one f names, each with its
 	// bot's name (ADR-0282).
 	OrgAccesses(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]OrgAccess, error)
+}
+
+// Remembering is a bot whose memory is somebody's. Name is empty where its
+// registration is gone.
+type Remembering struct {
+	Bot              grn.GRN
+	Name             string
+	Organization     grn.GRN
+	OrganizationName string
 }
 
 // OrgAccess is one entry of the organization's access record: the entry

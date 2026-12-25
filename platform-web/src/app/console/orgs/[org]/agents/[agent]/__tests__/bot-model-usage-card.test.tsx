@@ -81,7 +81,6 @@ describe("bot model usage card (garam#3103)", () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/reached a limit 1 time,/)).toBeInTheDocument();
     expect(screen.queryByText(/gpt through openai/)).not.toBeInTheDocument();
-    expect(screen.getByText(/never counts toward a plan/)).toBeInTheDocument();
   });
 
   it("says when nothing was used, and when the read was refused or did not answer", () => {

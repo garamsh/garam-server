@@ -6,7 +6,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -146,7 +145,11 @@ type Waits struct {
 // names. It looks through MaxScanned at most, so it may answer fewer
 // and still say that there may be more. Holder is empty where the one
 // who took a piece can no longer receive it.
-func (s *Service) Received(ctx context.Context, org grn.GRN, address string, size int, after listfilter.Cursor, ask Ask) (Waits, error) {
+func (s *Service) Received(ctx context.Context, org grn.GRN, who string, size int, after listfilter.Cursor, ask Ask) (Waits, error) {
+	address, err := s.addressOf(ctx, Party{GRN: who})
+	if err != nil {
+		return Waits{}, err
+	}
 	out, err := s.received(ctx, org, address, size, after, ask)
 	if err != nil || len(out.Pieces) == 0 {
 		return out, err
@@ -243,11 +246,23 @@ func (v verdicts) mayAnswer(c Chart, p Piece, address string) error {
 	return nil
 }
 
+// addressOf is where who, a caller, receives.
+func (s *Service) addressOf(ctx context.Context, who Party) (string, error) {
+	if !who.IsBot() {
+		return who.GRN, nil
+	}
+	return s.Address(ctx, who.GRN)
+}
+
 // Hold takes the piece for who, once.
 func (s *Service) Hold(ctx context.Context, org grn.GRN, id string, who Party, ask Ask) (Piece, error) {
-	v, address := verdicts{}, contact.AddressOf(who.GRN)
+	v := verdicts{}
+	address, err := s.addressOf(ctx, who)
+	if err != nil {
+		return Piece{}, err
+	}
 	var held Piece
-	err := v.settled(ctx, ask, func() error {
+	err = v.settled(ctx, ask, func() error {
 		var err error
 		held, err = s.Take(ctx, org, id, address, func(c Chart, p Piece) error { return v.mayAnswer(c, p, address) })
 		return err
@@ -261,7 +276,11 @@ func (s *Service) Hold(ctx context.Context, org grn.GRN, id string, who Party, a
 func (s *Service) Respond(
 	ctx context.Context, org grn.GRN, id string, who Party, body string, ask Ask, authorize func(writer Party) error,
 ) (Answer, error) {
-	v, address := verdicts{}, contact.AddressOf(who.GRN)
+	v := verdicts{}
+	address, err := s.addressOf(ctx, who)
+	if err != nil {
+		return Answer{}, err
+	}
 	p, err := s.Piece(ctx, org, id)
 	if err != nil {
 		return Answer{}, err

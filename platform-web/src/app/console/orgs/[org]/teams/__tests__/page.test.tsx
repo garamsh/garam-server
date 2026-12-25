@@ -92,9 +92,6 @@ describe("teams screen", () => {
     expect(
       await screen.findByRole("heading", { name: "Engineering" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("searchbox", { name: "Find a member" }),
-    ).toBeInTheDocument();
   });
 
   it("answers a team that isn't there as not found", async () => {
@@ -201,7 +198,7 @@ describe("teams screen", () => {
     await show();
 
     expect(
-      await screen.findByRole("button", { name: "People", pressed: true }),
+      await screen.findByText("People", { selector: '[aria-current="page"]' }),
     ).toBeInTheDocument();
     expect(await asked[0]).toEqual({ kind: "people", embedded: true });
   });
@@ -212,7 +209,7 @@ describe("teams screen", () => {
     await show();
 
     expect(
-      await screen.findByRole("button", { name: "Bots", pressed: true }),
+      await screen.findByText("Bots", { selector: '[aria-current="page"]' }),
     ).toBeInTheDocument();
     expect(screen.getByText("the list of bots")).toBeInTheDocument();
   });
@@ -327,6 +324,45 @@ describe("teams screen", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "you don’t have permission",
     );
+  });
+
+  it("writes to a team from its page, and says why it was refused", async () => {
+    let sent: unknown;
+    let full = true;
+    server.use(
+      http.post(
+        `${API_URL}/v1/orgs/acme/groups/eng/mail`,
+        async ({ request }) => {
+          sent = await request.json();
+          return full
+            ? problem(429, "resource_exhausted", "full", {
+                reason: "mail.team_full",
+              })
+            : HttpResponse.json({}, { status: 201 });
+        },
+      ),
+    );
+    at.path = "/console/orgs/acme/teams/eng";
+    await show();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Message the team" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Message" }), {
+      target: { value: "The build is red." },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "too much mail is waiting for this team",
+    );
+    full = false;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Your message was sent.",
+    );
+    expect(sent).toEqual({ body: "The build is red." });
   });
 
   it("keeps the team and says why when it may not be deleted", async () => {

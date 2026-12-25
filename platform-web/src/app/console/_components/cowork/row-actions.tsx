@@ -45,16 +45,25 @@ function Actions({
     onNavigate?.();
     router.push(href);
   };
-  const create = async () => {
+  const create = async (drawer = false) => {
     const last = Object.values(readTree(shell.tree, shell.timeZone))
       .filter((p) => p.parent === null)
       .sort((a, b) => a.order - b.order)
       .at(-1);
     try {
-      const made = await port.createPage(null, last?.id);
+      const made = await port.createPage(null, last?.id, { drawer });
       go(coworkHref(org, made.id));
     } catch (error) {
-      notify(error instanceof Error ? error.message : String(error));
+      // A server that knows no drawers leaves a page behind, and is said so.
+      const lost =
+        (error as { code?: string }).code === "cowork.drawer_unknown";
+      notify(
+        lost
+          ? t("cowork.pageNoDrawer")
+          : error instanceof Error
+            ? error.message
+            : String(error),
+      );
     }
   };
   return (
@@ -90,6 +99,11 @@ function Actions({
           <DropdownMenuItem onSelect={() => go(coworkHref(org))}>
             {t("cowork.w.home")}
           </DropdownMenuItem>
+          {shell.drawers && shell.mayWrite && (
+            <DropdownMenuItem onSelect={() => void create(true)}>
+              {t("cowork.w.newDrawer")}
+            </DropdownMenuItem>
+          )}
           {shell.memory && (
             <DropdownMenuItem
               onSelect={() => go(coworkHref(org, shell.memory))}

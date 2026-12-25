@@ -95,13 +95,13 @@ func (s *Service) build(ctx context.Context, orgGRN grn.GRN) (*contacts.Index, e
 	in := map[string][]contacts.Team{}
 	for _, m := range memberships {
 		if t, ok := named[m.Team]; ok {
-			in[m.Member] = append(in[m.Member], t)
+			in[m.Address] = append(in[m.Address], t)
 		}
 	}
 	for _, e := range rows {
 		entries = append(entries, contacts.Entry{
-			ID: e.ID, Name: e.Name, About: e.About, Teams: in[e.GRN],
-			ByOrganization: e.Kind == Bot && e.Owner == "",
+			ID: e.ID, Name: e.Name, About: e.About, Teams: in[e.ID],
+			ByOrganization: e.Kind == Bot && !e.ByMember,
 		})
 	}
 	return contacts.NewIndex(entries), nil
@@ -151,10 +151,10 @@ func (v *view) listOwn(ctx context.Context, teams []string, recent map[string]ti
 	}
 	sel := Selection{}
 	for _, m := range members {
-		sel.GRNs = append(sel.GRNs, m.Member)
+		sel.Addresses = append(sel.Addresses, m.Address)
 	}
 	if v.caller.Bot {
-		sel.GRNs = append(sel.GRNs, v.caller.Owner)
+		sel.Addresses = append(sel.Addresses, v.caller.Owner)
 	} else {
 		sel.Owner = v.caller.GRN
 	}
@@ -245,7 +245,7 @@ func (v *view) standing(ctx context.Context, search Search, asked []Question) ([
 		}
 		sel := Selection{}
 		for _, m := range members {
-			sel.GRNs = append(sel.GRNs, m.Member)
+			sel.Addresses = append(sel.Addresses, m.Address)
 		}
 		if rows, err = v.read(ctx, sel); err != nil {
 			return nil, err
@@ -299,7 +299,7 @@ func (v *view) matching(ctx context.Context, search Search, asked []Question) ([
 		q.Own[id] = true
 	}
 	for _, m := range members {
-		q.Own[AddressOf(m.Member)] = true
+		q.Own[m.Address] = true
 	}
 	if q.Recent, err = v.recent(ctx); err != nil {
 		return nil, err
@@ -326,7 +326,7 @@ func (v *view) among(ctx context.Context, search Search) (func(id string) bool, 
 			return nil, err
 		}
 		for _, m := range members {
-			in[AddressOf(m.Member)] = true
+			in[m.Address] = true
 		}
 	}
 	return func(id string) bool {
@@ -348,21 +348,25 @@ func (s *Service) Lookup(ctx context.Context, orgGRN grn.GRN, c Caller, addresse
 	}
 	sel := Selection{}
 	for _, a := range addresses {
-		g, err := grn.Parse(a)
-		if err != nil {
-			continue
+		if _, err := grn.Parse(a); err == nil {
+			sel.Addresses = append(sel.Addresses, a)
 		}
-		if IsSeat(g) && g.Organization == orgGRN.Identifier {
-			g = BotIn(orgGRN, g.Identifier)
-		}
-		sel.GRNs = append(sel.GRNs, g.String())
 	}
-	if _, err := v.read(ctx, sel); err != nil {
+	read, err := v.read(ctx, sel)
+	if err != nil {
 		return Looked{}, err
 	}
+	// A member's bot may be named by its own GRN, and is at its seat.
+	at := map[string]string{}
+	for _, e := range read {
+		if !e.Vacant() {
+			at[e.GRN] = e.ID
+		}
+	}
+	addressOf := func(a string) string { return cmp.Or(at[a], a) }
 	var rows []Entry
 	for _, a := range addresses {
-		if e, ok := v.rows[AddressOf(a)]; ok && !slices.ContainsFunc(rows, func(r Entry) bool { return r.ID == e.ID }) {
+		if e, ok := v.rows[addressOf(a)]; ok && !slices.ContainsFunc(rows, func(r Entry) bool { return r.ID == e.ID }) {
 			rows = append(rows, e)
 		}
 	}
@@ -376,7 +380,7 @@ func (s *Service) Lookup(ctx context.Context, orgGRN grn.GRN, c Caller, addresse
 	out := Looked{At: map[string]Contact{}, Presence: v.may(readPresence(orgGRN))}
 	for _, a := range addresses {
 		for _, found := range answered {
-			if found.ID == AddressOf(a) {
+			if found.ID == addressOf(a) {
 				out.At[a] = found
 			}
 		}
