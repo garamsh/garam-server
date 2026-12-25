@@ -113,6 +113,11 @@ ADR-0421). Elsewhere both routes answer 409 `mail_unconfigured`.
   checked** (`SessionStore.CreateByPassword`): it holds the row while it
   writes, so a replacement at the same time ends the session or keeps it
   from being made.
+- **The site keeps the flow in its form alone**
+  (`site-web/src/features/auth/components/email-code-form.tsx`): not in
+  a URL, a cookie or a store, so a reload begins again. After
+  `account_exists` or `account_absent` it asks before it sends the code
+  a second time.
 - **The address is told of a replaced password** after the change,
   within five seconds or not at all. The words of both mails are in
   `platform/internal/api/email_mail.go`.
@@ -153,23 +158,23 @@ Anyone may register a password account, and joining an organization
 stays by invitation
 ([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)).
 A registration that presents an invitation creates the membership it
-names and answers it beside the user; one that presents none creates
-the account alone. Nothing gates the second, so it
-records a row in `sign_up_attempts`, with the client's address, before
-it hashes or writes anything, and keeps it for ten minutes. It is
-refused past `MaxLiveSignUps` for the deployment, `MaxSignUpsPerNetwork`
-for an IPv6 /48 or `MaxSignUpsPerClient` for the client, and past any a
-registration answers 429 and creates nothing. The table is
-the sign-ups' own, so filling it sheds no password sign-in. The
-client's address is the peer, or, from a peer
-`GARAM_API_TRUSTED_PROXIES` lists, the rightmost `X-Forwarded-For`
-address no listed proxy holds; the site's register and sign-in actions
-carry the chain on. An address of `GARAM_API_EDGE_PROXIES`, a service in
-front of those that others send through too, is passed once, and the
-entry before it is the client. One client is an IPv4 address or an IPv6
-/64, and a /48 has looser bounds of its own. `registerOpen` in
-`platform/internal/api/password.go` and `Proxies` in
-`platform/internal/api/client_address.go` carry it.
+names and answers it beside the user; one that presents none creates the
+account alone. Nothing gates the second, so it records a row in
+`sign_up_attempts`, with the client's address, before it hashes or
+writes anything, and keeps it for ten minutes. It is refused past
+`MaxLiveSignUps` for the deployment, `MaxSignUpsPerNetwork` for an IPv6
+/48 or `MaxSignUpsPerClient` for the client, and past any a registration
+answers 429 and creates nothing. The table is the sign-ups' own, so
+filling it sheds no password sign-in. The client's address is the peer,
+or, from a peer `GARAM_API_TRUSTED_PROXIES` lists, the rightmost
+`X-Forwarded-For` address no listed proxy holds; the site's register,
+sign-in and code actions carry the chain on, and `garam_known` both ways
+(`site-web/src/features/auth/api/sign-in-request.ts`). An address of
+`GARAM_API_EDGE_PROXIES`, a service in front of those that others send
+through too, is passed once, and the entry before it is the client. One
+client is an IPv4 address or an IPv6 /64, and a /48 has looser bounds of
+its own. `registerOpen` in `platform/internal/api/password.go` and
+`Proxies` in `platform/internal/api/client_address.go` carry it.
 
 A password is tried a few times and no client keeps another out
 ([ADR-0415](./adr/0415-a-password-is-tried-a-few-times-for-one-username-from-one-client-and-no-client-keeps-another-out.md)).

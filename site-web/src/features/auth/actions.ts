@@ -1,5 +1,11 @@
 /** The auth feature's Server Actions: what a client module may call. */
 export {
+  requestEmailCode,
+  verifyEmailCode,
+  type EmailCodeVerification,
+  type EmailField,
+} from "./api/email-code";
+export {
   registerWithPassword,
   type RegisterField,
   type RegisterWithPasswordState,

@@ -126,7 +126,7 @@ describe("login page", () => {
 
     server.use(...signedOutWith([]));
     await renderServerComponent(LoginPage(NO_PARAMS));
-    expect(screen.getByLabelText("Username")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email or username")).toBeInTheDocument();
     expect(screen.getByLabelText("Password")).toHaveAttribute(
       "type",
       "password",

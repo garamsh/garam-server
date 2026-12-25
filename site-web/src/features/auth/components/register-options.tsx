@@ -1,13 +1,12 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
-
-import { FieldError } from "@garam/design/ui/field";
+import { useRef, useState } from "react";
 
 import type { Locale } from "@/lib/locale";
 
-import { AUTH_WORDS } from "../words";
+import { AgeBox } from "./age-box";
 import { AppleSignInButton } from "./apple-sign-in-button";
+import { EmailCodeForm } from "./email-code-form";
 import { GoogleSignInButton } from "./google-sign-in-button";
 import { PasswordRegisterForm } from "./password-register-form";
 
@@ -18,8 +17,10 @@ import { PasswordRegisterForm } from "./password-register-form";
  * one says why at the box and moves there. garam holds the same rule, so
  * the box is how a person learns of it and not what enforces it.
  *
- * `next` is where a provider's sign-in lands, and `invitationToken` and
- * `continueTo` are the password form's.
+ * An address makes the account where this garam mails codes, and a
+ * username where it does not (garam ADR-0421 decision 17). `next` is where
+ * a provider's sign-in and an address's land, an invitation among them;
+ * `invitationToken` and `continueTo` are the username form's.
  */
 export function RegisterOptions({
   providers,
@@ -34,12 +35,9 @@ export function RegisterOptions({
   continueTo: string | null;
   locale: Locale;
 }) {
-  const words = AUTH_WORDS[locale];
   const [confirmed, setConfirmed] = useState(false);
   const [asked, setAsked] = useState(false);
   const box = useRef<HTMLInputElement>(null);
-  const errorId = useId();
-  const refused = asked && !confirmed;
   return (
     <div
       className="flex flex-col gap-5"
@@ -51,23 +49,13 @@ export function RegisterOptions({
         box.current?.focus();
       }}
     >
-      <div className="flex flex-col gap-1.5">
-        <label className="flex items-center gap-2.5 pointer-coarse:min-h-11">
-          <input
-            ref={box}
-            type="checkbox"
-            checked={confirmed}
-            onChange={(event) => setConfirmed(event.target.checked)}
-            aria-invalid={refused || undefined}
-            aria-describedby={refused ? errorId : undefined}
-            className="size-4 accent-primary"
-          />
-          {words.ageConfirmed}
-        </label>
-        {refused && (
-          <FieldError id={errorId}>{words.ageUnconfirmed}</FieldError>
-        )}
-      </div>
+      <AgeBox
+        box={box}
+        confirmed={confirmed}
+        onChange={setConfirmed}
+        refused={asked && !confirmed}
+        locale={locale}
+      />
       {(providers.includes("apple") || providers.includes("google")) && (
         <div className="flex flex-col gap-3">
           {providers.includes("apple") && (
@@ -86,12 +74,22 @@ export function RegisterOptions({
           )}
         </div>
       )}
-      <PasswordRegisterForm
-        invitationToken={invitationToken}
-        continueTo={continueTo}
-        ageConfirmed={confirmed}
-        locale={locale}
-      />
+      {providers.includes("email") ? (
+        <EmailCodeForm
+          purpose="register"
+          next={next}
+          providers={providers}
+          ageConfirmed={confirmed}
+          locale={locale}
+        />
+      ) : (
+        <PasswordRegisterForm
+          invitationToken={invitationToken}
+          continueTo={continueTo}
+          ageConfirmed={confirmed}
+          locale={locale}
+        />
+      )}
     </div>
   );
 }
