@@ -207,6 +207,30 @@ func (c *Client) WroteAny(ctx context.Context, orgGRN grn.GRN) (bool, error) {
 	return resp.GetDecides(), nil
 }
 
+// Naming implements policyrelay.Service.
+func (c *Client) Naming(ctx context.Context, orgGRN, entity grn.GRN) ([]policyrelay.Named, error) {
+	ref, err := entityRef(entity)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
+	defer cancel()
+	resp, err := c.client.PoliciesNaming(ctx, &policyv1.PoliciesNamingRequest{Org: orgGRN.String(), Entity: ref})
+	if err != nil {
+		return nil, relayed(err)
+	}
+	out := make([]policyrelay.Named, len(resp.GetPolicies()))
+	for i, p := range resp.GetPolicies() {
+		if out[i].Policy, err = policyOf(p.GetPolicy()); err != nil {
+			return nil, err
+		}
+		if out[i].Body, err = bodyOf(p.GetBody()); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 // ListAudit reads a page of the organization's audit records.
 func (c *Client) ListAudit(
 	ctx context.Context, reader, orgGRN grn.GRN, pageSize int32, pageToken string,

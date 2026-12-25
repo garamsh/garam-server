@@ -467,17 +467,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         let entities = request
             .entities
             .iter()
-            .map(|entity| {
-                let uid = uid_of(Some(entity), "entity")?;
-                if org.names(&uid) {
-                    Ok(uid)
-                } else {
-                    Err(ServiceError::Malformed(format!(
-                        "{uid} is not an entity of {}",
-                        org.as_str()
-                    )))
-                }
-            })
+            .map(|entity| entity_of(&org, Some(entity)))
             .collect::<Result<Vec<_>, _>>()?;
         let within = id_prefix_of("id_prefix", &request.id_prefix)?;
         let policies = store.purge(&org, &entities, within).await?;
@@ -497,6 +487,29 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         let except = id_prefix_of("except_id_prefix", &request.except_id_prefix)?;
         let decides = self.store()?.any_decides(&org, except).await?;
         Ok(proto::AnyPolicyDecidesResponse { decides })
+    }
+
+    /// The active policies of the organization that name one entity of
+    /// it, but for the platform's own. It is the platform's question of
+    /// what a bot that left was given, so it evaluates nothing.
+    pub(crate) async fn policies_naming(
+        &self,
+        principal: &Principal,
+        request: &proto::PoliciesNamingRequest,
+    ) -> Result<proto::PoliciesNamingResponse, ServiceError> {
+        platform_only(principal, "which policies name an entity")?;
+        let org = org_of(&request.org)?;
+        let entity = entity_of(&org, request.entity.as_ref())?;
+        let policies = self.store()?.naming(&org, &entity).await?;
+        Ok(proto::PoliciesNamingResponse {
+            policies: policies
+                .iter()
+                .map(|(summary, body)| proto::NamingPolicy {
+                    policy: Some(summary_of(summary)),
+                    body: Some(body_to_proto(&body.content())),
+                })
+                .collect(),
+        })
     }
 
     pub(crate) async fn get_policy(
@@ -780,6 +793,18 @@ fn scope_of(wire: i32) -> Result<RoleScope, ServiceError> {
         Ok(proto::RoleScope::Bot) => Ok(RoleScope::Bot),
         Ok(proto::RoleScope::Unspecified) | Err(_) => Err(ServiceError::Missing("scope")),
     }
+}
+
+/// An entity a request names, which must be the organization's own.
+fn entity_of(org: &OrgGrn, named: Option<&proto::EntityRef>) -> Result<EntityUid, ServiceError> {
+    let uid = uid_of(named, "entity")?;
+    if org.names(&uid) {
+        return Ok(uid);
+    }
+    Err(ServiceError::Malformed(format!(
+        "{uid} is not an entity of {}",
+        org.as_str()
+    )))
 }
 
 fn uid_of(

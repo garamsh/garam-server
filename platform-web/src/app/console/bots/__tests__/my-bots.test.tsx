@@ -45,8 +45,8 @@ test("a bot of one's own says how it is and which PC it is of", () => {
       ]}
     />,
   );
-  expect(cells("Loa")).toEqual(["Loa", "Online", "desk"]);
-  expect(cells("rex")).toEqual(["rex", "Switched off", ""]);
+  expect(cells("Loa")).toEqual(["Loa", "Online", "desk", ""]);
+  expect(cells("rex")).toEqual(["rex", "Switched off", "", ""]);
 });
 
 const loa = {

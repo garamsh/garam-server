@@ -120,6 +120,12 @@ type Version struct {
 	CreatedBy string
 }
 
+// Named is a policy and what decides of it, its default version.
+type Named struct {
+	Policy Policy
+	Body   Body
+}
+
 // Detail is a policy with its versions, oldest first.
 type Detail struct {
 	Policy   Policy
@@ -174,6 +180,11 @@ type Service interface {
 	// page's share decides in the organization. It is garam's own
 	// question and tells its answer to no caller.
 	WroteAny(ctx context.Context, org grn.GRN) (bool, error)
+	// Naming reads the active policies of the organization that name
+	// one entity of it, but for those the platform wrote for itself. It
+	// is garam's own question too: what of it a caller is told, its
+	// caller decides.
+	Naming(ctx context.Context, org, entity grn.GRN) ([]Named, error)
 	// ListAudit reads a page of the organization's audit records,
 	// newest first, for a reader the service lets read them
 	// (`iam:audit.read`). An empty token reads the first page and a

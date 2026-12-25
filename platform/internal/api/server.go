@@ -31,6 +31,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/preview"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam-server/platform/internal/watch"
@@ -95,6 +96,9 @@ type Server struct {
 	// (DECL-17); nil answers its routes unavailable.
 	trustPolicies bot.TrustPolicyStore
 	registrations registration.Store
+	// seats keeps the seats of members' bots (ADR-0393); nil answers
+	// their routes unavailable.
+	seats seat.Store
 	// botRecords holds a person's own bots and every bot's switch, and
 	// botPlaces where an organization's declared bot is placed
 	// (ADR-0368); nil serves neither.

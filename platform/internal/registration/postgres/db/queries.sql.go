@@ -633,6 +633,44 @@ func (q *Queries) MarkRegisteredBotTraceFull(ctx context.Context, grn string) er
 	return err
 }
 
+const memories = `-- name: Memories :many
+SELECT m.bot_grn, coalesce(b.name, '')::text AS name, m.org_grn, o.name AS org_name
+FROM bot_memory_owners m JOIN orgs o ON o.grn = m.org_grn LEFT JOIN registered_bots b ON b.grn = m.bot_grn
+WHERE m.owner_grn = $1 ORDER BY m.bot_grn
+`
+
+type MemoriesRow struct {
+	BotGrn  string
+	Name    string
+	OrgGrn  string
+	OrgName string
+}
+
+func (q *Queries) Memories(ctx context.Context, ownerGrn string) ([]MemoriesRow, error) {
+	rows, err := q.db.Query(ctx, memories, ownerGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MemoriesRow
+	for rows.Next() {
+		var i MemoriesRow
+		if err := rows.Scan(
+			&i.BotGrn,
+			&i.Name,
+			&i.OrgGrn,
+			&i.OrgName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const memoryOwner = `-- name: MemoryOwner :one
 SELECT owner_grn FROM bot_memory_owners WHERE bot_grn = $1
 `

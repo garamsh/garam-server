@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -404,6 +405,37 @@ type MemoryStore interface {
 	// Forget deletes a page of the bot's memory and what it holds for
 	// good: the memory has no trash, which members read.
 	Forget(ctx context.Context, org, bot grn.GRN, id string) error
+	// ForgetMoved forgets those of moved that are as their version says
+	// and hold nothing that stays, and answers the ones it kept. One that
+	// is not there is neither.
+	ForgetMoved(ctx context.Context, org, bot grn.GRN, moved []MovedPage) ([]string, error)
+	// Remembered answers what is under the home pages of bots, each of
+	// its own organization, with the bodies, the oldest first, after the
+	// cursor.
+	Remembered(ctx context.Context, bots []grn.GRN, after listfilter.Cursor, max int) ([]Remembered, error)
+	// ForgetOf forgets a page of the memory of whichever of bots it is
+	// in, or answers ErrUnknownNode.
+	ForgetOf(ctx context.Context, bots []grn.GRN, id string) error
+}
+
+// MovedPage is a page of a bot's memory the bot's PC wrote, as the
+// version it read.
+type MovedPage struct {
+	ID      string
+	Version int
+}
+
+// Remembered is a page of a bot's memory with where it is in it: the
+// titles above it, the top one first.
+type Remembered struct {
+	Bot       grn.GRN
+	ID        string
+	Path      []string
+	Title     string
+	Body      string
+	Version   int
+	CreatedAt time.Time
+	ChangedAt time.Time
 }
 
 // PlannedWake is a meeting's call on someone it names, due at its

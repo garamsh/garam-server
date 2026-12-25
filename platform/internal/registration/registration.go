@@ -225,6 +225,9 @@ type Store interface {
 	// MemoryOwner answers the person whose the memory of a bot is, which
 	// no end of its registration changes, or ErrBotNotFound.
 	MemoryOwner(ctx context.Context, bot grn.GRN) (grn.GRN, error)
+	// Memories answers the bots whose memory is person's, in every
+	// organization, by GRN.
+	Memories(ctx context.Context, person grn.GRN) ([]Remembering, error)
 	// Send stores mail from writer, a member or another bot of the
 	// organization, to an active or declared bot, or refuses it with
 	// ErrBotNotFound, ErrNotActive or ErrMailboxFull. It wakes nobody.
@@ -267,6 +270,15 @@ type Store interface {
 	// active or ended, newest first, after the one f names, each with its
 	// bot's name (ADR-0282).
 	OrgAccesses(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]OrgAccess, error)
+}
+
+// Remembering is a bot whose memory is somebody's. Name is empty where its
+// registration is gone.
+type Remembering struct {
+	Bot              grn.GRN
+	Name             string
+	Organization     grn.GRN
+	OrganizationName string
 }
 
 // OrgAccess is one entry of the organization's access record: the entry

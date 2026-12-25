@@ -12,6 +12,7 @@ import {
   endTeam,
   joinTeam,
   leaveTeam,
+  mailTeam,
   makeTeam,
   readTeamsScreen,
   type Answer,
@@ -22,7 +23,7 @@ import type { Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { orgHref } from "../../../../_components/navigation";
-import { roleLabel } from "../../../../_components/role-label";
+import { OpenMenu } from "../../../../_components/tasks/open-menu";
 
 async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
   const found = await answer;
@@ -50,18 +51,7 @@ function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
   const port: TeamsPort = {
     teams: async (org) => {
       screen = read(org);
-      return (await screen).teams.map(({ roles, grants, ...team }) => ({
-        ...team,
-        tags: [
-          ...roles.map((role) => roleLabel(translate, role)),
-          ...grants.map((grant) =>
-            translate("teams.tag.grant", {
-              role: roleLabel(translate, grant.role),
-              name: grant.resourceName,
-            }),
-          ),
-        ],
-      }));
+      return (await screen).teams;
     },
     teamMembers: async (_org, team) => {
       const held = (await screen).held[team];
@@ -89,6 +79,7 @@ function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
     deleteTeam: (org, team) => taken(endTeam(org, team)),
     addTeamMember: (org, team, id) => taken(joinTeam(org, team, id)),
     removeTeamMember: (org, team, id) => taken(leaveTeam(org, team, id)),
+    mailTeam: (org, team, body) => taken(mailTeam(org, team, body)),
   };
   return port;
 }
@@ -144,8 +135,7 @@ export function TeamScreen({
       t: (word: Word, values) => translate(`teams.w.${word}`, values),
       why: (error) => (error instanceof Error ? error.message : String(error)),
       looks: new Map(),
-      // As the console draws a bot wherever else it lists one.
-      seed: (bot) => bot.name,
+      menu: <OpenMenu />,
       access: (to) =>
         router.push(`${base}/${encodeURIComponent(to.id)}/access`),
     }),

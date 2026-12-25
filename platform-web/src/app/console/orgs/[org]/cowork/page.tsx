@@ -11,8 +11,8 @@ import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { HomePages } from "../../../_components/cowork/home-pages";
 import { NewPageButton } from "../../../_components/cowork/new-page-button";
 import { EmptyState } from "../../../_components/empty-state";
-import { PageHeader } from "../../../_components/page-header";
 import { RefusedRead } from "../../../_components/refused-read";
+import { ScreenPage } from "../../../_components/screen-page";
 
 /** Head metadata for the Cowork route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -38,10 +38,7 @@ export default async function CoworkHome({
     readTimeZone(),
   ]);
   const said = (body: React.ReactNode) => (
-    <div className="flex flex-col gap-6">
-      <PageHeader title={t("cowork.title")} />
-      {body}
-    </div>
+    <ScreenPage title={t("cowork.title")}>{body}</ScreenPage>
   );
   if (found.status === "unreachable" || roots.status === "unreachable") {
     return said(<ApiUnreachable subject={t("cowork.subject")} />);
@@ -54,27 +51,30 @@ export default async function CoworkHome({
   const pages = roots.data.pages
     .filter((page) => !page.reserved)
     .sort((a, b) => (a.position < b.position ? -1 : 1));
-  const newPage = mayWrite && (
-    <NewPageButton org={org} after={pages.at(-1)?.id} timeZone={timeZone} />
-  );
+  const newPage = (bar: boolean) =>
+    mayWrite && (
+      <NewPageButton
+        org={org}
+        after={pages.at(-1)?.id}
+        timeZone={timeZone}
+        bar={bar}
+      />
+    );
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title={found.data.name}
-        count={pages.length > 0 ? pages.length : undefined}
-      >
-        {pages.length > 0 && newPage}
-      </PageHeader>
+    <ScreenPage
+      title={t("cowork.title")}
+      action={pages.length > 0 && newPage(true)}
+    >
       {pages.length === 0 ? (
         <EmptyState
           icon={LayoutGrid}
           title={t("cowork.empty")}
-          action={newPage}
+          action={newPage(false)}
         />
       ) : (
         <HomePages org={org} pages={pages} />
       )}
-    </div>
+    </ScreenPage>
   );
 }

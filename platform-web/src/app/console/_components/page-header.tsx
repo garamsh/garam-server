@@ -21,7 +21,7 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="flex items-baseline gap-2 text-[1.75rem] leading-tight font-bold tracking-[-0.025em]">
+        <h1 className="flex items-baseline gap-2 screen-title">
           {title}
           {count !== undefined && count > 0 && (
             <span className="text-sm font-normal text-muted-foreground tabular-nums">

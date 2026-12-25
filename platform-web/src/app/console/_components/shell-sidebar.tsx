@@ -18,6 +18,7 @@ import {
 } from "@garam/design/ui/sheet";
 import { useLast } from "@/hooks/use-last";
 import type { MessageKey } from "@/lib/messages";
+import { cn } from "@garam/design/lib/utils";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
@@ -142,6 +143,9 @@ function sublistOf(
   // Cowork's tree is the Cowork route's to read; elsewhere Cowork is
   // one page.
   if (entry.id === "cowork") return cowork ? ("cowork" as const) : null;
+  // The Teams screen holds its people and bots itself. A member has no
+  // such screen, so their row keeps the pages under it.
+  if (entry.id === "teams" && shown[0]?.segment === "teams") return null;
   // An entry whose one list is its own page holds nothing further.
   return shown.length > 1 ? shown : null;
 }
@@ -203,7 +207,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
     reported &&
     chats === undefined &&
     location.kind === "org" &&
-    entryOf(location.section.segment)?.id === "chat";
+    entryOf(location.section.segment, role)?.id === "chat";
 
   const row = (entry: ShellEntry): MenuRow => {
     const shown = shownItems(entry, role, hidden);
@@ -212,7 +216,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
     const open =
       segment === null
         ? location.kind === entry.id
-        : entryOf(segment)?.id === entry.id;
+        : entryOf(segment, role)?.id === entry.id;
     const unfolded = open && sublist !== null && org !== null;
     const label = t(entry.label);
     const add =
@@ -284,7 +288,14 @@ function useRows(org: string | null, onNavigate?: () => void) {
         ? {
             out: true,
             content: (
-              <div className="animate-in pt-0.5 pb-1.5 pl-4.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
+              // Cowork's tree indents its own rows, and meets the rows
+              // above and below it.
+              <div
+                className={cn(
+                  "animate-in duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none",
+                  sublist !== "cowork" && "pt-0.5 pb-1.5 pl-4.5",
+                )}
+              >
                 {sublist === "chat" ? (
                   <ChatList org={org} chats={chats} onNavigate={onNavigate} />
                 ) : sublist === "cowork" ? (
@@ -382,7 +393,6 @@ const WORDS: Record<Word, MessageKey> = {
   "menu.documents": "shell.menu.documents",
   "menu.inbox": "shell.menu.inbox",
   "menu.mybots": "shell.menu.mybots",
-  "menu.store": "store.rail",
   "menu.teams": "shell.menu.teams",
   "shell.home": "shell.orgHome",
   "shell.joinOrg": "shell.addOrg",
@@ -451,7 +461,6 @@ function SidebarContent({
               {location.kind === "org" && <PresenceBeat org={location.org} />}
             </>
           }
-          store={{ href: "/console/store", onSelect: onNavigate }}
           settings={<AppSettingsMenu />}
         />
       </MenuProvider>
@@ -471,7 +480,7 @@ function useKept({ orgs, nickname, chosen }: Props): Props {
 /**
  * The console's one sidebar (ADR-0355): the organization and the way
  * to another at its top, search, the organization's menu as a tree, and
- * the account, the store and the app's settings at its foot. It stands
+ * the account and the app's settings at its foot. It stands
  * beside the page from 768 pixels up; below that the top bar opens it
  * as a sheet.
  */

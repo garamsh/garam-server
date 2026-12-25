@@ -8,6 +8,7 @@ use fixture::{
     ACME, BOT, ENG, GLOBEX, KIM, LEE, MIA, Named, OUTSIDER, RIVAL, STRANGER, WEB, World, link,
     policy,
 };
+use serde_json::json;
 
 const EVERYTHING: &str = "permit (principal, action, resource);";
 
@@ -115,8 +116,14 @@ fn no_policy_overrides_isolation_on_any_action_an_organization_answers() {
     for action in actions {
         let name = action.name.as_str();
         let ask = |org: Named| {
-            let question = fixture::evaluation(LEE, name, org);
-            let request = world.engine.request(&question).ok()?;
+            // One a person is asked only as the owner a bot acts for is
+            // asked so.
+            let request = [json!({"acted": true}), json!({})]
+                .into_iter()
+                .find_map(|context| {
+                    let question = fixture::evaluation_in(LEE, name, org, context);
+                    world.engine.request(&question).ok()
+                })?;
             Some(world.engine.decide(&request, &policies, &world.entities))
         };
         let (Some(foreign), Some(own)) = (ask(GLOBEX), ask(ACME)) else {

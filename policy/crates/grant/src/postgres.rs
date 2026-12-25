@@ -10,6 +10,7 @@ use sqlx::{PgPool, Postgres, Row, Transaction};
 
 use crate::body::{Body, BodyKind, Stored, StoredPolicy};
 use crate::error::Error;
+use crate::link_name::reserved;
 use crate::permit_right::PermitRight;
 use crate::step::{Step, action_for};
 
@@ -32,9 +33,14 @@ macro_rules! kind_sql {
 /// The summary query with a trailing clause, as one static string.
 macro_rules! summary_sql {
     ($tail:literal) => {
+        summary_sql!($tail, "")
+    };
+    ($tail:literal, $more:literal) => {
         concat!(
             "SELECT policies.grn, policies.name, policies.status,
-        policies.default_version, first.body->>'kind' AS kind
+        policies.default_version, first.body->>'kind' AS kind",
+            $more,
+            "
      FROM policies
      JOIN policy_versions first
        ON first.policy_grn = policies.grn AND first.version = 1 ",
@@ -604,6 +610,43 @@ impl PolicyStore {
         .fetch_one(&self.pool)
         .await
         .map_err(Error::Store)
+    }
+
+    /// The organization's active policies whose default version names
+    /// `entity` (`Body::names`), by GRN, but for those under an
+    /// identifier reserved to the platform.
+    pub async fn naming(
+        &self,
+        org: &OrgGrn,
+        entity: &EntityUid,
+    ) -> Result<Vec<(Summary, Body)>, Error> {
+        // The text is looked for first, so the policies that hold it
+        // nowhere, which are nearly all, are not parsed.
+        let rows = sqlx::query(summary_sql!(
+            "JOIN policy_versions named
+               ON named.policy_grn = policies.grn AND named.version = policies.default_version
+             WHERE policies.org_grn = $1 AND policies.status = 'active'
+               AND strpos(named.body::text, $2) > 0
+             ORDER BY policies.grn",
+            ", named.body"
+        ))
+        .bind(org.as_str())
+        .bind(entity.id().unescaped())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Error::Store)?;
+        let mut naming = Vec::new();
+        for row in rows {
+            let summary = summary(&row)?;
+            let body: Json<Stored> = row.try_get("body").map_err(Error::Store)?;
+            let body = Body(body.0);
+            if !reserved(org, &summary.grn)
+                && body.names(&summary.grn, std::slice::from_ref(entity))?
+            {
+                naming.push((summary, body));
+            }
+        }
+        Ok(naming)
     }
 
     /// Every stored version, oldest first.
