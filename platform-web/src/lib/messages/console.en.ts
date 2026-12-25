@@ -40,7 +40,8 @@ export const consoleEn = {
   "console.deletion.line":
     "You are signed out everywhere now, and your account is erased for good in 7 days.",
   "console.deletion.account": "Account: {name}",
-  "console.deletion.keep": "To keep the account, sign in again within 7 days and choose “Keep account”.",
+  "console.deletion.keep":
+    "To keep the account, sign in again within 7 days and choose “Keep account”.",
   "console.deletion.service": "{n} service you connected is disconnected now.",
   "console.deletion.services":
     "{n} services you connected are disconnected now.",
