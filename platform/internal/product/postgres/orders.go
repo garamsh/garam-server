@@ -34,7 +34,7 @@ func offerOf(r db.CatalogueRow) (product.Offer, error) {
 func (s *Store) withTurns(ctx context.Context, list []product.Order) error {
 	ids := make([]pgtype.UUID, 0, len(list))
 	for _, o := range list {
-		if o.State == product.OrderOpen {
+		if o.Turn == product.TurnMaker {
 			u, _ := id(o.ID, product.ErrOrderNotFound)
 			ids = append(ids, u)
 		}
@@ -51,7 +51,7 @@ func (s *Store) withTurns(ctx context.Context, list []product.Order) error {
 		last[str(r.OrderID)] = r.Side
 	}
 	for i := range list {
-		if list[i].State == product.OrderOpen && last[list[i].ID] == string(product.Maker) {
+		if list[i].Turn == product.TurnMaker && last[list[i].ID] == string(product.Maker) {
 			list[i].Turn = product.TurnOrderer
 		}
 	}
@@ -128,17 +128,20 @@ func (s *Store) OwnsBot(ctx context.Context, user, bot string) (bool, error) {
 }
 
 func orderOf(o db.StoreOrder) (product.Order, error) {
-	maker, err := grn.Parse(o.MakerOrgGrn)
-	if err != nil {
-		return product.Order{}, errorx.Wrap(err, "stored organization", errorx.KindInternal)
+	maker := grn.Org(o.DeletedMaker.String)
+	if o.MakerOrgGrn.Valid {
+		var err error
+		if maker, err = grn.Parse(o.MakerOrgGrn.String); err != nil {
+			return product.Order{}, errorx.Wrap(err, "stored organization", errorx.KindInternal)
+		}
 	}
 	out := product.Order{
-		ID: str(o.ID), Product: str(o.ProductID), ProductName: o.ProductName, Maker: maker,
+		ID: str(o.ID), Product: str(o.ProductID), ProductName: o.ProductName, Maker: maker, MakerDeleted: !o.MakerOrgGrn.Valid,
 		PlacedBy: o.PlacedByGrn, ForKind: product.ForKind(o.ForKind), For: o.ForGrn,
 		Title: o.Title, Request: o.Request, State: product.OrderState(o.State), Result: o.Result,
 		PlacedAt: o.PlacedAt.Time, Turn: product.TurnNone,
 	}
-	if out.State == product.OrderOpen {
+	if out.State == product.OrderOpen && !out.MakerDeleted {
 		out.Turn = product.TurnMaker
 	}
 	if o.DeliveredAt.Valid {
@@ -190,7 +193,7 @@ func (s *Store) Place(ctx context.Context, pid, by string, d product.OrderDraft,
 		}
 		iu, _ := id(item.ID, product.ErrItemNotFound)
 		r, err := q.InsertOrder(ctx, db.InsertOrderParams{
-			ProductID: pu, ItemID: iu, MakerOrgGrn: p.OrgGrn, ProductName: p.Name, PlacedByGrn: by,
+			ProductID: pu, ItemID: iu, MakerOrgGrn: pgtype.Text{String: p.OrgGrn, Valid: true}, ProductName: p.Name, PlacedByGrn: by,
 			ForKind: string(d.For), ForGrn: forGRN, Title: d.Title, Request: d.Request,
 		})
 		if err != nil {
@@ -298,6 +301,12 @@ func int4(v *int) pgtype.Int4 {
 		return pgtype.Int4{}
 	}
 	return pgtype.Int4{Int32: int32(*v), Valid: true}
+}
+
+// OrdersOfOthers implements product.Market.
+func (s *Store) OrdersOfOthers(ctx context.Context, org grn.GRN) (int, error) {
+	n, err := s.q.CountOrdersOfOthers(ctx, org.String())
+	return int(n), pgxerr.Classify(err, "count orders of others", nil, nil)
 }
 
 // Usage answers what the organization's products received this month
@@ -450,6 +459,9 @@ func (s *Store) Say(ctx context.Context, oid string, m product.Message) (product
 		if product.OrderState(o.State) == product.OrderWithdrawn {
 			return product.ErrOrderClosed
 		}
+		if !o.MakerOrgGrn.Valid {
+			return product.ErrMakerDeleted
+		}
 		out, err = say(ctx, q, u, m)
 		return err
 	})
@@ -473,6 +485,9 @@ func (s *Store) AskChanges(ctx context.Context, oid, by, body string) (product.O
 			return product.ErrOrderClosed
 		case product.OrderOpen:
 			return product.ErrOrderOpen
+		}
+		if !o.MakerOrgGrn.Valid {
+			return product.ErrMakerDeleted
 		}
 		if !o.ItemID.Valid {
 			return product.ErrOrderGone
@@ -618,6 +633,9 @@ func (s *Store) AddResult(ctx context.Context, oid string, u product.Upload) (pr
 		if product.OrderState(o.State) == product.OrderWithdrawn {
 			return product.ErrOrderClosed
 		}
+		if !o.MakerOrgGrn.Valid {
+			return product.ErrMakerDeleted
+		}
 		n, err := q.CountOrderFiles(ctx, db.CountOrderFilesParams{OrderID: ou, Role: string(product.Result)})
 		if err != nil {
 			return pgxerr.Classify(err, "count files", nil, nil)
@@ -626,7 +644,7 @@ func (s *Store) AddResult(ctx context.Context, oid string, u product.Upload) (pr
 			return product.ErrFileCount
 		}
 		r, err := q.InsertResultFile(ctx, db.InsertResultFileParams{
-			OrderID: ou, Owner: o.MakerOrgGrn, Name: u.Name, MediaType: u.MediaType,
+			OrderID: ou, Owner: o.MakerOrgGrn.String, Name: u.Name, MediaType: u.MediaType,
 			Size: int32(len(u.Data)), Data: u.Data,
 		})
 		if err != nil {

@@ -24,6 +24,12 @@ type DeclarationStore interface {
 	// Tombstone deletes g's live declaration id by a change at its next
 	// generation, or answers ErrDeclarationNotFound.
 	Tombstone(ctx context.Context, g grn.GRN, id string) (Declaration, error)
+	// TombstoneAll deletes every live declaration of g as Tombstone does,
+	// in one transaction. An instance that is gone has none.
+	TombstoneAll(ctx context.Context, g grn.GRN) error
+	// PlacesRunning answers the instances of orgGRN that still run
+	// something garam declared on them, by name.
+	PlacesRunning(ctx context.Context, orgGRN grn.GRN) ([]RunningPlace, error)
 	// GetDeclaration answers g's live declaration id, or
 	// ErrDeclarationNotFound.
 	GetDeclaration(ctx context.Context, g grn.GRN, id string) (Declaration, error)

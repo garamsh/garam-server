@@ -83,6 +83,16 @@ SELECT 1 FROM installations WHERE grn = $1 FOR UPDATE;
 -- name: DeleteInstallationInstances :many
 DELETE FROM instances WHERE installation_grn = $1 RETURNING grn;
 
+-- Told to the organization that had installed another one's app. The
+-- organization that owns the app reads nothing of its own doing.
+-- name: RecordInstallationEnding :exec
+INSERT INTO installation_endings (org_grn, kind, with_owner, app_name, owner_grn, owner_name, bots_left)
+SELECT n.org_grn, @kind, @with_owner, a.name, o.grn, o.name,
+       (SELECT count(*) FROM running_declarations d JOIN instances i ON i.grn = d.instance_grn
+        WHERE i.installation_grn = n.grn AND d.kind = 'Bot')
+FROM installations n JOIN apps a ON a.grn = n.app_grn JOIN orgs o ON o.grn = a.org_grn
+WHERE n.grn = @grn AND n.org_grn <> a.org_grn;
+
 -- name: DeleteInstallation :execrows
 DELETE FROM installations WHERE grn = $1;
 

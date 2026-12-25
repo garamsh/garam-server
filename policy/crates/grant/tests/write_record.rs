@@ -185,9 +185,17 @@ async fn a_write_whose_record_cannot_be_written_is_not_made(pool: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
-async fn a_policy_removed_after_its_organization_s_tombstone_is_removed_and_leaves_no_record(
-    pool: PgPool,
-) {
+async fn no_record_outlives_an_organization_and_one_not_held_gets_none(pool: PgPool) {
+    let absent = store(pool.clone());
+    let nobody = OrgGrn::new(ACME);
+    absent
+        .create(draft(role(Role::Member), &nobody))
+        .await
+        .unwrap();
+    absent.delete(&nobody, GRANT).await.unwrap();
+    assert!(written(&pool).await.is_empty());
+    assert_eq!(absent.unrecorded(), 2, "each write is counted");
+
     hold(&pool).await;
     let store = store(pool.clone());
     let org = OrgGrn::new(ACME);
@@ -200,12 +208,10 @@ async fn a_policy_removed_after_its_organization_s_tombstone_is_removed_and_leav
         .await
         .unwrap();
     assert!(written(&pool).await.is_empty(), "the tombstone removed it");
-    store.delete(&org, GRANT).await.unwrap();
-
-    assert!(store.get(&org, GRANT).await.is_err(), "the removal stands");
+    let late = store.delete(&org, GRANT).await;
+    assert!(matches!(late, Err(Error::NotFound(_))), "{late:?}");
     assert!(
         written(&pool).await.is_empty(),
         "no record outlives the organization"
     );
-    assert_eq!(store.unrecorded(), 1);
 }

@@ -113,22 +113,8 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 // generation, in one transaction holding g's row.
 func (s *Store) Tombstone(ctx context.Context, g grn.GRN, id string) (bot.Declaration, error) {
 	var out bot.Declaration
-	pages := func(q *db.Queries) error {
-		return pgxerr.Classify(q.LockInstancePages(ctx, g.String()), "lock pages", nil, nil)
-	}
-	err := s.inTxAfter(ctx, g, bot.ErrDeclarationNotFound, pages, func(q *db.Queries, now time.Time) error {
-		current, err := q.GetDeclarationForWrite(ctx, id)
-		if err != nil {
-			return pgxerr.Classify(err, "get declaration", bot.ErrDeclarationNotFound, nil)
-		}
-		if current.InstanceGrn != g.String() || current.Tombstoned {
-			return bot.ErrDeclarationNotFound
-		}
-		row, err := s.write(ctx, q, g, db.WriteDeclarationParams{
-			ID: id, InstanceGrn: g.String(), Generation: current.Generation + 1,
-			Kind: current.Kind, Namespace: current.Namespace, Name: current.Name,
-			Tombstoned: true, WrittenAt: pgxtype.Timestamptz(now),
-		}, bot.OpDelete, now)
+	err := s.inTxAfter(ctx, g, bot.ErrDeclarationNotFound, lockPagesOf(ctx, g), func(q *db.Queries, now time.Time) error {
+		row, err := s.tombstone(ctx, q, g, id, now)
 		if err != nil {
 			return err
 		}
@@ -136,6 +122,63 @@ func (s *Store) Tombstone(ctx context.Context, g grn.GRN, id string) (bot.Declar
 		return err
 	})
 	return out, err
+}
+
+func lockPagesOf(ctx context.Context, g grn.GRN) func(*db.Queries) error {
+	return func(q *db.Queries) error {
+		return pgxerr.Classify(q.LockInstancePages(ctx, g.String()), "lock pages", nil, nil)
+	}
+}
+
+func (s *Store) tombstone(ctx context.Context, q *db.Queries, g grn.GRN, id string, now time.Time) (db.BotDeclaration, error) {
+	current, err := q.GetDeclarationForWrite(ctx, id)
+	if err != nil {
+		return db.BotDeclaration{}, pgxerr.Classify(err, "get declaration", bot.ErrDeclarationNotFound, nil)
+	}
+	if current.InstanceGrn != g.String() || current.Tombstoned {
+		return db.BotDeclaration{}, bot.ErrDeclarationNotFound
+	}
+	return s.write(ctx, q, g, db.WriteDeclarationParams{
+		ID: id, InstanceGrn: g.String(), Generation: current.Generation + 1,
+		Kind: current.Kind, Namespace: current.Namespace, Name: current.Name,
+		Tombstoned: true, WrittenAt: pgxtype.Timestamptz(now),
+	}, bot.OpDelete, now)
+}
+
+// TombstoneAll implements bot.DeclarationStore.
+func (s *Store) TombstoneAll(ctx context.Context, g grn.GRN) error {
+	return s.inTxAfter(ctx, g, app.ErrInstanceNotFound, lockPagesOf(ctx, g), func(q *db.Queries, now time.Time) error {
+		ids, err := q.ListLiveDeclarationIDs(ctx, g.String())
+		if err != nil {
+			return pgxerr.Classify(err, "list live declarations", nil, nil)
+		}
+		for _, id := range ids {
+			if _, err := s.tombstone(ctx, q, g, id, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// PlacesRunning implements bot.DeclarationStore.
+func (s *Store) PlacesRunning(ctx context.Context, orgGRN grn.GRN) ([]bot.RunningPlace, error) {
+	rows, err := s.q.ListPlacesRunning(ctx, db.ListPlacesRunningParams{
+		OrgGrn: orgGRN.String(), IntervalSeconds: bot.DefaultContactInterval.Seconds(),
+		GraceSeconds: bot.ContactGrace.Seconds(), SlowSeconds: bot.RemovalSlowAfter.Seconds(),
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list places that run declarations", nil, nil)
+	}
+	out := make([]bot.RunningPlace, 0, len(rows))
+	for _, r := range rows {
+		g, err := storedGRN(r.Grn)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, bot.RunningPlace{Instance: g, Name: r.Name, Bots: int(r.Bots), Declared: r.Declared, Reachable: r.Reachable})
+	}
+	return out, nil
 }
 
 // write draws g's next position, stores the declaration at it, appends

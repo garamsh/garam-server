@@ -398,7 +398,13 @@ export const acmeDeletionPreview: OrgDeletionPreview = {
     policies: 2,
     bots: 1,
     operators: 1,
+    documents: 12,
+    files: 1,
   },
+  apps: [],
+  clusters: [],
+  ordersKept: 0,
+  confirmation: "as-shown",
 };
 
 /**

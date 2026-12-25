@@ -115,11 +115,21 @@ api:
   # ranges: the site and the console, whose `/api/*` and server calls
   # reach it, and what fronts them (ADR-0353). From a listed peer the
   # rightmost `X-Forwarded-For` address no listed proxy holds is the
-  # client a password sign-up is counted against. Empty, the peer is the
-  # client, so every sign-up through the site shares one address's
-  # bound. The binary refuses an entry that is neither an address nor a
-  # range.
+  # client a password sign-up and a failed password sign-in are counted
+  # against. Empty, the peer is the client, so all who come through the
+  # site share one address's bounds (ADR-0415). The binary refuses an
+  # entry that is neither an address nor a range. List only what nobody
+  # else sends from: each address of it is passed, however many follow
+  # one another.
   trustedProxies: []
+  # The addresses of a service in front of those, such as a CDN, which
+  # others send through too, as addresses and CIDR ranges (ADR-0415). One
+  # of them is passed once, and the address before it is the client
+  # whatever list holds it. Empty where nothing of the kind is in front.
+  # List them only where the chain the api receives still holds the
+  # edge's address: behind a source NAT or a tunnel it does not, and the
+  # list stays empty.
+  edgeProxies: []
   # Mail (ADR-0359): an invitation is mailed over SMTP with STARTTLS,
   # to whichever service smtpHost names; nothing here is any one
   # service's. Empty smtpHost sends no mail, and an invitation is handed

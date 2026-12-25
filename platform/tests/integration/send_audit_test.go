@@ -207,13 +207,12 @@ func TestSendAudit_NoEventCarriesABody(t *testing.T) {
 		"an event carries the refusal's body")
 }
 
-// TestSendAudit_DeletingAnOrganizationTakesTheEventsNamingIt holds the
-// record to its tenants (ADR-0106): deleting the recipient's
-// organization removes the crossing event naming it, and the event
-// between two parties of the organization that stays is the control.
-// The event naming an organization garam never held is written all the
-// same, referencing none.
-func TestSendAudit_DeletingAnOrganizationTakesTheEventsNamingIt(t *testing.T) {
+// TestSendAudit_AnEventStaysUntilBothItsOrganizationsAreDeleted holds the
+// record to its tenants (ADR-0422 decision 9): the crossing event stays
+// for the sender's organization once the recipient's is deleted, and goes
+// with the sender's. The event naming an organization garam never held is
+// written all the same, referencing none.
+func TestSendAudit_AnEventStaysUntilBothItsOrganizationsAreDeleted(t *testing.T) {
 	ctx := context.Background()
 	s := newSendStack(t)
 	senderGRN, sender := provisioned(t, s.url, s.operator)
@@ -233,11 +232,13 @@ func TestSendAudit_DeletingAnOrganizationTakesTheEventsNamingIt(t *testing.T) {
 		"SELECT count(*) FROM audit_send_events WHERE recipient_grn = $1 AND recipient_org IS NULL", nowhere.String()),
 		"an organization garam does not hold is recorded and referenced by nothing")
 
-	require.NoError(t, orgpg.New(s.p).DeleteOrg(ctx, orgRootGRN("globex")))
+	require.NoError(t, deleteOrg(ctx, orgpg.New(s.p), orgRootGRN("globex")))
 
-	assert.Equal(t, 0, naming(foreign), "the crossing event outlived its recipient's organization")
-	assert.Equal(t, 1, naming(siblingGRN), "control: an event naming neither deleted party stays")
-	assert.Len(t, sendEvents(t, s.p, senderGRN), 2)
+	assert.Equal(t, 1, naming(foreign), "the sender's organization still reads it")
+	assert.Len(t, sendEvents(t, s.p, senderGRN), 3)
+
+	require.NoError(t, deleteOrg(ctx, orgpg.New(s.p), orgRootGRN("acme")))
+	assert.Empty(t, sendEvents(t, s.p, senderGRN), "nobody is left to read them")
 }
 
 // TestSendAudit_ARefusedSubmissionWritesNoEvent holds the event to the

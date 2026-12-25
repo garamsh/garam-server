@@ -1,10 +1,7 @@
 package api_test
 
 import (
-	"encoding/json"
-	"maps"
 	"net/http"
-	"slices"
 	"testing"
 	"time"
 
@@ -14,6 +11,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -77,23 +75,102 @@ func TestGetOrgDeletionPreview_CountsEachKind(t *testing.T) {
 	assert.Equal(t, 6, body.Counts.Operators)
 }
 
-// The preview names what deleting destroys by counts alone. An
-// organization an earlier release gave a certificate authority is
-// answered like any other: the table is gone (ADR-0121), so the answer
-// carries no field for one.
-func TestGetOrgDeletionPreview_CarriesNoCertificateAuthority(t *testing.T) {
-	f := newFixture(t)
-	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
-	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgDelete})
-	slug := createOrg(t, f, owner, "acme")
-	f.server.WithPolicyRelay(&storedPolicies{})
+// deletionShown is the preview the caller is answered.
+func deletionShown(t *testing.T, f *fixture, slug string, as *http.Cookie) apigen.OrgDeletionPreview {
+	t.Helper()
+	rec := f.do(t, "GET", "/orgs/"+slug+"/deletion-preview", "", as)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	return decodeBody[apigen.OrgDeletionPreview](t, rec)
+}
 
-	rec := f.do(t, "GET", "/orgs/"+slug+"/deletion-preview", "", owner)
-	require.Equal(t, http.StatusOK, rec.Code)
-	var body map[string]any
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-	assert.Equal(t, []string{"counts"}, slices.Collect(maps.Keys(body)),
-		"counts is the whole answer")
+// TestDeleteOrg_OnlyAsItWasShown holds that the preview names what a
+// deletion reaches outside the organization, and that the deletion is
+// refused with org.changed once that is not what the caller was shown
+// (ADR-0422).
+func TestDeleteOrg_OnlyAsItWasShown(t *testing.T) {
+	f := newFixture(t)
+	f.answers(func(policydecision.Question) (bool, error) { return true, nil })
+	owner, slug, instance, _ := declaringOrg(t, f)
+	acme := orgGRNOf(slug)
+	f.declare(t, instance, "mira", "mira")
+	place, err := grn.Parse(instance)
+	require.NoError(t, err)
+	f.declared.silent = map[grn.GRN]bool{place: true}
+	reports, notes := grn.New(slug, "app", "reports"), grn.New(slug, "app", "notes")
+	f.orgs.installed = []org.InstalledApp{
+		{App: notes, Name: "Notes", Organization: grn.Org("globex")},
+		{App: reports, Name: "Reports", Organization: grn.Org("globex"), Bots: 2},
+		{App: reports, Name: "Reports", Organization: grn.Org("initech"), Bots: 1},
+	}
+	attempt := func(query string) (int, string) {
+		t.Helper()
+		rec := f.do(t, "DELETE", "/orgs/"+slug+query, "", owner)
+		if rec.Code == http.StatusNoContent {
+			return rec.Code, ""
+		}
+		body := decodeBody[apigen.Error](t, rec)
+		if body.Reason == nil {
+			return rec.Code, ""
+		}
+		return rec.Code, *body.Reason
+	}
+	refused := func(query string) {
+		t.Helper()
+		status, reason := attempt(query)
+		assert.Equal(t, http.StatusConflict, status)
+		assert.Equal(t, "org.changed", reason)
+	}
+
+	shown := deletionShown(t, f, slug, owner)
+	assert.Equal(t, []apigen.OrgDeletionApp{{Name: "Notes", Organizations: 1}, {Name: "Reports", Organizations: 2, BotsLeft: 3}}, shown.Apps)
+	require.Len(t, shown.Clusters, 1)
+	assert.Equal(t, 1, shown.Clusters[0].Bots)
+	assert.False(t, shown.Clusters[0].Reachable)
+
+	status, _ := attempt("?confirmation=nonsense")
+	assert.Equal(t, http.StatusBadRequest, status)
+	refused("")
+	f.orgs.installed = f.orgs.installed[:2]
+	refused("?confirmation=" + shown.Confirmation)
+	f.orgs.installed = nil
+	refused("") // The cluster that cannot be told was not shown.
+
+	shown = deletionShown(t, f, slug, owner)
+	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(acme, userGRNOf("member-sub"), org.RoleMember)))
+	refused("?confirmation=" + shown.Confirmation)
+
+	shown = deletionShown(t, f, slug, owner)
+	status, _ = attempt("?confirmation=" + shown.Confirmation)
+	assert.Equal(t, http.StatusNoContent, status)
+	_, err = f.declared.GetDeclaration(testCtx(t), place, "mira")
+	assert.ErrorIs(t, err, bot.ErrDeclarationNotFound, "what runs on the cluster was told to go")
+}
+
+// TestDeleteOrg_AsksTheRightAgainBeforeWhatItCannotGiveBack takes the
+// owner's right away while their deletion runs, at each time it is asked:
+// the organization is there afterwards.
+func TestDeleteOrg_AsksTheRightAgainBeforeWhatItCannotGiveBack(t *testing.T) {
+	for allowed, name := range []string{"before it began", "while the clusters delete", "while the apps end"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			asked := 0
+			f.answers(func(q policydecision.Question) (bool, error) {
+				if q.Action != org.ActionOrgDelete {
+					return true, nil
+				}
+				asked++
+				return asked <= allowed, nil
+			})
+			owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+			slug := createOrg(t, f, owner, "acme")
+
+			rec := f.do(t, "DELETE", "/orgs/"+slug, "", owner)
+
+			assert.Equal(t, http.StatusForbidden, rec.Code)
+			_, err := f.orgs.GetOrg(testCtx(t), orgGRNOf(slug))
+			assert.NoError(t, err)
+		})
+	}
 }
 
 // The preview is the delete's own permission, so a member who may read

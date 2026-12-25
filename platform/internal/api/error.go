@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -157,6 +158,9 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	var exceeded *operator.Exceeded
 	if errors.As(err, &exceeded) {
 		w.Header().Set("Retry-After", strconv.Itoa(exceeded.RetryAfterSeconds()))
+	}
+	if errors.Is(err, authn.ErrAttemptsBusy) {
+		w.Header().Set("Retry-After", "1")
 	}
 	var retry *document.RetryError
 	if errors.As(err, &retry) {

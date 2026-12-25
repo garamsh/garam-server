@@ -37,6 +37,9 @@ type Report struct {
 	Connector    ReportConnector      `json:"connector"`
 	Declarations []DeclarationOutcome `json:"declarations"`
 	Objects      []ReportedObject     `json:"objects"`
+	// ObjectsOmitted is how many objects a report that would be too large
+	// left out, with Objects empty: they are unknown and not gone (REP-6).
+	ObjectsOmitted int `json:"objectsOmitted,omitempty"`
 	// Usage are the egress gateway's usage and limit events the
 	// connector carried (REP-14), of the types garam knows; garam keeps
 	// each once by source and id apart from the report, and never in it.
@@ -194,6 +197,9 @@ func ParseReport(raw []byte) (Report, error) {
 		return Report{}, invalidReport("connector.version or connector.mode is missing or unknown")
 	case r.Connector.Namespaces == nil || r.Declarations == nil || r.Objects == nil:
 		return Report{}, invalidReport("connector.namespaces, declarations or objects is missing")
+	}
+	if r.ObjectsOmitted < 0 || (r.ObjectsOmitted > 0 && len(r.Objects) > 0) {
+		return Report{}, invalidReport("REP-6: objectsOmitted is below 1, or sent with an object")
 	}
 	if err := r.Connector.checkDefinitions(); err != nil {
 		return Report{}, err

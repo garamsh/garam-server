@@ -134,4 +134,8 @@ type Contents struct {
 	Projects    int
 	Members     int
 	Invitations int
+	// Documents are its Cowork pages and canvases and Files its files,
+	// those in the trash as well.
+	Documents int
+	Files     int
 }

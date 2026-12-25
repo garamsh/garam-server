@@ -70,7 +70,7 @@ func TestPolicyLinks_EachMembershipEventIsTheLinkWrite(t *testing.T) {
 			[]string{`DELETE FROM users WHERE grn = '` + outboxUser + `'`},
 			[]string{workerLink}, 1},
 		{"an organization is deleted and takes its memberships",
-			[]string{`DELETE FROM orgs WHERE grn = '` + outboxOrg + `'`},
+			[]string{deleteOrgSQL(outboxOrg)},
 			nil, 0},
 	}
 	for _, tt := range tests {
@@ -218,7 +218,7 @@ func TestPolicyGate_AnOrganizationWaitCoversEveryMemberOfIt(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	fake.linkFail(status.Error(codes.Unavailable, "policy service down"))
 
-	execSQL(t, p, `DELETE FROM orgs`)
+	execSQL(t, p, deleteOrgSQL("%"))
 
 	// The user's own wait and the organization's both see the mark; a
 	// wait on another organization sees none, which is the control.

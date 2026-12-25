@@ -37,9 +37,11 @@ credential events through `listCredentialEvents`
   ([messaging.md](./messaging.md)).
 - **No event carries a body.** `audit_send_events` has no column for
   one.
-- **Kept until a tenant goes.** No sweep reaches the table. Each
-  party's organization is referenced, and deleting either deletes every
-  event naming it; a party whose organization garam does not hold is
+- **Kept until its tenants go.** No sweep reaches the table. Each
+  party's organization is referenced; deleting one ends its reading, and
+  the event goes with the last of the two
+  ([ADR-0422](./adr/0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
+  decision 9). A party whose organization garam does not hold is
   referenced by nothing and still recorded.
 - **The event is closed over its fields.** `Authorized` and `Refused`
   are the only constructors, so an authorized send without a message

@@ -131,7 +131,7 @@ func TestBotStore_RoundTrip(t *testing.T) {
 
 	// A bot belongs to its org and disappears with it, assignment
 	// included.
-	require.NoError(t, orgpg.New(p).DeleteOrg(ctx, orgGRN))
+	require.NoError(t, deleteOrg(ctx, orgpg.New(p), orgGRN))
 	_, err = s.Get(ctx, g)
 	assert.ErrorIs(t, err, bot.ErrBotNotFound)
 	var assignments int

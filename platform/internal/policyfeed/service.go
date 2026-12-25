@@ -113,7 +113,11 @@ func (s *service) Run(ctx context.Context) error {
 					slog.String("reason", r.Reason))
 			}
 			for _, r := range result.Refused {
-				s.logger.Error("policy service refused an entity; its delete was sent instead",
+				message := "policy service refused an entity; its delete was sent instead"
+				if r.Entity.Type == OrgType {
+					message = "policy service refused an organization; it keeps what it held of it"
+				}
+				s.logger.Error(message,
 					slog.String("entity_type", r.Entity.Type),
 					slog.String("entity_id", r.Entity.ID),
 					slog.String("reason", r.Reason))

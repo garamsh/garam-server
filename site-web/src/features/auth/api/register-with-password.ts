@@ -1,6 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -22,6 +21,7 @@ import { readLocale } from "@/lib/locale-server";
 import { registeredLandingOf } from "@/lib/sign-in-target";
 
 import { FORM_INCOMPLETE, refusalIn } from "../refusal-words";
+import { forwardedChain } from "./forwarded-chain";
 
 /** A field of the register form a refusal can be about. */
 export type RegisterField = "invitationToken" | "username" | "password";
@@ -92,16 +92,11 @@ async function register(
       : await joinedOrgPath(invitationToken);
 
   try {
-    // The api bounds a sign-up per visitor's address (ADR-0353). This
-    // action calls it from the server, so the chain the proxy in front
-    // of the site wrote is carried on; the api reads it only because
-    // it lists the site among the proxies it trusts.
-    const forwarded = (await headers()).get("x-forwarded-for");
     const response = await garamRequest("/auth/password/register", {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        ...(forwarded === null ? {} : { "x-forwarded-for": forwarded }),
+        ...(await forwardedChain()),
       },
       body: JSON.stringify({
         ...(invitationToken === null ? {} : { invitationToken }),

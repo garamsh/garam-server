@@ -18,4 +18,6 @@ type PersonalBot struct {
 	PcName        pgtype.Text
 	DisplayName   pgtype.Text
 	Look          []byte
+	AiEngine      pgtype.Text
+	AiModel       pgtype.Text
 }

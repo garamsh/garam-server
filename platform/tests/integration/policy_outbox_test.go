@@ -173,7 +173,7 @@ func TestPolicyOutbox_EachChangeMarksTheEntitiesItReaches(t *testing.T) {
 			[]string{"Iam::Bot " + outboxBot, outboxBotLinkMark}},
 		{"an operator is removed", `DELETE FROM operators WHERE grn = '` + outboxOperator + `'`,
 			[]string{"Iam::Operator " + outboxOperator}},
-		{"an organization is removed and its foreign keys take the rest", `DELETE FROM orgs WHERE grn = '` + outboxOrg + `'`,
+		{"an organization is removed and its foreign keys take the rest", deleteOrgSQL(outboxOrg),
 			slices.DeleteFunc(slices.Clone(outboxEntities), func(k string) bool { return k == outboxDefaultMark })},
 		{"a member's role changes", `UPDATE org_members SET role = 'admin'`,
 			[]string{outboxLinkMark}},
@@ -221,7 +221,7 @@ func TestPolicyOutbox_AFeedThatIsOffWritesNothing(t *testing.T) {
 	require.False(t, feedEnabled(t, p), "the case needs the feed off")
 
 	seedOutboxOrg(t, p)
-	execSQL(t, p, `DELETE FROM orgs`)
+	execSQL(t, p, deleteOrgSQL("%"))
 	execSQL(t, p, `DELETE FROM users`)
 	execSQL(t, p, `DELETE FROM bot_identifiers`)
 	execSQL(t, p, `DELETE FROM operator_identifiers`)
@@ -267,7 +267,7 @@ func TestPolicyFeedStart_MarksEveryLiveEntityAsTheTriggersWould(t *testing.T) {
 
 	// The same state built with the feed on is the set the triggers
 	// mark, so the backfill and the triggers cannot drift apart.
-	execSQL(t, p, `DELETE FROM orgs`)
+	execSQL(t, p, deleteOrgSQL("%"))
 	execSQL(t, p, `DELETE FROM users`)
 	execSQL(t, p, `DELETE FROM bot_identifiers`)
 	execSQL(t, p, `DELETE FROM operator_identifiers`)

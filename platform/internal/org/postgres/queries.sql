@@ -36,9 +36,49 @@ RETURNING *;
 -- name: DeleteOrg :execrows
 DELETE FROM orgs WHERE grn = $1;
 
+-- name: NameDeletion :exec
+-- Names the organization this transaction deletes, which the trigger
+-- orgs_begun asks for.
+SELECT set_config('garam.org_deletion', sqlc.arg('org')::text, true);
+
+-- name: HoldOrg :execrows
+-- Held while a deletion begins, so whoever joins meanwhile is either
+-- among the members it reads or refused by migration 000216's trigger.
+SELECT 1 FROM orgs WHERE grn = $1 FOR UPDATE;
+
+-- name: OrgMemberGRNs :many
+SELECT user_grn FROM org_members WHERE org_grn = $1 ORDER BY user_grn;
+
+-- name: InstalledElsewhere :many
+SELECT a.grn AS app_grn, a.name, n.org_grn,
+       (SELECT count(*) FROM running_declarations d JOIN instances i ON i.grn = d.instance_grn
+        WHERE i.installation_grn = n.grn AND d.kind = 'Bot')::int AS bots
+FROM apps a JOIN installations n ON n.app_grn = a.grn
+WHERE a.org_grn = @org_grn::text AND n.org_grn <> a.org_grn
+ORDER BY a.name, a.grn, n.org_grn;
+
+-- name: RenewDeletion :execrows
+UPDATE org_deletions SET expires_at = now() + make_interval(secs => @lasts_seconds::float8)
+WHERE org_grn = @org_grn AND confirmation = @confirmation AND expires_at > now();
+
+-- name: BeginDeletion :exec
+INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
+VALUES (@org_grn, @confirmation, @member_grns, now() + make_interval(secs => @lasts_seconds::float8))
+ON CONFLICT (org_grn) DO UPDATE
+SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at;
+
+-- name: DeletionStands :one
+-- Whether a deletion that has not lapsed is of who is a member now.
+SELECT EXISTS (
+    SELECT 1 FROM org_deletions d
+    WHERE d.org_grn = $1 AND d.expires_at > now()
+      AND NOT EXISTS (SELECT 1 FROM org_members m
+                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns))
+) AS stands;
+
 -- name: CountOrgContents :one
 -- What this organization holds of what DeleteOrg's cascade removes,
--- counted in one round trip so the four numbers describe one moment.
+-- counted in one round trip so the numbers describe one moment.
 -- Each count is of the rows keyed on the organization itself; the rows
 -- keyed on those in turn -- group_members, project_members -- go with
 -- their parent and are not counted separately.
@@ -46,7 +86,9 @@ SELECT
     (SELECT count(*) FROM groups      g WHERE g.org_grn = $1) AS group_count,
     (SELECT count(*) FROM projects    p WHERE p.org_grn = $1) AS project_count,
     (SELECT count(*) FROM org_members m WHERE m.org_grn = $1) AS member_count,
-    (SELECT count(*) FROM invitations i WHERE i.org_grn = $1) AS invitation_count;
+    (SELECT count(*) FROM invitations i WHERE i.org_grn = $1) AS invitation_count,
+    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind IN ('page', 'canvas')) AS document_count,
+    (SELECT count(*) FROM cowork_nodes n WHERE n.org_grn = $1 AND n.kind = 'file') AS file_count;
 
 -- name: CreateGroup :exec
 INSERT INTO groups (grn, org_grn, parent_grn, name, roles, policies, created_at, updated_at)
