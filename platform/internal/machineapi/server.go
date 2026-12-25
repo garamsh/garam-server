@@ -94,7 +94,8 @@ type Server struct {
 	availability *bot.AvailabilityService
 	// turns are the chat turns of the bots placed on clusters
 	// (ADR-0360); nil answers those routes unavailable.
-	turns chat.Turns
+	turns       chat.Turns
+	suggestions chat.Announcer
 }
 
 // Rechecker reads again, for one decision, what admitted the caller's

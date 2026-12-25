@@ -3211,3 +3211,8 @@ ADRs:
   — a page of chat messages gives a reply the message it quotes, and a
   cluster bot's turn carries it; the server's side of garam ADR-0418;
   accepted, built
+- [0423](./adr/0423-a-bots-suggestion-of-what-to-say-next-is-held-in-memory-alone-and-given-to-the-person-of-the-chat.md)
+  — what a cluster bot's engine suggests a person says next is announced
+  between processes and held in memory alone, given to that person on the
+  latest page of their chat while it follows the last message, and
+  stopped per chat; the server's side of garam ADR-0424; accepted, built

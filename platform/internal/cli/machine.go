@@ -460,6 +460,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithSendPolicy(cfg.Decisions, recordStore).
 		WithBotAvailability(cfg.Availability).
 		WithChatTurns(chatpg.New(pool)).
+		WithSuggestions(chatpg.NewSuggestions(pool)).
 		WithFeed(cfg.Feed).
 		WithIdentity(cfg.Identity, principals).
 		WithInstances(instances, bots, dpop.NewVerifier(dpoppg.New(pool), cfg.Now), endpoint,

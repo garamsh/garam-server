@@ -126,3 +126,27 @@ describe("the composer", () => {
     expect(actions.postChatMessage).not.toHaveBeenCalled();
   });
 });
+
+describe("a suggestion in the composer", () => {
+  it("is taken with Tab, sends nothing and is kept as what was written", async () => {
+    render(
+      <Composer
+        org="acme"
+        me="grn:me"
+        to="grn:x"
+        placeholder="Message Loa"
+        suggestion="and the logs?"
+      />,
+    );
+    const box = screen.getByRole("textbox", { name: "Message Loa" });
+    expect(box).toHaveAttribute("placeholder", "and the logs?");
+
+    box.focus();
+    await userEvent.tab();
+
+    expect(box).toHaveValue("and the logs?");
+    expect(box).toHaveFocus();
+    expect(actions.postChatMessage).not.toHaveBeenCalled();
+    expect([...actions.kept.values()]).toEqual(["and the logs?"]);
+  });
+});

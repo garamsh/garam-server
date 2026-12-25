@@ -2,9 +2,11 @@ package integration_test
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -340,4 +343,68 @@ func TestChatStore_ADeletionStoppedByADeadlockIsMadeAgain(t *testing.T) {
 	require.NoError(t, <-done)
 	got, _ := c.of(t, c.ada)
 	assert.NotContains(t, got, helper)
+}
+
+// TestChatStore_SuggestionsAreOnUntilThePersonStopsThem holds ADR-0423:
+// the person's own setting says whether their turn asks and whether an
+// answer's suggestion is passed on, and one passed on reaches another
+// process with no row.
+func TestChatStore_SuggestionsAreOnUntilThePersonStopsThem(t *testing.T) {
+	ctx := context.Background()
+	c := newChatBots(t, "chatsuggest")
+	helper := c.helper.String()
+	off, on := false, true
+
+	c.say(t, c.ada, helper, "one")
+	c.say(t, c.bob, helper, "two")
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.bob, helper, chat.Settings{Suggest: &off}))
+
+	asked := map[string]bool{}
+	answered := map[string]*chat.Dialogue{}
+	for range 2 {
+		turn, err := c.store.ClaimTurn(ctx, c.helper, "holder")
+		require.NoError(t, err)
+		asked[turn.Sender] = turn.Suggest
+		reply, _, err := c.store.ReplyTurn(ctx, c.helper, turn.ID, "answer")
+		require.NoError(t, err)
+		answered[turn.Sender] = reply.Suggests
+		require.NoError(t, c.store.CompleteTurn(ctx, c.helper, turn.Cursor))
+	}
+	assert.Equal(t, map[string]bool{c.ada: true, c.bob: false}, asked)
+	assert.Equal(t, &chat.Dialogue{Org: c.world.org.String(), Person: c.ada, Bot: helper}, answered[c.ada])
+	assert.Nil(t, answered[c.bob])
+
+	// A field left out stays.
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.bob, helper, set("Release", false)))
+	still, err := c.store.Suggests(ctx, c.world.org, c.bob, helper)
+	require.NoError(t, err)
+	assert.False(t, still)
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.bob, helper, chat.Settings{Suggest: &on}))
+	again, err := c.store.Suggests(ctx, c.world.org, c.bob, helper)
+	require.NoError(t, err)
+	assert.True(t, again)
+}
+
+func TestChatSuggestions_ReachAListeningProcess(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pool := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
+	relay := chatpg.NewSuggestions(pool)
+	heard := make(chan chat.Suggestion, 16)
+	go func() {
+		_ = pglisten.Listen(ctx, pool, relay.Listening(func(s chat.Suggestion) { heard <- s }))
+	}()
+	said := chat.Suggestion{
+		Dialogue: chat.Dialogue{Org: "grn:a/iam/org/a", Person: "person", Bot: "bot"}, After: uuid.NewString(), Text: "로그도 보여 줘",
+	}
+
+	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+		require.NoError(collect, relay.Announce(ctx, said))
+		select {
+		case got := <-heard:
+			assert.Equal(collect, said, got)
+		case <-time.After(100 * time.Millisecond):
+			collect.Errorf("nothing heard yet")
+		}
+	}, 10*time.Second, 100*time.Millisecond)
 }

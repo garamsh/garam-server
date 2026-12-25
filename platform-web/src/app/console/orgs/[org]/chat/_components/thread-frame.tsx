@@ -77,6 +77,7 @@ export function ThreadFrame({
   whose,
   said,
   read,
+  suggest,
   foot,
   children,
 }: {
@@ -98,6 +99,8 @@ export function ThreadFrame({
   said?: readonly Said[];
   /** What the panel's times are read against. */
   read: ReadAt;
+  /** Whether the caller has this chat suggest; none shows no setting. */
+  suggest?: boolean;
   /** What stands under the messages; none where they were not read. */
   foot?: React.ReactNode;
   children: React.ReactNode;
@@ -263,6 +266,7 @@ export function ThreadFrame({
             close={closeAll}
             said={said}
             read={read}
+            suggest={suggest}
             openSettings={
               profile
                 ? () => {

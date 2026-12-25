@@ -128,6 +128,8 @@ const ChatMessageListParser = parserFor<ChatMessages>()(
     messages: z.array(ChatMessageParser),
     nextPageToken: z.string().optional(),
     canPost: z.boolean(),
+    suggest: z.boolean().optional(),
+    suggestion: z.string().optional(),
   }),
 );
 

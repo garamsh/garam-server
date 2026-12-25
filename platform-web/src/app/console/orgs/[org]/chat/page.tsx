@@ -548,6 +548,10 @@ function Thread({
       me={me}
       to={grn}
       placeholder={t("chat.messageTo", { name })}
+      suggestion={
+        // An older page is not where the chat stands.
+        page.status === "ok" && !pageToken ? page.data.suggestion : undefined
+      }
     />
   );
   if (page.status !== "ok") {
@@ -657,6 +661,8 @@ function Thread({
       // Another conversation starts with its profile closed.
       key={grn}
       {...frame}
+      // A chat with nothing said has no settings to keep one in.
+      suggest={withBot && messages.length > 0 ? page.data.suggest : undefined}
       said={
         withBot
           ? messages.map(({ id, sender, sentAt, body }) => ({

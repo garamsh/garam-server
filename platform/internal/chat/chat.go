@@ -158,6 +158,9 @@ type Bot struct {
 type Settings struct {
 	Name     *string
 	Archived *bool
+	// Suggest is whether the bot's answers come with a suggestion,
+	// which they do until it is set false (ADR-0423).
+	Suggest *bool
 }
 
 // Party is who a conversation is with, as the organization names them.
@@ -182,6 +185,9 @@ type Team struct {
 // organization, and one organization's participant never reaches
 // another's.
 type Store interface {
+	// Suggests answers whether me has the answers of bot come with a
+	// suggestion.
+	Suggests(ctx context.Context, org grn.GRN, me, bot string) (bool, error)
 	// Participant answers whether who is a member, a bot, an active
 	// registered bot or a bot placed on a cluster of the organization.
 	Participant(ctx context.Context, org grn.GRN, who string) (bool, error)

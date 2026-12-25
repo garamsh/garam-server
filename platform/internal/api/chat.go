@@ -25,6 +25,13 @@ func (s *Server) WithChat(store chat.Store) *Server {
 	return s
 }
 
+// WithSuggestions gives the server the suggestions its process holds
+// (ADR-0423).
+func (s *Server) WithSuggestions(held *chat.Suggestions) *Server {
+	s.suggested = held
+	return s
+}
+
 // chatCall is what a chat route reads before it acts: the signed-in
 // member of the organization, who holds action in it.
 func (s *Server) chatCall(r *http.Request, orgSlug apigen.Org, action string) (*caller, error) {
@@ -220,7 +227,7 @@ func (s *Server) SetChatSettings(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	set := chat.Settings{Archived: body.Archived}
+	set := chat.Settings{Archived: body.Archived, Suggest: body.Suggest}
 	if body.Name != nil {
 		name, err := chat.Name(*body.Name)
 		if err != nil {
@@ -252,6 +259,9 @@ func (s *Server) DeleteChat(w http.ResponseWriter, r *http.Request, orgSlug apig
 	if err := s.chats.Delete(r.Context(), who.org, who.me, params.With); err != nil {
 		writeError(w, err)
 		return
+	}
+	if s.suggested != nil {
+		s.suggested.Forget(chat.Dialogue{Org: who.org.String(), Person: who.me, Bot: params.With})
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -296,6 +306,20 @@ func (s *Server) listChatMessages(w http.ResponseWriter, r *http.Request, who ch
 	out := apigen.ChatMessageList{Messages: make([]apigen.ChatMessage, 0, len(page.Messages)), CanPost: open, NextPageToken: page.Next}
 	for _, m := range page.Messages {
 		out.Messages = append(out.Messages, chatMessageToAPI(m))
+	}
+	// Only a person's own chat with a bot has a suggestion, and only on
+	// the page that ends with the answer it came with (ADR-0423).
+	if chat.IsBot(with) && !chat.IsBot(who.me) {
+		on, err := s.chats.Suggests(r.Context(), who.org, who.me, with)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out.Suggest = &on
+		if on && s.suggested != nil && token == nil && len(page.Messages) > 0 {
+			key := chat.Dialogue{Org: who.org.String(), Person: who.me, Bot: with}
+			out.Suggestion = optional(s.suggested.After(key, page.Messages[len(page.Messages)-1].ID))
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -24,6 +24,7 @@ import (
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
+	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	appconn "github.com/garamsh/garam-server/platform/internal/connection"
 	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
@@ -232,8 +233,12 @@ func serveAPI(cmd *cobra.Command) error {
 	// its own, outside the pool (ADR-0395 decision 4). Losing it leaves
 	// the live views and the streams without the others' news and every
 	// durable path untouched (ADR-0022, ADR-0338).
+	// What a bot suggests its person says next is held here alone, told
+	// by the process that took the bot's answer (ADR-0423).
+	suggested := &chat.Suggestions{}
 	go func() {
 		err := pglisten.Listen(ctx, pool,
+			chatpg.NewSuggestions(pool).Listening(suggested.Hold),
 			turnRelay.Listening(watches.Deliver),
 			botpg.AvailabilityListening(availabilityWakes),
 			liveFeed.Listening(),
@@ -292,6 +297,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
+		WithSuggestions(suggested).
 		WithOrgEvents(orgeventpg.New(pool)).
 		WithPresence(presences).
 		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{

@@ -3,6 +3,7 @@ package machineapi
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"regexp"
 
@@ -22,6 +23,14 @@ import (
 // unavailable.
 func (s *Server) WithChatTurns(turns chat.Turns) *Server {
 	s.turns = turns
+	return s
+}
+
+// WithSuggestions gives the server what tells the processes that
+// answer reads of a suggestion (ADR-0423). A server without it drops
+// them.
+func (s *Server) WithSuggestions(announcer chat.Announcer) *Server {
+	s.suggestions = announcer
 	return s
 }
 
@@ -68,6 +77,9 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 	}
 	if t.Context != "" {
 		turn.ContextId, turn.Continued = &t.Context, &t.Continued
+	}
+	if t.Suggest {
+		turn.Suggest = &t.Suggest
 	}
 	if t.Traceparent != "" {
 		turn.Traceparent = &t.Traceparent
@@ -117,11 +129,25 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 		writeError(w, err)
 		return
 	}
+	s.suggest(r.Context(), reply, submitted.Suggestion)
 	status := http.StatusOK
 	if created {
 		status = http.StatusCreated
 	}
 	writeJSON(w, status, machinegen.BotChatReply{Id: reply.ID, SentAt: reply.SentAt})
+}
+
+// suggest passes on what came with a kept answer, where its person is
+// to see one. An answer stands without it, so nothing here refuses the
+// reply, and no error carries the words.
+func (s *Server) suggest(ctx context.Context, reply chat.Reply, text *string) {
+	if s.suggestions == nil || reply.Suggests == nil || text == nil || !chat.Showable(*text) {
+		return
+	}
+	err := s.suggestions.Announce(ctx, chat.Suggestion{Dialogue: *reply.Suggests, After: reply.ID, Text: *text})
+	if err != nil {
+		slog.WarnContext(ctx, "a chat suggestion was not passed on", slog.String("error", err.Error()))
+	}
 }
 
 // ListBotChatForgets answers the conversations of the bot that were

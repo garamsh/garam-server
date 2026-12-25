@@ -354,6 +354,10 @@ conversation and no other
   message `repliedTo` names and gives its sender and words, none where
   the person only said them again
   ([ADR-0419](./adr/0419-the-server-gives-a-reply-the-message-it-quotes-and-gives-a-cluster-bot-the-quote-with-its-turn.md)).
+- **A reply may carry what its person says next.** A turn says whether
+  the person sees suggestions; what the bot's process sends back is
+  announced between processes, held in memory and never stored
+  ([ADR-0423](./adr/0423-a-bots-suggestion-of-what-to-say-next-is-held-in-memory-alone-and-given-to-the-person-of-the-chat.md)).
 - **The turns are not this queue.** A turn is the person's
   instruction, and `messages` stays the mail that starts a task; no
   turn is handed out by `pollBotMailbox` and no message by

@@ -49,8 +49,9 @@ type memoryChat struct {
 }
 
 type chatSettings struct {
-	name     string
-	archived bool
+	name       string
+	archived   bool
+	suggestOff bool
 }
 
 func (m *memoryChat) SetSettings(ctx context.Context, o grn.GRN, me, with string, s chat.Settings) error {
@@ -68,8 +69,15 @@ func (m *memoryChat) SetSettings(ctx context.Context, o grn.GRN, me, with string
 	if s.Archived != nil {
 		kept.archived = *s.Archived
 	}
+	if s.Suggest != nil {
+		kept.suggestOff = !*s.Suggest
+	}
 	m.settings[m.key(o, me, with)] = kept
 	return nil
+}
+
+func (m *memoryChat) Suggests(_ context.Context, o grn.GRN, me, bot string) (bool, error) {
+	return !m.settings[m.key(o, me, bot)].suggestOff, nil
 }
 
 func (m *memoryChat) Delete(_ context.Context, o grn.GRN, me, bot string) error {
@@ -946,4 +954,46 @@ func TestChat_AMemberNamesArchivesAndDeletesTheirOwnChat(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, remove(f.admin, bot), "another's chat")
 	assert.Equal(t, http.StatusNoContent, remove(f.member, bot))
 	assert.Equal(t, http.StatusNotFound, remove(f.member, bot))
+}
+
+func TestChat_ASuggestionIsOnTheLatestPageOfItsPersonsOwnChatAndNoOther(t *testing.T) {
+	f := newChatFixture(t)
+	held := &chat.Suggestions{}
+	f.server.WithSuggestions(held)
+	bot := "grn:" + f.slug + "/iam/bot/ops"
+	me := userGRNOf("member-sub").String()
+	f.say(t, f.member, bot, "hi")
+	f.say(t, f.admin, bot, "hello")
+	answer := f.botSays(bot, me, false, "pong", "")
+	held.Hold(chat.Suggestion{
+		Dialogue: chat.Dialogue{Org: orgGRNOf(f.slug).String(), Person: me, Bot: bot}, After: answer.ID, Text: "and the logs?",
+	})
+	page := func(who *http.Cookie, query string) apigen.ChatMessageList {
+		rec := f.do(t, "GET", f.path("/chat/messages?with="+bot+query), "", who)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return decodeBody[apigen.ChatMessageList](t, rec)
+	}
+	set := func(on string) {
+		rec := f.do(t, "PATCH", f.path("/chat/settings?with="+bot), `{"suggest":`+on+`}`, f.member)
+		require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	}
+
+	mine := page(f.member, "")
+	require.NotNil(t, mine.Suggestion)
+	assert.Equal(t, "and the logs?", *mine.Suggestion)
+	assert.True(t, *mine.Suggest, "on until turned off")
+	assert.Nil(t, page(f.admin, "").Suggestion, "another member's chat with the same bot")
+	older := page(f.member, "&pageSize=1")
+	require.NotNil(t, older.NextPageToken)
+	assert.Nil(t, page(f.member, "&pageSize=1&pageToken="+*older.NextPageToken).Suggestion, "an older page")
+
+	set("false")
+	off := page(f.member, "")
+	assert.Nil(t, off.Suggestion)
+	assert.False(t, *off.Suggest)
+	set("true")
+	assert.NotNil(t, page(f.member, "").Suggestion)
+
+	f.say(t, f.member, bot, "one more thing")
+	assert.Nil(t, page(f.member, "").Suggestion, "something was said since")
 }

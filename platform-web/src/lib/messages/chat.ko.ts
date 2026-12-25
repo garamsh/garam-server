@@ -58,6 +58,9 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chatPanel.made": "만든 것",
   "chatPanel.bot": "봇",
   "chatPanel.settings": "{name}의 설정",
+  "chatPanel.suggestions": "다음 말 제안",
+  "chatPanel.suggestionsHint":
+    "Claude Code 봇이 답하면 빈 입력창에 다음에 할 말을 흐리게 보여 주고, Tab이나 누르기로 넣습니다. 엔진 사용량이 더 들 수 있습니다.",
   "chatPanel.earlier": "이전 것 더 보기",
   "chatPanel.again": "다시 시도",
   "chatPanel.earlierFailed": "이전 글을 읽지 못했습니다.",
