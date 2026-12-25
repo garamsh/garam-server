@@ -11,6 +11,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeOwners = `-- name: ActiveOwners :many
+SELECT org_grn, user_grn FROM org_members WHERE role = 'owner' AND suspended_at IS NULL ORDER BY org_grn, user_grn
+`
+
+type ActiveOwnersRow struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+func (q *Queries) ActiveOwners(ctx context.Context) ([]ActiveOwnersRow, error) {
+	rows, err := q.db.Query(ctx, activeOwners)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ActiveOwnersRow
+	for rows.Next() {
+		var i ActiveOwnersRow
+		if err := rows.Scan(&i.OrgGrn, &i.UserGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const beginErasing = `-- name: BeginErasing :exec
 UPDATE users SET deletion_started_at = now() WHERE grn = $1
 `
@@ -31,7 +60,7 @@ func (q *Queries) BoundLockWait(ctx context.Context, wait string) error {
 }
 
 const cancelDeletion = `-- name: CancelDeletion :exec
-UPDATE users SET deletion_requested_at = NULL, deletion_due_at = NULL WHERE grn = $1
+UPDATE users SET deletion_requested_at = NULL, deletion_due_at = NULL, deletion_started_at = NULL WHERE grn = $1
 `
 
 func (q *Queries) CancelDeletion(ctx context.Context, grn string) error {
@@ -48,6 +77,48 @@ func (q *Queries) CountConnectionsOf(ctx context.Context, connectedBy string) (i
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const countOverdue = `-- name: CountOverdue :one
+SELECT count(*) FROM users WHERE deletion_due_at <= now() - make_interval(secs => $1::float8)
+`
+
+func (q *Queries) CountOverdue(ctx context.Context, pastSeconds float64) (int64, error) {
+	row := q.db.QueryRow(ctx, countOverdue, pastSeconds)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deletionEvents = `-- name: DeletionEvents :many
+SELECT subject_grn, change, recorded_at FROM audit_account_events
+WHERE change IN ('deletion_requested', 'deletion_cancelled', 'deleted') ORDER BY id
+`
+
+type DeletionEventsRow struct {
+	SubjectGrn string
+	Change     string
+	RecordedAt pgtype.Timestamptz
+}
+
+func (q *Queries) DeletionEvents(ctx context.Context) ([]DeletionEventsRow, error) {
+	rows, err := q.db.Query(ctx, deletionEvents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeletionEventsRow
+	for rows.Next() {
+		var i DeletionEventsRow
+		if err := rows.Scan(&i.SubjectGrn, &i.Change, &i.RecordedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const due = `-- name: Due :many
@@ -150,6 +221,16 @@ func (q *Queries) EraseAccountEvents(ctx context.Context, subjectGrn string) err
 	return err
 }
 
+const eraseBotRunners = `-- name: EraseBotRunners :exec
+DELETE FROM presence_runners p USING registered_bots b WHERE b.owner_grn = $1 AND p.owner_grn = b.grn
+`
+
+// What was said of the presence of a bot of theirs, by its own process.
+func (q *Queries) EraseBotRunners(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, eraseBotRunners, ownerGrn)
+	return err
+}
+
 const eraseChatMarksOf = `-- name: EraseChatMarksOf :exec
 DELETE FROM org_chat_reads WHERE reader_grn = $1
 `
@@ -188,20 +269,23 @@ func (q *Queries) EraseIntro(ctx context.Context, entryGrn string) error {
 
 const erasePresence = `-- name: ErasePresence :exec
 DELETE FROM org_presence WHERE participant_grn = $1
+    OR participant_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1)
 `
 
-func (q *Queries) ErasePresence(ctx context.Context, participantGrn string) error {
-	_, err := q.db.Exec(ctx, erasePresence, participantGrn)
+func (q *Queries) ErasePresence(ctx context.Context, userGrn string) error {
+	_, err := q.db.Exec(ctx, erasePresence, userGrn)
 	return err
 }
 
 const erasePresenceStates = `-- name: ErasePresenceStates :exec
 DELETE FROM presence_states WHERE participant_grn = $1
+    OR participant_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = $1)
 `
 
-// What another computer said of the person: their own says no more.
-func (q *Queries) ErasePresenceStates(ctx context.Context, participantGrn string) error {
-	_, err := q.db.Exec(ctx, erasePresenceStates, participantGrn)
+// What another computer said of the person or of their bots: their own
+// says no more.
+func (q *Queries) ErasePresenceStates(ctx context.Context, userGrn string) error {
+	_, err := q.db.Exec(ctx, erasePresenceStates, userGrn)
 	return err
 }
 
@@ -271,6 +355,25 @@ func (q *Queries) GetDeletion(ctx context.Context, grn string) (GetDeletionRow, 
 	var i GetDeletionRow
 	err := row.Scan(&i.DeletionRequestedAt, &i.DeletionDueAt, &i.DeletionStartedAt)
 	return i, err
+}
+
+const handOver = `-- name: HandOver :exec
+INSERT INTO org_members AS m (org_grn, user_grn, role, created_at)
+SELECT $1, u.grn, 'owner', $2 FROM users u WHERE u.grn = $3 AND u.deletion_requested_at IS NULL
+ON CONFLICT (org_grn, user_grn) DO UPDATE SET role = 'owner', suspended_at = NULL, suspended_by_deletion = false
+`
+
+type HandOverParams struct {
+	OrgGrn    string
+	CreatedAt pgtype.Timestamptz
+	UserGrn   string
+}
+
+// Makes one more owner of an organization, who is active and not being
+// deleted.
+func (q *Queries) HandOver(ctx context.Context, arg HandOverParams) error {
+	_, err := q.db.Exec(ctx, handOver, arg.OrgGrn, arg.CreatedAt, arg.UserGrn)
+	return err
 }
 
 const leaveErasing = `-- name: LeaveErasing :exec
@@ -448,6 +551,47 @@ func (q *Queries) RequestDeletion(ctx context.Context, arg RequestDeletionParams
 	return i, err
 }
 
+const restoreDeletion = `-- name: RestoreDeletion :exec
+UPDATE users SET deletion_requested_at = $1, deletion_due_at = $2, deletion_started_at = $3
+WHERE grn = $4
+`
+
+type RestoreDeletionParams struct {
+	RequestedAt pgtype.Timestamptz
+	DueAt       pgtype.Timestamptz
+	StartedAt   pgtype.Timestamptz
+	Grn         string
+}
+
+func (q *Queries) RestoreDeletion(ctx context.Context, arg RestoreDeletionParams) error {
+	_, err := q.db.Exec(ctx, restoreDeletion,
+		arg.RequestedAt,
+		arg.DueAt,
+		arg.StartedAt,
+		arg.Grn,
+	)
+	return err
+}
+
+const restoreEvent = `-- name: RestoreEvent :exec
+INSERT INTO audit_account_events (subject_grn, change, recorded_at)
+SELECT $1, $2, $3
+WHERE NOT EXISTS (SELECT 1 FROM audit_account_events e
+    WHERE e.subject_grn = $1 AND e.change = $2 AND (e.recorded_at = $3 OR e.change = 'deleted'))
+`
+
+type RestoreEventParams struct {
+	SubjectGrn string
+	Change     string
+	RecordedAt pgtype.Timestamptz
+}
+
+// An account is recorded as deleted once, whenever that was.
+func (q *Queries) RestoreEvent(ctx context.Context, arg RestoreEventParams) error {
+	_, err := q.db.Exec(ctx, restoreEvent, arg.SubjectGrn, arg.Change, arg.RecordedAt)
+	return err
+}
+
 const resumeMemberships = `-- name: ResumeMemberships :exec
 UPDATE org_members SET suspended_at = NULL, suspended_by_deletion = false
 WHERE user_grn = $1 AND suspended_by_deletion
@@ -489,4 +633,41 @@ WHERE owner_grn = $1 AND (bot_name <> '' OR bot_look IS NOT NULL)
 func (q *Queries) UnnameErrandBots(ctx context.Context, ownerGrn string) error {
 	_, err := q.db.Exec(ctx, unnameErrandBots, ownerGrn)
 	return err
+}
+
+const waitingAccounts = `-- name: WaitingAccounts :many
+SELECT grn, deletion_requested_at, deletion_due_at, deletion_started_at FROM users
+WHERE deletion_requested_at IS NOT NULL ORDER BY grn
+`
+
+type WaitingAccountsRow struct {
+	Grn                 string
+	DeletionRequestedAt pgtype.Timestamptz
+	DeletionDueAt       pgtype.Timestamptz
+	DeletionStartedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) WaitingAccounts(ctx context.Context) ([]WaitingAccountsRow, error) {
+	rows, err := q.db.Query(ctx, waitingAccounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WaitingAccountsRow
+	for rows.Next() {
+		var i WaitingAccountsRow
+		if err := rows.Scan(
+			&i.Grn,
+			&i.DeletionRequestedAt,
+			&i.DeletionDueAt,
+			&i.DeletionStartedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

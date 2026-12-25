@@ -481,8 +481,8 @@ func TestAccountErasing_ComingBackIsANewAccount(t *testing.T) {
 }
 
 // TestAccountErasing_TheirBotsAndInvitations: what a bot of theirs wrote
-// to a seat nobody sits at goes with the bot, and an invitation they made
-// still admits who holds it.
+// to a seat nobody sits at, and its presence, go with the bot, and an
+// invitation they made still admits who holds it.
 func TestAccountErasing_TheirBotsAndInvitations(t *testing.T) {
 	w := newRegistrationWorld(t, "erasing")
 	ctx := t.Context()
@@ -497,6 +497,10 @@ func TestAccountErasing_TheirBotsAndInvitations(t *testing.T) {
 	}
 	inv := org.NewInvitation("from-the-erased", w.org, org.RoleMember, w.owner, time.Now().Add(time.Hour))
 	require.NoError(t, w.orgs.CreateInvitation(ctx, inv))
+	for _, bot := range []grn.GRN{theirs.GRN, others.GRN} {
+		execSQL(t, w.pool, `INSERT INTO org_presence (org_grn, participant_grn, status) VALUES ($1, $2, 'online')`, w.org.String(), bot.String())
+		execSQL(t, w.pool, `INSERT INTO presence_runners (runner, owner_grn, heard_at) VALUES ($1, $1, now())`, bot.String())
+	}
 	erasing.ask(t, w.owner)
 
 	require.NoError(t, erasing.accounts.Erase(ctx, w.owner))
@@ -504,6 +508,10 @@ func TestAccountErasing_TheirBotsAndInvitations(t *testing.T) {
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM registered_bots WHERE owner_grn = $1`, w.owner.String()))
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM bot_seat_mail WHERE from_bot_grn = $1`, theirs.GRN.String()))
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM bot_seat_mail WHERE from_bot_grn = $1`, others.GRN.String()))
+	for _, present := range []string{`org_presence WHERE participant_grn`, `presence_runners WHERE owner_grn`} {
+		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+present+` = $1`, theirs.GRN.String()), present)
+		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM `+present+` = $1`, others.GRN.String()), present)
+	}
 	guest := grnOf("user", "guest")
 	require.NoError(t, w.users.Create(ctx, user.New(guest, "Guest")))
 	_, err := w.orgs.AcceptInvitation(ctx, inv.Token, guest)

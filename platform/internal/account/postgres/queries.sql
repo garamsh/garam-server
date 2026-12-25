@@ -71,7 +71,7 @@ UPDATE org_members SET suspended_at = NULL, suspended_by_deletion = false
 WHERE user_grn = $1 AND suspended_by_deletion;
 
 -- name: CancelDeletion :exec
-UPDATE users SET deletion_requested_at = NULL, deletion_due_at = NULL WHERE grn = $1;
+UPDATE users SET deletion_requested_at = NULL, deletion_due_at = NULL, deletion_started_at = NULL WHERE grn = $1;
 
 -- name: RecordDeletion :exec
 INSERT INTO audit_account_events (subject_grn, change) VALUES ($1, $2);
@@ -115,12 +115,19 @@ DELETE FROM org_chat_settings WHERE owner_grn = $1;
 -- name: EraseRoomPlaces :exec
 DELETE FROM cowork_room_members WHERE member_grn = $1;
 
--- What another computer said of the person: their own says no more.
+-- What was said of the presence of a bot of theirs, by its own process.
+-- name: EraseBotRunners :exec
+DELETE FROM presence_runners p USING registered_bots b WHERE b.owner_grn = $1 AND p.owner_grn = b.grn;
+
+-- What another computer said of the person or of their bots: their own
+-- says no more.
 -- name: ErasePresenceStates :exec
-DELETE FROM presence_states WHERE participant_grn = $1;
+DELETE FROM presence_states WHERE participant_grn = @user_grn
+    OR participant_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = @user_grn);
 
 -- name: ErasePresence :exec
-DELETE FROM org_presence WHERE participant_grn = $1;
+DELETE FROM org_presence WHERE participant_grn = @user_grn
+    OR participant_grn IN (SELECT b.grn FROM registered_bots b WHERE b.owner_grn = @user_grn);
 
 -- What leaving an organization did not take: a copy of another person's
 -- page is of no organization.
@@ -147,3 +154,35 @@ DELETE FROM audit_account_events WHERE subject_grn = $1;
 
 -- name: EraseUser :exec
 DELETE FROM users WHERE grn = $1;
+
+-- name: CountOverdue :one
+SELECT count(*) FROM users WHERE deletion_due_at <= now() - make_interval(secs => @past_seconds::float8);
+
+-- name: WaitingAccounts :many
+SELECT grn, deletion_requested_at, deletion_due_at, deletion_started_at FROM users
+WHERE deletion_requested_at IS NOT NULL ORDER BY grn;
+
+-- name: DeletionEvents :many
+SELECT subject_grn, change, recorded_at FROM audit_account_events
+WHERE change IN ('deletion_requested', 'deletion_cancelled', 'deleted') ORDER BY id;
+
+-- name: ActiveOwners :many
+SELECT org_grn, user_grn FROM org_members WHERE role = 'owner' AND suspended_at IS NULL ORDER BY org_grn, user_grn;
+
+-- An account is recorded as deleted once, whenever that was.
+-- name: RestoreEvent :exec
+INSERT INTO audit_account_events (subject_grn, change, recorded_at)
+SELECT @subject_grn, @change, @recorded_at
+WHERE NOT EXISTS (SELECT 1 FROM audit_account_events e
+    WHERE e.subject_grn = @subject_grn AND e.change = @change AND (e.recorded_at = @recorded_at OR e.change = 'deleted'));
+
+-- name: RestoreDeletion :exec
+UPDATE users SET deletion_requested_at = @requested_at, deletion_due_at = @due_at, deletion_started_at = @started_at
+WHERE grn = @grn;
+
+-- Makes one more owner of an organization, who is active and not being
+-- deleted.
+-- name: HandOver :exec
+INSERT INTO org_members AS m (org_grn, user_grn, role, created_at)
+SELECT @org_grn, u.grn, 'owner', @created_at FROM users u WHERE u.grn = @user_grn AND u.deletion_requested_at IS NULL
+ON CONFLICT (org_grn, user_grn) DO UPDATE SET role = 'owner', suspended_at = NULL, suspended_by_deletion = false;

@@ -32,6 +32,15 @@ func (s *Store) Due(ctx context.Context) ([]grn.GRN, error) {
 	return due, nil
 }
 
+// Overdue implements account.Eraser.
+func (s *Store) Overdue(ctx context.Context, past time.Duration) (int, error) {
+	n, err := db.New(s.pool).CountOverdue(ctx, past.Seconds())
+	if err != nil {
+		return 0, pgxerr.Classify(err, "count the accounts past their date", nil, nil)
+	}
+	return int(n), nil
+}
+
 // Erase implements account.Eraser. Each step is a transaction of its own
 // or several, and does nothing where it was done before, so what a process
 // left is taken up from the first.
@@ -91,7 +100,7 @@ func (s *Store) begin(ctx context.Context, who grn.GRN) (bool, error) {
 	due := false
 	err := s.hold(ctx, "begin erasing", who, func(tx pgx.Tx, held user.Deletion) error {
 		due = held.Due(time.Now())
-		if !due || held.Started() {
+		if !due {
 			return nil
 		}
 		q := db.New(tx)
@@ -101,6 +110,9 @@ func (s *Store) begin(ctx context.Context, who grn.GRN) (bool, error) {
 		}
 		if len(owned) > 0 {
 			return &account.LastOwnerError{Organizations: owned}
+		}
+		if held.Started() {
+			return nil
 		}
 		return q.BeginErasing(ctx, who.String())
 	})
@@ -137,7 +149,7 @@ func (s *Store) finish(ctx context.Context, who grn.GRN) error {
 			return err
 		}
 		if err := each(ctx, g, q.EndConnectionFlowsOf, q.EndPresenceOf, q.EraseSeatMail, q.EraseChatMarksOf,
-			q.EraseChatSettingsOf, q.EraseRoomPlaces, q.ErasePresenceStates, q.ErasePresence, q.EraseSharesWith, q.EraseIntro,
+			q.EraseChatSettingsOf, q.EraseRoomPlaces, q.EraseBotRunners, q.ErasePresenceStates, q.ErasePresence, q.EraseSharesWith, q.EraseIntro,
 			q.EraseStagedFiles, q.EraseErrandPages, q.UnnameErrandBots, q.EraseAccountEvents, q.EraseUser); err != nil {
 			return err
 		}

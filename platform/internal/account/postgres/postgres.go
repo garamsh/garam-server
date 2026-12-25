@@ -88,18 +88,25 @@ func (s *Store) Request(ctx context.Context, who grn.GRN) (user.Deletion, []conn
 				return err
 			}
 		}
-		err := each(ctx, g, q.SuspendMemberships, q.EndSessionsOf, q.EndDeviceApprovalsOf, q.EndPreviewsOf,
-			q.EndConnectionFlowsOf, q.EndPresenceOf, q.EndBotCredentialsOf)
-		if err != nil {
-			return err
-		}
-		taken, err = takeConnections(ctx, tx, who)
+		var err error
+		taken, err = cutOff(ctx, tx, who)
 		return err
 	})
 	if err != nil {
 		return user.Deletion{}, nil, err
 	}
 	return deletion, taken, nil
+}
+
+// cutOff suspends who in every organization, ends every sign-in of theirs
+// and of their bots, and takes the connections they made.
+func cutOff(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.Taken, error) {
+	q := db.New(tx)
+	if err := each(ctx, who.String(), q.SuspendMemberships, q.EndSessionsOf, q.EndDeviceApprovalsOf, q.EndPreviewsOf,
+		q.EndConnectionFlowsOf, q.EndPresenceOf, q.EndBotCredentialsOf); err != nil {
+		return nil, err
+	}
+	return takeConnections(ctx, tx, who)
 }
 
 // Cancel implements account.Store.
