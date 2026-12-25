@@ -1,12 +1,7 @@
 "use client";
 
 import { BotAvatar } from "@garam/design/components/bot-avatar";
-import {
-  InboxDetailHead,
-  inboxHeadAction,
-  InboxInitial,
-  OrgBadge,
-} from "@garam/design/components/inbox";
+import { InboxInitial } from "@garam/design/components/inbox";
 import { CoworkProvider } from "@garam/design/cowork/env/env.tsx";
 import type { Party, Question, Task } from "@garam/design/cowork/port/model.ts";
 import {
@@ -16,12 +11,13 @@ import {
   type TaskPort,
 } from "@garam/design/cowork/port/port.ts";
 import { QuestionCard } from "@garam/design/cowork/task/question.tsx";
-import { TaskFrame } from "@garam/design/cowork/task/task-frame.tsx";
 import {
   beginningOf,
   TaskReply,
 } from "@garam/design/cowork/task/task-window.tsx";
 import { partyOf } from "@garam/design/inbox/party.ts";
+import { lookOfAnswer } from "@garam/design/lib/bot-look";
+import { InboxTaskPane } from "@garam/design/inbox/task-pane.tsx";
 import { Button } from "@garam/design/ui/button";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -36,6 +32,9 @@ import {
   telling,
 } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
+
+import { useStatuses } from "../use-statuses";
+import { PartyFace } from "./party-face";
 
 import { useCoworkEnv } from "../cowork/env";
 import { coworkHref } from "../cowork/links";
@@ -156,6 +155,7 @@ export function TaskPane({
   takeFocus?: boolean;
 }) {
   const t = useTranslator();
+  const statusOf = useStatuses([org]);
   const port = useMemo(() => createCoworkPort(org, { timeZone: "UTC" }), [org]);
   const people = useMemo(
     () => [{ id: person, name: "", bot: false, you: true, owner: false }],
@@ -254,114 +254,73 @@ export function TaskPane({
 
   return (
     <CoworkProvider env={env}>
-      <article className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <InboxDetailHead
-          avatar={
-            who.bot ? (
-              <BotAvatar botId={who.id} size={38} className="shrink-0" />
+      <InboxTaskPane
+        avatar={
+          <PartyFace status={statusOf(org, who.id)} bot={who.bot}>
+            {who.bot ? (
+              <BotAvatar
+                botId={who.id}
+                look={who.look ? lookOfAnswer(who.look, who.id) : undefined}
+                size={38}
+                className="shrink-0"
+              />
             ) : (
               <InboxInitial name={name} size="head" />
-            )
-          }
-          name={name}
-          affiliation={
-            organization !== name && <OrgBadge name={organization} />
-          }
-        >
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className={inboxHeadAction}
-          >
-            <Link href={coworkHref(org, task.page)}>
-              {t("tasks.openInCowork")}
-            </Link>
-          </Button>
-          {(["finish", "reopen"] as const)
+            )}
+          </PartyFace>
+        }
+        name={name}
+        organization={organization}
+        actions={[
+          {
+            key: "cowork",
+            label: t("tasks.openInCowork"),
+            href: coworkHref(org, task.page),
+            link: Link,
+          },
+          ...(["finish", "reopen"] as const)
             .filter((one) => task.moves.includes(one))
-            .map((one) => (
-              <Button
-                key={one}
-                variant="outline"
-                size="sm"
-                className={inboxHeadAction}
-                disabled={moving}
-                onClick={() =>
-                  void move(() =>
-                    port.moveTask(task.page, {
-                      move: one,
-                      over: task.last.id,
-                    }),
-                  )
-                }
-              >
-                {t(one === "finish" ? "tasks.finish" : "tasks.reopen")}
-              </Button>
-            ))}
-          {(later || task.stage === "yours") && (
-            <Button
-              variant="outline"
-              size="sm"
-              className={inboxHeadAction}
-              disabled={moving}
-              onClick={() =>
+            .map((one) => ({
+              key: one,
+              label: t(one === "finish" ? "tasks.finish" : "tasks.reopen"),
+              disabled: moving,
+              run: () =>
                 void move(() =>
-                  telling(
-                    answered(
-                      later
-                        ? resumeTask(org, task.page)
-                        : deferTask(
-                            org,
-                            task.page,
-                            new Date(Date.now() + LATER_MS).toISOString(),
-                          ),
+                  port.moveTask(task.page, { move: one, over: task.last.id }),
+                ),
+            })),
+          ...(later || task.stage === "yours"
+            ? [
+                {
+                  key: "later",
+                  label: t(later ? "tasks.resume" : "tasks.later"),
+                  disabled: moving,
+                  run: () =>
+                    void move(() =>
+                      telling(
+                        answered(
+                          later
+                            ? resumeTask(org, task.page)
+                            : deferTask(
+                                org,
+                                task.page,
+                                new Date(Date.now() + LATER_MS).toISOString(),
+                              ),
+                        ),
+                      ),
                     ),
-                  ),
-                )
-              }
-            >
-              {t(later ? "tasks.resume" : "tasks.later")}
-            </Button>
-          )}
-        </InboxDetailHead>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 py-9 max-md:px-4">
-          {beginning && (
-            <p className="mb-6 max-w-159 shrink-0 text-read wrap-anywhere whitespace-pre-line text-foreground/90">
-              {beginning}
-            </p>
-          )}
-          <div className="shrink-0 wrap-anywhere">
-            <TaskFrame
-              stage={task.stage}
-              title={task.title || t("tasks.untitled")}
-              state={t(`cowork.task.stage.${task.stage}`)}
-              headingRef={title}
-            >
-              {shown.map((question) => (
-                <QuestionCard
-                  key={question.id}
-                  page={task.page}
-                  question={question}
-                  changed={found.refresh}
-                  hug
-                  answerIn={
-                    question.id === foot
-                      ? { place: replyAt, label: replyTo(question.by) }
-                      : undefined
-                  }
-                />
-              ))}
-            </TaskFrame>
-          </div>
-          {problem && (
-            <p role="alert" className="mt-3 text-xs text-destructive">
-              {t(`cowork.task.task.failed.${problem}`)}
-            </p>
-          )}
-        </div>
-        <div className="shrink-0 px-8 pb-7 max-md:px-4">
-          {foot === "comment" ? (
+                },
+              ]
+            : []),
+        ]}
+        beginning={beginning}
+        stage={task.stage}
+        title={task.title || t("tasks.untitled")}
+        state={t(`cowork.task.stage.${task.stage}`)}
+        headingRef={title}
+        problem={problem && t(`cowork.task.task.failed.${problem}`)}
+        foot={
+          foot === "comment" ? (
             <TaskReply
               page={task.page}
               label={
@@ -371,9 +330,24 @@ export function TaskPane({
             />
           ) : (
             foot && <div ref={setReplyAt} />
-          )}
-        </div>
-      </article>
+          )
+        }
+      >
+        {shown.map((question) => (
+          <QuestionCard
+            key={question.id}
+            page={task.page}
+            question={question}
+            changed={found.refresh}
+            hug
+            answerIn={
+              question.id === foot
+                ? { place: replyAt, label: replyTo(question.by) }
+                : undefined
+            }
+          />
+        ))}
+      </InboxTaskPane>
     </CoworkProvider>
   );
 }

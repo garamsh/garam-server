@@ -5610,6 +5610,9 @@ type CoworkPage struct {
 	// Parent The ID of the page it is under; absent at the top.
 	Parent *string `json:"parent,omitempty"`
 
+	// ParentTitle The title of the page above, in a `recent` list alone, and only where the caller may read that page.
+	ParentTitle *string `json:"parentTitle,omitempty"`
+
 	// Position Orders it among its siblings, compared as text.
 	Position string `json:"position"`
 
@@ -5774,6 +5777,9 @@ type CoworkPageList struct {
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string      `json:"nextPageToken,omitempty"`
 	Pages         []CoworkPage `json:"pages"`
+
+	// Partial Sent `true` where `recent` stopped before it saw every page, so that an empty or short list does not say there is no other.
+	Partial *bool `json:"partial,omitempty"`
 }
 
 // CoworkPageLivePush defines model for CoworkPageLivePush.
@@ -8551,7 +8557,9 @@ type PermissionResourceType string
 
 // PersonalBot defines model for PersonalBot.
 type PersonalBot struct {
-	CreatedAt time.Time `json:"createdAt"`
+	// Ai Which engine a personal bot runs on and, where one is set, which model, as the PC that runs it declared it (ADR-0416). It is told to the owner alone, to be shown: garam cannot check it, and nothing is decided by it.
+	Ai        *PersonalBotAI `json:"ai,omitempty"`
+	CreatedAt time.Time      `json:"createdAt"`
 
 	// DisplayName What people read as the bot's name (ADR-0401): where the record has one, garam shows it wherever it shows the bot's `name` to a person. Nothing is found, matched or decided by it. 400 where it starts or ends with white space, or holds a control character or a character that reorders the text around it.
 	DisplayName *BotDisplayName `json:"displayName,omitempty"`
@@ -8576,8 +8584,24 @@ type PersonalBot struct {
 	SwitchedOffAt *time.Time `json:"switchedOffAt,omitempty"`
 }
 
+// PersonalBotAI Which engine a personal bot runs on and, where one is set, which model, as the PC that runs it declared it (ADR-0416). It is told to the owner alone, to be shown: garam cannot check it, and nothing is decided by it.
+type PersonalBotAI struct {
+	// Engine The engine's identifier, as a bot's declaration names its harness.
+	//
+	// Example: claude-code
+	Engine string `json:"engine"`
+
+	// Model The model, as the engine names it. Omitted where the engine chooses.
+	//
+	// Example: claude-opus-5-5
+	Model *string `json:"model,omitempty"`
+}
+
 // PersonalBotDeclaration defines model for PersonalBotDeclaration.
 type PersonalBotDeclaration struct {
+	// Ai Which engine a personal bot runs on and, where one is set, which model, as the PC that runs it declared it (ADR-0416). It is told to the owner alone, to be shown: garam cannot check it, and nothing is decided by it.
+	Ai *PersonalBotAI `json:"ai,omitempty"`
+
 	// DisplayName What people read as the bot's name (ADR-0401): where the record has one, garam shows it wherever it shows the bot's `name` to a person. Nothing is found, matched or decided by it. 400 where it starts or ends with white space, or holds a control character or a character that reorders the text around it.
 	DisplayName *BotDisplayName `json:"displayName,omitempty"`
 
@@ -10296,6 +10320,9 @@ type ListCoworkPagesParams struct {
 
 	// Trashed List the trash rather than a page's children.
 	Trashed *bool `form:"trashed,omitempty" json:"trashed,omitempty"`
+
+	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no drawer, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent` or `trashed`.
+	Recent *bool `form:"recent,omitempty" json:"recent,omitempty"`
 
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
@@ -19373,6 +19400,19 @@ func (siw *ServerInterfaceWrapper) ListCoworkPages(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "trashed"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "trashed", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "recent" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "recent", r.URL.Query(), &params.Recent, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "recent"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recent", Err: err})
 		}
 		return
 	}

@@ -3196,6 +3196,11 @@ ADRs:
   question is decided on what it reaches alone, and the policy service's
   connections have `jit` off; supersedes in part 0402 (decision 3);
   accepted, built
+- [0416](./adr/0416-the-cowork-home-lists-what-changed-last-asking-of-a-bounded-number-of-pages.md)
+  — the Cowork home lists the pages that changed last, asking about at
+  most three batches and naming a parent only where it may be read; the
+  console draws the shared home there and on the pages shared with the
+  person; accepted, built
 - [0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
   — a chat turn keeps its work's name, steps and capped output sealed
   under the organization's space key, streamed to the person of the
