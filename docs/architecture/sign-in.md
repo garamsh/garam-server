@@ -117,8 +117,9 @@ ADR-0421). Elsewhere both routes answer 409 `mail_unconfigured`.
   within five seconds or not at all. The words of both mails are in
   `platform/internal/api/email_mail.go`.
 - **What is stored opens nothing.** `email_codes` holds hashes of the
-  flow, of the address, and of the code with the flow. A row is deleted
-  by the first code asked for a day after it.
+  flow, of the address, and of the code with the flow. A row bounds
+  the codes asked for in its day and is deleted within ten minutes of
+  its end, by `serve api` or by the next code.
 
 The bounds are constants in `platform/internal/authn/email_code.go`:
 
