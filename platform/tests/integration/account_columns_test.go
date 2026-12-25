@@ -9,6 +9,8 @@ package integration_test
 // is emptied.
 const columnsErased = `
 bot_chat_contexts: person_grn
+bot_chat_steps: step_id parent_id state words output
+bot_chat_works: name
 bot_memory_owners: owner_grn bot_grn
 bot_seat_mail: person_grn from_bot_grn body
 bot_seats: pc_id pc_name bot_grn
@@ -65,8 +67,6 @@ audit_change_events: subject_grn
 audit_connection_events: actor
 audit_credential_events: owner_grn
 audit_send_events: sender_grn recipient_grn owner_grn
-bot_chat_steps: words output
-bot_chat_works: name
 bot_declaration_changes: object
 bot_declarations: object
 bot_identifiers: grn
@@ -166,7 +166,6 @@ bot_assignments: bot_grn assignee_grn
 bot_availability: bot_id status reason reported
 bot_chat_contexts: org_grn bot_grn
 bot_chat_forgets: org_grn bot_grn
-bot_chat_steps: step_id parent_id state
 bot_chat_turns: org_grn bot_grn traceparent claim_holder
 bot_declaration_changes: instance_grn op declaration_id traceparent
 bot_declaration_heads: instance_grn

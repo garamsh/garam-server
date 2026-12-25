@@ -28,7 +28,8 @@ import (
 // automation is an identifier as a PC draws one, that ends with last.
 func automation(last string) string { return strings.Repeat("A", 26-len(last)) + last }
 
-// hookWorld is a person with a personal bot on deskPC and a webhook to it.
+// hookWorld is a person with a personal bot on deskPC and a webhook to
+// it.
 type hookWorld struct {
 	t     *testing.T
 	pool  *pgxpool.Pool
@@ -184,19 +185,19 @@ func TestWebhook_IsStoredSealedAndAValueMovedElsewhereDoesNotOpen(t *testing.T) 
 	assert.Empty(t, found(t, w.pool, d.Event))
 
 	require.NoError(t, w.keep("s2"))
-	for _, move := range []string{
-		// Another row of the column.
-		`UPDATE webhook_requests a SET body_sealed = b.body_sealed FROM webhook_requests b WHERE a.signature = 's1' AND b.signature = 's2'`,
-		// Another column of the row.
-		`UPDATE webhook_requests SET body_sealed = event_sealed WHERE signature = 's1'`,
-	} {
-		execSQL(t, w.pool, move)
-		assert.Empty(t, w.waiting(), move)
-	}
+	require.NoError(t, w.keep("s3"))
+	// Another row of the column, and another column of the row.
+	execSQL(t, w.pool, `UPDATE webhook_requests a SET body_sealed = b.body_sealed FROM webhook_requests b WHERE a.signature = 's1' AND b.signature = 's2'`)
+	execSQL(t, w.pool, `UPDATE webhook_requests SET body_sealed = event_sealed WHERE signature = 's2'`)
+	got = w.waiting()
+	require.Len(t, got, 1, "neither opens, and neither holds up the next")
+	assert.Equal(t, string(sentTo("s3").Body), got[0].Body)
+	held, emptied := w.rows()
+	assert.Equal(t, []int{1, 2}, []int{held, emptied})
 	assert.NotContains(t, w.log.String(), secret)
 	assert.NotContains(t, w.log.String(), w.id(), "no log names the webhook")
 
-	execSQL(t, w.pool, `UPDATE webhooks SET secret_sealed = (SELECT body_sealed FROM webhook_requests WHERE signature = 's2') WHERE id::text = $1`, w.id())
+	execSQL(t, w.pool, `UPDATE webhooks SET secret_sealed = (SELECT body_sealed FROM webhook_requests WHERE signature = 's3') WHERE id::text = $1`, w.id())
 	_, err := w.hooks.Receiver(ctx, w.hook.ID)
 	require.Equal(t, errorx.KindDataLoss, errorx.KindOf(err))
 	assert.NotContains(t, err.Error(), w.id())
@@ -212,6 +213,10 @@ func TestWebhook_WithoutTheKeyNothingIsKept(t *testing.T) {
 	_, _, err := down.Put(ctx, w.owner, w.bot, automation("B"), "x")
 	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err))
 	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(down.ReplaceSecret(ctx, w.owner, automation("A"), "x")))
+	require.NoError(t, w.keep("s0"))
+	_, err = down.Waiting(ctx, w.owner, deskPC)
+	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err))
+	require.Len(t, w.waiting(), 1, "what waited is there when the key is again")
 	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(down.Keep(ctx, w.hook.ID, hookSecret, sentTo("s1"))))
 
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM webhooks WHERE bot_grn = $1`, w.bot.String()))

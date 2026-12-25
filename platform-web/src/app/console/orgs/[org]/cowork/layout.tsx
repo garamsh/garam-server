@@ -15,7 +15,7 @@ import { ReportShellCowork } from "../../../_components/cowork/report";
 
 /** The page a new one at the top goes after. */
 function lastOf(
-  roots: readonly { id: string; position: string; reserved?: "memory" }[],
+  roots: readonly { id: string; position: string; reserved?: string }[],
 ) {
   return roots
     .filter((page) => !page.reserved)

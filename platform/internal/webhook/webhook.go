@@ -1,6 +1,6 @@
-// Package webhook owns the addresses outside garam that start a person's
-// automations, and the requests that wait at them for the person's PC
-// (garam ADR-0428).
+// Package webhook owns the addresses outside garam that start a
+// person's automations, and the requests that wait at them for the
+// person's PC (garam ADR-0428).
 //
 // An automation is the PC's, and garam knows its identifier alone. A
 // webhook belongs to the record of the personal bot it is for, and goes
@@ -52,8 +52,8 @@ var (
 		"the person holds as many webhooks as one person may", nil)
 )
 
-// ID names a webhook in its address and proves nothing. No log, trace or
-// error holds one.
+// ID names a webhook in its address and proves nothing. No log, trace
+// or error holds one.
 type ID [16]byte
 
 // NewID draws one.
@@ -66,8 +66,8 @@ func NewID() ID {
 // Address is id as an address holds it.
 func (id ID) Address() string { return hex.EncodeToString(id[:]) }
 
-// ParseID reads what an address holds, and reports whether it is the one
-// form an address has.
+// ParseID reads what an address holds, and reports whether it is the
+// one form an address has.
 func ParseID(s string) (ID, bool) {
 	var id ID
 	if len(s) != hex.EncodedLen(len(id)) {
@@ -122,9 +122,9 @@ type Full struct{ Retry time.Duration }
 
 func (*Full) Error() string { return "webhook: as many requests are held as may be" }
 
-// Limit answers the refusal of one more request where waiting wait at the
-// webhook and inDay of the person's were taken in the last Day, the first
-// of them oldest ago, or nil.
+// Limit answers the refusal of one more request where waiting wait at
+// the webhook and inDay of the person's were taken in the last Day, the
+// first of them oldest ago, or nil.
 func Limit(waiting, inDay int, oldest time.Duration) error {
 	switch {
 	case inDay >= MaxInDay:
@@ -161,7 +161,9 @@ type Store interface {
 	Keep(ctx context.Context, id ID, secret string, d Delivery) error
 
 	// Waiting answers the oldest request that waits at each webhook whose
-	// bot is of the PC.
+	// bot is of the PC. One that does not open under its key never will:
+	// it is emptied, and the next is answered. Where the key itself cannot
+	// be had, nothing is emptied.
 	Waiting(ctx context.Context, owner grn.GRN, pc string) ([]Request, error)
 	// Take deletes what the request said, if it is owner's.
 	Take(ctx context.Context, owner grn.GRN, request string) error

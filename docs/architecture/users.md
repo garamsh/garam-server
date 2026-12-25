@@ -147,7 +147,10 @@ alone. A webhook is an address outside garam that is to start one
   sent is deleted, which is when the PC has it or after 7 days. At most
   20 wait at a webhook, and 100 of a person's are kept in 24 hours. A
   new secret deletes them all, and one that was checked against the
-  secret before is not kept.
+  secret before is not kept. What a new secret or a deletion takes goes
+  out of the day's 100 as well, which the person alone can bring about.
+- **A request that does not open is emptied** when its PC asks for it,
+  and the next one is answered. Where the key cannot be had it stays.
 - **Decided and not built:** no route takes a request or answers a
   webhook, and nothing deletes what is 7 days old yet.
 

@@ -29,8 +29,8 @@ type KeySpace interface {
 	WithSpaceKeys(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.Keys) error) error
 }
 
-// Store keeps the webhooks, their secrets and what a request says sealed
-// under their owner's space key.
+// Store keeps the webhooks, their secrets and what a request says
+// sealed under their owner's space key.
 type Store struct {
 	q    *db.Queries
 	keys KeySpace
@@ -66,8 +66,8 @@ func (s sealed) writing(ctx context.Context, id pgtype.UUID) (*seal.Page, error)
 	return key.Derive(seal.Webhooks, uuidString(id))
 }
 
-// open answers the sealed value of a row of the webhook, and nothing for
-// one that holds none.
+// open answers the sealed value of a row of the webhook, and nothing
+// for one that holds none.
 func (s sealed) open(ctx context.Context, id pgtype.UUID, version int32, at seal.Place, value []byte) (string, error) {
 	if value == nil {
 		return "", nil
@@ -283,46 +283,66 @@ func (s sealed) insert(ctx context.Context, id pgtype.UUID, d webhook.Delivery) 
 	return pgxerr.Classify(s.q.InsertRequest(ctx, put), "keep a webhook's request", nil, nil)
 }
 
-// Waiting implements webhook.Store. A request that does not open is left
-// out and told to the log, and holds the ones behind it until Forget.
+// Waiting implements webhook.Store.
 func (s *Store) Waiting(ctx context.Context, owner grn.GRN, pc string) ([]webhook.Request, error) {
 	var (
-		out    []webhook.Request
-		broken []string
+		out            []webhook.Request
+		emptied, stuck []string
 	)
 	err := s.transact(ctx, "read the waiting requests", owner.String(), func(s sealed) error {
-		out, broken = nil, nil
-		rows, err := s.q.ListWaiting(ctx, db.ListWaitingParams{OwnerGrn: owner.String(), Pc: pc})
-		if err != nil {
-			return pgxerr.Classify(err, "read the waiting requests", nil, nil)
-		}
-		for _, r := range rows {
-			id := uuidString(r.ID)
-			body, err := s.open(ctx, r.WebhookID, r.KeyVersion, seal.Place{Column: webhook.ColumnBody, Row: id}, r.BodySealed)
-			var event string
-			if err == nil {
-				event, err = s.open(ctx, r.WebhookID, r.KeyVersion, seal.Place{Column: webhook.ColumnEvent, Row: id}, r.EventSealed)
-			}
-			if errorx.IsKind(err, errorx.KindDataLoss) {
-				broken = append(broken, id)
-				continue
-			}
+		out, emptied, stuck = nil, nil, nil
+		for again := true; again; {
+			again, out, stuck = false, nil, nil
+			rows, err := s.q.ListWaiting(ctx, db.ListWaitingParams{OwnerGrn: owner.String(), Pc: pc})
 			if err != nil {
-				return err
+				return pgxerr.Classify(err, "read the waiting requests", nil, nil)
 			}
-			out = append(out, webhook.Request{
-				ID: id, Automation: r.Automation, ReceivedAt: r.ReceivedAt.Time, Event: event, Body: body, Cut: r.Cut,
-			})
+			for _, r := range rows {
+				request, err := s.request(ctx, r)
+				switch {
+				case errors.Is(err, seal.ErrSealed):
+					if err := s.q.EmptyRequest(ctx, r.ID); err != nil {
+						return pgxerr.Classify(err, "empty a request that does not open", nil, nil)
+					}
+					emptied, again = append(emptied, uuidString(r.ID)), true
+				case errorx.IsKind(err, errorx.KindDataLoss):
+					stuck = append(stuck, uuidString(r.ID))
+				case err != nil:
+					return err
+				default:
+					out = append(out, request)
+				}
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if len(broken) > 0 {
-		s.log.ErrorContext(ctx, "requests to webhooks do not open", "requests", broken)
+	if len(emptied) > 0 {
+		s.log.ErrorContext(ctx, "requests to webhooks did not open and were emptied", "requests", emptied)
+	}
+	if len(stuck) > 0 {
+		s.log.ErrorContext(ctx, "the key of requests to webhooks does not open", "requests", stuck)
 	}
 	return out, nil
+}
+
+// request opens one row. It returns [seal.ErrSealed] where the key was
+// had and what the row holds is not what was sealed there.
+func (s sealed) request(ctx context.Context, r db.ListWaitingRow) (webhook.Request, error) {
+	id := uuidString(r.ID)
+	body, err := s.open(ctx, r.WebhookID, r.KeyVersion, seal.Place{Column: webhook.ColumnBody, Row: id}, r.BodySealed)
+	if err != nil {
+		return webhook.Request{}, err
+	}
+	event, err := s.open(ctx, r.WebhookID, r.KeyVersion, seal.Place{Column: webhook.ColumnEvent, Row: id}, r.EventSealed)
+	if err != nil {
+		return webhook.Request{}, err
+	}
+	return webhook.Request{
+		ID: id, Automation: r.Automation, ReceivedAt: r.ReceivedAt.Time, Event: event, Body: body, Cut: r.Cut,
+	}, nil
 }
 
 // Take implements webhook.Store.

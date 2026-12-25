@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -76,7 +78,7 @@ func (w workWorld) tell(r chat.WorkReport) {
 
 func (w workWorld) read() chat.Work {
 	w.t.Helper()
-	work, err := w.works.Work(context.Background(), w.org, w.turn.ID)
+	work, err := w.works.Work(context.Background(), w.org, w.owner, w.turn.ID)
 	require.NoError(w.t, err)
 	return work
 }
@@ -157,16 +159,18 @@ func TestChatWork_AReportOfAnEarlierHandOutOrAnotherBotIsNotKept(t *testing.T) {
 	stale.Claim = "00000000-0000-0000-0000-000000000000"
 	require.ErrorIs(t, w.works.ReportWork(ctx, w.bot, w.turn.ID, stale), chat.ErrStaleTurn)
 	require.ErrorIs(t, w.works.ReportWork(ctx, grnOf("bot", "other"), w.turn.ID, w.report()), chat.ErrNoTurn)
-	_, err := w.works.Work(ctx, w.org, w.turn.ID)
+	_, err := w.works.Work(ctx, w.org, w.owner, w.turn.ID)
 	require.ErrorIs(t, err, chat.ErrNoTurn)
 
 	w.tell(w.report())
-	_, err = w.works.Work(ctx, grnOf("org", "other"), w.turn.ID)
+	_, err = w.works.Work(ctx, grnOf("org", "other"), w.owner, w.turn.ID)
 	require.ErrorIs(t, err, chat.ErrNoTurn, "another organization reads none")
+	_, err = w.works.Work(ctx, w.org, grnOf("user", "other"), w.turn.ID)
+	require.ErrorIs(t, err, chat.ErrNoTurn, "another person of it reads none")
 
 	execSQL(t, w.pool, `UPDATE bot_chat_turns SET claim_id = gen_random_uuid() WHERE id = $1`, w.turn.ID)
 	require.NoError(t, w.pool.QueryRow(ctx, `SELECT claim_id::text FROM bot_chat_turns WHERE id = $1`, w.turn.ID).Scan(&w.turn.Cursor))
-	_, err = w.works.Work(ctx, w.org, w.turn.ID)
+	_, err = w.works.Work(ctx, w.org, w.owner, w.turn.ID)
 	require.ErrorIs(t, err, chat.ErrNoTurn, "the earlier hand-out's work is not the turn's")
 	w.tell(chat.WorkReport{Claim: w.turn.Cursor, Steps: []chat.Step{{ID: "new", State: chat.StepRunning, StartedAt: time.Now()}}})
 	work := w.read()
@@ -269,7 +273,21 @@ func TestChatWork_OutputIsRemovedSevenDaysAfterItWasTaken(t *testing.T) {
 	age("7 days 1 minute")
 	step := w.read().Steps[0]
 	assert.Nil(t, step.Output)
+	assert.Equal(t, &chat.OutputCut{Bytes: int64(len(secret + " output"))}, step.Cut, "it says there was an output")
 	assert.Equal(t, secret+" label", step.Words.Label, "the step stays")
+}
+
+func TestChatWork_TheRemovalTakesMoreThanOneBatch(t *testing.T) {
+	w := newWorkWorld(t, "workbatch")
+	w.tell(w.report())
+	execSQL(t, w.pool, `INSERT INTO bot_chat_steps (turn_id, step_id, state, started_at, output, output_size, output_at)
+		SELECT $1, 'old' || n, 'done', now(), '\x00', 1, now() - interval '8 days'
+		FROM generate_series(1, $2::int) n`, w.turn.ID, 2*chat.OutputForgetBatch+1)
+
+	require.NoError(t, w.chats.ForgetOutputs(context.Background()))
+
+	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM bot_chat_steps WHERE output IS NOT NULL`),
+		"the one taken today alone is left")
 }
 
 func TestChatWork_IsCutToItsSizesAndCountsEveryStep(t *testing.T) {
@@ -315,4 +333,135 @@ func TestChatWork_IsCutToItsSizesAndCountsEveryStep(t *testing.T) {
 	}
 	assert.Equal(t, chat.WorkOutputBytes, kept)
 	require.NotNil(t, work.Steps[len(work.Steps)-1].Output, "the newest keeps its output")
+	without := work.Steps[1]
+	require.Nil(t, without.Output)
+	assert.Nil(t, without.Cut, "a step that had no output says of none")
+	lost := work.Steps[chat.WorkSteps-8]
+	require.Nil(t, lost.Output)
+	assert.Equal(t, &chat.OutputCut{Bytes: chat.StepOutputBytes}, lost.Cut, "one past the work's bytes says it had one")
+
+	output := "late"
+	w.tell(chat.WorkReport{Claim: w.turn.Cursor, Steps: []chat.Step{{
+		ID: "s000", State: chat.StepDone, StartedAt: start, Output: &output, Words: chat.StepWords{Label: "late"},
+	}}})
+	again := w.read()
+	assert.Equal(t, chat.WorkSteps+5, again.StepCount, "a dropped step is not counted again")
+	assert.Len(t, again.Steps, chat.WorkSteps)
+	assert.Equal(t, "s005", again.Steps[1].ID, "nor kept again")
+	assert.Zero(t, countRows(t, w.pool,
+		`SELECT count(*) FROM bot_chat_steps WHERE dropped AND (words IS NOT NULL OR output IS NOT NULL)`),
+		"and nothing it says is stored")
+}
+
+// refusingRoot is a root key that answers err to what it is asked to
+// open, while it holds one.
+type refusingRoot struct {
+	seal.Root
+	err atomic.Pointer[error]
+}
+
+func (r *refusingRoot) Unwrap(ctx context.Context, wrapped string) ([]byte, error) {
+	if err := r.err.Load(); err != nil {
+		return nil, *err
+	}
+	return r.Root.Unwrap(ctx, wrapped)
+}
+
+// storedStep is what the step's row holds of what a key opens.
+func (w workWorld) storedStep() (stored struct {
+	Words, Output []byte
+	Version       int
+	Cut           *int64
+}) {
+	w.t.Helper()
+	require.NoError(w.t, w.pool.QueryRow(context.Background(),
+		`SELECT words, output, coalesce(key_version, 0), cut_bytes FROM bot_chat_steps WHERE turn_id = $1 AND step_id = 's1'`,
+		w.turn.ID).Scan(&stored.Words, &stored.Output, &stored.Version, &stored.Cut))
+	return stored
+}
+
+// rotated answers a world whose step s1 stands under an older version of
+// the organization's key than writes seal under.
+func rotated(t *testing.T, name string) workWorld {
+	t.Helper()
+	ctx := context.Background()
+	w := newWorkWorld(t, name)
+	w.tell(w.report())
+	keys, err := w.docs.SpaceKeys(ctx)
+	require.NoError(t, err)
+	for _, k := range keys {
+		if k.Owner == w.org.String() {
+			_, err = w.docs.Rotate(ctx, k)
+			require.NoError(t, err)
+		}
+	}
+	return w
+}
+
+// An older key that cannot be had, for whatever reason, costs no words
+// and no output: the step's state is kept and the rest stands.
+func TestChatWork_AnOldKeyThatCannotBeHadLeavesTheStepAsItStands(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		refuses error
+		removed bool
+	}{
+		"refused":      {refuses: errorx.New(errorx.KindDataLoss, "transit: decrypt: HTTP 400")},
+		"out-of-reach": {refuses: errorx.New(errorx.KindUnavailable, "the root key is out of reach")},
+		"gone":         {removed: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := rotated(t, "workoldkey"+name)
+			root := &refusingRoot{Root: fileRoot(t)}
+			works := chatpg.NewWorks(documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)), slog.New(slog.DiscardHandler))
+			// The process has opened the version that writes and not the
+			// one the step is under.
+			opening := w.report()
+			opening.Name, opening.Steps[0].ID = nil, "s2"
+			require.NoError(t, works.ReportWork(ctx, w.bot, w.turn.ID, opening))
+			before := w.storedStep()
+			var wrapped string
+			const row = ` FROM cowork_space_keys WHERE owner_grn = $1 AND version = $2`
+			if c.refuses != nil {
+				root.err.Store(&c.refuses)
+			}
+			if c.removed {
+				require.NoError(t, w.pool.QueryRow(ctx, `SELECT wrapped`+row, w.org.String(), before.Version).Scan(&wrapped))
+				execSQL(t, w.pool, `DELETE`+row, w.org.String(), before.Version)
+			}
+			r := w.report()
+			r.Steps[0].Output, r.Steps[0].State = nil, chat.StepDone
+			r.Steps[0].Words.Label = "a later label"
+
+			require.NoError(t, works.ReportWork(ctx, w.bot, w.turn.ID, r))
+
+			assert.Equal(t, before, w.storedStep())
+			assert.Equal(t, 1, count(t, w.pool, "bot_chat_steps", "step_id = 's1' AND state = 'done'"))
+			if c.removed {
+				execSQL(t, w.pool, `INSERT INTO cowork_space_keys (org_grn, version, wrapped) VALUES ($1, $2, $3)`,
+					w.org.String(), before.Version, wrapped)
+			}
+			step := w.read().Steps[0]
+			assert.Equal(t, w.report().Steps[0].Words, step.Words)
+			require.NotNil(t, step.Output)
+			assert.Equal(t, secret+" output", *step.Output)
+		})
+	}
+}
+
+// Output its key does not open is dropped, and what it held in bytes
+// stays.
+func TestChatWork_OutputThatDoesNotOpenIsDroppedWithItsSize(t *testing.T) {
+	w := rotated(t, "workbadoutput")
+	execSQL(t, w.pool, `UPDATE bot_chat_steps SET output = set_byte(output, 20, get_byte(output, 20) # 1)`)
+	r := w.report()
+	r.Steps[0].Output = nil
+
+	w.tell(r)
+
+	step := w.read().Steps[0]
+	assert.Nil(t, step.Output)
+	require.NotNil(t, step.Cut)
+	assert.Equal(t, int64(len(secret+" output")), step.Cut.Bytes)
+	assert.Equal(t, r.Steps[0].Words, step.Words)
 }

@@ -388,7 +388,8 @@ func (q *Queries) DropOrphanedChatForgets(ctx context.Context) error {
 
 const dropOutputPast = `-- name: DropOutputPast :exec
 UPDATE bot_chat_steps s SET
-    output = NULL, output_size = 0, output_at = NULL, cut_at = NULL, cut_bytes = NULL,
+    output = NULL, output_size = 0, output_at = NULL,
+    cut_at = NULL, cut_bytes = coalesce(s.cut_bytes, s.output_size),
     key_version = CASE WHEN s.words IS NULL THEN NULL ELSE s.key_version END
 FROM (
     SELECT o.step_id, sum(o.output_size) OVER (ORDER BY o.state = 'running' DESC, o.seq DESC) AS upto
@@ -403,18 +404,21 @@ type DropOutputPastParams struct {
 }
 
 // Keeps the work's output to its bytes: the running steps' and then the
-// newest ended keep theirs, and those past the bound lose it.
+// newest ended keep theirs, and those past the bound lose it. The size
+// the output had stays, which tells it from a step that had none.
 func (q *Queries) DropOutputPast(ctx context.Context, arg DropOutputPastParams) error {
 	_, err := q.db.Exec(ctx, dropOutputPast, arg.TurnID, arg.Keep)
 	return err
 }
 
 const dropStepsPast = `-- name: DropStepsPast :exec
-DELETE FROM bot_chat_steps s
+UPDATE bot_chat_steps s SET
+    dropped = true, parent_id = NULL, key_version = NULL, words = NULL,
+    output = NULL, output_size = 0, output_at = NULL, cut_at = NULL, cut_bytes = NULL
 WHERE s.turn_id = $1 AND s.step_id IN (
-    SELECT o.step_id FROM bot_chat_steps o WHERE o.turn_id = $1
+    SELECT o.step_id FROM bot_chat_steps o WHERE o.turn_id = $1 AND NOT o.dropped
     ORDER BY o.state = 'running', o.seq
-    LIMIT greatest((SELECT count(*) FROM bot_chat_steps n WHERE n.turn_id = $1) - $2::bigint, 0)
+    LIMIT greatest((SELECT count(*) FROM bot_chat_steps n WHERE n.turn_id = $1 AND NOT n.dropped) - $2::bigint, 0)
 )
 `
 
@@ -498,17 +502,33 @@ func (q *Queries) ForgetChatContext(ctx context.Context, arg ForgetChatContextPa
 	return err
 }
 
-const forgetStepOutputs = `-- name: ForgetStepOutputs :exec
-UPDATE bot_chat_steps SET
-    output = NULL, output_size = 0, output_at = NULL, cut_at = NULL, cut_bytes = NULL,
-    key_version = CASE WHEN words IS NULL THEN NULL ELSE key_version END
-WHERE output IS NOT NULL AND output_at < now() - $1::interval
+const forgetStepOutputs = `-- name: ForgetStepOutputs :execrows
+UPDATE bot_chat_steps s SET
+    output = NULL, output_size = 0, output_at = NULL,
+    cut_at = NULL, cut_bytes = coalesce(s.cut_bytes, s.output_size),
+    key_version = CASE WHEN s.words IS NULL THEN NULL ELSE s.key_version END
+WHERE (s.turn_id, s.step_id) IN (
+    SELECT o.turn_id, o.step_id FROM bot_chat_steps o
+    WHERE o.output IS NOT NULL AND o.output_at < now() - $1::interval
+    ORDER BY o.output_at
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
 `
 
-// Removes the output garam took longer ago than it is kept.
-func (q *Queries) ForgetStepOutputs(ctx context.Context, kept pgtype.Interval) error {
-	_, err := q.db.Exec(ctx, forgetStepOutputs, kept)
-	return err
+type ForgetStepOutputsParams struct {
+	Kept  pgtype.Interval
+	Batch int32
+}
+
+// Removes at most batch of the outputs garam took longer ago than they
+// are kept, leaving the size each had.
+func (q *Queries) ForgetStepOutputs(ctx context.Context, arg ForgetStepOutputsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, forgetStepOutputs, arg.Kept, arg.Batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const hasDirectChat = `-- name: HasDirectChat :one
@@ -969,7 +989,7 @@ func (q *Queries) LockOrgChat(ctx context.Context, orgGrn string) error {
 }
 
 const lockStep = `-- name: LockStep :one
-SELECT key_version, words, output, output_size, output_at, cut_at, cut_bytes
+SELECT key_version, words, output, output_size, output_at, cut_at, cut_bytes, dropped
 FROM bot_chat_steps WHERE turn_id = $1 AND step_id = $2
 FOR NO KEY UPDATE
 `
@@ -987,6 +1007,7 @@ type LockStepRow struct {
 	OutputAt   pgtype.Timestamptz
 	CutAt      pgtype.Int4
 	CutBytes   pgtype.Int8
+	Dropped    bool
 }
 
 func (q *Queries) LockStep(ctx context.Context, arg LockStepParams) (LockStepRow, error) {
@@ -1000,6 +1021,7 @@ func (q *Queries) LockStep(ctx context.Context, arg LockStepParams) (LockStepRow
 		&i.OutputAt,
 		&i.CutAt,
 		&i.CutBytes,
+		&i.Dropped,
 	)
 	return i, err
 }
@@ -1256,7 +1278,7 @@ func (q *Queries) PutStep(ctx context.Context, arg PutStepParams) error {
 
 const readSteps = `-- name: ReadSteps :many
 SELECT step_id, parent_id, state, started_at, ended_at, key_version, words, output, cut_at, cut_bytes, withheld, exit_code
-FROM bot_chat_steps WHERE turn_id = $1 ORDER BY seq
+FROM bot_chat_steps WHERE turn_id = $1 AND NOT dropped ORDER BY seq
 `
 
 type ReadStepsRow struct {
@@ -1314,12 +1336,13 @@ FROM bot_chat_works w
 JOIN bot_chat_turns c ON c.id = w.turn_id AND c.claim_id = w.claim_id
 JOIN org_messages m ON m.id = c.message_id
 JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
-WHERE c.id = $1 AND c.org_grn = $2
+WHERE c.id = $1 AND c.org_grn = $2 AND m.sender_grn = $3
 `
 
 type ReadWorkParams struct {
-	ID     pgtype.UUID
-	OrgGrn string
+	ID        pgtype.UUID
+	OrgGrn    string
+	PersonGrn string
 }
 
 type ReadWorkRow struct {
@@ -1337,7 +1360,7 @@ type ReadWorkRow struct {
 
 // The work of a turn of the organization under its present hand-out.
 func (q *Queries) ReadWork(ctx context.Context, arg ReadWorkParams) (ReadWorkRow, error) {
-	row := q.db.QueryRow(ctx, readWork, arg.ID, arg.OrgGrn)
+	row := q.db.QueryRow(ctx, readWork, arg.ID, arg.OrgGrn, arg.PersonGrn)
 	var i ReadWorkRow
 	err := row.Scan(
 		&i.KeyVersion,

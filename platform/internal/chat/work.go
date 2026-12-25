@@ -41,6 +41,9 @@ const (
 	OutputKept = 7 * 24 * time.Hour
 	// OutputSweep is how often the output past that is removed.
 	OutputSweep = time.Hour
+	// OutputForgetBatch is how many steps' output one statement of the
+	// removal takes, so none holds many rows at once.
+	OutputForgetBatch = 500
 )
 
 // StepState is how a step stands.
@@ -131,9 +134,10 @@ type Works interface {
 	// its sizes, or answers ErrNoTurn for a turn that is not the bot's
 	// and ErrStaleTurn where it was handed out again since.
 	ReportWork(ctx context.Context, bot grn.GRN, turn string, r WorkReport) error
-	// Work answers the work of a turn of org under its present hand-out,
-	// or ErrNoTurn where it has none. It checks no right to read it.
-	Work(ctx context.Context, org grn.GRN, turn string) (Work, error)
+	// Work answers the work, under its present hand-out, of a turn person
+	// gave a bot in org, or ErrNoTurn where they gave none such. It checks
+	// no right to chat with the bot.
+	Work(ctx context.Context, org, person grn.GRN, turn string) (Work, error)
 }
 
 // Outputs removes the output that was kept its time.

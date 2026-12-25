@@ -5,6 +5,8 @@
 -- Every word of them is sealed under the organization's space key, in
 -- the columns name, words and output, each NULL where there is none. A
 -- row holding no word has no key_version, and none is ever in plaintext.
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE bot_chat_works (
     turn_id      uuid PRIMARY KEY REFERENCES bot_chat_turns (id) ON DELETE CASCADE,
     claim_id     uuid NOT NULL,
@@ -39,6 +41,10 @@ CREATE TABLE bot_chat_steps (
     cut_bytes    bigint,
     withheld     boolean NOT NULL DEFAULT false,
     exit_code    integer,
+    -- A step past the work's number keeps its row with its id, state,
+    -- times and exit code, and none of its parent, words or output, so
+    -- that a later report of it is neither kept nor counted again.
+    dropped      boolean NOT NULL DEFAULT false,
     PRIMARY KEY (turn_id, step_id)
 );
 
