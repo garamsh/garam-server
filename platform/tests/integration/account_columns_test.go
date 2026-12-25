@@ -38,7 +38,7 @@ org_mail_recipients: user_grn
 org_members: user_grn role
 org_presence: participant_grn status
 password_credentials: user_grn verifier
-personal_bots: owner_grn grn name pc pc_name display_name look
+personal_bots: owner_grn grn name pc pc_name display_name look ai_engine ai_model
 presence_runners: owner_grn runner
 presence_states: participant_grn runner
 preview_sessions: user_grn token_hash code_hash
