@@ -126,7 +126,7 @@ func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, g grn.GRN,
 		writeError(w, err)
 		return
 	}
-	if err := s.signUps.Record(ctx, attempt, clientAddress(r, s.cfg.TrustedProxies)); err != nil {
+	if err := s.signUps.Record(ctx, attempt, s.cfg.Proxies.clientOf(r)); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -278,7 +278,7 @@ func (s *Server) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
 }
 
 // changePassword checks the current password, a few times for one
-// session, and writes the new one.
+// sign-in, and writes the new one.
 func (s *Server) changePassword(r *http.Request, current signedIn, old, next authn.Password) error {
 	// Refused before an attempt is spent: neither needs a hash.
 	if err := authn.CheckNewPassword(next); err != nil {
@@ -296,7 +296,7 @@ func (s *Server) changePassword(r *http.Request, current signedIn, old, next aut
 	if err != nil {
 		return err
 	}
-	if err := s.attempts.Record(r.Context(), authn.NewChangeAttempt(attempt, current.session.ID)); err != nil {
+	if err := s.attempts.Record(r.Context(), authn.NewChangeAttempt(attempt, current.session.SignIn, g.String())); err != nil {
 		return err
 	}
 	if err := held.Match(old); err != nil {
@@ -341,7 +341,7 @@ func (s *Server) verifyPassword(r *http.Request, username string, p authn.Passwo
 	// Recorded before anything is hashed, so the bound is what decides
 	// whether the computation happens at all (ADR-0041). An absent
 	// account is counted as one that is there.
-	if err := s.attempts.Record(r.Context(), authn.NewSignInAttempt(attempt, clientAddress(r, s.cfg.TrustedProxies), username)); err != nil {
+	if err := s.attempts.Record(r.Context(), authn.NewSignInAttempt(attempt, s.cfg.Proxies.clientOf(r), username)); err != nil {
 		return nil, err
 	}
 	verifier, err := s.credentials.Get(r.Context(), g)

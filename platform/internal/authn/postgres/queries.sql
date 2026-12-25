@@ -138,35 +138,45 @@ SELECT user_grn, 'password_changed' FROM changed;
 -- name: LockAttempts :exec
 SELECT pg_advisory_xact_lock(hashtextextended('attempts/' || @kind::text, 0));
 
--- Whether each bound of a password verification has room (ADR-0415). The
--- prune runs whatever the answer, so a refused attempt still sweeps what
--- lapsed.
+-- How long the transaction waits for a lock before it is refused.
+-- name: BoundLockWait :exec
+SELECT set_config('lock_timeout', @wait::text, true);
+
+-- Whether each bound of a password verification has room (ADR-0415).
+-- What lapsed is counted in none, and this deletes nothing. A password
+-- change has no client, so it is counted for its holder and its name
+-- alone, and no sign-in's bound counts it.
 -- name: PasswordAttemptHasRoom :one
-WITH pruned AS (
-    DELETE FROM password_attempts WHERE expires_at <= now()
-)
 SELECT ((SELECT count(*) FROM password_attempts live WHERE live.holder = @holder AND live.expires_at > now()) < @max_per_holder::bigint
-    AND (@client::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.client = @client AND live.expires_at > now()) < @max_per_client::bigint)
-    AND (@name::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.name = @name AND live.expires_at > now()) < @max_per_name::bigint)
-    AND (SELECT count(*) FROM password_attempts live WHERE live.expires_at > now()) < @max_live::bigint)::boolean AS room;
+    AND (SELECT count(*) FROM password_attempts live WHERE live.name = @name AND live.expires_at > now()) < @max_per_name::bigint
+    AND (@client::text = '' OR (
+        (SELECT count(*) FROM password_attempts live WHERE live.client = @client AND live.expires_at > now()) < @max_per_client::bigint
+        AND (@network::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.network = @network AND live.expires_at > now()) < @max_per_network::bigint)
+        AND (SELECT count(*) FROM password_attempts live WHERE live.client <> '' AND live.expires_at > now()) < @max_live::bigint)))::boolean AS room;
+
+-- name: PrunePasswordAttempts :exec
+DELETE FROM password_attempts WHERE expires_at <= now();
 
 -- name: InsertPasswordAttempt :exec
-INSERT INTO password_attempts (attempt_id, client, holder, name, expires_at) VALUES (@attempt_id, @client, @holder, @name, @expires_at);
+INSERT INTO password_attempts (attempt_id, client, network, holder, name, expires_at)
+VALUES (@attempt_id, @client, @network, @holder, @name, @expires_at);
 
 -- name: ReleasePasswordAttempt :exec
 DELETE FROM password_attempts WHERE attempt_id = $1;
 
--- Whether both bounds of a sign-up without an invitation have room
+-- Whether each bound of a sign-up without an invitation has room
 -- (ADR-0353), as PasswordAttemptHasRoom answers it.
 -- name: SignUpHasRoom :one
-WITH pruned AS (
-    DELETE FROM sign_up_attempts WHERE expires_at <= now()
-)
 SELECT ((SELECT count(*) FROM sign_up_attempts live WHERE live.client = @client AND live.expires_at > now()) < @max_per_client::bigint
+    AND (@network::text = '' OR (SELECT count(*) FROM sign_up_attempts live WHERE live.network = @network AND live.expires_at > now()) < @max_per_network::bigint)
     AND (SELECT count(*) FROM sign_up_attempts live WHERE live.expires_at > now()) < @max_live::bigint)::boolean AS room;
 
+-- name: PruneSignUpAttempts :exec
+DELETE FROM sign_up_attempts WHERE expires_at <= now();
+
 -- name: InsertSignUpAttempt :exec
-INSERT INTO sign_up_attempts (attempt_id, client, expires_at) VALUES (@attempt_id, @client, @expires_at);
+INSERT INTO sign_up_attempts (attempt_id, client, network, expires_at)
+VALUES (@attempt_id, @client, @network, @expires_at);
 
 -- Issuing writes nothing once max_live authorizations are live, which
 -- bounds the write rate an unauthenticated caller can drive on

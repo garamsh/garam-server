@@ -92,8 +92,12 @@ func rowToSession(row db.Session) (*authn.Session, error) {
 	if err != nil {
 		return nil, errorx.Wrap(err, "session row user grn", errorx.KindInternal)
 	}
+	signIn := row.ID
+	if row.SignedInFrom.Valid {
+		signIn = row.SignedInFrom
+	}
 	return &authn.Session{User: g, CreatedAt: row.CreatedAt.Time, ExpiresAt: row.ExpiresAt.Time,
-		ID: uuid.UUID(row.ID.Bytes).String(), Kind: authn.SessionKind(row.Kind), Name: row.Name.String,
+		ID: uuid.UUID(row.ID.Bytes).String(), SignIn: uuid.UUID(signIn.Bytes).String(), Kind: authn.SessionKind(row.Kind), Name: row.Name.String,
 		RefreshExpiresAt: row.RefreshExpiresAt.Time, Key: row.CnfJkt.String, DeviceName: row.DeviceName.String,
 		LastUsedAt: row.LastUsedAt.Time}, nil
 }
@@ -299,15 +303,29 @@ func (s *PasswordCredentialStore) Change(ctx context.Context, userGRN grn.GRN, h
 	return nil
 }
 
+// attemptLockWait is how long an attempt waits for those recorded at the
+// same time, holding a connection, before it is answered
+// authn.ErrAttemptsBusy.
+const attemptLockWait = "2s"
+
+// attemptKind is how one kind of attempt is recorded. name is what those
+// counted together are locked by.
+type attemptKind struct {
+	name    string
+	hasRoom func(*db.Queries) (bool, error)
+	prune   func(*db.Queries) error
+	insert  func(*db.Queries) error
+}
+
 // recordAttempt records an attempt where its bounds have room, and
 // answers whether they had. They are asked twice: first without the
-// lock, so that a caller past a bound is refused without waiting for
-// anybody, and then under it, one attempt after another, so that those
-// recorded at once do not pass a bound together. The bounds hold across
-// every replica.
-func recordAttempt(ctx context.Context, pool *pgxpool.Pool, kind string, hasRoom func(*db.Queries) (bool, error), insert func(*db.Queries) error) (bool, error) {
-	action := "record " + kind + " attempt"
-	if room, err := hasRoom(db.New(pool)); err != nil || !room {
+// lock and writing nothing, so that a caller past a bound is refused
+// without waiting for anybody, and then under it, one attempt after
+// another, so that those recorded at once do not pass a bound together.
+// The bounds hold across every replica.
+func recordAttempt(ctx context.Context, pool *pgxpool.Pool, k attemptKind) (bool, error) {
+	action := "record " + k.name + " attempt"
+	if room, err := k.hasRoom(db.New(pool)); err != nil || !room {
 		return false, pgxerr.Classify(err, action, nil, nil)
 	}
 	tx, err := pool.Begin(ctx)
@@ -316,13 +334,22 @@ func recordAttempt(ctx context.Context, pool *pgxpool.Pool, kind string, hasRoom
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := db.New(tx)
-	if err := q.LockAttempts(ctx, kind); err != nil {
+	if err := q.BoundLockWait(ctx, attemptLockWait); err != nil {
 		return false, pgxerr.Classify(err, action, nil, nil)
 	}
-	if room, err := hasRoom(q); err != nil || !room {
+	if err := q.LockAttempts(ctx, k.name); err != nil {
+		if pgxerr.IsLockTimeout(err) {
+			return false, authn.ErrAttemptsBusy
+		}
 		return false, pgxerr.Classify(err, action, nil, nil)
 	}
-	if err := insert(q); err != nil {
+	if err := k.prune(q); err != nil {
+		return false, pgxerr.Classify(err, action, nil, nil)
+	}
+	if room, err := k.hasRoom(q); err != nil || !room {
+		return false, pgxerr.Classify(err, action, nil, nil)
+	}
+	if err := k.insert(q); err != nil {
 		return false, pgxerr.Classify(err, action, nil, nil)
 	}
 	return true, pgxerr.Classify(tx.Commit(ctx), action, nil, nil)
@@ -346,22 +373,30 @@ func NewPasswordAttemptStore(pool *pgxpool.Pool) *PasswordAttemptStore {
 
 // Record implements authn.PasswordAttemptStore.
 func (s *PasswordAttemptStore) Record(ctx context.Context, a authn.PasswordAttempt) error {
-	recorded, err := recordAttempt(ctx, s.pool, "password",
-		func(q *db.Queries) (bool, error) {
+	name := "password"
+	if a.IsChange() {
+		name = "password change"
+	}
+	recorded, err := recordAttempt(ctx, s.pool, attemptKind{
+		name: name,
+		hasRoom: func(q *db.Queries) (bool, error) {
 			return q.PasswordAttemptHasRoom(ctx, db.PasswordAttemptHasRoomParams{
-				Holder: a.Holder, Client: a.Client, Name: a.Name,
-				MaxPerHolder: authn.MaxPasswordAttemptsPerHolder,
-				MaxPerClient: authn.MaxPasswordAttemptsPerClient,
-				MaxPerName:   authn.MaxPasswordAttemptsPerName,
-				MaxLive:      authn.MaxLivePasswordAttempts,
+				Holder: a.Holder, Name: a.Name, Client: a.Client.Address, Network: a.Client.Network,
+				MaxPerHolder:  authn.MaxPasswordAttemptsPerHolder,
+				MaxPerName:    a.MaxPerName(),
+				MaxPerClient:  authn.MaxPasswordAttemptsPerClient,
+				MaxPerNetwork: authn.MaxPasswordAttemptsPerNetwork,
+				MaxLive:       authn.MaxLivePasswordAttempts,
 			})
 		},
-		func(q *db.Queries) error {
+		prune: func(q *db.Queries) error { return q.PrunePasswordAttempts(ctx) },
+		insert: func(q *db.Queries) error {
 			return q.InsertPasswordAttempt(ctx, db.InsertPasswordAttemptParams{
-				AttemptID: a.ID, Client: a.Client, Holder: a.Holder, Name: a.Name,
+				AttemptID: a.ID, Client: a.Client.Address, Network: a.Client.Network, Holder: a.Holder, Name: a.Name,
 				ExpiresAt: pgxtype.Timestamptz(time.Now().UTC().Add(authn.PasswordAttemptWindow)),
 			})
-		})
+		},
+	})
 	if err != nil {
 		return err
 	}
@@ -393,19 +428,24 @@ func NewSignUpAttemptStore(pool *pgxpool.Pool) *SignUpAttemptStore {
 }
 
 // Record implements authn.SignUpAttemptStore.
-func (s *SignUpAttemptStore) Record(ctx context.Context, attempt, client string) error {
-	recorded, err := recordAttempt(ctx, s.pool, "sign-up",
-		func(q *db.Queries) (bool, error) {
+func (s *SignUpAttemptStore) Record(ctx context.Context, attempt string, client authn.Client) error {
+	recorded, err := recordAttempt(ctx, s.pool, attemptKind{
+		name: "sign-up",
+		hasRoom: func(q *db.Queries) (bool, error) {
 			return q.SignUpHasRoom(ctx, db.SignUpHasRoomParams{
-				Client: client, MaxPerClient: authn.MaxSignUpsPerClient, MaxLive: authn.MaxLiveSignUps,
+				Client: client.Address, Network: client.Network,
+				MaxPerClient: authn.MaxSignUpsPerClient, MaxPerNetwork: authn.MaxSignUpsPerNetwork,
+				MaxLive: authn.MaxLiveSignUps,
 			})
 		},
-		func(q *db.Queries) error {
+		prune: func(q *db.Queries) error { return q.PruneSignUpAttempts(ctx) },
+		insert: func(q *db.Queries) error {
 			return q.InsertSignUpAttempt(ctx, db.InsertSignUpAttemptParams{
-				AttemptID: attempt, Client: client,
+				AttemptID: attempt, Client: client.Address, Network: client.Network,
 				ExpiresAt: pgxtype.Timestamptz(time.Now().UTC().Add(authn.SignUpWindow)),
 			})
-		})
+		},
+	})
 	if err != nil {
 		return err
 	}

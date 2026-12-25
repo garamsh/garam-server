@@ -111,8 +111,8 @@ func TestPasswordCredentialStore_ClassifiesWhatTheSchemaRefuses(t *testing.T) {
 // client and holder, in one statement.
 func fillAttempts(t *testing.T, p *pgxpool.Pool, n int, lasts string) {
 	t.Helper()
-	execSQL(t, p, `INSERT INTO password_attempts (attempt_id, client, holder, expires_at)
-		SELECT 'filled-' || i, 'client-' || i, 'holder-' || i, now() + $2::interval FROM generate_series(1, $1::int) i`, n, lasts)
+	execSQL(t, p, `INSERT INTO password_attempts (attempt_id, client, holder, name, expires_at)
+		SELECT 'filled-' || i, 'client-' || i, 'holder-' || i, 'name-' || i, now() + $2::interval FROM generate_series(1, $1::int) i`, n, lasts)
 }
 
 // TestPasswordAttemptStore_BoundsWhatIsLive drives the statements that
@@ -127,41 +127,59 @@ func TestPasswordAttemptStore_BoundsWhatIsLive(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		bound int
-		// at is the i-th attempt under the bound, and beside one that the
-		// bound does not hold, nil where it holds every one.
+		// at is the i-th attempt under the bound, and beside are those the
+		// bound does not hold.
 		at     func(i int) authn.PasswordAttempt
 		beside []authn.PasswordAttempt
 	}{
 		{"one username from one client", authn.MaxPasswordAttemptsPerHolder,
 			func(i int) authn.PasswordAttempt {
-				return authn.NewSignInAttempt(fmt.Sprint(i), "203.0.113.7", "alice")
+				return authn.NewSignInAttempt(fmt.Sprint(i), near, "alice")
 			},
-			[]authn.PasswordAttempt{authn.NewSignInAttempt("beside", "198.51.100.4", "alice")}},
-		{"one session", authn.MaxPasswordAttemptsPerHolder,
-			func(i int) authn.PasswordAttempt { return authn.NewChangeAttempt(fmt.Sprint(i), "session") },
-			[]authn.PasswordAttempt{authn.NewChangeAttempt("beside", "another")}},
-		{"one client", authn.MaxPasswordAttemptsPerClient,
+			[]authn.PasswordAttempt{authn.NewSignInAttempt("beside", far, "alice")}},
+		{"one sign-in's changes", authn.MaxPasswordAttemptsPerHolder,
+			func(i int) authn.PasswordAttempt { return authn.NewChangeAttempt(fmt.Sprint(i), "sign-in", "alice") },
+			[]authn.PasswordAttempt{authn.NewChangeAttempt("beside", "another", "alice")}},
+		{"one account's changes", authn.MaxPasswordChangeAttemptsPerAccount,
 			func(i int) authn.PasswordAttempt {
-				return authn.NewSignInAttempt(fmt.Sprint(i), "203.0.113.7", fmt.Sprint("user-", i))
-			},
-			[]authn.PasswordAttempt{authn.NewSignInAttempt("beside", "198.51.100.4", "user-0")}},
-		{"one username from everywhere", authn.MaxPasswordAttemptsPerName,
-			func(i int) authn.PasswordAttempt {
-				return authn.NewSignInAttempt(fmt.Sprint(i), fmt.Sprint("client-", i), "alice")
+				return authn.NewChangeAttempt(fmt.Sprint(i), fmt.Sprint("sign-in-", i), "alice")
 			},
 			[]authn.PasswordAttempt{
-				authn.NewSignInAttempt("beside", "client-0", "bob"),
-				authn.NewChangeAttempt("beside-too", "alices-session"),
+				authn.NewChangeAttempt("beside", "sign-in-0", "bob"),
+				authn.NewSignInAttempt("beside-too", near, "alice"),
+			}},
+		{"one IPv6 network", authn.MaxPasswordAttemptsPerNetwork,
+			func(i int) authn.PasswordAttempt {
+				return authn.NewSignInAttempt(fmt.Sprint(i),
+					authn.Client{Address: fmt.Sprint("network-client-", i), Network: "2001:db8:1::/48"}, fmt.Sprint("user-", i))
+			},
+			[]authn.PasswordAttempt{
+				authn.NewSignInAttempt("beside", authn.Client{Address: "network-client-0", Network: "2001:db8:2::/48"}, "user-0"),
+				authn.NewSignInAttempt("beside-too", near, "user-0"),
+			}},
+		{"one client", authn.MaxPasswordAttemptsPerClient,
+			func(i int) authn.PasswordAttempt {
+				return authn.NewSignInAttempt(fmt.Sprint(i), near, fmt.Sprint("user-", i))
+			},
+			[]authn.PasswordAttempt{authn.NewSignInAttempt("beside", far, "user-0")}},
+		{"one username from everywhere", authn.MaxPasswordAttemptsPerName,
+			func(i int) authn.PasswordAttempt {
+				return authn.NewSignInAttempt(fmt.Sprint(i), authn.Client{Address: fmt.Sprint("client-", i)}, "alice")
+			},
+			[]authn.PasswordAttempt{
+				authn.NewSignInAttempt("beside", authn.Client{Address: "client-0"}, "bob"),
+				authn.NewChangeAttempt("beside-too", "alices-sign-in", "alice"),
 			}},
 		{"the deployment", authn.MaxLivePasswordAttempts,
 			func(i int) authn.PasswordAttempt {
-				return authn.NewChangeAttempt(fmt.Sprint(i), fmt.Sprint("session-", i))
-			}, nil},
+				return authn.NewSignInAttempt(fmt.Sprint(i), authn.Client{Address: fmt.Sprint("another-", i)}, fmt.Sprint("user-", i))
+			},
+			[]authn.PasswordAttempt{authn.NewChangeAttempt("beside", "sign-in", "alice")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			truncate(t, p)
 			first := 0
-			if tc.beside == nil {
+			if tc.bound == authn.MaxLivePasswordAttempts {
 				first = tc.bound - 3
 				fillAttempts(t, p, first, "1 hour")
 			}
@@ -181,6 +199,42 @@ func TestPasswordAttemptStore_BoundsWhatIsLive(t *testing.T) {
 	}
 }
 
+// near and far are two clients of different networks.
+var near, far = authn.Client{Address: "203.0.113.7"}, authn.Client{Address: "198.51.100.4"}
+
+// TestAttemptStores_WaitForOthersOnlySoLong holds the lock the attempts
+// are recorded under for longer than one waits for it, and has a caller
+// past a bound answered meanwhile.
+func TestAttemptStores_WaitForOthersOnlySoLong(t *testing.T) {
+	p := pool(t)
+	truncate(t, p)
+	ctx := context.Background()
+	passwords, signUps := authnpg.NewPasswordAttemptStore(p), authnpg.NewSignUpAttemptStore(p)
+	for i := range authn.MaxPasswordAttemptsPerHolder {
+		require.NoError(t, passwords.Record(ctx, authn.NewSignInAttempt(fmt.Sprint(i), near, "alice")))
+	}
+	tx, err := p.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('attempts/' || k, 0)) FROM unnest('{password,sign-up}'::text[]) k`)
+	require.NoError(t, err)
+
+	assert.ErrorIs(t, passwords.Record(ctx, authn.NewSignInAttempt("refused", near, "alice")), authn.ErrPasswordAttemptRateLimited)
+	busy := make(chan error, 2)
+	go func() { busy <- passwords.Record(ctx, authn.NewSignInAttempt("waits", far, "alice")) }()
+	go func() { busy <- signUps.Record(ctx, "waits", far) }()
+	for range cap(busy) {
+		err := <-busy
+		assert.ErrorIs(t, err, authn.ErrAttemptsBusy)
+		assert.True(t, errorx.IsKind(err, errorx.KindUnavailable))
+	}
+	// The control: a change of a password waits for no sign-in.
+	assert.NoError(t, passwords.Record(ctx, authn.NewChangeAttempt("change", "sign-in", "alice")))
+
+	require.NoError(t, tx.Rollback(ctx))
+	assert.NoError(t, passwords.Record(ctx, authn.NewSignInAttempt("again", far, "alice")))
+}
+
 // TestAttemptStores_ThoseAtOncePassNoBoundTogether records three times
 // what a bound has room for, all at the same time.
 func TestAttemptStores_ThoseAtOncePassNoBoundTogether(t *testing.T) {
@@ -193,9 +247,9 @@ func TestAttemptStores_ThoseAtOncePassNoBoundTogether(t *testing.T) {
 		record func(i int) error
 	}{
 		"sign-ins": {authn.MaxPasswordAttemptsPerHolder, func(i int) error {
-			return passwords.Record(ctx, authn.NewSignInAttempt(fmt.Sprint(i), "203.0.113.7", "alice"))
+			return passwords.Record(ctx, authn.NewSignInAttempt(fmt.Sprint(i), near, "alice"))
 		}},
-		"sign-ups": {authn.MaxSignUpsPerClient, func(i int) error { return signUps.Record(ctx, fmt.Sprint(i), "203.0.113.7") }},
+		"sign-ups": {authn.MaxSignUpsPerClient, func(i int) error { return signUps.Record(ctx, fmt.Sprint(i), near) }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			begin, answers := make(chan struct{}), make(chan error, 3*tc.bound)
@@ -218,8 +272,7 @@ func TestAttemptStores_ThoseAtOncePassNoBoundTogether(t *testing.T) {
 
 // TestPasswordAttemptStore_PrunesWhatLapsed holds the property that
 // keeps the table from wedging: an attempt past its lifetime frees its
-// slot without anybody releasing it, and the prune runs on the write
-// that is itself refused.
+// slot without anybody releasing it, and the next record deletes it.
 func TestPasswordAttemptStore_PrunesWhatLapsed(t *testing.T) {
 	p := pool(t)
 	truncate(t, p)
@@ -229,7 +282,7 @@ func TestPasswordAttemptStore_PrunesWhatLapsed(t *testing.T) {
 	fillAttempts(t, p, authn.MaxLivePasswordAttempts, "-1 second")
 	// Every row is already past its lifetime, so none of them is live
 	// and the next record both sweeps them and is accepted.
-	require.NoError(t, attempts.Record(ctx, authn.NewChangeAttempt("after-the-sweep", "session")))
+	require.NoError(t, attempts.Record(ctx, authn.NewChangeAttempt("after-the-sweep", "sign-in", "alice")))
 	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM password_attempts"),
 		"the sweep left only the attempt that is live")
 }

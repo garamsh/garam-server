@@ -11,6 +11,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const boundLockWait = `-- name: BoundLockWait :exec
+SELECT set_config('lock_timeout', $1::text, true)
+`
+
+// How long the transaction waits for a lock before it is refused.
+func (q *Queries) BoundLockWait(ctx context.Context, wait string) error {
+	_, err := q.db.Exec(ctx, boundLockWait, wait)
+	return err
+}
+
 const changePassword = `-- name: ChangePassword :execrows
 WITH changed AS (
     UPDATE password_credentials SET verifier = $1, updated_at = now()
@@ -298,12 +308,14 @@ func (q *Queries) GetSessionByID(ctx context.Context, id pgtype.UUID) (Session, 
 }
 
 const insertPasswordAttempt = `-- name: InsertPasswordAttempt :exec
-INSERT INTO password_attempts (attempt_id, client, holder, name, expires_at) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO password_attempts (attempt_id, client, network, holder, name, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type InsertPasswordAttemptParams struct {
 	AttemptID string
 	Client    string
+	Network   string
 	Holder    string
 	Name      string
 	ExpiresAt pgtype.Timestamptz
@@ -313,6 +325,7 @@ func (q *Queries) InsertPasswordAttempt(ctx context.Context, arg InsertPasswordA
 	_, err := q.db.Exec(ctx, insertPasswordAttempt,
 		arg.AttemptID,
 		arg.Client,
+		arg.Network,
 		arg.Holder,
 		arg.Name,
 		arg.ExpiresAt,
@@ -321,17 +334,24 @@ func (q *Queries) InsertPasswordAttempt(ctx context.Context, arg InsertPasswordA
 }
 
 const insertSignUpAttempt = `-- name: InsertSignUpAttempt :exec
-INSERT INTO sign_up_attempts (attempt_id, client, expires_at) VALUES ($1, $2, $3)
+INSERT INTO sign_up_attempts (attempt_id, client, network, expires_at)
+VALUES ($1, $2, $3, $4)
 `
 
 type InsertSignUpAttemptParams struct {
 	AttemptID string
 	Client    string
+	Network   string
 	ExpiresAt pgtype.Timestamptz
 }
 
 func (q *Queries) InsertSignUpAttempt(ctx context.Context, arg InsertSignUpAttemptParams) error {
-	_, err := q.db.Exec(ctx, insertSignUpAttempt, arg.AttemptID, arg.Client, arg.ExpiresAt)
+	_, err := q.db.Exec(ctx, insertSignUpAttempt,
+		arg.AttemptID,
+		arg.Client,
+		arg.Network,
+		arg.ExpiresAt,
+	)
 	return err
 }
 
@@ -575,41 +595,63 @@ func (q *Queries) OpenSessionOfSignIn(ctx context.Context, arg OpenSessionOfSign
 }
 
 const passwordAttemptHasRoom = `-- name: PasswordAttemptHasRoom :one
-WITH pruned AS (
-    DELETE FROM password_attempts WHERE expires_at <= now()
-)
 SELECT ((SELECT count(*) FROM password_attempts live WHERE live.holder = $1 AND live.expires_at > now()) < $2::bigint
-    AND ($3::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.client = $3 AND live.expires_at > now()) < $4::bigint)
-    AND ($5::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.name = $5 AND live.expires_at > now()) < $6::bigint)
-    AND (SELECT count(*) FROM password_attempts live WHERE live.expires_at > now()) < $7::bigint)::boolean AS room
+    AND (SELECT count(*) FROM password_attempts live WHERE live.name = $3 AND live.expires_at > now()) < $4::bigint
+    AND ($5::text = '' OR (
+        (SELECT count(*) FROM password_attempts live WHERE live.client = $5 AND live.expires_at > now()) < $6::bigint
+        AND ($7::text = '' OR (SELECT count(*) FROM password_attempts live WHERE live.network = $7 AND live.expires_at > now()) < $8::bigint)
+        AND (SELECT count(*) FROM password_attempts live WHERE live.client <> '' AND live.expires_at > now()) < $9::bigint)))::boolean AS room
 `
 
 type PasswordAttemptHasRoomParams struct {
-	Holder       string
-	MaxPerHolder int64
-	Client       string
-	MaxPerClient int64
-	Name         string
-	MaxPerName   int64
-	MaxLive      int64
+	Holder        string
+	MaxPerHolder  int64
+	Name          string
+	MaxPerName    int64
+	Client        string
+	MaxPerClient  int64
+	Network       string
+	MaxPerNetwork int64
+	MaxLive       int64
 }
 
-// Whether each bound of a password verification has room (ADR-0415). The
-// prune runs whatever the answer, so a refused attempt still sweeps what
-// lapsed.
+// Whether each bound of a password verification has room (ADR-0415).
+// What lapsed is counted in none, and this deletes nothing. A password
+// change has no client, so it is counted for its holder and its name
+// alone, and no sign-in's bound counts it.
 func (q *Queries) PasswordAttemptHasRoom(ctx context.Context, arg PasswordAttemptHasRoomParams) (bool, error) {
 	row := q.db.QueryRow(ctx, passwordAttemptHasRoom,
 		arg.Holder,
 		arg.MaxPerHolder,
-		arg.Client,
-		arg.MaxPerClient,
 		arg.Name,
 		arg.MaxPerName,
+		arg.Client,
+		arg.MaxPerClient,
+		arg.Network,
+		arg.MaxPerNetwork,
 		arg.MaxLive,
 	)
 	var room bool
 	err := row.Scan(&room)
 	return room, err
+}
+
+const prunePasswordAttempts = `-- name: PrunePasswordAttempts :exec
+DELETE FROM password_attempts WHERE expires_at <= now()
+`
+
+func (q *Queries) PrunePasswordAttempts(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, prunePasswordAttempts)
+	return err
+}
+
+const pruneSignUpAttempts = `-- name: PruneSignUpAttempts :exec
+DELETE FROM sign_up_attempts WHERE expires_at <= now()
+`
+
+func (q *Queries) PruneSignUpAttempts(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, pruneSignUpAttempts)
+	return err
 }
 
 const refreshCLISession = `-- name: RefreshCLISession :one
@@ -765,23 +807,29 @@ func (q *Queries) RevokeUserSession(ctx context.Context, arg RevokeUserSessionPa
 }
 
 const signUpHasRoom = `-- name: SignUpHasRoom :one
-WITH pruned AS (
-    DELETE FROM sign_up_attempts WHERE expires_at <= now()
-)
 SELECT ((SELECT count(*) FROM sign_up_attempts live WHERE live.client = $1 AND live.expires_at > now()) < $2::bigint
-    AND (SELECT count(*) FROM sign_up_attempts live WHERE live.expires_at > now()) < $3::bigint)::boolean AS room
+    AND ($3::text = '' OR (SELECT count(*) FROM sign_up_attempts live WHERE live.network = $3 AND live.expires_at > now()) < $4::bigint)
+    AND (SELECT count(*) FROM sign_up_attempts live WHERE live.expires_at > now()) < $5::bigint)::boolean AS room
 `
 
 type SignUpHasRoomParams struct {
-	Client       string
-	MaxPerClient int64
-	MaxLive      int64
+	Client        string
+	MaxPerClient  int64
+	Network       string
+	MaxPerNetwork int64
+	MaxLive       int64
 }
 
-// Whether both bounds of a sign-up without an invitation have room
+// Whether each bound of a sign-up without an invitation has room
 // (ADR-0353), as PasswordAttemptHasRoom answers it.
 func (q *Queries) SignUpHasRoom(ctx context.Context, arg SignUpHasRoomParams) (bool, error) {
-	row := q.db.QueryRow(ctx, signUpHasRoom, arg.Client, arg.MaxPerClient, arg.MaxLive)
+	row := q.db.QueryRow(ctx, signUpHasRoom,
+		arg.Client,
+		arg.MaxPerClient,
+		arg.Network,
+		arg.MaxPerNetwork,
+		arg.MaxLive,
+	)
 	var room bool
 	err := row.Scan(&room)
 	return room, err

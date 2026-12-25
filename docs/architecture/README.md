@@ -3197,10 +3197,11 @@ ADRs:
   connections have `jit` off; supersedes in part 0402 (decision 3);
   accepted, built
 - [0415](./adr/0415-a-password-is-tried-a-few-times-for-one-username-from-one-client-and-no-client-keeps-another-out.md)
-  — a failed password verification holds a slot of one username from
-  one client, of the username alone, which is loose, of the client and
-  of the deployment; one client is an IPv4 address or an IPv6 /64, for
-  sign-ups too; a password change is counted for its session;
+  — a failed password sign-in holds a slot of one username from one
+  client, of the username alone, which is loose, of the client, of its
+  IPv6 /48 and of the deployment; one client is an IPv4 address or an
+  IPv6 /64, for sign-ups too; a password change is counted apart, for
+  its sign-in and its account; an edge proxy is passed once;
   supersedes in part 0041 and 0353 (decision 4); accepted, built
 - [0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
   — a chat turn keeps its work's name, steps and capped output sealed

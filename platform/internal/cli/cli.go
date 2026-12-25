@@ -31,6 +31,11 @@
 //	                       are counted against
 //	                       (default: none, the peer is the client;
 //	                       ADR-0353)
+//	GARAM_API_EDGE_PROXIES  the same of a service in front of those,
+//	                       which others send through too: one of them is
+//	                       passed once, and the address before it is the
+//	                       client whatever list holds it (default: none;
+//	                       ADR-0415)
 //	GOOGLE_CLIENT_ID       Google OAuth client ID (optional; both
 //	                       credentials or neither — unset, the google
 //	                       provider is not registered)
@@ -288,6 +293,7 @@ const (
 	envSessionTTL                envName = "GARAM_SESSION_TTL"
 	envCookieSecure              envName = "GARAM_COOKIE_SECURE"
 	envAPITrustedProxies         envName = "GARAM_API_TRUSTED_PROXIES"
+	envAPIEdgeProxies            envName = "GARAM_API_EDGE_PROXIES"
 	envGoogleClientID            envName = "GOOGLE_CLIENT_ID"
 	envGoogleClientSecret        envName = "GOOGLE_CLIENT_SECRET"
 	envGoogleRedirectURL         envName = "GOOGLE_REDIRECT_URL"

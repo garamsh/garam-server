@@ -151,6 +151,9 @@ func (s *fakeSessionStore) Create(_ context.Context, token string, sess *authn.S
 		// The database names every session it stores.
 		sess.ID = uuid.NewString()
 	}
+	if sess.SignIn == "" {
+		sess.SignIn = sess.ID
+	}
 	s.byID[token] = sess
 	return nil
 }
@@ -1363,7 +1366,7 @@ type fakeSignUpAttemptStore struct {
 }
 
 type fakeSignUp struct {
-	client string
+	client authn.Client
 	expiry time.Time
 }
 
@@ -1372,23 +1375,26 @@ func newFakeSignUpAttemptStore() *fakeSignUpAttemptStore {
 }
 
 // Record decides as the statement it stands in for decides: it prunes
-// what lapsed and writes nothing past MaxLiveSignUps or past
-// MaxSignUpsPerClient for client.
-func (s *fakeSignUpAttemptStore) Record(_ context.Context, attempt, client string) error {
+// what lapsed and writes nothing past MaxLiveSignUps, or past
+// MaxSignUpsPerNetwork or MaxSignUpsPerClient for client.
+func (s *fakeSignUpAttemptStore) Record(_ context.Context, attempt string, client authn.Client) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now().UTC()
-	fromClient := 0
+	fromClient, fromNetwork := 0, 0
 	for held, row := range s.live {
 		if !now.Before(row.expiry) {
 			delete(s.live, held)
 			continue
 		}
-		if row.client == client {
+		if row.client.Address == client.Address {
 			fromClient++
 		}
+		if client.Network != "" && row.client.Network == client.Network {
+			fromNetwork++
+		}
 	}
-	if len(s.live) >= authn.MaxLiveSignUps || fromClient >= authn.MaxSignUpsPerClient {
+	if len(s.live) >= authn.MaxLiveSignUps || fromClient >= authn.MaxSignUpsPerClient || fromNetwork >= authn.MaxSignUpsPerNetwork {
 		return authn.ErrSignUpRateLimited
 	}
 	s.live[attempt] = fakeSignUp{client: client, expiry: now.Add(authn.SignUpWindow)}
@@ -1401,7 +1407,7 @@ func (s *fakeSignUpAttemptStore) clients() []string {
 	defer s.mu.Unlock()
 	out := make([]string, 0, len(s.live))
 	for _, row := range s.live {
-		out = append(out, row.client)
+		out = append(out, row.client.Address)
 	}
 	return out
 }
@@ -1413,7 +1419,7 @@ func (s *fakeSignUpAttemptStore) fill(n int) {
 	defer s.mu.Unlock()
 	expiry := time.Now().UTC().Add(authn.SignUpWindow)
 	for i := range n {
-		s.live[fmt.Sprintf("filled-%d", i)] = fakeSignUp{client: fmt.Sprintf("filled-client-%d", i), expiry: expiry}
+		s.live[fmt.Sprintf("filled-%d", i)] = fakeSignUp{client: authn.Client{Address: fmt.Sprintf("filled-client-%d", i)}, expiry: expiry}
 	}
 }
 
@@ -1435,20 +1441,27 @@ func newFakePasswordAttemptStore() *fakePasswordAttemptStore {
 func (s *fakePasswordAttemptStore) Record(_ context.Context, a authn.PasswordAttempt) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ofClient, ofHolder, ofName := 0, 0, 0
+	signIns, ofClient, ofNetwork, ofHolder, ofName := 0, 0, 0, 0, 0
 	for _, held := range s.live {
-		if a.Client != "" && held.Client == a.Client {
+		if !held.IsChange() {
+			signIns++
+		}
+		if held.Client.Address == a.Client.Address {
 			ofClient++
+		}
+		if a.Client.Network != "" && held.Client.Network == a.Client.Network {
+			ofNetwork++
 		}
 		if held.Holder == a.Holder {
 			ofHolder++
 		}
-		if a.Name != "" && held.Name == a.Name {
+		if held.Name == a.Name {
 			ofName++
 		}
 	}
-	if len(s.live) >= authn.MaxLivePasswordAttempts || ofClient >= authn.MaxPasswordAttemptsPerClient ||
-		ofHolder >= authn.MaxPasswordAttemptsPerHolder || ofName >= authn.MaxPasswordAttemptsPerName {
+	if ofHolder >= authn.MaxPasswordAttemptsPerHolder || ofName >= int(a.MaxPerName()) ||
+		!a.IsChange() && (signIns >= authn.MaxLivePasswordAttempts || ofClient >= authn.MaxPasswordAttemptsPerClient ||
+			ofNetwork >= authn.MaxPasswordAttemptsPerNetwork) {
 		return authn.ErrPasswordAttemptRateLimited
 	}
 	s.live[a.ID] = a
@@ -1482,18 +1495,20 @@ func (s *fakePasswordAttemptStore) fill(n int) {
 	defer s.mu.Unlock()
 	for i := range n {
 		id := fmt.Sprintf("filled-%d", i)
-		s.live[id] = authn.NewSignInAttempt(id, "client of "+id, "somebody")
+		s.live[id] = authn.NewSignInAttempt(id, authn.Client{Address: "client of " + id}, "name of "+id)
 	}
 }
 
-// releaseOne frees a single slot, standing in for a verification that
-// succeeded.
+// releaseOne frees a single sign-in's slot, standing in for a
+// verification that succeeded.
 func (s *fakePasswordAttemptStore) releaseOne() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for held := range s.live {
-		delete(s.live, held)
-		return
+	for id, held := range s.live {
+		if !held.IsChange() {
+			delete(s.live, id)
+			return
+		}
 	}
 }
 

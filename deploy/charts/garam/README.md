@@ -392,7 +392,15 @@ come through the site share one address's bounds per ten minutes: five
 sign-ups, and a hundred failed sign-ins, past which every password
 sign-in through the site is refused
 ([ADR-0415](../../../docs/architecture/adr/0415-a-password-is-tried-a-few-times-for-one-username-from-one-client-and-no-client-keeps-another-out.md)).
-A deployment that takes sign-ins lists them.
+A deployment that takes sign-ins lists them. It lists only what nobody
+else sends from: each address of the list is passed, however many
+follow one another.
+
+`api.edgeProxies` lists the addresses of a service in front of those,
+such as a CDN, which others send through too, and is empty by default.
+It renders `GARAM_API_EDGE_PROXIES`. One of them is passed once: the
+address before it in the chain is the client, even where a list holds
+it. A range in both lists is the edge's.
 
 `machine.trustedProxies` lists the L4 proxies in front of the machine
 listener, as addresses and CIDR ranges, and is empty by default

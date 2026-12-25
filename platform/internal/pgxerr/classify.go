@@ -26,6 +26,7 @@ const (
 	codeCheckViolation  = "23514" // 23514 check_violation
 	codeRaiseException  = "P0001" // P0001 raise_exception
 	codeDeadlock        = "40P01" // 40P01 deadlock_detected
+	codeLockTimeout     = "55P03" // 55P03 lock_not_available
 )
 
 // IsForeignKeyViolation reports whether err is postgres refusing a
@@ -47,6 +48,14 @@ func IsForeignKeyViolation(err error) bool {
 func IsDeadlock(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == codeDeadlock
+}
+
+// IsLockTimeout reports whether err is postgres giving up a wait for a
+// lock that lock_timeout bounds. The transaction did nothing, and is safe
+// to run again from its start.
+func IsLockTimeout(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == codeLockTimeout
 }
 
 // Classify maps a postgres driver error to an errorx error. op is the

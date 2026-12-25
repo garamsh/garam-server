@@ -17,7 +17,7 @@ persists through `platform/internal/authn/postgres` (ADR-0069).
 | `Password` | a password as typed; renders as a redaction marker in every form, so it cannot reach a log line, a response, or a message (ADR-0041) |
 | `Verifier` | the stored Argon2id form of a password, carrying the parameters it was computed under |
 | `PasswordCredentialStore` | persists one verifier per user that has a password |
-| `PasswordAttemptStore` | bounds the verifications live at once, for one username from one client, for one username, for one client and for the deployment (ADR-0041, ADR-0415) |
+| `PasswordAttemptStore` | bounds the verifications live at once, for a username, a client and the deployment, and for a sign-in and an account that change one (ADR-0041, ADR-0415) |
 
 A further provider is a new file implementing `Provider`; call sites
 depend only on the interface. Raw session tokens live in cookies, or
@@ -49,28 +49,33 @@ A registration that presents an invitation creates the membership it
 names and answers it beside the user; one that presents none creates
 the user and the credential alone. Nothing gates the second, so it
 records a row in `sign_up_attempts`, with the client's address, before
-it hashes or writes anything, and keeps it for ten minutes. The
-statement that writes refuses past `MaxLiveSignUps` for the deployment
-or `MaxSignUpsPerClient` for the address (ADR-0030's shape), and past
-either a registration answers 429 and creates nothing. The table is
+it hashes or writes anything, and keeps it for ten minutes. It is
+refused past `MaxLiveSignUps` for the deployment, `MaxSignUpsPerNetwork`
+for an IPv6 /48 or `MaxSignUpsPerClient` for the client, and past any a
+registration answers 429 and creates nothing. The table is
 the sign-ups' own, so filling it sheds no password sign-in. The
 client's address is the peer, or, from a peer
 `GARAM_API_TRUSTED_PROXIES` lists, the rightmost `X-Forwarded-For`
 address no listed proxy holds; the site's register and sign-in actions
-carry the chain on. One client is an IPv4 address or an IPv6 /64.
-`registerOpen` in `platform/internal/api/password.go` and
-`clientAddress` in `platform/internal/api/client_address.go` carry it.
+carry the chain on. An address of `GARAM_API_EDGE_PROXIES`, a service in
+front of those that others send through too, is passed once, and the
+entry before it is the client. One client is an IPv4 address or an IPv6
+/64, and a /48 has a looser bound of its own. `registerOpen` in
+`platform/internal/api/password.go` and `Proxies` in
+`platform/internal/api/client_address.go` carry it.
 
 A password is tried a few times and no client keeps another out
 ([ADR-0415](./adr/0415-a-password-is-tried-a-few-times-for-one-username-from-one-client-and-no-client-keeps-another-out.md)).
-A verification that fails holds its slot for ten minutes in four
-bounds: ten of one username from one client, 500 of one username from
-everywhere, 100 of one client, and the deployment's, the last resort.
-Past any of them a sign-in answers 429, hashes nothing and takes no
-slot, so one client fills no username's bound. An account that is not
-there is counted as one that is. A password change is counted for its
-session in place of a client. The bounds are read and the row written
-under one lock, so requests that arrive at once pass none together.
+A sign-in that fails holds its slot for ten minutes in five bounds: ten
+of one username from one client, 500 of one username from everywhere,
+100 of one client, 500 of one IPv6 /48, and the deployment's, the last
+resort. Past any of them a sign-in answers 429, hashes nothing and takes
+no slot, so one client fills no username's bound. An account that is not
+there is counted as one that is. A password change is counted apart: ten
+for the sign-in its session belongs to and 100 for the account. The
+bounds are read and the row written under one lock, so requests that
+arrive at once pass none together; one that waited two seconds for it
+answers 503.
 
 Every cookie the api sets is host-only (ADR-0131). A person signs in
 on the site, and another of garam's apps signs in as a client of the

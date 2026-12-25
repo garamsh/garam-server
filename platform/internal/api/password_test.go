@@ -188,13 +188,30 @@ func TestRegisterPassword_WithoutAnInvitationBoundsEachClientAddress(t *testing.
 	assert.Equal(t, http.StatusCreated, rec.Code)
 }
 
+// TestRegisterPassword_BoundsOneIPv6Network holds the bound of a /48,
+// whose holder has an address for each sign-up.
+func TestRegisterPassword_BoundsOneIPv6Network(t *testing.T) {
+	f := newFixture(t)
+	for i := range authn.MaxSignUpsPerNetwork {
+		require.NoError(t, f.signUps.Record(testCtx(t), fmt.Sprint(i),
+			authn.Client{Address: fmt.Sprintf("2001:db8:1:%x::/64", i), Network: "2001:db8:1::/48"}))
+	}
+	rec := signUpFrom(t, f, "[2001:db8:1:ffff::9]:4000", "", openRegisterBody("within", registeredPassword))
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+	rec = signUpFrom(t, f, "[2001:db8:2:ffff::9]:4000", "", openRegisterBody("beside", registeredPassword))
+	assert.Equal(t, http.StatusCreated, rec.Code)
+}
+
 // TestRegisterPassword_ReadsTheClientThroughTrustedProxiesAlone holds
 // whose address a sign-up is counted against: X-Forwarded-For is read
 // only from a trusted peer, from its right end, past the trusted hops,
 // so what a client writes into it cannot choose its own key.
 func TestRegisterPassword_ReadsTheClientThroughTrustedProxiesAlone(t *testing.T) {
 	cfg := api.Config{SessionTTL: time.Hour, TokenURL: fixtureTokenURL,
-		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}
+		Proxies: api.Proxies{
+			Own:  []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.0.2.0/25")},
+			Edge: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")},
+		}}
 
 	for _, tc := range []struct {
 		name      string
@@ -204,9 +221,16 @@ func TestRegisterPassword_ReadsTheClientThroughTrustedProxiesAlone(t *testing.T)
 	}{
 		{"through a trusted proxy", "10.1.2.3:5000", "203.0.113.9", "203.0.113.9"},
 		{"past trusted hops", "10.1.2.3:5000", "203.0.113.9, 10.0.0.5", "203.0.113.9"},
-		{"a client-written entry left of it", "10.1.2.3:5000", "192.0.2.66, 203.0.113.9", "203.0.113.9"},
+		{"a client-written entry left of it", "10.1.2.3:5000", "198.51.100.66, 203.0.113.9", "203.0.113.9"},
 		{"an untrusted peer's header", "198.51.100.4:5000", "203.0.113.9", "198.51.100.4"},
 		{"a trusted peer with no header", "10.1.2.3:5000", "", "10.1.2.3"},
+		{"through the edge", "10.1.2.3:5000", "203.0.113.9, 192.0.2.200, 10.0.0.5", "203.0.113.9"},
+		{"a made up entry, one who sends through the edge, and the edge", "10.1.2.3:5000", "203.0.113.9, 192.0.2.150, 192.0.2.200", "192.0.2.150"},
+		{"an own address before the edge", "10.1.2.3:5000", "203.0.113.9, 10.0.0.5, 192.0.2.200", "10.0.0.5"},
+		{"a range of both lists, which is the edge's", "10.1.2.3:5000", "203.0.113.9, 192.0.2.7, 192.0.2.8", "192.0.2.7"},
+		{"the edge as the peer", "192.0.2.200:5000", "198.51.100.66, 203.0.113.9", "203.0.113.9"},
+		{"the edge as the end of the chain", "10.1.2.3:5000", "192.0.2.200", "192.0.2.200"},
+		{"nothing readable before the edge", "10.1.2.3:5000", "not-an-address, 192.0.2.200", "10.1.2.3"},
 		{"a hop that does not parse", "10.1.2.3:5000", "not-an-address", "10.1.2.3"},
 		{"an IPv6 address, by its /64", "10.1.2.3:5000", "2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"},
 		{"an IPv6 peer", "[2001:db8:1:2::9]:5000", "", "2001:db8:1:2::/64"},
@@ -385,7 +409,7 @@ func TestLoginPassword_OneClientKeepsNobodyElseOut(t *testing.T) {
 	assert.Equal(t, http.StatusOK, login(near, "bob", registeredPassword).Code, "and another person from there")
 
 	for i := range authn.MaxPasswordAttemptsPerClient - 2*authn.MaxPasswordAttemptsPerHolder {
-		require.NoError(t, f.attempts.Record(testCtx(t), authn.NewSignInAttempt(fmt.Sprint(i), "203.0.113.7", fmt.Sprint("name-", i))))
+		require.NoError(t, f.attempts.Record(testCtx(t), authn.NewSignInAttempt(fmt.Sprint(i), authn.Client{Address: "203.0.113.7"}, fmt.Sprint("name-", i))))
 	}
 	assert.Equal(t, http.StatusTooManyRequests, login(near, "bob", registeredPassword).Code, "the client has spent all of its own")
 	assert.Equal(t, http.StatusOK, login(far, "bob", registeredPassword).Code)

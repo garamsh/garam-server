@@ -80,6 +80,10 @@ spec:
             - name: GARAM_API_TRUSTED_PROXIES
               value: {{ join "," . | quote }}
 {{- end }}
+{{- with .Values.api.edgeProxies }}
+            - name: GARAM_API_EDGE_PROXIES
+              value: {{ join "," . | quote }}
+{{- end }}
 {{- with .Values.api.pluginRegistryPrefix }}
             # Where garam's default workspace plugins are published
             # (garam-bot ADR 0098).
