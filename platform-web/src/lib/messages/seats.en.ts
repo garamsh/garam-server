@@ -23,6 +23,9 @@ export const seatsEn = {
   "seat.apply.seat": "Apply for a seat",
   "seat.apply.title": "Apply for the {name} seat",
   "seat.approve": "Approve",
+  "seat.approve.older":
+    "This application is from an older version of the app. Rights can be given after the app is updated.",
+  "seat.check": "Check again",
   "seat.approve.title": "Approve {member}'s application",
   "seat.ask": "Ask",
   "seat.ask.title": "Ask for the {name} seat",

@@ -311,9 +311,10 @@ export function Inbox({
     ((letter?.seat && seats.data) ||
       (letter?.application && applications.data)) &&
     !asking.some((one) => one.id === letter.id);
+  // A seat's letter is drawn as last read, not as it was when opened.
   const shownLetter =
     letter && !answeredSeat && inOrg(letter.org.split("/").pop())
-      ? letter
+      ? (asking.find((one) => one.id === letter.id) ?? letter)
       : undefined;
 
   // What the pane holds on this tab.

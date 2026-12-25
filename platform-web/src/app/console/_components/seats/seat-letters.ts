@@ -13,10 +13,14 @@ export async function seatLetters() {
   return answer.data;
 }
 
+// Which organizations' seats the caller keeps, as far as it was asked.
+let keeps: Record<string, boolean> = {};
+
 /** The applications that wait for the caller, thrown where not read. */
 export async function seatApplications() {
-  const answer = await readSeatApplications();
+  const answer = await readSeatApplications(keeps);
   if (!answer.ok) throw new Error(answer.message);
+  keeps = answer.data.keeps;
   return answer.data;
 }
 

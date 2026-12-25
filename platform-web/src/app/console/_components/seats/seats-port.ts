@@ -1,3 +1,5 @@
+import { unstable_rethrow } from "next/navigation";
+
 import type { SeatsEnv } from "@garam/design/seats/env.tsx";
 import type { SeatsPort } from "@garam/design/seats/port.ts";
 
@@ -10,6 +12,7 @@ import {
   mailSeatBot,
   makeSeat,
   mayKeepSeats,
+  readOlderApplication,
   readSeatMembers,
   readSeatRights,
   readSeats,
@@ -25,10 +28,21 @@ import {
 } from "@/features/orgs/actions";
 import type { Translate } from "@/lib/messages";
 
+// A step that may have been taken all the same. Without words of its
+// own the server was not reached.
+class Unanswered extends Error {}
+
 async function taken<T>(answer: Promise<SeatAnswer<T>>): Promise<T> {
-  const found = await answer;
+  let found: SeatAnswer<T>;
+  try {
+    found = await answer;
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error(error);
+    throw new Unanswered();
+  }
   if (found.ok) return found.data;
-  throw new Error(found.message);
+  throw new (found.unanswered ? Unanswered : Error)(found.message);
 }
 
 /** The console's answers to the seats' screens. */
@@ -39,6 +53,9 @@ export const seatsPort: SeatsPort = {
   members: (org) => taken(readSeatMembers(org)),
   teams: (org) => taken(readSeatTeams(org)),
   mayKeep: (org) => mayKeepSeats(org),
+  unanswered: (error) => error instanceof Unanswered,
+  olderApp: (org, seat) =>
+    taken(readOlderApplication(org, seat.id, seat.request!.version)),
   create: (org, draft) => taken(makeSeat(org, draft)),
   setTeams: (org, seat, teams) => taken(setSeatTeams(org, seat, teams)),
   apply: (org, of) => taken(applyForSeat(org, of)),
@@ -65,6 +82,11 @@ export const seatsPort: SeatsPort = {
 export function seatsEnv(translate: Translate): SeatsEnv {
   return {
     t: (word, values) => translate(word, values),
-    why: (error) => (error instanceof Error ? error.message : String(error)),
+    why: (error) =>
+      error instanceof Unanswered && !error.message
+        ? translate("seat.why.unreachable")
+        : error instanceof Error
+          ? error.message
+          : String(error),
   };
 }

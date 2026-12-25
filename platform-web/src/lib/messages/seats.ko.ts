@@ -24,6 +24,9 @@ export const seatsKo: Record<keyof typeof seatsEn, string> = {
   "seat.apply.seat": "자리 신청",
   "seat.apply.title": "{name} 자리 신청",
   "seat.approve": "승인",
+  "seat.approve.older":
+    "옛 버전 앱의 신청입니다. 권한은 앱을 업데이트한 뒤 줄 수 있습니다.",
+  "seat.check": "다시 확인",
   "seat.approve.title": "{member}님의 신청 승인",
   "seat.ask": "부탁",
   "seat.ask.title": "{name} 자리 부탁",

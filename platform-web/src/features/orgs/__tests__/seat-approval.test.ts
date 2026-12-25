@@ -18,7 +18,7 @@ const registration = (state: string, soulVersion?: number) => ({
 });
 
 /** Serves one application and answers which approvals were asked for. */
-function serve(list: () => Response, readVersion = 2) {
+function serve(read: () => Response) {
   const asked: string[] = [];
   server.use(
     http.get(`${ORG}/seats`, () =>
@@ -43,13 +43,10 @@ function serve(list: () => Response, readVersion = 2) {
         ],
       }),
     ),
-    http.get(`${ORG}/bot-registrations`, list),
-    http.get(`${ORG}/registered-bots/reg-n1`, () =>
-      HttpResponse.json(registration("requested", readVersion)),
-    ),
+    http.get(`${ORG}/registered-bots/reg-n1`, read),
     http.post(`${ORG}/registered-bots/reg-n1/approval`, () => {
       asked.push("registration");
-      return HttpResponse.json(registration("active", readVersion));
+      return HttpResponse.json(registration("active", 2));
     }),
     http.post(`${ORG}/seat-applications/r1/approval`, () => {
       asked.push("seat");
@@ -59,12 +56,14 @@ function serve(list: () => Response, readVersion = 2) {
   return asked;
 }
 
-const listed = (state: string) => () =>
-  HttpResponse.json({ bots: [registration(state)] });
+const read =
+  (state: string, soulVersion = 2) =>
+  () =>
+    HttpResponse.json(registration(state, soulVersion));
 
 describe("approving a seat application", () => {
   it("approves the registration an older app waits on", async () => {
-    const asked = serve(listed("requested"));
+    const asked = serve(read("requested"));
 
     const answer = await approveSeatApplication("acme", "r1", 2, []);
 
@@ -73,17 +72,17 @@ describe("approving a seat application", () => {
   });
 
   it.each([
-    ["no registration waits", listed("ended"), 2, []],
-    ["the seat changed the terms since", listed("requested"), 1, []],
-    ["rights were confirmed", listed("requested"), 2, ["x"]],
+    ["no registration waits", read("ended"), []],
+    ["there is no registration", () => problem(404, "not_found", "none"), []],
+    ["the seat changed the terms since", read("requested", 1), []],
+    ["rights were confirmed", read("requested"), ["x"]],
     [
       "the organization took the old routes away",
       () => problem(410, "failed_precondition", "update"),
-      2,
       [],
     ],
-  ])("approves the seat where %s", async (_, list, version, rights) => {
-    const asked = serve(list, version);
+  ])("approves the seat where %s", async (_, registered, rights) => {
+    const asked = serve(registered);
 
     const answer = await approveSeatApplication("acme", "r1", 2, rights);
 
@@ -91,8 +90,20 @@ describe("approving a seat application", () => {
     expect(asked).toEqual(["seat"]);
   });
 
-  it("approves nothing where the registrations cannot be read", async () => {
+  it("approves nothing where the registration cannot be read", async () => {
     const asked = serve(() => problem(503, "unavailable", "down"));
+
+    const answer = await approveSeatApplication("acme", "r1", 2, []);
+
+    expect(answer.ok).toBe(false);
+    expect(asked).toEqual([]);
+  });
+
+  it("approves nothing where the seats cannot be read", async () => {
+    const asked = serve(read("requested"));
+    server.use(
+      http.get(`${ORG}/seats`, () => problem(503, "unavailable", "down")),
+    );
 
     const answer = await approveSeatApplication("acme", "r1", 2, []);
 

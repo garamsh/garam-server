@@ -285,6 +285,7 @@ export {
   declineSeat,
   declineSeatTerms,
   type SeatApplicationLetter,
+  readOlderApplication,
   readSeatMembers,
   readSeatRights,
   readSeats,

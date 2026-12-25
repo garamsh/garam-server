@@ -238,6 +238,7 @@ export const coworkEn = {
   "cowork.w.minutesAgo": "{n} min ago",
   "cowork.w.hoursAgo": "{n} h ago",
   "cowork.w.daysAgo": "{n} d ago",
+  "cowork.w.formerMember": "Former member",
   "cowork.w.role.view": "View",
   "cowork.w.role.comment": "Comment",
   "cowork.w.role.edit": "Edit",

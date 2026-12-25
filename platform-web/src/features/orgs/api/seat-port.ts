@@ -24,10 +24,7 @@ import { getSession } from "@/features/auth";
 import { slugFromGrn } from "@/lib/grn";
 import { checkPermissions } from "@/lib/permission-check";
 
-import {
-  lookupBotRegistration,
-  lookupBotRegistrations,
-} from "./registered-bots";
+import { findBotRegistration } from "./registered-bots";
 import { listOrgs, lookupGroups, lookupOrgMembers, orgPath } from "./orgs";
 
 /**
@@ -36,7 +33,9 @@ import { listOrgs, lookupGroups, lookupOrgMembers, orgPath } from "./orgs";
  * reaches the browser with its message removed.
  */
 export type SeatAnswer<T> =
-  { ok: true; data: T } | { ok: false; message: string };
+  | { ok: true; data: T }
+  // Unanswered where the step may have been taken all the same.
+  | { ok: false; message: string; unanswered?: boolean };
 
 type Schemas = components["schemas"];
 
@@ -53,8 +52,10 @@ async function answer<T>(made: () => Promise<T>): Promise<SeatAnswer<T>> {
     return { ok: true, data: await made() };
   } catch (error) {
     const t = translator(await readLocale());
+    // A refusal is the one answer that says nothing was taken.
+    const unanswered = !(error instanceof GaramApiError && error.status < 500);
     if (error instanceof GaramUnreachableError) {
-      return { ok: false, message: t("seat.why.unreachable") };
+      return { ok: false, message: t("seat.why.unreachable"), unanswered };
     }
     if (error instanceof GaramApiError) {
       const said = WHY[error.reason?.code ?? ""];
@@ -69,7 +70,7 @@ async function answer<T>(made: () => Promise<T>): Promise<SeatAnswer<T>> {
     // What garam said of it is for the log; a redirect goes on.
     unstable_rethrow(error);
     console.error(error);
-    return { ok: false, message: t("seat.why.failed") };
+    return { ok: false, message: t("seat.why.failed"), unanswered };
   }
 }
 
@@ -373,12 +374,16 @@ export async function readSeatTeams(
   });
 }
 
-/** Whether the caller may make seats and take the organization's steps. */
-export async function mayKeepSeats(org: string): Promise<boolean> {
+async function keepSeats(org: string) {
   const may = await checkPermissions(org, {
     keep: { action: "iam:bot.register" },
   });
-  return may.get("keep") !== "denied";
+  return may.get("keep");
+}
+
+/** Whether the caller may make seats and take the organization's steps. */
+export async function mayKeepSeats(org: string): Promise<boolean> {
+  return (await keepSeats(org)) !== "denied";
 }
 
 // A team's rights reach the bot only where the seat's list holds the
@@ -423,8 +428,8 @@ export async function makeSeat(
 }
 
 /**
- * The seat's teams, and the rights the list holds for them: a team left
- * has its right taken off, and every chosen team lacking one gets it,
+ * The seat's teams, and the rights the list holds for them: a team the
+ * seat is not in has its right taken off, and every chosen team lacking one gets it,
  * one that failed before too.
  */
 export async function setSeatTeams(
@@ -433,17 +438,15 @@ export async function setSeatTeams(
   teams: string[],
 ): Promise<SeatAnswer<null>> {
   return answer(async () => {
-    const read = await garamFetchAuthenticated(seatPath(org, seat), SeatParser);
-    const before = read.teams.map((team) => team.id);
     const { rights } = await garamFetchAuthenticated(
       `${seatPath(org, seat)}/rights`,
       RightListParser,
     );
     const held = rights.filter((right) => right.kind === "team");
-    // A left team's right goes first, so a change that stops halfway
+    // Those rights go first, so a change that stops halfway
     // leaves the seat with less, never with a team it isn't in.
     for (const right of held) {
-      if (before.includes(right.resource) && !teams.includes(right.resource)) {
+      if (!teams.includes(right.resource)) {
         await garamFetchAuthenticated(
           `${seatPath(org, seat)}/rights/${encodeURIComponent(right.id)}`,
           z.unknown(),
@@ -579,36 +582,42 @@ export async function approveSeatApplication(
   });
 }
 
+// An app from before the seats names its registration for its seat
+// (ADR-0393).
+const olderSlug = (seat: string) =>
+  `reg-${seat.slice(seat.lastIndexOf("/") + 1)}`;
+
 /**
- * An app from before the seats waits for its registration to be
- * approved, which approving the seat does not do, so such an
- * application is approved as that app knows it, while the organization
- * still answers that. Its registration is named for its seat
- * (ADR-0393).
+ * Whether the application of the seat at that version is an older app's,
+ * which waits for its registration to be approved. Terms changed by the
+ * seat since are approved by the seat alone.
+ */
+async function isOlder(org: string, seat: string, version: number) {
+  const found = await findBotRegistration(org, olderSlug(seat));
+  return found?.state === "requested" && found.soulVersion === version;
+}
+
+export async function readOlderApplication(
+  org: string,
+  seat: string,
+  version: number,
+): Promise<SeatAnswer<boolean>> {
+  return answer(() => isOlder(org, seat, version));
+}
+
+/**
+ * Approving the seat does not approve an older app's registration, so
+ * such an application is approved as that app knows it, while the
+ * organization still answers that.
  */
 async function approveOlder(org: string, request: string, version: number) {
   const seats = await readSeats(org);
-  const seat = seats.ok && seats.data.find((s) => s.request?.id === request);
-  if (!seat) return false;
-  const slug = `reg-${seat.id.slice(seat.id.lastIndexOf("/") + 1)}`;
-  const all = await lookupBotRegistrations(org).catch((error: unknown) => {
-    if (error instanceof GaramApiError && error.status === 410) return null;
-    throw error;
-  });
-  // A read that failed is not a registration that is not there.
-  if (all?.status === "unreachable") throw new GaramUnreachableError();
-  const waits =
-    all?.status === "ok" &&
-    all.data.some(
-      (b) => slugFromGrn(b.grn) === slug && b.state === "requested",
-    );
-  if (!waits) return false;
-  const read = await lookupBotRegistration(org, slug);
-  if (read.status !== "ok") throw new GaramUnreachableError();
-  // Terms changed by the seat since are approved by the seat alone.
-  if (read.data.soulVersion !== version) return false;
+  // A read that failed is not an application that is not there.
+  if (!seats.ok) throw new Error(seats.message);
+  const seat = seats.data.find((s) => s.request?.id === request);
+  if (!seat || !(await isOlder(org, seat.id, version))) return false;
   await garamFetchAuthenticated(
-    `/orgs/${orgPath(org)}/registered-bots/${orgPath(slug)}/approval`,
+    `/orgs/${orgPath(org)}/registered-bots/${orgPath(olderSlug(seat.id))}/approval`,
     z.unknown(),
     json("POST", { soulVersion: version }),
   );
@@ -720,18 +729,32 @@ export type SeatApplicationLetter = {
 /**
  * The applications that wait in every organization whose seats the
  * caller keeps, and why one of them could not be read, which leaves the
- * others standing.
+ * others standing. `known` holds what an earlier read answered of which
+ * organizations the caller keeps, so that each is asked of once.
  */
-export async function readSeatApplications(): Promise<
-  SeatAnswer<{ list: SeatApplicationLetter[]; failure?: string }>
+export async function readSeatApplications(
+  known: Record<string, boolean> = {},
+): Promise<
+  SeatAnswer<{
+    list: SeatApplicationLetter[];
+    failure?: string;
+    keeps: Record<string, boolean>;
+  }>
 > {
   return answer(async () => {
     let failure: string | undefined;
+    const keeps = { ...known };
     const read = await Promise.all(
       (await listOrgs()).map(async (org) => {
         const slug = slugFromGrn(org.grn);
-        // A question that fails is no refusal.
-        if (!(await mayKeepSeats(slug).catch(() => true))) return [];
+        let keep = keeps[slug];
+        if (keep === undefined) {
+          // A question that fails is no refusal, and is asked again.
+          const said = await keepSeats(slug).catch(() => "unknown" as const);
+          keep = said !== "denied";
+          if (said !== "unknown") keeps[slug] = keep;
+        }
+        if (!keep) return [];
         const seats = await readSeats(slug);
         if (!seats.ok) {
           failure = seats.message;
@@ -742,6 +765,6 @@ export async function readSeatApplications(): Promise<
           .map((seat) => ({ org: slug, orgName: org.name, seat }));
       }),
     );
-    return { list: read.flat(), failure };
+    return { list: read.flat(), failure, keeps };
   });
 }
