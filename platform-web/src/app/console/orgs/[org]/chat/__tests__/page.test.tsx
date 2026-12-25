@@ -22,6 +22,7 @@ import {
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 import { answerTasks } from "@/testing/mocks/cowork-tasks";
+import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
 
 const push = vi.hoisted(() => vi.fn());
 const replace = vi.hoisted(() => vi.fn());
@@ -863,6 +864,80 @@ describe("the organization's Chat", () => {
 
     expect(screen.queryByRole("complementary")).toBeNull();
     expect(name).toHaveFocus();
+  });
+
+  it("opens what the bot made beside the chat, a page in the same place, and its settings and back", async () => {
+    const user = userEvent.setup();
+    const linked = "[Payment failures](node:p1)";
+    answer(
+      { conversations: [], unread: 0 },
+      {
+        messages: [message("1", CLUSTER_BOT, ALICE, linked)],
+        canPost: true,
+      },
+    );
+    answerClusterBots([clusterBot]);
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/cowork/pages/p1`, () =>
+        problem(403, "permission_denied", "You may not read this page."),
+      ),
+    );
+    await render(CLUSTER_BOT);
+    const toggle = screen.getByRole("button", { name: "This chat" });
+
+    await user.click(toggle);
+
+    const panel = screen.getByRole("complementary", { name: "This chat" });
+    expect(panel).toHaveFocus();
+    await user.click(
+      within(panel).getByRole("button", { name: /Payment failures/ }),
+    );
+    expect(await within(panel).findByRole("alert")).toHaveTextContent(
+      "Could not read the page",
+    );
+    expect(
+      within(panel).getByRole("link", { name: "Open in Cowork" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/cowork/p1");
+
+    await user.click(within(panel).getByRole("button", { name: "Back" }));
+    await user.click(
+      within(panel).getByRole("button", { name: "Settings of Researcher" }),
+    );
+    const profile = screen.getByRole("complementary", {
+      name: "Profile: Researcher",
+    });
+    await user.click(within(profile).getByRole("button", { name: "Back" }));
+    await user.keyboard("{Escape}");
+    await user.click(toggle);
+    await user.click(toggle);
+
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("shows the words of a page the bot made in the panel", async () => {
+    const user = userEvent.setup();
+    answer(
+      { conversations: [], unread: 0 },
+      {
+        messages: [
+          message("1", CLUSTER_BOT, ALICE, "[Payment failures](node:p1)"),
+        ],
+        canPost: true,
+      },
+    );
+    answerClusterBots([clusterBot]);
+    answerCowork([
+      coworkPage({ id: "p1", title: "Payment failures", body: "287 failed" }),
+    ]);
+    await render(CLUSTER_BOT);
+
+    await user.click(screen.getByRole("button", { name: "This chat" }));
+    const panel = screen.getByRole("complementary", { name: "This chat" });
+    await user.click(
+      within(panel).getByRole("button", { name: /Payment failures/ }),
+    );
+
+    expect(await within(panel).findByText("287 failed")).toBeVisible();
   });
 
   it("opens a registered bot's profile with its presence and owner, and no Chat button", async () => {

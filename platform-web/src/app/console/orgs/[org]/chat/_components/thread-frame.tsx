@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft } from "lucide-react";
-import { Suspense, use } from "react";
+import { Suspense, use, useRef, useState } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 import {
@@ -10,6 +10,8 @@ import {
   chatFoot,
   chatHead,
 } from "@garam/design/chat/shape.ts";
+import type { Made } from "@garam/design/chat/made.ts";
+import { PanelBack, PanelToggle } from "@garam/design/chat/panel.tsx";
 import { Button } from "@garam/design/ui/button";
 
 import {
@@ -18,18 +20,24 @@ import {
   useBotProfile,
   type BotProfile,
 } from "../../../../_components/bot-profile";
-import { ChatFace, ChatWhose } from "../../../../_components/chat-rows";
+import {
+  ChatFace,
+  ChatWhose,
+  type ReadAt,
+} from "../../../../_components/chat-rows";
 import { IntentLink } from "../../../../_components/intent-link";
 import { orgHref } from "../../../../_components/navigation";
 import type { ShellChat } from "../../../../_components/org-shell";
 import { useStatuses } from "../../../../_components/use-statuses";
+import { ChatPanel, type PanelView } from "./chat-panel";
 
 /**
  * The open conversation: one line on who it is with, what was said, which
  * alone scrolls, and at the bottom where to write or why one cannot.
  * Where the other end is a bot, its name is a button that opens the
  * bot's profile beside the conversation and closes it again (garam
- * ADR-0365); the panel is the one Bots opens.
+ * ADR-0365); the panel is the one Bots opens. A chat with a bot has a
+ * button that opens the panel on what was made there (garam ADR-0422).
  */
 export function ThreadFrame({
   org,
@@ -39,6 +47,8 @@ export function ThreadFrame({
   caption,
   profile,
   whose,
+  made,
+  read,
   foot,
   children,
 }: {
@@ -56,6 +66,10 @@ export function ThreadFrame({
   profile: BotProfile | null;
   /** The chat as the list has it, with its organization and teams. */
   whose?: Pick<ShellChat, "org" | "orgName" | "teams" | "moreTeams">;
+  /** What the chat's bot made in it; none where the other end is none. */
+  made?: readonly Made[];
+  /** What the panel's times are read against. */
+  read: ReadAt;
   /** What stands under the messages; none where they were not read. */
   foot?: React.ReactNode;
   children: React.ReactNode;
@@ -64,6 +78,13 @@ export function ThreadFrame({
   const panel = useBotProfile();
   const shown = profile !== null && panel.grn === profile.grn;
   const statusOf = useStatuses([org]);
+  const [view, setView] = useState<PanelView>();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const closeAll = () => {
+    setView(undefined);
+    if (shown) panel.close();
+    else toggle.current?.focus();
+  };
   const title = later ? (
     <Suspense fallback={name}>
       <LaterName later={later} name={name} />
@@ -72,7 +93,7 @@ export function ThreadFrame({
     name
   );
   return (
-    <div className="flex min-h-0 flex-1">
+    <div className="relative flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <header className={chatHead}>
           <Button
@@ -132,16 +153,57 @@ export function ThreadFrame({
               )
             )}
           </div>
+          {made && (
+            <PanelToggle
+              ref={toggle}
+              className="ml-auto"
+              label={t("chatPanel.title")}
+              open={shown || view !== undefined}
+              onClick={() =>
+                shown || view ? closeAll() : setView({ view: "chat" })
+              }
+            />
+          )}
         </header>
         {children}
         {foot && <div className={chatFoot}>{foot}</div>}
       </div>
-      {shown && (
-        <BotProfilePanel
-          key={profile.grn}
-          profile={profile}
-          onClose={panel.close}
-        />
+      {shown ? (
+        // Opened from the panel, the settings have a way back to it.
+        <PanelBack.Provider
+          value={
+            view && { label: t("chatPanel.back"), back: () => panel.close() }
+          }
+        >
+          <BotProfilePanel
+            key={profile.grn}
+            profile={profile}
+            onClose={closeAll}
+            beside
+          />
+        </PanelBack.Provider>
+      ) : (
+        view &&
+        made && (
+          <ChatPanel
+            org={org}
+            name={name}
+            view={view}
+            show={setView}
+            close={closeAll}
+            made={made}
+            read={read}
+            openSettings={
+              profile
+                ? () => {
+                    if (toggle.current) {
+                      panel.open(profile.grn, toggle.current);
+                    }
+                  }
+                : undefined
+            }
+          />
+        )
       )}
     </div>
   );

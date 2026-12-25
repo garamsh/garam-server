@@ -233,6 +233,7 @@ export {
   readCards,
   readDrafts,
 } from "./api/task-storage";
+export { getPage as readCoworkPage } from "./api/cowork-reads";
 export {
   createCoworkPort,
   CoworkError,
