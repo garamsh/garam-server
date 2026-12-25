@@ -3201,6 +3201,9 @@ ADRs:
   most three batches and naming a parent only where it may be read; the
   console draws the shared home there and on the pages shared with the
   person; accepted, built
+- [0417](./adr/0417-a-personal-bots-record-keeps-the-engine-and-model-its-pc-declares.md)
+  — a personal bot's record keeps the engine and model its PC declares;
+  the server's side of garam ADR-0416; accepted
 - [0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
   — a chat turn keeps its work's name, steps and capped output sealed
   under the organization's space key, streamed to the person of the
