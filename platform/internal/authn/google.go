@@ -83,11 +83,7 @@ func (g *googleProvider) Exchange(ctx context.Context, code, verifier string) (*
 		return nil, errorx.Wrap(err, "id token claims", errorx.KindUnauthenticated)
 	}
 	// An email address is nobody's name to show (ADR-0394 decision 6).
-	nickname := naming.OfPerson(claims.Name)
-	if nickname == "" {
-		nickname = idToken.Subject
-	}
-	identity := &Identity{Subject: idToken.Subject, Nickname: nickname}
+	identity := &Identity{Subject: idToken.Subject, Nickname: naming.OfPerson(claims.Name)}
 	if claims.EmailVerified {
 		identity.VerifiedEmail = claims.Email
 	}

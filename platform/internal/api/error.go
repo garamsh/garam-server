@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"mime"
 	"net/http"
 	"runtime/debug"
 	"strconv"
@@ -149,7 +150,7 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 		status = http.StatusRequestEntityTooLarge
 	case errors.Is(err, product.ErrFileSize), errors.As(err, &size):
 		status = http.StatusRequestEntityTooLarge
-	case errors.Is(err, product.ErrFileType):
+	case errors.Is(err, product.ErrFileType), errors.Is(err, errNotJSON):
 		status = http.StatusUnsupportedMediaType
 	case errors.Is(err, bot.ErrDeclaredObjectInvalid), errors.Is(err, botplugin.ErrNotPlugin):
 		// A well-formed request whose object the connector refuses.
@@ -272,6 +273,26 @@ func writeBody(w http.ResponseWriter, status int, contentType string, v any) {
 // on it (http.MaxBytesHandler at the composition root).
 // writeError answers it 413 rather than its kind's 400.
 var errBodyTooLarge = errorx.New(errorx.KindInvalidArgument, "the request body is larger than a request may carry")
+
+// errNotJSON refuses a body that is not declared to be JSON, and is
+// answered 415 rather than its kind's 400.
+var errNotJSON = errorx.New(errorx.KindInvalidArgument, "the request body must be application/json")
+
+// errOtherSite refuses a request a page of another site made.
+var errOtherSite = errorx.New(errorx.KindPermissionDenied, "the request came from another site")
+
+// decodeCredentials is decodeJSON for a request that signs in or makes
+// an account without a session: one a page of another site made, and one
+// that is not JSON, which a form of such a page can send, are refused.
+func decodeCredentials(r *http.Request, v any) error {
+	if http.NewCrossOriginProtection().Check(r) != nil {
+		return errOtherSite
+	}
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		return errNotJSON
+	}
+	return decodeJSON(r, v)
+}
 
 // decodeJSON parses a JSON request body into v.
 func decodeJSON(r *http.Request, v any) error {

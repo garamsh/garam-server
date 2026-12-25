@@ -677,7 +677,8 @@ ADRs:
 - [0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)
   — a password is garam's own credential, verified by Argon2id and
   minted by an invitation; invitation-only registration is superseded
-  by 0353, and the bound of its verifications by 0415
+  by 0353, the bound of its verifications by 0415, and the identifier
+  made from a username by garam ADR-0421
 - [0042](./adr/0042-a-chart-is-the-description-of-a-garam-deployment.md)
   — a chart at `deploy/charts/garam/` describes the deployment,
   superseding ADR-0020; its "nothing publishes the chart" and pinning

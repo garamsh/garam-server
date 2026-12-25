@@ -56,6 +56,47 @@ describe("register page", () => {
     ).toBeInTheDocument();
   });
 
+  it("offers the providers registered, each landing where the visitor was going", async () => {
+    server.use(
+      ...signedOut(),
+      http.get(`${API_URL}/v1/auth/providers`, () =>
+        HttpResponse.json(["google"]),
+      ),
+    );
+
+    const { container } = await renderServerComponent(
+      RegisterPage(invitedTo("secret-token")),
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Sign in with Google" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Sign in with Apple" }),
+    ).toBeNull();
+    expect(container.querySelector('input[name="next"]')).toHaveValue(
+      "/console/invitations/secret-token",
+    );
+    expect(container.querySelector('input[name="ageConfirmed"]')).toBeNull();
+    expect(
+      screen.getByRole("checkbox", { name: "I am 14 or older" }),
+    ).not.toBeChecked();
+  });
+
+  it("says why a first sign-in came back, and only then", async () => {
+    const notice =
+      "New here? Confirm you are 14 or older, then choose the button again.";
+    server.use(...signedOut());
+    const back = await renderServerComponent(
+      RegisterPage({ searchParams: Promise.resolve({ age: "required" }) }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(notice);
+    back.unmount();
+
+    await renderServerComponent(RegisterPage(NO_PARAMS));
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+
   it("sends a visitor who already holds a session to the console", async () => {
     // Registering again would mint a second account and sign this
     // browser into it; an invitation is accepted from the console

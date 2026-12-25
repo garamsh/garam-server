@@ -240,9 +240,9 @@ func TestRegisterPassword_AnswersUnavailableWithTheSessionItStarted(t *testing.T
 	require.NotNil(t, cookie, "the session exists at the bound")
 	me := f.do(t, "GET", "/me", "", cookie)
 	require.Equal(t, http.StatusOK, me.Code)
-	assert.Equal(t, "grn:root/iam/user/local-bob", decodeBody[apigen.User](t, me).Grn)
-	_, err := f.orgs.GetMember(context.Background(), grn.Org("globex"),
-		grn.New("root", user.ServiceType, "local-bob"))
+	bob := f.accountNamed(t, "bob")
+	assert.Equal(t, bob.String(), decodeBody[apigen.User](t, me).Grn)
+	_, err := f.orgs.GetMember(context.Background(), grn.Org("globex"), bob)
 	assert.NoError(t, err, "the membership is stored whatever the wait said")
 }
 

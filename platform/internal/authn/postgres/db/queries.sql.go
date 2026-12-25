@@ -70,14 +70,19 @@ func (q *Queries) ChangePassword(ctx context.Context, arg ChangePasswordParams) 
 
 const consumeOAuthState = `-- name: ConsumeOAuthState :one
 DELETE FROM oauth_states WHERE state_hash = $1 AND expires_at > now()
-RETURNING return_path
+RETURNING return_path, age_confirmed
 `
 
-func (q *Queries) ConsumeOAuthState(ctx context.Context, stateHash string) (pgtype.Text, error) {
+type ConsumeOAuthStateRow struct {
+	ReturnPath   pgtype.Text
+	AgeConfirmed bool
+}
+
+func (q *Queries) ConsumeOAuthState(ctx context.Context, stateHash string) (ConsumeOAuthStateRow, error) {
 	row := q.db.QueryRow(ctx, consumeOAuthState, stateHash)
-	var return_path pgtype.Text
-	err := row.Scan(&return_path)
-	return return_path, err
+	var i ConsumeOAuthStateRow
+	err := row.Scan(&i.ReturnPath, &i.AgeConfirmed)
+	return i, err
 }
 
 const createCLISession = `-- name: CreateCLISession :exec
@@ -202,6 +207,33 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	return err
 }
 
+const createSignIn = `-- name: CreateSignIn :execrows
+INSERT INTO user_sign_ins (kind, value_hash, user_grn, created_at)
+SELECT $1, $2, $3, now()
+WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = $4::text)
+ON CONFLICT DO NOTHING
+`
+
+type CreateSignInParams struct {
+	Kind      string
+	ValueHash []byte
+	UserGrn   string
+	Former    pgtype.Text
+}
+
+func (q *Queries) CreateSignIn(ctx context.Context, arg CreateSignInParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createSignIn,
+		arg.Kind,
+		arg.ValueHash,
+		arg.UserGrn,
+		arg.Former,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const decideDeviceAuthorization = `-- name: DecideDeviceAuthorization :execrows
 UPDATE device_authorizations
 SET decision = $2, user_grn = $3, decided_at = now()
@@ -241,6 +273,39 @@ DELETE FROM sessions WHERE id = (
 func (q *Queries) DeleteSession(ctx context.Context, tokenHash string) error {
 	_, err := q.db.Exec(ctx, deleteSession, tokenHash)
 	return err
+}
+
+const findSignIn = `-- name: FindSignIn :one
+WITH held AS (
+    SELECT s.user_grn FROM user_sign_ins s
+    WHERE s.kind = $1 AND s.value_hash = $2
+), taken AS (
+    INSERT INTO user_sign_ins (kind, value_hash, user_grn, created_at)
+    SELECT $1, $2, u.grn, now() FROM users u
+    WHERE u.grn = $3::text
+      AND NOT EXISTS (SELECT 1 FROM held)
+      AND NOT EXISTS (SELECT 1 FROM user_sign_ins s WHERE s.user_grn = u.grn)
+    ON CONFLICT (kind, value_hash) DO UPDATE SET user_grn = user_sign_ins.user_grn
+    RETURNING user_grn
+)
+SELECT user_grn FROM held UNION ALL SELECT user_grn FROM taken
+`
+
+type FindSignInParams struct {
+	Kind      string
+	ValueHash []byte
+	Former    pgtype.Text
+}
+
+// FindSignIn answers the account a way to sign in leads to. An account
+// with the way's former identifier and no way yet is given this one, by
+// the same statement: of two at once, the second waits and answers the
+// row of the first.
+func (q *Queries) FindSignIn(ctx context.Context, arg FindSignInParams) (string, error) {
+	row := q.db.QueryRow(ctx, findSignIn, arg.Kind, arg.ValueHash, arg.Former)
+	var user_grn string
+	err := row.Scan(&user_grn)
+	return user_grn, err
 }
 
 const getPasswordCredential = `-- name: GetPasswordCredential :one
@@ -439,16 +504,17 @@ const issueOAuthState = `-- name: IssueOAuthState :execrows
 WITH pruned AS (
     DELETE FROM oauth_states WHERE expires_at <= now()
 )
-INSERT INTO oauth_states (state_hash, expires_at, return_path)
-SELECT $1, $2, $3
-WHERE (SELECT count(*) FROM oauth_states live WHERE live.expires_at > now()) < $4::bigint
+INSERT INTO oauth_states (state_hash, expires_at, return_path, age_confirmed)
+SELECT $1, $2, $3, $4
+WHERE (SELECT count(*) FROM oauth_states live WHERE live.expires_at > now()) < $5::bigint
 `
 
 type IssueOAuthStateParams struct {
-	StateHash  string
-	ExpiresAt  pgtype.Timestamptz
-	ReturnPath pgtype.Text
-	MaxLive    int64
+	StateHash    string
+	ExpiresAt    pgtype.Timestamptz
+	ReturnPath   pgtype.Text
+	AgeConfirmed bool
+	MaxLive      int64
 }
 
 // Issuing writes nothing once max_live states are live, which is what
@@ -464,12 +530,27 @@ func (q *Queries) IssueOAuthState(ctx context.Context, arg IssueOAuthStateParams
 		arg.StateHash,
 		arg.ExpiresAt,
 		arg.ReturnPath,
+		arg.AgeConfirmed,
 		arg.MaxLive,
 	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const keepSignInAddress = `-- name: KeepSignInAddress :exec
+INSERT INTO sign_in_addresses (user_grn, address_hash, recorded_at) VALUES ($1, $2, now())
+`
+
+type KeepSignInAddressParams struct {
+	UserGrn     string
+	AddressHash []byte
+}
+
+func (q *Queries) KeepSignInAddress(ctx context.Context, arg KeepSignInAddressParams) error {
+	_, err := q.db.Exec(ctx, keepSignInAddress, arg.UserGrn, arg.AddressHash)
+	return err
 }
 
 const listUserSessions = `-- name: ListUserSessions :many
@@ -660,6 +741,22 @@ DELETE FROM sign_up_attempts WHERE attempt_id IN (
 func (q *Queries) PruneSignUpAttempts(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, pruneSignUpAttempts)
 	return err
+}
+
+const readOAuthState = `-- name: ReadOAuthState :one
+SELECT return_path, age_confirmed FROM oauth_states WHERE state_hash = $1 AND expires_at > now()
+`
+
+type ReadOAuthStateRow struct {
+	ReturnPath   pgtype.Text
+	AgeConfirmed bool
+}
+
+func (q *Queries) ReadOAuthState(ctx context.Context, stateHash string) (ReadOAuthStateRow, error) {
+	row := q.db.QueryRow(ctx, readOAuthState, stateHash)
+	var i ReadOAuthStateRow
+	err := row.Scan(&i.ReturnPath, &i.AgeConfirmed)
+	return i, err
 }
 
 const refreshCLISession = `-- name: RefreshCLISession :one

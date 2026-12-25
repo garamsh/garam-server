@@ -221,7 +221,7 @@ func (a *appleProvider) Exchange(ctx context.Context, code, verifier string) (*I
 	// The token names nobody, and an email address is nobody's name to
 	// show (ADR-0394 decision 6): FormNickname has the name, where
 	// there is one.
-	identity := &Identity{Subject: subject, Nickname: subject}
+	identity := &Identity{Subject: subject}
 	// A private relay address is Apple's, not the mailbox an invitation
 	// is mailed to, so it verifies nothing an invitation can match.
 	if bool(claims.EmailVerified) && claims.Email != "" && !isPrivateRelay(claims.Email) {

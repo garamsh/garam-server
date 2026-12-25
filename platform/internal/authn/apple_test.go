@@ -110,7 +110,7 @@ func TestAppleProvider_Exchange(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, authn.AppleSubject("001234.0123456789abcdef0123456789abcdef.0042"), identity.Subject)
 	assert.Regexp(t, `^apple-[0-9a-f]{32}$`, identity.Subject)
-	assert.Equal(t, identity.Subject, identity.Nickname, "an email address is no name")
+	assert.Empty(t, identity.Nickname, "neither an email address nor the subject is a name")
 
 	// The client secret is an ES256 JWT the team's key signed, naming
 	// the team, the Services ID and the issuer, short-lived.
@@ -140,7 +140,7 @@ func TestAppleProvider_ExchangePrivateRelayIsNotTheNickname(t *testing.T) {
 
 	identity, err := p.Exchange(context.Background(), "code", appleTestVerifier)
 	require.NoError(t, err)
-	assert.Equal(t, identity.Subject, identity.Nickname)
+	assert.Empty(t, identity.Nickname)
 }
 
 // TestAppleProvider_ExchangeRefuses holds every check the ID token

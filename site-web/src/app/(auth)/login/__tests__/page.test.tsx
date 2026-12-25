@@ -251,35 +251,6 @@ describe("login page", () => {
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
-  // The account sentence renders in the provider branch alone, and
-  // names only the providers registered, so each render is the
-  // other's control (`testing.md` §Failing).
-  it("says the first sign-in creates an account only where a provider is registered, naming it", async () => {
-    server.use(...signedOutWith(["google"]));
-    const google = await renderServerComponent(LoginPage(NO_PARAMS));
-    expect(
-      screen.getByText("Your first sign-in with Google creates your account."),
-    ).toBeInTheDocument();
-    google.unmount();
-
-    server.use(...signedOutWith(["google", "apple"]));
-    const both = await renderServerComponent(LoginPage(NO_PARAMS));
-    expect(
-      screen.getByText(
-        "Your first sign-in with Apple or Google creates your account.",
-      ),
-    ).toBeInTheDocument();
-    both.unmount();
-
-    server.use(...signedOutWith([]));
-    await renderServerComponent(LoginPage(NO_PARAMS));
-    expect(
-      // Presence: any wording of the sentence is the failure here.
-      screen.queryByText(/creates your account/u),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText(/No account yet\?/u)).toBeInTheDocument();
-  });
-
   it("says the API is unreachable instead of failing", async () => {
     server.use(http.get(`${API_URL}/v1/me`, () => HttpResponse.error()));
 

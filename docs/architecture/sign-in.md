@@ -13,7 +13,9 @@ persists through `platform/internal/authn/postgres` (ADR-0069).
 | `SessionStore` | persists sessions keyed by token hash; spends a CLI session's refresh token, and lists and revokes a user's sessions by id |
 | `DeviceGrant` | the device code and user code one device sign-in is answered with (RFC 8628) |
 | `DeviceStore` | persists device authorizations by their codes' hashes until an approved one is redeemed once for a CLI session; issuing refuses past `MaxLiveDeviceAuthorizations` (ADR-0120) |
-| `OAuthStateStore` | persists the state a login issued, until the callback spends it or its lifetime runs out (ADR-0028); issuing refuses past `MaxLiveOAuthStates` live states (ADR-0030) |
+| `SignIn` | one way to sign in: its kind (`google`, `apple`, `username`, `email`) and the hash of the subject, the username or the address (garam ADR-0421) |
+| `SignInStore` | answers the account a `SignIn` leads to, and writes a new `Account` whole |
+| `OAuthStateStore` | persists the state a login issued, with where it lands and whether the person confirmed their age, until the callback spends it or its lifetime runs out (ADR-0028); issuing refuses past `MaxLiveOAuthStates` live states (ADR-0030) |
 | `Password` | a password as typed; renders as a redaction marker in every form, so it cannot reach a log line, a response, or a message (ADR-0041) |
 | `Verifier` | the stored Argon2id form of a password, carrying the parameters it was computed under |
 | `PasswordCredentialStore` | persists one verifier per user that has a password |
@@ -34,9 +36,46 @@ session row and a cookie, unchanged (ADR-0005, ADR-0041). What is
 stored is an Argon2id
 verifier carrying its own parameters, so raising them invalidates no
 row: a sign-in against any other setting re-hashes on its way out.
-Accounts minted this way take the reserved `local-` prefix in the user
-identifier space, which a provider subject may not claim, so a password
-account and a provider account can never resolve to one user row.
+
+## Which account a sign-in leads to
+
+`user_sign_ins` holds a row for each way to sign in: its kind and the
+SHA-256 of the provider's subject, the username or the address, which
+lead to one user (garam ADR-0421). No two rows have one kind and value,
+so of two first sign-ins at once one makes the account and the other
+signs in to it. The user, the row, the password where there is one and
+the verified address are written in one transaction
+(`SignInStore.CreateAccount`), and all go with the user. The same person
+signing in afterwards gets another account, with another identifier.
+
+- **An account from before keeps its identifier**, which was the
+  provider's subject, or `local-` and the username. Migration 000218 gave
+  each its row. `SignInStore.Find` gives one that has none its own row at
+  its next sign-in.
+- **No provider may assert a subject under `local-`**, nor one under
+  another's prefix (`reservedSubject`): it would be the former identifier
+  of an account that is not the provider's.
+- **A name comes from the provider or is "사용자" or "User"**, by the
+  browser's language. Neither the subject nor an address stands in for
+  one.
+
+**An account is made for a person who confirmed they are 14 or older.**
+`registerPassword` refuses with `age_unconfirmed` before it claims an
+invitation or counts a sign-up. A provider's login takes `ageConfirmed`
+in its form and holds it with the state; a callback that would make an
+account without it spends the state, writes nothing and redirects to
+`/register?age=required`, with `next` or `continue` as the login had
+them. A login started by `GET` confirms nothing. An account that is there
+is never asked, `garam bootstrap-owner` asks nothing, and the answer is
+not kept.
+
+**Signing in and registering with a password take JSON alone**, 415
+otherwise, and refuse a request another site's page made with 403
+(`decodeCredentials`), so no page signs somebody in to an account that is
+not theirs. A call with no browser's headers, as the site's own server
+makes, is let through.
+
+## Passwords
 
 A signed-in person replaces their password from a browser session by
 giving the current one, and every other sign-in of the account ends
@@ -47,7 +86,7 @@ stays by invitation
 ([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)).
 A registration that presents an invitation creates the membership it
 names and answers it beside the user; one that presents none creates
-the user and the credential alone. Nothing gates the second, so it
+the account alone. Nothing gates the second, so it
 records a row in `sign_up_attempts`, with the client's address, before
 it hashes or writes anything, and keeps it for ten minutes. It is
 refused past `MaxLiveSignUps` for the deployment, `MaxSignUpsPerNetwork`
@@ -209,10 +248,9 @@ Apple is a provider with three differences, each decided in ADR-0235.
   `AuthCodeURL` sent, derived from the PKCE verifier.
   The name Apple posts on the first authorization alone rides a cookie
   bound to the state to the `GET`, and names the account it creates;
-  without one the nickname is the subject.
+  without one it is called as any account without a name is.
 - **An email address is no nickname.** With Google and with Apple, an
-  account whose provider gives no name, or an email address as one, is
-  named by its subject (ADR-0394 decision 6).
+  email address given as a name is taken as none (ADR-0394 decision 6).
 - **The subject** is `apple-` and 128 bits of the SHA-256 of Apple's
   subject. No other provider may assert a subject under `apple-`, and
   Apple may assert none outside it.

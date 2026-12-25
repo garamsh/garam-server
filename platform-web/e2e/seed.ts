@@ -241,6 +241,22 @@ export async function seedExpiredSession(userGrn: string): Promise<string> {
   return token;
 }
 
+/** The GRN of the user who registered as `username`. */
+export async function userGrnNamed(username: string): Promise<string> {
+  const client = new Client({ connectionString: DATABASE_URL });
+  await client.connect();
+  try {
+    const found = await client.query<{ grn: string }>(
+      `SELECT w.user_grn AS grn FROM user_sign_ins w
+       WHERE w.kind = 'username' AND w.value_hash = sha256(convert_to($1, 'UTF8'))`,
+      [username],
+    );
+    return found.rows[0].grn;
+  } finally {
+    await client.end();
+  }
+}
+
 /** The hosted operator `seedHostedOperator` wrote, and its grant. */
 export type HostedSeed = {
   identifier: string;

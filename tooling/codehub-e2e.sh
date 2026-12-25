@@ -315,7 +315,7 @@ invitation=$(jget .token)
 cookie=
 member_password=$(openssl rand -hex 16)
 call POST "$api/v1/auth/password/register" json \
-	"{\"invitationToken\":\"$invitation\",\"username\":\"member-$suffix\",\"password\":\"$member_password\"}"
+	"{\"invitationToken\":\"$invitation\",\"username\":\"member-$suffix\",\"password\":\"$member_password\",\"ageConfirmed\":true}"
 expect "member registered" "$status" 201
 member_grn=$(jget .userGrn)
 expect "member's role" "$(jget .role)" member

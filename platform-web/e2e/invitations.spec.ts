@@ -2,7 +2,12 @@ import type { Page } from "@playwright/test";
 
 import { expectHydrated } from "./axe";
 import { expect, expectSignInContinuing, holdSession, test } from "./fixtures";
-import { seedExpiredSession, seedSignedInOrg, seedSignedInUser } from "./seed";
+import {
+  seedExpiredSession,
+  seedSignedInOrg,
+  seedSignedInUser,
+  userGrnNamed,
+} from "./seed";
 
 test.describe("organization mutations", () => {
   test("creates an organization and lands on its page", async ({
@@ -133,6 +138,7 @@ test.describe("organization mutations", () => {
     await visitor
       .getByLabel("Password", { exact: true })
       .fill(`pw-${signedIn.orgSlug}-register`);
+    await visitor.getByLabel("I am 14 or older").check();
     await visitor.getByRole("button", { name: "Create account" }).click();
 
     // Nothing is the new member's today yet, so they land on Chat, and
@@ -174,6 +180,7 @@ test.describe("organization mutations", () => {
     ).toBeVisible();
     await registerPage.getByLabel("Username").fill(username);
     await registerPage.getByLabel("Password", { exact: true }).fill(password);
+    await registerPage.getByLabel("I am 14 or older").check();
     await registerPage.getByRole("button", { name: "Create account" }).click();
     await expect(registerPage).toHaveURL(
       `/console/chat?org=${signedIn.orgSlug}`,
@@ -238,6 +245,7 @@ test.describe("organization mutations", () => {
     ).toBeVisible();
     await registerPage.getByLabel("Username").fill(username);
     await registerPage.getByLabel("Password", { exact: true }).fill(password);
+    await registerPage.getByLabel("I am 14 or older").check();
     await registerPage.getByRole("button", { name: "Create account" }).click();
     await expect(registerPage).toHaveURL(
       `/console/chat?org=${signedIn.orgSlug}`,
@@ -255,9 +263,7 @@ test.describe("organization mutations", () => {
 
     // The browser still holds a cookie, so the proxy lets the request
     // through; the backend no longer honours the session behind it.
-    const stale = await seedExpiredSession(
-      `grn:root/iam/user/local-${username}`,
-    );
+    const stale = await seedExpiredSession(await userGrnNamed(username));
     const context = await browser.newContext({ baseURL });
     await holdSession(context, baseURL, stale);
     const visitor = await context.newPage();

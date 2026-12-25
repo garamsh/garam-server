@@ -69,7 +69,9 @@ var (
 
 // Identity is the authenticated identity asserted by a Provider.
 type Identity struct {
-	Subject  string
+	Subject string
+	// Nickname is the name the provider gives the person, or empty: the
+	// subject is never shown in its place.
 	Nickname string
 	// VerifiedEmail is the address the provider says it verified the
 	// person holds, or empty where it verified none. garam keeps only

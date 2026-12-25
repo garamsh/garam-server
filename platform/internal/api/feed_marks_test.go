@@ -444,9 +444,10 @@ func TestAcceptInvitation_AndRegistration_NameTheUserMark(t *testing.T) {
 	rec = f.do(t, "POST", "/auth/password/register", registerBody("tok-reg", "alice", registeredPassword))
 	require.Equal(t, http.StatusCreated, rec.Code)
 	require.Len(t, gate.marked, 2)
+	alice := f.accountNamed(t, "alice").String()
 	assert.Equal(t, []policyfeed.Entity{
-		{Type: policyfeed.RoleLinkType, ID: grn.Org("globex").String() + " grn:root/iam/user/local-alice"},
-		{Type: policyfeed.UserType, ID: "grn:root/iam/user/local-alice"},
+		{Type: policyfeed.RoleLinkType, ID: grn.Org("globex").String() + " " + alice},
+		{Type: policyfeed.UserType, ID: alice},
 	}, gate.marked[1])
 }
 
@@ -463,13 +464,13 @@ func TestOauthCallback_WaitsOnlyForTheSignInThatCreatedTheUser(t *testing.T) {
 	gate := &recordingGate{}
 	f.server.WithFeed(gate)
 	for _, state := range []string{"state-1", "state-2", "state-3"} {
-		require.NoError(t, f.states.Issue(testCtx(t), state, time.Minute, ""))
+		require.NoError(t, f.states.Issue(testCtx(t), state, time.Minute, signingUp))
 	}
 
 	rec := f.callback(t, "state-1")
 	require.Equal(t, http.StatusFound, rec.Code)
 	require.Len(t, gate.marked, 1, "the first sign-in waited")
-	assert.Equal(t, []policyfeed.Entity{{Type: policyfeed.UserType, ID: "grn:root/iam/user/123"}}, gate.marked[0])
+	assert.Equal(t, []policyfeed.Entity{{Type: policyfeed.UserType, ID: f.accountBy(t, "google", "123").String()}}, gate.marked[0])
 
 	gate.err = policyfeed.ErrLinkSetAside
 	rec = f.callback(t, "state-2")
@@ -480,12 +481,12 @@ func TestOauthCallback_WaitsOnlyForTheSignInThatCreatedTheUser(t *testing.T) {
 	other.provider.identity.Subject = "456"
 	gate = &recordingGate{err: policyfeed.ErrNotApplied}
 	other.server.WithFeed(gate)
-	require.NoError(t, other.states.Issue(testCtx(t), "state-3", time.Minute, ""))
+	require.NoError(t, other.states.Issue(testCtx(t), "state-3", time.Minute, signingUp))
 	rec = other.callback(t, "state-3")
 	require.Len(t, gate.marked, 1, "it waited")
 	require.Equal(t, http.StatusFound, rec.Code, "at the bound the person goes on as after a success")
 	assert.NotNil(t, sessionCookieIn(rec), "signed in")
-	_, err := other.users.Get(testCtx(t), grn.New("root", user.ServiceType, "456"))
+	_, err := other.users.Get(testCtx(t), other.accountBy(t, "google", "456"))
 	assert.NoError(t, err, "the user is stored whatever the wait said")
 }
 
@@ -544,7 +545,7 @@ func TestRequestsThatRaiseNoMark_AreAnsweredAtOnceWithAnOlderMarkPresent(t *test
 	require.Equal(t, http.StatusCreated, rec.Code)
 	require.NoError(t, f.users.Create(testCtx(t), user.New(grn.New("root", user.ServiceType, "123"), "Ada")))
 	f.server.WithFeed(policyfeed.NewGate(stuckStore{}, nopService{}, 100*time.Millisecond))
-	require.NoError(t, f.states.Issue(testCtx(t), "state-older", time.Minute, ""))
+	require.NoError(t, f.states.Issue(testCtx(t), "state-older", time.Minute, signingUp))
 
 	answeredAtOnce := []struct {
 		name string
