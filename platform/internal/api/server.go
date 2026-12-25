@@ -32,6 +32,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seat"
+	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam-server/platform/internal/watch"
@@ -129,6 +130,9 @@ type Server struct {
 	// server follows none.
 	presenceStream *presenceStream
 	cowork         document.NodeStore
+	// skills keeps organizations' skills (ADR-0429); nil answers their
+	// routes unavailable.
+	skills skill.Store
 	// titles holds the pages' titles a status names.
 	titles pageTitles
 	// orgReadWithin is the time one organization of a list has, zero for

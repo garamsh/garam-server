@@ -63,6 +63,24 @@ VALUES (@id, @org_grn, NULL, '0', '', 'page', 'memory', 'garam', 'garam', @size,
         @key_version, @title_sealed, @body_sealed, @properties_sealed, @sheet_sealed, @links_sealed)
 ON CONFLICT (org_grn, reserved) WHERE reserved IS NOT NULL DO NOTHING;
 
+-- name: SkillsPageID :one
+SELECT id FROM cowork_nodes WHERE org_grn = @org_grn AND reserved = 'skills';
+
+-- name: InsertSkillsPage :exec
+-- The top page an organization's skills are written under, made with
+-- its first skill and kept from then on (ADR-0429).
+INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, reserved, author_grn, editor_grn, size,
+                          key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
+VALUES (@id, @org_grn, NULL, @position, '', 'page', 'skills', 'garam', 'garam', @size,
+        @key_version, @title_sealed, @body_sealed, @properties_sealed, @sheet_sealed, @links_sealed)
+ON CONFLICT (org_grn, reserved) WHERE reserved IS NOT NULL DO NOTHING;
+
+-- name: LastTopPosition :one
+-- The position of the last top page, '' where the organization has none.
+-- The bots' memory page is hidden and is no sibling.
+SELECT coalesce(max(position COLLATE "C"), '')::text FROM cowork_nodes
+WHERE org_grn = @org_grn AND parent_id IS NULL AND reserved IS DISTINCT FROM 'memory';
+
 -- name: ListPageChildren :many
 -- The children of a page, or of the top where parent is null, outside
 -- the trash, by position; (after_position, after_id) is the last one
@@ -721,7 +739,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
-WHERE p.org_grn = @org_grn AND n.trashed_at IS NULL AND n.reserved IS NULL
+WHERE p.org_grn = @org_grn AND n.trashed_at IS NULL AND n.reserved IS DISTINCT FROM 'memory'
 ORDER BY p.pinned_at;
 
 -- name: PinNode :exec
