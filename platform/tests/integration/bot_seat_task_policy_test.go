@@ -4,17 +4,16 @@ package integration_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"fmt"
-	"sync"
 
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -484,4 +483,41 @@ func TestBotSeatAPI_ARightThatIsGoneSharesNoMorePages(t *testing.T) {
 		assert.Zero(t, w.sharedAlone(id))
 	}
 	require.Len(t, w.told("ada", address), 1)
+}
+
+// away is a store of pages whose database is away for one move.
+type away struct {
+	document.NodeStore
+	once sync.Once
+}
+
+func (a *away) MoveTask(ctx context.Context, of grn.GRN, who, id string, step document.TaskStep) (err error) {
+	a.once.Do(func() { err = errorx.New(errorx.KindUnavailable, "the database went away") })
+	if err != nil {
+		return err
+	}
+	return a.NodeStore.MoveTask(ctx, of, who, id, step)
+}
+
+// TestBotSeatAPI_ADatabaseThatIsAwayCountsAsNoLook has the database be
+// away at the last look at a page, which is moved once it is back.
+func TestBotSeatAPI_ADatabaseThatIsAwayCountsAsNoLook(t *testing.T) {
+	w := newSeatHTTP(t)
+	address, _ := w.make("ada", nil)
+	id := w.given("Plan", "", address)
+	bot := w.accept("bob", w.ask("ada", address, "bob"))
+	execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET tries = $1`, seat.MaxTaskLooks-1)
+	w.srv.WithCowork(&away{NodeStore: documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))})
+	stop := w.moving()
+	require.Eventually(t, func() bool {
+		var held bool
+		require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT due_at > now() FROM bot_seat_task_moves`).Scan(&held))
+		return held
+	}, 20*time.Second, 20*time.Millisecond)
+	stop()
+	execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET due_at = now()`)
+	w.moving()
+	w.moved()
+	assert.Equal(t, bot.String(), assigneeIn(w.task("ada", id)))
+	assert.Empty(t, w.told("ada", address))
 }

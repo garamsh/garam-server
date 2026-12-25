@@ -22,7 +22,9 @@ CREATE TABLE bot_seat_task_moves (
     after_page uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
     due_at     timestamptz NOT NULL DEFAULT now(),
     walked     boolean NOT NULL DEFAULT false,
-    tries      integer NOT NULL DEFAULT 0
+    tries      integer NOT NULL DEFAULT 0,
+    -- When a page was last passed, or all of them once more.
+    passed_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX bot_seat_task_moves_due_idx ON bot_seat_task_moves (due_at);
 CREATE INDEX bot_seat_task_moves_org_idx ON bot_seat_task_moves (org_grn);

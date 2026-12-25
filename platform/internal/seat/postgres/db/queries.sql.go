@@ -1510,7 +1510,7 @@ const takeTasks = `-- name: TakeTasks :one
 UPDATE bot_seat_task_moves m SET id = gen_random_uuid(), due_at = now() + $1::interval
 WHERE m.seat_grn = (SELECT d.seat_grn FROM bot_seat_task_moves d WHERE d.due_at <= now()
                     ORDER BY d.due_at, d.seat_grn LIMIT 1 FOR UPDATE SKIP LOCKED)
-RETURNING seat_grn, id, org_grn, to_bot, by_grn, after_page, due_at, walked, tries
+RETURNING seat_grn, id, org_grn, to_bot, by_grn, after_page, due_at, walked, tries, passed_at
 `
 
 // Holds the seat whose tasks have waited longest to be moved. What took
@@ -1528,12 +1528,13 @@ func (q *Queries) TakeTasks(ctx context.Context, hold pgtype.Interval) (BotSeatT
 		&i.DueAt,
 		&i.Walked,
 		&i.Tries,
+		&i.PassedAt,
 	)
 	return i, err
 }
 
 const taskPast = `-- name: TaskPast :one
-UPDATE bot_seat_task_moves SET after_page = CASE WHEN walked THEN after_page ELSE $1 END, due_at = now() + $2::interval
+UPDATE bot_seat_task_moves SET after_page = CASE WHEN walked THEN after_page ELSE $1 END, due_at = now() + $2::interval, passed_at = now()
 WHERE id = $3
 RETURNING after_page
 `
@@ -1581,7 +1582,7 @@ func (q *Queries) TasksAgain(ctx context.Context, seatGrn string) ([]TasksAgainR
 }
 
 const tasksLater = `-- name: TasksLater :execrows
-UPDATE bot_seat_task_moves m SET walked = true, tries = m.tries + 1,
+UPDATE bot_seat_task_moves m SET walked = true, tries = m.tries + 1, passed_at = now(),
     due_at = now() + least(interval '1 minute' * power(2, least(m.tries, 6)), interval '1 hour')
 WHERE m.id = $1 AND m.tries + 1 < $2::integer
     AND EXISTS (SELECT 1 FROM bot_seat_task_left l WHERE l.seat_grn = m.seat_grn AND l.again)
