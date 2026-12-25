@@ -40,6 +40,10 @@ export {
   type PortRefusal,
 } from "./api/bot-workspace-ports";
 export {
+  deletePersonalBot,
+  type DeletePersonalBotState,
+} from "./api/delete-personal-bot";
+export {
   suspendOrgMember,
   type SuspendOrgMemberState,
 } from "./api/suspend-org-member";
