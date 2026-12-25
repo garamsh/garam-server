@@ -116,6 +116,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	gate := policyfeed.NewGate(rp.store, svc, 10*time.Second)
 
 	documents := documentpg.New(p, yjsEngine(t), spaceKeys(t)).WithFiles(filesIn(memory.New()))
+	w.store, w.acme = documents, acme
 	issuer, err := identity.NewIssuer(delegatedIdentifier, delegatedKey(t), deskOrStored{deskSessions{owner: w.user("ada")}, sessions}, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
 		identity.WithBotOwners(regs, orgs, botrecordpg.New(p)), identity.WithErrands(documents), identity.WithDevices(apppg.New(p)),
@@ -133,6 +134,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithPolicyRelay(relaygrpc.New(rp.client)).
 		WithOrgEvents(orgeventpg.New(p)).
 		WithCowork(documents).
+		WithSkills(documents).
 		WithContacts(contact.NewService(contactpg.New(p)), nil).
 		WithTeamMail(teammail.NewService(teammailpg.New(p))).
 		WithSeats(seatpg.New(p))

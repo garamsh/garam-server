@@ -22,7 +22,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam-server/platform/internal/product"
-	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/spectest"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	garamapi "github.com/garamsh/garam/api"
@@ -87,7 +86,7 @@ func (f *fixture) withEveryStore() {
 		WithBotRecords(struct{ botrecord.Store }{}, memoryPlaces{}).
 		WithConnections(connection.NewService(newMemConnections(), connection.Config{})).
 		WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}), botplugin.Config{})).
-		WithAccounts(&fakeAccounts{f: f}).WithSkills(struct{ skill.Store }{})
+		WithAccounts(&fakeAccounts{f: f}).WithSkills(&madeSkills{})
 }
 
 // refusedForScope says whether body is the refusal of a token whose

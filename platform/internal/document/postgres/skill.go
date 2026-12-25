@@ -16,6 +16,15 @@ import (
 
 var _ skill.Store = (*Store)(nil)
 
+// SkillsPage implements skill.Store.
+func (s *Store) SkillsPage(ctx context.Context, org grn.GRN) (string, error) {
+	id, err := s.reads().SkillsPageID(ctx, org.String())
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return uuidString(id), pgxerr.Classify(err, "read the skills' page", nil, nil)
+}
+
 // CreateSkill implements skill.Store.
 func (s *Store) CreateSkill(ctx context.Context, org grn.GRN, author, title string) (skill.Skill, error) {
 	var made document.Node

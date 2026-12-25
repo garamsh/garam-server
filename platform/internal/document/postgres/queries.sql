@@ -598,8 +598,8 @@ ORDER BY n.changed_at DESC, n.id DESC
 LIMIT @max;
 
 -- name: ScanPages :many
--- The pages outside the trash and the bots' memory, the latest change
--- first, that a search, a backlink read or the agenda opens (ADR-0356
+-- The pages outside the trash and the bots' memory, but for those garam
+-- keeps, the latest change first, that a search, a backlink read or the agenda opens (ADR-0356
 -- decisions 5 and 6): the server keeps no plaintext index of them.
 -- (after_at, after_id) is the last page a read opened.
 WITH RECURSIVE mem AS (
@@ -613,7 +613,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
        NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n
-WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM mem)
+WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.reserved IS NULL AND n.id NOT IN (SELECT id FROM mem)
   AND (@after_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid
        OR (n.changed_at, n.id) < (@after_at::timestamptz, @after_id::uuid))
 ORDER BY n.changed_at DESC, n.id DESC

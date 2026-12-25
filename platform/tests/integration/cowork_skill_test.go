@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 )
 
@@ -61,6 +62,7 @@ func TestCoworkSkills_TheFirstMakesTheSkillsPageAtTheEndOfTheTop(t *testing.T) {
 	assert.Greater(t, under.Position, others[0].Position, "after the pages there were")
 	children, err := h.store.AllChildren(ctx, h.acme, under.ID)
 	require.NoError(t, err)
+	require.Len(t, children, 2)
 	assert.ElementsMatch(t, []string{first, second}, []string{children[0].ID, children[1].ID})
 
 	for _, title := range []string{" ", strings.Repeat("t", 101)} {
@@ -161,30 +163,57 @@ func TestCoworkSkills_TheSkillsPageTakesPagesAndStaysAsItIs(t *testing.T) {
 	}
 }
 
+// The skills' page is no result of a read over the pages; what is under
+// it is.
+func TestCoworkSkills_TheSkillsPageIsNotAmongThePagesRead(t *testing.T) {
+	ctx := context.Background()
+	h := newCoworkHTTP(t)
+	id := h.skill("Refunds")
+
+	read, err := h.store.Scan(ctx, h.acme, document.Cursor{}, 100)
+	require.NoError(t, err)
+	ids := make([]string, len(read))
+	for i, p := range read {
+		ids[i] = p.ID
+	}
+	assert.Equal(t, []string{id}, ids)
+}
+
 // orgSkillsMigration is the migration that reserves the skills' page.
 const orgSkillsMigration = 222
 
 // Going down keeps the skills' page and what is under it as ordinary
-// pages.
+// pages, sealed as they were, and the next skill after going up again
+// makes a skills' page of its own.
 func TestMigrationOrgSkillsPage_GoesDownKeepingWhatWasWritten(t *testing.T) {
+	ctx := context.Background()
 	databaseURL := isolatedSchema(t, pool(t), "migrate_org_skills")
 	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
 	require.NoError(t, m.Migrate(orgSkillsMigration))
 	p := connect(t, databaseURL, nil)
-	const org = "grn:root/iam/org/acme"
-	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'skills', now(), now())`, org)
-	execSQL(t, p, `WITH top AS (
-			INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, reserved, author_grn, editor_grn, size)
-			VALUES (gen_random_uuid(), $1, NULL, 'i', 'Skills', 'page', 'skills', 'garam', 'garam', 0) RETURNING id)
-		INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, author_grn, editor_grn, size)
-		SELECT gen_random_uuid(), $1, id, 'i', 'Refunds', 'page', 'ada', 'ada', 0 FROM top`, org)
-	pages := func() int { return countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE org_grn = $1`, org) }
+	org := orgRootGRN("acme")
+	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'acme', now(), now())`, org.String())
+	store := documentpg.New(p, yjsEngine(t), spaceKeys(t))
+	made, err := store.CreateSkill(ctx, org, "ada", "Refunds")
+	require.NoError(t, err)
+	under, err := store.SkillsPage(ctx, org)
+	require.NoError(t, err)
 
 	require.NoError(t, m.Steps(-1), "down")
-	assert.Equal(t, 2, pages())
-	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE reserved IS NOT NULL`))
+	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE reserved = 'skills'`))
+	for id, title := range map[string]string{under: document.SkillsTitle, made.ID: "Refunds"} {
+		page, err := store.Node(ctx, org, id)
+		require.NoError(t, err)
+		assert.Equal(t, title, page.Title)
+		assert.Empty(t, page.Reserved)
+	}
+
 	require.NoError(t, m.Steps(1), "and up again")
-	assert.Equal(t, 2, pages())
+	_, err = store.CreateSkill(ctx, org, "ada", "Returns")
+	require.NoError(t, err)
+	again, err := store.SkillsPage(ctx, org)
+	require.NoError(t, err)
+	assert.NotEqual(t, under, again)
 }

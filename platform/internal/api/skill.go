@@ -25,12 +25,7 @@ func (s *Server) CreateOrgSkill(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, errorx.New(errorx.KindUnavailable, "skills are not configured"))
 		return
 	}
-	// The action is asked first, so a delegated token is refused for its
-	// scope as on every route; then a bot is refused whatever it holds.
-	c, err := s.coworkBotCall(r, orgSlug, org.ActionDocumentWrite)
-	if err == nil && !c.user.InPerson() {
-		err = errSkillPerson
-	}
+	c, err := s.skillMaker(r, orgSlug)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -45,10 +40,40 @@ func (s *Server) CreateOrgSkill(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	made, err := s.skills.CreateSkill(r.Context(), c.org, c.user.GRN.String(), title)
+	ctx, raised := s.recording(r.Context())
+	made, err := s.skills.CreateSkill(ctx, c.org, c.user.GRN.String(), title)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	// The page is in the policy service before it is answered, so the
+	// next request can be asked about it.
+	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, apigen.OrgSkill{Id: made.ID, Name: made.Name, Page: apigen.OrgSkillPageHere})
+}
+
+// skillMaker is who may make a skill: writing is asked where its page
+// goes, on the skills' page, or on the organization where the first
+// skill is still to make it.
+func (s *Server) skillMaker(r *http.Request, orgSlug apigen.Org) (*caller, error) {
+	c, err := s.coworkMaker(r, orgSlug)
+	if err != nil {
+		return nil, err
+	}
+	under, err := s.skills.SkillsPage(r.Context(), c.org)
+	if err != nil {
+		return nil, err
+	}
+	// The action is asked first, so a delegated token is refused for its
+	// scope as on every route; then a bot is refused whatever it holds.
+	if err := s.mayUnder(r, c, under, org.ActionDocumentWrite); err != nil {
+		return nil, err
+	}
+	if !c.user.InPerson() {
+		return nil, errSkillPerson
+	}
+	return c, nil
 }

@@ -16,6 +16,10 @@ import (
 
 type madeSkills struct{ made int }
 
+func (m *madeSkills) SkillsPage(context.Context, grn.GRN) (string, error) {
+	return "", nil
+}
+
 func (m *madeSkills) CreateSkill(_ context.Context, _ grn.GRN, _, title string) (skill.Skill, error) {
 	m.made++
 	return skill.Skill{ID: "3f0c1a52-9d1e-4a7b-8f37-2c1e5b6a9d10", Name: title}, nil

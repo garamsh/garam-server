@@ -894,16 +894,19 @@ reason, then `off`, then `forbidden`.
 A person writes a skill as a Cowork page, an administrator applies its
 text, and a bot is served the applied text alone (garam ADR-0429).
 
-- `createOrgSkill` is a person's, on `iam:document.write`; a delegated
-  token and a bot are refused. It makes a page titled as given, of 1 to
-  100 characters, under the organization's skills page.
+- `createOrgSkill` is a person's, on `iam:document.write` of the skills
+  page, or of the organization where the first skill is still to make
+  it; a delegated token and a bot are refused. It makes a page titled
+  as given, of 1 to 100 characters, under the organization's skills
+  page.
 - The skills page is a top page reserved as `skills`, titled `Skills`,
   made with the organization's first skill at the end of the top, one an
   organization (`000222_org_skills_page.up.sql`). Members make and move
   pages under it, nothing of another kind, read the list under it, pin
   and share it. Its name, body, values, sheet, place, live editing,
-  files and the trash are refused as `cowork.reserved`. Pages under it
-  are ordinary pages.
+  files and the trash are refused as `cowork.reserved`. Search,
+  backlinks and the agenda do not answer it. Pages under it are
+  ordinary pages.
 - Going back below `000222` leaves the skills page an ordinary top page
   and deletes nothing.
 
