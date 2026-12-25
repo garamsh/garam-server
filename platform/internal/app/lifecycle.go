@@ -26,6 +26,18 @@ type Lifecycle struct {
 	BotTokens BotTokens
 }
 
+// Ending is why an installation ends.
+type Ending string
+
+// The endings of an installation. All but the first are its app owner's
+// doing.
+const (
+	EndedByItsOrganization Ending = ""
+	EndedAppDeleted        Ending = "app_deleted"
+	EndedAppUnpublished    Ending = "app_unpublished"
+	EndedAppOwnerDeleted   Ending = "app_owner_deleted"
+)
+
 // Removed is an installation Lifecycle deleted, with its instances.
 type Removed struct {
 	Installation grn.GRN
@@ -40,6 +52,10 @@ type Removed struct {
 // first purge leaves the installation standing, so the uninstall can
 // be asked again.
 func (l Lifecycle) Uninstall(ctx context.Context, actor grn.GRN, installation *Installation) ([]grn.GRN, error) {
+	return l.end(ctx, actor, installation, EndedByItsOrganization)
+}
+
+func (l Lifecycle) end(ctx context.Context, actor grn.GRN, installation *Installation, why Ending) ([]grn.GRN, error) {
 	held, err := l.Store.ListInstances(ctx, installation.GRN)
 	if err != nil {
 		return nil, err
@@ -52,7 +68,7 @@ func (l Lifecycle) Uninstall(ctx context.Context, actor grn.GRN, installation *I
 	if _, err := l.Policies.Purge(ctx, purge); err != nil {
 		return nil, err
 	}
-	removed, err := l.Store.DeleteInstallation(ctx, installation.GRN)
+	removed, err := l.Store.DeleteInstallation(ctx, installation.GRN, why)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +205,7 @@ func (l Lifecycle) EndOrg(ctx context.Context, actor, orgGRN grn.GRN) ([]Removed
 		if a.GRN.Organization != orgGRN.Identifier {
 			continue
 		}
-		gone, err := l.Delete(ctx, actor, a)
+		gone, err := l.delete(ctx, actor, a, EndedAppOwnerDeleted)
 		removed = append(removed, gone...)
 		if err != nil && !errorx.IsKind(err, errorx.KindNotFound) {
 			return removed, err
@@ -260,7 +276,7 @@ func (l Lifecycle) Unpublish(ctx context.Context, actor, appGRN grn.GRN) ([]Remo
 	if err != nil {
 		return nil, err
 	}
-	return l.uninstallWhere(ctx, actor, changed, func(i *Installation) bool {
+	return l.uninstallWhere(ctx, actor, changed, EndedAppUnpublished, func(i *Installation) bool {
 		return i.Organization.Identifier != changed.GRN.Organization
 	})
 }
@@ -269,18 +285,22 @@ func (l Lifecycle) Unpublish(ctx context.Context, actor, appGRN grn.GRN) ([]Remo
 // every organization and then deletes its record, which takes its keys
 // and every token of it.
 func (l Lifecycle) Delete(ctx context.Context, actor grn.GRN, a *App) ([]Removed, error) {
+	return l.delete(ctx, actor, a, EndedAppDeleted)
+}
+
+func (l Lifecycle) delete(ctx context.Context, actor grn.GRN, a *App, why Ending) ([]Removed, error) {
 	a, err := l.Store.ChangeApp(ctx, a.GRN, true, (*App).Retire)
 	if err != nil {
 		return nil, err
 	}
-	removed, err := l.uninstallWhere(ctx, actor, a, func(*Installation) bool { return true })
+	removed, err := l.uninstallWhere(ctx, actor, a, why, func(*Installation) bool { return true })
 	if err != nil {
 		return removed, err
 	}
 	return removed, l.Store.DeleteApp(ctx, a.GRN)
 }
 
-func (l Lifecycle) uninstallWhere(ctx context.Context, actor grn.GRN, a *App, takes func(*Installation) bool) ([]Removed, error) {
+func (l Lifecycle) uninstallWhere(ctx context.Context, actor grn.GRN, a *App, why Ending, takes func(*Installation) bool) ([]Removed, error) {
 	installations, err := l.Store.ListAppInstallations(ctx, a.GRN)
 	if err != nil {
 		return nil, err
@@ -290,7 +310,7 @@ func (l Lifecycle) uninstallWhere(ctx context.Context, actor grn.GRN, a *App, ta
 		if !takes(i) {
 			continue
 		}
-		instances, err := l.Uninstall(ctx, actor, i)
+		instances, err := l.end(ctx, actor, i, why)
 		if err != nil {
 			return removed, err
 		}

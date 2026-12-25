@@ -239,6 +239,12 @@ with its installations and instances by migration 000165
   committed before the retirement and writes its `permit`s after the
   purge reads its installation again once they are written, and purges
   them itself when it is gone (`Lifecycle.GrantInstallation`).
+- **An uninstall another organization did not ask for is told to it.**
+  Deleting an app, making it private from the command and deleting its
+  owner each record why in `installation_endings`, in the transaction
+  that uninstalls, and `listOrgEvents` answers it
+  ([ADR-0422](./adr/0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
+  decision 3).
 - **A review is one numbered submission.** A change that asks for
   something else replaces it under the next number, and the commands
   name the number they decide, so a replaced one is not approved.

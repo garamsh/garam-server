@@ -64,7 +64,10 @@ export function DeleteOrgDialog({
       title={t("settings.delete.title", { name })}
       action={deleteOrg}
       initialState={initialState}
-      fields={{ org }}
+      fields={{
+        org,
+        confirmation: read.status === "ok" ? read.preview.confirmation : "",
+      }}
       command={{
         label: t("settings.delete.button"),
         consequence: t("settings.delete.consequence"),
@@ -96,16 +99,59 @@ function DeletionPreview({ read }: { read: DeletionPreviewRead }) {
       </Banner>
     );
   }
-  return <DeletionList counts={read.preview.counts} />;
+  return <DeletionList preview={read.preview} />;
 }
 
-/** The kinds the organization holds, by count; a zero is left out. */
-function DeletionList({ counts }: { counts: Counts }) {
+/**
+ * What goes with the organization and what stays after it: the kinds it
+ * holds by count, a zero left out, and what reaches past it.
+ */
+function DeletionList({ preview }: { preview: OrgDeletionPreview }) {
   const t = useTranslator();
+  const { counts, apps, clusters, ordersKept } = preview;
   const held = KINDS.filter((kind) => counts[kind] > 0);
-  if (held.length === 0) {
-    return <p>{t("settings.delete.nothing")}</p>;
-  }
+  const told = clusters.filter((cluster) => cluster.reachable);
+  const silent = clusters.filter((cluster) => !cluster.reachable);
+  const goes = held.length + apps.length + told.length > 0;
+  const stays = ordersKept > 0 || silent.length > 0;
+  return (
+    <div className="flex flex-col gap-4">
+      {goes ? (
+        <Goes counts={counts} held={held} apps={apps} clusters={told} />
+      ) : (
+        <p>{t("settings.delete.nothing")}</p>
+      )}
+      {stays && (
+        <div className="flex flex-col gap-2">
+          <p>{t("settings.delete.keeps")}</p>
+          <ul className="flex flex-col gap-1">
+            {ordersKept > 0 && (
+              <li>{t("settings.delete.orders", { n: ordersKept })}</li>
+            )}
+            {silent.map((cluster) => (
+              <li key={cluster.name} className="wrap-anywhere">
+                {t("settings.delete.clusterKept", {
+                  name: cluster.name,
+                  n: cluster.bots,
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Goes({
+  counts,
+  held,
+  apps,
+  clusters,
+}: Pick<OrgDeletionPreview, "counts" | "apps" | "clusters"> & {
+  held: readonly (typeof KINDS)[number][];
+}) {
+  const t = useTranslator();
   return (
     <div className="flex flex-col gap-2">
       <p>{t("settings.delete.takes")}</p>
@@ -120,6 +166,22 @@ function DeletionList({ counts }: { counts: Counts }) {
                 `settings.kind.${kind}.${counts[kind] === 1 ? "one" : "many"}`,
               )}
             </span>
+          </li>
+        ))}
+        {apps.map((app) => (
+          <li key={app.name} className="wrap-anywhere">
+            {t("settings.delete.app", {
+              name: app.name,
+              n: app.organizations,
+            })}
+          </li>
+        ))}
+        {clusters.map((cluster) => (
+          <li key={cluster.name} className="wrap-anywhere">
+            {t("settings.delete.cluster", {
+              name: cluster.name,
+              n: cluster.bots,
+            })}
           </li>
         ))}
       </ul>

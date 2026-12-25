@@ -8,8 +8,10 @@ import { orgPath, refusableRead, type RefusableRead } from "./orgs";
 /**
  * One thing that happened in an organization beyond its audit records:
  * a member joined, an invitation was accepted, a registered bot was
- * registered or ended, mail went to every member (ADR-0282), or an org
- * bot's calls reached a limit of a model route (garam#3103).
+ * registered or ended, mail went to every member (ADR-0282), an org
+ * bot's calls reached a limit of a model route (garam#3103), or an app
+ * of another organization is no longer installed (garam-server
+ * ADR-0422).
  */
 export type OrgEvent = components["schemas"]["OrgEvent"];
 /** What an organization event is. */
@@ -28,6 +30,9 @@ const OrgEventListParser = parserFor<OrgEventList>()(
           "bot_ended",
           "mail_sent",
           "bot_model_limit",
+          "app_deleted",
+          "app_unpublished",
+          "app_owner_deleted",
         ]),
         who: z.string(),
         whoName: z.string(),

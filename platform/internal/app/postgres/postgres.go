@@ -151,7 +151,7 @@ func (s *Store) SetInstallationRevoked(ctx context.Context, g grn.GRN, revoked b
 // DeleteInstallation removes the installation under g, and its
 // instances with it, in one transaction holding the installation's
 // row, and answers the instances it removed.
-func (s *Store) DeleteInstallation(ctx context.Context, g grn.GRN) ([]grn.GRN, error) {
+func (s *Store) DeleteInstallation(ctx context.Context, g grn.GRN, why app.Ending) ([]grn.GRN, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, errorx.Wrap(err, "begin", errorx.KindUnavailable)
@@ -171,6 +171,11 @@ func (s *Store) DeleteInstallation(ctx context.Context, g grn.GRN) ([]grn.GRN, e
 	removed, err := q.DeleteInstallationInstances(ctx, g.String())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "delete instances", nil, nil)
+	}
+	if why != app.EndedByItsOrganization {
+		if err := q.RecordInstallationEnding(ctx, db.RecordInstallationEndingParams{Grn: g.String(), Kind: string(why)}); err != nil {
+			return nil, pgxerr.Classify(err, "record installation ending", nil, nil)
+		}
 	}
 	if _, err := q.DeleteInstallation(ctx, g.String()); err != nil {
 		return nil, pgxerr.Classify(err, "delete installation", nil, nil)

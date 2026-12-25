@@ -36,6 +36,36 @@ RETURNING *;
 -- name: DeleteOrg :execrows
 DELETE FROM orgs WHERE grn = $1;
 
+-- name: HoldOrg :execrows
+-- Held while a deletion begins, so whoever joins meanwhile is either
+-- among the members it reads or refused by migration 000216's trigger.
+SELECT 1 FROM orgs WHERE grn = $1 FOR UPDATE;
+
+-- name: OrgMemberGRNs :many
+SELECT user_grn FROM org_members WHERE org_grn = $1 ORDER BY user_grn;
+
+-- name: InstalledElsewhere :many
+SELECT a.grn AS app_grn, a.name, n.org_grn
+FROM apps a JOIN installations n ON n.app_grn = a.grn
+WHERE a.org_grn = @org_grn::text AND n.org_grn <> a.org_grn
+ORDER BY a.name, a.grn, n.org_grn;
+
+-- name: RenewDeletion :execrows
+UPDATE org_deletions SET expires_at = now() + make_interval(secs => @lasts_seconds::float8)
+WHERE org_grn = @org_grn AND confirmation = @confirmation AND expires_at > now();
+
+-- name: BeginDeletion :exec
+INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
+VALUES (@org_grn, @confirmation, @member_grns, now() + make_interval(secs => @lasts_seconds::float8))
+ON CONFLICT (org_grn) DO UPDATE
+SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at;
+
+-- name: JoinedSinceDeletionBegan :one
+SELECT EXISTS (
+    SELECT 1 FROM org_deletions d JOIN org_members m ON m.org_grn = d.org_grn
+    WHERE d.org_grn = $1 AND m.user_grn <> ALL (d.member_grns)
+) AS joined;
+
 -- name: CountOrgContents :one
 -- What this organization holds of what DeleteOrg's cascade removes,
 -- counted in one round trip so the four numbers describe one moment.

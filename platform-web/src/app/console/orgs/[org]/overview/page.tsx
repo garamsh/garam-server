@@ -157,6 +157,21 @@ function eventSentence(event: OrgEvent, t: Translate): string {
             : t("botModelUsage.limitName.requests"),
       });
     }
+    case "app_deleted":
+      return t("admin.overview.eventAppDeleted", {
+        who,
+        connector: event.detail,
+      });
+    case "app_unpublished":
+      return t("admin.overview.eventAppUnpublished", {
+        who,
+        connector: event.detail,
+      });
+    case "app_owner_deleted":
+      return t("admin.overview.eventAppOwnerDeleted", {
+        who,
+        connector: event.detail,
+      });
   }
 }
 

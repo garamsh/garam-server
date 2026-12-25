@@ -42,6 +42,32 @@ SET generation = EXCLUDED.generation, kind = EXCLUDED.kind, namespace = EXCLUDED
     traceparent = EXCLUDED.traceparent
 RETURNING *;
 
+-- What an instance still runs of what garam declared on it: each live
+-- declaration, and each deleted one it has not reported gone since. A
+-- report that left its objects out says nothing of them (REP-6). An
+-- instance whose connector never made contact runs nothing.
+-- name: ListPlacesRunning :many
+SELECT i.grn, i.name,
+       count(*) FILTER (WHERE d.kind = 'Bot')::int AS bots,
+       bool_or(NOT d.tombstoned)::boolean AS declared,
+       (c.last_contact_at + make_interval(secs =>
+            COALESCE((r.report -> 'connector' ->> 'contactInterval')::float8, @interval_seconds::float8) + @grace_seconds::float8) >= now()
+        AND r.report -> 'connector' ->> 'mode' IS DISTINCT FROM 'reportOnly'
+        AND NOT bool_or(d.tombstoned AND d.updated_at < now() - make_interval(secs => @slow_seconds::float8)))::boolean AS reachable
+FROM instances i
+JOIN instance_contacts c ON c.instance_grn = i.grn
+JOIN bot_declarations d ON d.instance_grn = i.grn
+LEFT JOIN bot_reports r ON r.instance_grn = i.grn
+WHERE i.org_grn = @org_grn::text
+  AND (NOT d.tombstoned OR r.received_at IS NULL OR r.received_at <= d.updated_at
+       OR COALESCE((r.report ->> 'objectsOmitted')::int, 0) > 0
+       OR r.report -> 'objects' @> jsonb_build_array(jsonb_build_object('owner', 'garam', 'declarationId', d.id)))
+GROUP BY i.grn, i.name, c.last_contact_at, r.instance_grn
+ORDER BY i.name, i.grn;
+
+-- name: ListLiveDeclarationIDs :many
+SELECT id FROM bot_declarations WHERE instance_grn = $1 AND NOT tombstoned ORDER BY last_seq;
+
 -- name: AppendDeclarationChange :exec
 INSERT INTO bot_declaration_changes (instance_grn, seq, op, declaration_id, generation, object, written_at, traceparent)
 VALUES (sqlc.arg('instance_grn'), sqlc.arg('seq'), sqlc.arg('op'), sqlc.arg('declaration_id'),

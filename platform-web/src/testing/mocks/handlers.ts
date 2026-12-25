@@ -399,6 +399,10 @@ export const acmeDeletionPreview: OrgDeletionPreview = {
     bots: 1,
     operators: 1,
   },
+  apps: [],
+  clusters: [],
+  ordersKept: 0,
+  confirmation: "as-shown",
 };
 
 /**

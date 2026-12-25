@@ -159,7 +159,10 @@ connector is `garamsh/garam-bot-operator`'s interface
   tombstone is a delete at the next generation carrying the identifier
   alone. Deleting the instance, or the installation it is an instance
   of, cascades to its declarations and their log, all but the
-  identifiers.
+  identifiers. Deleting the organization has each cluster delete what it
+  runs first (`bot.Removal`,
+  [ADR-0422](./adr/0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
+  decisions 6 and 7).
 - **A declared object is refused at the write unless the connector
   would admit it**, and is stored as admitted:
   - interface 1's own parser, `manifest.Parse` of

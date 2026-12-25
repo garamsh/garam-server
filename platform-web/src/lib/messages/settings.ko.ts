@@ -13,6 +13,16 @@ export const settingsKo: Record<keyof typeof settingsEn, string> = {
     "지금 garam에 연결할 수 없어 삭제되는 항목을 알 수 없습니다. 잠시 뒤에 다시 시도하세요.",
   "settings.delete.nothing": "그 밖에 가진 것이 아직 없습니다.",
   "settings.delete.takes": "함께 사라지는 것:",
+  "settings.delete.app": "{name} 커넥터 (설치한 다른 조직 {n}곳에서 제거)",
+  "settings.delete.cluster": "{name}에 있는 봇 {n}개의 저장소",
+  "settings.delete.keeps": "남는 것:",
+  "settings.delete.orders": "다른 사람이 넣은 주문 {n}건",
+  "settings.delete.clusterKept":
+    "{name}에 있는 봇 {n}개와 저장소 (지금 연결할 수 없음)",
+  "settings.delete.changed":
+    "그사이 구성원, 커넥터를 설치한 조직 또는 클러스터의 연결이 바뀌었습니다. 위의 내용을 다시 확인하세요.",
+  "settings.delete.busy":
+    "클러스터에서 봇과 저장소를 아직 지우고 있습니다. 잠시 뒤에 다시 삭제하세요.",
   "settings.kind.members.one": "멤버십",
   "settings.kind.members.many": "멤버십",
   "settings.kind.groups.one": "팀",

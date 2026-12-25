@@ -385,6 +385,14 @@ describe("Admin's overview", () => {
               detail: "member",
               at: "2026-12-12T00:00:00Z",
             },
+            {
+              id: "app:1",
+              kind: "app_owner_deleted",
+              who: "grn:root/iam/org/birch",
+              whoName: "Birch",
+              detail: "Notes",
+              at: "2026-12-11T12:00:00Z",
+            },
           ],
         }),
       ),
@@ -397,6 +405,11 @@ describe("Admin's overview", () => {
     ).toBeInTheDocument();
     expect(
       within(recent).getByText("Mina joined as Member"),
+    ).toBeInTheDocument();
+    expect(
+      within(recent).getByText(
+        "Notes was removed: Birch, which owned it, was deleted",
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Mail everyone" }),

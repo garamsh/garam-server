@@ -3202,3 +3202,8 @@ ADRs:
   conversation alone, and is stopped by them; the names a PC's bots give
   their works are sealed for their owner alone; the server's side of
   garam ADR-0417; supersedes in part 0413; accepted, not built
+- [0422](./adr/0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
+  — a deletion is of what the preview showed, compared under the
+  organization's lock; its clusters delete its bots and their storage
+  first; orders others placed stay with them, and an organization reads
+  why an app of another is gone; accepted, built

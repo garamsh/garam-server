@@ -279,7 +279,9 @@ func (s *fakeOAuthStateStore) Consume(_ context.Context, state string) (string, 
 // project, membership, and invitation methods the API exercises.
 type fakeOrgStore struct {
 	org.Store
-	mu             sync.Mutex
+	mu sync.Mutex
+	// installed is what a deletion reaches in other organizations.
+	installed      []org.InstalledApp
 	orgs           map[string]*org.Organization
 	groups         map[string]*org.Group
 	groupMembers   map[string][]grn.GRN
@@ -385,6 +387,26 @@ func (s *fakeOrgStore) DeleteOrg(ctx context.Context, g grn.GRN) error {
 	delete(s.orgs, g.String())
 	raise(ctx, "org", g)
 	return nil
+}
+
+func (s *fakeOrgStore) DeletionReach(_ context.Context, g grn.GRN) (org.Reach, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	reach := org.Reach{Installed: s.installed}
+	for _, m := range s.members {
+		if m.Organization == g {
+			reach.Members = append(reach.Members, m.User)
+		}
+	}
+	return reach, nil
+}
+
+func (s *fakeOrgStore) BeginDeletion(ctx context.Context, g grn.GRN, confirmed org.Confirmation) error {
+	reach, err := s.DeletionReach(ctx, g)
+	if err != nil {
+		return err
+	}
+	return confirmed.Check(reach)
 }
 
 func (s *fakeOrgStore) ListOrgsByMember(_ context.Context, userGRN grn.GRN, _ listfilter.Filter) ([]*org.Organization, error) {
@@ -1599,7 +1621,7 @@ func (s *fakeAppStore) ListInstallations(_ context.Context, orgGRN grn.GRN) ([]*
 	return out, nil
 }
 
-func (s *fakeAppStore) DeleteInstallation(_ context.Context, g grn.GRN) ([]grn.GRN, error) {
+func (s *fakeAppStore) DeleteInstallation(_ context.Context, g grn.GRN, _ app.Ending) ([]grn.GRN, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.installations[g.String()]; !ok {
@@ -2078,6 +2100,8 @@ type fakeDeclarations struct {
 	// botIDs are the identifiers the organization's bot records
 	// hold, which no new declaration takes (ADR-0189).
 	botIDs map[string]bool
+	// silent are the instances that cannot be told to delete anything.
+	silent map[grn.GRN]bool
 }
 
 func newFakeDeclarations(records *fakeAppStore) *fakeDeclarations {
@@ -2131,6 +2155,42 @@ func (s *fakeDeclarations) Tombstone(_ context.Context, g grn.GRN, id string) (b
 	s.seq++
 	s.written[id] = s.seq
 	return *d, nil
+}
+
+func (s *fakeDeclarations) TombstoneAll(ctx context.Context, g grn.GRN) error {
+	live, err := s.ListDeclarations(ctx, g)
+	if err != nil {
+		return err
+	}
+	for _, d := range live {
+		if _, err := s.Tombstone(ctx, g, d.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PlacesRunning answers each instance that holds a live declaration: one
+// deletes what it is told to at once, but for those s.silent names.
+func (s *fakeDeclarations) PlacesRunning(_ context.Context, orgGRN grn.GRN) ([]bot.RunningPlace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	places := map[grn.GRN]*bot.RunningPlace{}
+	for _, d := range s.declarations {
+		if d.Tombstoned || d.Instance.Organization != orgGRN.Identifier {
+			continue
+		}
+		if places[d.Instance] == nil {
+			places[d.Instance] = &bot.RunningPlace{Instance: d.Instance, Name: d.Instance.Identifier, Declared: true, Reachable: !s.silent[d.Instance]}
+		}
+		places[d.Instance].Bots++
+	}
+	out := []bot.RunningPlace{}
+	for _, p := range places {
+		out = append(out, *p)
+	}
+	slices.SortFunc(out, func(a, b bot.RunningPlace) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
 }
 
 func (s *fakeDeclarations) GetDeclaration(_ context.Context, g grn.GRN, id string) (bot.Declaration, error) {
@@ -2280,6 +2340,11 @@ func (p *fakePolicies) Purge(ctx context.Context, purge policyrelay.Purge) ([]st
 		}
 	}
 	return removed, nil
+}
+
+// List answers none: a test that counts policies brings its own.
+func (p *fakePolicies) List(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Policy, error) {
+	return nil, nil
 }
 
 // isActive reports whether the policy id names stands and was

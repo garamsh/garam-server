@@ -21,6 +21,7 @@ var (
 	ErrOrderDone     = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.delivered", "a delivered order is not withdrawn; ask for changes instead", nil)
 	ErrOrderFor      = errorx.NewWithCode(errorx.KindInvalidArgument, "order.for", "an order is placed for yourself, for an organization you are a member of with the right to order, or for a bot of yours", nil)
 	ErrOrderMessage  = errorx.NewWithCode(errorx.KindInvalidArgument, "order.message", "a message is not empty and at most 10000 characters", nil)
+	ErrMakerDeleted  = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.maker_deleted", "the organization that took this order was deleted", nil)
 	ErrOrderGone     = errorx.NewWithCode(errorx.KindFailedPrecondition, "order.gone", "the maker no longer keeps the work of this order", nil)
 	ErrFileName      = errorx.NewWithCode(errorx.KindInvalidArgument, "order.file_name", "a file has a name of 1 to 200 characters, without a path or control characters", nil)
 	ErrFileSize      = errorx.NewWithCode(errorx.KindInvalidArgument, "order.file_size", "a file is at most 8 MiB", nil)
@@ -124,7 +125,7 @@ const (
 type Turn string
 
 // The turns of an order. A delivered or withdrawn order waits for
-// nobody.
+// nobody, and neither does one whose maker was deleted.
 const (
 	TurnOrderer Turn = "orderer"
 	TurnMaker   Turn = "maker"
@@ -242,7 +243,11 @@ type Order struct {
 	ProductName string
 	// Maker is the organization that makes the product; the order
 	// records it, so that a count on its plan can read it.
-	Maker    grn.GRN
+	Maker grn.GRN
+	// MakerDeleted says that organization was deleted. Its identifier may
+	// name another since, so Maker then decides nothing.
+	MakerDeleted bool
+
 	PlacedBy string
 	ForKind  ForKind
 	For      string
@@ -355,6 +360,9 @@ type Market interface {
 	// Usage answers what the organization's products received this
 	// month against the limits it set.
 	Usage(ctx context.Context, org grn.GRN) (Usage, error)
+	// OrdersOfOthers counts the orders the organization received that
+	// neither it nor a bot of it placed: those that outlive it.
+	OrdersOfOthers(ctx context.Context, org grn.GRN) (int, error)
 	// SetLimits replaces the organization's limits.
 	SetLimits(ctx context.Context, org grn.GRN, l Limits) error
 	// Placed lists the orders by placed by, newest first.

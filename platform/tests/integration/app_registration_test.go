@@ -159,7 +159,7 @@ func TestAppKeyExchange_IsRefusedOnceTheKeyOrTheAppIsGone(t *testing.T) {
 	assert.ErrorIs(t, err, operator.ErrClientInvalid, "the installation revoked")
 	execSQL(t, p, "UPDATE installations SET revoked_at = NULL WHERE grn = '"+installation.GRN.String()+"'")
 
-	_, err = s.DeleteInstallation(ctx, installation.GRN)
+	_, err = s.DeleteInstallation(ctx, installation.GRN, app.EndedByItsOrganization)
 	require.NoError(t, err)
 	_, err = principals.ResolveInstallationToken(ctx, token.Value)
 	assert.ErrorIs(t, err, app.ErrTokenInvalid, "the app uninstalled")

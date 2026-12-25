@@ -12,6 +12,17 @@ export const settingsEn = {
     "garam can't be reached right now, so it can't say what this deletes. Try again in a moment.",
   "settings.delete.nothing": "It holds nothing else yet.",
   "settings.delete.takes": "It takes with it:",
+  "settings.delete.app":
+    "The connector {name} (uninstalled from other organizations: {n})",
+  "settings.delete.cluster": "Storage of bots on {name}: {n}",
+  "settings.delete.keeps": "What stays:",
+  "settings.delete.orders": "Orders others placed: {n}",
+  "settings.delete.clusterKept":
+    "Bots on {name}, with their storage: {n} (can’t be reached now)",
+  "settings.delete.changed":
+    "The members, the organizations using its connectors or a cluster’s connection changed meanwhile. Check what is listed above again.",
+  "settings.delete.busy":
+    "The clusters are still removing the bots and their storage. Delete it again in a moment.",
   "settings.kind.members.one": "membership",
   "settings.kind.members.many": "memberships",
   "settings.kind.groups.one": "team",

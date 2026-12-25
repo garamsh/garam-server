@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -49,7 +50,7 @@ var botEnds = map[string]func(t *testing.T, w taskWorld, name string) (string, f
 		connector := installConnector(t, w.w)
 		instance := instancesOf(t, w.w.pool, connector, 1)[0]
 		return declareClusterBot(t, w.w, instance, name).String(), func() error {
-			_, err := apppg.New(w.w.pool).DeleteInstallation(context.Background(), connector.GRN)
+			_, err := apppg.New(w.w.pool).DeleteInstallation(context.Background(), connector.GRN, app.EndedByItsOrganization)
 			return err
 		}
 	},

@@ -29,7 +29,9 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 
 // `revalidatePath` needs a request scope the test does not run in.
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+const { revalidatePath } = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath }));
+vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 
 /** Shows where the action's `redirect()` was sending the reader. */
 class Navigation extends Component<
@@ -87,6 +89,60 @@ describe("delete organization dialog", () => {
     expect(dialog.queryByText(/certificate authority/i)).toBeNull();
   });
 
+  it("says what reaches past the organization, and what stays", async () => {
+    const { dialog } = await open({
+      status: "ok",
+      preview: {
+        ...acmeDeletionPreview,
+        apps: [{ name: "Notes", organizations: 2 }],
+        clusters: [
+          { name: "seoul", bots: 3, reachable: true },
+          { name: "busan", bots: 1, reachable: false },
+        ],
+        ordersKept: 4,
+      },
+    });
+
+    const [goes, stays] = dialog.getAllByRole("list").map((list) =>
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    );
+    expect(goes?.slice(-2)).toEqual([
+      "The connector Notes (uninstalled from other organizations: 2)",
+      "Storage of bots on seoul: 3",
+    ]);
+    expect(stays).toEqual([
+      "Orders others placed: 4",
+      "Bots on busan, with their storage: 1 (can’t be reached now)",
+    ]);
+  });
+
+  it.each([
+    ["org.changed", /changed meanwhile/],
+    ["org.clusters_busy", /still removing/],
+  ])(
+    "keeps the dialog open and reads the preview again on %s",
+    async (reason, said) => {
+      revalidatePath.mockClear();
+      server.use(
+        http.delete(`${API_URL}/v1/orgs/:org`, () =>
+          problem(409, "failed_precondition", "refused", { reason }),
+        ),
+      );
+      const { user, dialog } = await open();
+      await enter(user, dialog.getByLabelText(/Type Acme to confirm/), "Acme");
+      await user.click(
+        dialog.getByRole("button", { name: "Delete organization" }),
+      );
+
+      expect(await dialog.findByText(said)).toHaveAttribute("role", "alert");
+      expect(revalidatePath).toHaveBeenCalledExactlyOnceWith(
+        "/console/orgs/acme/settings",
+      );
+    },
+  );
+
   it("reads the preview again each time the dialog opens", async () => {
     refresh.mockClear();
     const user = userEvent.setup();
@@ -108,7 +164,7 @@ describe("delete organization dialog", () => {
     ) as typeof acmeDeletionPreview.counts;
     const { dialog } = await open({
       status: "ok",
-      preview: { counts: none },
+      preview: { ...acmeDeletionPreview, counts: none },
     });
 
     expect(dialog.getByText("It holds nothing else yet.")).toBeInTheDocument();
@@ -161,7 +217,8 @@ describe("delete organization dialog", () => {
     const deleted: string[] = [];
     server.use(
       http.delete(`${API_URL}/v1/orgs/:org`, ({ request }) => {
-        deleted.push(new URL(request.url).pathname);
+        const { pathname, search } = new URL(request.url);
+        deleted.push(pathname + search);
         return new HttpResponse(null, { status: 204 });
       }),
     );
@@ -179,7 +236,7 @@ describe("delete organization dialog", () => {
     expect(
       await screen.findByText("NEXT_REDIRECT:/console/orgs"),
     ).toBeInTheDocument();
-    expect(deleted).toEqual(["/v1/orgs/acme"]);
+    expect(deleted).toEqual(["/v1/orgs/acme?confirmation=as-shown"]);
   });
 
   it("renders a refusal in the dialog rather than throwing", async () => {

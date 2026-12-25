@@ -28,6 +28,15 @@ const (
 	codeDeadlock        = "40P01" // 40P01 deadlock_detected
 )
 
+// ErrOrgDeleting refuses what joins an organization that is being
+// deleted: a member, an installation and a declaration. Migration
+// 000216's triggers raise it by the constraint name orgDeleting, whatever
+// store writes the row (ADR-0422).
+var ErrOrgDeleting = errorx.NewWithCode(errorx.KindFailedPrecondition, "org.deleting",
+	"the organization is being deleted", nil)
+
+const orgDeleting = "org_deleting"
+
 // IsForeignKeyViolation reports whether err is postgres refusing a
 // statement on a foreign key.
 //
@@ -66,7 +75,8 @@ func IsDeadlock(err error) bool {
 //	                          the column's check is a caller mistake,
 //	                          not an outage.
 //	P0001 (raise_exception)  → KindFailedPrecondition: a trigger that
-//	                          fires is a system-state refusal.
+//	                          fires is a system-state refusal. One that
+//	                          names orgDeleting is ErrOrgDeleting.
 //	a lost connection        → KindUnavailable; see [connectionLost].
 //	anything else            → wrapped with op and the chain's kind.
 func Classify(err error, op string, notFound, conflict error) error {
@@ -95,6 +105,9 @@ func Classify(err error, op string, notFound, conflict error) error {
 		case codeCheckViolation:
 			return errorx.Wrap(err, op, errorx.KindInvalidArgument)
 		case codeRaiseException:
+			if pgErr.ConstraintName == orgDeleting {
+				return ErrOrgDeleting
+			}
 			return errorx.Wrap(err, op, errorx.KindFailedPrecondition)
 		}
 		return errorx.Wrap(err, op)

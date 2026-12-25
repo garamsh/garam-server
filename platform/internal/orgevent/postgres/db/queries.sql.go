@@ -172,6 +172,10 @@ SELECT 'bot-model-limit:' || bu.instance_grn || ':' || bu.source || ':' || bu.ev
 FROM bot_model_usage bu JOIN bot_declarations bd ON bd.id = bu.bot_id
 WHERE bu.org_grn = $1 AND bu.limit_kind IS NOT NULL AND bu.at <= $2
     AND bot_is('grn:' || grn_id(bu.org_grn) || '/iam/bot/' || bu.bot_id, 'declared')
+UNION ALL
+SELECT 'installation-ended:' || n.id::text, n.kind, n.owner_grn, n.owner_name, n.app_name, n.at
+FROM installation_endings n
+WHERE n.org_grn = $1 AND n.at <= $2
 ) e
 WHERE e.at < $2 OR (e.at = $2 AND e.id < $3::text)
 ORDER BY e.at DESC, e.id DESC

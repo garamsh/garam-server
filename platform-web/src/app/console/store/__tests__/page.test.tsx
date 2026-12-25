@@ -405,6 +405,33 @@ describe("the Store", () => {
       unmount?.();
     }
   });
+
+  it("offers only withdrawal where the maker was deleted, and says so", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/store/orders/${ORDER}`, () =>
+        HttpResponse.json({
+          order: {
+            ...order,
+            state: "open",
+            makerDeleted: true,
+            deliveredAt: undefined,
+          },
+          files: [],
+          steps: [],
+          messages: [],
+        }),
+      ),
+    );
+    await renderServerComponent(
+      MyOrderPage({ params: Promise.resolve({ order: ORDER }) }),
+    );
+
+    expect(screen.getByText(/was deleted, so nobody answers/)).toBeVisible();
+    expect(
+      screen.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Withdraw"]);
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
 });
 
 describe("a product's cover", () => {

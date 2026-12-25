@@ -230,6 +230,14 @@ const OrgDeletionPreviewParser = parserFor<OrgDeletionPreview>()(
       bots: CountParser,
       operators: CountParser,
     }),
+    apps: z.array(
+      z.object({ name: z.string(), organizations: CountParser.min(1) }),
+    ),
+    clusters: z.array(
+      z.object({ name: z.string(), bots: CountParser, reachable: z.boolean() }),
+    ),
+    ordersKept: CountParser,
+    confirmation: z.string(),
   }),
 );
 

@@ -1,0 +1,419 @@
+package integration_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/garamsh/garam-server/platform/internal/app"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/product"
+	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// TestOrgDeletion_AnOrderStaysWithWhoPlacedIt deletes a maker that holds
+// an order of another person and one placed for itself: the first is read
+// as it was, asks nothing of anybody, and is no order of an organization
+// that takes the identifier later; the second goes.
+func TestOrgDeletion_AnOrderStaysWithWhoPlacedIt(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "ordermaker")
+	store := productpg.New(w.pool)
+	maker, orderer := w.owner.String(), grnOf("user", "orderer").String()
+	p, err := store.Create(ctx, w.org, product.Draft{Name: "mugs", Manager: maker})
+	require.NoError(t, err)
+	make1, err := store.AddProcess(ctx, w.org, p.ID, product.ProcessDraft{Name: "Make", Owner: maker})
+	require.NoError(t, err)
+	_, err = store.Promote(ctx, w.org, p.ID, product.Promotion{Title: "Blue mugs", Summary: "Made to order"})
+	require.NoError(t, err)
+	_, err = store.Publish(ctx, w.org, p.ID, true)
+	require.NoError(t, err)
+
+	delivered, err := store.Place(ctx, p.ID, orderer, product.OrderDraft{Title: "A mug", Request: "Blue", For: product.ForMe}, orderer)
+	require.NoError(t, err)
+	_, err = store.Say(ctx, delivered.ID, product.Message{Author: maker, Side: product.Maker, Kind: product.KindMessage, Body: "Which blue?"})
+	require.NoError(t, err)
+	file, err := store.AddResult(ctx, delivered.ID, product.Upload{Name: "mug.png", MediaType: "image/png", Data: []byte("png")})
+	require.NoError(t, err)
+	board, err := store.Board(ctx, w.org, p.ID)
+	require.NoError(t, err)
+	require.Len(t, board.Items, 1)
+	require.Equal(t, make1.ID, board.Items[0].Process)
+	_, err = store.ChangeItem(ctx, w.org, board.Items[0].ID, "A mug", "A blue mug.")
+	require.NoError(t, err)
+	_, err = store.Finish(ctx, w.org, maker, board.Items[0].ID)
+	require.NoError(t, err)
+	open, err := store.Place(ctx, p.ID, orderer, product.OrderDraft{Title: "Another", For: product.ForMe}, orderer)
+	require.NoError(t, err)
+	own, err := store.Place(ctx, p.ID, maker, product.OrderDraft{Title: "Ours", For: product.ForOrganization}, w.org.String())
+	require.NoError(t, err)
+	botsOwn, err := store.Place(ctx, p.ID, maker, product.OrderDraft{Title: "Our bot's", For: product.ForBot},
+		bot.BotGRN(w.org.Identifier, "reg-0123456789abcdef").String())
+	require.NoError(t, err)
+	kept, err := store.OrdersOfOthers(ctx, w.org)
+	require.NoError(t, err)
+	assert.Equal(t, 2, kept)
+
+	require.NoError(t, w.orgs.DeleteOrg(ctx, w.org))
+
+	for _, id := range []string{own.ID, botsOwn.ID} {
+		_, err = store.Order(ctx, id)
+		assert.ErrorIs(t, err, product.ErrOrderNotFound, "an order the maker placed with itself goes with it")
+	}
+	mine, err := store.Placed(ctx, orderer)
+	require.NoError(t, err)
+	assert.Len(t, mine, 2)
+	o, err := store.Order(ctx, delivered.ID)
+	require.NoError(t, err)
+	assert.True(t, o.MakerDeleted)
+	assert.Equal(t, w.org, o.Maker)
+	assert.Empty(t, o.Product)
+	assert.Equal(t, "mugs", o.ProductName)
+	assert.Equal(t, "A blue mug.", o.Result)
+	messages, err := store.Messages(ctx, o.ID)
+	require.NoError(t, err)
+	assert.Len(t, messages, 1)
+	_, data, err := store.File(ctx, o.ID, file.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("png"), data)
+
+	_, err = store.Say(ctx, o.ID, product.Message{Author: orderer, Side: product.Orderer, Kind: product.KindMessage, Body: "Hello?"})
+	assert.ErrorIs(t, err, product.ErrMakerDeleted)
+	_, err = store.AskChanges(ctx, o.ID, orderer, "Red")
+	assert.ErrorIs(t, err, product.ErrMakerDeleted)
+	waiting, err := store.Order(ctx, open.ID)
+	require.NoError(t, err)
+	assert.Equal(t, product.TurnNone, waiting.Turn, "nobody is left to answer it")
+	withdrawn, err := store.Withdraw(ctx, open.ID)
+	require.NoError(t, err)
+	assert.Equal(t, product.OrderWithdrawn, withdrawn.State)
+
+	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(w.org, "another by the same identifier")))
+	received, err := store.Received(ctx, w.org, "")
+	require.NoError(t, err)
+	assert.Empty(t, received)
+}
+
+// published registers slug in acme, makes it public and has it reviewed.
+func publishedApp(t *testing.T, s *apppg.Store, slug string) *app.App {
+	t.Helper()
+	a, err := app.NewApp(orgRootGRN("acme"), app.Registration{Slug: slug, Name: slug, Instances: app.InstancesOne}, grn.Actions())
+	require.NoError(t, err)
+	a, err = s.CreateApp(t.Context(), a)
+	require.NoError(t, err)
+	public := app.VisibilityPublic
+	pending, err := s.ChangeApp(t.Context(), a.GRN, false, func(held *app.App) error {
+		return held.Apply(app.Change{Visibility: &public}, grn.Actions())
+	})
+	require.NoError(t, err)
+	approved, err := s.ChangeApp(t.Context(), a.GRN, false, func(held *app.App) error {
+		return held.Approve(pending.Review.Number)
+	})
+	require.NoError(t, err)
+	return approved
+}
+
+// TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone takes one app of acme
+// away in each of the three ways, and has globex, which installed them
+// all, uninstall a fourth itself.
+func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s, _ := registered(t, p, "reports")
+	installed := map[string]*app.Installation{}
+	for _, slug := range []string{"deleted-app", "unpublished-app", "left-app", "own-doing"} {
+		installed[slug] = install(t, s, "globex", publishedApp(t, s, slug))
+	}
+	install(t, s, "acme", must(s.GetApp(ctx, installed["deleted-app"].App))(t))
+	lifecycle := app.Lifecycle{Store: s, Policies: &purgeRecorder{}}
+	actor := grn.New("acme", "user", "ada")
+	reach, err := orgpg.New(p).DeletionReach(ctx, orgRootGRN("acme"))
+	require.NoError(t, err)
+	assert.Len(t, reach.Installed, 4, "the owner's own installation reaches nobody else")
+
+	_, err = lifecycle.Delete(ctx, actor, must(s.GetApp(ctx, installed["deleted-app"].App))(t))
+	require.NoError(t, err)
+	_, err = lifecycle.Unpublish(ctx, actor, installed["unpublished-app"].App)
+	require.NoError(t, err)
+	_, err = lifecycle.Uninstall(ctx, actor, installed["own-doing"])
+	require.NoError(t, err)
+	told := func(slug string) map[string]orgevent.Kind {
+		events, err := orgeventpg.New(p).Events(ctx, orgRootGRN(slug), listfilter.Filter{Limit: 50})
+		require.NoError(t, err)
+		out := map[string]orgevent.Kind{}
+		for _, e := range events {
+			if e.Kind == orgevent.AppDeleted || e.Kind == orgevent.AppUnpublished || e.Kind == orgevent.AppOwnerDeleted {
+				assert.Equal(t, orgRootGRN("acme"), e.Who)
+				assert.Equal(t, "acme", e.WhoName)
+				out[e.Detail] = e.Kind
+			}
+		}
+		return out
+	}
+	assert.Empty(t, told("acme"), "the owner reads nothing of its own doing")
+	_, err = lifecycle.EndOrg(ctx, actor, orgRootGRN("acme"))
+	require.NoError(t, err)
+	require.NoError(t, orgpg.New(p).DeleteOrg(ctx, orgRootGRN("acme")))
+
+	assert.Equal(t, map[string]orgevent.Kind{
+		"deleted-app": orgevent.AppDeleted, "unpublished-app": orgevent.AppUnpublished, "left-app": orgevent.AppOwnerDeleted,
+	}, told("globex"), "and stays told once the owner is gone")
+}
+
+func must[T any](v T, err error) func(*testing.T) T {
+	return func(t *testing.T) T {
+		t.Helper()
+		require.NoError(t, err)
+		return v
+	}
+}
+
+// contacts records that place's connector made a request ago.
+func contacts(t *testing.T, p *pgxpool.Pool, place grn.GRN, ago time.Duration) {
+	t.Helper()
+	execSQL(t, p, `INSERT INTO instance_contacts (instance_grn, last_contact_at) VALUES ($1, now() - $2::interval)
+		ON CONFLICT (instance_grn) DO UPDATE SET last_contact_at = EXCLUDED.last_contact_at`, place.String(), ago.String())
+}
+
+// running is a report of a place that runs the declarations ids.
+func running(mode string, ids ...string) bot.Report {
+	r := bot.Report{ObservedAt: time.Now(), Declarations: []bot.DeclarationOutcome{}, Objects: []bot.ReportedObject{},
+		Connector: bot.ReportConnector{Version: "0.1.0", Mode: mode, Namespaces: []string{"team-a"}}}
+	for _, id := range ids {
+		r.Objects = append(r.Objects, bot.ReportedObject{APIVersion: "bot.garam.sh/v1alpha1", Kind: "Bot", Namespace: "team-a",
+			Name: id, Owner: bot.OwnerGaram, DeclarationID: id, Generation: 1, Status: json.RawMessage(`{}`)})
+	}
+	return r
+}
+
+func leavesNothing(grn.GRN) bool { return false }
+
+// TestOrgDeletion_WaitsForAClusterToReportItsBotsGone holds that what is
+// declared is deleted through the connector first: a deletion goes on
+// once the report that follows names none of it, and not on one from
+// before, nor on one that left its objects out.
+func TestOrgDeletion_WaitsForAClusterToReportItsBotsGone(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := botpg.New(p)
+	at := declarationRecords(t, p, 2)
+	place, never := at[0], at[1]
+	for _, id := range []string{"mira", "noah"} {
+		_, _, err := s.Declare(ctx, place, id, object(t, id))
+		require.NoError(t, err)
+	}
+	_, _, err := s.Declare(ctx, never, "unborn", object(t, "unborn"))
+	require.NoError(t, err)
+	contacts(t, p, place, 0)
+	require.NoError(t, s.KeepReport(ctx, place, running("apply", "mira", "noah")))
+	places, err := s.PlacesRunning(ctx, orgRootGRN("acme"))
+	require.NoError(t, err)
+	require.Len(t, places, 1, "an instance whose connector never came runs nothing")
+	assert.Equal(t, 2, places[0].Bots)
+	assert.True(t, places[0].Declared)
+	assert.True(t, places[0].Reachable)
+
+	brief := bot.Removal{Store: s, Within: 100 * time.Millisecond, Every: 10 * time.Millisecond}
+	assert.ErrorIs(t, brief.End(ctx, orgRootGRN("acme"), leavesNothing), bot.ErrPlacesBusy)
+	changes := page(t, s, place, "c.2", 10).Changes
+	require.Len(t, changes, 2, "each is told to be deleted once, however long it waited")
+	for _, c := range changes {
+		assert.Equal(t, bot.OpDelete, c.Op)
+	}
+	require.NoError(t, s.KeepReport(ctx, place, running("apply", "noah")))
+	assert.ErrorIs(t, brief.End(ctx, orgRootGRN("acme"), leavesNothing), bot.ErrPlacesBusy)
+	omitted := running("apply")
+	omitted.ObjectsOmitted = 1
+	require.NoError(t, s.KeepReport(ctx, place, omitted))
+	assert.ErrorIs(t, brief.End(ctx, orgRootGRN("acme"), leavesNothing), bot.ErrPlacesBusy)
+
+	// The connector reports while the deletion waits.
+	patient := bot.Removal{Store: s, Within: 30 * time.Second, Every: 10 * time.Millisecond}
+	ended := make(chan error, 1)
+	go func() { ended <- patient.End(ctx, orgRootGRN("acme"), leavesNothing) }()
+	require.NoError(t, s.KeepReport(ctx, place, running("apply")))
+	assert.NoError(t, <-ended)
+	places, err = s.PlacesRunning(ctx, orgRootGRN("acme"))
+	require.NoError(t, err)
+	assert.Empty(t, places)
+}
+
+// TestOrgDeletion_LeavesAClusterItCannotTellOnlyWhereThatWasShown holds
+// each way a cluster cannot be told, and that a deletion goes on without
+// it only where its owner was shown so.
+func TestOrgDeletion_LeavesAClusterItCannotTellOnlyWhereThatWasShown(t *testing.T) {
+	ctx := context.Background()
+	for name, make := range map[string]func(t *testing.T, p *pgxpool.Pool, s *botpg.Store, place grn.GRN){
+		"silent past its interval": func(t *testing.T, p *pgxpool.Pool, s *botpg.Store, place grn.GRN) {
+			require.NoError(t, s.KeepReport(ctx, place, running("apply", "mira")))
+			contacts(t, p, place, bot.DefaultContactInterval+bot.ContactGrace+time.Second)
+		},
+		"one that only reports": func(t *testing.T, p *pgxpool.Pool, s *botpg.Store, place grn.GRN) {
+			contacts(t, p, place, 0)
+			require.NoError(t, s.KeepReport(ctx, place, running("reportOnly", "mira")))
+		},
+		"one that has not deleted for minutes": func(t *testing.T, p *pgxpool.Pool, s *botpg.Store, place grn.GRN) {
+			contacts(t, p, place, 0)
+			_, err := s.Tombstone(ctx, place, "mira")
+			require.NoError(t, err)
+			require.NoError(t, s.KeepReport(ctx, place, running("apply", "mira")))
+			execSQL(t, p, `UPDATE bot_declarations SET updated_at = now() - $1::interval WHERE id = 'mira'`,
+				(bot.RemovalSlowAfter + time.Second).String())
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := pool(t)
+			truncate(t, p)
+			s := botpg.New(p)
+			place := declarationRecords(t, p, 1)[0]
+			_, _, err := s.Declare(ctx, place, "mira", object(t, "mira"))
+			require.NoError(t, err)
+			make(t, p, s, place)
+			removal := bot.Removal{Store: s, Within: 5 * time.Second, Every: 10 * time.Millisecond}
+
+			assert.ErrorIs(t, removal.End(ctx, orgRootGRN("acme"), leavesNothing), bot.ErrPlaceSilent)
+			shown := org.Confirm(org.Reach{}, []grn.GRN{place})
+			assert.NoError(t, removal.End(ctx, orgRootGRN("acme"), shown.Leaves))
+			_, err = s.GetDeclaration(ctx, place, "mira")
+			assert.ErrorIs(t, err, bot.ErrDeclarationNotFound, "it is told too, should it come back in time")
+		})
+	}
+}
+
+// TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting holds rule 4:
+// a deletion begins only of what was confirmed, and what would join is
+// refused from there until it is done or lapses.
+func TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	orgs, users := orgpg.New(p), userpg.New(p)
+	s, _ := registered(t, p, "reports")
+	acme := orgRootGRN("acme")
+	member := func(name string) *org.Membership {
+		g := grn.New(grn.RootOwner, user.ServiceType, name)
+		require.NoError(t, users.Create(ctx, user.New(g, name)))
+		return org.NewMembership(acme, g, org.RoleOwner)
+	}
+	owner, second, third := member("owner"), member("second"), member("third")
+	require.NoError(t, orgs.AddMember(ctx, owner))
+	shown := func() org.Confirmation {
+		reach, err := orgs.DeletionReach(ctx, acme)
+		require.NoError(t, err)
+		return org.Confirm(reach, nil)
+	}
+
+	alone := shown()
+	require.NoError(t, orgs.AddMember(ctx, second))
+	assert.ErrorIs(t, orgs.BeginDeletion(ctx, acme, alone), org.ErrOrgChanged, "a member joined after the preview")
+	both := shown()
+	a := publishedApp(t, s, "shared")
+	install(t, s, "globex", a)
+	assert.ErrorIs(t, orgs.BeginDeletion(ctx, acme, both), org.ErrOrgChanged, "an app of it was installed after the preview")
+	require.NoError(t, orgs.BeginDeletion(ctx, acme, shown()))
+
+	refused := func(do func() error) {
+		t.Helper()
+		assert.ErrorIs(t, do(), pgxerr.ErrOrgDeleting)
+	}
+	refused(func() error { return orgs.AddMember(ctx, third) })
+	require.NoError(t, orgs.CreateInvitation(ctx, org.NewInvitation("late", acme, org.RoleMember, owner.User, time.Now().Add(time.Hour))))
+	refused(func() error { _, err := orgs.AcceptInvitation(ctx, "late", third.User); return err })
+	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("initech"), "initech")))
+	refused(func() error {
+		i, err := app.NewInstallation(orgRootGRN("initech"), a, third.User, app.Scope{})
+		require.NoError(t, err)
+		_, err = s.CreateInstallation(ctx, i)
+		return err
+	})
+	require.NoError(t, orgs.AddMember(ctx, org.NewMembership(orgRootGRN("globex"), third.User, org.RoleOwner)), "the control: another organization is joined")
+
+	// It lapses, and then holds nothing back; whoever joined then is not
+	// deleted by a request that began before.
+	execSQL(t, p, `UPDATE org_deletions SET expires_at = now()`)
+	require.NoError(t, orgs.AddMember(ctx, third))
+	assert.ErrorIs(t, orgs.DeleteOrg(ctx, acme), org.ErrOrgChanged)
+	require.NoError(t, orgs.BeginDeletion(ctx, acme, shown()))
+	require.NoError(t, orgs.DeleteOrg(ctx, acme))
+}
+
+// TestOrgDeletion_GoesOnWithWhatItRemovedAlready holds that a request
+// sent again is taken with the confirmation it was sent with, though it
+// uninstalled an app since.
+func TestOrgDeletion_GoesOnWithWhatItRemovedAlready(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	orgs := orgpg.New(p)
+	s, _ := registered(t, p, "reports")
+	installed := install(t, s, "globex", publishedApp(t, s, "shared"))
+	reach, err := orgs.DeletionReach(ctx, orgRootGRN("acme"))
+	require.NoError(t, err)
+	shown, err := org.ParseConfirmation(org.Confirm(reach, nil).String())
+	require.NoError(t, err)
+	require.NoError(t, orgs.BeginDeletion(ctx, orgRootGRN("acme"), shown))
+	_, err = s.DeleteInstallation(ctx, installed.GRN, app.EndedAppOwnerDeleted)
+	require.NoError(t, err)
+
+	assert.NoError(t, orgs.BeginDeletion(ctx, orgRootGRN("acme"), shown))
+	execSQL(t, p, `UPDATE org_deletions SET expires_at = now()`)
+	assert.ErrorIs(t, orgs.BeginDeletion(ctx, orgRootGRN("acme"), shown), org.ErrOrgChanged, "once lapsed it is read anew")
+}
+
+// TestOrgDeletion_DeclaresNothingOnceItBegan holds the same for what is
+// declared on the organization's instances.
+func TestOrgDeletion_DeclaresNothingOnceItBegan(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := botpg.New(p)
+	place := declarationRecords(t, p, 1)[0]
+	_, _, err := s.Declare(ctx, place, "mira", object(t, "mira"))
+	require.NoError(t, err)
+	require.NoError(t, orgpg.New(p).BeginDeletion(ctx, orgRootGRN("acme"), org.Confirm(org.Reach{}, nil)))
+
+	_, _, err = s.Declare(ctx, place, "noah", object(t, "noah"))
+	assert.ErrorIs(t, err, pgxerr.ErrOrgDeleting)
+	_, _, err = s.Declare(ctx, place, "mira", object(t, "mira"))
+	assert.ErrorIs(t, err, pgxerr.ErrOrgDeleting)
+	assert.NoError(t, s.TombstoneAll(ctx, place))
+}
+
+// TestOrgDeletion_WhoJoinsAsItBeginsIsSeenOrRefused races joins with the
+// beginning of a deletion: one that lands before is a change, and one
+// after is refused, so none is a member the deletion did not read.
+func TestOrgDeletion_WhoJoinsAsItBeginsIsSeenOrRefused(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	orgs, users := orgpg.New(p), userpg.New(p)
+	for round := range 20 {
+		o := orgRootGRN(fmt.Sprint("race-", round))
+		require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(o, "race")))
+		g := grn.New(grn.RootOwner, user.ServiceType, fmt.Sprint("racer-", round))
+		require.NoError(t, users.Create(ctx, user.New(g, "racer")))
+		start, joined, begun := make(chan struct{}), make(chan error, 1), make(chan error, 1)
+		go func() { <-start; joined <- orgs.AddMember(ctx, org.NewMembership(o, g, org.RoleMember)) }()
+		go func() { <-start; begun <- orgs.BeginDeletion(ctx, o, org.Confirm(org.Reach{}, nil)) }()
+		close(start)
+		if join, begin := <-joined, <-begun; join == nil {
+			assert.ErrorIs(t, begin, org.ErrOrgChanged)
+		} else {
+			assert.ErrorIs(t, join, pgxerr.ErrOrgDeleting)
+			assert.NoError(t, begin)
+		}
+	}
+}

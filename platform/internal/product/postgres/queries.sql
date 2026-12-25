@@ -184,7 +184,7 @@ SELECT orders_per_month, orders_per_person_day, bot_hours_per_month FROM orgs WH
 UPDATE orgs SET orders_per_month = @orders_per_month, orders_per_person_day = @orders_per_person_day, bot_hours_per_month = @bot_hours_per_month WHERE grn = @org_grn;
 
 -- name: CountReceivedSince :one
-SELECT count(*)::int FROM store_orders WHERE maker_org_grn = @org_grn AND placed_at >= @since;
+SELECT count(*)::int FROM store_orders WHERE maker_org_grn = @org_grn::text AND placed_at >= @since;
 
 -- name: BotSecondsBetween :one
 -- The seconds the maker's items spent at a process a bot of the maker
@@ -207,30 +207,34 @@ FROM (
   JOIN product_moves mv ON mv.item_id = o.item_id
   CROSS JOIN LATERAL unnest(mv.to_processes) AS t(pid)
   JOIN product_processes p ON p.id = t.pid
-  WHERE o.maker_org_grn = @org_grn
+  WHERE o.maker_org_grn = @org_grn::text
     AND (p.owner_grn IN (SELECT b.grn FROM registered_bots b WHERE b.org_grn = @org_grn)
       OR p.owner_grn IN (SELECT a.grn FROM bots a WHERE a.org_grn = @org_grn))
 ) l;
 
+-- name: CountOrdersOfOthers :one
+SELECT count(*)::int FROM store_orders o
+WHERE o.maker_org_grn = @org_grn::text AND NOT order_is_makers_own(@org_grn::text, o.for_kind, o.for_grn);
+
 -- name: CountPlacedSince :one
-SELECT count(*)::int FROM store_orders WHERE placed_by_grn = @placed_by AND maker_org_grn = @maker_org AND placed_at >= @since;
+SELECT count(*)::int FROM store_orders WHERE placed_by_grn = @placed_by AND maker_org_grn = @maker_org::text AND placed_at >= @since;
 
 -- name: PlacedOrders :many
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
 FROM store_orders WHERE placed_by_grn = @placed_by ORDER BY placed_at DESC, id LIMIT @max;
 
 -- name: ReceivedOrders :many
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
 FROM store_orders
-WHERE maker_org_grn = @org_grn AND (sqlc.narg('product_id')::uuid IS NULL OR product_id = sqlc.narg('product_id')::uuid)
+WHERE maker_org_grn = @org_grn::text AND (sqlc.narg('product_id')::uuid IS NULL OR product_id = sqlc.narg('product_id')::uuid)
 ORDER BY placed_at DESC, id LIMIT @max;
 
 -- name: GetOrder :one
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
 FROM store_orders WHERE id = @id;
 
 -- name: LockOrder :one
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
 FROM store_orders WHERE id = @id FOR UPDATE;
 
 -- name: OrderSteps :many
