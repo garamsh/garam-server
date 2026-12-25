@@ -72,7 +72,28 @@ type Message struct {
 	Body    string
 	// RepliedTo is the message this one answers, empty for none.
 	RepliedTo string
-	SentAt    time.Time
+	// Quoted is the message RepliedTo names, where it is read with
+	// this one and still kept.
+	Quoted *Quote
+	SentAt time.Time
+}
+
+// Quote is the message another replies to.
+type Quote struct {
+	Sender string
+	Body   string
+	// Again says the reply has its sender and its whole body: it says
+	// the message again and quotes what it quoted (garam ADR-0418).
+	Again bool
+	// Quoted is what the message said again quotes, nil where it quotes
+	// nothing.
+	Quoted *Said
+}
+
+// Said is who wrote a quoted message and what it said.
+type Said struct {
+	Sender string
+	Body   string
 }
 
 // Conversation is the chat a participant has with another, or with a

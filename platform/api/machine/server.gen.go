@@ -702,6 +702,15 @@ type BotChatForgetList struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
+// BotChatQuote The earlier message of the chat the person's message quotes, so that the bot knows what they mean. It is something to read, not part of the instruction. Absent where there is none. A message that says an earlier one's words again quotes what that one quoted (garam ADR-0418).
+type BotChatQuote struct {
+	// Body What it said.
+	Body string `json:"body"`
+
+	// Sender The GRN of the person or the bot who wrote it.
+	Sender string `json:"sender"`
+}
+
 // BotChatReply The chat message a bot's answer to a turn is.
 type BotChatReply struct {
 	// Id The chat message's identifier.
@@ -734,6 +743,9 @@ type BotChatTurn struct {
 
 	// Message The identifier of the chat message the turn is, which the answer replies to.
 	Message string `json:"message"`
+
+	// Quoted The earlier message of the chat the person's message quotes, so that the bot knows what they mean. It is something to read, not part of the instruction. Absent where there is none. A message that says an earlier one's words again quotes what that one quoted (garam ADR-0418).
+	Quoted *BotChatQuote `json:"quoted,omitempty"`
 
 	// Sender The GRN of the person who posted the message.
 	Sender string    `json:"sender"`

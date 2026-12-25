@@ -63,6 +63,9 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 	turn := machinegen.BotChatTurn{
 		Id: t.ID, Conversation: t.Sender, Sender: t.Sender, Message: t.Message, Body: t.Body, SentAt: t.SentAt,
 	}
+	if q := t.Quoted; q != nil {
+		turn.Quoted = &machinegen.BotChatQuote{Sender: q.Sender, Body: q.Body}
+	}
 	if t.Context != "" {
 		turn.ContextId, turn.Continued = &t.Context, &t.Continued
 	}

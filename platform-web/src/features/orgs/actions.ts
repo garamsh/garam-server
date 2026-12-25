@@ -40,10 +40,15 @@ export {
   type PortRefusal,
 } from "./api/bot-workspace-ports";
 export {
+  deletePersonalBot,
+  type DeletePersonalBotState,
+} from "./api/delete-personal-bot";
+export {
   suspendOrgMember,
   type SuspendOrgMemberState,
 } from "./api/suspend-org-member";
 export { declareBot, type DeclareBotState } from "./api/declare-bot";
+export { offersNewDrawer } from "./api/offers-new-drawer";
 export { editBot, type EditBotState } from "./api/edit-bot";
 export {
   deleteConnection,
@@ -234,6 +239,7 @@ export {
   readCards,
   readDrafts,
 } from "./api/task-storage";
+export { getPage as readCoworkPage } from "./api/cowork-reads";
 export {
   createCoworkPort,
   CoworkError,

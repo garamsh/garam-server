@@ -11,7 +11,6 @@ import {
 import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 
-import { ChatMark } from "../../../../_components/chat-rows";
 import { ANSWER_MS } from "./answer-wait";
 
 const idle: RegistrationState = { status: "idle" };
@@ -76,7 +75,6 @@ export function Unanswered({
     return (
       <li>
         <div role="status" className="flex items-center gap-2.5">
-          <ChatMark grn={to} name={name} size={32} />
           <span className="sr-only">{t("chat.answering", { name })}</span>
           <span aria-hidden className="flex gap-1">
             <Dot />

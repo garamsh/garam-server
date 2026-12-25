@@ -2,6 +2,8 @@
 
 import { Command as CommandPrimitive } from "cmdk";
 import {
+  Archive,
+  Brain,
   Building2,
   Calendar,
   FolderGit2,
@@ -38,6 +40,8 @@ import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 import type { MessageKey } from "@/lib/messages";
 
 import { TYPE_ICON, coworkHref } from "./cowork/links";
+import { useNewPage } from "./cowork/new-page";
+import { useShellCowork } from "./cowork/report";
 import { CONSOLE_SECTIONS, orgHref, type ConsoleOrg } from "./navigation";
 import { useOrgShell } from "./org-shell";
 import { usePageActions } from "./page-actions";
@@ -227,6 +231,7 @@ export function CommandPaletteDialog({
   open,
   onOpenChange,
   actionsOnly,
+  coworkOnly = false,
   org,
   orgs,
 }: {
@@ -234,6 +239,8 @@ export function CommandPaletteDialog({
   onOpenChange: (open: boolean) => void;
   /** Lists the page's actions and nothing else. */
   actionsOnly: boolean;
+  /** Looks through Cowork's pages and files and nothing else. */
+  coworkOnly?: boolean;
   /** The organization on screen, when the caller holds it. */
   org: string | null;
   orgs: readonly ConsoleOrg[] | null;
@@ -244,7 +251,9 @@ export function CommandPaletteDialog({
   const shell = useOrgShell(org);
   const actions = usePageActions();
   const [search, setSearch] = useState("");
-  const mine = useMine(actionsOnly ? null : org, search);
+  // Whether the palette looks through everything it can.
+  const all = !actionsOnly && !coworkOnly;
+  const mine = useMine(all ? org : null, search);
   const locale = useLocale();
   // A page action opens its own dialog once this one has closed, so
   // the two never hold focus at once.
@@ -254,6 +263,12 @@ export function CommandPaletteDialog({
     onOpenChange(false);
     action();
   }
+
+  // What Cowork reported, while its pages are on screen.
+  const cowork = useShellCowork();
+  const create = useNewPage(cowork?.org ?? "", cowork, (href) =>
+    router.push(href),
+  );
 
   const hidden = new Set(shell?.hidden);
   const sections = org
@@ -285,7 +300,9 @@ export function CommandPaletteDialog({
           <DialogPrimitive.Title className="sr-only">
             {actionsOnly
               ? t("palette.title.actions")
-              : t("palette.title.search")}
+              : coworkOnly
+                ? t("cowork.find")
+                : t("palette.title.search")}
           </DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">
             {actionsOnly
@@ -301,7 +318,9 @@ export function CommandPaletteDialog({
                 placeholder={
                   actionsOnly
                     ? t("palette.placeholder.actions")
-                    : t("palette.placeholder.search")
+                    : coworkOnly
+                      ? t("cowork.find")
+                      : t("palette.placeholder.search")
                 }
                 className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-0"
               />
@@ -342,7 +361,7 @@ export function CommandPaletteDialog({
                       </CommandGroup>
                     ),
                 )}
-              {actions.length > 0 && (
+              {!coworkOnly && actions.length > 0 && (
                 <CommandGroup heading={t("palette.group.actions")}>
                   {actions.map((action) => (
                     <CommandItem
@@ -366,6 +385,7 @@ export function CommandPaletteDialog({
                 </CommandGroup>
               )}
               {org &&
+                !coworkOnly &&
                 found?.status === "ok" &&
                 found.found.map(
                   ({ kind, objects, more }) =>
@@ -421,6 +441,33 @@ export function CommandPaletteDialog({
                       </CommandGroup>
                     ),
                 )}
+              {coworkOnly &&
+                search.trim() === "" &&
+                cowork?.org === org &&
+                org !== null &&
+                cowork !== undefined && (
+                  <CommandGroup heading={t("nav.cowork")}>
+                    {cowork.tree
+                      .filter((page) => page.id !== cowork.memory)
+                      .map((page) => {
+                        const Icon = TYPE_ICON[page.kind];
+                        return (
+                          <CommandItem
+                            key={page.id}
+                            value={`cowork ${page.id}`}
+                            onSelect={() =>
+                              run(() => router.push(coworkHref(org, page.id)))
+                            }
+                          >
+                            <Icon />
+                            <span className="truncate">
+                              {page.title || t("cowork.w.untitled")}
+                            </span>
+                          </CommandItem>
+                        );
+                      })}
+                  </CommandGroup>
+                )}
               {org &&
                 found?.status === "ok" &&
                 found.cowork.pages.length > 0 && (
@@ -471,7 +518,7 @@ export function CommandPaletteDialog({
                   {t("palette.unanswered")}
                 </p>
               )}
-              {!actionsOnly && sections.length > 0 && org && (
+              {all && sections.length > 0 && org && (
                 <CommandGroup heading={t("palette.group.goTo")}>
                   {sections.map((entry) => (
                     <CommandItem
@@ -506,9 +553,31 @@ export function CommandPaletteDialog({
                       {t("cowork.w.trash")}
                     </CommandItem>
                   )}
+                  {cowork?.org === org && cowork.drawers && cowork.mayWrite && (
+                    <CommandItem
+                      value="section cowork drawer"
+                      keywords={[t("cowork.w.newDrawer"), t("nav.cowork")]}
+                      onSelect={() => run(() => void create(true))}
+                    >
+                      <Archive />
+                      {t("cowork.w.newDrawer")}
+                    </CommandItem>
+                  )}
+                  {cowork?.org === org && cowork.memory && (
+                    <CommandItem
+                      value="section cowork memory"
+                      keywords={[t("cowork.memory"), t("nav.cowork")]}
+                      onSelect={() =>
+                        run(() => router.push(coworkHref(org, cowork.memory)))
+                      }
+                    >
+                      <Brain />
+                      {t("cowork.memory")}
+                    </CommandItem>
+                  )}
                 </CommandGroup>
               )}
-              {!actionsOnly && (
+              {all && (
                 <CommandGroup heading={t("palette.group.organizations")}>
                   {(orgs ?? []).map((candidate) => (
                     <CommandItem
@@ -533,7 +602,7 @@ export function CommandPaletteDialog({
                   </CommandItem>
                 </CommandGroup>
               )}
-              {!actionsOnly && (
+              {all && (
                 <CommandGroup heading={t("palette.group.theme")}>
                   <CommandItem
                     value="theme-system"

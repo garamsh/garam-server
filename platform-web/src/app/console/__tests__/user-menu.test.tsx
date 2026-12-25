@@ -99,7 +99,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice");
 
-    await user.click(screen.getByRole("button", { name: "Display settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     expect(
       await screen.findByRole("menuitemradio", { name: "System" }),
     ).toHaveAttribute("aria-checked", "true");
@@ -113,7 +113,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice");
 
-    await user.click(screen.getByRole("button", { name: "Display settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     expect(
       await screen.findByRole("menuitemradio", { name: "Browser language" }),
     ).toHaveAttribute("aria-checked", "true");
@@ -128,9 +128,7 @@ describe("user menu", () => {
       const user = userEvent.setup();
       renderMenu("Alice");
 
-      await user.click(
-        screen.getByRole("button", { name: "Display settings" }),
-      );
+      await user.click(screen.getByRole("button", { name: "Settings" }));
       expect(
         await screen.findByRole("menuitemradio", { name: "English" }),
       ).toHaveAttribute("aria-checked", "true");
@@ -148,7 +146,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice", "ko");
 
-    await user.click(screen.getByRole("button", { name: "화면 설정" }));
+    await user.click(screen.getByRole("button", { name: "설정" }));
 
     expect(await screen.findByText("언어")).toBeInTheDocument();
   });
@@ -161,7 +159,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice");
 
-    await user.click(screen.getByRole("button", { name: "Display settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     expect(
       await screen.findByRole("menuitemcheckbox", { name: "Chats" }),
     ).toBeChecked();
@@ -188,7 +186,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice");
 
-    await user.click(screen.getByRole("button", { name: "Display settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
 
     expect(
       await screen.findByText("Your notification settings could not be read."),
@@ -201,7 +199,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice");
 
-    await user.click(screen.getByRole("button", { name: "Display settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(
       await screen.findByRole("menuitemcheckbox", { name: "Chats" }),
     );
@@ -218,7 +216,7 @@ describe("user menu", () => {
     const user = userEvent.setup();
     renderMenu("Alice", "ko");
 
-    await user.click(screen.getByRole("button", { name: "화면 설정" }));
+    await user.click(screen.getByRole("button", { name: "설정" }));
 
     expect(
       await screen.findByRole("menuitemcheckbox", { name: "넘겨받은 일" }),

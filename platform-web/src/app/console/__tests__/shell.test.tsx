@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http } from "msw";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -16,6 +17,7 @@ import { answerTasks, coworkTask } from "@/testing/mocks/cowork-tasks";
 import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
+import { MenuWidthProvider } from "@/lib/menu-width";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import type { OrgRole } from "@/app/console/_components/org-role";
 import type { ShellChats } from "@/app/console/_components/org-shell";
@@ -102,9 +104,8 @@ describe("the sidebar's top and foot", () => {
     expect(
       within(menu).getByRole("menuitem", { name: /Beta/ }),
     ).toHaveAttribute("aria-current", "true");
-    await user.keyboard("{Escape}");
     expect(
-      screen.getByRole("link", { name: "Join or create an organization" }),
+      within(menu).getByRole("menuitem", { name: "New organization" }),
     ).toHaveAttribute("href", "/console/orgs");
   });
 
@@ -117,9 +118,7 @@ describe("the sidebar's top and foot", () => {
     expect(screen.getByRole("button", { name: /Find/ })).toHaveTextContent(
       /^Find$/,
     );
-    expect(
-      screen.getByRole("button", { name: "Display settings" }),
-    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Settings" })).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Your account" }),
     ).toHaveTextContent("sauce");
@@ -148,7 +147,7 @@ describe("the sidebar's top and foot", () => {
 });
 
 describe("the menu", () => {
-  it("lists the person's own entries, then the organization's", () => {
+  it("lists the person's own entries, then the organization's", async () => {
     renderSidebar("admin");
 
     expect(entries(["My space"])).toEqual([
@@ -166,7 +165,10 @@ describe("the menu", () => {
       "href",
       "/console/documents",
     );
-    expect(screen.getByRole("link", { name: "Acme, home" })).toHaveAttribute(
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Acme, switch organization" }));
+    expect(screen.getByRole("menuitem", { name: /Acme/ })).toHaveAttribute(
       "href",
       "/console/orgs/acme",
     );
@@ -260,8 +262,12 @@ describe("the menu", () => {
       </LocaleProvider>,
     );
 
-    expect(screen.getByRole("link", { name: "Acme, home" })).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Beta, home" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Acme, switch organization" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Beta, switch organization" }),
+    ).toBeNull();
   });
 
   it("unfolds the entry that holds the page and no other", () => {
@@ -977,6 +983,15 @@ describe("the sidebar's frame while it is read", () => {
     expect(bar).toHaveClass("h-12", "md:hidden");
     expect(frame).toHaveClass("hidden", "md:flex");
   });
+
+  it("is drawn by the server at the width the request's cookie kept", () => {
+    const markup = renderToString(
+      <MenuWidthProvider width={360}>
+        <ShellSidebarFallback />
+      </MenuWidthProvider>,
+    );
+    expect(markup).toContain("width:360px");
+  });
 });
 
 describe("the menu's Inbox row", () => {
@@ -1127,5 +1142,64 @@ describe("the menu before the page's report is in", () => {
 
     expect(held(screen.getByText("Inbox"))).toBe(false);
     expect(held(row("Teams"))).toBe(false);
+  });
+});
+
+describe("Cowork entered", () => {
+  it("takes the column, and leads back to where it was entered from", () => {
+    path.current = "/console/orgs/acme/mail";
+    const view = renderSidebar("member");
+
+    path.current = "/console/orgs/acme/cowork";
+    view.rerender(sidebar("member"));
+
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/mail",
+    );
+    const menu = screen.getByRole("navigation", { name: "Cowork" });
+    expect(within(menu).getByRole("link", { name: "Recent" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    // The column's own rows are not drawn under it.
+    expect(screen.queryByRole("list", { name: "My space" })).toBeNull();
+  });
+
+  it("leads back to the organization's home once another is chosen", () => {
+    path.current = "/console/orgs/acme/mail";
+    const view = renderSidebar("member");
+
+    path.current = "/console/orgs/beta/cowork";
+    view.rerender(sidebar("member"));
+
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
+      "href",
+      "/console/orgs/beta",
+    );
+  });
+
+  it("leads back to the organization's home after a reload", () => {
+    // Another organization's screen leaves nothing kept, as a reload does.
+    path.current = "/console/orgs/beta/cowork";
+    renderSidebar("member").unmount();
+
+    path.current = "/console/orgs/acme/cowork";
+    renderSidebar("member");
+
+    expect(screen.getByRole("link", { name: "Back" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme",
+    );
+  });
+
+  it("is not entered for the organization's other pages", () => {
+    path.current = "/console/orgs/acme/mail";
+    renderSidebar("member");
+
+    expect(screen.queryByRole("link", { name: "Back" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Cowork menu" }),
+    ).toBeInTheDocument();
   });
 });
