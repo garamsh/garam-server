@@ -7,7 +7,7 @@ import { Button } from "@garam/design/ui/button";
 import type { Locale } from "@/lib/locale";
 
 import { AUTH_WORDS } from "../words";
-import { PasswordSignInForm } from "./password-sign-in-form";
+import { PasswordWayIn } from "./password-way-in";
 
 /**
  * The password way in under the provider buttons (#2460 §9). An
@@ -18,9 +18,11 @@ import { PasswordSignInForm } from "./password-sign-in-form";
  */
 export function PasswordSignInReveal({
   next = null,
+  providers,
   locale,
 }: {
   next?: string | null;
+  providers: readonly string[];
   locale: Locale;
 }) {
   const [open, setOpen] = useState(false);
@@ -36,7 +38,7 @@ export function PasswordSignInReveal({
   if (open) {
     return (
       <div ref={formBox} className="w-full">
-        <PasswordSignInForm next={next} locale={locale} />
+        <PasswordWayIn next={next} providers={providers} locale={locale} />
       </div>
     );
   }

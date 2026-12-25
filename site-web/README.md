@@ -17,9 +17,11 @@ Setup, the dev server, and the Playwright run command live in the
 ## Layout
 
 - `src/app/(marketing)/` — the landing page.
-- `src/app/(auth)/` — `/login` takes a username and a password beside
-  the buttons that start the backend OAuth flow, and `/register` turns
-  an invitation into an account. Both land on the console.
+- `src/app/(auth)/` — `/login` takes an email or a username and a
+  password beside the buttons that start the backend OAuth flow, and
+  replaces a forgotten password by a mailed code. `/register` makes an
+  account by a mailed code, or by a username where the api mails none.
+  Both land on the console.
 - `src/proxy.ts` — redirects every console path asked of this origin,
   `/device` included, to the console's, keeping path and query.
 - `src/features/` — `auth` and the invitation summary `/register`
