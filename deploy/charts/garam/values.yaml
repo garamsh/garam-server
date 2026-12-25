@@ -529,6 +529,11 @@ machine:
     # The Transit mount and the ecdsa-p256 key under it.
     mount: transit
     signingKey: ""
+    # The Transit key api.transit.coworkKey names, set for the listener
+    # to seal the words of a bot's work (ADR-0418); empty, it keeps a
+    # work's state and times and no word of it. With this set,
+    # signingKey may be empty.
+    coworkKey: ""
     # The Secret holding the PEM root OpenBao's certificate is verified
     # against, and its key.
     caSecretName: ""

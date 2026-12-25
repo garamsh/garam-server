@@ -135,7 +135,7 @@ func TestChatStore_ANameAndAnArchivingArePersonsOwnAndAMessageBringsTheChatBack(
 	require.NoError(t, c.store.RefuseTurn(ctx, c.helper, turn.ID))
 	got, _ = c.of(t, turn.Sender)
 	assert.True(t, got[helper].Archived, "a notice")
-	_, _, err = c.store.ReplyTurn(ctx, c.helper, turn.ID, "late answer")
+	_, _, err = c.store.ReplyTurn(ctx, c.helper, turn.ID, "", "late answer")
 	require.NoError(t, err)
 	got, _ = c.of(t, turn.Sender)
 	assert.False(t, got[helper].Archived, "the bot's answer")
@@ -154,7 +154,7 @@ func TestChatStore_DeletingAChatRemovesItAllAndTellsTheBotToForget(t *testing.T)
 	c.say(t, c.ada, helper, "one")
 	first, err := c.store.ClaimTurn(ctx, c.helper, "holder")
 	require.NoError(t, err)
-	_, _, err = c.store.ReplyTurn(ctx, c.helper, first.ID, "answer")
+	_, _, err = c.store.ReplyTurn(ctx, c.helper, first.ID, "", "answer")
 	require.NoError(t, err)
 	require.NoError(t, c.store.CompleteTurn(ctx, c.helper, first.Cursor))
 	c.say(t, c.ada, helper, "two")
@@ -184,7 +184,7 @@ func TestChatStore_DeletingAChatRemovesItAllAndTellsTheBotToForget(t *testing.T)
 		+ (SELECT count(*) FROM bot_chat_contexts WHERE person_grn = $1 AND bot_grn = $2)`, c.ada, helper).Scan(&left))
 	assert.Zero(t, left)
 
-	_, _, err = c.store.ReplyTurn(ctx, c.helper, open.ID, "too late")
+	_, _, err = c.store.ReplyTurn(ctx, c.helper, open.ID, "", "too late")
 	assert.ErrorIs(t, err, chat.ErrNoTurn)
 
 	page := listfilter.Page{Size: chat.ForgetPageSize}
@@ -288,7 +288,7 @@ func TestChatStore_ADeletionWaitsForATurnBeingTaken(t *testing.T) {
 func TestChatStore_ADeletionAndTheEndOfATurnLockInOneOrder(t *testing.T) {
 	ends := map[string]func(ctx context.Context, c chatBots, store *chatpg.Store, turn, cursor string) error{
 		"answered": func(ctx context.Context, c chatBots, store *chatpg.Store, turn, _ string) error {
-			_, _, err := store.ReplyTurn(ctx, c.helper, turn, "an answer")
+			_, _, err := store.ReplyTurn(ctx, c.helper, turn, "", "an answer")
 			return err
 		},
 		"acknowledged": func(ctx context.Context, c chatBots, store *chatpg.Store, _, cursor string) error {

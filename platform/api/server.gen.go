@@ -637,6 +637,57 @@ func (e ChatMessageKind) Valid() bool {
 	}
 }
 
+// Defines values for ChatStepState.
+const (
+	ChatStepCancelled ChatStepState = "cancelled"
+	ChatStepDone      ChatStepState = "done"
+	ChatStepFailed    ChatStepState = "failed"
+	ChatStepRunning   ChatStepState = "running"
+)
+
+// Valid indicates whether the value is a known member of the ChatStepState enum.
+func (e ChatStepState) Valid() bool {
+	switch e {
+	case ChatStepCancelled:
+		return true
+	case ChatStepDone:
+		return true
+	case ChatStepFailed:
+		return true
+	case ChatStepRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatWorkState.
+const (
+	ChatWorkDone    ChatWorkState = "done"
+	ChatWorkFailed  ChatWorkState = "failed"
+	ChatWorkRunning ChatWorkState = "running"
+	ChatWorkStopped ChatWorkState = "stopped"
+	ChatWorkWaiting ChatWorkState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the ChatWorkState enum.
+func (e ChatWorkState) Valid() bool {
+	switch e {
+	case ChatWorkDone:
+		return true
+	case ChatWorkFailed:
+		return true
+	case ChatWorkRunning:
+		return true
+	case ChatWorkStopped:
+		return true
+	case ChatWorkWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ClusterRouteLlmProvider.
 const (
 	ClusterRouteLlmProviderAnthropic ClusterRouteLlmProvider = "anthropic"
@@ -2341,6 +2392,30 @@ func (e MyErrandState) Valid() bool {
 	}
 }
 
+// Defines values for MyWorkNameState.
+const (
+	MyWorkNameDone    MyWorkNameState = "done"
+	MyWorkNameFailed  MyWorkNameState = "failed"
+	MyWorkNameRunning MyWorkNameState = "running"
+	MyWorkNameStopped MyWorkNameState = "stopped"
+)
+
+// Valid indicates whether the value is a known member of the MyWorkNameState enum.
+func (e MyWorkNameState) Valid() bool {
+	switch e {
+	case MyWorkNameDone:
+		return true
+	case MyWorkNameFailed:
+		return true
+	case MyWorkNameRunning:
+		return true
+	case MyWorkNameStopped:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OAuthErrorError.
 const (
 	AccessDenied         OAuthErrorError = "access_denied"
@@ -3214,6 +3289,30 @@ const (
 func (e TokenExchangeResponseIssuedTokenType) Valid() bool {
 	switch e {
 	case TokenExchangeResponseIssuedTokenTypeUrnIetfParamsOauthTokenTypeAccessToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkNameState.
+const (
+	WorkNameDone    WorkNameState = "done"
+	WorkNameFailed  WorkNameState = "failed"
+	WorkNameRunning WorkNameState = "running"
+	WorkNameStopped WorkNameState = "stopped"
+)
+
+// Valid indicates whether the value is a known member of the WorkNameState enum.
+func (e WorkNameState) Valid() bool {
+	switch e {
+	case WorkNameDone:
+		return true
+	case WorkNameFailed:
+		return true
+	case WorkNameRunning:
+		return true
+	case WorkNameStopped:
 		return true
 	default:
 		return false
@@ -4445,6 +4544,9 @@ type ChatList struct {
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 
+	// Now garam's present time, against which a screen reads the times of the works here, so that its own clock does not matter.
+	Now *time.Time `json:"now,omitempty"`
+
 	// Unread How many messages across all the caller's conversations the caller has not read.
 	Unread int `json:"unread"`
 }
@@ -4522,6 +4624,122 @@ type ChatSettings struct {
 
 	// Suggest Whether the bot's answers to the caller come with what they might say next; on until turned off (ADR-0424).
 	Suggest *bool `json:"suggest,omitempty"`
+}
+
+// ChatStep One tool call of a work.
+type ChatStep struct {
+	// Command A command's own words, in `subject`'s place.
+	Command  *string    `json:"command,omitempty"`
+	EndedAt  *time.Time `json:"endedAt,omitempty"`
+	ExitCode *int       `json:"exitCode,omitempty"`
+
+	// Id Names the step among its work's steps.
+	Id string `json:"id"`
+
+	// Kind What the call does, an open enumeration: read, edit, create, search, command, fetch, webSearch, subagent, skill or other.
+	Kind *string `json:"kind,omitempty"`
+
+	// Label The phrase the model wrote for the call.
+	Label *string `json:"label,omitempty"`
+
+	// Name The tool's name.
+	Name   *string `json:"name,omitempty"`
+	Output *string `json:"output,omitempty"`
+
+	// OutputCut The size the output had and where its middle was left out. One with no `output` is of an output that is no longer kept.
+	OutputCut *struct {
+		At    *int  `json:"at,omitempty"`
+		Bytes int64 `json:"bytes"`
+	} `json:"outputCut,omitempty"`
+
+	// OutputWithheld True where the bot's process did not send the output.
+	OutputWithheld *bool `json:"outputWithheld,omitempty"`
+
+	// Parent The step of the subagent this one is of.
+	Parent *string `json:"parent,omitempty"`
+
+	// Server True for a tool of a tool server.
+	Server *bool `json:"server,omitempty"`
+
+	// StartedAt By garam's clock, as `endedAt` is: the place that runs the bot tells its own, and garam moves it.
+	StartedAt time.Time     `json:"startedAt"`
+	State     ChatStepState `json:"state"`
+
+	// Subject What the call acts on.
+	Subject *string `json:"subject,omitempty"`
+
+	// Title The title the tool gives itself.
+	Title *string `json:"title,omitempty"`
+
+	// Tool The tool server's name.
+	Tool *string `json:"tool,omitempty"`
+}
+
+// ChatStepState defines model for ChatStep.State.
+type ChatStepState string
+
+// ChatWork What a bot does for one message (garam ADR-0417). Its words are absent where the organization's key could not be had.
+type ChatWork struct {
+	// Answer The bot's chat message that answered it, where one did.
+	Answer  *string    `json:"answer,omitempty"`
+	EndedAt *time.Time `json:"endedAt,omitempty"`
+
+	// Message The person's chat message the work is for, which names the work.
+	Message string `json:"message"`
+
+	// Name The name the bot gave it.
+	Name *string `json:"name,omitempty"`
+
+	// NewsAt When the engine last sent anything, by garam's clock: the place that runs the bot tells its own, and garam moves it.
+	NewsAt *time.Time `json:"newsAt,omitempty"`
+
+	// Progress How many are done of how many, where the bot said.
+	Progress *struct {
+		Count int `json:"count"`
+		Done  int `json:"done"`
+	} `json:"progress,omitempty"`
+
+	// StartedAt When it began, or of one that waits when its message was sent.
+	StartedAt time.Time     `json:"startedAt"`
+	State     ChatWorkState `json:"state"`
+
+	// StepCount How many steps the work had, those no longer kept among them. Absent in a list of conversations.
+	StepCount *int `json:"stepCount,omitempty"`
+}
+
+// ChatWorkState defines model for ChatWork.State.
+type ChatWorkState string
+
+// ChatWorkDetail defines model for ChatWorkDetail.
+type ChatWorkDetail struct {
+	// Now garam's present time, which `newsAt` and the other times of garam are read against.
+	Now *time.Time `json:"now,omitempty"`
+
+	// Removed In a `change` event, the `id`s of the steps sent before that the work no longer keeps.
+	Removed *[]string `json:"removed,omitempty"`
+
+	// Steps Its steps, or in a `change` event those that changed. Each is whole, its output with it.
+	Steps []ChatStep `json:"steps"`
+
+	// Work What a bot does for one message (garam ADR-0417). Its words are absent where the organization's key could not be had.
+	Work ChatWork `json:"work"`
+}
+
+// ChatWorkList defines model for ChatWorkList.
+type ChatWorkList struct {
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Now garam's present time, against which a screen reads the times of the works here, so that its own clock does not matter.
+	Now   *time.Time `json:"now,omitempty"`
+	Works []ChatWork `json:"works"`
+}
+
+// ChatWorkSnapshot What the `works` event of `followChatWork` holds.
+type ChatWorkSnapshot struct {
+	// Now garam's present time, against which a screen reads the times of the works here, so that its own clock does not matter.
+	Now   *time.Time       `json:"now,omitempty"`
+	Works []ChatWorkDetail `json:"works"`
 }
 
 // ClientRefreshTokenRequest RFC 6749's refresh request of a native client (ADR-0340).
@@ -4835,6 +5053,9 @@ type Conversation struct {
 
 	// WithName Of a `gone` bot, the name it had, absent where none was kept.
 	WithName *string `json:"withName,omitempty"`
+
+	// Works To the person of a conversation with a bot: the work in hand, those that wait, which have no name, and those that ended within the last hour. None holds a step. Absent where there is none, and from a garam of before.
+	Works *[]ChatWork `json:"works,omitempty"`
 }
 
 // CoworkActionItem defines model for CoworkActionItem.
@@ -7952,6 +8173,9 @@ type MyChat struct {
 
 	// WithName Their name in that organization, or of a `gone` bot the name it had; absent where there is none to show.
 	WithName *string `json:"withName,omitempty"`
+
+	// Works To the person of a conversation with a bot: the work in hand, those that wait, which have no name, and those that ended within the last hour. None holds a step. Absent where there is none, and from a garam of before.
+	Works *[]ChatWork `json:"works,omitempty"`
 }
 
 // MyChatList defines model for MyChatList.
@@ -7960,6 +8184,9 @@ type MyChatList struct {
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Now garam's present time, against which a screen reads the times of the works here, so that its own clock does not matter.
+	Now *time.Time `json:"now,omitempty"`
 
 	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
 	Orgs *OrgReads `json:"orgs,omitempty"`
@@ -8002,6 +8229,26 @@ type MyErrandState string
 // MyErrandList defines model for MyErrandList.
 type MyErrandList struct {
 	Errands []MyErrand `json:"errands"`
+}
+
+// MyWorkName defines model for MyWorkName.
+type MyWorkName struct {
+	Bot       string          `json:"bot"`
+	EndedAt   *time.Time      `json:"endedAt,omitempty"`
+	Id        string          `json:"id"`
+	Name      string          `json:"name"`
+	StartedAt time.Time       `json:"startedAt"`
+	State     MyWorkNameState `json:"state"`
+}
+
+// MyWorkNameState defines model for MyWorkName.State.
+type MyWorkNameState string
+
+// MyWorkNames defines model for MyWorkNames.
+type MyWorkNames struct {
+	// Now garam's present time, which the times beside it are of.
+	Now   time.Time    `json:"now"`
+	Works []MyWorkName `json:"works"`
 }
 
 // Notifications Which desktop notifications are raised.
@@ -9820,6 +10067,52 @@ type WorkItem struct {
 // WorkItemList defines model for WorkItemList.
 type WorkItemList struct {
 	Items []WorkItem `json:"items"`
+}
+
+// WorkName One named work of a bot of the PC. A work with no name is not sent.
+type WorkName struct {
+	// Bot The bot's GRN.
+	Bot string `json:"bot"`
+
+	// EndedSecondsAgo How long before this request it ended; absent while it runs.
+	EndedSecondsAgo *int64 `json:"endedSecondsAgo,omitempty"`
+
+	// Id Drawn at random by the PC, and derived from nothing.
+	Id string `json:"id"`
+
+	// Name The name the bot gave the work, one line. garam leaves out every character that draws nothing (a control or format character, a private or unassigned code point, a variation selector, a filler drawn as a blank, U+2800), and keeps no entry of a name with nothing left.
+	Name string `json:"name"`
+
+	// StartedSecondsAgo How long before this request the work began.
+	StartedSecondsAgo int64         `json:"startedSecondsAgo"`
+	State             WorkNameState `json:"state"`
+}
+
+// WorkNameState defines model for WorkName.State.
+type WorkNameState string
+
+// WorkNamesReport defines model for WorkNamesReport.
+type WorkNamesReport struct {
+	// All True where `changes` replaces all that garam holds of the PC.
+	All *bool `json:"all,omitempty"`
+
+	// Changes The works that came, changed or ended. With `all`, those the PC has, up to 200: the running ones first, then the latest ended.
+	Changes *[]WorkName `json:"changes,omitempty"`
+
+	// Removed The `id`s of works to take back, as those of a deleted chat are.
+	Removed *[]string `json:"removed,omitempty"`
+
+	// Revision The PC's count of its changes: with `changes` or `removed`, the count these make it; with `all`, the one it is at.
+	Revision int64 `json:"revision"`
+}
+
+// WorkNamesState defines model for WorkNamesState.
+type WorkNamesState struct {
+	// Refused The GRNs of the bots the caller does not own, whose entries were not kept.
+	Refused []string `json:"refused"`
+
+	// Revision The revision garam holds of the PC; 0 where it holds none.
+	Revision int64 `json:"revision"`
 }
 
 // WorkState defines model for WorkState.

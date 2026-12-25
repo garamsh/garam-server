@@ -95,6 +95,11 @@ type Server struct {
 	// turns are the chat turns of the bots placed on clusters
 	// (ADR-0360); nil answers those routes unavailable.
 	turns chat.Turns
+	// works keeps what the bots tell of their turns' work, and
+	// turnWakes wakes the requests held for a turn (ADR-0418); nil
+	// works answers those routes unavailable.
+	works     chat.Works
+	turnWakes *chat.TurnWakes
 }
 
 // Rechecker reads again, for one decision, what admitted the caller's

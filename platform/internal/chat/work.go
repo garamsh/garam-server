@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 	"unicode"
@@ -29,6 +30,9 @@ const (
 	// WorkSteps is the most steps a work keeps: past it the oldest ended
 	// go.
 	WorkSteps = 200
+	// WorkDroppedSteps is the most rows of dropped steps a work keeps,
+	// so that a later report of one is not counted again.
+	WorkDroppedSteps = 1000
 
 	workNameRunes = 60
 	labelRunes    = 120
@@ -44,6 +48,9 @@ const (
 	// OutputForgetBatch is how many steps' output one statement of the
 	// removal takes, so none holds many rows at once.
 	OutputForgetBatch = 500
+	// GoneKept is how long garam remembers a turn that was deleted,
+	// which is longer than a process works on one.
+	GoneKept = 7 * 24 * time.Hour
 )
 
 // StepState is how a step stands.
@@ -131,9 +138,17 @@ type Work struct {
 // Works keeps the works of chat turns.
 type Works interface {
 	// ReportWork keeps what r says of the work of the bot's turn, cut to
-	// its sizes, or answers ErrNoTurn for a turn that is not the bot's
-	// and ErrStaleTurn where it was handed out again since.
-	ReportWork(ctx context.Context, bot grn.GRN, turn string, r WorkReport) error
+	// its sizes, and answers the turn's state. Of a turn deleted since
+	// it was handed out it keeps nothing and answers it gone. It answers
+	// ErrNoTurn for a turn that is not the bot's, ErrStaleTurn where it
+	// was handed out again since, and ErrStopped once the time a stopped
+	// turn is given has passed.
+	ReportWork(ctx context.Context, bot grn.GRN, turn string, r WorkReport) (TurnState, error)
+	// TurnState answers the state of the turn the bot holds under claim,
+	// and for how long it stays watched with nothing written, which is
+	// zero where it is not. It refuses as ReportWork does, but for a
+	// stopped turn, which it answers.
+	TurnState(ctx context.Context, bot grn.GRN, turn, claim string) (TurnState, time.Duration, error)
 	// Work answers the work, under its present hand-out, of a turn person
 	// gave a bot in org, or ErrNoTurn where they gave none such. It checks
 	// no right to chat with the bot.
@@ -145,15 +160,18 @@ type Outputs interface {
 	// ForgetOutputs removes the output of every step garam took more
 	// than OutputKept ago.
 	ForgetOutputs(ctx context.Context) error
+	// ForgetGoneTurns forgets the turns deleted more than GoneKept ago.
+	ForgetGoneTurns(ctx context.Context) error
 }
 
-// SweepOutputs removes old output every until ctx is done. A failure is
-// handed to warn and the sweep goes on.
+// SweepOutputs removes old output, and forgets long deleted turns,
+// every until ctx is done. A failure is handed to warn and the sweep goes on.
 func SweepOutputs(ctx context.Context, o Outputs, every time.Duration, warn func(error)) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
-		if err := o.ForgetOutputs(ctx); err != nil && ctx.Err() == nil {
+		err := errors.Join(o.ForgetOutputs(ctx), o.ForgetGoneTurns(ctx))
+		if err != nil && ctx.Err() == nil {
 			warn(err)
 		}
 		select {
@@ -164,8 +182,10 @@ func SweepOutputs(ctx context.Context, o Outputs, every time.Duration, warn func
 	}
 }
 
-// Sized answers r with every word and output cut to what is kept, and
-// its name as [workName] has it.
+// Sized answers r with every word and output cut to what is kept, its
+// name as [workName] has it, its steps' one-line words holding only what
+// draws, and the direction controls of a command and an output shown as
+// marks, as a PC shows them (bot ADR-0117).
 func (r WorkReport) Sized() WorkReport {
 	if r.Name != nil {
 		if name := workName(*r.Name); name != "" {
@@ -179,9 +199,13 @@ func (r WorkReport) Sized() WorkReport {
 		w := s.Words
 		s.Words = StepWords{
 			Kind: cutRunes(w.Kind, stepKindRunes), Server: w.Server,
-			Name: cutBytes(w.Name, stepToolBytes), Tool: cutBytes(w.Tool, stepToolBytes),
-			Label: cutRunes(w.Label, labelRunes), Title: cutRunes(w.Title, labelRunes),
-			Subject: cutRunes(w.Subject, subjectRunes), Command: cutBytes(w.Command, commandBytes),
+			Name: cutBytes(drawnLine(w.Name), stepToolBytes), Tool: cutBytes(drawnLine(w.Tool), stepToolBytes),
+			Label: cutRunes(drawnLine(w.Label), labelRunes), Title: cutRunes(drawnLine(w.Title), labelRunes),
+			Subject: cutRunes(drawnLine(w.Subject), subjectRunes), Command: cutBytes(markDirections(w.Command), commandBytes),
+		}
+		if s.Output != nil {
+			output := markDirections(*s.Output)
+			s.Output = &output
 		}
 		switch {
 		case s.Withheld:
@@ -199,7 +223,12 @@ func (r WorkReport) Sized() WorkReport {
 // workName is s as a work's name is kept: one line of the characters
 // that draw something, cut to its length.
 func workName(s string) string {
-	drawn := strings.Map(func(c rune) rune {
+	return cutRunes(strings.Join(strings.Fields(drawnLine(s)), " "), workNameRunes)
+}
+
+// drawnLine is s on one line of the characters that draw something.
+func drawnLine(s string) string {
+	return strings.Map(func(c rune) rune {
 		if unicode.IsSpace(c) {
 			return ' '
 		}
@@ -208,7 +237,21 @@ func workName(s string) string {
 		}
 		return c
 	}, s)
-	return cutRunes(strings.Join(strings.Fields(drawn), " "), workNameRunes)
+}
+
+// markDirections shows each bidirectional control of s, which would have
+// the text read in another order than it is, as a mark of as many bytes,
+// so that the place of an output's cut still holds.
+func markDirections(s string) string {
+	return strings.Map(func(c rune) rune {
+		switch {
+		case !unicode.Is(unicode.Bidi_Control, c):
+			return c
+		case utf8.RuneLen(c) == utf8.RuneLen('·'):
+			return '·'
+		}
+		return utf8.RuneError
+	}, s)
 }
 
 // draws reports whether c shows something: it leaves out the controls,

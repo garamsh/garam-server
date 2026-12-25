@@ -213,6 +213,7 @@ machine:
     address: https://openbao.garam.example:8200
     namespace: garam
     signingKey: garam-message-signing
+    coworkKey: garam-cowork-root
     caSecretName: garam-openbao-ca
     identityFile: /run/garam/openbao/token
     authRole: garam-machine

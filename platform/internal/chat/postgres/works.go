@@ -19,10 +19,11 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// KeySpace runs a function in one transaction with the space keys. The
-// function runs again where a key had to be fetched first.
+// KeySpace runs a function in one transaction with the keys of the
+// conversations, and of nothing else. The function runs again where a
+// key had to be fetched first.
 type KeySpace interface {
-	WithSpaceKeys(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.Keys) error) error
+	WithPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error
 }
 
 // Works keeps the works of chat turns, their words sealed under the
@@ -41,27 +42,39 @@ func NewWorks(keys KeySpace, log *slog.Logger) *Works { return &Works{keys: keys
 // be had, what the report says without a word is kept and its words are
 // dropped. A step holding output under an older key that cannot be had
 // keeps its words and output as they stand.
-func (w *Works) ReportWork(ctx context.Context, bot grn.GRN, turn string, r chat.WorkReport) error {
+func (w *Works) ReportWork(ctx context.Context, bot grn.GRN, turn string, r chat.WorkReport) (chat.TurnState, error) {
 	id, err := uuid.Parse(turn)
 	if err != nil {
-		return chat.ErrNoTurn
+		return chat.TurnState{}, chat.ErrNoTurn
 	}
-	claim, err := uuid.Parse(r.Claim)
-	if err != nil {
-		return chat.ErrStaleTurn
-	}
+	// A claim that is none matches no turn's.
+	claim, claimErr := uuid.Parse(r.Claim)
 	r = r.Sized()
 	var unsealed, stuck error
-	err = w.keys.WithSpaceKeys(ctx, "report chat work", func(t pgx.Tx, keys seal.Keys) error {
-		unsealed, stuck = nil, nil
+	var state chat.TurnState
+	err = w.keys.WithPages(ctx, "report chat work", func(t pgx.Tx, keys seal.PageKeys) error {
+		unsealed, stuck, state = nil, nil, chat.TurnState{}
 		q := db.New(t)
 		turnID := pgtype.UUID{Bytes: id, Valid: true}
-		row, err := q.LockWorkTurn(ctx, db.LockWorkTurnParams{ID: turnID, BotGrn: bot.String()})
-		if err != nil {
-			return pgxerr.Classify(err, "read the turn of a work", chat.ErrNoTurn, nil)
+		row, err := q.LockWorkTurn(ctx, db.LockWorkTurnParams{ID: turnID, BotGrn: bot.String(), Grace: grace()})
+		if errors.Is(err, pgx.ErrNoRows) {
+			state.Gone, err = gone(ctx, q, bot, turnID)
+			return err
 		}
-		if !row.ClaimID.Valid || row.ClaimID.Bytes != claim {
+		if err != nil {
+			return pgxerr.Classify(err, "read the turn of a work", nil, nil)
+		}
+		if claimErr != nil || !row.ClaimID.Valid || row.ClaimID.Bytes != claim {
 			return chat.ErrStaleTurn
+		}
+		if row.StopLapsed {
+			return chat.ErrStopped
+		}
+		state.Watched, state.Stop = row.Watched, row.Stopped
+		// A turn that was acknowledged is over: nothing of its work is
+		// changed, and no output's time begins again.
+		if row.Completed {
+			return nil
 		}
 		if r.Name == nil && r.Progress == nil && r.NewsAt == nil && r.Failed == nil && len(r.Steps) == 0 {
 			return nil
@@ -81,13 +94,64 @@ func (w *Works) ReportWork(ctx context.Context, bot grn.GRN, turn string, r chat
 		w.log.WarnContext(ctx, "a chat work's step kept its words and output: an older space key cannot be had",
 			"turn", id.String(), "error", stuck)
 	}
-	return err
+	if err != nil {
+		return chat.TurnState{}, err
+	}
+	return state, nil
+}
+
+// TurnState implements chat.Works.
+func (w *Works) TurnState(ctx context.Context, bot grn.GRN, turn, claim string) (chat.TurnState, time.Duration, error) {
+	id, err := uuid.Parse(turn)
+	if err != nil {
+		return chat.TurnState{}, 0, chat.ErrNoTurn
+	}
+	held, claimErr := uuid.Parse(claim)
+	var state chat.TurnState
+	var watchedFor time.Duration
+	err = w.keys.WithPages(ctx, "read a chat turn's state", func(t pgx.Tx, _ seal.PageKeys) error {
+		state, watchedFor = chat.TurnState{}, 0
+		q := db.New(t)
+		turnID := pgtype.UUID{Bytes: id, Valid: true}
+		row, err := q.ReadTurnState(ctx, db.ReadTurnStateParams{ID: turnID, BotGrn: bot.String()})
+		if errors.Is(err, pgx.ErrNoRows) {
+			state.Gone, err = gone(ctx, q, bot, turnID)
+			return err
+		}
+		if err != nil {
+			return pgxerr.Classify(err, "read a chat turn's state", nil, nil)
+		}
+		if claimErr != nil || !row.ClaimID.Valid || row.ClaimID.Bytes != held {
+			return chat.ErrStaleTurn
+		}
+		state.Watched, state.Stop = row.Watched, row.Stopped
+		watchedFor = time.Duration(row.WatchedFor) * time.Microsecond
+		return nil
+	})
+	if err != nil {
+		return chat.TurnState{}, 0, err
+	}
+	return state, watchedFor, nil
+}
+
+// gone answers true for a turn of bot that was deleted, and ErrNoTurn
+// for any other that is not there.
+func gone(ctx context.Context, q *db.Queries, bot grn.GRN, turn pgtype.UUID) (bool, error) {
+	ok, err := q.GoneTurn(ctx, db.GoneTurnParams{TurnID: turn, BotGrn: bot.String()})
+	if err != nil {
+		return false, pgxerr.Classify(err, "read a deleted turn", chat.ErrNoTurn, nil)
+	}
+	return ok, nil
+}
+
+func grace() pgtype.Interval {
+	return pgtype.Interval{Microseconds: chat.StopGrace.Microseconds(), Valid: true}
 }
 
 // sealing keeps one report under the conversation's key.
 type sealing struct {
 	q            *db.Queries
-	keys         seal.Keys
+	keys         seal.PageKeys
 	owner        seal.Owner
 	conversation string
 	// page is the key writes seal under, nil where it cannot be had.
@@ -97,11 +161,7 @@ type sealing struct {
 }
 
 func (s *sealing) writing(ctx context.Context) (*seal.Page, error) {
-	key, err := s.keys.Write(ctx, s.owner)
-	if err != nil {
-		return nil, err
-	}
-	return key.Derive(seal.Conversations, s.conversation)
+	return s.keys.Write(ctx, s.owner, s.conversation)
 }
 
 // version is page's where a value of the row is sealed under it, and
@@ -154,6 +214,9 @@ func (s *sealing) keep(ctx context.Context, turn, claim pgtype.UUID, r chat.Work
 	}
 	if err := s.q.DropStepsPast(ctx, db.DropStepsPastParams{TurnID: turn, Keep: chat.WorkSteps}); err != nil {
 		return pgxerr.Classify(err, "drop the oldest steps", nil, nil)
+	}
+	if err := s.q.ForgetDroppedPast(ctx, db.ForgetDroppedPastParams{TurnID: turn, Keep: chat.WorkDroppedSteps}); err != nil {
+		return pgxerr.Classify(err, "forget the oldest dropped steps", nil, nil)
 	}
 	if err := s.q.DropOutputPast(ctx, db.DropOutputPastParams{TurnID: turn, Keep: chat.WorkOutputBytes}); err != nil {
 		return pgxerr.Classify(err, "drop the oldest output", nil, nil)
@@ -271,11 +334,7 @@ func (s *sealing) moveOutput(ctx context.Context, put *db.PutStepParams, turn pg
 }
 
 func (s *sealing) reading(ctx context.Context, v int32) (*seal.Page, error) {
-	key, err := s.keys.Version(ctx, s.owner, v)
-	if err != nil {
-		return nil, err
-	}
-	return key.Derive(seal.Conversations, s.conversation)
+	return s.keys.Version(ctx, s.owner, v, s.conversation)
 }
 
 // Work implements chat.Works. A word whose key cannot be had is answered
@@ -291,7 +350,7 @@ func (w *Works) Work(ctx context.Context, org, person grn.GRN, turn string) (cha
 		turnID  = pgtype.UUID{Bytes: id, Valid: true}
 		missing = 0
 	)
-	err = w.keys.WithSpaceKeys(ctx, "read chat work", func(t pgx.Tx, keys seal.Keys) error {
+	err = w.keys.WithPages(ctx, "read chat work", func(t pgx.Tx, keys seal.PageKeys) error {
 		unread, missing = nil, 0
 		q := db.New(t)
 		row, err := q.ReadWork(ctx, db.ReadWorkParams{ID: turnID, OrgGrn: org.String(), PersonGrn: person.String()})
@@ -385,6 +444,15 @@ func (s *Store) ForgetOutputs(ctx context.Context) error {
 			return nil
 		}
 	}
+}
+
+// ForgetGoneTurns implements chat.Outputs.
+func (s *Store) ForgetGoneTurns(ctx context.Context) error {
+	kept := pgtype.Interval{Microseconds: chat.GoneKept.Microseconds(), Valid: true}
+	if err := s.q.ForgetGoneTurns(ctx, kept); err != nil {
+		return pgxerr.Classify(err, "forget old deleted turns", nil, nil)
+	}
+	return nil
 }
 
 var _ chat.Outputs = (*Store)(nil)

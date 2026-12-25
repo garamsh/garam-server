@@ -676,7 +676,7 @@ func repeatedQuotes(ctx context.Context, q *db.Queries, org string, ids []pgtype
 // and the organization's chat for the message, in that order, so two
 // replies to one turn keep one answer. An answer that comes after
 // garam's notice is kept after it and becomes the turn's answer.
-func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (chat.Reply, bool, error) {
+func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body string) (chat.Reply, bool, error) {
 	id, err := uuid.Parse(turn)
 	if err != nil {
 		return chat.Reply{}, false, chat.ErrNoTurn
@@ -687,12 +687,18 @@ func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
-	t, err := q.ChatTurnForReply(ctx, db.ChatTurnForReplyParams{BotGrn: bot.String(), ID: pgtype.UUID{Bytes: id, Valid: true}})
+	t, err := q.ChatTurnForReply(ctx, db.ChatTurnForReplyParams{BotGrn: bot.String(), ID: pgtype.UUID{Bytes: id, Valid: true}, Grace: grace()})
 	if err != nil {
 		return chat.Reply{}, false, pgxerr.Classify(err, "read chat turn", chat.ErrNoTurn, nil)
 	}
 	if t.ReplyID.Valid && !t.ReplyIsNotice {
 		return chat.Reply{ID: uuid.UUID(t.ReplyID.Bytes).String(), SentAt: t.ReplySentAt.Time}, false, nil
+	}
+	if claim != "" && (!t.ClaimID.Valid || uuid.UUID(t.ClaimID.Bytes).String() != claim) {
+		return chat.Reply{}, false, chat.ErrStaleTurn
+	}
+	if t.StopLapsed {
+		return chat.Reply{}, false, chat.ErrStopped
 	}
 	if err := q.LockOrgChat(ctx, t.OrgGrn); err != nil {
 		return chat.Reply{}, false, pgxerr.Classify(err, "lock the organization's chat", nil, nil)

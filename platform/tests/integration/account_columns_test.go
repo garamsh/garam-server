@@ -165,6 +165,7 @@ bot_activations: bot_grn request_id generation audience_grn grant_id
 bot_assignments: bot_grn assignee_grn
 bot_availability: bot_id status reason reported
 bot_chat_contexts: org_grn bot_grn
+bot_chat_gone_turns: bot_grn
 bot_chat_forgets: org_grn bot_grn
 bot_chat_turns: org_grn bot_grn traceparent claim_holder
 bot_declaration_changes: instance_grn op declaration_id traceparent

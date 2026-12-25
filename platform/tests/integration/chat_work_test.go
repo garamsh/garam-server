@@ -39,7 +39,7 @@ func newWorkWorld(t *testing.T, name string) workWorld {
 	w := workWorld{registrationWorld: newRegistrationWorld(t, name), t: t, log: &lockedBuffer{}}
 	w.chats = chatpg.New(w.pool)
 	w.docs = documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
-	w.works = chatpg.NewWorks(w.docs, slog.New(slog.NewJSONHandler(w.log, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	w.works = chatpg.NewWorks(w.docs.Scoped(seal.Conversations), slog.New(slog.NewJSONHandler(w.log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	w.bot = placeClusterBot(t, w.registrationWorld, "decl-"+name)
 	w.turn = w.ask()
 	return w
@@ -55,6 +55,9 @@ func (w workWorld) ask() chat.Turn {
 	require.NoError(w.t, err)
 	return turn
 }
+
+// reported is what a report answered beside the turn's state.
+func reported(_ chat.TurnState, err error) error { return err }
 
 // report is a report of one step that says secret in every word.
 func (w workWorld) report() chat.WorkReport {
@@ -73,7 +76,7 @@ func (w workWorld) report() chat.WorkReport {
 
 func (w workWorld) tell(r chat.WorkReport) {
 	w.t.Helper()
-	require.NoError(w.t, w.works.ReportWork(context.Background(), w.bot, w.turn.ID, r))
+	require.NoError(w.t, reported(w.works.ReportWork(context.Background(), w.bot, w.turn.ID, r)))
 }
 
 func (w workWorld) read() chat.Work {
@@ -157,8 +160,8 @@ func TestChatWork_AReportOfAnEarlierHandOutOrAnotherBotIsNotKept(t *testing.T) {
 	ctx := context.Background()
 	stale := w.report()
 	stale.Claim = "00000000-0000-0000-0000-000000000000"
-	require.ErrorIs(t, w.works.ReportWork(ctx, w.bot, w.turn.ID, stale), chat.ErrStaleTurn)
-	require.ErrorIs(t, w.works.ReportWork(ctx, grnOf("bot", "other"), w.turn.ID, w.report()), chat.ErrNoTurn)
+	require.ErrorIs(t, reported(w.works.ReportWork(ctx, w.bot, w.turn.ID, stale)), chat.ErrStaleTurn)
+	require.ErrorIs(t, reported(w.works.ReportWork(ctx, grnOf("bot", "other"), w.turn.ID, w.report())), chat.ErrNoTurn)
 	_, err := w.works.Work(ctx, w.org, w.owner, w.turn.ID)
 	require.ErrorIs(t, err, chat.ErrNoTurn)
 
@@ -183,10 +186,10 @@ func TestChatWork_WithoutTheKeyItsWordsAreDroppedAndItsStateKept(t *testing.T) {
 	w := newWorkWorld(t, "workkeyless")
 	root := &watchedRoot{Root: fileRoot(t)}
 	root.down.Store(true)
-	works := chatpg.NewWorks(documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)),
+	works := chatpg.NewWorks(documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)).Scoped(seal.Conversations),
 		slog.New(slog.NewJSONHandler(w.log, nil)))
 
-	require.NoError(t, works.ReportWork(context.Background(), w.bot, w.turn.ID, w.report()))
+	require.NoError(t, reported(works.ReportWork(context.Background(), w.bot, w.turn.ID, w.report())))
 
 	work := w.read()
 	assert.Empty(t, work.Name)
@@ -413,12 +416,12 @@ func TestChatWork_AnOldKeyThatCannotBeHadLeavesTheStepAsItStands(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := rotated(t, "workoldkey"+name)
 			root := &refusingRoot{Root: fileRoot(t)}
-			works := chatpg.NewWorks(documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)), slog.New(slog.DiscardHandler))
+			works := chatpg.NewWorks(documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)).Scoped(seal.Conversations), slog.New(slog.DiscardHandler))
 			// The process has opened the version that writes and not the
 			// one the step is under.
 			opening := w.report()
 			opening.Name, opening.Steps[0].ID = nil, "s2"
-			require.NoError(t, works.ReportWork(ctx, w.bot, w.turn.ID, opening))
+			require.NoError(t, reported(works.ReportWork(ctx, w.bot, w.turn.ID, opening)))
 			before := w.storedStep()
 			var wrapped string
 			const row = ` FROM cowork_space_keys WHERE owner_grn = $1 AND version = $2`
@@ -433,7 +436,7 @@ func TestChatWork_AnOldKeyThatCannotBeHadLeavesTheStepAsItStands(t *testing.T) {
 			r.Steps[0].Output, r.Steps[0].State = nil, chat.StepDone
 			r.Steps[0].Words.Label = "a later label"
 
-			require.NoError(t, works.ReportWork(ctx, w.bot, w.turn.ID, r))
+			require.NoError(t, reported(works.ReportWork(ctx, w.bot, w.turn.ID, r)))
 
 			assert.Equal(t, before, w.storedStep())
 			assert.Equal(t, 1, count(t, w.pool, "bot_chat_steps", "step_id = 's1' AND state = 'done'"))

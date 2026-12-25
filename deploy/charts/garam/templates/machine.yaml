@@ -151,11 +151,22 @@ spec:
 {{- include "garam.liveChannelEnv" (dict "root" $ "component" "machine" "peer" "api" "dest" $svid.dest) }}
 {{- end }}
 {{- $transit := .Values.machine.transit }}
+{{- if and $transit.coworkKey (not $transit.address) }}
+{{- fail (printf "machine.transit.coworkKey %s is set and machine.transit.address is empty" $transit.coworkKey) }}
+{{- end }}
 {{- if $transit.address }}
-            # The message signing keys are held in Transit (ADR-0104).
 {{- include "garam.transitEnv" (dict "transit" $transit "value" "machine.transit") }}
+{{- if or $transit.signingKey (not $transit.coworkKey) }}
+            # The message signing keys are held in Transit (ADR-0104).
             - name: GARAM_TRANSIT_SIGNING_KEY
               value: {{ required "machine.transit.signingKey is required beside machine.transit.address: it names the Transit key messages are signed under" $transit.signingKey | quote }}
+{{- end }}
+{{- with $transit.coworkKey }}
+            # The space keys the words of a bot's work are sealed under
+            # are wrapped under this key (ADR-0418).
+            - name: GARAM_TRANSIT_COWORK_KEY
+              value: {{ . | quote }}
+{{- end }}
 {{- end }}
           ports:
             - name: mtls
