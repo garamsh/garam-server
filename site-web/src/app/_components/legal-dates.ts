@@ -1,5 +1,6 @@
 /**
- * The day the current privacy page and terms take effect: the day they
- * are deployed. Fill it in here, as `YYYY-MM-DD`, when deploying.
+ * The day the new privacy page and terms take effect, as `YYYY-MM-DD`,
+ * from 00:00 Korean time. Set it at least 7 days after the day this is
+ * deployed, 30 where a change is to people's disadvantage. A test fails while it is empty.
  */
-export const EFFECTIVE_DATE = "YYYY-MM-DD";
+export const EFFECTIVE_DATE: string = "";
