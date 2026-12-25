@@ -64,11 +64,11 @@ test.describe("Home", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
     const menu = page.getByRole("list", { name: "Organization" });
-    // What the member role reads is listed: Teams opens the bots, and
-    // Admin the products alone.
+    // What the member role reads is listed: Teams opens the Teams
+    // screen, and Admin the products alone.
     await expect(
       menu.getByRole("link", { name: "Teams", exact: true }),
-    ).toHaveAttribute("href", `/console/orgs/${signedIn.orgSlug}/agents`);
+    ).toHaveAttribute("href", `/console/orgs/${signedIn.orgSlug}/teams`);
     await expect(
       menu.getByRole("link", { name: "Admin", exact: true }),
     ).toHaveAttribute("href", `/console/orgs/${signedIn.orgSlug}/products`);
