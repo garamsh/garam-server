@@ -901,13 +901,13 @@ text, and a bot is served the applied text alone (garam ADR-0429).
   page.
 - The skills page is a top page reserved as `skills`, titled `Skills`,
   made with the organization's first skill at the end of the top, one an
-  organization (`000224_org_skills_page.up.sql`). Members make and move
+  organization (`000225_org_skills_page.up.sql`). Members make and move
   pages under it, nothing of another kind, read the list under it, pin
   and share it. Its name, body, values, sheet, place, live editing,
   files and the trash are refused as `cowork.reserved`. Search,
   backlinks and the agenda do not answer it. Pages under it are
   ordinary pages.
-- Going back below `000224` leaves the skills page an ordinary top page
+- Going back below `000225` leaves the skills page an ordinary top page
   and deletes nothing.
 
 Not built: applying a skill, the lists of skills and what a bot is
