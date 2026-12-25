@@ -78,3 +78,12 @@ WHERE r.id = @id AND w.id = r.webhook_id AND b.owner_grn = @owner_grn;
 -- name: ForgetRequests :exec
 UPDATE webhook_requests SET body_sealed = NULL, event_sealed = NULL
 WHERE body_sealed IS NOT NULL AND received_at <= now() - @kept::interval;
+
+-- name: RequestWaits :one
+-- Whether a request waits for a bot the PC of the runner says it has.
+SELECT EXISTS (
+    SELECT 1 FROM webhook_requests r
+    JOIN webhooks w ON w.id = r.webhook_id
+    JOIN personal_bots b ON b.grn = w.bot_grn AND b.owner_grn = @owner_grn
+    JOIN presence_states p ON p.participant_grn = w.bot_grn AND p.runner = @runner
+    WHERE r.body_sealed IS NOT NULL);

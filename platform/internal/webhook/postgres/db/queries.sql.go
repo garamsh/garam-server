@@ -390,6 +390,28 @@ func (q *Queries) RequestCame(ctx context.Context, arg RequestCameParams) (bool,
 	return exists, err
 }
 
+const requestWaits = `-- name: RequestWaits :one
+SELECT EXISTS (
+    SELECT 1 FROM webhook_requests r
+    JOIN webhooks w ON w.id = r.webhook_id
+    JOIN personal_bots b ON b.grn = w.bot_grn AND b.owner_grn = $1
+    JOIN presence_states p ON p.participant_grn = w.bot_grn AND p.runner = $2
+    WHERE r.body_sealed IS NOT NULL)
+`
+
+type RequestWaitsParams struct {
+	OwnerGrn string
+	Runner   string
+}
+
+// Whether a request waits for a bot the PC of the runner says it has.
+func (q *Queries) RequestWaits(ctx context.Context, arg RequestWaitsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, requestWaits, arg.OwnerGrn, arg.Runner)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const takeRequest = `-- name: TakeRequest :exec
 UPDATE webhook_requests r SET body_sealed = NULL, event_sealed = NULL
 FROM webhooks w JOIN personal_bots b ON b.grn = w.bot_grn

@@ -7,8 +7,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -41,6 +45,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam-server/platform/internal/webhook"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -887,4 +892,104 @@ func TestAPIHandler_KeepsAnInvitationTokenOffTheSpan(t *testing.T) {
 		assert.NotContains(t, value, "live-tok-secret", "attribute %s", key)
 	}
 	assert.NotContains(t, spans[0].Name(), "live-tok-secret")
+}
+
+// markedWebhooks holds one webhook.
+type markedWebhooks struct {
+	webhook.Store
+	id, unopened webhook.ID
+	secret       string
+	keep         func() error
+}
+
+func (m markedWebhooks) Receiver(_ context.Context, id webhook.ID) (webhook.Receiver, error) {
+	if id == m.unopened {
+		return webhook.Receiver{}, errors.Join(webhook.ErrUnopened, errorx.New(errorx.KindDataLoss, "sealed"))
+	}
+	if id != m.id {
+		return webhook.Receiver{}, webhook.ErrNotFound
+	}
+	return webhook.Receiver{Secret: m.secret}, nil
+}
+
+func (m markedWebhooks) Keep(context.Context, webhook.ID, string, webhook.Delivery) error {
+	return m.keep()
+}
+
+// TestAPIHandler_KeepsAWebhookOutOfTheLogAndTheSpans sends what holds a
+// webhook's identifier by every way a request reaches the listener,
+// those no route answers among them, and looks for it, the secret and
+// what was sent in every line and every field of every span (garam
+// ADR-0428).
+func TestAPIHandler_KeepsAWebhookOutOfTheLogAndTheSpans(t *testing.T) {
+	// Internal: serve api installs a tracer provider with no exporter.
+	recorded := tracetest.NewSpanRecorder()
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorded)))
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+
+	var out lines
+	hooks := markedWebhooks{id: webhook.NewID(), unopened: webhook.NewID(), secret: "marked-secret"}
+	srv := api.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{})
+	const body, event = "marked-body", "marked_event"
+	mac := hmac.New(sha256.New, []byte(hooks.secret))
+	mac.Write([]byte(body))
+	signature := hex.EncodeToString(mac.Sum(nil))
+	path := "/v1/webhooks/" + hooks.id.Address()
+
+	n := 0
+	for _, c := range []struct {
+		method, path string
+		status       int
+		keep         func() error
+	}{
+		{http.MethodPost, path, http.StatusAccepted, func() error { return nil }},
+		{http.MethodPost, path, http.StatusTooManyRequests, func() error { return &webhook.Full{Retry: time.Second} }},
+		{http.MethodPost, path, http.StatusInternalServerError, func() error { return errorx.New(errorx.KindInternal, "away") }},
+		{http.MethodPost, path, http.StatusInternalServerError, func() error { panic("a defect") }},
+		{http.MethodPost, "/v1/webhooks/" + hooks.unopened.Address(), http.StatusNotFound, nil},
+		{http.MethodPost, "/v1/webhooks/" + webhook.NewID().Address(), http.StatusNotFound, nil},
+		{http.MethodGet, path, http.StatusMethodNotAllowed, nil},
+		{http.MethodPut, path, http.StatusMethodNotAllowed, nil},
+		{http.MethodPost, path + "/x", http.StatusNotFound, nil},
+		{http.MethodPost, path + "/", http.StatusNotFound, nil},
+		{http.MethodPost, "/api" + path, http.StatusNotFound, nil},
+		{http.MethodPost, "/" + path, http.StatusTemporaryRedirect, nil},
+		{http.MethodPost, strings.Replace(path, "webhooks/", "webhooks//", 1), http.StatusTemporaryRedirect, nil},
+		{http.MethodPost, strings.Replace(path, "webhooks/", "webhooks%2F", 1), http.StatusNotFound, nil},
+	} {
+		hooks.keep = c.keep
+		srv.WithWebhooks(hooks, webhook.NewRates(time.Now), nil)
+		req := httptest.NewRequest(c.method, "http://garam.example"+c.path, strings.NewReader(body))
+		req.Header.Set("X-Hub-Signature-256", "sha256="+signature)
+		req.Header.Set("X-GitHub-Event", event)
+		rec := httptest.NewRecorder()
+		recordingObservability(&out).apiHandler(srv, nil).ServeHTTP(rec, req)
+		assert.Equal(t, c.status, rec.Code, "%s %s", c.method, c.path)
+		if c.status == http.StatusNotFound || c.status == http.StatusTooManyRequests {
+			assert.NotContains(t, rec.Body.String(), "webhooks", "a refusal names no address: %s", c.path)
+		}
+		n++
+	}
+
+	spans := recorded.Ended()
+	require.Len(t, spans, n)
+	seen := out.String()
+	require.Contains(t, seen, "/v1/webhooks/{webhook}", "control: the requests are logged")
+	assert.Contains(t, seen, webhook.ErrUnopened.Error(), "what the sender is not told, the log is")
+	for _, s := range spans {
+		seen += "\n" + s.Name() + " " + s.Status().Description
+		for _, kv := range s.Attributes() {
+			seen += "\n" + string(kv.Key) + "=" + kv.Value.Emit()
+		}
+		for _, e := range s.Events() {
+			seen += "\n" + e.Name
+			for _, kv := range e.Attributes {
+				seen += "\n" + string(kv.Key) + "=" + kv.Value.Emit()
+			}
+		}
+	}
+	for _, marked := range []string{hooks.id.Address(), hooks.unopened.Address(), hooks.secret, body, event, signature} {
+		assert.NotContains(t, seen, marked)
+	}
 }

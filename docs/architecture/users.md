@@ -135,8 +135,9 @@ alone. A webhook is an address outside garam that is to start one
   `personal_bots`, whose owner is the webhook's, and goes with it, so
   with the person. A person has 10, and an automation one, which may
   change its bot.
-- **An address holds 128 random bits**, the row's `id` in hex. No log
-  or error holds it.
+- **An address holds 128 random bits**, the row's `id` in hex, under
+  the console's `/api`. No log, trace or error holds it: a trace of any
+  path that may hold one names the route instead (`nameWebhookPaths`).
 - **The secret and what a request says are sealed** under the person's
   own space key, with the information string `seal.Webhooks`, bound to
   the person, the webhook, the column, the row and the key's version.
@@ -148,8 +149,20 @@ alone. A webhook is an address outside garam that is to start one
   20 wait at a webhook, and 100 of a person's are kept in 24 hours. A
   new secret deletes them all, and one that was checked against the
   secret before is not kept.
-- **Decided and not built:** no route takes a request or answers a
-  webhook, and nothing deletes what is 7 days old yet.
+- **A request is taken on its signature alone**, `X-Hub-Signature-256`
+  over the bytes of the body, under the secret as the person was given
+  it. One client sends 3,000 a minute, and 120 to one webhook, counted
+  by each process before anything is read; a body has at most 256 KiB,
+  of which the first 32 KiB are kept as text. No such webhook, no right
+  signature, a bot that is switched off, an account whose deletion was
+  asked for and a secret that does not open have one answer, 404, the
+  same to the letter. A signed `ping` is answered and not kept.
+- **Only the person's own session reaches the rest**
+  (`platform/internal/api/webhook.go`), and a secret is in the answer
+  that made it alone. The lists choose by the PC in the bot's record. The
+  report a PC sends of its bots is answered with whether a request waits
+  for one of them; garam opens no connection to the PC and wakes no bot.
+- `serve api` forgets each hour what is 7 days old.
 
 ## Memberships, names and settings
 

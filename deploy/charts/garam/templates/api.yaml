@@ -178,6 +178,12 @@ spec:
               value: {{ . | quote }}
 {{- end }}
             {{- $mail := .Values.api.mail }}
+            {{- with $mail.consoleUrl }}
+            # What a mailed link opens and a webhook's address begins
+            # with (garam-server ADR-0359, garam ADR-0428).
+            - name: GARAM_MAIL_CONSOLE_URL
+              value: {{ . | quote }}
+            {{- end }}
             {{- if $mail.smtpHost }}
             # Invitations are mailed over SMTP (garam-server ADR-0359).
             - name: GARAM_MAIL_SMTP_HOST
@@ -190,8 +196,9 @@ spec:
             - name: GARAM_MAIL_REPLY_TO
               value: {{ . | quote }}
             {{- end }}
-            - name: GARAM_MAIL_CONSOLE_URL
-              value: {{ required "api.mail.consoleUrl is required once api.mail.smtpHost is set: an invitation's link opens the console" $mail.consoleUrl | quote }}
+            {{- if not $mail.consoleUrl }}
+            {{- fail "api.mail.consoleUrl is required once api.mail.smtpHost is set: an invitation's link opens the console" }}
+            {{- end }}
             {{- if $mail.username }}
             - name: GARAM_MAIL_SMTP_USERNAME
               value: {{ $mail.username | quote }}
@@ -205,8 +212,8 @@ spec:
             - name: GARAM_MAIL_EVENT_TOPICS
               value: {{ join "," . | quote }}
             {{- end }}
-            {{- else if or $mail.username $mail.consoleUrl $mail.eventTopics $mail.password.secretName }}
-            {{- fail "api.mail.smtpHost is required once any other api.mail value is set: without it garam sends no mail" }}
+            {{- else if or $mail.username $mail.eventTopics $mail.password.secretName }}
+            {{- fail "api.mail.smtpHost is required once api.mail.username, eventTopics or password is set: without it garam sends no mail" }}
             {{- end }}
             {{- if .Values.api.emailSignUp }}
             {{- if not $mail.smtpHost }}
