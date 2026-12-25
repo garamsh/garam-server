@@ -34,7 +34,6 @@ export const teamsScreenEn = {
   "teams.w.team.delete.body":
     "The team is removed. Its members stay in the organization.",
   "teams.w.team.delete.title": "Delete {name}?",
-  "teams.w.team.denied": "No permission",
   "teams.w.team.empty": "No members yet",
   "teams.w.team.find": "Find a team",
   "teams.w.team.findMember": "Find a member",

@@ -119,7 +119,11 @@ function answer({ role = "edit", question = false } = {}) {
 async function openInInbox() {
   render(
     <LocaleProvider locale="en">
-      <Inbox person={ME} initialTab="tasks">
+      <Inbox
+        person={ME}
+        initialTab="tasks"
+        download="http://site.test/download"
+      >
         <p>mail</p>
       </Inbox>
     </LocaleProvider>,

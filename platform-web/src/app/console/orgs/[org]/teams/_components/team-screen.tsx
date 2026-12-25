@@ -1,5 +1,6 @@
 "use client";
 
+import { useTeamSeats } from "@garam/design/seats/team-seats.tsx";
 import { TeamsProvider, type TeamsEnv } from "@garam/design/teams/env.tsx";
 import type { TeamsPort } from "@garam/design/teams/port.ts";
 import { TeamsScreen, type TeamsPart } from "@garam/design/teams/teams.tsx";
@@ -24,6 +25,8 @@ import { slugFromGrn } from "@/lib/grn";
 import type { Translate } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { seatsEnv, seatsPort } from "../../../../_components/seats/seats-port";
+import { SeatListProvider } from "../../../../_components/seats/seat-list";
 import { orgHref } from "../../../../_components/navigation";
 import { OpenMenu } from "../../../../_components/tasks/open-menu";
 import { giveTaskFrom } from "./give-task";
@@ -142,6 +145,15 @@ export function TeamScreen({
     // Only on arrival: later, the address is what was chosen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const seatWords = useMemo(() => seatsEnv(translate), [translate]);
+  // A seat to write to, by address, where a list of bots led here.
+  const write = query.get("write") ?? undefined;
+  const { seats, list, dialog } = useTeamSeats(
+    seatWords,
+    seatsPort,
+    org,
+    write,
+  );
   const env = useMemo<TeamsEnv>(
     () => ({
       t: (word: Word, values) => translate(`teams.w.${word}`, values),
@@ -149,10 +161,11 @@ export function TeamScreen({
       looks: new Map(),
       menu: <OpenMenu />,
       giveTask,
+      seats,
       access: (to) =>
         router.push(`${base}/${encodeURIComponent(to.id)}/access`),
     }),
-    [translate, router, base, giveTask],
+    [translate, router, base, giveTask, seats],
   );
   // A team's permissions are a page of the console's own under this
   // layout.
@@ -193,7 +206,9 @@ export function TeamScreen({
           }}
         >
           <div className="flex flex-col gap-6 overflow-y-auto p-4 md:p-10">
-            {team === undefined && children}
+            <SeatListProvider value={list}>
+              {team === undefined && children}
+            </SeatListProvider>
           </div>
         </TeamsScreen>
       </TeamsProvider>
@@ -208,6 +223,7 @@ export function TeamScreen({
         <Suspense>{team !== undefined && children}</Suspense>
       </div>
       {screen}
+      {dialog}
     </>
   );
 }

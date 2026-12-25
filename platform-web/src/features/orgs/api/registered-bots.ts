@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
+import { GaramApiError, garamFetchAuthenticated, parserFor } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { GrnParser, orgPath, refusableRead, type RefusableRead } from "./orgs";
@@ -24,6 +24,7 @@ const RegisteredBotParser = parserFor<RegisteredBot>()(
     decidedAt: z.string().optional(),
     placeChangedAt: z.string().optional(),
     endedAt: z.string().optional(),
+    seat: z.string().optional(),
   }),
 );
 
@@ -69,4 +70,28 @@ export function lookupBotRegistration(
       RegisteredBotParser,
     ),
   );
+}
+
+/**
+ * One registration, or none where there is none or the organization
+ * has taken the route away. A read that failed otherwise throws.
+ */
+export async function findBotRegistration(
+  org: string,
+  bot: string,
+): Promise<RegisteredBot | null> {
+  try {
+    return await garamFetchAuthenticated(
+      `/orgs/${orgPath(org)}/registered-bots/${orgPath(bot)}`,
+      RegisteredBotParser,
+    );
+  } catch (error) {
+    if (
+      error instanceof GaramApiError &&
+      (error.status === 404 || error.status === 410)
+    ) {
+      return null;
+    }
+    throw error;
+  }
 }
