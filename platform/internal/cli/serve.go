@@ -328,6 +328,8 @@ func serveAPI(cmd *cobra.Command) error {
 	go srv.WakeMeetings(ctx, meetingWakeEvery)
 	// A page's updates are kept for thirty days (ADR-0380).
 	go documents.ForgetHistory(ctx, historyForgottenEvery)
+	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
+	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
 
 	gate, stopDelivery, err := startPolicyDelivery(ctx, pool, obs.logger, obs.registry)
 	if err != nil {
@@ -417,6 +419,10 @@ const seatTasksMovedEvery = 10 * time.Second
 // historyForgottenEvery is how often `serve api` deletes what is past
 // the time a page's updates are kept (ADR-0380).
 const historyForgottenEvery = time.Hour
+
+// attemptsForgottenEvery is how often `serve api` deletes the codes and
+// the attempts that bound nothing any more.
+const attemptsForgottenEvery = 10 * time.Minute
 
 // contactSearchersKept is how many callers' searches of a minute one
 // process counts at once.
