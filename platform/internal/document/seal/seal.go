@@ -7,6 +7,7 @@
 package seal
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
@@ -29,9 +30,24 @@ const (
 	tagSize    = 16
 	// Overhead is how much longer a sealed value is than what it holds.
 	Overhead = headerSize + nonceSize + tagSize
+)
 
-	pageInfo  = "garam cowork page 1"
-	valueInfo = "garam cowork value 1"
+// Scope is what a derived key is of. Each has its own strings, so no key
+// of one opens a value of another.
+type Scope struct {
+	// Info begins the string the key is derived from, before the id.
+	Info string
+	// Value begins every binding of the values sealed under it.
+	Value string
+}
+
+// The scopes of the derived keys.
+var (
+	// Pages are Cowork's pages and the copies people share.
+	Pages = Scope{Info: "garam cowork page 1", Value: "garam cowork value 1"}
+	// Conversations are a person's chats with a bot, whose key seals what
+	// the bot does for a turn (ADR-0418 decision 2).
+	Conversations = Scope{Info: "garam chat conversation 1", Value: "garam chat value 1"}
 )
 
 // ErrSealed is a value that does not open where it stands: it was
@@ -63,7 +79,13 @@ func (k SpaceKey) Format(s fmt.State, _ rune) {
 
 // Page derives the key of the page id.
 func (k SpaceKey) Page(id string) (*Page, error) {
-	key, err := hkdf.Key(sha256.New, k.key[:], nil, pageInfo+id, keySize)
+	return k.Derive(Pages, id)
+}
+
+// Derive derives the key of id in the scope, which seals and opens its
+// values as a Page does a page's.
+func (k SpaceKey) Derive(scope Scope, id string) (*Page, error) {
+	key, err := hkdf.Key(sha256.New, k.key[:], nil, scope.Info+id, keySize)
 	if err != nil {
 		return nil, errorx.Wrap(err, "cowork: page key", errorx.KindInternal)
 	}
@@ -75,7 +97,7 @@ func (k SpaceKey) Page(id string) (*Page, error) {
 	if err != nil {
 		return nil, errorx.Wrap(err, "cowork: page key", errorx.KindInternal)
 	}
-	return &Page{owner: k.owner, version: k.version, id: id, aead: aead}, nil
+	return &Page{owner: k.owner, version: k.version, id: id, value: scope.Value, aead: aead}, nil
 }
 
 // Page seals and opens the values of one page under one version of its
@@ -84,7 +106,9 @@ type Page struct {
 	owner   Owner
 	version int32
 	id      string
-	aead    cipher.AEAD
+	// value is what every binding of its values begins with.
+	value string
+	aead  cipher.AEAD
 }
 
 // ID is the page's.
@@ -131,7 +155,7 @@ func (p *Page) Open(at Place, sealed []byte) ([]byte, error) {
 // binding is what a value is authenticated beside: each part behind its
 // length, so no two places share one.
 func (p *Page) binding(at Place) []byte {
-	parts := [...]string{valueInfo, p.owner.GRN, p.id, at.Column, at.Row}
+	parts := [...]string{p.value, p.owner.GRN, p.id, at.Column, at.Row}
 	size := 4
 	for _, part := range parts {
 		size += 4 + len(part)
@@ -142,4 +166,13 @@ func (p *Page) binding(at Place) []byte {
 		out = append(out, part...)
 	}
 	return binary.BigEndian.AppendUint32(out, uint32(p.version))
+}
+
+// Keys answers the space keys a transaction reads and writes under.
+type Keys interface {
+	// Write answers the key owner's writes seal under, made where the
+	// owner has none, and holds its version until the transaction ends.
+	Write(ctx context.Context, owner Owner) (SpaceKey, error)
+	// Version answers a version of owner's key.
+	Version(ctx context.Context, owner Owner, version int32) (SpaceKey, error)
 }

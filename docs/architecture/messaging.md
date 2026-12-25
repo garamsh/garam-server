@@ -395,10 +395,17 @@ conversation and no other
   turn; a second reply answers the first. A reply writes no turn, and a
   turn is written only for a person's message, so no answer returns to
   a bot.
-- **What the bot does for a turn is not kept yet.** Decided and not
-  built: the turn keeps its work's name, steps and output, sealed, shows
-  them to the person of the conversation alone, and that person can stop
-  it ([ADR-0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)).
+- **A turn's work is stored sealed**: its name, how far it got and a
+  row for each step, the words and output of them under the
+  organization's space key with an information string of the
+  conversation's own. The rows go with the turn, so with its chat. A
+  step keeps 32 KiB of output and a work 256 KiB and 200 steps, the
+  oldest ended going first, and `serve api` removes output after 7 days.
+  Where the key cannot be had the words are dropped and the state kept.
+  The resealing knows these rows and leaves them sealed when the pages
+  are unsealed. **Decided and not built:** no route takes a report or
+  shows a work, and a turn cannot be stopped
+  ([ADR-0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)).
 - A turn is not signed: it reaches the bot only over its binding's
   origin, in answer to its own token.
 - garam's `api/machine.yaml` §pollBotChat and §replyBotChat are
