@@ -224,9 +224,9 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
     "이 봇의 클러스터는 아직 워크스페이스 플러그인을 받지 않습니다. 정의가 인터페이스 1 릴리스 0.15.0보다 오래되었거나, garam이 그것이 무엇인지 알 수 없습니다. 클러스터를 운영하는 담당자가 업그레이드합니다.",
   "console.refusal.unmapped":
     "garam이 이 요청을 완료하지 못했습니다. 다음과 같이 답했습니다. “{message}”",
-  "undo.region": "되돌리기",
   "undo.action": "되돌리기",
-  "undo.dismiss": "닫기",
+  "toast.close": "닫기",
+  "toast.region": "알림",
   "undo.failed": "하지 못했습니다.",
   "undo.removing": "{name} 님을 내보냅니다.",
   "undo.removed": "{name} 님을 내보냈습니다.",

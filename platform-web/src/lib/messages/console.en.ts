@@ -224,9 +224,9 @@ export const consoleEn = {
     "This bot's cluster doesn't take workspace plugins yet: its definitions are older than interface 1 release 0.15.0, or garam can't tell which they are. Whoever runs the cluster upgrades them.",
   "console.refusal.unmapped":
     "garam couldn't complete this request. It answered: “{message}”",
-  "undo.region": "Undo",
   "undo.action": "Undo",
-  "undo.dismiss": "Close",
+  "toast.close": "Close",
+  "toast.region": "Notifications",
   "undo.failed": "It was not done.",
   "undo.removing": "{name} will be removed.",
   "undo.removed": "{name} was removed.",

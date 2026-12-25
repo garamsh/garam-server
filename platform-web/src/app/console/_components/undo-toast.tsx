@@ -11,7 +11,8 @@ import {
   type ReactNode,
 } from "react";
 
-import { Button } from "@garam/design/ui/button";
+import { Toast } from "@garam/design/ui/toast";
+import { CircleAlertIcon } from "lucide-react";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 /** How long a person may take back an act before it is sent. */
@@ -53,6 +54,10 @@ type Entry = {
   message: string;
   phase: "waiting" | "sending" | "failed" | "done";
   detail?: string;
+  /** Its act was accepted and can still be reversed. */
+  sent?: boolean;
+  /** Closed while its act was still to be answered; a refusal opens it. */
+  closed?: boolean;
 };
 
 type Api = {
@@ -82,9 +87,12 @@ export function useUndo(): Api {
   return api;
 }
 
+/** How long the word that an act was sent stays. */
+const DONE_MS = 3000;
+
 /**
- * Holds the acts waiting to be sent and shows each as a line at the
- * bottom of the page with its Undo. A tab that closes while one waits
+ * Holds the acts waiting to be sent and shows each as a notice with its
+ * Undo. A tab that closes while one waits
  * sends it first, since the person asked for it, with a `keepalive`
  * request that outlives the page, and gives up the undo; Escape is left
  * to the dialogs.
@@ -125,9 +133,8 @@ export function UndoToasts({
       act.onSettled?.(result);
       if (result.ok) {
         patch(id, { phase: "done", message: act.done });
-        setTimeout(() => patch(id, null), 3000);
       } else {
-        patch(id, { phase: "failed", detail: result.message });
+        patch(id, { phase: "failed", detail: result.message, closed: false });
       }
     },
     [patch, t],
@@ -184,10 +191,14 @@ export function UndoToasts({
         .then((result) => {
           act.onSettled?.(result);
           if (!result.ok) {
-            patch(id, { phase: "failed", detail: result.message });
+            patch(id, {
+              phase: "failed",
+              detail: result.message,
+              closed: false,
+            });
             return;
           }
-          patch(id, { phase: "waiting", message: act.done });
+          patch(id, { phase: "waiting", sent: true, message: act.done });
           cancels.current.set(id, () => {
             patch(id, { phase: "sending" });
             void act
@@ -201,20 +212,17 @@ export function UndoToasts({
                   act.onUndo?.();
                   patch(id, null);
                 } else {
-                  patch(id, { phase: "failed", detail: back.message });
+                  patch(id, {
+                    phase: "failed",
+                    detail: back.message,
+                    closed: false,
+                  });
                 }
               });
           });
-          timers.current.set(
-            id,
-            setTimeout(() => {
-              cancels.current.delete(id);
-              patch(id, null);
-            }, delay),
-          );
         });
     },
-    [delay, patch, t],
+    [patch, t],
   );
 
   useEffect(() => {
@@ -234,51 +242,55 @@ export function UndoToasts({
     cancel?.();
   };
 
+  // One whose act is still to be sent or answered is only put out of
+  // sight; any other is gone, and with it the way to take the act back.
+  const close = (entry: Entry) => {
+    if (entry.phase === "sending" || leaving.current.has(entry.id)) {
+      patch(entry.id, { closed: true });
+      return;
+    }
+    cancels.current.delete(entry.id);
+    patch(entry.id, null);
+  };
+
   const api = useMemo<Api>(() => ({ defer, sendNow }), [defer, sendNow]);
 
   return (
     <Context.Provider value={api}>
       {children}
-      <div
-        role="region"
-        aria-label={t("undo.region")}
-        className="pointer-events-none fixed bottom-4 left-4 z-50 flex max-w-[calc(100vw-2rem)] flex-col gap-2"
-      >
-        {entries.map((entry) => (
-          <div
-            key={entry.id}
-            role={entry.phase === "failed" ? "alert" : "status"}
-            className="pointer-events-auto flex items-center gap-3 rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md"
-          >
-            <span className="min-w-0 wrap-anywhere">
-              {entry.message}
-              {entry.phase === "failed" && entry.detail
-                ? ` ${entry.detail}`
-                : ""}
-            </span>
-            {entry.phase === "waiting" && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => undo(entry.id)}
-              >
-                {t("undo.action")}
-              </Button>
-            )}
-            {entry.phase === "failed" && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => patch(entry.id, null)}
-              >
-                {t("undo.dismiss")}
-              </Button>
-            )}
-          </div>
+      {entries
+        .filter((entry) => !entry.closed)
+        .map((entry) => (
+          <Toast
+            // A new phase is a new notice, with its own time to stay.
+            key={`${entry.id} ${entry.phase}`}
+            alert={entry.phase === "failed"}
+            icon={
+              entry.phase === "failed" ? (
+                <CircleAlertIcon aria-hidden />
+              ) : undefined
+            }
+            // An undo not yet taken is not pushed out by newer notices.
+            first={entry.phase === "waiting"}
+            title={entry.message}
+            text={entry.phase === "failed" ? entry.detail : undefined}
+            action={
+              entry.phase === "waiting"
+                ? { label: t("undo.action"), run: () => undo(entry.id) }
+                : undefined
+            }
+            // One not sent yet goes as it is sent, and one that failed
+            // stays until it is closed.
+            duration={
+              entry.phase === "done"
+                ? DONE_MS
+                : entry.phase === "waiting" && entry.sent
+                  ? delay
+                  : undefined
+            }
+            close={() => close(entry)}
+          />
         ))}
-      </div>
     </Context.Provider>
   );
 }
