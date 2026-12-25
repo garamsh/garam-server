@@ -118,6 +118,12 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	// What people and bots write is sealed under a root key garam does
+	// not hold, so a process that names none does not start.
+	keyring, err := coworkKeys()
+	if err != nil {
+		return err
+	}
 	tokenURL, err := operator.ParseTokenEndpoint(envOr(envMachineTokenURL, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envMachineTokenURL))
@@ -184,12 +190,6 @@ func serveMachine(cmd *cobra.Command) error {
 		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
 	})
 
-	// What people and bots write is sealed under a root key garam does
-	// not hold, so a process that names none does not start.
-	keyring, err := coworkKeys()
-	if err != nil {
-		return err
-	}
 	spaceKeys := documentpg.NewKeySpace(pool, keyring)
 
 	// A bot whose declaration went polls its chat no more, so its open
@@ -307,7 +307,7 @@ type MachineConfig struct {
 	// Delivery governs the message queue (ADR-0018).
 	Delivery message.Config
 	// SpaceKeys are the organizations' keys, which seal and open what
-	// people write to bots and what those answer. It is required.
+	// people and bots write to bots. It is required.
 	SpaceKeys *documentpg.KeySpace
 	// Decisions is the policy service, which decides every message
 	// the listener accepts inside an organization (ADR-0321), and, read
@@ -403,7 +403,8 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	if err != nil {
 		return nil, err
 	}
-	messages, err := message.NewService(messagepg.New(pool), cfg.Delivery)
+	messageStore := messagepg.New(pool, cfg.SpaceKeys)
+	messages, err := message.NewService(messageStore, cfg.Delivery)
 	if err != nil {
 		return nil, err
 	}
@@ -415,9 +416,9 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	sealed := message.NewFileCustodian(cfg.Sealer)
 	var keyring message.Keyring
 	if cfg.SigningCustodian == nil {
-		keyring, err = message.NewKeyring(messagepg.New(pool), cfg.Issuer, cfg.Delivery, sealed)
+		keyring, err = message.NewKeyring(messageStore, cfg.Issuer, cfg.Delivery, sealed)
 	} else {
-		keyring, err = message.NewKeyring(messagepg.New(pool), cfg.Issuer, cfg.Delivery, cfg.SigningCustodian, sealed)
+		keyring, err = message.NewKeyring(messageStore, cfg.Issuer, cfg.Delivery, cfg.SigningCustodian, sealed)
 	}
 	if err != nil {
 		return nil, err
@@ -671,12 +672,11 @@ func machineKeyMaterial(certFile, keyFile, caKeyFile, serverRootFile string) (ma
 }
 
 // transitCustodian reads the Transit provider's configuration, and
-// answers nil where the deployment sets none of it (ADR-0104). Setting
-// part of it is refused, so a deployment never runs believing its keys
-// are in Transit while garam seals them under the key-encryption key.
+// answers nil where the deployment sets none of it (ADR-0104), or names
+// a key for the space keys and none for signing. Setting part of what
+// reaches Transit is refused, so a deployment never runs believing its
+// keys are there while garam seals them under the key-encryption key.
 func transitCustodian() (message.Custodian, error) {
-	// A deployment may name Transit for the root key of the bots' work
-	// alone, and keep its signing keys under the key file.
 	if envOr(envTransitSigningKey, "") == "" && envOr(envTransitCoworkKey, "") != "" {
 		return nil, nil
 	}

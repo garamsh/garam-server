@@ -448,13 +448,13 @@ instead is who signs them
 
 ## A Transit provider for message signing keys
 
-A deployment that sets `GARAM_TRANSIT_ADDR` holds every message
+A deployment that sets `GARAM_TRANSIT_SIGNING_KEY` holds every message
 signing key `garam serve machine` creates from then on in an OpenBao or
 Vault Transit key
 ([ADR-0104](./adr/0104-message-signing-keys-may-be-held-by-an-openbao-transit-provider-and-the-file-key-encryption-key-stays-the-default.md),
-`platform/internal/message/transit`); one that sets none of
-`GARAM_TRANSIT_*` seals them under the key-encryption key as before, and
-one that sets part of it does not start. The chart's `machine.transit`
+`platform/internal/message/transit`); one that does not
+seals them under the key-encryption key, and one that sets part of how
+Transit is reached does not start. The chart's `machine.transit`
 values render the variables, and `deploy/charts/garam/README.md`
 §Message signing keys in OpenBao Transit is authoritative for them. The
 deployment supplies:
@@ -529,10 +529,11 @@ key announced in its place begins two hours later, or at once after
 What a Cowork page says is sealed under a space key of its organization,
 and every space key is wrapped by one root key
 ([ADR-0379](./adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md)).
-`garam serve api` does not start without one: a Transit key, which is
-the only form the chart renders (`deploy/charts/garam/README.md` §The
-Cowork root key in OpenBao Transit), or in development the file
-`GARAM_COWORK_DEV_KEY_FILE` names. What the operator creates in OpenBao
+`garam serve api` and `garam serve machine` do not start without one: a
+Transit key, which is the only form the chart renders
+(`deploy/charts/garam/README.md` §The Cowork root key in OpenBao
+Transit), or in development the file `GARAM_COWORK_DEV_KEY_FILE` names.
+Both name the same one, since each opens what the other sealed. What the operator creates in OpenBao
 is [deployment-needs.md](./deployment-needs.md) §Cowork root key.
 
 - **Losing the root key loses every page.** Neither the database nor

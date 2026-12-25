@@ -206,15 +206,17 @@ machine:
   trustedProxies:
     - 10.0.0.0/8
     - 192.0.2.7
-  # The message signing keys in Transit (ADR-0104), logged in to with
-  # the machine pod's own service account in a namespace, and an
-  # injector's annotation on the pod. The minimal file leaves both
-  # unset, so each branch renders on both sides.
+  # The space keys and the message signing keys in Transit (ADR-0379,
+  # ADR-0104), logged in to with the machine pod's own service account
+  # in a namespace, and an injector's annotation on the pod. The minimal
+  # file leaves the signing key and the annotation unset, so each branch
+  # renders on both sides.
   transit:
     address: https://openbao.garam.example:8200
     namespace: garam
-    signingKey: garam-message-signing
+    mount: garam/transit
     coworkKey: garam-cowork-root
+    signingKey: garam-message-signing
     caSecretName: garam-openbao-ca
     identityFile: /run/garam/openbao/token
     authRole: garam-machine

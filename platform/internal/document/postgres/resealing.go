@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
 	"github.com/garamsh/garam/lib/errorx"
@@ -92,7 +93,10 @@ type table struct {
 	person      bool
 	// key and sub tell a row, and row is what its values are bound to.
 	key, sub, row string
-	columns       []column
+	// match finds the row whose key is $1 by the table's own index, where
+	// the key is not the column as it stands.
+	match   string
+	columns []column
 	// counted is how many of the columns, the first ones, the row's own
 	// size is of, and beside what else it is of.
 	counted int
@@ -237,6 +241,13 @@ var sealedTables = []table{
 	},
 	ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", column{"body", chat.ColumnMessage, asText}),
 	ofMessages("org_chat_settings", "''", column{"name", chat.ColumnChatName, asText}),
+	{
+		// A completed message has no body and is at version 0.
+		name: "messages", from: "(SELECT * FROM messages WHERE completed_at IS NULL) t", lock: "t", message: true,
+		owner: "'grn:root/iam/org/' || grn_org(t.recipient_grn)", page: "t.id::uuid", key: "t.id::uuid", sub: "0", row: "''",
+		match:   "t.id = replace($1::uuid::text, '-', '')",
+		columns: []column{{"body", message.ColumnBody, asText}}, scope: &seal.Messages,
+	},
 }
 
 // ofMessages answers the description of a table of what people and bots
@@ -341,7 +352,11 @@ func (t table) change(version int32) string {
 	if len(size) > 0 {
 		set = append(set, "size = "+strings.Join(size, " + ")+t.beside)
 	}
-	return fmt.Sprintf("UPDATE %s t SET %s WHERE %s = $1 AND (%s)::bigint = $2", t.name, strings.Join(set, ", "), t.key, t.sub)
+	match := t.match
+	if match == "" {
+		match = t.key + " = $1"
+	}
+	return fmt.Sprintf("UPDATE %s t SET %s WHERE %s AND (%s)::bigint = $2", t.name, strings.Join(set, ", "), match, t.sub)
 }
 
 func (t table) read(ctx context.Context, tx pgx.Tx, owner seal.Owner, version int32, after cursor, hold bool) ([]sealedRow, error) {

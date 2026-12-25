@@ -213,7 +213,7 @@ that only its owner may reach, whose owner is the process's uid
 `platform/internal/keyfile/keyfile.go:20-47`). Where set,
 `GARAM_MAIL_SMTP_PASSWORD_FILE`, the SMTP password, read through the same
 `keyfile` rules (`platform/internal/cli/mail.go`). The Transit files
-are `serve machine`'s, by the same rules: the identity file is read at
+are read by the same rules here and by `serve machine`: the identity file is read at
 start and at each login, and the token file on every call, so a token
 file not yet written fails a request and not the start.
 
@@ -277,11 +277,10 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_BOT_ACCESS_TOKEN_LIFETIME` | no | 1h; bounded 20m to 24h by `platform/internal/bot` |
 | `GARAM_INSTANCE_REGISTRATION_LIMIT` | no | 10 registrations per client address a minute; `0` or anything but a positive whole number is refused at start (`cli.go`, `instanceRegistrationLimit`) |
 | `GARAM_MACHINE_ISSUER` | yes | refused at start; `message.ParseIssuer` (`platform/internal/message/signing.go:53-62`) |
-| `GARAM_TRANSIT_ADDR` | no | no Transit; then none of the other `GARAM_TRANSIT_*` may be set (`machine.go:422-462`) |
-| `GARAM_TRANSIT_CA_FILE` | with the address | refused at start (`machine.go`, `transitSettings`) |
-| `GARAM_TRANSIT_SIGNING_KEY` | with the address, unless the cowork key is named | refused at start; with the cowork key named and this empty, the signing keys stay under `GARAM_CA_KEY_FILE` (`machine.go`, `transitCustodian`) |
-| `GARAM_TRANSIT_COWORK_KEY` | no | no word of a bot's work is kept, its state and times are (`machine.go`, `machineCoworkKeys`; ADR-0418) |
-| `GARAM_COWORK_DEV_KEY_FILE` | no | development's root key in the place of the one above; refused beside the address |
+| `GARAM_TRANSIT_ADDR` | yes, but in development | as for `serve api`: the root key what is written to a bot is sealed under; without it none of the other `GARAM_TRANSIT_*` may be set (`cowork.go`, `coworkKeys`; ADR-0379) |
+| `GARAM_TRANSIT_COWORK_KEY`, `GARAM_TRANSIT_CA_FILE` | with the address | refused at start; the first is the Transit key `serve api` names, `cowork-root` |
+| `GARAM_COWORK_DEV_KEY_FILE` | no | for development and tests alone, in the place of Transit: the file `serve api` is given |
+| `GARAM_TRANSIT_SIGNING_KEY` | no | the message signing keys are sealed under `GARAM_CA_KEY_FILE` (`machine.go`, `transitCustodian`; ADR-0104) |
 | `GARAM_TRANSIT_TOKEN_FILE` or `GARAM_TRANSIT_IDENTITY_FILE` | one of the two with the address | refused when neither or both is set (`machine.go:441-447`) |
 | `GARAM_TRANSIT_AUTH_ROLE` | with the identity file | refused without it, and beside the token file (`machine.go:449-456`) |
 | `GARAM_TRANSIT_AUTH_MOUNT` | no | `jwt`; refused beside the token file (`machine.go:449-451`) |
@@ -358,7 +357,7 @@ owner's states the rule on what may stand in front of it.
   the health listener has no graceful stop (`machine.go:150,157`).
 - **Before start.** `garam migrate` complete; the same absence.
 - **Calls.** PostgreSQL, the policy service, and Transit where
-  `GARAM_TRANSIT_ADDR` is set.
+  `GARAM_COWORK_DEV_KEY_FILE` does not take its place.
 
 ## garam/server: migrate
 
@@ -815,7 +814,7 @@ enforces about key material.
 | `GOOGLE_CLIENT_SECRET` | `serve api` | environment |
 | `APPLE_PRIVATE_KEY_FILE` | `serve api` | owner-only PKCS#8 P-256 PEM (Apple's `.p8`) |
 | `GARAM_CA_KEY_FILE` | `serve machine` | owner-only hex file |
-| `GARAM_COWORK_DEV_KEY_FILE` | `serve api`, in development alone | owner-only hex file |
+| `GARAM_COWORK_DEV_KEY_FILE` | `serve api`, `serve machine`, in development alone | owner-only hex file |
 | `GARAM_COWORK_S3_ACCESS_KEY_FILE`, `GARAM_COWORK_S3_SECRET_KEY_FILE` | `serve api` | owner-only files |
 | `GARAM_MACHINE_TLS_KEY_FILE` | `serve machine` | owner-only file |
 | `GARAM_POLICY_SIGNING_KEY_FILE` | `serve api`, `serve machine` | owner-only RSA PEM |
@@ -913,9 +912,10 @@ export BAO_NAMESPACE=garam
    renew its token; without it each hour ends in a login. The service
    account is the api's own. Where `api.serviceAccount.name` is empty
    the pod runs as the namespace's `default`, and the role would admit
-   every pod that does. `serve machine` has another role and never this
-   policy; §The machine listener's part of it states what that role
-   holds of this key.
+   every pod that does. `serve machine` has a role of its own,
+   `garam-machine`, bound to its own service account in the same way,
+   with a policy that holds the first two paths above and not
+   `rewrap`, which only `garam cowork` calls.
 5. **The chart's values**, then the deploy:
 
    ```yaml
@@ -933,6 +933,19 @@ export BAO_NAMESPACE=garam
        caSecretName: garam-openbao-ca
        authMount: kubernetes
        authRole: garam-api
+   machine:
+     serviceAccount:
+       name: garam-machine
+       create: true
+     transit:
+       address: https://openbao-active.openbao.svc.cluster.local:8200
+       namespace: garam
+       mount: transit
+       coworkKey: cowork-root
+       caSecretName: garam-openbao-ca
+       identityFile: /run/garam/openbao/token
+       authMount: kubernetes
+       authRole: garam-machine
    ```
 
    `caSecretName` is a Secret with OpenBao's CA under `ca.crt`, and the
@@ -1047,12 +1060,11 @@ plaintext. In this order:
 
 ### The machine listener's part of it
 
-`serve machine` seals the words of a bot's work under the
-organizations' space keys and opens the ones it keeps (ADR-0418). It
-does that where `machine.transit.coworkKey` names this key, which the
-chart holds to the name `api.transit.coworkKey` has, and keeps a
-work's state and times alone where it is empty. Its role then holds a
-policy, beside the signing one where Transit signs, of exactly:
+`serve machine` seals and opens what people and bots write to bots, and
+the words of a bot's work (ADR-0418), under the organizations' space
+keys, so it does not start without `machine.transit.coworkKey`, the key
+`serve api` names. Its role holds a policy, beside the signing one where
+Transit signs, of exactly:
 
 ```hcl
 path "transit/encrypt/cowork-root" {
@@ -1066,8 +1078,8 @@ path "transit/decrypt/cowork-root" {
 
 `encrypt` wraps the first space key of an organization that has none,
 and `decrypt` opens one. The policy is over the whole key: Transit
-cannot hold a caller to the keys of conversations, so what keeps the
-listener to those is its code, which derives no other key from a space's.
+cannot hold a caller to the keys of messages and conversations, so what
+keeps the listener to those is its code, which derives no key of a page.
 Its chart values are `machine.transit`'s `address`, `mount`, the CA and
 the token, with `coworkKey: cowork-root`; with `signingKey` empty the
 message signing keys stay under the key file.

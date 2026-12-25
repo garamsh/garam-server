@@ -35,6 +35,8 @@ import (
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/message"
+	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
 	"github.com/garamsh/garam-server/platform/internal/message/transit"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
@@ -55,7 +57,7 @@ var sealedTables = []string{
 	"cowork_live_checkpoints", "cowork_changes", "cowork_comments", "cowork_room_messages", "cowork_runs", "cowork_wakes", "cowork_copies",
 	"cowork_task_moves", "cowork_questions", "cowork_answers", "cowork_errand_questions", "cowork_errand_answers", "cowork_blobs",
 	"org_skill_versions",
-	"org_messages", "org_chat_settings",
+	"org_messages", "org_chat_settings", "messages",
 }
 
 // plainTables are those of sealedTables whose rows an unsealing writes
@@ -211,6 +213,10 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	require.NoError(t, err)
 	called := secret + " chat name"
 	require.NoError(t, chats.SetSettings(ctx, w.org, ada, loa, chat.Settings{Name: &called}))
+	told, err := message.New(w.keeper, w.keeper, "key-"+name, secret+" told")
+	require.NoError(t, err)
+	_, err = messagepg.New(w.pool, w.store).Enqueue(ctx, told, nil)
+	require.NoError(t, err)
 
 	_, err = w.store.PutCopy(ctx, ada, "n-1", document.CopyWrite{Name: secret + " copy", Body: secret + " diary"})
 	require.NoError(t, err)

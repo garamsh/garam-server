@@ -39,6 +39,11 @@ machine:
   keyMaterial:
     secretName: garam-machine-key-material
   issuer: https://garam-machine.example
+  transit:
+    address: https://openbao.garam.example:8200
+    caSecretName: garam-openbao-ca
+    identityFile: /run/garam/openbao/token
+    authRole: garam-machine
 web:
   apiUrl: http://garam-api:8080
   siteUrl: https://garam.example

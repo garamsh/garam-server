@@ -32,7 +32,7 @@ var sealedInPlace = []string{
 
 // messageTables are the tables of what people and bots write to one
 // another.
-var messageTables = []string{"org_messages", "org_chat_settings"}
+var messageTables = []string{"org_messages", "org_chat_settings", "messages"}
 
 // readableColumns are the columns of the sealed tables that stay
 // readable, none of them what a person wrote: who, which, of what kind,
@@ -70,6 +70,8 @@ var readableColumns = []string{
 	"cowork_runs.bot", "cowork_runs.outcome",
 	"cowork_shares.recipient_grn", "cowork_shares.role", "cowork_shares.shared_by",
 	"cowork_space_keys.org_grn", "cowork_space_keys.owner_grn", "cowork_space_keys.user_grn", "cowork_space_keys.wrapped",
+	"messages.author", "messages.claim_id", "messages.claim_holder", "messages.id", "messages.idempotency_key",
+	"messages.recipient_grn", "messages.sender_grn", "messages.traceparent",
 	"org_chat_settings.conversation", "org_chat_settings.org_grn", "org_chat_settings.owner_grn",
 	"org_messages.org_grn", "org_messages.recipient_grn", "org_messages.sender_grn",
 	"cowork_task_laters.user_grn", "cowork_task_moves.by_grn", "cowork_task_people.who_grn",
@@ -128,7 +130,7 @@ func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *test
 
 // unpassed are the tables with sealed columns the sealing does not go
 // over.
-var unpassed = []string{"bot_seat_mail", "messages", "org_mail", "registered_bot_mail", "team_mail"}
+var unpassed = []string{"bot_seat_mail", "org_mail", "registered_bot_mail", "team_mail"}
 
 // TestCoworkSealing_GoesOverEveryTableWithASealedColumn reads the schema,
 // so that a table given a sealed column is not left out of the sealing,

@@ -252,8 +252,8 @@ and the key-set route.
 
 The keys are rows of their own, never deleted. With no provider
 configured each is sealed under the key-encryption key the machine
-process is given and bound to its row. A deployment that
-sets `GARAM_TRANSIT_ADDR` holds every key it creates from then on in
+process is given and bound to its row. A deployment that sets
+`GARAM_TRANSIT_SIGNING_KEY` holds every key it creates from then on in
 one OpenBao or Vault Transit key instead: each garam key is one version
 of it, made by `rotate`, its row naming the mount, the key and the
 version and holding no private material, and Transit signs every
@@ -420,7 +420,7 @@ conversation and no other
   whether the turn is gone. A turn stopped more than 30 seconds ago
   takes no report and no reply, and is not handed out again. A report
   of an acknowledged turn changes nothing. `serve machine` derives the
-  keys of conversations from a space's and no other.
+  keys of conversations and of messages from a space's and no other.
 - **The person reads the works of their own conversations** and nobody
   else does: `listChatWorks`, `getChatWork`, `followChatWork` and the
   lists of conversations, under `iam:chat.read`
