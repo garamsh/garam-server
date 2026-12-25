@@ -282,6 +282,9 @@ func TestWebhook_AnOldKeyStaysWhileARowIsUnderIt(t *testing.T) {
 	_, err = w.docs.Rotate(ctx, latest)
 	require.NoError(t, err)
 	execSQL(t, w.pool, `UPDATE webhooks SET secret_sealed = secret_sealed || '\x00' WHERE id::text = $1`, w.id())
+	was := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(w.log, nil)))
+	t.Cleanup(func() { slog.SetDefault(was) })
 
 	for range 2 {
 		require.NoError(t, documentpg.New(w.pool, yjsEngine(t), spaceKeys(t)).Seal(ctx))
@@ -289,6 +292,8 @@ func TestWebhook_AnOldKeyStaysWhileARowIsUnderIt(t *testing.T) {
 	}
 
 	assert.Equal(t, 2, countRows(t, w.pool, `SELECT count(*) FROM cowork_space_keys WHERE owner_grn = $1`, w.owner.String()))
+	assert.Contains(t, w.log.String(), "a sealed row does not open")
+	assert.NotContains(t, w.log.String(), w.id(), "the log does not name the webhook")
 }
 
 func TestWebhook_ANewSecretTakesTheRequestsWithIt(t *testing.T) {
