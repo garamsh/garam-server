@@ -24,14 +24,23 @@ type InsertOrgMailParams struct {
 	Body      string
 }
 
-func (q *Queries) InsertOrgMail(ctx context.Context, arg InsertOrgMailParams) (OrgMail, error) {
+type InsertOrgMailRow struct {
+	ID        pgtype.UUID
+	OrgGrn    string
+	SenderGrn string
+	Subject   string
+	Body      string
+	SentAt    pgtype.Timestamptz
+}
+
+func (q *Queries) InsertOrgMail(ctx context.Context, arg InsertOrgMailParams) (InsertOrgMailRow, error) {
 	row := q.db.QueryRow(ctx, insertOrgMail,
 		arg.OrgGrn,
 		arg.SenderGrn,
 		arg.Subject,
 		arg.Body,
 	)
-	var i OrgMail
+	var i InsertOrgMailRow
 	err := row.Scan(
 		&i.ID,
 		&i.OrgGrn,

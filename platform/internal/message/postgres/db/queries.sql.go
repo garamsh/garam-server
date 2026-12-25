@@ -59,7 +59,7 @@ WHERE id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent
+RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version
 `
 
 type ClaimMessageParams struct {
@@ -103,6 +103,8 @@ func (q *Queries) ClaimMessage(ctx context.Context, arg ClaimMessageParams) (Mes
 		&i.Author,
 		&i.ClaimHolder,
 		&i.Traceparent,
+		&i.BodySealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
@@ -176,7 +178,7 @@ INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, auth
 VALUES ($1, $2, $3, $4, $5, $6, $7, now())
 ON CONFLICT (sender_grn, idempotency_key) DO UPDATE SET
     idempotency_key = messages.idempotency_key
-RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent
+RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version
 `
 
 type EnqueueMessageParams struct {
@@ -220,6 +222,8 @@ func (q *Queries) EnqueueMessage(ctx context.Context, arg EnqueueMessageParams) 
 		&i.Author,
 		&i.ClaimHolder,
 		&i.Traceparent,
+		&i.BodySealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
@@ -333,7 +337,7 @@ func (q *Queries) LockSigningKeys(ctx context.Context) error {
 }
 
 const messageByKey = `-- name: MessageByKey :one
-SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent FROM messages
+SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version FROM messages
 WHERE sender_grn = $1 AND idempotency_key = $2
 `
 
@@ -363,6 +367,8 @@ func (q *Queries) MessageByKey(ctx context.Context, arg MessageByKeyParams) (Mes
 		&i.Author,
 		&i.ClaimHolder,
 		&i.Traceparent,
+		&i.BodySealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
@@ -455,7 +461,7 @@ WHERE recipient_grn = $3
   AND claim_id = $4
   AND completed_at IS NULL
   AND claim_expires_at > now()
-RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent
+RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version
 `
 
 type RenewClaimParams struct {
@@ -494,6 +500,8 @@ func (q *Queries) RenewClaim(ctx context.Context, arg RenewClaimParams) (Message
 		&i.Author,
 		&i.ClaimHolder,
 		&i.Traceparent,
+		&i.BodySealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
