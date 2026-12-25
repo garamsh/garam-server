@@ -134,10 +134,7 @@ test.describe("signed in", () => {
     await expect(
       page.getByRole("menuitem", { name: signedIn.orgName }),
     ).toHaveAttribute("aria-current", "true");
-    await page.keyboard.press("Escape");
-    await page
-      .getByRole("link", { name: "Join or create an organization" })
-      .click();
+    await page.getByRole("menuitem", { name: "New organization" }).click();
 
     await expect(page).toHaveURL("/console/orgs");
   });

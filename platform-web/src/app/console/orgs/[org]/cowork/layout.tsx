@@ -8,6 +8,7 @@ import {
 import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
 
+import { AskedDrawer } from "../../../_components/cowork/asked-drawer";
 import { DrawerActions } from "../../../_components/cowork/drawer-actions";
 import { KindActions } from "../../../_components/cowork/kind-actions";
 import { ReportShellCowork } from "../../../_components/cowork/report";
@@ -70,6 +71,7 @@ export default async function CoworkLayout({
         />
       )}
       {children}
+      <AskedDrawer org={org} read={tree.status === "ok"} />
       {roots.status === "ok" && mayWrite && (
         <KindActions org={org} user={user} after={after} />
       )}

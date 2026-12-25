@@ -48,6 +48,7 @@ export {
   type SuspendOrgMemberState,
 } from "./api/suspend-org-member";
 export { declareBot, type DeclareBotState } from "./api/declare-bot";
+export { offersNewDrawer } from "./api/offers-new-drawer";
 export { editBot, type EditBotState } from "./api/edit-bot";
 export {
   deleteConnection,
