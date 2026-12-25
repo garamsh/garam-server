@@ -112,6 +112,9 @@ func chatMessageToAPI(m chat.Message) apigen.ChatMessage {
 	}
 	if q := m.Quoted; q != nil {
 		out.Quoted = &apigen.ChatQuote{Sender: q.Sender, Body: q.Body, Again: q.Again}
+		if said := q.Quoted; said != nil {
+			out.Quoted.Quoted = &apigen.ChatSaid{Sender: said.Sender, Body: said.Body}
+		}
 	}
 	return out
 }

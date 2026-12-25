@@ -243,6 +243,21 @@ func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGr
 			Quoted: quote(r.QuotedSender, r.QuotedBody, r.QuotedAgain),
 		})
 	}
+	var again []pgtype.UUID
+	for _, r := range rows {
+		if r.QuotedAgain {
+			again = append(again, r.ID)
+		}
+	}
+	said, err := repeatedQuotes(ctx, s.q, org.String(), again, quotedRunes)
+	if err != nil {
+		return chat.MessagePage{}, err
+	}
+	for _, m := range page.Messages {
+		if m.Quoted != nil && m.Quoted.Again {
+			m.Quoted.Quoted = said[m.ID]
+		}
+	}
 	return page, nil
 }
 
@@ -571,6 +586,17 @@ func (s *Store) ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (chat
 	if err != nil {
 		return chat.Turn{}, pgxerr.Classify(err, "name the turn's conversation", nil, nil)
 	}
+	quoted := turnQuote(row.QuotedSender, row.QuotedBody)
+	if row.QuotedAgain {
+		said, err := repeatedQuotes(ctx, q, row.OrgGrn, []pgtype.UUID{row.MessageID}, math.MaxInt32)
+		if err != nil {
+			return chat.Turn{}, err
+		}
+		quoted = nil
+		if one := said[uuid.UUID(row.MessageID.Bytes).String()]; one != nil {
+			quoted = turnQuote(one.Sender, one.Body)
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return chat.Turn{}, pgxerr.Classify(err, "commit chat turn", nil, nil)
 	}
@@ -579,7 +605,7 @@ func (s *Store) ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (chat
 		ID: uuid.UUID(row.ID.Bytes).String(), Cursor: claim.String(), Attempt: int(row.Attempts),
 		Sender: row.SenderGrn, Message: uuid.UUID(row.MessageID.Bytes).String(), Body: row.Body,
 		SentAt: row.SentAt.Time, Traceparent: row.Traceparent.String,
-		Quoted: turnQuote(row.QuotedSender, row.QuotedBody, row.QuotedAgain),
+		Quoted: quoted,
 	}, nil
 }
 
@@ -591,12 +617,29 @@ func quote(sender, body string, again bool) *chat.Quote {
 	return &chat.Quote{Sender: sender, Body: body, Again: again}
 }
 
-// turnQuote is what a turn quotes: a message said again quotes nothing.
-func turnQuote(sender, body string, again bool) *chat.Quote {
-	if again {
-		return nil
+// turnQuote is what a turn quotes, nil where sender is empty.
+func turnQuote(sender, body string) *chat.Quote {
+	return quote(sender, body, false)
+}
+
+// quotedRunes is the most of a quoted message a page carries.
+const quotedRunes = 200
+
+// repeatedQuotes is what each of ids, a message said again, quotes, by
+// the message's identifier.
+func repeatedQuotes(ctx context.Context, q *db.Queries, org string, ids []pgtype.UUID, length int32) (map[string]*chat.Said, error) {
+	if len(ids) == 0 {
+		return nil, nil
 	}
-	return quote(sender, body, again)
+	rows, err := q.RepeatedQuotes(ctx, db.RepeatedQuotesParams{OrgGrn: org, Ids: ids, Length: length})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read what messages said again quote", nil, nil)
+	}
+	out := make(map[string]*chat.Said, len(rows))
+	for _, r := range rows {
+		out[uuid.UUID(r.MessageID.Bytes).String()] = &chat.Said{Sender: r.SenderGrn, Body: r.Body}
+	}
+	return out, nil
 }
 
 // ReplyTurn implements chat.Turns. The turn is locked for the answer,

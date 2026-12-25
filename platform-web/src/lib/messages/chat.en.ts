@@ -38,7 +38,7 @@ export const chatEn = {
   "chat.messages": "Messages",
   "chat.copy": "Copy",
   "chat.reply": "Reply",
-  "chat.quoteGone": "Deleted message",
+  "chat.quoteUnknown": "Reply",
   "chat.unreply": "Do not reply",
   "chat.you": "You",
   "chat.older": "Show earlier messages",

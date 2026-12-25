@@ -83,8 +83,17 @@ type Quote struct {
 	Sender string
 	Body   string
 	// Again says the reply has its sender and its whole body: it says
-	// the message again and quotes nothing (garam ADR-0418).
+	// the message again and quotes what it quoted (garam ADR-0418).
 	Again bool
+	// Quoted is what the message said again quotes, nil where it quotes
+	// nothing.
+	Quoted *Said
+}
+
+// Said is who wrote a quoted message and what it said.
+type Said struct {
+	Sender string
+	Body   string
 }
 
 // Conversation is the chat a participant has with another, or with a
