@@ -400,6 +400,20 @@ func (q *Queries) HandOver(ctx context.Context, arg HandOverParams) error {
 	return err
 }
 
+const keepCarried = `-- name: KeepCarried :exec
+INSERT INTO account_deletion_ledgers (id, saved_at, restored_at) VALUES ($1, $2, now())
+`
+
+type KeepCarriedParams struct {
+	ID      pgtype.UUID
+	SavedAt pgtype.Timestamptz
+}
+
+func (q *Queries) KeepCarried(ctx context.Context, arg KeepCarriedParams) error {
+	_, err := q.db.Exec(ctx, keepCarried, arg.ID, arg.SavedAt)
+	return err
+}
+
 const keepLedger = `-- name: KeepLedger :one
 INSERT INTO account_deletion_ledgers (id) VALUES ($1) RETURNING saved_at
 `
@@ -414,22 +428,27 @@ func (q *Queries) KeepLedger(ctx context.Context, id pgtype.UUID) (pgtype.Timest
 }
 
 const keptLedgers = `-- name: KeptLedgers :many
-SELECT id FROM account_deletion_ledgers
+SELECT id, (restored_at IS NOT NULL)::boolean AS restored FROM account_deletion_ledgers
 `
 
-func (q *Queries) KeptLedgers(ctx context.Context) ([]pgtype.UUID, error) {
+type KeptLedgersRow struct {
+	ID       pgtype.UUID
+	Restored bool
+}
+
+func (q *Queries) KeptLedgers(ctx context.Context) ([]KeptLedgersRow, error) {
 	rows, err := q.db.Query(ctx, keptLedgers)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []KeptLedgersRow
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i KeptLedgersRow
+		if err := rows.Scan(&i.ID, &i.Restored); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
