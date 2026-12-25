@@ -74,9 +74,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           <li>
             To stop guessing at accounts and floods of requests: asking for a
             confirmation code keeps a hash of the address and your IP address;
-            trying a password keeps a hash of the name and your IP address; a
-            browser that has signed in keeps a hash of a random value in a
-            cookie.
+            trying a password keeps a hash of the name and your IP address;
+            trying to sign up keeps your IP address; a browser that has signed
+            in keeps a hash of a random value in a cookie.
           </li>
           <li>
             To run the service and fix problems: a server log line for each
@@ -174,8 +174,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>
             A confirmation code request, with its address hash and IP address:
-            one day. A tried password&rsquo;s name hash and IP address: 10
-            minutes. Both are deleted within 10 minutes after that.
+            one day. A tried password&rsquo;s name hash and IP address, and the
+            IP address of a try at signing up: 10 minutes. All are deleted
+            within 10 minutes after that.
           </li>
           <li>A browser that has signed in: 180 days.</li>
           <li>
