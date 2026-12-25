@@ -26,10 +26,25 @@ func (s *Server) WithChat(store chat.Store) *Server {
 }
 
 // WithSuggestions gives the server the suggestions its process holds
-// (ADR-0423).
-func (s *Server) WithSuggestions(held *chat.Suggestions) *Server {
-	s.suggested = held
+// and what tells the others that a chat's is gone (ADR-0423).
+func (s *Server) WithSuggestions(held *chat.Suggestions, others chat.Announcer) *Server {
+	s.suggested, s.suggesting = held, others
 	return s
+}
+
+// forgetSuggestion drops the suggestion of c here and, where it can,
+// everywhere else. The chat is deleted by then, so one that cannot be
+// told is logged and ages out.
+func (s *Server) forgetSuggestion(ctx context.Context, c chat.Dialogue) {
+	if s.suggested != nil {
+		s.suggested.Forget(c)
+	}
+	if s.suggesting == nil {
+		return
+	}
+	if err := s.suggesting.Announce(ctx, chat.Suggestion{Dialogue: c}); err != nil {
+		slog.WarnContext(ctx, "chat suggestion not forgotten elsewhere", slog.String("error", err.Error()))
+	}
 }
 
 // chatCall is what a chat route reads before it acts: the signed-in
@@ -236,6 +251,14 @@ func (s *Server) SetChatSettings(w http.ResponseWriter, r *http.Request, orgSlug
 		}
 		set.Name = &name
 	}
+	// Stopping suggestions alone needs no message yet, so who it is
+	// said of is checked here.
+	if chat.SuggestOnly(params.With, set) {
+		if _, _, err := s.chatPeer(r, who, params.With, false); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	if err := s.chats.SetSettings(r.Context(), who.org, who.me, params.With, set); err != nil {
 		writeError(w, err)
 		return
@@ -260,9 +283,7 @@ func (s *Server) DeleteChat(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
-	if s.suggested != nil {
-		s.suggested.Forget(chat.Dialogue{Org: who.org.String(), Person: who.me, Bot: params.With})
-	}
+	s.forgetSuggestion(r.Context(), chat.Dialogue{Org: who.org.String(), Person: who.me, Bot: params.With})
 	w.WriteHeader(http.StatusNoContent)
 }
 

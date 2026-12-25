@@ -355,7 +355,14 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
           marks={marks}
           asked={asked}
           noModel={noModel}
-          frame={frame}
+          frame={{
+            ...frame,
+            // Only an engine that suggests has anything to stop.
+            suggest:
+              declared?.ai?.engine === "claude-code" && page.status === "ok"
+                ? page.data.suggest
+                : undefined,
+          }}
           bot={bot}
           withBot={kind === "agent"}
           // The open conversation may be on another page of the list; an
@@ -541,6 +548,7 @@ function Thread({
         ...(token ? { page: token } : {}),
       })}`,
     );
+  const latest = page.status === "ok" ? page.data.messages.at(-1) : undefined;
   const composer = (
     <Composer
       key={grn}
@@ -550,7 +558,9 @@ function Thread({
       placeholder={t("chat.messageTo", { name })}
       suggestion={
         // An older page is not where the chat stands.
-        page.status === "ok" && !pageToken ? page.data.suggestion : undefined
+        page.status === "ok" && !pageToken && latest && page.data.suggestion
+          ? { of: latest.id, text: page.data.suggestion }
+          : undefined
       }
     />
   );
@@ -661,8 +671,6 @@ function Thread({
       // Another conversation starts with its profile closed.
       key={grn}
       {...frame}
-      // A chat with nothing said has no settings to keep one in.
-      suggest={withBot && messages.length > 0 ? page.data.suggest : undefined}
       said={
         withBot
           ? messages.map(({ id, sender, sentAt, body }) => ({

@@ -99,7 +99,9 @@ test("what a reader had not kept when they left a page is still theirs after los
   await title.click();
   await page.keyboard.press("End");
   await page.keyboard.type(" for Friday");
-  await page.getByRole("button", { name: "Find in Cowork" }).click();
+  // The entered menu's Find looks through pages and files alone; Ctrl+K
+  // holds the trash.
+  await page.keyboard.press("Control+k");
   await page.getByRole("option", { name: "Trash" }).click();
   await expect(page).toHaveURL(/\/cowork\/trash$/);
 

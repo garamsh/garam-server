@@ -278,7 +278,7 @@ func (s *Store) SetSettings(ctx context.Context, org grn.GRN, me, with string, s
 				return pgxerr.Classify(err, "read group membership", nil, nil)
 			}
 		}
-		if !had {
+		if !had && !chat.SuggestOnly(with, set) {
 			return chat.ErrNoChat
 		}
 		params := db.SetChatSettingsParams{OrgGrn: org.String(), OwnerGrn: me, Conversation: with}
@@ -339,6 +339,10 @@ func (s *Store) deleteOnce(ctx context.Context, org grn.GRN, me, bot string) err
 		}
 		if err := q.DeleteChatSettings(ctx, db.DeleteChatSettingsParams{OrgGrn: org.String(), OwnerGrn: me, Conversation: bot}); err != nil {
 			return pgxerr.Classify(err, "delete chat settings", nil, nil)
+		}
+		// Suggestions stopped stay stopped: the row is kept for that alone.
+		if err := q.ResetChatSettings(ctx, db.ResetChatSettingsParams{OrgGrn: org.String(), OwnerGrn: me, Conversation: bot}); err != nil {
+			return pgxerr.Classify(err, "reset chat settings", nil, nil)
 		}
 		if err := q.ForgetChatContext(ctx, db.ForgetChatContextParams{OrgGrn: org.String(), BotGrn: bot, PersonGrn: me}); err != nil {
 			return pgxerr.Classify(err, "keep the conversation to forget", nil, nil)

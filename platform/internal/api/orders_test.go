@@ -147,6 +147,16 @@ func (m *memoryProducts) Usage(_ context.Context, org grn.GRN) (product.Usage, e
 	return product.Usage{Limits: m.limits, Since: since, Until: until, Received: received, BotMinutes: m.botMinutes}, nil
 }
 
+func (m *memoryProducts) OrdersOfOthers(_ context.Context, org grn.GRN) (int, error) {
+	n := 0
+	for _, o := range m.orders {
+		if o.Maker == org && o.For != org.String() {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (m *memoryProducts) SetLimits(_ context.Context, _ grn.GRN, l product.Limits) error {
 	if err := l.Valid(); err != nil {
 		return err

@@ -142,6 +142,14 @@ const ChatBotListParser = parserFor<components["schemas"]["ChatBotList"]>()(
         namespace: z.string(),
         instance: z.string(),
         instanceName: z.string(),
+        ai: z
+          .object({
+            engine: z.string(),
+            company: z.string().optional(),
+            model: z.string().optional(),
+            reportedBy: z.enum(["pc", "declaration"]),
+          })
+          .optional(),
       }),
     ),
   }),

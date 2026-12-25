@@ -191,7 +191,7 @@ func TestBotAccessTokenLockOrder_AnOrganizationDeletionAndAMintNamingAnAudienceB
 	_, err = parked.Exec(ctx, `SELECT grn FROM operators WHERE grn = $1 FOR UPDATE`, audience.String())
 	require.NoError(t, err)
 	deleted := make(chan error, 1)
-	go func() { deleted <- orgpg.New(f.p).DeleteOrg(ctx, orgRootGRN("acme")) }()
+	go func() { deleted <- deleteOrg(ctx, orgpg.New(f.p), orgRootGRN("acme")) }()
 	awaitSettled(t, f.p, 1, returned(deleted))
 	mints := make(chan minted, 1)
 	go func() {

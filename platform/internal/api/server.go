@@ -7,7 +7,6 @@ package api
 
 import (
 	"cmp"
-	"net/netip"
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
@@ -52,11 +51,10 @@ type Config struct {
 	// beside each registration token so the person registering a cluster
 	// can hand it to the connector (garam#2996). Nil answers none.
 	Connection *apigen.InstanceConnection
-	// TrustedProxies are the addresses of the proxies in front of this
-	// process whose `X-Forwarded-For` names the client (the site and
-	// the console, and what fronts them). Empty, the connection's peer
+	// Proxies are the proxies in front of this process whose
+	// `X-Forwarded-For` names the client. Empty, the connection's peer
 	// is the client (ADR-0353).
-	TrustedProxies []netip.Prefix
+	Proxies Proxies
 	// OrgReadsAtOnce is how many organizations' parts of lists the
 	// process reads at once, which the composition root keeps under the
 	// database pool's size. Zero is as many as one request reads.
@@ -109,8 +107,11 @@ type Server struct {
 	// suggested is what this process was told a person might say next
 	// (ADR-0423); nil shows none.
 	suggested *chat.Suggestions
-	orgEvents orgevent.Store
-	presences presence.Store
+	// suggesting tells the other processes a chat's is gone; nil tells
+	// none.
+	suggesting chat.Announcer
+	orgEvents  orgevent.Store
+	presences  presence.Store
 	// contacts answers whom a member or a bot can write to (ADR-0394),
 	// and contactSearches bounds each caller's searches; nil answers
 	// those routes unavailable.

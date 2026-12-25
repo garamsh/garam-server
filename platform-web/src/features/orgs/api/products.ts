@@ -105,6 +105,7 @@ export const OrderParser = parserFor<ProductOrder>()(
     product: z.string().optional(),
     productName: z.string(),
     maker: z.string(),
+    makerDeleted: z.boolean().optional(),
     placedBy: z.string(),
     for: z.enum(["me", "organization", "bot"]),
     forSubject: z.string(),

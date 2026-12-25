@@ -24,7 +24,6 @@ import { orgHref } from "../../../../_components/navigation";
 import { usePanelKeys } from "../../../../_components/panel-keys";
 import { RowsLoading } from "../../../../_components/tasks/rows-loading";
 import { earlierMessages } from "./earlier-messages";
-import { SuggestionSetting } from "./suggestion-setting";
 
 /** What the panel shows: the chat's overview, or a page the bot made. */
 export type PanelView =
@@ -47,7 +46,6 @@ export function ChatPanel({
   said,
   read,
   openSettings,
-  suggest,
 }: {
   org: string;
   /** The chat's bot. */
@@ -62,8 +60,6 @@ export function ChatPanel({
   read: ReadAt;
   /** Opens the bot's settings in the panel; none where it is unknown. */
   openSettings?: () => void;
-  /** Whether the chat suggests; none where there is nothing to set. */
-  suggest?: boolean;
 }) {
   const t = useTranslator();
   const locale = useLocale();
@@ -147,9 +143,6 @@ export function ChatPanel({
               }
             }
           />
-          {suggest !== undefined && (
-            <SuggestionSetting org={org} grn={grn} on={suggest} />
-          )}
         </>
       )}
     </PanelFrame>

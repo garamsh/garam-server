@@ -387,6 +387,13 @@ WHERE org_grn = @org_grn
 
 -- name: DeleteChatSettings :exec
 DELETE FROM org_chat_settings
+WHERE org_grn = @org_grn AND owner_grn = @owner_grn AND conversation = @conversation AND NOT suggest_off;
+
+-- name: ResetChatSettings :exec
+-- What is left of a deleted chat's settings is that its suggestions are
+-- stopped (ADR-0423).
+UPDATE org_chat_settings
+SET name = '', archived = false
 WHERE org_grn = @org_grn AND owner_grn = @owner_grn AND conversation = @conversation;
 
 -- name: ForgetChatContext :exec

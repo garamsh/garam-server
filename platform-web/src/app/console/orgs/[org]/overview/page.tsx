@@ -121,8 +121,16 @@ function recordSentence(record: AuditRecord, t: Translate): string {
       });
 }
 
-/** What one organization event says, in a sentence. */
+/** What one organization event says, with the bots an app's end left. */
 function eventSentence(event: OrgEvent, t: Translate): string {
+  const said = eventHappened(event, t);
+  return event.botsLeft === undefined
+    ? said
+    : t("admin.overview.eventBotsLeft", { event: said, n: event.botsLeft });
+}
+
+/** What happened, in a sentence. */
+function eventHappened(event: OrgEvent, t: Translate): string {
   const who = event.whoName;
   switch (event.kind) {
     case "member_joined":
@@ -157,6 +165,21 @@ function eventSentence(event: OrgEvent, t: Translate): string {
             : t("botModelUsage.limitName.requests"),
       });
     }
+    case "app_deleted":
+      return t("admin.overview.eventAppDeleted", {
+        who,
+        connector: event.detail,
+      });
+    case "app_unpublished":
+      return t("admin.overview.eventAppUnpublished", {
+        who,
+        connector: event.detail,
+      });
+    case "app_owner_deleted":
+      return t("admin.overview.eventAppOwnerDeleted", {
+        who,
+        connector: event.detail,
+      });
   }
 }
 

@@ -960,6 +960,28 @@ func (q *Queries) LockInstancePages(ctx context.Context, grn string) error {
 	return err
 }
 
+const recordInstallationEnding = `-- name: RecordInstallationEnding :exec
+INSERT INTO installation_endings (org_grn, kind, with_owner, app_name, owner_grn, owner_name, bots_left)
+SELECT n.org_grn, $1, $2, a.name, o.grn, o.name,
+       (SELECT count(*) FROM running_declarations d JOIN instances i ON i.grn = d.instance_grn
+        WHERE i.installation_grn = n.grn AND d.kind = 'Bot')
+FROM installations n JOIN apps a ON a.grn = n.app_grn JOIN orgs o ON o.grn = a.org_grn
+WHERE n.grn = $3 AND n.org_grn <> a.org_grn
+`
+
+type RecordInstallationEndingParams struct {
+	Kind      string
+	WithOwner bool
+	Grn       string
+}
+
+// Told to the organization that had installed another one's app. The
+// organization that owns the app reads nothing of its own doing.
+func (q *Queries) RecordInstallationEnding(ctx context.Context, arg RecordInstallationEndingParams) error {
+	_, err := q.db.Exec(ctx, recordInstallationEnding, arg.Kind, arg.WithOwner, arg.Grn)
+	return err
+}
+
 const recordInstanceToken = `-- name: RecordInstanceToken :exec
 INSERT INTO instance_tokens (token_hash, instance_grn, key_id, issued_at, expires_at)
 VALUES ($1, $2, $3,

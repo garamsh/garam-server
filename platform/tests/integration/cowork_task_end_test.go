@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -49,7 +50,7 @@ var botEnds = map[string]func(t *testing.T, w taskWorld, name string) (string, f
 		connector := installConnector(t, w.w)
 		instance := instancesOf(t, w.w.pool, connector, 1)[0]
 		return declareClusterBot(t, w.w, instance, name).String(), func() error {
-			_, err := apppg.New(w.w.pool).DeleteInstallation(context.Background(), connector.GRN)
+			_, err := apppg.New(w.w.pool).DeleteInstallation(context.Background(), connector.GRN, app.EndedByItsOrganization)
 			return err
 		}
 	},
@@ -589,7 +590,7 @@ func TestCoworkTasks_WritesBesideWhoeverLeavesMeetNoDeadlock(t *testing.T) {
 
 	writes := started(func() error { run([]string{"give", "make", "set", "comment"}, time.Now().Add(time.Second)); return nil })
 	time.Sleep(200 * time.Millisecond)
-	require.NoError(t, w.w.orgs.DeleteOrg(ctx, w.w.org))
+	require.NoError(t, deleteOrg(ctx, w.w.orgs, w.w.org))
 	require.NoError(t, <-writes)
 	assert.Zero(t, seen.seen.Load(), "deadlocks")
 	assert.Zero(t, countRows(t, w.w.pool, `SELECT count(*) FROM cowork_nodes WHERE org_grn = $1`, w.w.org.String()))

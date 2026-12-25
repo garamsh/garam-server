@@ -43,7 +43,7 @@ FROM (
   JOIN product_moves mv ON mv.item_id = o.item_id
   CROSS JOIN LATERAL unnest(mv.to_processes) AS t(pid)
   JOIN product_processes p ON p.id = t.pid
-  WHERE o.maker_org_grn = $3
+  WHERE o.maker_org_grn = $3::text
     AND (p.owner_grn IN (SELECT b.grn FROM registered_bots b WHERE b.org_grn = $3)
       OR p.owner_grn IN (SELECT a.grn FROM bots a WHERE a.org_grn = $3))
 ) l
@@ -173,8 +173,20 @@ func (q *Queries) CountOrderFiles(ctx context.Context, arg CountOrderFilesParams
 	return column_1, err
 }
 
+const countOrdersOfOthers = `-- name: CountOrdersOfOthers :one
+SELECT count(*)::int FROM store_orders o
+WHERE o.maker_org_grn = $1::text AND NOT order_is_makers_own($1::text, o.for_kind, o.for_grn)
+`
+
+func (q *Queries) CountOrdersOfOthers(ctx context.Context, orgGrn string) (int32, error) {
+	row := q.db.QueryRow(ctx, countOrdersOfOthers, orgGrn)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countPlacedSince = `-- name: CountPlacedSince :one
-SELECT count(*)::int FROM store_orders WHERE placed_by_grn = $1 AND maker_org_grn = $2 AND placed_at >= $3
+SELECT count(*)::int FROM store_orders WHERE placed_by_grn = $1 AND maker_org_grn = $2::text AND placed_at >= $3
 `
 
 type CountPlacedSinceParams struct {
@@ -207,7 +219,7 @@ func (q *Queries) CountProcessesOf(ctx context.Context, arg CountProcessesOfPara
 }
 
 const countReceivedSince = `-- name: CountReceivedSince :one
-SELECT count(*)::int FROM store_orders WHERE maker_org_grn = $1 AND placed_at >= $2
+SELECT count(*)::int FROM store_orders WHERE maker_org_grn = $1::text AND placed_at >= $2
 `
 
 type CountReceivedSinceParams struct {
@@ -339,7 +351,7 @@ func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (GetItemRow, e
 }
 
 const getOrder = `-- name: GetOrder :one
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
 FROM store_orders WHERE id = $1
 `
 
@@ -361,6 +373,7 @@ func (q *Queries) GetOrder(ctx context.Context, id pgtype.UUID) (StoreOrder, err
 		&i.Result,
 		&i.PlacedAt,
 		&i.DeliveredAt,
+		&i.DeletedMaker,
 	)
 	return i, err
 }
@@ -529,7 +542,7 @@ RETURNING id, placed_at
 type InsertOrderParams struct {
 	ProductID   pgtype.UUID
 	ItemID      pgtype.UUID
-	MakerOrgGrn string
+	MakerOrgGrn pgtype.Text
 	ProductName string
 	PlacedByGrn string
 	ForKind     string
@@ -868,7 +881,7 @@ func (q *Queries) LockItem(ctx context.Context, id pgtype.UUID) (LockItemRow, er
 }
 
 const lockOrder = `-- name: LockOrder :one
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
 FROM store_orders WHERE id = $1 FOR UPDATE
 `
 
@@ -890,6 +903,7 @@ func (q *Queries) LockOrder(ctx context.Context, id pgtype.UUID) (StoreOrder, er
 		&i.Result,
 		&i.PlacedAt,
 		&i.DeliveredAt,
+		&i.DeletedMaker,
 	)
 	return i, err
 }
@@ -1271,7 +1285,7 @@ func (q *Queries) OwnsBot(ctx context.Context, arg OwnsBotParams) (bool, error) 
 }
 
 const placedOrders = `-- name: PlacedOrders :many
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
 FROM store_orders WHERE placed_by_grn = $1 ORDER BY placed_at DESC, id LIMIT $2
 `
 
@@ -1304,6 +1318,7 @@ func (q *Queries) PlacedOrders(ctx context.Context, arg PlacedOrdersParams) ([]S
 			&i.Result,
 			&i.PlacedAt,
 			&i.DeliveredAt,
+			&i.DeletedMaker,
 		); err != nil {
 			return nil, err
 		}
@@ -1488,9 +1503,9 @@ func (q *Queries) ProductProcesses(ctx context.Context, productID pgtype.UUID) (
 }
 
 const receivedOrders = `-- name: ReceivedOrders :many
-SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at
+SELECT id, product_id, item_id, maker_org_grn, product_name, placed_by_grn, for_kind, for_grn, title, request, state, result, placed_at, delivered_at, deleted_maker
 FROM store_orders
-WHERE maker_org_grn = $1 AND ($2::uuid IS NULL OR product_id = $2::uuid)
+WHERE maker_org_grn = $1::text AND ($2::uuid IS NULL OR product_id = $2::uuid)
 ORDER BY placed_at DESC, id LIMIT $3
 `
 
@@ -1524,6 +1539,7 @@ func (q *Queries) ReceivedOrders(ctx context.Context, arg ReceivedOrdersParams) 
 			&i.Result,
 			&i.PlacedAt,
 			&i.DeliveredAt,
+			&i.DeletedMaker,
 		); err != nil {
 			return nil, err
 		}

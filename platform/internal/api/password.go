@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
@@ -23,13 +22,6 @@ const (
 	// to one user row — the takeover that a flat subject space would
 	// otherwise allow in both directions (ADR-0041).
 	localPrefix = "local-"
-
-	// passwordAttemptTTL is how long a recorded attempt holds its slot.
-	// It bounds the window a caller who fills the table refuses
-	// password logins for, and with it the rate: at most
-	// MaxLivePasswordAttempts failed verifications per window, for the
-	// whole deployment.
-	passwordAttemptTTL = 10 * time.Minute
 )
 
 // errSignUpUnconfigured refuses a sign-up without an invitation on a
@@ -134,7 +126,7 @@ func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, g grn.GRN,
 		writeError(w, err)
 		return
 	}
-	if err := s.signUps.Record(ctx, attempt, clientAddress(r, s.cfg.TrustedProxies)); err != nil {
+	if err := s.signUps.Record(ctx, attempt, s.cfg.Proxies.clientOf(r)); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -285,8 +277,8 @@ func (s *Server) ChangeMyPassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// changePassword checks the current password under the sign-in's own
-// bound and writes the new one.
+// changePassword checks the current password, a few times for one
+// sign-in, and writes the new one.
 func (s *Server) changePassword(r *http.Request, current signedIn, old, next authn.Password) error {
 	// Refused before an attempt is spent: neither needs a hash.
 	if err := authn.CheckNewPassword(next); err != nil {
@@ -304,7 +296,7 @@ func (s *Server) changePassword(r *http.Request, current signedIn, old, next aut
 	if err != nil {
 		return err
 	}
-	if err := s.attempts.Record(r.Context(), attempt, passwordAttemptTTL); err != nil {
+	if err := s.attempts.Record(r.Context(), authn.NewChangeAttempt(attempt, current.session.SignIn, g.String())); err != nil {
 		return err
 	}
 	if err := held.Match(old); err != nil {
@@ -347,8 +339,9 @@ func (s *Server) verifyPassword(r *http.Request, username string, p authn.Passwo
 		return nil, err
 	}
 	// Recorded before anything is hashed, so the bound is what decides
-	// whether the computation happens at all (ADR-0041).
-	if err := s.attempts.Record(r.Context(), attempt, passwordAttemptTTL); err != nil {
+	// whether the computation happens at all (ADR-0041). An absent
+	// account is counted as one that is there.
+	if err := s.attempts.Record(r.Context(), authn.NewSignInAttempt(attempt, s.cfg.Proxies.clientOf(r), username)); err != nil {
 		return nil, err
 	}
 	verifier, err := s.credentials.Get(r.Context(), g)

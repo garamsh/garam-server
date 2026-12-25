@@ -376,11 +376,40 @@ membership or an invitation, `active: false` as a suspension and
 `DELETE` as `removeOrgMember`, a SCIM Group as a team whose people the
 directory alone changes, and bots outside SCIM.
 
+**An organization is deleted as its owner was shown it**
+([ADR-0422](./adr/0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)).
+
+- `getOrgDeletionPreview` states the counts, the apps others installed,
+  the clusters that still run bots and whether each can be told, and the
+  orders that stay, with a `confirmation` that stands for them
+  (`org.Confirmation`).
+- `DeleteOrg` compares it under the organization's row lock
+  (`Store.BeginDeletion`) and refuses with `org.changed`. Without one,
+  only an organization of the caller alone is deleted.
+- While it lasts, triggers of
+  `platform/migrations/000216_org_deletion.up.sql` refuse a membership,
+  an installation, an app connection and a declaration with
+  `org.deleting`; a deletion that did not finish lapses after ten
+  minutes. The trigger `orgs_begun` refuses to delete an organization
+  whose deletion was not begun, or lapsed, or that the transaction does
+  not name in `garam.org_deletion`, as `Store.DeleteOrg` does.
+- `bot.Removal` has the clusters delete what garam declared on them and
+  waits for their reports, answering `org.clusters_busy` past 20
+  seconds. One the owner was shown as unreachable is not waited for.
+- `DeleteOrg` asks for the right again after the clusters and before the
+  last statement, and has every app connection revoked
+  (`connection.Service.DisconnectAll`).
+- An organization event says why an app of another organization is gone
+  and how many bots that left on its clusters.
+
 **Deleting an organization reaches past this domain, and the schema is
-what performs it.** `DeleteOrg` issues one statement against `orgs`;
+what performs it.** `DeleteOrg` ends with one statement against `orgs`;
 every row that goes does so through a foreign key declared `ON DELETE
-CASCADE`, so what is taken is fixed by the migrations rather than by any
-code path. Directly: this domain's groups, projects, memberships and
+CASCADE` or, where none names the organization (messages, errands and
+their events), through migration 000216's trigger `orgs_leave_nothing`, so what
+is taken is fixed by the migrations rather than by any code path. The
+policy service deletes the organization's policies with its tombstone
+(`policy/migrations/000010`). Directly: this domain's groups, projects, memberships and
 invitations, the bots
 `platform/internal/bot` owns, and the operators
 `platform/internal/operator` registers. Through those:
@@ -397,11 +426,10 @@ the other is still a side of, without that organization acting
 (ADR-0035). The certificate authority an earlier release gave an
 organization is no longer among what goes: ADR-0121 dropped its table.
 What does **not** go is the user accounts of the members, which the organization
-does not own.
+does not own, and the orders others placed with it.
 
-`getOrgDeletionPreview` is what states this to a caller before the
-act, counted on the server rather than assembled from a list the
-caller happens to hold;
+`getOrgDeletionPreview` is counted on the server rather than assembled
+from a list the caller happens to hold;
 [api-surface.md](./api-surface.md) §What decides the rest holds what
 authorizes it.
 
@@ -987,7 +1015,12 @@ an order against it is an item at its first process plus a record
 - The orderer reads the orders they placed, with steps and the
   conversation; the maker's organization reads the orders of its products
   with `iam:product.read` and writes with `iam:product.work`.
-- An order outlives the product it was placed against.
+- An order outlives the product it was placed against, and the
+  organization that made it: `makerDeleted` says so, its orderer keeps
+  reading it with its conversation and files and may withdraw it, and
+  nothing more is written in it
+  ([ADR-0422](./adr/0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
+  decision 1).
 - An order carries documents its orderer attached and files its maker
   handed over, kept as bytes in the platform's database behind
   `product.Market` and read only as downloads: at most 8 MiB a file, 10

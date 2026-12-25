@@ -34,8 +34,8 @@ export function Composer({
   me: string | null;
   to: string;
   placeholder: string;
-  /** What the bot's engine suggests the caller says next. */
-  suggestion?: string;
+  /** What the bot's engine suggests the caller says after message `of`. */
+  suggestion?: { of: string; text: string };
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
@@ -127,7 +127,9 @@ export function Composer({
         }}
         aria-label={placeholder}
         placeholder={placeholder}
-        suggestion={suggestion}
+        suggestion={
+          suggestion && { ...suggestion, hint: t("chat.takeSuggestion") }
+        }
         take={(text) => {
           setDraft(text);
           keep(text);

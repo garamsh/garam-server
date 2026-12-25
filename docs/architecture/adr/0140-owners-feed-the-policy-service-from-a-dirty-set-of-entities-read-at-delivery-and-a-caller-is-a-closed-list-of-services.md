@@ -11,7 +11,10 @@
 > (§5, the outbox as a set of dirty entities, which also holds a role
 > link) and extended by
 > [ADR-0160](./0160-a-role-link-the-policy-service-refuses-for-good-is-set-aside-and-the-members-links-are-removed.md)
-> (item 11, to a role link the service refuses for good)
+> (item 11, to a role link the service refuses for good) and superseded
+> in part by
+> [ADR-0422](./0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
+> (item 11, for an organization, which a refusal does not delete)
 > Date: 2026-10-31
 
 Drafted for #1689, which reserves this number and holds the rulings

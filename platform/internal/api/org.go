@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
@@ -155,8 +156,17 @@ func (s *Server) UpdateOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 	writeJSON(w, http.StatusOK, orgToAPI(o))
 }
 
-// DeleteOrg removes an organization. Requires the owner role.
-func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+// removalWithin is how long one deletion waits for the organization's
+// clusters to report their bots gone, and removalEvery how often it looks.
+const (
+	removalWithin = 20 * time.Second
+	removalEvery  = 500 * time.Millisecond
+)
+
+// DeleteOrg deletes an organization as its owner was shown it. Requires
+// the owner role. Its clusters are told to take their bots away first,
+// which they can no longer be once it is gone (ADR-0422).
+func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.DeleteOrgParams) {
 	u, err := s.currentUser(r)
 	if err != nil {
 		writeError(w, err)
@@ -167,12 +177,42 @@ func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, err)
 		return
 	}
+	// Left out, nobody was shown anything the deletion reaches beyond the
+	// caller.
+	confirmed := org.Confirm(org.Reach{Members: []grn.GRN{u.GRN}}, nil)
+	if params.Confirmation != nil {
+		if confirmed, err = org.ParseConfirmation(*params.Confirmation); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	if err := s.emptyOrg(r.Context(), g, confirmed); err != nil {
+		writeError(w, err)
+		return
+	}
+	// The clusters take their time, in which the caller may cease to be
+	// an owner. What each step takes is not given back, so the right is
+	// asked again before the next.
+	if err := s.authorize(r, g, u, org.ActionOrgDelete); err != nil {
+		writeError(w, err)
+		return
+	}
 	// What the organization owns or installed ends through the app
 	// lifecycle first, so the permits other organizations wrote for it
 	// go with it and not only the rows that cascade (ADR-0192
 	// decision 4).
 	removed, err := s.endOrgApps(r.Context(), u.GRN, g)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if s.connections != nil {
+		if err := s.connections.DisconnectAll(r.Context(), g, u.GRN); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	if err := s.authorize(r, g, u, org.ActionOrgDelete); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -190,6 +230,34 @@ func (s *Server) DeleteOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// emptyOrg begins the deletion of an organization where it is still what
+// confirmed says, and has its clusters take away what garam declared on
+// them. A place confirmed leaves is told too, and not waited for.
+func (s *Server) emptyOrg(ctx context.Context, orgGRN grn.GRN, confirmed org.Confirmation) error {
+	places, held := s.removal()
+	if held {
+		if _, err := places.Check(ctx, orgGRN, confirmed.Leaves); err != nil {
+			return err
+		}
+	}
+	if err := s.orgs.BeginDeletion(ctx, orgGRN, confirmed); err != nil {
+		return err
+	}
+	if !held {
+		return nil
+	}
+	return places.End(ctx, orgGRN, confirmed.Leaves)
+}
+
+// removal is the removal of what garam declared, and whether this server
+// holds declarations at all.
+func (s *Server) removal() (bot.Removal, bool) {
+	if s.apps == nil || s.apps.declarations == nil {
+		return bot.Removal{}, false
+	}
+	return bot.Removal{Store: s.apps.declarations, Within: removalWithin, Every: removalEvery}, true
 }
 
 // endOrgApps ends the apps and installations of the organization about
@@ -263,7 +331,13 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 		writeError(w, err)
 		return
 	}
+	beyond, err := s.deletionBeyond(ctx, g)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, apigen.OrgDeletionPreview{
+		Apps: beyond.Apps, Clusters: beyond.Clusters, OrdersKept: beyond.OrdersKept, Confirmation: beyond.Confirmation,
 		Counts: apigen.OrgDeletionCounts{
 			Groups:      contents.Groups,
 			Projects:    contents.Projects,
@@ -272,8 +346,52 @@ func (s *Server) GetOrgDeletionPreview(w http.ResponseWriter, r *http.Request, o
 			Policies:    len(policies),
 			Bots:        bots.Bots,
 			Operators:   operators,
+			Documents:   contents.Documents,
+			Files:       contents.Files,
 		},
 	})
+}
+
+// deletionBeyond reads what a deletion reaches outside the organization:
+// where its apps are installed, the clusters that run its bots and the
+// orders others keep, and the confirmation that stands for them.
+func (s *Server) deletionBeyond(ctx context.Context, orgGRN grn.GRN) (apigen.OrgDeletionPreview, error) {
+	out := apigen.OrgDeletionPreview{Apps: []apigen.OrgDeletionApp{}, Clusters: []apigen.OrgDeletionCluster{}}
+	reach, err := s.orgs.DeletionReach(ctx, orgGRN)
+	if err != nil {
+		return out, err
+	}
+	at := map[grn.GRN]int{}
+	for _, i := range reach.Installed {
+		n, seen := at[i.App]
+		if !seen {
+			n = len(out.Apps)
+			at[i.App] = n
+			out.Apps = append(out.Apps, apigen.OrgDeletionApp{Name: i.Name})
+		}
+		out.Apps[n].Organizations++
+		out.Apps[n].BotsLeft += i.Bots
+	}
+	var silent []grn.GRN
+	if places, held := s.removal(); held {
+		running, err := places.Store.PlacesRunning(ctx, orgGRN)
+		if err != nil {
+			return out, err
+		}
+		for _, p := range running {
+			out.Clusters = append(out.Clusters, apigen.OrgDeletionCluster{Name: p.Name, Bots: p.Bots, Reachable: p.Reachable})
+			if !p.Reachable {
+				silent = append(silent, p.Instance)
+			}
+		}
+	}
+	if s.market != nil {
+		if out.OrdersKept, err = s.market.OrdersOfOthers(ctx, orgGRN); err != nil {
+			return out, err
+		}
+	}
+	out.Confirmation = org.Confirm(reach, silent).String()
+	return out, nil
 }
 
 // ListOrgMembers lists an organization's members. Requires the member

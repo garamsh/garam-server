@@ -20,7 +20,9 @@ reply (`serve machine`) is not the one that answers a person's read
    that took the reply announces it with `pg_notify` on
    `garam_chat_suggestion`, and every `serve api` process holds the
    latest of each conversation in memory, of 10,000 conversations at
-   most.
+   most and for a day. It is handed between the servers sealed and
+   stored nowhere. Deleting a chat is announced the same way, so that
+   every process drops what it holds of it.
 2. **It is given to the person of the conversation alone:** on the
    latest page of their own chat with the bot, to their own browser
    session (no delegated token), and only while the message it follows
@@ -29,9 +31,10 @@ reply (`serve machine`) is not the one that answers a person's read
    `org_chat_settings.suggest_off`), on unless they turned it off. A
    turn says whether its person sees suggestions, so a bot is not asked
    for one nobody reads, and a reply's suggestion is dropped where they
-   do not.
-4. **Only a line of at most 500 bytes with no control character is
-   passed on**, and a suggestion that cannot be announced never refuses
+   do not. They may stop it before the first message, and deleting the
+   chat leaves it stopped.
+4. **Only a line of at most 500 bytes in which every character is seen
+   as itself is passed on**, and a suggestion that cannot be announced never refuses
    the reply.
 
 ## Consequences
@@ -40,10 +43,6 @@ reply (`serve machine`) is not the one that answers a person's read
   what it held. The chat then shows no suggestion until the next answer.
 - A screen that reads the answer before the announcement arrives shows
   none until it reads again.
-- The announcement is not sealed, as the relay of a watched turn is not
-  (ADR-0022): it is in the database server's memory while it is
-  delivered. A database configured to log statement parameters would
-  write it to its log; this deployment does not ask for that.
 
 ## Rejected alternatives
 

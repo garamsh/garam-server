@@ -163,6 +163,13 @@ type Settings struct {
 	Suggest *bool
 }
 
+// SuggestOnly reports whether set says nothing but whether the answers
+// of the bot with come with a suggestion, which a person may say before
+// their chat holds a message.
+func SuggestOnly(with string, set Settings) bool {
+	return set.Suggest != nil && set.Name == nil && set.Archived == nil && IsBot(with)
+}
+
 // Party is who a conversation is with, as the organization names them.
 type Party struct {
 	// Name is empty where they have none to show.

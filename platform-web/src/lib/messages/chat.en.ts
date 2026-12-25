@@ -31,6 +31,7 @@ export const chatEn = {
   "chat.noMessages": "No messages yet.",
   "chat.group": "Group",
   "chat.messageTo": "Message {name}",
+  "chat.takeSuggestion": "Press Tab to put it in.",
   "chat.send": "Send",
   "chat.sending": "Sending…",
   "chat.refused": "Couldn't send. Check what you wrote.",

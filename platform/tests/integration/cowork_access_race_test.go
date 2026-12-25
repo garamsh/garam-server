@@ -210,7 +210,7 @@ func (f *accessFeed) memberChanges() map[string]func(ctx context.Context) error 
 		"into a project":      func(ctx context.Context) error { return orgs.AddProjectMember(ctx, project, who) },
 		"the team deleted":    func(ctx context.Context) error { return orgs.DeleteGroup(ctx, team) },
 		"the project deleted": func(ctx context.Context) error { return orgs.DeleteProject(ctx, project) },
-		"the whole deleted":   func(ctx context.Context) error { return orgs.DeleteOrg(ctx, f.org) },
+		"the whole deleted":   func(ctx context.Context) error { return deleteOrg(ctx, orgs, f.org) },
 	}
 }
 

@@ -53,8 +53,10 @@ type Store interface {
 	ListInstallations(ctx context.Context, orgGRN grn.GRN) ([]*Installation, error)
 	// DeleteInstallation removes the installation with its instances,
 	// their keys and their tokens, and answers the instances it removed,
-	// or answers ErrInstallationNotFound.
-	DeleteInstallation(ctx context.Context, g grn.GRN) ([]grn.GRN, error)
+	// or answers ErrInstallationNotFound. Where why is not
+	// EndedByItsOrganization, the organization that had installed another
+	// one's app reads it in its events.
+	DeleteInstallation(ctx context.Context, g grn.GRN, why Ending) ([]grn.GRN, error)
 
 	// CreateInstance records the instance and answers it as stored,
 	// where the instance setting of its installation's app admits one

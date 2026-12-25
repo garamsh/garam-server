@@ -465,7 +465,7 @@ func TestOperatorLockOrder_AnOrganizationDeletionAndAnExchangeNamingAnAudienceBo
 			_, err = parked.Exec(ctx, `SELECT grn FROM operators WHERE grn = $1 FOR UPDATE`, audience.String())
 			require.NoError(t, err)
 			deleted := make(chan error, 1)
-			go func() { deleted <- orgs.DeleteOrg(ctx, orgRootGRN("acme")) }()
+			go func() { deleted <- deleteOrg(ctx, orgs, orgRootGRN("acme")) }()
 			awaitSettled(t, p, 1, returned(deleted))
 			exchanged := make(chan exchange, 1)
 			go func() {

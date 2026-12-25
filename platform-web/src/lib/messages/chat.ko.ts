@@ -33,6 +33,7 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.noMessages": "아직 메시지가 없습니다.",
   "chat.group": "그룹",
   "chat.messageTo": "{name}에게 메시지",
+  "chat.takeSuggestion": "Tab을 누르면 입력칸에 들어갑니다.",
   "chat.send": "보내기",
   "chat.sending": "보내는 중…",
   "chat.refused": "보내지 못했습니다. 작성한 내용을 확인하세요.",

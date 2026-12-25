@@ -1,7 +1,9 @@
 package integration_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"os"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -389,7 +392,14 @@ func TestChatSuggestions_ReachAListeningProcess(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	pool := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
-	relay := chatpg.NewSuggestions(pool)
+	sealer, err := ca.NewAESGCMSealer(bytes.Repeat([]byte{7}, ca.KeySize))
+	require.NoError(t, err)
+	relay := chatpg.NewSuggestions(pool, sealer)
+	wire, err := pool.Acquire(ctx)
+	require.NoError(t, err)
+	defer wire.Release()
+	_, err = wire.Exec(ctx, "LISTEN "+chatpg.SuggestionChannel)
+	require.NoError(t, err)
 	heard := make(chan chat.Suggestion, 16)
 	go func() {
 		_ = pglisten.Listen(ctx, pool, relay.Listening(func(s chat.Suggestion) { heard <- s }))
@@ -407,4 +417,39 @@ func TestChatSuggestions_ReachAListeningProcess(t *testing.T) {
 			collect.Errorf("nothing heard yet")
 		}
 	}, 10*time.Second, 100*time.Millisecond)
+
+	// What the database carries says nothing of who or what.
+	carried, err := wire.Conn().WaitForNotification(ctx)
+	require.NoError(t, err)
+	opened, err := base64.StdEncoding.DecodeString(carried.Payload)
+	require.NoError(t, err)
+	assert.NotContains(t, string(opened), said.Text)
+	assert.NotContains(t, string(opened), said.Person)
+}
+
+// TestChatStore_StoppedSuggestionsOutliveTheChat holds that a person
+// stops them before the first message, and that deleting the chat leaves
+// them stopped and nothing else of its settings.
+func TestChatStore_StoppedSuggestionsOutliveTheChat(t *testing.T) {
+	ctx := context.Background()
+	c := newChatBots(t, "chatstopped")
+	helper := c.helper.String()
+	off := false
+
+	require.ErrorIs(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, set("Release", false)), chat.ErrNoChat)
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, chat.Settings{Suggest: &off}))
+	c.say(t, c.ada, helper, "one")
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, set("Release", true)))
+	require.NoError(t, c.store.Delete(ctx, c.world.org, c.ada, helper))
+
+	on, err := c.store.Suggests(ctx, c.world.org, c.ada, helper)
+	require.NoError(t, err)
+	assert.False(t, on)
+	var name string
+	var archived bool
+	require.NoError(t, c.world.pool.QueryRow(ctx,
+		`SELECT name, archived FROM org_chat_settings WHERE org_grn = $1 AND owner_grn = $2 AND conversation = $3`,
+		c.world.org.String(), c.ada, helper).Scan(&name, &archived))
+	assert.Empty(t, name)
+	assert.False(t, archived)
 }

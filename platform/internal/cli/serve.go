@@ -149,10 +149,14 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	// The proxies whose X-Forwarded-For names the client of a sign-up
-	// (ADR-0353), in the form the machine listener's list takes.
+	// (ADR-0353, ADR-0415), in the form the machine listener's list takes.
 	trustedProxies, err := machine.ParseTrustedProxies(envOr(envAPITrustedProxies, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envAPITrustedProxies))
+	}
+	edgeProxies, err := machine.ParseTrustedProxies(envOr(envAPIEdgeProxies, ""))
+	if err != nil {
+		return errorx.Wrap(err, string(envAPIEdgeProxies))
 	}
 	tokenURL, err := operator.ParseTokenEndpoint(envOr(envMachineTokenURL, ""))
 	if err != nil {
@@ -236,9 +240,13 @@ func serveAPI(cmd *cobra.Command) error {
 	// What a bot suggests its person says next is held here alone, told
 	// by the process that took the bot's answer (ADR-0423).
 	suggested := &chat.Suggestions{}
+	suggestions, err := suggestionCarrier(pool)
+	if err != nil {
+		return err
+	}
 	go func() {
 		err := pglisten.Listen(ctx, pool,
-			chatpg.NewSuggestions(pool).Listening(suggested.Hold),
+			suggestions.Listening(suggested.Hold),
 			turnRelay.Listening(watches.Deliver),
 			botpg.AvailabilityListening(availabilityWakes),
 			liveFeed.Listening(),
@@ -274,11 +282,11 @@ func serveAPI(cmd *cobra.Command) error {
 		decisions,
 		NewAuthorityService(pool, decisions),
 		api.Config{
-			SessionTTL:     ttl,
-			CookieSecure:   cookieSecure,
-			TokenURL:       tokenURL,
-			Connection:     connection,
-			TrustedProxies: trustedProxies,
+			SessionTTL:   ttl,
+			CookieSecure: cookieSecure,
+			TokenURL:     tokenURL,
+			Connection:   connection,
+			Proxies:      api.Proxies{Own: trustedProxies, Edge: edgeProxies},
 			// One connection stays for everything that is not a list.
 			OrgReadsAtOnce: max(1, int(pool.Config().MaxConns)-1),
 		},
@@ -297,7 +305,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
-		WithSuggestions(suggested).
+		WithSuggestions(suggested, suggestions).
 		WithOrgEvents(orgeventpg.New(pool)).
 		WithPresence(presences).
 		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{

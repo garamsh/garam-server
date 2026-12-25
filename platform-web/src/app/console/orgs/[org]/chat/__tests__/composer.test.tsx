@@ -135,7 +135,7 @@ describe("a suggestion in the composer", () => {
         me="grn:me"
         to="grn:x"
         placeholder="Message Loa"
-        suggestion="and the logs?"
+        suggestion={{ of: "7", text: "and the logs?" }}
       />,
     );
     const box = screen.getByRole("textbox", { name: "Message Loa" });

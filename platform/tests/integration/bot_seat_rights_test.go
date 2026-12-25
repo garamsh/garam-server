@@ -423,6 +423,6 @@ func TestBotSeatMail_OfADeletedSeatIsAnswered(t *testing.T) {
 	assert.Empty(t, got)
 	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail WHERE direction = 'in' AND grn_type(from_bot_grn) = 'seat'`))
 
-	require.NoError(t, w.orgs.DeleteOrg(ctx, w.org))
+	require.NoError(t, deleteOrg(ctx, w.orgs, w.org))
 	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail`), "it goes with the organization")
 }

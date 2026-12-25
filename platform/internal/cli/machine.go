@@ -200,6 +200,10 @@ func serveMachine(cmd *cobra.Command) error {
 		go live.serve(ctx, obs.logger)
 	}
 
+	suggestions, err := suggestionCarrier(pool)
+	if err != nil {
+		return err
+	}
 	srv, err := NewMachineServer(pool, MachineConfig{
 		LiveChannel:      hub,
 		Availability:     availability,
@@ -221,6 +225,7 @@ func serveMachine(cmd *cobra.Command) error {
 		ServiceKeys:               idKeys,
 		Decisions:                 decisions,
 		Feed:                      policyfeed.NewObservingGate(policyfeedpg.NewStore(pool), policyfeed.Bound),
+		Suggestions:               suggestions,
 		Connections:               connections,
 		Logger:                    obs.logger,
 		Metrics:                   obs.registry,
@@ -321,6 +326,9 @@ type MachineConfig struct {
 	// delivery loop, so the gate only reads the outbox that the loop of
 	// `serve api` empties. Nil waits for nothing.
 	Feed policyfeed.Gate
+	// Suggestions tells the processes that answer reads what a bot
+	// suggests its person says next (ADR-0423). Nil tells none.
+	Suggestions chat.Announcer
 	// Connections are the organizations' app connections a cluster's
 	// connector is issued access tokens from (garam ADR-0344). Nil
 	// answers that route unavailable.
@@ -460,7 +468,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithSendPolicy(cfg.Decisions, recordStore).
 		WithBotAvailability(cfg.Availability).
 		WithChatTurns(chatpg.New(pool)).
-		WithSuggestions(chatpg.NewSuggestions(pool)).
+		WithSuggestions(cfg.Suggestions).
 		WithFeed(cfg.Feed).
 		WithIdentity(cfg.Identity, principals).
 		WithInstances(instances, bots, dpop.NewVerifier(dpoppg.New(pool), cfg.Now), endpoint,

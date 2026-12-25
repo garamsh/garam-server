@@ -62,7 +62,7 @@ func TestOperatorIdentifier_OutlivesItsOrganization(t *testing.T) {
 	g := scopedGRN("acme", operator.ServiceType, "once")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	registerOperator(t, p, g)
-	execSQL(t, p, `DELETE FROM orgs WHERE grn = $1`, orgRootGRN("acme").String())
+	execSQL(t, p, deleteOrgSQL(orgRootGRN("acme").String()))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 
 	o, err := operator.New(orgRootGRN("acme"), "once", scopedGRN("acme", "user", "ada"), operator.DetailsPatch{})

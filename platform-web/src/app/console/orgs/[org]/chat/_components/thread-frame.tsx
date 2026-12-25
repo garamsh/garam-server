@@ -39,6 +39,7 @@ import { orgHref } from "../../../../_components/navigation";
 import type { ShellChat } from "../../../../_components/org-shell";
 import { useStatuses } from "../../../../_components/use-statuses";
 import { ChatPanel, type PanelView } from "./chat-panel";
+import { SuggestionSetting } from "./suggestion-setting";
 
 // Whether the panel stands open, held through one chat being left for
 // another.
@@ -250,6 +251,11 @@ export function ThreadFrame({
           <BotProfilePanel
             key={profile.grn}
             profile={profile}
+            setting={
+              suggest !== undefined && (
+                <SuggestionSetting org={org} grn={grn} on={suggest} />
+              )
+            }
             onClose={closeAll}
             beside
           />
@@ -266,7 +272,6 @@ export function ThreadFrame({
             close={closeAll}
             said={said}
             read={read}
-            suggest={suggest}
             openSettings={
               profile
                 ? () => {

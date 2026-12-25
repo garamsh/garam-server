@@ -247,7 +247,7 @@ func TestGroupTree_DeletingATeamLiftsThoseDirectlyUnderIt(t *testing.T) {
 	assert.Empty(t, g.path("left"))
 	assert.Equal(t, []string{"left"}, g.path("leaf"))
 
-	require.NoError(t, g.s.DeleteOrg(ctx, g.org))
+	require.NoError(t, deleteOrg(ctx, g.s, g.org))
 	assert.Zero(t, countRows(t, g.pool, `SELECT count(*) FROM groups`))
 }
 

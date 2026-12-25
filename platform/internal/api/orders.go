@@ -88,6 +88,9 @@ func orderToAPI(o product.Order) apigen.Order {
 	if o.Product != "" {
 		out.Product = &o.Product
 	}
+	if o.MakerDeleted {
+		out.MakerDeleted = &o.MakerDeleted
+	}
 	if !o.DeliveredAt.IsZero() {
 		out.DeliveredAt = &o.DeliveredAt
 	}
@@ -184,7 +187,7 @@ func (s *Server) receivedOrder(r *http.Request, orgSlug apigen.Org, id, action s
 	if err != nil {
 		return nil, product.Order{}, err
 	}
-	if o.Maker.String() != c.org.String() {
+	if o.MakerDeleted || o.Maker.String() != c.org.String() {
 		return nil, product.Order{}, product.ErrOrderNotFound
 	}
 	return c, o, nil

@@ -59,7 +59,7 @@ func (m *memoryChat) SetSettings(ctx context.Context, o grn.GRN, me, with string
 	if err != nil {
 		return err
 	}
-	if !had && !m.groups[o][with][me] {
+	if !had && !m.groups[o][with][me] && !chat.SuggestOnly(with, s) {
 		return chat.ErrNoChat
 	}
 	kept := m.settings[m.key(o, me, with)]
@@ -86,7 +86,11 @@ func (m *memoryChat) Delete(_ context.Context, o grn.GRN, me, bot string) error 
 	if len(m.messages) == before {
 		return chat.ErrNoChat
 	}
-	delete(m.settings, m.key(o, me, bot))
+	if off := m.settings[m.key(o, me, bot)].suggestOff; off {
+		m.settings[m.key(o, me, bot)] = chatSettings{suggestOff: true}
+	} else {
+		delete(m.settings, m.key(o, me, bot))
+	}
 	return nil
 }
 
@@ -959,7 +963,7 @@ func TestChat_AMemberNamesArchivesAndDeletesTheirOwnChat(t *testing.T) {
 func TestChat_ASuggestionIsOnTheLatestPageOfItsPersonsOwnChatAndNoOther(t *testing.T) {
 	f := newChatFixture(t)
 	held := &chat.Suggestions{}
-	f.server.WithSuggestions(held)
+	f.server.WithSuggestions(held, nil)
 	bot := "grn:" + f.slug + "/iam/bot/ops"
 	me := userGRNOf("member-sub").String()
 	f.say(t, f.member, bot, "hi")
@@ -996,4 +1000,40 @@ func TestChat_ASuggestionIsOnTheLatestPageOfItsPersonsOwnChatAndNoOther(t *testi
 
 	f.say(t, f.member, bot, "one more thing")
 	assert.Nil(t, page(f.member, "").Suggestion, "something was said since")
+}
+
+// toOther hands what one process announces to another's memory.
+type toOther struct{ to *chat.Suggestions }
+
+func (r toOther) Announce(_ context.Context, s chat.Suggestion) error {
+	r.to.Hold(s)
+	return nil
+}
+
+func TestChat_ADeletedChatsSuggestionIsForgottenByEveryProcessAndItsStopStays(t *testing.T) {
+	f := newChatFixture(t)
+	here, there := &chat.Suggestions{}, &chat.Suggestions{}
+	f.server.WithSuggestions(here, toOther{to: there})
+	bot := "grn:" + f.slug + "/iam/bot/ops"
+	me := userGRNOf("member-sub").String()
+	c := chat.Dialogue{Org: orgGRNOf(f.slug).String(), Person: me, Bot: bot}
+	stop := func() int {
+		return f.do(t, "PATCH", f.path("/chat/settings?with="+bot), `{"suggest":false}`, f.member).Code
+	}
+	suggest := func() bool {
+		rec := f.do(t, "GET", f.path("/chat/messages?with="+bot), "", f.member)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return *decodeBody[apigen.ChatMessageList](t, rec).Suggest
+	}
+
+	require.Equal(t, http.StatusNoContent, stop(), "before the first message")
+	assert.False(t, suggest())
+	f.say(t, f.member, bot, "hi")
+	there.Hold(chat.Suggestion{Dialogue: c, After: "answer", Text: "and the logs?"})
+
+	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", f.path("/chat?with="+bot), "", f.member).Code)
+
+	assert.Empty(t, there.After(c, "answer"), "the other process still holds it")
+	f.say(t, f.member, bot, "again")
+	assert.False(t, suggest(), "the deletion turned suggestions on again")
 }

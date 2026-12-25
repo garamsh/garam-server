@@ -62,7 +62,7 @@ func TestAppKey_AnInstallationExchangesForTheAudiencesItsAppLists(t *testing.T) 
 	assert.Equal(t, http.StatusBadRequest, status, "a replay on a second listener: "+body)
 	assert.Equal(t, machinegen.InvalidClient, machineRefusal(t, body))
 
-	_, err = records.DeleteInstallation(ctx, installation.GRN)
+	_, err = records.DeleteInstallation(ctx, installation.GRN, app.EndedByItsOrganization)
 	require.NoError(t, err)
 	status, body = s.exchangeAs(t, listener, key, installation.GRN, "", identity.AudiencePolicy)
 	assert.Equal(t, http.StatusBadRequest, status, "an uninstalled app: "+body)
