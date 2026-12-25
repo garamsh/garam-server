@@ -193,7 +193,7 @@ func (c consumerClient) do(method, path, token, body string) (int, string) {
 func (c consumerClient) register(invitation, username string) string {
 	c.t.Helper()
 	resp, err := http.Post(c.base+"/v1/auth/password/register", "application/json", strings.NewReader(
-		`{"invitationToken":"`+invitation+`","username":"`+username+`","password":"correct-horse-battery"}`))
+		`{"invitationToken":"`+invitation+`","username":"`+username+`","password":"correct-horse-battery","ageConfirmed":true}`))
 	require.NoError(c.t, err)
 	defer func() { _ = resp.Body.Close() }()
 	require.Equal(c.t, http.StatusCreated, resp.StatusCode)
