@@ -232,12 +232,12 @@ func TestSendAudit_AnEventStaysUntilBothItsOrganizationsAreDeleted(t *testing.T)
 		"SELECT count(*) FROM audit_send_events WHERE recipient_grn = $1 AND recipient_org IS NULL", nowhere.String()),
 		"an organization garam does not hold is recorded and referenced by nothing")
 
-	require.NoError(t, orgpg.New(s.p).DeleteOrg(ctx, orgRootGRN("globex")))
+	require.NoError(t, deleteOrg(ctx, orgpg.New(s.p), orgRootGRN("globex")))
 
 	assert.Equal(t, 1, naming(foreign), "the sender's organization still reads it")
 	assert.Len(t, sendEvents(t, s.p, senderGRN), 3)
 
-	require.NoError(t, orgpg.New(s.p).DeleteOrg(ctx, orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgpg.New(s.p), orgRootGRN("acme")))
 	assert.Empty(t, sendEvents(t, s.p, senderGRN), "nobody is left to read them")
 }
 

@@ -390,7 +390,8 @@ directory alone changes, and bots outside SCIM.
   `platform/migrations/000216_org_deletion.up.sql` refuse a membership,
   an installation, an app connection and a declaration with
   `org.deleting`; a deletion that did not finish lapses after ten
-  minutes.
+  minutes. The trigger `orgs_begun` refuses to delete an organization
+  whose deletion was not begun, or lapsed.
 - `bot.Removal` has the clusters delete what garam declared on them and
   waits for their reports, answering `org.clusters_busy` past 20
   seconds. One the owner was shown as unreachable is not waited for.
@@ -404,7 +405,7 @@ directory alone changes, and bots outside SCIM.
 what performs it.** `DeleteOrg` ends with one statement against `orgs`;
 every row that goes does so through a foreign key declared `ON DELETE
 CASCADE` or, where none names the organization (messages, errands and
-their events), through migration 000216's trigger `orgs_forget`, so what
+their events), through migration 000216's trigger `orgs_leave_nothing`, so what
 is taken is fixed by the migrations rather than by any code path. The
 policy service deletes the organization's policies with its tombstone
 (`policy/migrations/000010`). Directly: this domain's groups, projects, memberships and

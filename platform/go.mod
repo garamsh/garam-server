@@ -114,8 +114,8 @@ require (
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.1 // indirect
-	github.com/garamsh/garam/garam-cli v0.0.0-20261223015059-d0850eb053fd // indirect
-	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261223015059-d0850eb053fd // indirect
+	github.com/garamsh/garam/garam-cli v0.0.0-20261225145415-7970d51c1dfc // indirect
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261225145415-7970d51c1dfc // indirect
 	github.com/garamsh/garam/lib/session v0.0.0-20261223015059-d0850eb053fd // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect
 	github.com/go-gremlins/gremlins v0.7.0 // indirect

@@ -1304,8 +1304,8 @@ ADRs:
   slice 3's delivery; built: the policy service's half, the platform's
   outbox and its delivery (#1689);
   supersedes 0138 in part, on when the issuer lands; §2's table of who
-  owns a type is superseded by 0143, and the feed's "off by default" by
-  0146
+  owns a type is superseded by 0143, the feed's "off by default" by
+  0146, and deleting an organization the service refuses by 0422
 - [0141](./adr/0141-garam-is-an-oidc-issuer-that-exchanges-sessions-for-audience-bound-tokens-and-services-call-the-policy-service-directly.md)
   — garam is an OIDC and OAuth issuer inside `platform/` that exchanges
   a CLI session or a bot's token (RFC 8693) for a JWT of at most 300

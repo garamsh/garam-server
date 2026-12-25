@@ -10,7 +10,11 @@ BEGIN
 END;
 $$;
 
-DROP TRIGGER orgs_forget ON orgs;
+DROP INDEX cowork_errands_org_idx;
+DROP INDEX cowork_errand_events_org_idx;
+DROP INDEX messages_sender_org_idx;
+DROP INDEX messages_recipient_org_idx;
+DROP TRIGGER orgs_leave_nothing ON orgs;
 DROP FUNCTION forget_deleted_org();
 DROP VIEW running_declarations;
 DROP TABLE installation_endings;
@@ -22,6 +26,8 @@ DROP FUNCTION refuse_declaring_for_a_deleted_org();
 DROP FUNCTION refuse_installing_of_a_deleted_org();
 DROP FUNCTION refuse_joining_a_deleted_org();
 DROP FUNCTION refuse_while_org_is_deleted(text);
+DROP TRIGGER orgs_begun ON orgs;
+DROP FUNCTION refuse_deletion_not_begun();
 DROP TABLE org_deletions;
 DROP TRIGGER orgs_keep_orders ON orgs;
 DROP FUNCTION keep_orders_of_deleted_org();

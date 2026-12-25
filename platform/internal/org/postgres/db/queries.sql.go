@@ -479,6 +479,23 @@ func (q *Queries) DeleteTeamMail(ctx context.Context, grn string) error {
 	return err
 }
 
+const deletionStands = `-- name: DeletionStands :one
+SELECT EXISTS (
+    SELECT 1 FROM org_deletions d
+    WHERE d.org_grn = $1 AND d.expires_at > now()
+      AND NOT EXISTS (SELECT 1 FROM org_members m
+                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns))
+) AS stands
+`
+
+// Whether a deletion that has not lapsed is of who is a member now.
+func (q *Queries) DeletionStands(ctx context.Context, orgGrn string) (bool, error) {
+	row := q.db.QueryRow(ctx, deletionStands, orgGrn)
+	var stands bool
+	err := row.Scan(&stands)
+	return stands, err
+}
+
 const getGroup = `-- name: GetGroup :one
 SELECT grn, org_grn, name, roles, policies, created_at, updated_at, parent_grn, contact_grn FROM groups WHERE grn = $1
 `
@@ -803,20 +820,6 @@ func (q *Queries) InvitationExists(ctx context.Context, arg InvitationExistsPara
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
-}
-
-const joinedSinceDeletionBegan = `-- name: JoinedSinceDeletionBegan :one
-SELECT EXISTS (
-    SELECT 1 FROM org_deletions d JOIN org_members m ON m.org_grn = d.org_grn
-    WHERE d.org_grn = $1 AND m.user_grn <> ALL (d.member_grns)
-) AS joined
-`
-
-func (q *Queries) JoinedSinceDeletionBegan(ctx context.Context, orgGrn string) (bool, error) {
-	row := q.db.QueryRow(ctx, joinedSinceDeletionBegan, orgGrn)
-	var joined bool
-	err := row.Scan(&joined)
-	return joined, err
 }
 
 const liftGroupsBeneath = `-- name: LiftGroupsBeneath :exec

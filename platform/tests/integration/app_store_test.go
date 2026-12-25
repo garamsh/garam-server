@@ -82,7 +82,7 @@ func TestAppStore_AnOrganizationSeesItsOwnPrivateAppAndNoOtherOrganizations(t *t
 	assert.ElementsMatch(t, []string{connectorSlug, codehubSlug}, slugs("globex"), "another organization's private app is not listed")
 
 	// The organization's deletion takes its app.
-	require.NoError(t, orgs.DeleteOrg(ctx, orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgs, orgRootGRN("acme")))
 	_, err := s.GetApp(ctx, grn.New("acme", app.AppType, "acme-deployer"))
 	assert.ErrorIs(t, err, app.ErrAppNotFound)
 }

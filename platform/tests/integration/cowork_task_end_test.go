@@ -590,7 +590,7 @@ func TestCoworkTasks_WritesBesideWhoeverLeavesMeetNoDeadlock(t *testing.T) {
 
 	writes := started(func() error { run([]string{"give", "make", "set", "comment"}, time.Now().Add(time.Second)); return nil })
 	time.Sleep(200 * time.Millisecond)
-	require.NoError(t, w.w.orgs.DeleteOrg(ctx, w.w.org))
+	require.NoError(t, deleteOrg(ctx, w.w.orgs, w.w.org))
 	require.NoError(t, <-writes)
 	assert.Zero(t, seen.seen.Load(), "deadlocks")
 	assert.Zero(t, countRows(t, w.w.pool, `SELECT count(*) FROM cowork_nodes WHERE org_grn = $1`, w.w.org.String()))

@@ -87,7 +87,7 @@ func TestPolicyOutbox_AnInstallationAndItsInstancesMarkThemselves(t *testing.T) 
 	// instance in it, and marks both.
 	theirs := instancesOf(t, p, other, 1)[0]
 	execSQL(t, p, `DELETE FROM policy_outbox`)
-	require.NoError(t, orgpg.New(p).DeleteOrg(ctx, orgRootGRN("globex")))
+	require.NoError(t, deleteOrg(ctx, orgpg.New(p), orgRootGRN("globex")))
 	assert.Subset(t, markKeys(outboxMarks(t, p)), []string{installationMark(other.GRN), instanceMark(theirs)})
 }
 

@@ -179,18 +179,9 @@ impl PolicyStore {
         owned(policy.org, policy.grn)?;
         policy.body.check_right(policy.org, policy.created_by)?;
         let mut transaction = self.pool.begin().await.map_err(Error::Store)?;
-        // An organization's policies leave with its tombstone (migration
-        // 000010). Its row is held until the commit, so the tombstone
-        // lands after this policy and takes it, or before and refuses it.
-        let held: Option<bool> = sqlx::query_scalar(
-            "SELECT document IS NOT NULL FROM entities
-             WHERE entity_type = 'Iam::Org' AND entity_id = $1
-             FOR SHARE",
-        )
-        .bind(policy.org.as_str())
-        .fetch_optional(&mut *transaction)
-        .await
-        .map_err(Error::Store)?;
+        // The tombstone lands after this policy and takes it, or before
+        // and refuses it.
+        let held = hold_org(&mut transaction, policy.org).await?;
         if held == Some(false) {
             return Err(Error::NotFound(policy.org.as_str().to_owned()));
         }
@@ -239,6 +230,7 @@ impl PolicyStore {
         owned(org, grn)?;
         body.check_right(org, created_by)?;
         let mut transaction = self.pool.begin().await.map_err(Error::Store)?;
+        hold_org(&mut transaction, org).await?;
         // The row lock orders two appends to one policy.
         sqlx::query("SELECT 1 FROM policies WHERE grn = $1 FOR UPDATE")
             .bind(grn)
@@ -326,6 +318,7 @@ impl PolicyStore {
     ) -> Result<(), Error> {
         owned(org, grn)?;
         let mut transaction = self.pool.begin().await.map_err(Error::Store)?;
+        hold_org(&mut transaction, org).await?;
         let from: Option<i32> =
             sqlx::query_scalar("SELECT default_version FROM policies WHERE grn = $1 FOR UPDATE")
                 .bind(grn)
@@ -431,6 +424,7 @@ impl PolicyStore {
     ) -> Result<(), Error> {
         owned(org, grn)?;
         let mut transaction = self.pool.begin().await.map_err(Error::Store)?;
+        hold_org(&mut transaction, org).await?;
         let updated = sqlx::query(concat!(
             "UPDATE policies SET status = 'active', updated_at = now()
              WHERE grn = $1
@@ -490,6 +484,7 @@ impl PolicyStore {
     pub async fn delete(&self, org: &OrgGrn, grn: &str) -> Result<(), Error> {
         owned(org, grn)?;
         let mut transaction = self.pool.begin().await.map_err(Error::Store)?;
+        hold_org(&mut transaction, org).await?;
         let held = sqlx::query(concat!(
             "SELECT ",
             kind_sql!(),
@@ -532,6 +527,7 @@ impl PolicyStore {
         within: Option<&str>,
     ) -> Result<Vec<String>, Error> {
         let mut transaction = self.pool.begin().await.map_err(Error::Store)?;
+        hold_org(&mut transaction, org).await?;
         let rows = sqlx::query(concat!(
             "SELECT p.grn, ",
             kind_sql!("p.grn"),
@@ -746,6 +742,26 @@ fn summary(row: &sqlx::postgres::PgRow) -> Result<Summary, Error> {
 /// Refuses a GRN that is not `grn:<org>/iam/policy/<id>` under this
 /// organization, which also keeps a policy's id from the system tier's:
 /// those hold no segments.
+/// Holds the organization's entity for the rest of the transaction, and
+/// answers whether it stands: `None` where it was never written. An
+/// organization's policies leave with its tombstone (migration 000010),
+/// which locks the entity and then them, so a write that locks a policy
+/// takes the entity first.
+async fn hold_org(
+    transaction: &mut Transaction<'_, Postgres>,
+    org: &OrgGrn,
+) -> Result<Option<bool>, Error> {
+    sqlx::query_scalar(
+        "SELECT document IS NOT NULL FROM entities
+         WHERE entity_type = 'Iam::Org' AND entity_id = $1
+         FOR SHARE",
+    )
+    .bind(org.as_str())
+    .fetch_optional(&mut **transaction)
+    .await
+    .map_err(Error::Store)
+}
+
 fn owned(org: &OrgGrn, grn: &str) -> Result<(), Error> {
     if org.owns_policy(grn) {
         return Ok(());

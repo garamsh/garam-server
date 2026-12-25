@@ -93,11 +93,11 @@ func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 			if _, err := q.HoldOrg(ctx, g.String()); err != nil {
 				return 0, err
 			}
-			joined, err := q.JoinedSinceDeletionBegan(ctx, g.String())
+			stands, err := q.DeletionStands(ctx, g.String())
 			if err != nil {
 				return 0, err
 			}
-			if joined {
+			if !stands {
 				return 0, org.ErrOrgChanged
 			}
 			return q.DeleteOrg(ctx, g.String())

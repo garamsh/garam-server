@@ -38,6 +38,21 @@ CREATE TABLE org_deletions (
     expires_at   timestamptz NOT NULL
 );
 
+-- An organization is deleted through org_deletions alone: whoever writes
+-- its row has shown the owner what goes and had the clusters and the
+-- app connections let go first. It runs before the other BEFORE DELETE
+-- triggers of orgs, which PostgreSQL runs by name.
+CREATE FUNCTION refuse_deletion_not_begun() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM org_deletions d WHERE d.org_grn = OLD.grn AND d.expires_at > now()) THEN
+        RAISE EXCEPTION 'the deletion of the organization was not begun' USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+    RETURN OLD;
+END;
+$$;
+CREATE TRIGGER orgs_begun BEFORE DELETE ON orgs
+    FOR EACH ROW EXECUTE FUNCTION refuse_deletion_not_begun();
+
 CREATE FUNCTION refuse_while_org_is_deleted(org text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
     -- A deletion holds this row while it begins, so what is written now
@@ -124,7 +139,8 @@ WHERE NOT d.tombstoned OR r.received_at IS NULL OR r.received_at <= d.updated_at
 CREATE FUNCTION forget_deleted_org() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     DELETE FROM messages
-    WHERE grn_org(recipient_grn) = grn_id(OLD.grn) OR grn_org(sender_grn) = grn_id(OLD.grn);
+    WHERE split_part(recipient_grn, '/', 1) = 'grn:' || grn_id(OLD.grn)
+       OR split_part(sender_grn, '/', 1) = 'grn:' || grn_id(OLD.grn);
     DELETE FROM cowork_errand_events WHERE org_grn = OLD.grn;
     DELETE FROM cowork_errands WHERE org_grn = OLD.grn;
     -- A send between two organizations is on record for both. The other
@@ -137,5 +153,16 @@ BEGIN
     RETURN OLD;
 END;
 $$;
-CREATE TRIGGER orgs_forget BEFORE DELETE ON orgs
+-- By its name it runs after orgs_hold_before_cascade, which takes the
+-- locks a message in flight waits for in their order.
+CREATE TRIGGER orgs_leave_nothing BEFORE DELETE ON orgs
     FOR EACH ROW EXECUTE FUNCTION forget_deleted_org();
+
+-- What the function reads by, while it holds the organization's row.
+-- Building an index holds back writes to its table until this commits.
+-- An index calls no function of this schema that calls another, as
+-- grn_org does: it is built with neither on the path.
+CREATE INDEX messages_recipient_org_idx ON messages (split_part(recipient_grn, '/', 1));
+CREATE INDEX messages_sender_org_idx ON messages (split_part(sender_grn, '/', 1));
+CREATE INDEX cowork_errand_events_org_idx ON cowork_errand_events (org_grn);
+CREATE INDEX cowork_errands_org_idx ON cowork_errands (org_grn);

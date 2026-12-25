@@ -59,7 +59,8 @@ the button.
    declaration on its clusters are refused with `org.deleting`, by
    triggers that take the organization's row in the mode the beginning
    excludes. The last statement deletes the organization only where
-   nobody is a member who was not one then.
+   nobody is a member who was not one then. The database refuses to
+   delete one whose deletion was not begun so or lapsed, whoever asks.
 6. **The clusters delete first.** Every declaration on the
    organization's clusters is deleted, and garam waits until each
    reported its objects gone, for 20 seconds a request. After that it
@@ -82,11 +83,16 @@ the button.
    organization is refused. **What two organizations hold stays with the
    other:** the event of a send between them is deleted with the last of
    the two. This supersedes the part of ADR-0106 and ADR-0201 that
-   deletes it with the first.
+   deletes it with the first. Because policies go with the organization
+   for good, an organization the policy service refuses to store is not
+   deleted there for that, and keeps what it held: this supersedes
+   ADR-0140 decision 11 for organizations.
 10. **An app connection is revoked at its provider first**, as
     disconnecting it does and as garam ADR-0420 decision 4 has it for an
-    account. The providers have five seconds altogether, and one that
-    fails or does not answer does not hold the deletion back.
+    account. Each is asked for every connection and has two seconds for
+    one; a provider that fails or does not answer does not hold the
+    deletion back. A connection finished meanwhile is refused, and its
+    tokens are revoked.
 11. **A stored file is deleted from the object storage seven days after
     its row**, as every deleted file is, so that a restored database
     finds what it names.
@@ -108,8 +114,8 @@ the button.
 - Undoing migration 000216 is refused where an order was kept, since the
   schema before it has no place for one.
 - An api from before migration 000216 cannot read an order whose maker
-  is gone, so nobody deletes an organization until every api is a new
-  one.
+  is gone. It deletes no organization either, by decision 5; once one
+  that left an order was deleted, the api is not taken back to it.
 - The steps an order's item took go with the maker's board. The
   conversation, the result and the files are what stays.
 - A caller from before the `confirmation` is refused for an organization

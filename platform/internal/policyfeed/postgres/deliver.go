@@ -592,7 +592,9 @@ func scanState(row pgx.Row) (*policyfeed.State, error) {
 
 // send delivers entries under a fresh sequence. An entity the service
 // refuses is sent again as a delete under a higher one (ADR-0140 §11),
-// so a bad entity denies rather than decides on what it last said.
+// so a bad entity denies rather than decides on what it last said. An
+// organization is not: the service deletes its policies with it, and
+// they do not come back with a later entry (ADR-0422).
 func send(
 	ctx context.Context, tx pgx.Tx, sender policyfeed.Sender, entries []policyfeed.Entry,
 ) ([]policyfeed.Refusal, error) {
@@ -607,9 +609,14 @@ func send(
 	if err != nil || len(refused) == 0 {
 		return nil, err
 	}
-	deletes := make([]policyfeed.Entry, len(refused))
-	for i, r := range refused {
-		deletes[i] = policyfeed.Entry{Entity: r.Entity}
+	deletes := make([]policyfeed.Entry, 0, len(refused))
+	for _, r := range refused {
+		if r.Entity.Type != policyfeed.OrgType {
+			deletes = append(deletes, policyfeed.Entry{Entity: r.Entity})
+		}
+	}
+	if len(deletes) == 0 {
+		return refused, nil
 	}
 	if sequence, err = takeSequence(ctx, tx); err != nil {
 		return nil, err

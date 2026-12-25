@@ -287,7 +287,7 @@ func TestBotRecord_AnOrganizationsBotSwitchIsKeptUntilUndone(t *testing.T) {
 
 	_, err = s.SetSwitch(ctx, acme, reviewer, true)
 	require.NoError(t, err)
-	require.NoError(t, orgpg.New(p).DeleteOrg(ctx, orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgpg.New(p), orgRootGRN("acme")))
 	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM bot_switch_offs"), "a deleted organization's switches go with it")
 }
 

@@ -204,9 +204,29 @@ func (s *Service) Finish(ctx context.Context, f Flow, state, code string) (Recor
 		}
 	}
 	if _, err := s.store.Connect(ctx, r, sealed); err != nil {
+		if errorx.IsKind(err, errorx.KindFailedPrecondition) {
+			s.giveBack(ctx, p, c, r, t)
+		}
 		return Record{}, err
 	}
 	return r, nil
+}
+
+// giveBack asks p to revoke the tokens of a connection that was refused,
+// as one of an organization being deleted is: nobody keeps them.
+func (s *Service) giveBack(ctx context.Context, p Provider, c client, r Record, t tokens) {
+	if p.Revocation == "" {
+		return
+	}
+	token, hint := t.RefreshToken, refreshHint
+	if token == "" {
+		token, hint = t.AccessToken, accessHint
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revocationWithin)
+	defer cancel()
+	if err := s.oauth.revoke(ctx, p, c, token, hint); err != nil {
+		s.revocationFailed(ctx, p, r, err)
+	}
 }
 
 // List answers the organization's connections by name.
@@ -226,29 +246,30 @@ func (s *Service) Disconnect(ctx context.Context, org grn.GRN, name string, acto
 	return s.store.Delete(ctx, org, name, actor)
 }
 
-// Revocations of one DisconnectAll: how many are asked at once and how
-// long they all may take.
+// Revocations nobody waits long for: how many DisconnectAll asks at once,
+// and how long a provider has for one.
 const (
 	revocationsAtOnce = 8
-	revocationsWithin = 5 * time.Second
+	revocationWithin  = 2 * time.Second
 )
 
 // DisconnectAll disconnects every connection of the organization, as
-// Disconnect does. The providers have revocationsWithin altogether.
+// Disconnect does. Every provider is asked, and has revocationWithin for
+// each connection.
 func (s *Service) DisconnectAll(ctx context.Context, org, actor grn.GRN) error {
 	held, err := s.store.List(ctx, org)
 	if err != nil {
 		return err
 	}
-	asking, cancel := context.WithTimeout(ctx, revocationsWithin)
-	defer cancel()
 	var all errgroup.Group
 	all.SetLimit(revocationsAtOnce)
 	for _, c := range held {
 		all.Go(func() error {
 			r, sealed, err := s.store.Get(ctx, org, c.Name)
 			if err == nil {
+				asking, cancel := context.WithTimeout(ctx, revocationWithin)
 				s.askRevocation(asking, r, sealed)
+				cancel()
 				err = s.store.Delete(ctx, org, c.Name, actor)
 			}
 			if errors.Is(err, ErrNotFound) {
@@ -268,16 +289,23 @@ func (s *Service) askRevocation(ctx context.Context, r Record, sealed Sealed) {
 		return
 	}
 	if err := s.revoke(ctx, p, r, sealed); err != nil {
-		s.logger.WarnContext(ctx, "app connection revocation failed", slog.String("org", r.Org.String()),
-			slog.String("connection", r.Name), slog.String("provider", p.ID), slog.String("reason", reasonOf(err)))
+		s.revocationFailed(ctx, p, r, err)
 	}
 }
 
+func (s *Service) revocationFailed(ctx context.Context, p Provider, r Record, err error) {
+	s.logger.WarnContext(ctx, "app connection revocation failed", slog.String("org", r.Org.String()),
+		slog.String("connection", r.Name), slog.String("provider", p.ID), slog.String("reason", reasonOf(err)))
+}
+
+// The token_type_hint values of RFC 7009 §2.1.
+const refreshHint, accessHint = "refresh_token", "access_token"
+
 func (s *Service) revoke(ctx context.Context, p Provider, r Record, sealed Sealed) error {
-	what, hint := sealedRefresh, "refresh_token"
+	what, hint := sealedRefresh, refreshHint
 	value := sealed.RefreshToken
 	if value == nil {
-		what, hint, value = sealedAccess, "access_token", sealed.AccessToken
+		what, hint, value = sealedAccess, accessHint, sealed.AccessToken
 	}
 	token, err := s.sealer.Open(ctx, binding(r.Org, r.Name, what), value)
 	if err != nil {

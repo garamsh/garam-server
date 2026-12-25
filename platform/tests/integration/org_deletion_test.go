@@ -76,7 +76,7 @@ func TestOrgDeletion_AnOrderStaysWithWhoPlacedIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, kept)
 
-	require.NoError(t, w.orgs.DeleteOrg(ctx, w.org))
+	require.NoError(t, deleteOrg(ctx, w.orgs, w.org))
 
 	for _, id := range []string{own.ID, botsOwn.ID} {
 		_, err = store.Order(ctx, id)
@@ -192,7 +192,7 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 	_, err = lifecycle.EndOrg(ctx, actor, orgRootGRN("acme"))
 	require.NoError(t, err)
 	assert.Equal(t, orgevent.AppDeleted, told("globex")["left-app"], "its owner is not deleted yet")
-	require.NoError(t, orgpg.New(p).DeleteOrg(ctx, orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgpg.New(p), orgRootGRN("acme")))
 
 	assert.Equal(t, map[string]orgevent.Kind{
 		"deleted-app": orgevent.AppDeleted, "unpublished-app": orgevent.AppUnpublished, "left-app": orgevent.AppOwnerDeleted,
@@ -380,6 +380,70 @@ func TestOrgDeletion_NobodyJoinsBetweenConfirmingAndDeleting(t *testing.T) {
 	require.NoError(t, orgs.DeleteOrg(ctx, acme))
 }
 
+// deleteOrgSQL deletes the organizations whose GRN matches the LIKE
+// pattern, each begun first, as a statement of a test that reads what
+// the deletion of a row marks.
+func deleteOrgSQL(pattern string) string {
+	return `DO $$ BEGIN
+		INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
+		SELECT o.grn, '', ARRAY(SELECT m.user_grn FROM org_members m WHERE m.org_grn = o.grn), now() + interval '1 minute'
+		FROM orgs o WHERE o.grn LIKE '` + pattern + `' ON CONFLICT DO NOTHING;
+		DELETE FROM orgs WHERE grn LIKE '` + pattern + `';
+	END $$`
+}
+
+// deleteOrg deletes the organization as its owner does, begun with what
+// it is now.
+func deleteOrg(ctx context.Context, s *orgpg.Store, g grn.GRN) error {
+	reach, err := s.DeletionReach(ctx, g)
+	if err != nil {
+		return err
+	}
+	if err := s.BeginDeletion(ctx, g, org.Confirm(reach, nil)); err != nil {
+		return err
+	}
+	return s.DeleteOrg(ctx, g)
+}
+
+// TestOrgDeletion_IsOfAnOrganizationWhoseDeletionBegan holds that no
+// statement deletes an organization the api did not begin to delete, or
+// whose deletion lapsed, and that one begun goes.
+func TestOrgDeletion_IsOfAnOrganizationWhoseDeletionBegan(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	orgs := orgpg.New(p)
+	acme := orgRootGRN("acme")
+	createOrgs(t, p, "acme")
+	straight := func() error {
+		_, err := p.Exec(ctx, `DELETE FROM orgs WHERE grn = $1`, acme.String())
+		return err
+	}
+	left := func() int { return countRows(t, p, `SELECT count(*) FROM orgs WHERE grn = $1`, acme.String()) }
+
+	assert.ErrorContains(t, straight(), "was not begun")
+	assert.ErrorIs(t, orgs.DeleteOrg(ctx, acme), org.ErrOrgChanged)
+	require.NoError(t, orgs.BeginDeletion(ctx, acme, org.Confirm(org.Reach{}, nil)))
+	execSQL(t, p, `UPDATE org_deletions SET expires_at = now()`)
+	assert.ErrorContains(t, straight(), "was not begun")
+	assert.ErrorIs(t, orgs.DeleteOrg(ctx, acme), org.ErrOrgChanged)
+	assert.Equal(t, 1, left())
+
+	require.NoError(t, deleteOrg(ctx, orgs, acme))
+	assert.Zero(t, left())
+}
+
+// TestOrgDeletion_HoldsWhatIsInFlightBeforeItForgets holds the order of
+// the triggers: the deletion is checked, then takes the locks a message
+// in flight waits for, and only then deletes messages.
+func TestOrgDeletion_HoldsWhatIsInFlightBeforeItForgets(t *testing.T) {
+	rows, err := pool(t).Query(context.Background(), `SELECT tgname FROM pg_trigger
+		WHERE tgrelid = 'orgs'::regclass AND NOT tgisinternal AND tgtype & 10 = 10 ORDER BY tgname COLLATE "C"`)
+	require.NoError(t, err)
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	assert.Equal(t, []string{"orgs_begun", "orgs_hold_before_cascade", "orgs_keep_orders", "orgs_leave_nothing"}, names)
+}
+
 // TestOrgDeletion_GoesOnWithWhatItRemovedAlready holds that a request
 // sent again is taken with the confirmation it was sent with, though it
 // uninstalled an app since.
@@ -468,19 +532,19 @@ func TestOrgDeletion_TakesWhatNoForeignKeyDoesAndLeavesTheOthersRecords(t *testi
 			VALUES ('grn:root/iam/user/ada', gen_random_uuid(), $1, gen_random_uuid(), 'grn:root/iam/bot/scout', 'Scout')`, o)
 	}
 
-	require.NoError(t, orgs.DeleteOrg(ctx, acme))
+	require.NoError(t, deleteOrg(ctx, orgs, acme))
 
 	left := func(query string) []string {
 		t.Helper()
-		rows, err := p.Query(ctx, query)
+		rows, err := p.Query(ctx, query, []string{acme.String(), globex.String()})
 		require.NoError(t, err)
 		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		require.NoError(t, err)
 		return out
 	}
-	assert.Equal(t, []string{"gg"}, left(`SELECT id FROM messages`))
-	assert.Equal(t, []string{globex.String()}, left(`SELECT org_grn FROM cowork_errands`))
-	assert.Equal(t, []string{globex.String()}, left(`SELECT DISTINCT org_grn FROM cowork_errand_events`))
+	assert.Equal(t, []string{"gg"}, left(`SELECT id FROM messages WHERE 'grn:root/iam/org/' || grn_org(sender_grn) = ANY ($1)`))
+	assert.Equal(t, []string{globex.String()}, left(`SELECT org_grn FROM cowork_errands WHERE org_grn = ANY ($1)`))
+	assert.Equal(t, []string{globex.String()}, left(`SELECT DISTINCT org_grn FROM cowork_errand_events WHERE org_grn = ANY ($1)`))
 	sends, err := auditpg.NewEventStore(p).ListSends(ctx, globex, listfilter.Filter{Limit: 10})
 	require.NoError(t, err)
 	assert.Len(t, sends, 3, "each send globex took part in")

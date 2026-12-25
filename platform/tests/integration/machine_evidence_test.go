@@ -121,7 +121,7 @@ func TestMachineEvidence_GoesWithTheTenantAndOutlivesTheCaller(t *testing.T) {
 	_, ok := evidenceOf(t, p, deleted, machine.PathToken)
 	assert.True(t, ok, "a deleted caller keeps its evidence while its organization remains")
 
-	require.NoError(t, orgpg.New(p).DeleteOrg(ctx, orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgpg.New(p), orgRootGRN("acme")))
 	_, ok = evidenceOf(t, p, deleted, machine.PathToken)
 	assert.False(t, ok, "the organization's deletion takes its evidence")
 	_, ok = evidenceOf(t, p, other, machine.PathToken)

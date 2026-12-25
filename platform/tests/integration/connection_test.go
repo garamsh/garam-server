@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +27,9 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -41,9 +45,9 @@ type oauthProvider struct {
 	codes     map[string]string // code to its PKCE challenge
 	refresh   map[string]bool   // the refresh tokens it renews by now
 	renewals  int
-	refuse    bool   // refuse every renewal as invalid_grant
-	down      bool   // answer every renewal 503
-	silent    string // hold the revocation of this token until the caller leaves
+	refuse    bool     // refuse every renewal as invalid_grant
+	down      bool     // answer every renewal 503
+	silent    []string // hold the revocation of these tokens until the caller leaves
 	revoked   []string
 	secrets   []string
 	expiresIn int
@@ -166,7 +170,7 @@ func (p *oauthProvider) token(w http.ResponseWriter, r *http.Request) {
 func (p *oauthProvider) revoke(_ http.ResponseWriter, r *http.Request) {
 	token := r.PostFormValue("token")
 	p.mu.Lock()
-	silent := token == p.silent
+	silent := slices.Contains(p.silent, token)
 	p.mu.Unlock()
 	if silent {
 		<-r.Context().Done()
@@ -325,18 +329,20 @@ func TestConnection_ConnectsRenewsAndIssuesOnlyToAnAllowedBot(t *testing.T) {
 
 // TestConnection_DisconnectingAllAsksEachProviderAndWaitsForNone holds
 // what a deleted organization does with its connections (ADR-0422): each
-// is revoked, one whose provider never answers is let go after seconds,
-// and another organization's stays.
+// is revoked, more than are asked at once and never answered keep none
+// from being asked, and another organization's stays.
 func TestConnection_DisconnectingAllAsksEachProviderAndWaitsForNone(t *testing.T) {
 	ctx := context.Background()
 	s := newConnectionStack(t)
 	refresh := func() string { return s.provider.secrets[len(s.provider.secrets)-1] }
-	s.connect(t, "one", "tracker")
+	for i := range 9 {
+		s.connect(t, fmt.Sprint("silent-", i), "tracker")
+		s.provider.silent = append(s.provider.silent, refresh())
+	}
+	s.connect(t, "tracked", "tracker")
 	answered := []string{refresh()}
-	s.connect(t, "two", "dynamic")
+	s.connect(t, "with-a-client", "dynamic")
 	answered = append(answered, refresh())
-	s.connect(t, "silent", "tracker")
-	s.provider.silent = refresh()
 	acme := s.acme
 	s.acme = s.globex
 	s.connect(t, "theirs", "tracker")
@@ -353,6 +359,30 @@ func TestConnection_DisconnectingAllAsksEachProviderAndWaitsForNone(t *testing.T
 	require.NoError(t, err)
 	assert.Len(t, held, 1)
 	assert.Contains(t, s.logs.String(), "app connection revocation failed")
+}
+
+// TestConnection_OneThatIsRefusedIsGivenBack holds that the tokens of a
+// connection finished while its organization is being deleted are revoked
+// and none is kept.
+func TestConnection_OneThatIsRefusedIsGivenBack(t *testing.T) {
+	ctx := context.Background()
+	s := newConnectionStack(t)
+	started, err := s.service.Start(ctx, s.acme, s.ada, "late", "tracker", nil)
+	require.NoError(t, err)
+	state, code := s.provider.consent(t, started)
+	flow, err := s.service.Take(ctx, s.ada, state)
+	require.NoError(t, err)
+	reach, err := orgpg.New(s.pool).DeletionReach(ctx, s.acme)
+	require.NoError(t, err)
+	require.NoError(t, orgpg.New(s.pool).BeginDeletion(ctx, s.acme, org.Confirm(reach, nil)))
+
+	_, err = s.service.Finish(ctx, flow, state, code)
+
+	assert.ErrorIs(t, err, pgxerr.ErrOrgDeleting)
+	assert.Equal(t, []string{s.provider.secrets[len(s.provider.secrets)-1]}, s.provider.revoked)
+	held, err := s.service.List(ctx, s.acme)
+	require.NoError(t, err)
+	assert.Empty(t, held)
 }
 
 // TestConnection_ARefusedRenewalNeedsConnectingAgain holds ADR 0342

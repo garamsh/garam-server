@@ -130,9 +130,12 @@ func TestCLIOrgs_CreateAnOrgAndItsTeamsProjectsMembersAndInvitations(t *testing.
 	_, err = runCLI(t, io.Discard, "invitations", "get", "--", revoked.Token)
 	require.Error(t, err, "a revoked token answers as an unknown one")
 
-	_, err = runCLI(t, io.Discard, "orgs", "deletion-preview", "--org", globex)
-	require.NoError(t, err)
+	// mel is a member, so it is deleted as the preview showed it.
 	_, err = runCLI(t, io.Discard, "orgs", "delete", globex)
+	require.Error(t, err)
+	var shown struct{ Confirmation string }
+	cliJSON(t, &shown, "orgs", "deletion-preview", "--org", globex)
+	_, err = runCLI(t, io.Discard, "orgs", "delete", globex, "--confirmation", shown.Confirmation)
 	require.NoError(t, err)
 	_, err = runCLI(t, io.Discard, "orgs", "get", globex)
 	require.Error(t, err, "a deleted organization is not found")

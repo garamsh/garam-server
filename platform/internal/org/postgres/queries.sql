@@ -62,11 +62,14 @@ VALUES (@org_grn, @confirmation, @member_grns, now() + make_interval(secs => @la
 ON CONFLICT (org_grn) DO UPDATE
 SET confirmation = EXCLUDED.confirmation, member_grns = EXCLUDED.member_grns, expires_at = EXCLUDED.expires_at;
 
--- name: JoinedSinceDeletionBegan :one
+-- name: DeletionStands :one
+-- Whether a deletion that has not lapsed is of who is a member now.
 SELECT EXISTS (
-    SELECT 1 FROM org_deletions d JOIN org_members m ON m.org_grn = d.org_grn
-    WHERE d.org_grn = $1 AND m.user_grn <> ALL (d.member_grns)
-) AS joined;
+    SELECT 1 FROM org_deletions d
+    WHERE d.org_grn = $1 AND d.expires_at > now()
+      AND NOT EXISTS (SELECT 1 FROM org_members m
+                      WHERE m.org_grn = d.org_grn AND m.user_grn <> ALL (d.member_grns))
+) AS stands;
 
 -- name: CountOrgContents :one
 -- What this organization holds of what DeleteOrg's cascade removes,

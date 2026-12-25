@@ -62,7 +62,7 @@ func TestOperatorStore_RoundTrip(t *testing.T) {
 	assert.ErrorIs(t, err, operator.ErrOperatorNotFound)
 
 	// Deleting the org takes its operators with it.
-	require.NoError(t, orgs.DeleteOrg(ctx, orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgs, orgRootGRN("acme")))
 	_, err = s.Get(ctx, one.GRN)
 	assert.ErrorIs(t, err, operator.ErrOperatorNotFound)
 	// The other org is untouched, so the cascade removed a row rather
@@ -140,7 +140,7 @@ func TestOperatorStore_Manager(t *testing.T) {
 	assert.ErrorIs(t, err, operator.ErrOperatorAlreadyRegistered)
 
 	// The organization's deletion takes the pair with it.
-	require.NoError(t, orgs.DeleteOrg(ctx, orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(ctx, orgs, orgRootGRN("acme")))
 	_, err = s.Get(ctx, control.GRN)
 	assert.ErrorIs(t, err, operator.ErrOperatorNotFound)
 }
