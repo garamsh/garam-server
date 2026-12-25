@@ -5,9 +5,9 @@
 
 include ../tooling/make/stack.mk
 
-.PHONY: ci install format lint test build stack-up suites suites-parts e2e
+.PHONY: ci install format lint test build proxy-log stack-up suites suites-parts e2e
 
-ci: install format lint test build
+ci: install format lint test build proxy-log
 
 # install pins the install to the lockfile, which pnpm would otherwise
 # resolve itself. The gate runs it first, so a gate never reads a tree
@@ -77,6 +77,13 @@ test:
 # placeholder is enough.
 build:
 	GARAM_API_URL=http://localhost:8080 GARAM_CONSOLE_URL=http://console.garam.localhost:3000 pnpm build
+
+# What the built app logs of a request it could not hand to the backend:
+# the route, and nothing its caller sent. The line is written by Next.js,
+# so it is read from the server the image ships and not from a test of
+# src/lib/proxy-log.ts alone.
+proxy-log: build
+	node ../tooling/ci/proxy-log-test.mjs site-web
 
 # The backend the browser suite drives: postgres, the one-shot
 # migration, the policy service and api.
