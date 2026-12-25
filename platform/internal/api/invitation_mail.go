@@ -60,7 +60,7 @@ const (
 // refused before anything is written; a mail the service refuses
 // deletes the invitation again, since nobody else holds its token.
 // Nothing logged names the address.
-func (s *Server) mailInvitation(ctx context.Context, inv *org.Invitation, address string) error {
+func (s *Server) mailInvitation(ctx context.Context, inv *org.Invitation, address mail.Address) error {
 	suppressed, err := s.mail.Suppressions.Suppressed(ctx, *inv.Email)
 	if err != nil {
 		return err
@@ -123,7 +123,7 @@ var roleWords = map[org.Role][2]string{
 
 // invitationMessage writes the mail of inv: Korean, then English, and
 // one button that opens the invitation in the console.
-func invitationMessage(console *url.URL, inv *org.Invitation, orgName, address string) (mail.Message, error) {
+func invitationMessage(console *url.URL, inv *org.Invitation, orgName string, address mail.Address) (mail.Message, error) {
 	link := console.JoinPath("console", "invitations", inv.Token).String()
 	role := roleWords[inv.Role]
 	until := inv.ExpiresAt.UTC().Format("2006-01-02 15:04 UTC")

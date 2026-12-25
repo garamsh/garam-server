@@ -57,6 +57,10 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, errSignInsUnconfigured)
 		return
 	}
+	if s.emailSignUp != nil {
+		writeError(w, authn.ErrEmailRequired)
+		return
+	}
 	if body.AgeConfirmed == nil || !*body.AgeConfirmed {
 		writeError(w, authn.ErrAgeUnconfirmed)
 		return
@@ -94,6 +98,7 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.keepBrowser(w, r, signIn)
 	// The wait is the last of the request's own work: the invitation
 	// is spent and the person is signed in whatever it answers, so an
 	// answer at the bound carries the session and names the
@@ -150,6 +155,7 @@ func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, signIn aut
 		writeError(w, err)
 		return
 	}
+	s.keepBrowser(w, r, signIn)
 	writeJSON(w, http.StatusCreated, apigen.PasswordRegistrationResult{
 		User: apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname},
 	})
@@ -231,23 +237,33 @@ func (s *Server) releaseClaim(r *http.Request, inv *org.Invitation) {
 	slog.InfoContext(ctx, "invitation claim released", organization)
 }
 
-// LoginPassword signs in with a username and a password.
+// LoginPassword signs in with a username, or the address of an account
+// made with one, and a password. The session is made only where the
+// password that was checked is still the account's.
 func (s *Server) LoginPassword(w http.ResponseWriter, r *http.Request) {
 	var body apigen.PasswordLogin
 	if err := decodeCredentials(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	u, err := s.verifyPassword(r, body.Username, authn.Password(body.Password))
+	signedIn, err := s.verifyPassword(r, body.Username, authn.Password(body.Password))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	u := signedIn.user
 	identify(r, u)
-	if err := s.startSession(w, r, u); err != nil {
+	token, err := authn.NewToken()
+	if err != nil {
 		writeError(w, err)
 		return
 	}
+	if err := s.sessions.CreateByPassword(r.Context(), token, authn.NewSession(u.GRN, s.cfg.SessionTTL), signedIn.held); err != nil {
+		writeError(w, err)
+		return
+	}
+	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
+	s.keepBrowser(w, r, signedIn.signIn)
 	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname})
 }
 
@@ -325,21 +341,29 @@ func (s *Server) releaseAttempt(r *http.Request, g grn.GRN, attempt string) {
 	}
 }
 
-// verifyPassword resolves the username to the user its password
-// authenticates, or refuses. A wrong password and a username no
+// verified is an account whose password was checked.
+type verified struct {
+	user   *user.User
+	signIn authn.SignIn
+	// held is the account's verifier as the check left it.
+	held authn.Verifier
+}
+
+// verifyPassword resolves the username or the address to the user its
+// password authenticates, or refuses. A wrong password and a name no
 // credential belongs to leave by the same return with the same error:
 // they are one answer, because telling them apart publishes the
 // account list (ADR-0041).
-func (s *Server) verifyPassword(r *http.Request, username string, p authn.Password) (*user.User, error) {
+func (s *Server) verifyPassword(r *http.Request, typed string, p authn.Password) (*verified, error) {
 	if s.signIns == nil {
 		return nil, errSignInsUnconfigured
 	}
-	signIn, err := authn.UsernameSignIn(username)
+	signIn, name, err := authn.PasswordSignIn(typed)
 	if err != nil {
-		// A username that cannot name an account is refused as one
+		// A name that cannot name an account is refused as one
 		// that names none. What this does reveal is whether a string
-		// is a well-formed username, which the API specification
-		// already states.
+		// is a well-formed username or address, which the API
+		// specification already states.
 		return nil, authn.ErrPasswordRejected
 	}
 	attempt, err := randomHex(16)
@@ -349,7 +373,11 @@ func (s *Server) verifyPassword(r *http.Request, username string, p authn.Passwo
 	// Recorded before anything is hashed, so the bound is what decides
 	// whether the computation happens at all (ADR-0041). An absent
 	// account is counted as one that is there.
-	if err := s.attempts.Record(r.Context(), authn.NewSignInAttempt(attempt, s.cfg.Proxies.clientOf(r), username)); err != nil {
+	counted := authn.NewSignInAttempt(attempt, s.cfg.Proxies.clientOf(r), name)
+	if browser, known := s.knownBrowser(r, signIn); known {
+		counted = authn.NewKnownAttempt(attempt, browser, name)
+	}
+	if err := s.attempts.Record(r.Context(), counted); err != nil {
 		return nil, err
 	}
 	// A username no account has goes on to ask for the password of none,
@@ -375,9 +403,11 @@ func (s *Server) verifyPassword(r *http.Request, username string, p authn.Passwo
 	if err != nil {
 		return nil, err
 	}
-	s.upgradeVerifier(r, g, verifier, p)
+	if verifier, err = s.upgradeVerifier(r, g, verifier, p); err != nil {
+		return nil, err
+	}
 	s.releaseAttempt(r, g, attempt)
-	return u, nil
+	return &verified{user: u, signIn: signIn, held: verifier}, nil
 }
 
 // upgradeVerifier re-hashes a verified password when what is stored
@@ -386,23 +416,39 @@ func (s *Server) verifyPassword(r *http.Request, username string, p authn.Passwo
 // asking anyone to reset (ADR-0041). The sign-in has already
 // succeeded, so a failure here is reported and not raised: the upgrade
 // is maintenance, and refusing a valid sign-in over it would be worse
-// than carrying the old parameters one login longer.
-func (s *Server) upgradeVerifier(r *http.Request, g grn.GRN, held authn.Verifier, p authn.Password) {
+// than carrying the old parameters one login longer. It answers the
+// verifier the account is left with, and checks p against one that took
+// held's place meanwhile: another sign-in's upgrade, or another password,
+// which is authn.ErrPasswordRejected.
+func (s *Server) upgradeVerifier(r *http.Request, g grn.GRN, held authn.Verifier, p authn.Password) (authn.Verifier, error) {
 	if held.AtCurrentPolicy() {
-		return
+		return held, nil
 	}
 	fresh, err := authn.NewVerifier(p)
 	if err != nil {
 		slog.WarnContext(r.Context(), "password verifier not upgraded",
 			slog.String("error", err.Error()),
 			slog.String("user_id", g.String()))
-		return
+		return held, nil
 	}
-	if err := s.credentials.Replace(r.Context(), g, held, fresh); err != nil {
+	err = s.credentials.Replace(r.Context(), g, held, fresh)
+	if errors.Is(err, authn.ErrPasswordRejected) {
+		current, err := s.credentials.Get(r.Context(), g)
+		if errors.Is(err, authn.ErrPasswordCredentialNotFound) {
+			return "", authn.ErrPasswordRejected
+		}
+		if err != nil {
+			return "", err
+		}
+		return current, current.Match(p)
+	}
+	if err != nil {
 		slog.WarnContext(r.Context(), "password verifier not upgraded",
 			slog.String("error", err.Error()),
 			slog.String("user_id", g.String()))
+		return held, nil
 	}
+	return fresh, nil
 }
 
 // startSession issues a session for u and sets the session cookie. It

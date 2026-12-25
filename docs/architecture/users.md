@@ -25,9 +25,10 @@ rather than copying what it was passed.
 | `CreatedAt`, `UpdatedAt` | insert and last-update instants |
 
 A user's verified sign-in address is not a field of `User`: the mail
-domain keeps its hash alone, in `sign_in_addresses`, written at each
-sign-in from the address the provider verified and removed where it
-verified none, and read only when a mailed invitation is accepted
+domain keeps its hash alone, in `sign_in_addresses`, written where an
+account is made with an address, and at each sign-in with a provider
+from the address it verified, removed where it verified none, and read
+only when a mailed invitation is accepted
 ([ADR-0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)).
 A user deleted takes the row with it.
 

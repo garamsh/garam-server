@@ -1,0 +1,295 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/mail"
+	"github.com/garamsh/garam-server/platform/internal/user"
+)
+
+// EmailSignUp is what signing up with an address, and replacing a
+// forgotten password, need (garam ADR-0421): the codes, the Sender that
+// mails them and the addresses nothing is sent to again.
+type EmailSignUp struct {
+	Codes        authn.EmailCodeStore
+	Sender       mail.Sender
+	Suppressions mail.SuppressionStore
+	// Asked is told what became of each code asked for.
+	Asked func(EmailCodeResult)
+}
+
+// EmailCodeResult is what became of a code asked for.
+type EmailCodeResult string
+
+const (
+	EmailCodeSent       EmailCodeResult = "sent"
+	EmailCodeLimited    EmailCodeResult = "limited"
+	EmailCodeSuppressed EmailCodeResult = "suppressed"
+	EmailCodeUnsent     EmailCodeResult = "unsent"
+)
+
+// emailProvider is the name ListProviders answers where codes are mailed.
+const emailProvider = "email"
+
+// WithEmailSignUp mails codes, and refuses a new account with a username
+// as 409 email_required. Without it a code is refused as 409
+// mail_unconfigured.
+func (s *Server) WithEmailSignUp(e EmailSignUp) *Server {
+	s.emailSignUp = &e
+	return s
+}
+
+const (
+	// emailCodeMailTimeout bounds the mail service's part of the request
+	// for a code.
+	emailCodeMailTimeout = 20 * time.Second
+	// passwordResetMailTimeout bounds it for the mail that tells of a
+	// change that is made already.
+	passwordResetMailTimeout = 5 * time.Second
+)
+
+// RequestEmailCode mails a code to an address. It reads nothing of
+// whether the address has an account, so neither the answer nor the time
+// it takes says.
+func (s *Server) RequestEmailCode(w http.ResponseWriter, r *http.Request) {
+	var body apigen.EmailCodeRequest
+	if err := decodeCredentials(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if s.emailSignUp == nil {
+		writeError(w, authn.ErrEmailCodeUnconfigured)
+		return
+	}
+	address, err := mail.ParseAddress(body.Email)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	_, known := s.knownBrowser(r, authn.EmailSignIn(address))
+	asked, err := authn.NewEmailCodeRequest(address, s.cfg.Proxies.clientOf(r), known)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	at := time.Now().UTC()
+	if err := s.emailSignUp.Codes.Issue(r.Context(), asked); err != nil {
+		if errors.Is(err, authn.ErrEmailCodeRateLimited) {
+			s.emailSignUp.Asked(EmailCodeLimited)
+		}
+		writeError(w, err)
+		return
+	}
+	if err := s.mailCode(r, asked, at); err != nil {
+		s.abandonCode(r, asked.Flow)
+		writeError(w, err)
+		return
+	}
+	s.emailSignUp.Asked(EmailCodeSent)
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusAccepted, apigen.EmailCodeSent{Flow: string(asked.Flow), ExpiresAt: at.Add(authn.EmailCodeTTL)})
+}
+
+// mailCode mails asked's code, unless its address is one nothing is sent
+// to again.
+func (s *Server) mailCode(r *http.Request, asked authn.EmailCodeRequest, at time.Time) error {
+	suppressed, err := s.emailSignUp.Suppressions.Suppressed(r.Context(), mail.HashOf(asked.Address))
+	if err != nil {
+		return err
+	}
+	if suppressed {
+		s.emailSignUp.Asked(EmailCodeSuppressed)
+		return authn.ErrEmailCodeSuppressed
+	}
+	m, err := codeMessage(asked.Address, asked.Code, at)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), emailCodeMailTimeout)
+	defer cancel()
+	if err := s.emailSignUp.Sender.Send(ctx, m); err != nil {
+		slog.WarnContext(ctx, "code mail not sent", slog.String("error", err.Error()))
+		s.emailSignUp.Asked(EmailCodeUnsent)
+		return authn.ErrEmailCodeUnsent
+	}
+	return nil
+}
+
+func (s *Server) abandonCode(r *http.Request, flow authn.EmailFlow) {
+	ctx := context.WithoutCancel(r.Context())
+	if err := s.emailSignUp.Codes.Abandon(ctx, flow); err != nil {
+		slog.WarnContext(ctx, "unsent code not ended", slog.String("error", err.Error()))
+	}
+}
+
+// VerifyEmailCode makes the account of an address, or replaces the
+// password of the one there is, for whoever holds the code mailed to it,
+// and signs them in. What the request says by itself is refused before a
+// try is spent.
+func (s *Server) VerifyEmailCode(w http.ResponseWriter, r *http.Request) {
+	var body apigen.EmailCodeVerification
+	if err := decodeCredentials(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if s.emailSignUp == nil {
+		writeError(w, authn.ErrEmailCodeUnconfigured)
+		return
+	}
+	if s.signIns == nil {
+		writeError(w, errSignInsUnconfigured)
+		return
+	}
+	v, err := readVerification(body)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.emailSignUp.Codes.Try(r.Context(), v.flow, v.address, authn.ParseEmailCode(body.Code)); err != nil {
+		writeError(w, err)
+		return
+	}
+	token, err := authn.NewToken()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	status, do := http.StatusCreated, s.signUpWithEmail
+	if v.nickname == "" {
+		status, do = http.StatusOK, s.resetPassword
+	}
+	u, err := do(r.Context(), v, token)
+	if err != nil {
+		if errors.Is(err, authn.ErrAccountExists) || errors.Is(err, authn.ErrAccountAbsent) {
+			s.giveBackTry(r, v.flow)
+		}
+		writeError(w, err)
+		return
+	}
+	identify(r, u)
+	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
+	s.keepBrowser(w, r, authn.EmailSignIn(v.address))
+	if v.nickname == "" {
+		s.tellPasswordReset(r, v.address)
+	}
+	writeJSON(w, status, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname})
+}
+
+// verification is a request to use a code, read.
+type verification struct {
+	address  mail.Address
+	flow     authn.EmailFlow
+	password authn.Password
+	// nickname names the account to make, and is empty where the password
+	// of the one there is is replaced.
+	nickname string
+}
+
+func readVerification(body apigen.EmailCodeVerification) (verification, error) {
+	v := verification{flow: authn.EmailFlow(body.Flow), password: authn.Password(body.Password)}
+	var err error
+	if v.address, err = mail.ParseAddress(body.Email); err != nil {
+		return v, err
+	}
+	if err := authn.CheckNewPassword(v.password); err != nil {
+		return v, err
+	}
+	if body.Nickname == nil {
+		return v, nil
+	}
+	if v.nickname, err = user.ParseNickname(*body.Nickname); err != nil {
+		return v, err
+	}
+	if body.AgeConfirmed == nil || !*body.AgeConfirmed {
+		return v, authn.ErrAgeUnconfirmed
+	}
+	return v, nil
+}
+
+// signUpWithEmail makes v's account and the session of token, or answers
+// authn.ErrAccountExists. The address is verified, so an invitation mailed
+// to it admits the account.
+func (s *Server) signUpWithEmail(ctx context.Context, v verification, token string) (*user.User, error) {
+	signIn := authn.EmailSignIn(v.address)
+	// Looked for before the verifier is derived, so an answer that changes
+	// nothing costs no hash.
+	if _, err := s.signIns.Find(ctx, signIn); !errors.Is(err, authn.ErrSignInNotFound) {
+		if err == nil {
+			err = authn.ErrAccountExists
+		}
+		return nil, err
+	}
+	verifier, err := authn.NewVerifier(v.password)
+	if err != nil {
+		return nil, err
+	}
+	g, err := user.NewGRN()
+	if err != nil {
+		return nil, err
+	}
+	u, verified := user.New(g, v.nickname), mail.HashOf(v.address)
+	err = s.emailSignUp.Codes.SignUp(ctx, v.flow, v.address,
+		authn.Account{User: u, SignIn: signIn, Verifier: verifier, Address: &verified},
+		token, authn.NewSession(g, s.cfg.SessionTTL))
+	if errors.Is(err, authn.ErrSignInTaken) {
+		return nil, authn.ErrAccountExists
+	}
+	return u, err
+}
+
+// resetPassword replaces the password of the account v's address has and
+// makes the session of token, or answers authn.ErrAccountAbsent.
+func (s *Server) resetPassword(ctx context.Context, v verification, token string) (*user.User, error) {
+	g, err := s.signIns.Find(ctx, authn.EmailSignIn(v.address))
+	if errors.Is(err, authn.ErrSignInNotFound) {
+		return nil, authn.ErrAccountAbsent
+	}
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.users.Get(ctx, g)
+	if err != nil {
+		return nil, err
+	}
+	fresh, err := authn.NewVerifier(v.password)
+	if err != nil {
+		return nil, err
+	}
+	return u, s.emailSignUp.Codes.Reset(ctx, v.flow, v.address, fresh, token, authn.NewSession(g, s.cfg.SessionTTL))
+}
+
+func (s *Server) giveBackTry(r *http.Request, flow authn.EmailFlow) {
+	ctx := context.WithoutCancel(r.Context())
+	if err := s.emailSignUp.Codes.GiveBack(ctx, flow); err != nil {
+		slog.WarnContext(ctx, "try of a right code not given back", slog.String("error", err.Error()))
+	}
+}
+
+// tellPasswordReset mails address that its account's password was
+// replaced. The change stands whether or not the mail goes. An address
+// that bounced is not mailed: the code that was just used reached it, so
+// it was suppressed since.
+func (s *Server) tellPasswordReset(r *http.Request, address mail.Address) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), passwordResetMailTimeout)
+	defer cancel()
+	err := func() error {
+		suppressed, err := s.emailSignUp.Suppressions.Suppressed(ctx, mail.HashOf(address))
+		if err != nil || suppressed {
+			return err
+		}
+		m, err := passwordResetMessage(address, time.Now().UTC())
+		if err != nil {
+			return err
+		}
+		return s.emailSignUp.Sender.Send(ctx, m)
+	}()
+	if err != nil {
+		slog.WarnContext(ctx, "password reset mail not sent", slog.String("error", err.Error()))
+	}
+}

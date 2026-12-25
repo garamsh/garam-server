@@ -78,6 +78,12 @@ type Server struct {
 	// signUps bounds the sign-ups that present no invitation
 	// (ADR-0353); nil refuses them.
 	signUps authn.SignUpAttemptStore
+	// emailSignUp mails the codes that prove an address (garam ADR-0421);
+	// nil mails none.
+	emailSignUp *EmailSignUp
+	// knownBrowsers are those a person signed in on with a password; nil
+	// knows none.
+	knownBrowsers authn.KnownBrowserStore
 	// mail mails an invitation (ADR-0359); nil sends none.
 	mail *InvitationMail
 	// signInAddresses keeps the verified address each user signs in

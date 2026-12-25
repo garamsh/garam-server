@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"mime"
 	"mime/multipart"
@@ -80,12 +81,13 @@ func New(cfg Config) (*Sender, error) {
 	return &Sender{cfg: cfg, from: from}, nil
 }
 
-// Send submits m. The address is checked again here, since a line
-// break in it would be a header of the caller's choosing.
+// Send submits m. An Address nobody parsed names no mailbox and is
+// refused; one that was parsed holds no line break, which would be a
+// header of the caller's choosing.
 func (s *Sender) Send(ctx context.Context, m garammail.Message) error {
-	to, err := garammail.ParseAddress(m.To)
-	if err != nil {
-		return err
+	to := m.To.Mailbox()
+	if to == "" {
+		return garammail.ErrAddressInvalid
 	}
 	body, err := s.compose(to, m)
 	if err != nil {
@@ -114,11 +116,11 @@ func (s *Sender) submit(ctx context.Context, to string, body []byte) error {
 	c, err := smtp.NewClient(conn, s.cfg.Host)
 	if err != nil {
 		_ = conn.Close()
-		return errorx.Wrap(err, "smtp greeting", errorx.KindUnavailable)
+		return failedAt("greeting", err)
 	}
 	defer func() { _ = c.Close() }()
 	if err := c.Hello(helloName(s.from.Address)); err != nil {
-		return errorx.Wrap(err, "smtp hello", errorx.KindUnavailable)
+		return failedAt("hello", err)
 	}
 	// Nothing is said in the clear: a server that offers no STARTTLS
 	// is refused rather than written to.
@@ -130,33 +132,46 @@ func (s *Sender) submit(ctx context.Context, to string, body []byte) error {
 		tlsCfg = &tls.Config{ServerName: s.cfg.Host, MinVersion: tls.VersionTLS12}
 	}
 	if err := c.StartTLS(tlsCfg); err != nil {
-		return errorx.Wrap(err, "smtp starttls", errorx.KindUnavailable)
+		return failedAt("starttls", err)
 	}
 	if s.cfg.Username != "" {
 		if err := c.Auth(smtp.PlainAuth("", s.cfg.Username, s.cfg.Password, s.cfg.Host)); err != nil {
-			return errorx.Wrap(err, "smtp auth", errorx.KindUnavailable)
+			return failedAt("auth", err)
 		}
 	}
 	if err := c.Mail(s.from.Address); err != nil {
-		return errorx.Wrap(err, "smtp mail from", errorx.KindUnavailable)
+		return failedAt("mail from", err)
 	}
 	if err := c.Rcpt(to); err != nil {
-		return errorx.New(errorx.KindUnavailable, "smtp recipient refused")
+		return failedAt("recipient", err)
 	}
 	w, err := c.Data()
 	if err != nil {
-		return errorx.Wrap(err, "smtp data", errorx.KindUnavailable)
+		return failedAt("data", err)
 	}
 	if _, err := w.Write(body); err != nil {
-		return errorx.Wrap(err, "smtp data", errorx.KindUnavailable)
+		return failedAt("data", err)
 	}
 	if err := w.Close(); err != nil {
-		return errorx.Wrap(err, "smtp data", errorx.KindUnavailable)
+		return failedAt("data", err)
 	}
-	if err := c.Quit(); err != nil {
-		return errorx.Wrap(err, "smtp quit", errorx.KindUnavailable)
-	}
+	// The server has the message: how the connection ends changes nothing.
+	_ = c.Quit()
 	return nil
+}
+
+// failedAt names the step a server refused by the number of its answer. Its
+// words are left out: they may repeat the address the message is for.
+func failedAt(step string, err error) error {
+	var refused *textproto.Error
+	var garbled textproto.ProtocolError
+	switch {
+	case errors.As(err, &refused):
+		return errorx.New(errorx.KindUnavailable, "smtp "+step+": the server answered "+strconv.Itoa(refused.Code))
+	case errors.As(err, &garbled):
+		return errorx.New(errorx.KindUnavailable, "smtp "+step+": the server did not answer in SMTP")
+	}
+	return errorx.Wrap(err, "smtp "+step, errorx.KindUnavailable)
 }
 
 // compose writes m as a MIME message: a multipart/alternative of its

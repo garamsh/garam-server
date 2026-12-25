@@ -50,13 +50,35 @@ func NewSessionStore(pool *pgxpool.Pool) *SessionStore {
 // Create persists a new session for the raw token, and deletes the
 // sessions that have expired.
 func (s *SessionStore) Create(ctx context.Context, token string, sess *authn.Session) error {
-	err := s.q.CreateSession(ctx, db.CreateSessionParams{
+	return createSession(ctx, s.q, token, sess)
+}
+
+func createSession(ctx context.Context, q *db.Queries, token string, sess *authn.Session) error {
+	err := q.CreateSession(ctx, db.CreateSessionParams{
 		TokenHash: authn.HashToken(token),
 		UserGrn:   sess.User.String(),
 		CreatedAt: pgxtype.Timestamptz(sess.CreatedAt),
 		ExpiresAt: pgxtype.Timestamptz(sess.ExpiresAt),
 	})
 	return pgxerr.Classify(err, "create session", nil, nil)
+}
+
+// CreateByPassword implements authn.SessionStore.
+func (s *SessionStore) CreateByPassword(ctx context.Context, token string, sess *authn.Session, held authn.Verifier) error {
+	made, err := s.q.CreateSessionByPassword(ctx, db.CreateSessionByPasswordParams{
+		TokenHash: authn.HashToken(token),
+		UserGrn:   sess.User.String(),
+		Held:      string(held),
+		CreatedAt: pgxtype.Timestamptz(sess.CreatedAt),
+		ExpiresAt: pgxtype.Timestamptz(sess.ExpiresAt),
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "create session by password", nil, nil)
+	}
+	if made == 0 {
+		return authn.ErrPasswordRejected
+	}
+	return nil
 }
 
 // Get returns the live session for the raw token, or
@@ -246,7 +268,8 @@ func (s *OAuthStateStore) Consume(ctx context.Context, state string) (authn.Logi
 // against PostgreSQL. Only the Argon2id verifier is persisted; the
 // password never reaches the database (ADR-0041).
 type PasswordCredentialStore struct {
-	q *db.Queries
+	pool *pgxpool.Pool
+	q    *db.Queries
 }
 
 // Compile-time check that PasswordCredentialStore satisfies
@@ -256,7 +279,7 @@ var _ authn.PasswordCredentialStore = (*PasswordCredentialStore)(nil)
 // NewPasswordCredentialStore constructs a Postgres-backed
 // PasswordCredentialStore.
 func NewPasswordCredentialStore(pool *pgxpool.Pool) *PasswordCredentialStore {
-	return &PasswordCredentialStore{q: db.New(pool)}
+	return &PasswordCredentialStore{pool: pool, q: db.New(pool)}
 }
 
 // Create records the first verifier for a user.
@@ -283,23 +306,36 @@ func (s *PasswordCredentialStore) Get(ctx context.Context, userGRN grn.GRN) (aut
 // Replace writes fresh over held, which is how a sign-in under
 // parameters other than the current policy re-hashes.
 func (s *PasswordCredentialStore) Replace(ctx context.Context, userGRN grn.GRN, held, fresh authn.Verifier) error {
-	err := s.q.ReplacePasswordVerifier(ctx, db.ReplacePasswordVerifierParams{
+	replaced, err := s.q.ReplacePasswordVerifier(ctx, db.ReplacePasswordVerifierParams{
 		UserGrn:   userGRN.String(),
 		Held:      string(held),
 		Verifier:  string(fresh),
 		UpdatedAt: pgxtype.Timestamptz(time.Now().UTC()),
 	})
+	if err == nil && replaced == 0 {
+		return authn.ErrPasswordRejected
+	}
 	return pgxerr.Classify(err, "replace password verifier", nil, nil)
 }
 
 // Change writes fresh over held, ends the user's other sign-ins and
-// records the change in one statement.
+// records the change in one statement, once it holds the password, so
+// that a sign-in by the old one that was being made is among those ended.
 func (s *PasswordCredentialStore) Change(ctx context.Context, userGRN grn.GRN, held, fresh authn.Verifier, keep string) error {
 	id, err := uuid.Parse(keep)
 	if err != nil {
 		return authn.ErrSessionNotFound
 	}
-	changed, err := s.q.ChangePassword(ctx, db.ChangePasswordParams{
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, "change password", nil, nil)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	q := s.q.WithTx(tx)
+	if err := q.LockPassword(ctx, userGRN.String()); err != nil {
+		return pgxerr.Classify(err, "lock password", nil, nil)
+	}
+	changed, err := q.ChangePassword(ctx, db.ChangePasswordParams{
 		UserGrn:  userGRN.String(),
 		Held:     string(held),
 		Verifier: string(fresh),
@@ -311,7 +347,7 @@ func (s *PasswordCredentialStore) Change(ctx context.Context, userGRN grn.GRN, h
 	if changed == 0 {
 		return authn.ErrPasswordRejected
 	}
-	return nil
+	return pgxerr.Classify(tx.Commit(ctx), "change password", nil, nil)
 }
 
 // attemptLockWait is how long an attempt waits for those recorded at the
@@ -385,8 +421,8 @@ func NewPasswordAttemptStore(pool *pgxpool.Pool) *PasswordAttemptStore {
 // Record implements authn.PasswordAttemptStore.
 func (s *PasswordAttemptStore) Record(ctx context.Context, a authn.PasswordAttempt) error {
 	name := "password"
-	if a.IsChange() {
-		name = "password change"
+	if a.Apart() {
+		name = "password apart"
 	}
 	recorded, err := recordAttempt(ctx, s.pool, attemptKind{
 		name: name,

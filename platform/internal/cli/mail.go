@@ -1,15 +1,20 @@
 package cli
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/spf13/cobra"
 
 	"github.com/garamsh/garam-server/platform/internal/api"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
+	"github.com/garamsh/garam-server/platform/internal/mail"
 	mailpg "github.com/garamsh/garam-server/platform/internal/mail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/mail/smtp"
 	"github.com/garamsh/garam-server/platform/internal/mail/sns"
@@ -78,6 +83,85 @@ func mailSetup(pool *pgxpool.Pool) (*api.InvitationMail, http.Handler, error) {
 		return nil, nil, err
 	}
 	return m, events, nil
+}
+
+// emailSignUp is what `serve api` signs people up with an address by
+// (garam ADR-0421), or nil where GARAM_EMAIL_SIGN_UP is not true. It
+// needs mail, and the proxies in front of the process: without them every
+// client is one, and one person's codes would be everybody's.
+func emailSignUp(pool *pgxpool.Pool, m *api.InvitationMail, proxies api.Proxies, registry prometheus.Registerer) (*api.EmailSignUp, error) {
+	on, err := envBool(envEmailSignUp, "false")
+	if err != nil || !on {
+		return nil, err
+	}
+	if m == nil {
+		return nil, errorx.New(errorx.KindInvalidArgument, string(envEmailSignUp)+" is set without "+string(envMailSMTPHost))
+	}
+	if len(proxies.Own) == 0 {
+		return nil, errorx.New(errorx.KindInvalidArgument, string(envEmailSignUp)+" is set without "+string(envAPITrustedProxies)+": every client would be counted as one")
+	}
+	asked := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "garam_email_codes_total",
+		Help: "Codes asked for to prove an email address, by what became of each.",
+	}, []string{"result"})
+	if err := registry.Register(asked); err != nil {
+		return nil, errorx.Wrap(err, "register the email codes counter", errorx.KindInternal)
+	}
+	return &api.EmailSignUp{
+		Codes: authnpg.NewEmailCodeStore(pool), Sender: m.Sender, Suppressions: m.Suppressions,
+		Asked: func(r api.EmailCodeResult) { asked.WithLabelValues(string(r)).Inc() },
+	}, nil
+}
+
+// newMailCommand constructs `garam mail`, what an operator does about the
+// addresses garam mails.
+func newMailCommand() *cobra.Command {
+	cmd := &cobra.Command{Use: "mail", Short: "Manage the addresses garam mails"}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "allow",
+		Short: "Mail to an address again that bounced or reported garam's mail",
+		Long: "Mail to an address again that bounced or reported garam's mail as " +
+			"spam, once the person who holds it asked. The mail service may keep " +
+			"a list of its own, which this does not change.\n\n" +
+			"The address is read from the first line of standard input and is " +
+			"never an argument, so it reaches neither a process list nor a shell history.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			typed, err := readLine(cmd.InOrStdin(), "address")
+			if err != nil {
+				return err
+			}
+			pool, err := openPool(cmd.Context())
+			if err != nil {
+				return err
+			}
+			defer pool.Close()
+			said, err := allowAddress(cmd.Context(), mailpg.New(pool), typed)
+			if err != nil {
+				return err
+			}
+			cmd.Println(said)
+			return nil
+		},
+	})
+	return cmd
+}
+
+// allowAddress lets the address typed be mailed to again and answers what
+// to tell the operator, which does not name it.
+func allowAddress(ctx context.Context, suppressions mail.SuppressionStore, typed string) (string, error) {
+	address, err := mail.ParseAddress(typed)
+	if err != nil {
+		return "", err
+	}
+	lifted, err := suppressions.Allow(ctx, mail.HashOf(address))
+	if err != nil {
+		return "", err
+	}
+	if !lifted {
+		return "garam already mails to this address; nothing was changed", nil
+	}
+	return "garam mails to this address again", nil
 }
 
 // mailPassword reads the SMTP password from the variable or from the

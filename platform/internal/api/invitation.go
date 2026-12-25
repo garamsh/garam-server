@@ -47,17 +47,18 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 	}
 	// An address is read before anything is written, so a refused one
 	// leaves no invitation behind (ADR-0359).
-	var address string
+	var address *mail.Address
 	if body.Email != nil {
 		if s.mail == nil {
 			writeError(w, mail.ErrUnconfigured)
 			return
 		}
-		address, err = mail.ParseAddress(string(*body.Email))
+		parsed, err := mail.ParseAddress(string(*body.Email))
 		if err != nil {
 			writeError(w, err)
 			return
 		}
+		address = &parsed
 	}
 	ttl := defaultInvitationTTL
 	if body.ExpiresInHours != nil {
@@ -73,11 +74,7 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	inv := org.NewInvitation(token, g, role, u.GRN, time.Now().UTC().Add(ttl))
-	if address != "" {
-		h := mail.HashOf(address)
-		inv.Email = &h
-	}
-	if address == "" {
+	if address == nil {
 		if err := s.orgs.CreateInvitation(r.Context(), inv); err != nil {
 			writeError(w, err)
 			return
@@ -93,7 +90,9 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 	// A mailed invitation's token goes to the mailbox alone: the answer
 	// carries none, so whoever asked for it cannot accept it in the
 	// mailbox's place (ADR-0359).
-	if err := s.mailInvitation(r.Context(), inv, address); err != nil {
+	h := mail.HashOf(*address)
+	inv.Email = &h
+	if err := s.mailInvitation(r.Context(), inv, *address); err != nil {
 		writeError(w, err)
 		return
 	}

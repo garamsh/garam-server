@@ -20,7 +20,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
-	"github.com/garamsh/garam-server/platform/internal/mail"
 	mailpg "github.com/garamsh/garam-server/platform/internal/mail/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -65,7 +64,7 @@ func TestSignInStore_WritesAnAccountWholeOrNotAtAll(t *testing.T) {
 	a := accountToMake(t, signIn)
 	a.Verifier, err = authn.NewVerifier("correct horse battery")
 	require.NoError(t, err)
-	address := mail.HashOf("ada@example.com")
+	address := addressHash(t, "ada@example.com")
 	a.Address = &address
 	require.NoError(t, s.CreateAccount(ctx, a))
 	found, err := s.Find(ctx, signIn)

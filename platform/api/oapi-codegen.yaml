@@ -10,8 +10,6 @@ output-options:
   # yet (garam ADR-0420, ADR-0421). Each goes with the change that
   # serves it.
   exclude-operation-ids:
-    - requestEmailCode
-    - verifyEmailCode
     - getMyDeletion
     - requestMyDeletion
     - cancelMyDeletion

@@ -54,6 +54,12 @@ func (s *Store) Suppressed(ctx context.Context, h mail.Hash) (bool, error) {
 	return ok, nil
 }
 
+// Allow implements mail.SuppressionStore.
+func (s *Store) Allow(ctx context.Context, h mail.Hash) (bool, error) {
+	lifted, err := s.q.Allow(ctx, h[:])
+	return lifted > 0, pgxerr.Classify(err, "allow address", nil, nil)
+}
+
 // RecordSignInAddress keeps h as user's verified address, or forgets
 // the one kept where h is nil.
 func (s *Store) RecordSignInAddress(ctx context.Context, user grn.GRN, h *mail.Hash) error {

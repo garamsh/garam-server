@@ -236,7 +236,7 @@ func NewRootCommand() *cobra.Command {
 	root.AddCommand(newServeCommand(), newMigrateCommand(), newProbeCommand(),
 		newAdapterCommand(), newRetireMessageSigningKeyCommand(),
 		newInstallationCommand(),
-		newPolicyFeedCommand(), newBootstrapOwnerCommand(),
+		newPolicyFeedCommand(), newBootstrapOwnerCommand(), newMailCommand(),
 		newAppCommand(), newCoworkCommand())
 	silenceUsageOnRun(root)
 	return root
@@ -329,6 +329,7 @@ const (
 	envMailReplyTo               envName = "GARAM_MAIL_REPLY_TO"
 	envMailConsoleURL            envName = "GARAM_MAIL_CONSOLE_URL"
 	envMailEventTopics           envName = "GARAM_MAIL_EVENT_TOPICS"
+	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envLiveRelayAddr             envName = "GARAM_LIVE_RELAY_ADDR"
 	envLiveRelayPeer             envName = "GARAM_LIVE_RELAY_PEER"
 	envPodIP                     envName = "GARAM_POD_IP"

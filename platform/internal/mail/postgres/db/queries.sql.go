@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const allow = `-- name: Allow :execrows
+DELETE FROM mail_suppressions WHERE address_hash = $1
+`
+
+func (q *Queries) Allow(ctx context.Context, addressHash []byte) (int64, error) {
+	result, err := q.db.Exec(ctx, allow, addressHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countOrgSends = `-- name: CountOrgSends :one
 SELECT count(*) FROM invitation_mail_sends WHERE org_grn = $1 AND sent_at > $2
 `

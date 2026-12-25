@@ -30,8 +30,7 @@ var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/
 // this server does not serve yet (platform/api/oapi-codegen.yaml), and
 // what an account being deleted answers. Each leaves this list with the
 // constant that raises it.
-var undeliveredReasons = []string{"account_absent", "account_closing", "account_erasing", "account_exists",
-	"code_rejected", "email_required", "sign_in_again"}
+var undeliveredReasons = []string{"account_closing", "account_erasing", "sign_in_again"}
 
 // reasonConstants reads every `Reason*` string constant the reason
 // packages declare, from their source, so a code added there is in this
