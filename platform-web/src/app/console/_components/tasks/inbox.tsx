@@ -45,7 +45,7 @@ import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 import { coworkHref } from "../cowork/links";
 import {
   declineLetter,
-  seatApplications,
+  applicationsReader,
   seatLetters,
 } from "../seats/seat-letters";
 import { seatsEnv, seatsPort } from "../seats/seats-port";
@@ -215,7 +215,9 @@ export function Inbox({
   // What of the person's seats waits for an answer.
   const seats = usePolled(seatLetters, INBOX_MS);
   // And the applications for the seats the person keeps.
-  const applications = usePolled(seatApplications, INBOX_MS);
+  // Another person's lines are never carried over.
+  const readApplications = useMemo(() => applicationsReader(), [person]);
+  const applications = usePolled(readApplications, INBOX_MS);
   const applied: Letter[] = (applications.data?.list ?? []).map((one) => ({
     id: one.seat.id,
     org: one.org,
