@@ -18,8 +18,9 @@ var (
 	saved = made.Add(30 * 24 * time.Hour)
 )
 
-// closed is how long nobody could sign in as the backup was restored.
-const closed = 5 * time.Hour
+// closed is how long ago the ledger was saved, and opening the day given on
+// top.
+const closed, opening = 5 * time.Hour, 24 * time.Hour
 
 func ledgerOf(waiting []account.Waiting, organizations ...account.Organization) account.Ledger {
 	return account.Ledger{Source: account.Source{Environment: "https://garam.example/api", Began: made},
@@ -67,6 +68,7 @@ func TestLedger_Plan_RefusesWhatIsNotItsBackup(t *testing.T) {
 		want error
 	}{
 		"the database it was saved from": {func(db *account.Restored) { db.SavedFrom = []uuid.UUID{l.ID} }, account.ErrSavedHere},
+		"one it was restored into":       {func(db *account.Restored) { db.Carried = []uuid.UUID{l.ID} }, account.ErrCarried},
 		"another environment":            {func(db *account.Restored) { db.Environment = "https://staging.example/api" }, account.ErrOtherSource},
 		"another database":               {func(db *account.Restored) { db.Began = made.Add(time.Microsecond) }, account.ErrOtherSource},
 		"a database used since":          {func(db *account.Restored) { db.NewestAt = saved.Add(time.Second) }, account.ErrOlderLedger},
@@ -79,17 +81,23 @@ func TestLedger_Plan_RefusesWhatIsNotItsBackup(t *testing.T) {
 }
 
 // TestLedger_Plan_GivesTheTimeItWasClosed: who had time left when the
-// ledger was saved has as much after, and who had none is due.
+// api stopped has no less after, though the date passed before the ledger
+// was saved. Who was held up past the date for long is due, and so is one
+// whose erasing had begun.
 func TestLedger_Plan_GivesTheTimeItWasClosed(t *testing.T) {
 	begun := saved.Add(-time.Hour)
 	p, err := ledgerOf([]account.Waiting{
 		{Account: "ada", DueAt: saved.Add(time.Hour)},
-		{Account: "bob", DueAt: saved.Add(-time.Minute)},
+		{Account: "bob", DueAt: saved.Add(-opening - time.Minute)},
+		{Account: "cho", DueAt: saved.Add(-time.Minute)},
 		{Account: "eve", DueAt: saved.Add(-2 * time.Hour), StartedAt: &begun},
-	}).Plan(restoredWith([]string{"ada", "bob", "eve"}), nil)
+	}).Plan(restoredWith([]string{"ada", "bob", "cho", "eve"}), nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, []account.Waiting{{Account: "ada", DueAt: saved.Add(closed + time.Hour)}}, p.Wait)
+	assert.Equal(t, []account.Waiting{
+		{Account: "ada", DueAt: saved.Add(closed + opening + time.Hour)},
+		{Account: "cho", DueAt: saved.Add(closed + opening - time.Minute)},
+	}, p.Wait)
 	require.Len(t, p.Erase, 2)
 	assert.Equal(t, "bob", p.Erase[0].Account)
 	assert.Equal(t, "eve", p.Erase[1].Account)

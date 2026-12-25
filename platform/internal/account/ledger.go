@@ -99,8 +99,9 @@ type Restored struct {
 	Source
 	// Now is its clock.
 	Now time.Time
-	// SavedFrom are the ledgers saved from it.
-	SavedFrom []uuid.UUID
+	// SavedFrom are the ledgers saved from it, and Carried those restored
+	// into it to the end.
+	SavedFrom, Carried []uuid.UUID
 	// NewestAt is when the last of its accounts and organizations was made.
 	NewestAt time.Time
 	// Accounts are the GRNs of all its accounts.
@@ -117,13 +118,21 @@ var (
 	ErrOtherSource = errorx.New(errorx.KindFailedPrecondition,
 		"the ledger was saved from a database of another environment, or from another database")
 	ErrSavedHere = errorx.New(errorx.KindFailedPrecondition,
-		"the ledger was saved from this very database: it is saved from the one the backup replaces, before it does")
+		"the ledger was saved from this very database, and not from the one the backup replaces: delete the file and never use it, not on this backup restored again either")
+	ErrCarried = errorx.New(errorx.KindFailedPrecondition,
+		"the ledger was restored into this database to the end: once more would undo what people chose since")
 	ErrOlderLedger = errorx.New(errorx.KindFailedPrecondition,
 		"this database holds an account or an organization made after the ledger was saved: the ledger is of an earlier restore, or an api has run")
 )
 
+// openingWait is given on top of the time since a ledger was saved: nobody
+// could sign in for a while before that, nor can until an api runs again.
+const openingWait = 24 * time.Hour
+
 // Plan is what restoring does to a database.
 type Plan struct {
+	// Ledger is the one it is of, or nil where that is lost.
+	Ledger *Ledger
 	// Events are the records to keep.
 	Events []LedgerEvent
 	// Delete are the organizations deleted since the backup.
@@ -148,21 +157,23 @@ type Ownerless struct {
 	Why          string
 }
 
-// Plan is what makes of db what l says. Each account that had not reached
-// its date as l was saved is given the time since on top, in which nobody
-// could sign in to keep it. owners name, by its GRN, who is to own an
+// Plan is what makes of db what l says. Each account whose erasing had
+// not begun as l was saved is given the time since and openingWait on top,
+// so it has no less time to sign in and keep it than it was told. owners name, by its GRN, who is to own an
 // organization l names no owner of that db knows.
 func (l Ledger) Plan(db Restored, owners map[string][]string) (Plan, error) {
 	switch {
 	case slices.Contains(db.SavedFrom, l.ID):
 		return Plan{}, ErrSavedHere
+	case slices.Contains(db.Carried, l.ID):
+		return Plan{}, ErrCarried
 	case !l.is(db.Source):
 		return Plan{}, ErrOtherSource
 	case db.NewestAt.After(l.SavedAt):
 		return Plan{}, ErrOlderLedger
 	}
-	closed := db.Now.Sub(l.SavedAt)
-	p := Plan{Events: l.Events}
+	closed := db.Now.Sub(l.SavedAt) + openingWait
+	p := Plan{Ledger: &l, Events: l.Events}
 	for _, o := range db.Organizations {
 		if !slices.ContainsFunc(l.Organizations, o.is) {
 			p.Delete = append(p.Delete, o)
@@ -292,6 +303,8 @@ type Restorer interface {
 	// takes every app connection, since one ended after the backup would
 	// be good again. No account may be in use meanwhile.
 	Restore(ctx context.Context, p Plan) error
+	// Carried has the database keep that l was restored into it to the end.
+	Carried(ctx context.Context, l Ledger) error
 }
 
 // Left is an account that could not be erased.
@@ -301,7 +314,8 @@ type Left struct {
 }
 
 // Restore does what p says and erases every account that is due then, and
-// answers those that could not be.
+// answers those that could not be. The ledger is restored to the end once
+// none is left and every organization has an owner.
 func Restore(ctx context.Context, accounts Restorer, p Plan) (erased int, left []Left, err error) {
 	if err := accounts.Restore(ctx, p); err != nil {
 		return 0, nil, err
@@ -317,5 +331,8 @@ func Restore(ctx context.Context, accounts Restorer, p Plan) (erased int, left [
 		}
 		erased++
 	}
-	return erased, left, nil
+	if p.Ledger != nil && len(left) == 0 && len(p.Ownerless) == 0 {
+		err = accounts.Carried(ctx, *p.Ledger)
+	}
+	return erased, left, err
 }

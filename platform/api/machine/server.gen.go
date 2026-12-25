@@ -722,6 +722,9 @@ type BotChatReply struct {
 type BotChatReplySubmission struct {
 	// Body The bot's answer, UTF-8 of at most 32 KiB.
 	Body string `json:"body"`
+
+	// Suggestion What the bot's harness suggests the person says next, one line of at most 500 bytes, of a turn that asked with `suggest`. It is what was said in a conversation: garam stores it nowhere, logs it nowhere and shows it to that person alone. A reply that names one no turn asked for is taken and the suggestion dropped.
+	Suggestion *string `json:"suggestion,omitempty"`
 }
 
 // BotChatTurn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction.
@@ -750,6 +753,9 @@ type BotChatTurn struct {
 	// Sender The GRN of the person who posted the message.
 	Sender string    `json:"sender"`
 	SentAt time.Time `json:"sentAt"`
+
+	// Suggest Whether the person is to be shown what they might say next, so the bot's process asks its harness for a suggestion and posts it with the answer where one is given. Absent, false.
+	Suggest *bool `json:"suggest,omitempty"`
 
 	// Traceparent The W3C traceparent of the request the message was posted in, where that request was traced.
 	Traceparent *string `json:"traceparent,omitempty"`

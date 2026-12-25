@@ -468,7 +468,9 @@ has one: both compare it, so a file of another environment is refused.
    was saved and which database it is of. That database keeps which
    files were saved from it, so one saved after the backup was restored
    in its place is refused in step 5, as is one from before an earlier
-   restore.
+   restore. Such a file is deleted and never used again: the same backup
+   restored once more does not know it, and would take it. Where the
+   replaced database is gone by then, step 5 runs with `--lost`.
 3. **The policy service's database is read where step 2 could not be
    done**, before it is emptied in step 6. Each `entity_id` of its
    `entities` with `entity_type = 'Iam::User'` and a null `document` is
@@ -487,8 +489,9 @@ has one: both compare it, so a file of another environment is refused.
    - A deletion that stands in the backup and not in the file is taken
      back.
    - Who asked since is cut off, and who was erased is erased. An
-     account that had not reached its date when the file was saved is
-     given as long again as nobody could sign in to keep it.
+     account whose erasing had not begun when the file was saved is
+     given the time since on top, and one day more for the time before
+     that and until step 7, in which nobody can sign in to keep it.
    - An organization that stays, and that only those accounts own in the
      backup, is given the owners it had in the replaced database. Where
      all of them joined after the backup it is printed as without an
@@ -503,15 +506,21 @@ has one: both compare it, so a file of another environment is refused.
    - The records of all this are kept, so the next restore knows of
      them.
 
-It may be run again, and ends with an error that names each account
-   left. Where step 2 could not be done, `restore --lost` takes the
-   place of the file. Everybody whose deletion stands in the backup is
-   given seven days from now to keep the account, and an account a
-   person established was erased is named with `--erased <user GRN>`;
-   one that is not there is refused. An organization such an account
-   alone owns is given to whom `--owner` names. Who asked after the
-   backup is not known and asks again, and an organization deleted after
-   it is deleted again by its owner.
+   It ends with an error that names each account left, and is run again
+   until it does not. After that the same file is refused, since it
+   would undo what people chose in between. Where step 2 could not be
+   done, `restore --lost` takes the place of the file. Everybody whose
+   deletion stands in the backup is given seven days from now to keep
+   the account, and an account a person established was erased is named
+   with `--erased <user GRN>`; one that is not there is refused. An
+   organization such an account alone owns is given to whom `--owner`
+   names. Who asked after the backup is not known and asks again, and an
+   organization deleted after it is deleted again by its owner. `--lost`
+   is never run after step 7.
+
+   A person then looks for what else was undone after the backup and
+   stands again: members who were removed, invitations that were
+   cancelled, and the keys of clusters that were taken away.
 6. **The policy service's entities are rebuilt**, because the restored
    database's sequence is behind what the service has seen
    ([ADR-0140](./adr/0140-owners-feed-the-policy-service-from-a-dirty-set-of-entities-read-at-delivery-and-a-caller-is-a-closed-list-of-services.md)):

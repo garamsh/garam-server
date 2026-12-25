@@ -184,7 +184,10 @@ SELECT grn FROM users ORDER BY grn;
 INSERT INTO account_deletion_ledgers (id) VALUES ($1) RETURNING saved_at;
 
 -- name: KeptLedgers :many
-SELECT id FROM account_deletion_ledgers;
+SELECT id, (restored_at IS NOT NULL)::boolean AS restored FROM account_deletion_ledgers;
+
+-- name: KeepCarried :exec
+INSERT INTO account_deletion_ledgers (id, saved_at, restored_at) VALUES ($1, $2, now());
 
 -- A migration registers this app of garam's own, at a moment no two
 -- databases share and every backup of one holds.
