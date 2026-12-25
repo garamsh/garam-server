@@ -14,6 +14,8 @@ const message = (id: string, sender: string, repliedTo?: string) => ({
   body: `message ${id}`,
   repliedTo,
   sentAt: "2026-12-21T09:00:00Z",
+  quoted: undefined as
+    { sender: string; body: string; again: boolean } | undefined,
 });
 const mine = (id: string, repliedTo?: string) => message(id, ME, repliedTo);
 const reply = (id: string, to?: string) => message(id, BOT, to);
@@ -71,8 +73,25 @@ describe("where the reader's messages stand", () => {
     ]);
   });
 
+  const again = (id: string, to: string) => ({
+    ...mine(id, to),
+    quoted: { sender: ME, body: `message ${to}`, again: true },
+  });
+
+  it("keeps the mark of a message a later one only quotes", () => {
+    const quoting = {
+      ...mine("4", "1"),
+      quoted: { sender: ME, body: "message 1", again: false },
+    };
+
+    expect(read([mine("1"), mine("2"), reply("3", "2"), quoting])).toEqual([
+      ["1", "lost"],
+      ["4", "waiting"],
+    ]);
+  });
+
   it("drops the mark of a message that was sent again", () => {
-    const thread = [mine("1"), mine("2"), reply("3", "2"), mine("4", "1")];
+    const thread = [mine("1"), mine("2"), reply("3", "2"), again("4", "1")];
 
     expect(read(thread)).toEqual([["4", "waiting"]]);
     expect(read([...thread, reply("5", "4")])).toEqual([]);

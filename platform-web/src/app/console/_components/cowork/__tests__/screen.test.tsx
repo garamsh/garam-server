@@ -1055,7 +1055,15 @@ describe("finding in a drawer", () => {
       http.get(`${BASE}/page-search`, ({ request }) => {
         asked = new URL(request.url).search;
         return HttpResponse.json({
-          pages: [page({ id: "p-deep", title: "Receipt", parent: "p-march" })],
+          pages: [
+            page({ id: "p-deep", title: "Receipt", parent: "p-march" }),
+            page({
+              id: "p-pdf",
+              title: "Record.pdf",
+              parent: "p-scans",
+              kind: "file",
+            }),
+          ],
         });
       }),
     );
@@ -1068,6 +1076,12 @@ describe("finding in a drawer", () => {
 
     const found = await screen.findByRole("option", { name: /Receipt/ });
     expect(found).toHaveTextContent("March");
+    const icon = (option: HTMLElement) =>
+      option.querySelector("svg")!.getAttribute("class");
+    expect(icon(found)).toContain("lucide-file-text");
+    expect(icon(screen.getByRole("option", { name: /Record/ }))).toMatch(
+      /lucide-file(\s|$)/,
+    );
     expect(asked).toBe("?q=rec&under=p-scans");
   });
 });

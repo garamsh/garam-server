@@ -48,21 +48,21 @@ func (m *memoryBotRecords) DeclarePersonal(
 		case d.PC == "" && b.PC != "":
 			return botrecord.PersonalBot{}, false, botrecord.ErrOtherPC
 		case d.PC != "" && b.PC == d.PC:
-			b.PCName, b.DisplayName, b.Look = d.PCName, d.DisplayName, d.Look
+			b.PCName, b.DisplayName, b.Look, b.AI = d.PCName, d.DisplayName, d.Look, d.AI
 			return *b, false, nil
 		case d.PC != "" && b.PC == "" && free == nil:
 			free = b
 		}
 	}
 	if free != nil {
-		free.PC, free.PCName, free.DisplayName, free.Look = d.PC, d.PCName, d.DisplayName, d.Look
+		free.PC, free.PCName, free.DisplayName, free.Look, free.AI = d.PC, d.PCName, d.DisplayName, d.Look, d.AI
 		return *free, false, nil
 	}
 	if len(held) >= botrecord.MaxPersonalBots {
 		return botrecord.PersonalBot{}, false, botrecord.ErrTooManyBots
 	}
 	b := botrecord.PersonalBot{GRN: g, Owner: owner, Name: d.Name, CreatedAt: time.Unix(0, 0).UTC(),
-		PC: d.PC, PCName: d.PCName, DisplayName: d.DisplayName, Look: d.Look}
+		PC: d.PC, PCName: d.PCName, DisplayName: d.DisplayName, Look: d.Look, AI: d.AI}
 	m.personal = append(m.personal, b)
 	return b, true, nil
 }
@@ -327,6 +327,42 @@ func TestPersonalBots_ADeclarationSetsOrRemovesTheLook(t *testing.T) {
 	assert.Equal(t, &apigen.BotLook{Color: "teal"}, listed())
 	require.Equal(t, http.StatusOK, declare(`,"look":{"color":"coral"}`).Code)
 	assert.Equal(t, &apigen.BotLook{Color: "coral"}, listed())
+	require.Equal(t, http.StatusOK, declare("").Code)
+	assert.Nil(t, listed())
+}
+
+// TestPersonalBots_ADeclarationSetsOrRemovesTheAI holds garam ADR-0416
+// at the route: what the bot runs on is answered as it was sent, a
+// declaration without it removes it, and one that names nothing is
+// refused and changes nothing.
+func TestPersonalBots_ADeclarationSetsOrRemovesTheAI(t *testing.T) {
+	f := newPersonalFixture(t)
+	f.server.WithBotRecords(&memoryBotRecords{}, memoryPlaces{})
+	declare := func(ai string) *httptest.ResponseRecorder {
+		return f.do(t, "POST", "/me/bots", `{"name":"pat","pc":"desk-0123456789abcdef"`+ai+`}`, f.member)
+	}
+	listed := func() *apigen.PersonalBotAI {
+		bots := decodeBody[apigen.PersonalBotList](t, f.do(t, "GET", "/me/bots", "", f.member)).Bots
+		require.Len(t, bots, 1)
+		return bots[0].Ai
+	}
+	model := "claude-opus-5-6"
+	want := &apigen.PersonalBotAI{Engine: "claude-code", Model: &model}
+
+	rec := declare(`,"ai":{"engine":"claude-code","model":"claude-opus-5-6"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Equal(t, want, decodeBody[apigen.PersonalBot](t, rec).Ai)
+	for name, ai := range map[string]string{
+		"no engine": `{"model":"claude-opus-5-6"}`, "an empty engine": `{"engine":""}`,
+		"an empty model": `{"engine":"claude-code","model":""}`, "a control character": `{"engine":"a\nb"}`,
+		"a long engine": `{"engine":"` + strings.Repeat("a", botrecord.MaxEngine+1) + `"}`,
+	} {
+		assert.Equal(t, http.StatusBadRequest, declare(`,"ai":`+ai).Code, name)
+	}
+	assert.Equal(t, want, listed(), "a refused declaration changes nothing")
+
+	require.Equal(t, http.StatusOK, declare(`,"ai":{"engine":"codex"}`).Code)
+	assert.Equal(t, &apigen.PersonalBotAI{Engine: "codex"}, listed())
 	require.Equal(t, http.StatusOK, declare("").Code)
 	assert.Nil(t, listed())
 }

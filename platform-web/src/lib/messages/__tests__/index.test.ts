@@ -26,6 +26,8 @@ const SAME = new Set([
   "audit.versionTo",
   // The CLI is named as its program is.
   "sessions.cli",
+  // The bots table heads the column as its mockup does.
+  "bots.ai",
   "apps.token.urlHint",
   "apps.page.by",
   "places.op.by",
@@ -49,7 +51,11 @@ describe("the message catalogue", () => {
   // What bots connect through is a connector (ADR-0387); "app" names
   // the desktop program alone.
   it("calls nothing an app but the desktop program", () => {
-    const desktop = new Set(["agentPage.new.download", "shell.mybots.howto"]);
+    const desktop = new Set([
+      "agentPage.new.download",
+      "shell.mybots.howto",
+      "shell.mybots.deleteLine",
+    ]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)
         .filter(([key, text]) => !desktop.has(key) && word.test(text))

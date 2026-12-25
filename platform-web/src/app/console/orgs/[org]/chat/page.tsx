@@ -55,6 +55,7 @@ import { openBot, type OpenBot } from "./_components/open-bot-profile";
 import { outcomes, type Outcome } from "./_components/outcomes";
 import { ThreadFrame } from "./_components/thread-frame";
 import { ThreadScroll } from "./_components/thread-scroll";
+import { ReplyKeeper } from "./_components/reply";
 import { Transcript } from "./_components/transcript";
 import { Unanswered } from "./_components/unanswered";
 
@@ -349,31 +350,33 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       : false;
   const drawing = (
     <Pane thread>
-      <Thread
-        marks={marks}
-        asked={asked}
-        noModel={noModel}
-        frame={frame}
-        bot={bot}
-        withBot={kind === "agent"}
-        // The open conversation may be on another page of the list; an
-        // unread count that is not known is asked to be marked.
-        unread={conversations.find((c) => c.with === open)?.unread ?? 1}
-        page={page}
-        pageToken={query.page}
-        mayPost={permissions.get("post") !== "denied"}
-        // The bot's own page, where the organization's records hold it.
-        settingsHref={
-          agents.status === "ok" && agents.data.some((a) => a.grn === open)
-            ? orgHref(org, `agents/${slugFromGrn(open)}`)
-            : null
-        }
-        nameOf={(grn) => (grn === open ? name : nameOf(grn))}
-        me={me}
-        people={people}
-        read={read}
-        t={t}
-      />
+      <ReplyKeeper key={open}>
+        <Thread
+          marks={marks}
+          asked={asked}
+          noModel={noModel}
+          frame={frame}
+          bot={bot}
+          withBot={kind === "agent"}
+          // The open conversation may be on another page of the list; an
+          // unread count that is not known is asked to be marked.
+          unread={conversations.find((c) => c.with === open)?.unread ?? 1}
+          page={page}
+          pageToken={query.page}
+          mayPost={permissions.get("post") !== "denied"}
+          // The bot's own page, where the organization's records hold it.
+          settingsHref={
+            agents.status === "ok" && agents.data.some((a) => a.grn === open)
+              ? orgHref(org, `agents/${slugFromGrn(open)}`)
+              : null
+          }
+          nameOf={(grn) => (grn === open ? name : nameOf(grn))}
+          me={me}
+          people={people}
+          read={read}
+          t={t}
+        />
+      </ReplyKeeper>
       {query.new !== undefined && (
         <NewChat org={org} candidates={candidates} back={chatHref(org, open)} />
       )}
@@ -432,6 +435,16 @@ function readNow(timeZone: string): ReadAt {
  * conversation is open to take its place, so nothing but what is inside
  * it scrolls.
  */
+/** What the writer of the message `quoted` has a reply quote is called. */
+function quotedName(
+  quoted:
+    { sender: string; again: boolean; quoted?: { sender: string } } | undefined,
+  nameOf: (grn: string) => string,
+) {
+  const said = quoted?.again ? quoted.quoted : quoted;
+  return said && nameOf(said.sender);
+}
+
 function Pane({
   title,
   thread = false,
@@ -491,7 +504,10 @@ function Thread({
   read,
   t,
 }: {
-  frame: Omit<React.ComponentProps<typeof ThreadFrame>, "children" | "foot">;
+  frame: Omit<
+    React.ComponentProps<typeof ThreadFrame>,
+    "children" | "foot" | "said" | "read"
+  >;
   /** The open bot, where a list names it. */
   bot: OpenBot | null;
   /** Whether the other end is a bot, the one end a member writes to. */
@@ -540,6 +556,8 @@ function Thread({
       <ThreadFrame
         key={grn}
         {...frame}
+        said={withBot ? [] : undefined}
+        read={read}
         // An older page that was not read keeps what is being written.
         foot={
           down &&
@@ -616,6 +634,9 @@ function Thread({
   const transcript = (
     <Transcript
       read={read}
+      // A chat of two says who the other is in its head.
+      direct={chatKind(grn) !== "team"}
+      replies={canPost}
       messages={messages.map((message) => ({
         after: unanswered(message),
         id: message.id,
@@ -625,6 +646,9 @@ function Thread({
         sentAt: message.sentAt,
         text: message.body,
         body: <Markdown text={message.body} />,
+        repliedTo: message.repliedTo,
+        quoted: message.quoted,
+        quotedName: quotedName(message.quoted, nameOf),
       }))}
     />
   );
@@ -633,6 +657,17 @@ function Thread({
       // Another conversation starts with its profile closed.
       key={grn}
       {...frame}
+      said={
+        withBot
+          ? messages.map(({ id, sender, sentAt, body }) => ({
+              id,
+              sender,
+              sentAt,
+              text: body,
+            }))
+          : undefined
+      }
+      read={read}
       foot={
         <>
           <ConnectionLost />

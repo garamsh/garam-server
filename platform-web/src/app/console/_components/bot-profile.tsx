@@ -12,9 +12,11 @@ import {
   ProfilePanel,
   ProfileTop,
 } from "@garam/design/bots/profile.tsx";
+import { usePanelWidth } from "@garam/design/chat/panel.tsx";
 import { Button } from "@garam/design/ui/button";
 
 import { BotWords } from "./bot-words";
+import { usePanelKeys } from "./panel-keys";
 
 /**
  * Where a bot runs, as the Bots table and the profile tell it
@@ -26,7 +28,8 @@ export type BotPlace = "pc" | "cluster";
 export type BotProfile = {
   grn: string;
   name: string;
-  state: { tone: StatusTone; label: string; working?: boolean };
+  /** How the bot is; none where nothing says. */
+  state?: { tone: StatusTone; label: string; working?: boolean };
   /** The sentence saying what makes the state so; none where it says all. */
   detail: string | null;
   place: BotPlace;
@@ -79,67 +82,61 @@ export function PlaceTag({
 
 /**
  * The panel a bot's name opens, beside the table or the conversation
- * (garam ADR-0365): the same one from either. It takes focus as it
- * opens, and Escape closes it, unless something over it (a menu, a
- * dialog) took the key first: those prevent its default as they close,
- * and a key that ends an input method's composition is theirs too.
+ * (garam ADR-0365): the same one from either. `beside` is one standing
+ * in the screen's own row, as in a chat; else it stands at the window's
+ * right edge and the screen keeps its width free where there is room.
  */
 export function BotProfilePanel({
   profile,
+  avatar,
+  actions,
   onClose,
+  beside = false,
 }: {
   profile: BotProfile;
+  /** The bot drawn, where it is not drawn by its name. */
+  avatar?: React.ReactNode;
+  /** What can be done with it besides what the profile links to. */
+  actions?: React.ReactNode;
   onClose: () => void;
+  beside?: boolean;
 }) {
   const t = useTranslator();
-  const panel = useRef<HTMLElement>(null);
-  const close = useRef(onClose);
-  useEffect(() => {
-    close.current = onClose;
-  });
-  useEffect(() => {
-    panel.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (event.isComposing || event.keyCode === 229) return;
-      // An Escape in a field is the field's, as on the desktop.
-      const from = event.target;
-      if (
-        from instanceof HTMLElement &&
-        from.closest("input, textarea, select, [contenteditable]")
-      ) {
-        return;
-      }
-      close.current();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  const panel = usePanelKeys(onClose);
+  const [width] = usePanelWidth();
 
   return (
     <BotWords>
-      {/* Where the screen is wide enough the panel stands beside the
-          list, which keeps its room; narrower, it covers it. */}
-      <div
-        aria-hidden
-        className="hidden w-80 shrink-0 in-[[data-fill]]:w-90 xl:block"
-      />
+      {!beside && (
+        <div
+          aria-hidden
+          className="hidden shrink-0 xl:block"
+          // The screen keeps 480, as beside a chat; the panel stands
+          // over it where the room is short.
+          style={{ width: `min(${width}px, max(0px, 100% - 480px))` }}
+        />
+      )}
       <ProfilePanel
         ref={panel}
         name={profile.name}
         close={onClose}
-        headerClassName="in-[[data-fill]]:h-16"
-        closeSize="icon"
-        closeClassName="max-sm:size-11"
-        className="fixed inset-y-0 right-0 z-40 w-full shadow-xl sm:w-90 xl:shadow-none"
+        className={
+          beside
+            ? undefined
+            : "fixed inset-y-0 right-0 z-40 shadow-xl max-lg:fixed max-lg:z-40 xl:shadow-none"
+        }
       >
         <ProfileTop
-          avatar={<BotLookAvatar name={profile.name} size={72} />}
+          avatar={avatar ?? <BotLookAvatar name={profile.name} size={72} />}
           name={profile.name}
-          state={<StatusDot {...profile.state} className="text-[13px]" />}
+          state={
+            profile.state && (
+              <StatusDot {...profile.state} className="text-[13px]" />
+            )
+          }
           place={<PlaceTag place={profile.place} name={profile.placeName} />}
           actions={
-            (profile.chatHref || profile.settingsHref) && (
+            (actions || profile.chatHref || profile.settingsHref) && (
               <>
                 {profile.chatHref && (
                   <Button
@@ -165,6 +162,7 @@ export function BotProfilePanel({
                     </Link>
                   </Button>
                 )}
+                {actions}
               </>
             )
           }
