@@ -116,10 +116,13 @@ export function noticeHref({ org, page, share, comment }: Notice) {
 export function Notices({
   notices,
   only,
+  mailed,
 }: {
   notices: ReturnType<typeof useNotices>;
   /** The one organization to list, by its slug. */
   only?: string;
+  /** Whether mail is listed under them, so the list is not empty. */
+  mailed?: boolean;
 }) {
   const t = useTranslator();
   const router = useRouter();
@@ -224,7 +227,7 @@ export function Notices({
       <ListedNotices
         label={t("tasks.notifications")}
         loading={!failure && <RowsLoading />}
-        empty={t("tasks.noNotices")}
+        empty={mailed ? undefined : t("tasks.noNotices")}
         // None of them waits for the person: a task that does is listed
         // with the tasks.
         headings={{ needsYou: "", earlier: t("tasks.earlier") }}

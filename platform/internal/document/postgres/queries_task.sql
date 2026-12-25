@@ -151,6 +151,35 @@ SELECT p.grn, coalesce(p.owner_grn, '')::text AS owner_grn, p.bot FROM cowork_pa
 WHERE p.org_grn = @org_grn AND p.grn = @who AND p.active
 LIMIT 1;
 
+-- name: SeatParty :one
+-- The bot in a seat a page may name, and its owner, '' for each while
+-- the seat is empty. One that is a member's application still is none.
+SELECT s.grn, coalesce(b.grn, '')::text AS bot_grn, coalesce(b.owner_grn, '')::text AS owner_grn
+FROM bot_seats s LEFT JOIN registered_bots b ON b.grn = s.bot_grn
+WHERE s.org_grn = @org_grn AND s.grn = @who AND NOT s.provisional;
+
+-- name: OpenTasksPlaced :many
+-- The pages of the open tasks that name one of who, the latest move
+-- first, and nothing that is sealed.
+SELECT n.id, t.moved_at FROM cowork_nodes n
+JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
+WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL
+  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY(@who::text[]))
+ORDER BY t.moved_at DESC, n.id;
+
+-- name: OpenTasksOf :many
+-- The pages of the open tasks that name one of who, after a page, with
+-- the values that say whom each is given to and nothing else of it.
+SELECT n.id, n.key_version, n.properties, n.properties_sealed FROM cowork_nodes n
+JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
+WHERE n.org_grn = @org_grn AND n.trashed_at IS NULL AND n.id > @after::uuid
+  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY(@who::text[]))
+ORDER BY n.id
+LIMIT @max;
+
+-- name: NodeAuthors :many
+SELECT id, author_grn FROM cowork_nodes WHERE org_grn = @org_grn AND id = ANY(@ids::uuid[]);
+
 -- name: PutPageOnlyShare :exec
 -- Shares the page alone, for the task on it. The role held before stands
 -- where it lets them do as much.

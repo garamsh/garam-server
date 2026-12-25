@@ -8599,7 +8599,9 @@ type PermissionResourceType string
 
 // PersonalBot defines model for PersonalBot.
 type PersonalBot struct {
-	CreatedAt time.Time `json:"createdAt"`
+	// Ai Which engine a personal bot runs on and, where one is set, which model, as the PC that runs it declared it (ADR-0416). It is told to the owner alone, to be shown: garam cannot check it, and nothing is decided by it.
+	Ai        *PersonalBotAI `json:"ai,omitempty"`
+	CreatedAt time.Time      `json:"createdAt"`
 
 	// DisplayName What people read as the bot's name (ADR-0401): where the record has one, garam shows it wherever it shows the bot's `name` to a person. Nothing is found, matched or decided by it. 400 where it starts or ends with white space, or holds a control character or a character that reorders the text around it.
 	DisplayName *BotDisplayName `json:"displayName,omitempty"`
@@ -8624,8 +8626,24 @@ type PersonalBot struct {
 	SwitchedOffAt *time.Time `json:"switchedOffAt,omitempty"`
 }
 
+// PersonalBotAI Which engine a personal bot runs on and, where one is set, which model, as the PC that runs it declared it (ADR-0416). It is told to the owner alone, to be shown: garam cannot check it, and nothing is decided by it.
+type PersonalBotAI struct {
+	// Engine The engine's identifier, as a bot's declaration names its harness.
+	//
+	// Example: claude-code
+	Engine string `json:"engine"`
+
+	// Model The model, as the engine names it. Omitted where the engine chooses.
+	//
+	// Example: claude-opus-5-5
+	Model *string `json:"model,omitempty"`
+}
+
 // PersonalBotDeclaration defines model for PersonalBotDeclaration.
 type PersonalBotDeclaration struct {
+	// Ai Which engine a personal bot runs on and, where one is set, which model, as the PC that runs it declared it (ADR-0416). It is told to the owner alone, to be shown: garam cannot check it, and nothing is decided by it.
+	Ai *PersonalBotAI `json:"ai,omitempty"`
+
 	// DisplayName What people read as the bot's name (ADR-0401): where the record has one, garam shows it wherever it shows the bot's `name` to a person. Nothing is found, matched or decided by it. 400 where it starts or ends with white space, or holds a control character or a character that reorders the text around it.
 	DisplayName *BotDisplayName `json:"displayName,omitempty"`
 
@@ -10687,6 +10705,15 @@ type RemoveBotFromSeatParams struct {
 	Bot string `form:"bot" json:"bot"`
 }
 
+// ListBotSeatTasksParams defines parameters for ListBotSeatTasks.
+type ListBotSeatTasksParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListSendEventsParams defines parameters for ListSendEvents.
 type ListSendEventsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -12627,6 +12654,9 @@ type ServerInterface interface {
 	// RemoveBotSeatRight Take an entry off what the next bot of a seat may be given. Requires `iam:bot.register`.
 	// (DELETE /v1/orgs/{org}/seats/{seat}/rights/{right})
 	RemoveBotSeatRight(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, seatRightID SeatRightID)
+	// ListBotSeatTasks List a seat's open tasks. Requires `iam:bot.read`, and `iam:document.read` on each.
+	// (GET /v1/orgs/{org}/seats/{seat}/tasks)
+	ListBotSeatTasks(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, params ListBotSeatTasksParams)
 	// ChangeBotSeatTerms Change a seat's name, job or instructions. Requires `iam:bot.register`.
 	// (PUT /v1/orgs/{org}/seats/{seat}/terms)
 	ChangeBotSeatTerms(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
@@ -28053,6 +28083,70 @@ func (siw *ServerInterfaceWrapper) RemoveBotSeatRight(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListBotSeatTasks operation middleware
+func (siw *ServerInterfaceWrapper) ListBotSeatTasks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBotSeatTasksParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotSeatTasks(w, r, org, seatSlug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ChangeBotSeatTerms operation middleware
 func (siw *ServerInterfaceWrapper) ChangeBotSeatTerms(w http.ResponseWriter, r *http.Request) {
 
@@ -29051,6 +29145,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}", wrapper.DeleteBotSeat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}", wrapper.GetBotSeat)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}", wrapper.ChangeBotSeat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/tasks", wrapper.ListBotSeatTasks)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/terms", wrapper.ChangeBotSeatTerms)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/terms/acceptance", wrapper.AcceptBotSeatTerms)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/terms/refusal", wrapper.DeclineBotSeatTerms)

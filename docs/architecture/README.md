@@ -3087,7 +3087,7 @@ ADRs:
   shown in every list; the old registration routes answer 410, never
   404, for the installed 0.1.0, and the one that reads does so for an
   end or a 404 a release before; amends 0251, 0276, 0309 and 0351 in
-  part; accepted; built but for the tasks at an empty seat and the 410
+  part; accepted; built but for the 410
 - [0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
   — garam's side of garam ADR-0396: contacts are read from the rows
   there are, matched in the platform by pairs of syllables and stems
@@ -3196,6 +3196,11 @@ ADRs:
   question is decided on what it reaches alone, and the policy service's
   connections have `jit` off; supersedes in part 0402 (decision 3);
   accepted, built
+- [0416](./adr/0416-the-cowork-home-lists-what-changed-last-asking-of-a-bounded-number-of-pages.md)
+  — the Cowork home lists the pages that changed last, asking about at
+  most three batches and naming a parent only where it may be read; the
+  console draws the shared home there and on the pages shared with the
+  person; accepted, built
 - [0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
   — a chat turn keeps its work's name, steps and capped output sealed
   under the organization's space key, streamed to the person of the

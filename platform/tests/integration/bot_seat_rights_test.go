@@ -392,6 +392,8 @@ func TestBotSeatMail_OfADeletedSeatIsAnswered(t *testing.T) {
 	require.NoError(t, err)
 	_, err = w.seats.Leave(ctx, w.org, made.GRN, writer, "and this")
 	require.NoError(t, err)
+	_, err = w.seats.Leave(ctx, w.org, made.GRN, grn.New("seatgone", "bot", "own"), "the organization's own bot")
+	require.NoError(t, err)
 	require.NoError(t, w.seats.Delete(ctx, w.org, made.GRN, w.admin, 1, grn.GRN{}))
 	again := w.make(t)
 	_, err = w.seats.Leave(ctx, w.org, again.GRN, writer, "its owner is away")
@@ -415,6 +417,7 @@ func TestBotSeatMail_OfADeletedSeatIsAnswered(t *testing.T) {
 	for _, says := range []string{`Your bot "Other"`, "not delivered", "and this"} {
 		assert.Contains(t, told[0].Body, says)
 	}
+	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail WHERE body LIKE '%own bot%'`), "a bot of the organization has nobody to tell")
 	got, err := w.store.Waiting(ctx, writer, listfilter.Filter{})
 	require.NoError(t, err)
 	assert.Empty(t, got)

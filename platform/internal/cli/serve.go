@@ -324,6 +324,8 @@ func serveAPI(cmd *cobra.Command) error {
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
 	go srv.TellSeatRoles(ctx, seatRolesToldEvery)
+	// The open tasks of a seat a bot came to, or that was deleted.
+	go srv.MoveSeatTasks(ctx, seatTasksMovedEvery)
 
 	live, err := newLivePreview(pool)
 	if err != nil {
@@ -393,6 +395,10 @@ const meetingWakeEvery = 30 * time.Second
 // seatRolesToldEvery is how often `serve api` looks for a role of a bot
 // in a seat the policy service is still to be told of (ADR-0393).
 const seatRolesToldEvery = time.Minute
+
+// seatTasksMovedEvery is how often `serve api` looks for the tasks of a
+// seat that are to go to its new bot or back (ADR-0393).
+const seatTasksMovedEvery = 10 * time.Second
 
 // historyForgottenEvery is how often `serve api` deletes what is past
 // the time a page's updates are kept (ADR-0380).

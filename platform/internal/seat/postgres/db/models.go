@@ -40,6 +40,19 @@ type BotSeatRequest struct {
 	EndedAs   pgtype.Text
 }
 
+type BotSeatTaskMove struct {
+	SeatGrn   string
+	ID        pgtype.UUID
+	OrgGrn    string
+	ToBot     pgtype.Text
+	ByGrn     pgtype.Text
+	AfterPage pgtype.UUID
+	DueAt     pgtype.Timestamptz
+	Walked    bool
+	Tries     int32
+	PassedAt  pgtype.Timestamptz
+}
+
 type BotSeatTerm struct {
 	SeatGrn      string
 	Version      int32
