@@ -426,11 +426,14 @@ func TestBotSeatAPI_AStopKeepsNobodyFromBeingTold(t *testing.T) {
 // gave or made them is told, and nothing is looked at any more.
 func TestBotSeatAPI_ATaskThatNeverMovesEnds(t *testing.T) {
 	w := newSeatHTTP(t)
-	address, _ := w.make("ada", nil)
+	address, seatPath := w.make("ada", nil)
 	const spoilt = ` = set_byte(%[1]s, octet_length(%[1]s) - 1, get_byte(%[1]s, octet_length(%[1]s) - 1) # 1) WHERE `
 	move, values, fine := w.given("Move", "", address), w.given("Values", "", address), w.given("Fine", "", address)
 	execSQL(t, w.pool, `UPDATE cowork_task_moves SET said`+fmt.Sprintf(spoilt, "said")+`node_id = $1`, move)
 	execSQL(t, w.pool, `UPDATE cowork_nodes SET properties_sealed`+fmt.Sprintf(spoilt, "properties_sealed")+`id = $1`, values)
+	listing := listed(w.ok(http.StatusOK, "ada", http.MethodGet, seatPath+"/tasks", nil)["tasks"])
+	require.Len(t, listing, 1, "one that does not open is not listed, and hides no other")
+	assert.Equal(t, fine, listing[0]["page"])
 	bot := w.accept("bob", w.ask("ada", address, "bob"))
 	w.moving()
 	left := func() (n int) {

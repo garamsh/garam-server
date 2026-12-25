@@ -561,7 +561,12 @@ export function createCoworkPort(
       return found.map((wire) => {
         const parent = wire.parent !== under && wire.parent;
         const where = parent ? titleOf(parent) : undefined;
-        return { id: wire.id, name: wire.title, ...(where && { where }) };
+        return {
+          id: wire.id,
+          name: wire.title,
+          ...(where && { where }),
+          ...(wire.kind === "file" && { file: true }),
+        };
       });
     },
 

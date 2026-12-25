@@ -488,3 +488,11 @@ are confirmed, how what is registered today moves, and what an installed
 - 2026-12-24 — decision 8 has the seat's list show its tasks to those
   who may read their pages. garam's contract answers how many there are,
   to who may register bots, and no list of them.
+- 2026-12-24 — the entry above has no list of a seat's tasks in garam's
+  contract. `listBotSeatTasks` is in it since (garam ADR-0394 §Errata).
+  It answers who may read the seat those tasks whose pages they may
+  read, and tells nothing of the others: it gives no count, and its page
+  token names the last task answered and is there only where another
+  that they may read follows. The count stays that of every task.
+  What they may read is asked by the pages' identifiers, before any page
+  is opened.

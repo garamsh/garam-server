@@ -622,6 +622,46 @@ func (q *Queries) OpenTasksOf(ctx context.Context, arg OpenTasksOfParams) ([]Ope
 	return items, nil
 }
 
+const openTasksPlaced = `-- name: OpenTasksPlaced :many
+SELECT n.id, t.moved_at FROM cowork_nodes n
+JOIN cowork_tasks t ON t.node_id = n.id AND t.done_at IS NULL
+WHERE n.org_grn = $1 AND n.trashed_at IS NULL
+  AND EXISTS (SELECT 1 FROM cowork_task_people p WHERE p.node_id = n.id AND p.who_grn = ANY($2::text[]))
+ORDER BY t.moved_at DESC, n.id
+`
+
+type OpenTasksPlacedParams struct {
+	OrgGrn string
+	Who    []string
+}
+
+type OpenTasksPlacedRow struct {
+	ID      pgtype.UUID
+	MovedAt pgtype.Timestamptz
+}
+
+// The pages of the open tasks that name one of who, the latest move
+// first, and nothing that is sealed.
+func (q *Queries) OpenTasksPlaced(ctx context.Context, arg OpenTasksPlacedParams) ([]OpenTasksPlacedRow, error) {
+	rows, err := q.db.Query(ctx, openTasksPlaced, arg.OrgGrn, arg.Who)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenTasksPlacedRow
+	for rows.Next() {
+		var i OpenTasksPlacedRow
+		if err := rows.Scan(&i.ID, &i.MovedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putPageOnlyShare = `-- name: PutPageOnlyShare :exec
 INSERT INTO cowork_shares AS s (node_id, recipient_grn, role, shared_by, page_only) VALUES ($1, $2, $3, $4, true)
 ON CONFLICT (node_id, recipient_grn, page_only)
