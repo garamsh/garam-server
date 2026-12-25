@@ -641,6 +641,46 @@ func (q *Queries) ListChatForgets(ctx context.Context, arg ListChatForgetsParams
 	return items, nil
 }
 
+const listChatsWithBots = `-- name: ListChatsWithBots :many
+WITH chats AS (
+    SELECT org_grn, CASE WHEN sender_grn = $1 THEN recipient_grn ELSE sender_grn END AS with_grn
+    FROM org_messages WHERE NOT to_group AND (sender_grn = $1 OR recipient_grn = $1)
+    UNION SELECT org_grn, bot_grn FROM bot_chat_contexts WHERE person_grn = $1
+    UNION SELECT org_grn, conversation FROM org_chat_reads WHERE reader_grn = $1
+    UNION SELECT org_grn, reader_grn FROM org_chat_reads WHERE conversation = $1
+    UNION SELECT org_grn, conversation FROM org_chat_settings WHERE owner_grn = $1
+)
+SELECT org_grn, with_grn::text AS bot_grn FROM chats
+WHERE split_part(with_grn, '/', 2) = 'iam' AND split_part(with_grn, '/', 3) = 'bot'
+ORDER BY org_grn, with_grn
+`
+
+type ListChatsWithBotsRow struct {
+	OrgGrn string
+	BotGrn string
+}
+
+// Every bot a person has something kept with, by organization.
+func (q *Queries) ListChatsWithBots(ctx context.Context, personGrn string) ([]ListChatsWithBotsRow, error) {
+	rows, err := q.db.Query(ctx, listChatsWithBots, personGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChatsWithBotsRow
+	for rows.Next() {
+		var i ListChatsWithBotsRow
+		if err := rows.Scan(&i.OrgGrn, &i.BotGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listClusterBots = `-- name: ListClusterBots :many
 SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object
 FROM placed_bots p

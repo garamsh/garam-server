@@ -58,7 +58,9 @@ func (s *Server) GetMyDeletion(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	out := apigen.AccountDeletion{HandOver: ownedToAPI(standing.HandOver), Connections: standing.Connections}
+	out := apigen.AccountDeletion{
+		Nickname: current.user.Nickname, HandOver: ownedToAPI(standing.HandOver), Connections: standing.Connections,
+	}
 	if standing.Deletion.Requested() {
 		due := standing.Deletion.DueAt
 		out.DueAt = &due

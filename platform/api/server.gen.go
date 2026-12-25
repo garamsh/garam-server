@@ -3369,6 +3369,11 @@ type AccountDeletion struct {
 
 	// HandOver The organizations the person owns that have no active owner but them, whether they are active there themselves or are suspended because they asked for the deletion. The deletion waits until each is handed over or deleted.
 	HandOver []OwnedOrganization `json:"handOver"`
+
+	// Nickname The name of the account, by which its person sees which of their accounts this is.
+	//
+	// Example: Ada
+	Nickname string `json:"nickname"`
 }
 
 // AccountDeletionDue defines model for AccountDeletionDue.
@@ -4476,6 +4481,12 @@ type ChatMessageList struct {
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Suggest Whether the caller has this bot's answers come with a suggestion, as `ChatSettings.suggest` set it. Absent where the other participant is no bot.
+	Suggest *bool `json:"suggest,omitempty"`
+
+	// Suggestion What the bot's harness suggests the caller says after its newest answer, one line, on the latest page of the caller's own conversation with a bot. It is stored nowhere, so it may be absent at any later read, and no other person reads it.
+	Suggestion *string `json:"suggestion,omitempty"`
 }
 
 // ChatQuote The message `repliedTo` names, given with the reply so that a reader of one page needs no other. Present where `repliedTo` is and that message is still kept.
@@ -4508,6 +4519,9 @@ type ChatSettings struct {
 
 	// Name Empty takes the name away.
 	Name *string `json:"name,omitempty"`
+
+	// Suggest Whether the bot's answers to the caller come with what they might say next; on until turned off (ADR-0424).
+	Suggest *bool `json:"suggest,omitempty"`
 }
 
 // ClientRefreshTokenRequest RFC 6749's refresh request of a native client (ADR-0340).
@@ -11903,7 +11917,7 @@ type ServerInterface interface {
 	// ReadChat Mark a conversation read. Requires `iam:chat.read`.
 	// (POST /v1/orgs/{org}/chat/read)
 	ReadChat(w http.ResponseWriter, r *http.Request, org Org, params ReadChatParams)
-	// SetChatSettings Name or archive one of the caller's chats. Requires `iam:chat.read`.
+	// SetChatSettings Name or archive one of the caller's chats, or stop its suggestions. Requires `iam:chat.read`.
 	// (PATCH /v1/orgs/{org}/chat/settings)
 	SetChatSettings(w http.ResponseWriter, r *http.Request, org Org, params SetChatSettingsParams)
 	// ListConnectionProviders List the apps the organization can connect, as this deployment offers them. Requires the `member` role.

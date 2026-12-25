@@ -433,7 +433,13 @@ account).
 2. **The api with `api.recreate: true`**: an api of the version before
    does not know an account that is being deleted, so none runs beside
    the new one.
-3. **There is no way back to the version before while a deletion
+3. **An alert on `garam_account_deletions_stuck != 0`.** It counts the
+   accounts an hour or more past their date, read from the database
+   before each look and after each account, and is -1 where they could
+   not be counted. The log line "account not erased" beside it says why.
+   Where organizations the person alone owns are in the way it names
+   them, and an operator finds each another owner or deletes it.
+4. **There is no way back to the version before while a deletion
    waits.** `SELECT count(*) FROM users WHERE deletion_requested_at IS
    NOT NULL` tells whether one does; a fault is mended by a later
    release.
@@ -441,6 +447,89 @@ account).
 The provider of an app connection is asked once to revoke what the
 person had connected. garam keeps nothing to ask with again, so where
 the provider did not answer, the person ends it there.
+
+### Restoring a backup
+
+A backup says of each account and organization what stood when it was
+made. A deletion taken back since stands in it again, with a date that
+may have passed; one asked for since is not in it; an account or an
+organization deleted since is there; and so is each sign-in that ended
+since. An api that starts on it would act on that. So after restoring
+one, however young, and before any api runs, the deletions of the
+database being replaced are carried over. The commands run where
+`garam migrate` runs, with the api's `GARAM_IDENTITY_ISSUER` where it
+has one: both compare it, so a file of another environment is refused.
+
+1. **Every api is stopped**, and stays so to step 7.
+2. **What the replaced database says is saved**, from the release that
+   runs beside it: `garam account-deletion save deletions.json`. It
+   makes the file, readable by its owner alone, and writes over none.
+   The file names accounts and organizations by GRN alone, with when it
+   was saved and which database it is of. That database keeps which
+   files were saved from it, so one saved after the backup was restored
+   in its place is refused in step 5, as is one from before an earlier
+   restore. Such a file is deleted and never used again: the same backup
+   restored once more does not know it, and would take it. Where the
+   replaced database is gone by then, step 5 runs with `--lost`.
+3. **The policy service's database is read where step 2 could not be
+   done**, before it is emptied in step 6. Each `entity_id` of its
+   `entities` with `entity_type = 'Iam::User'` and a null `document` is
+   somebody it does not know, who may have been erased or only refused
+   by it. It is a list for a person to check and never one to erase by.
+4. **The backup is restored and `garam migrate up` runs**, since a
+   backup may be older than what step 5 writes.
+5. **The deletions are carried over**:
+   `garam account-deletion restore deletions.json` prints what it would
+   do, with how many accounts and organizations the database holds and
+   which are erased, deleted and handed over. A person reads that, and
+   the same command with `--confirm` does it:
+   - An organization that is not in the file is deleted again, with what
+     it holds. One of the same GRN that was made at another time is
+     another organization.
+   - A deletion that stands in the backup and not in the file is taken
+     back.
+   - Who asked since is cut off, and who was erased is erased. An
+     account whose erasing had not begun when the file was saved is
+     given the time since on top, and one day more for the time before
+     that and until step 7, in which nobody can sign in to keep it.
+   - An organization that stays, and that only those accounts own in the
+     backup, is given the owners it had in the replaced database. Where
+     all of them joined after the backup it is printed as without an
+     owner, and its owner in the backup is left, cut off and with no way
+     back, until the command is run again with
+     `--owner <organization GRN>=<user GRN>`. No other organization
+     takes one.
+   - Every sign-in ends, of bots on people's own computers too, and
+     every app connection goes, since one that ended after the backup
+     would be good again. Everybody signs in and connects their apps
+     again.
+   - The records of all this are kept, so the next restore knows of
+     them.
+
+   It ends with an error that names each account left, and is run again
+   until it does not. After that the same file is refused, since it
+   would undo what people chose in between. Where step 2 could not be
+   done, `restore --lost` takes the place of the file. Everybody whose
+   deletion stands in the backup is given seven days from now to keep
+   the account, and an account a person established was erased is named
+   with `--erased <user GRN>`; one that is not there is refused. An
+   organization such an account alone owns is given to whom `--owner`
+   names. Who asked after the backup is not known and asks again, and an
+   organization deleted after it is deleted again by its owner. `--lost`
+   is never run after step 7.
+
+   A person then looks for what else was undone after the backup and
+   stands again: members who were removed, invitations that were
+   cancelled, and the keys of clusters that were taken away.
+6. **The policy service's entities are rebuilt**, because the restored
+   database's sequence is behind what the service has seen
+   ([ADR-0140](./adr/0140-owners-feed-the-policy-service-from-a-dirty-set-of-entities-read-at-delivery-and-a-caller-is-a-closed-list-of-services.md)):
+   `TRUNCATE entities CASCADE` in its database, then
+   `garam policy-feed start`.
+7. **The api starts.** It is opened once `garam policy-feed status` says
+   nothing is pending and `garam_account_deletions_stuck` is 0.
+8. **`deletions.json` is deleted**, wherever it was copied to: it says
+   who deleted an account.
 
 ## garam/console
 
