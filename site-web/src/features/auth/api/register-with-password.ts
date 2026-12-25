@@ -20,6 +20,7 @@ import { keepSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
 import { readLocale } from "@/lib/locale-server";
 import { registeredLandingOf } from "@/lib/sign-in-target";
 
+import { AGE_CONFIRMED } from "../age-confirmed";
 import { FORM_INCOMPLETE, refusalIn } from "../refusal-words";
 import { forwardedChain } from "./forwarded-chain";
 
@@ -102,6 +103,7 @@ async function register(
         ...(invitationToken === null ? {} : { invitationToken }),
         username: username.value,
         password: password.value,
+        ageConfirmed: formData.get(AGE_CONFIRMED) === "true",
       } satisfies components["schemas"]["PasswordRegistration"]),
     });
     await keepSessionCookie(response);

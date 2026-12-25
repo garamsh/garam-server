@@ -30,10 +30,10 @@ func TestOAuthStateStore_HoldsOnlyAConsolePathOrAnAuthorizationRequest(t *testin
 	} {
 		state, err := authn.NewToken()
 		require.NoError(t, err)
-		require.NoError(t, s.Issue(ctx, state, time.Minute, path), path)
-		returnPath, err := s.Consume(ctx, state)
+		require.NoError(t, s.Issue(ctx, state, time.Minute, authn.LoginAsked{ReturnPath: path}), path)
+		asked, err := s.Consume(ctx, state)
 		require.NoError(t, err)
-		assert.Equal(t, path, returnPath, "the path is spent with its state")
+		assert.Equal(t, path, asked.ReturnPath, "the path is spent with its state")
 	}
 
 	for _, refused := range []string{
@@ -45,7 +45,7 @@ func TestOAuthStateStore_HoldsOnlyAConsolePathOrAnAuthorizationRequest(t *testin
 	} {
 		token, err := authn.NewToken()
 		require.NoError(t, err)
-		assert.Error(t, s.Issue(ctx, token, time.Minute, refused), refused)
+		assert.Error(t, s.Issue(ctx, token, time.Minute, authn.LoginAsked{ReturnPath: refused}), refused)
 	}
 }
 
@@ -61,10 +61,16 @@ func TestOAuthStateStore_RoundTrip(t *testing.T) {
 
 	state, err := authn.NewToken()
 	require.NoError(t, err)
-	require.NoError(t, s.Issue(ctx, state, time.Minute, "/console/invitations/tok-1"))
-	returnPath, err := s.Consume(ctx, state)
+	want := authn.LoginAsked{ReturnPath: "/console/invitations/tok-1", AgeConfirmed: true}
+	require.NoError(t, s.Issue(ctx, state, time.Minute, want))
+	asked, err := s.Asked(ctx, state)
 	require.NoError(t, err)
-	assert.Equal(t, "/console/invitations/tok-1", returnPath, "the path is spent with its state")
+	assert.Equal(t, want, asked, "asking leaves the state live")
+	asked, err = s.Consume(ctx, state)
+	require.NoError(t, err)
+	assert.Equal(t, want, asked, "what was asked is spent with its state")
+	_, err = s.Asked(ctx, state)
+	assert.ErrorIs(t, err, authn.ErrOAuthStateNotLive)
 
 	_, err = s.Consume(ctx, state)
 	assert.ErrorIs(t, err, authn.ErrOAuthStateNotLive, "a replay reads neither the state nor its path")
@@ -74,22 +80,22 @@ func TestOAuthStateStore_RoundTrip(t *testing.T) {
 	// A state issued with no path answers none.
 	bare, err := authn.NewToken()
 	require.NoError(t, err)
-	require.NoError(t, s.Issue(ctx, bare, time.Minute, ""))
-	returnPath, err = s.Consume(ctx, bare)
+	require.NoError(t, s.Issue(ctx, bare, time.Minute, authn.LoginAsked{}))
+	asked, err = s.Consume(ctx, bare)
 	require.NoError(t, err)
-	assert.Empty(t, returnPath)
+	assert.Equal(t, authn.LoginAsked{}, asked)
 
 	// The schema holds the rule too: a row naming a path off the
 	// console is refused where nothing but the surface writes it.
 	offConsole, err := authn.NewToken()
 	require.NoError(t, err)
-	assert.Error(t, s.Issue(ctx, offConsole, time.Minute, "//evil.example/console"))
+	assert.Error(t, s.Issue(ctx, offConsole, time.Minute, authn.LoginAsked{ReturnPath: "//evil.example/console"}))
 
 	// A state past its lifetime is not live, whether or not the row
 	// naming it is still there.
 	lapsed, err := authn.NewToken()
 	require.NoError(t, err)
-	require.NoError(t, s.Issue(ctx, lapsed, -time.Minute, "/console"))
+	require.NoError(t, s.Issue(ctx, lapsed, -time.Minute, authn.LoginAsked{ReturnPath: "/console"}))
 	_, err = s.Consume(ctx, lapsed)
 	assert.ErrorIs(t, err, authn.ErrOAuthStateNotLive, "a path expires with its state")
 
@@ -97,7 +103,7 @@ func TestOAuthStateStore_RoundTrip(t *testing.T) {
 	// the row above survives its own issue and not the next one.
 	fresh, err := authn.NewToken()
 	require.NoError(t, err)
-	require.NoError(t, s.Issue(ctx, fresh, time.Minute, ""))
+	require.NoError(t, s.Issue(ctx, fresh, time.Minute, authn.LoginAsked{}))
 	var rows int
 	require.NoError(t, p.QueryRow(ctx,
 		"SELECT count(*) FROM oauth_states WHERE state_hash = $1", authn.HashToken(lapsed),
@@ -128,10 +134,10 @@ func TestOAuthStateStore_IssueBoundsTheLiveStates(t *testing.T) {
 	// property the rate limit is read out of.
 	seeded, err := authn.NewToken()
 	require.NoError(t, err)
-	require.NoError(t, s.Issue(ctx, seeded, time.Minute, ""))
+	require.NoError(t, s.Issue(ctx, seeded, time.Minute, authn.LoginAsked{}))
 	fresh, err := authn.NewToken()
 	require.NoError(t, err)
-	assert.ErrorIs(t, s.Issue(ctx, fresh, time.Minute, ""), authn.ErrOAuthStateRateLimited)
+	assert.ErrorIs(t, s.Issue(ctx, fresh, time.Minute, authn.LoginAsked{}), authn.ErrOAuthStateRateLimited)
 	assert.Equal(t, authn.MaxLiveOAuthStates, countRows(t, p,
 		"SELECT count(*) FROM oauth_states"))
 
@@ -140,7 +146,7 @@ func TestOAuthStateStore_IssueBoundsTheLiveStates(t *testing.T) {
 	// stopped writing.
 	_, err = s.Consume(ctx, seeded)
 	require.NoError(t, err)
-	require.NoError(t, s.Issue(ctx, fresh, time.Minute, ""))
+	require.NoError(t, s.Issue(ctx, fresh, time.Minute, authn.LoginAsked{}))
 
 	// A refused issue still prunes: an expired row lying on a full
 	// table is swept by the issue that refuses, so shedding load
@@ -150,7 +156,7 @@ func TestOAuthStateStore_IssueBoundsTheLiveStates(t *testing.T) {
 	require.NoError(t, err)
 	another, err := authn.NewToken()
 	require.NoError(t, err)
-	assert.ErrorIs(t, s.Issue(ctx, another, time.Minute, ""), authn.ErrOAuthStateRateLimited)
+	assert.ErrorIs(t, s.Issue(ctx, another, time.Minute, authn.LoginAsked{}), authn.ErrOAuthStateRateLimited)
 	assert.Equal(t, 0, countRows(t, p,
 		"SELECT count(*) FROM oauth_states WHERE state_hash = 'lapsed'"),
 		"the refused issue still swept the lapsed row")

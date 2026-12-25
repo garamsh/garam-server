@@ -362,6 +362,29 @@ job.
   `platform/migrations/*.up.sql`, and the exact privileges are not
   established.
 
+### The release that draws identifiers
+
+Migration 000218 gives every account the row of how it signs in, and an
+api of a version before finds no account made after it (garam ADR-0421).
+
+1. **The site first.** An api of the version before ignores what the
+   newer site adds, and the newer api makes no account for a site of the
+   version before, which never says the person's age was confirmed.
+2. **A backup of garam's database**, looked at right before the api.
+3. **The api with `api.recreate: true`**, so every api of the version
+   before stops before the first new one starts. The release after goes
+   back to `false`.
+4. **There is no way back to the version before** once anybody made an
+   account: undoing the migration is refused then, and a fault is mended
+   by a later release.
+
+The migration stops and changes nothing where an account's identifier is
+of a shape it does not know: Google's number, `apple-` and 32 hex digits,
+or `local-` and a username. `garam migrate` then leaves version 218
+marked dirty ([deployment-contract.md](./deployment-contract.md) §The
+migrate job), and every later run refuses until
+an operator sets the version back to 217.
+
 ## garam/console
 
 `garam/console` is the web app a signed-in person uses, Next.js on port

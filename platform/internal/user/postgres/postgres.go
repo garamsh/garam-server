@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -34,12 +35,17 @@ func New(pool *pgxpool.Pool) *Store {
 }
 
 // Create persists a new User.
-func (s *Store) Create(ctx context.Context, u *user.User) error {
+func (s *Store) Create(ctx context.Context, u *user.User) error { return insert(ctx, s.q, u) }
+
+// Insert persists a new User in tx, for an account made whole.
+func Insert(ctx context.Context, tx pgx.Tx, u *user.User) error { return insert(ctx, db.New(tx), u) }
+
+func insert(ctx context.Context, q *db.Queries, u *user.User) error {
 	prefs, err := json.Marshal(u.Preferences)
 	if err != nil {
 		return errorx.Wrap(err, "user preferences", errorx.KindInternal)
 	}
-	err = s.q.CreateUser(ctx, db.CreateUserParams{
+	err = q.CreateUser(ctx, db.CreateUserParams{
 		Grn:         u.GRN.String(),
 		Nickname:    u.Nickname,
 		Policies:    strs(u.Policies),

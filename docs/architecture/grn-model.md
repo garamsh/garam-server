@@ -158,13 +158,12 @@ enforces it for another type is not yet decided.
 
 Two prefixes are reserved. A `bot` identifier beginning `reg-` is drawn
 by garam for a bot registered with the organization, and no declaration
-and no bot record takes one. A `user` identifier beginning `local-` names an
-account garam minted from a username and a password, and no sign-in
-provider's subject may claim one: a provider that asserts such a
-subject is refused rather than handed the account it names
-([ADR-0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)).
-The prefix is what keeps the two kinds of account in disjoint spaces,
-so neither can ever resolve to the other's row.
+and no bot record takes one. A `user` identifier is drawn, `usr-` and 32
+hex digits, and is never made from how its person signs in (garam
+ADR-0421). One beginning `local-` names an account made before that from
+a username, and no sign-in provider's subject may claim one: a provider
+that asserts such a subject is refused rather than handed the account it
+names ([sign-in.md](./sign-in.md) §Which account a sign-in leads to).
 
 The same character rule binds every segment before `#`, the service
 and the `type` segments included. Everything before `#` is at most 512

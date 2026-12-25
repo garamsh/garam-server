@@ -168,7 +168,7 @@ func TestGoogleProvider_Exchange(t *testing.T) {
 		issuer.claims["name"] = claimed
 		identity, err := p.Exchange(ctx, "code", "verifier")
 		require.NoError(t, err, name)
-		assert.Equal(t, identity.Subject, identity.Nickname, name)
+		assert.Empty(t, identity.Nickname, name)
 	}
 }
 

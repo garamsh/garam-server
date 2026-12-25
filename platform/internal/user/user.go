@@ -9,6 +9,8 @@
 package user
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"slices"
 	"strings"
 	"time"
@@ -134,6 +136,17 @@ func DefaultPreferences() Preferences {
 func New(g grn.GRN, nickname string) *User {
 	now := time.Now().UTC()
 	return &User{GRN: g, Nickname: nickname, Preferences: DefaultPreferences(), CreatedAt: now, UpdatedAt: now}
+}
+
+// NewGRN draws a user's GRN, `grn:root/iam/user/usr-<32 hex>`: an
+// identifier that says nothing of the person or of how they sign in, and
+// that no other user is given (garam ADR-0421 decision 1).
+func NewGRN() (grn.GRN, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return grn.GRN{}, errorx.Wrap(err, "user: draw an identifier", errorx.KindInternal)
+	}
+	return grn.New(grn.RootOwner, ServiceType, "usr-"+hex.EncodeToString(b)), nil
 }
 
 // NicknameMaxLength is the most characters a nickname holds.

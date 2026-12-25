@@ -8,7 +8,7 @@ import {
   CardFooter,
   CardHeader,
 } from "@garam/design/ui/card";
-import { PasswordRegisterForm, getSession } from "@/features/auth";
+import { RegisterOptions, getSession, listProviders } from "@/features/auth";
 
 import { ApiUnreachableCard } from "../_components/api-unreachable-card";
 import {
@@ -32,6 +32,8 @@ const WORDS = {
     byInvitation: "Joining an organization takes an invitation from it.",
     registered: "Already registered?",
     signIn: "Sign in",
+    ageRequired:
+      "New here? Confirm you are 14 or older, then choose the button again.",
     unreachable: { en: "the registration form", ko: "가입 양식" },
   },
   ko: {
@@ -41,6 +43,7 @@ const WORDS = {
     byInvitation: "조직에는 그 조직의 초대로만 참여합니다.",
     registered: "이미 계정이 있나요?",
     signIn: "로그인",
+    ageRequired: "처음이시면 만 14세 이상인지 확인한 뒤 다시 눌러 주세요.",
     unreachable: { en: "the registration form", ko: "가입 양식" },
   },
 } satisfies Record<Locale, unknown>;
@@ -59,7 +62,7 @@ type Props = {
 };
 
 /**
- * Where anyone creates a password account (ADR-0353). Reached from an
+ * Where anyone creates an account (ADR-0353, garam ADR-0421). Reached from an
  * invitation link, the return path carries its token, so the page
  * names the organization and role and the account joins it; reached
  * without one, the account joins nothing yet. An invitation that can
@@ -70,16 +73,24 @@ type Props = {
  * Sent here from `/login` carrying the issuer's authorization request
  * (garam ADR-0340), the page reads the invitation from the console path
  * that request carries, and the form carries the request on.
+ *
+ * A provider's first sign-in that confirmed no age makes no account and
+ * comes back here as `age=required`, which the page says. Every way to
+ * make one is here with the box that confirms it (`RegisterOptions`).
  */
 export default async function RegisterPage({ searchParams }: Props) {
-  const target = signInTargetOf(await searchParams);
+  const params = await searchParams;
+  const target = signInTargetOf(params);
   const [session, locale] = await Promise.all([getSession(), readLocale()]);
   const words = WORDS[locale];
   if (session.status === "signed-in") redirect(landingOf(target));
   if (session.status === "unreachable") {
     return <ApiUnreachableCard subject={words.unreachable} locale={locale} />;
   }
-  const invitation = await readInvitationContext(target.returnPath, locale);
+  const [providers, invitation] = await Promise.all([
+    listProviders(),
+    readInvitationContext(target.returnPath, locale),
+  ]);
 
   return (
     <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
@@ -94,11 +105,18 @@ export default async function RegisterPage({ searchParams }: Props) {
         )}
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
+        {params.age === "required" && (
+          <p role="status" className="text-pretty break-keep">
+            {words.ageRequired}
+          </p>
+        )}
         {invitation !== null && (
           <InvitationContext context={invitation} locale={locale} />
         )}
         {invitation?.usable === false ? null : (
-          <PasswordRegisterForm
+          <RegisterOptions
+            providers={providers}
+            next={landingOf(target)}
             invitationToken={invitation?.usable ? invitation.token : null}
             continueTo={target.continueTo}
             locale={locale}

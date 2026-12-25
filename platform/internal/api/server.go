@@ -72,6 +72,9 @@ type Server struct {
 	states      authn.OAuthStateStore
 	credentials authn.PasswordCredentialStore
 	attempts    authn.PasswordAttemptStore
+	// signIns says which account each way to sign in leads to (garam
+	// ADR-0421).
+	signIns authn.SignInStore
 	// signUps bounds the sign-ups that present no invitation
 	// (ADR-0353); nil refuses them.
 	signUps authn.SignUpAttemptStore

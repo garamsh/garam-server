@@ -326,15 +326,15 @@ func TestOauthCallback_RecordsTheVerifiedAddress(t *testing.T) {
 	f := callbackFixture(t)
 	f.server.WithSignInAddresses(f.orgs)
 	f.provider.identity.VerifiedEmail = "Ada@Example.com"
-	require.NoError(t, f.states.Issue(testCtx(t), "state-1", time.Minute, ""))
+	require.NoError(t, f.states.Issue(testCtx(t), "state-1", time.Minute, signingUp))
 	require.Equal(t, http.StatusFound, f.callback(t, "state-1").Code)
-	h, ok := f.orgs.signInAddress(userGRNOf("123"))
+	h, ok := f.orgs.signInAddress(f.accountBy(t, "google", "123"))
 	require.True(t, ok)
 	assert.Equal(t, mail.HashOf("ada@example.com"), h)
 
 	f.provider.identity.VerifiedEmail = ""
-	require.NoError(t, f.states.Issue(testCtx(t), "state-2", time.Minute, ""))
+	require.NoError(t, f.states.Issue(testCtx(t), "state-2", time.Minute, signingUp))
 	require.Equal(t, http.StatusFound, f.callback(t, "state-2").Code)
-	_, ok = f.orgs.signInAddress(userGRNOf("123"))
+	_, ok = f.orgs.signInAddress(f.accountBy(t, "google", "123"))
 	assert.False(t, ok)
 }

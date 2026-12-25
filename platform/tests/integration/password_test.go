@@ -358,11 +358,12 @@ func TestRegisterPassword_ADuplicateCarriesNoneOfPostgresText(t *testing.T) {
 		authnpg.NewSessionStore(p), nil,
 		authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p),
-		nil, nil, nil, api.Config{SessionTTL: time.Hour})
+		nil, nil, nil, api.Config{SessionTTL: time.Hour}).
+		WithSignIns(authnpg.NewSignInStore(p))
 	handler := apigen.Handler(srv)
 	register := func(token string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
-			fmt.Sprintf(`{"invitationToken":%q,"username":"alice","password":%q}`, token, integrationPassword)))
+			fmt.Sprintf(`{"invitationToken":%q,"username":"alice","password":%q,"ageConfirmed":true}`, token, integrationPassword)))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -380,8 +381,8 @@ func TestRegisterPassword_ADuplicateCarriesNoneOfPostgresText(t *testing.T) {
 		assert.NotContains(t, rec.Body.String(), leaked,
 			"the response names something only Postgres and the schema know")
 	}
-	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM users WHERE grn = $1",
-		"grn:root/iam/user/local-alice"), "the refused registration wrote no second row")
+	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM users WHERE nickname = $1",
+		"alice"), "the refused registration wrote no second row")
 }
 
 // TestPasswordSignIn_RoundTripAgainstPostgres walks the whole route
@@ -411,7 +412,8 @@ func TestPasswordSignIn_RoundTripAgainstPostgres(t *testing.T) {
 		authnpg.NewSessionStore(p), nil,
 		authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p),
-		nil, nil, nil, api.Config{SessionTTL: time.Hour})
+		nil, nil, nil, api.Config{SessionTTL: time.Hour}).
+		WithSignIns(authnpg.NewSignInStore(p))
 	handler := apigen.Handler(srv)
 
 	post := func(path, body string) *httptest.ResponseRecorder {
@@ -423,11 +425,11 @@ func TestPasswordSignIn_RoundTripAgainstPostgres(t *testing.T) {
 	}
 
 	rec := post("/v1/auth/password/register",
-		fmt.Sprintf(`{"invitationToken":%q,"username":"alice","password":%q}`, token, integrationPassword))
+		fmt.Sprintf(`{"invitationToken":%q,"username":"alice","password":%q,"ageConfirmed":true}`, token, integrationPassword))
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM password_credentials"))
 	assert.Equal(t, 1, countRows(t, p,
-		"SELECT count(*) FROM org_members WHERE user_grn = $1", "grn:root/iam/user/local-alice"))
+		"SELECT count(*) FROM org_members WHERE user_grn = $1", accountOf(t, p, "alice")))
 	assert.Equal(t, 1, countRows(t, p,
 		"SELECT count(*) FROM invitations WHERE token = $1 AND accepted_at IS NOT NULL", token))
 
@@ -465,11 +467,12 @@ func TestPasswordRegistration_WithoutAnInvitationAgainstPostgres(t *testing.T) {
 		authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p),
 		nil, nil, nil, api.Config{SessionTTL: time.Hour}).
+		WithSignIns(authnpg.NewSignInStore(p)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(p))
 	handler := apigen.Handler(srv)
 	signUp := func(username, remote string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
-			fmt.Sprintf(`{"username":%q,"password":%q}`, username, integrationPassword)))
+			fmt.Sprintf(`{"username":%q,"password":%q,"ageConfirmed":true}`, username, integrationPassword)))
 		req.Header.Set("Content-Type", "application/json")
 		req.RemoteAddr = remote
 		rec := httptest.NewRecorder()
@@ -480,7 +483,7 @@ func TestPasswordRegistration_WithoutAnInvitationAgainstPostgres(t *testing.T) {
 	rec := signUp("alice", "203.0.113.7:4000")
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	assert.Equal(t, 1, countRows(t, p,
-		"SELECT count(*) FROM users WHERE grn = $1", "grn:root/iam/user/local-alice"))
+		"SELECT count(*) FROM users WHERE nickname = $1", "alice"))
 	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM password_credentials"))
 	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM org_members"),
 		"no invitation, no membership")
@@ -496,7 +499,7 @@ func TestPasswordRegistration_WithoutAnInvitationAgainstPostgres(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, signUp("one-too-many", "203.0.113.7:4000").Code,
 		"the statement refuses the address past its bound")
 	assert.Equal(t, 0, countRows(t, p,
-		"SELECT count(*) FROM users WHERE grn = $1", "grn:root/iam/user/local-one-too-many"))
+		"SELECT count(*) FROM users WHERE nickname = $1", "one-too-many"))
 	// The control: another address signs up in the same window.
 	assert.Equal(t, http.StatusCreated, signUp("elsewhere", "198.51.100.4:4000").Code)
 }

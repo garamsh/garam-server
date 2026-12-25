@@ -63,6 +63,7 @@ async function registerAccount(
 
   await page.getByLabel("Username").fill(credential.username);
   await page.getByLabel("Password", { exact: true }).fill(credential.password);
+  await page.getByLabel("I am 14 or older").check();
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page).toHaveURL(
@@ -80,9 +81,8 @@ test.describe("password accounts", () => {
   }) => {
     const token = await invitationToken(page, signedIn.orgSlug);
     // The org's own slug: unique to this test, and a username the
-    // character rule accepts. The account it names is a different row
-    // from the seeded user of the same suffix, which the reserved
-    // `local-` prefix is what keeps apart.
+    // character rule accepts. The account it signs in to is not the
+    // seeded user of the same suffix, whose identifier is no username's.
     const username = signedIn.orgSlug;
     const password = newPassword();
     const urls: string[] = [];
@@ -160,6 +160,11 @@ test.describe("password accounts", () => {
     await expect(page.getByLabel("Invitation token")).toHaveCount(0);
     await page.getByLabel("Username").fill(username);
     await page.getByLabel("Password", { exact: true }).fill(newPassword());
+    await page.getByRole("button", { name: "Create account" }).click();
+    // Nothing is sent until the age is confirmed.
+    await expect(page.getByLabel("I am 14 or older")).toBeFocused();
+    await expect(page).toHaveURL("/register");
+    await page.getByLabel("I am 14 or older").check();
     await page.getByRole("button", { name: "Create account" }).click();
 
     // Signed in, on the console, in no organization yet.
