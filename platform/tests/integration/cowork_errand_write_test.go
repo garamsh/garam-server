@@ -23,7 +23,7 @@ import (
 
 // errandWritesMigration is the last migration the page store reads and
 // writes the columns of. A test that takes a schema there names it.
-const errandWritesMigration = 222
+const errandWritesMigration = 224
 
 // lets is a policy service that lets every reader read every page.
 func lets(ids []string) (map[string]bool, error) {

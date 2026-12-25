@@ -54,6 +54,8 @@ sign_in_addresses: user_grn address_hash
 team_mail: writer_grn for_grn holder_grn via_contact
 user_sign_ins: user_grn kind value_hash
 users: grn nickname preferences policies
+webhook_requests: signature event_sealed body_sealed
+webhooks: bot_grn secret_sealed
 `
 
 // columnsKept may hold the person's GRN, or words somebody wrote that
@@ -286,4 +288,5 @@ store_files: role media_type
 store_order_messages: side kind
 store_orders: maker_org_grn product_name for_kind state deleted_maker
 team_mail: id org_grn team_grn direction in_reply_to received via_grn
+webhooks: automation
 `

@@ -48,6 +48,9 @@ var (
 	// Conversations are a person's chats with a bot, whose key seals what
 	// the bot does for a turn (ADR-0418 decision 2).
 	Conversations = Scope{Info: "garam chat conversation 1", Value: "garam chat value 1"}
+	// Webhooks are the addresses that start a person's automations, whose
+	// key seals the secret and what the requests there say.
+	Webhooks = Scope{Info: "garam webhook 1", Value: "garam webhook value 1"}
 )
 
 // ErrSealed is a value that does not open where it stands: it was

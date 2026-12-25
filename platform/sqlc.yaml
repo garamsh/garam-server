@@ -94,6 +94,15 @@ sql:
         omit_unused_structs: true
   - engine: postgresql
     schema: migrations
+    queries: internal/webhook/postgres/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/webhook/postgres/db
+        sql_package: pgx/v5
+        omit_unused_structs: true
+  - engine: postgresql
+    schema: migrations
     queries: internal/registration/postgres/queries.sql
     gen:
       go:

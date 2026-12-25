@@ -39,7 +39,8 @@ the Go package implementing it is in parentheses.
 - [organizations.md](./organizations.md) — the tenant hierarchy
   (`platform/internal/org`)
 - [users.md](./users.md) — human identity (`platform/internal/user`)
-  and its deletion (`platform/internal/account`)
+  and its deletion (`platform/internal/account`), and the webhooks of a
+  person's automations (`platform/internal/webhook`)
 - [sign-in.md](./sign-in.md) — how a person proves who they are, and
   the session that carries the proof afterwards
   (`platform/internal/authn`)
