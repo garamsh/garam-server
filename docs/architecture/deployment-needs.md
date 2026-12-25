@@ -433,11 +433,12 @@ account).
 2. **The api with `api.recreate: true`**: an api of the version before
    does not know an account that is being deleted, so none runs beside
    the new one.
-3. **An alert on `garam_account_deletions_stuck > 0`.** It counts the
-   accounts past their date that could not be erased, and the log line
-   "account not erased" beside it says why. Where it is an organization
-   the person alone owns, an operator finds it another owner or deletes
-   it.
+3. **An alert on `garam_account_deletions_stuck != 0`.** It counts the
+   accounts an hour or more past their date, read from the database
+   before each look and after each account, and is -1 where they could
+   not be counted. The log line "account not erased" beside it says why.
+   Where organizations the person alone owns are in the way it names
+   them, and an operator finds each another owner or deletes it.
 4. **There is no way back to the version before while a deletion
    waits.** `SELECT count(*) FROM users WHERE deletion_requested_at IS
    NOT NULL` tells whether one does; a fault is mended by a later
@@ -447,27 +448,53 @@ The provider of an app connection is asked once to revoke what the
 person had connected. garam keeps nothing to ask with again, so where
 the provider did not answer, the person ends it there.
 
-### Restoring a backup from before accounts were erased
+### Restoring a backup
 
-A backup holds an erased account until the backup itself goes, 70 days
-at most. One of the last seven days holds the date of every deletion
-that has come since, and the api erases those by itself. After restoring
-an older one, or where it is not known, the accounts erased since are
-erased again before anybody reaches the api:
+A backup says of each account what stood when it was made. A deletion
+taken back since stands in it again, with a date that may have passed;
+one asked for since is not in it; and an account erased since is there.
+An api that starts on it would act on that. So after restoring one,
+however young, and before any api runs, the deletions of the database
+being replaced are carried over. The commands run where `garam migrate`
+runs.
 
-1. **The api stays closed**: nothing public leads to it.
-2. **Who was erased is read from the database being replaced**, before
-   it goes: `SELECT subject_grn FROM audit_account_events WHERE change =
-   'deleted'`. Where it is lost, the policy service's database tells:
-   each `entity_id` of its `entities` with `entity_type = 'Iam::User'`
-   and a null `document` is a user who is gone.
-3. **Each is made due in the restored database**: `UPDATE users SET
-   deletion_requested_at = now(), deletion_due_at = now(),
-   deletion_started_at = NULL WHERE grn = ANY(…)`.
-4. **The api starts**, still closed, and erases them within minutes.
-   `SELECT count(*) FROM users WHERE grn = ANY(…)` answers 0, and so
-   does `garam_account_deletions_stuck`.
-5. **The api is opened.**
+1. **Every api is stopped**, and stays so to step 7.
+2. **What the replaced database says is saved**, from the release that
+   runs beside it: `garam account-deletion save > deletions.json`. The
+   file names accounts and organizations by GRN alone.
+3. **The policy service's database is read where step 2 could not be
+   done**, before it is emptied in step 6. Each `entity_id` of its
+   `entities` with `entity_type = 'Iam::User'` and a null `document` is
+   somebody it does not know, who may have been erased or only refused
+   by it. It is a list for a person to check and never one to erase by.
+4. **The backup is restored and `garam migrate up` runs**, since a
+   backup may be older than what step 5 writes.
+5. **The deletions are carried over**:
+   `garam account-deletion restore < deletions.json`. It takes back
+   every deletion that stands in the backup and not in the file, cuts
+   off who asked since, with the date they were told, erases who was
+   erased, and keeps the records of all three, so the next restore knows
+   of them too. An organization that one of them alone owns in the
+   backup is given the owners it had in the replaced database. It may be
+   run again, and ends with an error that names each account left:
+   - **"alone owns"** an organization: it had no other owner in the
+     replaced database, or is no longer there. An operator names who is
+     to own it and runs the command again with
+     `--owner <organization GRN>=<user GRN>`; one that was deleted since
+     the backup is deleted again by that owner once the api runs. Until
+     then the account is cut off and cannot be kept.
+   - Where step 2 could not be done, `restore --lost` takes the place of
+     the file. Everybody whose deletion stands in the backup is given
+     seven days from now to keep the account, and an account a person
+     established was erased is named with `--erased <user GRN>`. Who
+     asked after the backup is not known and asks again.
+6. **The policy service's entities are rebuilt**, because the restored
+   database's sequence is behind what the service has seen
+   ([ADR-0140](./adr/0140-owners-feed-the-policy-service-from-a-dirty-set-of-entities-read-at-delivery-and-a-caller-is-a-closed-list-of-services.md)):
+   `TRUNCATE entities CASCADE` in its database, then
+   `garam policy-feed start`.
+7. **The api starts.** It is opened once `garam policy-feed status` says
+   nothing is pending and `garam_account_deletions_stuck` is 0.
 
 ## garam/console
 

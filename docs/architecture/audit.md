@@ -167,10 +167,10 @@ account's deletion, `deletion_requested`, and taking it back,
 `deletion_cancelled` (garam ADR-0420). Erasing the account deletes these
 rows and leaves one, `deleted`, by which an account is erased again
 where a backup brings it back
-([deployment-needs.md](./deployment-needs.md) §Restoring a backup from
-before accounts were erased). A row is written in the transaction of the
-change: the account and what changed, never a password or a verifier. It
-names no organization and no route reads it yet
+([deployment-needs.md](./deployment-needs.md) §Restoring a backup). A
+row is written in the transaction of the change: the account and what
+changed, never a password or a verifier. It names no organization and no
+route reads it yet
 ([ADR-0378](./adr/0378-a-person-changes-their-own-password-from-a-browser-session-and-every-other-sign-in-ends.md)).
 
 ## Rationale
