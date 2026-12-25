@@ -3369,6 +3369,11 @@ type AccountDeletion struct {
 
 	// HandOver The organizations the person owns that have no active owner but them, whether they are active there themselves or are suspended because they asked for the deletion. The deletion waits until each is handed over or deleted.
 	HandOver []OwnedOrganization `json:"handOver"`
+
+	// Nickname The name of the account, by which its person sees which of their accounts this is.
+	//
+	// Example: Ada
+	Nickname string `json:"nickname"`
 }
 
 // AccountDeletionDue defines model for AccountDeletionDue.

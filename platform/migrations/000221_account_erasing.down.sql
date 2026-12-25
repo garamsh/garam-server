@@ -10,3 +10,4 @@ ALTER TABLE invitations
     ADD CONSTRAINT invitations_accepted_by_fkey FOREIGN KEY (accepted_by) REFERENCES users (grn) NOT VALID;
 DROP INDEX connections_connected_by_idx, contact_intros_entry_idx, cowork_room_members_member_idx,
     cowork_task_laters_user_idx, org_chat_reads_reader_idx, org_chat_settings_owner_idx, org_presence_participant_idx;
+DROP TABLE account_deletion_ledgers;

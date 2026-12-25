@@ -41,7 +41,8 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.deletion.line":
     "지금 모든 곳에서 로그아웃되고, 7일 뒤 계정이 영구히 삭제됩니다.",
   "console.deletion.account": "계정: {name}",
-  "console.deletion.keep": "7일 안에 다시 로그인하면 계정을 유지할 수 있습니다.",
+  "console.deletion.keep":
+    "7일 안에 다시 로그인하면 계정을 유지할 수 있습니다.",
   "console.deletion.service": "연결한 서비스 {n}개의 연결이 지금 끊깁니다.",
   "console.deletion.services": "연결한 서비스 {n}개의 연결이 지금 끊깁니다.",
   "console.deletion.stays":

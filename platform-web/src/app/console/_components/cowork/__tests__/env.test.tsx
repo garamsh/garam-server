@@ -24,7 +24,7 @@ function Named({
   extra?: { everyMember: boolean };
 }) {
   return (
-    <CoworkProvider value={useCoworkEnv(people, NONE, undefined, extra)}>
+    <CoworkProvider env={useCoworkEnv(people, NONE, undefined, extra)}>
       <PersonChip id={id} />
     </CoworkProvider>
   );

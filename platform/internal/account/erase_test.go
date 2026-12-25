@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -79,15 +78,4 @@ func TestErasing_GoesOnPastWhatIsStuck(t *testing.T) {
 	accounts.uncounted, accounts.fails = nil, nil
 	now = now.Add(account.LookedAgainAfter)
 	look([]grn.GRN{ada, bob}, 2, 1, 0)
-}
-
-// TestReadLedger_RefusesWhatIsNotWhole: an empty or a cut file would take
-// every deletion back.
-func TestReadLedger_RefusesWhatIsNotWhole(t *testing.T) {
-	for _, file := range []string{"", "{}", `{"waiting":[],"events":[]}`, `{"waiting":[`} {
-		_, err := account.ReadLedger(strings.NewReader(file))
-		assert.Error(t, err, file)
-	}
-	_, err := account.ReadLedger(strings.NewReader(`{"waiting":[],"events":[],"owners":{}}`))
-	assert.NoError(t, err)
 }

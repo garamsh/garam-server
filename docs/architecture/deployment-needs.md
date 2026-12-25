@@ -450,18 +450,25 @@ the provider did not answer, the person ends it there.
 
 ### Restoring a backup
 
-A backup says of each account what stood when it was made. A deletion
-taken back since stands in it again, with a date that may have passed;
-one asked for since is not in it; and an account erased since is there.
-An api that starts on it would act on that. So after restoring one,
-however young, and before any api runs, the deletions of the database
-being replaced are carried over. The commands run where `garam migrate`
-runs.
+A backup says of each account and organization what stood when it was
+made. A deletion taken back since stands in it again, with a date that
+may have passed; one asked for since is not in it; an account or an
+organization deleted since is there; and so is each sign-in that ended
+since. An api that starts on it would act on that. So after restoring
+one, however young, and before any api runs, the deletions of the
+database being replaced are carried over. The commands run where
+`garam migrate` runs, with the api's `GARAM_IDENTITY_ISSUER` where it
+has one: both compare it, so a file of another environment is refused.
 
 1. **Every api is stopped**, and stays so to step 7.
 2. **What the replaced database says is saved**, from the release that
-   runs beside it: `garam account-deletion save > deletions.json`. The
-   file names accounts and organizations by GRN alone.
+   runs beside it: `garam account-deletion save deletions.json`. It
+   makes the file, readable by its owner alone, and writes over none.
+   The file names accounts and organizations by GRN alone, with when it
+   was saved and which database it is of. That database keeps which
+   files were saved from it, so one saved after the backup was restored
+   in its place is refused in step 5, as is one from before an earlier
+   restore.
 3. **The policy service's database is read where step 2 could not be
    done**, before it is emptied in step 6. Each `entity_id` of its
    `entities` with `entity_type = 'Iam::User'` and a null `document` is
@@ -470,24 +477,41 @@ runs.
 4. **The backup is restored and `garam migrate up` runs**, since a
    backup may be older than what step 5 writes.
 5. **The deletions are carried over**:
-   `garam account-deletion restore < deletions.json`. It takes back
-   every deletion that stands in the backup and not in the file, cuts
-   off who asked since, with the date they were told, erases who was
-   erased, and keeps the records of all three, so the next restore knows
-   of them too. An organization that one of them alone owns in the
-   backup is given the owners it had in the replaced database. It may be
-   run again, and ends with an error that names each account left:
-   - **"alone owns"** an organization: it had no other owner in the
-     replaced database, or is no longer there. An operator names who is
-     to own it and runs the command again with
-     `--owner <organization GRN>=<user GRN>`; one that was deleted since
-     the backup is deleted again by that owner once the api runs. Until
-     then the account is cut off and cannot be kept.
-   - Where step 2 could not be done, `restore --lost` takes the place of
-     the file. Everybody whose deletion stands in the backup is given
-     seven days from now to keep the account, and an account a person
-     established was erased is named with `--erased <user GRN>`. Who
-     asked after the backup is not known and asks again.
+   `garam account-deletion restore deletions.json` prints what it would
+   do, with how many accounts and organizations the database holds and
+   which are erased, deleted and handed over. A person reads that, and
+   the same command with `--confirm` does it:
+   - An organization that is not in the file is deleted again, with what
+     it holds. One of the same GRN that was made at another time is
+     another organization.
+   - A deletion that stands in the backup and not in the file is taken
+     back.
+   - Who asked since is cut off, and who was erased is erased. An
+     account that had not reached its date when the file was saved is
+     given as long again as nobody could sign in to keep it.
+   - An organization that stays, and that only those accounts own in the
+     backup, is given the owners it had in the replaced database. Where
+     all of them joined after the backup it is printed as without an
+     owner, and its owner in the backup is left, cut off and with no way
+     back, until the command is run again with
+     `--owner <organization GRN>=<user GRN>`. No other organization
+     takes one.
+   - Every sign-in ends, of bots on people's own computers too, and
+     every app connection goes, since one that ended after the backup
+     would be good again. Everybody signs in and connects their apps
+     again.
+   - The records of all this are kept, so the next restore knows of
+     them.
+
+It may be run again, and ends with an error that names each account
+   left. Where step 2 could not be done, `restore --lost` takes the
+   place of the file. Everybody whose deletion stands in the backup is
+   given seven days from now to keep the account, and an account a
+   person established was erased is named with `--erased <user GRN>`;
+   one that is not there is refused. An organization such an account
+   alone owns is given to whom `--owner` names. Who asked after the
+   backup is not known and asks again, and an organization deleted after
+   it is deleted again by its owner.
 6. **The policy service's entities are rebuilt**, because the restored
    database's sequence is behind what the service has seen
    ([ADR-0140](./adr/0140-owners-feed-the-policy-service-from-a-dirty-set-of-entities-read-at-delivery-and-a-caller-is-a-closed-list-of-services.md)):
@@ -495,6 +519,8 @@ runs.
    `garam policy-feed start`.
 7. **The api starts.** It is opened once `garam policy-feed status` says
    nothing is pending and `garam_account_deletions_stuck` is 0.
+8. **`deletions.json` is deleted**, wherever it was copied to: it says
+   who deleted an account.
 
 ## garam/console
 
