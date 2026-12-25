@@ -5,16 +5,32 @@ import { createContext, useContext, useEffect } from "react";
 /** An organization the mail under the lists is from. */
 export type MailOrg = { id: string; name: string };
 
+/** One organization mail, as it is listed and read. */
+export type Letter = {
+  id: string;
+  org: string;
+  orgName: string;
+  senderName: string;
+  subject: string;
+  body: string;
+  sentAt: string;
+};
+
 /** What the Inbox tells what is drawn under its lists, and hears back. */
 export const InboxContext = createContext<{
   /** The one organization the lists are narrowed to, by its slug. */
   only?: string;
+  /** Whether notices are listed above the mail, under "Earlier". */
+  noticed?: boolean;
   /**
    * Says whom the mail is from: none where the organizations sent no
    * mail and none of it is missing, and undefined once it is gone.
    */
   mailFrom: (orgs: readonly MailOrg[] | undefined) => void;
-}>({ mailFrom: () => {} });
+  /** The mail read beside the list, by its ID. */
+  opened?: string;
+  open: (letter: Letter, byPointer: boolean) => void;
+}>({ mailFrom: () => {}, open: () => {} });
 
 const slug = (org: string) => org.split("/").pop();
 

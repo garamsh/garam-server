@@ -34,8 +34,6 @@ type Mail struct {
 // words.
 type Waiting struct {
 	Messages int
-	// Tasks are the open ones the bot in the seat is named in.
-	Tasks int
 	// From is at most MaxWriters of who wrote, whoever has waited longest
 	// first.
 	From  []Named
@@ -47,6 +45,9 @@ type Kept struct {
 	// LeftOut is what was confirmed for the bot in it and not given.
 	LeftOut []Right
 	Waiting Waiting
+	// Bots are every bot that is or was in it, whose open tasks are the
+	// seat's.
+	Bots []string
 }
 
 // MailStore keeps what is written to a seat with no bot in it.

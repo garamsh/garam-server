@@ -65,9 +65,10 @@ takes no message to a member's bot.
 `platform/internal/seat` holds the seats: `After` is every step a seat
 takes and what state it leaves it in, and `Store` is a transaction for
 each, under the organization's lock, over the tables of
-`platform/migrations/000210_bot_seats.up.sql` and
-`000211_bot_seat_rights.up.sql`. The routes are garam's
-`api/openapi.yaml` §seat, in `platform/internal/api/seat*.go`:
+`platform/migrations/000210_bot_seats.up.sql`,
+`000211_bot_seat_rights.up.sql` and `000212_bot_seat_tasks.up.sql`. The
+routes are garam's `api/openapi.yaml` §seat, in
+`platform/internal/api/seat*.go`:
 
 - **What an answer shows is decided for its reader.** Instructions go to
   who may register bots, to who is asked and to the bot's owner, and to
@@ -84,11 +85,21 @@ each, under the organization's lock, over the tables of
   gives them to the bot, an approval of before too. A bot that writes to
   one is asked `iam:message.send` of the organization and of each of the
   seat's teams. A seat that is deleted sends each back.
+- **A task may name an empty seat,** and its page is shared with nobody
+  for it. One that names a filled seat goes to the bot in it. A sweep
+  every ten seconds (`MoveSeatTasks`) gives the open tasks of a seat to
+  the bot that came, in the name of who confirmed it and by their right
+  to share each page, and those of a deleted seat back to who gave them.
+  It goes on where it stopped. A page that fails is looked at again for
+  about a day, and keeps back no other. A task that may not go there
+  stays, or is with nobody where the seat is gone, and its giver has one
+  message of all such tasks of theirs. A bot's owner has it in the bot's
+  place.
 
 Each registration has its seat, and the operations below, which write
 none, are followed by triggers on `registered_bots` that keep it in step.
-Not built: tasks at an empty seat. Until the screens for seats are out,
-what follows is how a bot is registered.
+Until the screens for seats are out, what follows is how a bot is
+registered.
 
 **A registered personal bot is a SOUL its owner hands the organization
 by a handshake, and nothing else of it crosses**
