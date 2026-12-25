@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -30,6 +31,9 @@ type Tasks struct {
 	Walked bool
 	Again  []string
 	Last   bool
+	// PassedAt is when a page was last passed, or when they were first
+	// due.
+	PassedAt time.Time
 	// Leaving are, by page, who gave the tasks that were about to be
 	// taken from a deleted seat when a process stopped.
 	Leaving map[string]grn.GRN

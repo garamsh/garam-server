@@ -32,7 +32,7 @@ func (s *Store) TakeTasks(ctx context.Context) (*seat.Tasks, error) {
 	if err != nil {
 		return nil, pgxerr.Classify(err, "take a seat's tasks", nil, nil)
 	}
-	out := &seat.Tasks{ID: row.ID.String(), After: row.AfterPage.String(), Walked: row.Walked, Last: int(row.Tries)+1 >= seat.MaxTaskLooks}
+	out := &seat.Tasks{ID: row.ID.String(), After: row.AfterPage.String(), Walked: row.Walked, Last: int(row.Tries)+1 >= seat.MaxTaskLooks, PassedAt: row.PassedAt.Time}
 	for at, address := range map[*grn.GRN]string{
 		&out.Seat: row.SeatGrn, &out.Organization: row.OrgGrn, &out.To: row.ToBot.String, &out.By: row.ByGrn.String,
 	} {

@@ -50,6 +50,7 @@ type BotSeatTaskMove struct {
 	DueAt     pgtype.Timestamptz
 	Walked    bool
 	Tries     int32
+	PassedAt  pgtype.Timestamptz
 }
 
 type BotSeatTerm struct {

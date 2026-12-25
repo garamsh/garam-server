@@ -327,7 +327,7 @@ RETURNING *;
 SELECT l.page, coalesce(l.giver_grn, '')::text AS giver_grn FROM bot_seat_task_left l WHERE l.seat_grn = @seat_grn AND l.again ORDER BY l.page;
 
 -- name: TaskPast :one
-UPDATE bot_seat_task_moves SET after_page = CASE WHEN walked THEN after_page ELSE @page END, due_at = now() + @hold::interval
+UPDATE bot_seat_task_moves SET after_page = CASE WHEN walked THEN after_page ELSE @page END, due_at = now() + @hold::interval, passed_at = now()
 WHERE id = @id
 RETURNING after_page;
 
@@ -365,7 +365,7 @@ DELETE FROM bot_seat_task_left WHERE seat_grn = @seat_grn AND NOT again;
 -- name: TasksLater :execrows
 -- Has the pages that failed looked at again, later each time and within
 -- an hour, until they were looked at max times.
-UPDATE bot_seat_task_moves m SET walked = true, tries = m.tries + 1,
+UPDATE bot_seat_task_moves m SET walked = true, tries = m.tries + 1, passed_at = now(),
     due_at = now() + least(interval '1 minute' * power(2, least(m.tries, 6)), interval '1 hour')
 WHERE m.id = @id AND m.tries + 1 < @max::integer
     AND EXISTS (SELECT 1 FROM bot_seat_task_left l WHERE l.seat_grn = m.seat_grn AND l.again);

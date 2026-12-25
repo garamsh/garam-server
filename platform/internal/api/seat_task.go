@@ -28,6 +28,10 @@ import (
 // moved.
 const seatTasksAtOnce = 50
 
+// seatTasksStuck is how long no page of a seat is passed before that is
+// somebody's to look at.
+const seatTasksStuck = 24 * time.Hour
+
 // seatDeleted is why a task went back.
 const seatDeleted = "The seat this task was given to was deleted."
 
@@ -206,7 +210,13 @@ func (s *Server) moveSeatTasks(ctx context.Context) {
 			return
 		}
 		if err := s.moveTasksOf(ctx, due); err != nil && ctx.Err() == nil {
-			slog.WarnContext(ctx, "the tasks of a seat are not all moved yet",
+			// What stops every page, such as a policy service that is
+			// restarting, passes by itself. One that goes on does not.
+			level := slog.LevelInfo
+			if time.Since(due.PassedAt) > seatTasksStuck {
+				level = slog.LevelWarn
+			}
+			slog.Log(ctx, level, "the tasks of a seat are not all moved yet", slog.Time("since", due.PassedAt),
 				slog.String("seat", due.Seat.String()), slog.String("error", err.Error()))
 		}
 	}
@@ -419,8 +429,7 @@ func (s *Server) moveSeatTask(ctx context.Context, due *seat.Tasks, page string,
 	for try := 1; p != nil; try++ {
 		var err error
 		past.Giver, err = s.carrySeatTask(ctx, due, p)
-		var all stopped
-		if errors.As(err, &all) || err != nil && ctx.Err() != nil {
+		if err != nil && stopsAll(ctx, err) {
 			return past, err
 		}
 		switch ends := endOf(err); {
@@ -457,6 +466,9 @@ func (s *Server) giveUpSeatTask(ctx context.Context, due *seat.Tasks, page strin
 			past.Giver = giver
 			return past, nil
 		}
+		if stopsAll(ctx, err) {
+			return past, err
+		}
 	}
 	giver := ""
 	if p.err == nil {
@@ -491,9 +503,6 @@ func (s *Server) carrySeatTask(ctx context.Context, due *seat.Tasks, p *seatPlan
 		doc := docOf(due.Organization, n.ID)
 		may, err := s.allowsAll(ctx, questionsOn(&caller{user: &user.User{GRN: due.By}}, doc, []string{org.ActionDocumentManage}))
 		if err != nil {
-			if stopsAll(ctx, err) {
-				err = stopped{err}
-			}
 			return grn.GRN{}, err
 		}
 		p.refused = !may
@@ -577,9 +586,11 @@ func endOf(err error) taskEnd {
 }
 
 // stopsAll says whether err is of no one page: the server is stopping,
-// or the database or the policy service does not answer.
+// the database or the policy service does not answer, or the tasks are
+// another process's.
 func stopsAll(ctx context.Context, err error) bool {
-	return ctx.Err() != nil || errorx.IsKind(err, errorx.KindUnavailable)
+	var all stopped
+	return ctx.Err() != nil || errors.As(err, &all) || errorx.IsKind(err, errorx.KindUnavailable)
 }
 
 // giverOf is who gave the task of n first. One from before that was kept
