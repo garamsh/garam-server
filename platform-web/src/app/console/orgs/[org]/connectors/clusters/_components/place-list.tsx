@@ -3,11 +3,16 @@
 import { Server as ServerIcon } from "lucide-react";
 import Link from "next/link";
 
-import { DataTable, type ColumnDef } from "@/components/data-table";
+import {
+  SettingsEmpty,
+  SettingsList,
+  SettingsRow,
+  SettingsTile,
+} from "@garam/design/settings/frame.tsx";
+
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { EmptyState } from "../../../../../_components/empty-state";
 import {
   ReportsNotice,
   reportOf,
@@ -50,18 +55,6 @@ export type Place =
     }
   | AppPlace;
 
-/** The name a row is sorted and searched by. */
-function nameOf(place: Place): string {
-  switch (place.kind) {
-    case "cluster": {
-      const { manager, controlService, identifier } = place.operator;
-      return `${manager?.name ?? ""} ${identifier} ${controlService?.name ?? ""} ${controlService?.identifier ?? ""}`;
-    }
-    case "app":
-      return `${place.name} ${place.identifier} ${place.app ?? ""}`;
-  }
-}
-
 function idOf(place: Place): string {
   switch (place.kind) {
     case "cluster":
@@ -73,18 +66,7 @@ function idOf(place: Place): string {
 
 const LINK = "underline-offset-4 hover:underline focus-visible:underline";
 
-function Named({ name, of }: { name: React.ReactNode; of?: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="font-medium wrap-anywhere">{name}</span>
-      {of !== undefined && (
-        <span className="text-xs text-muted-foreground">{of}</span>
-      )}
-    </div>
-  );
-}
-
-function PlaceCell({
+function PlaceName({
   place,
   placesHref,
 }: {
@@ -97,56 +79,38 @@ function PlaceCell({
       // names one is the only record left, and its page stays linked.
       const { manager, controlService, identifier } = place.operator;
       const identity = manager ?? controlService;
-      return (
-        <Named
-          name={
-            identity ? (
-              <Link
-                href={`${placesHref}/${identity.identifier}`}
-                className={LINK}
-              >
-                {identity.name}
-              </Link>
-            ) : (
-              identifier
-            )
-          }
-        />
+      return identity ? (
+        <Link href={`${placesHref}/${identity.identifier}`} className={LINK}>
+          {identity.name}
+        </Link>
+      ) : (
+        identifier
       );
     }
     case "app":
-      return (
-        <Named
-          name={
-            place.href === undefined ? (
-              place.name
-            ) : (
-              <Link href={place.href} className={LINK}>
-                {place.name}
-              </Link>
-            )
-          }
-          of={place.app}
-        />
+      return place.href === undefined ? (
+        place.name
+      ) : (
+        <Link href={place.href} className={LINK}>
+          {place.name}
+        </Link>
       );
   }
 }
 
 /** The number of bots a place runs, leading to those bots. */
-function BotsCell({ place, botsHref }: { place: Place; botsHref: string }) {
+function BotCount({ place, botsHref }: { place: Place; botsHref: string }) {
   const t = useTranslator();
   const identifier =
     place.kind === "app" ? place.identifier : place.operator.identifier;
-  if (place.bots === undefined) {
-    return <span className="text-muted-foreground">—</span>;
-  }
+  if (place.bots === undefined) return null;
   return (
     <Link
       href={`${botsHref}?runs=${encodeURIComponent(identifier)}`}
       aria-label={t("places.bots.open", { count: place.bots })}
       className="underline underline-offset-4"
     >
-      {place.bots}
+      {t("places.bots.count", { count: place.bots })}
     </Link>
   );
 }
@@ -206,7 +170,7 @@ function ClusterState({
   return <State tone="neutral" word={t("places.state.noReport")} />;
 }
 
-function StatusCell({
+function PlaceState({
   place,
   reports,
 }: {
@@ -234,13 +198,13 @@ function StatusCell({
 /**
  * Every place of the organization, one row each (ADR-0204): a cluster
  * as its manager and the control service whose record names it
- * (ADR-0124), and a connector's instance. A row is the place's name, its
- * state, how many bots it runs and, for an instance, what a person does
- * with it. Search still matches identifiers. Where `reports` is given, a
- * manager's state follows its last contact (#1047); a page passes null
- * where the server denies the caller that read.
+ * (ADR-0124), and a connector's instance. A row is the place's name,
+ * how many bots it runs, its state and, for an instance, what a person
+ * does with it. Where `reports` is given, a manager's state follows its
+ * last contact (#1047); a page passes null where the server denies the
+ * caller that read.
  */
-export function PlaceTable({
+export function PlaceList({
   org,
   botsHref,
   placesHref,
@@ -256,62 +220,57 @@ export function PlaceTable({
 }) {
   const t = useTranslator();
   const read = useOperatorReports(reports);
-  const columns: ColumnDef<Place, unknown>[] = [
-    {
-      id: "place",
-      header: t("places.col.place"),
-      accessorFn: nameOf,
-      cell: ({ row }) => (
-        <PlaceCell place={row.original} placesHref={placesHref} />
-      ),
-    },
-    {
-      id: "status",
-      header: t("places.col.status"),
-      enableSorting: false,
-      enableGlobalFilter: false,
-      cell: ({ row }) => <StatusCell place={row.original} reports={read} />,
-    },
-    {
-      id: "bots",
-      header: t("places.col.bots"),
-      enableSorting: false,
-      enableGlobalFilter: false,
-      cell: ({ row }) => <BotsCell place={row.original} botsHref={botsHref} />,
-    },
-    {
-      id: "actions",
-      header: () => <span className="sr-only">{t("places.col.actions")}</span>,
-      enableSorting: false,
-      enableGlobalFilter: false,
-      cell: ({ row: { original: place } }) =>
-        place.kind === "app" ? (
-          <ClusterRowMenu
-            org={org}
-            installation={place.installation}
-            instance={place.identifier}
-            name={place.name}
-            version={place.version}
-            upgradable={place.app === undefined}
-            canDisconnect={place.canDisconnect}
-          />
-        ) : null,
-    },
-  ];
-
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {read !== null && (
         <ReportsNotice read={read} operatorsHref={placesHref} />
       )}
-      <DataTable
-        label={t("places.table")}
-        columns={columns}
-        data={places}
-        getRowId={idOf}
-        search={{ placeholder: t("places.search") }}
-        empty={<EmptyState icon={ServerIcon} title={t("places.empty")} />}
-      />
+      {places.length === 0 ? (
+        <SettingsEmpty>{t("places.empty")}</SettingsEmpty>
+      ) : (
+        <SettingsList label={t("places.table")}>
+          {places.map((place) => (
+            <li key={idOf(place)}>
+              <SettingsRow
+                leading={
+                  <SettingsTile>
+                    <ServerIcon />
+                  </SettingsTile>
+                }
+                title={
+                  <span className="min-w-0 wrap-anywhere">
+                    <PlaceName place={place} placesHref={placesHref} />
+                  </span>
+                }
+                detail={
+                  <span className="flex flex-wrap gap-x-2">
+                    {place.kind === "app" && place.app !== undefined && (
+                      <span>{place.app}</span>
+                    )}
+                    <BotCount place={place} botsHref={botsHref} />
+                  </span>
+                }
+                wrap
+              >
+                <span data-slot="place-state">
+                  <PlaceState place={place} reports={read} />
+                </span>
+                {place.kind === "app" && (
+                  <ClusterRowMenu
+                    org={org}
+                    installation={place.installation}
+                    instance={place.identifier}
+                    name={place.name}
+                    version={place.version}
+                    upgradable={place.app === undefined}
+                    canDisconnect={place.canDisconnect}
+                  />
+                )}
+              </SettingsRow>
+            </li>
+          ))}
+        </SettingsList>
+      )}
     </div>
   );
 }

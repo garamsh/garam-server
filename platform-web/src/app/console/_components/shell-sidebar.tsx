@@ -1,13 +1,17 @@
 "use client";
 
 import { Menu, Package, Plus, Receipt, UserRound } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { MenuColumn, useMenuWidth } from "@garam/design/menu/column.tsx";
 import { type MenuEnv, MenuProvider } from "@garam/design/menu/env.tsx";
 import { MENU_WIDTH } from "@garam/design/menu/width.ts";
-import { type MenuRow, SpaceMenu } from "@garam/design/menu/space-menu.tsx";
+import {
+  type MenuRow,
+  SettingsRow,
+  SpaceMenu,
+} from "@garam/design/menu/space-menu.tsx";
 import type { Word } from "@garam/design/menu/words.ts";
 import { Button } from "@garam/design/ui/button";
 import {
@@ -51,6 +55,8 @@ import {
   useOrgShell,
 } from "./org-shell";
 import { PresenceBeat } from "./presence-beat";
+import { useSettingsMenu } from "./settings/menu";
+import { settingsHref, settingsKeyOf } from "./settings/nav";
 import {
   MY_MENU,
   ORG_MENU,
@@ -60,7 +66,7 @@ import {
   type ShellEntry,
   type ShellItem,
 } from "./shell-menu";
-import { AppSettingsMenu, UserMenu } from "./user-menu";
+import { UserMenu } from "./user-menu";
 
 type Props = {
   orgs: readonly ConsoleOrg[] | null;
@@ -103,11 +109,6 @@ function ItemRow({
   );
   return (
     <li>
-      {item.group && !hidden.has(item.segment) && (
-        <p className="px-2 pt-2.5 pb-1 text-caption font-medium text-muted-foreground">
-          {t(item.group)}
-        </p>
-      )}
       {!hidden.has(item.segment) && (
         <IntentLink
           href={itemHref(org, item)}
@@ -161,7 +162,7 @@ const REPORTING: ReadonlySet<string> = new Set([
   "orgs",
   "bots",
   "documents",
-  "sessions",
+  "settings",
   "store",
 ]);
 
@@ -194,7 +195,6 @@ function useRows(org: string | null, onNavigate?: () => void) {
   const yours = useYoursCount();
   const openChat = useSearchParams().get("with");
   const hidden = new Set(shell?.hidden);
-  const role = shell?.role ?? null;
   const segment = location.kind === "org" ? location.section.segment : null;
   // A row drawn before what the page reports would move or change where
   // it leads under the pointer, so it is not drawn until the report is
@@ -206,16 +206,16 @@ function useRows(org: string | null, onNavigate?: () => void) {
     reported &&
     chats === undefined &&
     location.kind === "org" &&
-    entryOf(location.section.segment, role)?.id === "chat";
+    entryOf(location.section.segment)?.id === "chat";
 
   const row = (entry: ShellEntry): MenuRow => {
-    const shown = shownItems(entry, role, hidden);
+    const shown = shownItems(entry, hidden);
     const sublist = sublistOf(entry, shown);
     // The entry that holds the page on screen is the one unfolded.
     const open =
       segment === null
         ? location.kind === entry.id
-        : entryOf(segment, role)?.id === entry.id;
+        : entryOf(segment)?.id === entry.id;
     const unfolded = open && sublist !== null && org !== null;
     const label = t(entry.label);
     const add =
@@ -329,8 +329,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
     entries
       .filter(
         (entry) =>
-          entry.items.length === 0 ||
-          shownItems(entry, role, hidden).length > 0,
+          entry.items.length === 0 || shownItems(entry, hidden).length > 0,
       )
       .map(row);
 
@@ -424,7 +423,20 @@ function SidebarContent({
     location.kind === "org" &&
     location.org === org &&
     location.section.segment === "cowork";
-  const cameFrom = useCameFrom(cowork, org ?? "");
+  const screen =
+    location.kind !== "org" || location.org === org
+      ? settingsKeyOf(location)
+      : undefined;
+  // Both menus that are entered lead back to the last page outside them.
+  const cameFrom = useCameFrom(cowork || screen !== undefined, org ?? "");
+  const home = org === null ? "/console/orgs" : orgHref(org, "");
+  const settings = useSettingsMenu({
+    org,
+    current: screen,
+    back: cameFrom ?? home,
+    onNavigate,
+  });
+  const router = useRouter();
   const env = useMenuEnv();
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -451,7 +463,8 @@ function SidebarContent({
           join={{ href: "/console/orgs", onSelect: onNavigate }}
           search={openPalette}
           inside={
-            cowork
+            settings?.inside ??
+            (cowork
               ? {
                   title: t("shell.menu.cowork"),
                   back: { href: cameFrom ?? orgHref(org, "") },
@@ -459,7 +472,7 @@ function SidebarContent({
                   find: { label: t("cowork.find"), run: openCoworkPalette },
                   content: <CoworkEntered org={org} onNavigate={onNavigate} />,
                 }
-              : undefined
+              : undefined)
           }
           mine={mine}
           organization={organization}
@@ -471,9 +484,20 @@ function SidebarContent({
               {location.kind === "org" && <PresenceBeat org={location.org} />}
             </>
           }
-          settings={<AppSettingsMenu />}
+          settings={
+            screen === undefined ? (
+              <SettingsRow
+                label={t("shell.settings")}
+                onClick={() => {
+                  onNavigate?.();
+                  router.push(settingsHref("profile", org));
+                }}
+              />
+            ) : undefined
+          }
         />
       </MenuProvider>
+      {settings?.find}
     </div>
   );
 }
@@ -557,16 +581,18 @@ export function ShellTopBar(read: Props) {
         : location.kind === "org" && location.section.segment === "mail"
           ? t("shell.menu.inbox")
           : null;
-  const name = chatOf
-    ? t("chat.title")
-    : own
-      ? own
-      : location.kind === "org"
-        ? (props.orgs?.find((org) => org.slug === location.org)?.name ??
-          location.org)
-        : location.kind === "store"
-          ? t("store.title")
-          : "garam";
+  const name = settingsKeyOf(location)
+    ? t("prefs.title")
+    : chatOf
+      ? t("chat.title")
+      : own
+        ? own
+        : location.kind === "org"
+          ? (props.orgs?.find((org) => org.slug === location.org)?.name ??
+            location.org)
+          : location.kind === "store"
+            ? t("store.title")
+            : "garam";
   return (
     <div className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-2 backdrop-blur group-has-[[data-own-bar]]/console:hidden group-has-[[data-thread]]/console:hidden md:hidden">
       <Sheet open={open} onOpenChange={setOpen}>

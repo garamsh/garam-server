@@ -120,9 +120,9 @@ describe("the bot clusters group's clusters", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: /Bot clusters/ }),
     ).toHaveTextContent("Bot clusters1");
-    const [, row] = screen.getAllByRole("row");
+    const [row] = screen.getAllByRole("listitem");
     expect(
-      within(row).getByRole("link", { name: "Field cluster one" }),
+      within(row!).getByRole("link", { name: "Field cluster one" }),
     ).toHaveAttribute(
       "href",
       "/console/orgs/acme/connectors/clusters/field-one",
@@ -145,7 +145,7 @@ describe("the bot clusters group's clusters", () => {
     ).toHaveTextContent("Bot clusters2");
     // The one is not connected; the other is a control service nothing
     // pairs with it.
-    const [, first, second] = screen.getAllByRole("row");
+    const [first, second] = screen.getAllByRole("listitem");
     expect(first).toHaveTextContent("Not connected");
     expect(second).not.toHaveTextContent(/·\s*last contact/);
     expect(
@@ -158,9 +158,9 @@ describe("the bot clusters group's clusters", () => {
 
     await renderPage();
 
-    const [, row] = screen.getAllByRole("row");
+    const [row] = screen.getAllByRole("listitem");
     expect(
-      within(row).getByRole("link", { name: control.name }),
+      within(row!).getByRole("link", { name: control.name }),
     ).toBeInTheDocument();
     expect(row).toHaveTextContent("Not connected");
     expect(
@@ -251,7 +251,7 @@ describe("the bot clusters group's clusters", () => {
     // The banner says it once; no empty list under it says it again.
     expect(screen.getByText("No bot cluster yet")).toBeInTheDocument();
     expect(screen.queryByText("No bot clusters yet")).not.toBeInTheDocument();
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 
   it("says the list was refused rather than empty when garam answers 403", async () => {

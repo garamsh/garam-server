@@ -187,6 +187,7 @@ export {
   type OrgMailList,
 } from "./api/org-mail";
 export type { ListHow } from "./api/every-org";
+export { lookupBotAccess, type BotAccess } from "./api/bot-access";
 export {
   lookupOrgEvents,
   type OrgEvent,

@@ -48,22 +48,6 @@ export const adminEn = {
   "admin.overview.mailRefused":
     "The mail wasn't sent. Check the subject and the message.",
   "admin.overview.mailSent": "Mailed {count} members",
-  "admin.overview.eventMemberJoined": "{who} joined as {role}",
-  "admin.overview.eventInvitationAccepted":
-    "{who} accepted an invitation as {role}",
-  "admin.overview.eventBotRegistered": "{who} registered {bot}",
-  "admin.overview.eventBotEnded": "{who}'s registration of {bot} ended",
-  "admin.overview.eventBotModelLimit":
-    "{who} reached its {limit} limit on {model} ({route})",
-  "admin.overview.eventAppDeleted":
-    "{connector} was removed: {who} deleted the connector",
-  "admin.overview.eventAppUnpublished":
-    "{connector} was removed: {who} made the connector private",
-  "admin.overview.eventAppOwnerDeleted":
-    "{connector} was removed: {who}, which owned it, was deleted",
-  "admin.overview.eventBotsLeft":
-    "{event}. Bots that ran through it stay on your clusters: {n}",
-  "admin.overview.eventMailSent": "{who} mailed everyone: {subject}",
   "admin.overview.subject.events": "its recent events",
   "admin.overview.unknownFigure": "unknown",
   "admin.members.title": "Members",

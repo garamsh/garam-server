@@ -18,7 +18,10 @@ import { checkPermissions } from "@/lib/permission-check";
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { orgHref } from "../../../../_components/navigation";
 import { RefusedRead } from "../../../../_components/refused-read";
-import { Section } from "../../../../_components/section";
+import {
+  SettingsEmpty,
+  SettingsSection,
+} from "../../../../_components/settings/frame";
 import { ServiceList } from "./service-list";
 
 // What garam's callback says of a connect it finished (ADR-0342).
@@ -111,7 +114,7 @@ export async function ServiceGroup({
   const complete = accounts === "ok" && apps.status === "ok";
 
   return (
-    <Section region title={t("connections.group")}>
+    <SettingsSection id="services" title={t("connections.group")}>
       {accounts === "unreachable" ? (
         <ApiUnreachable subject={t("connections.subject")} />
       ) : accounts === "forbidden" ? (
@@ -161,11 +164,9 @@ export async function ServiceGroup({
         />
       ) : (
         complete && (
-          <p role="note" className="text-muted-foreground">
-            {t("connections.empty")}
-          </p>
+          <SettingsEmpty>{t("connections.empty")}</SettingsEmpty>
         )
       )}
-    </Section>
+    </SettingsSection>
   );
 }

@@ -215,7 +215,7 @@ test.describe("operators", () => {
     await expectHydrated(page);
     // The seeded Operator and aurora: two rows for four identities.
     await expect(
-      page.locator("#bot-clusters tbody").getByRole("row"),
+      page.locator("#bot-clusters").getByRole("listitem"),
     ).toHaveCount(2);
     const row = page
       .getByRole("row")

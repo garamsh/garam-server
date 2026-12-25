@@ -1,6 +1,9 @@
 // The words of the organization settings leftovers, in English.
 export const settingsEn = {
   "settings.delete.button": "Delete organization",
+  "settings.delete.short": "Delete",
+  "settings.delete.row": "Delete {name}",
+  "settings.delete.line": "Every member, bot and document goes with it",
   "settings.delete.title": "Delete {name}?",
   "settings.delete.consequence":
     "Deletes the organization and everything it holds, for good.",
@@ -57,4 +60,12 @@ export const settingsEn = {
   "settings.deleteThis": "Delete this organization",
   "settings.sectionsOf": "{title} sections",
   "settings.dangerZone": "Danger zone",
+  "settings.members.invite": "Invite",
+  "settings.members.more": "More for members",
+  "settings.members.teamsUnread": "Some teams could not be read.",
+  "settings.invitation.member": "Invitation as a member",
+  "settings.invitation.admin": "Invitation as an admin",
+  "settings.invitation.owner": "Invitation as an owner",
+  "settings.invitation.row": "Sent by {by} {sent}, expires {expires}",
+  "settings.invitation.revoke": "Cancel the invitation sent {sent}",
 } as const;

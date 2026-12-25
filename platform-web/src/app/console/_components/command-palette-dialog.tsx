@@ -193,11 +193,9 @@ const SECTION_TERMS: Readonly<Record<string, MessageKey>> = {
   members: "palette.terms.members",
   teams: "palette.terms.teams",
   permissions: "palette.terms.permissions",
-  projects: "palette.terms.projects",
   audit: "palette.terms.audit",
   connectors: "palette.terms.connectors",
   settings: "palette.terms.settings",
-  overview: "palette.terms.overview",
   "registered-bots": "palette.terms.registered-bots",
 };
 
@@ -272,7 +270,9 @@ export function CommandPaletteDialog({
 
   const hidden = new Set(shell?.hidden);
   const sections = org
-    ? CONSOLE_SECTIONS.filter((entry) => !hidden.has(entry.segment))
+    ? CONSOLE_SECTIONS.filter(
+        (entry) => !entry.unlisted && !hidden.has(entry.segment),
+      )
     : [];
   // Objects are found, not browsed: an organization lists too many to
   // scroll, so they are searched for once something is typed.

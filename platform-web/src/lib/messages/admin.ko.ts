@@ -51,23 +51,6 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.overview.mailRefused":
     "메일을 보내지 못했습니다. 제목과 내용을 확인해 주세요.",
   "admin.overview.mailSent": "구성원 {count}명에게 보냈습니다",
-  "admin.overview.eventMemberJoined": "{who}님이 {role}(으)로 들어왔습니다",
-  "admin.overview.eventInvitationAccepted":
-    "{who}님이 {role} 초대를 수락했습니다",
-  "admin.overview.eventBotRegistered": "{who}님이 {bot}을(를) 등록했습니다",
-  "admin.overview.eventBotEnded": "{who}님의 {bot} 등록이 끝났습니다",
-  "admin.overview.eventBotModelLimit":
-    "{who} 봇이 {model}({route})에서 {limit} 한도에 닿았습니다",
-  "admin.overview.eventAppDeleted":
-    "{connector} 커넥터가 제거되었습니다: {who}에서 커넥터를 삭제했습니다",
-  "admin.overview.eventAppUnpublished":
-    "{connector} 커넥터가 제거되었습니다: {who}에서 커넥터를 비공개로 바꿨습니다",
-  "admin.overview.eventAppOwnerDeleted":
-    "{connector} 커넥터가 제거되었습니다: {who} 조직이 삭제되었습니다",
-  "admin.overview.eventBotsLeft":
-    "{event}. 이 커넥터로 돌리던 봇 {n}개가 조직의 클러스터에 남아 있습니다",
-  "admin.overview.eventMailSent":
-    "{who}님이 모두에게 메일을 보냈습니다: {subject}",
   "admin.overview.subject.events": "최근 활동",
   "admin.overview.unknownFigure": "알 수 없음",
   "admin.members.title": "구성원",

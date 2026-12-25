@@ -3,6 +3,9 @@ import type { settingsEn } from "./settings.en";
 
 export const settingsKo: Record<keyof typeof settingsEn, string> = {
   "settings.delete.button": "조직 삭제",
+  "settings.delete.short": "삭제",
+  "settings.delete.row": "{name} 삭제",
+  "settings.delete.line": "모든 구성원과 봇, 문서가 함께 지워집니다",
   "settings.delete.title": "{name}을(를) 삭제할까요?",
   "settings.delete.consequence": "조직과 그 안의 모든 것을 영구히 삭제합니다.",
   "settings.delete.pending": "삭제하는 중…",
@@ -57,4 +60,12 @@ export const settingsKo: Record<keyof typeof settingsEn, string> = {
   "settings.deleteThis": "이 조직 삭제",
   "settings.sectionsOf": "{title} 섹션",
   "settings.dangerZone": "위험 구역",
+  "settings.members.invite": "초대",
+  "settings.members.more": "구성원 더보기",
+  "settings.members.teamsUnread": "일부 팀을 읽지 못했습니다.",
+  "settings.invitation.member": "구성원으로 초대",
+  "settings.invitation.admin": "관리자로 초대",
+  "settings.invitation.owner": "소유자로 초대",
+  "settings.invitation.row": "{by} 님이 {sent} 보냄, {expires} 만료",
+  "settings.invitation.revoke": "{sent}에 보낸 초대 취소",
 };

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 
 import { Banner } from "@garam/design/components/banner";
-import { Button } from "@garam/design/ui/button";
+import { SettingsButton } from "@garam/design/settings/frame.tsx";
 import type { OrgDeletionPreview } from "@/features/orgs";
 import { deleteOrg, type DeleteOrgState } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -59,9 +59,13 @@ export function DeleteOrgDialog({
   return (
     <ActionDialog
       trigger={
-        <Button variant="destructive" disabled={!hydrated}>
-          {t("settings.delete.button")}
-        </Button>
+        <SettingsButton
+          className="text-danger"
+          aria-label={t("settings.delete.button")}
+          disabled={!hydrated}
+        >
+          {t("settings.delete.short")}
+        </SettingsButton>
       }
       title={t("settings.delete.title", { name })}
       action={deleteOrg}
