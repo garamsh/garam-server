@@ -132,7 +132,7 @@ func TestMigration000190_AnIdentifierIsOneBots(t *testing.T) {
 		require.NoError(t, err, "a bot declared before goes on: %s", id)
 		assert.False(t, created)
 	}
-	listed, err := chatpg.New(p).Bots(ctx, org)
+	listed, err := chatpg.New(p, nil).Bots(ctx, org)
 	require.NoError(t, err)
 	assert.Len(t, listed, 2)
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_parties WHERE grn = $1`, botOf(registered).String()))

@@ -36,6 +36,7 @@ import (
 	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/document/yjs"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	dpoppg "github.com/garamsh/garam-server/platform/internal/dpop/postgres"
@@ -333,9 +334,9 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
 		WithProducts(productpg.New(pool)).
-		WithChat(chatpg.New(pool)).
+		WithChat(chatpg.New(pool, documents)).
 		WithSuggestions(suggested, suggestions).
-		WithChatWorks(chatpg.NewWorks(workKeys(pool, keys), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
+		WithChatWorks(chatpg.NewWorks(documents.Scoped(seal.Conversations), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
 		WithWorkNames(names).
 		WithOrgEvents(orgeventpg.New(pool)).
 		WithPresence(presences).
@@ -368,7 +369,7 @@ func serveAPI(cmd *cobra.Command) error {
 	// A page's updates are kept for thirty days (ADR-0380).
 	go documents.ForgetHistory(ctx, historyForgottenEvery)
 	// The output of a bot's steps is kept for seven days (ADR-0418).
-	go chat.SweepOutputs(ctx, chatpg.New(pool), chat.OutputSweep, func(err error) {
+	go chat.SweepOutputs(ctx, chatpg.New(pool, documents), chat.OutputSweep, func(err error) {
 		obs.logger.Warn("old step output was not removed", slog.String("error", err.Error()))
 	})
 	// What a webhook's request said is kept for seven days (garam

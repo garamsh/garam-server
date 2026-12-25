@@ -13,6 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// sealedMessagesMigration is 000233's number, and beforeSealedMessages
+// that of the one before it.
+const (
+	sealedMessagesMigration = 233
+	beforeSealedMessages    = 232
+)
+
 const (
 	mig233Org  = "grn:root/iam/org/mig233"
 	mig233Ada  = "grn:root/iam/user/mig233-ada"
@@ -65,7 +72,7 @@ func at233(t *testing.T, name string) (*migrate.Migrate, *pgxpool.Pool) {
 	m, err := migrate.New("file://"+migrationsDir(t), url)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Migrate(errandWritesMigration))
+	require.NoError(t, m.Migrate(beforeSealedMessages))
 	p, err := pgxpool.New(t.Context(), url)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
@@ -99,7 +106,7 @@ func TestMigration000233_ARowHoldsOneFormOfItsText(t *testing.T) {
 		return countRows(t, p, `SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema()`)
 	}
 	before := columns()
-	require.NoError(t, m.Migrate(227))
+	require.NoError(t, m.Migrate(sealedMessagesMigration))
 	for table, insert := range mig233Rows {
 		texts := mig233Texts(table)
 		execSQL(t, p, insert)
@@ -128,7 +135,7 @@ func TestMigration000233_ARowHoldsOneFormOfItsText(t *testing.T) {
 		}
 	}
 
-	require.ErrorContains(t, m.Migrate(errandWritesMigration), "garam cowork unseal --messages", "the way back stops while a row is sealed")
+	require.ErrorContains(t, m.Migrate(beforeSealedMessages), "garam cowork unseal --messages", "the way back stops while a row is sealed")
 	require.NoError(t, m.Force(233))
 	for table := range mig233Rows {
 		set := []string{"key_version = 0"}
@@ -137,20 +144,20 @@ func TestMigration000233_ARowHoldsOneFormOfItsText(t *testing.T) {
 		}
 		execSQL(t, p, `UPDATE `+table+` SET `+strings.Join(set, ", "))
 	}
-	require.NoError(t, m.Migrate(errandWritesMigration))
+	require.NoError(t, m.Migrate(beforeSealedMessages))
 	assert.Equal(t, before, columns())
 	for table := range mig233Rows {
 		assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM `+table+` WHERE `+mig233Texts(table)[0]+` = 'said'`), table)
 	}
 	refusedBy(t, p, "org_messages_body_check", `UPDATE org_messages SET body = ''`)
-	require.NoError(t, m.Migrate(227), "and the way up goes over it again")
+	require.NoError(t, m.Migrate(sealedMessagesMigration), "and the way up goes over it again")
 }
 
 // TestMigration000233_ACompletedMessageHoldsNoForm completes a sealed
 // message.
 func TestMigration000233_ACompletedMessageHoldsNoForm(t *testing.T) {
 	m, p := at233(t, "completed")
-	require.NoError(t, m.Migrate(227))
+	require.NoError(t, m.Migrate(sealedMessagesMigration))
 	execSQL(t, p, seal227("messages", "1"))
 	const complete = `UPDATE messages SET claim_id = 'c', claimed_at = now(), claim_expires_at = now(), completed_at = now(), body = NULL`
 	refusedBy(t, p, "messages_sealed_check", complete)
@@ -162,7 +169,7 @@ func TestMigration000233_ACompletedMessageHoldsNoForm(t *testing.T) {
 // every byte.
 func TestMigration000233_AWaitingPieceGoesToItsBotAsItStands(t *testing.T) {
 	m, p := at233(t, "given")
-	require.NoError(t, m.Migrate(227))
+	require.NoError(t, m.Migrate(sealedMessagesMigration))
 	execSQL(t, p, seal227("bot_seat_mail", "3"))
 	execSQL(t, p, mig233Rows["bot_seat_mail"])
 	execSQL(t, p, `DELETE FROM registered_bot_mail`)
@@ -181,7 +188,7 @@ func TestMigration000233_AWaitingPieceGoesToItsBotAsItStands(t *testing.T) {
 // each, with how the one in plaintext began.
 func TestMigration000233_AnUndeliveredPieceIsToldWithoutWhatIsSealed(t *testing.T) {
 	m, p := at233(t, "undelivered")
-	require.NoError(t, m.Migrate(227))
+	require.NoError(t, m.Migrate(sealedMessagesMigration))
 	execSQL(t, p, seal227("bot_seat_mail", "1"))
 	execSQL(t, p, mig233Rows["bot_seat_mail"])
 	execSQL(t, p, `DELETE FROM registered_bot_mail`)
@@ -199,7 +206,7 @@ func TestMigration000233_AnUndeliveredPieceIsToldWithoutWhatIsSealed(t *testing.
 // goes, and all go with their organization.
 func TestMigration000233_AKeyStaysWhileAMessageIsUnderIt(t *testing.T) {
 	m, p := at233(t, "keys")
-	require.NoError(t, m.Migrate(227))
+	require.NoError(t, m.Migrate(sealedMessagesMigration))
 	tables := []string{}
 	for table := range mig233Rows {
 		tables = append(tables, table)

@@ -100,7 +100,7 @@ func newDesktopWorld(t *testing.T) *desktopWorld {
 	w.srv.WithIdentity(w.issuer).
 		WithBotRecords(botrecordpg.New(p), botpg.New(p)).
 		WithPresence(presencepg.New(p)).
-		WithChat(chatpg.New(p)).
+		WithChat(chatpg.New(p, keySpace(t, p))).
 		WithProducts(productpg.New(p)).
 		WithMarket(productpg.New(p)).
 		WithContacts(contact.NewService(contactpg.New(p)), operator.NewLimiter(operator.LimiterConfig{

@@ -235,6 +235,18 @@ var sealedTables = []table{
 		row:     "t.owner_grn || ' ' || t.bot_grn || ' ' || t.row_id::text",
 		columns: []column{{"name_sealed", botwork.ColumnName, asGiven}}, scope: &seal.WorkNames, unnamed: true,
 	},
+	ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", column{"body", chat.ColumnMessage, asText}),
+	ofMessages("org_chat_settings", "''", column{"name", chat.ColumnChatName, asText}),
+}
+
+// ofMessages answers the description of a table of what people and bots
+// write to one another: each row is its organization's, and is sealed
+// under a key of its own.
+func ofMessages(name, row string, columns ...column) table {
+	return table{
+		name: name, from: name + " t", lock: "t", owner: "t.org_grn", page: "t.id", key: "t.id", sub: "0", row: row,
+		columns: columns, scope: &seal.Messages, message: true,
+	}
 }
 
 // ofConversation joins a row that names its turn to the turn's
@@ -389,10 +401,7 @@ func (t table) openScoped(ctx context.Context, q *queries, owner seal.Owner, r s
 			continue
 		}
 		if out[i], err = page.Open(seal.Place{Column: c.bound, Row: r.row}, r.values[i]); err != nil {
-			if t.unnamed {
-				return nil, errorx.Wrap(err, c.bound)
-			}
-			return nil, errorx.Wrap(err, c.bound+" of "+r.row)
+			return nil, errorx.Wrap(err, c.bound)
 		}
 	}
 	return out, nil

@@ -154,14 +154,62 @@ func TestCoworkCheck_HoldsAndWaitsForNoRow(t *testing.T) {
 }
 
 // TestCoworkCommand_UnsealingTheMessagesLeavesTheCoworkSealed holds
-// that a release which seals the Cowork alone finds it as it was.
+// that a release which seals the Cowork alone finds it as it was, and
+// every message in plaintext.
 func TestCoworkCommand_UnsealingTheMessagesLeavesTheCoworkSealed(t *testing.T) {
 	w := newSealedWorld(t, "sealmessages")
 	out, err := coworkCommand(t, os.Getenv("GARAM_TEST_DATABASE_URL"))("unseal", "--messages")
 	require.NoError(t, err)
 	assert.Equal(t, "every message is in plaintext\n", out)
-	assert.Empty(t, found(t, w.pool, secret))
+	assert.ElementsMatch(t, messageTables, found(t, w.pool, secret))
 	for _, table := range plainTables() {
-		assert.Zero(t, underVersion(t, w.pool, table, 0), table)
+		plain := underVersion(t, w.pool, table, 0)
+		if slices.Contains(messageTables, table) {
+			assert.Equal(t, countRows(t, w.pool, `SELECT count(*) FROM `+table), plain, table)
+		} else {
+			assert.Zero(t, plain, table)
+		}
 	}
+}
+
+// TestCoworkCommand_UnsealingTheMessagesGoesOnFromWhereItStopped ends an
+// unsealing by a row another transaction holds and by one that does not
+// open. Each ends with an error with the other rows in plaintext, the
+// next one takes the row let go, and the one that does not open stays
+// as it was, to the byte.
+func TestCoworkCommand_UnsealingTheMessagesGoesOnFromWhereItStopped(t *testing.T) {
+	ctx := context.Background()
+	w := newSealedChat(t, "sealagain")
+	var said []string
+	for i := range 120 {
+		said = append(said, w.says(false, fmt.Sprintf("said %d", i), ""))
+	}
+	held, broken := said[3], said[7]
+	execSQL(t, w.pool, `UPDATE org_messages SET body_sealed = set_byte(body_sealed, 20, get_byte(body_sealed, 20) # 1) WHERE id = $1`, broken)
+	row := func(id string) (body string, sealed []byte) {
+		require.NoError(t, w.pool.QueryRow(ctx, `SELECT body, body_sealed FROM org_messages WHERE id = $1`, id).Scan(&body, &sealed))
+		return body, sealed
+	}
+	_, was := row(broken)
+	left := func() int { return len(said) - underVersion(t, w.pool, "org_messages", 0) }
+	run := coworkCommand(t, os.Getenv("GARAM_TEST_DATABASE_URL"))
+
+	tx, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `SELECT 1 FROM org_messages WHERE id = $1 FOR UPDATE`, held)
+	require.NoError(t, err)
+	_, err = run("unseal", "--messages")
+	assert.True(t, errorx.IsKind(err, errorx.KindFailedPrecondition), "%v", err)
+	assert.Equal(t, 2, left())
+	require.NoError(t, tx.Rollback(ctx))
+
+	_, err = run("unseal", "--messages")
+	assert.True(t, errorx.IsKind(err, errorx.KindFailedPrecondition), "%v", err)
+	assert.Equal(t, 1, left())
+	body, _ := row(held)
+	assert.Equal(t, "said 3", body)
+	body, sealed := row(broken)
+	assert.Empty(t, body)
+	assert.Equal(t, was, sealed)
 }

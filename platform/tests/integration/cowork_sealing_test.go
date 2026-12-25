@@ -28,6 +28,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
+	"github.com/garamsh/garam-server/platform/internal/chat"
+	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
@@ -46,12 +48,14 @@ import (
 // stored bytes finds any of it left in plaintext.
 const secret = "zqsecretqz"
 
-// sealedTables are the tables ADR-0356 decision 7 seals.
+// sealedTables are the tables whose texts are sealed under a space key:
+// the Cowork's, and those of what people and bots write to one another.
 var sealedTables = []string{
 	"cowork_nodes", "cowork_node_versions", "cowork_files", "cowork_live_states", "cowork_live_updates",
 	"cowork_live_checkpoints", "cowork_changes", "cowork_comments", "cowork_room_messages", "cowork_runs", "cowork_wakes", "cowork_copies",
 	"cowork_task_moves", "cowork_questions", "cowork_answers", "cowork_errand_questions", "cowork_errand_answers", "cowork_blobs",
 	"org_skill_versions",
+	"org_messages", "org_chat_settings",
 }
 
 // plainTables are those of sealedTables whose rows an unsealing writes
@@ -202,6 +206,12 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	_, err = w.store.Remember(ctx, w.org, w.keeper, document.NodeDraft{Title: secret + " memory", Body: text(secret)})
 	require.NoError(t, err)
 
+	chats := chatpg.New(w.pool, w.store)
+	_, err = chats.Post(ctx, w.org, ada, false, chat.Draft{To: loa, Body: secret + " chat"})
+	require.NoError(t, err)
+	called := secret + " chat name"
+	require.NoError(t, chats.SetSettings(ctx, w.org, ada, loa, chat.Settings{Name: &called}))
+
 	_, err = w.store.PutCopy(ctx, ada, "n-1", document.CopyWrite{Name: secret + " copy", Body: secret + " diary"})
 	require.NoError(t, err)
 	_, err = w.store.Comment(ctx, onCopy(ada, "n-1"), ada, onWords(secret+" reply", secret+" diary"), document.CommentTelling{})
@@ -284,6 +294,8 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	mine, err := store.Copy(ctx, w.owner.String(), "n-1")
 	mine.Size = 0
 	keep("copy", mine, err)
+	chats, err := chatpg.New(w.pool, store).Conversations(ctx, w.org, w.owner.String(), firstChatPage)
+	keep("chats", chats, err)
 	raw, err := json.Marshal(out)
 	require.NoError(w.t, err)
 	return string(raw)
@@ -337,7 +349,7 @@ func TestCoworkSealing_NoTableHoldsWhatAPageSays(t *testing.T) {
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_nodes WHERE links <> '{}'`), "a link names a page in plaintext")
 
 	before := w.everything(w.store)
-	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told", " question", " label", " line", " words", " move", " asked", " answered"} {
+	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told", " question", " label", " line", " words", " move", " asked", " answered", " chat", " chat name"} {
 		assert.Contains(t, before, secret+said, "the store opens what it sealed")
 	}
 	require.NoError(t, w.store.Unseal(context.Background()))

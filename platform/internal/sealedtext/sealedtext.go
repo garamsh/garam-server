@@ -64,7 +64,7 @@ type Opened struct {
 func Seal(ctx context.Context, keys seal.Keys, at Place, s string) (Text, error) {
 	key, err := keys.Write(ctx, seal.Owner{GRN: at.Org})
 	if err != nil {
-		return Text{}, err
+		return Text{}, noKey(err)
 	}
 	row, err := key.Derive(seal.Messages, at.ID.String())
 	if err != nil {
@@ -75,6 +75,16 @@ func Seal(ctx context.Context, keys seal.Keys, at Place, s string) (Text, error)
 		return Text{}, errorx.Wrap(err, "seal "+at.Column)
 	}
 	return Text{Sealed: sealed, Version: key.Version()}, nil
+}
+
+// noKey is err, of a key that cannot be had. One that does not open is
+// unavailable and not a loss of the text's: a process given another root
+// key opens none, and what is under them is as it was.
+func noKey(err error) error {
+	if errorx.IsKind(err, errorx.KindDataLoss) {
+		return errorx.Wrap(err, "a space key does not open", errorx.KindUnavailable)
+	}
+	return err
 }
 
 // spaceKey is a version of an organization's key.
@@ -97,7 +107,7 @@ func Open(ctx context.Context, keys seal.Keys, kept ...Kept) ([]Opened, error) {
 		}
 		key, err := keys.Version(ctx, seal.Owner{GRN: k.Org}, k.Version)
 		if err != nil && failed == nil {
-			failed = err
+			failed = noKey(err)
 		}
 		held[name] = key
 	}

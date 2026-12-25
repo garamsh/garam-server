@@ -111,7 +111,7 @@ func TestBotWorkNames_AreInNoOtherRoutesAnswer(t *testing.T) {
 		WithRegistrations(registrations).
 		WithSeats(seatpg.New(w.pool)).
 		WithBotRecords(botrecordpg.New(w.pool), bots).
-		WithChat(chatpg.New(w.pool)).
+		WithChat(chatpg.New(w.pool, keySpace(t, w.pool))).
 		WithChatWorks(chatpg.NewWorks(w.docs.Scoped(seal.Conversations), slog.Default()),
 			10*time.Millisecond, time.Hour, time.Hour).
 		WithWorkNames(w.store).
