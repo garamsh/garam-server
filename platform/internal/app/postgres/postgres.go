@@ -151,7 +151,7 @@ func (s *Store) SetInstallationRevoked(ctx context.Context, g grn.GRN, revoked b
 // DeleteInstallation removes the installation under g, and its
 // instances with it, in one transaction holding the installation's
 // row, and answers the instances it removed.
-func (s *Store) DeleteInstallation(ctx context.Context, g grn.GRN) ([]grn.GRN, error) {
+func (s *Store) DeleteInstallation(ctx context.Context, g grn.GRN, why app.Ending) ([]grn.GRN, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, errorx.Wrap(err, "begin", errorx.KindUnavailable)
@@ -167,6 +167,17 @@ func (s *Store) DeleteInstallation(ctx context.Context, g grn.GRN) ([]grn.GRN, e
 	}
 	if n == 0 {
 		return nil, app.ErrInstallationNotFound
+	}
+	if why != app.EndedByItsOrganization {
+		ending := db.RecordInstallationEndingParams{Grn: g.String(), Kind: string(why)}
+		if why == app.EndedAppOwnerDeleted {
+			// Its owner is still there: migration 000216 turns this into
+			// app_owner_deleted as it goes.
+			ending.Kind, ending.WithOwner = string(app.EndedAppDeleted), true
+		}
+		if err := q.RecordInstallationEnding(ctx, ending); err != nil {
+			return nil, pgxerr.Classify(err, "record installation ending", nil, nil)
+		}
 	}
 	removed, err := q.DeleteInstallationInstances(ctx, g.String())
 	if err != nil {

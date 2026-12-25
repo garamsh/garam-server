@@ -47,6 +47,7 @@ func (s *Store) Events(ctx context.Context, org grn.GRN, f listfilter.Filter) ([
 		}
 		out = append(out, orgevent.Event{
 			ID: r.ID, Kind: orgevent.Kind(r.Kind), Who: who, WhoName: r.WhoName, Detail: r.Detail, At: r.At.Time.UTC(),
+			BotsLeft: int(r.BotsLeft),
 		})
 	}
 	return out, nil

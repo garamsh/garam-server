@@ -41,8 +41,12 @@ type Session struct {
 	ExpiresAt time.Time
 	// ID names the session to its user, who lists and revokes it; empty
 	// before it is stored.
-	ID   string
-	Kind SessionKind
+	ID string
+	// SignIn is the ID of the session a person signed in with, which a
+	// web client's session was opened from (garam ADR-0340): its own for
+	// that one. Empty before it is stored.
+	SignIn string
+	Kind   SessionKind
 	// Name is what a CLI said it runs on, empty where it said nothing.
 	Name string
 	// RefreshExpiresAt is when a CLI session's refresh token lapses,

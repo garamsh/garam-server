@@ -6,7 +6,8 @@
 // copied into a table of events: a member who joined, an invitation
 // accepted, a bot registered or ended, and mail sent. What it names is
 // the principal it concerns, so the list cannot drift from the records
-// it summarises.
+// it summarises. An app that its owner took away leaves no record to read
+// it off, so the uninstall keeps one (installation_endings).
 package orgevent
 
 import (
@@ -49,13 +50,19 @@ const (
 	// BotModelLimit is a limit of a model route an org bot's calls
 	// reached, as its cluster's egress gateway reported it (garam#3103).
 	BotModelLimit Kind = "bot_model_limit"
+	// The three of an app say why another organization's is no longer
+	// installed (ADR-0422).
+	AppDeleted      Kind = "app_deleted"
+	AppUnpublished  Kind = "app_unpublished"
+	AppOwnerDeleted Kind = "app_owner_deleted"
 )
 
 // Event is one thing that happened in the organization. Who is the
 // principal it concerns: the member who joined or accepted, the owner
 // of the bot registered or ended, the sender of the mail, the bot that
-// reached a model limit. Detail is the role a member came in with, the
-// bot's name, the mail's subject, or the route, model and limit.
+// reached a model limit, the organization that owned the app. Detail is
+// the role a member came in with, the bot's name, the mail's subject, the
+// app's name, or the route, model and limit.
 type Event struct {
 	ID      string
 	Kind    Kind
@@ -63,6 +70,9 @@ type Event struct {
 	WhoName string
 	Detail  string
 	At      time.Time
+	// BotsLeft is how many bots stayed on the organization's clusters
+	// when an app ended.
+	BotsLeft int
 }
 
 // Mail is one mail an administrator sent to every member.

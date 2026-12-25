@@ -100,7 +100,7 @@ func TestPlatformApp_ExchangeRefusesWhatIsNotTheInstallationsOwnAssertion(t *tes
 
 	status, body = ask(s.machine, "", identity.AudiencePolicy)
 	require.Equal(t, http.StatusOK, status, "the control: the installation is live before its organization goes: "+body)
-	require.NoError(t, orgpg.New(s.pool).DeleteOrg(t.Context(), orgRootGRN(s.globex)))
+	require.NoError(t, deleteOrg(t.Context(), orgpg.New(s.pool), orgRootGRN(s.globex)))
 	assert.Equal(t, 0, countRows(t, s.pool, "SELECT count(*) FROM installations WHERE grn = $1", s.testAppID.String()),
 		"the organization's deletion removes its installations")
 	status, body = ask(s.machine, "", identity.AudiencePolicy)

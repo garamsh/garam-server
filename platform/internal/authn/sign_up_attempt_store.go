@@ -8,8 +8,9 @@ import (
 )
 
 // ErrSignUpRateLimited is returned when a sign-up without an invitation
-// is recorded past MaxLiveSignUps for the deployment or
-// MaxSignUpsPerClient for its client address.
+// is recorded past MaxLiveSignUps for the deployment,
+// MaxSignUpsPerNetwork for its client's network or MaxSignUpsPerClient
+// for its client's address.
 var ErrSignUpRateLimited = errorx.New(errorx.KindResourceExhausted, "sign-up rate exceeded")
 
 // SignUpWindow is how long a recorded sign-up holds its slot in both
@@ -27,6 +28,10 @@ const MaxLiveSignUps = 1024
 // (ADR-0353).
 const MaxSignUpsPerClient = 5
 
+// MaxSignUpsPerNetwork bounds those of one Client.Network, whose holder
+// has many addresses (ADR-0415).
+const MaxSignUpsPerNetwork = 25
+
 // SignUpAttemptStore bounds the password sign-ups that present no
 // invitation. A sign-up is recorded before its verifier is derived or
 // its user written, and keeps its slot for SignUpWindow whatever it
@@ -35,8 +40,8 @@ const MaxSignUpsPerClient = 5
 type SignUpAttemptStore interface {
 	// Record marks a sign-up from client live for SignUpWindow, or
 	// returns ErrSignUpRateLimited when MaxLiveSignUps are live in the
-	// deployment or MaxSignUpsPerClient are live for client. A refused
-	// record still prunes what lapsed, so shedding load cannot wedge
-	// the table.
-	Record(ctx context.Context, attempt, client string) error
+	// deployment, MaxSignUpsPerNetwork for client's network or
+	// MaxSignUpsPerClient for its address. One that waited too long for
+	// others is ErrAttemptsBusy.
+	Record(ctx context.Context, attempt string, client Client) error
 }

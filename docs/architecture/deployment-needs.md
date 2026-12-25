@@ -165,7 +165,8 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_COWORK_FILE_KEEP` | no | `168h`; a positive duration |
 | `GARAM_SESSION_TTL` | no | `168h`; an unparsable value is refused (`serve.go:81-83`) |
 | `GARAM_COOKIE_SECURE` | no | `true`; an unparsable value is refused (`serve.go:85`) |
-| `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up is counted against, so behind the site every sign-up shares one address's bound; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353) |
+| `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up and a failed password sign-in are counted against, so behind the site everybody shares one address's bounds: list the site before it takes sign-ins, and only addresses nobody else sends from; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353, ADR-0415) |
+| `GARAM_API_EDGE_PROXIES` | no | nothing others send through too is in front of the listed proxies; where a CDN is, its ranges go here and not there, since one of them is passed once (`serve.go`; ADR-0415) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL` | no | no Google sign-in; the first two are set together or neither (`serve.go:215-234`) |
 | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_FILE`, `APPLE_REDIRECT_URL` | no | no Apple sign-in; all five are set together or neither, and the key is read and parsed at start (`serve.go`, `appleProvider`; ADR-0235) |
 | `GARAM_MACHINE_TOKEN_URL` | no | no assertion exchange; an absolute https URL when set (`platform/internal/operator/assertion.go:118-137`) |

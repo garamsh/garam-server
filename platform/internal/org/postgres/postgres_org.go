@@ -79,7 +79,8 @@ func (s *Store) UpdateOrg(ctx context.Context, g grn.GRN, p org.Patch) (*org.Org
 }
 
 // DeleteOrg removes the Organization and, via foreign keys, its
-// Groups, Projects, Memberships, and Invitations.
+// Groups, Projects, Memberships, and Invitations. An order others placed
+// with it stays (migration 000216).
 func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 	return s.deleteRecording(ctx, "delete org", org.ErrOrgNotFound,
 		func(q *db.Queries) (int64, error) {
@@ -89,14 +90,103 @@ func (s *Store) DeleteOrg(ctx context.Context, g grn.GRN) error {
 			if err := q.LockPageRows(ctx, g.String()); err != nil {
 				return 0, err
 			}
+			if _, err := q.HoldOrg(ctx, g.String()); err != nil {
+				return 0, err
+			}
+			stands, err := q.DeletionStands(ctx, g.String())
+			if err != nil {
+				return 0, err
+			}
+			if !stands {
+				return 0, org.ErrOrgChanged
+			}
+			if err := q.NameDeletion(ctx, g.String()); err != nil {
+				return 0, err
+			}
 			return q.DeleteOrg(ctx, g.String())
 		})
 }
 
-// CountOrgContents counts the Groups, Projects, Memberships and
-// Invitations that DeleteOrg's cascade would remove with the
-// Organization. One query, so the four numbers describe one moment
-// rather than four.
+// DeletionReach implements org.Store.
+func (s *Store) DeletionReach(ctx context.Context, g grn.GRN) (org.Reach, error) {
+	return deletionReach(ctx, s.q, g)
+}
+
+func deletionReach(ctx context.Context, q *db.Queries, g grn.GRN) (org.Reach, error) {
+	members, err := q.OrgMemberGRNs(ctx, g.String())
+	if err != nil {
+		return org.Reach{}, pgxerr.Classify(err, "list the members a deletion reaches", nil, nil)
+	}
+	var reach org.Reach
+	for _, m := range members {
+		member, err := grn.Parse(m)
+		if err != nil {
+			return org.Reach{}, errorx.Wrap(err, "member row grn", errorx.KindInternal)
+		}
+		reach.Members = append(reach.Members, member)
+	}
+	rows, err := q.InstalledElsewhere(ctx, g.String())
+	if err != nil {
+		return org.Reach{}, pgxerr.Classify(err, "list the installations a deletion reaches", nil, nil)
+	}
+	for _, r := range rows {
+		app, err := grn.Parse(r.AppGrn)
+		if err != nil {
+			return org.Reach{}, errorx.Wrap(err, "app row grn", errorx.KindInternal)
+		}
+		in, err := grn.Parse(r.OrgGrn)
+		if err != nil {
+			return org.Reach{}, errorx.Wrap(err, "installation row org grn", errorx.KindInternal)
+		}
+		reach.Installed = append(reach.Installed, org.InstalledApp{App: app, Name: r.Name, Organization: in, Bots: int(r.Bots)})
+	}
+	return reach, nil
+}
+
+// BeginDeletion implements org.Store.
+func (s *Store) BeginDeletion(ctx context.Context, g grn.GRN, confirmed org.Confirmation) error {
+	const op = "begin org deletion"
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	q := s.q.WithTx(tx)
+	if err := q.LockPages(ctx, g.String()); err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	held, err := q.HoldOrg(ctx, g.String())
+	if err := classifyRows(held, err, op, org.ErrOrgNotFound); err != nil {
+		return err
+	}
+	lasts := org.DeletionLasts.Seconds()
+	renewed, err := q.RenewDeletion(ctx, db.RenewDeletionParams{
+		OrgGrn: g.String(), Confirmation: confirmed.String(), LastsSeconds: lasts})
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	if renewed == 0 {
+		reach, err := deletionReach(ctx, q, g)
+		if err != nil {
+			return err
+		}
+		if err := confirmed.Check(reach); err != nil {
+			return err
+		}
+		members := make([]string, 0, len(reach.Members))
+		for _, m := range reach.Members {
+			members = append(members, m.String())
+		}
+		if err := q.BeginDeletion(ctx, db.BeginDeletionParams{
+			OrgGrn: g.String(), Confirmation: confirmed.String(), MemberGrns: members, LastsSeconds: lasts}); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+	}
+	return pgxerr.Classify(tx.Commit(ctx), op, nil, nil)
+}
+
+// CountOrgContents implements org.Store. One query, so the numbers
+// describe one moment.
 func (s *Store) CountOrgContents(ctx context.Context, g grn.GRN) (org.Contents, error) {
 	row, err := s.q.CountOrgContents(ctx, g.String())
 	if err != nil {
@@ -107,6 +197,8 @@ func (s *Store) CountOrgContents(ctx context.Context, g grn.GRN) (org.Contents, 
 		Projects:    int(row.ProjectCount),
 		Members:     int(row.MemberCount),
 		Invitations: int(row.InvitationCount),
+		Documents:   int(row.DocumentCount),
+		Files:       int(row.FileCount),
 	}, nil
 }
 

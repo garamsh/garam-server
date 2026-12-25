@@ -518,6 +518,37 @@ func TestPolicyDelivery_ARefusedEntityIsDeletedAtAHigherSequence(t *testing.T) {
 	assert.Empty(t, outboxMarks(t, p), "a refused entity's mark goes too, or it would be refused forever")
 }
 
+// TestPolicyDelivery_ARefusedOrganizationIsNotDeleted holds that an
+// organization the service refuses stays as it was held there, where its
+// policies would go with it (ADR-0422), and another entity refused beside
+// it is deleted.
+func TestPolicyDelivery_ARefusedOrganizationIsNotDeleted(t *testing.T) {
+	p := pool(t)
+	fake, key := newFake(t)
+	fake.refuse = map[string]string{outboxOrg: "unknown attribute", outboxTeam: "too many parents"}
+	d := newDeliverer(t, p, fake, key)
+	seedWithFeedOn(t, p)
+	execSQL(t, p, `SELECT policy_outbox_mark('Iam::Org', $1)`, outboxOrg)
+
+	result, err := d.pass(t)
+	require.NoError(t, err)
+	assert.Equal(t, []policyfeed.Refusal{{
+		Entity: policyfeed.Entity{Type: policyfeed.OrgType, ID: outboxOrg}, Reason: "unknown attribute",
+	}}, result.Refused)
+	assert.Len(t, fake.received(), 1, "nothing is sent after the refusal")
+	assert.Empty(t, outboxMarks(t, p))
+
+	execSQL(t, p, `SELECT policy_outbox_mark('Iam::Org', $1)`, outboxOrg)
+	execSQL(t, p, `SELECT policy_outbox_mark('Iam::Team', $1)`, outboxTeam)
+	result, err = d.pass(t)
+	require.NoError(t, err)
+	assert.Len(t, result.Refused, 2)
+	calls := fake.received()
+	require.Len(t, calls, 3)
+	require.Len(t, calls[2].GetChanges(), 1)
+	assert.Equal(t, outboxTeam, calls[2].GetChanges()[0].GetEntity().GetId())
+}
+
 func TestPolicyDelivery_AFailedCallLeavesEveryMark(t *testing.T) {
 	p := pool(t)
 	fake, key := newFake(t)

@@ -89,7 +89,7 @@ func TestOrgStore_RoundTripWithCascade(t *testing.T) {
 	assert.Empty(t, org.ActionsFor(patchedProject.Roles))
 
 	// Deleting the org cascades to groups and projects.
-	require.NoError(t, s.DeleteOrg(ctx, orgGRN))
+	require.NoError(t, deleteOrg(ctx, s, orgGRN))
 	_, err = s.GetGroup(ctx, groupGRN)
 	assert.True(t, errorx.IsKind(err, errorx.KindNotFound))
 	_, err = s.GetProject(ctx, projectGRN)

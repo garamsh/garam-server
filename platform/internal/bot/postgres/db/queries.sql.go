@@ -697,6 +697,30 @@ func (q *Queries) ListLiveBotIDs(ctx context.Context, instanceGrn string) ([]str
 	return items, nil
 }
 
+const listLiveDeclarationIDs = `-- name: ListLiveDeclarationIDs :many
+SELECT id FROM bot_declarations WHERE instance_grn = $1 AND NOT tombstoned ORDER BY last_seq
+`
+
+func (q *Queries) ListLiveDeclarationIDs(ctx context.Context, instanceGrn string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listLiveDeclarationIDs, instanceGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveDeclarations = `-- name: ListLiveDeclarations :many
 SELECT id, instance_grn, generation, kind, namespace, name, object, last_seq, tombstoned, created_at, updated_at, traceparent FROM bot_declarations WHERE instance_grn = $1 AND NOT tombstoned ORDER BY last_seq
 `
@@ -806,6 +830,69 @@ func (q *Queries) ListPlacedDeclarationIDs(ctx context.Context, arg ListPlacedDe
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlacesRunning = `-- name: ListPlacesRunning :many
+SELECT i.grn, i.name,
+       count(*) FILTER (WHERE d.kind = 'Bot')::int AS bots,
+       bool_or(NOT d.tombstoned)::boolean AS declared,
+       (c.last_contact_at + make_interval(secs =>
+            COALESCE((r.report -> 'connector' ->> 'contactInterval')::float8, $1::float8) + $2::float8) >= now()
+        AND r.report -> 'connector' ->> 'mode' IS DISTINCT FROM 'reportOnly'
+        AND NOT bool_or(d.tombstoned AND d.updated_at < now() - make_interval(secs => $3::float8)))::boolean AS reachable
+FROM instances i
+JOIN instance_contacts c ON c.instance_grn = i.grn
+JOIN running_declarations d ON d.instance_grn = i.grn
+LEFT JOIN bot_reports r ON r.instance_grn = i.grn
+WHERE i.org_grn = $4::text
+GROUP BY i.grn, i.name, c.last_contact_at, r.instance_grn
+ORDER BY i.name, i.grn
+`
+
+type ListPlacesRunningParams struct {
+	IntervalSeconds float64
+	GraceSeconds    float64
+	SlowSeconds     float64
+	OrgGrn          string
+}
+
+type ListPlacesRunningRow struct {
+	Grn       string
+	Name      string
+	Bots      int32
+	Declared  bool
+	Reachable bool
+}
+
+func (q *Queries) ListPlacesRunning(ctx context.Context, arg ListPlacesRunningParams) ([]ListPlacesRunningRow, error) {
+	rows, err := q.db.Query(ctx, listPlacesRunning,
+		arg.IntervalSeconds,
+		arg.GraceSeconds,
+		arg.SlowSeconds,
+		arg.OrgGrn,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPlacesRunningRow
+	for rows.Next() {
+		var i ListPlacesRunningRow
+		if err := rows.Scan(
+			&i.Grn,
+			&i.Name,
+			&i.Bots,
+			&i.Declared,
+			&i.Reachable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -148,10 +148,14 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	// The proxies whose X-Forwarded-For names the client of a sign-up
-	// (ADR-0353), in the form the machine listener's list takes.
+	// (ADR-0353, ADR-0415), in the form the machine listener's list takes.
 	trustedProxies, err := machine.ParseTrustedProxies(envOr(envAPITrustedProxies, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envAPITrustedProxies))
+	}
+	edgeProxies, err := machine.ParseTrustedProxies(envOr(envAPIEdgeProxies, ""))
+	if err != nil {
+		return errorx.Wrap(err, string(envAPIEdgeProxies))
 	}
 	tokenURL, err := operator.ParseTokenEndpoint(envOr(envMachineTokenURL, ""))
 	if err != nil {
@@ -269,11 +273,11 @@ func serveAPI(cmd *cobra.Command) error {
 		decisions,
 		NewAuthorityService(pool, decisions),
 		api.Config{
-			SessionTTL:     ttl,
-			CookieSecure:   cookieSecure,
-			TokenURL:       tokenURL,
-			Connection:     connection,
-			TrustedProxies: trustedProxies,
+			SessionTTL:   ttl,
+			CookieSecure: cookieSecure,
+			TokenURL:     tokenURL,
+			Connection:   connection,
+			Proxies:      api.Proxies{Own: trustedProxies, Edge: edgeProxies},
 			// One connection stays for everything that is not a list.
 			OrgReadsAtOnce: max(1, int(pool.Config().MaxConns)-1),
 		},

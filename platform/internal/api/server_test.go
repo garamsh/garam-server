@@ -794,9 +794,13 @@ func TestOrgFlow_RoleEnforcement(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Len(t, decodeBody[[]apigen.Member](t, rec), 2)
 
-	// Only the owner can delete.
+	// Only the owner can delete, and with another member only what they
+	// were shown.
 	rec = f.do(t, "DELETE", "/orgs/"+slug, "", owner)
-	assert.Equal(t, http.StatusNoContent, rec.Code)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	f.server.WithPolicyRelay(&storedPolicies{})
+	rec = f.do(t, "DELETE", "/orgs/"+slug+"?confirmation="+deletionShown(t, f, slug, owner).Confirmation, "", owner)
+	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	rec = f.do(t, "GET", "/orgs/"+slug, "", owner)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 }

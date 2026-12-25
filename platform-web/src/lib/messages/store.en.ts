@@ -31,6 +31,8 @@ export const storeEn = {
   "store.order.state.withdrawn": "Withdrawn",
   "store.order.sent": "Sent",
   "store.order.deliveredStep": "Delivered",
+  "store.order.makerDeleted":
+    "The organization that made this was deleted, so nobody answers.",
   "store.order.steps": "Steps",
   "store.order.talk": "Talk with {maker}",
   "store.order.noMessages": "No messages yet.",

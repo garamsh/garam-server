@@ -677,7 +677,7 @@ ADRs:
 - [0041](./adr/0041-a-password-is-garams-own-credential-verified-by-argon2id.md)
   — a password is garam's own credential, verified by Argon2id and
   minted by an invitation; invitation-only registration is superseded
-  by 0353
+  by 0353, and the bound of its verifications by 0415
 - [0042](./adr/0042-a-chart-is-the-description-of-a-garam-deployment.md)
   — a chart at `deploy/charts/garam/` describes the deployment,
   superseding ADR-0020; its "nothing publishes the chart" and pinning
@@ -1054,7 +1054,7 @@ ADRs:
   — garam stays the only route a message takes, and every send it
   decides writes one audit event without a body in the transaction of
   its outcome, kept until either party's organization is deleted and
-  read by nobody through garam yet
+  read by nobody through garam yet; superseded in part by 0422
 - [0107](./adr/0107-a-managed-replacement-is-authorized-by-an-agent-replace-reference-naming-the-agent-its-assignment-and-the-controller-it-moves-to.md)
   — a managed replacement under `agent-enrollment.v1` is authorized
   by a new `iam:bot.replace` reference, held by owners and
@@ -1304,8 +1304,8 @@ ADRs:
   slice 3's delivery; built: the policy service's half, the platform's
   outbox and its delivery (#1689);
   supersedes 0138 in part, on when the issuer lands; §2's table of who
-  owns a type is superseded by 0143, and the feed's "off by default" by
-  0146
+  owns a type is superseded by 0143, the feed's "off by default" by
+  0146, and deleting an organization the service refuses by 0422
 - [0141](./adr/0141-garam-is-an-oidc-issuer-that-exchanges-sessions-for-audience-bound-tokens-and-services-call-the-policy-service-directly.md)
   — garam is an OIDC and OAuth issuer inside `platform/` that exchanges
   a CLI session or a bot's token (RFC 8693) for a JWT of at most 300
@@ -1868,7 +1868,7 @@ ADRs:
   the platform's send and change events on `iam:audit.read`, which the
   policy service decides; the policy service's records going with
   their organization is built (ADR-0148's trigger); accepted, built
-  (#2098)
+  (#2098); superseded in part by 0422
 - [0202](./adr/0202-the-desktop-app-is-a-wails-application-in-garam-desktop-with-a-go-core-and-two-clients-that-never-meet.md)
   — the desktop app is `garam-desktop/`, a Wails v3 application with a
   Go core: its two paths, the daemon's interface 12 and garam's public
@@ -3196,6 +3196,14 @@ ADRs:
   question is decided on what it reaches alone, and the policy service's
   connections have `jit` off; supersedes in part 0402 (decision 3);
   accepted, built
+- [0415](./adr/0415-a-password-is-tried-a-few-times-for-one-username-from-one-client-and-no-client-keeps-another-out.md)
+  — a failed password sign-in holds a slot of one username from one
+  client, of the username from one IPv6 /48 and from everywhere, which
+  are loose, of the client, of its /48 and of the deployment; one client
+  is an IPv4 address or an IPv6 /64, for sign-ups too; a password change
+  is counted apart, for its sign-in and its account; an edge proxy is
+  passed once; supersedes in part 0041 and 0353 (decision 4); accepted,
+  built
 - [0416](./adr/0416-the-cowork-home-lists-what-changed-last-asking-of-a-bounded-number-of-pages.md)
   — the Cowork home lists the pages that changed last, asking about at
   most three batches and naming a parent only where it may be read; the
@@ -3210,3 +3218,9 @@ ADRs:
   conversation alone, and is stopped by them; the names a PC's bots give
   their works are sealed for their owner alone; the server's side of
   garam ADR-0417; supersedes in part 0413; accepted, not built
+- [0422](./adr/0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
+  — a deletion is of what the preview showed, compared under the
+  organization's lock; its clusters delete its bots and their storage
+  first and its connections are revoked; what others hold stays with
+  them, and an organization reads why an app of another is gone;
+  supersedes 0106 and 0201 in part; accepted, built

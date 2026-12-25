@@ -63,7 +63,7 @@ func TestEndOrg_PurgesThePermitsAnotherOrganizationWroteForItsAppsInstallation(t
 
 	removed, err := lifecycle.EndOrg(t.Context(), grn.New("acme", "user", "ada"), orgRootGRN("acme"))
 	require.NoError(t, err)
-	require.NoError(t, orgpg.New(p).DeleteOrg(t.Context(), orgRootGRN("acme")))
+	require.NoError(t, deleteOrg(t.Context(), orgpg.New(p), orgRootGRN("acme")))
 
 	// Every organization holds an installation of each platform app
 	// installed automatically, so acme's own leave with it beside
@@ -103,7 +103,7 @@ func TestEndOrg_UninstallsWhatTheOrganizationInstalledOfAnotherOrganizationsApp(
 
 	_, err = app.Lifecycle{Store: s, Policies: policies}.EndOrg(t.Context(), grn.New("globex", "user", "ada"), orgRootGRN("globex"))
 	require.NoError(t, err)
-	require.NoError(t, orgpg.New(p).DeleteOrg(t.Context(), orgRootGRN("globex")))
+	require.NoError(t, deleteOrg(t.Context(), orgpg.New(p), orgRootGRN("globex")))
 
 	assert.True(t, policies.purgedIn(orgRootGRN("globex"), installed.GRN))
 	_, err = s.GetApp(t.Context(), a.GRN)

@@ -26,7 +26,8 @@ type Params = { params: Promise<{ order: string }> };
 /**
  * One order of the person (mockup 9): the steps its work has taken,
  * the conversation with the maker, what was delivered, and what the
- * orderer may still do: ask for changes, write, or withdraw.
+ * orderer may still do: ask for changes, write, or withdraw. Nobody
+ * answers for a deleted maker, so there it is only to withdraw.
  */
 export default async function MyOrderPage({ params }: Params) {
   const { order: id } = await params;
@@ -63,6 +64,9 @@ export default async function MyOrderPage({ params }: Params) {
         <span className="text-muted-foreground">{name}</span>
         <span className="text-muted-foreground">{when(order.placedAt)}</span>
       </div>
+      {order.makerDeleted && (
+        <p className="text-muted-foreground">{t("store.order.makerDeleted")}</p>
+      )}
       {order.request && (
         <section className="flex flex-col gap-1">
           <h2 className="font-medium">{t("store.order.request")}</h2>
@@ -147,8 +151,10 @@ export default async function MyOrderPage({ params }: Params) {
       </section>
       {order.state !== "withdrawn" && (
         <div className="flex flex-wrap gap-2">
-          <SayInOrder order={order.id} maker={maker} />
-          {order.state === "delivered" && <AskChanges order={order.id} />}
+          {!order.makerDeleted && <SayInOrder order={order.id} maker={maker} />}
+          {order.state === "delivered" && !order.makerDeleted && (
+            <AskChanges order={order.id} />
+          )}
           {order.state === "open" && <WithdrawOrder order={order.id} />}
         </div>
       )}

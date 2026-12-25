@@ -1,6 +1,8 @@
 # ADR 0106: Every message send is recorded as an audit event in the transaction of its outcome, and garam stays the only route
 
-> Status: accepted
+> Status: accepted, superseded in part by
+> [ADR-0422](./0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
+> (an event stays until both its organizations are deleted)
 > Date: 2026-10-18
 
 Drafted for #1216, which reserves this number and records the PM's
