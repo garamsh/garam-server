@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import TeamPage from "@/app/console/orgs/[org]/teams/[team]/page";
 import TeamsLayout from "@/app/console/orgs/[org]/teams/layout";
 import TeamsPage from "@/app/console/orgs/[org]/teams/page";
-import { API_URL } from "@/testing/mocks/handlers";
+import {
+  alice,
+  answerPermissionChecks,
+  API_URL,
+} from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
@@ -106,6 +110,96 @@ describe("teams screen", () => {
         params: Promise.resolve({ org: "acme", team: "none" }),
       }),
     ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("says what each member says of themselves, and takes a task", async () => {
+    at.path = "/console/orgs/acme/teams/eng";
+    let asked: string[] = [];
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
+        HttpResponse.json({ tasks: [] }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/contacts/lookup`, ({ request }) => {
+        asked = new URL(request.url).searchParams.getAll("id");
+        return HttpResponse.json({
+          entries: asked.map((id) => ({
+            id,
+            contact: { id, about: "Keeps the build green" },
+          })),
+        });
+      }),
+    );
+    await show();
+
+    expect(
+      (await screen.findAllByText("Keeps the build green")).length,
+    ).toBeGreaterThan(0);
+    expect(asked.length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Give a task" }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("keeps the lines written where a member has written none", async () => {
+    at.path = "/console/orgs/acme/teams/eng";
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/contacts/lookup`, ({ request }) => {
+        const ids = new URL(request.url).searchParams.getAll("id");
+        return HttpResponse.json({
+          entries: ids.map((id, i) => ({
+            id,
+            contact: i ? { id } : { id, about: "Keeps the build green" },
+          })),
+        });
+      }),
+    );
+
+    await show();
+
+    expect(
+      (await screen.findAllByText("Keeps the build green")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("offers no task to who may not write one", async () => {
+    at.path = "/console/orgs/acme/teams/eng";
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
+        HttpResponse.json({ tasks: [] }),
+      ),
+      answerPermissionChecks((action) =>
+        action === "iam:document.write" ? "deny" : "allow",
+      ),
+    );
+
+    await show();
+
+    expect(
+      await screen.findByRole("button", { name: "Message the team" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Give a task" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("gives a task to a person or a registered bot alone", async () => {
+    at.path = "/console/orgs/acme/teams/eng";
+    server.use(
+      http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
+        HttpResponse.json({ tasks: [] }),
+      ),
+    );
+    await show();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Give a task" }));
+    fireEvent.pointerDown(
+      await screen.findByRole("button", { name: /Assignee/ }),
+      { button: 0, pointerType: "mouse" },
+    );
+
+    const offered = await screen.findAllByRole("menuitem");
+    expect(offered).toHaveLength(1);
+    expect(offered[0]).toHaveTextContent(alice.nickname ?? "");
   });
 
   it("keeps the view in the address", async () => {
@@ -291,7 +385,16 @@ describe("teams screen", () => {
     at.path = "/console/orgs/acme/teams/eng";
     await show();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add member" }));
+    // The team's ⋯ is drawn twice, for a narrow screen and a wide one.
+    fireEvent.pointerDown(
+      (await screen.findAllByRole("button", { name: /Engineering/ })).findLast(
+        (one) => one.hasAttribute("aria-haspopup"),
+      )!,
+      { button: 0, pointerType: "mouse" },
+    );
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Add member" }),
+    );
     const dialog = await screen.findByRole("dialog");
     const who = within(dialog).getByRole<HTMLSelectElement>("combobox", {
       name: "Who",

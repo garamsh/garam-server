@@ -19,6 +19,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
 import { EllipsisIcon } from "lucide-react";
@@ -34,6 +35,8 @@ import {
 
 import type { CoworkPerson } from "@/features/orgs";
 import { createCoworkPort, keepCard, readCards } from "@/features/orgs/actions";
+import { useTimeZone } from "@/hooks/use-time-zone";
+import { clockOf } from "@/lib/chat-time";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { useCoworkEnv } from "../cowork/env";
@@ -58,7 +61,12 @@ interface Chat {
    * Whom the chat is with, whose tasks being written are kept together.
    */
   page: string;
+  /** The draft whose window is open, and the element it opens from. */
+  writing: Writing | undefined;
+  write: (writing: Writing | undefined) => void;
 }
+
+type Writing = { id: string; on: HTMLElement };
 
 const ChatContext = createContext<Chat | null>(null);
 
@@ -141,9 +149,10 @@ function Kept({
     },
     [person, org],
   );
+  const [writing, write] = useState<Writing>();
   const chat = useMemo(
-    () => ({ org, person, cards, made, drafts, page }),
-    [org, person, cards, made, drafts, page],
+    () => ({ org, person, cards, made, drafts, page, writing, write }),
+    [org, person, cards, made, drafts, page, writing],
   );
   return (
     <ChatContext.Provider value={chat}>
@@ -169,52 +178,99 @@ const firstLine = (text: string) =>
     ?.trim() ?? "";
 
 /**
- * What a chat draws of tasks for one message: the cards of those made
- * from it, and the menu that makes one. Nothing where the chat is given
- * no tasks.
+ * Whether a message here has a menu: the chat is given tasks and who
+ * writes them is known.
  */
-export function MessageTasks({ id, body }: { id: string; body: string }) {
+export function useMessageMenu() {
   const chat = useContext(ChatContext);
-  if (!chat) return null;
-  return <OfMessage chat={chat} id={id} body={body} />;
+  return !!chat && chat.drafts.writer !== undefined;
 }
 
-function OfMessage({
+/** The ⋯ of one message, which says when it was sent and makes a task. */
+export function MessageMenu(message: {
+  id: string;
+  body: string;
+  sentAt: string;
+}) {
+  const chat = useContext(ChatContext);
+  return chat && <MenuOf chat={chat} {...message} />;
+}
+
+function MenuOf({
   chat,
   id,
   body,
+  sentAt,
 }: {
   chat: Chat;
   id: string;
   body: string;
+  sentAt: string;
 }) {
   const t = useTranslator();
   const env = useEnv();
-  const port = env.tasks?.port;
+  const timeZone = useTimeZone("UTC");
   const { drafts } = chat;
-  // The element the open draft's window opens from.
-  const [writing, setWriting] = useState<HTMLElement>();
   const [button, setButton] = useState<HTMLButtonElement | null>(null);
-  const written = drafts.drafts.find((d) => d.after.id === id);
   // A task is made by someone known: who is signed in.
   const writer = env.viewer === "" ? undefined : drafts.writer;
+  const written = drafts.drafts.find((d) => d.after.id === id);
+  if (!writer) return null;
 
   const start = () => {
-    if (!writer || !button) return;
-    drafts.keep(
-      written ?? {
-        id: crypto.randomUUID(),
-        writer,
-        page: chat.page,
-        after: { id, text: "", at: 0 },
-        title: cut(firstLine(body), MAX_TITLE),
-        assignee: env.viewer,
-        text: body,
-        buttons: [],
-      },
-    );
-    setWriting(button);
+    if (!button) return;
+    const draft = written ?? {
+      id: crypto.randomUUID(),
+      writer,
+      page: chat.page,
+      after: { id, text: "", at: 0 },
+      title: cut(firstLine(body), MAX_TITLE),
+      assignee: env.viewer,
+      text: body,
+      buttons: [],
+    };
+    drafts.keep(draft);
+    chat.write({ id: draft.id, on: button });
   };
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          ref={setButton}
+          data-more
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("tasks.messageActions")}
+          title={t("tasks.messageActions")}
+          className="touch:size-11"
+        >
+          <EllipsisIcon aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-auto min-w-44">
+        <DropdownMenuLabel>{clockOf(sentAt, timeZone)}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={start}>
+          {t(written ? "cowork.task.task.writing" : "cowork.task.task.make")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * The cards of the tasks made from one message, and the window a task of
+ * it is written in. Nothing where the chat is given no tasks.
+ */
+export function MessageCards({ id }: { id: string }) {
+  const chat = useContext(ChatContext);
+  return chat && <CardsOf chat={chat} id={id} />;
+}
+
+function CardsOf({ chat, id }: { chat: Chat; id: string }) {
+  const port = useEnv().tasks?.port;
+  const { drafts, writing } = chat;
+  const written = drafts.drafts.find((d) => d.after.id === id);
 
   const send = async (draft: TaskDraft) => {
     if (!port || !takeToSend(draft.id)) return;
@@ -227,63 +283,34 @@ function OfMessage({
       sentAs(draft.id, task.page);
       chat.made(draft.after.id, task.page);
       drafts.drop(draft.id);
-      setWriting(undefined);
+      chat.write(undefined);
     } catch (error) {
       refuseSending(draft.id, refusalOf(error));
     }
   };
 
   return (
-    // With no card it takes no place, so no gap is left under the message.
-    <div
-      className={
-        chat.cards[id]?.length
-          ? "flex min-w-0 flex-col items-start gap-2"
-          : "contents"
-      }
-    >
+    <>
       {chat.cards[id]?.map((page) => (
         <TaskCard key={page} page={page} />
       ))}
-      {writer && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={setButton}
-              variant="ghost"
-              size="sm"
-              aria-label={t("tasks.messageActions")}
-              title={t("tasks.messageActions")}
-            >
-              <EllipsisIcon aria-hidden />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-auto min-w-44">
-            <DropdownMenuItem onSelect={start}>
-              {t(
-                written ? "cowork.task.task.writing" : "cowork.task.task.make",
-              )}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      {writing && written && (
+      {written && writing?.id === written.id && (
         <DraftWindow
           draft={written}
-          opener={{ element: writing }}
+          opener={{ element: writing.on }}
           keep={drafts.keep}
           discard={() => {
             drafts.drop(written.id);
-            setWriting(undefined);
+            chat.write(undefined);
           }}
           send={send}
           sending={drafts.sending.has(written.id)}
           failed={drafts.refused.get(written.id)}
           unkept={drafts.unkept.has(written.id)}
-          close={() => setWriting(undefined)}
+          close={() => chat.write(undefined)}
         />
       )}
-    </div>
+    </>
   );
 }
 

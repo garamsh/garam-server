@@ -25,7 +25,7 @@ export function ChatMark({
 }: {
   grn: string;
   name: string;
-  size: 22 | 32 | 36 | 44;
+  size: 22 | 32 | 36 | 38 | 44;
 }) {
   const kind = chatKind(grn);
   if (kind !== "team")
@@ -35,7 +35,13 @@ export function ChatMark({
       aria-hidden
       className={cn(
         "flex shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground",
-        { 22: "size-5.5", 32: "size-8", 36: "size-9", 44: "size-11" }[size],
+        {
+          22: "size-5.5",
+          32: "size-8",
+          36: "size-9",
+          38: "size-9.5",
+          44: "size-11",
+        }[size],
       )}
     >
       <MessagesSquare className="size-1/2" />
@@ -52,7 +58,7 @@ export function ChatFace({
 }: {
   grn: string;
   name: string;
-  size: 32 | 36 | 44;
+  size: 32 | 36 | 38 | 44;
   status?: FaceStatus;
 }) {
   const t = useTranslator();

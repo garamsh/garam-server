@@ -78,6 +78,7 @@ export function ChangeRole({
         sendNow({
           message: t("undo.roleChanging", { name, role: label }),
           done: t("undo.roleChanged", { name, role: label }),
+          failed: t("undo.roleFailed", { name }),
           commit: () => send(role),
           undo: () => send(from),
           onUndo: () => router.refresh(),
@@ -129,6 +130,10 @@ export function SuspendMember({
           done: t(act === "suspend" ? "undo.suspended" : "undo.resumed", {
             name,
           }),
+          failed: t(
+            act === "suspend" ? "undo.suspendFailed" : "undo.resumeFailed",
+            { name },
+          ),
           commit: () => sendSuspension(org, member, act),
           undo: () => sendSuspension(org, member, back),
           onUndo: () => router.refresh(),
@@ -150,7 +155,7 @@ export function SuspendMember({
 
 /**
  * Removes the member from the organization and its teams and projects,
- * eight seconds after the press unless taken back: a removed member
+ * once the notice has stood its time unless taken back: a removed member
  * cannot be put back as they were, so nothing is sent before then.
  */
 export function RemoveMember({
@@ -179,6 +184,7 @@ export function RemoveMember({
         defer({
           message: t("undo.removing", { name }),
           done: t("undo.removed", { name }),
+          failed: t("undo.removeFailed", { name }),
           commit: async () => {
             const state = await removeOrgMember(
               removeState,

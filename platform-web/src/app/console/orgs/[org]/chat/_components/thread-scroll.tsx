@@ -1,5 +1,7 @@
 "use client";
 
+import { chatColumn } from "@garam/design/chat/shape.ts";
+import { cn } from "@garam/design/lib/utils";
 import { useLayoutEffect, useRef } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
@@ -54,11 +56,9 @@ export function ThreadScroll({
             ? null
             : element.scrollTop + element.scrollHeight - element.clientHeight;
       }}
-      className="flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto overscroll-contain px-6 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset max-md:px-4"
+      className="flex min-h-0 flex-1 flex-col-reverse overflow-x-hidden overflow-y-auto overscroll-contain px-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
     >
-      <div className="mx-auto flex min-h-full w-full max-w-190 shrink-0 flex-col gap-5 py-6">
-        {children}
-      </div>
+      <div className={cn(chatColumn, "min-h-full shrink-0")}>{children}</div>
     </div>
   );
 }

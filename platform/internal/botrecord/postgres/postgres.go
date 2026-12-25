@@ -77,7 +77,7 @@ func declareHeld(
 	} else {
 		row, err := q.BindPersonalBot(ctx, db.BindPersonalBotParams{
 			Pc: d.PC, PcName: text(d.PCName), DisplayName: text(d.DisplayName), Look: look,
-			OwnerGrn: owner.String(), Name: d.Name,
+			OwnerGrn: owner.String(), Name: d.Name, AiEngine: text(d.AI.Engine), AiModel: text(d.AI.Model),
 		})
 		if err == nil {
 			return row, false, nil
@@ -95,7 +95,7 @@ func declareHeld(
 	}
 	row, err := q.InsertPersonalBot(ctx, db.InsertPersonalBotParams{
 		Grn: bot.String(), OwnerGrn: owner.String(), Name: d.Name, Pc: text(d.PC), PcName: text(d.PCName),
-		DisplayName: text(d.DisplayName), Look: look,
+		DisplayName: text(d.DisplayName), Look: look, AiEngine: text(d.AI.Engine), AiModel: text(d.AI.Model),
 	})
 	if err != nil {
 		return db.PersonalBot{}, false, pgxerr.Classify(err, "insert personal bot", nil, nil)
@@ -237,5 +237,6 @@ func personalBot(row db.PersonalBot) (botrecord.PersonalBot, error) {
 	}
 	return botrecord.PersonalBot{GRN: g, Owner: owner, Name: row.Name, CreatedAt: row.CreatedAt.Time,
 		SwitchedOffAt: pgxtype.Time(row.SwitchedOffAt), PC: row.Pc.String, PCName: row.PcName.String,
-		DisplayName: row.DisplayName.String, Look: look}, nil
+		DisplayName: row.DisplayName.String, Look: look,
+		AI: botrecord.AI{Engine: row.AiEngine.String, Model: row.AiModel.String}}, nil
 }

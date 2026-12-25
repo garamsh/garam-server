@@ -4,7 +4,9 @@ import { Menu, Package, Plus, Receipt, UserRound } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { MenuColumn, useMenuWidth } from "@garam/design/menu/column.tsx";
 import { type MenuEnv, MenuProvider } from "@garam/design/menu/env.tsx";
+import { MENU_WIDTH } from "@garam/design/menu/width.ts";
 import { type MenuRow, SpaceMenu } from "@garam/design/menu/space-menu.tsx";
 import type { Word } from "@garam/design/menu/words.ts";
 import { Button } from "@garam/design/ui/button";
@@ -17,17 +19,20 @@ import {
   SheetTrigger,
 } from "@garam/design/ui/sheet";
 import { useLast } from "@/hooks/use-last";
+import { useServedMenuWidth } from "@/lib/menu-width";
 import type { MessageKey } from "@/lib/messages";
-import { cn } from "@garam/design/lib/utils";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChatList } from "./chat-list";
 import { useYoursCount } from "./tasks/yours-badge";
-import { OPEN_PALETTE, openPalette } from "./command-palette";
+import {
+  OPEN_PALETTE,
+  openCoworkPalette,
+  openPalette,
+} from "./command-palette";
 import { OPEN_SIDEBAR } from "./tasks/open-menu";
-import { CoworkRowActions } from "./cowork/row-actions";
-import { CoworkColumn } from "./cowork/tree-column";
-import { useShellCowork } from "./cowork/report";
+import { CoworkEntered, CoworkNewPage, useCameFrom } from "./cowork/entered";
+import { CoworkRowMore } from "./cowork/row-actions";
 import { IntentLink } from "./intent-link";
 import {
   MY_CHAT,
@@ -134,15 +139,10 @@ function ItemRow({
 }
 
 /** What an entry holds one level down, or null for a single page. */
-function sublistOf(
-  entry: ShellEntry,
-  shown: readonly ShellItem[],
-  cowork: boolean,
-) {
+function sublistOf(entry: ShellEntry, shown: readonly ShellItem[]) {
   if (entry.id === "chat") return "chat" as const;
-  // Cowork's tree is the Cowork route's to read; elsewhere Cowork is
-  // one page.
-  if (entry.id === "cowork") return cowork ? ("cowork" as const) : null;
+  // Cowork is entered: its menu takes the column's place.
+  if (entry.id === "cowork") return null;
   // The Teams screen holds its people and bots itself. A member has no
   // such screen, so their row keeps the pages under it.
   if (entry.id === "teams" && shown[0]?.segment === "teams") return null;
@@ -191,7 +191,6 @@ function useRows(org: string | null, onNavigate?: () => void) {
   const location = useConsoleLocation();
   const shell = useOrgShell(org);
   const chats = useMyChats(org);
-  const cowork = useShellCowork();
   const yours = useYoursCount();
   const openChat = useSearchParams().get("with");
   const hidden = new Set(shell?.hidden);
@@ -211,7 +210,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
 
   const row = (entry: ShellEntry): MenuRow => {
     const shown = shownItems(entry, role, hidden);
-    const sublist = sublistOf(entry, shown, !!cowork);
+    const sublist = sublistOf(entry, shown);
     // The entry that holds the page on screen is the one unfolded.
     const open =
       segment === null
@@ -230,7 +229,8 @@ function useRows(org: string | null, onNavigate?: () => void) {
     return {
       key: entry.id,
       href: entryHref(entry, org, shown),
-      onSelect: onNavigate,
+      // Entering Cowork keeps the sheet open over its menu.
+      onSelect: entry.id === "cowork" && org !== null ? undefined : onNavigate,
       here: open,
       // A chat on screen is marked on its own row under Chat.
       current:
@@ -239,9 +239,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
           segment === null ||
           segment === homeOf(entry, shown)) &&
         !(sublist === "chat" && openChat !== null),
-      // Cowork's row nests in an organization whether or not its tree is
-      // read yet.
-      nests: org !== null && (sublist !== null || entry.id === "cowork"),
+      nests: org !== null && sublist !== null,
       held: listing && entry.id !== "chat",
       // The count over every conversation, not the first page's;
       // unfolded, each chat carries its own.
@@ -278,28 +276,20 @@ function useRows(org: string | null, onNavigate?: () => void) {
                 </IntentLink>
               ),
             }
-          : unfolded && sublist === "cowork"
+          : entry.id === "cowork" && org !== null
             ? {
-                buttons: cowork?.mayWrite ? 2 : 1,
-                content: <CoworkRowActions onNavigate={onNavigate} />,
+                buttons: 1,
+                quiet: true,
+                content: <CoworkRowMore org={org} onNavigate={onNavigate} />,
               }
             : undefined,
       list: unfolded
         ? {
             out: true,
             content: (
-              // Cowork's tree indents its own rows, and meets the rows
-              // above and below it.
-              <div
-                className={cn(
-                  "animate-in duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none",
-                  sublist !== "cowork" && "pt-0.5 pb-1.5 pl-4.5",
-                )}
-              >
+              <div className="animate-in pt-0.5 pb-1.5 pl-4.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
                 {sublist === "chat" ? (
                   <ChatList org={org} chats={chats} onNavigate={onNavigate} />
-                ) : sublist === "cowork" ? (
-                  <CoworkColumn onNavigate={onNavigate} />
                 ) : (
                   <ul aria-label={label} className="flex flex-col gap-px">
                     {sublist
@@ -394,14 +384,28 @@ const WORDS: Record<Word, MessageKey> = {
   "menu.inbox": "shell.menu.inbox",
   "menu.mybots": "shell.menu.mybots",
   "menu.teams": "shell.menu.teams",
-  "shell.home": "shell.orgHome",
+  "shell.back": "shell.back",
   "shell.joinOrg": "shell.addOrg",
   "shell.menu": "shell.main",
   "shell.mine": "shell.group.mine",
+  "shell.newOrg": "shell.newOrg",
   "shell.organization": "shell.group.org",
+  "shell.resizeMenu": "shell.resizeMenu",
   "shell.search": "shell.search",
   "shell.switchOrg": "shell.switchOrg",
 };
+
+/** What the menu shared with the desktop asks of the console. */
+function useMenuEnv(): MenuEnv {
+  const t = useTranslator();
+  return useMemo<MenuEnv>(
+    () => ({
+      t: (word, values) => t(WORDS[word], values),
+      link: IntentLink,
+    }),
+    [t],
+  );
+}
 
 /** The menu the desktop draws too, with what the console reads. */
 function SidebarContent({
@@ -415,13 +419,13 @@ function SidebarContent({
   const active = useMenuOrg(chosen);
   const org = isUnknownOrg(location, orgs) ? null : active;
   const { mine, organization, waiting } = useRows(org, onNavigate);
-  const env = useMemo<MenuEnv>(
-    () => ({
-      t: (word, values) => t(WORDS[word], values),
-      link: IntentLink,
-    }),
-    [t],
-  );
+  const cowork =
+    org !== null &&
+    location.kind === "org" &&
+    location.org === org &&
+    location.section.segment === "cowork";
+  const cameFrom = useCameFrom(cowork, org ?? "");
+  const env = useMenuEnv();
   return (
     <div className="flex h-full min-h-0 flex-col">
       <MenuProvider env={env}>
@@ -444,13 +448,19 @@ function SidebarContent({
               onNavigate?.();
             },
           }))}
-          home={{
-            href: active === null ? undefined : orgHref(active, ""),
-            current: location.kind === "org" && location.section.segment === "",
-            onSelect: onNavigate,
-          }}
           join={{ href: "/console/orgs", onSelect: onNavigate }}
           search={openPalette}
+          inside={
+            cowork
+              ? {
+                  title: t("shell.menu.cowork"),
+                  back: { href: cameFrom ?? orgHref(org, "") },
+                  action: <CoworkNewPage org={org} onNavigate={onNavigate} />,
+                  find: { label: t("cowork.find"), run: openCoworkPalette },
+                  content: <CoworkEntered org={org} onNavigate={onNavigate} />,
+                }
+              : undefined
+          }
           mine={mine}
           organization={organization}
           organizationHeld={waiting}
@@ -487,13 +497,18 @@ function useKept({ orgs, nickname, chosen }: Props): Props {
 export function ShellSidebar(read: Props) {
   const props = useKept(read);
   const t = useTranslator();
+  const env = useMenuEnv();
+  const served = useServedMenuWidth();
   return (
-    <aside
-      aria-label={t("shell.sidebar")}
-      className="sticky top-0 hidden h-svh w-65 shrink-0 flex-col border-r bg-sidebar md:flex"
-    >
-      <SidebarContent {...props} />
-    </aside>
+    <MenuProvider env={env}>
+      <MenuColumn
+        served={served}
+        label={t("shell.sidebar")}
+        className="sticky top-0 hidden h-svh md:flex"
+      >
+        <SidebarContent {...props} />
+      </MenuColumn>
+    </MenuProvider>
   );
 }
 
@@ -567,11 +582,19 @@ export function ShellTopBar(read: Props) {
             <Menu />
           </Button>
         </SheetTrigger>
-        {/* The sheet closes from outside it and on Escape; its own close
-            button would sit over the organization's +. */}
+        {/* The sheet closes from outside it and on Escape; a close button
+            of its own would sit over the organization's name. */}
         <SheetContent
           side="left"
           showCloseButton={false}
+          // A menu that was entered opens on its way back.
+          onOpenAutoFocus={(event) => {
+            const sheet = event.currentTarget as HTMLElement;
+            const back = sheet.querySelector<HTMLElement>("[data-back]");
+            if (!back) return;
+            event.preventDefault();
+            back.focus();
+          }}
           onCloseAutoFocus={(event) => {
             const from = asker.current;
             asker.current = null;
@@ -619,6 +642,7 @@ export function ShellTopBar(read: Props) {
  * not move down when the bar arrives.
  */
 export function ShellSidebarFallback() {
+  const width = useMenuWidth(useServedMenuWidth());
   return (
     <>
       <div
@@ -627,14 +651,18 @@ export function ShellSidebarFallback() {
       />
       <div
         aria-hidden
-        className="sticky top-0 hidden h-svh w-65 shrink-0 flex-col border-r bg-sidebar md:flex"
+        style={{ width, maxWidth: `max(${MENU_WIDTH.least}px, 50vw)` }}
+        className="sticky top-0 hidden h-svh shrink-0 flex-col border-r bg-sidebar md:flex"
       >
-        <div className="flex items-center gap-2 px-4 pt-4 pb-3">
-          <span className="size-6 animate-pulse rounded-md bg-sidebar-accent" />
+        <div className="flex h-12.5 items-center gap-2 px-4 pt-2.5">
+          <span className="size-6.5 animate-pulse rounded-md bg-sidebar-accent" />
           <span className="h-4 w-24 animate-pulse rounded bg-sidebar-accent" />
         </div>
-        <div className="mx-2 h-8 animate-pulse rounded-md bg-sidebar-accent/60" />
-        <div className="mt-auto flex items-center gap-2 border-t px-4 py-3">
+        <div className="mx-2 mt-2 h-8.5 animate-pulse rounded-md bg-sidebar-accent/60" />
+        <div className="mx-4.5 mt-auto mb-1.5 flex h-8.5 items-center">
+          <span className="h-4 w-14 animate-pulse rounded bg-sidebar-accent" />
+        </div>
+        <div className="flex items-center gap-2 border-t px-4 py-3">
           <UserRound className="size-5 text-muted-foreground" />
         </div>
       </div>

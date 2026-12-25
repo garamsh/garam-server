@@ -1,12 +1,30 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { MyBots } from "../_components/my-bots";
+
+// What a delete sent, one entry for each.
+const sent = vi.hoisted(() => [] as Record<string, string>[]);
+vi.mock("@/features/orgs/actions", () => ({
+  deletePersonalBot: async (_state: unknown, form: FormData) => {
+    sent.push(Object.fromEntries(form) as Record<string, string>);
+    return { status: "done" };
+  },
+}));
 
 // What /reads/my-bots answers; none where it is not read.
 let answered: unknown;
 beforeEach(() => {
   answered = null;
+  sent.length = 0;
+  window.history.replaceState(null, "", "/console/bots");
   vi.useFakeTimers();
   vi.stubGlobal("fetch", async () => Response.json(answered));
 });
@@ -47,6 +65,27 @@ test("a bot of one's own says how it is and which PC it is of", () => {
   );
   expect(cells("Loa")).toEqual(["Loa", "Online", "desk", ""]);
   expect(cells("rex")).toEqual(["rex", "Switched off", "", ""]);
+});
+
+test("the AI is said by its model, or as the engine's own", () => {
+  const bot = (name: string, ai?: { engine: string; model?: string }) => ({
+    grn: `grn:root/iam/bot/${name}`,
+    name,
+    createdAt,
+    ai,
+  });
+  render(
+    <MyBots
+      bots={[
+        bot("loa", { engine: "claude-code", model: "claude-opus-5-6" }),
+        bot("rex", { engine: "codex" }),
+        bot("old"),
+      ]}
+    />,
+  );
+  expect(cells("loa")[2]).toBe("Claude Opus 5.6");
+  expect(cells("rex")[2]).toBe("Codex’s own");
+  expect(cells("old")[2]).toBe("");
 });
 
 const loa = {
@@ -106,4 +145,70 @@ test("a hidden tab reads nothing and comes back saying nothing old", async () =>
   expect(read).toHaveBeenCalled();
   expect(cells("loa")[1]).toBe("");
   seen.mockRestore();
+});
+
+// Two bots of one name, of PCs of one name.
+const twins = [
+  { ...loa, grn: "grn:root/iam/bot/pb-1", pc: "pc-a", pcName: "desk" },
+  {
+    ...loa,
+    grn: "grn:root/iam/bot/pb-2",
+    createdAt: "2026-12-02T03:04:05Z",
+    pc: "pc-b",
+    pcName: "desk",
+  },
+];
+const registered = (at: string) =>
+  new Intl.DateTimeFormat("en", {
+    dateStyle: "long",
+    timeStyle: "medium",
+  }).format(new Date(at));
+
+async function confirmDelete() {
+  const dialog = screen.getByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+  await after(0);
+}
+
+test("a row's menu deletes that bot and no other", async () => {
+  render(<MyBots bots={twins} />);
+  const [, second] = screen.getAllByRole("button", { name: "Actions for loa" });
+  fireEvent.keyDown(second!, { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+
+  // The question says which of the two it is, and what stays behind.
+  const dialog = screen.getByRole("alertdialog");
+  expect(dialog.textContent).toContain("loa");
+  expect(dialog.textContent).toContain("desk");
+  expect(dialog.textContent).toContain(registered(twins[1]!.createdAt));
+  expect(dialog.textContent).toContain(
+    "It is registered again when the app on that PC starts again.",
+  );
+  expect(sent).toEqual([]);
+  await confirmDelete();
+
+  expect(sent).toEqual([{ bot: "pb-2", pc: "pc-b" }]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.getAllByRole("button", { name: "loa" })).toHaveLength(1);
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/1$/);
+});
+
+test("a profile is named by the address and deletes its bot", async () => {
+  render(<MyBots bots={twins} />);
+  fireEvent.click(screen.getAllByRole("button", { name: "loa" })[0]!);
+  await after(0);
+  expect(window.location.search).toBe("?bot=pb-1");
+
+  const profile = screen.getByRole("complementary");
+  fireEvent.click(within(profile).getByRole("button", { name: "Delete" }));
+  await confirmDelete();
+
+  expect(sent).toEqual([{ bot: "pb-1", pc: "pc-a" }]);
+  expect(screen.queryByRole("complementary")).toBeNull();
+  expect(window.location.search).toBe("");
+});
+
+test("an address that names a bot opens its profile", () => {
+  render(<MyBots bots={twins} open="pb-2" />);
+  expect(screen.getByRole("complementary").textContent).toContain("desk");
 });

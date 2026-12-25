@@ -7,7 +7,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { usePageAction } from "../page-actions";
 import { coworkHref } from "./links";
 import { usePort } from "./ports";
-import { notify } from "./toasts";
+import { notifyFailure } from "./toasts";
 
 /**
  * Lists a new canvas and a new chat room in the command palette while
@@ -30,7 +30,7 @@ export function KindActions({
       const made = await port.createOfKind(kind, after);
       router.push(coworkHref(org, made.id));
     } catch (error) {
-      notify(error instanceof Error ? error.message : String(error));
+      notifyFailure(error instanceof Error ? error.message : String(error));
     }
   };
   usePageAction(
