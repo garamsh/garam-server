@@ -113,10 +113,11 @@ func TestMigration000210_WhatIsRegisteredGetsItsSeat(t *testing.T) {
 		}
 		assert.Equal(t, 5, countRows(t, p, `SELECT count(*) FROM cowork_nodes WHERE org_grn = $1`, org.String()), "no page is deleted")
 	}
-	require.NoError(t, m.Migrate(210))
+	// The store reads the columns of 000211 as well.
+	require.NoError(t, m.Migrate(211))
 	check(t)
 	require.NoError(t, m.Migrate(208))
-	require.NoError(t, m.Migrate(210), "and up again")
+	require.NoError(t, m.Migrate(211), "and up again")
 	check(t)
 
 	request := func() string {
@@ -124,7 +125,7 @@ func TestMigration000210_WhatIsRegisteredGetsItsSeat(t *testing.T) {
 		require.NoError(t, err)
 		return s.Request.ID
 	}
-	_, err = seats.Approve(ctx, org, bob, request(), 3)
+	_, err = seats.Approve(ctx, org, bob, request(), 3, nil)
 	require.NoError(t, err)
 	filled, err := seats.Accept(ctx, org, ada, request(), acceptance(3, laptop))
 	require.NoError(t, err)

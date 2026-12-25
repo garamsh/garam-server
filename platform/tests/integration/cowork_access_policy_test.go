@@ -42,6 +42,7 @@ import (
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -130,7 +131,8 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithOrgEvents(orgeventpg.New(p)).
 		WithCowork(documents).
 		WithContacts(contact.NewService(contactpg.New(p)), nil).
-		WithTeamMail(teammail.NewService(teammailpg.New(p)))
+		WithTeamMail(teammail.NewService(teammailpg.New(p))).
+		WithSeats(seatpg.New(p))
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},

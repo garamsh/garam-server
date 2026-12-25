@@ -1295,6 +1295,14 @@ decides where each part is read.
   and where there are more no page is covered. It learns of one by
   `AnyPolicyDecides`, a yes or a no that the policy service gives the
   platform alone and that no route passes on.
+- **What a bot's seat gives the next bot is asked of who confirms it**
+  ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
+  decision 5). Each entry is asked by the question its own route asks,
+  when it is confirmed and when the member accepts. The active policies
+  that name the last bot are read by `PoliciesNaming`, which the policy
+  service answers the platform alone and for one organization: a role
+  link among them is an entry that can be given, and a permit or a
+  guardrail is listed by its name to who may confirm rights.
 - **Decided, not built: what lets a bot manage other bots**
   ([ADR-0392](./adr/0392-each-of-a-bots-switches-is-a-row-garam-keeps-and-a-permit-it-writes-each-act-is-one-operation-asked-of-the-owner-and-the-bot-and-what-a-bot-gives-is-judged-under-one-lock.md)).
   Each of a bot's switches is a permit for that bot alone under the

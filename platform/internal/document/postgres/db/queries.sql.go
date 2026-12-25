@@ -180,6 +180,29 @@ func (q *Queries) BotHome(ctx context.Context, arg BotHomeParams) (pgtype.UUID, 
 	return id, err
 }
 
+const botRemembering = `-- name: BotRemembering :one
+WITH RECURSIVE up AS (
+    SELECT c.parent_id FROM cowork_nodes c WHERE c.id = $2
+    UNION ALL
+    SELECT p.parent_id FROM up JOIN cowork_nodes p ON p.id = up.parent_id
+)
+SELECT h.author_grn FROM up JOIN cowork_nodes h ON h.id = up.parent_id JOIN cowork_nodes m ON m.id = h.parent_id AND m.reserved = 'memory'
+WHERE h.author_grn = ANY($1::text[])
+`
+
+type BotRememberingParams struct {
+	Bots []string
+	ID   pgtype.UUID
+}
+
+// The bot of those named in whose memory a page is, but for its home.
+func (q *Queries) BotRemembering(ctx context.Context, arg BotRememberingParams) (string, error) {
+	row := q.db.QueryRow(ctx, botRemembering, arg.Bots, arg.ID)
+	var author_grn string
+	err := row.Scan(&author_grn)
+	return author_grn, err
+}
+
 const changesOfVersion = `-- name: ChangesOfVersion :many
 SELECT id, version, revision, by_grn, cause, cause_page, cause_version, cause_at, cause_principal, note, was, key_version, marker, at
 FROM cowork_changes c
@@ -3495,6 +3518,26 @@ func (q *Queries) LockMemoryPage(ctx context.Context, orgGrn string) (pgtype.UUI
 	return id, err
 }
 
+const lockMemoryTree = `-- name: LockMemoryTree :exec
+WITH RECURSIVE sub AS (
+    SELECT c.id FROM cowork_nodes c WHERE c.org_grn = $1 AND c.parent_id = $2
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id
+)
+SELECT n.id FROM cowork_nodes n JOIN sub ON sub.id = n.id ORDER BY n.id FOR UPDATE OF n
+`
+
+type LockMemoryTreeParams struct {
+	OrgGrn string
+	Home   pgtype.UUID
+}
+
+// Holds what is under a home page, so that nothing is put under it.
+func (q *Queries) LockMemoryTree(ctx context.Context, arg LockMemoryTreeParams) error {
+	_, err := q.db.Exec(ctx, lockMemoryTree, arg.OrgGrn, arg.Home)
+	return err
+}
+
 const lockMoves = `-- name: LockMoves :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
@@ -3787,6 +3830,47 @@ func (q *Queries) MemoryPageID(ctx context.Context, orgGrn string) (pgtype.UUID,
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const memoryTree = `-- name: MemoryTree :many
+WITH RECURSIVE sub AS (
+    SELECT c.id, c.parent_id, c.version, 1 AS depth FROM cowork_nodes c WHERE c.org_grn = $1 AND c.parent_id = $2
+    UNION ALL
+    SELECT c.id, c.parent_id, c.version, sub.depth + 1 FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id
+)
+SELECT id, parent_id, version FROM sub ORDER BY depth, id
+`
+
+type MemoryTreeParams struct {
+	OrgGrn string
+	Home   pgtype.UUID
+}
+
+type MemoryTreeRow struct {
+	ID       pgtype.UUID
+	ParentID pgtype.UUID
+	Version  int32
+}
+
+// What is under a home page, a page before those under it.
+func (q *Queries) MemoryTree(ctx context.Context, arg MemoryTreeParams) ([]MemoryTreeRow, error) {
+	rows, err := q.db.Query(ctx, memoryTree, arg.OrgGrn, arg.Home)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MemoryTreeRow
+	for rows.Next() {
+		var i MemoryTreeRow
+		if err := rows.Scan(&i.ID, &i.ParentID, &i.Version); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const movePage = `-- name: MovePage :exec
@@ -4150,6 +4234,30 @@ func (q *Queries) PageManaged(ctx context.Context, id pgtype.UUID) (bool, error)
 	return exists, err
 }
 
+const pageToGive = `-- name: PageToGive :one
+SELECT n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
+       (SELECT count(*) FROM cowork_shares s WHERE s.node_id = n.id) AS shares
+FROM cowork_nodes n WHERE n.org_grn = $1 AND n.id = $2 FOR UPDATE
+`
+
+type PageToGiveParams struct {
+	OrgGrn string
+	ID     pgtype.UUID
+}
+
+type PageToGiveRow struct {
+	Kind    string
+	Trashed bool
+	Shares  int64
+}
+
+func (q *Queries) PageToGive(ctx context.Context, arg PageToGiveParams) (PageToGiveRow, error) {
+	row := q.db.QueryRow(ctx, pageToGive, arg.OrgGrn, arg.ID)
+	var i PageToGiveRow
+	err := row.Scan(&i.Kind, &i.Trashed, &i.Shares)
+	return i, err
+}
+
 const pagesPastHistory = `-- name: PagesPastHistory :many
 SELECT DISTINCT u.node_id FROM cowork_live_updates u
 WHERE u.at < clock_timestamp() - $1::double precision * interval '1 second' AND u.node_id > $2
@@ -4418,6 +4526,81 @@ func (q *Queries) RefreshNodeSize(ctx context.Context, id pgtype.UUID) (int64, e
 	var size int64
 	err := row.Scan(&size)
 	return size, err
+}
+
+const rememberedPages = `-- name: RememberedPages :many
+WITH RECURSIVE sub AS (
+    SELECT c.id, h.author_grn AS bot_grn
+    FROM cowork_nodes m JOIN cowork_nodes h ON h.parent_id = m.id JOIN cowork_nodes c ON c.parent_id = h.id
+    WHERE m.org_grn = ANY($4::text[]) AND m.reserved = 'memory' AND h.author_grn = ANY($5::text[])
+    UNION ALL
+    SELECT c.id, sub.bot_grn FROM cowork_nodes c JOIN sub ON c.parent_id = sub.id
+)
+SELECT sub.bot_grn, n.id, n.key_version, n.title, n.title_sealed, n.body, n.body_sealed, n.version, n.created_at, n.changed_at
+FROM cowork_nodes n JOIN sub ON sub.id = n.id
+WHERE n.trashed_at IS NULL
+  AND ($1::timestamptz IS NULL OR (n.created_at, n.id) > ($1::timestamptz, $2::uuid))
+ORDER BY n.created_at, n.id
+LIMIT $3
+`
+
+type RememberedPagesParams struct {
+	After   pgtype.Timestamptz
+	AfterID pgtype.UUID
+	Max     int32
+	Orgs    []string
+	Bots    []string
+}
+
+type RememberedPagesRow struct {
+	BotGrn      string
+	ID          pgtype.UUID
+	KeyVersion  int32
+	Title       string
+	TitleSealed []byte
+	Body        string
+	BodySealed  []byte
+	Version     int32
+	CreatedAt   pgtype.Timestamptz
+	ChangedAt   pgtype.Timestamptz
+}
+
+// What is under the home pages of bots, the oldest first.
+func (q *Queries) RememberedPages(ctx context.Context, arg RememberedPagesParams) ([]RememberedPagesRow, error) {
+	rows, err := q.db.Query(ctx, rememberedPages,
+		arg.After,
+		arg.AfterID,
+		arg.Max,
+		arg.Orgs,
+		arg.Bots,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RememberedPagesRow
+	for rows.Next() {
+		var i RememberedPagesRow
+		if err := rows.Scan(
+			&i.BotGrn,
+			&i.ID,
+			&i.KeyVersion,
+			&i.Title,
+			&i.TitleSealed,
+			&i.Body,
+			&i.BodySealed,
+			&i.Version,
+			&i.CreatedAt,
+			&i.ChangedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const respacePage = `-- name: RespacePage :exec

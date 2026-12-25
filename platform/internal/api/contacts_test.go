@@ -20,6 +20,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/presence"
+	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/wire"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -93,6 +94,13 @@ type contactFixture struct {
 	seen     []policydecision.Question
 }
 
+// noSeats has no seat without a bot in it.
+type noSeats struct{ seat.Store }
+
+func (noSeats) Leave(context.Context, grn.GRN, grn.GRN, grn.GRN, string) (seat.Mail, error) {
+	return seat.Mail{}, seat.ErrNotFound
+}
+
 func newContactFixture(t *testing.T) *contactFixture {
 	t.Helper()
 	f := &contactFixture{delegatedRead: newDelegatedRead(t, deskSession{}), refused: map[contact.Question]bool{}}
@@ -116,7 +124,7 @@ func newContactFixture(t *testing.T) *contactFixture {
 	require.NoError(t, there.Report(testCtx(t), presence.Word{
 		Org: o, Runner: "pc", Who: f.bot.String(), Doing: presence.Doing{Status: presence.AtWork},
 	}, time.Now().UTC()))
-	f.f.server.WithPresence(there).WithContacts(f.contacts,
+	f.f.server.WithSeats(noSeats{}).WithPresence(there).WithContacts(f.contacts,
 		operator.NewLimiter(operator.LimiterConfig{Limit: 3, Window: time.Minute, MaxKeys: 10}))
 	clear(f.f.allowed)
 	f.f.probe = func(q policydecision.Question) bool {

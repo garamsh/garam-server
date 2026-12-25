@@ -184,6 +184,27 @@ func (s *Store) MemoryOwner(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
 	return grn.Parse(owner)
 }
 
+// Memories implements registration.Store.
+func (s *Store) Memories(ctx context.Context, person grn.GRN) ([]registration.Remembering, error) {
+	rows, err := s.q.Memories(ctx, person.String())
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read whose memory is a person's", nil, nil)
+	}
+	out := make([]registration.Remembering, len(rows))
+	for i, r := range rows {
+		bot, err := grn.Parse(r.BotGrn)
+		if err != nil {
+			return nil, err
+		}
+		of, err := grn.Parse(r.OrgGrn)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = registration.Remembering{Bot: bot, Name: r.Name, Organization: of, OrganizationName: r.OrgName}
+	}
+	return out, nil
+}
+
 func (s *Store) ListActive(ctx context.Context, org grn.GRN) ([]registration.Bot, error) {
 	rows, err := s.q.ListActiveRegisteredBots(ctx, db.ListActiveRegisteredBotsParams{OrgGrn: org.String(), Max: registration.MaxListed})
 	if err != nil {

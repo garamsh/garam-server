@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/seat/postgres/db"
@@ -57,6 +58,9 @@ func (s *Store) step(ctx context.Context, org grn.GRN, do func(t step) error) er
 		return pgxerr.Classify(err, "lock organization", nil, nil)
 	}
 	if err := do(t); err != nil {
+		return err
+	}
+	if err := policyfeedpg.Record(ctx, tx); err != nil {
 		return err
 	}
 	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
@@ -368,7 +372,7 @@ func (s *Store) Delete(ctx context.Context, org, address, by grn.GRN, version in
 		if err != nil {
 			return err
 		}
-		if int(held.Version) != version || held.BotGrn.String != bot.String() {
+		if int(held.Version) != version || held.BotGrn != optional(bot) {
 			return seat.ErrChanged
 		}
 		ends := held.BotGrn
@@ -388,5 +392,13 @@ func (s *Store) Delete(ctx context.Context, org, address, by grn.GRN, version in
 }
 
 func text(v string) pgtype.Text { return pgtype.Text{String: v, Valid: v != ""} }
+
+// optional is g as a column has it, null for the zero GRN.
+func optional(g grn.GRN) pgtype.Text {
+	if g.IsZero() {
+		return pgtype.Text{}
+	}
+	return text(g.String())
+}
 
 func number(v int32) pgtype.Int4 { return pgtype.Int4{Int32: v, Valid: true} }

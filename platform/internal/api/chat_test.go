@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
@@ -281,11 +282,13 @@ func newChatFixture(t *testing.T) *chatFixture {
 		groups: map[grn.GRN]map[string]map[string]bool{o: {group: {
 			userGRNOf("admin-sub").String(): true, userGRNOf("member-sub").String(): true,
 		}}},
+		bots: map[grn.GRN][]chat.Bot{o: {{GRN: "grn:" + f.slug + "/iam/bot/ops"}, {GRN: "grn:" + f.slug + "/iam/bot/qa"}}},
 	}
 	f.server.WithChat(store)
 	for _, sub := range []string{"admin-sub", "member-sub", "reader-sub"} {
 		f.allowed[permission{userGRNOf(sub), org.ActionChatRead}] = true
 		f.allowed[permission{userGRNOf(sub), org.ActionChatPost}] = true
+		f.allowed[permission{userGRNOf(sub), org.ActionBotChat}] = true
 	}
 	f.answers(func(q policydecision.Question) (bool, error) { return f.allowed[permission{q.Subject, q.Action}], nil })
 	return &chatFixture{registrationFixture: f, store: store, group: group}
@@ -586,13 +589,44 @@ func TestChat_AReadMarkStopsAtTheMessageTheReaderWasShown(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, f.do(t, "POST", f.path("/chat/read?with="+bot), "", f.member).Code, "upTo is required")
 }
 
-// chatBot registers a bot, collects its credential and makes it a
-// participant of the chat, the way an accepted registration is.
+// onCluster places a bot whose credential the case holds on a cluster of
+// the organization, as a bot that chats is.
+func (f *chatFixture) onCluster(o grn.GRN, bot string) {
+	if f.store.participants[o] == nil {
+		f.store.participants[o] = map[string]bool{}
+	}
+	f.store.participants[o][bot] = true
+	f.store.bots[o] = append(f.store.bots[o], chat.Bot{GRN: bot})
+}
+
+// chatBot answers a bot on a cluster with its credential.
 func (f *chatFixture) chatBot(t *testing.T) (apigen.RegisteredBot, string) {
 	t.Helper()
 	bot, token := f.activeBot(t)
-	f.store.participants[orgGRNOf(f.slug)][bot.Grn] = true
+	f.onCluster(orgGRNOf(f.slug), bot.Grn)
 	return bot, token
+}
+
+// TestChat_AMembersBotTakesMessagesAndDoesNotChat holds ADR-0393 decision
+// 13: a member writes to a bot in a seat at that seat, and it writes to a
+// member by a message.
+func TestChat_AMembersBotTakesMessagesAndDoesNotChat(t *testing.T) {
+	f := newChatFixture(t)
+	bot, token := f.activeBot(t)
+	f.store.participants[orgGRNOf(f.slug)][bot.Grn] = true
+	member := userGRNOf("member-sub").String()
+
+	for says, rec := range map[string]*httptest.ResponseRecorder{
+		"at its seat": f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+bot.Grn+`","body":"review #12"}`, f.member),
+		"send_mail":   f.bearerDo(t, "POST", f.botPath(bot, "/chat/messages"), `{"to":"`+member+`","body":"done"}`, token),
+	} {
+		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		refused := decodeBody[apigen.Error](t, rec)
+		assert.Equal(t, "chat.bot_takes_messages", *refused.Reason)
+		assert.Contains(t, *refused.Detail, says)
+	}
+	assert.Empty(t, f.store.messages)
+	assert.Equal(t, http.StatusOK, f.bearerDo(t, "GET", f.botPath(bot, "/chat"), "", token).Code, "what was said stays readable")
 }
 
 // TestChat_ARegisteredBotReadsAndAnswersItsChatWithItsOwnCredential holds
@@ -723,7 +757,7 @@ func TestChat_ACredentialOfAnotherOrganizationOpensNothingHere(t *testing.T) {
 	foreignToken := decodeBody[apigen.RegisteredBotCredential](t, rec).Token
 	require.NotEqual(t, token, foreignToken)
 
-	f.store.participants[orgGRNOf(elsewhere)] = map[string]bool{foreign.Grn: true}
+	f.onCluster(orgGRNOf(elsewhere), foreign.Grn)
 	ours := f.botPath(bot, "/chat")
 	routes := []struct{ method, tail, body string }{
 		{"GET", "/chat", ""},
@@ -764,7 +798,7 @@ func TestChat_ARegistrationNotYetAcceptedHasNoChat(t *testing.T) {
 	rec := f.do(t, "POST", f.botPath(bot, "/credential"), "", f.member)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	token := decodeBody[apigen.RegisteredBotCredential](t, rec).Token
-	f.store.participants[orgGRNOf(f.slug)][bot.Grn] = true
+	f.onCluster(orgGRNOf(f.slug), bot.Grn)
 	f.say(t, f.member, bot.Grn, "hello")
 	assert.Equal(t, http.StatusCreated,
 		f.bearerDo(t, "POST", f.botPath(bot, "/chat/messages"), `{"to":"`+member+`","body":"hi"}`, token).Code)
@@ -868,8 +902,6 @@ func TestChat_AMemberWritesToAClusterBotOnlyWhereTheyMayChatWithIt(t *testing.T)
 		f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+allowed.GRN+`","body":"hi"}`, f.reader).Code,
 		"the decision is the caller's")
 	assert.Len(t, f.store.messages, before, "a refused message is kept nowhere")
-
-	f.say(t, f.reader, "grn:"+f.slug+"/iam/bot/ops", "a bot that is not on a cluster asks nothing more")
 }
 
 // TestChat_AMemberNamesArchivesAndDeletesTheirOwnChat holds the routes
