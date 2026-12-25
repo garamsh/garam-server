@@ -26,7 +26,10 @@ import { orgHref } from "../../_components/navigation";
 const initialState: DeleteAccountState = { status: "idle" };
 
 /** What the dialog says of the account. */
-export type Deleting = Pick<AccountDeletion, "handOver" | "connections"> & {
+export type Deleting = Pick<
+  AccountDeletion,
+  "nickname" | "handOver" | "connections"
+> & {
   /** Whether the person is in an organization. */
   inOrg: boolean;
 };
@@ -64,6 +67,7 @@ export function DeleteAccount({
       {deleting !== null &&
         (deleting.handOver.length > 0 ? (
           <HandOverFirst
+            nickname={deleting.nickname}
             orgs={deleting.handOver}
             open={open}
             onOpenChange={change}
@@ -77,7 +81,11 @@ export function DeleteAccount({
             title={t("console.deletion.button")}
             description={
               <>
+                <p className="font-medium text-foreground wrap-anywhere">
+                  {t("console.deletion.account", { name: deleting.nickname })}
+                </p>
                 <p>{t("console.deletion.line")}</p>
+                <p>{t("console.deletion.keep")}</p>
                 {deleting.connections > 0 && (
                   <p>
                     {t(
@@ -108,11 +116,13 @@ export function DeleteAccount({
 
 /** The organizations to hand over or delete first, and where. */
 function HandOverFirst({
+  nickname,
   orgs,
   open,
   onOpenChange,
   returnFocus,
 }: {
+  nickname: string;
   orgs: AccountDeletion["handOver"];
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -130,7 +140,14 @@ function HandOverFirst({
       >
         <DialogHeader>
           <DialogTitle>{t("console.deletion.button")}</DialogTitle>
-          <DialogDescription>{t("console.deletion.first")}</DialogDescription>
+          <DialogDescription asChild>
+            <div className="flex flex-col gap-2">
+              <p className="font-medium text-foreground wrap-anywhere">
+                {t("console.deletion.account", { name: nickname })}
+              </p>
+              <p>{t("console.deletion.first")}</p>
+            </div>
+          </DialogDescription>
         </DialogHeader>
         <ul className="flex flex-col divide-y">
           {orgs.map((org) => (

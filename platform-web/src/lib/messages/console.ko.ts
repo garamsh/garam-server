@@ -40,10 +40,12 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.deletion.button": "계정 삭제",
   "console.deletion.line":
     "지금 모든 곳에서 로그아웃되고, 7일 뒤 계정이 영구히 삭제됩니다.",
+  "console.deletion.account": "계정: {name}",
+  "console.deletion.keep": "7일 안에 다시 로그인하면 계정을 유지할 수 있습니다.",
   "console.deletion.service": "연결한 서비스 {n}개의 연결이 지금 끊깁니다.",
   "console.deletion.services": "연결한 서비스 {n}개의 연결이 지금 끊깁니다.",
   "console.deletion.stays":
-    "조직에 쓴 글과 조직에 등록한 봇의 지시문은 내 이름 없이 남습니다.",
+    "조직에 쓴 글은 내 이름 없이 남습니다. 조직에 등록한 봇의 이름과 지시문도 남습니다.",
   "console.deletion.pages":
     "조직에서 나만 보던 문서는 조직 소유자가 볼 수 있게 됩니다.",
   "console.deletion.pc":

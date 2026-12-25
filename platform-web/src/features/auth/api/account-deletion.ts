@@ -13,6 +13,7 @@ export type AccountDeletion = components["schemas"]["AccountDeletion"];
 
 const AccountDeletionParser = parserFor<AccountDeletion>()(
   z.object({
+    nickname: z.string(),
     dueAt: z.string().optional(),
     handOver: z.array(z.object({ slug: z.string(), name: z.string() })),
     connections: z.number(),

@@ -358,6 +358,11 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
           frame={frame}
           bot={bot}
           withBot={kind === "agent"}
+          left={
+            kind === "person" &&
+            members.status === "ok" &&
+            !members.data.some((member) => member.userGrn === open)
+          }
           // The open conversation may be on another page of the list; an
           // unread count that is not known is asked to be marked.
           unread={conversations.find((c) => c.with === open)?.unread ?? 1}
@@ -490,6 +495,7 @@ function Thread({
   frame,
   bot,
   withBot,
+  left,
   marks,
   asked,
   noModel,
@@ -512,6 +518,8 @@ function Thread({
   bot: OpenBot | null;
   /** Whether the other end is a bot, the one end a member writes to. */
   withBot: boolean;
+  /** Whether the other end is a person who left the organization. */
+  left: boolean;
   /** The caller's messages with no answer, by identifier. */
   marks: ReadonlyMap<string, Outcome>;
   /** The newest of them an answer may still come to. */
@@ -675,9 +683,9 @@ function Thread({
             composer
           ) : (
             <p className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
-              {!withBot
+              {!withBot && !left
                 ? t("chat.botsOnly")
-                : page.data.canPost
+                : left || page.data.canPost
                   ? t("chat.readOnly")
                   : t("chat.closed", { name })}
             </p>

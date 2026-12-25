@@ -54,8 +54,8 @@ async function readDeleting(sessions: Session[]): Promise<Deleting | null> {
     ),
   ]);
   if (deletion === null) return null;
-  const { handOver, connections } = deletion;
-  return { handOver, connections, inOrg };
+  const { nickname, handOver, connections } = deletion;
+  return { nickname, handOver, connections, inOrg };
 }
 
 /**

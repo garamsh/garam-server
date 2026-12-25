@@ -22,7 +22,13 @@ const NEXT = "/api/oauth/authorize?client_id=console&state=s";
 
 function show(heldBy: string[] = [], locale: "en" | "ko" = "en") {
   render(
-    <ClosingAccount dueAt={DUE} heldBy={heldBy} next={NEXT} locale={locale} />,
+    <ClosingAccount
+      nickname="Ada"
+      dueAt={DUE}
+      heldBy={heldBy}
+      next={NEXT}
+      locale={locale}
+    />,
   );
 }
 
@@ -43,6 +49,7 @@ describe("ClosingAccount", () => {
         name: "This account will be erased on January 2, 2027.",
       }),
     ).toBeInTheDocument();
+    expect(screen.getByText("Account: Ada")).toBeInTheDocument();
     expect(kept).toBe(0);
 
     await userEvent.click(screen.getByRole("button", { name: "Keep account" }));
@@ -72,6 +79,9 @@ describe("ClosingAccount", () => {
     expect(
       screen.getAllByRole("listitem").map((item) => item.textContent),
     ).toEqual(["Acme", "Beta"]);
+    expect(
+      screen.getByText("Keep the account, hand these over, then ask again."),
+    ).toBeInTheDocument();
     expect(
       screen.getAllByRole("button").map((button) => button.textContent),
     ).toEqual(["Keep account", "Sign out"]);

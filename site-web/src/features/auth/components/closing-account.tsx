@@ -26,11 +26,13 @@ const initialState: KeepAccountState = { status: "idle" };
  * `next` is where the sign-in was going.
  */
 export function ClosingAccount({
+  nickname,
   dueAt,
   heldBy,
   next,
   locale,
 }: {
+  nickname: string;
   dueAt: string;
   /** The names of the organizations that hold it up; empty where none. */
   heldBy: string[];
@@ -60,16 +62,22 @@ export function ClosingAccount({
               ? words.notErasedYet
               : words.erasedOn(day)}
         </h1>
+        <p className="text-muted-foreground wrap-anywhere">
+          {words.account(nickname)}
+        </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {!erasing && heldBy.length > 0 && (
-          <ul className="flex flex-col gap-1">
-            {heldBy.map((name) => (
-              <li key={name} className="wrap-anywhere">
-                {name}
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="flex flex-col gap-1">
+              {heldBy.map((name) => (
+                <li key={name} className="wrap-anywhere">
+                  {name}
+                </li>
+              ))}
+            </ul>
+            <p className="text-pretty break-keep">{words.handOverFirst}</p>
+          </>
         )}
         {state.status === "error" && <Refusal>{state.message}</Refusal>}
         <div className="flex flex-col gap-3">

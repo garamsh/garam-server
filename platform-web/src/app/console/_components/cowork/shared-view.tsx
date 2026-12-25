@@ -140,6 +140,7 @@ export function SharedView(props: SharedViewProps) {
     () => ({
       comments,
       mentions: true,
+      everyMember: false,
       // Unsent words are kept under who wrote them, so none without.
       signedIn: viewer && { person: viewer.id, org: drawn.org ?? "" },
     }),

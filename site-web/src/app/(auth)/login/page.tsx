@@ -144,11 +144,12 @@ export default async function LoginPage({ searchParams }: Props) {
     redirect(landing);
   }
   if (session.status === "closing") {
-    const { dueAt } = session.deletion;
+    const { dueAt, nickname } = session.deletion;
     // Kept meanwhile, on another device.
     if (dueAt === undefined) redirect(landing);
     return (
       <ClosingAccount
+        nickname={nickname}
         dueAt={dueAt}
         heldBy={holdingUp(session.deletion)}
         next={landing}

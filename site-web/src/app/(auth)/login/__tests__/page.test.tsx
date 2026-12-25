@@ -56,6 +56,7 @@ describe("login page", () => {
       ),
       http.get(`${API_URL}/v1/me/deletion`, () =>
         HttpResponse.json({
+          nickname: "Ada",
           dueAt,
           handOver: [{ slug: "acme", name: "Acme" }],
           connections: 0,

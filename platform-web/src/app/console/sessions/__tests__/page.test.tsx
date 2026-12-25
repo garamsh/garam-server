@@ -199,7 +199,12 @@ describe("deleting the account", () => {
         ]),
       ),
       http.get(`${API_URL}/v1/me/deletion`, () =>
-        HttpResponse.json({ handOver: [], connections: 0, ...does }),
+        HttpResponse.json({
+          nickname: "Ada",
+          handOver: [],
+          connections: 0,
+          ...does,
+        }),
       ),
     );
   }
@@ -250,9 +255,11 @@ describe("deleting the account", () => {
     expect(
       [...dialog.querySelectorAll("p")].map((line) => line.textContent),
     ).toEqual([
+      "Account: Ada",
       "You are signed out everywhere now, and your account is erased for good in 7 days.",
+      "Sign in again within 7 days to keep the account.",
       "2 services you connected are disconnected now.",
-      "What you wrote for an organization stays without your name, your bots’ instructions there included.",
+      "What you wrote for an organization stays without your name. The names and instructions of your bots there stay too.",
       "An owner will be able to see the organization’s pages that only you could.",
       "Bots and documents on your PC stay. Delete them in the app.",
     ]);
@@ -280,6 +287,7 @@ describe("deleting the account", () => {
     await renderSessions({ delete: "1" });
 
     const dialog = screen.getByRole("dialog", { name: "Delete account" });
+    expect(dialog).toHaveTextContent("Account: Ada");
     expect(dialog).toHaveTextContent("Hand over or delete these first:");
     expect(
       within(dialog).getByRole("link", { name: "Hand over Acme" }),

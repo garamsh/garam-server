@@ -242,6 +242,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.minutesAgo": "{n}분 전",
   "cowork.w.hoursAgo": "{n}시간 전",
   "cowork.w.daysAgo": "{n}일 전",
+  "cowork.w.formerMember": "나간 사람",
   "cowork.w.role.view": "보기",
   "cowork.w.role.comment": "댓글",
   "cowork.w.role.edit": "편집",

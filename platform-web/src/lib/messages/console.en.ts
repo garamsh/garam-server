@@ -39,11 +39,14 @@ export const consoleEn = {
   "console.deletion.button": "Delete account",
   "console.deletion.line":
     "You are signed out everywhere now, and your account is erased for good in 7 days.",
+  "console.deletion.account": "Account: {name}",
+  "console.deletion.keep":
+    "Sign in again within 7 days to keep the account.",
   "console.deletion.service": "{n} service you connected is disconnected now.",
   "console.deletion.services":
     "{n} services you connected are disconnected now.",
   "console.deletion.stays":
-    "What you wrote for an organization stays without your name, your bots’ instructions there included.",
+    "What you wrote for an organization stays without your name. The names and instructions of your bots there stay too.",
   "console.deletion.pages":
     "An owner will be able to see the organization’s pages that only you could.",
   "console.deletion.pc":

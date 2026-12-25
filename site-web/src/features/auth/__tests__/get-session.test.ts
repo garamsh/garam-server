@@ -22,6 +22,7 @@ describe("getSession", () => {
 
   it("answers the deletion of an account being deleted", async () => {
     const deletion = {
+      nickname: "Ada",
       dueAt: "2027-01-02T12:00:00Z",
       handOver: [{ slug: "acme", name: "Acme" }],
       connections: 0,
