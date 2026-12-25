@@ -30,6 +30,9 @@ type stubClient struct {
 	audit   *policyv1.ListAuditRecordsResponse
 	auditIn *[]*policyv1.ListAuditRecordsRequest
 
+	naming   *policyv1.PoliciesNamingResponse
+	namingIn *[]*policyv1.PoliciesNamingRequest
+
 	purged   *policyv1.PurgePoliciesResponse
 	purgedIn *[]*policyv1.PurgePoliciesRequest
 
@@ -47,6 +50,13 @@ func (s stubClient) AnyPolicyDecides(
 		return nil, s.undecided
 	}
 	return &policyv1.AnyPolicyDecidesResponse{Decides: s.decides}, nil
+}
+
+func (s stubClient) PoliciesNaming(
+	_ context.Context, in *policyv1.PoliciesNamingRequest, _ ...grpc.CallOption,
+) (*policyv1.PoliciesNamingResponse, error) {
+	*s.namingIn = append(*s.namingIn, in)
+	return s.naming, nil
 }
 
 func (s stubClient) PurgePolicies(
@@ -138,6 +148,26 @@ func TestWroteAny_AServiceOfBeforeIsNoAnswer(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, errorx.IsKind(err, errorx.KindUnimplemented), "%v", err)
 	require.Len(t, asked, 1)
+}
+
+func TestNaming_AnswersEachPolicyWithWhatDecides(t *testing.T) {
+	var asked []*policyv1.PoliciesNamingRequest
+	client := relaygrpc.New(stubClient{namingIn: &asked, naming: &policyv1.PoliciesNamingResponse{Policies: []*policyv1.NamingPolicy{{
+		Policy: summary(policyv1.PolicyKind_POLICY_KIND_ROLE_LINK, policyv1.PolicyStatus_POLICY_STATUS_ACTIVE),
+		Body:   roleLinkBody(policyv1.Role_ROLE_MEMBER, policyv1.RoleScope_ROLE_SCOPE_ORGANIZATION),
+	}}}})
+	bot := grn.New("acme", "bot", "bot")
+
+	got, err := client.Naming(context.Background(), grn.Org("acme"), bot)
+
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "p-1", got[0].Policy.ID)
+	require.NotNil(t, got[0].Body.Link)
+	assert.Equal(t, bot, got[0].Body.Link.Principal)
+	require.Len(t, asked, 1)
+	assert.Equal(t, "Iam::Bot", asked[0].GetEntity().GetType())
+	assert.Equal(t, bot.String(), asked[0].GetEntity().GetId())
 }
 
 func TestList_AnUnspecifiedOrUnknownEnumIsTheServicesFault(t *testing.T) {

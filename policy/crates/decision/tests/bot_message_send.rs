@@ -4,7 +4,7 @@ mod fixture;
 
 use cedar_policy::PolicyId;
 use decision::{Outcome, Reason};
-use fixture::{BOT, ENG, PEER, RIVAL, World, policy, worker_id, workers};
+use fixture::{ACME, BOT, ENG, PEER, RIVAL, World, policy, worker_id, workers};
 
 #[test]
 fn a_bot_sends_inside_its_organization_through_its_worker_link() {
@@ -51,6 +51,24 @@ fn an_organization_narrows_sending_with_a_forbid() {
 
     let control = world.ask(&policies, PEER, "iam:message.send", BOT);
     assert_eq!(control.outcome, Outcome::Allow);
+}
+
+/// Mail to a bot that is not there yet is asked of the organization.
+#[test]
+fn a_bot_that_may_send_to_nobody_may_not_send_to_who_comes_next() {
+    let world = World::new();
+    let policies = world.compose(&workers(), &[]);
+    let allowed = world.ask(&policies, BOT, "iam:message.send", ACME);
+    assert_eq!(allowed.outcome, Outcome::Allow);
+    assert_eq!(allowed.reasons, vec![Reason::Policy(worker_id(BOT))]);
+
+    let quiet = policy(
+        "quiet",
+        r#"forbid (principal is Iam::Bot, action == Iam::Action::"message.send", resource);"#,
+    );
+    let policies = world.compose(&workers(), &[quiet]);
+    let refused = world.ask(&policies, BOT, "iam:message.send", ACME);
+    assert_eq!(refused.outcome, Outcome::Deny);
 }
 
 #[test]

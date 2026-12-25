@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -11,7 +12,9 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -244,6 +247,127 @@ func (s *Store) Forget(ctx context.Context, org, bot grn.GRN, id string) error {
 		_, err = q.DeleteNode(ctx, db.DeleteNodeParams{OrgGrn: org.String(), ID: pid})
 		return pgxerr.Classify(err, "forget a memory", nil, nil)
 	})
+}
+
+// ForgetMoved implements document.MemoryStore.
+func (s *Store) ForgetMoved(ctx context.Context, org, bot grn.GRN, moved []document.MovedPage) ([]string, error) {
+	var kept []string
+	err := s.tx(ctx, org, "forget a memory that was moved", func(q *queries) error {
+		kept = nil
+		if err := q.LockMoves(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock moves", nil, nil)
+		}
+		reach, err := home(ctx, q, org, bot)
+		if err != nil {
+			return err
+		}
+		// Read after they are held, so a page put under one of them
+		// meanwhile is among them.
+		if err := q.LockMemoryTree(ctx, db.LockMemoryTreeParams{OrgGrn: org.String(), Home: mustID(reach)}); err != nil {
+			return pgxerr.Classify(err, "hold the bot's memory", nil, nil)
+		}
+		tree, err := q.MemoryTree(ctx, db.MemoryTreeParams{OrgGrn: org.String(), Home: mustID(reach)})
+		if err != nil {
+			return pgxerr.Classify(err, "read the bot's memory", nil, nil)
+		}
+		wrote := map[string]int{}
+		for _, p := range moved {
+			wrote[p.ID] = p.Version
+		}
+		stays := map[pgtype.UUID]bool{}
+		for _, p := range slices.Backward(tree) {
+			version, named := wrote[uuidString(p.ID)]
+			if named && version == int(p.Version) && !stays[p.ID] {
+				continue
+			}
+			stays[p.ID], stays[p.ParentID] = true, true
+			if named {
+				kept = append(kept, uuidString(p.ID))
+			}
+		}
+		for _, p := range slices.Backward(tree) {
+			if stays[p.ID] {
+				continue
+			}
+			if _, err := q.DeleteNode(ctx, db.DeleteNodeParams{OrgGrn: org.String(), ID: p.ID}); err != nil {
+				return pgxerr.Classify(err, "forget a memory", nil, nil)
+			}
+		}
+		return nil
+	})
+	return kept, err
+}
+
+// Remembered implements document.MemoryStore.
+func (s *Store) Remembered(ctx context.Context, bots []grn.GRN, after listfilter.Cursor, most int) ([]document.Remembered, error) {
+	at, err := pgxtype.AfterTime(after)
+	if err != nil {
+		return nil, err
+	}
+	p := db.RememberedPagesParams{After: at, AfterID: zeroID, Max: pgxtype.Rows(most)}
+	if at.Valid {
+		if p.AfterID, err = nodeID(after.ID); err != nil {
+			return nil, err
+		}
+	}
+	for _, b := range bots {
+		p.Orgs, p.Bots = append(p.Orgs, grn.Org(b.Organization).String()), append(p.Bots, b.String())
+	}
+	q := s.reads()
+	rows, err := q.RememberedPages(ctx, p)
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read the memory of bots", nil, nil)
+	}
+	out := make([]document.Remembered, len(rows))
+	for i, r := range rows {
+		bot, err := grn.Parse(r.BotGrn)
+		if err != nil {
+			return nil, errorx.Wrap(err, "parse bot", errorx.KindInternal)
+		}
+		org := grn.Org(bot.Organization)
+		out[i] = document.Remembered{
+			Bot: bot, ID: uuidString(r.ID), Path: []string{}, Version: int(r.Version),
+			CreatedAt: r.CreatedAt.Time.UTC(), ChangedAt: r.ChangedAt.Time.UTC(),
+		}
+		if out[i].Title, out[i].Body, err = q.nodeText(ctx, org, r.ID, r.KeyVersion, r.Title, r.TitleSealed, r.Body, r.BodySealed); err != nil {
+			return nil, err
+		}
+		above, err := ancestors(ctx, q, org, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		// The two at the top are the bot's home page and the page that
+		// holds them all.
+		for _, a := range slices.Backward(above[:max(0, len(above)-2)]) {
+			title, err := q.nodeTitle(ctx, org, a.ID, a.KeyVersion, a.Title, a.TitleSealed)
+			if err != nil {
+				return nil, err
+			}
+			out[i].Path = append(out[i].Path, title)
+		}
+	}
+	return out, nil
+}
+
+// ForgetOf implements document.MemoryStore.
+func (s *Store) ForgetOf(ctx context.Context, bots []grn.GRN, id string) error {
+	pid, err := nodeID(id)
+	if err != nil {
+		return err
+	}
+	p := db.BotRememberingParams{ID: pid, Bots: []string{}}
+	for _, b := range bots {
+		p.Bots = append(p.Bots, b.String())
+	}
+	found, err := s.reads().BotRemembering(ctx, p)
+	if err != nil {
+		return pgxerr.Classify(err, "read whose memory a page is", document.ErrUnknownNode, nil)
+	}
+	bot, err := grn.Parse(found)
+	if err != nil {
+		return errorx.Wrap(err, "parse bot", errorx.KindInternal)
+	}
+	return s.Forget(ctx, grn.Org(bot.Organization), bot, id)
 }
 
 // TakeWakes implements document.NodeStore. A wake is deleted once it is

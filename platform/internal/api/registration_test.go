@@ -211,6 +211,16 @@ func (m *memoryRegistrations) MemoryOwner(ctx context.Context, g grn.GRN) (grn.G
 	return b.Owner, nil
 }
 
+func (m *memoryRegistrations) Memories(_ context.Context, person grn.GRN) ([]registration.Remembering, error) {
+	var out []registration.Remembering
+	for _, b := range m.bots {
+		if b.Owner == person {
+			out = append(out, registration.Remembering{Bot: b.GRN, Name: b.Name, Organization: b.Organization})
+		}
+	}
+	return out, nil
+}
+
 func (m *memoryRegistrations) Send(ctx context.Context, g, person grn.GRN, body string) (registration.Mail, error) {
 	if b := m.find(g); b == nil && !m.declared[g] {
 		return registration.Mail{}, registration.ErrBotNotFound

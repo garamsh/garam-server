@@ -33,7 +33,17 @@ func get(ctx context.Context, q *db.Queries, org grn.GRN, address string) (seat.
 		return seat.Seat{}, pgxerr.Classify(err, "read terms", seat.ErrNotFound, nil)
 	}
 	out.Last.Instructions = terms.Instructions
-	return out, nil
+	out.Last.By, err = parse(terms.WrittenBy)
+	return out, err
+}
+
+// SeatOf implements seat.Store.
+func (s *Store) SeatOf(ctx context.Context, org grn.GRN, request string) (grn.GRN, error) {
+	address, err := s.q.SeatOfRequest(ctx, db.SeatOfRequestParams{ID: request, OrgGrn: org.String()})
+	if err != nil {
+		return grn.GRN{}, pgxerr.Classify(err, "read the seat of a request", seat.ErrRequestNotFound, nil)
+	}
+	return parse(address)
 }
 
 // List implements seat.Store.

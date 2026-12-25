@@ -330,9 +330,10 @@ namespace Iam {
   // names no actor is denied all the same: the policy service sets the
   // context's `acted` to whether the question names one, and the system
   // policy `user-acts-through-a-bot` forbids a person without it.
-  // On a team it is mail to it, which who the team names receives.
+  // On a team it is mail to it, which who the team names receives, and
+  // on an organization mail to a bot of it that is not there yet.
   action "message.send" in ["role-worker", "role-owner", "role-admin", "role-member"]
-    appliesTo { principal: [User, Bot, Installation], resource: [Bot, Team], context: { acted?: Bool } };
+    appliesTo { principal: [User, Bot, Installation], resource: [Bot, Team, Org], context: { acted?: Bool } };
 
   // Running a registered bot on a PC: revising the SOUL it runs by,
   // reporting how it is isolated, and issuing the credential its
