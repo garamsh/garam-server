@@ -59,3 +59,8 @@ export function takeNewDrawer(org: string): boolean {
   if (asked) drawerAsked = null;
   return asked;
 }
+
+/** Forgets a request no Cowork screen could be read to answer. */
+export function dropNewDrawer(): void {
+  drawerAsked = null;
+}

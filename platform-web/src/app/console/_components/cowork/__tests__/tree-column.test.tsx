@@ -1,5 +1,5 @@
 import { openMore } from "@garam/design/teams/context-menu.ts";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -271,6 +271,77 @@ describe("the Cowork row", () => {
     );
   const more = () =>
     screen.getByRole("button", { name: en["cowork.w.rowMore"] });
+  /** What the server says about drawers and the caller's write. */
+  const answers = (drawers: boolean, write: "allow" | "deny" = "allow") => {
+    const asked = vi.fn();
+    server.use(
+      http.get(`${BASE}/page-tree`, () => {
+        asked();
+        return HttpResponse.json({ pages: [PLAN], drawers });
+      }),
+      http.post(`${API_URL}/v1/orgs/acme/permission-checks`, () =>
+        HttpResponse.json({
+          results: [{ action: "iam:document.write", decision: write }],
+        }),
+      ),
+    );
+    return asked;
+  };
+  const report = (read: boolean) => (
+    <LocaleProvider locale="en">
+      <ReportShellCowork
+        org="acme"
+        tree={[PLAN]}
+        pins={[]}
+        people={[{ id: BOB, name: "Bob", bot: false, you: true, owner: false }]}
+        teams={[]}
+        timeZone="Asia/Seoul"
+        drawers
+        mayWrite
+      />
+      <AskedDrawer org="acme" read={read} />
+    </LocaleProvider>
+  );
+
+  it.each([
+    ["the server keeps no drawers", false, "allow"],
+    ["the caller may not write", true, "deny"],
+  ] as const)("offers no new drawer where %s", async (_, drawers, write) => {
+    const asked = answers(drawers, write);
+    row();
+
+    await userEvent.setup().click(more());
+    await waitFor(() => expect(asked).toHaveBeenCalled());
+    // The answer's turn to reach the menu.
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(
+      screen.queryByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("drops the request where the tree could not be read", async () => {
+    answers(true);
+    const made = vi.fn();
+    server.use(
+      http.post(`${BASE}/pages`, () => {
+        made();
+        return HttpResponse.json(PLAN);
+      }),
+    );
+    row();
+    const user = userEvent.setup();
+
+    await user.click(more());
+    await user.click(
+      await screen.findByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
+    );
+    render(report(false)).unmount();
+    render(report(true));
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(made).not.toHaveBeenCalled();
+  });
 
   it("opens the trash from its menu", async () => {
     row();
@@ -296,31 +367,16 @@ describe("the Cowork row", () => {
         });
       }),
     );
+    answers(true);
     row();
     const user = userEvent.setup();
 
     await user.click(more());
     await user.click(
-      screen.getByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
+      await screen.findByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
     );
     expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork");
-    render(
-      <LocaleProvider locale="en">
-        <ReportShellCowork
-          org="acme"
-          tree={[PLAN]}
-          pins={[]}
-          people={[
-            { id: BOB, name: "Bob", bot: false, you: true, owner: false },
-          ]}
-          teams={[]}
-          timeZone="Asia/Seoul"
-          drawers
-          mayWrite
-        />
-        <AskedDrawer org="acme" />
-      </LocaleProvider>,
-    );
+    render(report(true));
 
     await vi.waitFor(() =>
       expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/p-new"),

@@ -2,6 +2,7 @@
 
 import { MoreHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import {
   DropdownMenu,
@@ -9,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
+import { offersNewDrawer } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "./links";
@@ -27,8 +29,14 @@ export function CoworkRowMore({
 }) {
   const t = useTranslator();
   const router = useRouter();
+  const [drawers, setDrawers] = useState(false);
+  const ask = (open: boolean) => {
+    if (!open) return;
+    // A question that fails offers no drawer.
+    offersNewDrawer(org).then(setDrawers, () => setDrawers(false));
+  };
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={ask}>
       <DropdownMenuTrigger
         aria-label={t("cowork.w.rowMore")}
         title={t("cowork.w.rowMore")}
@@ -45,15 +53,17 @@ export function CoworkRowMore({
             {t("shell.openNewTab")}
           </a>
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => {
-            onNavigate?.();
-            askNewDrawer(org);
-            router.push(coworkHref(org));
-          }}
-        >
-          {t("cowork.w.newDrawer")}
-        </DropdownMenuItem>
+        {drawers && (
+          <DropdownMenuItem
+            onSelect={() => {
+              onNavigate?.();
+              askNewDrawer(org);
+              router.push(coworkHref(org));
+            }}
+          >
+            {t("cowork.w.newDrawer")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           onSelect={() => {
             onNavigate?.();

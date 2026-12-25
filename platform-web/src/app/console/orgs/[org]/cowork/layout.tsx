@@ -71,7 +71,7 @@ export default async function CoworkLayout({
         />
       )}
       {children}
-      <AskedDrawer org={org} />
+      <AskedDrawer org={org} read={tree.status === "ok"} />
       {roots.status === "ok" && mayWrite && (
         <KindActions org={org} user={user} after={after} />
       )}

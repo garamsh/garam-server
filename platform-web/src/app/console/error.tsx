@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { RotateCw } from "lucide-react";
+import { useEffect } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
+
+import { dropNewDrawer } from "./_components/cowork/new-page";
 
 /**
  * The console's error boundary: a page below the shell failed while it
@@ -21,6 +24,8 @@ export default function ConsoleError({
   reset: () => void;
 }) {
   const t = useTranslator();
+  // A screen that failed to read answers no request made of it.
+  useEffect(dropNewDrawer, []);
   return (
     <section
       role="alert"
