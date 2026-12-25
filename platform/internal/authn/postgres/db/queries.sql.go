@@ -351,7 +351,7 @@ type EmailCodeHasRoomParams struct {
 
 // Whether each bound of a code has room (garam ADR-0421 decision 10). A
 // known browser's is counted for its address apart from a stranger's, for
-// no client, and up to the whole of the deployment's day.
+// no client, and up to the whole of the deployment's hour and day.
 func (q *Queries) EmailCodeHasRoom(ctx context.Context, arg EmailCodeHasRoomParams) (bool, error) {
 	row := q.db.QueryRow(ctx, emailCodeHasRoom,
 		arg.CountHash,
@@ -1075,7 +1075,7 @@ func (q *Queries) ReleasePasswordAttempt(ctx context.Context, attemptID string) 
 	return err
 }
 
-const replacePasswordVerifier = `-- name: ReplacePasswordVerifier :exec
+const replacePasswordVerifier = `-- name: ReplacePasswordVerifier :execrows
 UPDATE password_credentials SET verifier = $1, updated_at = $2
 WHERE user_grn = $3 AND verifier = $4
 `
@@ -1089,14 +1089,17 @@ type ReplacePasswordVerifierParams struct {
 
 // A re-hash writes only over the verifier the sign-in checked: a
 // password changed in between keeps the new one.
-func (q *Queries) ReplacePasswordVerifier(ctx context.Context, arg ReplacePasswordVerifierParams) error {
-	_, err := q.db.Exec(ctx, replacePasswordVerifier,
+func (q *Queries) ReplacePasswordVerifier(ctx context.Context, arg ReplacePasswordVerifierParams) (int64, error) {
+	result, err := q.db.Exec(ctx, replacePasswordVerifier,
 		arg.Verifier,
 		arg.UpdatedAt,
 		arg.UserGrn,
 		arg.Held,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const resetPassword = `-- name: ResetPassword :execrows
@@ -1110,6 +1113,9 @@ WITH changed AS (
     DELETE FROM device_authorizations d USING changed WHERE d.user_grn = changed.user_grn
 ), previews AS (
     DELETE FROM preview_sessions p USING changed WHERE p.user_grn = changed.user_grn
+), forgotten AS (
+    DELETE FROM known_browsers k USING changed, user_sign_ins s
+    WHERE s.user_grn = changed.user_grn AND k.kind = s.kind AND k.value_hash = s.value_hash
 )
 INSERT INTO audit_account_events (subject_grn, change)
 SELECT user_grn, 'password_reset' FROM changed
@@ -1121,7 +1127,7 @@ type ResetPasswordParams struct {
 }
 
 // A password replaced by a code ends every sign-in, as ChangePassword
-// ends every other.
+// ends every other, and no browser stays known for the account.
 func (q *Queries) ResetPassword(ctx context.Context, arg ResetPasswordParams) (int64, error) {
 	result, err := q.db.Exec(ctx, resetPassword, arg.Verifier, arg.UserGrn)
 	if err != nil {

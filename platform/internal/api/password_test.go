@@ -499,6 +499,39 @@ func TestLoginPassword_ReportsAVerifierItCouldNotUpgrade(t *testing.T) {
 		"and what is stored is still the superseded verifier")
 }
 
+// TestLoginPassword_UpgradedByAnotherMeanwhile: a sign-in whose verifier
+// another took the place of while it re-hashed is checked against that one,
+// so both of two at once succeed, and a password changed meanwhile does
+// not sign in.
+func TestLoginPassword_UpgradedByAnotherMeanwhile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		password string
+		want     int
+	}{
+		"by the same password": {registeredPassword, http.StatusOK},
+		"by another password":  {"another " + registeredPassword, http.StatusUnauthorized},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			token := inviteTo(t, f, "acme", "invite-tok")
+			require.Equal(t, http.StatusCreated,
+				f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword)).Code)
+			alice := f.accountNamed(t, "alice")
+			superseded := supersededVerifier(t, registeredPassword)
+			require.NoError(t, f.credentials.Replace(testCtx(t), alice, f.credentials.held(alice), superseded))
+			meanwhile, err := authn.NewVerifier(authn.Password(tc.password))
+			require.NoError(t, err)
+			f.credentials.beforeReplace = func() {
+				f.credentials.beforeReplace = nil
+				require.NoError(t, f.credentials.Replace(testCtx(t), alice, superseded, meanwhile))
+			}
+
+			assert.Equal(t, tc.want, f.do(t, "POST", "/auth/password/login", loginBody("alice", registeredPassword)).Code)
+			assert.Equal(t, meanwhile, f.credentials.held(alice), "what took its place stands")
+		})
+	}
+}
+
 // TestLoginPassword_UpgradesASupersededVerifier holds the upgrade path
 // end to end: a credential stored under weaker parameters still signs
 // in, and is rewritten at the current policy on the way out, so the

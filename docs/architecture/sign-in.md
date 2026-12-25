@@ -105,9 +105,10 @@ ADR-0421). Elsewhere both routes answer 409 `mail_unconfigured`.
   `account_absent`, gives the try back and changes nothing.
 - **One transaction** spends every code of the address, writes the
   account or the password, ends every other sign-in, approved device and
-  preview session of the account, makes the new session, and records
-  `password_reset` ([audit.md](./audit.md)). The password's row is
-  locked first, as it is for a change.
+  preview session of the account, forgets the browsers known for it,
+  makes the new session, and records `password_reset`
+  ([audit.md](./audit.md)). The password's row is locked first, as it is
+  for a change.
 - **A sign-in by password makes its session only under the password it
   checked** (`SessionStore.CreateByPassword`): it holds the row while it
   writes, so a replacement at the same time ends the session or keeps it
@@ -126,7 +127,7 @@ The bounds are constants in `platform/internal/authn/email_code.go`:
 | Address, without what stands after a `+` | 5 | 10 |
 | Client, an IPv4 address or an IPv6 /64 | 10 | 30 |
 | IPv6 /48 | 50 | 150 |
-| Deployment | 300 | 2,000, the last 200 for known browsers |
+| Deployment | 300, the last 60 for known browsers | 2,000, the last 200 for known browsers |
 | Known browser's address, in place of the first three | 5 | 10 |
 
 **A browser that signed in with a password is known** for 180 days from

@@ -53,10 +53,10 @@ var (
 	// neither.
 	CodesPerClient  = CodeBound{Hour: 10, Day: 30}
 	CodesPerNetwork = CodeBound{Hour: 50, Day: 150}
-	// CodesPerDeployment bounds all of them, and what is left of its day
-	// past CodesPerStrangers is for known browsers alone.
+	// CodesPerDeployment bounds all of them, and what is left of its hour
+	// and its day past CodesPerStrangers is for known browsers alone.
 	CodesPerDeployment = CodeBound{Hour: 300, Day: 2000}
-	CodesPerStrangers  = CodeBound{Hour: 300, Day: 1800}
+	CodesPerStrangers  = CodeBound{Hour: 240, Day: 1800}
 )
 
 // The reasons of the refusals below.
@@ -157,7 +157,7 @@ type EmailCodeStore interface {
 	// ErrSignInTaken where address has an account.
 	SignUp(ctx context.Context, flow EmailFlow, address mail.Address, a Account, token string, s *Session) error
 	// Reset writes fresh as the password of the user of s, ends every
-	// sign-in of theirs, makes s for token, spends every code of address and
+	// sign-in of theirs, forgets the browsers known for it, makes s for token, spends every code of address and
 	// records the change, all or nothing. It answers ErrCodeRejected where
 	// flow's code was spent meanwhile and ErrAccountAbsent where the user is
 	// gone.

@@ -134,7 +134,7 @@ SELECT verifier FROM password_credentials WHERE user_grn = $1;
 
 -- A re-hash writes only over the verifier the sign-in checked: a
 -- password changed in between keeps the new one.
--- name: ReplacePasswordVerifier :exec
+-- name: ReplacePasswordVerifier :execrows
 UPDATE password_credentials SET verifier = sqlc.arg('verifier'), updated_at = sqlc.arg('updated_at')
 WHERE user_grn = sqlc.arg('user_grn') AND verifier = sqlc.arg('held');
 
@@ -288,7 +288,7 @@ RETURNING *;
 
 -- Whether each bound of a code has room (garam ADR-0421 decision 10). A
 -- known browser's is counted for its address apart from a stranger's, for
--- no client, and up to the whole of the deployment's day.
+-- no client, and up to the whole of the deployment's hour and day.
 -- name: EmailCodeHasRoom :one
 SELECT ((SELECT count(*) FROM email_codes c WHERE c.count_hash = @count_hash AND c.known = @known AND c.created_at > now() - interval '1 hour') < @per_address_hour::bigint
     AND (SELECT count(*) FROM email_codes c WHERE c.count_hash = @count_hash AND c.known = @known AND c.created_at > now() - interval '1 day') < @per_address_day::bigint
@@ -339,7 +339,7 @@ RETURNING c.flow_hash;
 SELECT 1 FROM password_credentials WHERE user_grn = $1 FOR UPDATE;
 
 -- A password replaced by a code ends every sign-in, as ChangePassword
--- ends every other.
+-- ends every other, and no browser stays known for the account.
 -- name: ResetPassword :execrows
 WITH changed AS (
     UPDATE password_credentials SET verifier = @verifier, updated_at = now()
@@ -351,6 +351,9 @@ WITH changed AS (
     DELETE FROM device_authorizations d USING changed WHERE d.user_grn = changed.user_grn
 ), previews AS (
     DELETE FROM preview_sessions p USING changed WHERE p.user_grn = changed.user_grn
+), forgotten AS (
+    DELETE FROM known_browsers k USING changed, user_sign_ins s
+    WHERE s.user_grn = changed.user_grn AND k.kind = s.kind AND k.value_hash = s.value_hash
 )
 INSERT INTO audit_account_events (subject_grn, change)
 SELECT user_grn, 'password_reset' FROM changed;

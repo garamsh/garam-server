@@ -106,12 +106,23 @@ func TestEmailCodeStore_BoundsWhatIsAskedFor(t *testing.T) {
 						VALUES (sha256($1::text::bytea), sha256('c'), $2, $2, $3, $4, $5, now() - $6::text::interval, now())`, row...)
 				}
 			}
+			// Past what strangers fill a known browser is mailed, until all is.
+			lastAreForKnown := func(filled, all int64, ago string) {
+				assert.NoError(t, record(ask{"ada@example.com", near, true}))
+				execSQL(t, p, `INSERT INTO email_codes (flow_hash, code_hash, address_hash, count_hash, client, network, known, created_at, expires_at)
+					SELECT sha256(('more' || i)::bytea), sha256('c'), sha256('a'), sha256('a'), '', '', false, now() - $2::text::interval, now()
+					FROM generate_series(1, $1::int) i`, all-filled-1, ago)
+				assert.ErrorIs(t, record(ask{"eve@example.com", near, true}), authn.ErrEmailCodeRateLimited)
+			}
 			next := tc.at(int(tc.bound.Day) + 1)
 
 			fill(tc.bound.Hour, "59 minutes")
 			assert.ErrorIs(t, record(next), authn.ErrEmailCodeRateLimited)
 			for _, beside := range tc.beside {
 				assert.NoError(t, record(beside), "%v", beside)
+			}
+			if name == "the deployment" {
+				lastAreForKnown(tc.bound.Hour, authn.CodesPerDeployment.Hour, "59 minutes")
 			}
 			fill(tc.bound.Hour, "61 minutes")
 			assert.NoError(t, record(next), "the hour is over")
@@ -122,11 +133,7 @@ func TestEmailCodeStore_BoundsWhatIsAskedFor(t *testing.T) {
 				assert.NoError(t, record(beside), "%v", beside)
 			}
 			if name == "the deployment" {
-				assert.NoError(t, record(ask{"ada@example.com", near, true}), "the last of the day are for known browsers")
-				execSQL(t, p, `INSERT INTO email_codes (flow_hash, code_hash, address_hash, count_hash, client, network, known, created_at, expires_at)
-					SELECT sha256(('more' || i)::bytea), sha256('c'), sha256('a'), sha256('a'), '', '', false, now() - interval '2 hours', now()
-					FROM generate_series(1, $1::int) i`, authn.CodesPerDeployment.Day-tc.bound.Day-1)
-				assert.ErrorIs(t, record(ask{"eve@example.com", near, true}), authn.ErrEmailCodeRateLimited)
+				lastAreForKnown(tc.bound.Day, authn.CodesPerDeployment.Day, "2 hours")
 			}
 			fill(tc.bound.Day, "25 hours")
 			assert.NoError(t, record(next), "the day is over")
@@ -237,7 +244,8 @@ func TestEmailCodeStore_RefusesAlike(t *testing.T) {
 }
 
 // TestEmailCodeStore_ResetEndsWhatWas: a replaced password ends every
-// sign-in and every other code of the address, and is recorded. Another
+// sign-in and every other code of the address, no browser stays known for
+// it, and it is recorded. Another
 // account's are the control.
 func TestEmailCodeStore_ResetEndsWhatWas(t *testing.T) {
 	p := pool(t)
@@ -253,6 +261,10 @@ func TestEmailCodeStore_ResetEndsWhatWas(t *testing.T) {
 	}
 	fresh, err := authn.NewVerifier("another fine passphrase")
 	require.NoError(t, err)
+	browsers := authnpg.NewKnownBrowserStore(p)
+	for _, address := range []string{"ada@example.com", "eve@example.com"} {
+		require.NoError(t, browsers.Keep(ctx, address, authn.EmailSignIn(mailbox(t, address))))
+	}
 	require.NoError(t, codes.Reset(ctx, asked.Flow, asked.Address, fresh, "new", authn.NewSession(ada, time.Hour)))
 
 	held, err := credentials.Get(ctx, ada)
@@ -263,6 +275,11 @@ func TestEmailCodeStore_ResetEndsWhatWas(t *testing.T) {
 	for _, token := range []string{"new", "eves"} {
 		_, err = sessions.Get(ctx, token)
 		assert.NoError(t, err, token)
+	}
+	for address, want := range map[string]bool{"ada@example.com": false, "eve@example.com": true} {
+		known, err := browsers.Known(ctx, address, authn.EmailSignIn(mailbox(t, address)))
+		require.NoError(t, err)
+		assert.Equal(t, want, known, address)
 	}
 	assert.ErrorIs(t, codes.Try(ctx, other.Flow, other.Address, other.Code), authn.ErrCodeRejected)
 	assert.NoError(t, codes.Try(ctx, eves.Flow, eves.Address, eves.Code))

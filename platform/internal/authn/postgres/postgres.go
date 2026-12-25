@@ -306,12 +306,15 @@ func (s *PasswordCredentialStore) Get(ctx context.Context, userGRN grn.GRN) (aut
 // Replace writes fresh over held, which is how a sign-in under
 // parameters other than the current policy re-hashes.
 func (s *PasswordCredentialStore) Replace(ctx context.Context, userGRN grn.GRN, held, fresh authn.Verifier) error {
-	err := s.q.ReplacePasswordVerifier(ctx, db.ReplacePasswordVerifierParams{
+	replaced, err := s.q.ReplacePasswordVerifier(ctx, db.ReplacePasswordVerifierParams{
 		UserGrn:   userGRN.String(),
 		Held:      string(held),
 		Verifier:  string(fresh),
 		UpdatedAt: pgxtype.Timestamptz(time.Now().UTC()),
 	})
+	if err == nil && replaced == 0 {
+		return authn.ErrPasswordRejected
+	}
 	return pgxerr.Classify(err, "replace password verifier", nil, nil)
 }
 

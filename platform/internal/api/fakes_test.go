@@ -1368,6 +1368,9 @@ type fakePasswordCredentialStore struct {
 	byUser         map[string]authn.Verifier
 	replaceRefused bool
 	createRefused  bool
+	// beforeReplace, where it is set, is called by a Replace before it
+	// looks at what is stored.
+	beforeReplace func()
 }
 
 func newFakePasswordCredentialStore() *fakePasswordCredentialStore {
@@ -1400,14 +1403,18 @@ func (s *fakePasswordCredentialStore) Get(_ context.Context, userGRN grn.GRN) (a
 }
 
 func (s *fakePasswordCredentialStore) Replace(_ context.Context, userGRN grn.GRN, held, fresh authn.Verifier) error {
+	if s.beforeReplace != nil {
+		s.beforeReplace()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.replaceRefused {
 		return errorx.New(errorx.KindUnavailable, "password credential store is gone")
 	}
-	if s.byUser[userGRN.String()] == held {
-		s.byUser[userGRN.String()] = fresh
+	if s.byUser[userGRN.String()] != held {
+		return authn.ErrPasswordRejected
 	}
+	s.byUser[userGRN.String()] = fresh
 	return nil
 }
 

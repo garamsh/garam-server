@@ -26,6 +26,7 @@ import (
 
 	garammail "github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/mail/smtp"
+	"github.com/garamsh/garam/lib/errorx"
 )
 
 // received is what the test's SMTP server was told on one connection.
@@ -37,10 +38,17 @@ type received struct {
 }
 
 // serveSMTP answers one connection as a submission server would,
-// offering STARTTLS where offerTLS, and reports what it was told.
-func serveSMTP(t *testing.T, offerTLS bool) (port int, roots *x509.CertPool, got <-chan received) {
+// offering STARTTLS where offerTLS, and reports what it was told. says are
+// its answers to the message and to QUIT where they are not the usual.
+func serveSMTP(t *testing.T, offerTLS bool, says ...string) (port int, roots *x509.CertPool, got <-chan received) {
 	t.Helper()
 	cert, roots := selfSigned(t)
+	accepts, bye := "250 queued", "221 bye"
+	for i, answer := range []*string{&accepts, &bye} {
+		if i < len(says) {
+			*answer = says[i]
+		}
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = ln.Close() })
@@ -112,9 +120,9 @@ func serveSMTP(t *testing.T, offerTLS bool) (port int, roots *x509.CertPool, got
 					b.WriteString(l)
 				}
 				r.data = b.String()
-				say("250 queued")
+				say(accepts)
 			case "QUIT":
-				say("221 bye")
+				say(bye)
 				return
 			default:
 				say("502 no")
@@ -231,6 +239,31 @@ func TestSend_RefusesAServerWithoutSTARTTLS(t *testing.T) {
 	assert.Empty(t, r.auth)
 	assert.Empty(t, r.from)
 	assert.Empty(t, r.data)
+}
+
+// TestSend_SaysTheAnswersNumberAlone: what a server writes beside the
+// number may repeat the address, so an error, which is logged, holds the
+// step and the number.
+func TestSend_SaysTheAnswersNumberAlone(t *testing.T) {
+	m := garammail.Message{To: ada(t), Subject: "s", Text: "t", HTML: "h"}
+	for says, want := range map[string]string{
+		"554 no such mailbox ada@example.com": "smtp data: the server answered 554",
+		"ada@example.com is not here":         "smtp data: the server did not answer in SMTP",
+	} {
+		port, roots, got := serveSMTP(t, true, says)
+		err := sender(t, port, roots).Send(context.Background(), m)
+		assert.EqualError(t, err, want)
+		assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err))
+		assert.NotEmpty(t, (<-got).data)
+	}
+}
+
+// TestSend_StandsOnceTheMessageIsTaken: how the server says goodbye does
+// not make a message it took one that was not sent.
+func TestSend_StandsOnceTheMessageIsTaken(t *testing.T) {
+	port, roots, got := serveSMTP(t, true, "250 queued", "421 busy")
+	require.NoError(t, sender(t, port, roots).Send(context.Background(), garammail.Message{To: ada(t), Subject: "s", Text: "t", HTML: "h"}))
+	assert.NotEmpty(t, (<-got).data)
 }
 
 func ada(t *testing.T) garammail.Address {

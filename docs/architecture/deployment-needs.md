@@ -400,7 +400,10 @@ a deployment turns it on, after these:
 2. **`api.trustedProxies` names every proxy of the deployment's own.**
    Codes are counted by client, and the api does not start without it.
 3. **The site offers it.** From then on an account with a username is
-   not made any more, so a site of before leaves only the providers.
+   not made any more, so a site of before leaves only the providers. Its
+   server passes the `garam_known` cookie both ways and
+   `x-forwarded-for` on, for signing in, asking for a code and using
+   one: without them no browser is known and everybody is one client.
 4. **A code arrives** in the inbox of the mail services people use, and
    not among the spam.
 

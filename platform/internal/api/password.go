@@ -403,7 +403,9 @@ func (s *Server) verifyPassword(r *http.Request, typed string, p authn.Password)
 	if err != nil {
 		return nil, err
 	}
-	verifier = s.upgradeVerifier(r, g, verifier, p)
+	if verifier, err = s.upgradeVerifier(r, g, verifier, p); err != nil {
+		return nil, err
+	}
 	s.releaseAttempt(r, g, attempt)
 	return &verified{user: u, signIn: signIn, held: verifier}, nil
 }
@@ -415,25 +417,38 @@ func (s *Server) verifyPassword(r *http.Request, typed string, p authn.Password)
 // succeeded, so a failure here is reported and not raised: the upgrade
 // is maintenance, and refusing a valid sign-in over it would be worse
 // than carrying the old parameters one login longer. It answers the
-// verifier the account is left with.
-func (s *Server) upgradeVerifier(r *http.Request, g grn.GRN, held authn.Verifier, p authn.Password) authn.Verifier {
+// verifier the account is left with, and checks p against one that took
+// held's place meanwhile: another sign-in's upgrade, or another password,
+// which is authn.ErrPasswordRejected.
+func (s *Server) upgradeVerifier(r *http.Request, g grn.GRN, held authn.Verifier, p authn.Password) (authn.Verifier, error) {
 	if held.AtCurrentPolicy() {
-		return held
+		return held, nil
 	}
 	fresh, err := authn.NewVerifier(p)
 	if err != nil {
 		slog.WarnContext(r.Context(), "password verifier not upgraded",
 			slog.String("error", err.Error()),
 			slog.String("user_id", g.String()))
-		return held
+		return held, nil
 	}
-	if err := s.credentials.Replace(r.Context(), g, held, fresh); err != nil {
+	err = s.credentials.Replace(r.Context(), g, held, fresh)
+	if errors.Is(err, authn.ErrPasswordRejected) {
+		current, err := s.credentials.Get(r.Context(), g)
+		if errors.Is(err, authn.ErrPasswordCredentialNotFound) {
+			return "", authn.ErrPasswordRejected
+		}
+		if err != nil {
+			return "", err
+		}
+		return current, current.Match(p)
+	}
+	if err != nil {
 		slog.WarnContext(r.Context(), "password verifier not upgraded",
 			slog.String("error", err.Error()),
 			slog.String("user_id", g.String()))
-		return held
+		return held, nil
 	}
-	return fresh
+	return fresh, nil
 }
 
 // startSession issues a session for u and sets the session cookie. It
