@@ -16,7 +16,11 @@ import (
 // TableState is how the rows of one sealed table stand.
 type TableState struct {
 	Table string
-	Rows  int64
+	// Message is that its rows are what people and bots write to one
+	// another, none of which goes by itself. The live edits and the wakes
+	// of the Cowork do.
+	Message bool
+	Rows    int64
 	// Plain are the rows in plaintext, and Unopened those sealed that do
 	// not open where they stand.
 	Plain    int64
@@ -90,7 +94,7 @@ func (s *Store) Check(ctx context.Context) ([]TableState, error) {
 			if !met {
 				i = len(out)
 				at[t.name] = i
-				state := TableState{Table: t.name}
+				state := TableState{Table: t.name, Message: t.message}
 				// Until they are opened below, the sealed ones are not.
 				if err := tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE key_version > 0) FROM `+t.name).
 					Scan(&state.Rows, &state.Unopened); err != nil {

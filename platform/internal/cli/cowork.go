@@ -63,6 +63,22 @@ func newCoworkCommand() *cobra.Command {
 		}),
 	}
 	unseal.Flags().BoolVar(&messages, "messages", false, "write back only what people and bots write to one another")
+	sealAll := &cobra.Command{
+		Use:   "seal",
+		Short: "Seal every row in plaintext, without serving anything",
+		Long: "Make the one pass serve api makes at its start with the sealing " +
+			"on, for an upgrade that checks what it did before anybody is " +
+			"served. Every process that writes the rows is stopped meanwhile. " +
+			"garam cowork check then says how each table stands.",
+		Args: cobra.NoArgs,
+		RunE: withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
+			if err := store.Seal(ctx); err != nil {
+				return err
+			}
+			_, err := fmt.Fprintln(out, "the pass is over")
+			return err
+		}),
+	}
 	var owner string
 	rotate := &cobra.Command{
 		Use:   "rotate",
@@ -79,7 +95,7 @@ func newCoworkCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE:  withCowork(coworkRewrap),
 	}
-	cmd.AddCommand(status, newCoworkCheckCommand(), unseal, rotate, rewrap, newCoworkFilesCommand())
+	cmd.AddCommand(status, newCoworkCheckCommand(), sealAll, unseal, rotate, rewrap, newCoworkFilesCommand())
 	return cmd
 }
 
@@ -87,7 +103,8 @@ func newCoworkCommand() *cobra.Command {
 func newCoworkCheckCommand() *cobra.Command {
 	var count bool
 	var before string
-	cmd := &cobra.Command{
+	var cmd *cobra.Command
+	cmd = &cobra.Command{
 		Use:   "check",
 		Short: "Open every sealed row, and fail where one is in plaintext, does not open or is gone",
 		Long: "Open every sealed row and count, by table, the rows, those in " +
@@ -96,12 +113,17 @@ func newCoworkCheckCommand() *cobra.Command {
 			"title, text or key is shown.\n\n" +
 			"--count only counts the rows, over the schema of an earlier " +
 			"release too, and prints them on one line. Given to --before of a " +
-			"later check, that line has it end with an error where a table " +
-			"holds fewer.",
+			"later check, that line has it end with an error where a table of " +
+			"what people and bots write to one another holds fewer, or is not " +
+			"in it. The Cowork's are printed beside theirs and compared by " +
+			"nobody, since rows of it go by themselves.",
 		Args: cobra.NoArgs,
 		RunE: withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
 			if count {
 				return coworkCount(ctx, out, store)
+			}
+			if !cmd.Flags().Changed("before") {
+				return coworkCheck(ctx, out, store, nil)
 			}
 			counted, err := parseCounts(before)
 			if err != nil {
@@ -132,9 +154,6 @@ func coworkCount(ctx context.Context, out io.Writer, store *documentpg.Store) er
 // parseCounts reads the line coworkCount prints.
 func parseCounts(line string) (map[string]int64, error) {
 	out := map[string]int64{}
-	if line == "" {
-		return out, nil
-	}
 	for _, part := range strings.Split(strings.TrimSpace(line), ",") {
 		table, number, _ := strings.Cut(part, "=")
 		n, err := strconv.ParseInt(number, 10, 64)
@@ -146,6 +165,8 @@ func parseCounts(line string) (map[string]int64, error) {
 	return out, nil
 }
 
+// coworkCheck prints how each table stands. before is how many rows each
+// held, nil where nobody counted.
 func coworkCheck(ctx context.Context, out io.Writer, store *documentpg.Store, before map[string]int64) error {
 	tables, err := store.Check(ctx)
 	if err != nil {
@@ -156,10 +177,15 @@ func coworkCheck(ctx context.Context, out io.Writer, store *documentpg.Store, be
 		was, counted := before[t.Table]
 		delete(before, t.Table)
 		line := fmt.Sprintf("%s: %d rows, %d in plaintext, %d do not open", t.Table, t.Rows, t.Plain, t.Unopened)
-		if counted {
+		fewer := t.Message && t.Rows < was
+		switch {
+		case counted:
 			line += fmt.Sprintf(", %d before", was)
+		case before != nil:
+			line += ", not counted before"
+			fewer = t.Message
 		}
-		if t.Plain > 0 || t.Unopened > 0 || t.Rows < was {
+		if t.Plain > 0 || t.Unopened > 0 || fewer {
 			failed++
 			line += ": FAILED"
 		}

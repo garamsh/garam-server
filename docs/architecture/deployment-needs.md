@@ -1025,8 +1025,10 @@ table, how many rows there are, how many are in plaintext and how many
 do not open, and ends with an error where there is any of the last two.
 It holds no row and shows no text, so it runs beside `serve api`. The
 line `garam cowork check --count` printed before an upgrade, given to
-`--before`, has it end with an error where a table holds fewer rows than
-it did.
+`--before`, has it end with an error where a table of messages, a chat's
+or a mail's, holds fewer rows than it did. `garam cowork seal` makes the
+pass of the sealing without serving, for a check before anybody is
+served.
 
 **Going back a release.** No older pod starts before the last row is in
 plaintext. In this order:
