@@ -52,6 +52,8 @@ sign_in_addresses: user_grn address_hash
 team_mail: writer_grn for_grn holder_grn via_contact
 user_sign_ins: user_grn kind value_hash
 users: grn nickname preferences policies
+webhook_requests: signature event_sealed body_sealed
+webhooks: bot_grn secret_sealed
 `
 
 // columnsKept may hold the person's GRN, or words somebody wrote that
@@ -63,6 +65,8 @@ audit_change_events: subject_grn
 audit_connection_events: actor
 audit_credential_events: owner_grn
 audit_send_events: sender_grn recipient_grn owner_grn
+bot_chat_steps: words output
+bot_chat_works: name
 bot_declaration_changes: object
 bot_declarations: object
 bot_identifiers: grn
@@ -162,6 +166,7 @@ bot_assignments: bot_grn assignee_grn
 bot_availability: bot_id status reason reported
 bot_chat_contexts: org_grn bot_grn
 bot_chat_forgets: org_grn bot_grn
+bot_chat_steps: step_id parent_id state
 bot_chat_turns: org_grn bot_grn traceparent claim_holder
 bot_declaration_changes: instance_grn op declaration_id traceparent
 bot_declaration_heads: instance_grn
@@ -284,4 +289,5 @@ store_files: role media_type
 store_order_messages: side kind
 store_orders: maker_org_grn product_name for_kind state deleted_maker
 team_mail: id org_grn team_grn direction in_reply_to received via_grn
+webhooks: automation
 `

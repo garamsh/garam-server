@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/webhook"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -99,6 +100,8 @@ type table struct {
 	resize func(ctx context.Context, q *queries, id pgtype.UUID) error
 	// scope is what a row's key is derived for, where it is not a page.
 	scope *seal.Scope
+	// unnamed is that no log may hold what a row is told by.
+	unnamed bool
 	// stays is that a row is never in plaintext: Unseal leaves it, and
 	// the server before the sealing reads no file of the store.
 	stays bool
@@ -198,6 +201,19 @@ var sealedTables = []table{
 		owner: "c.org_grn", page: "x.id", key: "t.turn_id", sub: "t.seq", row: "t.turn_id::text || '/' || t.step_id",
 		columns: []column{{"words", chat.ColumnStepWords, asGiven}, {"output", chat.ColumnStepOutput, asGiven}},
 		scope:   &seal.Conversations,
+	},
+	// A person's webhooks and the requests that wait at them, which were
+	// never in plaintext.
+	{
+		name: "webhooks", from: "webhooks t JOIN personal_bots b ON b.grn = t.bot_grn", lock: "t", stays: true,
+		owner: "b.owner_grn", person: true, page: "t.id", key: "t.id", sub: "0", row: "t.id::text",
+		columns: []column{{"secret_sealed", webhook.ColumnSecret, asGiven}}, scope: &seal.Webhooks, unnamed: true,
+	},
+	{
+		name: "webhook_requests", from: "webhook_requests t JOIN webhooks w ON w.id = t.webhook_id JOIN personal_bots b ON b.grn = w.bot_grn", lock: "t", stays: true,
+		owner: "b.owner_grn", person: true, page: "t.webhook_id", key: "t.id", sub: "0", row: "t.id::text",
+		columns: []column{{"event_sealed", webhook.ColumnEvent, asGiven}, {"body_sealed", webhook.ColumnBody, asGiven}},
+		scope:   &seal.Webhooks,
 	},
 }
 
@@ -350,6 +366,9 @@ func (t table) openScoped(ctx context.Context, q *queries, owner seal.Owner, r s
 			continue
 		}
 		if out[i], err = page.Open(seal.Place{Column: c.bound, Row: r.row}, r.values[i]); err != nil {
+			if t.unnamed {
+				return nil, errorx.Wrap(err, c.bound)
+			}
 			return nil, errorx.Wrap(err, c.bound+" of "+r.row)
 		}
 	}
@@ -414,8 +433,12 @@ func (s *Store) rewrite(ctx context.Context, t table, owner seal.Owner, version 
 			for _, r := range rows {
 				values, err := t.open(ctx, q, owner, r)
 				if errorx.IsKind(err, errorx.KindDataLoss) {
+					id := uuidString(r.key)
+					if t.unnamed {
+						id = ""
+					}
 					slog.ErrorContext(ctx, "a sealed row does not open and is left",
-						slog.String("table", t.name), slog.String("id", uuidString(r.key)), slog.String("error", err.Error()))
+						slog.String("table", t.name), slog.String("id", id), slog.String("error", err.Error()))
 					continue
 				}
 				if err != nil {
