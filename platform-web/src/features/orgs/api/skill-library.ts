@@ -17,7 +17,12 @@ import type {
 } from "@garam/design/skills/port.ts";
 import type { components } from "@garam/platform-sdk-ts/api";
 
-import { GaramApiError, garamFetchAuthenticated, parserFor } from "@/lib/garam";
+import {
+  GaramApiError,
+  garamFetchAuthenticated,
+  GaramUnreachableError,
+  parserFor,
+} from "@/lib/garam";
 import { slugFromGrn } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 
@@ -93,15 +98,16 @@ async function everyOrgSkills(): Promise<OrgSkills[]> {
   return each.flat();
 }
 
-// The public list, empty and never read on a server that keeps none.
+// The public list, never read on a server that keeps none or has not
+// read it yet, which answers 503 as an outage does.
 async function publicList(): Promise<Schemas["PublicSkillList"] | undefined> {
   try {
     return await garamFetchAuthenticated("/public-skills", PublicListParser);
   } catch (error) {
     unstable_rethrow(error);
     if (
-      error instanceof GaramApiError &&
-      (error.status === 404 || error.status === 503)
+      error instanceof GaramUnreachableError ||
+      (error instanceof GaramApiError && error.status === 404)
     ) {
       return undefined;
     }
