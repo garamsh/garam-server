@@ -36,7 +36,7 @@ describe("the files of an organization", () => {
     expect(await port().about("p-plan")).toBeNull();
   });
 
-  it("starts an upload into a drawer and keeps the refusal's numbers", async () => {
+  it("starts an upload into a folder and keeps the refusal's numbers", async () => {
     let asked: unknown;
     server.use(
       http.post(`${DOOR}/uploads`, async ({ request }) => {
@@ -57,7 +57,7 @@ describe("the files of an organization", () => {
     const started = port().startUpload({
       name: "a.bin",
       size: 9,
-      target: { parent: "p-drawer" },
+      target: { parent: "p-folder" },
     });
 
     await expect(started).rejects.toMatchObject({
@@ -67,7 +67,7 @@ describe("the files of an organization", () => {
       returning: 2,
       returnsAt: Date.parse("2026-12-24T00:00:00Z"),
     });
-    expect(asked).toEqual({ name: "a.bin", size: 9, parent: "p-drawer" });
+    expect(asked).toEqual({ name: "a.bin", size: 9, parent: "p-folder" });
   });
 
   it("reads the room left, less what is held and on its way back", async () => {
@@ -99,9 +99,9 @@ describe("the files of an organization", () => {
   it("puts a page moved after nothing first", async () => {
     const movePage = vi.fn(async () => {});
 
-    await port(movePage).movePage("p-a", "p-drawer", "");
+    await port(movePage).movePage("p-a", "p-folder", "");
 
-    expect(movePage).toHaveBeenCalledWith("p-a", "p-drawer", undefined);
+    expect(movePage).toHaveBeenCalledWith("p-a", "p-folder", undefined);
   });
 
   it("reads and saves a page's file at garam's own address", async () => {

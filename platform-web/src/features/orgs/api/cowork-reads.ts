@@ -17,7 +17,7 @@ import type { CoworkReadName } from "./cowork-read-table";
 import type * as tasks from "./cowork-tasks-reads";
 import type * as agenda from "./my-cowork-agenda";
 import type * as newest from "./newest-message";
-import type * as drawer from "./offers-new-drawer";
+import type * as folder from "./offers-new-folder";
 import type * as seats from "./seat-port";
 import type * as skills from "./skill-port";
 import type * as teams from "./team-port";
@@ -132,8 +132,8 @@ export const readSeatLetters =
 export const readSeatApplications = over<typeof seats.readSeatApplications>(
   "readSeatApplications",
 );
-export const offersNewDrawer =
-  over<typeof drawer.offersNewDrawer>("offersNewDrawer");
+export const offersNewFolder =
+  over<typeof folder.offersNewFolder>("offersNewFolder");
 export const listMyCoworkAgenda =
   over<typeof agenda.listMyCoworkAgenda>("listMyCoworkAgenda");
 export const listBotWorkspacePorts = over<typeof ports.listBotWorkspacePorts>(

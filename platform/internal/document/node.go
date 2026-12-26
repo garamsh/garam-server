@@ -559,11 +559,11 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 	}
 	d.Properties = props
 	if d.Drawer && tasked(d.Properties) {
-		return NodeDraft{}, cowork.ErrDrawer
+		return NodeDraft{}, cowork.ErrFolder
 	}
 	if d.Sheet != nil {
 		// A draft has no reserved name: only Cowork itself makes those.
-		if err := cowork.CheckDrawer(d.Kind, d.Parent, "", tasked(d.Properties), *d.Sheet, nil); err != nil {
+		if err := cowork.CheckFolder(d.Kind, d.Parent, "", tasked(d.Properties), *d.Sheet, nil); err != nil {
 			return NodeDraft{}, err
 		}
 		if err := d.Sheet.Check(nil); err != nil {
@@ -574,12 +574,12 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 }
 
 // CheckDrawerWrite refuses a write of a drawer's sheet, which holds no
-// mark for [cowork.CheckDrawer] to read, over a page that is not a
+// mark for [cowork.CheckFolder] to read, over a page that is not a
 // drawer and is a to-do or a schedule (garam ADR-0410).
 func CheckDrawerWrite(cur Node) error {
 	drawer := cur.Sheet != nil && !cur.OwnSheet
 	if !drawer && tasked(cur.Properties) {
-		return cowork.ErrDrawer
+		return cowork.ErrFolder
 	}
 	return nil
 }
@@ -692,7 +692,7 @@ func ApplySheet(cur Node, in *Node, editor string, sheet cowork.Sheet, version i
 	// Marking the memory page is refused as any marking out of place is,
 	// ahead of the refusal of every write to it.
 	if cur.Reserved != "" && sheet.Marked() {
-		return Node{}, cowork.ErrDrawer
+		return Node{}, cowork.ErrFolder
 	}
 	if cur.Reserved != "" || cur.TrashedAt != nil {
 		return Node{}, ErrReserved
@@ -701,7 +701,7 @@ func ApplySheet(cur Node, in *Node, editor string, sheet cowork.Sheet, version i
 		return Node{}, ErrConflict
 	}
 	sheet = sheet.Keep(cur.Sheet)
-	if err := cowork.CheckDrawer(cur.Kind, cur.Parent, string(cur.Reserved), tasked(cur.Properties), sheet, cur.Sheet); err != nil {
+	if err := cowork.CheckFolder(cur.Kind, cur.Parent, string(cur.Reserved), tasked(cur.Properties), sheet, cur.Sheet); err != nil {
 		return Node{}, err
 	}
 	sheet = sheet.AddList(cur.Sheet)
@@ -713,7 +713,7 @@ func ApplySheet(cur Node, in *Node, editor string, sheet cowork.Sheet, version i
 	// Unmarked is kept one way, so a write that says false over a page
 	// never marked changes nothing.
 	if !sheet.Marked() {
-		sheet.Drawer = nil
+		sheet.SetMark(nil)
 	}
 	if err := checkDeclared(&sheet); err != nil {
 		return Node{}, err

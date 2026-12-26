@@ -47,13 +47,15 @@ func (h *coworkHTTP) sheet(who, id string, sheet map[string]any) (int, map[strin
 	return status, p
 }
 
-// mark writes the page's own sheet back with the drawer mark set to on.
+// mark writes the page's own sheet back with the drawer mark set to on,
+// as an app from before ADR-0439 does: it never read the name folder.
 func (h *coworkHTTP) mark(who, id string, on bool) (int, map[string]any) {
 	h.t.Helper()
 	sheet := sheetOf(h.read(id))
 	if sheet == nil {
 		sheet = map[string]any{}
 	}
+	delete(sheet, "folder")
 	sheet["drawer"] = on
 	return h.sheet(who, id, sheet)
 }
@@ -102,6 +104,7 @@ func TestCoworkDrawer_TheMarkOutlivesAWriteThatSaysNothingOfIt(t *testing.T) {
 
 	sheet := sheetOf(made)
 	delete(sheet, "drawer")
+	delete(sheet, "folder")
 	status, out := h.sheet("ada", id, sheet)
 	require.Equal(t, http.StatusOK, status, out)
 	assert.True(t, isMarked(h.read(id)), "a sheet without the field keeps the mark")

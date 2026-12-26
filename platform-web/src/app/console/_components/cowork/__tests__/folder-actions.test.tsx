@@ -2,7 +2,7 @@ import { render, renderHook } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { DrawerActions } from "@/app/console/_components/cowork/drawer-actions";
+import { FolderActions } from "@/app/console/_components/cowork/folder-actions";
 import { dropPorts } from "@/app/console/_components/cowork/ports";
 import { usePageActions } from "@/app/console/_components/page-actions";
 import type { WirePage } from "@/features/orgs/actions";
@@ -21,14 +21,14 @@ vi.mock("next/navigation", () => ({
 
 const sheet = { properties: [], views: [] };
 const PLAN = coworkPage({ id: "p-plan", title: "Plan", sheet });
-const make = en["cowork.w.drawer.new"];
-const mark = en["cowork.w.makeDrawer"];
+const make = en["cowork.w.folder.new"];
+const mark = en["cowork.w.makeFolder"];
 
 /** What the palette lists while the commands are mounted over `page`. */
 function listed(page: ReturnType<typeof coworkPage>, mayWrite = true) {
   render(
     <LocaleProvider locale="en">
-      <DrawerActions
+      <FolderActions
         org="acme"
         user="grn:root/iam/user/bob"
         tree={[page as unknown as WirePage]}
@@ -42,15 +42,15 @@ function listed(page: ReturnType<typeof coworkPage>, mayWrite = true) {
 
 afterEach(() => dropPorts());
 
-describe("the palette's drawer commands", () => {
-  it("offer a new drawer and the open page's mark", () => {
+describe("the palette's folder commands", () => {
+  it("offer a new folder and the open page's mark", () => {
     expect(listed(PLAN).map((one) => one.label)).toEqual([make, mark]);
   });
 
-  it("offer to make a drawer a page again", () => {
-    const drawer = { ...PLAN, sheet: { ...sheet, drawer: true } };
+  it("offer to make a folder a page again", () => {
+    const folder = { ...PLAN, sheet: { ...sheet, folder: true } };
 
-    expect(listed(drawer).map((one) => one.label)).toEqual([
+    expect(listed(folder).map((one) => one.label)).toEqual([
       make,
       en["cowork.w.makePage"],
     ]);
@@ -64,7 +64,7 @@ describe("the palette's drawer commands", () => {
     expect(listed(page).map((one) => one.label)).toEqual([make]);
   });
 
-  it("offer no new drawer to one who may not write", () => {
+  it("offer no new folder to one who may not write", () => {
     expect(listed(PLAN, false).map((one) => one.label)).toEqual([mark]);
   });
 
@@ -80,7 +80,7 @@ describe("the palette's drawer commands", () => {
           sent.push(await request.json());
           return HttpResponse.json({
             ...PLAN,
-            sheet: { ...sheet, drawer: true },
+            sheet: { ...sheet, folder: true },
           });
         },
       ),
@@ -89,7 +89,7 @@ describe("the palette's drawer commands", () => {
     listed(PLAN)[1]!.run();
 
     await vi.waitFor(() =>
-      expect(sent).toMatchObject([{ sheet: { drawer: true } }]),
+      expect(sent).toMatchObject([{ sheet: { folder: true } }]),
     );
   });
 });

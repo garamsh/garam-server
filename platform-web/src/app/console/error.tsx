@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 
-import { dropNewDrawer } from "./_components/cowork/new-page";
+import { dropNewFolder } from "./_components/cowork/new-page";
 
 /**
  * The console's error boundary: a page below the shell failed while it
@@ -25,7 +25,7 @@ export default function ConsoleError({
 }) {
   const t = useTranslator();
   // A screen that failed to read answers no request made of it.
-  useEffect(dropNewDrawer, []);
+  useEffect(dropNewFolder, []);
   return (
     <section
       role="alert"

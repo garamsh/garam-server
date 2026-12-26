@@ -125,7 +125,7 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     items: {},
   },
   {
-    // The organization's tree of drawers and pages (ADR-0287, ADR-0288).
+    // The organization's tree of folders and pages (ADR-0287, ADR-0288).
     segment: "cowork",
     label: "nav.cowork",
     icon: NotebookText,
