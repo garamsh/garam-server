@@ -128,7 +128,9 @@ func leftOut(err error) bool {
 	return errorx.IsKind(err, errorx.KindNotFound) || errorx.IsKind(err, errorx.KindDataLoss)
 }
 
-// skillsWaiting counts the skills that wait for the owner of bot.
+// skillsWaiting counts the skills that wait for the owner of bot, those
+// the list of them leaves out not counted. One whose key is unavailable
+// for now is counted, so that it keeps no list of seats back.
 func (s *Server) skillsWaiting(ctx context.Context, of, bot grn.GRN) (int, error) {
 	offers, err := s.skills.Offers(ctx, of, bot)
 	if err != nil {
@@ -136,9 +138,17 @@ func (s *Server) skillsWaiting(ctx context.Context, of, bot grn.GRN) (int, error
 	}
 	n := 0
 	for _, o := range offers {
-		if o.Waits() {
-			n++
+		if !o.Waits() {
+			continue
 		}
+		_, err := s.skills.SkillVersion(ctx, of, o.ID, o.InUse)
+		if leftOut(err) {
+			continue
+		}
+		if err != nil && !errorx.IsKind(err, errorx.KindUnavailable) {
+			return 0, err
+		}
+		n++
 	}
 	return n, nil
 }
@@ -159,6 +169,13 @@ func (s *Server) ownedSeat(r *http.Request, orgSlug apigen.Org, slug apigen.Seat
 	}
 	if found.Bot == nil || found.Bot.Owner.GRN != c.user.GRN {
 		return nil, none, errSkillOwner
+	}
+	m, err := s.orgs.GetMember(r.Context(), c.org, c.user.GRN)
+	if err != nil {
+		return nil, none, err
+	}
+	if m.SuspendedAt != nil {
+		return nil, none, seat.ErrMemberSuspended
 	}
 	return c, *found.Bot, nil
 }

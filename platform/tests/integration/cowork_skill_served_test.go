@@ -222,6 +222,32 @@ func TestOrgSkills_NoNewerAcceptanceOutlivesATakingBack(t *testing.T) {
 	assert.Zero(t, w.accepted())
 }
 
+// An acceptance under way as its owner is suspended waits for the
+// suspension and writes nothing.
+func TestOrgSkills_ASuspensionUnderWayRefusesTheAcceptance(t *testing.T) {
+	ctx := context.Background()
+	w := newSkillSeat(t, "sksusp")
+	id := w.written()
+	w.apply(id)
+	tx, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	_, err = tx.Exec(ctx, `UPDATE org_members SET suspended_at = now() WHERE org_grn = $1 AND user_grn = $2`,
+		w.org.String(), w.owner.String())
+	require.NoError(t, err)
+
+	accepted := make(chan error, 1)
+	go func() { accepted <- w.accept(id, 1) }()
+	require.Eventually(t, func() bool {
+		return len(accepted) > 0 || countRows(t, w.pool, `SELECT count(*) FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND query LIKE '%FROM org_members%'`) > 0
+	}, 10*time.Second, 20*time.Millisecond)
+	require.NoError(t, tx.Commit(ctx))
+
+	assert.ErrorIs(t, <-accepted, seat.ErrMemberSuspended)
+	assert.Zero(t, w.accepted())
+}
+
 func TestOrgSkills_TheTargetDecidesAndLeavingTheSeatEndsAcceptances(t *testing.T) {
 	ctx := context.Background()
 	w := newSkillSeat(t, "skteam")

@@ -10,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -36,7 +37,17 @@ func (q *queries) offers(ctx context.Context, org, bot grn.GRN) ([]skill.Offer, 
 func (s *Store) AcceptSkills(ctx context.Context, org, bot, owner grn.GRN, accepted []skill.Accepted) error {
 	accepted = slices.SortedFunc(slices.Values(accepted), func(a, b skill.Accepted) int { return cmp.Compare(a.ID, b.ID) })
 	return s.tx(ctx, org, "accept skills", func(q *queries) error {
-		_, err := q.HoldSeatBot(ctx, db.HoldSeatBotParams{BotGrn: bot.String(), OwnerGrn: owner.String(), OrgGrn: org.String()})
+		suspended, err := q.HoldSkillOwner(ctx, db.HoldSkillOwnerParams{OrgGrn: org.String(), OwnerGrn: owner.String()})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return skill.ErrChanged
+		}
+		if err != nil {
+			return pgxerr.Classify(err, "hold the owner's membership", nil, nil)
+		}
+		if suspended {
+			return seat.ErrMemberSuspended
+		}
+		_, err = q.HoldSeatBot(ctx, db.HoldSeatBotParams{BotGrn: bot.String(), OwnerGrn: owner.String(), OrgGrn: org.String()})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return skill.ErrChanged
 		}

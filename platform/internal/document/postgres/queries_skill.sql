@@ -74,7 +74,8 @@ VALUES (@org_grn, @page_id, @version, @event);
 -- one row for each skill that is on and goes to the bot. A bot declared
 -- on a cluster is given the version in use; a bot in a seat the newest
 -- version its owner accepted that is not newer, 0 where there is none;
--- any other bot has no row.
+-- any other bot has no row, nor has the bot of a suspended member's
+-- seat (ADR-0366 decision 2).
 WITH kind AS (
     SELECT EXISTS (
         SELECT 1 FROM placed_bots p WHERE p.grn = @bot_grn::text AND p.org_grn = @org_grn::text
@@ -82,6 +83,7 @@ WITH kind AS (
     EXISTS (
         SELECT 1 FROM bot_seats t JOIN registered_bots r ON r.grn = t.bot_grn
         WHERE t.bot_grn = @bot_grn::text AND t.org_grn = @org_grn::text AND r.state = 'active'
+            AND NOT principal_suspended(r.org_grn, r.grn)
     ) AS seated
 )
 SELECT s.page_id, s.version AS in_use, k.seated,
@@ -95,6 +97,13 @@ WHERE s.org_grn = @org_grn::text AND s.switched_on AND (k.declared OR k.seated)
         SELECT 1 FROM group_members m WHERE m.member_grn = @bot_grn::text AND m.group_grn = ANY (s.teams)
     ))
 ORDER BY (SELECT min(v.applied_at) FROM org_skill_versions v WHERE v.page_id = s.page_id), s.page_id;
+
+-- name: HoldSkillOwner :one
+-- Whether the owner is suspended, held against a suspension until what
+-- they accept is written.
+SELECT (suspended_at IS NOT NULL)::boolean AS suspended FROM org_members
+WHERE org_grn = @org_grn AND user_grn = @owner_grn
+FOR SHARE;
 
 -- name: HoldSeatBot :one
 -- Holds the registration against ending while what its owner accepts is

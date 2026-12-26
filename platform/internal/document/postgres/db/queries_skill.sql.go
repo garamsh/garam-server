@@ -166,6 +166,26 @@ func (q *Queries) HoldSeatBot(ctx context.Context, arg HoldSeatBotParams) (strin
 	return grn, err
 }
 
+const holdSkillOwner = `-- name: HoldSkillOwner :one
+SELECT (suspended_at IS NOT NULL)::boolean AS suspended FROM org_members
+WHERE org_grn = $1 AND user_grn = $2
+FOR SHARE
+`
+
+type HoldSkillOwnerParams struct {
+	OrgGrn   string
+	OwnerGrn string
+}
+
+// Whether the owner is suspended, held against a suspension until what
+// they accept is written.
+func (q *Queries) HoldSkillOwner(ctx context.Context, arg HoldSkillOwnerParams) (bool, error) {
+	row := q.db.QueryRow(ctx, holdSkillOwner, arg.OrgGrn, arg.OwnerGrn)
+	var suspended bool
+	err := row.Scan(&suspended)
+	return suspended, err
+}
+
 const insertSkillEvent = `-- name: InsertSkillEvent :exec
 INSERT INTO audit_skill_events (org_grn, page_id, version, event)
 VALUES ($1, $2, $3, $4)
@@ -281,6 +301,7 @@ WITH kind AS (
     EXISTS (
         SELECT 1 FROM bot_seats t JOIN registered_bots r ON r.grn = t.bot_grn
         WHERE t.bot_grn = $1::text AND t.org_grn = $2::text AND r.state = 'active'
+            AND NOT principal_suspended(r.org_grn, r.grn)
     ) AS seated
 )
 SELECT s.page_id, s.version AS in_use, k.seated,
@@ -312,7 +333,8 @@ type ListSkillOffersRow struct {
 // one row for each skill that is on and goes to the bot. A bot declared
 // on a cluster is given the version in use; a bot in a seat the newest
 // version its owner accepted that is not newer, 0 where there is none;
-// any other bot has no row.
+// any other bot has no row, nor has the bot of a suspended member's
+// seat (ADR-0366 decision 2).
 func (q *Queries) ListSkillOffers(ctx context.Context, arg ListSkillOffersParams) ([]ListSkillOffersRow, error) {
 	rows, err := q.db.Query(ctx, listSkillOffers, arg.BotGrn, arg.OrgGrn)
 	if err != nil {
