@@ -37,6 +37,7 @@ export const consoleEn = {
 
   // Deleting the account, at the end of that page (garam ADR-0420).
   "console.deletion.button": "Delete account",
+  "console.deletion.unavailable": "Account deletion is not available yet.",
   "console.deletion.line":
     "You are signed out everywhere now, and your account is erased for good in 7 days.",
   "console.deletion.account": "Account: {name}",
