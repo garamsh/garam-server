@@ -27,7 +27,7 @@ class Refused extends Error {
   }
 }
 
-async function taken<T>(answer: Promise<SkillAnswer<T>>): Promise<T> {
+export async function taken<T>(answer: Promise<SkillAnswer<T>>): Promise<T> {
   let found: SkillAnswer<T>;
   try {
     found = await answer;

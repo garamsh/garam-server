@@ -33,8 +33,8 @@ importers:
         specifier: 0.18.1
         version: 0.18.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
       '@garam/design':
-        specifier: github:garamsh/garam#444dc5059594fce735f7f5600ecc2e16d340f244&path:/lib/design
-        version: https://codeload.github.com/garamsh/garam/tar.gz/444dc5059594fce735f7f5600ecc2e16d340f244#path:/lib/design(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.3.3)
+        specifier: github:garamsh/garam#da945385fa5cbd6902c1f4923be0e1aad1004525&path:/lib/design
+        version: https://codeload.github.com/garamsh/garam/tar.gz/da945385fa5cbd6902c1f4923be0e1aad1004525#path:/lib/design(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.3.3)
       '@garam/platform-sdk-ts':
         specifier: github:garamsh/garam#0565d14d0c93a934d4b2f4e11ce15a51ccec768d&path:/lib/platform-sdk-ts
         version: https://codeload.github.com/garamsh/garam/tar.gz/0565d14d0c93a934d4b2f4e11ce15a51ccec768d#path:/lib/platform-sdk-ts(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))
@@ -787,8 +787,8 @@ packages:
       next:
         optional: true
 
-  '@garam/design@https://codeload.github.com/garamsh/garam/tar.gz/444dc5059594fce735f7f5600ecc2e16d340f244#path:/lib/design':
-    resolution: {gitHosted: true, path: /lib/design, tarball: https://codeload.github.com/garamsh/garam/tar.gz/444dc5059594fce735f7f5600ecc2e16d340f244}
+  '@garam/design@https://codeload.github.com/garamsh/garam/tar.gz/da945385fa5cbd6902c1f4923be0e1aad1004525#path:/lib/design':
+    resolution: {gitHosted: true, integrity: sha512-1wpky+8nGHbzNPoh3V7VfSzXVzq64WLK2BBjdCDrAAoUgYZw04MmVLm7a6h/0PTjDGQ8m8NtddC6RAva5+aEgg==, path: /lib/design, tarball: https://codeload.github.com/garamsh/garam/tar.gz/da945385fa5cbd6902c1f4923be0e1aad1004525}
     version: 0.0.0
     peerDependencies:
       next: '*'
@@ -6529,7 +6529,7 @@ snapshots:
       - babel-plugin-macros
       - supports-color
 
-  '@garam/design@https://codeload.github.com/garamsh/garam/tar.gz/444dc5059594fce735f7f5600ecc2e16d340f244#path:/lib/design(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.3.3)':
+  '@garam/design@https://codeload.github.com/garamsh/garam/tar.gz/da945385fa5cbd6902c1f4923be0e1aad1004525#path:/lib/design(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.3.3)':
     dependencies:
       class-variance-authority: 0.7.1
       cmdk: 1.1.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)

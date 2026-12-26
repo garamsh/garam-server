@@ -41,7 +41,18 @@ const SkillShape = {
   on: z.boolean(),
   target: TargetParser.optional(),
   version: z.number().int().optional(),
-  source: z.object({ skill: z.string() }).optional(),
+  source: z
+    .object({
+      skill: z.string(),
+      version: z.number().int(),
+      sha256: z.string(),
+      author: z.string(),
+      repository: z.string(),
+      commit: z.string(),
+      license: z.string(),
+      licenseText: z.string().optional(),
+    })
+    .optional(),
   changed: z.boolean().optional(),
   changedBy: z.string().optional(),
   changedAt: z.string().optional(),

@@ -23,7 +23,9 @@ const WHY: Record<string, MessageKey> = {
   "skill.text": "skills.why.text",
 };
 
-export async function answer<T>(made: () => Promise<T>): Promise<SkillAnswer<T>> {
+export async function answer<T>(
+  made: () => Promise<T>,
+): Promise<SkillAnswer<T>> {
   try {
     return { ok: true, data: await made() };
   } catch (error) {
