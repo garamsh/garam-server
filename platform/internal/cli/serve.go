@@ -235,7 +235,11 @@ func serveAPI(cmd *cobra.Command) error {
 	go documents.RunSealing(ctx, sealingEvery, sealing, unsealed.set)
 	// An update kept by any process reaches the streams open here
 	// (ADR-0338).
-	liveFeed := documentpg.NewFeed(pool, keys)
+	cursorSealer, err := processSealer("garam cowork cursor")
+	if err != nil {
+		return err
+	}
+	liveFeed := documentpg.NewFeed(pool, keys).WithCursorSealer(cursorSealer)
 	presences := presencepg.New(pool)
 	// A change of presence kept by any process reaches the streams open
 	// here over the feed's one connection (ADR-0395 decision 4).

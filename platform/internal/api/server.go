@@ -21,6 +21,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/lapsing"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -170,8 +171,12 @@ type Server struct {
 	// (ADR-0338); nil answers those routes unavailable.
 	live     document.LiveStore
 	liveFeed document.LiveFeed
-	market   product.Market
-	cfg      Config
+	// cursorSent counts what each person and connection sends of their
+	// place, and cursorMay holds for a moment whether they may (ADR-0428).
+	cursorSent *lapsing.Map[int]
+	cursorMay  *lapsing.Map[cursorAnswer]
+	market     product.Market
+	cfg        Config
 	// keysPerOperator and keysPerProcess bound the keys this process
 	// issues (ADR-0102).
 	keysPerOperator *operator.Limiter
