@@ -35,6 +35,8 @@ var (
 	ErrChanged = refused(errorx.KindFailedPrecondition, "skill.changed", "the skill or its page has changed since it was read")
 	// ErrTooMany refuses switching on a skill past MaxOn.
 	ErrTooMany = refused(errorx.KindFailedPrecondition, "skill.too_many", "an organization has at most 50 skills switched on")
+	// ErrExists refuses adding a public skill the organization has.
+	ErrExists = refused(errorx.KindAlreadyExists, "skill.exists", "the organization has this public skill already")
 	// ErrPageExists refuses deleting a skill whose page is there.
 	ErrPageExists = refused(errorx.KindFailedPrecondition, "skill.page_exists", "the skill's page is not deleted for good")
 )
@@ -129,6 +131,28 @@ type Version struct {
 	// Unopened is a version whose sealed texts do not open; they are
 	// empty then.
 	Unopened bool
+	// Source is the public skill the skill was made from, nil where it
+	// was made from none.
+	Source *Source
+}
+
+// Source is what the public list said of the skill a skill was made
+// from. None of it is the skill's text.
+type Source struct {
+	Skill   string
+	Version int
+	// SHA256 is that of the list's text, whatever was applied since.
+	SHA256, Author, Repository, Commit, License, LicenseText string
+}
+
+// Addition makes a skill of a public one.
+type Addition struct {
+	By string
+	// Name, Summary and Body are the list's, in one language; Body is
+	// what the page says and what the first version holds.
+	Name, Summary, Body string
+	Source              Source
+	Target              TargetChange
 }
 
 // Entry is what is held of one skill.

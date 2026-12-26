@@ -652,7 +652,9 @@ func TestMigrationOrgSkills_GoesDownKeepingThePages(t *testing.T) {
 	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Migrate(orgSkillsTablesMigration))
+	// Applied by this release's schema, then gone back to the one that
+	// made the tables.
+	require.NoError(t, m.Migrate(publicSourceMigration))
 	p := connect(t, databaseURL, nil)
 	acme := orgRootGRN("acme")
 	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'acme', now(), now())`, acme.String())
@@ -663,6 +665,7 @@ func TestMigrationOrgSkills_GoesDownKeepingThePages(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.ApplySkill(ctx, acme, firstOf(made.ID)))
 
+	require.NoError(t, m.Migrate(orgSkillsTablesMigration))
 	require.NoError(t, m.Steps(-1), "down")
 	page, err := store.Node(ctx, acme, made.ID)
 	require.NoError(t, err)

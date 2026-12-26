@@ -46,11 +46,35 @@ DELETE FROM org_skills WHERE org_grn = @org_grn AND page_id = @page_id;
 SELECT coalesce(max(version), 0)::integer FROM org_skill_versions WHERE page_id = @page_id;
 
 -- name: InsertSkillVersion :exec
-INSERT INTO org_skill_versions (page_id, version, org_grn, page_version, applied_by, key_version, name, summary, body)
-VALUES (@page_id, @version, @org_grn, @page_version, @applied_by, @key_version, @name, @summary, @body);
+INSERT INTO org_skill_versions (page_id, version, org_grn, page_version, applied_by, key_version, name, summary, body,
+    source_skill, source_version, source_sha256, source_author, source_repository, source_commit,
+    source_license, source_license_text)
+VALUES (@page_id, @version, @org_grn, @page_version, @applied_by, @key_version, @name, @summary, @body,
+    @source_skill, @source_version, @source_sha256, @source_author, @source_repository, @source_commit,
+    @source_license, @source_license_text);
+
+-- name: GetSkillSource :one
+-- The public skill a skill was made from, which every version of it
+-- carries; no row where it was made from none.
+SELECT source_skill, source_version, source_sha256, source_author, source_repository, source_commit,
+    source_license, source_license_text
+FROM org_skill_versions
+WHERE page_id = @page_id AND source_skill IS NOT NULL
+ORDER BY version DESC
+LIMIT 1;
+
+-- name: HasPublicSkill :one
+-- Whether a skill of the organization is made from the public one. The
+-- caller holds the organization's row.
+SELECT EXISTS (
+    SELECT 1 FROM org_skill_versions
+    WHERE org_grn = @org_grn AND source_skill = @source_skill::text
+)::boolean;
 
 -- name: GetSkillVersion :one
-SELECT version, page_version, applied_by, applied_at, key_version, name, summary, body
+SELECT version, page_version, applied_by, applied_at, key_version, name, summary, body,
+    source_skill, source_version, source_sha256, source_author, source_repository, source_commit,
+    source_license, source_license_text
 FROM org_skill_versions
 WHERE org_grn = @org_grn AND page_id = @page_id AND version = @version;
 
