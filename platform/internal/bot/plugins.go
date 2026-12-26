@@ -220,6 +220,9 @@ func SetPlugins(ctx context.Context, declarations DeclarationStore, resolver Plu
 	if err != nil {
 		return Declaration{}, err
 	}
+	if err := checkClusterAuth(g, object.JSON()); err != nil {
+		return Declaration{}, err
+	}
 	d, _, err := declarations.Declare(ctx, g, id, object)
 	return d, err
 }
