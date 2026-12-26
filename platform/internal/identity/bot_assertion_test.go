@@ -97,6 +97,7 @@ func TestExchange_ADesktopsAssertionIsAnsweredTheDelegatedTokenOfTheBotsOwner(t 
 
 	require.NoError(t, err)
 	assert.Equal(t, 600, got.ExpiresIn)
+	assert.Equal(t, "DPoP", got.Type)
 	claims := body(t, got.Token)
 	assert.Equal(t, ada.String(), claims["sub"], "sub is the owner the bot's record names")
 	assert.Equal(t, regBot.String(), claims["act"].(map[string]any)["sub"])
