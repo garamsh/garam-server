@@ -201,19 +201,6 @@ describe("declaring an organization's bot", () => {
     ]);
   });
 
-  it("opens the new agent page on the engine garam answers beside the routes", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme/model-routes`, () =>
-        HttpResponse.json({ routes: [claude], defaultEngine: "codex" }),
-      ),
-    );
-    await renderServerComponent(
-      NewAgentPage({ params: Promise.resolve({ org: "acme" }) }),
-    );
-
-    expect(screen.getByLabelText("Engine")).toHaveValue("codex");
-  });
-
   it("offers no route of another model API and blocks the engine it does not serve", async () => {
     const user = userEvent.setup();
     const { container } = render(
@@ -423,6 +410,32 @@ describe("the new bot page on a cluster that hosts bots", () => {
   function params(org: string) {
     return { params: Promise.resolve({ org }) };
   }
+
+  it("opens on the engine garam answers beside the model routes", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/installations`, () =>
+        HttpResponse.json([{ ...botConnectorInstallation, botHosting: true }]),
+      ),
+      http.get(
+        `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`,
+        () =>
+          HttpResponse.json([
+            {
+              ...fieldBot,
+              grn: "grn:acme/iam/instance/i-default",
+              name: "garam",
+            },
+          ]),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/model-routes`, () =>
+        HttpResponse.json({ routes: [claude], defaultEngine: "codex" }),
+      ),
+    );
+
+    await renderServerComponent(NewAgentPage(params("acme")));
+
+    expect(screen.getByLabelText("Engine")).toHaveValue("codex");
+  });
 
   it("blocks a bot where its only cluster reported no model route", async () => {
     server.use(
