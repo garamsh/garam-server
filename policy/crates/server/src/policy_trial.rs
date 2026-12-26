@@ -224,10 +224,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                 let (r#type, id) = Self::acts_for(&self.entities, &beside, &bot.id)
                     .await?
                     .ok_or(ServiceError::NotTriable)?;
-                proto::Subject {
-                    r#type,
-                    id,
-                }
+                proto::Subject { r#type, id }
             }
             None => subject.clone(),
         };
