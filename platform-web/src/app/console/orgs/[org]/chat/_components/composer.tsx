@@ -90,7 +90,12 @@ export function Composer({
   );
   const sendable = hydrated && !pending && draft.trim() !== "";
   return (
-    <form ref={form} action={action} className="flex flex-col gap-2">
+    <form
+      ref={form}
+      action={action}
+      className="flex flex-col gap-2"
+      data-draft-kept={key ? "" : undefined}
+    >
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="to" value={to} />
       {quoting && <input type="hidden" name="repliedTo" value={quoting.id} />}
