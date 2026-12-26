@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,6 +32,26 @@ type KeySpace interface {
 type Works struct {
 	keys KeySpace
 	log  *slog.Logger
+	// warned is when each organization's unopened words were last said.
+	mu     sync.Mutex
+	warned map[string]time.Time
+}
+
+// unopenedSaidEvery is how often one organization's unopened words are
+// said: a stream reads many times a second while a key is away.
+const unopenedSaidEvery = 10 * time.Minute
+
+func (w *Works) warnUnopened(ctx context.Context, org grn.GRN, attrs ...any) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if at, ok := w.warned[org.String()]; ok && time.Since(at) < unopenedSaidEvery {
+		return
+	}
+	if w.warned == nil {
+		w.warned = map[string]time.Time{}
+	}
+	w.warned[org.String()] = time.Now()
+	w.log.WarnContext(ctx, "words of a chat work could not be opened", attrs...)
 }
 
 var _ chat.Works = (*Works)(nil)
@@ -402,8 +423,7 @@ func (w *Works) Work(ctx context.Context, org, person grn.GRN, turn string) (cha
 		return chat.Work{}, err
 	}
 	if unread != nil {
-		w.log.WarnContext(ctx, "words of a chat work could not be opened",
-			"turn", id.String(), "values", missing, "error", unread)
+		w.warnUnopened(ctx, org, "turn", id.String(), "values", missing, "error", unread)
 	}
 	return out, nil
 }
@@ -434,6 +454,10 @@ func (s *sealing) opening(ctx context.Context, unread *error, missing *int) open
 			*unread, *missing = err, *missing+1
 			return nil
 		}
+		// Nil says that a value did not open, so an empty one is not.
+		if plain == nil {
+			plain = []byte{}
+		}
 		return plain
 	}
 }
@@ -450,15 +474,18 @@ func readSteps(turnID pgtype.UUID, rows []db.ReadStepsRow, only map[string]bool,
 			ID: r.StepID, Parent: r.ParentID.String, State: chat.StepState(r.State),
 			StartedAt: r.StartedAt.Time, EndedAt: timeOf(r.EndedAt), Withheld: r.Withheld,
 		}
-		if words := open(r.KeyVersion, place(chat.ColumnStepWords, turnID, r.StepID), r.Words); words != nil {
+		words := open(r.KeyVersion, place(chat.ColumnStepWords, turnID, r.StepID), r.Words)
+		if len(words) > 0 {
 			if err := json.Unmarshal(words, &step.Words); err != nil {
 				return nil, errorx.Wrap(err, "chat: decode a step's words", errorx.KindDataLoss)
 			}
 		}
-		if output := open(r.KeyVersion, place(chat.ColumnStepOutput, turnID, r.StepID), r.Output); output != nil {
+		output := open(r.KeyVersion, place(chat.ColumnStepOutput, turnID, r.StepID), r.Output)
+		if len(output) > 0 {
 			text := string(output)
 			step.Output = &text
 		}
+		step.Unopened = r.Words != nil && words == nil || r.Output != nil && output == nil
 		if r.CutBytes.Valid {
 			step.Cut = &chat.OutputCut{At: int(r.CutAt.Int32), Bytes: r.CutBytes.Int64}
 		}

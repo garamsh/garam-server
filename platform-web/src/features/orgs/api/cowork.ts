@@ -1,4 +1,5 @@
 import { garamFetchAuthenticated, garamFetchEveryPage } from "@/lib/garam";
+import { lookOfAnswer, type BotLook } from "@garam/design/lib/bot-look";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { getSession } from "@/features/auth";
@@ -194,6 +195,8 @@ export type CoworkPerson = {
   you: boolean;
   /** Whether they own the organization, and so manage every page. */
   owner: boolean;
+  /** What a registered bot's owner chose for it to look like. */
+  look?: BotLook;
 };
 
 /**
@@ -223,6 +226,7 @@ export async function lookupCoworkPeople(org: string): Promise<CoworkPerson[]> {
       bot: true,
       you: false,
       owner: false,
+      look: b.look ? lookOfAnswer(b.look, b.grn) : undefined,
     })),
   ];
 }

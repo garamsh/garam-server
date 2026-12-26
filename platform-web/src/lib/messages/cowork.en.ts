@@ -387,7 +387,6 @@ export const coworkEn = {
   "cowork.w.makeFolder": "Make it a folder",
   "cowork.w.makePage": "Make it a page",
   "cowork.w.untitledFolder": "Untitled folder",
-  "cowork.w.moved.access": "Moved. Access now follows “{place}”",
   "cowork.w.moved.manager": "A manager can move it back",
   "cowork.w.folder.empty": "Empty folder",
   "cowork.w.folder.cards": "Cards",

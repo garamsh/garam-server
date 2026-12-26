@@ -69,6 +69,7 @@ describe("the People directory", () => {
               state: "active",
               startedBy: "owner",
               owner: { grn: "grn:root/iam/user/ada", name: "Ada" },
+              look: { color: "teal", head: "hardhat" },
               createdAt: "2026-12-01T00:00:00Z",
             },
           ],
@@ -82,6 +83,10 @@ describe("the People directory", () => {
       "href",
       "/console/orgs/acme/agents?bot=rex",
     );
+    // The character its owner chose, on its own mark.
+    expect(
+      list.querySelectorAll('[data-layer="head-hardhat"]').length,
+    ).toBeGreaterThan(0);
     expect(within(list).getByText("Owner: Ada")).toBeInTheDocument();
     // The organization's own bot is the control: it names no owner.
     expect(within(list).getAllByText(/^Owner:/)).toHaveLength(1);

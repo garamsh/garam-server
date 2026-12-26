@@ -392,7 +392,6 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.makeFolder": "폴더로 바꾸기",
   "cowork.w.makePage": "페이지로 바꾸기",
   "cowork.w.untitledFolder": "이름 없는 폴더",
-  "cowork.w.moved.access": "옮겼어요. 이제 ‘{place}’의 권한을 따라요",
   "cowork.w.moved.manager": "되돌리려면 관리 권한이 필요해요",
   "cowork.w.folder.empty": "빈 폴더",
   "cowork.w.folder.cards": "카드로 보기",
