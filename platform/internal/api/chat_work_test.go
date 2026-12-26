@@ -284,6 +284,68 @@ func TestChatWorkStream_SendsWhatChanges(t *testing.T) {
 	assert.Empty(t, change.Steps, "and whole once")
 }
 
+// A conversation that held no work when the stream opened is sent a
+// work that ran between two readings with its steps.
+func TestChatWorkStream_SendsAWorkThatEndedBetweenReadingsWhole(t *testing.T) {
+	f := newWorksFixture(t)
+	ran := f.works.works[0]
+	f.works.works = nil
+	server := httptest.NewServer(f.handler)
+	t.Cleanup(server.Close)
+	res, lines := f.stream(t, server, f.member)
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	var snapshot apigen.ChatWorkSnapshot
+	nextEvent(t, lines, "works", &snapshot)
+	require.Empty(t, snapshot.Works)
+
+	f.works.write(func() {
+		ran.State = chat.WorkDone
+		f.works.works = []chat.ViewedWork{ran}
+	})
+
+	var change apigen.ChatWorkDetail
+	nextEvent(t, lines, "change", &change)
+	assert.Len(t, change.Steps, 1)
+}
+
+// The snapshot holds no step of a stopped work, so what changes it next
+// carries every one.
+func TestChatWorkStream_AStoppedWorkIsSentWholeAfterItsSnapshot(t *testing.T) {
+	f := newWorksFixture(t)
+	f.works.works[0].State = chat.WorkStopped
+	f.works.steps[worked] = append(f.works.steps[worked], chat.Step{ID: "s2", State: chat.StepRunning, StartedAt: time.Now()})
+	f.works.stamps["s2"] = "1"
+	server := httptest.NewServer(f.handler)
+	t.Cleanup(server.Close)
+	res, lines := f.stream(t, server, f.member)
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	var snapshot apigen.ChatWorkSnapshot
+	nextEvent(t, lines, "works", &snapshot)
+	require.Len(t, snapshot.Works, 1)
+	require.Empty(t, snapshot.Works[0].Steps)
+
+	f.works.write(func() { f.works.stamps["s2"] = "2" })
+
+	var change apigen.ChatWorkDetail
+	nextEvent(t, lines, "change", &change)
+	assert.Len(t, change.Steps, 2)
+}
+
+// An output cut at its very beginning says where.
+func TestChatWorks_ACutAtTheBeginningSaysWhere(t *testing.T) {
+	f := newWorksFixture(t)
+	output := "end"
+	f.works.steps[worked][0].Output = &output
+	f.works.steps[worked][0].Cut = &chat.OutputCut{At: 0, Bytes: 10}
+
+	detail := decodeBody[apigen.ChatWorkDetail](t, f.do(t, "GET", f.path("/chat/works/"+worked), "", f.member))
+
+	require.Len(t, detail.Steps, 1)
+	require.NotNil(t, detail.Steps[0].OutputCut)
+	require.NotNil(t, detail.Steps[0].OutputCut.At)
+	assert.Zero(t, *detail.Steps[0].OutputCut.At)
+}
+
 func TestChatWorkStream_EndsWhereItsCallerMayNoLongerRead(t *testing.T) {
 	for name, lose := range map[string]func(*testing.T, *worksFixture){
 		"the right to chat with the bot": func(_ *testing.T, f *worksFixture) { f.lose(org.ActionBotChat) },

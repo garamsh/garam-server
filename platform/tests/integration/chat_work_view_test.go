@@ -157,6 +157,63 @@ func TestChatWorkView_CompletingAStoppedTurnSaysNothing(t *testing.T) {
 	assert.Len(t, w.said(), 1)
 }
 
+// A turn another transaction holds is left to the sweep's next pass.
+func TestChatWorkView_TheSweepWaitsOnNoHeldTurn(t *testing.T) {
+	w := newWorkWorld(t, "viewheld")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	require.NoError(t, w.works.Stop(ctx, w.org, w.owner, w.message(w.turn)))
+	execSQL(t, w.pool, `UPDATE bot_chat_turns SET stopped_at = now() - interval '31 seconds' WHERE id = $1`, w.turn.ID)
+	held, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = held.Rollback(context.Background()) }()
+	_, err = held.Exec(ctx, `SELECT 1 FROM bot_chat_turns WHERE id = $1 FOR UPDATE`, w.turn.ID)
+	require.NoError(t, err)
+
+	require.NoError(t, w.chats.EndOrphanedTurns(ctx))
+
+	require.NoError(t, held.Rollback(ctx))
+	require.NoError(t, w.chats.EndOrphanedTurns(ctx))
+	var ended bool
+	require.NoError(t, w.pool.QueryRow(ctx,
+		`SELECT completed_at IS NOT NULL FROM bot_chat_turns WHERE id = $1`, w.turn.ID).Scan(&ended))
+	assert.True(t, ended)
+}
+
+// A stopped turn that spent its attempts is not ended as unanswered, so
+// its process's last report is still taken.
+func TestChatWorkView_AStoppedTurnIsNotSpent(t *testing.T) {
+	w := newWorkWorld(t, "viewspent")
+	ctx := context.Background()
+	message := w.message(w.turn)
+	require.NoError(t, w.works.Stop(ctx, w.org, w.owner, message))
+	execSQL(t, w.pool, `UPDATE bot_chat_turns SET attempts = $2, claim_expires_at = now() - interval '1 second' WHERE id = $1`,
+		w.turn.ID, chat.TurnAttempts)
+
+	require.NoError(t, w.chats.EndSpentTurns(ctx, w.bot))
+
+	w.tell(w.report())
+	assert.Len(t, w.viewed(message).Work.Steps, 1, "the report is kept")
+	assert.Len(t, w.said(), 1, "no notice answers it")
+}
+
+// The steps of a hand-out that another replaced are stamped for no one.
+func TestChatWorkView_StampsNoStepOfAHandOutReplaced(t *testing.T) {
+	w := newWorkWorld(t, "viewreplaced")
+	ctx := context.Background()
+	message := w.message(w.turn)
+	w.tell(w.report())
+	stamps, err := w.works.StepStamps(ctx, w.org, w.owner, message)
+	require.NoError(t, err)
+	require.Len(t, stamps, 1)
+
+	execSQL(t, w.pool, `UPDATE bot_chat_turns SET claim_id = gen_random_uuid() WHERE id = $1`, w.turn.ID)
+
+	stamps, err = w.works.StepStamps(ctx, w.org, w.owner, message)
+	require.NoError(t, err)
+	assert.Empty(t, stamps)
+}
+
 func TestChatWorkView_StampsChangeWithWhatIsWritten(t *testing.T) {
 	w := newWorkWorld(t, "viewstamp")
 	ctx := context.Background()
