@@ -166,6 +166,12 @@ func TestServeAPI_AnswersMetricsAndProbesOnTheirOwnPortAlone(t *testing.T) {
 		require.NoError(t, resp.Body.Close())
 		assert.Equal(t, http.StatusOK, resp.StatusCode, path)
 	}
+	resp, err := http.Get(ops + "/metrics")
+	require.NoError(t, err)
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	assert.Contains(t, string(body), "\ngaram_sign_in_starts_table_full_total 0\n")
 }
 
 // TestServeAPI_RefusesToStartWithoutAPolicyService holds that a

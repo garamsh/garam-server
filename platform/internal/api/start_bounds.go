@@ -50,3 +50,14 @@ func (b startBounds) take(from authn.Client) error {
 	}
 	return nil
 }
+
+func (b startBounds) refusedFull() uint64 {
+	return b.client.RefusedFull() + b.network.RefusedFull()
+}
+
+// StartsRefusedFull is how many sign-in starts this process refused
+// because a bound's table of clients was full, which refuses a client
+// that has started none.
+func (s *Server) StartsRefusedFull() uint64 {
+	return s.loginStarts.refusedFull() + s.deviceStarts.refusedFull()
+}

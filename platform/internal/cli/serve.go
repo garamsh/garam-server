@@ -389,6 +389,9 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	defer stopDelivery()
 	srv.WithFeed(gate)
+	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
+		return err
+	}
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
 	go srv.TellSeatRoles(ctx, seatRolesToldEvery)
@@ -508,6 +511,19 @@ func apiServer(addr string, handler http.Handler) *http.Server {
 	}
 	srv.SetKeepAlivesEnabled(false)
 	return srv
+}
+
+// countStartsRefusedFull reports on /metrics the sign-in starts srv
+// refused because a table of clients was full.
+func countStartsRefusedFull(registry prometheus.Registerer, srv *api.Server) error {
+	err := registry.Register(prometheus.NewCounterFunc(prometheus.CounterOpts{
+		Name: "garam_sign_in_starts_table_full_total",
+		Help: "Sign-in starts refused because the table of clients counted was full.",
+	}, func() float64 { return float64(srv.StartsRefusedFull()) }))
+	if err != nil {
+		return errorx.Wrap(err, "register the sign-in starts counter", errorx.KindInternal)
+	}
+	return nil
 }
 
 // apiHandler is everything `serve api` answers on the port requests
