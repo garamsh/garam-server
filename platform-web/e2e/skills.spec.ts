@@ -65,7 +65,7 @@ test.describe("the skill library", () => {
     await expectHydrated(page);
     await page.getByRole("button", { name: SKILL, exact: true }).click();
     await expect(
-      page.getByText("Your own skills are in the desktop app"),
+      page.getByText("See your bots’ skills in the desktop app"),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Add", exact: true }),

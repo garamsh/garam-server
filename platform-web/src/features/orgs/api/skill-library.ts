@@ -24,7 +24,9 @@ import {
   parserFor,
 } from "@/lib/garam";
 import { slugFromGrn } from "@/lib/grn";
+import type { Locale } from "@/lib/locale";
 import { readLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/messages";
 
 import { listGroupMembers, listOrgs, lookupGroups, orgPath } from "./orgs";
 import { answer, json, type SkillAnswer } from "./skill-answer";
@@ -98,6 +100,27 @@ async function everyOrgSkills(): Promise<OrgSkills[]> {
   return each.flat();
 }
 
+// Who an organization's skill is given to, in words: all of its bots or
+// its teams, and the organization's name where neither can be said.
+async function inWords(orgs: OrgSkills[], language: Locale) {
+  const t = translator(language);
+  return Promise.all(
+    orgs.map(async (org) => {
+      const named = org.items.some((skill) => skill.target?.teams?.length);
+      const found = named ? await lookupGroups(org.org) : undefined;
+      const teams = found?.status === "ok" ? found.data : [];
+      const target = (skill: Skill) => {
+        if (skill.target?.all) return t("skills.all");
+        const names = teams
+          .filter((team) => skill.target?.teams?.includes(team.grn))
+          .map((team) => team.name);
+        return names.join(", ") || org.name;
+      };
+      return { ...org, target };
+    }),
+  );
+}
+
 // The public list, never read on a server that keeps none or has not
 // read it yet, which answers 503 as an outage does.
 async function publicList(): Promise<Schemas["PublicSkillList"] | undefined> {
@@ -151,7 +174,7 @@ export async function readSkillLibrary(): Promise<
         license: item.license,
         added: added(item.id),
       })),
-      organization: orgs.flatMap((org) =>
+      organization: (await inWords(orgs, language)).flatMap((org) =>
         org.items
           .filter((skill) => skill.on && skill.version !== undefined)
           .map((skill) => ({
@@ -160,7 +183,7 @@ export async function readSkillLibrary(): Promise<
             orgName: org.name,
             name: skill.name,
             summary: skill.summary,
-            target: org.name,
+            target: org.target(skill),
           })),
       ),
     };

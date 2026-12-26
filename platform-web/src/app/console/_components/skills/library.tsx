@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { SkillsProvider } from "@garam/design/skills/env.tsx";
 import { SkillLibrary } from "@garam/design/skills/library.tsx";
 
+import { OpenMenu } from "../tasks/open-menu";
 import { libraryPort } from "./library-port";
 import { useSkillsEnv } from "./skills-port";
 
@@ -33,7 +34,8 @@ export function ConsoleSkillLibrary({ org }: { org?: string }) {
   );
   return (
     <SkillsProvider env={env}>
-      <SkillLibrary port={port} />
+      {/* On a narrow screen the library's title row is the one bar. */}
+      <SkillLibrary port={port} lead={<OpenMenu />} />
     </SkillsProvider>
   );
 }

@@ -101,7 +101,7 @@ export const skillsEn = {
   "library.left.about": "garam gives bots the skill's text alone",
   "library.license": "Licence",
   "library.mine": "In use",
-  "library.mine.desktop": "Your own skills are in the desktop app",
+  "library.mine.desktop": "See your bots’ skills in the desktop app",
   "library.mine.none": "You use no skills",
   "library.more": "See all",
   "library.new": "New skill",

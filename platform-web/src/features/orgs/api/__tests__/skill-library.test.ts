@@ -99,6 +99,49 @@ describe("the skill library the console reads", () => {
     ]);
   });
 
+  it("says who an organization's skill is given to", async () => {
+    const team = (id: string) => `grn:root/iam/org/acme/group/${id}`;
+    orgs(false, [
+      { ...APPLIED, id: "all", name: "All", target: { all: true } },
+      {
+        ...APPLIED,
+        id: "both",
+        name: "Both",
+        target: { teams: [team("eng"), team("ops")] },
+      },
+      { ...APPLIED, id: "gone", name: "Gone", target: { teams: [team("x")] } },
+    ]);
+    server.use(
+      http.get(`${API_URL}/v1/public-skills`, () =>
+        problem(404, "not_found", "no list"),
+      ),
+      http.get(`${ORG}/groups`, () =>
+        HttpResponse.json({
+          groups: [
+            ["eng", "Engineering"],
+            ["ops", "Operations"],
+          ].map(([id, name]) => ({
+            grn: team(id!),
+            name,
+            orgGrn: "grn:root/iam/org/acme",
+            parent: null,
+            path: [name],
+            roles: [],
+            grants: [],
+          })),
+        }),
+      ),
+    );
+
+    const read = await readSkillLibrary();
+
+    expect(read.ok && read.data.organization.map((one) => one.target)).toEqual([
+      "All bots",
+      "Engineering, Operations",
+      "Acme",
+    ]);
+  });
+
   it("offers no organization the person may not apply skills of", async () => {
     orgs(false);
 

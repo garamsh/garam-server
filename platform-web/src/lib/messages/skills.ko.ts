@@ -100,7 +100,7 @@ export const skillsKo: Record<keyof typeof skillsEn, string> = {
   "library.left.about": "garam은 스킬의 글만 봇에게 줍니다",
   "library.license": "라이선스",
   "library.mine": "쓰는 중",
-  "library.mine.desktop": "내 스킬은 데스크톱 앱에 있습니다",
+  "library.mine.desktop": "내 봇의 스킬은 데스크톱 앱에서 봅니다",
   "library.mine.none": "쓰는 스킬이 없습니다",
   "library.more": "모두 보기",
   "library.new": "새 스킬",
