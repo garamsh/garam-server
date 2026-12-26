@@ -6,6 +6,7 @@ import { Markdown } from "@/components/markdown";
 import { getSession } from "@/features/auth";
 import {
   lacksModel,
+  lookupChatCards,
   lookupAgents,
   lookupChatBots,
   lookupChatMessages,
@@ -16,6 +17,7 @@ import {
   lookupRegisteredBots,
   slugFromGrn,
   tasksServed,
+  type ChatCard,
   type ChatMessages,
   type MyChatList,
   type CoworkPerson,
@@ -45,6 +47,7 @@ import { SearchButton } from "../../../_components/search-button";
 import { ChatTasks } from "../../../_components/tasks/chat-tasks";
 import { ANSWER_MS } from "./_components/answer-wait";
 import { Composer } from "./_components/composer";
+import { placeCards } from "./_components/place-cards";
 import { KeepFresh } from "./_components/keep-fresh";
 import {
   ConnectionLost,
@@ -358,6 +361,13 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     asked !== undefined && declared !== undefined
       ? await lacksModel(org, declared.instance, slugFromGrn(open))
       : false;
+  // A card is asked of one person, in their chat with a bot.
+  const oldest =
+    page.status === "ok" ? page.data.messages[0]?.sentAt : undefined;
+  const cards =
+    kind === "agent" && oldest
+      ? await lookupChatCards(org, open, oldest)
+      : undefined;
   const drawing = (
     <Pane thread>
       <ReplyKeeper key={open}>
@@ -365,6 +375,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
           marks={marks}
           asked={asked}
           noModel={noModel}
+          cards={cards}
           frame={{
             ...frame,
             // Only an engine that suggests has anything to stop.
@@ -407,7 +418,9 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const missed =
     [chats, members, agents, bots, chatBots, groups].some(
       (list) => list.status === "unreachable",
-    ) || bot?.read === false;
+    ) ||
+    bot?.read === false ||
+    cards?.status === "unreachable";
   return {
     page: drawing,
     drawn:
@@ -516,6 +529,7 @@ function Thread({
   marks,
   asked,
   noModel,
+  cards,
   unread,
   page,
   pageToken,
@@ -543,6 +557,8 @@ function Thread({
   asked: ChatMessages["messages"][number] | undefined;
   /** Whether the bot is declared with no way to a model. */
   noModel: boolean;
+  /** The cards of this chat, where it may hold any. */
+  cards: RefusableRead<ChatCard[]> | undefined;
   unread: number;
   page: RefusableRead<ChatMessages>;
   /** The token this page was read with, for a way back to the latest. */
@@ -663,14 +679,21 @@ function Thread({
     );
   };
 
+  const placed = placeCards(
+    cards?.status === "ok" ? cards.data : [],
+    messages,
+    grn,
+  );
   const transcript = (
     <Transcript
       read={read}
       // A chat of two says who the other is in its head.
       direct={chatKind(grn) !== "team"}
       replies={canPost}
+      asker={name}
       messages={messages.map((message) => ({
         after: unanswered(message),
+        cards: placed.get(message.id),
         id: message.id,
         sender: message.sender,
         name: nameOf(message.sender),
@@ -737,6 +760,11 @@ function Thread({
           </ChatTasks>
         ) : (
           transcript
+        )}
+        {cards?.status === "unreachable" && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {t("chat.cardsUnread")}
+          </p>
         )}
         {pageToken && (
           <Button asChild variant="ghost" size="sm" className="self-center">

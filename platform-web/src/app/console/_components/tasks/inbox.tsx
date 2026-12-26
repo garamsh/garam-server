@@ -1,5 +1,6 @@
 "use client";
 
+import { InboxCardPane } from "@garam/design/inbox/card.tsx";
 import { InboxTabs, inboxTabId } from "@garam/design/inbox/heading.tsx";
 import { InboxEmpty } from "@garam/design/inbox/notice-list.tsx";
 import {
@@ -36,13 +37,16 @@ import { LocalTime } from "@/components/local-time";
 import { Markdown } from "@/components/markdown";
 import {
   answered,
+  listMyChatCards,
   listMyDoneTasks,
   listMyTasks,
   taskModel,
 } from "@/features/orgs/actions";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
+import { useCardPort } from "../use-card-port";
 import { coworkHref } from "../cowork/links";
+import { chatHref } from "../navigation";
 import {
   declineLetter,
   applicationsReader,
@@ -83,6 +87,8 @@ const openPage = (token?: string, org?: string) =>
   answered(listMyTasks(token, org));
 const donePage = (token?: string, org?: string) =>
   answered(listMyDoneTasks(token, org));
+const cardPage = (token?: string, org?: string) =>
+  answered(listMyChatCards(token, org));
 
 type Open = Awaited<ReturnType<typeof readOpen>>;
 
@@ -144,6 +150,25 @@ async function readOpen(
       counts[stage] += of[stage];
   }
   return { tasks, counts, missed: read.missed };
+}
+
+/**
+ * The bots' questions that wait for the person. A card that draws a
+ * task's question is listed as that task.
+ */
+function useWaitingCards(asked: ReadonlySet<string>) {
+  const read = useCallback(async () => {
+    const read = await readEveryOrg(cardPage, Infinity, asked);
+    const cards = merged(
+      read.pages.flatMap((page) => page.cards),
+      read.alone.flatMap((part) => part.pages.flatMap((page) => page.cards)),
+      (card) => card.id,
+      (a, b) => Date.parse(b.askedAt) - Date.parse(a.askedAt),
+      read.gapped,
+    );
+    return { cards: cards.filter((card) => !card.task), missed: read.missed };
+  }, [asked]);
+  return usePolled(read, INBOX_MS);
 }
 
 /** The done tasks, as many pages of them as were asked for. */
@@ -263,7 +288,19 @@ export function Inbox({
       version: one.version,
     },
   }));
-  const asking = [...requests, ...waiting, ...applied];
+  const cards = useWaitingCards(asked);
+  const questions: Letter[] = (cards.data?.cards ?? []).map((card) => ({
+    id: card.id,
+    org: card.org,
+    orgName: card.orgName || card.org,
+    senderName: card.botName || t("chat.aBot"),
+    subject: "",
+    body: "",
+    sentAt: card.askedAt,
+    card,
+  }));
+  const asking = [...questions, ...requests, ...waiting, ...applied];
+  const cardsUnread = !!cards.failure || !!cards.data?.missed.length;
   const seatsUnread =
     !!seats.failure ||
     !!applications.failure ||
@@ -324,7 +361,8 @@ export function Inbox({
   // Narrowing takes an open mail of another organization out of sight.
   const answeredSeat =
     (((letter?.seat || letter?.skills) && seats.data) ||
-      (letter?.application && applications.data)) &&
+      (letter?.application && applications.data) ||
+      (letter?.card && cards.data)) &&
     !asking.some((one) => one.id === letter.id);
   // A seat's letter is drawn as last read, not as it was when opened.
   const shownLetter =
@@ -341,6 +379,8 @@ export function Inbox({
     !open.failure &&
     !read.failure &&
     !seatsUnread &&
+    !cardsUnread &&
+    cards.data?.cards.length === 0 &&
     seats.data?.length === 0 &&
     applications.data?.list.length === 0 &&
     !!open.data &&
@@ -485,6 +525,17 @@ export function Inbox({
                 }}
               />
             )}
+            {tab === "notices" && cardsUnread && (
+              <UnreadLine
+                words={t("chat.cardsUnread")}
+                retry={t("orgMail.retry")}
+                again={() => {
+                  for (const one of cards.data?.missed ?? [])
+                    asked.add(one.org);
+                  cards.refresh();
+                }}
+              />
+            )}
             {tab === "notices" && (
               <SeatRows
                 letters={asking.filter((one) =>
@@ -517,6 +568,13 @@ export function Inbox({
                 takeFocus={hidden}
                 back={wayBack}
               />
+            ) : tab === "notices" && shownLetter?.card ? (
+              <CardPane
+                key={shownLetter.id}
+                letter={shownLetter}
+                card={shownLetter.card}
+                back={wayBack}
+              />
             ) : tab === "notices" && shownLetter ? (
               <LetterPane
                 key={shownLetter.id}
@@ -543,6 +601,35 @@ export function Inbox({
 }
 
 const slugOf = (grn: string) => grn.split("/").pop()!;
+
+// A bot's question, answered beside the list.
+function CardPane({
+  letter,
+  card,
+  back,
+}: {
+  letter: Letter;
+  card: NonNullable<Letter["card"]>;
+  back: ReactNode;
+}) {
+  const router = useRouter();
+  const port = useCardPort(card.org);
+  return (
+    <InboxCardPane
+      card={card}
+      bot={letter.senderName}
+      avatar={
+        <>
+          {back}
+          <InboxInitial name={letter.senderName} size="head" />
+        </>
+      }
+      organization={letter.orgName}
+      port={port}
+      openChat={() => router.push(chatHref(card.org, card.bot))}
+    />
+  );
+}
 
 // An organization's mail, read beside the list.
 function LetterPane({

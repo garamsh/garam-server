@@ -18,6 +18,8 @@ import {
   useMessageMenu,
 } from "../../../../_components/tasks/chat-tasks";
 import { useReplying } from "./reply";
+import { TurnCards } from "./turn-cards";
+import type { ChatCard } from "@/features/orgs";
 
 /** One message as the transcript draws it. */
 export type Said = {
@@ -39,6 +41,8 @@ export type Said = {
   };
   /** What the writer of the message `quoted` has it quote is called. */
   quotedName?: string;
+  /** The cards of the turn drawn under it. */
+  cards?: readonly ChatCard[];
   /** The list item that stands under it, where it has no answer. */
   after?: React.ReactNode;
 };
@@ -55,6 +59,7 @@ export function Transcript({
   read,
   direct,
   replies,
+  asker,
 }: {
   messages: readonly Said[];
   read: ReadAt;
@@ -62,6 +67,8 @@ export function Transcript({
   direct: boolean;
   /** Whether the reader may write here, and so reply. */
   replies: boolean;
+  /** What the other one is called, who asks with the cards. */
+  asker: string;
 }) {
   const t = useTranslator();
   const locale = useLocale();
@@ -108,7 +115,12 @@ export function Transcript({
           sentAt={message.sentAt}
         />
       ),
-      under: <MessageCards id={message.id} />,
+      under: (
+        <>
+          {message.cards && <TurnCards cards={message.cards} asker={asker} />}
+          <MessageCards id={message.id} />
+        </>
+      ),
       after: message.after,
       text: message.text,
     };
