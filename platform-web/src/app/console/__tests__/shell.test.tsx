@@ -155,6 +155,7 @@ describe("the menu", () => {
       "Inbox",
       "My bots",
       "My documents",
+      "Skills",
     ]);
     expect(entries(["Organization"])).toEqual(["Teams", "Cowork"]);
     expect(screen.getByRole("link", { name: "My bots" })).toHaveAttribute(
@@ -323,7 +324,13 @@ describe("the menu", () => {
     renderSidebar("member");
 
     screen.getByRole("link", { name: "Chat" }).focus();
-    for (const name of ["Inbox", "My bots", "My documents", "Teams"]) {
+    for (const name of [
+      "Inbox",
+      "My bots",
+      "My documents",
+      "Skills",
+      "Teams",
+    ]) {
       await user.tab();
       expect(screen.getByRole("link", { name })).toHaveFocus();
     }
@@ -339,6 +346,7 @@ describe("the menu", () => {
       "받은 편지함",
       "내 봇",
       "내 문서",
+      "스킬",
       "팀",
       "Cowork",
     ]);

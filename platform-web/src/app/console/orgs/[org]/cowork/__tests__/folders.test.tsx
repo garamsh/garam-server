@@ -1,7 +1,7 @@
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import CoworkLayout from "@/app/console/orgs/[org]/cowork/layout";
+import { ShellCoworkRead } from "@/app/console/_components/cowork/shell-cowork-read";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
@@ -12,10 +12,7 @@ const BASE = `${API_URL}/v1/orgs/acme/cowork`;
 
 /** What the layout reports to the list column. */
 async function reported() {
-  const drawn = await CoworkLayout({
-    children: null,
-    params: Promise.resolve({ org: "acme" }),
-  });
+  const drawn = await ShellCoworkRead({ org: Promise.resolve("acme") });
   const [report] = (drawn.props as { children: unknown[] }).children;
   return (report as { props: { folders: boolean } }).props;
 }

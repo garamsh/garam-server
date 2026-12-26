@@ -14,6 +14,7 @@ import { useShellCowork } from "@/app/console/_components/cowork/report";
 import { usePageActions } from "@/app/console/_components/page-actions";
 import { dropPorts } from "@/app/console/_components/cowork/ports";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
+import { ShellCoworkRead } from "@/app/console/_components/cowork/shell-cowork-read";
 import CoworkLayout from "@/app/console/orgs/[org]/cowork/layout";
 import CoworkHome from "@/app/console/orgs/[org]/cowork/page";
 import { consoleEn as en } from "@/lib/messages/console.en";
@@ -190,14 +191,26 @@ describe("the Cowork layout", () => {
     );
   }
 
+  // A layout that awaits holds the page's own reads until its reads end.
+  it("lays the page out without waiting for the column's reads", () => {
+    expect(
+      CoworkLayout({
+        children: null,
+        params: new Promise<{ org: string }>(() => {}),
+      }),
+    ).not.toBeInstanceOf(Promise);
+  });
+
   it("reports the tree, the pins and the bots' memory to the column", async () => {
     answer([MEMORY, PLAN]);
-    const layout = await CoworkLayout({
-      children: <Reported />,
-      params: Promise.resolve({ org: "acme" }),
-    });
+    const read = await ShellCoworkRead({ org: Promise.resolve("acme") });
     await renderServerComponent(
-      Promise.resolve(<LocaleProvider locale="en">{layout}</LocaleProvider>),
+      Promise.resolve(
+        <LocaleProvider locale="en">
+          <Reported />
+          {read}
+        </LocaleProvider>,
+      ),
     );
 
     expect(
@@ -208,12 +221,14 @@ describe("the Cowork layout", () => {
 
 describe("the palette's new kinds", () => {
   async function lay() {
-    const layout = await CoworkLayout({
-      children: <Listed />,
-      params: Promise.resolve({ org: "acme" }),
-    });
+    const read = await ShellCoworkRead({ org: Promise.resolve("acme") });
     await renderServerComponent(
-      Promise.resolve(<LocaleProvider locale="en">{layout}</LocaleProvider>),
+      Promise.resolve(
+        <LocaleProvider locale="en">
+          <Listed />
+          {read}
+        </LocaleProvider>,
+      ),
     );
   }
 
