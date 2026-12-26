@@ -536,6 +536,23 @@ func TestCoworkTask_WhatGivesItBackGivesItsPageToo(t *testing.T) {
 			refused(t, send(org.ActionDocumentWrite), http.StatusForbidden, "insufficient_scope")
 			rec = send(org.ActionDocumentWrite, message.ActionSend)
 			assert.Equal(t, http.StatusOK, rec.Code, "control: "+rec.Body.String())
+
+			// No scope names the share: it is asked of the owner and
+			// the bot both.
+			d.f.allowed[permission{reader, org.ActionDocumentWrite}] = false
+			d.f.allowed[permission{owner, org.ActionDocumentManage}] = true
+			var manage []policydecision.Question
+			d.f.probe = func(q policydecision.Question) bool {
+				if q.Action == org.ActionDocumentManage {
+					manage = append(manage, q)
+				}
+				return d.f.allowed[permission{q.Subject, q.Action}]
+			}
+			rec = send(org.ActionDocumentWrite, message.ActionSend)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			require.Len(t, manage, 1)
+			assert.Equal(t, owner, manage[0].Subject)
+			assert.Equal(t, d.bot, manage[0].Actor)
 		})
 	}
 }

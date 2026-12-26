@@ -101,7 +101,7 @@ func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *test
 	require.NoError(t, err)
 	trail, err := store.Trail(ctx, w.org, m.Page)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"Meetings", "Weekly sync"}, trail)
+	assert.Equal(t, []document.Crumb{{ID: meetings.ID, Title: "Meetings"}, {ID: m.Page, Title: "Weekly sync"}}, trail)
 	_, err = store.StartMeeting(ctx, w.org, ada, room.ID, document.MeetingDraft{Page: document.NodeDraft{Title: "Second"}})
 	assert.ErrorIs(t, err, document.ErrMeetingLive, "a room holds one meeting at a time")
 	live, err := store.Room(ctx, w.org, room.ID)

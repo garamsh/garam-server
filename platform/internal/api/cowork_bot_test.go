@@ -56,6 +56,7 @@ type botCowork struct {
 	grants  []document.Grant
 	reaches []string
 	said    map[string]document.CommentsState
+	room    document.Room
 	taskFake
 	// logs guards what a read records: a list of every organization
 	// reads its parts side by side.
@@ -185,6 +186,10 @@ func (s *botCowork) ParentSheets(context.Context, grn.GRN, []string) (map[string
 	return map[string]*cowork.Sheet{}, nil
 }
 
+func (s *botCowork) Room(context.Context, grn.GRN, string) (document.Room, error) {
+	return s.room, nil
+}
+
 func (s *botCowork) Node(_ context.Context, _ grn.GRN, id string) (document.Node, error) {
 	n, ok := s.nodes[id]
 	if !ok || s.memory[id] != "" {
@@ -237,8 +242,12 @@ func (s *botCowork) AllChildren(context.Context, grn.GRN, string) ([]document.No
 	return nil, nil
 }
 
-func (s *botCowork) Trail(_ context.Context, _ grn.GRN, id string) ([]string, error) {
-	return []string{s.nodes[id].Title}, nil
+func (s *botCowork) Trail(_ context.Context, _ grn.GRN, id string) ([]document.Crumb, error) {
+	var out []document.Crumb
+	for at := id; at != ""; at = s.nodes[at].Parent {
+		out = append([]document.Crumb{{ID: at, Title: s.nodes[at].Title}}, out...)
+	}
+	return out, nil
 }
 
 func (s *botCowork) Scan(_ context.Context, _ grn.GRN, after document.Cursor, _ int) ([]document.Node, error) {

@@ -1850,7 +1850,7 @@ func (s *Store) RecordRun(ctx context.Context, org grn.GRN, bot, id string, r do
 }
 
 // Trail implements document.NodeStore.
-func (s *Store) Trail(ctx context.Context, org grn.GRN, id string) ([]string, error) {
+func (s *Store) Trail(ctx context.Context, org grn.GRN, id string) ([]document.Crumb, error) {
 	n, err := s.Node(ctx, org, id)
 	if err != nil {
 		return nil, err
@@ -1860,15 +1860,15 @@ func (s *Store) Trail(ctx context.Context, org grn.GRN, id string) ([]string, er
 	if err != nil {
 		return nil, err
 	}
-	out := make([]string, 0, len(up)+1)
+	out := make([]document.Crumb, 0, len(up)+1)
 	for i := len(up) - 1; i >= 0; i-- {
 		title, err := q.nodeTitle(ctx, org, up[i].ID, up[i].KeyVersion, up[i].Title, up[i].TitleSealed)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, title)
+		out = append(out, document.Crumb{ID: uuidStrings([]pgtype.UUID{up[i].ID})[0], Title: title})
 	}
-	return append(out, n.Title), nil
+	return append(out, document.Crumb{ID: n.ID, Title: n.Title}), nil
 }
 
 // lockWhole takes the organization's lock and then the page id and every

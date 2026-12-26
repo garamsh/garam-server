@@ -2131,7 +2131,8 @@ ADRs:
   transfer under the actions an administrator and an owner already hold;
   removal takes the member's group and project rows of the org; an
   organization keeps an owner (409 `last_owner`), counted under a lock
-  on the org row; accepted, built (#1718)
+  on the org row; accepted, built (#1718); superseded in part by ADR-0436
+  (what changing or removing a member asks)
 - [0243](./adr/0243-an-agent-records-when-each-reported-state-began-and-its-changes-of-state-in-the-database.md)
   — a bot's `provisioning_since` and `runtime_since` and an
   `bot_events` table are kept by a trigger on `bots` and move only
@@ -3270,4 +3271,9 @@ ADRs:
   — a task under no page by a bot its organization runs is managed by
   the one person whose chat turns it holds, who may make a page, and is
   refused with none or with two; supersedes 0381 decision 6 in part;
+  accepted, built
+- [0436](./adr/0436-a-role-above-member-is-granted-and-touched-on-a-roles-own-authority-never-on-a-permits.md)
+  — inviting to, giving or touching a role above member asks
+  `iam:org.update` with the organization's permits left out, so a permit
+  of `iam:org.invite` reaches members alone; supersedes 0241 in part;
   accepted, built
