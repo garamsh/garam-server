@@ -45,8 +45,15 @@ func TestNotBuilt_AnswersAsAPathTheListenerDoesNotServe(t *testing.T) {
 			asked++
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, httptest.NewRequest(strings.ToUpper(method), versioned(parameter.ReplaceAllString(path, "x")), nil))
-			assert.Equal(t, http.StatusNotFound, rec.Code, id)
-			assert.Equal(t, "404 page not found\n", rec.Body.String(), id)
+			// A POST of /skills/public reads as one to the skill
+			// named public, which takes none, as on a server of
+			// before the route.
+			status, body := http.StatusNotFound, "404 page not found\n"
+			if id == "addPublicSkill" {
+				status, body = http.StatusMethodNotAllowed, "Method Not Allowed\n"
+			}
+			assert.Equal(t, status, rec.Code, id)
+			assert.Equal(t, body, rec.Body.String(), id)
 		}
 	}
 	assert.Equal(t, len(unbuilt), asked, "the specification names each of them")

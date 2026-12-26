@@ -446,19 +446,18 @@ func TestChatCard_AKeyRotationKeepsItReadable(t *testing.T) {
 	assert.Equal(t, secret+" which one?", w.waiting().Message)
 }
 
-// A card about a task draws the task's question, which is answered on
-// the task; the answer is then said in the chat.
-func TestChatCard_ATasksCardIsAnsweredOnTheTask(t *testing.T) {
-	ctx := context.Background()
-	w := newCardWorld(t, "cardtask")
-	slug := platformsdk.Org(w.org.Identifier)
+// askedOnATask is a world where the bot has asked its owner a card on
+// a task it holds.
+func askedOnATask(t *testing.T, name string) (cardWorld, platformsdk.ChatCard) {
+	t.Helper()
+	w := newCardWorld(t, name)
 	bot := w.bot.String()
 	w.decisions.permit(w.owner, org.ActionDocumentWrite)
 	// The cluster's bot asks with its organization as the subject, whose
 	// side the policy service decides by tenant isolation alone.
 	w.decisions.permit(w.org, org.ActionDocumentWrite)
-	made, err := w.person(w.owner).CreateCoworkTaskWithResponse(ctx, slug,
-		platformsdk.CoworkTaskDraft{Title: "Release", Assignee: &bot})
+	made, err := w.person(w.owner).CreateCoworkTaskWithResponse(context.Background(),
+		platformsdk.Org(w.org.Identifier), platformsdk.CoworkTaskDraft{Title: "Release", Assignee: &bot})
 	require.NoError(t, err)
 	require.NotNil(t, made.JSON201, string(made.Body))
 
@@ -471,16 +470,29 @@ func TestChatCard_ATasksCardIsAnsweredOnTheTask(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, status, reason)
 	c := w.waiting()
 	require.NotNil(t, c.Task)
+	return w, c
+}
+
+// answerOnTheTask presses the second button of c's question as the owner.
+func (w cardWorld) answerOnTheTask(c platformsdk.ChatCard) {
+	w.t.Helper()
+	button := 1
+	res, err := w.person(w.owner).AnswerCoworkQuestionWithResponse(context.Background(),
+		platformsdk.Org(w.org.Identifier), c.Task.Id, c.Task.Question, platformsdk.CoworkAnswerDraft{Button: &button})
+	require.NoError(w.t, err)
+	require.Equal(w.t, http.StatusOK, res.StatusCode(), string(res.Body))
+}
+
+// A card about a task draws the task's question, which is answered on
+// the task; the answer is then said in the chat.
+func TestChatCard_ATasksCardIsAnsweredOnTheTask(t *testing.T) {
+	w, c := askedOnATask(t, "cardtask")
 
 	pressed := w.press(w.owner, c.Id, c.Revision, "accept", "0", "")
 	assert.Equal(t, http.StatusBadRequest, pressed.StatusCode(), "the task's own operation answers it")
 
 	before := w.turns()
-	button := 1
-	res, err := w.person(w.owner).AnswerCoworkQuestionWithResponse(ctx, slug, c.Task.Id, c.Task.Question,
-		platformsdk.CoworkAnswerDraft{Button: &button})
-	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, res.StatusCode(), string(res.Body))
+	w.answerOnTheTask(c)
 	assert.Equal(t, before+1, w.turns(), "the bot goes on")
 	now := w.waiting()
 	assert.Equal(t, platformsdk.ChatCardState("answered"), now.State)
@@ -488,6 +500,16 @@ func TestChatCard_ATasksCardIsAnsweredOnTheTask(t *testing.T) {
 	assert.Equal(t, "1", *now.Answer.Pick)
 	assert.Empty(t, found(t, w.pool, secret+" "), "no table holds a word of it")
 	assert.NotContains(t, w.logged.String(), secret)
+}
+
+// Who may no longer chat with the bot still answers the task, and that
+// answer begins no turn.
+func TestChatCard_LosingTheBotAnswersATaskWithNoTurn(t *testing.T) {
+	w, c := askedOnATask(t, "cardtasklost")
+	w.decisions.forbid(w.owner, org.ActionBotChat)
+	before := w.turns()
+	w.answerOnTheTask(c)
+	assert.Equal(t, before, w.turns())
 }
 
 func TestChatCard_ABotAsksNoMoreThanTenAMinute(t *testing.T) {

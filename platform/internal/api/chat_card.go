@@ -46,6 +46,13 @@ func (s *Server) cardBot(r *http.Request, orgSlug apigen.Org) (*caller, error) {
 	if s.cards == nil || s.chats == nil {
 		return nil, errNoCards
 	}
+	if !delegatedPresented(r) {
+		// A person is who a card is asked of, and asks none.
+		if _, err := s.currentUser(r); err != nil {
+			return nil, err
+		}
+		return nil, errNotAsker
+	}
 	u, err := s.delegated(r)
 	if err != nil {
 		return nil, err

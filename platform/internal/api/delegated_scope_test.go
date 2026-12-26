@@ -81,7 +81,7 @@ func (f *fixture) withEveryStore() {
 	store := &memoryProducts{}
 	f.server.WithProducts(store).WithMarket(store).
 		WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent)}).
-		WithChat(struct{ chat.Store }{}).
+		WithChat(struct{ chat.Store }{}).WithChatCards(struct{ chat.Cards }{}).
 		WithContacts(contact.NewService(struct{ contact.Store }{}), nil).
 		WithTeamMail(teammail.NewService(struct{ teammail.Store }{})).WithPresence(struct{ presence.Store }{}).
 		WithOrgEvents(struct{ orgevent.Store }{}).WithBotUsage(struct{ bot.UsageStore }{}).

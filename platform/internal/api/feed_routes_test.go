@@ -116,6 +116,8 @@ var feedClassification = map[string]string{
 	"addProductItem":                   "writes the product tables, which no trigger watches (ADR-0266)",
 	"addProductProcess":                "writes the product tables, which no trigger watches (ADR-0266)",
 	"postChatMessage":                  "writes the chat tables, which no trigger watches (ADR-0274)",
+	"askInBotChat":                     "writes the chat and cowork tables, which no trigger watches (ADR-0432)",
+	"answerChatCard":                   "writes the chat tables, which no trigger watches (ADR-0432)",
 	"sendOrgMail":                      "writes the org mail tables, which no trigger watches (ADR-0282)",
 	"addCoworkPageActionItem":          waitsForDelivery + " when it shares the page",
 	"changeCoworkMemoryPage":           "writes the cowork tables, which no trigger watches (ADR-0363)",
