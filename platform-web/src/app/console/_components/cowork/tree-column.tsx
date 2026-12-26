@@ -5,21 +5,35 @@ import {
   PageTree,
   type TreeMove,
 } from "@garam/design/cowork/tree/page-tree.tsx";
+import { Palette } from "@garam/design/cowork/palette/palette.tsx";
+import { EMPTY_MENU } from "@garam/design/cowork/tree/sections.ts";
+import { canEdit, moveTargets } from "@garam/design/cowork/tree/tree.ts";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@garam/design/ui/alert-dialog";
 import { sendToFolder } from "@garam/design/cowork/files/folder-uploads.ts";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { readTree } from "@/features/orgs/actions";
 import { useSkills } from "../skills/skills-port";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { parseConsolePath } from "../navigation";
-import { moveReaches } from "./access";
 import { afterKept } from "./open-page";
 import { folderWrite, mayBeFolder } from "./folders";
 import { useCoworkEnv } from "./env";
 import { coworkHref, TYPE_ICON } from "./links";
 import { useFiles, usePort } from "./ports";
+import { useCoworkMenu } from "./menu";
+import { askTitle } from "./new-page";
 import { withoutFiles } from "./without-files";
 import { useShellCowork, type ShellCowork } from "./report";
 import { notify, notifyFailure } from "./toasts";
@@ -70,9 +84,12 @@ function Rows({
   const current = location.kind === "org" ? (location.item ?? null) : null;
   const port = usePort(shell.people.find((p) => p.you)?.id ?? "", org);
   const env = useEnv();
+  const { menu, change: changeMenu } = useCoworkMenu(org);
+  const [asking, setAsking] = useState<{ about: string; move: () => void }>();
+  // The page a place is being chosen for, from its row's menu.
+  const [placing, setPlacing] = useState<string>();
   // Answered by a server with skills alone.
   const skills = useSkills(org);
-  const { people, teams } = env;
   // A page with access of its own takes none from those above, which the
   // tree says: no share list is read to draw it. A row is marked where the
   // server says its page is shared.
@@ -158,77 +175,152 @@ function Rows({
   // A server that knows no folders leaves the page a page, and is said so.
   const folderRun = (work: () => Promise<unknown>) =>
     run(() => folderWrite(work, () => notifyFailure(t("cowork.noFolders"))));
+  const newFolder = (parent: string | null) =>
+    folderRun(async () => {
+      const last = childrenOf(parent).at(-1)?.id;
+      const made = await port.createPage(parent, last, { folder: true });
+      askTitle(made.id);
+      open(made.id);
+    });
   const rules = {
     owner: shell.people.find((p) => p.owner)?.id ?? "",
     orgDefault: "edit" as const,
   };
 
-  const move = ({ id, parent, before }: TreeMove) =>
+  const move = ({ id, parent, before }: Omit<TreeMove, "changesAccess">) =>
     run(async () => {
-      const was = pages[id]?.parent ?? null;
-      const siblings = childrenOf(was);
-      const after = siblings[siblings.findIndex((p) => p.id === id) - 1]?.id;
+      const from = pages[id]?.parent ?? null;
+      const siblings = childrenOf(from);
+      const was = siblings[siblings.findIndex((p) => p.id === id) - 1]?.id;
       const rest = childrenOf(parent).filter((p) => p.id !== id);
       const at = before ? rest.findIndex((p) => p.id === before) : rest.length;
-      // Asked before the move: the sharing read after it says where the
-      // page went.
-      const reaches = await moveReaches(
-        port,
-        shell.tree,
-        pages,
-        id,
-        parent,
-        { ...rules, teams },
-        people.map((p) => p.id),
-      ).catch(() => false);
-      await port.movePage(id, parent, rest[at - 1]?.id);
-      // Said after the move, with the way back.
-      if (reaches) {
+      const after = rest[at - 1]?.id;
+      // Nothing changes of who reaches a page reordered where it is.
+      if (from === parent) return port.movePage(id, parent, after);
+      const words = {
+        name: pages[id]?.title || t("cowork.w.untitled"),
+        place: parent
+          ? pages[parent]?.title || t("cowork.w.untitled")
+          : t("cowork.w.pages"),
+      };
+      const make = async (confirmed?: string, changesAccess?: boolean) => {
+        await port.movePage(id, parent, after, confirmed);
+        // Only who manages the page is sure to be let back.
+        const back = !changesAccess || port.wire(id)?.access.role === "manage";
         notify(
-          t("cowork.w.moveChangesAccess"),
-          {
-            label: t("cowork.moveBack"),
-            undoFailed: t("undo.notUndone"),
-            run: () => port.movePage(id, was, after),
-          },
+          [t("cowork.movedTo", words), !back && t("cowork.w.moved.manager")]
+            .filter(Boolean)
+            .join(" "),
+          back
+            ? {
+                label: t("cowork.moveBack"),
+                undoFailed: t("undo.notUndone"),
+                run: async () => {
+                  const effect = await port.previewMove(id, from, was);
+                  await port.movePage(id, from, was, effect.stamp);
+                },
+              }
+            : undefined,
           org,
         );
-      }
+      };
+      // Asked once, as the move is made (ADR-0439 decision 12).
+      const effect = await port.previewMove(id, parent, after);
+      if (!effect.changesAccess) return make();
+      setAsking({
+        about: t("cowork.moveAskAbout", words),
+        move: () => void run(() => make(effect.stamp, true)),
+      });
     });
 
   return (
-    <PageTree
-      pages={drawn}
-      current={current === "skills" ? null : current}
-      skills={
-        skills.data && {
-          current: current === "skills",
-          onOpen: () => open("skills"),
+    <>
+      <PageTree
+        pages={drawn}
+        current={current === "skills" ? null : current}
+        skills={
+          skills.data && {
+            current: current === "skills",
+            onOpen: () => open("skills"),
+          }
         }
-      }
-      roleOn={(page) => roles.get(page.id) ?? "view"}
-      rules={rules}
-      iconOf={(page) => TYPE_ICON[wires.get(page.id)?.kind ?? "page"]}
-      onOpen={open}
-      onNewPage={(parent) => void create(parent)}
-      onMove={(to) => void move(to)}
-      onTrash={trash}
-      onDuplicate={duplicate}
-      // A copy would hold none of a file's bytes (ADR-0388).
-      mayDuplicate={(page) => wires.get(page.id)?.kind !== "file"}
-      onFiles={(id, dropped, directory) => {
-        if (directory) notifyFailure(env.t("folder.noDirectories"));
-        sendToFolder(env, id, dropped);
-      }}
-      onFolder={
-        shell.folders
-          ? (id, on) => void folderRun(() => port.setFolder!(id, on))
-          : undefined
-      }
-      mayBeFolder={(page) => {
-        const wire = wires.get(page.id);
-        return !!wire && mayBeFolder(wire);
-      }}
-    />
+        roleOn={(page) => roles.get(page.id) ?? "view"}
+        rules={rules}
+        sections={{
+          menu: menu ?? EMPTY_MENU,
+          onMenu: changeMenu,
+          mayCreate: shell.mayWrite,
+          onNewTop: () => void create(null),
+          onNewFolder: shell.folders
+            ? (parent) => void newFolder(parent)
+            : undefined,
+          onRename: (id) => {
+            askTitle(id);
+            open(id);
+          },
+        }}
+        onPickMove={setPlacing}
+        iconOf={(page) => TYPE_ICON[wires.get(page.id)?.kind ?? "page"]}
+        onOpen={open}
+        onNewPage={(parent) => void create(parent)}
+        onMove={(to) => void move(to)}
+        onTrash={trash}
+        onDuplicate={duplicate}
+        // A copy would hold none of a file's bytes (ADR-0388).
+        mayDuplicate={(page) => wires.get(page.id)?.kind !== "file"}
+        onFiles={(id, dropped, directory) => {
+          if (directory) notifyFailure(env.t("folder.noDirectories"));
+          sendToFolder(env, id, dropped);
+        }}
+        onFolder={
+          shell.folders
+            ? (id, on) => void folderRun(() => port.setFolder!(id, on))
+            : undefined
+        }
+        mayBeFolder={(page) => {
+          const wire = wires.get(page.id);
+          return !!wire && mayBeFolder(wire);
+        }}
+      />
+      {asking && (
+        <AlertDialog open onOpenChange={(on) => !on && setAsking(undefined)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("cowork.moveAsk")}</AlertDialogTitle>
+              <AlertDialogDescription>{asking.about}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t("cowork.cancel")}</AlertDialogCancel>
+              <AlertDialogAction onClick={asking.move}>
+                {t("cowork.moveYes")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+      {placing !== undefined && (
+        <Palette
+          pages={drawn}
+          open
+          picking
+          close={() => setPlacing(undefined)}
+          go={open}
+          pick={(picked) => {
+            setPlacing(undefined);
+            if (typeof picked === "string") {
+              void move({ id: placing, parent: picked, before: null });
+            }
+          }}
+          commands={[]}
+          allow={moveTargets(drawn, placing, (to) =>
+            canEdit(roles.get(to.id) ?? "view"),
+          )}
+          top={() => {
+            setPlacing(undefined);
+            void move({ id: placing, parent: null, before: null });
+          }}
+        />
+      )}
+    </>
   );
 }

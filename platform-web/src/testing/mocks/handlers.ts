@@ -812,6 +812,7 @@ export const handlers = [
   http.get(`${API_URL}/v1/orgs/:org/seats`, () =>
     HttpResponse.json({ seats: [] }),
   ),
+  http.get(`${API_URL}/v1/me/preferences`, () => HttpResponse.json({})),
   http.get(`${API_URL}/v1/me/bot-seats`, () =>
     HttpResponse.json({ seats: [] }),
   ),

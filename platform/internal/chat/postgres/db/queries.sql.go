@@ -64,7 +64,7 @@ func (q *Queries) CardAnsweredBy(ctx context.Context, arg CardAnsweredByParams) 
 const cardTurns = `-- name: CardTurns :many
 SELECT t.id, t.org_grn, t.message_id, m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
-WHERE t.bot_grn = $1 AND t.claim_expires_at > now()
+WHERE t.bot_grn = $1 AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
 LIMIT 2
 `
@@ -77,7 +77,9 @@ type CardTurnsRow struct {
 }
 
 // The chat turns the bot holds and has not answered: the ones a card may
-// be asked under, of which there is meant to be one.
+// be asked under, of which there is meant to be one. A turn is in hand
+// once handed out, past its lease too, as a report and a reply take it:
+// nothing renews the lease while the bot works.
 func (q *Queries) CardTurns(ctx context.Context, botGrn string) ([]CardTurnsRow, error) {
 	rows, err := q.db.Query(ctx, cardTurns, botGrn)
 	if err != nil {
@@ -1400,7 +1402,7 @@ func (q *Queries) LockCard(ctx context.Context, arg LockCardParams) (pgtype.UUID
 
 const lockCardTurn = `-- name: LockCardTurn :one
 SELECT t.id FROM bot_chat_turns t
-WHERE t.bot_grn = $1 AND t.id = $2 AND t.claim_expires_at > now()
+WHERE t.bot_grn = $1 AND t.id = $2 AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
 FOR UPDATE OF t
 `
@@ -2355,6 +2357,41 @@ func (q *Queries) TotalUnread(ctx context.Context, arg TotalUnreadParams) (int32
 	var unread int32
 	err := row.Scan(&unread)
 	return unread, err
+}
+
+const turnAskers = `-- name: TurnAskers :many
+SELECT DISTINCT m.sender_grn
+FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.bot_grn = $1 AND t.org_grn = $2 AND t.claim_id IS NOT NULL
+  AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+LIMIT 2
+`
+
+type TurnAskersParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+// Who wrote the chat turns the bot holds in the organization and has
+// not answered, two at most: the caller only asks whether it is one.
+func (q *Queries) TurnAskers(ctx context.Context, arg TurnAskersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, turnAskers, arg.BotGrn, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var sender_grn string
+		if err := rows.Scan(&sender_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, sender_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const turnHasCard = `-- name: TurnHasCard :one

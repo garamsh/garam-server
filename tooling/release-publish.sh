@@ -75,6 +75,7 @@ esac
 # so many requests at once.
 aws configure set default.s3.addressing_style path
 aws configure set default.s3.max_concurrent_requests 4
+export AWS_MAX_ATTEMPTS=10
 for file in "$dist"/*; do
 	aws --endpoint-url "$RELEASES_ENDPOINT" s3 cp "$file" "s3://$RELEASES_BUCKET/garam/$version/${file##*/}" \
 		--cache-control 'public, max-age=31536000, immutable'

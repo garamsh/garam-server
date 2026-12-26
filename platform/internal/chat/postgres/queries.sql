@@ -658,10 +658,21 @@ UPDATE bot_chat_turns SET completed_at = now() WHERE id IN (
 
 -- name: CardTurns :many
 -- The chat turns the bot holds and has not answered: the ones a card may
--- be asked under, of which there is meant to be one.
+-- be asked under, of which there is meant to be one. A turn is in hand
+-- once handed out, past its lease too, as a report and a reply take it:
+-- nothing renews the lease while the bot works.
 SELECT t.id, t.org_grn, t.message_id, m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
-WHERE t.bot_grn = @bot_grn AND t.claim_expires_at > now()
+WHERE t.bot_grn = @bot_grn AND t.claim_id IS NOT NULL
+  AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+LIMIT 2;
+
+-- name: TurnAskers :many
+-- Who wrote the chat turns the bot holds in the organization and has
+-- not answered, two at most: the caller only asks whether it is one.
+SELECT DISTINCT m.sender_grn
+FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.bot_grn = @bot_grn AND t.org_grn = @org_grn AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
 LIMIT 2;
 
@@ -669,7 +680,7 @@ LIMIT 2;
 -- The turn a card is being asked under, locked while it is still in
 -- hand.
 SELECT t.id FROM bot_chat_turns t
-WHERE t.bot_grn = @bot_grn AND t.id = @id AND t.claim_expires_at > now()
+WHERE t.bot_grn = @bot_grn AND t.id = @id AND t.claim_id IS NOT NULL
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
 FOR UPDATE OF t;
 

@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dropPorts } from "@/app/console/_components/cowork/ports";
 import { CoworkScreen } from "@/app/console/_components/cowork/screen";
+import { askTitle } from "@/app/console/_components/cowork/new-page";
 import { Toasts } from "@/app/console/_components/cowork/toasts";
 import type { WirePage } from "@/features/orgs/actions";
 import type { CoworkSharing } from "@/features/orgs";
@@ -150,6 +151,47 @@ describe("a page drawn again in the browser's time zone", () => {
 });
 
 describe("the ⋯ of a page", () => {
+  it("keeps a favorite as the person's own", async () => {
+    const kept: unknown[] = [];
+    let read = false;
+    server.use(
+      http.get(`${API_URL}/v1/me/preferences`, () => {
+        read = true;
+        return HttpResponse.json({
+          cowork: { acme: { favorites: ["p-other"] } },
+        });
+      }),
+      http.patch(`${API_URL}/v1/me/preferences`, async ({ request }) => {
+        kept.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+    await open("p-top", [TOP]);
+    await vi.waitFor(() => expect(read).toBe(true));
+    await new Promise((done) => setTimeout(done, 100));
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: en["cowork.w.more"] }));
+    await user.click(
+      screen.getByRole("menuitem", {
+        name: new RegExp(`^${en["cowork.pin"]}`),
+      }),
+    );
+
+    await vi.waitFor(() =>
+      expect(kept).toEqual([
+        { cowork: { acme: { favorites: ["p-other", "p-top"] } } },
+      ]),
+    );
+  });
+
+  it("takes the focus to the title where it was asked for", async () => {
+    askTitle("p-top");
+    const title = await open("p-top", [TOP]);
+
+    await vi.waitFor(() => expect(title).toHaveFocus());
+  });
+
   const menu = async (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole("button", { name: en["cowork.w.more"] }));
 

@@ -114,6 +114,19 @@ function called<T>(
   });
 }
 
+const MenuShape = z.object({
+  order: z.array(z.string()).optional(),
+  collapsed: z.array(z.string()).optional(),
+  hidden: z.array(z.string()).optional(),
+  favorites: z.array(z.string()).optional(),
+});
+const MenusParser = parserFor<Pick<Schemas["Preferences"], "cowork">>()(
+  z.object({ cowork: z.record(z.string(), MenuShape).optional() }),
+);
+const PreviewParser = parserFor<Schemas["CoworkPageMovePreview"]>()(
+  z.object({ changesAccess: z.boolean(), stamp: z.string() }),
+);
+
 const Id = z.string().min(1).max(512);
 const Version = z.number().int().positive();
 
@@ -278,6 +291,44 @@ export async function movePage(
   );
   if (made.ok) redraw(org);
   return made;
+}
+
+/** Asks what a move would change, and makes none (ADR-0439). */
+export async function previewMove(
+  org: string,
+  id: string,
+  move: Schemas["CoworkPageMove"],
+) {
+  return reply(
+    () =>
+      called(
+        `${pagePath(org, id)}/move/preview`,
+        PreviewParser,
+        send("POST", move),
+      ),
+    "cowork.noManagerMove",
+  );
+}
+
+/** How the person's Cowork menu of `org` stands (ADR-0439). */
+export async function readMenu(org: string) {
+  return reply(async () => {
+    const { cowork: menus } = await called("/me/preferences", MenusParser);
+    return menus?.[Id.parse(org)] ?? {};
+  });
+}
+
+/** Replaces the lists `change` names, and no other. */
+export async function changeMenu(org: string, change: Schemas["CoworkMenu"]) {
+  return reply(async () => {
+    await called(
+      "/me/preferences",
+      MenusParser,
+      send("PATCH", {
+        cowork: { [Id.parse(org)]: MenuShape.parse(change) },
+      }),
+    );
+  });
 }
 
 export async function trashPage(org: string, id: string) {
