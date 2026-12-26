@@ -25,6 +25,8 @@ import { server } from "@/testing/setup";
 import { Toasts } from "../../cowork/toasts";
 import { Inbox } from "../inbox";
 
+vi.mock("next/link", () => import("@/testing/next-link"));
+
 // One router for every render, as Next gives.
 const router = vi.hoisted(() => ({ push: () => {}, refresh: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -340,9 +342,10 @@ describe("the Inbox", () => {
       screen.queryByRole("button", { name: "Yes" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Ship it?")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Open in Cowork" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/cowork/p-review");
+    const open = screen.getByRole("link", { name: "Open in Cowork" });
+    expect(open).toHaveAttribute("href", "/console/orgs/acme/cowork/p-review");
+    // A link to a document is read ahead only once it is pointed at.
+    expect(open).toHaveAttribute("data-prefetch", "false");
     await userEvent.click(
       screen.getByRole("button", { name: "Back to the list" }),
     );

@@ -33,7 +33,6 @@ import type { Days } from "@garam/design/cowork/port/port.ts";
 import { useShownSort } from "@garam/design/cowork/collection/use-shown-sort.ts";
 import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -87,6 +86,7 @@ import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
 import { coworkHref, TYPE_ICON } from "./links";
 import { notify, notifyFailure } from "./toasts";
+import { IntentLink } from "../intent-link";
 
 export interface CoworkScreenProps {
   org: string;
@@ -1077,7 +1077,7 @@ function Screen({
           <ul>
             {backlinks.map((from) => (
               <li key={from.id}>
-                <Link
+                <IntentLink
                   href={coworkHref(org, from.id)}
                   className="inline-flex max-w-full items-center gap-2 underline-offset-4 hover:underline"
                 >
@@ -1085,7 +1085,7 @@ function Screen({
                   <span className="min-w-0 wrap-anywhere">
                     {from.title || t("cowork.w.untitled")}
                   </span>
-                </Link>
+                </IntentLink>
               </li>
             ))}
           </ul>

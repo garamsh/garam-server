@@ -1,6 +1,5 @@
 import { CalendarDays, MessagesSquare, SquareCheck } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -22,6 +21,7 @@ import { readTimeZone } from "@/lib/time-zone-server";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { coworkHref } from "../../../_components/cowork/links";
+import { IntentLink } from "../../../_components/intent-link";
 import { chatHref, orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
 
@@ -251,7 +251,7 @@ function TodayRow({ row, t }: { row: Row; t: Translate }) {
   const Icon = ICON[row.kind];
   return (
     <li>
-      <Link
+      <IntentLink
         href={row.href}
         className="flex items-center gap-4 rounded-xl border bg-card px-4 py-3 outline-none transition-colors hover:border-foreground/15 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50"
       >
@@ -272,7 +272,7 @@ function TodayRow({ row, t }: { row: Row; t: Translate }) {
             {row.when}
           </span>
         )}
-      </Link>
+      </IntentLink>
     </li>
   );
 }

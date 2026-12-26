@@ -34,12 +34,13 @@ async function assignees(org: string) {
 // Whom a task may be written for, or none where no task may be made:
 // the server keeps none, or the account may not write (as Cowork asks).
 async function taskPeople(org: string) {
-  const [served, permissions] = await Promise.all([
+  const [served, permissions, people] = await Promise.all([
     tasksServed(),
     checkPermissions(org, { write: { action: "iam:document.write" } }),
+    assignees(org),
   ]);
   if (!served || permissions.get("write") === "denied") return undefined;
-  return assignees(org);
+  return people;
 }
 
 /**

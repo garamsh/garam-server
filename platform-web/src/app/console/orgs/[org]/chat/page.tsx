@@ -102,6 +102,11 @@ export default async function ChatPage({ params, searchParams }: Params) {
   );
 }
 
+/** The page of the caller's chats, empty where it was not read. */
+function listOf(read: Awaited<ReturnType<typeof lookupMyChats>>) {
+  return read.status === "ok" ? read.data : { conversations: [], unread: 0 };
+}
+
 /** The session, a server error told as the outage it is. */
 async function sessionOrOutage(): ReturnType<typeof getSession> {
   return (await getSession().catch(nullInOutage)) ?? { status: "unreachable" };
@@ -122,8 +127,10 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const t = translator(locale);
   const open = query.with;
 
+  const chatsRead = lookupMyChats();
   const [
     chats,
+    listedChats,
     mine,
     members,
     agents,
@@ -132,11 +139,16 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     groups,
     session,
     thread,
+    people,
   ] = await Promise.all([
-    lookupMyChats(),
+    chatsRead,
+    chatsRead.then((read) => readable(shellChats(listOf(read), timeZone))),
     // The caller's chats of every organization answer empty for one
     // whose chat they may not read, so this one is asked about.
-    checkPermissions(org, { read: { action: "iam:chat.read" } }),
+    checkPermissions(org, {
+      read: { action: "iam:chat.read" },
+      post: { action: "iam:chat.post" },
+    }),
     lookupOrgMembers(org),
     lookupAgents(org),
     lookupRegisteredBots(org),
@@ -146,6 +158,13 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     open
       ? lookupChatMessages(org, open, query.page)
       : Promise.resolve(undefined),
+    // Who a task made from a message may be given to, where the server
+    // holds tasks.
+    open
+      ? tasksServed().then((served) =>
+          served ? lookupCoworkPeople(org).catch(nullInOutage) : null,
+        )
+      : null,
   ]);
   const {
     nameOf,
@@ -176,12 +195,10 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     );
   }
   const me = session.status === "signed-in" ? session.user.grn : null;
-  const listed =
-    chats.status === "ok" ? chats.data : { conversations: [], unread: 0 };
+  const listed = listOf(chats);
   const conversations = listed.conversations.filter((c) => c.org === org);
   const candidates = startable(me);
 
-  const listedChats = await readable(shellChats(listed, timeZone));
   if (open === undefined || thread === undefined) {
     const newChat = orgHref(org, "chat?new=1");
     // None listed is none there only where every organization was read.
@@ -274,24 +291,15 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   }
 
   const kind = chatKind(open);
-  const [bot, permissions, people] = await Promise.all([
+  const bot =
     kind === "agent"
-      ? openBot(org, open, nameOf(open), {
+      ? await openBot(org, open, nameOf(open), {
           agents,
           registered: bots,
           chatBots,
           t,
         })
-      : null,
-    checkPermissions(org, { post: { action: "iam:chat.post" } }),
-    // Who a task made from a message may be given to, where the server
-    // holds tasks.
-    tasksServed().then((served) =>
-      served && session.status === "signed-in"
-        ? lookupCoworkPeople(org).catch(nullInOutage)
-        : null,
-    ),
-  ]);
+      : null;
   const row = listedChats.rows.find((c) => c.org === org && c.with === open);
   // The list has the caller's own name for the chat, and the one a bot
   // that is gone had. A bot's identifier is never shown as its name.
@@ -369,7 +377,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
           unread={conversations.find((c) => c.with === open)?.unread ?? 1}
           page={page}
           pageToken={query.page}
-          mayPost={permissions.get("post") !== "denied"}
+          mayPost={mine.get("post") !== "denied"}
           // The bot's own page, where the organization's records hold it.
           settingsHref={
             agents.status === "ok" && agents.data.some((a) => a.grn === open)
