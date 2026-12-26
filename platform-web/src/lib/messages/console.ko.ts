@@ -32,6 +32,7 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
 
   // Deleting the account, at the end of that page (garam ADR-0420).
   "console.deletion.button": "계정 삭제",
+  "console.deletion.unavailable": "계정 삭제는 아직 준비 중입니다.",
   "console.deletion.line":
     "지금 모든 곳에서 로그아웃되고, 7일 뒤 계정이 영구히 삭제됩니다.",
   "console.deletion.account": "계정: {name}",

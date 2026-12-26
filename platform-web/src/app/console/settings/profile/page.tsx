@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { env } from "@/env";
 import {
   DELETE_ACCOUNT_PATH,
   getSession,
@@ -60,10 +61,12 @@ async function readDeleting(
  * sessions, browser and CLI (ADR-0120), newest first, the one this page
  * was opened on marked, their password where they have one (ADR-0378),
  * and deleting the account (garam ADR-0420), whose dialog is open where
- * the person comes back from signing in for it.
+ * the person comes back from signing in for it. Where that is off, whoever
+ * came for it, as the desktop sends them, is told so.
  */
 export default async function ProfilePage({ searchParams }: Props) {
   const asked = (await searchParams).delete === "1";
+  const t = translator(await readLocale());
   const orgs = readOrgs();
   const [read, session, list] = await Promise.all([
     listMySessions(),
@@ -80,12 +83,18 @@ export default async function ProfilePage({ searchParams }: Props) {
         sessions={sessions}
         hasPassword={user?.hasPassword === true}
         closing={
-          sessions && (
-            <DeleteAccount
-              signIn={signInAgainPath(DELETE_ACCOUNT_PATH)}
-              deleting={asked ? await readDeleting(sessions, orgs) : null}
-            />
-          )
+          env.GARAM_ACCOUNT_DELETION
+            ? sessions && (
+                <DeleteAccount
+                  signIn={signInAgainPath(DELETE_ACCOUNT_PATH)}
+                  deleting={asked ? await readDeleting(sessions, orgs) : null}
+                />
+              )
+            : asked && (
+                <p className="border-t pt-6">
+                  {t("console.deletion.unavailable")}
+                </p>
+              )
         }
       />
     </SettingsScreen>

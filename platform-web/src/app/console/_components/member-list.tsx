@@ -127,7 +127,7 @@ function columns(
     cell: ({ row: { original: row } }) => (
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex max-w-90 min-w-0 items-center gap-2.5">
-          <MemberMark kind={row.kind} name={row.name} size={28} />
+          <MemberMark kind={row.kind} grn={row.grn} name={row.name} size={28} />
           {/* An identifier is on its owner's own page; the search still
           matches it. */}
           {row.profile ? (

@@ -23,6 +23,10 @@ const SECTION: Record<OrganizationKey, string> = {
   "org-connectors": "connectors",
 };
 
+/** The section an organization's screen is drawn at. */
+export const organizationSection = (key: OrganizationKey): string =>
+  SECTION[key];
+
 /** The sections reached from a settings screen, which mark its row. */
 const BELOW: Readonly<Record<string, OrganizationKey>> = {
   "registered-bots": "members",

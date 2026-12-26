@@ -109,6 +109,21 @@ export function shownItems(
 }
 
 /**
+ * The items the menu draws for an entry, the first its own row and the
+ * rest those under it.
+ */
+export function menuItems(
+  entry: ShellEntry,
+  hidden: ReadonlySet<string>,
+): readonly ShellItem[] {
+  const shown = shownItems(entry, hidden);
+  // The Teams screen holds its people and bots itself. Where garam
+  // denies it, the pages under the row stay.
+  if (shown[0]?.segment === "teams") return shown.slice(0, 1);
+  return shown.filter((item, at) => at === 0 || item.under === undefined);
+}
+
+/**
  * The roles that administer an organization. A role that was not read
  * administers nothing.
  */

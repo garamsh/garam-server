@@ -50,5 +50,4 @@ export const navigationEn = {
   "palette.terms.connectors":
     "connector service connection install cluster kubernetes register model",
   "palette.terms.settings": "general rename delete identifier organization",
-  "palette.terms.registered-bots": "registered bot request approve",
 } as const;

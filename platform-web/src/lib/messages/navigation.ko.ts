@@ -51,5 +51,4 @@ export const navigationKo: Record<keyof typeof navigationEn, string> = {
   "palette.terms.connectors":
     "커넥터 서비스 연결 설치 클러스터 쿠버네티스 등록 모델",
   "palette.terms.settings": "일반 이름 삭제 식별자 조직",
-  "palette.terms.registered-bots": "등록 봇 신청 승인",
 };

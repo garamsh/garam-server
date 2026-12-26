@@ -203,7 +203,7 @@ export const coworkEn = {
   "cowork.w.viewing": "Viewing the version from {when}",
   "cowork.w.backToNow": "Back to now",
   "cowork.w.title": "Title",
-  "cowork.w.editedBy": "{who} · {when}",
+  "cowork.w.editedBy": "{who} edited {when}",
   "cowork.w.readOnly": "Read only · {role}",
   "cowork.w.readOnlyWhy": "Ask {who} for the edit role",
   "cowork.w.ownerNamed": "{who}, the space's owner,",

@@ -40,6 +40,11 @@ spec:
             # issuer's web client is under (garam ADR-0340).
             - name: GARAM_CONSOLE_URL
               value: {{ required "site.consoleUrl is required: the console's redirect URI as the issuer's client is <site.consoleUrl>/auth/callback" .Values.site.consoleUrl | quote }}
+            # Whether the console offers what the api takes.
+            {{- if .Values.api.accountDeletion }}
+            - name: GARAM_ACCOUNT_DELETION
+              value: "true"
+            {{- end }}
           # PORT=3000 is set in the image (deploy/local/Dockerfile.web);
           # the chart does not set it, so the port below is the image's.
           ports:
