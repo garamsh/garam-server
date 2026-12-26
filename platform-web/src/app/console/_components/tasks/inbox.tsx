@@ -178,11 +178,14 @@ function useDone(pages: number, asked: ReadonlySet<string>) {
  * notices.
  */
 export function Inbox({
+  org,
   person,
   initialTab,
   download,
   children,
 }: {
+  /** The organization the Inbox is shown in, by its slug. */
+  org: string;
   /** The signed-in person's GRN. */
   person: string;
   initialTab: "tasks" | "notices";
@@ -191,6 +194,9 @@ export function Inbox({
   children: React.ReactNode;
 }) {
   const t = useTranslator();
+  // Most rows are of the organization shown, so its statuses are asked
+  // for beside the lists and not after them.
+  useStatuses([org]);
   const [tab, setTab] = useState(initialTab);
   // The organizations asked for again: held rather than state, so that
   // asking starts no read over and the rows there stay.

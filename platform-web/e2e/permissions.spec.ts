@@ -234,7 +234,7 @@ test.describe("permissions", () => {
     await editor.fill("not cedar");
     await page.getByRole("button", { name: "Create policy" }).click();
     await expect(editor).toHaveAttribute("aria-invalid", "true");
-    await expect(editor).toHaveValue("not cedar");
+    await expect(editor).toHaveText("not cedar");
 
     // The control: Cedar the service parses is stored, as a draft.
     await editor.fill(forbid("bot.activate"));
@@ -250,7 +250,7 @@ test.describe("permissions", () => {
     await expect(page).toHaveURL(`${base}/${policy}/new-version`);
     await expectHydrated(page);
     const next = page.getByLabel("Cedar text");
-    await expect(next).toHaveValue(forbid("bot.activate"));
+    await expect(next).toContainText(forbid("bot.activate"));
     await next.fill(forbid("bot.configure"));
     await page.getByRole("button", { name: "Store version" }).click();
     await expect(page.getByRole("status")).toContainText(
@@ -508,6 +508,19 @@ test.describe("permissions accessibility", () => {
         await expect(diff).toContainText("bot.activate");
       },
       include: ['[role="dialog"]'],
+    },
+    {
+      name: "the new policy editor",
+      path: (a) => `${a.base}/new`,
+      title: /^New policy$/,
+      reach: (page) => expect(page.getByLabel("Cedar text")).toBeVisible(),
+    },
+    {
+      name: "a policy's editor",
+      path: (a) => `${a.base}/${a.policy}/new-version`,
+      title: /^Edit /,
+      // The text is checked once it is shown.
+      reach: (page) => expect(page.getByText("No problems")).toBeVisible(),
     },
   ];
 
