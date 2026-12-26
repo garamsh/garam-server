@@ -12043,6 +12043,9 @@ type AcceptBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
 // DeclineBotSeatTermsJSONRequestBody defines body for DeclineBotSeatTerms for application/json ContentType.
 type DeclineBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
 
+// CreateOrgSkillJSONRequestBody defines body for CreateOrgSkill for application/json ContentType.
+type CreateOrgSkillJSONRequestBody = OrgSkillCreate
+
 // ReplyTeamMailJSONRequestBody defines body for ReplyTeamMail for application/json ContentType.
 type ReplyTeamMailJSONRequestBody = BotMailBody
 
@@ -13530,6 +13533,9 @@ type ServerInterface interface {
 	// ListSendEvents List the message sends garam decided that name the organization, newest first. Requires `iam:audit.read`.
 	// (GET /v1/orgs/{org}/send-events)
 	ListSendEvents(w http.ResponseWriter, r *http.Request, org Org, params ListSendEventsParams)
+	// CreateOrgSkill Make a skill's page. Requires `iam:document.write`; takes a person's session alone.
+	// (POST /v1/orgs/{org}/skills)
+	CreateOrgSkill(w http.ResponseWriter, r *http.Request, org Org)
 	// ReplyTeamMail Answer a piece of a team's mail in the team's name. Requires receiving it.
 	// (POST /v1/orgs/{org}/team-mail/{mail}/reply)
 	ReplyTeamMail(w http.ResponseWriter, r *http.Request, org Org, teamMailId TeamMailId)
@@ -29638,6 +29644,32 @@ func (siw *ServerInterfaceWrapper) ListSendEvents(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// CreateOrgSkill operation middleware
+func (siw *ServerInterfaceWrapper) CreateOrgSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateOrgSkill(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReplyTeamMail operation middleware
 func (siw *ServerInterfaceWrapper) ReplyTeamMail(w http.ResponseWriter, r *http.Request) {
 
@@ -30559,6 +30591,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights", wrapper.ListBotSeatRights)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights", wrapper.AddBotSeatRight)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights/{right}", wrapper.RemoveBotSeatRight)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/skills", wrapper.CreateOrgSkill)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests", wrapper.AskForBotSeat)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests/{request}", wrapper.TakeBackBotSeat)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests/{request}/acceptance", wrapper.AcceptBotSeat)

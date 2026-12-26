@@ -336,6 +336,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithTeamMail(teammail.NewService(teammailpg.New(pool))).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
+		WithSkills(documents).
 		WithLive(documents, liveFeed).
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
@@ -512,6 +513,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		mux.Handle(sns.Route, mailEvents)
 	}
 	health.Register(mux, deps...)
+	api.NotBuilt(mux)
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  mux,
 		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},

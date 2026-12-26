@@ -89,7 +89,7 @@ func (f *fixture) withEveryStore() {
 		WithWebhooks(api.Webhooks{Store: struct{ webhook.Store }{}}).
 		WithConnections(connection.NewService(newMemConnections(), connection.Config{})).
 		WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}), botplugin.Config{})).
-		WithAccounts(&fakeAccounts{f: f})
+		WithAccounts(&fakeAccounts{f: f}).WithSkills(&madeSkills{})
 }
 
 // refusedForScope says whether body is the refusal of a token whose
