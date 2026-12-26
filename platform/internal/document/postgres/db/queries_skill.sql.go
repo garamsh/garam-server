@@ -11,6 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const acceptSkill = `-- name: AcceptSkill :exec
+INSERT INTO org_skill_acceptances (bot_grn, page_id, version, accepted_by)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (bot_grn, page_id, version) DO NOTHING
+`
+
+type AcceptSkillParams struct {
+	BotGrn     string
+	PageID     pgtype.UUID
+	Version    int32
+	AcceptedBy string
+}
+
+func (q *Queries) AcceptSkill(ctx context.Context, arg AcceptSkillParams) error {
+	_, err := q.db.Exec(ctx, acceptSkill,
+		arg.BotGrn,
+		arg.PageID,
+		arg.Version,
+		arg.AcceptedBy,
+	)
+	return err
+}
+
 const countSkillsOn = `-- name: CountSkillsOn :one
 SELECT count(*) FROM org_skills WHERE org_grn = $1 AND switched_on
 `
@@ -33,6 +56,21 @@ type DeleteSkillParams struct {
 
 func (q *Queries) DeleteSkill(ctx context.Context, arg DeleteSkillParams) error {
 	_, err := q.db.Exec(ctx, deleteSkill, arg.OrgGrn, arg.PageID)
+	return err
+}
+
+const endSkillAcceptancesAbove = `-- name: EndSkillAcceptancesAbove :exec
+DELETE FROM org_skill_acceptances WHERE page_id = $1 AND version > $2
+`
+
+type EndSkillAcceptancesAboveParams struct {
+	PageID  pgtype.UUID
+	Version int32
+}
+
+// A version taken up again takes every newer one from every bot.
+func (q *Queries) EndSkillAcceptancesAbove(ctx context.Context, arg EndSkillAcceptancesAboveParams) error {
+	_, err := q.db.Exec(ctx, endSkillAcceptancesAbove, arg.PageID, arg.Version)
 	return err
 }
 
@@ -104,6 +142,28 @@ func (q *Queries) GetSkillVersion(ctx context.Context, arg GetSkillVersionParams
 		&i.Body,
 	)
 	return i, err
+}
+
+const holdSeatBot = `-- name: HoldSeatBot :one
+SELECT r.grn FROM registered_bots r
+WHERE r.grn = $1 AND r.owner_grn = $2 AND r.state = 'active'
+    AND EXISTS (SELECT 1 FROM bot_seats t WHERE t.bot_grn = r.grn AND t.org_grn = $3)
+FOR SHARE OF r
+`
+
+type HoldSeatBotParams struct {
+	BotGrn   string
+	OwnerGrn string
+	OrgGrn   string
+}
+
+// Holds the registration against ending while what its owner accepts is
+// written, so that nothing is written for a bot that has left.
+func (q *Queries) HoldSeatBot(ctx context.Context, arg HoldSeatBotParams) (string, error) {
+	row := q.db.QueryRow(ctx, holdSeatBot, arg.BotGrn, arg.OwnerGrn, arg.OrgGrn)
+	var grn string
+	err := row.Scan(&grn)
+	return grn, err
 }
 
 const insertSkillEvent = `-- name: InsertSkillEvent :exec
@@ -202,6 +262,71 @@ func (q *Queries) ListAppliedSkills(ctx context.Context, orgGrn string) ([]ListA
 			&i.MadeAt,
 			&i.There,
 			&i.TrashedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSkillOffers = `-- name: ListSkillOffers :many
+WITH kind AS (
+    SELECT EXISTS (
+        SELECT 1 FROM placed_bots p WHERE p.grn = $1::text AND p.org_grn = $2::text
+    ) AS declared,
+    EXISTS (
+        SELECT 1 FROM bot_seats t JOIN registered_bots r ON r.grn = t.bot_grn
+        WHERE t.bot_grn = $1::text AND t.org_grn = $2::text AND r.state = 'active'
+    ) AS seated
+)
+SELECT s.page_id, s.version AS in_use, k.seated,
+    (CASE WHEN k.declared THEN s.version ELSE COALESCE((
+        SELECT max(a.version) FROM org_skill_acceptances a
+        WHERE a.bot_grn = $1::text AND a.page_id = s.page_id AND a.version <= s.version
+    ), 0) END)::integer AS given
+FROM org_skills s CROSS JOIN kind k
+WHERE s.org_grn = $2::text AND s.switched_on AND (k.declared OR k.seated)
+    AND (s.to_all OR EXISTS (
+        SELECT 1 FROM group_members m WHERE m.member_grn = $1::text AND m.group_grn = ANY (s.teams)
+    ))
+ORDER BY (SELECT min(v.applied_at) FROM org_skill_versions v WHERE v.page_id = s.page_id), s.page_id
+`
+
+type ListSkillOffersParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+type ListSkillOffersRow struct {
+	PageID pgtype.UUID
+	InUse  int32
+	Seated bool
+	Given  int32
+}
+
+// The one rule of what a bot is given (ADR-0429 decisions 5, 7 and 8),
+// one row for each skill that is on and goes to the bot. A bot declared
+// on a cluster is given the version in use; a bot in a seat the newest
+// version its owner accepted that is not newer, 0 where there is none;
+// any other bot has no row.
+func (q *Queries) ListSkillOffers(ctx context.Context, arg ListSkillOffersParams) ([]ListSkillOffersRow, error) {
+	rows, err := q.db.Query(ctx, listSkillOffers, arg.BotGrn, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSkillOffersRow
+	for rows.Next() {
+		var i ListSkillOffersRow
+		if err := rows.Scan(
+			&i.PageID,
+			&i.InUse,
+			&i.Seated,
+			&i.Given,
 		); err != nil {
 			return nil, err
 		}

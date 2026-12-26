@@ -374,6 +374,13 @@ func (s *Server) mineViews(ctx context.Context, u *user.User, mine []seat.Mine) 
 			bot := m.Bot.String()
 			out[i].Bot = &bot
 		}
+		if !m.Bot.IsZero() && m.State != seat.MyRemoved && s.skills != nil {
+			waiting, err := s.skillsWaiting(ctx, m.Organization.GRN, m.Bot)
+			if err != nil {
+				return nil, err
+			}
+			out[i].SkillsWaiting = &waiting
+		}
 		if m.PC != nil {
 			out[i].Pc = &apigen.BotSeatPC{Id: m.PC.ID, Name: m.PC.Name}
 		}
