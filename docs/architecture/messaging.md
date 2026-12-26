@@ -407,9 +407,18 @@ conversation and no other
   oldest ended going first, and `serve api` removes output after 7 days.
   Where the key cannot be had the words are dropped and the state kept.
   The resealing knows these rows and leaves them sealed when the pages
-  are unsealed. **Decided and not built:** no route takes a report or
-  shows a work, and a turn cannot be stopped
+  are unsealed.
+- **The bot's process reports the work** with `reportBotChatWork`, under
+  the claim the turn was handed out with, and holds
+  `watchBotChatTurn` while it runs it
   ([ADR-0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)).
+  Both answer whether the person is watching, whether to stop and
+  whether the turn is gone. A turn stopped more than 30 seconds ago
+  takes no report and no reply, and is not handed out again. A report
+  of an acknowledged turn changes nothing. `serve machine` derives the
+  keys of conversations from a space's and no other. **Decided and not
+  built:** nothing sets a turn as watched or stopped, and no route shows
+  a work.
 - A turn is not signed: it reaches the bot only over its binding's
   origin, in answer to its own token.
 - garam's `api/machine.yaml` §pollBotChat and §replyBotChat are

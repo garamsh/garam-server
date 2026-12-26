@@ -829,8 +829,13 @@ and `api.serviceAccount.name` names an account no other workload runs
 as: with it empty the pod runs as the namespace's `default`, which every
 other pod without a name does too. A deployment that writes a token file
 empties `api.transit.identityFile` and sets `api.transit.tokenFile`.
-Give each workload its own role: the api's needs the Cowork key alone,
-and the machine listener's never needs it.
+Give each workload its own role: the api's needs the Cowork key alone.
+The machine listener's needs it too where `machine.transit.coworkKey`
+names it, to seal the words of a bot's work
+([ADR-0418](../../../docs/architecture/adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)):
+`update` on `<mount>/encrypt/<key>` and `<mount>/decrypt/<key>`, and not
+on its `rewrap`. With it empty the listener keeps a work's state and
+times and drops its words.
 
 An api from before the sealing must not run beside one that seals: it
 loses wakes and miscounts pages. The upgrade from it sets

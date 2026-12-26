@@ -72,7 +72,11 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 	if t.Traceparent != "" {
 		turn.Traceparent = &t.Traceparent
 	}
-	writeJSON(w, http.StatusOK, machinegen.BotChatDelivery{Cursor: t.Cursor, Attempt: t.Attempt, Turn: turn})
+	writeJSON(w, http.StatusOK, machinegen.BotChatDelivery{
+		// The cursor is the hand-out's claim, which the report, the held
+		// request and the reply name apart from acknowledging.
+		Cursor: t.Cursor, ClaimId: &t.Cursor, Attempt: t.Attempt, Turn: turn,
+	})
 }
 
 // mayStillChat asks the policy service, as each turn is handed out,
@@ -112,7 +116,15 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 		writeError(w, err)
 		return
 	}
-	reply, created, err := s.turns.ReplyTurn(r.Context(), bot, turn, body)
+	claim := ""
+	if submitted.ClaimId != nil {
+		if *submitted.ClaimId == "" {
+			writeError(w, errorx.New(errorx.KindInvalidArgument, "claim_id is empty"))
+			return
+		}
+		claim = *submitted.ClaimId
+	}
+	reply, created, err := s.turns.ReplyTurn(r.Context(), bot, turn, claim, body)
 	if err != nil {
 		writeError(w, err)
 		return

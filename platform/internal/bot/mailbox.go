@@ -23,6 +23,12 @@ const (
 	// told to wait: one held poll's wait is the longest the slot stays
 	// taken.
 	mailboxRetryAfter = 30 * time.Second
+	// ChatWatchesHeld is how many requests held on a chat turn a bot
+	// holds at once, as many as polls (ADR-0418).
+	ChatWatchesHeld = MailboxPollsHeld
+	// ChatReportsPerBot bounds the reports of a chat turn's work one bot
+	// sends per operator.ExchangeWindow.
+	ChatReportsPerBot = 60
 )
 
 // heldPolls counts the polls each bot holds. A bot holding none has no

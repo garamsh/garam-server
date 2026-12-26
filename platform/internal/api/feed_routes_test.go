@@ -282,6 +282,7 @@ var feedClassification = map[string]string{
 	"pollBotChat":          "writes bot_chat_turns and dpop_jtis, which no trigger watches",
 	"replyBotChat":         "writes org_messages, bot_chat_turns and dpop_jtis, which no trigger watches",
 	"ackBotChatForget":     "writes bot_chat_forgets and dpop_jtis, which no trigger watches",
+	"reportBotChatWork":    "writes the chat work tables and dpop_jtis, which no trigger watches",
 	"introspectController": "reads", "activateBot": "writes bot_executions",
 	"deactivateBot": "writes bot_executions", "introspectBotExecution": "reads",
 	"recoverBotCredential": "writes bot_executions", "prepareBotEnrollment": "stores an approval",
