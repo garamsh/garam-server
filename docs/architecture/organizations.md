@@ -938,7 +938,7 @@ text, and a bot is served the applied text alone (garam ADR-0429).
   (`skill.page_exists`).
 - A version's name, first paragraph and body are sealed under the
   organization's space key and resealed with the pages'
-  (`000228_org_skills.up.sql`). Going back below `000228` deletes what
+  (`000230_org_skills.up.sql`). Going back below `000230` deletes what
   was applied and keeps the pages.
 - A version that does not open leaves its skill in the list with no
   name and no first paragraph, which no version otherwise has, and the

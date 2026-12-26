@@ -990,7 +990,7 @@ space key is rotated: that release seals none of their rows again and
 deletes the old key, after which their words do not open.
 
 While a deployment is gone back to a release that has no
-`org_skill_versions` (before migration 000228), no space key is rotated
+`org_skill_versions` (before migration 000230), no space key is rotated
 either: that release seals none of its rows again, and the database
 refuses to delete the key they are under.
 
