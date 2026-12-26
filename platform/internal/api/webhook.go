@@ -201,6 +201,7 @@ func (s *Server) ListMyWebhookRequests(w http.ResponseWriter, r *http.Request, p
 			Id: id, Automation: q.Automation, ReceivedAt: q.ReceivedAt, Event: optional(q.Event), Body: q.Body, Cut: q.Cut,
 		})
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, apigen.WebhookRequestList{Items: items})
 }
 

@@ -109,6 +109,7 @@ func TestWebhookApp_TheAppsOwnClientMakesFetchesAndTakes(t *testing.T) {
 	waiting, err := garam.ListMyWebhookRequestsWithResponse(ctx, &platformsdk.ListMyWebhookRequestsParams{Pc: pc})
 	require.NoError(t, err)
 	require.NotNil(t, waiting.JSON200, string(waiting.Body))
+	assert.Equal(t, "no-store", waiting.HTTPResponse.Header.Get("Cache-Control"))
 	require.Len(t, waiting.JSON200.Items, 1)
 	request := waiting.JSON200.Items[0]
 	require.NotNil(t, request.Event)
