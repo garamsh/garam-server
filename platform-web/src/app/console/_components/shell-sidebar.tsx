@@ -36,7 +36,7 @@ import {
   openPalette,
 } from "./command-palette";
 import { OPEN_SIDEBAR } from "./tasks/open-menu";
-import { CoworkEntered, CoworkNewPage, useCameFrom } from "./cowork/entered";
+import { CoworkEntered, useCameFrom } from "./cowork/entered";
 import { CoworkRowMore } from "./cowork/row-actions";
 import { IntentLink } from "./intent-link";
 import {
@@ -474,7 +474,6 @@ function SidebarContent({
               ? {
                   title: t("shell.menu.cowork"),
                   back: { href: cameFrom ?? orgHref(org, "") },
-                  action: <CoworkNewPage org={org} onNavigate={onNavigate} />,
                   find: { label: t("cowork.find"), run: openCoworkPalette },
                   content: <CoworkEntered org={org} onNavigate={onNavigate} />,
                 }

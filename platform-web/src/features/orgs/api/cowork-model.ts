@@ -158,8 +158,8 @@ export function readPage(
     group: view?.groupBy,
     dateProp: view?.dateBy,
     order,
-    // A folder is a page at the top whose sheet is marked (ADR-0388).
-    folder: wire.kind === "page" && !wire.parent && wire.sheet.folder === true,
+    // A folder is a page whose sheet is marked, at any depth (ADR-0439).
+    folder: wire.kind === "page" && wire.sheet.folder === true,
     ...(wire.file && {
       file: { type: wire.file.mediaType, size: wire.file.bytes },
     }),
