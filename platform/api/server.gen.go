@@ -3276,10 +3276,8 @@ func (e ReportConnectorTrustPolicyAccess) Valid() bool {
 
 // Defines values for ReportedObjectKind.
 const (
-	ReportedObjectKindBot            ReportedObjectKind = "Bot"
-	ReportedObjectKindBotPool        ReportedObjectKind = "BotPool"
-	ReportedObjectKindWorkspace      ReportedObjectKind = "Workspace"
-	ReportedObjectKindWorkspaceClass ReportedObjectKind = "WorkspaceClass"
+	ReportedObjectKindBot       ReportedObjectKind = "Bot"
+	ReportedObjectKindWorkspace ReportedObjectKind = "Workspace"
 )
 
 // Valid indicates whether the value is a known member of the ReportedObjectKind enum.
@@ -3287,11 +3285,7 @@ func (e ReportedObjectKind) Valid() bool {
 	switch e {
 	case ReportedObjectKindBot:
 		return true
-	case ReportedObjectKindBotPool:
-		return true
 	case ReportedObjectKindWorkspace:
-		return true
-	case ReportedObjectKindWorkspaceClass:
 		return true
 	default:
 		return false
@@ -3441,12 +3435,15 @@ func (e TokenExchangeRequestGrantType) Valid() bool {
 
 // Defines values for TokenExchangeRequestRequestedTokenType.
 const (
-	TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
+	TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeAccessToken TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:access_token"
+	TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt         TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
 )
 
 // Valid indicates whether the value is a known member of the TokenExchangeRequestRequestedTokenType enum.
 func (e TokenExchangeRequestRequestedTokenType) Valid() bool {
 	switch e {
+	case TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeAccessToken:
+		return true
 	case TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt:
 		return true
 	default:
@@ -10912,7 +10909,7 @@ type TokenExchangeRequest struct {
 	Errand    *openapi_types.UUID           `json:"errand,omitempty"`
 	GrantType TokenExchangeRequestGrantType `json:"grant_type"`
 
-	// RequestedTokenType Absent is the same.
+	// RequestedTokenType The token issued, a JWT that is the access token, by either name. Absent is the same.
 	RequestedTokenType *TokenExchangeRequestRequestedTokenType `json:"requested_token_type,omitempty"`
 
 	// Scope The action names asked for, separated by spaces: at least one, required with an `actor_token` and refused without one.
@@ -10929,7 +10926,7 @@ type TokenExchangeRequestActorTokenType string
 // TokenExchangeRequestGrantType defines model for TokenExchangeRequest.GrantType.
 type TokenExchangeRequestGrantType string
 
-// TokenExchangeRequestRequestedTokenType Absent is the same.
+// TokenExchangeRequestRequestedTokenType The token issued, a JWT that is the access token, by either name. Absent is the same.
 type TokenExchangeRequestRequestedTokenType string
 
 // TokenExchangeRequestSubjectTokenType defines model for TokenExchangeRequest.SubjectTokenType.
