@@ -36,7 +36,7 @@ import {
   openPalette,
 } from "./command-palette";
 import { OPEN_SIDEBAR } from "./tasks/open-menu";
-import { CoworkEntered, CoworkNewPage, useCameFrom } from "./cowork/entered";
+import { CoworkEntered, useCameFrom } from "./cowork/entered";
 import { CoworkRowMore } from "./cowork/row-actions";
 import { IntentLink } from "./intent-link";
 import {
@@ -160,6 +160,7 @@ const REPORTING: ReadonlySet<string> = new Set([
   "orgs",
   "bots",
   "documents",
+  "skills",
   "settings",
   "store",
 ]);
@@ -473,7 +474,6 @@ function SidebarContent({
               ? {
                   title: t("shell.menu.cowork"),
                   back: { href: cameFrom ?? orgHref(org, "") },
-                  action: <CoworkNewPage org={org} onNavigate={onNavigate} />,
                   find: { label: t("cowork.find"), run: openCoworkPalette },
                   content: <CoworkEntered org={org} onNavigate={onNavigate} />,
                 }
@@ -583,9 +583,11 @@ export function ShellTopBar(read: Props) {
       ? t("shell.menu.mybots")
       : location.kind === "documents"
         ? t("shell.menu.documents")
-        : location.kind === "org" && location.section.segment === "mail"
-          ? t("shell.menu.inbox")
-          : null;
+        : location.kind === "skills"
+          ? t("skills.title")
+          : location.kind === "org" && location.section.segment === "mail"
+            ? t("shell.menu.inbox")
+            : null;
   const name = settingsKeyOf(location)
     ? t("prefs.title")
     : chatOf

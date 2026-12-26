@@ -34,10 +34,11 @@ func TestCoworkFolder_TheOldNameAloneIsStillTaken(t *testing.T) {
 	assert.Equal(t, true, list["drawers"], list)
 	assert.Equal(t, true, list["folders"], list)
 
-	status, _, out = h.do("ada", http.MethodPost, drawerPages, map[string]any{"drawer": true, "parent": id})
+	file := h.page("Scan", "file")["id"].(string)
+	status, _, out = h.do("ada", http.MethodPost, drawerPages, map[string]any{"drawer": true, "parent": file})
 	assert.Equal(t, http.StatusBadRequest, status, out)
 	assert.Equal(t, "cowork.drawer", out["reason"], out)
-	status, _, out = h.do("ada", http.MethodPost, drawerPages, map[string]any{"folder": true, "parent": id})
+	status, _, out = h.do("ada", http.MethodPost, drawerPages, map[string]any{"folder": true, "parent": file})
 	assert.Equal(t, http.StatusBadRequest, status, out)
 	assert.Equal(t, "cowork.folder", out["reason"], out)
 }
@@ -98,4 +99,36 @@ func TestCoworkFolder_AnOldVersionIsPutBack(t *testing.T) {
 	takeBack(marked)
 	assert.Equal(t, true, sheetOf(h.read(id))["folder"])
 	assert.Equal(t, true, sheetOf(h.read(id))["drawer"])
+}
+
+// TestCoworkFolder_StandsAtAnyDepth holds that a folder is made and
+// marked under a page, and that the latest pages leave out a folder at
+// any depth and keep a file that lies in one (ADR-0439 decision 6).
+func TestCoworkFolder_StandsAtAnyDepth(t *testing.T) {
+	h := newCoworkHTTP(t)
+	top := h.page("Contracts", "page")["id"].(string)
+	status, _, made := h.do("ada", http.MethodPost, drawerPages, map[string]any{"folder": true, "parent": top})
+	require.Equal(t, http.StatusCreated, status, made)
+	inner := made["id"].(string)
+	assert.True(t, isMarked(h.read(inner)))
+
+	status, _, plain := h.do("ada", http.MethodPost, drawerPages, map[string]any{"parent": inner})
+	require.Equal(t, http.StatusCreated, status, plain)
+	marked := plain["id"].(string)
+	status, out := h.mark("ada", marked, true)
+	require.Equal(t, http.StatusOK, status, out)
+	assert.True(t, isMarked(h.read(marked)))
+
+	status, _, kept := h.do("ada", http.MethodPost, drawerPages, map[string]any{"parent": inner, "title": "Notes"})
+	require.Equal(t, http.StatusCreated, status, kept)
+
+	status, _, list := h.do("ada", http.MethodGet, drawerPages+"?recent=true", nil)
+	require.Equal(t, http.StatusOK, status, list)
+	ids := []string{}
+	for _, p := range list["pages"].([]any) {
+		ids = append(ids, p.(map[string]any)["id"].(string))
+	}
+	assert.NotContains(t, ids, inner)
+	assert.NotContains(t, ids, marked)
+	assert.Contains(t, ids, kept["id"])
 }

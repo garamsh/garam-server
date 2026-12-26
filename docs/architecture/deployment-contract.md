@@ -934,7 +934,9 @@ a shape an earlier connector cannot read
   a declaration answer 500, and go on doing so while the new pods fail
   to start.
 - **To go back, run the down migration before the earlier image,** then
-  put the earlier connectors back. Sizes given since are lost.
+  put the earlier connectors back. Sizes given since are lost, and so
+  is each service's scope: the migration stops at a live declaration
+  with such a service when it is run again.
 
 ## Not established
 

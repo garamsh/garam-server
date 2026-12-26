@@ -37,6 +37,7 @@ vi.mock("@/app/console/orgs/[org]/agents/page", () => ({
 const asked: Promise<{ kind?: string; embedded?: boolean }>[] = [];
 
 vi.mock("next/navigation", () => ({
+  unstable_rethrow: () => {},
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },

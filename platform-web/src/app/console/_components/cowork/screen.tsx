@@ -49,11 +49,9 @@ import { CopyField } from "@/components/copy-field";
 import { Markdown } from "@/components/markdown";
 import {
   isBuiltin,
-  pinCoworkNode,
   readProps,
   readTree,
   UNTOUCHED_VIEW,
-  unpinCoworkNode,
   withBuiltins,
   type Builtin,
   type WebCoworkPort,
@@ -70,6 +68,9 @@ import type {
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { favoritesOf, useCoworkMenu } from "./menu";
+import { useAskedTitle } from "./new-page";
+import { useShellCowork } from "./report";
 import { accessOf, holderOf, type OwnAccess, useOwnAccess } from "./access";
 import { CanvasSection } from "./canvas-editor";
 import { CanvasView } from "./canvas-view";
@@ -287,6 +288,13 @@ function Screen({
     done: (picked: string | { title: string }) => void;
   }>();
   const titleRef = useRef<HTMLDivElement>(null);
+  useAskedTitle(opened.id, () => titleRef.current?.focus());
+  const pins = useShellCowork()?.pins;
+  const { menu, change: changeMenu } = useCoworkMenu(org);
+  const favorites = favoritesOf(menu, pins ?? []);
+  // What the page was read with, until the menu or the pins are here.
+  const favorite =
+    menu?.favorites || pins ? favorites.includes(opened.id) : pinned;
   const focusBack = useRef<() => void>(() => {});
 
   const run = useCallback(
@@ -840,22 +848,20 @@ function Screen({
     ? `/p/${encodeURIComponent(sharing.publication.token)}`
     : undefined;
 
-  const pin = () =>
-    void run(async () => {
-      const data = new FormData();
-      data.set("org", org);
-      data.set("id", id);
-      const done = await (pinned ? unpinCoworkNode : pinCoworkNode)(
-        { status: "idle" },
-        data,
-      );
-      if (done.status === "error" && done.message) notifyFailure(done.message);
+  const pin = () => {
+    // Without the pins, a first favorite would drop them all.
+    if (!pins && !menu?.favorites) return;
+    changeMenu({
+      favorites: favorite
+        ? favorites.filter((one) => one !== id)
+        : [...favorites, id],
     });
+  };
   const more: MoreItem[] = [];
   if (mayWrite) {
     more.push({
       id: "pin",
-      label: t(pinned ? "cowork.unpin" : "cowork.pin"),
+      label: t(favorite ? "cowork.unpin" : "cowork.pin"),
       key: "p",
       run: pin,
     });
