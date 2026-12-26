@@ -362,7 +362,10 @@ export function Inbox({
     else narrowedTo.set(person, org);
     setChosen(org);
   };
-  const only = named.has(chosen ?? "") ? chosen : undefined;
+  // One organization is nothing to choose between, and a choice kept
+  // from when there were more narrows nothing.
+  const several = orgs.length > 1;
+  const only = several && named.has(chosen ?? "") ? chosen : undefined;
   const inOrg = (org: string | undefined) => !only || org === only;
   // Narrowing takes an open mail of another organization out of sight.
   const answeredSeat =
@@ -469,7 +472,7 @@ export function Inbox({
           {!empty && (
             <div className="flex flex-col gap-2 px-3 pb-1 empty:hidden">
               <OrgFilter
-                orgs={orgs}
+                orgs={several ? orgs : []}
                 total={yours}
                 only={only}
                 choose={choose}

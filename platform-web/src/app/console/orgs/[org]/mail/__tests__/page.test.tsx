@@ -215,7 +215,10 @@ describe("the mail an administrator sent to every member", () => {
   it("offers an organization that only mailed, and lists its mail among the earlier", async () => {
     language.value = "en";
     answerTasks([]);
-    answer([mail("m1", "globex", "Welcome")]);
+    answer([
+      mail("m1", "globex", "Welcome"),
+      mail("m2", "acme", "Office closed"),
+    ]);
 
     await act(async () => {
       await renderServerComponent(
@@ -308,7 +311,15 @@ describe("the mail an administrator sent to every member", () => {
 
   it("keeps saying the mail was not read however the lists are narrowed", async () => {
     language.value = "en";
-    answerTasks([coworkTask({ page: "p1", title: "Sign off" })]);
+    answerTasks([
+      coworkTask({ page: "p1", title: "Sign off" }),
+      coworkTask({
+        page: "p2",
+        title: "Ship",
+        org: "globex",
+        orgName: "Globex",
+      }),
+    ]);
     server.use(
       http.get(`${API_URL}/v1/me/org-mail`, () =>
         HttpResponse.json({}, { status: 503 }),
