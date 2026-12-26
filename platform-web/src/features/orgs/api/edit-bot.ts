@@ -34,7 +34,6 @@ const Schema = z.object({
   generation: z.coerce.number().int().positive(),
   harness: z.string().max(63).regex(LABEL),
   model: z.union([z.literal(""), z.string().trim().max(128).regex(MODEL)]),
-  auth: z.enum(["apiKey", "subscription"]),
   accounts: z.array(z.string().max(63).regex(LABEL)).max(16),
 });
 
@@ -43,15 +42,14 @@ const Members = z.record(z.string(), z.unknown());
 /**
  * Writes the next generation of a bot's declaration with
  * `putInstanceDeclaration`: the object as garam holds it now, with its
- * engine, sign-in, model and accounts replaced and the task tools
+ * engine, model and accounts replaced and the task tools
  * added where it lacks them, so every other member goes back as it was.
  * Where the generation is no longer the one the
  * form showed, nothing is written. The write carries no precondition,
  * so one landing between this read and it is not seen.
  *
- * An API key may be a paid one (garam-bot ADR 0097 decision 4). A bot
- * turned from a key to a subscription drops the model routes and the
- * paid keys that went with the key.
+ * The bot reaches its model with an API key, which may be a paid one
+ * (garam-bot ADR 0097 decision 4).
  */
 export async function editBot(
   _state: EditBotState,
@@ -65,7 +63,6 @@ export async function editBot(
     generation: formData.get("generation"),
     harness: formData.get("harness"),
     model: formData.get("model") ?? "",
-    auth: formData.get("auth"),
     accounts: formData
       .getAll("account")
       .flatMap((value) => String(value).split(/[\s,]+/))
@@ -73,26 +70,20 @@ export async function editBot(
   });
   if (!parsed.success) return { status: "invalid" };
   const { org, bot, installation, instance, generation } = parsed.data;
-  const { harness, model, auth, accounts } = parsed.data;
+  const { harness, model, accounts } = parsed.data;
   const path = declarationPath(org, installation, instance, bot);
   try {
     const current = await garamFetchAuthenticated(path, DeclarationParser);
     if (current.generation !== generation) return { status: "conflict" };
     const spec = Members.parse(current.object.spec);
     const agent = { ...Members.parse(spec.agent ?? {}) };
-    const usedKey = agent.auth !== "subscription";
     agent.harness = harness;
-    agent.auth = auth;
+    agent.auth = "apiKey";
     if (model === "") delete agent.model;
     else agent.model = model;
-    if (auth === "apiKey") {
-      agent.paidKeys = true;
-      if (accounts.length === 0) delete agent.accounts;
-      else agent.accounts = [...new Set(accounts)];
-    } else if (usedKey) {
-      delete agent.paidKeys;
-      delete agent.accounts;
-    }
+    agent.paidKeys = true;
+    if (accounts.length === 0) delete agent.accounts;
+    else agent.accounts = [...new Set(accounts)];
     const served = await connectorServesHub(org, installation, instance);
     await garamFetchAuthenticated(path, z.unknown(), {
       method: "PUT",

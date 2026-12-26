@@ -132,7 +132,15 @@ as well
 ([ADR-0426](./adr/0426-a-sign-in-start-is-bounded-by-address-and-the-go-processes-answer-metrics-on-a-port-of-their-own.md)).
 The same session is accepted as `Authorization: Bearer <token>` wherever
 the cookie is, which is how the CLI presents its own, and a request
-carrying an `Authorization` header is read by that header alone. The CLI
+carrying an `Authorization` header is read by that header alone. A request of an
+unsafe method that the cookie authenticates is taken from its own origin
+alone and answered 403 `other_site` otherwise, checked once around the
+listener, so every route is held
+([ADR-0435](./adr/0435-a-write-a-session-cookie-authenticates-is-taken-from-its-own-origin-alone.md)).
+A registered bot's own credential is refused while its owner is suspended
+or the bot is switched off, on every route that takes it
+([ADR-0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
+decision 9). The CLI
 obtains its session by the device grant: requesting a device code and
 polling the token endpoint carry no credential, and approving a code is
 done on a session. Issuing is bounded at the store as a login state is,

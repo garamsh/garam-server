@@ -155,11 +155,14 @@ func TestBotIdentifier_NamesOneBotThroughTheBuiltServers(t *testing.T) {
 	require.Equal(t, 0, code, "%v", minted)
 	record := minted["cluster"].(string)
 	connected := proveConnector(t, c, record, minted["registrationToken"].(string), tokenURL)
+	reporting, err := c.exchange(record, tokenURL)
+	require.NoError(t, err)
+	c.reportModelRoute(reporting)
 	declare := func(id string) (int, map[string]any) {
 		file := filepath.Join(t.TempDir(), "declaration.json")
 		require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+record+`","id":"`+id+`","object":{"apiVersion":"bot.garam.sh/v1alpha1",
 			"kind":"Bot","metadata":{"namespace":"team-a","name":"`+id+`"},"spec":{"persona":{"role":"Reviewer"},
-			"agent":{"harness":"claude-code","auth":"subscription"}}}}`), 0o600))
+			"agent":{"harness":"claude-code","auth":"apiKey"}}}}`), 0o600))
 		return clusterFixture(t, bin, env, "declare", file)
 	}
 	code, refused := declare(id)
