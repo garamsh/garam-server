@@ -60,12 +60,11 @@ func (s *Server) WatchBot(w http.ResponseWriter, r *http.Request, orgSlug apigen
 	}
 	defer closeWatch(r, sub)
 
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
 	// The response reaches the caller before the bot says anything, so
 	// a reader knows it is connected rather than waiting to find out.
-	flusher.Flush()
+	if _, err := openEventStream(w); err != nil {
+		return
+	}
 
 	// What was allowed when the stream opened may not be now: the person
 	// signed out, was suspended or lost the watch.

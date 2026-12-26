@@ -194,6 +194,7 @@ func TestWatchBot_CarriesWhatIsForwardedWhileTheStreamIsOpen(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Equal(t, "text/event-stream", resp.Header.Get("Content-Type"))
 	assert.Equal(t, 1, f.leases.held(), "the open stream is not counted")
+	assert.Equal(t, ": keepalive\n", nextFrame(t, stream), "the stream says nothing as it opens")
 
 	f.forward(t, held, "turn.output", "first line\nsecond line")
 	// A body spanning lines is one data line per line, because a newline
@@ -210,6 +211,7 @@ func TestWatchBot_CarriesWhatIsForwardedWhileTheStreamIsOpen(t *testing.T) {
 	secondResp, secondStream, _ := open(t, server.URL, path, watcher)
 	require.Equal(t, http.StatusOK, secondResp.StatusCode)
 	assert.Equal(t, 2, f.leases.held())
+	assert.Equal(t, ": keepalive\n", nextFrame(t, secondStream))
 	f.forward(t, held, "turn.output", "both")
 	assert.Contains(t, nextFrame(t, stream), "data: both")
 	assert.Contains(t, nextFrame(t, secondStream), "data: both")

@@ -1094,8 +1094,8 @@ to do ([ADR-0278](./adr/0278-an-organization-shows-whether-its-members-and-bots-
   who holds `iam:document.read` on it, and never one in the trash or in
   the bots' memory.
 - `streamPresence` sends the list once and then what changes, gathered
-  for one second, a lease that ends included, with a comment line every
-  30 seconds. What the reader may read is asked again each minute. A
+  for one second, a lease that ends included, with a comment line as it
+  opens and every 15 seconds. What the reader may read is asked again each minute. A
   change is announced by `pg_notify` naming the organization alone, and
   a process follows an organization while a stream of it is open; a
   member who left, a bot that was deleted and a registration that ended
