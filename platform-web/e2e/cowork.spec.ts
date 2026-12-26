@@ -74,10 +74,15 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("listitem")
         .filter({ hasText: member.nickname });
       await row.getByRole("button", { name: "Edit" }).click();
+      // The save answers once the server enforces the new role, which
+      // the list read below holds before then.
+      const enforced = page.waitForResponse((response) =>
+        (response.request().postData() ?? "").includes('"role":"view"'),
+      );
       await page.getByRole("menuitem", { name: "View" }).click();
+      await enforced;
       await expect(row.getByRole("button", { name: "View" })).toBeVisible();
       expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
-      // The screen shows a role before the server holds it.
       await expect
         .poll(async () =>
           (await readSharing(signedIn, made.id)).shares.map((s) => s.role),

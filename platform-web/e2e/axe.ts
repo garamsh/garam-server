@@ -59,6 +59,23 @@ type Fiber = {
 };
 
 /**
+ * Waits until no streamed part is left out of place. A page the server
+ * streams arrives with its suspended parts in a hidden `<div id="S:n">`
+ * at the end of the body, and a script moves each into place once it has
+ * run. A load is over before that: for a moment the text on screen is in
+ * the document twice, which a strict locator reports as two elements,
+ * and for another moment only the hidden copy holds it. A part with no
+ * text stays in the body, as it does on a page not found.
+ */
+export async function expectStreamed(page: Page) {
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll('div[hidden][id^="S:"]')).every(
+      (part) => (part.textContent ?? "").trim() === "",
+    ),
+  );
+}
+
+/**
  * Waits until React has hydrated the page, so a key or a click that
  * follows is heard. The document is marked first, and each `<Suspense>`
  * part hydrates on its own after that: the command palette listens for
@@ -66,6 +83,9 @@ type Fiber = {
  * for. So this reads React's tree and waits until neither the root nor
  * any part of it is left as the server sent it. React marks the document
  * before its first commit, when the root holds nothing yet.
+ *
+ * It waits for the streamed parts too, for a load the app made itself,
+ * which no `goto` or `reload` of the test's waited on.
  */
 export async function expectHydrated(page: Page) {
   await page.waitForFunction(() => {
@@ -91,4 +111,5 @@ export async function expectHydrated(page: Page) {
     }
     return true;
   });
+  await expectStreamed(page);
 }
