@@ -14,7 +14,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 base64 = "0.23"
 cedar-policy = "4.14.0"
 cedar-policy-formatter = "4.14.0"
-cedar-policy-symcc = "0.9.0"
+cedar-policy-symcc = "0.10.0"
 http-body-util = "0.1"
 hyper = { version = "1", default-features = false, features = ["client", "http1"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
