@@ -4426,6 +4426,47 @@ func (q *Queries) PageManaged(ctx context.Context, id pgtype.UUID) (bool, error)
 	return exists, err
 }
 
+const pageSheets = `-- name: PageSheets :many
+SELECT id, sheet, sheet_sealed, key_version FROM cowork_nodes
+WHERE org_grn = $1 AND kind = 'page' AND trashed_at IS NULL AND reserved IS NULL
+  AND (sheet IS NOT NULL OR sheet_sealed IS NOT NULL)
+`
+
+type PageSheetsRow struct {
+	ID          pgtype.UUID
+	Sheet       []byte
+	SheetSealed []byte
+	KeyVersion  int32
+}
+
+// The sheets of the pages that can be a folder, at any depth: the pages
+// with one. Sheets are sealed, so which of them is marked is read off
+// each once it is open.
+func (q *Queries) PageSheets(ctx context.Context, orgGrn string) ([]PageSheetsRow, error) {
+	rows, err := q.db.Query(ctx, pageSheets, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PageSheetsRow
+	for rows.Next() {
+		var i PageSheetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sheet,
+			&i.SheetSealed,
+			&i.KeyVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pageToGive = `-- name: PageToGive :one
 SELECT n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
        (SELECT count(*) FROM cowork_shares s WHERE s.node_id = n.id) AS shares
@@ -5524,47 +5565,6 @@ func (q *Queries) Subtree(ctx context.Context, arg SubtreeParams) ([]SubtreeRow,
 			&i.ParentID,
 			&i.Version,
 			&i.TrashedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const topSheets = `-- name: TopSheets :many
-SELECT id, sheet, sheet_sealed, key_version FROM cowork_nodes
-WHERE org_grn = $1 AND parent_id IS NULL AND kind = 'page' AND trashed_at IS NULL AND reserved IS NULL
-  AND (sheet IS NOT NULL OR sheet_sealed IS NOT NULL)
-`
-
-type TopSheetsRow struct {
-	ID          pgtype.UUID
-	Sheet       []byte
-	SheetSealed []byte
-	KeyVersion  int32
-}
-
-// The sheets of the pages that can be a drawer: those at the top with
-// one. Sheets are sealed, so which of them is marked is read off each
-// once it is open.
-func (q *Queries) TopSheets(ctx context.Context, orgGrn string) ([]TopSheetsRow, error) {
-	rows, err := q.db.Query(ctx, topSheets, orgGrn)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []TopSheetsRow
-	for rows.Next() {
-		var i TopSheetsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Sheet,
-			&i.SheetSealed,
-			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}

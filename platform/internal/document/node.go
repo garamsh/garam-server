@@ -571,7 +571,7 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 	}
 	if d.Sheet != nil {
 		// A draft has no reserved name: only Cowork itself makes those.
-		if err := cowork.CheckFolder(d.Kind, d.Parent, "", tasked(d.Properties), *d.Sheet, nil); err != nil {
+		if err := cowork.CheckFolder(d.Kind, "", tasked(d.Properties), holdsFolder(in), *d.Sheet, nil); err != nil {
 			return NodeDraft{}, err
 		}
 		if err := d.Sheet.Check(nil); err != nil {
@@ -579,6 +579,12 @@ func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
 		}
 	}
 	return d, nil
+}
+
+// holdsFolder says whether a folder may stand under in, the top where
+// nil (garam ADR-0439 decision 6).
+func holdsFolder(in *Node) bool {
+	return in == nil || cowork.HoldsFolder(in.Kind, string(in.Reserved))
 }
 
 // CheckDrawerWrite refuses a write of a drawer's sheet, which holds no
@@ -709,7 +715,7 @@ func ApplySheet(cur Node, in *Node, editor string, sheet cowork.Sheet, version i
 		return Node{}, ErrConflict
 	}
 	sheet = sheet.Keep(cur.Sheet)
-	if err := cowork.CheckFolder(cur.Kind, cur.Parent, string(cur.Reserved), tasked(cur.Properties), sheet, cur.Sheet); err != nil {
+	if err := cowork.CheckFolder(cur.Kind, string(cur.Reserved), tasked(cur.Properties), holdsFolder(in), sheet, cur.Sheet); err != nil {
 		return Node{}, err
 	}
 	sheet = sheet.AddList(cur.Sheet)

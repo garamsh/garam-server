@@ -588,9 +588,9 @@ func (s *Store) Files(ctx context.Context, org grn.GRN, after document.Cursor, l
 // Drawers implements document.NodeStore.
 func (s *Store) Drawers(ctx context.Context, org grn.GRN) ([]string, error) {
 	q := s.reads()
-	rows, err := q.TopSheets(ctx, org.String())
+	rows, err := q.PageSheets(ctx, org.String())
 	if err != nil {
-		return nil, pgxerr.Classify(err, "read the sheets of the pages at the top", nil, nil)
+		return nil, pgxerr.Classify(err, "read the sheets of the pages", nil, nil)
 	}
 	out := []string{}
 	for _, r := range rows {
@@ -598,7 +598,7 @@ func (s *Store) Drawers(ctx context.Context, org grn.GRN) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if cowork.IsFolder(cowork.PageKindPage, "", sheet) {
+		if cowork.IsFolder(cowork.PageKindPage, sheet) {
 			out = append(out, uuidString(r.ID))
 		}
 	}

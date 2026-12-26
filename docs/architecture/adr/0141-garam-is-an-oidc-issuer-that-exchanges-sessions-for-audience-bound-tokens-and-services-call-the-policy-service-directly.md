@@ -12,7 +12,8 @@
 > [ADR-0149](./0149-codehub-is-a-service-of-the-policy-service-whose-repositories-are-entities-and-whose-paths-are-context.md)
 > (worked-example answers 4 and 5, decided in full) and by [ADR-0143](./0143-a-service-is-declared-by-one-manifest-that-is-its-cedar-schema-and-garam-serves-what-the-manifests-say.md)
 > (§5 and §13, how the list of services is held and that an ADR adds
-> one)
+> one) and by [ADR-0433](./0433-the-exchange-of-a-session-takes-a-requested-token-type-that-names-the-token-it-issues-as-an-access-token-too.md)
+> (§3, the requested type)
 > Date: 2026-11-11
 
 Drafted for #1754, which reserves this number and holds the owner's
