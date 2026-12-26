@@ -39,11 +39,15 @@ import (
 	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
 	"github.com/garamsh/garam-server/platform/internal/message/transit"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
 	skillpkg "github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam-server/platform/internal/teammail"
+	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -61,6 +65,7 @@ var sealedTables = []string{
 	"cowork_task_moves", "cowork_questions", "cowork_answers", "cowork_errand_questions", "cowork_errand_answers", "cowork_blobs",
 	"org_skill_versions",
 	"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail",
+	"team_mail", "org_mail",
 }
 
 // plainTables are those of sealedTables whose rows an unsealing writes
@@ -232,6 +237,17 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	_, err = w.registrationWorld.store.Send(ctx, w.mailed, w.sender, secret+" mail")
 	require.NoError(t, err)
 
+	team := grn.New(w.org.Identifier, org.ServiceTypeGroup, name+"-team")
+	require.NoError(t, w.orgs.CreateGroup(ctx, org.NewGroup(team, "Team", w.org)))
+	teams := teammailpg.New(w.pool, w.store)
+	_, err = teams.Send(ctx, w.org, teammail.Draft{Team: team.String(), Writer: teammail.Party{GRN: bob, Owner: bob}, Body: secret + " to a team"},
+		func(teammail.Chart) (teammail.Receiver, error) {
+			return teammail.Receiver{Received: teammail.ByAdmins}, nil
+		})
+	require.NoError(t, err)
+	_, err = orgeventpg.New(w.pool, w.store).SendMail(ctx, w.org, w.owner, secret+" subject", secret+" to everybody")
+	require.NoError(t, err)
+
 	_, err = w.store.PutCopy(ctx, ada, "n-1", document.CopyWrite{Name: secret + " copy", Body: secret + " diary"})
 	require.NoError(t, err)
 	_, err = w.store.Comment(ctx, onCopy(ada, "n-1"), ada, onWords(secret+" reply", secret+" diary"), document.CommentTelling{})
@@ -320,6 +336,13 @@ func (w sealedWorld) everything(store *documentpg.Store) string {
 	keep("left at a seat", left, err)
 	mail, err := registrationpg.New(w.pool, store).Waiting(ctx, w.mailed, listfilter.Filter{})
 	keep("mail", mail, err)
+	teams := teammailpg.New(w.pool, store)
+	pieces, err := teams.Waiting(ctx, w.org, teammail.Selection{Every: true}, listfilter.Filter{})
+	keep("a team's mail", pieces, err)
+	said, err := teams.Bodies(ctx, w.org, []string{pieces[0].ID})
+	keep("what it says", said, err)
+	everybody, err := orgeventpg.New(w.pool, store).MailOf(ctx, w.sender, orgevent.From{}, listfilter.Filter{Limit: 10})
+	keep("mail to everybody", everybody, err)
 	raw, err := json.Marshal(out)
 	require.NoError(w.t, err)
 	return string(raw)
@@ -373,7 +396,7 @@ func TestCoworkSealing_NoTableHoldsWhatAPageSays(t *testing.T) {
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM cowork_nodes WHERE links <> '{}'`), "a link names a page in plaintext")
 
 	before := w.everything(w.store)
-	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told", " question", " label", " line", " words", " move", " asked", " answered", " chat", " chat name", " left", " mail"} {
+	for _, said := range []string{" typed", " again", " renamed", " name", " reason", " told", " question", " label", " line", " words", " move", " asked", " answered", " chat", " chat name", " left", " mail", " to a team", " subject", " to everybody"} {
 		assert.Contains(t, before, secret+said, "the store opens what it sealed")
 	}
 	require.NoError(t, w.store.Unseal(context.Background()))

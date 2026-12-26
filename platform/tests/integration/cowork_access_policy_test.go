@@ -80,7 +80,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 	p := pool(t)
 	truncate(t, p)
 	rp := startRealPolicy(t, p)
-	orgs, users, sessions := orgpg.New(p), userpg.New(p), authnpg.NewSessionStore(p)
+	orgs, users, sessions := orgpg.New(p).WithKeys(keySpace(t, p)), userpg.New(p), authnpg.NewSessionStore(p)
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	w := &accessWorld{coworkHTTP: &coworkHTTP{t: t, tokens: map[string]string{}}, pool: p, rp: rp}
@@ -132,11 +132,11 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		WithRegistrations(regs).
 		WithIdentity(issuer).
 		WithPolicyRelay(relaygrpc.New(rp.client)).
-		WithOrgEvents(orgeventpg.New(p)).
+		WithOrgEvents(orgeventpg.New(p, keySpace(t, p))).
 		WithCowork(documents).
 		WithSkills(documents).
 		WithContacts(contact.NewService(contactpg.New(p)), nil).
-		WithTeamMail(teammail.NewService(teammailpg.New(p))).
+		WithTeamMail(teammail.NewService(teammailpg.New(p, keySpace(t, p)))).
 		WithSeats(seatpg.New(p, keySpace(t, p)))
 	w.server = httptest.NewServer(apigen.HandlerWithOptions(w.srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,

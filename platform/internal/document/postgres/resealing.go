@@ -17,8 +17,10 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/message"
+	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -244,6 +246,13 @@ var sealedTables = []table{
 	ofMessages("org_chat_settings", "''", column{"name", chat.ColumnChatName, asText}),
 	ofMail("registered_bot_mail", "bot_grn"),
 	ofMail("bot_seat_mail", "seat_grn"),
+	{
+		name: "team_mail", from: "team_mail t", lock: "t", message: true,
+		owner: "t.org_grn", page: "t.id::uuid", key: "t.id::uuid", sub: "0", row: "''",
+		match:   "t.id = $1::uuid::text",
+		columns: []column{{"body", teammail.ColumnBody, asText}}, scope: &seal.Messages,
+	},
+	ofMessages("org_mail", "''", column{"subject", orgevent.ColumnSubject, asText}, column{"body", orgevent.ColumnBody, asText}),
 	{
 		// A completed message has no body and is at version 0.
 		name: "messages", from: "(SELECT * FROM messages WHERE completed_at IS NULL) t", lock: "t", message: true,

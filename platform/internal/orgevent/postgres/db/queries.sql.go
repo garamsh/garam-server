@@ -12,44 +12,36 @@ import (
 )
 
 const insertOrgMail = `-- name: InsertOrgMail :one
-INSERT INTO org_mail (org_grn, sender_grn, subject, body)
-VALUES ($1, $2, $3, $4)
-RETURNING id, org_grn, sender_grn, subject, body, sent_at
+INSERT INTO org_mail (id, org_grn, sender_grn, subject, subject_sealed, body, body_sealed, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING sent_at
 `
 
 type InsertOrgMailParams struct {
-	OrgGrn    string
-	SenderGrn string
-	Subject   string
-	Body      string
+	ID            pgtype.UUID
+	OrgGrn        string
+	SenderGrn     string
+	Subject       string
+	SubjectSealed []byte
+	Body          string
+	BodySealed    []byte
+	KeyVersion    int32
 }
 
-type InsertOrgMailRow struct {
-	ID        pgtype.UUID
-	OrgGrn    string
-	SenderGrn string
-	Subject   string
-	Body      string
-	SentAt    pgtype.Timestamptz
-}
-
-func (q *Queries) InsertOrgMail(ctx context.Context, arg InsertOrgMailParams) (InsertOrgMailRow, error) {
+func (q *Queries) InsertOrgMail(ctx context.Context, arg InsertOrgMailParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, insertOrgMail,
+		arg.ID,
 		arg.OrgGrn,
 		arg.SenderGrn,
 		arg.Subject,
+		arg.SubjectSealed,
 		arg.Body,
+		arg.BodySealed,
+		arg.KeyVersion,
 	)
-	var i InsertOrgMailRow
-	err := row.Scan(
-		&i.ID,
-		&i.OrgGrn,
-		&i.SenderGrn,
-		&i.Subject,
-		&i.Body,
-		&i.SentAt,
-	)
-	return i, err
+	var sent_at pgtype.Timestamptz
+	err := row.Scan(&sent_at)
+	return sent_at, err
 }
 
 const insertOrgMailRecipients = `-- name: InsertOrgMailRecipients :one
@@ -77,7 +69,7 @@ func (q *Queries) InsertOrgMailRecipients(ctx context.Context, arg InsertOrgMail
 
 const listMyOrgMail = `-- name: ListMyOrgMail :many
 SELECT k.id, k.org_grn, o.name AS org_name, k.sender_grn, COALESCE(u.nickname, '') AS sender_name,
-       k.subject, k.body, k.sent_at
+       k.subject, k.subject_sealed, k.body, k.body_sealed, k.key_version, k.sent_at
 FROM org_mail_recipients r
 JOIN org_mail k ON k.id = r.mail_id
 JOIN orgs o ON o.grn = k.org_grn
@@ -100,14 +92,17 @@ type ListMyOrgMailParams struct {
 }
 
 type ListMyOrgMailRow struct {
-	ID         pgtype.UUID
-	OrgGrn     string
-	OrgName    string
-	SenderGrn  string
-	SenderName string
-	Subject    string
-	Body       string
-	SentAt     pgtype.Timestamptz
+	ID            pgtype.UUID
+	OrgGrn        string
+	OrgName       string
+	SenderGrn     string
+	SenderName    string
+	Subject       string
+	SubjectSealed []byte
+	Body          string
+	BodySealed    []byte
+	KeyVersion    int32
+	SentAt        pgtype.Timestamptz
 }
 
 func (q *Queries) ListMyOrgMail(ctx context.Context, arg ListMyOrgMailParams) ([]ListMyOrgMailRow, error) {
@@ -133,7 +128,10 @@ func (q *Queries) ListMyOrgMail(ctx context.Context, arg ListMyOrgMailParams) ([
 			&i.SenderGrn,
 			&i.SenderName,
 			&i.Subject,
+			&i.SubjectSealed,
 			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
 			&i.SentAt,
 		); err != nil {
 			return nil, err
@@ -148,10 +146,12 @@ func (q *Queries) ListMyOrgMail(ctx context.Context, arg ListMyOrgMailParams) ([
 
 const listOrgEvents = `-- name: ListOrgEvents :many
 SELECT id::text AS id, kind::text AS kind, who_grn::text AS who_grn, who_name::text AS who_name,
-       detail::text AS detail, at::timestamptz AS at, bots_left::int AS bots_left
+       detail::text AS detail, at::timestamptz AS at, bots_left::int AS bots_left,
+       mail_id, detail_sealed, key_version::int AS key_version
 FROM (
 SELECT ('member:' || m.user_grn)::text AS id, 'member_joined'::text AS kind, m.user_grn::text AS who_grn,
-       u.nickname::text AS who_name, m.role::text AS detail, m.created_at::timestamptz AS at, 0 AS bots_left
+       u.nickname::text AS who_name, m.role::text AS detail, m.created_at::timestamptz AS at, 0 AS bots_left,
+       NULL::uuid AS mail_id, NULL::bytea AS detail_sealed, 0 AS key_version
 FROM org_members m JOIN users u ON u.grn = m.user_grn
 WHERE m.org_grn = $1 AND m.created_at <= $2
   AND NOT EXISTS (
@@ -159,30 +159,30 @@ WHERE m.org_grn = $1 AND m.created_at <= $2
       WHERE i.org_grn = m.org_grn AND i.accepted_by = m.user_grn
   )
 UNION ALL
-SELECT 'invitation:' || i.token, 'invitation_accepted', i.accepted_by, u.nickname, i.role, i.accepted_at, 0
+SELECT 'invitation:' || i.token, 'invitation_accepted', i.accepted_by, u.nickname, i.role, i.accepted_at, 0, NULL, NULL, 0
 FROM invitations i JOIN users u ON u.grn = i.accepted_by
 WHERE i.org_grn = $1 AND i.accepted_at <= $2
 UNION ALL
-SELECT 'bot-registered:' || b.grn, 'bot_registered', b.owner_grn, u.nickname, b.name, b.decided_at, 0
+SELECT 'bot-registered:' || b.grn, 'bot_registered', b.owner_grn, u.nickname, b.name, b.decided_at, 0, NULL, NULL, 0
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = $1 AND b.decided_at <= $2
 UNION ALL
-SELECT 'bot-ended:' || b.grn, 'bot_ended', b.owner_grn, u.nickname, b.name, b.ended_at, 0
+SELECT 'bot-ended:' || b.grn, 'bot_ended', b.owner_grn, u.nickname, b.name, b.ended_at, 0, NULL, NULL, 0
 FROM registered_bots b JOIN users u ON u.grn = b.owner_grn
 WHERE b.org_grn = $1 AND b.ended_at <= $2
 UNION ALL
-SELECT 'mail:' || k.id::text, 'mail_sent', k.sender_grn, COALESCE(u.nickname, ''), k.subject, k.sent_at, 0
+SELECT 'mail:' || k.id::text, 'mail_sent', k.sender_grn, COALESCE(u.nickname, ''), k.subject, k.sent_at, 0, k.id, k.subject_sealed, k.key_version
 FROM org_mail k LEFT JOIN users u ON u.grn = k.sender_grn
 WHERE k.org_grn = $1 AND k.sent_at <= $2
 UNION ALL
 SELECT 'bot-model-limit:' || bu.instance_grn || ':' || bu.source || ':' || bu.event_id, 'bot_model_limit',
        'grn:' || grn_id(bu.org_grn) || '/iam/bot/' || bu.bot_id, bd.name,
-       bu.route || ' ' || bu.model || ' ' || bu.limit_kind, bu.at, 0
+       bu.route || ' ' || bu.model || ' ' || bu.limit_kind, bu.at, 0, NULL, NULL, 0
 FROM bot_model_usage bu JOIN bot_declarations bd ON bd.id = bu.bot_id
 WHERE bu.org_grn = $1 AND bu.limit_kind IS NOT NULL AND bu.at <= $2
     AND bot_is('grn:' || grn_id(bu.org_grn) || '/iam/bot/' || bu.bot_id, 'declared')
 UNION ALL
-SELECT 'installation-ended:' || n.id::text, n.kind, n.owner_grn, n.owner_name, n.app_name, n.at, n.bots_left
+SELECT 'installation-ended:' || n.id::text, n.kind, n.owner_grn, n.owner_name, n.app_name, n.at, n.bots_left, NULL, NULL, 0
 FROM installation_endings n
 WHERE n.org_grn = $1 AND n.at <= $2
 ) e
@@ -199,13 +199,16 @@ type ListOrgEventsParams struct {
 }
 
 type ListOrgEventsRow struct {
-	ID       string
-	Kind     string
-	WhoGrn   string
-	WhoName  string
-	Detail   string
-	At       pgtype.Timestamptz
-	BotsLeft int32
+	ID           string
+	Kind         string
+	WhoGrn       string
+	WhoName      string
+	Detail       string
+	At           pgtype.Timestamptz
+	BotsLeft     int32
+	MailID       pgtype.UUID
+	DetailSealed []byte
+	KeyVersion   int32
 }
 
 // A page is reached by the (time, id) of the oldest event held, so events
@@ -238,6 +241,9 @@ func (q *Queries) ListOrgEvents(ctx context.Context, arg ListOrgEventsParams) ([
 			&i.Detail,
 			&i.At,
 			&i.BotsLeft,
+			&i.MailID,
+			&i.DetailSealed,
+			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}

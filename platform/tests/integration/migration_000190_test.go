@@ -143,7 +143,7 @@ func TestMigration000190_AnIdentifierIsOneBots(t *testing.T) {
 	require.Len(t, month.Models, 1, "usage is the declared bot's alone")
 	assert.Equal(t, botOf("decl-live"), month.Models[0].Bot)
 	assert.EqualValues(t, 2, month.Models[0].Limits)
-	events, err := orgeventpg.New(p).Events(ctx, org, listfilter.Filter{})
+	events, err := orgeventpg.New(p, keySpace(t, p)).Events(ctx, org, listfilter.Filter{})
 	require.NoError(t, err)
 	var limits []grn.GRN
 	for _, e := range events {

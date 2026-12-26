@@ -461,7 +461,7 @@ func TestBotSeat_LeavingOpensTheSeat(t *testing.T) {
 func TestBotSeat_ItsAddressIsReadFromTheSeat(t *testing.T) {
 	ctx := t.Context()
 	w := newSeatWorld(t, "seataddress")
-	entries, mail := contactpg.New(w.pool), teammailpg.New(w.pool)
+	entries, mail := contactpg.New(w.pool), teammailpg.New(w.pool, keySpace(t, w.pool))
 	made := w.make(t)
 	team := grn.New(w.org.Identifier, org.ServiceTypeGroup, "seataddress-team")
 	require.NoError(t, w.orgs.CreateGroup(ctx, org.NewGroup(team, "Ops", w.org)))

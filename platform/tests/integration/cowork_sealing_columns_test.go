@@ -32,7 +32,7 @@ var sealedInPlace = []string{
 
 // messageTables are the tables of what people and bots write to one
 // another.
-var messageTables = []string{"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail"}
+var messageTables = []string{"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail", "team_mail", "org_mail"}
 
 // readableColumns are the columns of the sealed tables that stay
 // readable, none of them what a person wrote: who, which, of what kind,
@@ -77,6 +77,10 @@ var readableColumns = []string{
 	"bot_seat_mail.id", "bot_seat_mail.from_bot_grn", "bot_seat_mail.person_grn", "bot_seat_mail.seat_grn",
 	"registered_bot_mail.id", "registered_bot_mail.bot_grn", "registered_bot_mail.direction", "registered_bot_mail.from_bot_grn",
 	"registered_bot_mail.in_reply_to", "registered_bot_mail.person_grn",
+	"org_mail.org_grn", "org_mail.sender_grn",
+	// A team's name is on its page of the organization for every member.
+	"team_mail.id", "team_mail.org_grn", "team_mail.team_grn", "team_mail.team_name", "team_mail.direction", "team_mail.writer_grn",
+	"team_mail.for_grn", "team_mail.holder_grn", "team_mail.in_reply_to", "team_mail.received", "team_mail.via_grn", "team_mail.via_contact",
 	"cowork_task_laters.user_grn", "cowork_task_moves.by_grn", "cowork_task_people.who_grn",
 	"org_skill_versions.applied_by", "org_skill_versions.org_grn",
 	"org_skill_acceptances.accepted_by", "org_skill_acceptances.bot_grn",
@@ -131,10 +135,6 @@ func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *test
 	}
 }
 
-// unpassed are the tables with sealed columns the sealing does not go
-// over.
-var unpassed = []string{"org_mail", "team_mail"}
-
 // TestCoworkSealing_GoesOverEveryTableWithASealedColumn reads the schema,
 // so that a table given a sealed column is not left out of the sealing,
 // the unsealing and the check without a word.
@@ -147,15 +147,13 @@ func TestCoworkSealing_GoesOverEveryTableWithASealedColumn(t *testing.T) {
 	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
 	require.NotEmpty(t, tables)
-	over, err := documentpg.New(p, yjsEngine(t), spaceKeys(t)).Unsealed(ctx)
+	states, err := documentpg.New(p, yjsEngine(t), spaceKeys(t)).Check(ctx)
 	require.NoError(t, err)
-	var missed []string
-	for _, table := range tables {
-		if _, ok := over[table]; !ok {
-			missed = append(missed, table)
-		}
+	var over []string
+	for _, state := range states {
+		over = append(over, state.Table)
 	}
-	assert.ElementsMatch(t, unpassed, missed)
+	assert.Subset(t, over, tables)
 }
 
 // TestCoworkSealing_AValueKeptOutOfSightIsSealed follows a value whose

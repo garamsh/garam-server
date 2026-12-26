@@ -299,7 +299,7 @@ func serveAPI(cmd *cobra.Command) error {
 	names := botworkpg.New(pool, workNameKeys(pool, keys), obs.logger)
 	srv := api.NewServer(
 		userpg.New(pool),
-		orgpg.New(pool),
+		orgpg.New(pool).WithKeys(documents),
 		botpg.NewExecutionStore(pool),
 		operatorpg.New(pool),
 		watches,
@@ -338,12 +338,12 @@ func serveAPI(cmd *cobra.Command) error {
 		WithSuggestions(suggested, suggestions).
 		WithChatWorks(chatpg.NewWorks(documents.Scoped(seal.Conversations), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
 		WithWorkNames(names).
-		WithOrgEvents(orgeventpg.New(pool)).
+		WithOrgEvents(orgeventpg.New(pool, documents)).
 		WithPresence(presences).
 		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{
 			Limit: contact.SearchesAMinute, Window: time.Minute, MaxKeys: contactSearchersKept,
 		})).
-		WithTeamMail(teammail.NewService(teammailpg.New(pool))).
+		WithTeamMail(teammail.NewService(teammailpg.New(pool, documents))).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
 		WithSkills(documents).
