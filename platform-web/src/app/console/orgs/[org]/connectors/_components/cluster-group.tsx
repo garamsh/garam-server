@@ -275,6 +275,7 @@ export async function ClusterGroup({
           label="places.register"
           lead="places.lead"
           nameOnly
+          atHeading
           openedBy={register === undefined ? undefined : "register"}
         />
       )}

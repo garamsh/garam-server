@@ -18,7 +18,7 @@ export function sideFailure(
   return t(
     status === "unreachable"
       ? "shared.apiUnreachableBody"
-      : "shared.cannotView",
+      : "audit.sideRefused",
     { subject },
   );
 }

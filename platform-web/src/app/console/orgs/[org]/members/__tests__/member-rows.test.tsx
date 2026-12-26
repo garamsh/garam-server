@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -201,7 +201,9 @@ describe("a member's row", () => {
     const user = userEvent.setup();
     renderRows([BOB_ROW]);
 
-    expect(screen.queryByText("Suspended", { exact: false })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Suspended", { exact: false }),
+    ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Menu of Bob" }));
     await screen.findByRole("menuitem", { name: "Remove from organization" });
     expect(

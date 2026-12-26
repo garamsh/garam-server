@@ -36,8 +36,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = { params: Promise<{ org: string }> };
 
+// A row's name as a link, as tall as the smallest target (24px).
 const NAME =
-  "underline-offset-4 outline-none hover:underline focus-visible:underline";
+  "inline-flex min-h-6 items-center underline-offset-4 outline-none hover:underline focus-visible:underline";
 
 /**
  * The organization's permissions: the rules it is decided by (its role

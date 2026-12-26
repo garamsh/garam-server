@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
-import SessionsPage from "@/app/console/sessions/page";
+import ProfilePage from "@/app/console/settings/profile/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import { deleteAccount } from "@/features/auth/actions";
@@ -16,24 +16,26 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
-  usePathname: () => "/console/sessions",
+  useRouter: () => ({ push: () => {}, refresh: () => {} }),
+  usePathname: () => "/console/settings/profile",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
-function renderSessions(query: Record<string, string> = {}) {
+function renderProfile(query: Record<string, string> = {}) {
   return renderServerComponent(
-    SessionsPage({ searchParams: Promise.resolve(query) }),
+    ProfilePage({ searchParams: Promise.resolve(query) }),
     { wrapper: TooltipProvider },
   );
 }
 
-describe("sessions page", () => {
+describe("the profile screen", () => {
   it("lists browser and CLI sessions, and marks the one it was opened on", async () => {
-    await renderSessions();
+    await renderProfile();
 
-    const table = screen.getByRole("table", { name: "Sessions" });
-    const rows = within(table).getAllByRole("row").slice(1);
+    const list = screen.getByRole("list", { name: "Sessions" });
+    const rows = within(list).getAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("CLI on alice-laptop"),
       expect.stringContaining("Browser"),
@@ -52,7 +54,7 @@ describe("sessions page", () => {
       }),
     );
     const user = userEvent.setup();
-    await renderSessions();
+    await renderProfile();
 
     await user.click(
       screen.getByRole("button", { name: "Revoke CLI on alice-laptop" }),
@@ -71,7 +73,7 @@ describe("sessions page", () => {
 
   it("warns that revoking the current session signs this browser out", async () => {
     const user = userEvent.setup();
-    await renderSessions();
+    await renderProfile();
 
     await user.click(
       screen.getByRole("button", { name: "Revoke Browser (this session)" }),
@@ -87,7 +89,7 @@ describe("sessions page", () => {
       http.get(`${API_URL}/v1/me/sessions`, () => HttpResponse.error()),
     );
 
-    await renderSessions();
+    await renderProfile();
 
     expect(
       screen.getByRole("heading", { name: "Cannot reach the API" }),
@@ -108,7 +110,7 @@ describe("changing the password", () => {
 
   async function submit() {
     const user = userEvent.setup();
-    await renderSessions();
+    await renderProfile();
     await user.type(
       screen.getByLabelText("Current password"),
       "correct-horse-battery-staple",
@@ -169,7 +171,7 @@ describe("changing the password", () => {
   it("is not offered to an account without a password", async () => {
     server.use(me(false));
 
-    await renderSessions();
+    await renderProfile();
 
     expect(screen.queryByLabelText("Current password")).toBeNull();
   });
@@ -177,7 +179,7 @@ describe("changing the password", () => {
 
 describe("deleting the account", () => {
   const SIGN_IN = `/auth/sign-in?${new URLSearchParams({
-    next: "/console/sessions?delete=1",
+    next: "/console/settings/profile?delete=1",
     again: "1",
   })}`;
 
@@ -211,7 +213,7 @@ describe("deleting the account", () => {
 
   it("leads to signing in again, and opens nothing by itself", async () => {
     signedIn(1);
-    await renderSessions();
+    await renderProfile();
 
     expect(
       screen.getByRole("link", { name: "Delete account" }),
@@ -221,12 +223,12 @@ describe("deleting the account", () => {
 
   it("opens no dialog for a sign-in older than ten minutes, and one for a new one", async () => {
     signedIn(11);
-    const old = await renderSessions({ delete: "1" });
+    const old = await renderProfile({ delete: "1" });
     expect(screen.queryByRole("alertdialog")).toBeNull();
     old.unmount();
 
     signedIn(9);
-    await renderSessions({ delete: "1" });
+    await renderProfile({ delete: "1" });
     expect(
       screen.getByRole("alertdialog", { name: "Delete account" }),
     ).toBeInTheDocument();
@@ -239,7 +241,7 @@ describe("deleting the account", () => {
         HttpResponse.json({ message: "not found" }, { status: 404 }),
       ),
     );
-    await renderSessions({ delete: "1" });
+    await renderProfile({ delete: "1" });
 
     expect(
       screen.getByRole("link", { name: "Delete account" }),
@@ -249,7 +251,7 @@ describe("deleting the account", () => {
 
   it("says what it does, with the focus on Cancel", async () => {
     signedIn(1, { connections: 2 });
-    await renderSessions({ delete: "1" });
+    await renderProfile({ delete: "1" });
 
     const dialog = screen.getByRole("alertdialog");
     expect(
@@ -275,7 +277,7 @@ describe("deleting the account", () => {
         HttpResponse.json({ organizations: [] }),
       ),
     );
-    await renderSessions({ delete: "1" });
+    await renderProfile({ delete: "1" });
 
     const dialog = screen.getByRole("alertdialog");
     expect(dialog).not.toHaveTextContent("disconnected");
@@ -284,7 +286,7 @@ describe("deleting the account", () => {
 
   it("shows the one owner of an organization which, and no way to delete", async () => {
     signedIn(1, { handOver: [{ slug: "acme", name: "Acme" }] });
-    await renderSessions({ delete: "1" });
+    await renderProfile({ delete: "1" });
 
     const dialog = screen.getByRole("dialog", { name: "Delete account" });
     expect(dialog).toHaveTextContent("Account: Ada");

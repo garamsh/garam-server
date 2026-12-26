@@ -48,6 +48,7 @@ const create = refuseUnsent(createInstance, "shared.unsentInstance");
  * what is being registered, where the name alone does not. `openedBy`
  * is the query parameter of the address that opens the dialog on
  * arrival; it is then taken out of the address, so a reload does not.
+ * `atHeading` draws the button as a settings group's heading has it.
  */
 export function CreateInstanceDialog({
   org,
@@ -56,6 +57,7 @@ export function CreateInstanceDialog({
   lead,
   nameOnly = false,
   openedBy,
+  atHeading = false,
 }: {
   org: string;
   installation: string;
@@ -63,6 +65,7 @@ export function CreateInstanceDialog({
   lead?: MessageKey;
   nameOnly?: boolean;
   openedBy?: string;
+  atHeading?: boolean;
 }) {
   const [open, setOpen] = useState(openedBy !== undefined);
   const hydrated = useHydrated();
@@ -77,8 +80,11 @@ export function CreateInstanceDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button disabled={!hydrated}>
-          <Plus />
+        <Button
+          variant={atHeading ? "outline" : "default"}
+          disabled={!hydrated}
+        >
+          {!atHeading && <Plus />}
           {t(label)}
         </Button>
       </DialogTrigger>

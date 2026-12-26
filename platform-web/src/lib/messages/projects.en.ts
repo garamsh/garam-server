@@ -2,13 +2,7 @@
 // en.ts.
 export const projectsEn = {
   "projects.title": "Projects",
-  "projects.pageTitle": "Projects — garam",
   "projects.subject": "this organization's projects",
-  "projects.col.name": "Name",
-  "projects.col.identifier": "Identifier",
-  "projects.col.roles": "Roles it grants",
-  "projects.col.none": "None",
-  "projects.search": "Search projects",
   "projects.empty": "No project yet.",
   "projects.create": "Create project",
   "projects.create.title": "Create a project",

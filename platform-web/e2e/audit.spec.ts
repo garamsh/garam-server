@@ -36,11 +36,14 @@ test.describe("audit", () => {
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}/audit`);
 
-    const write = page.getByRole("row", { name: /iam:policy\.create/ }).first();
-    await expect(write).toContainText("created");
+    const write = page
+      .getByRole("region", { name: "Audit records" })
+      .locator('[data-slot="settings-row"]')
+      .filter({ hasText: "Deny agent activation, Created" })
+      .first();
     await expect(write).toContainText("v1");
     await expect(
-      page.getByText("You can't view this organization's audit records"),
+      page.getByText(/You can't view this organization's audit records/),
     ).toHaveCount(0);
 
     // The member's read is the same request, refused by the service.
@@ -49,8 +52,8 @@ test.describe("audit", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/audit`);
 
     await expect(
-      page.getByText("You can't view this organization's audit records"),
+      page.getByText(/You can't view this organization's audit records/),
     ).toBeVisible();
-    await expect(page.getByText("No audit records")).toHaveCount(0);
+    await expect(page.getByText("No records.")).toHaveCount(0);
   });
 });

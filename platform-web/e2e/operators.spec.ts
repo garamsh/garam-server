@@ -218,7 +218,8 @@ test.describe("operators", () => {
       page.locator("#bot-clusters").getByRole("listitem"),
     ).toHaveCount(2);
     const row = page
-      .getByRole("row")
+      .locator("#bot-clusters")
+      .getByRole("listitem")
       .filter({ has: page.getByRole("link", { name: "aurora", exact: true }) });
     // A control service is its Operator's row, not one of its own.
     for (const name of ["aurora-control", control]) {
@@ -447,7 +448,7 @@ test.describe("operators", () => {
     // Its control service still names it, so that record is what the
     // list keeps: under its own name, linked to its own page and not
     // connected (ADR-0124).
-    const left = page.getByRole("row").filter({
+    const left = page.locator("#bot-clusters").getByRole("listitem").filter({
       has: page.getByRole("link", { name: "new-control", exact: true }),
     });
     await expect(
@@ -498,15 +499,15 @@ test.describe("operators", () => {
 
     await page.goto(operators);
     await expectHydrated(page);
-    const table = page.getByRole("table", { name: "Clusters" });
-    const seeded = table
-      .getByRole("row")
+    const list = page.getByRole("list", { name: "Clusters" });
+    const seeded = list
+      .getByRole("listitem")
       .filter({ hasText: signedIn.operatorName });
     // The row says the state alone, which only a recorded contact makes
     // Connected; when that was is on the cluster's page (ADR-0405).
     await expect(seeded.getByText("Connected", { exact: true })).toBeVisible();
     // The control service's own identity is no controller to report.
-    const hosted = table.getByRole("row").filter({ hasText: "Hosted control" });
+    const hosted = list.getByRole("listitem").filter({ hasText: "Hosted control" });
     await expect(
       hosted.getByText("Control service", { exact: true }),
     ).toBeVisible();
@@ -574,8 +575,8 @@ test.describe("operators", () => {
     await expectHydrated(page);
     await expect(unanswered).toBeVisible();
     const seeded = page
-      .getByRole("table", { name: "Clusters" })
-      .getByRole("row")
+      .getByRole("list", { name: "Clusters" })
+      .getByRole("listitem")
       .filter({ hasText: signedIn.operatorName });
     await expect(
       seeded.getByText("Not checked", { exact: true }),

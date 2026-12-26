@@ -64,7 +64,7 @@ export function InstallDialog({
   /**
    * Names the trigger where a page calls the install something else, as
    * the clusters group calls installing the connector program
-   * registering a cluster. It is then the primary button.
+   * registering a cluster. It then stands at that group's heading.
    */
   label?: MessageKey;
 }) {
@@ -76,8 +76,7 @@ export function InstallDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {label ? (
-          <Button disabled={!hydrated}>
-            <Plus />
+          <Button variant="outline" disabled={!hydrated}>
             {t(label)}
           </Button>
         ) : (

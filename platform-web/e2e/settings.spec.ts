@@ -9,13 +9,18 @@ test.describe("organization settings", () => {
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
     await expectHydrated(page);
-    const general = page.getByRole("region", { name: "General" });
+    const general = page.getByRole("region", {
+      name: "Organization",
+      exact: true,
+    });
+    await general.getByRole("button", { name: "Change" }).click();
     await general.getByLabel("Name", { exact: true }).fill("Renamed Org");
     await general.getByRole("button", { name: "Save", exact: true }).click();
 
-    await expect(general.getByRole("status")).toHaveText(
-      "Saved as Renamed Org",
-    );
+    await expect(general.getByLabel("Name", { exact: true })).toHaveCount(0);
+    await expect(
+      general.getByText("Renamed Org", { exact: true }),
+    ).toBeVisible();
     // The sidebar reads the organization from the shell, which the
     // rename revalidated.
     await expect(
@@ -29,10 +34,7 @@ test.describe("organization settings", () => {
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
     await expectHydrated(page);
-    await page
-      .getByRole("region", { name: "Danger zone" })
-      .getByRole("button", { name: "Delete organization" })
-      .click();
+    await page.getByRole("button", { name: "Delete organization" }).click();
     const dialog = page.getByRole("alertdialog", {
       name: `Delete ${signedIn.orgName}?`,
     });
@@ -82,10 +84,17 @@ test.describe("organization settings", () => {
     const spaced = `Two  Spaces ${signedIn.orgSlug}`;
     await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
     await expectHydrated(page);
-    const general = page.getByRole("region", { name: "General" });
+    const general = page.getByRole("region", {
+      name: "Organization",
+      exact: true,
+    });
+    await general.getByRole("button", { name: "Change" }).click();
     await general.getByLabel("Name", { exact: true }).fill(spaced);
     await general.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(general.getByRole("status")).toContainText("Saved as");
+    await expect(general.getByLabel("Name", { exact: true })).toHaveCount(0);
+    // The row draws the new name once the page is read again; the
+    // matcher collapses the double space.
+    await expect(general).toContainText(`Two Spaces ${signedIn.orgSlug}`);
 
     await page.getByRole("button", { name: "Delete organization" }).click();
     const dialog = page.getByRole("alertdialog");
@@ -111,7 +120,7 @@ test.describe("organization settings", () => {
       page.getByRole("button", { name: "Delete organization" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Save", exact: true }),
+      page.getByRole("button", { name: "Change", exact: true }),
     ).toBeVisible();
 
     const member = await seedMember(signedIn);
@@ -119,15 +128,18 @@ test.describe("organization settings", () => {
     await holdSession(context, baseURL, member.sessionToken);
     await page.goto(settings);
 
-    const general = page.getByRole("region", { name: "General" });
+    const general = page.getByRole("region", {
+      name: "Organization",
+      exact: true,
+    });
     await expect(
       general.getByText(signedIn.orgName, { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Save", exact: true }),
+      page.getByRole("button", { name: "Change", exact: true }),
     ).toBeHidden();
     await expect(
-      page.getByRole("region", { name: "Danger zone" }),
+      page.getByRole("region", { name: "Delete organization" }),
     ).toBeHidden();
   });
 
@@ -139,7 +151,7 @@ test.describe("organization settings", () => {
       await useTheme(page, theme);
       await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
       await expect(
-        page.getByRole("heading", { level: 1, name: "Settings" }),
+        page.getByRole("heading", { level: 1, name: "General" }),
       ).toBeVisible();
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);
