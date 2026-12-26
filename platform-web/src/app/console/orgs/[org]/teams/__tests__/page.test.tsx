@@ -12,6 +12,7 @@ import {
 } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
+import { askedBeside } from "@/testing/beside";
 import { server } from "@/testing/setup";
 
 const at = { path: "/console/orgs/acme/teams", query: "" };
@@ -557,5 +558,18 @@ describe("teams screen", () => {
     expect(
       (await screen.findAllByRole("menuitem")).map((one) => one.textContent),
     ).toEqual(["Permissions"]);
+  });
+});
+
+describe("the reads of the Teams screen", () => {
+  it("asks whom a task may go to while the permission is checked", async () => {
+    const beside = askedBeside(
+      `${API_URL}/v1/orgs/acme/permission-checks`,
+      "/registered-bots",
+    );
+
+    await show();
+
+    expect(beside()).toBe(true);
   });
 });
