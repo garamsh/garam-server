@@ -25,6 +25,8 @@ export type Letter = {
     request?: string;
     version: number;
   };
+  // Skills that wait for the person's bot, by its seat's name.
+  skills?: { bot: string; count: number };
   // A member's application for a seat the person keeps.
   application?: Seat;
 };

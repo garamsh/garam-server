@@ -87,6 +87,7 @@ describe("the organization's menu", () => {
       "members",
       "permissions",
       "access",
+      "skills",
       "org-connectors",
     ]);
     expect(organizationScreens("member", new Set(["products"]))).toEqual([]);

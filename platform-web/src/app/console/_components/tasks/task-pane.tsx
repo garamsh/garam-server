@@ -19,7 +19,6 @@ import { partyOf } from "@garam/design/inbox/party.ts";
 import { lookOfAnswer } from "@garam/design/lib/bot-look";
 import { InboxTaskPane } from "@garam/design/inbox/task-pane.tsx";
 import { Button } from "@garam/design/ui/button";
-import Link from "next/link";
 import {
   useCallback,
   useEffect,
@@ -48,6 +47,7 @@ import { coworkHref } from "../cowork/links";
 import { useTaskComments } from "./task-comments";
 import { useWebTasks } from "./task-env";
 import { usePolled } from "./use-polled";
+import { IntentLink } from "../intent-link";
 
 /** How often the open task is read again. */
 export const PANE_MS = 10_000;
@@ -246,9 +246,9 @@ export function TaskPane({
           </p>
           {stands === "plain" && (
             <Button asChild variant="outline" size="sm">
-              <Link href={coworkHref(org, page)}>
+              <IntentLink href={coworkHref(org, page)}>
                 {t("tasks.openInCowork")}
-              </Link>
+              </IntentLink>
             </Button>
           )}
         </div>
@@ -296,7 +296,7 @@ export function TaskPane({
             key: "cowork",
             label: t("tasks.openInCowork"),
             href: coworkHref(org, task.page),
-            link: Link,
+            link: IntentLink,
           },
           ...(["finish", "reopen"] as const)
             .filter((one) => task.moves.includes(one))

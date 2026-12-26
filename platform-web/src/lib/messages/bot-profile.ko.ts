@@ -30,4 +30,6 @@ export const botProfileKo: Record<keyof typeof botProfileEn, string> = {
   "bots.pickAll": "봇 모두 선택",
   "bots.picked": "{count}개 선택",
   "bots.clear": "선택 해제",
+  "botProfile.doing": "하는 일",
+  "botProfile.skills": "스킬",
 } as const;

@@ -108,6 +108,12 @@ it through `garam policy-feed` (#1689, #1888).
   service (`codehub:...`) and the resource is of its organization;
   anything else fails the call with `PERMISSION_DENIED`. The subject is
   not restricted: tenant isolation decides it (ADR-0137).
+- **A check says what a write would say, and stores nothing.**
+  `CheckPolicy` takes a permit's or a guardrail's text, or its choices,
+  asks the writer the action that kind's write asks, and records
+  neither a write nor a denial. It answers the write's refusals by line
+  and column, or else the text laid out and, only where writing them
+  gives the same policy, the choices (ADR-0427).
 - **An entity type and an action are written qualified.** A type is
   `Iam::Org`, and an action `iam:org.read`, which is
   `Iam::Action::"org.read"`. The unqualified form is refused. An
@@ -118,8 +124,9 @@ it through `garam policy-feed` (#1689, #1888).
   (ADR-0143 item 4, ADR-0145).
 - **The platform alone writes a policy, over gRPC.** `CreatePolicy`,
   `AppendPolicyVersion`, `ActivatePolicy`, `RollBackPolicy`,
-  `DeletePolicy`, `GetPolicy`, `ListPolicies`, `AnyPolicyDecides` and
-  `PoliciesNaming` refuse a scoped caller whole. The last two are the
+  `DeletePolicy`, `GetPolicy`, `ListPolicies`, `CheckPolicy`,
+  `AnyPolicyDecides` and `PoliciesNaming` refuse a scoped caller whole.
+  The last two are the
   platform's own questions and name no writer: a yes or a no, and which
   policies somebody wrote that name one entity. Each of the others names its writer, and the service evaluates
   the writer's action on the organization before it stores. A writer

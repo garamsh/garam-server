@@ -369,12 +369,12 @@ function StoreMenu({ onNavigate }: Navigate) {
 
 /** The web's own words for the menu's. */
 const WORDS: Record<Word, MessageKey> = {
-  "menu.admin": "shell.menu.admin",
   "menu.chat": "shell.menu.chat",
   "menu.cowork": "shell.menu.cowork",
   "menu.documents": "shell.menu.documents",
   "menu.inbox": "shell.menu.inbox",
   "menu.mybots": "shell.menu.mybots",
+  "menu.skills": "skills.title",
   "menu.teams": "shell.menu.teams",
   "shell.back": "shell.back",
   "shell.joinOrg": "shell.addOrg",

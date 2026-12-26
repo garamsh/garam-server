@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { InboxInitial } from "@garam/design/components/inbox";
@@ -29,6 +28,7 @@ import { PartyFace } from "./party-face";
 import { RowsLoading } from "./rows-loading";
 import { usePolled } from "./use-polled";
 import { When } from "./when";
+import { IntentLink } from "../intent-link";
 
 type Notice = NoticeList["notices"][number];
 
@@ -141,7 +141,7 @@ export function Notices({
       <InboxListRow
         id={notice.id}
         href={href}
-        link={Link}
+        link={IntentLink}
         open={href ? () => read(notice) : undefined}
         more={t("tasks.more.row")}
         actions={[

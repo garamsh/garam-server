@@ -33,7 +33,8 @@ import type { Days } from "@garam/design/cowork/port/port.ts";
 import { useShownSort } from "@garam/design/cowork/collection/use-shown-sort.ts";
 import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
-import Link from "next/link";
+import { SkillsProvider } from "@garam/design/skills/env.tsx";
+import { SkillPageLine } from "@garam/design/skills/page-line.tsx";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -86,7 +87,9 @@ import { withoutFiles } from "./without-files";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
 import { coworkHref, TYPE_ICON } from "./links";
+import { skillsPort, useSkills, useSkillsEnv } from "../skills/skills-port";
 import { notify, notifyFailure } from "./toasts";
+import { IntentLink } from "../intent-link";
 
 export interface CoworkScreenProps {
   org: string;
@@ -315,6 +318,14 @@ function Screen({
     wires,
   );
 
+  // A skill's page: one under the skills' page, or one applied before,
+  // wherever it was moved since.
+  const skills = useSkills(org);
+  const skillsEnv = useSkillsEnv();
+  const skillPage =
+    !!skills.data &&
+    (wires.find((w) => w.id === live.page?.parent)?.reserved === "skills" ||
+      skills.data.items.some((one) => one.id === id));
   const { view, picked, showView } = useShownView(live.page);
   const current: Page | null = live.page && {
     ...live.page,
@@ -855,6 +866,18 @@ function Screen({
       <LeaveDialog leaving={live.leaving} />
       <PageView
         page={shown}
+        notice={
+          skillPage && (
+            <SkillsProvider env={skillsEnv}>
+              <SkillPageLine
+                port={skillsPort}
+                org={org}
+                id={id}
+                pageVersion={current.version}
+              />
+            </SkillsProvider>
+          )
+        }
         pages={pages}
         sheet={sheet}
         role={role}
@@ -1077,7 +1100,7 @@ function Screen({
           <ul>
             {backlinks.map((from) => (
               <li key={from.id}>
-                <Link
+                <IntentLink
                   href={coworkHref(org, from.id)}
                   className="inline-flex max-w-full items-center gap-2 underline-offset-4 hover:underline"
                 >
@@ -1085,7 +1108,7 @@ function Screen({
                   <span className="min-w-0 wrap-anywhere">
                     {from.title || t("cowork.w.untitled")}
                   </span>
-                </Link>
+                </IntentLink>
               </li>
             ))}
           </ul>

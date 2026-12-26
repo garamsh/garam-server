@@ -440,5 +440,6 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.block.subpage": "안에 새 페이지",
   "cowork.w.commands": "명령",
   "cowork.w.nothingFound": "찾은 것이 없습니다",
+  "cowork.w.skills": "스킬",
   "cowork.firstOption": "선택지 1",
 };

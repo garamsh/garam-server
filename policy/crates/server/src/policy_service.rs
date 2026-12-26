@@ -657,6 +657,17 @@ where
         Ok(Response::new(done))
     }
 
+    async fn check_policy(
+        &self,
+        request: Request<proto::CheckPolicyRequest>,
+    ) -> Result<Response<proto::CheckPolicyResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::check_policy(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
     async fn append_policy_version(
         &self,
         request: Request<proto::AppendPolicyVersionRequest>,

@@ -140,6 +140,8 @@ export function readPage(
     version: wire.version,
     parent: wire.parent ?? null,
     title: wire.title,
+    // The one reserved page the screens draw, under their own word.
+    ...(wire.reserved === "skills" && { reserved: "skills" as const }),
     blocks: body ?? [],
     values: readValues(wire.properties, timeZone),
     valueBy: {},

@@ -25,6 +25,8 @@ import { server } from "@/testing/setup";
 import { Toasts } from "../../cowork/toasts";
 import { Inbox } from "../inbox";
 
+vi.mock("next/link", () => import("@/testing/next-link"));
+
 // One router for every render, as Next gives.
 const router = vi.hoisted(() => ({ push: () => {}, refresh: () => {} }));
 vi.mock("next/navigation", () => ({
@@ -340,9 +342,10 @@ describe("the Inbox", () => {
       screen.queryByRole("button", { name: "Yes" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Ship it?")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Open in Cowork" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/cowork/p-review");
+    const open = screen.getByRole("link", { name: "Open in Cowork" });
+    expect(open).toHaveAttribute("href", "/console/orgs/acme/cowork/p-review");
+    // A link to a document is read ahead only once it is pointed at.
+    expect(open).toHaveAttribute("data-prefetch", "false");
     await userEvent.click(
       screen.getByRole("button", { name: "Back to the list" }),
     );
@@ -826,6 +829,42 @@ describe("an organization the Inbox's lists are without", () => {
 
     expect(alone).toBeGreaterThan(0);
     expect(screen.queryByText("Globex's notifications didn't load")).toBeNull();
+  });
+
+  it("says the skills a seat's bot waits for are accepted in the PC app", async () => {
+    answerTasks([]);
+    server.use(
+      http.get(`${API_URL}/v1/me/bot-seats`, () =>
+        HttpResponse.json({
+          seats: [
+            {
+              organization: {
+                grn: "grn:root/iam/organization/acme",
+                id: "grn:root/iam/organization/acme",
+                name: "Acme",
+              },
+              seat: "grn:acme/iam/seat/n1",
+              state: "filled",
+              terms: {
+                version: 1,
+                name: "Night desk",
+                job: "",
+                at: "2026-12-20T00:00:00Z",
+              },
+              skillsWaiting: 2,
+            },
+          ],
+        }),
+      ),
+    );
+    inbox();
+    await userEvent.click(screen.getByRole("tab", { name: /Notifications/ }));
+    await userEvent.click(await screen.findByText("Skills to accept: 2"));
+
+    expect(
+      await screen.findByText("You can accept in the PC app"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Accept/ })).toBeNull();
   });
 
   it("keeps an application and its window where its seats can't be read", async () => {

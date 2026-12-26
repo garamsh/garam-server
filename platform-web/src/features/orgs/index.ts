@@ -281,3 +281,4 @@ export {
 } from "./api/store";
 export { storeKinds, type StoreKind } from "./store-kinds";
 export { coworkRead } from "./api/cowork-read-table";
+export { mayApplySkills, readSkills } from "./api/skill-port";
