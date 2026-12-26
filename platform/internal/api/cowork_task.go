@@ -529,7 +529,12 @@ func (s *Server) AnswerCoworkQuestion(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	stands, err := s.cowork.AnswerQuestion(r.Context(), c.org, c.user.GRN.String(), id, question, body.Button, chatQuery(body.Words))
+	ctx, err := s.goingOn(r, c, question)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	stands, err := s.cowork.AnswerQuestion(ctx, c.org, c.user.GRN.String(), id, question, body.Button, chatQuery(body.Words))
 	if err != nil {
 		s.writeQuestionRefusal(w, r, c, stands, err)
 		return

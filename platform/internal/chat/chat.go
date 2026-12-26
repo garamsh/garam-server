@@ -76,6 +76,8 @@ type Message struct {
 	// this one and still kept.
 	Quoted *Quote
 	SentAt time.Time
+	// Card is the card this message answers, empty for none.
+	Card string
 }
 
 // Quote is the message another replies to.

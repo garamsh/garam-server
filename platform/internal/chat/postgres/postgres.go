@@ -242,6 +242,7 @@ func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGr
 			ID: uuid.UUID(r.ID.Bytes).String(), Sender: r.SenderGrn, Recipient: r.RecipientGrn, ToGroup: r.ToGroup,
 			Body: r.Body, RepliedTo: uuidString(r.RepliedTo), SentAt: r.SentAt.Time,
 			Quoted: quote(r.QuotedSender, r.QuotedBody, r.QuotedAgain),
+			Card:   r.CardID,
 		})
 	}
 	var again []pgtype.UUID

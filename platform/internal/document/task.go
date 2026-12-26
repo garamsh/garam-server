@@ -434,7 +434,10 @@ type TaskStep struct {
 	To    string
 	Note  string
 	Ask   *cowork.Question
-	Given Given
+	// Question is the ID to give the question Ask asks, drawn by the
+	// store where it is empty.
+	Question string
+	Given    Given
 }
 
 // Step answers what who makes of the page's task by s, and the page

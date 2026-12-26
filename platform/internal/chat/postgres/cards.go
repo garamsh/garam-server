@@ -1,0 +1,446 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/chat/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam/lib/card"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// Cards keeps the cards of bots' chats, their words sealed under the
+// organization's space key.
+type Cards struct{ keys KeySpace }
+
+var _ chat.Cards = (*Cards)(nil)
+
+// NewCards constructs the store of the cards.
+func NewCards(keys KeySpace) *Cards { return &Cards{keys: keys} }
+
+// sealedCard is what of a card is sealed, as one value.
+type sealedCard struct {
+	Message  string        `json:"message"`
+	Choices  []card.Choice `json:"choices"`
+	Facts    []card.Fact   `json:"facts,omitempty"`
+	Answer   *card.Answer  `json:"answer,omitempty"`
+	Targets  []string      `json:"targets,omitempty"`
+	Owner    string        `json:"owner,omitempty"`
+	Task     string        `json:"task,omitempty"`
+	Question string        `json:"question,omitempty"`
+}
+
+func (w *Cards) run(ctx context.Context, what string, fn func(q *db.Queries, keys seal.PageKeys) error) error {
+	return w.keys.WithPages(ctx, what, func(t pgx.Tx, keys seal.PageKeys) error {
+		return fn(db.New(t), keys)
+	})
+}
+
+// Turn implements chat.Cards.
+func (w *Cards) Turn(ctx context.Context, bot grn.GRN) (chat.CardTurn, error) {
+	var out chat.CardTurn
+	err := w.run(ctx, "find the turn of a card", func(q *db.Queries, _ seal.PageKeys) error {
+		rows, err := q.CardTurns(ctx, bot.String())
+		if err != nil {
+			return pgxerr.Classify(err, "read a bot's turns", nil, nil)
+		}
+		if len(rows) != 1 {
+			return chat.ErrNoCardTurn
+		}
+		org, err := grn.Parse(rows[0].OrgGrn)
+		if err != nil {
+			return errorx.Wrap(err, "read a turn's organization", errorx.KindInternal)
+		}
+		out = chat.CardTurn{ID: uuidString(rows[0].ID), Org: org, Person: rows[0].SenderGrn, Message: uuidString(rows[0].MessageID)}
+		return nil
+	})
+	return out, err
+}
+
+// Admit implements chat.Cards. Ask counts again under the lock.
+func (w *Cards) Admit(ctx context.Context, bot grn.GRN) error {
+	return w.run(ctx, "count a bot's cards", func(q *db.Queries, _ seal.PageKeys) error {
+		return admitCard(ctx, q, bot.String())
+	})
+}
+
+func admitCard(ctx context.Context, q *db.Queries, bot string) error {
+	span := pgtype.Interval{Microseconds: time.Minute.Microseconds(), Valid: true}
+	made, err := q.CardsSince(ctx, db.CardsSinceParams{BotGrn: bot, Span: span})
+	if err != nil {
+		return pgxerr.Classify(err, "count a bot's cards", nil, nil)
+	}
+	if made >= chat.CardsPerMinute {
+		return chat.ErrCardRate
+	}
+	return nil
+}
+
+// Drawing implements chat.Cards.
+func (w *Cards) Drawing(ctx context.Context, org grn.GRN, person, question string) (string, error) {
+	var bot string
+	err := w.run(ctx, "read the card of a question", func(q *db.Queries, _ seal.PageKeys) error {
+		row, err := q.OpenCardOfQuestion(ctx, db.OpenCardOfQuestionParams{
+			OrgGrn: org.String(), QuestionID: pgtype.Text{String: question, Valid: true}, PersonGrn: person,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		bot = row.BotGrn
+		return pgxerr.Classify(err, "read the card of a question", nil, nil)
+	})
+	return bot, err
+}
+
+// Asked implements chat.Cards.
+func (w *Cards) Asked(ctx context.Context, turn string) (bool, error) {
+	id, err := uuid.Parse(turn)
+	if err != nil {
+		return false, chat.ErrNoCardTurn
+	}
+	var asked bool
+	err = w.run(ctx, "read a turn's card", func(q *db.Queries, _ seal.PageKeys) error {
+		asked, err = q.TurnHasCard(ctx, pgtype.UUID{Bytes: id, Valid: true})
+		return pgxerr.Classify(err, "read a turn's card", nil, nil)
+	})
+	return asked, err
+}
+
+// Ask implements chat.Cards.
+func (w *Cards) Ask(ctx context.Context, turn chat.CardTurn, c chat.Card) error {
+	turnID, err := uuid.Parse(turn.ID)
+	if err != nil {
+		return chat.ErrNoCardTurn
+	}
+	id, err := uuid.Parse(c.ID)
+	if err != nil {
+		return errorx.Wrap(err, "read a card's ID", errorx.KindInternal)
+	}
+	org, bot := turn.Org.String(), c.Bot
+	return w.run(ctx, "ask with a card", func(q *db.Queries, keys seal.PageKeys) error {
+		tid := pgtype.UUID{Bytes: turnID, Valid: true}
+		if _, err := q.LockCardTurn(ctx, db.LockCardTurnParams{BotGrn: bot, ID: tid}); err != nil {
+			return pgxerr.Classify(err, "lock the turn of a card", chat.ErrNoCardTurn, nil)
+		}
+		if err := q.LockOrgChat(ctx, org); err != nil {
+			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
+		}
+		asked, err := q.TurnHasCard(ctx, tid)
+		if err != nil {
+			return pgxerr.Classify(err, "read a turn's card", nil, nil)
+		}
+		if asked {
+			return chat.ErrCardAsked
+		}
+		if err := admitCard(ctx, q, bot); err != nil {
+			return err
+		}
+		if err := q.WithdrawOpenCards(ctx, db.WithdrawOpenCardsParams{OrgGrn: org, BotGrn: bot, PersonGrn: turn.Person}); err != nil {
+			return pgxerr.Classify(err, "take back the open card", nil, nil)
+		}
+		conversation, err := q.ConversationID(ctx, db.ConversationIDParams{OrgGrn: org, BotGrn: bot, PersonGrn: turn.Person})
+		if err != nil {
+			return pgxerr.Classify(err, "read a conversation", chat.ErrNoCardTurn, nil)
+		}
+		sealed, version, err := sealCard(ctx, keys, org, uuidString(conversation), c)
+		if err != nil {
+			return err
+		}
+		err = q.InsertCard(ctx, db.InsertCardParams{
+			ID: pgtype.UUID{Bytes: id, Valid: true}, OrgGrn: org, BotGrn: bot, PersonGrn: turn.Person, TurnID: tid,
+			Kind: string(c.Kind), Revision: c.Revision, Sealed: sealed, KeyVersion: version,
+			QuestionID: pgtype.Text{String: c.Question, Valid: c.Question != ""},
+		})
+		return pgxerr.Classify(err, "keep a card", nil, chat.ErrCardAsked)
+	})
+}
+
+func sealCard(ctx context.Context, keys seal.PageKeys, org, conversation string, c chat.Card) ([]byte, int32, error) {
+	plain, err := json.Marshal(sealedCard{
+		Message: c.Message, Choices: c.Choices, Facts: c.Facts, Answer: c.Answer,
+		Targets: c.Targets, Owner: c.Owner, Task: c.Task, Question: c.Question,
+	})
+	if err != nil {
+		return nil, 0, errorx.Wrap(err, "write a card", errorx.KindInternal)
+	}
+	page, err := keys.Write(ctx, seal.Owner{GRN: org}, conversation)
+	if err != nil {
+		return nil, 0, err
+	}
+	sealed, err := page.Seal(seal.Place{Column: chat.ColumnCard, Row: c.ID}, plain)
+	if err != nil {
+		return nil, 0, err
+	}
+	return sealed, page.Version(), nil
+}
+
+// cardRow is a card's row with its turn's message and its
+// conversation, as every read of one answers it.
+type cardRow = db.ReadCardRow
+
+func openCard(ctx context.Context, keys seal.PageKeys, r cardRow) (chat.Card, error) {
+	id := uuidString(r.ID)
+	page, err := keys.Version(ctx, seal.Owner{GRN: r.OrgGrn}, r.KeyVersion, uuidString(r.Conversation))
+	if err != nil {
+		return chat.Card{}, err
+	}
+	plain, err := page.Open(seal.Place{Column: chat.ColumnCard, Row: id}, r.Sealed)
+	if err != nil {
+		return chat.Card{}, err
+	}
+	var s sealedCard
+	if err := json.Unmarshal(plain, &s); err != nil {
+		// The decoder's error may quote what was sealed.
+		return chat.Card{}, errorx.New(errorx.KindInternal, "a card does not read")
+	}
+	org, err := grn.Parse(r.OrgGrn)
+	if err != nil {
+		return chat.Card{}, errorx.Wrap(err, "read a card's organization", errorx.KindInternal)
+	}
+	return chat.Card{
+		Card: card.Card{
+			ID: id, Kind: card.Kind(r.Kind), Message: s.Message, Choices: s.Choices, Facts: s.Facts,
+			Revision: r.Revision, State: card.State(r.State), Answer: s.Answer, AskedAt: r.AskedAt.Time,
+		},
+		Org: org, Bot: r.BotGrn, Person: r.PersonGrn, Turn: uuidString(r.TurnMessageID),
+		CardKept: chat.CardKept{Targets: s.Targets, Owner: s.Owner, Task: s.Task, Question: s.Question},
+	}, nil
+}
+
+// Card implements chat.Cards.
+func (w *Cards) Card(ctx context.Context, org grn.GRN, person, id string) (chat.Card, error) {
+	u, err := uuid.Parse(id)
+	if err != nil {
+		return chat.Card{}, chat.ErrNoCard
+	}
+	var out chat.Card
+	err = w.run(ctx, "read a card", func(q *db.Queries, keys seal.PageKeys) error {
+		row, err := q.ReadCard(ctx, db.ReadCardParams{OrgGrn: org.String(), PersonGrn: person, ID: pgtype.UUID{Bytes: u, Valid: true}})
+		if err != nil {
+			return pgxerr.Classify(err, "read a card", chat.ErrNoCard, nil)
+		}
+		out, err = openCard(ctx, keys, row)
+		return err
+	})
+	return out, err
+}
+
+// Answer implements chat.Cards.
+func (w *Cards) Answer(ctx context.Context, a chat.CardAnswer) (chat.Card, *chat.Message, error) {
+	u, err := uuid.Parse(a.ID)
+	if err != nil {
+		return chat.Card{}, nil, chat.ErrNoCard
+	}
+	id := pgtype.UUID{Bytes: u, Valid: true}
+	org := a.Org.String()
+	var out chat.Card
+	var said *chat.Message
+	var refused error
+	err = w.run(ctx, "answer a card", func(q *db.Queries, keys seal.PageKeys) error {
+		out, said, refused = chat.Card{}, nil, nil
+		// The organization's chat is locked before the card, as the
+		// deletion of a chat takes them.
+		if err := q.LockOrgChat(ctx, org); err != nil {
+			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
+		}
+		if _, err := q.LockCard(ctx, db.LockCardParams{OrgGrn: org, PersonGrn: a.Person, ID: id}); err != nil {
+			return pgxerr.Classify(err, "lock a card", chat.ErrNoCard, nil)
+		}
+		row, err := q.ReadCard(ctx, db.ReadCardParams{OrgGrn: org, PersonGrn: a.Person, ID: id})
+		if err != nil {
+			return pgxerr.Classify(err, "read a card", chat.ErrNoCard, nil)
+		}
+		cur, err := openCard(ctx, keys, row)
+		if err != nil {
+			return err
+		}
+		if cur.Task != "" {
+			return chat.ErrCardTask
+		}
+		changed := false
+		if a.Facts != nil && cur.State == card.StateOpen {
+			cur.Facts = a.Facts
+			cur.Revision = card.Revision(cur.Card, cur.Effect())
+			changed = cur.Revision != row.Revision
+		}
+		answered, err := card.Answered(cur.Card, a.Revision, a.Answer)
+		if err == nil && cur.Kind == card.KindContact && a.Answer.Pick != "" && cur.Fact(card.FactName, a.Answer.Pick) == "" {
+			// The bot may no longer name whom the button is of.
+			err = card.ErrChanged
+		}
+		if err != nil {
+			out, refused = cur, cardRefusal(err)
+			if !changed {
+				return nil
+			}
+			// The card is drawn anew from what garam now says.
+			return saveCard(ctx, q, keys, uuidString(row.Conversation), cur)
+		}
+		cur.Card = answered
+		var message pgtype.UUID
+		if a.GoesOn {
+			if said, message, err = say(ctx, q, a.Org, a.Person, cur.Bot, cur.Said(a.Answer)); err != nil {
+				return err
+			}
+			said.Card = cur.ID
+		}
+		if err := saveCard(ctx, q, keys, uuidString(row.Conversation), cur); err != nil {
+			return err
+		}
+		out = cur
+		err = q.SetCardAnswered(ctx, db.SetCardAnsweredParams{AnswerMessageID: message, ID: id})
+		return pgxerr.Classify(err, "keep a card's answer", nil, nil)
+	})
+	if err != nil {
+		return chat.Card{}, nil, err
+	}
+	return out, said, refused
+}
+
+// cardRefusal is the chat's refusal of what lib/card refuses.
+func cardRefusal(err error) error {
+	switch {
+	case errors.Is(err, card.ErrAnswered):
+		return chat.ErrCardAnswered
+	case errors.Is(err, card.ErrWithdrawn):
+		return chat.ErrCardWithdrawn
+	case errors.Is(err, card.ErrChanged):
+		return chat.ErrCardChanged
+	case errors.Is(err, card.ErrAnswer):
+		return chat.ErrCardAnswer
+	}
+	return err
+}
+
+func saveCard(ctx context.Context, q *db.Queries, keys seal.PageKeys, conversation string, c chat.Card) error {
+	sealed, version, err := sealCard(ctx, keys, c.Org.String(), conversation, c)
+	if err != nil {
+		return err
+	}
+	u, err := uuid.Parse(c.ID)
+	if err != nil {
+		return errorx.Wrap(err, "read a card's ID", errorx.KindInternal)
+	}
+	err = q.SaveCard(ctx, db.SaveCardParams{Sealed: sealed, KeyVersion: version, Revision: c.Revision, ID: pgtype.UUID{Bytes: u, Valid: true}})
+	return pgxerr.Classify(err, "keep a card", nil, nil)
+}
+
+// say adds the person's message to their chat with bot, and the bot's
+// turn of it, as a post does.
+func say(ctx context.Context, q *db.Queries, org grn.GRN, person, bot, body string) (*chat.Message, pgtype.UUID, error) {
+	row, err := q.InsertMessage(ctx, db.InsertMessageParams{
+		OrgGrn: org.String(), SenderGrn: person, RecipientGrn: bot, Body: body,
+	})
+	if err != nil {
+		return nil, pgtype.UUID{}, pgxerr.Classify(err, "post message", nil, nil)
+	}
+	if err := unarchive(ctx, q, org.String(), person, bot); err != nil {
+		return nil, pgtype.UUID{}, err
+	}
+	if err := addTurn(ctx, q, org, person, bot, row.ID, row.Seq.Int64); err != nil {
+		return nil, pgtype.UUID{}, err
+	}
+	return &chat.Message{ID: uuidString(row.ID), Sender: person, Recipient: bot, Body: body, SentAt: row.SentAt.Time}, row.ID, nil
+}
+
+// TaskAnswered goes on in the chat where person answered the question
+// of a task that a card draws: their message and the bot's turn, in the
+// transaction t that keeps the answer. Only an answer of a person who
+// may still chat with the bot goes on ([chat.WithGoingOn]).
+func TaskAnswered(ctx context.Context, t pgx.Tx, org grn.GRN, person, question, said string) error {
+	if !chat.GoesOn(ctx) {
+		return nil
+	}
+	q := db.New(t)
+	if err := q.LockOrgChat(ctx, org.String()); err != nil {
+		return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
+	}
+	row, err := q.OpenCardOfQuestion(ctx, db.OpenCardOfQuestionParams{
+		OrgGrn: org.String(), QuestionID: pgtype.Text{String: question, Valid: true}, PersonGrn: person,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return pgxerr.Classify(err, "read the card of a question", nil, nil)
+	}
+	_, message, err := say(ctx, q, org, person, row.BotGrn, said)
+	if err != nil {
+		return err
+	}
+	err = q.SetCardAnswered(ctx, db.SetCardAnsweredParams{AnswerMessageID: message, ID: row.ID})
+	return pgxerr.Classify(err, "keep a card's answer", nil, nil)
+}
+
+// Of implements chat.Cards.
+func (w *Cards) Of(ctx context.Context, org grn.GRN, person, bot string, open bool, after listfilter.Cursor, limit int) ([]chat.Card, error) {
+	params := db.ListCardsParams{
+		OrgGrn: org.String(), PersonGrn: person, BotGrn: bot, OpenOnly: open, Max: int32(limit), //nolint:gosec // bounded by the route
+	}
+	if !after.IsZero() {
+		at, err := time.Parse(time.RFC3339Nano, after.Key)
+		if err != nil {
+			return nil, listfilter.ErrToken
+		}
+		params.BeforeAt, params.BeforeID = pgtype.Timestamptz{Time: at, Valid: true}, after.ID
+	}
+	var out []chat.Card
+	err := w.run(ctx, "list cards", func(q *db.Queries, keys seal.PageKeys) error {
+		out = nil
+		rows, err := q.ListCards(ctx, params)
+		if err != nil {
+			return pgxerr.Classify(err, "list cards", nil, nil)
+		}
+		for _, r := range rows {
+			c, err := openCard(ctx, keys, cardRow(r))
+			if err != nil {
+				return err
+			}
+			out = append(out, c)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// Note implements chat.Cards.
+func (w *Cards) Note(ctx context.Context, org grn.GRN, message string) (string, error) {
+	u, err := uuid.Parse(message)
+	if err != nil {
+		return "", nil
+	}
+	id := pgtype.UUID{Bytes: u, Valid: true}
+	var note string
+	err = w.run(ctx, "read the card of a turn", func(q *db.Queries, keys seal.PageKeys) error {
+		note = ""
+		row, err := q.CardAnsweredBy(ctx, db.CardAnsweredByParams{OrgGrn: org.String(), MessageID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			waits, err := q.CardWaitsBeside(ctx, db.CardWaitsBesideParams{OrgGrn: org.String(), MessageID: id})
+			if waits {
+				note = chat.NoteWaits
+			}
+			return pgxerr.Classify(err, "read an open card", nil, nil)
+		}
+		if err != nil {
+			return pgxerr.Classify(err, "read the card of an answer", nil, nil)
+		}
+		c, err := openCard(ctx, keys, cardRow(row))
+		if err != nil {
+			return err
+		}
+		note = c.Note()
+		return nil
+	})
+	return note, err
+}

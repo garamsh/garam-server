@@ -63,7 +63,8 @@ SELECT EXISTS (
 -- replies to (garam ADR-0418).
 SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.replied_to, m.sent_at,
        COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(left(q.body, 200), '')::text AS quoted_body,
-       COALESCE(q.sender_grn = m.sender_grn AND q.body = m.body, false)::boolean AS quoted_again
+       COALESCE(q.sender_grn = m.sender_grn AND q.body = m.body, false)::boolean AS quoted_again,
+       COALESCE((SELECT k.id::text FROM bot_chat_cards k WHERE k.answer_message_id = m.id), '')::text AS card_id
 FROM org_messages m
 LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.org_grn = @org_grn AND (@before::bigint = 0 OR m.seq < @before) AND (
@@ -657,3 +658,99 @@ UPDATE bot_chat_turns SET completed_at = now() WHERE id IN (
     ORDER BY s.message_seq
     FOR UPDATE SKIP LOCKED
 );
+
+-- name: CardTurns :many
+-- The chat turns the bot holds and has not answered: the ones a card may
+-- be asked under, of which there is meant to be one.
+SELECT t.id, t.org_grn, t.message_id, m.sender_grn
+FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.bot_grn = @bot_grn AND t.claim_expires_at > now()
+  AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+LIMIT 2;
+
+-- name: LockCardTurn :one
+-- The turn a card is being asked under, locked while it is still in
+-- hand.
+SELECT t.id FROM bot_chat_turns t
+WHERE t.bot_grn = @bot_grn AND t.id = @id AND t.claim_expires_at > now()
+  AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+FOR UPDATE OF t;
+
+-- name: TurnHasCard :one
+SELECT EXISTS (SELECT 1 FROM bot_chat_cards WHERE turn_id = @turn_id)::boolean AS asked;
+
+-- name: CardsSince :one
+SELECT count(*) FROM bot_chat_cards WHERE bot_grn = @bot_grn AND asked_at > now() - @span::interval;
+
+-- name: WithdrawOpenCards :exec
+UPDATE bot_chat_cards SET state = 'withdrawn'
+WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND person_grn = @person_grn AND state = 'open';
+
+-- name: ConversationID :one
+SELECT id FROM bot_chat_contexts
+WHERE org_grn = @org_grn AND bot_grn = @bot_grn AND person_grn = @person_grn;
+
+-- name: InsertCard :exec
+INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id)
+VALUES (@id, @org_grn, @bot_grn, @person_grn, @turn_id, @kind, @revision, @sealed, @key_version, sqlc.narg('question_id'));
+
+-- name: ReadCard :one
+SELECT k.id, k.org_grn, k.bot_grn, k.person_grn, k.kind, k.state, k.revision, k.sealed, k.key_version,
+    k.asked_at, t.message_id AS turn_message_id, x.id AS conversation
+FROM bot_chat_cards k
+JOIN bot_chat_turns t ON t.id = k.turn_id
+JOIN bot_chat_contexts x ON x.org_grn = k.org_grn AND x.bot_grn = k.bot_grn AND x.person_grn = k.person_grn
+WHERE k.org_grn = @org_grn AND k.person_grn = @person_grn AND k.id = @id;
+
+-- name: LockCard :one
+SELECT id FROM bot_chat_cards
+WHERE org_grn = @org_grn AND person_grn = @person_grn AND id = @id
+FOR UPDATE;
+
+-- name: ListCards :many
+-- A person's cards in an organization, the latest first: those of their
+-- chat with one bot, or of all where bot_grn is empty.
+SELECT k.id, k.org_grn, k.bot_grn, k.person_grn, k.kind, k.state, k.revision, k.sealed, k.key_version,
+    k.asked_at, t.message_id AS turn_message_id, x.id AS conversation
+FROM bot_chat_cards k
+JOIN bot_chat_turns t ON t.id = k.turn_id
+JOIN bot_chat_contexts x ON x.org_grn = k.org_grn AND x.bot_grn = k.bot_grn AND x.person_grn = k.person_grn
+WHERE k.org_grn = @org_grn AND k.person_grn = @person_grn
+  AND (@bot_grn::text = '' OR k.bot_grn = @bot_grn::text)
+  AND (NOT @open_only::boolean OR k.state = 'open')
+  AND (sqlc.narg('before_at')::timestamptz IS NULL
+       OR (k.asked_at, k.id::text) < (sqlc.narg('before_at')::timestamptz, @before_id::text))
+ORDER BY k.asked_at DESC, k.id DESC
+LIMIT @max;
+
+-- name: CardAnsweredBy :one
+-- The card the message answers.
+SELECT k.id, k.org_grn, k.bot_grn, k.person_grn, k.kind, k.state, k.revision, k.sealed, k.key_version,
+    k.asked_at, t.message_id AS turn_message_id, x.id AS conversation
+FROM bot_chat_cards k
+JOIN bot_chat_turns t ON t.id = k.turn_id
+JOIN bot_chat_contexts x ON x.org_grn = k.org_grn AND x.bot_grn = k.bot_grn AND x.person_grn = k.person_grn
+WHERE k.org_grn = @org_grn AND k.answer_message_id = @message_id;
+
+-- name: CardWaitsBeside :one
+-- Whether a card of the conversation the message was written in is still
+-- open, and was asked before it.
+SELECT EXISTS (
+    SELECT 1 FROM org_messages m
+    JOIN bot_chat_cards k ON k.org_grn = m.org_grn AND k.bot_grn = m.recipient_grn AND k.person_grn = m.sender_grn
+    WHERE m.org_grn = @org_grn AND m.id = @message_id AND k.state = 'open' AND k.asked_at < m.sent_at
+)::boolean AS waits;
+
+-- name: SaveCard :exec
+UPDATE bot_chat_cards SET sealed = @sealed, key_version = @key_version, revision = @revision
+WHERE id = @id;
+
+-- name: SetCardAnswered :exec
+UPDATE bot_chat_cards SET state = 'answered', answered_at = now(), answer_message_id = sqlc.narg('answer_message_id')
+WHERE id = @id;
+
+-- name: OpenCardOfQuestion :one
+-- The open card that draws the question, asked of person, locked.
+SELECT k.id, k.bot_grn FROM bot_chat_cards k
+WHERE k.org_grn = @org_grn AND k.question_id = @question_id AND k.person_grn = @person_grn AND k.state = 'open'
+FOR UPDATE;

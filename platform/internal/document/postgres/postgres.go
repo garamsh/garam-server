@@ -34,6 +34,10 @@ type Store struct {
 	// other (Store.Under).
 	under *document.ErrandWrite
 
+	// answered runs in the transaction that keeps the answer of a
+	// task's question (Store.OnAnswered).
+	answered Answered
+
 	*shared
 }
 
@@ -148,7 +152,7 @@ func (s *Store) attempt(ctx context.Context, what string, q *queries, fn func(t 
 		return pgxerr.Classify(err, "begin "+what, nil, nil)
 	}
 	defer func() { _ = t.Rollback(ctx) }()
-	q.Queries = db.New(t)
+	q.Queries, q.t = db.New(t), t
 	if err := fn(t, q); err != nil || len(q.missing) > 0 {
 		return err
 	}

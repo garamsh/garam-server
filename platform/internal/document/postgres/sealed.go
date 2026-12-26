@@ -85,6 +85,8 @@ var (
 // transaction where it has one, and is not shared between goroutines.
 type queries struct {
 	*db.Queries
+	// t is the operation's transaction, nil outside one.
+	t    pgx.Tx
 	keys *seal.Keyring
 	// wrapped are the space keys read so far, and last the page opened
 	// last, whose columns come one after another.

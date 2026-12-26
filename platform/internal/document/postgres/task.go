@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -567,7 +568,8 @@ func (s *Store) MoveTask(ctx context.Context, org grn.GRN, who, id string, step 
 			w.Move.By, next.Editor = s.under.Word.Bot, s.under.Word.Bot
 		}
 		if step.Ask != nil {
-			if next, err = next.Asking(w, uuidString(newID()), *step.Ask); err != nil {
+			question := cmp.Or(step.Question, uuidString(newID()))
+			if next, err = next.Asking(w, question, *step.Ask); err != nil {
 				return err
 			}
 		}
@@ -618,9 +620,29 @@ func (s *Store) AnswerQuestion(ctx context.Context, org grn.GRN, who, id, questi
 		if err := q.InsertAnswer(ctx, db.InsertAnswerParams{NodeID: pid, QuestionID: mustID(a.ID), ByGrn: who, Said: held, KeyVersion: version}); err != nil {
 			return pgxerr.Classify(err, "keep the answer", nil, document.ErrAnswered)
 		}
+		if s.answered != nil {
+			said := words
+			if button != nil {
+				said = a.Question.Buttons[*button].Label
+			}
+			if err := s.answered(ctx, q.t, org, who, a.ID, said); err != nil {
+				return err
+			}
+		}
 		return s.keepTask(ctx, q, org, cur, next, w)
 	})
 	return stands, err
+}
+
+// Answered is what else is done, in the transaction t, where who
+// answers the question of a task in words said.
+type Answered func(ctx context.Context, t pgx.Tx, org grn.GRN, who, question, said string) error
+
+// OnAnswered is the store that runs fn with every answer it keeps.
+func (s *Store) OnAnswered(fn Answered) *Store {
+	out := *s
+	out.answered = fn
+	return &out
 }
 
 // WithdrawQuestion implements document.TaskStore.
