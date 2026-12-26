@@ -825,6 +825,7 @@ fn principal_of<T>(request: &Request<T>) -> Result<Principal, ServiceError> {
 
 /// One question with each field resolved against the request's
 /// defaults.
+#[derive(Clone, Copy)]
 pub(crate) struct Question<'a> {
     pub(crate) subject: Option<&'a proto::Subject>,
     pub(crate) action: Option<&'a proto::Action>,
@@ -943,7 +944,7 @@ fn or_refused<T>(
 
 /// The actions a bot does for a person, which the person is the
 /// principal of only as its owner (ADR-0374 decision 4).
-const ACTED_ACTIONS: [&str; 4] = [
+pub(crate) const ACTED_ACTIONS: [&str; 4] = [
     "iam:message.send",
     "iam:bot.tool-call",
     "iam:bot.site-reach",

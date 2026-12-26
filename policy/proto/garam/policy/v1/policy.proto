@@ -467,6 +467,16 @@ message TryPolicyResponse {
   TrialDecision now = 3;
   // applied is what would be decided with the text in force.
   TrialDecision applied = 4;
+  // for_owner is set for a bot a user owns where what is decided for it
+  // acting for that user differs from now or applied, which are what is
+  // decided for it acting on its own.
+  TrialPair for_owner = 5;
+}
+
+// TrialPair is what is decided today and with the text in force.
+message TrialPair {
+  TrialDecision now = 1;
+  TrialDecision applied = 2;
 }
 
 // TrialDecision is one decision of a trial.

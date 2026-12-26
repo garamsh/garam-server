@@ -339,11 +339,12 @@ async fn a_text_a_save_would_refuse_and_a_missing_value_decide_nothing(pool: PgP
         .unwrap();
     assert!(answer.needs.is_empty());
     assert_ne!(answer.now(), Unspecified);
-    let actor: String = sqlx::query_scalar("SELECT actor FROM audit_trials")
+    // A bot no user owns is asked about on its own alone.
+    let asked: (String, Option<String>) = sqlx::query_as("SELECT subject, actor FROM audit_trials")
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(actor, BOT.1);
+    assert_eq!(asked, (BOT.1.to_owned(), None));
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]
@@ -357,4 +358,173 @@ async fn a_trial_that_cannot_be_recorded_is_not_answered(pool: PgPool) {
         .unwrap();
 
     refused(service.attempt(OWEN, watching()).await, Code::Unavailable);
+}
+
+/// lee's own bot, which holds the role lee holds.
+const OWNED: Named = ("Iam::Bot", "grn:acme/iam/bot/lee-bot");
+
+async fn register_lees_bot(pool: &PgPool) {
+    let engine = Engine::load().unwrap();
+    let owned = EntityChange::upsert(
+        &engine,
+        uid(OWNED),
+        1,
+        Upsert {
+            org: Some(uid(ORG)),
+            parents: vec![uid(MEMBERS), uid(ORG)],
+            owner: Some(uid(LEE)),
+            ..Upsert::default()
+        },
+    )
+    .unwrap();
+    EntityStore::new(pool.clone(), engine.clone())
+        .apply(&[owned])
+        .await
+        .unwrap();
+    let store = PolicyStore::new(pool.clone());
+    link(
+        &store,
+        &engine,
+        Role::Member,
+        OWNED,
+        "grn:acme/iam/policy/lee-bot",
+    )
+    .await;
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_person_is_not_tried_on_what_a_person_does_only_through_a_bot(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool.clone()).await;
+    for (action, context) in [
+        ("iam:message.send", None),
+        ("iam:bot.tool-call", Some(("tool", "shell"))),
+        ("iam:bot.site-reach", Some(("site", "example.com"))),
+        ("iam:bot.secret-use", Some(("secret", "key"))),
+    ] {
+        let asked = Trying {
+            action,
+            context: context.into_iter().collect(),
+            ..watching()
+        };
+        let status = service.attempt(OWEN, asked).await.unwrap_err();
+        assert_eq!(status.code(), Code::InvalidArgument, "{action}: {status}");
+        assert_eq!(status.message(), "this action is tried with a bot");
+    }
+    assert_eq!(count(&pool, "audit_trials").await, 0);
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn an_owned_bot_is_tried_on_its_own_and_for_its_owner(pool: PgPool) {
+    use pb::TrialDecision::{Allow, Deny};
+    seed(&pool).await;
+    register_lees_bot(&pool).await;
+    let mut service = platform(pool.clone()).await;
+    let reading = |text| Trying {
+        kind: pb::PolicyKind::Guardrail,
+        text,
+        subject: OWNED,
+        action: "iam:org.read",
+        resource: ORG,
+        ..watching()
+    };
+
+    let not_lee = r#"forbid (
+    principal == Iam::User::"grn:acme/iam/user/lee",
+    action == Iam::Action::"org.read",
+    resource
+);"#;
+    let answer = service.attempt(ADA, reading(not_lee)).await.unwrap();
+    assert_eq!(decided(&answer), (Allow, Allow), "on its own");
+    let for_owner = answer.for_owner.expect("it differs for the owner");
+    assert_eq!((for_owner.now(), for_owner.applied()), (Allow, Deny));
+    assert_eq!(count(&pool, "audit_trials").await, 2);
+
+    let neither = service
+        .attempt(ADA, reading(NO_ONE_WATCHES_BOT))
+        .await
+        .unwrap();
+    assert_eq!(decided(&neither), (Allow, Allow));
+    assert!(neither.for_owner.is_none(), "one answer where both agree");
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_text_naming_what_the_asker_cannot_read_is_answered_as_what_is_not_there(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool.clone()).await;
+    let hidden = r#"forbid (
+    principal == Iam::User::"grn:acme/iam/user/ada",
+    action == Iam::Action::"bot.read",
+    resource
+);"#;
+    service
+        .create(Some(ADA), "hide", guardrail(hidden))
+        .await
+        .unwrap();
+    service.activate(Some(ADA), "hide").await.unwrap();
+    service
+        .create(Some(OWEN), "named", guardrail(NO_ONE_WATCHES_BOT))
+        .await
+        .unwrap();
+    let asking = |text| Trying {
+        kind: pb::PolicyKind::Guardrail,
+        text,
+        action: "iam:org.read",
+        resource: ORG,
+        ..watching()
+    };
+    let clean = r#"forbid (principal, action == Iam::Action::"org.read", resource);"#;
+    service.attempt(ADA, asking(clean)).await.unwrap();
+
+    // The bot ada may not read, a page that is not there, its listing,
+    // and a listing whose name says no page.
+    for text in [
+        NO_ONE_WATCHES_BOT,
+        r#"forbid (principal, action, resource in Iam::Document::"grn:acme/iam/document/none");"#,
+        r#"forbid (principal in Iam::Listing::"grn:acme/iam/listing/none-view", action, resource);"#,
+        r#"forbid (principal in Iam::Listing::"grn:acme/iam/listing/none", action, resource);"#,
+        r#"forbid (principal == Iam::User::"grn:acme/iam/user/nobody", action, resource);"#,
+    ] {
+        let status = service.attempt(ADA, asking(text)).await.unwrap_err();
+        assert_eq!(status.code(), Code::NotFound, "{text}: {status}");
+    }
+    // The text that would be replaced names it too.
+    let replacing = Trying {
+        policy: policy_of("named"),
+        ..asking(clean)
+    };
+    let status = service.attempt(ADA, replacing).await.unwrap_err();
+    assert_eq!(status.code(), Code::NotFound, "{status}");
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_policy_the_asker_cannot_read_is_not_tried_in_its_place(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool.clone()).await;
+    let hidden = r#"forbid (
+    principal == Iam::User::"grn:acme/iam/user/ada",
+    action == Iam::Action::"policy.read",
+    resource
+);"#;
+    service
+        .create(Some(ADA), "hide", guardrail(hidden))
+        .await
+        .unwrap();
+    service.activate(Some(ADA), "hide").await.unwrap();
+    for policy in ["hide", "none"] {
+        let replacing = Trying {
+            kind: pb::PolicyKind::Guardrail,
+            text: r#"forbid (principal, action == Iam::Action::"org.read", resource);"#,
+            policy: policy_of(policy),
+            action: "iam:org.read",
+            resource: ORG,
+            ..watching()
+        };
+        let status = service.attempt(ADA, replacing).await.unwrap_err();
+        assert_eq!(status.code(), Code::NotFound, "{policy}: {status}");
+    }
 }

@@ -6,10 +6,9 @@ use sqlx::{PgExecutor, PgPool};
 
 use crate::denial::MAX_FIELD_BYTES;
 use crate::error::Error;
-use crate::read::RETENTION_DAYS;
 
-/// How many live trial records an organization holds. Past it a trial
-/// that matches none is not recorded, and so not answered.
+/// How many trial records an organization holds. A trial that matches
+/// none past it takes the place of the one tried longest ago.
 pub const MAX_LIVE_TRIALS: i64 = 10_000;
 
 /// What one side of a trial decided.
@@ -113,18 +112,17 @@ pub(crate) async fn record(pool: &PgPool, trial: &Trial<'_>) -> Result<(), Error
         return Err(Error::Unrecordable("no organization is held"));
     }
     if !collapse(&mut *transaction, trial.org, &identity).await? {
-        let live: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM audit_trials
-             WHERE org_grn = $1 AND last_at > now() - make_interval(days => $2)",
+        sqlx::query(
+            "DELETE FROM audit_trials WHERE id IN (
+                 SELECT id FROM audit_trials WHERE org_grn = $1
+                 ORDER BY last_at DESC, id DESC OFFSET $2
+             )",
         )
         .bind(trial.org)
-        .bind(RETENTION_DAYS)
-        .fetch_one(&mut *transaction)
+        .bind(MAX_LIVE_TRIALS - 1)
+        .execute(&mut *transaction)
         .await
         .map_err(Error::Store)?;
-        if live >= MAX_LIVE_TRIALS {
-            return Err(Error::Unrecordable("the organization holds too many"));
-        }
         sqlx::query(
             "INSERT INTO audit_trials
                  (org_grn, service, asker, subject, actor, action, resource,

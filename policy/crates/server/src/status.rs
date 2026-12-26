@@ -54,6 +54,10 @@ pub(crate) enum ServiceError {
     /// there: the two are answered alike (ADR-0430).
     #[error("there is nothing here for you to try")]
     NotTriable,
+    /// A trial of a person taking an action a person takes only as the
+    /// owner a bot acts for.
+    #[error("this action is tried with a bot")]
+    TriedWithABot,
     /// A trial whose record could not be written.
     #[error("the trial could not be recorded")]
     TrialUnrecorded(#[source] audit::Error),
@@ -170,6 +174,7 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
         | ServiceError::Malformed(_)
         | ServiceError::Grounds(_)
         | ServiceError::Actor(_)
+        | ServiceError::TriedWithABot
         | ServiceError::TooManyEvaluations { .. }
         | ServiceError::TooManyChanges { .. }
         | ServiceError::Decision(Error::Evaluation(_) | Error::Entities(_)) => {

@@ -669,7 +669,7 @@ async fn a_trial_is_not_recorded_for_an_unheld_organization_or_with_a_long_field
 
 #[sqlx::test(migrator = "MIGRATIONS")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
-async fn past_the_cap_a_new_trial_is_refused_and_a_matching_one_collapses(pool: PgPool) {
+async fn past_the_cap_a_new_trial_takes_the_place_of_the_oldest(pool: PgPool) {
     hold(&pool, ACME).await;
     let recorder = Recorder::new(pool.clone());
     recorder.trial(&trial(LEE)).await.unwrap();
@@ -686,8 +686,16 @@ async fn past_the_cap_a_new_trial_is_refused_and_a_matching_one_collapses(pool: 
     .await
     .unwrap();
 
-    assert!(recorder.trial(&trial(BOT)).await.is_err());
-    recorder.trial(&trial(LEE)).await.unwrap();
+    // The filled rows are one transaction's, so the one written before
+    // them is the oldest.
+    recorder.trial(&trial(BOT)).await.unwrap();
+    let held: (i64, i64) =
+        sqlx::query_as("SELECT count(*), count(*) FILTER (WHERE subject = $1) FROM audit_trials")
+            .bind(LEE)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(held, (MAX_LIVE_TRIALS, 0));
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]
