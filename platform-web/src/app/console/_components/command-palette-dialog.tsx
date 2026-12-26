@@ -577,14 +577,14 @@ export function CommandPaletteDialog({
                       {t("cowork.w.trash")}
                     </CommandItem>
                   )}
-                  {cowork?.org === org && cowork.drawers && cowork.mayWrite && (
+                  {cowork?.org === org && cowork.folders && cowork.mayWrite && (
                     <CommandItem
-                      value="section cowork drawer"
-                      keywords={[t("cowork.w.newDrawer"), t("nav.cowork")]}
+                      value="section cowork folder"
+                      keywords={[t("cowork.w.newFolder"), t("nav.cowork")]}
                       onSelect={() => run(() => void create(true))}
                     >
                       <Archive />
-                      {t("cowork.w.newDrawer")}
+                      {t("cowork.w.newFolder")}
                     </CommandItem>
                   )}
                   {cowork?.org === org && cowork.memory && (

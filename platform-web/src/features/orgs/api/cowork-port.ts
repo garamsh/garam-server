@@ -63,7 +63,7 @@ const SHARING_KEPT_MS = 60_000;
 /** How often an open page is read again for what others wrote. */
 export const LIVE_MS = 5000;
 
-// The facts of a page a drawer's list is ordered by, as the server names
+// The facts of a page a folder's list is ordered by, as the server names
 // them. Its own order is no sort.
 const SORTS = {
   title: "title",
@@ -295,12 +295,12 @@ export function createCoworkPort(
       ),
     );
   };
-  // A server that knows no drawers answers a sheet without the mark; the
+  // A server that knows no folders answers a sheet without the mark; the
   // page it made or changed stays.
   const marked = (page: Page, on: boolean) => {
-    if (on && pages.get(page.id)?.sheet.drawer !== true) {
-      throw Object.assign(new Error("no drawers"), {
-        code: "cowork.drawer_unknown",
+    if (on && pages.get(page.id)?.sheet.folder !== true) {
+      throw Object.assign(new Error("no folders"), {
+        code: "cowork.folder_unknown",
       });
     }
     return page;
@@ -330,15 +330,15 @@ export function createCoworkPort(
           await writes.createPage(org, {
             ...(parent !== null && { parent }),
             ...(after !== undefined && { after }),
-            ...(options?.drawer && { drawer: true }),
+            ...(options?.folder && { folder: true }),
           }),
         ),
       );
-      return options?.drawer ? marked(made, true) : made;
+      return options?.folder ? marked(made, true) : made;
     },
-    async setDrawer(id, on) {
+    async setFolder(id, on) {
       return marked(
-        await changeSheet(id, (sheet) => ({ ...sheet, drawer: on })),
+        await changeSheet(id, (sheet) => ({ ...sheet, folder: on })),
         on,
       );
     },

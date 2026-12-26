@@ -5,7 +5,7 @@ import { delay, HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { CommandPalette } from "@/app/console/_components/command-palette";
-import { AskedDrawer } from "@/app/console/_components/cowork/asked-drawer";
+import { AskedFolder } from "@/app/console/_components/cowork/asked-folder";
 import { CoworkNewPage } from "@/app/console/_components/cowork/entered";
 import { CoworkRowMore } from "@/app/console/_components/cowork/row-actions";
 import { ReportShellCowork } from "@/app/console/_components/cowork/report";
@@ -35,7 +35,7 @@ vi.stubGlobal(
   },
 );
 
-// Opens the palette, where a drawer is made.
+// Opens the palette, where a folder is made.
 const palette = async () => {
   stubLocalStorage();
   await userEvent.keyboard("{Control>}k{/Control}");
@@ -332,13 +332,13 @@ describe("the Cowork row", () => {
     );
   const more = () =>
     screen.getByRole("button", { name: en["cowork.w.rowMore"] });
-  /** What the server says about drawers and the caller's write. */
-  const answers = (drawers: boolean, write: "allow" | "deny" = "allow") => {
+  /** What the server says about folders and the caller's write. */
+  const answers = (folders: boolean, write: "allow" | "deny" = "allow") => {
     const asked = vi.fn();
     server.use(
       http.get(`${BASE}/page-tree`, () => {
         asked();
-        return HttpResponse.json({ pages: [PLAN], drawers });
+        return HttpResponse.json({ pages: [PLAN], folders });
       }),
       http.post(`${API_URL}/v1/orgs/acme/permission-checks`, () =>
         HttpResponse.json({
@@ -357,18 +357,18 @@ describe("the Cowork row", () => {
         people={[{ id: BOB, name: "Bob", bot: false, you: true, owner: false }]}
         teams={[]}
         timeZone="Asia/Seoul"
-        drawers
+        folders
         mayWrite
       />
-      <AskedDrawer org="acme" read={read} />
+      <AskedFolder org="acme" read={read} />
     </LocaleProvider>
   );
 
   it.each([
-    ["the server keeps no drawers", false, "allow"],
+    ["the server keeps no folders", false, "allow"],
     ["the caller may not write", true, "deny"],
-  ] as const)("offers no new drawer where %s", async (_, drawers, write) => {
-    const asked = answers(drawers, write);
+  ] as const)("offers no new folder where %s", async (_, folders, write) => {
+    const asked = answers(folders, write);
     row();
 
     await userEvent.setup().click(more());
@@ -377,7 +377,7 @@ describe("the Cowork row", () => {
     await new Promise((done) => setTimeout(done, 50));
 
     expect(
-      screen.queryByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
+      screen.queryByRole("menuitem", { name: en["cowork.w.newFolder"] }),
     ).not.toBeInTheDocument();
   });
 
@@ -395,7 +395,7 @@ describe("the Cowork row", () => {
 
     await user.click(more());
     await user.click(
-      await screen.findByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
+      await screen.findByRole("menuitem", { name: en["cowork.w.newFolder"] }),
     );
     render(report(false)).unmount();
     render(report(true));
@@ -416,7 +416,7 @@ describe("the Cowork row", () => {
     expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/trash");
   });
 
-  it("asks Cowork's screen for a new drawer, which makes one", async () => {
+  it("asks Cowork's screen for a new folder, which makes one", async () => {
     const made: unknown[] = [];
     server.use(
       http.post(`${BASE}/pages`, async ({ request }) => {
@@ -424,7 +424,7 @@ describe("the Cowork row", () => {
         return HttpResponse.json({
           ...PLAN,
           id: "p-new",
-          sheet: { properties: [], views: [], drawer: true },
+          sheet: { properties: [], views: [], folder: true },
         });
       }),
     );
@@ -434,7 +434,7 @@ describe("the Cowork row", () => {
 
     await user.click(more());
     await user.click(
-      await screen.findByRole("menuitem", { name: en["cowork.w.newDrawer"] }),
+      await screen.findByRole("menuitem", { name: en["cowork.w.newFolder"] }),
     );
     expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork");
     render(report(true));
@@ -442,7 +442,7 @@ describe("the Cowork row", () => {
     await vi.waitFor(() =>
       expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/p-new"),
     );
-    expect(made).toEqual([{ after: "p-plan", drawer: true }]);
+    expect(made).toEqual([{ after: "p-plan", folder: true }]);
   });
 
   it("offers Cowork in a new tab from its menu", async () => {
@@ -564,30 +564,30 @@ describe("moving a page to the trash from a list", () => {
   });
 });
 
-describe("drawers in the tree", () => {
-  const drawer = coworkPage({
-    id: "p-drawer",
+describe("folders in the tree", () => {
+  const folder = coworkPage({
+    id: "p-folder",
     title: "Scans",
     position: "c",
-    sheet: { properties: [], views: [], drawer: true },
+    sheet: { properties: [], views: [], folder: true },
   });
-  const column = (drawers: boolean) =>
+  const column = (folders: boolean) =>
     render(
       <LocaleProvider locale="en">
         <ReportShellCowork
           org="acme"
           tree={[
-            drawer,
+            folder,
             coworkPage({
               id: "p-file",
               title: "Receipt",
               kind: "file",
-              parent: "p-drawer",
+              parent: "p-folder",
               file: { mediaType: "application/pdf", bytes: 9 },
             }),
           ]}
           pins={[]}
-          drawers={drawers}
+          folders={folders}
           people={[]}
           teams={[]}
           timeZone="Asia/Seoul"
@@ -605,7 +605,7 @@ describe("drawers in the tree", () => {
     await screen.findByRole("treeitem", { name: /Scans/ });
     await palette();
     expect(
-      screen.queryByRole("option", { name: en["cowork.w.newDrawer"] }),
+      screen.queryByRole("option", { name: en["cowork.w.newFolder"] }),
     ).toBeNull();
   });
 
@@ -614,7 +614,7 @@ describe("drawers in the tree", () => {
     server.use(
       http.post(`${BASE}/pages`, async ({ request }) => {
         made.push(await request.json());
-        return HttpResponse.json({ ...drawer, id: "p-new" });
+        return HttpResponse.json({ ...folder, id: "p-new" });
       }),
     );
     column(true);
@@ -622,16 +622,16 @@ describe("drawers in the tree", () => {
 
     await palette();
     await user.click(
-      await screen.findByRole("option", { name: en["cowork.w.newDrawer"] }),
+      await screen.findByRole("option", { name: en["cowork.w.newFolder"] }),
     );
 
     await vi.waitFor(() =>
       expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/p-new"),
     );
-    expect(made).toEqual([{ after: "p-drawer", drawer: true }]);
+    expect(made).toEqual([{ after: "p-folder", folder: true }]);
   });
 
-  it("draws no row for a drawer's file", async () => {
+  it("draws no row for a folder's file", async () => {
     column(true);
     const user = userEvent.setup();
 
@@ -643,14 +643,14 @@ describe("drawers in the tree", () => {
   });
 });
 
-describe("drawers in the tree", () => {
+describe("folders in the tree", () => {
   const sheet = { properties: [], views: [] };
   const DRAWER = coworkPage({
-    id: "p-drawer",
+    id: "p-folder",
     title: "Scans",
     position: "c",
     access: { role: "manage", own: false },
-    sheet: { ...sheet, drawer: true },
+    sheet: { ...sheet, folder: true },
   });
   const column = (
     over: Partial<Parameters<typeof ReportShellCowork>[0]> = {},
@@ -667,7 +667,7 @@ describe("drawers in the tree", () => {
           teams={[]}
           timeZone="Asia/Seoul"
           mayWrite
-          drawers
+          folders
           {...over}
         />
         <CommandPalette orgs={[{ slug: "acme", name: "Acme" }]} />
@@ -679,31 +679,31 @@ describe("drawers in the tree", () => {
     const row = await screen.findByRole("treeitem", { name });
     fireEvent.keyDown(row, { key: "F10", shiftKey: true });
   };
-  const newDrawer = () =>
-    screen.queryByRole("option", { name: en["cowork.w.newDrawer"] });
-  const toDrawer = () =>
-    screen.queryByRole("menuitem", { name: en["cowork.w.makeDrawer"] });
+  const newFolder = () =>
+    screen.queryByRole("option", { name: en["cowork.w.newFolder"] });
+  const toFolder = () =>
+    screen.queryByRole("menuitem", { name: en["cowork.w.makeFolder"] });
 
-  it("offers no new drawer to a caller who may not write", async () => {
+  it("offers no new folder to a caller who may not write", async () => {
     column({ mayWrite: false });
     await screen.findByRole("treeitem", { name: /Plan/ });
     await palette();
 
-    expect(newDrawer()).toBeNull();
+    expect(newFolder()).toBeNull();
   });
 
-  it("offers nothing of drawers where the server keeps none", async () => {
-    column({ drawers: false });
+  it("offers nothing of folders where the server keeps none", async () => {
+    column({ folders: false });
     await menu(/Plan/);
 
     expect(await screen.findByRole("menu")).toBeInTheDocument();
-    expect(toDrawer()).toBeNull();
+    expect(toFolder()).toBeNull();
     await userEvent.keyboard("{Escape}");
     await palette();
-    expect(newDrawer()).toBeNull();
+    expect(newFolder()).toBeNull();
   });
 
-  it("marks a page a drawer from its menu", async () => {
+  it("marks a page a folder from its menu", async () => {
     const sent: unknown[] = [];
     server.use(
       http.get(`${BASE}/pages/p-plan`, () => HttpResponse.json(PLAN)),
@@ -711,20 +711,20 @@ describe("drawers in the tree", () => {
         sent.push(await request.json());
         return HttpResponse.json({
           ...PLAN,
-          sheet: { ...sheet, drawer: true },
+          sheet: { ...sheet, folder: true },
         });
       }),
     );
     column();
     await menu(/Plan/);
-    await userEvent.click(toDrawer()!);
+    await userEvent.click(toFolder()!);
 
     await vi.waitFor(() =>
-      expect(sent).toMatchObject([{ sheet: { drawer: true } }]),
+      expect(sent).toMatchObject([{ sheet: { folder: true } }]),
     );
   });
 
-  it("sends the files let go on a drawer's row, and says a folder is not", async () => {
+  it("sends the files let go on a folder's row, and says a folder is not", async () => {
     const asked: unknown[] = [];
     server.use(
       http.get("*/api/v1/orgs/acme/cowork/usage", () =>
@@ -764,10 +764,10 @@ describe("drawers in the tree", () => {
     });
 
     expect(
-      await screen.findByText(en["cowork.w.drawer.noFolders"]),
+      await screen.findByText(en["cowork.w.folder.noDirectories"]),
     ).toBeInTheDocument();
     await vi.waitFor(() =>
-      expect(asked).toEqual([{ name: "a.txt", size: 3, parent: "p-drawer" }]),
+      expect(asked).toEqual([{ name: "a.txt", size: 3, parent: "p-folder" }]),
     );
   });
 
@@ -778,9 +778,9 @@ describe("drawers in the tree", () => {
     );
     column();
     await menu(/Plan/);
-    await userEvent.click(toDrawer()!);
+    await userEvent.click(toFolder()!);
 
-    expect(await screen.findByText(en["cowork.noDrawers"])).toBeInTheDocument();
+    expect(await screen.findByText(en["cowork.noFolders"])).toBeInTheDocument();
   });
 
   it("says that only a page was made where the mark was lost", async () => {
@@ -788,16 +788,16 @@ describe("drawers in the tree", () => {
     column();
     await screen.findByRole("treeitem", { name: /Plan/ });
     await palette();
-    await userEvent.click(newDrawer()!);
+    await userEvent.click(newFolder()!);
 
     expect(
-      await screen.findByText(en["cowork.pageNoDrawer"]),
+      await screen.findByText(en["cowork.pageNoFolder"]),
     ).toBeInTheDocument();
   });
 
-  it("says a drawer put inside a page is drawn as a page there", async () => {
+  it("says a folder put inside a page is drawn as a page there", async () => {
     server.use(
-      http.post(`${BASE}/pages/p-drawer/move`, () => HttpResponse.json(DRAWER)),
+      http.post(`${BASE}/pages/p-folder/move`, () => HttpResponse.json(DRAWER)),
     );
     column();
     const row = await screen.findByRole("treeitem", { name: /Scans/ });

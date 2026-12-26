@@ -69,6 +69,19 @@ type keptSheet struct {
 	OwnSheet bool `json:"ownSheet,omitempty"`
 }
 
+// UnmarshalJSON reads the sheet and then the mark beside it: the
+// sheet's own UnmarshalJSON, promoted, would read the sheet alone.
+func (k *keptSheet) UnmarshalJSON(b []byte) error {
+	var mark struct {
+		OwnSheet bool `json:"ownSheet"`
+	}
+	if err := json.Unmarshal(b, &mark); err != nil {
+		return err
+	}
+	k.OwnSheet = mark.OwnSheet
+	return k.Sheet.UnmarshalJSON(b)
+}
+
 // decodeSheet reads the sheet column, null or JSON's null where the
 // page never was given one, and whether the page has it only for its
 // own properties.
@@ -572,7 +585,7 @@ func (s *Store) Drawers(ctx context.Context, org grn.GRN) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if cowork.IsDrawer(cowork.PageKindPage, "", sheet) {
+		if cowork.IsFolder(cowork.PageKindPage, "", sheet) {
 			out = append(out, uuidString(r.ID))
 		}
 	}

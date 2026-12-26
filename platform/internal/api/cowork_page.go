@@ -208,8 +208,23 @@ func sheetToAPI(sheet cowork.Sheet) apigen.CoworkSheet {
 	return out
 }
 
+// sheetFromAPI refuses a sheet that names the folder mark both ways and
+// differs, which reading it as JSON would settle without a word.
 func sheetFromAPI(sheet apigen.CoworkSheet) (cowork.Sheet, error) {
+	if _, err := cowork.Mark(sheet.Folder, sheet.Drawer); err != nil {
+		return cowork.Sheet{}, err
+	}
 	return convert[cowork.Sheet](sheet)
+}
+
+// asNamed is err as a request is answered that named the folder mark
+// folder, drawer, both or neither: one that said drawer alone is from
+// before ADR-0439 and reads that name's code.
+func asNamed(err error, folder, drawer *bool) error {
+	if folder == nil && drawer != nil {
+		return cowork.UnderOldName(err)
+	}
+	return err
 }
 
 func propertyValues(p document.Properties) apigen.CoworkPropertyValues {
@@ -325,8 +340,12 @@ func pageDraftFromAPI(body apigen.CoworkPageDraft) (document.NodeDraft, error) {
 	if body.Kind != nil {
 		d.Kind = document.NodeKind(*body.Kind)
 	}
-	if body.Drawer != nil && *body.Drawer {
-		sheet := cowork.NewDrawer()
+	mark, err := cowork.Mark(body.Folder, body.Drawer)
+	if err != nil {
+		return document.NodeDraft{}, err
+	}
+	if mark != nil && *mark {
+		sheet := cowork.NewFolder()
 		d.Sheet = &sheet
 	}
 	return d, nil
@@ -478,7 +497,7 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 	ctx, raised := s.recording(r.Context())
 	n, err := s.createPage(ctx, r, c, d)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, asNamed(err, body.Folder, body.Drawer))
 		return
 	}
 	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
@@ -652,7 +671,7 @@ func (s *Server) ChangeCoworkPageSheet(w http.ResponseWriter, r *http.Request, o
 	}
 	n, err := s.cowork.ChangeSheet(r.Context(), c.org, c.user.GRN.String(), id, sheet, body.Version, writable)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, asNamed(err, body.Sheet.Folder, body.Sheet.Drawer))
 		return
 	}
 	s.writePage(w, r, c, http.StatusOK, n, said{sheet: &sheet})
@@ -918,11 +937,12 @@ func (s *Server) descendants(ctx context.Context, c *caller, id string) (map[str
 }
 
 // pageList is the answer of the list of pages and of the tree, saying
-// that this server knows drawers (ADR-0388): a client offers them only
-// where an answer says so.
+// that this server knows folders (ADR-0388), also under the name they
+// had before ADR-0439: a client offers them only where an answer says
+// so.
 func pageList(nodes []document.Node, a map[string]pageFacts, next *string) apigen.CoworkPageList {
-	drawers := true
-	return apigen.CoworkPageList{Pages: pagesToAPI(nodes, a), NextPageToken: next, Drawers: &drawers}
+	folders := true
+	return apigen.CoworkPageList{Pages: pagesToAPI(nodes, a), NextPageToken: next, Folders: &folders, Drawers: &folders}
 }
 
 func (s *Server) writePages(w http.ResponseWriter, r *http.Request, c *caller, nodes []document.Node) {

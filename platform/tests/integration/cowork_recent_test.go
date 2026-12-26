@@ -62,7 +62,7 @@ func TestCoworkRecent_CountsNoAttachmentAndNoDrawer(t *testing.T) {
 		return n
 	}
 
-	sheet := cowork.NewDrawer()
+	sheet := cowork.NewFolder()
 	drawer := made(document.NodeDraft{Title: "Budget", Sheet: &sheet})
 	held := made(document.NodeDraft{Title: "prices.xlsx", Kind: document.NodeFile, Parent: drawer.ID})
 	notes := made(document.NodeDraft{Title: "Notes"})

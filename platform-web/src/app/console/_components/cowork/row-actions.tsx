@@ -10,15 +10,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
-import { offersNewDrawer } from "@/features/orgs/actions";
+import { offersNewFolder } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { coworkHref } from "./links";
-import { askNewDrawer } from "./new-page";
+import { askNewFolder } from "./new-page";
 
 /**
  * What the sidebar's Cowork row offers without entering it: Cowork in a
- * new tab, a new drawer and its trash (ADR-0423).
+ * new tab, a new folder and its trash (ADR-0423).
  */
 export function CoworkRowMore({
   org,
@@ -29,11 +29,11 @@ export function CoworkRowMore({
 }) {
   const t = useTranslator();
   const router = useRouter();
-  const [drawers, setDrawers] = useState(false);
+  const [folders, setFolders] = useState(false);
   const ask = (open: boolean) => {
     if (!open) return;
-    // A question that fails offers no drawer.
-    offersNewDrawer(org).then(setDrawers, () => setDrawers(false));
+    // A question that fails offers no folder.
+    offersNewFolder(org).then(setFolders, () => setFolders(false));
   };
   return (
     <DropdownMenu onOpenChange={ask}>
@@ -53,15 +53,15 @@ export function CoworkRowMore({
             {t("shell.openNewTab")}
           </a>
         </DropdownMenuItem>
-        {drawers && (
+        {folders && (
           <DropdownMenuItem
             onSelect={() => {
               onNavigate?.();
-              askNewDrawer(org);
+              askNewFolder(org);
               router.push(coworkHref(org));
             }}
           >
-            {t("cowork.w.newDrawer")}
+            {t("cowork.w.newFolder")}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
