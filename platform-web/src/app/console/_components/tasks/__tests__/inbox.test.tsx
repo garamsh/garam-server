@@ -562,6 +562,23 @@ describe("what a row and the lists do", () => {
     expect(noticesTab()).toHaveTextContent("Notifications1");
   });
 
+  it("draws no filter for one organization, and keeps no choice", async () => {
+    answerTasks(tasks());
+    inbox();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Globex" }),
+    );
+    const [asked, own] = tasks();
+    answerTasks([asked!, { ...own!, org: "acme", orgName: "Acme" }]);
+
+    again();
+
+    expect(await screen.findByText("Review the plan")).toBeInTheDocument();
+    expect(screen.getByText("My own note")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Globex" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "All" })).toBeNull();
+  });
+
   it("narrows both lists, and holds the choice as the Inbox is left", async () => {
     answerTasks(tasks(), {}, [
       notice("n1", "acme", "Acme notice"),

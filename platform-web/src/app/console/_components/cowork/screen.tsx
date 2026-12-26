@@ -84,6 +84,8 @@ import { ViewActions } from "./view-actions";
 import { trashPage } from "./trash-page";
 import { sortStore } from "./sort-store";
 import { wideStore } from "./wide-store";
+import { layoutStore } from "./layout-store";
+import { startOf } from "./peek";
 import { holdOpenPage } from "./open-page";
 import { withoutFiles } from "./without-files";
 import { useWebTasks } from "../tasks/task-env";
@@ -367,6 +369,10 @@ function Screen({
   // at this browser would otherwise read by.
   const widths = useMemo(
     () => (viewer ? wideStore(viewer, org) : undefined),
+    [viewer, org],
+  );
+  const layouts = useMemo(
+    () => (viewer ? layoutStore(viewer, org) : undefined),
     [viewer, org],
   );
   // The tree copies the open page only once its words are kept.
@@ -1015,6 +1021,11 @@ function Screen({
               kept: reload,
               find: () => setFinding(id),
               sortBy,
+              layouts: hydrated ? layouts : undefined,
+              // The start of a page's words, for its card: the shared
+              // screen asks only of cards in sight, a few at a time.
+              peek: (child) =>
+                port.getPage(child).then((read) => startOf(read.blocks)),
               // The list stays one read in part while more of it is on
               // its way, and asks for nothing further until that is in.
               showMore:

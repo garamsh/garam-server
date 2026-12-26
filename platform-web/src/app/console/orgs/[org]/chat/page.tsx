@@ -493,6 +493,7 @@ function Pane({
   return (
     <section
       data-fill
+      data-pinned
       data-thread={thread ? "" : undefined}
       className="flex h-[calc(100dvh-var(--spacing-topbar))] min-h-0 flex-col overflow-y-auto data-thread:h-dvh md:h-dvh"
     >
