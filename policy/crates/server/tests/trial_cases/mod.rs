@@ -528,3 +528,103 @@ async fn a_policy_the_asker_cannot_read_is_not_tried_in_its_place(pool: PgPool) 
         assert_eq!(status.code(), Code::NotFound, "{policy}: {status}");
     }
 }
+
+/// Whether ada's trial of `text` over the organization is answered, a
+/// text that is refused being answered as what is not there.
+async fn ada_tries(service: &mut Platform, text: &'static str) -> Result<(), Code> {
+    let trying = Trying {
+        kind: pb::PolicyKind::Guardrail,
+        text,
+        action: "iam:org.read",
+        resource: ORG,
+        ..watching()
+    };
+    match service.attempt(ADA, trying).await {
+        Ok(answer) => {
+            assert!(answer.problems.is_empty(), "{text}: {:?}", answer.problems);
+            Ok(())
+        }
+        Err(status) => Err(status.code()),
+    }
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_name_in_a_list_or_a_condition_is_read_as_one_in_the_scope(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool.clone()).await;
+    let listed = r#"forbid (principal, action == Iam::Action::"org.read", resource)
+        unless { principal in [Iam::User::"grn:acme/iam/user/lee", Iam::User::"grn:acme/iam/user/ada"] };"#;
+    let listing_a_stranger = r#"forbid (principal, action == Iam::Action::"org.read", resource)
+        unless { principal in [Iam::User::"grn:acme/iam/user/lee", Iam::User::"grn:acme/iam/user/nobody"] };"#;
+    let conditioned = r#"forbid (principal, action == Iam::Action::"org.read", resource)
+        unless { principal == Iam::User::"grn:acme/iam/user/lee" };"#;
+    let conditioning_on_a_stranger = r#"forbid (principal, action == Iam::Action::"org.read", resource)
+        unless { principal == Iam::User::"grn:acme/iam/user/nobody" };"#;
+
+    for readable in [listed, conditioned] {
+        ada_tries(&mut service, readable).await.unwrap();
+    }
+    for absent in [listing_a_stranger, conditioning_on_a_stranger] {
+        assert_eq!(
+            ada_tries(&mut service, absent).await,
+            Err(Code::NotFound),
+            "{absent}"
+        );
+    }
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn members_are_read_as_their_organization_and_a_kind_nothing_reads_is_refused(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool.clone()).await;
+    let own = r#"forbid (principal in Iam::OrgMembers::"grn:root/iam/org/acme", action == Iam::Action::"org.read", resource);"#;
+    let unreadable = r#"forbid (principal, action == Iam::Action::"org.read", resource)
+        unless { principal == Iam::App::"grn:acme/iam/app/a" };"#;
+
+    ada_tries(&mut service, own).await.unwrap();
+    assert_eq!(
+        ada_tries(&mut service, unreadable).await,
+        Err(Code::NotFound)
+    );
+
+    // Nor is such a kind tried against, by one who reads everything.
+    let against = Trying {
+        resource: MEMBERS,
+        ..watching()
+    };
+    let status = service.attempt(OWEN, against).await.unwrap_err();
+    assert_eq!(status.code(), Code::NotFound, "{status}");
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn an_instance_is_read_as_its_installation(pool: PgPool) {
+    const INSTANCE: Named = ("Iam::Instance", "grn:acme/iam/instance/one");
+    seed(&pool).await;
+    let engine = Engine::load().unwrap();
+    EntityStore::new(pool.clone(), engine.clone())
+        .apply(&[
+            upsert(&engine, INSTALLATION, Some(ORG), None, &[MEMBERS, ORG]),
+            upsert(&engine, INSTANCE, Some(ORG), None, &[INSTALLATION]),
+        ])
+        .await
+        .unwrap();
+    let mut service = platform(pool.clone()).await;
+    let named = r#"forbid (principal, action == Iam::Action::"org.read", resource)
+        unless { principal in Iam::Instance::"grn:acme/iam/instance/one" };"#;
+    let absent = r#"forbid (principal, action == Iam::Action::"org.read", resource)
+        unless { principal in Iam::Instance::"grn:acme/iam/instance/none" };"#;
+
+    ada_tries(&mut service, named).await.unwrap();
+    assert_eq!(ada_tries(&mut service, absent).await, Err(Code::NotFound));
+
+    service
+        .create(Some(OWEN), "inst", guardrail(NO_ONE_READS_INSTALLATION))
+        .await
+        .unwrap();
+    service.activate(Some(OWEN), "inst").await.unwrap();
+
+    assert_eq!(ada_tries(&mut service, named).await, Err(Code::NotFound));
+}

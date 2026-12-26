@@ -1,4 +1,5 @@
 import { garamFetchAuthenticated, garamFetchEveryPage } from "@/lib/garam";
+import { lookOfAnswer, type BotLook } from "@garam/design/lib/bot-look";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { getSession } from "@/features/auth";
@@ -200,6 +201,8 @@ export type CoworkPerson = {
   owner: boolean;
   /** A bot named where a page holds it, and never offered. */
   unlisted?: boolean;
+  /** What a registered bot's owner chose for it to look like. */
+  look?: BotLook;
 };
 
 /**
@@ -227,7 +230,7 @@ export async function lookupCoworkPeople(org: string): Promise<CoworkPerson[]> {
       ...(declared.status === "ok" ? declared.data : []),
     ]
       .filter((b) => !listed.has(b.grn))
-      .map((b) => [b.grn, b.name]),
+      .map((b) => [b.grn, b]),
   );
   return [
     ...(members.status === "ok" ? members.data : []).map((m) => ({
@@ -243,14 +246,16 @@ export async function lookupCoworkPeople(org: string): Promise<CoworkPerson[]> {
       bot: true,
       you: false,
       owner: false,
+      look: b.look ? lookOfAnswer(b.look, b.grn) : undefined,
     })),
-    ...[...unlisted].map(([id, name]) => ({
+    ...[...unlisted].map(([id, b]) => ({
       id,
-      name,
+      name: b.name,
       bot: true,
       you: false,
       owner: false,
       unlisted: true,
+      look: "look" in b && b.look ? lookOfAnswer(b.look, id) : undefined,
     })),
   ];
 }

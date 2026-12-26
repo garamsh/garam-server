@@ -57,6 +57,23 @@ func TestHoldMailboxPoll_IsBoundedPerBot(t *testing.T) {
 	assert.NoError(t, err, "the control: another bot's poll")
 }
 
+// TestHoldChatWatch_IsBoundedPerBotAWindow holds that a watch answered
+// at once and asked again is bounded, not the held ones alone.
+func TestHoldChatWatch_IsBoundedPerBotAWindow(t *testing.T) {
+	svc := bot.NewService(nil, nil, nil, nil, bot.Config{})
+	g, other := bot.BotGRN("acme", "decl-a"), bot.BotGRN("acme", "decl-b")
+	for range bot.MailboxPollsPerBot {
+		done, err := svc.HoldChatWatch(g)
+		require.NoError(t, err)
+		done()
+	}
+	_, err := svc.HoldChatWatch(g)
+	var exceeded *operator.Exceeded
+	assert.ErrorAs(t, err, &exceeded)
+	_, err = svc.HoldChatWatch(other)
+	assert.NoError(t, err, "the control: another bot's watch")
+}
+
 // TestAdmitMailboxAck_SharesThePollsBoundAndHoldsNoSlot holds
 // ADR-0205: an acknowledgement is admitted while the bot's held slots
 // are taken, and counts against the same bound a window as its polls.

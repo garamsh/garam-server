@@ -110,6 +110,7 @@ export async function openBot(
         place: "pc",
         placeName: null,
         owner: owned.owner.name,
+        look: owned.look,
         chatHref: null,
         settingsHref: null,
       },

@@ -81,7 +81,7 @@ func mailFixture(t *testing.T) (*fixture, *fakeSender, fakeSuppressions, *http.C
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgInvite})
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgInvite}, permission{userGRNOf("owner-sub"), org.ActionOrgUpdate})
 	sender := &fakeSender{}
 	suppressed := fakeSuppressions{}
 	f.server.WithMail(api.InvitationMail{
@@ -171,7 +171,7 @@ func TestCreateInvitation_RefusesAnAddressWhereNoMailIsSent(t *testing.T) {
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgInvite})
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionOrgInvite}, permission{userGRNOf("owner-sub"), org.ActionOrgUpdate})
 
 	rec := f.do(t, "POST", "/orgs/"+slug+"/invitations", `{"role":"member","email":"ada@example.com"}`, owner)
 	require.Equal(t, http.StatusConflict, rec.Code)

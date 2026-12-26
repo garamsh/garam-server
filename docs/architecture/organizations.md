@@ -190,9 +190,15 @@ person** ([ADR-0309](./adr/0309-a-registered-bot-is-a-principal-of-its-organizat
 keeps an owner** ([ADR-0241](./adr/0241-an-organization-changes-its-members-by-role-change-removal-leave-and-ownership-transfer-and-always-keeps-an-owner.md)).
 `updateOrgMember`, `removeOrgMember`, `leaveOrg` and
 `transferOrgOwnership` ask the actions an administrator and an owner
-already hold: `iam:org.invite` for a non-owner member, `iam:org.delete`
+already hold: `iam:org.invite` for a member, `iam:org.delete`
 wherever an owner is granted, touched or handed the organization, and
-membership alone to leave. Removal takes the member's group and project
+membership alone to leave. A role above member is granted or touched on
+`iam:org.update` besides, asked with the organization's permits left out
+([ADR-0436](./adr/0436-a-role-above-member-is-granted-and-touched-on-a-roles-own-authority-never-on-a-permits.md)):
+inviting to one, giving one, and changing, suspending, resuming or
+removing whoever holds one, and adding a member to a team that holds an
+`admin` grant. So a permit of `iam:org.invite` reaches members alone. An invitation is asked about when it is made and not when
+it is accepted. Removal takes the member's group and project
 rows of the org with the membership, in one transaction. The store locks
 the org row before it counts owners, so the last owner cannot be
 demoted, removed or leave (409 `last_owner`) even when two owners try

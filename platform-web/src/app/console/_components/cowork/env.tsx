@@ -38,10 +38,11 @@ export function useCoworkEnv(
   const lang = useLocale();
   return useMemo(() => {
     // A member with no nickname is said as that, never as their GRN.
-    const called = ({ id, name, bot }: CoworkPerson) => ({
+    const called = ({ id, name, bot, look }: CoworkPerson) => ({
       id,
       name: name || translate("people.noName"),
       bot,
+      look,
     });
     const offered = people.filter((p) => !p.unlisted);
     // The members were read where the person is among them.

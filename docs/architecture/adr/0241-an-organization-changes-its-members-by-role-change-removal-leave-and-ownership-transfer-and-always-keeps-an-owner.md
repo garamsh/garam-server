@@ -1,6 +1,7 @@
 # ADR 0241: An organization changes its members by role change, removal, leave and ownership transfer, and always keeps an owner
 
-> Status: accepted
+> Status: accepted; superseded in part by ADR-0436 (decision 2, what
+> changing a member's role or removing a member asks)
 > Date: 2026-12-12
 
 Drafted for #1718. The number follows 0238, the highest on `dev`; 0239
