@@ -165,10 +165,7 @@ const READS = {
   readNotifications: read(none, readNotifications),
   readSkills: read(org, readSkills),
   readSkill: read(page, readSkill),
-  readSkillVersion: read(
-    z.tuple([Id, Id, z.number().int()]),
-    readSkillVersion,
-  ),
+  readSkillVersion: read(z.tuple([Id, Id, z.number().int()]), readSkillVersion),
   readSkillTeams: read(org, readSkillTeams),
   readSkillMembers: read(org, readSkillMembers),
 };

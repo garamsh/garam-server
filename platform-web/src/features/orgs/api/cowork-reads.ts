@@ -145,9 +145,12 @@ export const readNotifications =
 
 export const readSkills = over<typeof skills.readSkills>("readSkills");
 export const readSkill = over<typeof skills.readSkill>("readSkill");
-export const readSkillVersion = over<typeof skills.readSkillVersion>("readSkillVersion");
-export const readSkillTeams = over<typeof skills.readSkillTeams>("readSkillTeams");
-export const readSkillMembers = over<typeof skills.readSkillMembers>("readSkillMembers");
+export const readSkillVersion =
+  over<typeof skills.readSkillVersion>("readSkillVersion");
+export const readSkillTeams =
+  over<typeof skills.readSkillTeams>("readSkillTeams");
+export const readSkillMembers =
+  over<typeof skills.readSkillMembers>("readSkillMembers");
 
 // The server's limit of one read, asked for in parts and put together.
 const ABOUTS_AT_ONCE = 50;

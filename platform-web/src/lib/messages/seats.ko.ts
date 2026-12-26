@@ -114,5 +114,6 @@ export const seatsKo: Record<keyof typeof seatsEn, string> = {
   "seat.request.download": "앱이 열리지 않으면 내려받기",
   "seat.applied.subject": "{member}님이 '{name}' 자리를 신청했습니다",
   "seat.accept.addAccount": "AI 계정 추가",
-  "seat.accept.noAccount": "이 PC에 쓸 AI 계정이 없습니다. 계정을 먼저 추가해 주세요",
+  "seat.accept.noAccount":
+    "이 PC에 쓸 AI 계정이 없습니다. 계정을 먼저 추가해 주세요",
 };
