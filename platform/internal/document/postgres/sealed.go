@@ -62,6 +62,10 @@ const (
 	colCopyName   = "cowork_copies.name"
 	colCopyBody   = "cowork_copies.body"
 
+	colSkillName    = "org_skill_versions.name"
+	colSkillSummary = "org_skill_versions.summary"
+	colSkillBody    = "org_skill_versions.body"
+
 	colMoveSaid     = "cowork_task_moves.said"
 	colQuestionSaid = "cowork_questions.said"
 	colAnswerSaid   = "cowork_answers.said"

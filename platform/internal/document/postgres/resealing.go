@@ -203,6 +203,14 @@ var sealedTables = []table{
 		columns: []column{{"words", chat.ColumnStepWords, asGiven}, {"output", chat.ColumnStepOutput, asGiven}},
 		scope:   &seal.Conversations,
 	},
+	// What an organization applied of its skills, which was never in
+	// plaintext. A row names its organization, so it is reached when
+	// its page is gone.
+	{
+		name: "org_skill_versions", from: "org_skill_versions t", lock: "t", stays: true,
+		owner: "t.org_grn", page: "t.page_id", key: "t.page_id", sub: "t.version", row: "t.version::text",
+		columns: []column{{"name", colSkillName, asGiven}, {"summary", colSkillSummary, asGiven}, {"body", colSkillBody, asGiven}},
+	},
 	// A person's webhooks and the requests that wait at them, which were
 	// never in plaintext.
 	{

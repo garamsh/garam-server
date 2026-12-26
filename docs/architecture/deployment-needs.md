@@ -994,6 +994,11 @@ While a deployment is gone back to a release that has no
 that release seals none of their rows again and deletes the old key,
 after which what they hold does not open.
 
+While a deployment is gone back to a release that has no
+`org_skill_versions` (before migration 000230), no space key is rotated
+either: that release seals none of its rows again, and the database
+refuses to delete the key they are under.
+
 **A key that does not open.** `garam cowork status` ends its line with
 `does not open: data_loss`, and `serve api` logs `the sealing goes past
 an owner` with the GRN. That owner's pages answer an error and its rows

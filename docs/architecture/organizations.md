@@ -905,17 +905,51 @@ text, and a bot is served the applied text alone (garam ADR-0429).
   page.
 - The skills page is a top page reserved as `skills`, titled `Skills`,
   made with the organization's first skill at the end of the top, one an
-  organization (`000227_org_skills_page.up.sql`). Members make and move
+  organization (`000228_org_skills_page.up.sql`). Members make and move
   pages under it, nothing of another kind, read the list under it, pin
   and share it. Its name, body, values, sheet, place, live editing,
   files and the trash are refused as `cowork.reserved`. Search,
   backlinks and the agenda do not answer it. Pages under it are
   ordinary pages.
-- Going back below `000227` leaves the skills page an ordinary top page
+- Going back below `000228` leaves the skills page an ordinary top page
   and deletes nothing.
 
-Not built: applying a skill, the lists of skills and what a bot is
-served. Those routes answer 404 with no problem body.
+- Applying is a person's, on `iam:bot.configure` of the organization,
+  and on reading the page. It copies the page's title, first paragraph
+  and body as a new version: a link to a page or an item stays as its
+  name, a link to a file or a picture as its name and is counted, a
+  fenced block as it is. A first paragraph is cut at 200 characters.
+  An empty title or body, a title past 100 characters, a body past
+  64 KiB and a character nobody sees are refused at the application
+  (`skill.text`, with the line for the body), which is the only place
+  they are looked for: the page itself takes them.
+- An application names the page version it was shown and the skill
+  version it saw, and is refused as `skill.changed` where either moved.
+  The first also names whom it is given to. At most 50 of an
+  organization's skills are on (`skill.too_many`).
+- Whom a skill is given to is every bot or 1 to 20 teams. A team the
+  caller does not read is answered as `others`, and stays through every
+  change that names teams.
+- Switching off is taken whatever was seen. Switching on, changing the
+  teams and taking up another version name the version seen. The page is
+  not read for them, so an administrator changes what is applied of a
+  page they cannot read, and is told nothing of the page now.
+- The lists and one skill are answered to a person who reads the page,
+  and to who may apply where a version was applied. A skill's versions
+  are read by who may apply.
+- A skill outlives its page: trashing, moving and purging the page
+  change nothing applied. It is deleted once the page is, and not before
+  (`skill.page_exists`).
+- A version's name, first paragraph and body are sealed under the
+  organization's space key and resealed with the pages'
+  (`000230_org_skills.up.sql`). Going back below `000230` deletes what
+  was applied and keeps the pages.
+- A version that does not open leaves its skill in the list with no
+  name and no first paragraph, which no version otherwise has, and the
+  other skills as they are. Applying the page anew replaces it.
+
+Not built: what a bot is served and a person's own acceptance of a
+skill. Those routes answer 404 with no problem body.
 
 ### A person's lists of every organization
 

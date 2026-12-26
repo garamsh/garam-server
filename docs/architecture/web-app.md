@@ -264,11 +264,17 @@ takes a page's own access as read for a minute, and sends back with a
 grant whether it stops at its page. The list column marks a shared row
 from the tree's `access.own` and reads no share list; the screen reads
 the open page's and, where it takes its access from above, that one
-page's. What the browser reads of Cowork it asks with a same-origin GET
-of `/reads/cowork/<name>`, so the reads go out side by side: the names
-are listed in `features/orgs/api/cowork-read-table.ts`, each runs for
-the session cookie, and writes stay Server Actions, which a browser
-sends one at a time; a read asked for while a write is out is sent after it, for sixteen seconds at most. Search stays a Server Action too, so that its words are left in no access log. A call for a page waits fifteen seconds at
+page's. What the browser reads as a screen opens, or again while it is
+open, it asks with a same-origin GET of `/reads/cowork/<name>`, so the
+reads go out side by side: the names, Cowork's, teams', seats' and the
+menu's among them, are listed in
+`features/orgs/api/cowork-read-table.ts`, and each runs for the session
+cookie. Parts of a screen that ask for one read while it is under way
+share its answer. Writes stay Server Actions, which a browser sends one
+at a time; a read asked for while a write is out is sent after it, for
+sixteen seconds at most, except the report that a person is here, which
+holds nothing back. Search stays a Server Action too, so that its words
+are left in no access log. A call for a page waits fifteen seconds at
 most. Beside the screens are the web's own public link address and
 backlinks; its pin and its export are items of the page's ⋯, and a to-do
 is done from its status row. The port reads times in the browser's own
