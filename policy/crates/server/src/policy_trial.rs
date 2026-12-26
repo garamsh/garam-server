@@ -227,7 +227,6 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
                 proto::Subject {
                     r#type,
                     id,
-                    ..proto::Subject::default()
                 }
             }
             None => subject.clone(),
