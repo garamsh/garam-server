@@ -95,7 +95,7 @@ export function AccessSources({
                           name: entry.source.name,
                         })}
                     {standing !== "held" &&
-                      ` · ${t(`people.access.${standing}`)}`}
+                      ` (${t(`people.access.${standing}`)})`}
                   </span>
                 </div>
                 {via !== null && (

@@ -172,8 +172,8 @@ export function SharedView(props: SharedViewProps) {
         />
       </PageHeader>
       <p className="text-sm text-muted-foreground">
-        {t(`cowork.share.${wire.role}`)} ·{" "}
-        {t("cowork.version", { version: wire.version })} ·{" "}
+        {t(`cowork.share.${wire.role}`)},{" "}
+        {t("cowork.version", { version: wire.version })},{" "}
         <LocalTime value={wire.changedAt} locale={locale} />
       </p>
       <CoworkProvider env={env}>

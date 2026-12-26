@@ -138,9 +138,9 @@ export default async function ProductOrderPage({ params }: Params) {
                   {message.author === order.placedBy
                     ? ordererName(t, message.author, people)
                     : nameOf(message.author)}{" "}
-                  · {when(message.at)}
+                  {when(message.at)}
                   {message.kind === "change" &&
-                    ` · ${t("products.orders.change")}`}
+                    ` (${t("products.orders.change")})`}
                 </div>
                 <p className="wrap-anywhere whitespace-pre-wrap">
                   {message.body}

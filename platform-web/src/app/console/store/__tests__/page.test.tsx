@@ -165,11 +165,11 @@ describe("the Store", () => {
     );
 
     const chips = screen.getAllByRole("radio").map((chip) => chip.textContent);
-    expect(chips).toEqual(["You", "Acme (organization)", "Desk · Acme (bot)"]);
+    expect(chips).toEqual(["You", "Acme (organization)", "Desk, Acme (bot)"]);
     expect(screen.getByRole("radio", { name: "You" })).toBeChecked();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(
-      screen.getByText("Free for now · no payment in this version"),
+      screen.getByText("Free for now, no payment in this version"),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Send order" })).toBeEnabled();
   });
@@ -206,7 +206,7 @@ describe("the Store", () => {
 
     expect(
       screen.getAllByRole("radio").map((chip) => chip.textContent),
-    ).toEqual(["You", "mine · Acme (bot)"]);
+    ).toEqual(["You", "mine, Acme (bot)"]);
     // A denial is an answer, not a failed read.
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -315,7 +315,7 @@ describe("the Store", () => {
     expect(screen.getByText("Sketch")).toBeVisible();
     expect(screen.getByText(/Glaze/)).toBeVisible();
     expect(screen.getByText("Usually 2 days")).toBeVisible();
-    expect(screen.getByText("3 products · 4 people · 2 bots")).toBeVisible();
+    expect(screen.getByText("3 products, 4 people, 2 bots")).toBeVisible();
   });
 
   it("says it is the person's turn when the maker spoke last on an open order", async () => {
