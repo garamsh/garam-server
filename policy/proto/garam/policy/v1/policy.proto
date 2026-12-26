@@ -41,6 +41,11 @@ service PolicyService {
   // stores and records nothing.
   rpc CheckPolicy(CheckPolicyRequest) returns (CheckPolicyResponse);
 
+  // TryPolicy says what a permit or a guardrail that is not stored would
+  // decide for one person or bot, now and with it in force (ADR-0430).
+  // It stores no policy and is recorded, or not answered.
+  rpc TryPolicy(TryPolicyRequest) returns (TryPolicyResponse);
+
   // AppendPolicyVersion adds a version of the policy's own kind and
   // leaves its default where it is.
   rpc AppendPolicyVersion(AppendPolicyVersionRequest) returns (AppendPolicyVersionResponse);
@@ -433,6 +438,47 @@ message CheckPolicyResponse {
   string text = 3;
 }
 
+message TryPolicyRequest {
+  Subject writer = 1;
+  // org is the organization's GRN.
+  string org = 2;
+  // kind is POLICY_KIND_GUARDRAIL or POLICY_KIND_PERMIT.
+  PolicyKind kind = 3;
+  string text = 4;
+  // policy is the GRN of the policy whose default version the text would
+  // replace, and empty for a new policy.
+  string policy = 5;
+  // subject is a user or a bot of the organization.
+  Subject subject = 6;
+  Action action = 7;
+  Resource resource = 8;
+  // context is the values of the action's context.
+  map<string, string> context = 9;
+}
+
+message TryPolicyResponse {
+  // problems are why a write would refuse the text. With any, nothing is
+  // decided.
+  repeated PolicyProblem problems = 1;
+  // needs are the context keys the action declares and the request left
+  // out. With any, nothing is decided.
+  repeated string needs = 2;
+  // now is what is decided today.
+  TrialDecision now = 3;
+  // applied is what would be decided with the text in force.
+  TrialDecision applied = 4;
+}
+
+// TrialDecision is one decision of a trial.
+enum TrialDecision {
+  TRIAL_DECISION_UNSPECIFIED = 0;
+  TRIAL_DECISION_ALLOW = 1;
+  TRIAL_DECISION_DENY = 2;
+  // TRIAL_DECISION_UNKNOWN is a decision that met a condition it could
+  // not evaluate, which is not a denial.
+  TRIAL_DECISION_UNKNOWN = 3;
+}
+
 message PolicyProblem {
   // message is the words a write refuses with.
   string message = 1;
@@ -597,6 +643,9 @@ enum AuditRecordKind {
   // that the organization's cap stored no record for, and holds
   // nothing else.
   AUDIT_RECORD_KIND_DENIAL_OVERFLOW = 3;
+  // AUDIT_RECORD_KIND_TRIAL is a policy tried without being stored, or
+  // the identical trials of one hour, counted. It is no denial.
+  AUDIT_RECORD_KIND_TRIAL = 4;
 }
 
 // AuditRecord is one record of an organization, all of it readable by
@@ -638,6 +687,18 @@ message AuditRecord {
   // actor is the GRN of the bot a denied question was asked for, and
   // empty where it named none and on every other record.
   string actor = 15;
+  // trial is set on a trial's record alone, whose subject, actor, action
+  // and resource are what was asked about, whose outcome is `tried` and
+  // whose policy_ids hold the policy the text would have replaced.
+  AuditTrial trial = 16;
+}
+
+// AuditTrial is who tried and what was decided.
+message AuditTrial {
+  // by is the GRN of who asked.
+  string by = 1;
+  TrialDecision now = 2;
+  TrialDecision applied = 3;
 }
 
 // ListAuditRecordsRequest names the reader, who must hold

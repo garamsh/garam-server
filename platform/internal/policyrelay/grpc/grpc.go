@@ -263,6 +263,16 @@ func (c *Client) ListAudit(
 			Action: r.GetAction(), Resource: r.GetResource(), Outcome: r.GetOutcome(),
 			PolicyIDs: r.GetPolicyIds(), VersionFrom: r.GetVersionFrom(), VersionTo: r.GetVersionTo(),
 		}
+		if t := r.GetTrial(); t != nil {
+			trial := policyrelay.AuditTrial{By: t.GetBy()}
+			if trial.Now, err = triedOf(t.GetNow()); err != nil {
+				return policyrelay.AuditPage{}, err
+			}
+			if trial.Applied, err = triedOf(t.GetApplied()); err != nil {
+				return policyrelay.AuditPage{}, err
+			}
+			page.Records[i].Trial = &trial
+		}
 		if r.GetDay() != nil {
 			page.Records[i].Day = r.GetDay().AsTime()
 		}
@@ -278,6 +288,8 @@ func auditKindOf(k policyv1.AuditRecordKind) (policyrelay.AuditKind, error) {
 		return policyrelay.AuditDenial, nil
 	case policyv1.AuditRecordKind_AUDIT_RECORD_KIND_DENIAL_OVERFLOW:
 		return policyrelay.AuditDenialOverflow, nil
+	case policyv1.AuditRecordKind_AUDIT_RECORD_KIND_TRIAL:
+		return policyrelay.AuditTried, nil
 	case policyv1.AuditRecordKind_AUDIT_RECORD_KIND_UNSPECIFIED:
 	}
 	return "", errorx.New(errorx.KindInternal, "policy service answered an audit record of no kind")

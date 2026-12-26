@@ -11,6 +11,7 @@ mod jwks;
 mod outside;
 mod policy_check;
 mod policy_service;
+mod policy_trial;
 mod policy_write;
 mod probes;
 mod status;

@@ -13,7 +13,7 @@ mod postgres;
 mod step;
 
 pub use body::{Body, BodyKind, Content};
-pub use check::{Checked, Draft, Problem, Report, check};
+pub use check::{Checked, Draft, Problem, Report, check, compiled};
 pub use choices::{Choices, Condition, Named, Target};
 pub use error::Error;
 pub use link_name::{

@@ -72,6 +72,19 @@ fn build(engine: &Engine, checked: Checked<'_>, source: &str) -> Result<Body, Er
     }
 }
 
+/// The policy a write of `source` would store under `grn`, for a trial
+/// to decide with (ADR-0430). It refuses what a write refuses.
+pub fn compiled(
+    engine: &Engine,
+    checked: Checked<'_>,
+    source: &str,
+    grn: &str,
+) -> Result<Policy, Error> {
+    build(engine, checked, source)?;
+    Policy::parse(Some(PolicyId::new(grn)), source)
+        .map_err(|error| Error::PermitSyntax(error.into()))
+}
+
 /// Parses a text [`build`] took.
 fn parsed(source: &str) -> Result<Policy, Error> {
     Policy::parse(Some(PolicyId::new("candidate")), source)
