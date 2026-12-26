@@ -18,7 +18,11 @@ import {
   refusableRead,
   type RefusableRead,
 } from "./orgs";
-import { lookupRegisteredBots } from "./registered-bots";
+import { lookupChatBots } from "./chat";
+import {
+  lookupBotRegistrations,
+  lookupRegisteredBots,
+} from "./registered-bots";
 
 type Schemas = components["schemas"];
 
@@ -194,21 +198,37 @@ export type CoworkPerson = {
   you: boolean;
   /** Whether they own the organization, and so manage every page. */
   owner: boolean;
+  /** A bot named where a page holds it, and never offered. */
+  unlisted?: boolean;
 };
 
 /**
  * Who a schedule's attendees and a to-do's assignee are picked from:
  * the organization's members, the caller marked, then its active
- * registered bots. A list the caller may not read is left out, so the
- * names fall back to the GRNs.
+ * registered bots. The bots declared on its clusters and every other
+ * registration follow as `unlisted`: a page may hold one. A list the
+ * caller may not read is left out.
  */
 export async function lookupCoworkPeople(org: string): Promise<CoworkPerson[]> {
-  const [members, bots, session] = await Promise.all([
+  const [members, bots, declared, registrations, session] = await Promise.all([
     lookupOrgMembers(org),
     lookupRegisteredBots(org),
+    lookupChatBots(org),
+    lookupBotRegistrations(org),
     getSession(),
   ]);
   const me = session.status === "signed-in" ? session.user.grn : "";
+  const listed = new Set(
+    (bots.status === "ok" ? bots.data : []).map((b) => b.grn),
+  );
+  const unlisted = new Map(
+    [
+      ...(registrations.status === "ok" ? registrations.data : []),
+      ...(declared.status === "ok" ? declared.data : []),
+    ]
+      .filter((b) => !listed.has(b.grn))
+      .map((b) => [b.grn, b.name]),
+  );
   return [
     ...(members.status === "ok" ? members.data : []).map((m) => ({
       id: m.userGrn,
@@ -223,6 +243,14 @@ export async function lookupCoworkPeople(org: string): Promise<CoworkPerson[]> {
       bot: true,
       you: false,
       owner: false,
+    })),
+    ...[...unlisted].map(([id, name]) => ({
+      id,
+      name,
+      bot: true,
+      you: false,
+      owner: false,
+      unlisted: true,
     })),
   ];
 }
