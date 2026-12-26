@@ -57,6 +57,11 @@ export type OpenPart = "who" | "actions" | "where";
 export interface Picking {
   choices: Choices;
   emptied: ReadonlySet<OpenPart>;
+  /**
+   * The empty parts of a new policy nobody has touched yet, which are
+   * not called out until a save is asked for.
+   */
+  untouched?: ReadonlySet<OpenPart>;
 }
 
 const orgMembers = (org: string) => ({ type: "Iam::OrgMembers", grn: org });
@@ -71,6 +76,7 @@ export function newPicking(org: string): Picking {
       when: [],
     },
     emptied: new Set<OpenPart>(["who", "actions"]),
+    untouched: new Set<OpenPart>(["who", "actions"]),
   };
 }
 
@@ -91,12 +97,15 @@ export function addItem<P extends OpenPart>(
 ): Picking {
   const emptied = new Set(picking.emptied);
   emptied.delete(part);
+  const untouched = new Set(picking.untouched);
+  untouched.delete(part);
   return {
     choices: {
       ...picking.choices,
       [part]: [...picking.choices[part], item],
     },
     emptied,
+    untouched,
   };
 }
 
@@ -107,6 +116,7 @@ export function removeItem(
 ): Picking {
   const left = picking.choices[part].filter((_, at) => at !== index);
   return {
+    ...picking,
     choices: { ...picking.choices, [part]: left },
     emptied:
       left.length === 0 ? new Set([...picking.emptied, part]) : picking.emptied,

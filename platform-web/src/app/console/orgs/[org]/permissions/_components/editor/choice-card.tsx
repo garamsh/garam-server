@@ -187,6 +187,24 @@ function AddCondition({
   );
 }
 
+/**
+ * What a list with no item says: that it is open to all, that an item
+ * is missing, or nothing yet. It stays in place while it says nothing,
+ * so what it says later is announced.
+ */
+function EmptyList({ open, missing }: { open?: string; missing: boolean }) {
+  const t = useTranslator();
+  const said = missing ? t("permissions.editor.pickOne") : open;
+  return (
+    <li
+      className={missing ? "text-danger" : said ? undefined : "sr-only"}
+      aria-live="polite"
+    >
+      {said}
+    </li>
+  );
+}
+
 function Row({
   title,
   note,
@@ -216,10 +234,13 @@ function Row({
 export function ChoiceCard({
   picking,
   names,
+  asked,
   onPick,
 }: {
   picking: Picking;
   names: EditorNames;
+  /** A save was asked for, so every empty list is called out. */
+  asked?: boolean;
   onPick: (picking: Picking) => void;
 }) {
   const t = useTranslator();
@@ -276,14 +297,12 @@ export function ChoiceCard({
             onRemove={(index) => onPick(removeItem(picking, part, index))}
           />
           {rows[part].chips.length === 0 && (
-            <li
-              className={emptied.has(part) ? "text-danger" : undefined}
-              aria-live="polite"
-            >
-              {emptied.has(part)
-                ? t("permissions.editor.pickOne")
-                : t(OPEN_WORD[part])}
-            </li>
+            <EmptyList
+              open={emptied.has(part) ? undefined : t(OPEN_WORD[part])}
+              missing={
+                emptied.has(part) && (asked || !picking.untouched?.has(part))
+              }
+            />
           )}
           <li>
             <AddMenu part={rows[part].title} entries={rows[part].entries} />

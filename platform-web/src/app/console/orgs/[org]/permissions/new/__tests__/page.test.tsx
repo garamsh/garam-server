@@ -89,10 +89,10 @@ describe("new policy page", () => {
 
     await renderNewPolicy();
 
-    expect(screen.getByRole("radio", { name: /Guardrail/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Block" })).toBeChecked();
     // The control: the kind denied is the only one withdrawn.
     expect(
-      screen.queryByRole("radio", { name: /Permit/ }),
+      screen.queryByRole("radio", { name: "Allow" }),
     ).not.toBeInTheDocument();
   });
 
@@ -124,19 +124,31 @@ describe("new policy page", () => {
     expect(asked).not.toContainEqual({ action: "iam:policy.attach" });
   });
 
-  it("offers no role link and points to the groups, whose pages give a role (ADR-0363)", async () => {
+  it("offers no role link, which a team's page gives (ADR-0363)", async () => {
     await renderNewPolicy();
 
     expect(
       screen.queryByRole("radio", { name: /Role link/ }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open teams" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/teams",
-    );
     // The control: the kinds the page writes are offered.
-    expect(screen.getByRole("radio", { name: /Guardrail/ })).toBeVisible();
-    expect(screen.getByRole("radio", { name: /Permit/ })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "Block" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Allow" })).toBeEnabled();
+  });
+
+  it("calls out no empty list until a save is asked for", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(screen.queryByText("Pick at least one")).not.toBeInTheDocument();
+    expect(save).toBeEnabled();
+
+    await user.type(screen.getByLabelText("Name"), "Empty");
+    await user.click(save);
+
+    expect(screen.getAllByText("Pick at least one")).toHaveLength(2);
+    // Nothing was sent: the form is still here.
+    expect(screen.getByLabelText("Name")).toHaveValue("Empty");
+    expect(screen.queryByText(/^Opened /)).not.toBeInTheDocument();
   });
 
   it("says a caller denied every kind cannot create a policy instead of a form", async () => {
@@ -164,8 +176,8 @@ describe("new policy page", () => {
 
     await renderNewPolicy();
 
-    expect(screen.getByRole("radio", { name: /Guardrail/ })).toBeVisible();
-    expect(screen.getByRole("radio", { name: /Permit/ })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "Block" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "Allow" })).toBeVisible();
   });
 });
 
@@ -177,7 +189,7 @@ describe("create policy form, the Cedar editor", () => {
     const text = await screen.findByLabelText("Cedar text");
     await user.type(text, "not cedar");
 
-    await user.click(screen.getByRole("button", { name: "Create policy" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(text).toHaveAttribute("aria-invalid", "true"));
     expect(text).toHaveAccessibleDescription(
@@ -189,7 +201,7 @@ describe("create policy form, the Cedar editor", () => {
     // The control: Cedar the service parses is stored.
     await user.clear(text);
     await user.type(text, CEDAR);
-    await user.click(screen.getByRole("button", { name: "Create policy" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(`Opened ${OPENED}`)).toBeVisible();
   });
 
@@ -202,14 +214,14 @@ describe("create policy form, the Cedar editor", () => {
 
     // The browser's own `required` holds back an empty name; whitespace
     // reaches the action, which names it.
-    await user.click(screen.getByRole("button", { name: "Create policy" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(name).toHaveAttribute("aria-invalid", "true"));
     expect(name).toHaveAccessibleDescription("Name the policy.");
 
     // The control: a name is accepted.
     await user.type(name, "Deny all");
-    await user.click(screen.getByRole("button", { name: "Create policy" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(`Opened ${OPENED}`)).toBeVisible();
   });
 });

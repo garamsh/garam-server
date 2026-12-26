@@ -232,13 +232,13 @@ test.describe("permissions", () => {
     await page.getByLabel("Name", { exact: true }).fill("Deny activation");
     const editor = page.getByLabel("Cedar text");
     await editor.fill("not cedar");
-    await page.getByRole("button", { name: "Create policy" }).click();
+    await page.getByRole("button", { name: "Save" }).click();
     await expect(editor).toHaveAttribute("aria-invalid", "true");
     await expect(editor).toHaveText("not cedar");
 
     // The control: Cedar the service parses is stored, as a draft.
     await editor.fill(forbid("bot.activate"));
-    await page.getByRole("button", { name: "Create policy" }).click();
+    await page.getByRole("button", { name: "Save" }).click();
     await expect(page).toHaveURL(new RegExp(`${base}/p-[0-9a-f]+$`));
     await expect(
       page.getByRole("heading", { level: 1, name: "Deny activation" }),
@@ -252,7 +252,7 @@ test.describe("permissions", () => {
     const next = page.getByLabel("Cedar text");
     await expect(next).toContainText(forbid("bot.activate"));
     await next.fill(forbid("bot.configure"));
-    await page.getByRole("button", { name: "Store version" }).click();
+    await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("status")).toContainText(
       "Stored as v2. It is not the default yet",
     );
@@ -319,7 +319,7 @@ test.describe("permissions", () => {
     await expect(page.getByText(/^Trial: /)).toBeVisible();
   });
 
-  test("offers no role link and points to the groups, whose pages give a role", async ({
+  test("offers no role link, which a team's page gives", async ({
     page,
     signedIn,
   }) => {
@@ -328,11 +328,8 @@ test.describe("permissions", () => {
 
     // A team is given a role on its own page (ADR-0363).
     await expect(page.getByRole("radio", { name: /Role link/ })).toHaveCount(0);
-    await expect(
-      page.getByRole("link", { name: "Open teams", exact: true }),
-    ).toHaveAttribute("href", `/console/orgs/${signedIn.orgSlug}/teams`);
     // The control: the kinds the page writes are offered.
-    await expect(page.getByRole("radio", { name: /Guardrail/ })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Block" })).toBeVisible();
   });
 
   test("deletes a policy once its name is typed, and opens the list without it", async ({

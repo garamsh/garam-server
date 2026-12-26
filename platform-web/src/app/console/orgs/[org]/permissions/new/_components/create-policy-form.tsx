@@ -1,21 +1,19 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
-import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { createPolicy, type CreatePolicyState } from "@/features/orgs/actions";
 
 import { useTranslator } from "@/lib/messages/locale-context";
-import { orgHref } from "../../../../../_components/navigation";
+import { PageHeader } from "../../../../../_components/page-header";
 import { ConnectedPolicyEditor } from "../../_components/connected-policy-editor";
 import { ConnectedTryPolicy } from "../../_components/connected-try-policy";
 import type { EditorNames } from "../../_components/editor/model";
+import { SaveButton } from "../../_components/editor/save-button";
 import type { CreatableKind } from "../../_components/policy-actions";
-import { POLICY_KIND_LABEL } from "../../_components/policy-kind";
 
 const initialState: CreatePolicyState = { status: "idle" };
 
@@ -26,8 +24,7 @@ const initialState: CreatePolicyState = { status: "idle" };
  * Cedar text's at the editor. The fields are controlled, and the kind
  * is sent from a hidden input: the reset React runs after the action
  * returns a radio to its first state and keeps a hidden input as it
- * was. A role is not written here: the form points to the teams, whose
- * pages give one (ADR-0363).
+ * was. A role is not written here: a team's page gives one (ADR-0363).
  */
 export function CreatePolicyForm({
   org,
@@ -50,86 +47,86 @@ export function CreatePolicyForm({
   const message = state.status === "error" ? state.message : undefined;
 
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form
+      action={formAction}
+      className="mx-auto flex w-full max-w-[1120px] flex-col gap-4"
+    >
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="kind" value={kind} />
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 font-medium">
-          {t("permissions.new.kind")}
-        </legend>
-        {offered.map((option) => (
-          <label
-            key={option}
-            className="flex items-start gap-2.5 rounded-lg border px-3 py-2.5 has-checked:border-primary"
-          >
-            <input
-              type="radio"
-              name="kind-choice"
-              value={option}
-              checked={kind === option}
-              onChange={() => setKind(option)}
-              className="mt-0.5 size-4 accent-primary"
-            />
-            <span className="flex flex-col gap-0.5">
-              <span className="font-medium">
-                {t(POLICY_KIND_LABEL[option])}
-              </span>
-              <span className="text-muted-foreground">
-                {t(`permissions.kindNote.${option}`)}
-              </span>
-            </span>
-          </label>
-        ))}
-        <p className="text-muted-foreground">
-          {t("permissions.new.roleNote")}{" "}
-          <Link href={orgHref(org, "teams")} className="underline">
-            {t("permissions.new.roleNoteLink")}
-          </Link>
-        </p>
-      </fieldset>
-      <FormField
-        label={t("permissions.new.name")}
-        error={at === "name" ? message : undefined}
-      >
-        {(control) => (
-          <Input
-            {...control}
-            name="name"
-            required
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={t("permissions.new.placeholder")}
-            className="max-w-sm"
-          />
-        )}
-      </FormField>
       <ConnectedPolicyEditor
         org={org}
         kind={kind}
         initialText=""
         names={names}
         error={at === "body" ? message : undefined}
-        footer={({ savable, text, sentence }) => (
+        header={({ text, sentence, ...save }) => (
           <>
-            {sentence && <p>{sentence}</p>}
+            <div className="pb-2">
+              <PageHeader
+                title={t("permissions.new.title")}
+                description={
+                  sentence ? (
+                    <span className="text-[0.9375rem]">{sentence}</span>
+                  ) : (
+                    t("permissions.new.description")
+                  )
+                }
+              >
+                <ConnectedTryPolicy
+                  org={org}
+                  kind={kind}
+                  text={text}
+                  names={names}
+                />
+                <SaveButton pending={pending} {...save} />
+              </PageHeader>
+            </div>
             {at === "form" && <Refusal>{message}</Refusal>}
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={pending || !savable}>
-                {pending
-                  ? t("permissions.new.creating")
-                  : t("permissions.create")}
-              </Button>
-              <ConnectedTryPolicy
-                org={org}
-                kind={kind}
-                text={text}
-                names={names}
-              />
-              <Button asChild variant="ghost">
-                <Link href={orgHref(org, "permissions")}>
-                  {t("shared.cancel")}
-                </Link>
-              </Button>
+            <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+              <FormField
+                label={t("permissions.new.name")}
+                error={at === "name" ? message : undefined}
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    name="name"
+                    required
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder={t("permissions.new.placeholder")}
+                    className="w-80 max-w-full"
+                  />
+                )}
+              </FormField>
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 font-medium">
+                  {t("permissions.new.kind")}
+                </legend>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex rounded-lg border p-0.5">
+                    {offered.map((option) => (
+                      <label
+                        key={option}
+                        className="flex min-h-8 cursor-pointer items-center rounded-md px-3 has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                      >
+                        <input
+                          type="radio"
+                          name="kind-choice"
+                          value={option}
+                          checked={kind === option}
+                          onChange={() => setKind(option)}
+                          className="sr-only"
+                        />
+                        {t(`permissions.new.effect.${option}`)}
+                      </label>
+                    ))}
+                  </div>
+                  <span className="text-muted-foreground">
+                    {t("permissions.new.order")}
+                  </span>
+                </div>
+              </fieldset>
             </div>
           </>
         )}

@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChoiceCard } from "./choice-card";
@@ -9,7 +11,14 @@ import { useDraft } from "./use-draft";
 import { describe } from "./words";
 
 /** What the page around the editor is told of its text. */
-type EditorState = { savable: boolean; text: string; sentence?: string };
+type EditorState = {
+  savable: boolean;
+  /** A list is empty, which a press on save calls out. */
+  missing: boolean;
+  callOut: () => void;
+  text: string;
+  sentence?: string;
+};
 
 /**
  * A permit or a guardrail, written as its text or by the choices above
@@ -48,13 +57,26 @@ export function PolicyEditor({
     shown && shown.emptied.size === 0 && (picking || current)
       ? describe(t, names, kind, shown.choices)
       : undefined;
+  const [asked, setAsked] = useState(false);
+  const state: EditorState = {
+    savable: draft.savable,
+    missing: (picking?.emptied.size ?? 0) > 0,
+    callOut: () => setAsked(true),
+    text,
+    sentence,
+  };
 
   return (
     <div className="flex flex-col gap-6">
       <input type="hidden" name="text" value={text} />
-      {header?.({ savable: draft.savable, text, sentence })}
+      {header?.(state)}
       {shown ? (
-        <ChoiceCard picking={shown} names={names} onPick={draft.pick} />
+        <ChoiceCard
+          picking={shown}
+          names={names}
+          asked={asked}
+          onPick={draft.pick}
+        />
       ) : (
         <p className="rounded-[10px] border bg-card px-5 py-4 text-muted-foreground">
           {t(
@@ -84,7 +106,7 @@ export function PolicyEditor({
                   : "idle"
         }
       />
-      {footer?.({ savable: draft.savable, text, sentence })}
+      {footer?.(state)}
     </div>
   );
 }

@@ -14,23 +14,17 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.kind.permit": "허용",
   "permissions.status.draft": "초안",
   "permissions.status.active": "사용 중",
-  "permissions.kindNote.guardrail":
-    "다른 곳에서 허용해도 막는 Cedar 정책입니다.",
-  "permissions.kindNote.permit":
-    "허용하는 Cedar 정책입니다. 소유자만 쓸 수 있습니다.",
   "permissions.new.pageTitle": "새 정책 — garam",
   "permissions.new.title": "새 정책",
   "permissions.new.description":
     "초안으로 저장되며, 활성화하기 전까지는 아무것도 결정하지 않습니다.",
-  "permissions.new.section": "정책",
   "permissions.new.denied": "정책을 만들 수 있는 정책이 없습니다",
   "permissions.new.kind": "종류",
-  "permissions.new.roleNote":
-    "역할은 팀에 줍니다. 팀 화면의 접근 권한 탭에서 줍니다.",
-  "permissions.new.roleNoteLink": "팀 열기",
+  "permissions.new.effect.permit": "허용",
+  "permissions.new.effect.guardrail": "막기",
+  "permissions.new.order": "막기가 허용보다 먼저입니다.",
   "permissions.new.name": "이름",
   "permissions.new.placeholder": "프로젝트 삭제 막기",
-  "permissions.new.creating": "만드는 중…",
   "permissions.cedar.label": "Cedar 텍스트",
   "permissions.link.role.owner": "소유자",
   "permissions.link.role.admin": "관리자",
@@ -60,7 +54,7 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.activate.pending": "활성화하는 중…",
   "permissions.activate.outcome": "v{version}을 활성화했습니다",
   "permissions.delete": "정책 삭제",
-  "permissions.delete.title": "{name}을(를) 삭제할까요?",
+  "permissions.delete.title": "정책을 삭제할까요: {name}",
   "permissions.delete.body":
     "정책과 모든 버전을 없애므로 어떤 결정에도 쓰이지 않게 됩니다. garam은 되돌릴 수 없습니다.",
   "permissions.delete.consequence": "정책과 그 버전을 없앱니다.",

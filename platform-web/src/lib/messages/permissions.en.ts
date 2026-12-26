@@ -12,22 +12,17 @@ export const permissionsEn = {
   "permissions.kind.permit": "Permit",
   "permissions.status.draft": "Draft",
   "permissions.status.active": "Active",
-  "permissions.kindNote.guardrail": "Cedar that forbids, whoever else permits.",
-  "permissions.kindNote.permit":
-    "Cedar that permits. Only an owner writes one.",
   "permissions.new.pageTitle": "New policy — garam",
   "permissions.new.title": "New policy",
   "permissions.new.description":
     "It is stored as a draft and decides nothing until you activate it.",
-  "permissions.new.section": "Policy",
   "permissions.new.denied": "No policy lets you create policies",
   "permissions.new.kind": "Kind",
-  "permissions.new.roleNote":
-    "A role is given to a team, from the team's Access tab.",
-  "permissions.new.roleNoteLink": "Open teams",
+  "permissions.new.effect.permit": "Allow",
+  "permissions.new.effect.guardrail": "Block",
+  "permissions.new.order": "Block wins over allow.",
   "permissions.new.name": "Name",
   "permissions.new.placeholder": "Deny project deletion",
-  "permissions.new.creating": "Creating…",
   "permissions.cedar.label": "Cedar text",
   "permissions.link.role.owner": "Owner",
   "permissions.link.role.admin": "Admin",
@@ -97,8 +92,8 @@ export const permissionsEn = {
   "permissions.newVersion.denied": "No policy lets you change this policy",
   "permissions.newVersion.stored":
     "Stored as v{version}. It is not the default yet: make it the default from the policy's versions.",
-  "permissions.newVersion.storing": "Storing…",
-  "permissions.newVersion.store": "Store version",
+  "permissions.newVersion.storing": "Saving…",
+  "permissions.newVersion.store": "Save",
   "permissions.action.codehub:org.delete":
     "Delete Codehub for the organization",
   "permissions.action.codehub:org.use": "Use Codehub",
