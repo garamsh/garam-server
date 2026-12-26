@@ -11,6 +11,7 @@ CREATE TABLE bot_work_pcs (
 );
 
 CREATE INDEX bot_work_pcs_heard_idx ON bot_work_pcs (heard_at);
+CREATE INDEX bot_work_pcs_owner_idx ON bot_work_pcs (owner_grn);
 
 CREATE TABLE bot_work_names (
     row_id         uuid PRIMARY KEY,
@@ -24,7 +25,7 @@ CREATE TABLE bot_work_names (
     -- When garam first took the end, which the hour a row is kept for
     -- is counted from.
     ended_taken_at timestamptz,
-    key_version    integer NOT NULL,
+    key_version    integer NOT NULL CHECK (key_version > 0),
     name_sealed    bytea NOT NULL,
     UNIQUE (session_id, entry_id),
     CHECK ((state = 'running') = (ended_at IS NULL)),

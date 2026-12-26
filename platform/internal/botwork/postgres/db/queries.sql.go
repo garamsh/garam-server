@@ -79,7 +79,7 @@ func (q *Queries) ForgetSilentPCs(ctx context.Context, heardBefore pgtype.Timest
 }
 
 const hearPC = `-- name: HearPC :exec
-UPDATE bot_work_pcs SET heard_at = $1 WHERE session_id = $2 AND heard_at > $3
+UPDATE bot_work_pcs SET heard_at = greatest(heard_at, $1::timestamptz) WHERE session_id = $2 AND heard_at > $3
 `
 
 type HearPCParams struct {
@@ -125,7 +125,7 @@ func (q *Queries) HeldName(ctx context.Context, arg HeldNameParams) (HeldNameRow
 const holdPC = `-- name: HoldPC :one
 INSERT INTO bot_work_pcs (session_id, owner_grn, revision, heard_at)
 VALUES ($1, $2, 0, $3)
-ON CONFLICT (session_id) DO UPDATE SET heard_at = excluded.heard_at
+ON CONFLICT (session_id) DO UPDATE SET heard_at = greatest(bot_work_pcs.heard_at, excluded.heard_at)
 RETURNING revision
 `
 
@@ -293,6 +293,66 @@ type OwnedRegisteredBotsParams struct {
 
 func (q *Queries) OwnedRegisteredBots(ctx context.Context, arg OwnedRegisteredBotsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, ownedRegisteredBots, arg.OwnerGrn, arg.Bots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const personalBotsOf = `-- name: PersonalBotsOf :many
+SELECT grn FROM personal_bots WHERE owner_grn = $1 AND grn = ANY($2::text[])
+`
+
+type PersonalBotsOfParams struct {
+	OwnerGrn string
+	Bots     []string
+}
+
+// A read holds no bot.
+func (q *Queries) PersonalBotsOf(ctx context.Context, arg PersonalBotsOfParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, personalBotsOf, arg.OwnerGrn, arg.Bots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var grn string
+		if err := rows.Scan(&grn); err != nil {
+			return nil, err
+		}
+		items = append(items, grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const registeredBotsOf = `-- name: RegisteredBotsOf :many
+SELECT grn FROM registered_bots
+WHERE owner_grn = $1 AND grn = ANY($2::text[]) AND state <> 'ended'
+`
+
+type RegisteredBotsOfParams struct {
+	OwnerGrn string
+	Bots     []string
+}
+
+func (q *Queries) RegisteredBotsOf(ctx context.Context, arg RegisteredBotsOfParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, registeredBotsOf, arg.OwnerGrn, arg.Bots)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,5 @@
 "use client";
 
-import { ChevronLeft } from "lucide-react";
 import {
   createContext,
   Suspense,
@@ -21,7 +20,6 @@ import {
 } from "@garam/design/chat/shape.ts";
 import type { Said } from "@garam/design/chat/made.ts";
 import { PanelBack, PanelToggle } from "@garam/design/chat/panel.tsx";
-import { Button } from "@garam/design/ui/button";
 
 import {
   BotProfilePanel,
@@ -34,7 +32,7 @@ import {
   ChatWhose,
   type ReadAt,
 } from "../../../../_components/chat-rows";
-import { IntentLink } from "../../../../_components/intent-link";
+import { HeadBack } from "../../../../_components/head-back";
 import { orgHref } from "../../../../_components/navigation";
 import type { ShellChat } from "../../../../_components/org-shell";
 import { useStatuses } from "../../../../_components/use-statuses";
@@ -163,16 +161,11 @@ export function ThreadFrame({
     <div className="relative flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <header className={chatHead}>
-          <Button
-            asChild
-            variant="ghost"
-            size="icon"
-            className="-mr-2.5 size-11 md:hidden"
-          >
-            <IntentLink href={orgHref(org, "chat")} aria-label={t("chat.back")}>
-              <ChevronLeft className="size-5" />
-            </IntentLink>
-          </Button>
+          <HeadBack
+            label={t("chat.back")}
+            href={orgHref(org, "chat")}
+            className="-mr-2.5"
+          />
           <span className={chatFace}>
             <ChatFace
               grn={grn}

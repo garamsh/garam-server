@@ -313,3 +313,50 @@ func TestBotWorkNames_StaySealedThroughRotationAndUnsealing(t *testing.T) {
 	assert.Empty(t, found(t, w.pool, workMarked))
 	assert.Equal(t, []string{workOne}, w.ids(w.now))
 }
+
+// A row whose key is gone loses its own name alone.
+func TestBotWorkNames_ARowWhoseKeyIsGoneIsLeftOut(t *testing.T) {
+	w := newNamesWorld(t, "nameslostkey")
+	w.say(w.now, true, nil, w.named(workOne, botwork.Running), w.named(workTwo, botwork.Running))
+	execSQL(t, w.pool, `UPDATE bot_work_names SET key_version = 9 WHERE entry_id = $1`, workOne)
+
+	assert.Equal(t, []string{workTwo}, w.ids(w.now))
+	assert.Contains(t, w.log.String(), "a sealed work name does not open")
+}
+
+// What a slower replica's clock says does not take a PC's hearing back.
+func TestBotWorkNames_APCsHearingDoesNotGoBack(t *testing.T) {
+	ctx := context.Background()
+	w := newNamesWorld(t, "namesclock")
+	w.say(w.now, true, nil, w.named(workOne, botwork.Running))
+	heard := func() time.Time {
+		var at time.Time
+		require.NoError(t, w.pool.QueryRow(ctx,
+			`SELECT heard_at FROM bot_work_pcs WHERE session_id = $1`, w.session).Scan(&at))
+		return at.UTC()
+	}
+
+	earlier := w.now.Add(-time.Minute)
+	require.NoError(t, w.store.Heard(ctx, w.session, earlier))
+	assert.Equal(t, w.now, heard())
+	w.say(earlier, true, nil, w.named(workOne, botwork.Running))
+	assert.Equal(t, w.now, heard())
+}
+
+// A read holds no bot, so it does not wait for one a transaction holds.
+func TestBotWorkNames_AReadWaitsOnNoHeldBot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	w := newNamesWorld(t, "namesheld")
+	w.say(w.now, true, nil, w.named(workOne, botwork.Running))
+	held, err := w.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = held.Rollback(context.Background()) }()
+	_, err = held.Exec(ctx, `SELECT 1 FROM personal_bots WHERE grn = $1 FOR UPDATE`, w.bot.String())
+	require.NoError(t, err)
+
+	works, err := w.store.Mine(ctx, w.owner, &w.bot, w.now)
+
+	require.NoError(t, err)
+	assert.Len(t, works, 1)
+}

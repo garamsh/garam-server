@@ -20,7 +20,6 @@ import { SeatRequest } from "@garam/design/seats/request.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { lookOfAnswer } from "@garam/design/lib/bot-look";
 import type { Task } from "@garam/design/cowork/port/model.ts";
-import { Button } from "@garam/design/ui/button";
 import { ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
@@ -30,6 +29,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 
 import { LocalTime } from "@/components/local-time";
@@ -49,6 +49,7 @@ import {
   seatLetters,
 } from "../seats/seat-letters";
 import { seatsEnv, seatsPort } from "../seats/seats-port";
+import { HeadBack } from "../head-back";
 import { UnreadLine } from "../unread-line";
 import { useStatuses } from "../use-statuses";
 import { merged, type Missed, readEveryOrg, without } from "./every-org";
@@ -344,6 +345,26 @@ export function Inbox({
   const number = (count: number, read: boolean) =>
     read ? String(count) : undefined;
 
+  const wayBack = (
+    <HeadBack
+      label={t("tasks.back")}
+      // The head's padding is taken back, so the arrow stands where a
+      // chat's does.
+      className="-mr-3 -ml-4"
+      // The row it was opened from is out of sight by now.
+      autoFocus={hidden && tab === "notices"}
+      back={() => {
+        if (tab === "tasks" && selected) {
+          setBack(taskKey(selected));
+          setSelected(undefined);
+        } else {
+          setBack(letter?.id);
+          setLetter(undefined);
+        }
+      }}
+    />
+  );
+
   return (
     <InboxContext.Provider
       value={{
@@ -354,13 +375,9 @@ export function Inbox({
         open: openLetter,
       }}
     >
-      {/* Below the sidebar's width the list's heading is the page's one
-          bar, and an opened row has the shell's back. */}
-      <div
-        data-fill
-        data-own-bar={opened ? undefined : ""}
-        className={`flex min-h-0 md:h-dvh ${opened ? "h-[calc(100dvh-var(--spacing-topbar))]" : "h-dvh"}`}
-      >
+      {/* Below the sidebar's width the page's one bar is the list's
+          heading, or the head of what is opened. */}
+      <div data-fill data-own-bar className="flex h-dvh min-h-0">
         <div
           ref={list}
           className={`flex shrink-0 flex-col overflow-y-auto px-2 ${
@@ -477,26 +494,6 @@ export function Inbox({
             aria-label={t("tasks.opened")}
             className={`min-h-0 min-w-0 flex-1 flex-col ${opened ? "flex" : "hidden md:flex"}`}
           >
-            {opened && (
-              <Button
-                variant="ghost"
-                size="sm"
-                // The row it was opened from is out of sight by now.
-                autoFocus={hidden && tab === "notices"}
-                className="m-2 self-start md:hidden touch:h-11"
-                onClick={() => {
-                  if (tab === "tasks" && selected) {
-                    setBack(taskKey(selected));
-                    setSelected(undefined);
-                  } else {
-                    setBack(letter?.id);
-                    setLetter(undefined);
-                  }
-                }}
-              >
-                {t("tasks.back")}
-              </Button>
-            )}
             {tab === "tasks" && selected ? (
               <TaskPane
                 key={taskKey(selected)}
@@ -505,11 +502,13 @@ export function Inbox({
                 seen={selected}
                 person={person}
                 takeFocus={hidden}
+                back={wayBack}
               />
             ) : tab === "notices" && shownLetter ? (
               <LetterPane
                 key={shownLetter.id}
                 letter={shownLetter}
+                back={wayBack}
                 download={download}
                 answered={() => {
                   seats.refresh();
@@ -535,10 +534,12 @@ const slugOf = (grn: string) => grn.split("/").pop()!;
 // An organization's mail, read beside the list.
 function LetterPane({
   letter,
+  back,
   download,
   answered,
 }: {
   letter: Letter;
+  back: ReactNode;
   download: string;
   /** Called once a seat's letter is answered. */
   answered: () => void;
@@ -552,7 +553,12 @@ function LetterPane({
   return (
     <>
       <InboxDetailHead
-        avatar={<InboxInitial name={letter.senderName} size="head" />}
+        avatar={
+          <>
+            {back}
+            <InboxInitial name={letter.senderName} size="head" />
+          </>
+        }
         name={letter.senderName}
         // A seat's request is from the organization itself.
         affiliation={

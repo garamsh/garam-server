@@ -7,14 +7,14 @@ DELETE FROM bot_work_pcs WHERE session_id = @session_id AND heard_at <= @heard_b
 -- name: HoldPC :one
 INSERT INTO bot_work_pcs (session_id, owner_grn, revision, heard_at)
 VALUES (@session_id, @owner_grn, 0, @now)
-ON CONFLICT (session_id) DO UPDATE SET heard_at = excluded.heard_at
+ON CONFLICT (session_id) DO UPDATE SET heard_at = greatest(bot_work_pcs.heard_at, excluded.heard_at)
 RETURNING revision;
 
 -- name: SetPCRevision :exec
 UPDATE bot_work_pcs SET revision = @revision WHERE session_id = @session_id;
 
 -- name: HearPC :exec
-UPDATE bot_work_pcs SET heard_at = @now WHERE session_id = @session_id AND heard_at > @heard_after;
+UPDATE bot_work_pcs SET heard_at = greatest(heard_at, @now::timestamptz) WHERE session_id = @session_id AND heard_at > @heard_after;
 
 -- A bot is held against its deletion until the names it was given are
 -- seen by it.
@@ -26,6 +26,14 @@ ORDER BY grn FOR SHARE;
 SELECT grn FROM registered_bots
 WHERE owner_grn = @owner_grn AND grn = ANY(@bots::text[]) AND state <> 'ended'
 ORDER BY grn FOR SHARE;
+
+-- A read holds no bot.
+-- name: PersonalBotsOf :many
+SELECT grn FROM personal_bots WHERE owner_grn = @owner_grn AND grn = ANY(@bots::text[]);
+
+-- name: RegisteredBotsOf :many
+SELECT grn FROM registered_bots
+WHERE owner_grn = @owner_grn AND grn = ANY(@bots::text[]) AND state <> 'ended';
 
 -- name: ForgetEndedOfPC :exec
 DELETE FROM bot_work_names WHERE session_id = @session_id AND ended_taken_at <= @taken_before;

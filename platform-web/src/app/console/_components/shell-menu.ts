@@ -175,6 +175,22 @@ export function shownItems(
   );
 }
 
+/**
+ * The items the menu draws for an entry, the first its own row and the
+ * rest those under it.
+ */
+export function menuItems(
+  entry: ShellEntry,
+  role: OrgRole | null,
+  hidden: ReadonlySet<string>,
+): readonly ShellItem[] {
+  const shown = shownItems(entry, role, hidden);
+  // The Teams screen holds its people and bots itself. A member who has
+  // no such screen keeps the pages under the row.
+  if (shown[0]?.segment === "teams") return shown.slice(0, 1);
+  return shown.filter((item, at) => at === 0 || item.under === undefined);
+}
+
 // Whether the role's menu holds the item.
 function offered(item: ShellItem, role: OrgRole | null | undefined): boolean {
   return mayAdminister(role) ? !item.memberOnly : !item.adminOnly;

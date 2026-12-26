@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -25,11 +26,12 @@ type memoryWorkNames struct {
 	refused []grn.GRN
 	err     error
 	heard   []string
+	deaf    error
 }
 
 func (m *memoryWorkNames) Heard(_ context.Context, session string, _ time.Time) error {
 	m.heard = append(m.heard, session)
-	return nil
+	return m.deaf
 }
 
 func (m *memoryWorkNames) Report(_ context.Context, r botwork.Report, _ time.Time) (int64, []grn.GRN, error) {
@@ -159,4 +161,52 @@ func TestWorkNames_APCIsHeardByWhatItsBotsAreDoing(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.Len(t, store.heard, 1)
 	assert.NotEmpty(t, store.heard[0])
+}
+
+// What a PC says of its bots is kept before it is marked heard, so a
+// failure to mark it does not refuse the report.
+func TestWorkNames_AReportOfBotsStandsWhereThePCIsNotMarkedHeard(t *testing.T) {
+	f := newPresenceFixture(t)
+	store := &memoryWorkNames{deaf: errorx.New(errorx.KindUnavailable, "the database is away")}
+	f.server.WithBotRecords(&memoryBotRecords{}, nil).WithWorkNames(store)
+	logged := captureReports(t)
+
+	rec := f.do(t, "PUT", "/me/runner",
+		`{"revision":1,"changes":[{"bot":"`+f.bot+`","status":"working"}]}`, f.member)
+
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Len(t, store.heard, 1)
+	assert.Contains(t, logged.String(), "was not marked heard")
+}
+
+// A token a bot holds is no person's session: the routes of the names
+// refuse the delegated one, an errand's and a bearer that is none.
+func TestWorkNames_ABotsTokensAreRefused(t *testing.T) {
+	d := newDelegatedRead(t, deskSession{})
+	store := &memoryWorkNames{works: map[grn.GRN][]botwork.Named{userGRNOf("member-sub"): {{
+		Bot: d.bot, ID: "0123456789abcdef", Name: marked, State: botwork.Running, StartedAt: time.Now(),
+	}}}}
+	d.f.server.WithBotRecords(&memoryBotRecords{}, memoryPlaces{}).WithWorkNames(store)
+
+	for name, token := range map[string]string{
+		"delegated": d.issue(t),
+		"an errand": d.issueErrand(t, d.bot, "errand-1", 1, "iam:document.read"),
+		"declared":  d.issueDeclared(t),
+	} {
+		for method, body := range map[string]string{http.MethodGet: "", http.MethodPut: workEntry("a", "")} {
+			rec := d.send(t, method, "/me/work-names", body, token, d.proving)
+			assert.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code,
+				"%s %s: %s", name, method, rec.Body.String())
+			assert.NotContains(t, rec.Body.String(), "CANARY", name)
+		}
+	}
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		req := httptest.NewRequest(method, versioned("/me/work-names"), strings.NewReader(workEntry("a", "")))
+		req.Header.Set("Authorization", "Bearer a-bots-own-token")
+		rec := httptest.NewRecorder()
+		d.f.handler.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusUnauthorized, rec.Code, "%s: %s", method, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "CANARY")
+	}
+	assert.Empty(t, store.reports)
 }

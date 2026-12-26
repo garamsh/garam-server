@@ -29,7 +29,7 @@ export function ChatMark({
 }) {
   const kind = chatKind(grn);
   if (kind !== "team")
-    return <MemberMark kind={kind} name={name} size={size} />;
+    return <MemberMark kind={kind} grn={grn} name={name} size={size} />;
   return (
     <span
       aria-hidden

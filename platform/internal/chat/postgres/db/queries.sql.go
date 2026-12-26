@@ -1904,7 +1904,8 @@ FROM bot_chat_turns c
 JOIN org_messages m ON m.id = c.message_id
 LEFT JOIN bot_chat_works w ON w.turn_id = c.id AND w.claim_id = c.claim_id
 LEFT JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
-WHERE c.org_grn = $1 AND m.sender_grn = $2 AND c.bot_grn = ANY($3::text[])
+WHERE c.org_grn = $1 AND m.org_grn = c.org_grn AND m.sender_grn = $2
+  AND c.bot_grn = ANY($3::text[])
   AND (c.completed_at IS NULL OR w.turn_id IS NOT NULL OR c.stopped_at IS NOT NULL)
   AND (NOT $4::boolean OR c.completed_at IS NULL OR c.completed_at > now() - $5::interval)
   AND c.message_seq < $6

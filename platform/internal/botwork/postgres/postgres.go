@@ -166,15 +166,20 @@ func (s *Store) Mine(ctx context.Context, owner grn.GRN, bot *grn.GRN, now time.
 				return errorx.Wrap(err, "bot", errorx.KindDataLoss)
 			}
 			id := uuid.UUID(r.RowID.Bytes).String()
+			var name []byte
 			page, err := keys.Version(ctx, seal.Owner{GRN: owner.String(), Person: true}, r.KeyVersion, id)
-			if err != nil {
-				return err
+			if err == nil {
+				name, err = page.Open(place(owner.String(), r.BotGrn, id), r.NameSealed)
 			}
-			name, err := page.Open(place(owner.String(), r.BotGrn, id), r.NameSealed)
-			if err != nil {
+			// A key that is gone, as much as a value that does not open,
+			// loses its own row alone.
+			if errorx.IsKind(err, errorx.KindDataLoss) {
 				s.log.ErrorContext(ctx, "a sealed work name does not open and is left out",
 					slog.String("error", err.Error()))
 				continue
+			}
+			if err != nil {
+				return err
 			}
 			n := botwork.Named{
 				Bot: g, ID: r.EntryID, Name: string(name), State: botwork.State(r.State), StartedAt: r.StartedAt.Time,
@@ -195,9 +200,9 @@ func (s *Store) owns(ctx context.Context, owner, bot grn.GRN) error {
 	var got []string
 	var err error
 	if botrecord.IsPersonal(bot) {
-		got, err = s.q.OwnedPersonalBots(ctx, db.OwnedPersonalBotsParams{OwnerGrn: owner.String(), Bots: []string{bot.String()}})
+		got, err = s.q.PersonalBotsOf(ctx, db.PersonalBotsOfParams{OwnerGrn: owner.String(), Bots: []string{bot.String()}})
 	} else {
-		got, err = s.q.OwnedRegisteredBots(ctx, db.OwnedRegisteredBotsParams{OwnerGrn: owner.String(), Bots: []string{bot.String()}})
+		got, err = s.q.RegisteredBotsOf(ctx, db.RegisteredBotsOfParams{OwnerGrn: owner.String(), Bots: []string{bot.String()}})
 	}
 	if err != nil {
 		return classify(err, "read a person's bot")

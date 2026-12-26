@@ -64,7 +64,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   (`platform/internal/api/work_names.go`, `platform/internal/botwork/`).
   The body is read strictly, so no message, step or output is taken. The
   rows carry no organization, and go with the session, the bot and the
-  person in the statement that removes it (migration 000226). Nothing
+  person in the statement that removes it (migration 000227). Nothing
   else reads them but the resealing. Where the key cannot be had no row
   is written.
   `look` names the parts the bot is drawn with, set and kept in the same
