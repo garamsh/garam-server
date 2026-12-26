@@ -66,3 +66,21 @@ func TestClient_Try_RefusesAnAnswerWithNoDecision(t *testing.T) {
 
 	assert.Equal(t, errorx.KindInternal, errorx.KindOf(err))
 }
+
+func TestClient_Try_CarriesWhatIsDecidedForABotsOwner(t *testing.T) {
+	var in []*policyv1.TryPolicyRequest
+	client := relaygrpc.New(trying{in: &in, answer: &policyv1.TryPolicyResponse{
+		Now:     policyv1.TrialDecision_TRIAL_DECISION_ALLOW,
+		Applied: policyv1.TrialDecision_TRIAL_DECISION_ALLOW,
+		ForOwner: &policyv1.TrialPair{
+			Now:     policyv1.TrialDecision_TRIAL_DECISION_ALLOW,
+			Applied: policyv1.TrialDecision_TRIAL_DECISION_DENY,
+		},
+	}})
+
+	got, err := client.Try(t.Context(), grn.New("root", "user", "ada"), grn.New("acme", "org", "acme"),
+		policyrelay.Trial{Kind: policyrelay.KindGuardrail})
+
+	require.NoError(t, err)
+	assert.Equal(t, &policyrelay.TriedPair{Now: policyrelay.TriedAllow, Applied: policyrelay.TriedDeny}, got.ForOwner)
+}

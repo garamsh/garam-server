@@ -71,5 +71,11 @@ func trialResultToAPI(r policyrelay.TrialResult) apigen.IamPolicyTrialResult {
 		applied := apigen.IamPolicyTrialDecision(r.Applied)
 		out.Applied = &applied
 	}
+	if r.ForOwner != nil {
+		out.ForOwner = &apigen.IamPolicyTrialPair{
+			Now:     apigen.IamPolicyTrialDecision(r.ForOwner.Now),
+			Applied: apigen.IamPolicyTrialDecision(r.ForOwner.Applied),
+		}
+	}
 	return out
 }

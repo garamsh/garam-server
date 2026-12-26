@@ -248,15 +248,20 @@ func (c *Client) ListAudit(
 		return policyrelay.AuditPage{}, relayed(err)
 	}
 	page := policyrelay.AuditPage{
-		Records:       make([]policyrelay.AuditRecord, len(resp.GetRecords())),
+		Records:       make([]policyrelay.AuditRecord, 0, len(resp.GetRecords())),
 		NextPageToken: resp.GetNextPageToken(),
 	}
-	for i, r := range resp.GetRecords() {
+	for _, r := range resp.GetRecords() {
+		// A policy service newer than this process holds kinds it does
+		// not know, which it leaves out rather than fail the page.
+		if _, declared := policyv1.AuditRecordKind_name[int32(r.GetKind())]; !declared {
+			continue
+		}
 		kind, err := auditKindOf(r.GetKind())
 		if err != nil {
 			return policyrelay.AuditPage{}, err
 		}
-		page.Records[i] = policyrelay.AuditRecord{
+		record := policyrelay.AuditRecord{
 			ID: r.GetId(), Kind: kind,
 			FirstAt: r.GetFirstAt().AsTime(), LastAt: r.GetLastAt().AsTime(),
 			Count: r.GetCount(), Service: r.GetService(), Subject: r.GetSubject(),
@@ -271,11 +276,12 @@ func (c *Client) ListAudit(
 			if trial.Applied, err = triedOf(t.GetApplied()); err != nil {
 				return policyrelay.AuditPage{}, err
 			}
-			page.Records[i].Trial = &trial
+			record.Trial = &trial
 		}
 		if r.GetDay() != nil {
-			page.Records[i].Day = r.GetDay().AsTime()
+			record.Day = r.GetDay().AsTime()
 		}
+		page.Records = append(page.Records, record)
 	}
 	return page, nil
 }

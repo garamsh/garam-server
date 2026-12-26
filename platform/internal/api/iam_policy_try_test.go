@@ -107,3 +107,18 @@ func TestTryIamPolicy_SharesOnePersonsBoundWithChecks(t *testing.T) {
 	assert.Len(t, relay.trials, api.PolicyChecksPerMinute)
 	assert.Empty(t, relay.asked)
 }
+
+func TestTryIamPolicy_AnswersForABotsOwnerWhereThatDiffers(t *testing.T) {
+	f := newFixture(t)
+	f.server.WithPolicyRelay(&triedPolicies{answer: policyrelay.TrialResult{
+		Now: policyrelay.TriedAllow, Applied: policyrelay.TriedAllow,
+		ForOwner: &policyrelay.TriedPair{Now: policyrelay.TriedAllow, Applied: policyrelay.TriedDeny},
+	}})
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+
+	rec := f.do(t, "POST", tryPath, tryDraft, owner)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"problems":[],"needs":[],"now":"allow","applied":"allow",`+
+		`"forOwner":{"now":"allow","applied":"deny"}}`, rec.Body.String())
+}

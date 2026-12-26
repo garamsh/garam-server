@@ -54,6 +54,16 @@ func (c *Client) Try(
 	if result.Applied, err = triedOf(resp.GetApplied()); err != nil {
 		return policyrelay.TrialResult{}, err
 	}
+	if pair := resp.GetForOwner(); pair != nil {
+		var owner policyrelay.TriedPair
+		if owner.Now, err = triedOf(pair.GetNow()); err != nil {
+			return policyrelay.TrialResult{}, err
+		}
+		if owner.Applied, err = triedOf(pair.GetApplied()); err != nil {
+			return policyrelay.TrialResult{}, err
+		}
+		result.ForOwner = &owner
+	}
 	return result, nil
 }
 

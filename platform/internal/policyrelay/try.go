@@ -39,6 +39,15 @@ type TrialResult struct {
 	// text in force.
 	Now     Tried
 	Applied Tried
+	// ForOwner is what is decided for a bot acting for the user who owns
+	// it, where that differs from Now and Applied, and nil otherwise.
+	ForOwner *TriedPair
+}
+
+// TriedPair is what is decided today and with the text in force.
+type TriedPair struct {
+	Now     Tried
+	Applied Tried
 }
 
 // AuditTrial is who tried and what was decided, on a trial's record.
