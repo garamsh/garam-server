@@ -235,7 +235,7 @@ func TestTransitCustodian_TakesTheProviderWholeOrNotAtAll(t *testing.T) {
 	}
 	set := func(t *testing.T, values map[envName]string) {
 		t.Helper()
-		for _, name := range []envName{envTransitAddr, envTransitCAFile, envTransitTokenFile, envTransitSigningKey, envTransitMount} {
+		for _, name := range []envName{envTransitAddr, envTransitCAFile, envTransitTokenFile, envTransitSigningKey, envTransitCoworkKey, envTransitMount} {
 			t.Setenv(string(name), values[name])
 		}
 	}
@@ -259,6 +259,13 @@ func TestTransitCustodian_TakesTheProviderWholeOrNotAtAll(t *testing.T) {
 		}
 		return values
 	}
+	spaceKeysAlone := without(envTransitSigningKey)
+	spaceKeysAlone[envTransitCoworkKey] = "cowork-root"
+	set(t, spaceKeysAlone)
+	custodian, err = transitCustodian()
+	require.NoError(t, err, "a key for the space keys alone")
+	assert.Nil(t, custodian, "leaves the signing keys under the key-encryption key")
+
 	refused := map[string]map[envName]string{
 		"no address":          without(envTransitAddr),
 		"no CA file":          without(envTransitCAFile),

@@ -11,7 +11,8 @@ import { createPolicy, type CreatePolicyState } from "@/features/orgs/actions";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 import { orgHref } from "../../../../../_components/navigation";
-import { CedarEditor } from "../../_components/cedar-editor";
+import { ConnectedPolicyEditor } from "../../_components/connected-policy-editor";
+import type { EditorNames } from "../../_components/editor/model";
 import type { CreatableKind } from "../../_components/policy-actions";
 import { POLICY_KIND_LABEL } from "../../_components/policy-kind";
 
@@ -30,10 +31,12 @@ const initialState: CreatePolicyState = { status: "idle" };
 export function CreatePolicyForm({
   org,
   offered,
+  names,
 }: {
   org: string;
   /** The kinds the caller is not known to be denied, in order. */
   offered: readonly CreatableKind[];
+  names: EditorNames;
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
@@ -42,7 +45,6 @@ export function CreatePolicyForm({
   );
   const [kind, setKind] = useState<CreatableKind>(offered[0] ?? "guardrail");
   const [name, setName] = useState("");
-  const [text, setText] = useState("");
   const at = state.status === "error" ? state.at : undefined;
   const message = state.status === "error" ? state.message : undefined;
 
@@ -100,20 +102,31 @@ export function CreatePolicyForm({
           />
         )}
       </FormField>
-      <CedarEditor
-        value={text}
-        onChange={setText}
+      <ConnectedPolicyEditor
+        org={org}
+        kind={kind}
+        initialText=""
+        names={names}
         error={at === "body" ? message : undefined}
+        footer={({ savable, sentence }) => (
+          <>
+            {sentence && <p>{sentence}</p>}
+            {at === "form" && <Refusal>{message}</Refusal>}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={pending || !savable}>
+                {pending
+                  ? t("permissions.new.creating")
+                  : t("permissions.create")}
+              </Button>
+              <Button asChild variant="ghost">
+                <Link href={orgHref(org, "permissions")}>
+                  {t("shared.cancel")}
+                </Link>
+              </Button>
+            </div>
+          </>
+        )}
       />
-      {at === "form" && <Refusal>{message}</Refusal>}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={pending}>
-          {pending ? t("permissions.new.creating") : t("permissions.create")}
-        </Button>
-        <Button asChild variant="ghost">
-          <Link href={orgHref(org, "permissions")}>{t("shared.cancel")}</Link>
-        </Button>
-      </div>
     </form>
   );
 }

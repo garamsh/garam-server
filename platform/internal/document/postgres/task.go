@@ -625,7 +625,7 @@ func (s *Store) AnswerQuestion(ctx context.Context, org grn.GRN, who, id, questi
 			if button != nil {
 				said = a.Question.Buttons[*button].Label
 			}
-			if err := s.answered(ctx, q.t, org, who, a.ID, said); err != nil {
+			if err := s.answered(ctx, q.t, spaceKeys{q}, org, who, a.ID, said); err != nil {
 				return err
 			}
 		}
@@ -636,7 +636,7 @@ func (s *Store) AnswerQuestion(ctx context.Context, org grn.GRN, who, id, questi
 
 // Answered is what else is done, in the transaction t, where who
 // answers the question of a task in words said.
-type Answered func(ctx context.Context, t pgx.Tx, org grn.GRN, who, question, said string) error
+type Answered func(ctx context.Context, t pgx.Tx, keys seal.Keys, org grn.GRN, who, question, said string) error
 
 // OnAnswered is the store that runs fn with every answer it keeps.
 func (s *Store) OnAnswered(fn Answered) *Store {

@@ -9,7 +9,6 @@ export const placesEn = {
   "places.lead":
     "The Kubernetes clusters your organization's bots run on. You don't need one for bots on a PC.",
   "places.none.title": "No bot cluster yet",
-  "places.table": "Clusters",
   "places.empty": "No bot clusters yet",
   "places.bots.count": "{count} bots",
   "places.bots.open": "Show the {count} bots running here",

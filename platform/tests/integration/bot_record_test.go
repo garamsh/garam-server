@@ -313,7 +313,7 @@ func TestBotRecord_TheIssuerRefusesWhatTheRecordsRefuse(t *testing.T) {
 	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	require.NoError(t, err)
 	issuer, err := identity.NewIssuer(issuerURL, key, authnpg.NewSessionStore(p), nil,
-		identity.WithBotOwners(registrationpg.New(p), orgpg.New(p), s), identity.WithPlacedBots(botpg.New(p)))
+		identity.WithBotOwners(registrationpg.New(p, nil), orgpg.New(p), s), identity.WithPlacedBots(botpg.New(p)))
 	require.NoError(t, err)
 
 	declared := declareClusterBot(t, registrationWorld{org: orgRootGRN("acme"), pool: p}, device, "reviewer")

@@ -46,6 +46,12 @@ describe("the profile screen", () => {
     expect(rows[0]).not.toHaveTextContent("This session");
   });
 
+  it("joins a session's two times with a comma, no middle dot", async () => {
+    await renderProfile();
+
+    expect(screen.getAllByRole("listitem")[0]?.textContent).not.toContain("·");
+  });
+
   it("revokes a session by its identifier after a confirmation", async () => {
     const deleted: string[] = [];
     server.use(

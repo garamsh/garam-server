@@ -11,7 +11,6 @@ export const placesKo: Record<keyof typeof placesEn, string> = {
   "places.lead":
     "조직 봇이 실행되는 쿠버네티스 클러스터입니다. PC에서 봇을 쓰면 필요 없습니다.",
   "places.none.title": "아직 봇 클러스터가 없습니다",
-  "places.table": "클러스터",
   "places.empty": "아직 봇 클러스터가 없습니다",
   "places.bots.count": "봇 {count}",
   "places.bots.open": "여기서 도는 봇 {count}개 보기",

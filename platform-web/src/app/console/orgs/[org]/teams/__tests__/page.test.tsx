@@ -112,6 +112,42 @@ describe("teams screen", () => {
     ).toHaveLength(1);
   });
 
+  it("asks how members stand beside the screen's read", async () => {
+    const beside = askedBeside(
+      "*/reads/cowork/readTeamsScreen",
+      "/reads/statuses",
+    );
+
+    await show();
+
+    expect(await card("Engineering")).toBeInTheDocument();
+    expect(beside()).toBe(true);
+  });
+
+  it("asks what members say without waiting for how they stand", async () => {
+    // Only a cluster's bot makes the screen wait for how it stands.
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+        HttpResponse.json({
+          bots: [
+            {
+              grn: "grn:acme/iam/bot/decl-0123456789abcdef",
+              name: "Builder",
+              instance: "grn:acme/apps/instance/build",
+              instanceName: "Build",
+            },
+          ],
+        }),
+      ),
+    );
+    const beside = askedBeside("*/reads/statuses", "/reads/cowork/readAbouts");
+
+    await show();
+
+    expect(await card("Engineering")).toBeInTheDocument();
+    expect(beside()).toBe(true);
+  });
+
   it("opens the team the address names", async () => {
     at.path = "/console/orgs/acme/teams/eng";
 

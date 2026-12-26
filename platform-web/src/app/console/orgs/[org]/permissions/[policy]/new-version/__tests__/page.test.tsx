@@ -24,6 +24,10 @@ vi.mock("next/navigation", () => ({
     `/console/orgs/acme/permissions/${DENY_DELETES_ID}/new-version`,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock(
+  "@/app/console/orgs/[org]/permissions/_components/editor/code-mirror",
+  () => import("@/testing/mocks/code-mirror"),
+);
 
 function renderNewVersion(policy: string = DENY_DELETES_ID) {
   return renderServerComponent(
@@ -35,18 +39,18 @@ describe("new version page", () => {
   it("starts the editor from the default version's text", async () => {
     await renderNewVersion();
 
-    expect(screen.getByLabelText("Cedar text")).toHaveValue(
+    expect(await screen.findByLabelText("Cedar text")).toHaveValue(
       'forbid (principal, action == Action::"iam:project.delete", resource);',
     );
     expect(
-      screen.getByText(/It is stored and not the default/),
+      screen.getByRole("heading", { level: 1, name: /^Edit / }),
     ).toBeInTheDocument();
   });
 
   it("stores the text and says it is not the default yet", async () => {
     const user = userEvent.setup();
     await renderNewVersion();
-    const text = screen.getByLabelText("Cedar text");
+    const text = await screen.findByLabelText("Cedar text");
     await user.clear(text);
     await user.type(text, "forbid (principal, action, resource);");
     // The control: nothing is said before the version is stored.
@@ -68,7 +72,7 @@ describe("new version page", () => {
   it("says the service's message at the editor and keeps the text", async () => {
     const user = userEvent.setup();
     await renderNewVersion();
-    const text = screen.getByLabelText("Cedar text");
+    const text = await screen.findByLabelText("Cedar text");
     await user.clear(text);
     await user.type(text, "not cedar");
     expect(text).not.toHaveAttribute("aria-invalid", "true");
@@ -92,7 +96,7 @@ describe("new version page", () => {
   it("offers a role link no form, and says why", async () => {
     // The control: a guardrail's page offers the editor.
     const guardrail = await renderNewVersion();
-    expect(screen.getByLabelText("Cedar text")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Cedar text")).toBeInTheDocument();
     guardrail.unmount();
 
     await renderNewVersion(ENGINEERING_ADMINS_ID);
@@ -106,7 +110,7 @@ describe("new version page", () => {
   it("withdraws the form from a caller the server denies, asking on the organization", async () => {
     // The control: a caller allowed is offered the editor.
     const allowed = await renderNewVersion();
-    expect(screen.getByLabelText("Cedar text")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Cedar text")).toBeInTheDocument();
     allowed.unmount();
 
     const asked: unknown[] = [];

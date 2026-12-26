@@ -104,7 +104,7 @@ func TestMigration000190_AnIdentifierIsOneBots(t *testing.T) {
 	// The stores below read the schema of now.
 	require.NoError(t, m.Up())
 
-	s, regs := botpg.New(p), registrationpg.New(p)
+	s, regs := botpg.New(p), registrationpg.New(p, keySpace(t, p))
 	signing, _ := newKey(t)
 	issuer, err := identity.NewIssuer(issuerURL, signing, nil, time.Now,
 		identity.WithBotOwners(regs, orgpg.New(p), postgres.New(p)), identity.WithPlacedBots(s))
@@ -132,7 +132,7 @@ func TestMigration000190_AnIdentifierIsOneBots(t *testing.T) {
 		require.NoError(t, err, "a bot declared before goes on: %s", id)
 		assert.False(t, created)
 	}
-	listed, err := chatpg.New(p).Bots(ctx, org)
+	listed, err := chatpg.New(p, nil).Bots(ctx, org)
 	require.NoError(t, err)
 	assert.Len(t, listed, 2)
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM cowork_parties WHERE grn = $1`, botOf(registered).String()))
@@ -143,7 +143,7 @@ func TestMigration000190_AnIdentifierIsOneBots(t *testing.T) {
 	require.Len(t, month.Models, 1, "usage is the declared bot's alone")
 	assert.Equal(t, botOf("decl-live"), month.Models[0].Bot)
 	assert.EqualValues(t, 2, month.Models[0].Limits)
-	events, err := orgeventpg.New(p).Events(ctx, org, listfilter.Filter{})
+	events, err := orgeventpg.New(p, keySpace(t, p)).Events(ctx, org, listfilter.Filter{})
 	require.NoError(t, err)
 	var limits []grn.GRN
 	for _, e := range events {

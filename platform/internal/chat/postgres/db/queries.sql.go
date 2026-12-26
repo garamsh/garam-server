@@ -202,6 +202,25 @@ func (q *Queries) ChatSuggests(ctx context.Context, arg ChatSuggestsParams) (boo
 	return suggests, err
 }
 
+const chatTurnAsked = `-- name: ChatTurnAsked :one
+SELECT t.message_id, m.sender_grn
+FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.id = $1
+`
+
+type ChatTurnAskedRow struct {
+	MessageID pgtype.UUID
+	SenderGrn string
+}
+
+// The message the turn id is, and who wrote it.
+func (q *Queries) ChatTurnAsked(ctx context.Context, id pgtype.UUID) (ChatTurnAskedRow, error) {
+	row := q.db.QueryRow(ctx, chatTurnAsked, id)
+	var i ChatTurnAskedRow
+	err := row.Scan(&i.MessageID, &i.SenderGrn)
+	return i, err
+}
+
 const chatTurnForReply = `-- name: ChatTurnForReply :one
 SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, t.reply_is_notice, r.sent_at AS reply_sent_at,
     t.claim_id,
@@ -274,9 +293,10 @@ WHERE m.id = t.message_id AND t.id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at,
-    COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.body, '')::text AS quoted_body,
-    COALESCE(q.sender_grn = m.sender_grn AND q.body = m.body, false)::boolean AS quoted_again
+RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.recipient_grn,
+    m.body, m.body_sealed, m.key_version, m.sent_at, m.replied_to,
+    COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
+    COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version
 `
 
 type ClaimChatTurnParams struct {
@@ -288,18 +308,24 @@ type ClaimChatTurnParams struct {
 }
 
 type ClaimChatTurnRow struct {
-	ID           pgtype.UUID
-	OrgGrn       string
-	MessageSeq   int64
-	Attempts     int32
-	Traceparent  pgtype.Text
-	MessageID    pgtype.UUID
-	SenderGrn    string
-	Body         string
-	SentAt       pgtype.Timestamptz
-	QuotedSender string
-	QuotedBody   string
-	QuotedAgain  bool
+	ID              pgtype.UUID
+	OrgGrn          string
+	MessageSeq      int64
+	Attempts        int32
+	Traceparent     pgtype.Text
+	MessageID       pgtype.UUID
+	SenderGrn       string
+	RecipientGrn    string
+	Body            string
+	BodySealed      []byte
+	KeyVersion      int32
+	SentAt          pgtype.Timestamptz
+	RepliedTo       pgtype.UUID
+	QuotedSender    string
+	QuotedRecipient string
+	QuotedBody      string
+	QuotedSealed    []byte
+	QuotedVersion   int32
 }
 
 // Hands the bot's oldest ready turn, in the order the messages
@@ -324,11 +350,17 @@ func (q *Queries) ClaimChatTurn(ctx context.Context, arg ClaimChatTurnParams) (C
 		&i.Traceparent,
 		&i.MessageID,
 		&i.SenderGrn,
+		&i.RecipientGrn,
 		&i.Body,
+		&i.BodySealed,
+		&i.KeyVersion,
 		&i.SentAt,
+		&i.RepliedTo,
 		&i.QuotedSender,
+		&i.QuotedRecipient,
 		&i.QuotedBody,
-		&i.QuotedAgain,
+		&i.QuotedSealed,
+		&i.QuotedVersion,
 	)
 	return i, err
 }
@@ -385,9 +417,9 @@ func (q *Queries) ConversationID(ctx context.Context, arg ConversationIDParams) 
 }
 
 const conversationMessages = `-- name: ConversationMessages :many
-SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.replied_to, m.sent_at,
-       COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(left(q.body, 200), '')::text AS quoted_body,
-       COALESCE(q.sender_grn = m.sender_grn AND q.body = m.body, false)::boolean AS quoted_again,
+SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.body_sealed, m.key_version, m.replied_to, m.sent_at,
+       COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
+       COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version,
        COALESCE((SELECT k.id::text FROM bot_chat_cards k WHERE k.answer_message_id = m.id), '')::text AS card_id
 FROM org_messages m
 LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
@@ -409,25 +441,27 @@ type ConversationMessagesParams struct {
 }
 
 type ConversationMessagesRow struct {
-	ID           pgtype.UUID
-	Seq          pgtype.Int8
-	SenderGrn    string
-	RecipientGrn string
-	ToGroup      bool
-	Body         string
-	RepliedTo    pgtype.UUID
-	SentAt       pgtype.Timestamptz
-	QuotedSender string
-	QuotedBody   string
-	QuotedAgain  bool
-	CardID       string
+	ID              pgtype.UUID
+	Seq             pgtype.Int8
+	SenderGrn       string
+	RecipientGrn    string
+	ToGroup         bool
+	Body            string
+	BodySealed      []byte
+	KeyVersion      int32
+	RepliedTo       pgtype.UUID
+	SentAt          pgtype.Timestamptz
+	QuotedSender    string
+	QuotedRecipient string
+	QuotedBody      string
+	QuotedSealed    []byte
+	QuotedVersion   int32
+	CardID          string
 }
 
 // The page is read newest first, one more than a page long, so the store
 // can tell whether an older page exists. before is a seq, 0 for the latest.
-// quoted_sender is empty where a message replies to none that is kept, and
-// quoted_again says it has the sender and the whole body of the one it
-// replies to (garam ADR-0418).
+// quoted_sender is empty where a message replies to none that is kept.
 func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMessagesParams) ([]ConversationMessagesRow, error) {
 	rows, err := q.db.Query(ctx, conversationMessages,
 		arg.OrgGrn,
@@ -451,11 +485,15 @@ func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMess
 			&i.RecipientGrn,
 			&i.ToGroup,
 			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
 			&i.RepliedTo,
 			&i.SentAt,
 			&i.QuotedSender,
+			&i.QuotedRecipient,
 			&i.QuotedBody,
-			&i.QuotedAgain,
+			&i.QuotedSealed,
+			&i.QuotedVersion,
 			&i.CardID,
 		); err != nil {
 			return nil, err
@@ -919,60 +957,43 @@ func (q *Queries) InsertChatTurn(ctx context.Context, arg InsertChatTurnParams) 
 }
 
 const insertMessage = `-- name: InsertMessage :one
-INSERT INTO org_messages (org_grn, sender_grn, recipient_grn, to_group, body, replied_to)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, seq, sent_at
+INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING seq, sent_at
 `
 
 type InsertMessageParams struct {
+	ID           pgtype.UUID
 	OrgGrn       string
 	SenderGrn    string
 	RecipientGrn string
 	ToGroup      bool
 	Body         string
+	BodySealed   []byte
+	KeyVersion   int32
 	RepliedTo    pgtype.UUID
 }
 
 type InsertMessageRow struct {
-	ID     pgtype.UUID
 	Seq    pgtype.Int8
 	SentAt pgtype.Timestamptz
 }
 
 func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (InsertMessageRow, error) {
 	row := q.db.QueryRow(ctx, insertMessage,
+		arg.ID,
 		arg.OrgGrn,
 		arg.SenderGrn,
 		arg.RecipientGrn,
 		arg.ToGroup,
 		arg.Body,
+		arg.BodySealed,
+		arg.KeyVersion,
 		arg.RepliedTo,
 	)
 	var i InsertMessageRow
-	err := row.Scan(&i.ID, &i.Seq, &i.SentAt)
+	err := row.Scan(&i.Seq, &i.SentAt)
 	return i, err
-}
-
-const insertTurnNotice = `-- name: InsertTurnNotice :one
-INSERT INTO org_messages (org_grn, sender_grn, recipient_grn, to_group, body, replied_to)
-SELECT t.org_grn, t.bot_grn, m.sender_grn, false, $1, t.message_id
-FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
-WHERE t.id = $2
-RETURNING id
-`
-
-type InsertTurnNoticeParams struct {
-	Body string
-	ID   pgtype.UUID
-}
-
-// garam's notice, in the bot's name, answering the turn's message where
-// the bot could not: kept as the turn's one answer.
-func (q *Queries) InsertTurnNotice(ctx context.Context, arg InsertTurnNoticeParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, insertTurnNotice, arg.Body, arg.ID)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
 }
 
 const isClusterBot = `-- name: IsClusterBot :one
@@ -994,6 +1015,38 @@ func (q *Queries) IsClusterBot(ctx context.Context, arg IsClusterBotParams) (boo
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const keepChatSettings = `-- name: KeepChatSettings :one
+INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, archived, suggest_off)
+VALUES ($1, $2, $3, COALESCE($4::boolean, false),
+        COALESCE($5::boolean, false))
+ON CONFLICT (org_grn, owner_grn, conversation)
+DO UPDATE SET archived = COALESCE($4::boolean, s.archived),
+              suggest_off = COALESCE($5::boolean, s.suggest_off)
+RETURNING s.id
+`
+
+type KeepChatSettingsParams struct {
+	OrgGrn       string
+	OwnerGrn     string
+	Conversation string
+	Archived     pgtype.Bool
+	SuggestOff   pgtype.Bool
+}
+
+// A NULL argument leaves that setting as it is.
+func (q *Queries) KeepChatSettings(ctx context.Context, arg KeepChatSettingsParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, keepChatSettings,
+		arg.OrgGrn,
+		arg.OwnerGrn,
+		arg.Conversation,
+		arg.Archived,
+		arg.SuggestOff,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const listCards = `-- name: ListCards :many
@@ -1229,8 +1282,10 @@ WITH mine AS (
 SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq::bigint AS last_seq,
        l.id AS last_id, COALESCE(l.sender_grn, '')::text AS last_sender, COALESCE(l.recipient_grn, '')::text AS last_recipient,
        COALESCE(l.to_group, false)::boolean AS last_to_group, COALESCE(l.body, '')::text AS last_body,
+       l.body_sealed AS last_sealed, COALESCE(l.key_version, 0)::integer AS last_version,
        l.replied_to AS last_replied_to, l.sent_at AS last_sent_at,
-       COALESCE(s.name, '')::text AS name, COALESCE(s.archived, false)::boolean AS archived,
+       s.id AS settings_id, COALESCE(s.name, '')::text AS name, s.name_sealed, COALESCE(s.key_version, 0)::integer AS name_version,
+       COALESCE(s.archived, false)::boolean AS archived,
        (SELECT count(*) FROM org_messages u
         WHERE u.org_grn = $1 AND u.sender_grn <> $2 AND u.seq > COALESCE(r.read_seq, 0) AND (
             (c.is_group AND u.to_group AND u.recipient_grn = c.with_grn AND u.sent_at >= c.joined_at)
@@ -1263,9 +1318,14 @@ type ListConversationsRow struct {
 	LastRecipient string
 	LastToGroup   bool
 	LastBody      string
+	LastSealed    []byte
+	LastVersion   int32
 	LastRepliedTo pgtype.UUID
 	LastSentAt    pgtype.Timestamptz
+	SettingsID    pgtype.UUID
 	Name          string
+	NameSealed    []byte
+	NameVersion   int32
 	Archived      bool
 	Unread        int32
 }
@@ -1298,9 +1358,14 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 			&i.LastRecipient,
 			&i.LastToGroup,
 			&i.LastBody,
+			&i.LastSealed,
+			&i.LastVersion,
 			&i.LastRepliedTo,
 			&i.LastSentAt,
+			&i.SettingsID,
 			&i.Name,
+			&i.NameSealed,
+			&i.NameVersion,
 			&i.Archived,
 			&i.Unread,
 		); err != nil {
@@ -1580,6 +1645,88 @@ func (q *Queries) MarkConversationRead(ctx context.Context, arg MarkConversation
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const messagesBehind = `-- name: MessagesBehind :many
+WITH RECURSIVE behind AS (
+    SELECT m.id, m.sender_grn, m.replied_to, true AS goes_on, 1 AS place
+    FROM org_messages m
+    WHERE m.org_grn = $1 AND m.id = ANY($2::uuid[])
+    UNION
+    SELECT q.id, q.sender_grn, q.replied_to, q.sender_grn = b.sender_grn, b.place + 1
+    FROM behind b
+    JOIN org_messages q ON q.id = b.replied_to AND q.org_grn = $1
+    WHERE b.goes_on AND b.place < $3::int
+)
+SELECT m.id, m.sender_grn, m.recipient_grn, m.body, m.body_sealed, m.key_version, m.replied_to
+FROM org_messages m WHERE m.id IN (SELECT b.id FROM behind b)
+`
+
+type MessagesBehindParams struct {
+	OrgGrn string
+	Ids    []pgtype.UUID
+	Length int32
+}
+
+type MessagesBehindRow struct {
+	ID           pgtype.UUID
+	SenderGrn    string
+	RecipientGrn string
+	Body         string
+	BodySealed   []byte
+	KeyVersion   int32
+	RepliedTo    pgtype.UUID
+}
+
+// The messages ids and, behind each, the one it replies to and so on,
+// up to and with the first of another sender, at most length of them.
+func (q *Queries) MessagesBehind(ctx context.Context, arg MessagesBehindParams) ([]MessagesBehindRow, error) {
+	rows, err := q.db.Query(ctx, messagesBehind, arg.OrgGrn, arg.Ids, arg.Length)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MessagesBehindRow
+	for rows.Next() {
+		var i MessagesBehindRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SenderGrn,
+			&i.RecipientGrn,
+			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
+			&i.RepliedTo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const nameChat = `-- name: NameChat :exec
+UPDATE org_chat_settings SET name = $1, name_sealed = $2, key_version = $3 WHERE id = $4
+`
+
+type NameChatParams struct {
+	Name       string
+	NameSealed []byte
+	KeyVersion int32
+	ID         pgtype.UUID
+}
+
+func (q *Queries) NameChat(ctx context.Context, arg NameChatParams) error {
+	_, err := q.db.Exec(ctx, nameChat,
+		arg.Name,
+		arg.NameSealed,
+		arg.KeyVersion,
+		arg.ID,
+	)
+	return err
 }
 
 const openCardOfQuestion = `-- name: OpenCardOfQuestion :one
@@ -1994,62 +2141,9 @@ func (q *Queries) ReleaseChatTurns(ctx context.Context, arg ReleaseChatTurnsPara
 	return err
 }
 
-const repeatedQuotes = `-- name: RepeatedQuotes :many
-WITH RECURSIVE said AS (
-    SELECT m.id AS message_id, m.sender_grn AS sender, m.body AS words,
-        m.sender_grn AS at_sender, m.body AS at_body, m.replied_to AS next
-    FROM org_messages m
-    WHERE m.org_grn = $2 AND m.id = ANY($3::uuid[])
-    UNION ALL
-    SELECT s.message_id, s.sender, s.words, q.sender_grn, q.body, q.replied_to
-    FROM said s
-    JOIN org_messages q ON q.id = s.next AND q.org_grn = $2
-    WHERE s.at_sender = s.sender AND s.at_body = s.words
-)
-SELECT message_id, at_sender AS sender_grn, left(at_body, $1::int)::text AS body
-FROM said
-WHERE at_sender <> sender OR at_body <> words
-`
-
-type RepeatedQuotesParams struct {
-	Length int32
-	OrgGrn string
-	Ids    []pgtype.UUID
-}
-
-type RepeatedQuotesRow struct {
-	MessageID pgtype.UUID
-	SenderGrn string
-	Body      string
-}
-
-// What each of ids, a message said again, quotes: the first message
-// behind it that it does not only say again, through every earlier time
-// it was said (garam ADR-0418). One with none behind it has no row. body
-// is cut at length.
-func (q *Queries) RepeatedQuotes(ctx context.Context, arg RepeatedQuotesParams) ([]RepeatedQuotesRow, error) {
-	rows, err := q.db.Query(ctx, repeatedQuotes, arg.Length, arg.OrgGrn, arg.Ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []RepeatedQuotesRow
-	for rows.Next() {
-		var i RepeatedQuotesRow
-		if err := rows.Scan(&i.MessageID, &i.SenderGrn, &i.Body); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const resetChatSettings = `-- name: ResetChatSettings :exec
 UPDATE org_chat_settings
-SET name = '', archived = false
+SET name = '', name_sealed = NULL, key_version = 0, archived = false
 WHERE org_grn = $1 AND owner_grn = $2 AND conversation = $3
 `
 
@@ -2122,38 +2216,6 @@ type SetCardAnsweredParams struct {
 
 func (q *Queries) SetCardAnswered(ctx context.Context, arg SetCardAnsweredParams) error {
 	_, err := q.db.Exec(ctx, setCardAnswered, arg.AnswerMessageID, arg.ID)
-	return err
-}
-
-const setChatSettings = `-- name: SetChatSettings :exec
-INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, name, archived, suggest_off)
-VALUES ($1, $2, $3, COALESCE($4::text, ''), COALESCE($5::boolean, false),
-        COALESCE($6::boolean, false))
-ON CONFLICT (org_grn, owner_grn, conversation)
-DO UPDATE SET name = COALESCE($4::text, s.name),
-              archived = COALESCE($5::boolean, s.archived),
-              suggest_off = COALESCE($6::boolean, s.suggest_off)
-`
-
-type SetChatSettingsParams struct {
-	OrgGrn       string
-	OwnerGrn     string
-	Conversation string
-	Name         pgtype.Text
-	Archived     pgtype.Bool
-	SuggestOff   pgtype.Bool
-}
-
-// A NULL argument leaves that setting as it is.
-func (q *Queries) SetChatSettings(ctx context.Context, arg SetChatSettingsParams) error {
-	_, err := q.db.Exec(ctx, setChatSettings,
-		arg.OrgGrn,
-		arg.OwnerGrn,
-		arg.Conversation,
-		arg.Name,
-		arg.Archived,
-		arg.SuggestOff,
-	)
 	return err
 }
 

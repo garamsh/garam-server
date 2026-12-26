@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@garam/design/lib/utils";
 import { Menu, Package, Plus, Receipt, UserRound } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -284,9 +285,20 @@ function useRows(org: string | null, onNavigate?: () => void) {
         ? {
             out: true,
             content: (
-              <div className="animate-in pt-0.5 pb-1.5 pl-4.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
+              <div
+                className={cn(
+                  "animate-in pt-0.5 pb-1.5 duration-200 ease-out fade-in-0 slide-in-from-top-1 motion-reduce:animate-none",
+                  // A chat row brings its own indent.
+                  sublist !== "chat" && "pl-4.5",
+                )}
+              >
                 {sublist === "chat" ? (
-                  <ChatList org={org} chats={chats} onNavigate={onNavigate} />
+                  <ChatList
+                    org={org}
+                    me={shell?.user?.grn ?? null}
+                    chats={chats}
+                    onNavigate={onNavigate}
+                  />
                 ) : (
                   <ul aria-label={label} className="flex flex-col gap-px">
                     {sublist

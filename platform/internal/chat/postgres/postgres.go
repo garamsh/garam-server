@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
@@ -16,22 +17,29 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/chat/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store keeps the chats of the organizations.
+// Store keeps the chats of the organizations, what is said in them and
+// the names people give them sealed under the organization's space key.
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
+	keys sealedtext.KeySpace
 }
 
 var _ chat.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
+// New constructs a Postgres-backed store that seals and opens with keys.
+// One that only deletes asks none and may be given nil.
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
+	return &Store{pool: pool, q: db.New(pool), keys: keys}
+}
 
 // Participant implements chat.Store.
 func (s *Store) Participant(ctx context.Context, org grn.GRN, who string) (bool, error) {
@@ -105,45 +113,42 @@ func (s *Store) Post(ctx context.Context, org grn.GRN, sender string, toGroup bo
 		}
 		replied = pgtype.UUID{Bytes: u, Valid: true}
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return chat.Message{}, pgxerr.Classify(err, "begin post", nil, nil)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
-	if err := q.LockOrgChat(ctx, org.String()); err != nil {
-		return chat.Message{}, pgxerr.Classify(err, "lock the organization's chat", nil, nil)
-	}
-	if replied.Valid {
-		ok, err := q.InConversation(ctx, db.InConversationParams{
-			OrgGrn: org.String(), ID: replied, IsGroup: toGroup, Peer: d.To, Me: sender,
+	msg := chat.Message{Sender: sender, Recipient: d.To, ToGroup: toGroup, Body: d.Body, RepliedTo: d.RepliedTo}
+	err := s.sealing(ctx, "post message", func(q *db.Queries, keys seal.Keys) error {
+		p, err := written(ctx, keys, d.Body, db.InsertMessageParams{
+			OrgGrn: org.String(), SenderGrn: sender, RecipientGrn: d.To, ToGroup: toGroup, RepliedTo: replied,
 		})
 		if err != nil {
-			return chat.Message{}, pgxerr.Classify(err, "read the answered message", nil, nil)
+			return err
 		}
-		if !ok {
-			return chat.Message{}, chat.ErrRepliedTo
+		if err := q.LockOrgChat(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
 		}
-	}
-	row, err := q.InsertMessage(ctx, db.InsertMessageParams{
-		OrgGrn: org.String(), SenderGrn: sender, RecipientGrn: d.To, ToGroup: toGroup, Body: d.Body, RepliedTo: replied,
+		if replied.Valid {
+			ok, err := q.InConversation(ctx, db.InConversationParams{
+				OrgGrn: org.String(), ID: replied, IsGroup: toGroup, Peer: d.To, Me: sender,
+			})
+			if err != nil {
+				return pgxerr.Classify(err, "read the answered message", nil, nil)
+			}
+			if !ok {
+				return chat.ErrRepliedTo
+			}
+		}
+		row, err := q.InsertMessage(ctx, p)
+		if err != nil {
+			return pgxerr.Classify(err, "post message", nil, nil)
+		}
+		msg.ID, msg.SentAt = uuidString(p.ID), row.SentAt.Time
+		if err := unarchive(ctx, q, org.String(), sender, d.To); err != nil {
+			return err
+		}
+		return addTurn(ctx, q, org, sender, d.To, p.ID, row.Seq.Int64)
 	})
 	if err != nil {
-		return chat.Message{}, pgxerr.Classify(err, "post message", nil, nil)
-	}
-	if err := unarchive(ctx, q, org.String(), sender, d.To); err != nil {
 		return chat.Message{}, err
 	}
-	if err := addTurn(ctx, q, org, sender, d.To, row.ID, row.Seq.Int64); err != nil {
-		return chat.Message{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return chat.Message{}, pgxerr.Classify(err, "commit post", nil, nil)
-	}
-	return chat.Message{
-		ID: uuid.UUID(row.ID.Bytes).String(), Sender: sender, Recipient: d.To, ToGroup: toGroup,
-		Body: d.Body, RepliedTo: d.RepliedTo, SentAt: row.SentAt.Time,
-	}, nil
+	return msg, nil
 }
 
 // seqCursor reads the seq a cursor of this store holds: the position
@@ -166,33 +171,57 @@ func (s *Store) Conversations(ctx context.Context, org grn.GRN, me string, p lis
 	if err != nil {
 		return chat.ConversationPage{}, err
 	}
-	rows, err := s.q.ListConversations(ctx, db.ListConversationsParams{
-		OrgGrn: org.String(), Me: me, CursorSeq: seq, CursorWith: p.After.ID, Max: int32(p.Filter().Limit),
-	})
-	if err != nil {
-		return chat.ConversationPage{}, pgxerr.Classify(err, "list conversations", nil, nil)
-	}
-	total, err := s.q.TotalUnread(ctx, db.TotalUnreadParams{OrgGrn: org.String(), Me: me})
-	if err != nil {
-		return chat.ConversationPage{}, pgxerr.Classify(err, "count unread messages", nil, nil)
-	}
-	page := chat.ConversationPage{Unread: int(total)}
-	rows, page.Next = listfilter.Cut(rows, p, func(r db.ListConversationsRow) listfilter.Cursor {
-		return listfilter.Cursor{Key: strconv.FormatInt(r.LastSeq, 10), ID: r.WithGrn}
-	})
-	page.Conversations = make([]chat.Conversation, 0, len(rows))
-	for _, r := range rows {
-		c := chat.Conversation{
-			With: r.WithGrn, IsGroup: r.IsGroup, Unread: int(r.Unread), Name: r.Name, Archived: r.Archived,
-			Place: listfilter.Cursor{Key: strconv.FormatInt(r.LastSeq, 10), ID: r.WithGrn},
+	var page chat.ConversationPage
+	err = s.sealing(ctx, "list conversations", func(q *db.Queries, keys seal.Keys) error {
+		rows, err := q.ListConversations(ctx, db.ListConversationsParams{
+			OrgGrn: org.String(), Me: me, CursorSeq: seq, CursorWith: p.After.ID, Max: int32(p.Filter().Limit),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "list conversations", nil, nil)
 		}
-		if r.LastID.Valid {
-			c.Last = &chat.Message{
-				ID: uuid.UUID(r.LastID.Bytes).String(), Sender: r.LastSender, Recipient: r.LastRecipient,
-				ToGroup: r.LastToGroup, Body: r.LastBody, RepliedTo: uuidString(r.LastRepliedTo), SentAt: r.LastSentAt.Time,
+		total, err := q.TotalUnread(ctx, db.TotalUnreadParams{OrgGrn: org.String(), Me: me})
+		if err != nil {
+			return pgxerr.Classify(err, "count unread messages", nil, nil)
+		}
+		page = chat.ConversationPage{Unread: int(total)}
+		rows, page.Next = listfilter.Cut(rows, p, func(r db.ListConversationsRow) listfilter.Cursor {
+			return listfilter.Cursor{Key: strconv.FormatInt(r.LastSeq, 10), ID: r.WithGrn}
+		})
+		// Of each conversation, its last message and then its name.
+		kept := make([]sealedtext.Kept, 0, 2*len(rows))
+		for _, r := range rows {
+			kept = append(kept,
+				sealedtext.Kept{
+					Place: messageAt(org.String(), r.LastID, r.LastSender, r.LastRecipient),
+					Text:  sealedtext.Text{Plain: r.LastBody, Sealed: r.LastSealed, Version: r.LastVersion},
+				},
+				sealedtext.Kept{
+					Place: nameAt(org.String(), r.SettingsID),
+					Text:  sealedtext.Text{Plain: r.Name, Sealed: r.NameSealed, Version: r.NameVersion},
+				})
+		}
+		texts, err := sealedtext.Open(ctx, keys, kept...)
+		if err != nil {
+			return err
+		}
+		page.Conversations = make([]chat.Conversation, 0, len(rows))
+		for i, r := range rows {
+			c := chat.Conversation{
+				With: r.WithGrn, IsGroup: r.IsGroup, Unread: int(r.Unread), Name: texts[2*i+1].Text, Archived: r.Archived,
+				Place: listfilter.Cursor{Key: strconv.FormatInt(r.LastSeq, 10), ID: r.WithGrn},
 			}
+			if r.LastID.Valid {
+				c.Last = &chat.Message{
+					ID: uuidString(r.LastID), Sender: r.LastSender, Recipient: r.LastRecipient,
+					ToGroup: r.LastToGroup, Body: texts[2*i].Text, RepliedTo: uuidString(r.LastRepliedTo), SentAt: r.LastSentAt.Time,
+				}
+			}
+			page.Conversations = append(page.Conversations, c)
 		}
-		page.Conversations = append(page.Conversations, c)
+		return nil
+	})
+	if err != nil {
+		return chat.ConversationPage{}, err
 	}
 	return page, nil
 }
@@ -225,48 +254,76 @@ func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGr
 	if err != nil {
 		return chat.MessagePage{}, err
 	}
-	rows, err := s.q.ConversationMessages(ctx, db.ConversationMessagesParams{
-		OrgGrn: org.String(), IsGroup: isGroup, Peer: peer, Me: me, Before: seq, Max: int32(p.Filter().Limit),
-	})
-	if err != nil {
-		return chat.MessagePage{}, pgxerr.Classify(err, "list messages", nil, nil)
-	}
 	var page chat.MessagePage
-	rows, page.Next = listfilter.Cut(rows, p, func(r db.ConversationMessagesRow) listfilter.Cursor {
-		return listfilter.Cursor{Key: strconv.FormatInt(r.Seq.Int64, 10), ID: uuid.UUID(r.ID.Bytes).String()}
-	})
-	page.Messages = make([]chat.Message, 0, len(rows))
-	for i := len(rows) - 1; i >= 0; i-- {
-		r := rows[i]
-		page.Messages = append(page.Messages, chat.Message{
-			ID: uuid.UUID(r.ID.Bytes).String(), Sender: r.SenderGrn, Recipient: r.RecipientGrn, ToGroup: r.ToGroup,
-			Body: r.Body, RepliedTo: uuidString(r.RepliedTo), SentAt: r.SentAt.Time,
-			Quoted: quote(r.QuotedSender, r.QuotedBody, r.QuotedAgain),
-			Card:   r.CardID,
+	err = s.sealing(ctx, "list messages", func(q *db.Queries, keys seal.Keys) error {
+		page = chat.MessagePage{}
+		rows, err := q.ConversationMessages(ctx, db.ConversationMessagesParams{
+			OrgGrn: org.String(), IsGroup: isGroup, Peer: peer, Me: me, Before: seq, Max: int32(p.Filter().Limit),
 		})
-	}
-	var again []pgtype.UUID
-	for _, r := range rows {
-		if r.QuotedAgain {
-			again = append(again, r.ID)
+		if err != nil {
+			return pgxerr.Classify(err, "list messages", nil, nil)
 		}
-	}
-	said, err := repeatedQuotes(ctx, s.q, org.String(), again, quotedRunes)
+		rows, page.Next = listfilter.Cut(rows, p, func(r db.ConversationMessagesRow) listfilter.Cursor {
+			return listfilter.Cursor{Key: strconv.FormatInt(r.Seq.Int64, 10), ID: uuidString(r.ID)}
+		})
+		slices.Reverse(rows)
+		// Of each message, what it says and then what it replies to.
+		kept := make([]sealedtext.Kept, 0, 2*len(rows))
+		for _, r := range rows {
+			kept = append(kept,
+				sealedtext.Kept{
+					Place: messageAt(org.String(), r.ID, r.SenderGrn, r.RecipientGrn),
+					Text:  sealedtext.Text{Plain: r.Body, Sealed: r.BodySealed, Version: r.KeyVersion},
+				},
+				sealedtext.Kept{
+					Place: messageAt(org.String(), r.RepliedTo, r.QuotedSender, r.QuotedRecipient),
+					Text:  sealedtext.Text{Plain: r.QuotedBody, Sealed: r.QuotedSealed, Version: r.QuotedVersion},
+				})
+		}
+		texts, err := sealedtext.Open(ctx, keys, kept...)
+		if err != nil {
+			return err
+		}
+		page.Messages = make([]chat.Message, len(rows))
+		var again []repeat
+		for i, r := range rows {
+			said := texts[2*i]
+			quoted := quote(r.QuotedSender, texts[2*i+1], r.SenderGrn, said)
+			if quoted != nil && quoted.Again {
+				again = append(again, repeat{id: r.ID, repliedTo: r.RepliedTo, sender: r.SenderGrn, body: said.Text})
+			}
+			page.Messages[i] = chat.Message{
+				ID: uuidString(r.ID), Sender: r.SenderGrn, Recipient: r.RecipientGrn, ToGroup: r.ToGroup,
+				Body: said.Text, RepliedTo: uuidString(r.RepliedTo), SentAt: r.SentAt.Time, Quoted: quoted,
+				Card: r.CardID,
+			}
+		}
+		first, err := behind(ctx, q, keys, org.String(), again)
+		if err != nil {
+			return err
+		}
+		for _, m := range page.Messages {
+			if m.Quoted == nil {
+				continue
+			}
+			m.Quoted.Body = cut(m.Quoted.Body)
+			if quoted := first[m.ID]; quoted != nil {
+				m.Quoted.Quoted = &chat.Said{Sender: quoted.Sender, Body: cut(quoted.Body)}
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return chat.MessagePage{}, err
-	}
-	for _, m := range page.Messages {
-		if m.Quoted != nil && m.Quoted.Again {
-			m.Quoted.Quoted = said[m.ID]
-		}
 	}
 	return page, nil
 }
 
 // SetSettings implements chat.Store. The organization's chat is locked,
-// so no setting is left of a chat deleted meanwhile.
+// so no setting is left of a chat deleted meanwhile. Only a name asks
+// for a key.
 func (s *Store) SetSettings(ctx context.Context, org grn.GRN, me, with string, set chat.Settings) error {
-	return s.inTx(ctx, "set chat settings", func(q *db.Queries) error {
+	return s.sealing(ctx, "set chat settings", func(q *db.Queries, keys seal.Keys) error {
 		if err := q.LockOrgChat(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
 		}
@@ -283,18 +340,26 @@ func (s *Store) SetSettings(ctx context.Context, org grn.GRN, me, with string, s
 		if !had && !chat.SuggestOnly(with, set) {
 			return chat.ErrNoChat
 		}
-		params := db.SetChatSettingsParams{OrgGrn: org.String(), OwnerGrn: me, Conversation: with}
-		if set.Name != nil {
-			params.Name = pgtype.Text{String: *set.Name, Valid: true}
-		}
+		params := db.KeepChatSettingsParams{OrgGrn: org.String(), OwnerGrn: me, Conversation: with}
 		if set.Archived != nil {
 			params.Archived = pgtype.Bool{Bool: *set.Archived, Valid: true}
 		}
 		if set.Suggest != nil {
 			params.SuggestOff = pgtype.Bool{Bool: !*set.Suggest, Valid: true}
 		}
-		if err := q.SetChatSettings(ctx, params); err != nil {
+		id, err := q.KeepChatSettings(ctx, params)
+		if err != nil {
 			return pgxerr.Classify(err, "keep chat settings", nil, nil)
+		}
+		if set.Name == nil {
+			return nil
+		}
+		name, err := sealedtext.Seal(ctx, keys, nameAt(org.String(), id), *set.Name)
+		if err != nil {
+			return err
+		}
+		if err := q.NameChat(ctx, db.NameChatParams{Name: name.Plain, NameSealed: name.Sealed, KeyVersion: name.Version, ID: id}); err != nil {
+			return pgxerr.Classify(err, "name a chat", nil, nil)
 		}
 		return nil
 	})
@@ -480,12 +545,12 @@ func (s *Store) CompleteTurn(ctx context.Context, bot grn.GRN, cursor string) er
 	if err != nil {
 		return chat.ErrStaleTurn
 	}
-	return s.inTx(ctx, "complete chat turn", func(q *db.Queries) error {
+	return s.sealing(ctx, "complete chat turn", func(q *db.Queries, keys seal.Keys) error {
 		row, err := q.CompleteChatTurn(ctx, db.CompleteChatTurnParams{BotGrn: bot.String(), ClaimID: pgtype.UUID{Bytes: u, Valid: true}})
 		if err != nil {
 			return pgxerr.Classify(err, "complete chat turn", chat.ErrStaleTurn, nil)
 		}
-		return notice(ctx, q, row.Unanswered, row.OrgGrn, row.ID, chat.NoticeUnanswered)
+		return notice(ctx, q, keys, row.Unanswered, row.OrgGrn, bot, row.ID, chat.NoticeUnanswered)
 	})
 }
 
@@ -515,30 +580,39 @@ func (s *Store) RefuseTurn(ctx context.Context, bot grn.GRN, turn string) error 
 // endTurn completes the turn id, answering it with body where it was
 // still open and unanswered.
 func (s *Store) endTurn(ctx context.Context, bot grn.GRN, id pgtype.UUID, body string) error {
-	return s.inTx(ctx, "end chat turn", func(q *db.Queries) error {
+	return s.sealing(ctx, "end chat turn", func(q *db.Queries, keys seal.Keys) error {
 		row, err := q.EndChatTurn(ctx, db.EndChatTurnParams{BotGrn: bot.String(), ID: id})
 		if err != nil {
 			return pgxerr.Classify(err, "end chat turn", chat.ErrNoTurn, nil)
 		}
-		return notice(ctx, q, row.Unanswered, row.OrgGrn, row.ID, body)
+		return notice(ctx, q, keys, row.Unanswered, row.OrgGrn, bot, row.ID, body)
 	})
 }
 
 // notice answers the turn id with body, in the bot's name, where due.
 // The organization's chat is locked for the message, after the turn,
 // the order a reply takes them in.
-func notice(ctx context.Context, q *db.Queries, due bool, org string, id pgtype.UUID, body string) error {
+func notice(ctx context.Context, q *db.Queries, keys seal.Keys, due bool, org string, bot grn.GRN, id pgtype.UUID, body string) error {
 	if !due {
 		return nil
+	}
+	asked, err := q.ChatTurnAsked(ctx, id)
+	if err != nil {
+		return pgxerr.Classify(err, "read the message of a chat turn", nil, nil)
+	}
+	p, err := written(ctx, keys, body, db.InsertMessageParams{
+		OrgGrn: org, SenderGrn: bot.String(), RecipientGrn: asked.SenderGrn, RepliedTo: asked.MessageID,
+	})
+	if err != nil {
+		return err
 	}
 	if err := q.LockOrgChat(ctx, org); err != nil {
 		return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
 	}
-	reply, err := q.InsertTurnNotice(ctx, db.InsertTurnNoticeParams{Body: body, ID: id})
-	if err != nil {
+	if _, err := q.InsertMessage(ctx, p); err != nil {
 		return pgxerr.Classify(err, "post chat turn notice", nil, nil)
 	}
-	if err := q.SetChatTurnReply(ctx, db.SetChatTurnReplyParams{ReplyID: reply, IsNotice: true, ID: id}); err != nil {
+	if err := q.SetChatTurnReply(ctx, db.SetChatTurnReplyParams{ReplyID: p.ID, IsNotice: true, ID: id}); err != nil {
 		return pgxerr.Classify(err, "keep chat turn notice", nil, nil)
 	}
 	return nil
@@ -573,7 +647,8 @@ func (s *Store) UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) err
 }
 
 // EndOrphanedTurns implements chat.Orphans, ending at most
-// chat.OrphanBatch turns a call.
+// chat.OrphanBatch turns a call. One that cannot be ended, for want of
+// its organization's key among the reasons, holds back no other.
 func (s *Store) EndOrphanedTurns(ctx context.Context) error {
 	if err := s.q.EndStoppedChatTurns(ctx, grace()); err != nil {
 		return pgxerr.Classify(err, "end stopped chat turns", nil, nil)
@@ -585,16 +660,18 @@ func (s *Store) EndOrphanedTurns(ctx context.Context) error {
 	if err != nil {
 		return pgxerr.Classify(err, "read orphaned chat turns", nil, nil)
 	}
+	var failed []error
 	for _, o := range orphans {
 		bot, err := grn.Parse(o.BotGrn)
 		if err != nil {
-			return errorx.Wrap(err, "orphaned chat turn's bot")
+			failed = append(failed, errorx.Wrap(err, "orphaned chat turn's bot"))
+			continue
 		}
 		if err := s.endTurn(ctx, bot, o.ID, chat.NoticeUnanswered); err != nil {
-			return err
+			failed = append(failed, err)
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // ReleaseTurns implements chat.Turns.
@@ -605,54 +682,23 @@ func (s *Store) ReleaseTurns(ctx context.Context, bot grn.GRN, holder string) er
 	return nil
 }
 
-// ClaimTurn implements chat.Turns.
+// ClaimTurn implements chat.Turns. A key that cannot be had gives the
+// hand-out up with the attempt it would have spent. A turn whose message
+// does not open is ended with a notice and the next is handed out, since
+// the oldest one keeps every later one waiting.
 func (s *Store) ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (chat.Turn, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return chat.Turn{}, pgxerr.Classify(err, "begin chat turn", nil, nil)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
-	claim := uuid.New()
-	row, err := q.ClaimChatTurn(ctx, db.ClaimChatTurnParams{
-		ClaimID: pgtype.UUID{Bytes: claim, Valid: true}, Holder: pgtype.Text{String: holder, Valid: true},
-		Lease: interval(chat.TurnLease), BotGrn: bot.String(), MaxAttempts: chat.TurnAttempts,
-	})
-	if err != nil {
-		return chat.Turn{}, pgxerr.Classify(err, "claim chat turn", chat.ErrNoTurn, nil)
-	}
-	named, err := q.ChatContext(ctx, db.ChatContextParams{
-		OrgGrn: row.OrgGrn, BotGrn: bot.String(), PersonGrn: row.SenderGrn, MessageSeq: row.MessageSeq,
-	})
-	if err != nil {
-		return chat.Turn{}, pgxerr.Classify(err, "name the turn's conversation", nil, nil)
-	}
-	suggest, err := suggests(ctx, q, row.OrgGrn, row.SenderGrn, bot.String())
-	if err != nil {
-		return chat.Turn{}, err
-	}
-	quoted := turnQuote(row.QuotedSender, row.QuotedBody)
-	if row.QuotedAgain {
-		said, err := repeatedQuotes(ctx, q, row.OrgGrn, []pgtype.UUID{row.MessageID}, math.MaxInt32)
+	for {
+		turn, unread, err := s.claim(ctx, bot, holder)
 		if err != nil {
 			return chat.Turn{}, err
 		}
-		quoted = nil
-		if one := said[uuid.UUID(row.MessageID.Bytes).String()]; one != nil {
-			quoted = turnQuote(one.Sender, one.Body)
+		if !unread.Valid {
+			return turn, nil
+		}
+		if err := s.endTurn(ctx, bot, unread, chat.NoticeUnanswered); err != nil {
+			return chat.Turn{}, err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return chat.Turn{}, pgxerr.Classify(err, "commit chat turn", nil, nil)
-	}
-	return chat.Turn{
-		Context: uuid.UUID(named.ID.Bytes).String(), Continued: named.Continued,
-		ID: uuid.UUID(row.ID.Bytes).String(), Cursor: claim.String(), Attempt: int(row.Attempts),
-		Sender: row.SenderGrn, Message: uuid.UUID(row.MessageID.Bytes).String(), Body: row.Body,
-		SentAt: row.SentAt.Time, Traceparent: row.Traceparent.String,
-		Quoted:  quoted,
-		Suggest: suggest,
-	}, nil
 }
 
 // Suggests implements chat.Store.
@@ -668,37 +714,70 @@ func suggests(ctx context.Context, q *db.Queries, org, person, bot string) (bool
 	return on, nil
 }
 
-// quote is the message a reply names, nil where the row names none.
-func quote(sender, body string, again bool) *chat.Quote {
-	if sender == "" {
+// claim hands holder the bot's oldest ready turn, or answers the
+// identifier of the one whose message does not open.
+func (s *Store) claim(ctx context.Context, bot grn.GRN, holder string) (chat.Turn, pgtype.UUID, error) {
+	var turn chat.Turn
+	var unread pgtype.UUID
+	err := s.sealing(ctx, "claim chat turn", func(q *db.Queries, keys seal.Keys) error {
+		claim := uuid.New()
+		row, err := q.ClaimChatTurn(ctx, db.ClaimChatTurnParams{
+			ClaimID: pgtype.UUID{Bytes: claim, Valid: true}, Holder: pgtype.Text{String: holder, Valid: true},
+			Lease: interval(chat.TurnLease), BotGrn: bot.String(), MaxAttempts: chat.TurnAttempts,
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "claim chat turn", chat.ErrNoTurn, nil)
+		}
+		named, err := q.ChatContext(ctx, db.ChatContextParams{
+			OrgGrn: row.OrgGrn, BotGrn: bot.String(), PersonGrn: row.SenderGrn, MessageSeq: row.MessageSeq,
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "name the turn's conversation", nil, nil)
+		}
+		texts, err := sealedtext.Open(ctx, keys,
+			sealedtext.Kept{
+				Place: messageAt(row.OrgGrn, row.MessageID, row.SenderGrn, row.RecipientGrn),
+				Text:  sealedtext.Text{Plain: row.Body, Sealed: row.BodySealed, Version: row.KeyVersion},
+			},
+			sealedtext.Kept{
+				Place: messageAt(row.OrgGrn, row.RepliedTo, row.QuotedSender, row.QuotedRecipient),
+				Text:  sealedtext.Text{Plain: row.QuotedBody, Sealed: row.QuotedSealed, Version: row.QuotedVersion},
+			})
+		if err != nil {
+			return err
+		}
+		said := texts[0]
+		if said.Unreadable {
+			unread = row.ID
+			return nil
+		}
+		quoted := quote(row.QuotedSender, texts[1], row.SenderGrn, said)
+		if quoted != nil && quoted.Again {
+			first, err := behind(ctx, q, keys, row.OrgGrn,
+				[]repeat{{id: row.MessageID, repliedTo: row.RepliedTo, sender: row.SenderGrn, body: said.Text}})
+			if err != nil {
+				return err
+			}
+			quoted = nil
+			if one := first[uuidString(row.MessageID)]; one != nil {
+				quoted = &chat.Quote{Sender: one.Sender, Body: one.Body}
+			}
+		}
+		suggest, err := suggests(ctx, q, row.OrgGrn, row.SenderGrn, bot.String())
+		if err != nil {
+			return err
+		}
+		turn = chat.Turn{
+			Context: uuidString(named.ID), Continued: named.Continued,
+			ID: uuidString(row.ID), Cursor: claim.String(), Attempt: int(row.Attempts),
+			Sender: row.SenderGrn, Message: uuidString(row.MessageID), Body: said.Text,
+			SentAt: row.SentAt.Time, Traceparent: row.Traceparent.String,
+			Quoted:  quoted,
+			Suggest: suggest,
+		}
 		return nil
-	}
-	return &chat.Quote{Sender: sender, Body: body, Again: again}
-}
-
-// turnQuote is what a turn quotes, nil where sender is empty.
-func turnQuote(sender, body string) *chat.Quote {
-	return quote(sender, body, false)
-}
-
-// quotedRunes is the most of a quoted message a page carries.
-const quotedRunes = 200
-
-// repeatedQuotes is what each of ids, a message said again, quotes, by
-// the message's identifier.
-func repeatedQuotes(ctx context.Context, q *db.Queries, org string, ids []pgtype.UUID, length int32) (map[string]*chat.Said, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	rows, err := q.RepeatedQuotes(ctx, db.RepeatedQuotesParams{OrgGrn: org, Ids: ids, Length: length})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "read what messages said again quote", nil, nil)
-	}
-	out := make(map[string]*chat.Said, len(rows))
-	for _, r := range rows {
-		out[uuid.UUID(r.MessageID.Bytes).String()] = &chat.Said{Sender: r.SenderGrn, Body: r.Body}
-	}
-	return out, nil
+	})
+	return turn, unread, err
 }
 
 // ReplyTurn implements chat.Turns. The turn is locked for the answer,
@@ -710,52 +789,57 @@ func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body st
 	if err != nil {
 		return chat.Reply{}, false, chat.ErrNoTurn
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return chat.Reply{}, false, pgxerr.Classify(err, "begin chat reply", nil, nil)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
-	t, err := q.ChatTurnForReply(ctx, db.ChatTurnForReplyParams{BotGrn: bot.String(), ID: pgtype.UUID{Bytes: id, Valid: true}, Grace: grace()})
-	if err != nil {
-		return chat.Reply{}, false, pgxerr.Classify(err, "read chat turn", chat.ErrNoTurn, nil)
-	}
-	if t.ReplyID.Valid && !t.ReplyIsNotice {
-		return chat.Reply{ID: uuid.UUID(t.ReplyID.Bytes).String(), SentAt: t.ReplySentAt.Time}, false, nil
-	}
-	if claim != "" && (!t.ClaimID.Valid || uuid.UUID(t.ClaimID.Bytes).String() != claim) {
-		return chat.Reply{}, false, chat.ErrStaleTurn
-	}
-	if t.StopLapsed {
-		return chat.Reply{}, false, chat.ErrStopped
-	}
-	if err := q.LockOrgChat(ctx, t.OrgGrn); err != nil {
-		return chat.Reply{}, false, pgxerr.Classify(err, "lock the organization's chat", nil, nil)
-	}
-	row, err := q.InsertMessage(ctx, db.InsertMessageParams{
-		OrgGrn: t.OrgGrn, SenderGrn: bot.String(), RecipientGrn: t.SenderGrn, Body: body, RepliedTo: t.MessageID,
+	turnID := pgtype.UUID{Bytes: id, Valid: true}
+	var reply chat.Reply
+	var created bool
+	err = s.sealing(ctx, "post chat reply", func(q *db.Queries, keys seal.Keys) error {
+		t, err := q.ChatTurnForReply(ctx, db.ChatTurnForReplyParams{BotGrn: bot.String(), ID: turnID, Grace: grace()})
+		if err != nil {
+			return pgxerr.Classify(err, "read chat turn", chat.ErrNoTurn, nil)
+		}
+		if t.ReplyID.Valid && !t.ReplyIsNotice {
+			reply, created = chat.Reply{ID: uuidString(t.ReplyID), SentAt: t.ReplySentAt.Time}, false
+			return nil
+		}
+		if claim != "" && (!t.ClaimID.Valid || uuidString(t.ClaimID) != claim) {
+			return chat.ErrStaleTurn
+		}
+		if t.StopLapsed {
+			return chat.ErrStopped
+		}
+		p, err := written(ctx, keys, body, db.InsertMessageParams{
+			OrgGrn: t.OrgGrn, SenderGrn: bot.String(), RecipientGrn: t.SenderGrn, RepliedTo: t.MessageID,
+		})
+		if err != nil {
+			return err
+		}
+		if err := q.LockOrgChat(ctx, t.OrgGrn); err != nil {
+			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
+		}
+		row, err := q.InsertMessage(ctx, p)
+		if err != nil {
+			return pgxerr.Classify(err, "post chat reply", nil, nil)
+		}
+		if err := unarchive(ctx, q, t.OrgGrn, bot.String(), t.SenderGrn); err != nil {
+			return err
+		}
+		if err := q.SetChatTurnReply(ctx, db.SetChatTurnReplyParams{ReplyID: p.ID, ID: turnID}); err != nil {
+			return pgxerr.Classify(err, "keep chat reply", nil, nil)
+		}
+		suggest, err := suggests(ctx, q, t.OrgGrn, t.SenderGrn, bot.String())
+		if err != nil {
+			return err
+		}
+		reply, created = chat.Reply{ID: uuidString(p.ID), SentAt: row.SentAt.Time}, true
+		if suggest {
+			reply.Suggests = &chat.Dialogue{Org: t.OrgGrn, Person: t.SenderGrn, Bot: bot.String()}
+		}
+		return nil
 	})
 	if err != nil {
-		return chat.Reply{}, false, pgxerr.Classify(err, "post chat reply", nil, nil)
-	}
-	if err := unarchive(ctx, q, t.OrgGrn, bot.String(), t.SenderGrn); err != nil {
 		return chat.Reply{}, false, err
 	}
-	if err := q.SetChatTurnReply(ctx, db.SetChatTurnReplyParams{ReplyID: row.ID, ID: pgtype.UUID{Bytes: id, Valid: true}}); err != nil {
-		return chat.Reply{}, false, pgxerr.Classify(err, "keep chat reply", nil, nil)
-	}
-	suggest, err := suggests(ctx, q, t.OrgGrn, t.SenderGrn, bot.String())
-	if err != nil {
-		return chat.Reply{}, false, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return chat.Reply{}, false, pgxerr.Classify(err, "commit chat reply", nil, nil)
-	}
-	reply := chat.Reply{ID: uuid.UUID(row.ID.Bytes).String(), SentAt: row.SentAt.Time}
-	if suggest {
-		reply.Suggests = &chat.Dialogue{Org: t.OrgGrn, Person: t.SenderGrn, Bot: bot.String()}
-	}
-	return reply, true, nil
+	return reply, created, nil
 }
 
 // unarchive takes the chat of sender and recipient out of the archive,

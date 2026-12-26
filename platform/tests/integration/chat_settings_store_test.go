@@ -55,7 +55,7 @@ func newChatBots(t *testing.T, name string) chatBots {
 		return grn.New(slug, "bot", id)
 	}
 	c := chatBots{
-		world: w, store: chatpg.New(w.pool), ada: w.owner.String(), bob: w.sender.String(),
+		world: w, store: chatpg.New(w.pool, keySpace(t, w.pool)), ada: w.owner.String(), bob: w.sender.String(),
 		helper: place("decl-"+name+"-helper", "Helper"), qa: place("decl-"+name+"-qa", "Qa"),
 	}
 	c.removeHelp = func() {
@@ -310,7 +310,7 @@ func TestChatStore_ADeletionAndTheEndOfATurnLockInOneOrder(t *testing.T) {
 			store := chatpg.New(connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) {
 				cfg.ConnConfig.Tracer = seen
 				cfg.ConnConfig.RuntimeParams["deadlock_timeout"] = "50ms"
-			}))
+			}), keySpace(t, c.world.pool))
 
 			// Holds the deletion where it has locked the turns and not yet the chat.
 			hold, err := c.world.pool.Begin(ctx)
@@ -452,12 +452,11 @@ func TestChatStore_StoppedSuggestionsOutliveTheChat(t *testing.T) {
 	on, err := c.store.Suggests(ctx, c.world.org, c.ada, helper)
 	require.NoError(t, err)
 	assert.False(t, on)
-	var name string
-	var archived bool
+	var named, archived bool
 	require.NoError(t, c.world.pool.QueryRow(ctx,
-		`SELECT name, archived FROM org_chat_settings WHERE org_grn = $1 AND owner_grn = $2 AND conversation = $3`,
-		c.world.org.String(), c.ada, helper).Scan(&name, &archived))
-	assert.Empty(t, name)
+		`SELECT name <> '' OR name_sealed IS NOT NULL, archived FROM org_chat_settings WHERE org_grn = $1 AND owner_grn = $2 AND conversation = $3`,
+		c.world.org.String(), c.ada, helper).Scan(&named, &archived))
+	assert.False(t, named)
 	assert.False(t, archived)
 }
 
@@ -487,7 +486,7 @@ func TestChatSettings_StayWhenTheBotGoes(t *testing.T) {
 
 	for _, bot := range []string{helper, registered, personal} {
 		assert.Equal(t, 1, countRows(t, pool,
-			`SELECT count(*) FROM org_chat_settings WHERE conversation = $1 AND name = 'Release' AND archived`, bot), bot)
+			`SELECT count(*) FROM org_chat_settings WHERE conversation = $1 AND (name = 'Release' OR name_sealed IS NOT NULL) AND archived`, bot), bot)
 	}
 	got, _ := c.of(t, c.ada)
 	assert.Equal(t, "Release", got[helper].Name)

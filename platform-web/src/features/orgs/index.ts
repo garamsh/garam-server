@@ -157,6 +157,7 @@ export {
   type IamRoleLink,
   type PolicyStatus,
 } from "./api/policies";
+export { readPolicyNames } from "./api/policy-names";
 export { parseGrn, slugFromGrn } from "@/lib/grn";
 export {
   memberLabel,
@@ -224,6 +225,7 @@ export {
   lookupCoworkPageTree,
   lookupCoworkPeople,
   lookupCoworkPinnedPages,
+  lookupCoworkFilePages,
   lookupCoworkRecentPages,
   lookupCoworkRoomMessages,
   lookupCoworkRootPages,

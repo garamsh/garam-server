@@ -10,31 +10,39 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/registration/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store keeps registrations and their mail.
+// Store keeps registrations and their mail, which is sealed under the
+// space key of the organization of the bot it is with.
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
+	keys sealedtext.KeySpace
 }
 
 var _ registration.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
+// New constructs a Postgres-backed store that seals and opens mail with
+// keys. One that is asked for no mail needs none and may be given nil.
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
+	return &Store{pool: pool, q: db.New(pool), keys: keys}
+}
 
 // Request writes the owner's offer as requested, within the member's
 // bounds. The organization's lock is held first, so two registrations of
@@ -254,43 +262,70 @@ func (s *Store) read(ctx context.Context, g grn.GRN) (registration.Bot, error) {
 }
 
 func (s *Store) Send(ctx context.Context, botGRN, writer grn.GRN, body string) (registration.Mail, error) {
-	if writer.ServiceType == registration.ServiceType {
-		return s.sendAsBot(ctx, botGRN, writer, body, "")
-	}
-	return send(ctx, s.q, db.SendRegisteredBotMailParams{BotGrn: botGRN.String(), PersonGrn: optionalText(writer.String()), Body: body})
-}
-
-// sendAsBot stores mail of the bot writer, with the record of its send,
-// answering the mail inReplyTo names where it names one.
-func (s *Store) sendAsBot(ctx context.Context, botGRN, writer grn.GRN, body, inReplyTo string) (registration.Mail, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return registration.Mail{}, errorx.Wrap(err, "begin", errorx.KindUnavailable)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	m, err := send(ctx, s.q.WithTx(tx), db.SendRegisteredBotMailParams{
-		BotGrn: botGRN.String(), FromBotGrn: optionalText(writer.String()), Body: body, InReplyTo: optionalText(inReplyTo),
+	var m registration.Mail
+	err := s.keys.WithSpaceKeys(ctx, "send mail", func(tx pgx.Tx, keys seal.Keys) error {
+		var err error
+		m, err = send(ctx, tx, s.q.WithTx(tx), keys, registration.Mail{Bot: botGRN, Person: writer, Body: body})
+		return err
 	})
 	if err != nil {
 		return registration.Mail{}, err
 	}
-	if err := auditpg.RecordSend(ctx, tx, audit.Authorized(writer, botGRN, m.ID, m.CreatedAt)); err != nil {
-		return registration.Mail{}, err
-	}
-	return m, pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
+	return m, nil
 }
 
-// send runs one insert of mail and says why it stored none.
-func send(ctx context.Context, q *db.Queries, p db.SendRegisteredBotMailParams) (registration.Mail, error) {
-	p.MaxWaiting = registration.MaxWaiting
-	r, err := q.SendRegisteredBotMail(ctx, p)
+// send stores mail m to a bot, with the record of the send where a bot
+// wrote it, or says why it stored none.
+func send(ctx context.Context, tx pgx.Tx, q *db.Queries, keys seal.Keys, m registration.Mail) (registration.Mail, error) {
+	p := db.SendRegisteredBotMailParams{BotGrn: m.Bot.String(), InReplyTo: optionalText(m.InReplyTo), MaxWaiting: registration.MaxWaiting}
+	byBot := m.Person.ServiceType == registration.ServiceType
+	if byBot {
+		p.FromBotGrn = optionalText(m.Person.String())
+	} else {
+		p.PersonGrn = optionalText(m.Person.String())
+	}
+	// A bot of no organization has no key to seal under.
+	held, err := q.BotMailOrg(ctx, p.BotGrn)
+	if err != nil {
+		return registration.Mail{}, pgxerr.Classify(err, "read the bot's organization", nil, nil)
+	}
+	if held == "" {
+		return registration.Mail{}, unsent(ctx, q, p)
+	}
+	id, body, err := SealMail(ctx, keys, m.Bot, m.Body)
+	if err != nil {
+		return registration.Mail{}, err
+	}
+	p.ID, p.Body, p.BodySealed, p.KeyVersion = id, body.Plain, body.Sealed, body.Version
+	at, err := q.SendRegisteredBotMail(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return registration.Mail{}, unsent(ctx, q, p)
 	}
 	if err != nil {
 		return registration.Mail{}, pgxerr.Classify(err, "send mail", registration.ErrBotNotFound, registration.ErrAnswered)
 	}
-	return mail(r.ID, r.BotGrn, r.WriterGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
+	m.ID, m.Direction, m.CreatedAt = id, registration.DirectionIn, at.Time.UTC()
+	if byBot {
+		if err := auditpg.RecordSend(ctx, tx, audit.Authorized(m.Person, m.Bot, m.ID, m.CreatedAt)); err != nil {
+			return registration.Mail{}, err
+		}
+	}
+	return m, nil
+}
+
+// MailAt is where the body of the mail id is kept that is with address,
+// a bot or a seat. It is one place at the seat and with the bot that
+// comes, since the piece goes from the one to the other as it stands.
+func MailAt(address grn.GRN, id uuid.UUID) sealedtext.Place {
+	return sealedtext.Place{Org: grn.Org(address.Organization).String(), ID: id, Column: registration.ColumnMail}
+}
+
+// SealMail answers the identifier of a new piece of mail with address,
+// and body as its row keeps it.
+func SealMail(ctx context.Context, keys seal.Keys, address grn.GRN, body string) (string, sealedtext.Text, error) {
+	id := uuid.New()
+	text, err := sealedtext.Seal(ctx, keys, MailAt(address, id), body)
+	return id.String(), text, err
 }
 
 // unsent says why the insert of p stored nothing: a recipient that
@@ -328,21 +363,12 @@ func (s *Store) Waiting(ctx context.Context, botGRN grn.GRN, f listfilter.Filter
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListWaitingMailOfBot(ctx, db.ListWaitingMailOfBotParams{
-		BotGrn: botGRN.String(), After: after, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+	return s.mail(ctx, "list waiting mail", func(q *db.Queries) ([]db.RegisteredBotMail, error) {
+		rows, err := q.ListWaitingMailOfBot(ctx, db.ListWaitingMailOfBotParams{
+			BotGrn: botGRN.String(), After: after, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+		})
+		return rows, pgxerr.Classify(err, "list waiting mail", nil, nil)
 	})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list waiting mail", nil, nil)
-	}
-	out := make([]registration.Mail, 0, len(rows))
-	for _, r := range rows {
-		m, err := mail(r.ID, r.BotGrn, r.WriterGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	return out, nil
 }
 
 func (s *Store) Take(ctx context.Context, botGRN grn.GRN, id string) error {
@@ -351,26 +377,52 @@ func (s *Store) Take(ctx context.Context, botGRN grn.GRN, id string) error {
 }
 
 func (s *Store) Held(ctx context.Context, botGRN grn.GRN, id string) (registration.Mail, error) {
-	r, err := s.q.GetMailOfBot(ctx, db.GetMailOfBotParams{ID: id, BotGrn: botGRN.String()})
-	if err != nil {
-		return registration.Mail{}, pgxerr.Classify(err, "get mail", registration.ErrMailNotFound, nil)
-	}
-	return mail(r.ID, r.BotGrn, r.WriterGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
-}
-
-func (s *Store) Reply(ctx context.Context, botGRN grn.GRN, id, body string) (registration.Mail, error) {
-	held, err := s.Held(ctx, botGRN, id)
+	held, err := s.mail(ctx, "get mail", func(q *db.Queries) ([]db.RegisteredBotMail, error) {
+		row, err := q.GetMailOfBot(ctx, db.GetMailOfBotParams{ID: id, BotGrn: botGRN.String()})
+		return []db.RegisteredBotMail{row}, pgxerr.Classify(err, "get mail", registration.ErrMailNotFound, nil)
+	})
 	if err != nil {
 		return registration.Mail{}, err
 	}
-	if held.Person.ServiceType == registration.ServiceType {
-		return s.sendAsBot(ctx, held.Person, botGRN, body, held.ID)
-	}
-	r, err := s.q.ReplyRegisteredBotMail(ctx, db.ReplyRegisteredBotMailParams{ID: id, BotGrn: botGRN.String(), Body: body})
+	return held[0], nil
+}
+
+func (s *Store) Reply(ctx context.Context, botGRN grn.GRN, id, body string) (registration.Mail, error) {
+	var m registration.Mail
+	err := s.keys.WithSpaceKeys(ctx, "reply to mail", func(tx pgx.Tx, keys seal.Keys) error {
+		q := s.q.WithTx(tx)
+		row, err := q.GetMailOfBot(ctx, db.GetMailOfBotParams{ID: id, BotGrn: botGRN.String()})
+		if err != nil {
+			return pgxerr.Classify(err, "get mail", registration.ErrMailNotFound, nil)
+		}
+		held, err := mail(row)
+		if err != nil {
+			return err
+		}
+		if held.Person.ServiceType == registration.ServiceType {
+			m, err = send(ctx, tx, q, keys, registration.Mail{Bot: held.Person, Person: botGRN, Body: body, InReplyTo: held.ID})
+			return err
+		}
+		own, text, err := SealMail(ctx, keys, botGRN, body)
+		if err != nil {
+			return err
+		}
+		at, err := q.ReplyRegisteredBotMail(ctx, db.ReplyRegisteredBotMailParams{
+			ID: own, BotGrn: botGRN.String(), InReplyTo: held.ID, Body: text.Plain, BodySealed: text.Sealed, KeyVersion: text.Version,
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "reply to mail", registration.ErrMailNotFound, registration.ErrAnswered)
+		}
+		m = registration.Mail{
+			ID: own, Bot: botGRN, Person: held.Person, Direction: registration.DirectionOut, Body: body,
+			InReplyTo: held.ID, CreatedAt: at.Time.UTC(),
+		}
+		return nil
+	})
 	if err != nil {
-		return registration.Mail{}, pgxerr.Classify(err, "reply to mail", registration.ErrMailNotFound, registration.ErrAnswered)
+		return registration.Mail{}, err
 	}
-	return mail(r.ID, r.BotGrn, r.WriterGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
+	return m, nil
 }
 
 func (s *Store) Replies(ctx context.Context, person grn.GRN, f listfilter.Filter) ([]registration.Mail, error) {
@@ -378,21 +430,12 @@ func (s *Store) Replies(ctx context.Context, person grn.GRN, f listfilter.Filter
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListRegisteredBotReplies(ctx, db.ListRegisteredBotRepliesParams{
-		PersonGrn: person.String(), Before: before, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+	return s.mail(ctx, "list replies", func(q *db.Queries) ([]db.RegisteredBotMail, error) {
+		rows, err := q.ListRegisteredBotReplies(ctx, db.ListRegisteredBotRepliesParams{
+			PersonGrn: person.String(), Before: before, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+		})
+		return rows, pgxerr.Classify(err, "list replies", nil, nil)
 	})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list replies", nil, nil)
-	}
-	out := make([]registration.Mail, 0, len(rows))
-	for _, r := range rows {
-		m, err := mail(r.ID, r.BotGrn, r.WriterGrn, r.Direction, r.Body, r.InReplyTo, r.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, m)
-	}
-	return out, nil
 }
 
 // IssueCredential locks the active registration, so an end
@@ -588,14 +631,57 @@ func bot(r db.RegisteredBot, ownerName string) (registration.Bot, error) {
 	}, nil
 }
 
-func mail(id, botGRN, writer, direction, body string, inReplyTo pgtype.Text, at pgtype.Timestamptz) (registration.Mail, error) {
-	bg, err1 := grn.Parse(botGRN)
-	pg, err2 := grn.Parse(writer)
+// mail answers the rows read answers, opened. A body that does not open
+// is empty.
+func (s *Store) mail(ctx context.Context, op string, read func(q *db.Queries) ([]db.RegisteredBotMail, error)) ([]registration.Mail, error) {
+	var out []registration.Mail
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		rows, err := read(s.q.WithTx(tx))
+		if err != nil {
+			return err
+		}
+		out = make([]registration.Mail, len(rows))
+		kept := make([]sealedtext.Kept, len(rows))
+		for i, r := range rows {
+			if out[i], err = mail(r); err != nil {
+				return err
+			}
+			id, err := uuid.Parse(r.ID)
+			if err != nil {
+				return errorx.Wrap(err, "stored mail", errorx.KindInternal)
+			}
+			kept[i] = sealedtext.Kept{
+				Place: MailAt(out[i].Bot, id), Text: sealedtext.Text{Plain: r.Body, Sealed: r.BodySealed, Version: r.KeyVersion},
+			}
+		}
+		opened, err := sealedtext.Open(ctx, keys, kept...)
+		if err != nil {
+			return err
+		}
+		for i, o := range opened {
+			out[i].Body = o.Text
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// mail converts a row, without its body.
+func mail(r db.RegisteredBotMail) (registration.Mail, error) {
+	writer := r.PersonGrn
+	if !writer.Valid {
+		writer = r.FromBotGrn
+	}
+	bg, err1 := grn.Parse(r.BotGrn)
+	pg, err2 := grn.Parse(writer.String)
 	if err := errors.Join(err1, err2); err != nil {
 		return registration.Mail{}, errorx.Wrap(err, "stored mail", errorx.KindInternal)
 	}
 	return registration.Mail{
-		ID: id, Bot: bg, Person: pg, Direction: registration.Direction(direction), Body: body,
-		InReplyTo: inReplyTo.String, CreatedAt: at.Time.UTC(),
+		ID: r.ID, Bot: bg, Person: pg, Direction: registration.Direction(r.Direction),
+		InReplyTo: r.InReplyTo.String, CreatedAt: r.CreatedAt.Time.UTC(),
 	}, nil
 }

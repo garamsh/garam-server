@@ -192,6 +192,14 @@ export async function listPages(
   });
 }
 
+/** One answer of the list of files, read on from `pageToken`. */
+export async function listFilePages(org: string, pageToken: string) {
+  return reply(() => {
+    const query = new URLSearchParams({ files: "true", pageToken });
+    return called(`${cowork(org)}/pages?${query}`, PageListParser);
+  });
+}
+
 /**
  * One answer of the list of a page's children, in their own order, with
  * the token of the pages that follow.

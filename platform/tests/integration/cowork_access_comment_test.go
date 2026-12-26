@@ -245,7 +245,7 @@ func TestDocumentAccess_AnEndedBotIsToldAndSaysNothing(t *testing.T) {
 	status, raw := w.asHolding(held, http.MethodPost, base, map[string]any{"body": "by the bot"})
 	require.Equal(t, http.StatusCreated, status, "the control: the token is taken: %s", raw)
 
-	require.NoError(t, registrationpg.New(w.pool).End(context.Background(), w.bot.GRN))
+	require.NoError(t, registrationpg.New(w.pool, keySpace(t, w.pool)).End(context.Background(), w.bot.GRN))
 	_, err = w.issue(asked)
 	assert.ErrorIs(t, err, identity.ErrNotDelegable, "no other token is issued")
 	told := w.toldBot()

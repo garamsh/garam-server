@@ -18,6 +18,10 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
+// ColumnBody is what a sealed body is bound to, which the store that
+// writes it and the resealing name alike.
+const ColumnBody = "messages.body"
+
 // Domain sentinel errors.
 var (
 	// ErrNoMessageReady is returned when a recipient has nothing a

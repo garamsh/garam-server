@@ -1,17 +1,15 @@
 "use client";
 
-import { Server as ServerIcon } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
-import {
-  SettingsEmpty,
-  SettingsList,
-  SettingsRow,
-  SettingsTile,
-} from "@garam/design/settings/frame.tsx";
+import { ClusterSection } from "@garam/design/settings/clusters.tsx";
+import { SettingsProvider } from "@garam/design/settings/env.tsx";
 
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import { useTranslator } from "@/lib/messages/locale-context";
+
+import { useSettingsEnv } from "../../../../../_components/settings/env";
 
 import {
   ReportsNotice,
@@ -202,7 +200,7 @@ function PlaceState({
  * how many bots it runs, its state and, for an instance, what a person
  * does with it. Where `reports` is given, a manager's state follows its
  * last contact (#1047); a page passes null where the server denies the
- * caller that read.
+ * caller that read. It is drawn as the desktop's clusters are.
  */
 export function PlaceList({
   org,
@@ -210,6 +208,12 @@ export function PlaceList({
   placesHref,
   places,
   reports,
+  count,
+  action,
+  menu,
+  notice,
+  complete,
+  none,
 }: {
   org: string;
   /** The bot list, which a count narrows to its place. */
@@ -217,60 +221,65 @@ export function PlaceList({
   placesHref: string;
   places: Place[];
   reports: ReportsSource | null;
+  /** How many there are, where every list was read. */
+  count: number | undefined;
+  /** What stands over the box, and after it the program's ⋯. */
+  action: ReactNode;
+  menu: ReactNode;
+  /** What is said over the rows. */
+  notice: ReactNode;
+  /** Whether every list was read. */
+  complete: boolean;
+  /** Whether `notice` already says there is none. */
+  none: boolean;
 }) {
   const t = useTranslator();
   const read = useOperatorReports(reports);
-  return (
-    <div className="flex flex-col gap-3">
-      {read !== null && (
-        <ReportsNotice read={read} operatorsHref={placesHref} />
-      )}
-      {places.length === 0 ? (
-        <SettingsEmpty>{t("places.empty")}</SettingsEmpty>
-      ) : (
-        <SettingsList label={t("places.table")}>
-          {places.map((place) => (
-            <li key={idOf(place)}>
-              <SettingsRow
-                leading={
-                  <SettingsTile>
-                    <ServerIcon />
-                  </SettingsTile>
-                }
-                title={
-                  <span className="min-w-0 wrap-anywhere">
-                    <PlaceName place={place} placesHref={placesHref} />
-                  </span>
-                }
-                detail={
-                  <span className="flex flex-wrap gap-x-2">
-                    {place.kind === "app" && place.app !== undefined && (
-                      <span>{place.app}</span>
-                    )}
-                    <BotCount place={place} botsHref={botsHref} />
-                  </span>
-                }
-                wrap
-              >
-                <span data-slot="place-state">
-                  <PlaceState place={place} reports={read} />
-                </span>
-                {place.kind === "app" && (
-                  <ClusterRowMenu
-                    org={org}
-                    installation={place.installation}
-                    instance={place.identifier}
-                    name={place.name}
-                    version={place.version}
-                    upgradable={place.app === undefined}
-                    canDisconnect={place.canDisconnect}
-                  />
-                )}
-              </SettingsRow>
-            </li>
-          ))}
-        </SettingsList>
-      )}
-    </div>
+  const env = useSettingsEnv();
+  const section = (
+    <ClusterSection
+      count={count}
+      action={action}
+      menu={menu}
+      notice={
+        <>
+          {notice}
+          {read !== null && (
+            <ReportsNotice read={read} operatorsHref={placesHref} />
+          )}
+        </>
+      }
+      // An empty box beside an unread list would claim there is none.
+      empty={complete && !none ? t("places.empty") : undefined}
+      clusters={places.map((place) => ({
+        id: idOf(place),
+        name: <PlaceName place={place} placesHref={placesHref} />,
+        detail: (
+          <span className="flex flex-wrap gap-x-2">
+            {place.kind === "app" && place.app !== undefined && (
+              <span>{place.app}</span>
+            )}
+            <BotCount place={place} botsHref={botsHref} />
+          </span>
+        ),
+        state: (
+          <span data-slot="place-state">
+            <PlaceState place={place} reports={read} />
+          </span>
+        ),
+        menu: place.kind === "app" && (
+          <ClusterRowMenu
+            org={org}
+            installation={place.installation}
+            instance={place.identifier}
+            name={place.name}
+            version={place.version}
+            upgradable={place.app === undefined}
+            canDisconnect={place.canDisconnect}
+          />
+        ),
+      }))}
+    />
   );
+  return <SettingsProvider env={env}>{section}</SettingsProvider>;
 }

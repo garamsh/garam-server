@@ -6,7 +6,8 @@
 # the workload's own pods, a `RollingUpdate` with `maxUnavailable: 0`
 # and `maxSurge: 1`, and a headless policy Service; the preStop and
 # grace period ADR-0408 asks of each; and that
-# `api.recreate` turns the api alone to `Recreate` (ADR-0379). Each is a line a
+# `api.recreate` and `machine.recreate` turn that one workload alone to
+# `Recreate` (ADR-0379). Each is a line a
 # render carries and a template edit can drop without any other check
 # noticing: the pods still run, one replica at a time.
 #
@@ -73,11 +74,13 @@ for values in "$CHART_DEFAULT_VALUES" "$CHART_FULL_VALUES"; do
 		|| { echo "chart-replicas: $n: the policy Service is not headless"; exit 1; }
 	echo "chart-replicas: $n — 5 workloads at their counts, each with a budget, a spread, a rolling update and a preStop; the policy Service headless"
 done
-$HELM template garam "$CHART_DIR" --values "$CHART_DEFAULT_VALUES" --set api.recreate=true >"$out/raw"
-test "$(awk '/^---$/ { d = 0 } /^  name: garam-api$/ { d = 1 } /^    type: Recreate$/ && d { a++ } /type: Recreate/ { n++ } END { print a "/" n }' "$out/raw")" = 1/1 \
-	&& test "$(grep -c '^      maxSurge: 1$' "$out/raw")" -eq 4 \
-	|| { echo "chart-replicas: api.recreate does not recreate the api and roll the other 4"; exit 1; }
-echo "chart-replicas: api.recreate — the api recreates and the other 4 roll"
+for w in api machine; do
+	$HELM template garam "$CHART_DIR" --values "$CHART_DEFAULT_VALUES" --set "$w.recreate=true" >"$out/raw"
+	test "$(awk -v name="  name: garam-$w" '/^---$/ { d = 0 } $0 == name { d = 1 } /^    type: Recreate$/ && d { a++ } /type: Recreate/ { n++ } END { print a "/" n }' "$out/raw")" = 1/1 \
+		&& test "$(grep -c '^      maxSurge: 1$' "$out/raw")" -eq 4 \
+		|| { echo "chart-replicas: $w.recreate does not recreate $w and roll the other 4"; exit 1; }
+	echo "chart-replicas: $w.recreate — $w recreates and the other 4 roll"
+done
 # The sleep action is refused by an apiserver older than 1.30, part way
 # through an install, so the chart refuses it before anything is applied.
 $HELM template garam "$CHART_DIR" --values "$CHART_DEFAULT_VALUES" --kube-version 1.30.0 >/dev/null \

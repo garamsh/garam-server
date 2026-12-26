@@ -15,19 +15,21 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/card"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 // Cards keeps the cards of bots' chats, their words sealed under the
-// organization's space key.
-type Cards struct{ keys KeySpace }
+// organization's space key: a card under its conversation's key, and the
+// message an answer adds as every message is.
+type Cards struct{ keys sealedtext.KeySpace }
 
 var _ chat.Cards = (*Cards)(nil)
 
 // NewCards constructs the store of the cards.
-func NewCards(keys KeySpace) *Cards { return &Cards{keys: keys} }
+func NewCards(keys sealedtext.KeySpace) *Cards { return &Cards{keys: keys} }
 
 // sealedCard is what of a card is sealed, as one value.
 type sealedCard struct {
@@ -41,8 +43,8 @@ type sealedCard struct {
 	Question string        `json:"question,omitempty"`
 }
 
-func (w *Cards) run(ctx context.Context, what string, fn func(q *db.Queries, keys seal.PageKeys) error) error {
-	return w.keys.WithPages(ctx, what, func(t pgx.Tx, keys seal.PageKeys) error {
+func (w *Cards) run(ctx context.Context, what string, fn func(q *db.Queries, keys seal.Keys) error) error {
+	return w.keys.WithSpaceKeys(ctx, what, func(t pgx.Tx, keys seal.Keys) error {
 		return fn(db.New(t), keys)
 	})
 }
@@ -50,7 +52,7 @@ func (w *Cards) run(ctx context.Context, what string, fn func(q *db.Queries, key
 // Turn implements chat.Cards.
 func (w *Cards) Turn(ctx context.Context, bot grn.GRN) (chat.CardTurn, error) {
 	var out chat.CardTurn
-	err := w.run(ctx, "find the turn of a card", func(q *db.Queries, _ seal.PageKeys) error {
+	err := w.run(ctx, "find the turn of a card", func(q *db.Queries, _ seal.Keys) error {
 		rows, err := q.CardTurns(ctx, bot.String())
 		if err != nil {
 			return pgxerr.Classify(err, "read a bot's turns", nil, nil)
@@ -70,7 +72,7 @@ func (w *Cards) Turn(ctx context.Context, bot grn.GRN) (chat.CardTurn, error) {
 
 // Admit implements chat.Cards. Ask counts again under the lock.
 func (w *Cards) Admit(ctx context.Context, bot grn.GRN) error {
-	return w.run(ctx, "count a bot's cards", func(q *db.Queries, _ seal.PageKeys) error {
+	return w.run(ctx, "count a bot's cards", func(q *db.Queries, _ seal.Keys) error {
 		return admitCard(ctx, q, bot.String())
 	})
 }
@@ -90,7 +92,7 @@ func admitCard(ctx context.Context, q *db.Queries, bot string) error {
 // Drawing implements chat.Cards.
 func (w *Cards) Drawing(ctx context.Context, org grn.GRN, person, question string) (string, error) {
 	var bot string
-	err := w.run(ctx, "read the card of a question", func(q *db.Queries, _ seal.PageKeys) error {
+	err := w.run(ctx, "read the card of a question", func(q *db.Queries, _ seal.Keys) error {
 		row, err := q.OpenCardOfQuestion(ctx, db.OpenCardOfQuestionParams{
 			OrgGrn: org.String(), QuestionID: pgtype.Text{String: question, Valid: true}, PersonGrn: person,
 		})
@@ -110,7 +112,7 @@ func (w *Cards) Asked(ctx context.Context, turn string) (bool, error) {
 		return false, chat.ErrNoCardTurn
 	}
 	var asked bool
-	err = w.run(ctx, "read a turn's card", func(q *db.Queries, _ seal.PageKeys) error {
+	err = w.run(ctx, "read a turn's card", func(q *db.Queries, _ seal.Keys) error {
 		asked, err = q.TurnHasCard(ctx, pgtype.UUID{Bytes: id, Valid: true})
 		return pgxerr.Classify(err, "read a turn's card", nil, nil)
 	})
@@ -128,7 +130,7 @@ func (w *Cards) Ask(ctx context.Context, turn chat.CardTurn, c chat.Card) error 
 		return errorx.Wrap(err, "read a card's ID", errorx.KindInternal)
 	}
 	org, bot := turn.Org.String(), c.Bot
-	return w.run(ctx, "ask with a card", func(q *db.Queries, keys seal.PageKeys) error {
+	return w.run(ctx, "ask with a card", func(q *db.Queries, keys seal.Keys) error {
 		tid := pgtype.UUID{Bytes: turnID, Valid: true}
 		if _, err := q.LockCardTurn(ctx, db.LockCardTurnParams{BotGrn: bot, ID: tid}); err != nil {
 			return pgxerr.Classify(err, "lock the turn of a card", chat.ErrNoCardTurn, nil)
@@ -166,7 +168,7 @@ func (w *Cards) Ask(ctx context.Context, turn chat.CardTurn, c chat.Card) error 
 	})
 }
 
-func sealCard(ctx context.Context, keys seal.PageKeys, org, conversation string, c chat.Card) ([]byte, int32, error) {
+func sealCard(ctx context.Context, keys seal.Keys, org, conversation string, c chat.Card) ([]byte, int32, error) {
 	plain, err := json.Marshal(sealedCard{
 		Message: c.Message, Choices: c.Choices, Facts: c.Facts, Answer: c.Answer,
 		Targets: c.Targets, Owner: c.Owner, Task: c.Task, Question: c.Question,
@@ -174,7 +176,11 @@ func sealCard(ctx context.Context, keys seal.PageKeys, org, conversation string,
 	if err != nil {
 		return nil, 0, errorx.Wrap(err, "write a card", errorx.KindInternal)
 	}
-	page, err := keys.Write(ctx, seal.Owner{GRN: org}, conversation)
+	key, err := keys.Write(ctx, seal.Owner{GRN: org})
+	if err != nil {
+		return nil, 0, err
+	}
+	page, err := key.Derive(seal.Conversations, conversation)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -189,9 +195,13 @@ func sealCard(ctx context.Context, keys seal.PageKeys, org, conversation string,
 // conversation, as every read of one answers it.
 type cardRow = db.ReadCardRow
 
-func openCard(ctx context.Context, keys seal.PageKeys, r cardRow) (chat.Card, error) {
+func openCard(ctx context.Context, keys seal.Keys, r cardRow) (chat.Card, error) {
 	id := uuidString(r.ID)
-	page, err := keys.Version(ctx, seal.Owner{GRN: r.OrgGrn}, r.KeyVersion, uuidString(r.Conversation))
+	key, err := keys.Version(ctx, seal.Owner{GRN: r.OrgGrn}, r.KeyVersion)
+	if err != nil {
+		return chat.Card{}, err
+	}
+	page, err := key.Derive(seal.Conversations, uuidString(r.Conversation))
 	if err != nil {
 		return chat.Card{}, err
 	}
@@ -225,7 +235,7 @@ func (w *Cards) Card(ctx context.Context, org grn.GRN, person, id string) (chat.
 		return chat.Card{}, chat.ErrNoCard
 	}
 	var out chat.Card
-	err = w.run(ctx, "read a card", func(q *db.Queries, keys seal.PageKeys) error {
+	err = w.run(ctx, "read a card", func(q *db.Queries, keys seal.Keys) error {
 		row, err := q.ReadCard(ctx, db.ReadCardParams{OrgGrn: org.String(), PersonGrn: person, ID: pgtype.UUID{Bytes: u, Valid: true}})
 		if err != nil {
 			return pgxerr.Classify(err, "read a card", chat.ErrNoCard, nil)
@@ -247,8 +257,13 @@ func (w *Cards) Answer(ctx context.Context, a chat.CardAnswer) (chat.Card, *chat
 	var out chat.Card
 	var said *chat.Message
 	var refused error
-	err = w.run(ctx, "answer a card", func(q *db.Queries, keys seal.PageKeys) error {
+	err = w.run(ctx, "answer a card", func(q *db.Queries, keys seal.Keys) error {
 		out, said, refused = chat.Card{}, nil, nil
+		// The key may have to be waited for, so it is taken before the
+		// lock, as a post takes it.
+		if _, err := keys.Write(ctx, seal.Owner{GRN: org}); err != nil {
+			return err
+		}
 		// The organization's chat is locked before the card, as the
 		// deletion of a chat takes them.
 		if err := q.LockOrgChat(ctx, org); err != nil {
@@ -290,7 +305,7 @@ func (w *Cards) Answer(ctx context.Context, a chat.CardAnswer) (chat.Card, *chat
 		cur.Card = answered
 		var message pgtype.UUID
 		if a.GoesOn {
-			if said, message, err = say(ctx, q, a.Org, a.Person, cur.Bot, cur.Said(a.Answer)); err != nil {
+			if said, message, err = say(ctx, q, keys, a.Org, a.Person, cur.Bot, cur.Said(a.Answer)); err != nil {
 				return err
 			}
 			said.Card = cur.ID
@@ -323,7 +338,7 @@ func cardRefusal(err error) error {
 	return err
 }
 
-func saveCard(ctx context.Context, q *db.Queries, keys seal.PageKeys, conversation string, c chat.Card) error {
+func saveCard(ctx context.Context, q *db.Queries, keys seal.Keys, conversation string, c chat.Card) error {
 	sealed, version, err := sealCard(ctx, keys, c.Org.String(), conversation, c)
 	if err != nil {
 		return err
@@ -336,33 +351,38 @@ func saveCard(ctx context.Context, q *db.Queries, keys seal.PageKeys, conversati
 	return pgxerr.Classify(err, "keep a card", nil, nil)
 }
 
-// say adds the person's message to their chat with bot, and the bot's
-// turn of it, as a post does.
-func say(ctx context.Context, q *db.Queries, org grn.GRN, person, bot, body string) (*chat.Message, pgtype.UUID, error) {
-	row, err := q.InsertMessage(ctx, db.InsertMessageParams{
-		OrgGrn: org.String(), SenderGrn: person, RecipientGrn: bot, Body: body,
-	})
+// say adds the person's message to their chat with bot, sealed, and the
+// bot's turn of it, as a post does.
+func say(ctx context.Context, q *db.Queries, keys seal.Keys, org grn.GRN, person, bot, body string) (*chat.Message, pgtype.UUID, error) {
+	p, err := written(ctx, keys, body, db.InsertMessageParams{OrgGrn: org.String(), SenderGrn: person, RecipientGrn: bot})
+	if err != nil {
+		return nil, pgtype.UUID{}, err
+	}
+	row, err := q.InsertMessage(ctx, p)
 	if err != nil {
 		return nil, pgtype.UUID{}, pgxerr.Classify(err, "post message", nil, nil)
 	}
 	if err := unarchive(ctx, q, org.String(), person, bot); err != nil {
 		return nil, pgtype.UUID{}, err
 	}
-	if err := addTurn(ctx, q, org, person, bot, row.ID, row.Seq.Int64); err != nil {
+	if err := addTurn(ctx, q, org, person, bot, p.ID, row.Seq.Int64); err != nil {
 		return nil, pgtype.UUID{}, err
 	}
-	return &chat.Message{ID: uuidString(row.ID), Sender: person, Recipient: bot, Body: body, SentAt: row.SentAt.Time}, row.ID, nil
+	return &chat.Message{ID: uuidString(p.ID), Sender: person, Recipient: bot, Body: body, SentAt: row.SentAt.Time}, p.ID, nil
 }
 
 // TaskAnswered goes on in the chat where person answered the question
 // of a task that a card draws: their message and the bot's turn, in the
 // transaction t that keeps the answer. Only an answer of a person who
 // may still chat with the bot goes on ([chat.WithGoingOn]).
-func TaskAnswered(ctx context.Context, t pgx.Tx, org grn.GRN, person, question, said string) error {
+func TaskAnswered(ctx context.Context, t pgx.Tx, keys seal.Keys, org grn.GRN, person, question, said string) error {
 	if !chat.GoesOn(ctx) {
 		return nil
 	}
 	q := db.New(t)
+	if _, err := keys.Write(ctx, seal.Owner{GRN: org.String()}); err != nil {
+		return err
+	}
 	if err := q.LockOrgChat(ctx, org.String()); err != nil {
 		return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
 	}
@@ -375,7 +395,7 @@ func TaskAnswered(ctx context.Context, t pgx.Tx, org grn.GRN, person, question, 
 	if err != nil {
 		return pgxerr.Classify(err, "read the card of a question", nil, nil)
 	}
-	_, message, err := say(ctx, q, org, person, row.BotGrn, said)
+	_, message, err := say(ctx, q, keys, org, person, row.BotGrn, said)
 	if err != nil {
 		return err
 	}
@@ -396,7 +416,7 @@ func (w *Cards) Of(ctx context.Context, org grn.GRN, person, bot string, open bo
 		params.BeforeAt, params.BeforeID = pgtype.Timestamptz{Time: at, Valid: true}, after.ID
 	}
 	var out []chat.Card
-	err := w.run(ctx, "list cards", func(q *db.Queries, keys seal.PageKeys) error {
+	err := w.run(ctx, "list cards", func(q *db.Queries, keys seal.Keys) error {
 		out = nil
 		rows, err := q.ListCards(ctx, params)
 		if err != nil {
@@ -422,7 +442,7 @@ func (w *Cards) Note(ctx context.Context, org grn.GRN, message string) (string, 
 	}
 	id := pgtype.UUID{Bytes: u, Valid: true}
 	var note string
-	err = w.run(ctx, "read the card of a turn", func(q *db.Queries, keys seal.PageKeys) error {
+	err = w.run(ctx, "read the card of a turn", func(q *db.Queries, keys seal.Keys) error {
 		note = ""
 		row, err := q.CardAnsweredBy(ctx, db.CardAnsweredByParams{OrgGrn: org.String(), MessageID: id})
 		if errors.Is(err, pgx.ErrNoRows) {

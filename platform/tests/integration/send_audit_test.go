@@ -14,6 +14,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/ca"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -153,9 +154,9 @@ func TestSendAudit_ARefusedCrossingLeavesARefusedEventAndNoMessage(t *testing.T)
 
 // TestSendAudit_NoEventCarriesABody sends one body three ways — stored,
 // refused across the boundary, denied by a policy — and finds it in no
-// event, by column and by value (ADR-0106). The messages table is the
-// control for the value search: the same search finds the stored copy
-// there, so an absence in the events is the record's and not a search
+// event, by column and by value (ADR-0106). The messages table, unsealed,
+// is the control for the value search: the same search finds the stored
+// copy there, so an absence in the events is the record's and not a search
 // that matches nothing. The denied post also leaves its refused event
 // and no message.
 func TestSendAudit_NoEventCarriesABody(t *testing.T) {
@@ -196,6 +197,7 @@ func TestSendAudit_NoEventCarriesABody(t *testing.T) {
 		"decision", "message_id", "message_created_at", "recorded_at", "owner_grn"}, columns,
 		"the record holds no column a body could be written to")
 
+	require.NoError(t, documentpg.New(s.p, yjsEngine(t), spaceKeys(t)).Unseal(ctx))
 	assert.Equal(t, 1, countRows(t, s.p,
 		"SELECT count(*) FROM messages t WHERE strpos(row_to_json(t)::text, $1) > 0", body),
 		"control: the search finds the stored body")
@@ -247,7 +249,7 @@ func TestSendAudit_AnEventStaysUntilBothItsOrganizationsAreDeleted(t *testing.T)
 // records nothing. The submission inside the budget is the control: it
 // stores its message and records it.
 func TestSendAudit_ARefusedSubmissionWritesNoEvent(t *testing.T) {
-	o := newOutbox(t, pool(t))
+	o := newOutbox(t, acmePool(t))
 	subject, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
 	now := o.clock(t)
 

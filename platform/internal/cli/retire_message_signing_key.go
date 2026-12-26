@@ -32,7 +32,7 @@ func retireMessageSigningKey(cmd *cobra.Command, id message.KeyID) error {
 		return err
 	}
 	defer pool.Close()
-	if err := messagepg.New(pool).WithdrawSigningKey(ctx, id); err != nil {
+	if err := messagepg.New(pool, nil).WithdrawSigningKey(ctx, id); err != nil {
 		return err
 	}
 	cmd.Println("retired message signing key " + string(id))

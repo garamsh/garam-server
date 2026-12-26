@@ -104,6 +104,14 @@ func (b Body) Validate() error {
 	return nil
 }
 
+// ManagedBy is what the platform wrote a policy for, empty for one a
+// person wrote.
+type ManagedBy string
+
+// ManagedByDocuments is a policy the sharing of a document or a folder
+// wrote.
+const ManagedByDocuments ManagedBy = "documents"
+
 // Policy is a stored policy without its versions.
 type Policy struct {
 	ID             string
@@ -111,6 +119,9 @@ type Policy struct {
 	Kind           Kind
 	Status         Status
 	DefaultVersion int32
+	// ManagedBy is for display: it changes nothing about what the
+	// policy decides or who may change it.
+	ManagedBy ManagedBy
 }
 
 // Version is one stored version.

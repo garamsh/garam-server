@@ -15,8 +15,6 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	messagepg "github.com/garamsh/garam-server/platform/internal/message/postgres"
-	"github.com/garamsh/garam-server/platform/internal/org"
-	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 )
 
 // TestMessageStore_RoundTrip drives the queue ADR-0013 rests on: a
@@ -26,8 +24,8 @@ import (
 // one, so the queue references none.
 func TestMessageStore_RoundTrip(t *testing.T) {
 	ctx := context.Background()
-	p := pool(t)
-	s := messagepg.New(p)
+	p := acmePool(t)
+	s := messagepg.New(p, keySpace(t, p))
 	subject, elsewhere := grnOf("bot", "bot"), grnOf("bot", "elsewhere")
 	ada := grnOf("user", "ada")
 	// Wide enough that nothing here is refused for want of attempts;
@@ -51,7 +49,7 @@ func TestMessageStore_RoundTrip(t *testing.T) {
 	// The queue is a table, not a connection: a store sharing no state
 	// with the one that enqueued claims the message, and dropping every
 	// pooled connection afterwards leaves the claim standing.
-	reader := messagepg.New(p)
+	reader := messagepg.New(p, keySpace(t, p))
 	claim, err := reader.Claim(ctx, subject, time.Minute, attempts, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, m.ID, claim.Message.ID)
@@ -92,11 +90,11 @@ func TestMessageStore_RoundTrip(t *testing.T) {
 // handed to two readers.
 func TestMessageStore_ClaimIsExclusive(t *testing.T) {
 	ctx := context.Background()
-	p := pool(t)
+	p := acmePool(t)
 	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	const queued, readers = 8, 8
-	writer := messagepg.New(p)
+	writer := messagepg.New(p, keySpace(t, p))
 	for i := range queued {
 		m, err := message.New(subject, ada, fmt.Sprintf("key-%d", i), "hello")
 		require.NoError(t, err)
@@ -116,7 +114,7 @@ func TestMessageStore_ClaimIsExclusive(t *testing.T) {
 	for range readers {
 		go func() {
 			defer wg.Done()
-			s := messagepg.New(p)
+			s := messagepg.New(p, keySpace(t, p))
 			<-start
 			for {
 				// The attempt bound is wide enough to hand every message
@@ -151,8 +149,8 @@ func TestMessageStore_ClaimIsExclusive(t *testing.T) {
 // the message, and the claim it replaced completes nothing.
 func TestMessageStore_LapsedClaimIsHandedOn(t *testing.T) {
 	ctx := context.Background()
-	p := pool(t)
-	s := messagepg.New(p)
+	p := acmePool(t)
+	s := messagepg.New(p, keySpace(t, p))
 	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	m, err := message.New(subject, ada, "key-1", "hello")
@@ -198,8 +196,8 @@ func TestMessageStore_LapsedClaimIsHandedOn(t *testing.T) {
 // completed nor redelivered.
 func TestMessageStore_RenewalHoldsAClaimPastItsLeaseButNotPastTheCeiling(t *testing.T) {
 	ctx := context.Background()
-	p := pool(t)
-	s := messagepg.New(p)
+	p := acmePool(t)
+	s := messagepg.New(p, keySpace(t, p))
 	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 	// The lease is what the claim would lapse under; the ceiling is how
 	// far renewals may carry it. Both are wide enough that a stalled
@@ -261,8 +259,8 @@ func TestMessageStore_RenewalHoldsAClaimPastItsLeaseButNotPastTheCeiling(t *test
 // handed out its bounded number of times is handed out no more.
 func TestMessageStore_StopsRedeliveringAnExhaustedMessage(t *testing.T) {
 	ctx := context.Background()
-	p := pool(t)
-	s := messagepg.New(p)
+	p := acmePool(t)
+	s := messagepg.New(p, keySpace(t, p))
 	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 	const attempts = 2
 	const lease = 200 * time.Millisecond
@@ -313,15 +311,14 @@ func TestMessageStore_StopsRedeliveringAnExhaustedMessage(t *testing.T) {
 // that nothing is ready, and this one does not.
 func TestMessageService_ClaimWaitsForTheMessageThatArrives(t *testing.T) {
 	ctx := context.Background()
-	p := pool(t)
-	store := messagepg.New(p)
+	p := acmePool(t)
+	store := messagepg.New(p, keySpace(t, p))
 	cfg := briefDelivery()
 	s, err := message.NewService(store, cfg)
 	require.NoError(t, err)
 	// The claim is a bot's write, so the bot exists and was
 	// activated: the execution fence admits it under that activation
 	// (ADR-0080).
-	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(orgRootGRN("acme"), "acme")))
 	bots := botpg.NewExecutionStore(p)
 	subject, ada := seedBot(t, bots, orgRootGRN("acme")), grnOf("user", "ada")
 	controller := scopedGRN("acme", bot.ServiceTypeOperator, "controller")
@@ -379,8 +376,8 @@ func TestMessageService_ClaimWaitsForTheMessageThatArrives(t *testing.T) {
 // dropped and a body never read.
 func TestMessageStore_CompletionDropsTheBodyAndKeepsTheKey(t *testing.T) {
 	ctx := context.Background()
-	p := pool(t)
-	s := messagepg.New(p)
+	p := acmePool(t)
+	s := messagepg.New(p, keySpace(t, p))
 	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	m, err := message.New(subject, ada, "key-1", "hello")
@@ -417,8 +414,8 @@ func TestMessageStore_CompletionDropsTheBodyAndKeepsTheKey(t *testing.T) {
 // equally old, which a sweep reading delivery alone would take.
 func TestMessageStore_EnqueueSweepsWhatOutlivedTheWindow(t *testing.T) {
 	ctx := context.Background()
-	p := pool(t)
-	s := messagepg.New(p)
+	p := acmePool(t)
+	s := messagepg.New(p, keySpace(t, p))
 	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	post := func(key string) message.ID {
@@ -477,8 +474,8 @@ func TestMessageStore_EnqueueSweepsWhatOutlivedTheWindow(t *testing.T) {
 // and deletes the second however long the round trips take.
 func TestMessageStore_RetentionRunsOnTheDatabaseClock(t *testing.T) {
 	ctx := context.Background()
-	p := pool(t)
-	s := messagepg.New(p)
+	p := acmePool(t)
+	s := messagepg.New(p, keySpace(t, p))
 	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 	const lag, margin = time.Second, time.Hour
 
@@ -532,7 +529,7 @@ func TestMessageStore_RetentionRunsOnTheDatabaseClock(t *testing.T) {
 // reaches the constraint.
 func TestMessage_BodyAndCompletionAreOneState(t *testing.T) {
 	ctx := context.Background()
-	p := pool(t)
+	p := acmePool(t)
 	subject, ada := grnOf("bot", "bot"), grnOf("user", "ada")
 
 	rejected := []struct {
@@ -561,6 +558,6 @@ func TestMessage_BodyAndCompletionAreOneState(t *testing.T) {
 	// constraint rejects a half-state rather than every row.
 	m, err := message.New(subject, ada, "key-whole", "hello")
 	require.NoError(t, err)
-	_, err = messagepg.New(p).Enqueue(ctx, m, nil)
+	_, err = messagepg.New(p, keySpace(t, p)).Enqueue(ctx, m, nil)
 	require.NoError(t, err)
 }

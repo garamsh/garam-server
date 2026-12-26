@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -29,7 +30,11 @@ var sealedInPlace = []string{
 	"org_skill_versions.name", "org_skill_versions.summary", "org_skill_versions.body",
 }
 
-// readableColumns are the columns of the Cowork's tables that stay
+// messageTables are the tables of what people and bots write to one
+// another.
+var messageTables = []string{"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail", "team_mail", "org_mail"}
+
+// readableColumns are the columns of the sealed tables that stay
 // readable, none of them what a person wrote: who, which, of what kind,
 // in what order, and the wrapped keys. A participant's name is no page's
 // text and is kept readable where they are: cowork_errands.bot_name is
@@ -65,6 +70,17 @@ var readableColumns = []string{
 	"cowork_runs.bot", "cowork_runs.outcome",
 	"cowork_shares.recipient_grn", "cowork_shares.role", "cowork_shares.shared_by",
 	"cowork_space_keys.org_grn", "cowork_space_keys.owner_grn", "cowork_space_keys.user_grn", "cowork_space_keys.wrapped",
+	"messages.author", "messages.claim_id", "messages.claim_holder", "messages.id", "messages.idempotency_key",
+	"messages.recipient_grn", "messages.sender_grn", "messages.traceparent",
+	"org_chat_settings.conversation", "org_chat_settings.org_grn", "org_chat_settings.owner_grn",
+	"org_messages.org_grn", "org_messages.recipient_grn", "org_messages.sender_grn",
+	"bot_seat_mail.id", "bot_seat_mail.from_bot_grn", "bot_seat_mail.person_grn", "bot_seat_mail.seat_grn",
+	"registered_bot_mail.id", "registered_bot_mail.bot_grn", "registered_bot_mail.direction", "registered_bot_mail.from_bot_grn",
+	"registered_bot_mail.in_reply_to", "registered_bot_mail.person_grn",
+	"org_mail.org_grn", "org_mail.sender_grn",
+	// A team's name is on its page of the organization for every member.
+	"team_mail.id", "team_mail.org_grn", "team_mail.team_grn", "team_mail.team_name", "team_mail.direction", "team_mail.writer_grn",
+	"team_mail.for_grn", "team_mail.holder_grn", "team_mail.in_reply_to", "team_mail.received", "team_mail.via_grn", "team_mail.via_contact",
 	"cowork_task_laters.user_grn", "cowork_task_moves.by_grn", "cowork_task_people.who_grn",
 	"org_skill_versions.applied_by", "org_skill_versions.org_grn",
 	"org_skill_acceptances.accepted_by", "org_skill_acceptances.bot_grn",
@@ -72,7 +88,7 @@ var readableColumns = []string{
 }
 
 // TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable
-// reads the schema. A column of a Cowork table that can hold text is
+// reads the schema. A column of a sealed table that can hold text is
 // sealed, beside itself or in place, or is named above as readable, so
 // a column a migration adds fails here until somebody says which. Each
 // sealed one is filled by the world the other tests search, and is
@@ -82,8 +98,9 @@ func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *test
 	w := newSealedWorld(t, "sealcolumns")
 	rows, err := w.pool.Query(ctx, `SELECT table_name || '.' || column_name FROM information_schema.columns
 			JOIN information_schema.tables USING (table_schema, table_name)
-		WHERE table_type = 'BASE TABLE' AND table_schema = 'public' AND (table_name LIKE 'cowork\_%' OR table_name LIKE 'org\_skill%')
-		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`)
+		WHERE table_type = 'BASE TABLE' AND table_schema = 'public' AND (table_name LIKE 'cowork\_%' OR table_name LIKE 'org\_skill%'
+		    OR table_name = ANY($1))
+		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`, messageTables)
 	require.NoError(t, err)
 	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
@@ -116,6 +133,27 @@ func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *test
 	for _, c := range beside {
 		assert.Zero(t, filled(c), "%s is written back", c)
 	}
+}
+
+// TestCoworkSealing_GoesOverEveryTableWithASealedColumn reads the schema,
+// so that a table given a sealed column is not left out of the sealing,
+// the unsealing and the check without a word.
+func TestCoworkSealing_GoesOverEveryTableWithASealedColumn(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	rows, err := p.Query(ctx, `SELECT DISTINCT table_name::text FROM information_schema.columns
+		WHERE table_schema = 'public' AND column_name LIKE '%\_sealed'`)
+	require.NoError(t, err)
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	require.NotEmpty(t, tables)
+	states, err := documentpg.New(p, yjsEngine(t), spaceKeys(t)).Check(ctx)
+	require.NoError(t, err)
+	var over []string
+	for _, state := range states {
+		over = append(over, state.Table)
+	}
+	assert.Subset(t, over, tables)
 }
 
 // TestCoworkSealing_AValueKeptOutOfSightIsSealed follows a value whose

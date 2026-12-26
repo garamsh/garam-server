@@ -374,7 +374,8 @@ func TestBotSeatMail_IsGivenByTheOperationsOfBefore(t *testing.T) {
 	told, err := w.store.Replies(ctx, w.sender, listfilter.Filter{})
 	require.NoError(t, err)
 	require.Len(t, told, 1, "a seat that goes with its application answers what waited")
-	assert.Contains(t, told[0].Body, "for nobody")
+	assert.Contains(t, told[0].Body, "not delivered")
+	assert.NotContains(t, told[0].Body, "It began", "the database, which deletes it, opens nothing")
 }
 
 // TestBotSeatMail_OfADeletedSeatIsAnswered holds decision 9: who wrote
@@ -417,7 +418,7 @@ func TestBotSeatMail_OfADeletedSeatIsAnswered(t *testing.T) {
 	for _, says := range []string{`Your bot "Other"`, "not delivered", "and this"} {
 		assert.Contains(t, told[0].Body, says)
 	}
-	assert.Zero(t, w.count(t, `SELECT count(*) FROM registered_bot_mail WHERE body LIKE '%own bot%'`), "a bot of the organization has nobody to tell")
+	assert.Equal(t, 2, w.count(t, `SELECT count(*) FROM registered_bot_mail WHERE direction = 'out'`), "a bot of the organization has nobody to tell")
 	got, err := w.store.Waiting(ctx, writer, listfilter.Filter{})
 	require.NoError(t, err)
 	assert.Empty(t, got)

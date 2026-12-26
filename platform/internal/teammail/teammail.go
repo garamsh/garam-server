@@ -15,6 +15,10 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
+// ColumnBody is what a sealed body is bound to, which the stores that
+// write it and the resealing name.
+const ColumnBody = "team_mail.body"
+
 // Bounds of a team's mail. A body's are those of a bot's mail.
 const (
 	// MaxWaiting is how many pieces wait at one team, and MaxOfWriter

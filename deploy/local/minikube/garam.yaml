@@ -446,8 +446,8 @@ spec:
               value: /run/garam/throwaway/server-root.pem
             - name: GARAM_CA_KEY_FILE
               value: /run/garam/throwaway/ca-kek.hex
-            # The api's key, so that the words of a bot's work are
-            # sealed under keys it opens (ADR-0418).
+            # The key the space keys are wrapped under, the api's
+            # (ADR-0379).
             - name: GARAM_COWORK_DEV_KEY_FILE
               value: /run/garam/throwaway/ca-kek.hex
             # The issuer every message signature names (ADR-0101). No

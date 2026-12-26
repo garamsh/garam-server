@@ -499,8 +499,14 @@ func policyOf(p *policyv1.PolicySummary) (policyrelay.Policy, error) {
 	if err != nil {
 		return policyrelay.Policy{}, err
 	}
+	var managedBy policyrelay.ManagedBy
+	// The service takes this prefix from the platform alone, so no
+	// person's policy carries it.
+	if strings.HasPrefix(id, feedgrpc.SharePrefix) {
+		managedBy = policyrelay.ManagedByDocuments
+	}
 	return policyrelay.Policy{
 		ID: id, Name: p.GetName(), Kind: kind, Status: status,
-		DefaultVersion: p.GetDefaultVersion(),
+		DefaultVersion: p.GetDefaultVersion(), ManagedBy: managedBy,
 	}, nil
 }

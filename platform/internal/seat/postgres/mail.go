@@ -3,12 +3,19 @@ package postgres
 import (
 	"context"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/seat/postgres/db"
 	"github.com/garamsh/garam/lib/errorx"
@@ -23,44 +30,71 @@ func (s *Store) Leave(ctx context.Context, org, address, writer grn.GRN, body st
 	if err := registration.ValidateBody(body); err != nil {
 		return seat.Mail{}, err
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return seat.Mail{}, errorx.Wrap(err, "begin", errorx.KindUnavailable)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
-	bot, err := q.SeatForMail(ctx, db.SeatForMailParams{OrgGrn: org.String(), Grn: address.String()})
-	if err != nil {
-		return seat.Mail{}, pgxerr.Classify(err, "hold seat", seat.ErrNotFound, nil)
-	}
-	if bot != "" {
-		return seat.Mail{}, seat.ErrOccupied
-	}
-	held, err := q.CountMail(ctx, address.String())
-	if err != nil {
-		return seat.Mail{}, pgxerr.Classify(err, "count what waits", nil, nil)
-	}
-	if held >= registration.MaxWaiting {
-		return seat.Mail{}, registration.ErrMailboxFull
-	}
-	p := db.PutMailParams{SeatGrn: address.String(), Body: body}
-	fromBot := writer.ServiceType == registration.ServiceType
-	if fromBot {
-		p.FromBotGrn = text(writer.String())
-	} else {
-		p.PersonGrn = text(writer.String())
-	}
-	put, err := q.PutMail(ctx, p)
-	if err != nil {
-		return seat.Mail{}, pgxerr.Classify(err, "store mail", nil, nil)
-	}
-	if fromBot {
-		if err := auditpg.RecordSend(ctx, tx, audit.Authorized(writer, address, put.ID, put.CreatedAt.Time)); err != nil {
-			return seat.Mail{}, err
+	var left seat.Mail
+	err := s.keys.WithSpaceKeys(ctx, "leave mail at a seat", func(tx pgx.Tx, keys seal.Keys) error {
+		q := s.q.WithTx(tx)
+		bot, err := q.SeatForMail(ctx, db.SeatForMailParams{OrgGrn: org.String(), Grn: address.String()})
+		if err != nil {
+			return pgxerr.Classify(err, "hold seat", seat.ErrNotFound, nil)
 		}
+		if bot != "" {
+			return seat.ErrOccupied
+		}
+		held, err := q.CountMail(ctx, address.String())
+		if err != nil {
+			return pgxerr.Classify(err, "count what waits", nil, nil)
+		}
+		if held >= registration.MaxWaiting {
+			return registration.ErrMailboxFull
+		}
+		id, text, err := registrationpg.SealMail(ctx, keys, address, body)
+		if err != nil {
+			return err
+		}
+		p := db.PutMailParams{ID: id, SeatGrn: address.String(), Body: text.Plain, BodySealed: text.Sealed, KeyVersion: text.Version}
+		by := pgtype.Text{String: writer.String(), Valid: true}
+		fromBot := writer.ServiceType == registration.ServiceType
+		if fromBot {
+			p.FromBotGrn = by
+		} else {
+			p.PersonGrn = by
+		}
+		at, err := q.PutMail(ctx, p)
+		if err != nil {
+			return pgxerr.Classify(err, "store mail", nil, nil)
+		}
+		left = seat.Mail{ID: id, Seat: address, Body: body, CreatedAt: at.Time.UTC()}
+		if !fromBot {
+			return nil
+		}
+		return auditpg.RecordSend(ctx, tx, audit.Authorized(writer, address, id, at.Time))
+	})
+	if err != nil {
+		return seat.Mail{}, err
 	}
-	return seat.Mail{ID: put.ID, Seat: address, Body: body, CreatedAt: put.CreatedAt.Time.UTC()},
-		pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
+	return left, nil
+}
+
+// tell stores a message from the address of a seat, one that is deleted
+// too, to a member.
+func tell(ctx context.Context, q *db.Queries, keys seal.Keys, address grn.GRN, who, body string) error {
+	id, text, err := registrationpg.SealMail(ctx, keys, address, body)
+	if err != nil {
+		return err
+	}
+	return pgxerr.Classify(q.TellMember(ctx, db.TellMemberParams{
+		ID: id, SeatGrn: address.String(), Who: pgtype.Text{String: who, Valid: true},
+		Body: text.Plain, BodySealed: text.Sealed, KeyVersion: text.Version,
+	}), "tell a member", nil, nil)
+}
+
+// keptMail is the text of the piece id that waits at a seat, in its place.
+func keptMail(address grn.GRN, id string, text sealedtext.Text) (sealedtext.Kept, error) {
+	u, err := uuid.Parse(id)
+	if err != nil {
+		return sealedtext.Kept{}, errorx.Wrap(err, "stored mail", errorx.KindInternal)
+	}
+	return sealedtext.Kept{Place: registrationpg.MailAt(address, u), Text: text}, nil
 }
 
 // Left implements seat.MailStore.
@@ -69,19 +103,37 @@ func (s *Store) Left(ctx context.Context, org, writer grn.GRN, f listfilter.Filt
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.MailOf(ctx, db.MailOfParams{
-		OrgGrn: org.String(), Writer: writer.String(), After: after, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+	var out []seat.Mail
+	err = s.keys.WithSpaceKeys(ctx, "read what waits", func(tx pgx.Tx, keys seal.Keys) error {
+		rows, err := s.q.WithTx(tx).MailOf(ctx, db.MailOfParams{
+			OrgGrn: org.String(), Writer: writer.String(), After: after, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "read what waits", nil, nil)
+		}
+		out = make([]seat.Mail, len(rows))
+		kept := make([]sealedtext.Kept, len(rows))
+		for i, r := range rows {
+			address, err := parse(r.SeatGrn)
+			if err != nil {
+				return err
+			}
+			out[i] = seat.Mail{ID: r.ID, Seat: address, CreatedAt: r.CreatedAt.Time.UTC()}
+			if kept[i], err = keptMail(address, r.ID, sealedtext.Text{Plain: r.Body, Sealed: r.BodySealed, Version: r.KeyVersion}); err != nil {
+				return err
+			}
+		}
+		said, err := sealedtext.Open(ctx, keys, kept...)
+		if err != nil {
+			return err
+		}
+		for i := range out {
+			out[i].Body = said[i].Text
+		}
+		return nil
 	})
 	if err != nil {
-		return nil, pgxerr.Classify(err, "read what waits", nil, nil)
-	}
-	out := make([]seat.Mail, len(rows))
-	for i, r := range rows {
-		address, err := parse(r.SeatGrn)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = seat.Mail{ID: r.ID, Seat: address, Body: r.Body, CreatedAt: r.CreatedAt.Time.UTC()}
+		return nil, err
 	}
 	return out, nil
 }

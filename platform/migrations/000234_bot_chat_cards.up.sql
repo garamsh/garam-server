@@ -23,7 +23,10 @@ CREATE TABLE bot_chat_cards (
     answered_at       timestamptz,
     answer_message_id uuid REFERENCES org_messages (id) ON DELETE SET NULL,
     -- The task's question this card draws, NULL for none.
-    question_id       text
+    question_id       text,
+    -- A card is never in plaintext: there is no column for one.
+    CONSTRAINT bot_chat_cards_sealed_check CHECK (key_version > 0
+        AND substring(sealed FOR 5) = '\x01'::bytea || int4send(key_version))
 );
 
 -- One card waits in a conversation.

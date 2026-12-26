@@ -1,0 +1,7 @@
+# No OpenBao. The render must refuse and name machine.transit.address:
+# garam refuses to start with no root key for what is written to a bot
+# (ADR-0379).
+# expects: is required
+machine:
+  transit:
+    address: ""

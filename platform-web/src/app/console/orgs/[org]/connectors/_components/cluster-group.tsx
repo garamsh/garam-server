@@ -25,7 +25,6 @@ import { checkPermissions } from "@/lib/permission-check";
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { orgHref } from "../../../../_components/navigation";
 import { RefusedRead } from "../../../../_components/refused-read";
-import { SettingsSection } from "../../../../_components/settings/frame";
 import { CreateInstanceDialog } from "../services/[app]/_components/create-instance-dialog";
 import { InstallDialog } from "../services/_components/install-dialog";
 import { ConnectOperatorDialog } from "../clusters/_components/connect-operator-dialog";
@@ -303,17 +302,18 @@ export async function ClusterGroup({
           }
         />
       )}
-      {apps.connector && (canHost || canRemove) && (
-        <ProgramMenu
-          org={org}
-          orgName={organization.status === "ok" ? organization.data.name : ""}
-          installation={CONNECTOR}
-          canHost={canHost}
-          hosting={apps.connectorHosts}
-          canRemove={canRemove}
-        />
-      )}
     </>
+  );
+
+  const menu = apps.connector && (canHost || canRemove) && (
+    <ProgramMenu
+      org={org}
+      orgName={organization.status === "ok" ? organization.data.name : ""}
+      installation={CONNECTOR}
+      canHost={canHost}
+      hosting={apps.connectorHosts}
+      canRemove={canRemove}
+    />
   );
 
   const bots = agents.status === "ok" ? agents.data : undefined;
@@ -345,37 +345,39 @@ export async function ClusterGroup({
   const none = complete && clusters.length === 0 && apps.registered === 0;
 
   return (
-    <SettingsSection
-      title={t("nav.places")}
+    <PlaceList
+      org={org}
+      botsHref={orgHref(org, "agents")}
+      placesHref={placesHref}
+      places={places}
+      // With no row to say it of, no report is asked for.
+      reports={
+        permissions.get("readReports") === "denied" ||
+        (places.length === 0 && (!complete || none))
+          ? null
+          : reportsSource(t, org, hosted)
+      }
       count={complete ? places.length : undefined}
       action={<div className="flex flex-wrap gap-2">{actions}</div>}
-    >
-      {sources.map(({ subject, status }) =>
-        status === "unreachable" ? (
-          <ApiUnreachable key={subject} subject={subject} />
-        ) : status === "forbidden" ? (
-          <RefusedRead key={subject} subject={subject} />
-        ) : null,
-      )}
-      {blocked && apps.registered > 0 && (
-        <Banner tone="warn" title={t("places.program.blocked")} />
-      )}
-      {/* Only a whole list says none is registered. */}
-      {none && <Banner tone="info" title={t("places.none.title")} />}
-      {/* An empty table beside an unread list would claim there is none. */}
-      {(places.length > 0 || (complete && !none)) && (
-        <PlaceList
-          org={org}
-          botsHref={orgHref(org, "agents")}
-          placesHref={placesHref}
-          places={places}
-          reports={
-            permissions.get("readReports") === "denied"
-              ? null
-              : reportsSource(t, org, hosted)
-          }
-        />
-      )}
-    </SettingsSection>
+      menu={menu}
+      complete={complete}
+      none={none}
+      notice={
+        <>
+          {sources.map(({ subject, status }) =>
+            status === "unreachable" ? (
+              <ApiUnreachable key={subject} subject={subject} />
+            ) : status === "forbidden" ? (
+              <RefusedRead key={subject} subject={subject} />
+            ) : null,
+          )}
+          {blocked && apps.registered > 0 && (
+            <Banner tone="warn" title={t("places.program.blocked")} />
+          )}
+          {/* Only a whole list says none is registered. */}
+          {none && <Banner tone="info" title={t("places.none.title")} />}
+        </>
+      }
+    />
   );
 }

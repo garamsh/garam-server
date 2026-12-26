@@ -42,6 +42,13 @@ const (
 	ForgetPageSize = 100
 )
 
+// The columns a chat's sealed texts are bound to, which the store that
+// writes them and the resealing name alike.
+const (
+	ColumnMessage  = "org_messages.body"
+	ColumnChatName = "org_chat_settings.name"
+)
+
 // Sentinel errors. The codes are the desktop hub's where the hub has the
 // same refusal.
 var (
