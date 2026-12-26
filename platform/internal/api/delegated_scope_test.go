@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
@@ -24,6 +25,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/spectest"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
+	"github.com/garamsh/garam-server/platform/internal/webhook"
 	garamapi "github.com/garamsh/garam/api"
 )
 
@@ -84,6 +86,7 @@ func (f *fixture) withEveryStore() {
 		WithOrgEvents(struct{ orgevent.Store }{}).WithBotUsage(struct{ bot.UsageStore }{}).
 		WithTrustPolicies(struct{ bot.TrustPolicyStore }{}).
 		WithBotRecords(struct{ botrecord.Store }{}, memoryPlaces{}).
+		WithWebhooks(api.Webhooks{Store: struct{ webhook.Store }{}}).
 		WithConnections(connection.NewService(newMemConnections(), connection.Config{})).
 		WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}), botplugin.Config{})).
 		WithAccounts(&fakeAccounts{f: f})

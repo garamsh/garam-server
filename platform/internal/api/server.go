@@ -117,10 +117,13 @@ type Server struct {
 	// (ADR-0368); nil serves neither.
 	botRecords botrecord.Store
 	botPlaces  BotPlaces
-	products   product.Store
-	chats      chat.Store
-	orgEvents  orgevent.Store
-	presences  presence.Store
+	// webhooks serves the webhooks of people's automations (garam
+	// ADR-0428); nil answers their routes unavailable.
+	webhooks  *Webhooks
+	products  product.Store
+	chats     chat.Store
+	orgEvents orgevent.Store
+	presences presence.Store
 	// contacts answers whom a member or a bot can write to (ADR-0394),
 	// and contactSearches bounds each caller's searches; nil answers
 	// those routes unavailable.

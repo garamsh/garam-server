@@ -6,3 +6,18 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
+  # Routes that no handler serves yet: each leaves this list as it is
+  # implemented.
+  exclude-operation-ids:
+    # An organization's skills (ADR-0429).
+    - listOrgSkills
+    - createOrgSkill
+    - getOrgSkill
+    - changeOrgSkill
+    - deleteOrgSkill
+    - applyOrgSkill
+    - getOrgSkillVersion
+    - listSeatSkills
+    - acceptSeatSkills
+    - listBotSkills
+    - getBotSkill

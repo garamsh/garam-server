@@ -199,7 +199,7 @@ func TestWebhook_IsStoredSealedAndAValueMovedElsewhereDoesNotOpen(t *testing.T) 
 
 	execSQL(t, w.pool, `UPDATE webhooks SET secret_sealed = (SELECT body_sealed FROM webhook_requests WHERE signature = 's3') WHERE id::text = $1`, w.id())
 	_, err := w.hooks.Receiver(ctx, w.hook.ID)
-	require.Equal(t, errorx.KindDataLoss, errorx.KindOf(err))
+	require.ErrorIs(t, err, webhook.ErrUnopened)
 	assert.NotContains(t, err.Error(), w.id())
 }
 
@@ -217,6 +217,8 @@ func TestWebhook_WithoutTheKeyNothingIsKept(t *testing.T) {
 	_, err = down.Waiting(ctx, w.owner, deskPC)
 	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err))
 	require.Len(t, w.waiting(), 1, "what waited is there when the key is again")
+	_, err = down.Receiver(ctx, w.hook.ID)
+	require.ErrorIs(t, err, webhook.ErrUnopened)
 	assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(down.Keep(ctx, w.hook.ID, hookSecret, sentTo("s1"))))
 
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM webhooks WHERE bot_grn = $1`, w.bot.String()))
