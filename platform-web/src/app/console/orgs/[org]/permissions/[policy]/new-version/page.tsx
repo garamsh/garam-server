@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { Banner } from "@garam/design/components/banner";
 import { Button } from "@garam/design/ui/button";
-import { getIamPolicy, getOrg } from "@/features/orgs";
+import { getIamPolicy, getOrg, readPolicyNames } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
@@ -12,7 +12,6 @@ import { ApiUnreachable } from "../../../../../_components/api-unreachable";
 import { orgHref } from "../../../../../_components/navigation";
 import { PageHeader } from "../../../../../_components/page-header";
 import { RefusedRead } from "../../../../../_components/refused-read";
-import { SettingsPage } from "../../../../../_components/templates/settings-page";
 import { WRITE_ACTION } from "../../_components/policy-actions";
 import { NewVersionForm } from "./_components/new-version-form";
 
@@ -80,6 +79,19 @@ export default async function NewVersionPage({ params }: Params) {
     (version) => version.version === policy.defaultVersion,
   )?.body;
 
+  if (policy.kind !== "role-link" && permissions.get("write") !== "denied") {
+    return (
+      <NewVersionForm
+        org={org}
+        policy={policy.id}
+        name={policy.name}
+        kind={policy.kind}
+        startingText={current?.kind === policy.kind ? current.text : ""}
+        names={await readPolicyNames(org, organization.data)}
+      />
+    );
+  }
+
   const content =
     policy.kind === "role-link" ? (
       <div className="flex flex-col gap-3">
@@ -92,32 +104,13 @@ export default async function NewVersionPage({ params }: Params) {
           </Button>
         </div>
       </div>
-    ) : permissions.get("write") === "denied" ? (
-      <Banner tone="info" title={t("permissions.newVersion.denied")} />
     ) : (
-      <NewVersionForm
-        org={org}
-        policy={policy.id}
-        kind={policy.kind}
-        startingText={current?.kind === policy.kind ? current.text : ""}
-      />
+      <Banner tone="info" title={t("permissions.newVersion.denied")} />
     );
 
   return (
-    <>
-      <SettingsPage
-        title={t("permissions.newVersion.title")}
-        description={t("permissions.newVersion.description", {
-          name: policy.name,
-        })}
-        sections={[
-          {
-            id: "version",
-            title: t("permissions.newVersion.section"),
-            content,
-          },
-        ]}
-      />
-    </>
+    <Unshown title={t("permissions.newVersion.heading", { name: policy.name })}>
+      {content}
+    </Unshown>
   );
 }

@@ -14,9 +14,14 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.5",
     "@excalidraw/excalidraw": "0.18.1",
     "@garam/design": "github:garamsh/garam#02da9d449cc87c93572d503b0685d47ebdd26d7c&path:/lib/design",
     "@garam/platform-sdk-ts": "github:garamsh/garam#02da9d449cc87c93572d503b0685d47ebdd26d7c&path:/lib/platform-sdk-ts",
+    "@lezer/highlight": "1.2.5",
     "@novnc/novnc": "1.7.0",
     "@tanstack/react-table": "8.21.3",
     "class-variance-authority": "^0.7.1",
