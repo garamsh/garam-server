@@ -232,6 +232,8 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
     "이 garam은 운영자 키를 발급하지 않습니다. 머신 토큰 URL이 설정되어 있지 않습니다. garam을 운영하는 담당자가 설정합니다.",
   "console.refusal.reason.last_owner":
     "조직에는 소유자가 한 명 이상 필요합니다. 먼저 다른 구성원을 소유자로 만들거나 조직을 삭제하세요.",
+  "console.refusal.reason.cluster_subscription":
+    "클러스터에서 도는 봇은 API 키로 모델에 닿습니다. 로그인 방법을 API 키로 바꿔 저장하세요.",
   "console.refusal.reason.no_model_route":
     "클러스터에 모델 경로와 키를 먼저 등록하세요. 봇은 그 경로로 모델에 닿으므로, 경로 없이는 만들지 않습니다.",
   "console.refusal.reason.plugins_unsupported":

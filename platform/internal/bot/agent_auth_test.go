@@ -71,6 +71,18 @@ func TestWithDefaultAgentAuth_GivesAnOrganizationsNewBotAnAPIKey(t *testing.T) {
 	assert.Equal(t, class, raw)
 }
 
+func TestDeclare_RefusesASubscriptionForAClustersBot(t *testing.T) {
+	subscription := aBotWithAgent(`{"harness":"claude-code","auth":"subscription"}`)
+	store := &heldDeclarations{held: map[string]bot.Declaration{}}
+
+	_, _, err := bot.Declare(t.Context(), store, nil, grn.New("acme", "instance", "place-1"), "reviewer", subscription)
+	require.ErrorIs(t, err, bot.ErrClusterSubscription)
+	assert.Empty(t, store.held)
+
+	_, _, err = bot.Declare(t.Context(), store, nil, grn.New("user-0f3c", "instance", "place-1"), "reviewer", subscription)
+	require.NoError(t, err, "a person's bot is no cluster's")
+}
+
 // TestIsNewDeclaration_TellsAMadeDeclarationFromItsNextGeneration
 // holds that a drawn identifier and one g holds none under are new, and
 // one it holds is not.

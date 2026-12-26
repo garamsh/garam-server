@@ -19,9 +19,8 @@ import (
 )
 
 // declaredBot is an interface-1 Bot named name, which the connector
-// admits. It reaches its model by a subscription, so it names no model
-// route and is placed whatever routes its cluster reported (garam
-// ADR-0341).
+// admits. It names no auth and no account, so a new one is placed with
+// apiKey where its cluster reported a model route (garam ADR-0341).
 func declaredBot(name string) string {
 	return declaredBotIn("team-a", name)
 }
@@ -29,7 +28,7 @@ func declaredBot(name string) string {
 // declaredBotIn is declaredBot in namespace.
 func declaredBotIn(namespace, name string) string {
 	return `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"` + namespace + `","name":"` + name +
-		`"},"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"},"permissions":{"secrets":["bot-token/value"]}}}`
+		`"},"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"permissions":{"secrets":["bot-token/value"]}}}`
 }
 
 // declarationWrite is a declaration route's body placing declaredBot.
@@ -67,6 +66,23 @@ func hosting(slug string) permission {
 // the instance of garam-bot-connector it creates, and the instance's
 // declarations path.
 func declaringOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, instanceGRN, path string) {
+	t.Helper()
+	owner, slug, instanceGRN, path = unreportedOrg(t, f)
+	reportsModelRoute(t, f, instanceGRN)
+	return owner, slug, instanceGRN, path
+}
+
+// reportsModelRoute keeps a report of instanceGRN whose cluster holds a
+// model route declaredBot can use.
+func reportsModelRoute(t *testing.T, f *fixture, instanceGRN string) {
+	t.Helper()
+	instance, err := grn.Parse(instanceGRN)
+	require.NoError(t, err)
+	reportsRoute(t, f, instance, "claude", "anthropic", "claude-sonnet-4-5")
+}
+
+// unreportedOrg is declaringOrg before its instance reported anything.
+func unreportedOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, instanceGRN, path string) {
 	t.Helper()
 	owner = f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug = createOrg(t, f, owner, "acme")
@@ -185,7 +201,7 @@ func TestInstanceDeclaration_AnIdentifierAndAnObjectNameOneDeclaration(t *testin
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	other := decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
-	keepUpToDate(t, f, other)
+	reportsModelRoute(t, f, other)
 	otherPath := connectorPath(slug) + "/instances/" + other[len(other)-16:] + "/declarations"
 
 	rec = f.do(t, "PUT", path+"/shared", declarationWrite("reviewer"), owner)
@@ -293,7 +309,7 @@ func TestInstanceDeclaration_EachWriteIsDecidedAsBotPlaceOnTheInstance(t *testin
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	instance := decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
-	keepUpToDate(t, f, instance)
+	reportsModelRoute(t, f, instance)
 	path := connectorPath(slug) + "/instances/" + instance[len(instance)-16:] + "/declarations"
 
 	for _, write := range []struct{ method, path, body string }{
@@ -341,7 +357,7 @@ func TestInstanceDeclaration_AnInstanceWhoseInstallationHostsNoBotsIsNoTarget(t 
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	instance := decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
-	keepUpToDate(t, f, instance)
+	reportsModelRoute(t, f, instance)
 	f.declare(t, instance, "placed", "reviewer")
 	path := connectorPath(slug) + "/instances/" + instance[len(instance)-16:] + "/declarations"
 
