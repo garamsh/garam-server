@@ -438,5 +438,6 @@ export const coworkEn = {
   "cowork.w.block.subpage": "Page inside",
   "cowork.w.commands": "Commands",
   "cowork.w.nothingFound": "Nothing found",
+  "cowork.w.skills": "Skills",
   "cowork.firstOption": "Option 1",
 };

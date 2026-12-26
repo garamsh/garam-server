@@ -34,6 +34,7 @@ import { storeKo } from "./store.ko";
 import { registeredBotsKo } from "./registered-bots.ko";
 import { shellKo } from "./shell.ko";
 import { seatsKo } from "./seats.ko";
+import { skillsKo } from "./skills.ko";
 import { sharedKo } from "./shared.ko";
 
 /** Korean for every English word, so a word missing fails the type check. */
@@ -44,6 +45,7 @@ export const ko: Record<MessageKey, string> = {
   ...controlKo,
   ...registeredBotsKo,
   ...seatsKo,
+  ...skillsKo,
   ...sharedKo,
   ...prefsKo,
   ...botProfileKo,

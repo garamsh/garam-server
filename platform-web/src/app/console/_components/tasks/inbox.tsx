@@ -231,7 +231,20 @@ export function Inbox({
     sentAt: "",
     application: one.seat,
   }));
-  const requests: Letter[] = (seats.data ?? []).map((one) => ({
+  const waiting: Letter[] = (seats.data ?? [])
+    .filter((one) => one.skills)
+    .map((one) => ({
+      id: one.id,
+      org: one.org,
+      orgName: one.orgName,
+      senderName: one.orgName,
+      subject: t("skills.inbox", { count: one.skills! }),
+      body: "",
+      sentAt: "",
+      skills: { bot: one.terms.name, count: one.skills! },
+    }));
+  const changes = (seats.data ?? []).filter((one) => !one.skills);
+  const requests: Letter[] = changes.map((one) => ({
     id: one.id,
     org: one.org,
     orgName: one.orgName,
@@ -250,7 +263,7 @@ export function Inbox({
       version: one.version,
     },
   }));
-  const asking = [...requests, ...applied];
+  const asking = [...requests, ...waiting, ...applied];
   const seatsUnread =
     !!seats.failure ||
     !!applications.failure ||
@@ -310,7 +323,7 @@ export function Inbox({
   const inOrg = (org: string | undefined) => !only || org === only;
   // Narrowing takes an open mail of another organization out of sight.
   const answeredSeat =
-    ((letter?.seat && seats.data) ||
+    (((letter?.seat || letter?.skills) && seats.data) ||
       (letter?.application && applications.data)) &&
     !asking.some((one) => one.id === letter.id);
   // A seat's letter is drawn as last read, not as it was when opened.
@@ -562,11 +575,18 @@ function LetterPane({
         name={letter.senderName}
         // A seat's request is from the organization itself.
         affiliation={
-          letter.seat ? undefined : <OrgBadge name={letter.orgName} />
+          letter.seat || letter.skills ? undefined : (
+            <OrgBadge name={letter.orgName} />
+          )
         }
       />
       <InboxReading>
-        {letter.seat ? (
+        {letter.skills ? (
+          // Skills are accepted on the PC the bot runs on alone.
+          <InboxLetter subject={letter.subject} when={null}>
+            <p className="text-sm">{t("seat.request.onDesktop")}</p>
+          </InboxLetter>
+        ) : letter.seat ? (
           // A seat is accepted on the PC its bot will run on, and
           // declined here too.
           <SeatsProvider env={env}>

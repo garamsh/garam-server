@@ -306,3 +306,15 @@ export {
   type SeatAnswer,
   type SeatLetter,
 } from "./api/seat-port";
+export {
+  applySkill,
+  changeSkill,
+  createSkill,
+  readSkill,
+  readSkillMembers,
+  readSkills,
+  readSkillTeams,
+  readSkillVersion,
+  removeSkill,
+  type SkillAnswer,
+} from "./api/skill-port";

@@ -80,6 +80,7 @@ export const prefsEn = {
   "prefs.signIn": "Sign in",
   "prefs.signInFirst": "Sign in to choose notifications",
   "prefs.signOut": "Sign out",
+  "prefs.skills": "Skills",
   "prefs.team": "Team",
   "prefs.theme": "Theme",
   "prefs.themeDark": "Dark",
@@ -89,4 +90,5 @@ export const prefsEn = {
   "prefs.updates": "Updates",
   "prefs.workspace": "Workspace",
   "prefs.you": "You",
+  "prefs.managedRules": "Rules made by sharing documents and folders",
 } as const;
