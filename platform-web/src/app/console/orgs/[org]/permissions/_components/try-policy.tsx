@@ -318,7 +318,12 @@ export function TryPolicy({
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" disabled={text.trim() === ""}>
+        <Button
+          type="button"
+          variant="outline"
+          className="font-normal"
+          disabled={text.trim() === ""}
+        >
           {t("permissions.try.button")}
         </Button>
       </DialogTrigger>

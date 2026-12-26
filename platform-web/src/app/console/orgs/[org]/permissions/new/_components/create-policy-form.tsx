@@ -83,22 +83,23 @@ export function CreatePolicyForm({
             </div>
             {at === "form" && <Refusal>{message}</Refusal>}
             <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-              <FormField
-                label={t("permissions.new.name")}
-                error={at === "name" ? message : undefined}
-              >
-                {(control) => (
-                  <Input
-                    {...control}
-                    name="name"
-                    required
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    placeholder={t("permissions.new.placeholder")}
-                    className="w-80 max-w-full"
-                  />
-                )}
-              </FormField>
+              <div className="w-80 max-w-full">
+                <FormField
+                  label={t("permissions.new.name")}
+                  error={at === "name" ? message : undefined}
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      name="name"
+                      required
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder={t("permissions.new.placeholder")}
+                    />
+                  )}
+                </FormField>
+              </div>
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-2 font-medium">
                   {t("permissions.new.kind")}
