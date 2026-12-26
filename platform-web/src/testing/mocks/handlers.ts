@@ -788,6 +788,10 @@ export const handlers = [
       params: Promise.resolve({ name: String(params.name) }),
     });
   }),
+  http.get("*/reads/statuses", async ({ request }) => {
+    const { GET } = await import("@/app/reads/statuses/route");
+    return GET(request);
+  }),
   http.get(`${API_URL}/v1/orgs/:org/seats`, () =>
     HttpResponse.json({ seats: [] }),
   ),
