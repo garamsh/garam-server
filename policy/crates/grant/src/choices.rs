@@ -39,8 +39,9 @@ pub struct Condition {
     pub value: String,
 }
 
-/// What a policy says, as choices. Within a list any item suffices, and
-/// the lists all hold. An empty list leaves its part open.
+/// What a policy says, as choices. Within who, the actions and where any
+/// item suffices, every entry of when must hold, and the four lists all
+/// hold. An empty list leaves its part open.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Choices {
     /// Who.

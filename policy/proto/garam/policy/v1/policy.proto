@@ -441,9 +441,9 @@ message PolicyProblem {
   int32 column = 3;
 }
 
-// PolicyChoices is who may do what, where and when. Within a list any
-// item suffices, and the lists all hold. An empty list leaves its part
-// open.
+// PolicyChoices is who may do what, where and when. Within who, actions
+// and where any item suffices, every entry of when must hold, and the
+// four lists all hold. An empty list leaves its part open.
 message PolicyChoices {
   repeated PolicyTarget who = 1;
   // actions are named as a manifest names them: `iam:org.read`.

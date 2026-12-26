@@ -2238,9 +2238,9 @@ func (x *PolicyProblem) GetColumn() int32 {
 	return 0
 }
 
-// PolicyChoices is who may do what, where and when. Within a list any
-// item suffices, and the lists all hold. An empty list leaves its part
-// open.
+// PolicyChoices is who may do what, where and when. Within who, actions
+// and where any item suffices, every entry of when must hold, and the
+// four lists all hold. An empty list leaves its part open.
 type PolicyChoices struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Who   []*PolicyTarget        `protobuf:"bytes,1,rep,name=who,proto3" json:"who,omitempty"`
