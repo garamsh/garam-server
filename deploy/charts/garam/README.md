@@ -73,6 +73,12 @@ workload's file renders all of its own objects:
   renders with `helm template` receives the Job as an ordinary manifest
   and orders it itself (helm v4.2.4, the version `deploy/charts/Makefile` pins).
 
+`serve api` and `serve machine` answer `/metrics` on 9090 alone, which
+each one's Service names `metrics`; `serve api`'s probes are there too,
+and `serve machine`'s on 8444. A chart and a server image disagree on
+those ports across that change, so the chart and the `garam/server`
+image are upgraded together and rolled back together.
+
 Every workload but the two migration Jobs runs two replicas, a value
 each (`api.replicas`, `machine.replicas`, `policy.replicas`,
 `web.replicas`, `site.replicas`), and the chart renders around that
@@ -853,10 +859,6 @@ among them, and how the root key is rotated and the pages unsealed, are
 `docs/architecture/deployment-needs.md` §Cowork root key.
 
 ## The policy service
-
-`serve api` and `serve machine` answer `/metrics` on 9090 alone, which
-each Service names `metrics`; `serve api`'s probes are there too, and
-`serve machine`'s on 8444.
 
 `templates/policy.yaml` deploys `policy serve` (ADR-0146), and
 `templates/policy-migrate.yaml` its migration as a hook, as

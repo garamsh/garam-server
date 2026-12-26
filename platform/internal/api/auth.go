@@ -75,6 +75,14 @@ func (s *Server) startLogin(w http.ResponseWriter, r *http.Request, provider api
 		writeError(w, errorx.New(errorx.KindNotFound, "unknown provider"))
 		return
 	}
+	// A browser says what a request is for. A login is a page it goes to,
+	// so one another page asked for as its image, frame or script is
+	// refused before it counts against the person's bound. A request that
+	// says nothing, as an older browser's, is taken.
+	if dest := r.Header.Get("Sec-Fetch-Dest"); dest != "" && dest != "document" {
+		writeError(w, errorx.New(errorx.KindPermissionDenied, "a login is started by opening it"))
+		return
+	}
 	// A browser opens this address, so a refusal lands on the sign-in
 	// page, as a sign-in that stopped at the provider does, carrying
 	// where it was to land.

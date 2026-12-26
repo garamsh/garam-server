@@ -3,6 +3,7 @@ package operator
 import (
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -44,6 +45,9 @@ type Limiter struct {
 	window  time.Duration
 	maxKeys int
 	now     func() time.Time
+
+	// refusedFull counts the new keys refused for want of room.
+	refusedFull atomic.Uint64
 
 	mu      sync.Mutex
 	windows map[string]*fixedWindow
@@ -93,6 +97,10 @@ func (l *Limiter) Check(key string) error {
 	return &Exceeded{RetryAfter: retryAfter}
 }
 
+// RefusedFull is how many calls were refused because MaxKeys other keys
+// held an open window.
+func (l *Limiter) RefusedFull() uint64 { return l.refusedFull.Load() }
+
 // Full answers what Check would refuse key with, and nil where it would
 // admit it. It counts nothing and tracks no new key, for a caller that
 // holds a call to two bounds.
@@ -121,6 +129,7 @@ func (l *Limiter) allow(key string) (bool, time.Duration) {
 			l.sweep(now)
 		}
 		if len(l.windows) >= l.maxKeys {
+			l.refusedFull.Add(1)
 			return false, l.window
 		}
 		w = &fixedWindow{start: now}
