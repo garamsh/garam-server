@@ -275,7 +275,7 @@ org_messages: org_grn
 org_presence: org_grn
 org_trust_policies: org_grn policy
 org_work_items: org_grn state
-org_skill_versions: org_grn
+org_skill_versions: org_grn source_skill source_sha256 source_author source_repository source_commit source_license source_license_text
 org_skills: org_grn teams
 orgs: grn name cowork_default_role
 password_attempts: attempt_id

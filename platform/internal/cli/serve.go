@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -57,6 +58,7 @@ import (
 	productpg "github.com/garamsh/garam-server/platform/internal/product/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	seatpg "github.com/garamsh/garam-server/platform/internal/seat/postgres"
+	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
@@ -271,6 +273,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	publicSkills, err := skillCatalog()
+	if err != nil {
+		return err
+	}
 	console, err := consoleURL()
 	if err != nil {
 		return err
@@ -357,6 +363,12 @@ func serveAPI(cmd *cobra.Command) error {
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool)).
 		WithSignInAddresses(mailpg.New(pool))
+	if publicSkills != nil {
+		srv.WithPublicSkills(publicSkills)
+		go publicSkills.Run(ctx, func(err error) {
+			obs.logger.Warn("the list of public skills was not read", slog.String("error", err.Error()))
+		})
+	}
 	if invitationMail != nil {
 		srv.WithMail(*invitationMail)
 	}
@@ -468,6 +480,20 @@ func connectionService(pool *pgxpool.Pool, logger *slog.Logger) (*appconn.Servic
 	return appconn.NewService(appconnpg.New(pool), cfg), nil
 }
 
+// skillCatalog is garam's list of public skills at the address
+// GARAM_SKILL_CATALOG_URL names, nil where it names none. The address
+// is an https URL: what is read there is what bots are told.
+func skillCatalog() (*skill.Catalog, error) {
+	address := envOr(envSkillCatalogURL, "")
+	if address == "" {
+		return nil, nil
+	}
+	if u, err := url.Parse(address); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return nil, errorx.New(errorx.KindInvalidArgument, string(envSkillCatalogURL)+" is an https URL")
+	}
+	return skill.NewCatalog(address, time.Now), nil
+}
+
 // meetingWakeEvery is how often `serve api` takes the meetings' wakes
 // whose time came, so a bot is woken at most this long after its
 // meeting starts (ADR-0295).
@@ -543,7 +569,6 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 	if mailEvents != nil {
 		mux.Handle(sns.Route, mailEvents)
 	}
-	api.NotBuilt(mux)
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  mux,
 		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},

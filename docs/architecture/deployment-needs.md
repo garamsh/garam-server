@@ -189,6 +189,7 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
 | `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
 | `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
+| `GARAM_SKILL_CATALOG_URL` | no | off: the public skills answer 503 and no request leaves for a list. An https URL, refused at start otherwise; the api pods reach its host. The chart sets the published list from `api.skillCatalogUrl` (garam ADR-0431) |
 | `GARAM_MAIL_EVENT_TOPICS` | no | `POST /mail/sns` is not served, so no bounce or complaint is heard and a bounced address is mailed again; a comma-separated list of SNS topic ARNs (ADR-0359) |
 
 - Declarations: `cli.go:200-242`. What each Google, policy and issuer

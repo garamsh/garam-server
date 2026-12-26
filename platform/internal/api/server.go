@@ -152,6 +152,9 @@ type Server struct {
 	// skills keeps organizations' skills (ADR-0429); nil answers their
 	// routes unavailable.
 	skills skill.Store
+	// catalog is garam's list of public skills; nil answers its routes
+	// as unavailable.
+	catalog *skill.Catalog
 	// titles holds the pages' titles a status names.
 	titles pageTitles
 	// orgReadWithin is the time one organization of a list has, zero for

@@ -231,6 +231,12 @@ spec:
             - name: GARAM_ACCOUNT_DELETION
               value: "true"
             {{- end }}
+            {{- with .Values.api.skillCatalogUrl }}
+            # garam's list of public skills is read from here (garam
+            # ADR-0431).
+            - name: GARAM_SKILL_CATALOG_URL
+              value: {{ . | quote }}
+            {{- end }}
             # The policy feed is delivered here (ADR-0140), to the
             # policy service this chart deploys unless a value names
             # another.
