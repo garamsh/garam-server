@@ -63,15 +63,16 @@ No image holds an address chosen when it was built
 The tag says what a build is. A release is a git tag, and the image
 tag is that tag without the `v`
 ([ADR-0039](./adr/0039-a-version-tag-publishes-both-images-to-the-accounts-registry.md)).
-The tag is `v0.1.N`, `v0.1.N-dev.M` or `v0.1.N-rc.M`, and
+The tag is `vH.M.L`, `vH.M.L-dev.N` or `vH.M.L-rc.N`, and
 `tooling/release-version.sh` is authoritative for the form and refuses
 every other tag
-([ADR-0397](./adr/0397-after-launch-a-release-is-v0-1-n-and-only-the-highest-is-latest.md)).
-The same script says how the GitHub release is marked: a `-dev.M` or
-`-rc.M` release is a pre-release and not latest, and the highest
-`v0.1.N` is latest. A development build a person made and pushed
-carries a commit-derived or prerelease tag outside `0.1.N-dev.*` and
-`0.1.N-rc.*`
+([ADR-0432](./adr/0432-a-release-is-vh-m-l-most-releases-raise-l-and-only-the-highest-is-latest.md)).
+Most releases raise L; M is raised only for a decisive, broad change to
+the product, and H where what exists is replaced. The same script says
+how the GitHub release is marked: a `-dev.N` or `-rc.N` release is a
+pre-release and not latest, and the highest `vH.M.L` is latest. A
+development build a person made and pushed carries a commit-derived or
+prerelease tag outside `X.Y.Z-dev.*` and `X.Y.Z-rc.*`
 ([ADR-0071](./adr/0071-a-development-image-shares-the-release-repository-and-its-tag-says-it-is-not-a-release.md)),
 so a deployment running one sets the tag alone.
 `tooling/image-build.sh` is authoritative for which development
@@ -965,9 +966,9 @@ that would assert one:
 - [ADR-0157](./adr/0157-until-launch-a-release-is-v0-1-0-dev-n-or-v0-1-0-rc-n-and-no-development-build-takes-those-tags.md)
   — until launch a release is `v0.1.0-dev.N`, `v0.1.0-rc.N` or
   `v0.1.0`, and no development build takes those tags; the forms are
-  superseded in part by ADR-0397
-- [ADR-0397](./adr/0397-after-launch-a-release-is-v0-1-n-and-only-the-highest-is-latest.md)
-  — a release is `v0.1.N` or its `-dev.M` or `-rc.M`, only the highest
+  superseded in part by ADR-0397, itself superseded by ADR-0432
+- [ADR-0432](./adr/0432-a-release-is-vh-m-l-most-releases-raise-l-and-only-the-highest-is-latest.md)
+  — a release is `vH.M.L` or its `-dev.N` or `-rc.N`, only the highest
   is latest, and no development build takes those tags
 - [ADR-0134](./adr/0134-an-image-lives-at-its-publishing-repository-and-its-tag-says-what-a-build-is.md)
   — each image has one repository named `<publishing

@@ -756,7 +756,8 @@ page nothing narrows, and that what a page says is sealed
 - `previewCoworkPageMove` makes a move in a transaction it rolls back and
   answers whether who may reach the page would change, with a stamp of
   the change: the restricted pages above the page and the shares that
-  reach it. A move that names a stamp as `confirmed` is made only while
+  reach it. A change that comes from a policy the organization wrote
+  itself is not said. A move that names a stamp as `confirmed` is made only while
   the change still has it (409 `cowork.move_changed`). A move puts no
   folder under a file page or the skills' page
   ([ADR-0429](./adr/0429-the-order-folding-hiding-and-favorites-of-a-persons-cowork-menu-are-their-preferences-and-a-move-says-what-it-would-change-before-it-is-made.md)).

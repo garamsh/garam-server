@@ -1243,6 +1243,9 @@ func TestMyPreferences_KeepTheMenuOfAMembersOwnOrganizations(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code, "not a member")
 	assert.Nil(t, decodeBody[apigen.Preferences](t, f.do(t, "GET", "/me/preferences", "", bo)).Cowork)
 
+	rec = f.do(t, "PATCH", "/me/preferences", `{"cowork":{"a\u0000b":{"order":["a"]}}}`, ada)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, "not an organization's name")
+
 	long := strings.Repeat("a", 65)
 	rec = f.do(t, "PATCH", "/me/preferences", `{"cowork":{"`+acme+`":{"order":["`+long+`"]}}}`, ada)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
