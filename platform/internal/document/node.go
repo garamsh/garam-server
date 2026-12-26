@@ -318,6 +318,10 @@ type NodeStore interface {
 	// under one, none of drawers, which are Drawers' answer, and no file
 	// under a page that is none of them.
 	Recent(ctx context.Context, org grn.GRN, drawers []string, after Cursor, limit int) ([]Node, error)
+	// Files answers the pages that are files, the latest changed first
+	// and then by the greater ID, with no body, after the cursor: none
+	// in the trash or the bots' memory.
+	Files(ctx context.Context, org grn.GRN, after Cursor, limit int) ([]Node, error)
 	// Trash answers the pages in the trash whose parent is not, and none
 	// of the bots' memory, which has no trash.
 	Trash(ctx context.Context, org grn.GRN) ([]Node, error)
