@@ -81,7 +81,10 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           <li>
             To run the service and fix problems: a server log line for each
             request, with the time, what was asked, the result, your account
-            identifier and a trace number, and no name or email address.
+            identifier and a trace number, and no name or email address. The
+            gateway&rsquo;s access log holds the time, method, path, status,
+            time taken and service, and no IP address and nothing after the
+            question mark of an address.
           </li>
         </List>
       </Part>
@@ -179,6 +182,7 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             within 10 minutes after that.
           </li>
           <li>A browser that has signed in: 180 days.</li>
+          <li>The gateway&rsquo;s access log: 7 days.</li>
           <li>
             Server logs: no set number of days. They are removed by size, the
             oldest first, at about 50 MB for each server process, and when the
@@ -384,8 +388,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>Tries at passwords and codes are limited.</li>
           <li>
-            What you write in Cowork (titles, bodies, comments, chat room
-            messages and files) is stored encrypted.
+            The text of chats and mail, and what you write in Cowork (titles,
+            bodies, comments, chat room messages and files), is stored
+            encrypted.
           </li>
           <li>
             Access is controlled: what an organization keeps is shown only to
