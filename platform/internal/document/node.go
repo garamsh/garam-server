@@ -258,6 +258,10 @@ type NodeMove struct {
 	// Manages is whether the caller manages the page, without which the
 	// move refuses with ErrMoveGains where it raises anybody's role.
 	Manages bool
+	// Confirmed is the stamp of the effect the person confirmed, '' for
+	// a move made without asking. Where the move's effect has another
+	// stamp it refuses with ErrMoveChanged.
+	Confirmed string
 }
 
 // NodeRestore is what the caller of a restore was asked about: whether
@@ -355,6 +359,10 @@ type NodeStore interface {
 	// nil for one with none.
 	ParentSheets(ctx context.Context, org grn.GRN, ids []string) (map[string]*cowork.Sheet, error)
 	MoveNode(ctx context.Context, org grn.GRN, editor, id string, m NodeMove) (Node, error)
+	// PreviewMoveNode answers what MoveNode would change of who may
+	// reach the page, and refuses what it would refuse. It changes
+	// nothing.
+	PreviewMoveNode(ctx context.Context, org grn.GRN, editor, id string, m NodeMove) (MoveEffect, error)
 	// TrashNode marks a page and everything under it trashed. checked
 	// is the pages shared only to those listed, itself or under it, that
 	// the caller was asked about; where they, read in the same

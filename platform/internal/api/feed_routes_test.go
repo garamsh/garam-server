@@ -136,6 +136,7 @@ var feedClassification = map[string]string{
 	"pushCoworkPageLive":               "writes the cowork tables, which no trigger watches (ADR-0363)",
 	"putCoworkPageFile":                "writes the cowork tables, which no trigger watches (ADR-0363)",
 	"queryCoworkView":                  "writes the cowork tables, which no trigger watches (ADR-0363)",
+	"previewCoworkPageMove":            "rolls back the transaction it moves the page in (ADR-0429)",
 	"recordCoworkPageRun":              "writes the cowork tables, which no trigger watches (ADR-0363)",
 	"rememberCoworkPage":               "writes the cowork tables, which no trigger watches (ADR-0363)",
 	"restoreCoworkPage":                "writes the cowork tables, which no trigger watches (ADR-0363)",
