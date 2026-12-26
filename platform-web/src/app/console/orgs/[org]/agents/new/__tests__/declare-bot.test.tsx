@@ -175,6 +175,45 @@ describe("declaring an organization's bot", () => {
     ]);
   });
 
+  it("declares the engine garam makes a new bot with, one this console does not know among them", async () => {
+    const sent = recordDeclarations();
+    const user = userEvent.setup();
+    const { container } = render(
+      <DeclareBotForm
+        org="acme"
+        places={[home]}
+        canManage
+        routes={[claude]}
+        defaultEngine="another-engine"
+      />,
+    );
+    const form = within(container);
+
+    expect(form.getByLabelText("Engine")).toHaveValue("another-engine");
+    await enter(user, form.getByLabelText("Namespace"), "org-acme");
+    await enter(user, form.getByLabelText("Name"), "helper");
+    await enter(user, form.getByLabelText("Role"), "Answers questions");
+    await user.click(form.getByRole("button", { name: "Create bot" }));
+
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent).toMatchObject([
+      { object: { spec: { agent: { harness: "another-engine" } } } },
+    ]);
+  });
+
+  it("opens the new agent page on the engine garam answers beside the routes", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/model-routes`, () =>
+        HttpResponse.json({ routes: [claude], defaultEngine: "codex" }),
+      ),
+    );
+    await renderServerComponent(
+      NewAgentPage({ params: Promise.resolve({ org: "acme" }) }),
+    );
+
+    expect(screen.getByLabelText("Engine")).toHaveValue("codex");
+  });
+
   it("offers no route of another model API and blocks the engine it does not serve", async () => {
     const user = userEvent.setup();
     const { container } = render(

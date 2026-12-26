@@ -102,7 +102,7 @@ func TestListModelRoutes_AnswersEachInstancesReportedModelRoutesUntilItsRegistra
 
 	rec := f.do(t, "GET", "/orgs/"+slug+"/model-routes", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"routes":[]}`, rec.Body.String(), "no report, no route")
+	assert.JSONEq(t, `{"routes":[],"defaultEngine":"claude-code"}`, rec.Body.String(), "no report, no route")
 
 	reportsRoute(t, f, instance, "claude", "anthropic", "claude-sonnet-4-5")
 	rec = f.do(t, "GET", "/orgs/"+slug+"/model-routes", "", owner)

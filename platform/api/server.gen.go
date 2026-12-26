@@ -8683,7 +8683,11 @@ type ModelRouteProvider string
 
 // ModelRouteList defines model for ModelRouteList.
 type ModelRouteList struct {
-	Routes []ModelRoute `json:"routes"`
+	// DefaultEngine The engine a new bot is made with where its maker names none, as a declaration's `spec.agent.harness` names it. It is the server's setting, the same for every organization, and a client takes a name it does not know as it stands. A server without the setting omits it, and the engine is then `claude-code` (ADR-0445).
+	//
+	// Example: claude-code
+	DefaultEngine *string      `json:"defaultEngine,omitempty"`
+	Routes        []ModelRoute `json:"routes"`
 }
 
 // MovedMemory defines model for MovedMemory.

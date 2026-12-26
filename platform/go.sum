@@ -160,6 +160,8 @@ github.com/fxamacker/cbor/v2 v2.9.1 h1:2rWm8B193Ll4VdjsJY28jxs70IdDsHRWgQYAI80+r
 github.com/fxamacker/cbor/v2 v2.9.1/go.mod h1:vM4b+DJCtHn+zz7h3FFp/hDAI9WNWCsZj23V5ytsSxQ=
 github.com/garamsh/garam/api v0.0.0-20261226180405-b6cba9469802 h1:4fGE5YWk9WgHGtNoO2bKX3POSqMF3fHCpt3qgHxOwRo=
 github.com/garamsh/garam/api v0.0.0-20261226180405-b6cba9469802/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
+github.com/garamsh/garam/api v0.0.0-20261226222047-785ef0775243 h1:8gadj7WLJLDIUy1um3xfmr53CTZpI2yo3xy3AtpnlGI=
+github.com/garamsh/garam/api v0.0.0-20261226222047-785ef0775243/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261226180405-b6cba9469802 h1:Q8VFoZt3XYfAcEJqbfmd61rPPf0pRXTYQ0tdndMjZcI=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261226180405-b6cba9469802/go.mod h1:9H3i4KgpwmV+gtfVpHf+ULHQ/G+nRDzipnHDag+U5Uw=
 github.com/garamsh/garam/garam-cli v0.0.0-20261225155511-1c641a97ef41 h1:eqWLWRlPMwHSS/TSqtQWejF9CSWTwRAF+CFlssc0ywE=
@@ -176,6 +178,8 @@ github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b h1:YfeCRoGI9
 github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b/go.mod h1:aQncIeFt4maobRqPdLwsUfnl3xVxV66r1IvtEztntDs=
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261226180405-b6cba9469802 h1:p19Fh5Xa/PWXaSWMrdTBgYdJEivXTPodhXFmBOdZ1OY=
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261226180405-b6cba9469802/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
+github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261226222047-785ef0775243 h1:syyTzyG1UsPdxYz/59adLpA27nu9lNKp/WX1lOVJ8q4=
+github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261226222047-785ef0775243/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd h1:8rTLecSHL64LbyT5pNMoxN8v3ny/4iMob4NE6fqTdvU=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd/go.mod h1:8azwnQey4rikV/I6wqJTVRyVNcPMj3O0Bb8wSk6B9YM=
 github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14 h1:SL8F4aI4qV72e4LPAZ3HbsNk4TuxEWa6PSPfwS9kJuY=

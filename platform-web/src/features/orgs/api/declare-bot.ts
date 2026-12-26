@@ -41,7 +41,9 @@ const Schema = z.object({
   namespace: z.string().trim().max(63).regex(LABEL),
   name: z.string().trim().max(63).regex(LABEL),
   role: z.string().trim().min(1).max(256),
-  harness: z.enum(["claude-code", "codex"]),
+  // Interface 1 lists no engine names, and garam's default may be one
+  // this build does not know.
+  harness: z.string().max(63).regex(LABEL),
   model: z.union([z.literal(""), z.string().trim().max(128).regex(MODEL)]),
   auth: z.enum(["apiKey", "subscription"]),
   workspaceClass: z.string().trim().max(63).regex(LABEL),

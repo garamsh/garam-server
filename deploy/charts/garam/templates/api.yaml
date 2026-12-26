@@ -238,6 +238,10 @@ spec:
             - name: GARAM_ACCOUNT_DELETION
               value: "true"
             {{- end }}
+            {{- with .Values.api.defaultBotEngine }}
+            - name: GARAM_DEFAULT_BOT_ENGINE
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.api.skillCatalogUrl }}
             # garam's list of public skills is read from here (garam
             # ADR-0431).

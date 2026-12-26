@@ -306,6 +306,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	defaultEngine, err := bot.ParseEngine(envOr(envDefaultBotEngine, ""))
+	if err != nil {
+		return errorx.Wrap(err, string(envDefaultBotEngine))
+	}
 	own, err := ownHosts()
 	if err != nil {
 		return err
@@ -325,12 +329,13 @@ func serveAPI(cmd *cobra.Command) error {
 		decisions,
 		NewAuthorityService(pool, decisions),
 		api.Config{
-			SessionTTL:   ttl,
-			CookieSecure: cookieSecure,
-			TokenURL:     tokenURL,
-			OwnHosts:     own,
-			Connection:   connection,
-			Proxies:      proxies,
+			SessionTTL:    ttl,
+			CookieSecure:  cookieSecure,
+			TokenURL:      tokenURL,
+			OwnHosts:      own,
+			DefaultEngine: defaultEngine,
+			Connection:    connection,
+			Proxies:       proxies,
 			// One connection stays for everything that is not a list.
 			OrgReadsAtOnce: max(1, int(pool.Config().MaxConns)-1),
 		},

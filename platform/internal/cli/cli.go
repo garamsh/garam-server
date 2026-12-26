@@ -343,6 +343,7 @@ const (
 	envMailEventTopics           envName = "GARAM_MAIL_EVENT_TOPICS"
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
+	envDefaultBotEngine          envName = "GARAM_DEFAULT_BOT_ENGINE"
 	envLiveRelayAddr             envName = "GARAM_LIVE_RELAY_ADDR"
 	envLiveRelayPeer             envName = "GARAM_LIVE_RELAY_PEER"
 	envPodIP                     envName = "GARAM_POD_IP"

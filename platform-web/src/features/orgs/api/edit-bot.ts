@@ -81,6 +81,8 @@ export async function editBot(
     const spec = Members.parse(current.object.spec);
     const agent = { ...Members.parse(spec.agent ?? {}) };
     const usedKey = agent.auth !== "subscription";
+    // The workers' model is named in the engine's own words.
+    if ((agent.harness ?? "claude-code") !== harness) delete agent.workerModel;
     agent.harness = harness;
     agent.auth = auth;
     if (model === "") delete agent.model;

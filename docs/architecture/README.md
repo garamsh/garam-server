@@ -3277,3 +3277,7 @@ ADRs:
   the one person whose chat turns it holds, who may make a page, and is
   refused with none or with two; supersedes 0381 decision 6 in part;
   accepted, built
+- [0437](./adr/0437-the-engine-a-new-bot-is-made-with-is-the-servers-setting-and-is-written-into-its-declaration.md)
+  — the engine a new bot is made with is one server setting, written into
+  a declaration that names none and answered beside the model routes;
+  accepted, built

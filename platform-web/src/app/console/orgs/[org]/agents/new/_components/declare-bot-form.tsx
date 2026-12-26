@@ -52,6 +52,7 @@ export function DeclareBotForm({
   org,
   places,
   routes,
+  defaultEngine,
   classes,
   namespaces,
   unconnected,
@@ -78,6 +79,8 @@ export function DeclareBotForm({
    * route is typed, and garam's refusal says what is missing.
    */
   routes: ModelRoute[] | null;
+  /** The engine garam makes a new bot with, where it said one. */
+  defaultEngine?: string;
   /** Whether this person registers clusters, so may add a model. */
   canManage: boolean;
 }) {
@@ -100,7 +103,9 @@ export function DeclareBotForm({
       : p.name;
   // A place's routes are those its own cluster reported, so a bot never
   // names another cluster's, or another organization's.
-  const engine = useEngine(routes, place.instance);
+  const engine = useEngine(routes, place.instance, {
+    harness: defaultEngine,
+  });
   const { harness, known, here, usable, routed, allDown, blocked } = engine;
   const noRoute =
     (routed && known && here.length === 0) || state.status === "noModelRoute";
