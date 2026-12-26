@@ -297,6 +297,16 @@ and so is whether a folder is looked at as cards or a list
 ([garam ADR-0440](https://github.com/garamsh/garam/blob/eb7b15fe954e8c199b16935c7a5f82b34d4d9a46/docs/architecture/adr/0440-a-folder-opens-as-cards-that-draw-what-is-in-them-on-the-screen-that-shows-them.md)).
 A card of a page inside shows its first words, read by the page's GET
 once the card is on screen.
+The top folders are the parts of the Cowork menu. Their order, which are
+folded or hidden, and the person's favorites are that person's
+preferences in the organization, read and patched at `/me/preferences`
+(`_components/cowork/menu.ts`); until they have favorites of their own
+the organization's pins are shown, and the favourite in a page's ⋯ writes
+theirs, never a pin. A page dropped or sent under another page is first
+previewed: where who may see it would change, the console asks before
+moving it and sends the preview's `stamp` with the move
+(`_components/cowork/tree-column.tsx`).
+
 A copy of a page is made from its row in the tree or by Ctrl+Alt+D, the
 tree's waiting for what is written on the open page to be kept. The port
 reads times in the browser's own zone from the first, so drawing the

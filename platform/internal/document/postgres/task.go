@@ -495,6 +495,16 @@ func (s *Store) MakeTask(ctx context.Context, org grn.GRN, author string, d docu
 		if err := holdReach(ctx, q, org, d.Page.Parent, d.Page.Given); err != nil {
 			return err
 		}
+		if d.Asker != "" {
+			// Read again under the lock a suspension takes.
+			p, ok, err := partyOf(ctx, q, org, d.Asker)
+			if err != nil {
+				return err
+			}
+			if !ok || p.Bot {
+				return document.ErrAsker
+			}
+		}
 		d := d
 		d.Assignee = d.Page.Given.Named(d.Assignee)
 		var err error

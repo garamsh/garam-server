@@ -380,6 +380,17 @@ func (s *Server) CreateCoworkTask(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
+	var manager grn.GRN
+	if d.Page.Parent == "" {
+		var asked bool
+		if manager, asked, err = s.managerOf(r, c); err != nil {
+			writeError(w, err)
+			return
+		}
+		if asked {
+			d.RequestedBy, d.Asker = manager.String(), manager.String()
+		}
+	}
 	ctx, raised := s.recording(r.Context())
 	var made document.Node
 	give := func(given document.Given) (err error) {
@@ -393,7 +404,7 @@ func (s *Server) CreateCoworkTask(w http.ResponseWriter, r *http.Request, orgSlu
 		// One under no page is reached by those listed, the assignee among
 		// them, so there is nobody to ask about.
 		err = s.asking(func() (given document.Given, err error) {
-			if d.Listed, given, err = s.listedFor(r, c, d.Assignee); err == nil {
+			if d.Listed, given, err = s.listedFor(r, c, manager, d.Assignee); err == nil {
 				err = mayGiveTo(c, d.Assignee)
 			}
 			return given, err

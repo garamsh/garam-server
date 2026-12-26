@@ -42,7 +42,7 @@ func TestWritesBesideADeclaration_AreHeldToTheDeclarationsRelease(t *testing.T) 
 	for name, write := range writes {
 		held := store.held["reviewer"].Generation
 		assert.ErrorIs(t, write(earlier), bot.ErrClusterUpdateNeeded, name)
-		assert.ErrorIs(t, write(releaseOf{}), bot.ErrClusterUpdateNeeded, "%s, no release", name)
+		assert.ErrorIs(t, write(releaseOf{}), bot.ErrClusterReleaseUnread, "%s, no release", name)
 		assert.Equal(t, held, store.held["reviewer"].Generation, "%s writes nothing", name)
 		assert.NoError(t, write(current(g)), name)
 	}

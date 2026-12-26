@@ -282,6 +282,13 @@ func (i *Issuer) verify(token string, now time.Time, proofKey string) (signer.Cl
 	return claims, err
 }
 
+// requestedTypeTaken reports whether requested names what the exchange
+// issues: nothing, or either of the types the token answers to, a JWT
+// that is the access token.
+func requestedTypeTaken(requested string) bool {
+	return requested == "" || requested == TokenTypeJWT || requested == TokenTypeAccessToken
+}
+
 // ExchangeRequest is an RFC 8693 request as the exchange reads it.
 type ExchangeRequest struct {
 	SubjectToken       string
@@ -329,7 +336,7 @@ func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, 
 		return Exchanged{}, ErrInvalidRequest
 	case req.SubjectTokenType != TokenTypeAccessToken:
 		return Exchanged{}, ErrInvalidRequest
-	case req.RequestedTokenType != "" && req.RequestedTokenType != TokenTypeJWT:
+	case !requestedTypeTaken(req.RequestedTokenType):
 		return Exchanged{}, ErrInvalidRequest
 	case req.ActorToken == "" && (req.ActorTokenType != "" || req.Scope != ""):
 		return Exchanged{}, ErrInvalidRequest
