@@ -1,0 +1,5 @@
+# Another namespace than the api's. The render must refuse and name
+# machine.transit.namespace: the two open what each other sealed (ADR-0379).
+machine:
+  transit:
+    namespace: other

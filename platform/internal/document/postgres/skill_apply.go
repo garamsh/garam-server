@@ -258,13 +258,13 @@ func (s *Store) ApplySkill(ctx context.Context, org grn.GRN, a skill.Application
 			AppliedBy: a.By, KeyVersion: page.Version(),
 		}
 		at := rowOf(put.Version)
-		if version.Name, err = sealText(page, seal.Place{Column: colSkillName, Row: at}, text.Name); err != nil {
+		if version.Name, err = page.SealText(seal.Place{Column: colSkillName, Row: at}, text.Name); err != nil {
 			return err
 		}
-		if version.Summary, err = sealText(page, seal.Place{Column: colSkillSummary, Row: at}, text.Summary); err != nil {
+		if version.Summary, err = page.SealText(seal.Place{Column: colSkillSummary, Row: at}, text.Summary); err != nil {
 			return err
 		}
-		if version.Body, err = sealText(page, seal.Place{Column: colSkillBody, Row: at}, text.Body); err != nil {
+		if version.Body, err = page.SealText(seal.Place{Column: colSkillBody, Row: at}, text.Body); err != nil {
 			return err
 		}
 		if err := pgxerr.Classify(q.InsertSkillVersion(ctx, version), "keep the skill's version", nil, nil); err != nil {

@@ -163,7 +163,7 @@ func (s *Service) Received(ctx context.Context, org grn.GRN, who string, size in
 		return Waits{}, err
 	}
 	// One that went with its writer since it was found is not there.
-	out.Pieces = slices.DeleteFunc(out.Pieces, func(p Piece) bool { return bodies[p.ID] == "" })
+	out.Pieces = slices.DeleteFunc(out.Pieces, func(p Piece) bool { _, there := bodies[p.ID]; return !there })
 	for i, p := range out.Pieces {
 		out.Pieces[i].Body = bodies[p.ID]
 	}

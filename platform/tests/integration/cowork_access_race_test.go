@@ -52,7 +52,7 @@ func TestCoworkAccess_ATeamAndAMemberLeavingTogetherLeaveAManager(t *testing.T) 
 	ctx := context.Background()
 	f := newAccessFeed(t)
 	p := f.pool
-	orgs := orgpg.New(p)
+	orgs := orgpg.New(p).WithKeys(keySpace(f.t, p))
 	execSQL(t, p, `UPDATE org_members SET role = 'owner' WHERE user_grn = $1`, outboxUser)
 	execSQL(t, p, `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ($1, 'kim', now(), now())`, raceOther)
 	team, err := grn.Parse(raceTeam)
@@ -196,7 +196,7 @@ func (f *accessFeed) memberChanges() map[string]func(ctx context.Context) error 
 		return g
 	}
 	who, team, project := named(raceOther), named(raceTeam), named(raceProject)
-	orgs := orgpg.New(f.pool)
+	orgs := orgpg.New(f.pool).WithKeys(keySpace(f.t, f.pool))
 	return map[string]func(ctx context.Context) error{
 		"out of the organization": func(ctx context.Context) error { return orgs.RemoveMember(ctx, f.org, who, "") },
 		"suspended": func(ctx context.Context) error {

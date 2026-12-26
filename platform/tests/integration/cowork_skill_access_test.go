@@ -23,7 +23,7 @@ import (
 func (w *accessWorld) seatedBot() string {
 	w.t.Helper()
 	ctx := context.Background()
-	seats := seatpg.New(w.pool)
+	seats := seatpg.New(w.pool, keySpace(w.t, w.pool))
 	made, err := seats.Create(ctx, w.acme, w.user("ada"), seat.Draft{Terms: seatTerms, InstructionsShown: true})
 	require.NoError(w.t, err)
 	asked, err := seats.Ask(ctx, w.acme, made.GRN, w.user("ada"), w.user("bob"), made.Last.Number, nil)
@@ -32,7 +32,7 @@ func (w *accessWorld) seatedBot() string {
 	require.NoError(w.t, err)
 	credential, err := registration.NewCredential()
 	require.NoError(w.t, err)
-	require.NoError(w.t, registrationpg.New(w.pool).IssueCredential(ctx, mine.Bot, credential.Hash))
+	require.NoError(w.t, registrationpg.New(w.pool, keySpace(w.t, w.pool)).IssueCredential(ctx, mine.Bot, credential.Hash))
 	w.rp.deliver(w.t)
 	w.tokens["bot"] = credential.Token
 	return "/v1/orgs/acme/seats/" + made.GRN.Identifier + "/skills"

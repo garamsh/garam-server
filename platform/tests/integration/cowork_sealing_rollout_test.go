@@ -2,7 +2,6 @@ package integration_test
 
 import (
 	"context"
-	"io"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -16,8 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/garamsh/garam-server/platform/internal/ca"
-	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
@@ -148,19 +145,7 @@ func TestCoworkSealing_AnOwnerWhoseKeyDoesNotOpenStopsNobodyElse(t *testing.T) {
 	err := documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)).Seal(ctx)
 	assert.True(t, errorx.IsKind(err, errorx.KindUnavailable), "%v", err)
 
-	kek := t.TempDir() + "/kek.hex"
-	require.NoError(t, os.WriteFile(kek, []byte(strings.Repeat("07", ca.KeySize)), 0o600))
-	t.Setenv("GARAM_DATABASE_URL", os.Getenv("GARAM_TEST_DATABASE_URL"))
-	t.Setenv("GARAM_COWORK_DEV_KEY_FILE", kek)
-	run := func(args ...string) (string, error) {
-		cmd := cli.NewRootCommand()
-		var out strings.Builder
-		cmd.SetArgs(append([]string{"cowork"}, args...))
-		cmd.SetOut(&out)
-		cmd.SetErr(io.Discard)
-		err := cmd.Execute()
-		return out.String(), err
-	}
+	run := coworkCommand(t, os.Getenv("GARAM_TEST_DATABASE_URL"))
 	out, err := run("status")
 	require.NoError(t, err)
 	assert.Contains(t, out, w.org.String()+": version 1 seals new writes, and does not open: data_loss\n")
@@ -275,6 +260,10 @@ func TestCoworkSealing_TheRootKeyIsAskedOutsideEveryTransaction(t *testing.T) {
 				}
 			}
 			return s.Seal(ctx)
+		},
+		"a check": func(s *documentpg.Store) error {
+			_, err := s.Check(ctx)
+			return err
 		},
 	} {
 		root := &idleRoot{Root: fileRoot(t), pool: one}

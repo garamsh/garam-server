@@ -175,7 +175,7 @@ func TestOrgDeletion_WhoInstalledAnAppReadsWhyItIsGone(t *testing.T) {
 	_, err = lifecycle.Uninstall(ctx, actor, installed["own-doing"])
 	require.NoError(t, err)
 	told := func(slug string) map[string]orgevent.Kind {
-		events, err := orgeventpg.New(p).Events(ctx, orgRootGRN(slug), listfilter.Filter{Limit: 50})
+		events, err := orgeventpg.New(p, keySpace(t, p)).Events(ctx, orgRootGRN(slug), listfilter.Filter{Limit: 50})
 		require.NoError(t, err)
 		out := map[string]orgevent.Kind{}
 		for _, e := range events {

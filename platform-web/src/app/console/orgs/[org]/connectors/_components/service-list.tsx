@@ -11,7 +11,7 @@ import {
 } from "@garam/design/settings/frame.tsx";
 
 import { StatusDot } from "@/components/status-dot";
-import type { Bot, Connection, ConnectionProvider } from "@/features/orgs";
+import type { App, Bot, Connection, ConnectionProvider } from "@/features/orgs";
 import type { Locale } from "@/lib/locale";
 import { useTranslator } from "@/lib/messages/locale-context";
 
@@ -19,13 +19,15 @@ import {
   InstallDialog,
   type InstallableApp,
 } from "../services/_components/install-dialog";
+import { appDescription } from "./app-description";
 import { ConnectDialog, ConnectionDetails, Reconnect } from "./connections";
 
 /**
  * One connector the organization may install, and whether it did;
  * absent where that was not read.
  */
-export type ServiceApp = InstallableApp & { installed: boolean | undefined };
+export type ServiceApp = InstallableApp &
+  Pick<App, "grn"> & { installed: boolean | undefined };
 
 const LINK = "underline-offset-4 hover:underline focus-visible:underline";
 
@@ -121,7 +123,7 @@ export function ServiceList({
               app.name
             )
           }
-          line={app.description || t("apps.noDescription")}
+          line={appDescription(t, app) || t("apps.noDescription")}
           end={
             app.installed === undefined ? null : app.installed ? (
               <StatusDot tone="ok" label={t("apps.installed")} />
@@ -232,7 +234,7 @@ function ConnectionRow({
           {[
             ...account,
             lapsed ? t("connections.reconnectNeededHint") : allowed,
-          ].join(" · ")}
+          ].join(", ")}
         </span>
       }
       end={

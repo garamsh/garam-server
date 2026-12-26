@@ -35,9 +35,9 @@ func newRegistrationWorld(t testing.TB, name string) registrationWorld {
 	t.Helper()
 	ctx := context.Background()
 	p := pool(t)
-	users, orgs := userpg.New(p), orgpg.New(p)
+	users, orgs := userpg.New(p), orgpg.New(p).WithKeys(keySpace(t, p))
 	w := registrationWorld{
-		users: users, orgs: orgs, store: registrationpg.New(p), pool: p, org: grnOf("org", name),
+		users: users, orgs: orgs, store: registrationpg.New(p, keySpace(t, p)), pool: p, org: grnOf("org", name),
 		owner: grnOf("user", name+"-owner"), sender: grnOf("user", name+"-sender"),
 	}
 	require.NoError(t, users.Create(ctx, user.New(w.owner, "Ada")))

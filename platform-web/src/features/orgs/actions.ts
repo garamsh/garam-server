@@ -239,6 +239,7 @@ export {
   readSeatTerms,
   offersNewFolder,
   listBotWorkspacePorts,
+  listFilePages,
   listMyCoworkAgenda,
   newestMessage,
   readAbouts,

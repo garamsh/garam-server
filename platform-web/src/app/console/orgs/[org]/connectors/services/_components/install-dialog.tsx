@@ -21,11 +21,13 @@ import type { MessageKey } from "@/lib/messages";
 import { refuseUnsent } from "@/lib/unsent-action";
 
 import { SettingsButton } from "../../../../../_components/settings/frame";
+import { appDescription } from "../../_components/app-description";
 import { INSTANCES_LABEL, VISIBILITY_LABEL } from "./app-labels";
 
 /** What the dialog shows of an app before it is installed. */
 export type InstallableApp = Pick<
   App,
+  | "grn"
   | "slug"
   | "name"
   | "description"
@@ -128,7 +130,7 @@ function InstallForm({
       <DialogHeader>
         <DialogTitle>{t("apps.installNamed", { name: app.name })}</DialogTitle>
         <DialogDescription>
-          {app.description || t("apps.noDescription")}
+          {appDescription(t, app) || t("apps.noDescription")}
         </DialogDescription>
       </DialogHeader>
       <input type="hidden" name="org" value={org} />

@@ -108,7 +108,7 @@ func TestOperatorKey_TheBuiltBinariesIssueAKeyAndExchangeItsAssertion(t *testing
 		"GARAM_DATABASE_URL=" + p.DatabaseURL,
 		"GARAM_MACHINE_ADDR=" + machineAddr, "GARAM_MACHINE_HEALTH_ADDR=" + machineHealthAddr, "GARAM_METRICS_ADDR=" + freeAddr(t),
 		"GARAM_MACHINE_TLS_CERT_FILE=" + certFile, "GARAM_MACHINE_TLS_KEY_FILE=" + keyFile,
-		"GARAM_CA_KEY_FILE=" + kekFile, "GARAM_MACHINE_SERVER_ROOT_FILE=" + rootFile,
+		"GARAM_CA_KEY_FILE=" + kekFile, spaceKeysEnv(t), "GARAM_MACHINE_SERVER_ROOT_FILE=" + rootFile,
 		"GARAM_MACHINE_ISSUER=https://garam.test", "GARAM_MACHINE_TOKEN_URL=" + tokenURL,
 	}, policyEnv(t, rootFile)...), "http://"+machineHealthAddr+readyPath)
 

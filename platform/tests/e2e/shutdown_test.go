@@ -158,6 +158,7 @@ func TestServe_ExitsZeroOnSIGTERM(t *testing.T) {
 				"GARAM_MACHINE_TLS_CERT_FILE=" + certFile,
 				"GARAM_MACHINE_TLS_KEY_FILE=" + keyFile,
 				"GARAM_CA_KEY_FILE=" + kekFile,
+				spaceKeysEnv(t),
 				"GARAM_MACHINE_SERVER_ROOT_FILE=" + rootFile,
 				"GARAM_MACHINE_ISSUER=https://garam.test",
 			}, policyEnv(t, rootFile)...), "http://" + healthAddr
@@ -346,18 +347,23 @@ func apiPolicyEnv(t *testing.T) []string {
 		require.NotEmpty(t, v, "%s names the stack's policy service; run make -C platform e2e", name)
 		return v
 	}
-	// The key the Cowork's space keys are wrapped under (ADR-0379), one
-	// for every start, so an api opens what one before it on the same
-	// database wrapped.
-	kekFile := filepath.Join(t.TempDir(), "cowork-kek.hex")
-	require.NoError(t, os.WriteFile(kekFile, bytes.Repeat([]byte("07"), 32), 0o600))
 	return []string{
-		"GARAM_COWORK_DEV_KEY_FILE=" + kekFile,
+		spaceKeysEnv(t),
 		"GARAM_POLICY_ADDR=" + get("GARAM_TEST_POLICY_ADDR"),
 		"GARAM_POLICY_CA_FILE=" + get("GARAM_TEST_POLICY_CA"),
 		"GARAM_POLICY_SIGNING_KEY_FILE=" + get("GARAM_TEST_POLICY_KEY"),
 		"GARAM_POLICY_TOKEN_ISSUER=http://garam.localhost:3001/api",
 	}
+}
+
+// spaceKeysEnv names the key the space keys are wrapped under
+// (ADR-0379), one for every start, so a process opens what another on
+// the same database wrapped.
+func spaceKeysEnv(t *testing.T) string {
+	t.Helper()
+	kekFile := filepath.Join(t.TempDir(), "cowork-kek.hex")
+	require.NoError(t, os.WriteFile(kekFile, bytes.Repeat([]byte("07"), 32), 0o600))
+	return "GARAM_COWORK_DEV_KEY_FILE=" + kekFile
 }
 
 // policyEnv is what `serve machine` and `serve api` refuse to start

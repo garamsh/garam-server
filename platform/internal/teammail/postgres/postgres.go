@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -14,26 +15,48 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	"github.com/garamsh/garam-server/platform/internal/contact"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/teammail/postgres/db"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store keeps teams' mail.
+// Store keeps teams' mail, each body sealed under the space key of its
+// organization.
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
+	keys sealedtext.KeySpace
 }
 
 var _ teammail.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
+// New constructs a Postgres-backed store that seals and opens the bodies
+// with keys.
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
+	return &Store{pool: pool, q: db.New(pool), keys: keys}
+}
+
+// BodyAt is where the body of the mail id of an organization's team is
+// kept.
+func BodyAt(org string, id uuid.UUID) sealedtext.Place {
+	return sealedtext.Place{Org: org, ID: id, Column: teammail.ColumnBody}
+}
+
+// text is the body of a row as it is kept, with where that is.
+func text(org, id, body string, sealed []byte, version int32) (sealedtext.Kept, error) {
+	u, err := uuid.Parse(id)
+	if err != nil {
+		return sealedtext.Kept{}, errorx.Wrap(err, "stored mail of a team", errorx.KindInternal)
+	}
+	return sealedtext.Kept{Place: BodyAt(org, u), Text: sealedtext.Text{Plain: body, Sealed: sealed, Version: version}}, nil
+}
 
 // Address implements teammail.Store.
 func (s *Store) Address(ctx context.Context, bot string) (string, error) {
@@ -82,7 +105,7 @@ func partyAt(org grn.GRN, address, bot, owner string) teammail.Party {
 func (s *Store) Send(ctx context.Context, org grn.GRN, d teammail.Draft, settle teammail.Settle) (teammail.Piece, error) {
 	const op = "send a team's mail"
 	var stored teammail.Piece
-	err := s.settling(ctx, org, func(tx pgx.Tx, q *db.Queries, c teammail.Chart) error {
+	err := s.settling(ctx, org, func(tx pgx.Tx, q *db.Queries, keys seal.Keys, c teammail.Chart) error {
 		to, err := settle(c)
 		if err != nil {
 			return err
@@ -110,8 +133,14 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d teammail.Draft, settle 
 		case waiting.AtTeam >= teammail.MaxWaiting:
 			return teammail.ErrTeamFull
 		}
+		own := uuid.New()
+		body, err := sealedtext.Seal(ctx, keys, BodyAt(org.String(), own), d.Body)
+		if err != nil {
+			return err
+		}
 		p := db.InsertPieceParams{
-			OrgGrn: org.String(), TeamGrn: d.Team, WriterGrn: d.Writer.GRN, Body: d.Body,
+			ID: own.String(), OrgGrn: org.String(), TeamGrn: d.Team, WriterGrn: d.Writer.GRN,
+			Body: body.Plain, BodySealed: body.Sealed, KeyVersion: body.Version,
 			InReplyTo: optional(d.InReplyTo), Received: string(to.Received),
 		}
 		if to.Received == teammail.ByAbove {
@@ -121,18 +150,22 @@ func (s *Store) Send(ctx context.Context, org grn.GRN, d teammail.Draft, settle 
 		if err != nil {
 			return pgxerr.Classify(err, op, teammail.ErrTeamNotFound, nil)
 		}
-		if stored, err = piece(ctx, q, org, id); err != nil {
+		if stored, err = piece(ctx, q, keys, org, id); err != nil {
 			return err
 		}
 		return record(ctx, tx, d.Writer, d.Team, id, stored.CreatedAt)
 	})
-	return stored, err
+	if err != nil {
+		return teammail.Piece{}, err
+	}
+	return stored, nil
 }
 
 // settling runs write under the organization's lock, held shared, with
-// its teams as they are under it.
-func (s *Store) settling(ctx context.Context, org grn.GRN, write func(pgx.Tx, *db.Queries, teammail.Chart) error) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+// its teams as they are under it. write runs again where a key had to be
+// fetched, so it sets what it leaves outside it anew.
+func (s *Store) settling(ctx context.Context, org grn.GRN, write func(pgx.Tx, *db.Queries, seal.Keys, teammail.Chart) error) error {
+	return s.keys.WithSpaceKeys(ctx, "write a team's mail", func(tx pgx.Tx, keys seal.Keys) error {
 		q := s.q.WithTx(tx)
 		if err := q.LockShared(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization's teams", nil, nil)
@@ -141,7 +174,7 @@ func (s *Store) settling(ctx context.Context, org grn.GRN, write func(pgx.Tx, *d
 		if err != nil {
 			return err
 		}
-		return write(tx, q, c)
+		return write(tx, q, keys, c)
 	})
 }
 
@@ -183,55 +216,92 @@ func (s *Store) Waiting(ctx context.Context, org grn.GRN, sel teammail.Selection
 
 // Bodies implements teammail.Store.
 func (s *Store) Bodies(ctx context.Context, org grn.GRN, ids []string) (map[string]string, error) {
-	rows, err := s.q.ListBodies(ctx, db.ListBodiesParams{OrgGrn: org.String(), Ids: ids})
+	var out map[string]string
+	err := s.keys.WithSpaceKeys(ctx, "read a team's mail", func(tx pgx.Tx, keys seal.Keys) error {
+		rows, err := s.q.WithTx(tx).ListBodies(ctx, db.ListBodiesParams{OrgGrn: org.String(), Ids: ids})
+		if err != nil {
+			return pgxerr.Classify(err, "read a team's mail", nil, nil)
+		}
+		kept := make([]sealedtext.Kept, len(rows))
+		for i, r := range rows {
+			if kept[i], err = text(org.String(), r.ID, r.Body, r.BodySealed, r.KeyVersion); err != nil {
+				return err
+			}
+		}
+		said, err := sealedtext.Open(ctx, keys, kept...)
+		if err != nil {
+			return err
+		}
+		out = make(map[string]string, len(rows))
+		for i, r := range rows {
+			out[r.ID] = said[i].Text
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, pgxerr.Classify(err, "read a team's mail", nil, nil)
-	}
-	out := make(map[string]string, len(rows))
-	for _, r := range rows {
-		out[r.ID] = r.Body
+		return nil, err
 	}
 	return out, nil
 }
 
 // Piece implements teammail.Store.
 func (s *Store) Piece(ctx context.Context, org grn.GRN, id string) (teammail.Piece, error) {
-	return piece(ctx, s.q, org, id)
+	var out teammail.Piece
+	err := s.keys.WithSpaceKeys(ctx, "get a team's mail", func(tx pgx.Tx, keys seal.Keys) error {
+		var err error
+		out, err = piece(ctx, s.q.WithTx(tx), keys, org, id)
+		return err
+	})
+	if err != nil {
+		return teammail.Piece{}, err
+	}
+	return out, nil
 }
 
-func piece(ctx context.Context, q *db.Queries, org grn.GRN, id string) (teammail.Piece, error) {
+func piece(ctx context.Context, q *db.Queries, keys seal.Keys, org grn.GRN, id string) (teammail.Piece, error) {
 	r, err := q.GetPiece(ctx, db.GetPieceParams{ID: id, OrgGrn: org.String()})
 	if err != nil {
 		return teammail.Piece{}, pgxerr.Classify(err, "get a team's mail", teammail.ErrNotFound, nil)
 	}
+	kept, err := text(org.String(), id, r.Body, r.BodySealed, r.KeyVersion)
+	if err != nil {
+		return teammail.Piece{}, err
+	}
+	said, err := sealedtext.Open(ctx, keys, kept)
+	if err != nil {
+		return teammail.Piece{}, err
+	}
 	p := pieceOf(org, r.TeamMailRead)
-	p.Body = r.Body
+	p.Body = said[0].Text
 	return p, nil
 }
 
 // Take implements teammail.Store.
 func (s *Store) Take(ctx context.Context, org grn.GRN, id, holder string, settle teammail.SettleHeld) (teammail.Piece, error) {
 	var held teammail.Piece
-	err := s.settling(ctx, org, func(_ pgx.Tx, q *db.Queries, c teammail.Chart) error {
-		if err := hold(ctx, q, org, c, id, holder, settle); err != nil {
+	err := s.settling(ctx, org, func(_ pgx.Tx, q *db.Queries, keys seal.Keys, c teammail.Chart) error {
+		if err := hold(ctx, q, keys, org, c, id, holder, settle); err != nil {
 			return err
 		}
 		var err error
-		held, err = piece(ctx, q, org, id)
+		held, err = piece(ctx, q, keys, org, id)
 		return err
 	})
-	return held, err
+	if err != nil {
+		return teammail.Piece{}, err
+	}
+	return held, nil
 }
 
 // hold has holder hold the piece where settle allows it. The row is
 // locked before it is read, so of two who take it at once the second
 // reads the first as its holder.
-func hold(ctx context.Context, q *db.Queries, org grn.GRN, c teammail.Chart, id, holder string, settle teammail.SettleHeld) error {
+func hold(ctx context.Context, q *db.Queries, keys seal.Keys, org grn.GRN, c teammail.Chart, id, holder string, settle teammail.SettleHeld) error {
 	const op = "take a team's mail"
 	if _, err := q.LockPiece(ctx, db.LockPieceParams{ID: id, OrgGrn: org.String()}); err != nil {
 		return pgxerr.Classify(err, op, teammail.ErrNotFound, nil)
 	}
-	p, err := piece(ctx, q, org, id)
+	p, err := piece(ctx, q, keys, org, id)
 	if err != nil {
 		return err
 	}
@@ -247,11 +317,18 @@ func (s *Store) Reply(
 ) (teammail.Answer, error) {
 	const op = "answer a team's mail"
 	var out teammail.Answer
-	err := s.settling(ctx, org, func(tx pgx.Tx, q *db.Queries, c teammail.Chart) error {
-		if err := hold(ctx, q, org, c, id, holder, settle); err != nil {
+	err := s.settling(ctx, org, func(tx pgx.Tx, q *db.Queries, keys seal.Keys, c teammail.Chart) error {
+		if err := hold(ctx, q, keys, org, c, id, holder, settle); err != nil {
 			return err
 		}
-		answer, err := q.InsertAnswer(ctx, db.InsertAnswerParams{ID: id, WriterGrn: by.GRN, Body: body})
+		own := uuid.New()
+		said, err := sealedtext.Seal(ctx, keys, BodyAt(org.String(), own), body)
+		if err != nil {
+			return err
+		}
+		answer, err := q.InsertAnswer(ctx, db.InsertAnswerParams{
+			ID: own.String(), Piece: id, WriterGrn: by.GRN, Body: said.Plain, BodySealed: said.Sealed, KeyVersion: said.Version,
+		})
 		if err != nil {
 			return pgxerr.Classify(err, op, teammail.ErrNotFound, teammail.ErrAnswered)
 		}
@@ -262,12 +339,15 @@ func (s *Store) Reply(
 		if err != nil {
 			return pgxerr.Classify(err, op, nil, nil)
 		}
-		if out, err = answerOf(r.TeamMailRead, r.Body); err != nil {
+		if out, err = answerOf(r.TeamMailRead, body); err != nil {
 			return err
 		}
 		return record(ctx, tx, by, out.For, answer, out.CreatedAt)
 	})
-	return out, err
+	if err != nil {
+		return teammail.Answer{}, err
+	}
+	return out, nil
 }
 
 // Replies implements teammail.Store.
@@ -276,13 +356,11 @@ func (s *Store) Replies(ctx context.Context, person grn.GRN, f listfilter.Filter
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListReplies(ctx, db.ListRepliesParams{
-		PersonGrn: person.String(), Before: before, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+	return s.answers(ctx, "list teams' answers", func(q *db.Queries) ([]db.ListRepliesRow, error) {
+		return q.ListReplies(ctx, db.ListRepliesParams{
+			PersonGrn: person.String(), Before: before, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+		})
 	})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list teams' answers", nil, nil)
-	}
-	return answersOf(rows, func(r db.ListRepliesRow) (db.TeamMailRead, string) { return r.TeamMailRead, r.Body })
 }
 
 // AnswersWaiting implements teammail.Store.
@@ -291,13 +369,16 @@ func (s *Store) AnswersWaiting(ctx context.Context, org, bot grn.GRN, f listfilt
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListAnswersWaiting(ctx, db.ListAnswersWaitingParams{
-		OrgGrn: org.String(), BotGrn: bot.String(), After: after, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+	return s.answers(ctx, "list teams' answers to a bot", func(q *db.Queries) ([]db.ListRepliesRow, error) {
+		rows, err := q.ListAnswersWaiting(ctx, db.ListAnswersWaitingParams{
+			OrgGrn: org.String(), BotGrn: bot.String(), After: after, AfterID: f.After.ID, Max: pgxtype.Rows(f.Limit),
+		})
+		out := make([]db.ListRepliesRow, len(rows))
+		for i, r := range rows {
+			out[i] = db.ListRepliesRow(r)
+		}
+		return out, err
 	})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list teams' answers to a bot", nil, nil)
-	}
-	return answersOf(rows, func(r db.ListAnswersWaitingRow) (db.TeamMailRead, string) { return r.TeamMailRead, r.Body })
 }
 
 // TakeAnswer implements teammail.Store.
@@ -325,13 +406,34 @@ func nameOf(bot, person string) string {
 	return naming.OfPerson(person)
 }
 
-func answersOf[R any](rows []R, parts func(R) (db.TeamMailRead, string)) ([]teammail.Answer, error) {
-	out := make([]teammail.Answer, len(rows))
-	for i, r := range rows {
-		var err error
-		if out[i], err = answerOf(parts(r)); err != nil {
-			return nil, err
+// answers are those read answers, opened.
+func (s *Store) answers(ctx context.Context, op string, read func(*db.Queries) ([]db.ListRepliesRow, error)) ([]teammail.Answer, error) {
+	var out []teammail.Answer
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		rows, err := read(s.q.WithTx(tx))
+		if err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
 		}
+		kept := make([]sealedtext.Kept, len(rows))
+		for i, r := range rows {
+			if kept[i], err = text(r.TeamMailRead.OrgGrn, r.TeamMailRead.ID, r.Body, r.BodySealed, r.KeyVersion); err != nil {
+				return err
+			}
+		}
+		said, err := sealedtext.Open(ctx, keys, kept...)
+		if err != nil {
+			return err
+		}
+		out = make([]teammail.Answer, len(rows))
+		for i, r := range rows {
+			if out[i], err = answerOf(r.TeamMailRead, said[i].Text); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }

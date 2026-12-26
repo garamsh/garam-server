@@ -55,6 +55,7 @@ const IamPolicyParser = parserFor<IamPolicy>()(
     kind: KindParser,
     status: StatusParser,
     defaultVersion: z.number().int().min(1),
+    managedBy: z.string().optional(),
   }),
 );
 

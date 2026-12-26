@@ -27,17 +27,25 @@ func (s *Store) deleteRecording(
 		return pgxerr.Classify(err, op, notFound, nil)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	n, err := del(s.q.WithTx(tx))
-	if err := classifyRows(n, err, op, notFound); err != nil {
-		return err
-	}
-	if err := policyfeedpg.Record(ctx, tx); err != nil {
+	if err := deleteRecordingIn(ctx, tx, s.q.WithTx(tx), op, notFound, del); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return errorx.Wrap(pgxerr.Classify(err, op, notFound, nil), op)
 	}
 	return nil
+}
+
+// deleteRecordingIn is deleteRecording in the transaction q runs in,
+// which the caller commits.
+func deleteRecordingIn(
+	ctx context.Context, tx pgx.Tx, q *db.Queries, op string, notFound error, del func(q *db.Queries) (int64, error),
+) error {
+	n, err := del(q)
+	if err := classifyRows(n, err, op, notFound); err != nil {
+		return err
+	}
+	return policyfeedpg.Record(ctx, tx)
 }
 
 // inTx runs do in a transaction of its own and commits what it did.

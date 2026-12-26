@@ -59,7 +59,7 @@ func TestPolicyRaised_ACascadingDeleteRecordsEveryMarkItRaised(t *testing.T) {
 			require.Contains(t, markKeys(outboxMarks(t, p)), "Iam::Team "+earlier, "the case needs the earlier mark")
 			ctx, raised := policyfeed.WithRaised(context.Background())
 
-			require.NoError(t, tt.delete(ctx, orgpg.New(p)))
+			require.NoError(t, tt.delete(ctx, orgpg.New(p).WithKeys(keySpace(t, p))))
 
 			var recorded []string
 			for _, e := range raised.Entities() {
@@ -90,7 +90,7 @@ func TestPolicyRaised_ACascadingDeleteRecordsEveryMarkItRaised(t *testing.T) {
 // collection: the delete commits and still raises its marks.
 func TestPolicyRaised_ADeleteNobodyAsksAboutRecordsNothing(t *testing.T) {
 	p, _, _ := seedDelivered(t)
-	require.NoError(t, orgpg.New(p).DeleteGroup(context.Background(), mustGRN(t, outboxTeam)))
+	require.NoError(t, orgpg.New(p).WithKeys(keySpace(t, p)).DeleteGroup(context.Background(), mustGRN(t, outboxTeam)))
 	assert.Contains(t, markKeys(outboxMarks(t, p)), "Iam::Team "+outboxTeam)
 }
 

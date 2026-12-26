@@ -30,6 +30,13 @@ const (
 	MaxBodyBytes    = 32 << 10
 )
 
+// The columns a sealed mail is bound to, which the store that writes them
+// and the resealing name.
+const (
+	ColumnSubject = "org_mail.subject"
+	ColumnBody    = "org_mail.body"
+)
+
 // Sentinel errors.
 var (
 	ErrSubject  = errorx.NewWithCode(errorx.KindInvalidArgument, "mail.subject_invalid", "a mail's subject is one line of 1 to 200 characters", nil)

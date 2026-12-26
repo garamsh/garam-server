@@ -254,7 +254,8 @@ func TestBotAccessToken_TheMintAnswersTheServerRootTheListenerWasGiven(t *testin
 	root := certificatePEM(loopbackCertificate(t))
 	require.NotEqual(t, certificatePEM(presented), root, "the control: the configured root is not the serving certificate")
 	srv, err := cli.NewMachineServer(p, cli.MachineConfig{
-		Sealer: sealer, Issuer: testIssuer, Certificate: presented, ServerRoot: root,
+		SpaceKeys: keySpace(t, p),
+		Sealer:    sealer, Issuer: testIssuer, Certificate: presented, ServerRoot: root,
 		Delivery: briefDelivery(), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)),
 		TokenURL: testTokenURL,
 	})

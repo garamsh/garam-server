@@ -165,6 +165,10 @@ type Offer struct {
 	Isolation Isolation
 }
 
+// ColumnMail is what a sealed body of mail is bound to, with a bot and
+// at a seat alike, which the stores that write it and the resealing name.
+const ColumnMail = "mail.body"
+
 // Direction is which way a piece of mail went.
 type Direction string
 

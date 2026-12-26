@@ -11,6 +11,7 @@ import {
 } from "../../../_components/settings/frame";
 import {
   getOrg,
+  type IamPolicy,
   listIamPolicies,
   lookupProjects,
   slugFromGrn,
@@ -25,6 +26,7 @@ import { RefusedRead } from "../../../_components/refused-read";
 import { roleLabel } from "../../../_components/role-label";
 import { SettingsScreen } from "../../../_components/settings/screen";
 import { CreateProjectDialog } from "../projects/_components/create-project-dialog";
+import { ManagedRules } from "./_components/managed-rules";
 import { creatableKinds } from "./_components/policy-actions";
 import { POLICY_KIND_LABEL } from "./_components/policy-kind";
 import { PolicyStatus } from "./_components/policy-status";
@@ -61,6 +63,29 @@ export default async function PermissionsPage({ params }: Params) {
       checkPermissions(org, { project: { action: "iam:project.create" } }),
     ]);
   const unreachable = organization.status === "unreachable";
+  // Any value says the platform wrote the rule, one not known here too.
+  const written =
+    policies.status === "ok"
+      ? policies.data.filter((policy) => policy.managedBy === undefined)
+      : [];
+  const managed =
+    policies.status === "ok"
+      ? policies.data.filter((policy) => policy.managedBy !== undefined)
+      : [];
+  const row = (policy: IamPolicy) => (
+    <SettingsRow
+      key={policy.id}
+      title={
+        <Link href={`${base}/${policy.id}`} className={NAME}>
+          {policy.name}
+        </Link>
+      }
+      detail={`${t(POLICY_KIND_LABEL[policy.kind])}, v${policy.defaultVersion}`}
+      wrap
+    >
+      <PolicyStatus status={policy.status} />
+    </SettingsRow>
+  );
 
   return (
     <SettingsScreen>
@@ -79,7 +104,7 @@ export default async function PermissionsPage({ params }: Params) {
         <SettingsSection
           id="rules"
           title={t("prefs.rules")}
-          count={policies.status === "ok" ? policies.data.length : undefined}
+          count={policies.status === "ok" ? written.length : undefined}
         >
           {unreachable || policies.status === "unreachable" ? (
             <ApiUnreachable subject={t("permissions.subject")} />
@@ -89,20 +114,12 @@ export default async function PermissionsPage({ params }: Params) {
             <SettingsEmpty>{t("permissions.empty")}</SettingsEmpty>
           ) : (
             <SettingsGroup label={t("prefs.rules")}>
-              {policies.data.map((policy) => (
-                <SettingsRow
-                  key={policy.id}
-                  title={
-                    <Link href={`${base}/${policy.id}`} className={NAME}>
-                      {policy.name}
-                    </Link>
-                  }
-                  detail={`${t(POLICY_KIND_LABEL[policy.kind])}, v${policy.defaultVersion}`}
-                  wrap
-                >
-                  <PolicyStatus status={policy.status} />
-                </SettingsRow>
-              ))}
+              {written.map(row)}
+              {managed.length > 0 && (
+                <ManagedRules count={managed.length}>
+                  {managed.map(row)}
+                </ManagedRules>
+              )}
             </SettingsGroup>
           )}
         </SettingsSection>

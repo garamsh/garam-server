@@ -74,9 +74,7 @@ describe("the services group's connections", () => {
     // The service is the row's title and the account's name is under it.
     expect(
       within(eng).getByRole("button", { name: "Issue tracker" }),
-    ).toHaveAccessibleDescription(
-      "eng-tracker · Every bot of the organization",
-    );
+    ).toHaveAccessibleDescription("eng-tracker, Every bot of the organization");
     expect(within(ops).queryByText("Connected")).toBeNull();
     expect(
       within(ops).getByRole("button", { name: "Connect ops-tracker again" }),

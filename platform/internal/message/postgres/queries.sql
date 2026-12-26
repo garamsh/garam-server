@@ -16,8 +16,8 @@ WHERE completed_at IS NULL
 -- itself, which is what makes RETURNING yield that row. Postgres stamps
 -- created_at, so the window the sweep measures starts on its clock too.
 -- name: EnqueueMessage :one
-INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, author, traceparent, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, body_sealed, key_version, author, traceparent, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
 ON CONFLICT (sender_grn, idempotency_key) DO UPDATE SET
     idempotency_key = messages.idempotency_key
 RETURNING *;
@@ -42,9 +42,10 @@ WHERE sender_grn = sqlc.arg('sender_grn') AND idempotency_key = sqlc.arg('idempo
 WITH decision AS MATERIALIZED (
     SELECT clock_timestamp() AS decided_at
 ), stored AS (
-    INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, author, traceparent, created_at)
+    INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, body_sealed, key_version, author, traceparent, created_at)
     SELECT sqlc.arg('id')::text, sqlc.arg('recipient_grn')::text, sqlc.arg('sender_grn')::text,
-           sqlc.arg('idempotency_key')::text, sqlc.arg('body')::text, sqlc.arg('author')::text,
+           sqlc.arg('idempotency_key')::text, sqlc.arg('body')::text, sqlc.arg('body_sealed')::bytea,
+           sqlc.arg('key_version')::integer, sqlc.arg('author')::text,
            sqlc.narg('traceparent')::text, decision.decided_at
     FROM decision
     WHERE sqlc.arg('created')::timestamptz <= decision.decided_at
@@ -116,7 +117,9 @@ RETURNING *;
 -- name: CompleteMessage :execrows
 UPDATE messages SET
     completed_at = coalesce(completed_at, now()),
-    body         = NULL
+    body         = NULL,
+    body_sealed  = NULL,
+    key_version  = 0
 WHERE recipient_grn = sqlc.arg('recipient_grn') AND claim_id = sqlc.arg('claim_id');
 
 -- ReleaseClaims lapses the recipient's live claims that holder took,

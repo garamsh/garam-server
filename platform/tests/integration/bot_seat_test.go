@@ -31,7 +31,7 @@ type seatWorld struct {
 func newSeatWorld(t testing.TB, name string) seatWorld {
 	t.Helper()
 	w := seatWorld{registrationWorld: newRegistrationWorld(t, name), admin: grnOf("user", name+"-admin")}
-	w.seats = seatpg.New(w.pool)
+	w.seats = seatpg.New(w.pool, keySpace(t, w.pool))
 	require.NoError(t, w.users.Create(t.Context(), user.New(w.admin, "Cho")))
 	require.NoError(t, w.orgs.AddMember(t.Context(), org.NewMembership(w.org, w.admin, org.RoleOwner)))
 	return w
@@ -461,7 +461,7 @@ func TestBotSeat_LeavingOpensTheSeat(t *testing.T) {
 func TestBotSeat_ItsAddressIsReadFromTheSeat(t *testing.T) {
 	ctx := t.Context()
 	w := newSeatWorld(t, "seataddress")
-	entries, mail := contactpg.New(w.pool), teammailpg.New(w.pool)
+	entries, mail := contactpg.New(w.pool), teammailpg.New(w.pool, keySpace(t, w.pool))
 	made := w.make(t)
 	team := grn.New(w.org.Identifier, org.ServiceTypeGroup, "seataddress-team")
 	require.NoError(t, w.orgs.CreateGroup(ctx, org.NewGroup(team, "Ops", w.org)))

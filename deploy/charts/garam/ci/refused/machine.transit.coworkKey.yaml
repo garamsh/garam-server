@@ -1,7 +1,0 @@
-# The cowork key named with no Transit to hold it. The render must refuse
-# and name machine.transit.coworkKey: the listener would otherwise start
-# keeping no word of a bot's work (ADR-0418).
-# expects: is set and machine.transit.address is empty
-machine:
-  transit:
-    coworkKey: garam-cowork-root

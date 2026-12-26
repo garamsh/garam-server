@@ -3,16 +3,3 @@
 //   sqlc v1.31.1
 
 package db
-
-import (
-	"github.com/jackc/pgx/v5/pgtype"
-)
-
-type OrgMail struct {
-	ID        pgtype.UUID
-	OrgGrn    string
-	SenderGrn string
-	Subject   string
-	Body      string
-	SentAt    pgtype.Timestamptz
-}

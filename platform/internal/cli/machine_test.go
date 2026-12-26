@@ -146,6 +146,37 @@ func TestMachineKeyMaterial_RefusesWhenAFileIsMissing(t *testing.T) {
 	}
 }
 
+// TestServeMachine_RefusesToStartWithNoRootKey starts the listener with
+// all it needs but a key the space keys are wrapped under, and then with
+// that too, where the start goes on to the setting read after it.
+func TestServeMachine_RefusesToStartWithNoRootKey(t *testing.T) {
+	dir := t.TempDir()
+	certFile, keyFile := writeTLSKeyPair(t, dir)
+	kek := writeKeyEncryptionKey(t, dir)
+	rootFile := writeServerRoot(t, dir)
+	for name, value := range map[string]string{
+		"GARAM_DATABASE_URL":              unreachableDatabase,
+		"GARAM_MACHINE_TLS_CERT_FILE":     certFile,
+		"GARAM_MACHINE_TLS_KEY_FILE":      keyFile,
+		"GARAM_CA_KEY_FILE":               kek,
+		"GARAM_MACHINE_SERVER_ROOT_FILE":  rootFile,
+		"GARAM_BOT_ACCESS_TOKEN_LIFETIME": "",
+		"GARAM_MACHINE_ISSUER":            "https://garam.test",
+		"GARAM_MACHINE_TOKEN_URL":         "not a URL",
+		"GARAM_TRANSIT_ADDR":              "",
+		"GARAM_COWORK_DEV_KEY_FILE":       "",
+	} {
+		t.Setenv(name, value)
+	}
+	_, err := runRootContext(t.Context(), t, "serve", "machine")
+	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "%v", err)
+	assert.ErrorContains(t, err, "GARAM_COWORK_DEV_KEY_FILE")
+
+	t.Setenv("GARAM_COWORK_DEV_KEY_FILE", kek)
+	_, err = runRootContext(t.Context(), t, "serve", "machine")
+	assert.ErrorContains(t, err, "GARAM_MACHINE_TOKEN_URL")
+}
+
 // TestMachineKeyMaterial_RefusesAGroupReadableKey holds the listener's
 // own key to the rule ADR-0015 states for key material, through
 // keyfile: the owner-only pair loads, and the same pair with a

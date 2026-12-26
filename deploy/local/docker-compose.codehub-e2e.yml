@@ -79,6 +79,7 @@ services:
       GARAM_MACHINE_TLS_KEY_FILE: /keys/machine.key
       GARAM_MACHINE_SERVER_ROOT_FILE: /keys/machine.crt
       GARAM_CA_KEY_FILE: /keys/kek.hex
+      GARAM_COWORK_DEV_KEY_FILE: /keys/kek.hex
       GARAM_MACHINE_ISSUER: https://machine:8443
       GARAM_MACHINE_TOKEN_URL: https://machine:8443/oauth/token
       GARAM_IDENTITY_ISSUER: *issuer

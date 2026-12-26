@@ -37,7 +37,7 @@ func newTeamMailWorld(t *testing.T, name string) *teamMailWorld {
 	t.Helper()
 	ctx := context.Background()
 	w := &teamMailWorld{mailWorld: newMailWorld(t, name), t: t, refused: map[[2]string]bool{}}
-	w.mail = teammail.NewService(teammailpg.New(w.pool))
+	w.mail = teammail.NewService(teammailpg.New(w.pool, keySpace(t, w.pool)))
 	w.admin, w.cy = grnOf("user", name+"-admin"), grnOf("user", name+"-cy")
 	for who, role := range map[grn.GRN]org.Role{w.admin: org.RoleAdmin, w.cy: org.RoleMember} {
 		require.NoError(t, w.users.Create(ctx, user.New(who, "Of "+who.Identifier)))
