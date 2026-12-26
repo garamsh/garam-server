@@ -22,6 +22,7 @@ describe("the organization's menu", () => {
       "inbox",
       "bots",
       "documents",
+      "skills",
     ]);
     expect(ORG_MENU.map((entry) => entry.id)).toEqual(["teams", "cowork"]);
   });
@@ -32,6 +33,7 @@ describe("the organization's menu", () => {
       undefined,
       "/console/bots",
       "/console/documents",
+      "/console/skills",
     ]);
   });
 
