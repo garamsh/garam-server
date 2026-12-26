@@ -55,6 +55,10 @@ func (s *Server) RequestDeviceCode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, errorx.New(errorx.KindUnavailable, "device sign-in is not configured"))
 		return
 	}
+	if err := s.deviceStarts.take(s.cfg.Proxies.clientOf(r)); err != nil {
+		writeError(w, err)
+		return
+	}
 	grant, err := authn.NewDeviceGrant()
 	if err != nil {
 		writeError(w, err)

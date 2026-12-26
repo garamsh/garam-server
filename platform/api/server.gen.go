@@ -12528,6 +12528,9 @@ type MoveBotSeatJSONRequestBody = BotSeatMove
 // AddBotSeatRightJSONRequestBody defines body for AddBotSeatRight for application/json ContentType.
 type AddBotSeatRightJSONRequestBody = BotSeatRightDraft
 
+// AcceptSeatSkillsJSONRequestBody defines body for AcceptSeatSkills for application/json ContentType.
+type AcceptSeatSkillsJSONRequestBody = SeatSkillAcceptance
+
 // ChangeBotSeatTermsJSONRequestBody defines body for ChangeBotSeatTerms for application/json ContentType.
 type ChangeBotSeatTermsJSONRequestBody = BotSeatTermsChange
 
@@ -13033,6 +13036,12 @@ type ServerInterface interface {
 	//
 	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListBotRegistrations(w http.ResponseWriter, r *http.Request, org Org)
+	// ListBotSkills List the skills the calling bot is given. Is a bot of the organization's.
+	// (GET /v1/orgs/{org}/bot-skills)
+	ListBotSkills(w http.ResponseWriter, r *http.Request, org Org)
+	// GetBotSkill Read a skill the calling bot is given. Is a bot of the organization's.
+	// (GET /v1/orgs/{org}/bot-skills/{skill})
+	GetBotSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
 	// GetBotUsage Read the stops of the organization's bots this month. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bot-usage)
 	GetBotUsage(w http.ResponseWriter, r *http.Request, org Org)
@@ -14030,6 +14039,12 @@ type ServerInterface interface {
 	// RemoveBotSeatRight Take an entry off what the next bot of a seat may be given. Requires `iam:bot.register`.
 	// (DELETE /v1/orgs/{org}/seats/{seat}/rights/{right})
 	RemoveBotSeatRight(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, seatRightID SeatRightID)
+	// ListSeatSkills List the skills that wait for the owner of a seat's bot. Requires being the bot's owner.
+	// (GET /v1/orgs/{org}/seats/{seat}/skills)
+	ListSeatSkills(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
+	// AcceptSeatSkills Accept versions of skills for a bot in its seat. Requires being the bot's owner.
+	// (POST /v1/orgs/{org}/seats/{seat}/skills/acceptance)
+	AcceptSeatSkills(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
 	// ListBotSeatTasks List a seat's open tasks. Requires `iam:bot.read`, and `iam:document.read` on each.
 	// (GET /v1/orgs/{org}/seats/{seat}/tasks)
 	ListBotSeatTasks(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, params ListBotSeatTasksParams)
@@ -17343,6 +17358,67 @@ func (siw *ServerInterfaceWrapper) ListBotRegistrations(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBotRegistrations(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotSkills operation middleware
+func (siw *ServerInterfaceWrapper) ListBotSkills(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotSkills(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotSkill operation middleware
+func (siw *ServerInterfaceWrapper) GetBotSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skill" -------------
+	var skillID SkillID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skill", r.PathValue("skill"), &skillID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skill", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotSkill(w, r, org, skillID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30138,6 +30214,76 @@ func (siw *ServerInterfaceWrapper) RemoveBotSeatRight(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListSeatSkills operation middleware
+func (siw *ServerInterfaceWrapper) ListSeatSkills(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSeatSkills(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptSeatSkills operation middleware
+func (siw *ServerInterfaceWrapper) AcceptSeatSkills(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptSeatSkills(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListBotSeatTasks operation middleware
 func (siw *ServerInterfaceWrapper) ListBotSeatTasks(w http.ResponseWriter, r *http.Request) {
 
@@ -31555,6 +31701,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}", wrapper.ChangeOrgSkill)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}/versions", wrapper.ApplyOrgSkill)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}/versions/{version}", wrapper.GetOrgSkillVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/skills", wrapper.ListSeatSkills)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/skills/acceptance", wrapper.AcceptSeatSkills)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-skills", wrapper.ListBotSkills)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-skills/{skill}", wrapper.GetBotSkill)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests", wrapper.AskForBotSeat)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests/{request}", wrapper.TakeBackBotSeat)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests/{request}/acceptance", wrapper.AcceptBotSeat)

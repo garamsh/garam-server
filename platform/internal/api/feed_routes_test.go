@@ -126,6 +126,7 @@ var feedClassification = map[string]string{
 	"applyOrgSkill":                    "writes the skills tables, which no trigger watches (ADR-0429)",
 	"changeOrgSkill":                   "writes the skills tables, which no trigger watches (ADR-0429)",
 	"deleteOrgSkill":                   "writes the skills tables, which no trigger watches (ADR-0429)",
+	"acceptSeatSkills":                 "writes the skills tables, which no trigger watches (ADR-0429)",
 	"editCoworkPage":                   "writes the cowork tables, which no trigger watches (ADR-0363)",
 	"moveCoworkPage":                   "writes the cowork tables, which no trigger watches (ADR-0363)",
 	"nameCoworkPageVersion":            "writes the cowork tables, which no trigger watches (ADR-0363)",

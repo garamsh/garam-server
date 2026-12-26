@@ -336,8 +336,8 @@ which reports the dependencies a request needs. `/healthz` reads
 nothing outside its process, so a database outage does not restart the
 stack.
 
-- `http://localhost:8080/healthz`, `/readyz` — the api, on the port it
-  already serves the HTTP API on.
+- `http://localhost:9090/healthz`, `/readyz` — the api, on its metrics
+  port (`GARAM_LOCAL_METRICS_PORT`).
 - `http://localhost:3000/healthz`, `/readyz` and
   `http://localhost:3001/healthz`, `/readyz` — the console and the
   site, each on the port it serves on. Neither reads the api, so both
@@ -354,8 +354,13 @@ nothing.
 The api exports Prometheus metrics, and the stack publishes the endpoint
 on the host:
 
-- `http://localhost:8080/metrics` — the api, on the port it already
-  serves the HTTP API on (`GARAM_LOCAL_API_PORT`).
+- `http://localhost:9090/metrics` — the api, on a port of its own
+  (`GARAM_LOCAL_METRICS_PORT`). The port it serves the HTTP API on
+  answers 404 there.
+
+`machine` serves its own on 9090 inside the network, published to
+nothing. Outside compose, two processes on one host need a
+`GARAM_METRICS_ADDR` each.
 
 Nothing in this stack scrapes it. Point a Prometheus at the URL, or
 `curl` it directly. Spans are not exported: the tracer mints the

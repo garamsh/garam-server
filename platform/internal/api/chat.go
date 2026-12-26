@@ -430,6 +430,8 @@ func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 	probe := r.WithContext(policydecision.AsProbe(r.Context()))
 	reports := map[string]*bot.Report{}
 	out := apigen.ChatBotList{Bots: make([]apigen.ChatBot, 0, len(bots))}
+	// targets holds the GRN of each bot of out.Bots, at its index.
+	targets := make([]grn.GRN, 0, len(bots))
 	for _, b := range bots {
 		target, err := grn.Parse(b.GRN)
 		if err != nil {
@@ -455,8 +457,35 @@ func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 			Grn: b.GRN, Name: b.Name, Namespace: b.Namespace,
 			Instance: b.Instance, InstanceName: b.InstanceName, Ai: ai,
 		})
+		targets = append(targets, target)
 	}
+	s.markAvailability(r.Context(), targets, out.Bots)
 	writeJSON(w, http.StatusOK, out)
+}
+
+// markAvailability gives each of bots, whose GRN is at its index in
+// targets, its availability, so a screen marks every bot it lists from
+// one read. A bot that was not judged is listed all the same.
+func (s *Server) markAvailability(ctx context.Context, targets []grn.GRN, bots []apigen.ChatBot) {
+	if s.availability == nil {
+		return
+	}
+	verdicts, err := s.availability.Judged(ctx, targets, func(b grn.GRN, err error) {
+		slog.WarnContext(ctx, "a chat bot is listed without its availability",
+			slog.String("bot", b.String()), slog.String("error", err.Error()))
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "the chat bots are listed without their availability",
+			slog.String("error", err.Error()))
+		return
+	}
+	for i, target := range targets {
+		if v, ok := verdicts[target]; ok {
+			bots[i].Availability = &apigen.ChatBotAvailability{
+				Status: apigen.ChatBotAvailabilityStatus(v.Status), Reason: v.Reason,
+			}
+		}
+	}
 }
 
 // declaredAI is the AI b's declaration reads as, with the company of

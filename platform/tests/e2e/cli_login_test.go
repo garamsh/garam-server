@@ -27,10 +27,10 @@ import (
 func TestCLI_TheBuiltBinaryLogsInByTheDeviceGrant(t *testing.T) {
 	garam, client := buildGaram(t), buildGaramCLI(t)
 	p := prepareDatabase(t, buildPrincipalFixture(t))
-	httpAddr := freeAddr(t)
+	httpAddr, opsAddr := freeAddr(t), freeAddr(t)
 	stopAPI := serve(t, garam, "api", append([]string{
-		"GARAM_DATABASE_URL=" + p.DatabaseURL, "GARAM_HTTP_ADDR=" + httpAddr,
-	}, apiPolicyEnv(t)...), "http://"+httpAddr+readyPath)
+		"GARAM_DATABASE_URL=" + p.DatabaseURL, "GARAM_HTTP_ADDR=" + httpAddr, "GARAM_METRICS_ADDR=" + opsAddr,
+	}, apiPolicyEnv(t)...), "http://"+opsAddr+readyPath)
 	api, err := url.Parse("http://" + httpAddr)
 	require.NoError(t, err)
 	console := httptest.NewServer(http.StripPrefix("/api", httputil.NewSingleHostReverseProxy(api)))

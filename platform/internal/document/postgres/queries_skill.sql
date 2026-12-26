@@ -68,3 +68,56 @@ SELECT EXISTS (SELECT 1 FROM cowork_nodes WHERE id = @id)::boolean;
 -- name: InsertSkillEvent :exec
 INSERT INTO audit_skill_events (org_grn, page_id, version, event)
 VALUES (@org_grn, @page_id, @version, @event);
+
+-- name: ListSkillOffers :many
+-- The one rule of what a bot is given (ADR-0429 decisions 5, 7 and 8),
+-- one row for each skill that is on and goes to the bot. A bot declared
+-- on a cluster is given the version in use; a bot in a seat the newest
+-- version its owner accepted that is not newer, 0 where there is none;
+-- any other bot has no row, nor has the bot of a suspended member's
+-- seat (ADR-0366 decision 2).
+WITH kind AS (
+    SELECT EXISTS (
+        SELECT 1 FROM placed_bots p WHERE p.grn = @bot_grn::text AND p.org_grn = @org_grn::text
+    ) AS declared,
+    EXISTS (
+        SELECT 1 FROM bot_seats t JOIN registered_bots r ON r.grn = t.bot_grn
+        WHERE t.bot_grn = @bot_grn::text AND t.org_grn = @org_grn::text AND r.state = 'active'
+            AND NOT principal_suspended(r.org_grn, r.grn)
+    ) AS seated
+)
+SELECT s.page_id, s.version AS in_use, k.seated,
+    (CASE WHEN k.declared THEN s.version ELSE COALESCE((
+        SELECT max(a.version) FROM org_skill_acceptances a
+        WHERE a.bot_grn = @bot_grn::text AND a.page_id = s.page_id AND a.version <= s.version
+    ), 0) END)::integer AS given
+FROM org_skills s CROSS JOIN kind k
+WHERE s.org_grn = @org_grn::text AND s.switched_on AND (k.declared OR k.seated)
+    AND (s.to_all OR EXISTS (
+        SELECT 1 FROM group_members m WHERE m.member_grn = @bot_grn::text AND m.group_grn = ANY (s.teams)
+    ))
+ORDER BY (SELECT min(v.applied_at) FROM org_skill_versions v WHERE v.page_id = s.page_id), s.page_id;
+
+-- name: HoldSkillOwner :one
+-- Whether the owner is suspended, held against a suspension until what
+-- they accept is written.
+SELECT (suspended_at IS NOT NULL)::boolean AS suspended FROM org_members
+WHERE org_grn = @org_grn AND user_grn = @owner_grn
+FOR SHARE;
+
+-- name: HoldSeatBot :one
+-- Holds the registration against ending while what its owner accepts is
+-- written, so that nothing is written for a bot that has left.
+SELECT r.grn FROM registered_bots r
+WHERE r.grn = @bot_grn AND r.owner_grn = @owner_grn AND r.state = 'active'
+    AND EXISTS (SELECT 1 FROM bot_seats t WHERE t.bot_grn = r.grn AND t.org_grn = @org_grn)
+FOR SHARE OF r;
+
+-- name: AcceptSkill :exec
+INSERT INTO org_skill_acceptances (bot_grn, page_id, version, accepted_by)
+VALUES (@bot_grn, @page_id, @version, @accepted_by)
+ON CONFLICT (bot_grn, page_id, version) DO NOTHING;
+
+-- name: EndSkillAcceptancesAbove :exec
+-- A version taken up again takes every newer one from every bot.
+DELETE FROM org_skill_acceptances WHERE page_id = @page_id AND version > @version;

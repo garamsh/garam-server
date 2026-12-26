@@ -75,6 +75,11 @@ refuses a new account without it before it looks at the code. An account
 that is there is never asked, `garam bootstrap-owner` asks nothing, and
 the answer is not kept.
 
+**A provider's login is taken from a request that opens it.** One whose
+`Sec-Fetch-Dest` is there and is not `document`, as another page's image
+or frame of the address is, is refused with 403 before the bound counts
+it. A request without the header is taken.
+
 **Signing in and registering with a password, and both routes of the
 mailed codes, take JSON alone**, 415 otherwise, and refuse a request
 another site's page made with 403
