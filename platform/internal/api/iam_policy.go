@@ -232,8 +232,13 @@ func iamBodyToAPI(b policyrelay.Body) apigen.IamPolicyBody {
 }
 
 func iamPolicyToAPI(p policyrelay.Policy) apigen.IamPolicy {
-	return apigen.IamPolicy{
+	out := apigen.IamPolicy{
 		Id: p.ID, Name: p.Name, Kind: apigen.IamPolicyKind(p.Kind),
 		Status: apigen.PolicyStatus(p.Status), DefaultVersion: p.DefaultVersion,
 	}
+	if p.ManagedBy != "" {
+		by := string(p.ManagedBy)
+		out.ManagedBy = &by
+	}
+	return out
 }

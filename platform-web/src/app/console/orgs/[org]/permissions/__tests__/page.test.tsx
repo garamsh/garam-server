@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -74,6 +75,36 @@ describe("permissions page", () => {
       `/console/orgs/acme/permissions/${ENGINEERING_ADMINS_ID}`,
     );
     expect(container.textContent).not.toContain("grn:");
+  });
+
+  it("folds the rules the platform wrote and counts a person's alone", async () => {
+    const rule = { kind: "permit", status: "active", defaultVersion: 1 };
+    server.use(
+      http.get(POLICIES, () =>
+        HttpResponse.json([
+          { ...rule, id: "p1", name: "Admins" },
+          { ...rule, id: "doc-1", name: "Shared", managedBy: "documents" },
+          // A value this build does not know is the platform's too.
+          { ...rule, id: "x1", name: "Later", managedBy: "something" },
+        ]),
+      ),
+    );
+
+    await renderPolicies();
+
+    const rules = screen.getByRole("group", { name: "Permission rules" });
+    const fold = within(rules).getByRole("button", {
+      name: /Rules made by sharing/,
+    });
+    expect(fold).toHaveTextContent("2");
+    expect(screen.getByRole("link", { name: "Admins" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Shared" })).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: /Permission rules/ }),
+    ).toHaveTextContent(/1$/);
+    await userEvent.click(fold);
+    expect(screen.getByRole("link", { name: "Shared" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Later" })).toBeInTheDocument();
   });
 
   it("offers Create policy unless the server denies every kind", async () => {
