@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dropPorts } from "@/app/console/_components/cowork/ports";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
-import CoworkLayout from "@/app/console/orgs/[org]/cowork/layout";
+import { ShellCoworkRead } from "@/app/console/_components/cowork/shell-cowork-read";
 import CoworkHome from "@/app/console/orgs/[org]/cowork/page";
 import { en } from "@/lib/messages/en";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
@@ -101,7 +101,7 @@ describe("tasks in Cowork", () => {
         }
       }),
     );
-    await CoworkLayout({ children: null, params: params("p-plan") });
+    await ShellCoworkRead({ org: Promise.resolve("acme") });
     await renderServerComponent(
       CoworkHome({ params: Promise.resolve({ org: "acme" }) }),
     );
