@@ -151,6 +151,13 @@ func (q *queries) skillVersion(ctx context.Context, org grn.GRN, page pgtype.UUI
 		Number: int(row.Version), PageVersion: int(row.PageVersion),
 		By: row.AppliedBy, At: row.AppliedAt.Time,
 	}
+	if row.SourceSkill.Valid {
+		v.Source = &skill.Source{
+			Skill: row.SourceSkill.String, Version: int(row.SourceVersion.Int32), SHA256: row.SourceSha256.String,
+			Author: row.SourceAuthor.String, Repository: row.SourceRepository.String, Commit: row.SourceCommit.String,
+			License: row.SourceLicense.String, LicenseText: row.SourceLicenseText.String,
+		}
+	}
 	if err != nil {
 		v.Unopened = errorx.IsKind(err, errorx.KindDataLoss)
 		return v, err
@@ -241,37 +248,54 @@ func (s *Store) ApplySkill(ctx context.Context, org grn.GRN, a skill.Application
 			}
 			put.ToAll, put.Teams = target.All, target.Teams
 		}
-		page, err := q.writePage(ctx, ofOrg(org), node.ID)
-		if err != nil {
-			return err
-		}
 		last, err := q.LastSkillVersion(ctx, pid)
 		if err != nil {
 			return pgxerr.Classify(err, "read the skill's versions", nil, nil)
 		}
 		put.Version = last + 1
-		if err := pgxerr.Classify(q.PutSkill(ctx, put), "keep the skill", nil, nil); err != nil {
-			return err
+		version := db.InsertSkillVersionParams{PageVersion: int32(node.Version), AppliedBy: a.By}
+		// A skill made from a public one stays so, whatever its page says
+		// now.
+		from, err := q.GetSkillSource(ctx, pid)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			return pgxerr.Classify(err, "read the skill's source", nil, nil)
+		default:
+			version.SourceSkill, version.SourceVersion, version.SourceSha256 = from.SourceSkill, from.SourceVersion, from.SourceSha256
+			version.SourceAuthor, version.SourceRepository, version.SourceCommit = from.SourceAuthor, from.SourceRepository, from.SourceCommit
+			version.SourceLicense, version.SourceLicenseText = from.SourceLicense, from.SourceLicenseText
 		}
-		version := db.InsertSkillVersionParams{
-			PageID: pid, Version: put.Version, OrgGrn: org.String(), PageVersion: int32(node.Version),
-			AppliedBy: a.By, KeyVersion: page.Version(),
-		}
-		at := rowOf(put.Version)
-		if version.Name, err = sealText(page, seal.Place{Column: colSkillName, Row: at}, text.Name); err != nil {
-			return err
-		}
-		if version.Summary, err = sealText(page, seal.Place{Column: colSkillSummary, Row: at}, text.Summary); err != nil {
-			return err
-		}
-		if version.Body, err = sealText(page, seal.Place{Column: colSkillBody, Row: at}, text.Body); err != nil {
-			return err
-		}
-		if err := pgxerr.Classify(q.InsertSkillVersion(ctx, version), "keep the skill's version", nil, nil); err != nil {
-			return err
-		}
-		return recordSkill(ctx, q, org, pid, put.Version, skillApplied)
+		return keepSkillVersion(ctx, q, org, put, version, text)
 	})
+}
+
+// keepSkillVersion keeps put, the skill as it is now, and version, the
+// one it has in use, whose text it seals under the organization's key,
+// and records it.
+func keepSkillVersion(ctx context.Context, q *queries, org grn.GRN, put db.PutSkillParams, version db.InsertSkillVersionParams, text skill.Text) error {
+	page, err := q.writePage(ctx, ofOrg(org), uuidString(put.PageID))
+	if err != nil {
+		return err
+	}
+	version.PageID, version.Version, version.OrgGrn, version.KeyVersion = put.PageID, put.Version, put.OrgGrn, page.Version()
+	at := rowOf(put.Version)
+	if version.Name, err = sealText(page, seal.Place{Column: colSkillName, Row: at}, text.Name); err != nil {
+		return err
+	}
+	if version.Summary, err = sealText(page, seal.Place{Column: colSkillSummary, Row: at}, text.Summary); err != nil {
+		return err
+	}
+	if version.Body, err = sealText(page, seal.Place{Column: colSkillBody, Row: at}, text.Body); err != nil {
+		return err
+	}
+	if err := pgxerr.Classify(q.PutSkill(ctx, put), "keep the skill", nil, nil); err != nil {
+		return err
+	}
+	if err := pgxerr.Classify(q.InsertSkillVersion(ctx, version), "keep the skill's version", nil, nil); err != nil {
+		return err
+	}
+	return recordSkill(ctx, q, org, put.PageID, put.Version, skillApplied)
 }
 
 // ChangeSkill implements skill.Store.

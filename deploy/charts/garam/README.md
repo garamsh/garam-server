@@ -324,6 +324,11 @@ fails without them:
   overridden only to sign with another key. Both remain optional:
   unset, the page says it cannot read the release list, or links the
   issue that publishes the fingerprint.
+- `api.skillCatalogUrl` — the https address `serve api` reads garam's
+  list of public skills from, at start and hourly (garam ADR-0431). It
+  defaults to the published list, so the API's pods reach that host; a
+  cluster that lets none out sets it empty, and the public skills answer
+  503.
 
 **Each app holds a host-only session.** A person signs in on the site,
 and the console signs in as the issuer's web client and holds a session

@@ -480,6 +480,11 @@ and not in the same place on every surface.
   `listOrgRegisteredBotAccess` (`GET /v1/orgs/{org}/registered-bot-access`,
   `iam:bot.register`) answers every registered bot's access log in one
   call ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)).
+- **The public skills and a current skill are a person's alone.**
+  `listPublicSkills` asks no action, `addPublicSkill` and
+  `getCurrentOrgSkill` ask theirs on the organization and its pages, and
+  a bot and a delegated token are refused all three
+  ([organizations.md](./organizations.md) §Organization skills).
 - **A Cowork write answers a token that may not read only what it
   sent.** A bot's token without `iam:document.read` is answered those
   values, the ID and the version

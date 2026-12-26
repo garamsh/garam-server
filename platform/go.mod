@@ -19,6 +19,7 @@ require (
 	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261226010135-468b4de75ec4
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/session v0.0.0-20261226010135-468b4de75ec4
+	github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608
 	github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/golang-migrate/migrate/v4 v4.20.1

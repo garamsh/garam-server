@@ -178,6 +178,8 @@ github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd h
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd/go.mod h1:8azwnQey4rikV/I6wqJTVRyVNcPMj3O0Bb8wSk6B9YM=
 github.com/garamsh/garam/lib/session v0.0.0-20261226010135-468b4de75ec4 h1:opuXyHb5FDWoJmbyQhwLbzjCY21+lDahKfuSfHazEak=
 github.com/garamsh/garam/lib/session v0.0.0-20261226010135-468b4de75ec4/go.mod h1:hz63VAxOyvMZW1F7hHrYSERDDot1bRFOE6aBewhyjdY=
+github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608 h1:mMjeR2fjcBEJLWsrLuYOqUGrme06nlfU7V2mRBJssmM=
+github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608/go.mod h1:+v6fUC2HZ42skm6ZRK7IpxEkx8NOBfhPnHCwrtpzJ48=
 github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd h1:QClB3Zmh29dccKBvwxJ6zZzTbL6VLyj5qHwMS4njsD0=
 github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd/go.mod h1:eqN0J8NX4m7AwV3C2ea1bBs/xZPv8eftOoguUS67NO0=
 github.com/getkin/kin-openapi v0.152.0 h1:XRVo77lMRyOGMHf1paMu9lxX3wzuQDZeprssZJnz/x8=

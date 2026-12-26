@@ -971,6 +971,39 @@ members alone.
   drops what was accepted.
 - A version that does not open is left out of what is listed.
 
+An organization also takes a skill from garam's public list, and a
+member reads an applied skill's text for a bot of their own (garam
+ADR-0431).
+
+- The list is read from the one address the deployment names, at start
+  and hourly: over https, no redirect followed, at most 4 MiB and 20
+  seconds. It is held in memory alone, so no address and no entry is a
+  caller's. A read that fails leaves the last list.
+- An entry is taken only where its text has the hash it says and passes
+  what an applied skill does (`lib/skilltext`); any other is left out
+  and only its ID is logged.
+- `listPublicSkills` answers any signed-in person, 503 where no list
+  was ever read or none is configured.
+- `addPublicSkill` asks what making a skill and applying it ask, and
+  reading the skills page. The caller names the entry, its version and
+  hash, the language of the name and first paragraph, and whom it is
+  given to, and sends no text. The page, the text in it and the applied
+  version are made in one transaction, and what is applied is the
+  list's text as it is. An entry of another version or hash is refused
+  as `skill.changed`, one the organization has a skill of as
+  `skill.exists`, and nothing is added from a list read more than 24
+  hours ago.
+- A version of such a skill carries where the text came from: the
+  entry, its version and hash, author, repository, commit and licence,
+  unsealed (`000235_public_skill_source.up.sql`). A version applied
+  from the edited page carries it on, the hash staying the list's. An
+  entry taken off the list changes nothing already added. Going back
+  below `000235` drops it.
+- `getCurrentOrgSkill` answers a person who reads the page of a skill
+  that is on: the version in use, or the accepted one they name, and
+  none past the one in use. Anything else is not found, and a bot and a
+  delegated token are refused.
+
 ### A person's lists of every organization
 
 The caller's tasks, done tasks, notices, organization mail and chats

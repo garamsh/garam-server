@@ -12044,6 +12044,12 @@ type ListOrgSkillsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// GetCurrentOrgSkillParams defines parameters for GetCurrentOrgSkill.
+type GetCurrentOrgSkillParams struct {
+	// Accepted The number of the version the member accepted.
+	Accepted *int `form:"accepted,omitempty" json:"accepted,omitempty"`
+}
+
 // ListWorkItemsParams defines parameters for ListWorkItems.
 type ListWorkItemsParams struct {
 	// Assignee The GRN of the member or bot.
@@ -12583,6 +12589,9 @@ type DeclineBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
 
 // CreateOrgSkillJSONRequestBody defines body for CreateOrgSkill for application/json ContentType.
 type CreateOrgSkillJSONRequestBody = OrgSkillCreate
+
+// AddPublicSkillJSONRequestBody defines body for AddPublicSkill for application/json ContentType.
+type AddPublicSkillJSONRequestBody = PublicSkillAddition
 
 // ChangeOrgSkillJSONRequestBody defines body for ChangeOrgSkill for application/json ContentType.
 type ChangeOrgSkillJSONRequestBody = OrgSkillChange
@@ -14098,6 +14107,9 @@ type ServerInterface interface {
 	// CreateOrgSkill Make a skill's page. Requires `iam:document.write`; takes a person's session alone.
 	// (POST /v1/orgs/{org}/skills)
 	CreateOrgSkill(w http.ResponseWriter, r *http.Request, org Org)
+	// AddPublicSkill Apply a public skill to the organization. Requires `iam:document.write` and `iam:bot.configure` on the organization; takes a person's session alone.
+	// (POST /v1/orgs/{org}/skills/public)
+	AddPublicSkill(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteOrgSkill Delete a skill with its versions. Requires `iam:bot.configure` on the organization; takes a person's session alone.
 	// (DELETE /v1/orgs/{org}/skills/{skill})
 	DeleteOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
@@ -14107,6 +14119,9 @@ type ServerInterface interface {
 	// ChangeOrgSkill Switch a skill, choose who gets it or take up an earlier version. Requires `iam:bot.configure` on the organization; takes a person's session alone.
 	// (PATCH /v1/orgs/{org}/skills/{skill})
 	ChangeOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
+	// GetCurrentOrgSkill Read the applied text of a skill for a personal bot. Requires being a member and `iam:document.read` on the page; takes a person's session alone.
+	// (GET /v1/orgs/{org}/skills/{skill}/current)
+	GetCurrentOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID, params GetCurrentOrgSkillParams)
 	// ApplyOrgSkill Apply the page's text as a new version. Requires `iam:bot.configure` on the organization and `iam:document.read` on the page; takes a person's session alone.
 	// (POST /v1/orgs/{org}/skills/{skill}/versions)
 	ApplyOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
@@ -14140,6 +14155,9 @@ type ServerInterface interface {
 	// ChangeWorkItem Move a work item. Requires `iam:work.update`.
 	// (PATCH /v1/orgs/{org}/work-items/{item})
 	ChangeWorkItem(w http.ResponseWriter, r *http.Request, org Org, item string)
+	// ListPublicSkills List garam's public skills. Takes a person's session alone.
+	// (GET /v1/public-skills)
+	ListPublicSkills(w http.ResponseWriter, r *http.Request)
 	// GetPublishedCoworkPage Read a published page.
 	// (GET /v1/published/{token})
 	GetPublishedCoworkPage(w http.ResponseWriter, r *http.Request, token string)
@@ -30472,6 +30490,32 @@ func (siw *ServerInterfaceWrapper) CreateOrgSkill(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// AddPublicSkill operation middleware
+func (siw *ServerInterfaceWrapper) AddPublicSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddPublicSkill(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteOrgSkill operation middleware
 func (siw *ServerInterfaceWrapper) DeleteOrgSkill(w http.ResponseWriter, r *http.Request) {
 
@@ -30568,6 +30612,57 @@ func (siw *ServerInterfaceWrapper) ChangeOrgSkill(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeOrgSkill(w, r, org, skillID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCurrentOrgSkill operation middleware
+func (siw *ServerInterfaceWrapper) GetCurrentOrgSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skill" -------------
+	var skillID SkillID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skill", r.PathValue("skill"), &skillID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skill", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCurrentOrgSkillParams
+
+	// ------------- Optional query parameter "accepted" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accepted", r.URL.Query(), &params.Accepted, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accepted"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accepted", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCurrentOrgSkill(w, r, org, skillID, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30924,6 +31019,20 @@ func (siw *ServerInterfaceWrapper) ChangeWorkItem(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeWorkItem(w, r, org, item)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPublicSkills operation middleware
+func (siw *ServerInterfaceWrapper) ListPublicSkills(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPublicSkills(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31577,11 +31686,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights", wrapper.ListBotSeatRights)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights", wrapper.AddBotSeatRight)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights/{right}", wrapper.RemoveBotSeatRight)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/public-skills", wrapper.ListPublicSkills)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/skills/public", wrapper.AddPublicSkill)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills", wrapper.ListOrgSkills)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/skills", wrapper.CreateOrgSkill)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}", wrapper.DeleteOrgSkill)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}", wrapper.GetOrgSkill)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}", wrapper.ChangeOrgSkill)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}/current", wrapper.GetCurrentOrgSkill)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}/versions", wrapper.ApplyOrgSkill)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}/versions/{version}", wrapper.GetOrgSkillVersion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/skills", wrapper.ListSeatSkills)

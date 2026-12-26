@@ -47,6 +47,8 @@ type coworkHTTP struct {
 	// person may not do, and orgs keeps the organizations.
 	decisions *currentDecisions
 	orgs      *orgpg.Store
+	// api is the server, for a route a test configures.
+	api *api.Server
 }
 
 func newCoworkHTTP(t *testing.T) *coworkHTTP {
@@ -76,7 +78,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		h.tokens[name] = token
 	}
 	h.decisions, h.orgs = newCurrentDecisions(p), orgs
-	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
+	h.api = api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
 		sessions, nil, nil, nil, nil, h.decisions,
 		cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
@@ -84,7 +86,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		WithCowork(h.store).
 		WithSkills(h.store).
 		WithSeats(seatpg.New(p))
-	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
+	handler := apigen.HandlerWithOptions(h.api, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},
 	})

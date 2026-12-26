@@ -304,6 +304,10 @@ api:
   # Annotations on the api pod, for whatever the deployment uses to put
   # the signing key file there, such as OpenBao Agent's injector.
   podAnnotations: {}
+  # Where `serve api` reads garam's list of public skills (ADR-0431),
+  # at start and hourly. An https address. Empty, the public skills are
+  # off and no request leaves for the list.
+  skillCatalogUrl: "https://dl.garam.sh/garam/skills/v1/catalog.json"
   resources: {}
 
 # garam's own OIDC issuer and the first-party services' keys

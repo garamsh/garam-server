@@ -14,7 +14,3 @@ output-options:
     - listChatCards
     - answerChatCard
     - listMyChatCards
-    # Public skills, and the version of a skill in use.
-    - listPublicSkills
-    - addPublicSkill
-    - getCurrentOrgSkill

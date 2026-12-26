@@ -67,6 +67,11 @@ var readableColumns = []string{
 	"cowork_space_keys.org_grn", "cowork_space_keys.owner_grn", "cowork_space_keys.user_grn", "cowork_space_keys.wrapped",
 	"cowork_task_laters.user_grn", "cowork_task_moves.by_grn", "cowork_task_people.who_grn",
 	"org_skill_versions.applied_by", "org_skill_versions.org_grn",
+	// Where a public skill's version came from, which is published.
+	"org_skill_versions.source_skill", "org_skill_versions.source_sha256",
+	"org_skill_versions.source_author", "org_skill_versions.source_repository",
+	"org_skill_versions.source_commit", "org_skill_versions.source_license",
+	"org_skill_versions.source_license_text",
 	"org_skill_acceptances.accepted_by", "org_skill_acceptances.bot_grn",
 	"org_skills.changed_by", "org_skills.org_grn", "org_skills.teams",
 }
