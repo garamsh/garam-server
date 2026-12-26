@@ -172,6 +172,10 @@ type Service interface {
 	Create(ctx context.Context, w Write, name string, body Body) error
 	// AppendVersion stores a further version and returns its number.
 	AppendVersion(ctx context.Context, w Write, body Body) (int32, error)
+	// Check says what a save of the draft would refuse and reads its
+	// choices, storing nothing. The service decides whether the writer
+	// may write the kind.
+	Check(ctx context.Context, writer, org grn.GRN, kind Kind, draft Draft) (Report, error)
 	// Activate makes the default version the policy's decision.
 	Activate(ctx context.Context, w Write) error
 	// RollBack makes an earlier version the default.
