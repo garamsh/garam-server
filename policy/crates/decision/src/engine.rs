@@ -2,7 +2,8 @@ use std::str::FromStr;
 
 use cedar_policy::{
     Authorizer, Context, Effect, Entities, EntityId, EntityTypeName, EntityUid, EvalResult, Policy,
-    PolicyId, PolicySet, Request, RequestValidationError, Schema, ValidationMode, Validator,
+    PolicyId, PolicySet, Request, RequestValidationError, Schema, ValidationError, ValidationMode,
+    Validator,
 };
 use manifest::Manifests;
 
@@ -197,6 +198,15 @@ impl Engine {
             .map(ToString::to_string)
             .collect();
         Err(Error::Validation(errors.join("; ")))
+    }
+
+    /// Each fault [`Engine::validate`] refuses `own` for, with its
+    /// place in the policy's text.
+    pub fn faults(&self, own: &Policy) -> Result<Vec<ValidationError>, Error> {
+        let policies = self.compose(&[], std::slice::from_ref(own))?;
+        let validation =
+            Validator::new(self.schema.clone()).validate(&policies.0, ValidationMode::Strict);
+        Ok(validation.validation_errors().cloned().collect())
     }
 
     /// Reads what a question needs from the service's own stores and

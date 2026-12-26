@@ -4,6 +4,8 @@
 //! the schema admits is written (ADR-0130, ADR-0144).
 
 mod body;
+mod check;
+mod choices;
 mod error;
 mod link_name;
 mod permit_right;
@@ -11,6 +13,8 @@ mod postgres;
 mod step;
 
 pub use body::{Body, BodyKind, Content};
+pub use check::{Checked, Draft, Problem, Report, check};
+pub use choices::{Choices, Condition, Named, Target};
 pub use error::Error;
 pub use link_name::{
     DOCUMENT_PREFIX, bot_owner_link_policy, is_document_policy, link_policy, names_document_policy,

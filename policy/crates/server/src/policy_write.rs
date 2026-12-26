@@ -89,7 +89,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
     /// from storage now. A denial is recorded where `asked_by` names
     /// the caller: the evidence a writer holds a role is the service's
     /// own probe of it, and is not.
-    async fn allowed(
+    pub(crate) async fn allowed(
         &self,
         asked_by: Option<&Principal>,
         org: &OrgGrn,
@@ -592,7 +592,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
 
     /// The store, for a caller the write RPCs are for: the platform.
     /// A scoped caller is refused whole, reads included.
-    fn reachable(&self, principal: &Principal) -> Result<&PolicyStore, ServiceError> {
+    pub(crate) fn reachable(&self, principal: &Principal) -> Result<&PolicyStore, ServiceError> {
         platform_only(principal, "a policy write")?;
         self.store()
     }
@@ -746,7 +746,7 @@ fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
 }
 
 /// The organization a request names: `grn:root/iam/org/<slug>`.
-fn org_of(grn: &str) -> Result<OrgGrn, ServiceError> {
+pub(crate) fn org_of(grn: &str) -> Result<OrgGrn, ServiceError> {
     let org = OrgGrn::new(grn);
     if org.as_str() == format!("grn:root/iam/org/{}", org.slug()) && is_slug(org.slug()) {
         return Ok(org);

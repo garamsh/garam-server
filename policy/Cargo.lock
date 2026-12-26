@@ -1155,7 +1155,9 @@ version = "0.0.0"
 dependencies = [
  "audit",
  "cedar-policy",
+ "cedar-policy-formatter",
  "decision",
+ "miette",
  "serde",
  "serde_json",
  "sha2 0.11.3",

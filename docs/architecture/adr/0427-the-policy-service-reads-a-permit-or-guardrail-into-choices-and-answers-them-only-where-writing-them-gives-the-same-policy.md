@@ -31,7 +31,9 @@ policy service does for it.
 3. **There is one written form of choices.** One `who` or `where` is in
    the scope, `is T in` where the item is a kind inside an entity. Several are in one `when` block as alternatives, and each
    list is its own condition. Several actions are a list in the scope.
-   Each `when` entry compares one context key with one value. A permit's
+   Each `when` entry compares one context key with one value. Within
+   who, the actions and where any one suffices; every entry of `when`
+   must hold. A permit's
    scope always names a resource of the organization or its `Org`.
 4. **A text is read by writing it again.** The service takes the choices
    the syntax tree suggests, writes them in that form, parses the result

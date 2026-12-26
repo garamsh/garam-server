@@ -1159,11 +1159,11 @@ before asking a role link it derives from a membership, a user in
 organization scope or a team or project linked to itself, so a user's
 organization role stays the membership's.
 
-**A check stores nothing.** Decided and not yet built: the platform
-relays a permit's or guardrail's text, or choices, to the policy
-service's `CheckPolicy`, which asks the right a write asks, runs the
-write's checks and answers the problems by place, the text laid out,
-and choices only where writing them gives the same policy
+**A check stores nothing.** The policy service's `CheckPolicy` takes a
+permit's or guardrail's text, or choices, asks the right a write asks,
+runs the write's checks and answers the problems by place, the text
+laid out, and choices only where writing them gives the same policy.
+Decided and not yet built: the platform relaying it
 ([ADR-0427](./adr/0427-the-policy-service-reads-a-permit-or-guardrail-into-choices-and-answers-them-only-where-writing-them-gives-the-same-policy.md)).
 
 **The earlier engine's policy endpoints are removed.**

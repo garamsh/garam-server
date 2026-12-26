@@ -17,6 +17,15 @@ pub struct PermitRight {
 }
 
 impl PermitRight {
+    /// A right no evaluation gave, for a test of what takes one.
+    #[cfg(test)]
+    pub(crate) fn assumed(org: OrgGrn) -> Self {
+        Self {
+            org,
+            writer: "grn:acme/iam/user/owen".to_owned(),
+        }
+    }
+
     /// Evaluates `iam:permit.write` on `org`'s `Org` for `writer`, a
     /// user or a bot, against the system tier, the organization's
     /// role links and `forbid` guardrails and its entities. Its
