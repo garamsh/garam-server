@@ -20,50 +20,55 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
 	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/seat/postgres/db"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store keeps seats.
+// Store keeps seats, and what waits at them sealed under the space key
+// of their organization.
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
+	keys sealedtext.KeySpace
 }
 
 var _ seat.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
-
-// step is a transaction that holds an organization's lock.
-type step struct {
-	q   *db.Queries
-	tx  pgx.Tx
-	org grn.GRN
+// New constructs a Postgres-backed store that seals and opens what waits
+// with keys.
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
+	return &Store{pool: pool, q: db.New(pool), keys: keys}
 }
 
+// step is a transaction that holds an organization's lock, with the
+// space keys.
+type step struct {
+	q    *db.Queries
+	tx   pgx.Tx
+	org  grn.GRN
+	keys seal.Keys
+}
+
+// step runs do in one, and again where a key had to be fetched, so do
+// sets what it leaves outside it anew.
 func (s *Store) step(ctx context.Context, org grn.GRN, do func(t step) error) error {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return errorx.Wrap(err, "begin", errorx.KindUnavailable)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	t := step{q: s.q.WithTx(tx), tx: tx, org: org}
-	if err := t.q.LockOrg(ctx, org.String()); err != nil {
-		return pgxerr.Classify(err, "lock organization", nil, nil)
-	}
-	if err := do(t); err != nil {
-		return err
-	}
-	if err := policyfeedpg.Record(ctx, tx); err != nil {
-		return err
-	}
-	return pgxerr.Classify(tx.Commit(ctx), "commit", nil, nil)
+	return s.keys.WithSpaceKeys(ctx, "step on a seat", func(tx pgx.Tx, keys seal.Keys) error {
+		t := step{q: s.q.WithTx(tx), tx: tx, org: org, keys: keys}
+		if err := t.q.LockOrg(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock organization", nil, nil)
+		}
+		if err := do(t); err != nil {
+			return err
+		}
+		return policyfeedpg.Record(ctx, tx)
+	})
 }
 
 // seat holds the row of a seat.
@@ -125,9 +130,42 @@ func (t step) move(ctx context.Context, p db.MoveParams, by grn.GRN) error {
 // and nobody is in it, or deletes it where it goes.
 func (t step) leave(ctx context.Context, address string, to seat.State) error {
 	if to == seat.Gone {
-		return pgxerr.Classify(t.q.DeleteSeat(ctx, address), "delete seat", nil, nil)
+		return t.deleteSeat(ctx, address)
 	}
 	return pgxerr.Classify(t.q.SetState(ctx, db.SetStateParams{State: string(to), Grn: address}), "write state", nil, nil)
+}
+
+// deleteSeat deletes a seat, once who wrote what waits at it is told that
+// it came to nobody. The trigger that tells them of a seat the database
+// deletes finds nothing left to tell.
+func (t step) deleteSeat(ctx context.Context, address string) error {
+	seatGRN, err := parse(address)
+	if err != nil {
+		return err
+	}
+	rows, err := t.q.Undelivered(ctx, db.UndeliveredParams{OrgGrn: t.org.String(), SeatGrn: address})
+	if err != nil {
+		return pgxerr.Classify(err, "read what waits", nil, nil)
+	}
+	kept := make([]sealedtext.Kept, len(rows))
+	for i, r := range rows {
+		if kept[i], err = keptMail(seatGRN, r.ID, sealedtext.Text{Plain: r.Body, Sealed: r.BodySealed, Version: r.KeyVersion}); err != nil {
+			return err
+		}
+	}
+	said, err := sealedtext.Open(ctx, t.keys, kept...)
+	if err != nil {
+		return err
+	}
+	for i, r := range rows {
+		if err := tell(ctx, t.q, t.keys, seatGRN, r.Who, seat.Undelivered(r.Bot, said[i].Text)); err != nil {
+			return err
+		}
+	}
+	if err := t.q.DropMail(ctx, address); err != nil {
+		return pgxerr.Classify(err, "delete what waits", nil, nil)
+	}
+	return pgxerr.Classify(t.q.DeleteSeat(ctx, address), "delete seat", nil, nil)
 }
 
 // endRegistration ends the registration a seat or a request names, where
@@ -381,8 +419,8 @@ func (s *Store) Delete(ctx context.Context, org, address, by grn.GRN, version in
 				return pgxerr.Classify(err, "read live request", nil, nil)
 			}
 		}
-		if err := t.q.DeleteSeat(ctx, held.Grn); err != nil {
-			return pgxerr.Classify(err, "delete seat", nil, nil)
+		if err := t.deleteSeat(ctx, held.Grn); err != nil {
+			return err
 		}
 		if err := t.endRegistration(ctx, ends); err != nil {
 			return err

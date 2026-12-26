@@ -62,7 +62,7 @@ func TestBotModelUsage_KeepsAnEventOnceForABotPlacedOnTheRecord(t *testing.T) {
 		"e-1 counts once, e-2 beside it, e-3 a limit")
 	assert.Equal(t, at, m.LastLimitAt)
 
-	events, err := orgeventpg.New(p).Events(ctx, org, listfilter.Filter{})
+	events, err := orgeventpg.New(p, keySpace(t, p)).Events(ctx, org, listfilter.Filter{})
 	require.NoError(t, err)
 	var limits []orgevent.Event
 	for _, e := range events {

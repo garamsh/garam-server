@@ -10,14 +10,10 @@ import {
   type Refusal,
   type TaskPort,
 } from "@garam/design/cowork/port/port.ts";
-import { QuestionCard } from "@garam/design/cowork/task/question.tsx";
-import {
-  beginningOf,
-  TaskReply,
-} from "@garam/design/cowork/task/task-window.tsx";
+import { beginningOf } from "@garam/design/cowork/task/task-window.tsx";
 import { partyOf } from "@garam/design/inbox/party.ts";
+import { InboxTaskReading } from "@garam/design/inbox/task-reading.tsx";
 import { lookOfAnswer } from "@garam/design/lib/bot-look";
-import { InboxTaskPane } from "@garam/design/inbox/task-pane.tsx";
 import { Button } from "@garam/design/ui/button";
 import {
   useCallback,
@@ -256,8 +252,6 @@ export function TaskPane({
     );
   }
   const problem = refused ?? failed;
-  // The server drops it as its time passes.
-  const later = task.later !== undefined;
   const organization = task.orgName || task.org;
   // The person's own name is never said to them.
   const nameOf = (party: Party) =>
@@ -271,7 +265,11 @@ export function TaskPane({
 
   return (
     <CoworkProvider env={env}>
-      <InboxTaskPane
+      <InboxTaskReading
+        t={t}
+        task={task}
+        questions={shown}
+        changed={found.refresh}
         avatar={
           <>
             {back}
@@ -291,83 +289,53 @@ export function TaskPane({
         }
         name={name}
         organization={organization}
-        actions={[
-          {
-            key: "cowork",
-            label: t("tasks.openInCowork"),
-            href: coworkHref(org, task.page),
-            link: IntentLink,
-          },
-          ...(["finish", "reopen"] as const)
-            .filter((one) => task.moves.includes(one))
-            .map((one) => ({
-              key: one,
-              label: t(one === "finish" ? "tasks.finish" : "tasks.reopen"),
-              disabled: moving,
-              run: () =>
-                void move(() =>
-                  port.moveTask(task.page, { move: one, over: task.last.id }),
-                ),
-            })),
-          ...(later || task.stage === "yours"
-            ? [
-                {
-                  key: "later",
-                  label: t(later ? "tasks.resume" : "tasks.later"),
-                  disabled: moving,
-                  run: () =>
-                    void move(() =>
-                      telling(
-                        answered(
-                          later
-                            ? resumeTask(org, task.page)
-                            : deferTask(
-                                org,
-                                task.page,
-                                new Date(Date.now() + LATER_MS).toISOString(),
-                              ),
-                        ),
-                      ),
-                    ),
-                },
-              ]
-            : []),
-        ]}
-        beginning={beginning}
-        stage={task.stage}
-        title={task.title || t("tasks.untitled")}
-        state={t(`cowork.task.stage.${task.stage}`)}
-        headingRef={title}
-        problem={problem && t(`cowork.task.task.failed.${problem}`)}
-        foot={
-          foot === "comment" ? (
-            <TaskReply
-              page={task.page}
-              label={
-                who.id === person ? t("cowork.comment.reply") : replyTo(who)
-              }
-              tall
-            />
-          ) : (
-            foot && <div ref={setReplyAt} />
+        open={{
+          key: "cowork",
+          label: t("tasks.openInCowork"),
+          href: coworkHref(org, task.page),
+          link: IntentLink,
+        }}
+        moving={moving}
+        move={(to) =>
+          void move(() =>
+            port.moveTask(task.page, { move: to, over: task.last.id }),
           )
         }
-      >
-        {shown.map((question) => (
-          <QuestionCard
-            key={question.id}
-            page={task.page}
-            question={question}
-            changed={found.refresh}
-            hug
-            answerIn={
-              question.id === foot
-                ? { place: replyAt, label: replyTo(question.by) }
-                : undefined
-            }
-          />
-        ))}
-      </InboxTaskPane>
+        putOff={() =>
+          void move(() =>
+            telling(
+              answered(
+                task.later !== undefined
+                  ? resumeTask(org, task.page)
+                  : deferTask(
+                      org,
+                      task.page,
+                      new Date(Date.now() + LATER_MS).toISOString(),
+                    ),
+              ),
+            ),
+          )
+        }
+        beginning={beginning}
+        headingRef={title}
+        problem={problem}
+        foot={
+          foot === "comment"
+            ? {
+                comment: {
+                  label:
+                    who.id === person
+                      ? t("cowork.comment.reply")
+                      : replyTo(who),
+                },
+              }
+            : foot
+              ? { answers: foot, label: replyTo }
+              : undefined
+        }
+        footPlace={replyAt}
+        setFootPlace={setReplyAt}
+      />
     </CoworkProvider>
   );
 }

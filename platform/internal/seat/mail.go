@@ -30,6 +30,32 @@ type Mail struct {
 	CreatedAt time.Time
 }
 
+// begunRunes is how much of a piece the notice that it was not delivered
+// repeats.
+const begunRunes = 200
+
+// Undelivered is what who wrote body, or the owner of bot, which wrote
+// it, is told when the seat it waited at is deleted. An empty body is one
+// that cannot be read, and nothing is said of how it began.
+func Undelivered(bot, body string) string {
+	said := "What was written to this seat was not delivered: the seat was deleted while no bot was in it. " +
+		"Write to somebody else in the organization if it still needs an answer."
+	if bot != "" {
+		said = `Your bot "` + bot + `" wrote to this seat. ` + said
+	}
+	if body == "" {
+		return said
+	}
+	begun := []rune(body)
+	return said + "\n\nIt began: " + string(begun[:min(len(begun), begunRunes)])
+}
+
+// Declined is what who answers for a seat is told when member declines to
+// put a bot in it.
+func Declined(member, seat string) string {
+	return member + ` declined to put a bot in the seat "` + seat + `". The seat is open again.`
+}
+
 // Waiting is what waits for the next bot of a seat, and none of its
 // words.
 type Waiting struct {

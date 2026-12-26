@@ -33,6 +33,7 @@ const SAYS_IT: ReadonlySet<CoworkReadName> = new Set<CoworkReadName>([
   "getPage",
   "listPages",
   "listChildren",
+  "listFilePages",
   "queryView",
   "listVersions",
   "listPageBlocks",
@@ -95,6 +96,7 @@ function over<F extends (...args: never[]) => Promise<unknown>>(
 
 export const getPage = over<typeof pages.getPage>("getPage");
 export const listPages = over<typeof pages.listPages>("listPages");
+export const listFilePages = over<typeof pages.listFilePages>("listFilePages");
 export const listChildren = over<typeof pages.listChildren>("listChildren");
 export const queryView = over<typeof pages.queryView>("queryView");
 export const listVersions = over<typeof pages.listVersions>("listVersions");

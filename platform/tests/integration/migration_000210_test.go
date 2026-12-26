@@ -74,7 +74,7 @@ func TestMigration000210_WhatIsRegisteredGetsItsSeat(t *testing.T) {
 	execSQL(t, p, `INSERT INTO audit_send_events (sender_grn, recipient_grn, sender_org, decision, recorded_at, owner_grn)
 		VALUES ($1, $2, $3, 'refused', now(), $2)`, botOf(unsure), bob.String(), org.String())
 
-	registrations, seats := registrationpg.New(p), seatpg.New(p)
+	registrations, seats := registrationpg.New(p, keySpace(t, p)), seatpg.New(p, keySpace(t, p))
 	check := func(t *testing.T) {
 		s, err := seats.Get(ctx, org, seatIn(active))
 		require.NoError(t, err)

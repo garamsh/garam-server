@@ -38,3 +38,17 @@ type RegisteredBotAccessTrace struct {
 	OpenedAt   pgtype.Timestamptz
 	RecordedAt pgtype.Timestamptz
 }
+
+type RegisteredBotMail struct {
+	ID         string
+	BotGrn     string
+	PersonGrn  pgtype.Text
+	Direction  string
+	Body       string
+	InReplyTo  pgtype.Text
+	CreatedAt  pgtype.Timestamptz
+	TakenAt    pgtype.Timestamptz
+	FromBotGrn pgtype.Text
+	BodySealed []byte
+	KeyVersion int32
+}

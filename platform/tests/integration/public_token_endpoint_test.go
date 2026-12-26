@@ -37,6 +37,7 @@ func TestPublicTokenEndpoint_ACallerOutsideRegistersAndExchangesThere(t *testing
 	_, sealer := keyEncryptionKey(t)
 	presented := loopbackCertificate(t)
 	srv, err := cli.NewMachineServer(p, cli.MachineConfig{
+		SpaceKeys:   keySpace(t, p),
 		Sealer:      sealer,
 		Issuer:      issuer,
 		Certificate: presented,

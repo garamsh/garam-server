@@ -116,21 +116,30 @@ func (q *Queries) AddProjectMember(ctx context.Context, arg AddProjectMemberPara
 }
 
 const answerTeamMail = `-- name: AnswerTeamMail :exec
-INSERT INTO team_mail (org_grn, team_grn, team_name, direction, by_garam, for_grn, body, in_reply_to)
-SELECT m.org_grn, m.team_grn, g.name, 'out', true, m.writer_grn, $1, m.id
+INSERT INTO team_mail (id, org_grn, team_grn, team_name, direction, by_garam, for_grn, body, body_sealed, key_version, in_reply_to)
+SELECT $1, m.org_grn, m.team_grn, g.name, 'out', true, m.writer_grn, $2, $3, $4, m.id
 FROM team_mail m JOIN groups g ON g.grn = m.team_grn
-WHERE m.team_grn = $2 AND m.direction = 'in' AND m.answered_at IS NULL
+WHERE m.id = $5
 `
 
 type AnswerTeamMailParams struct {
-	Body string
-	Grn  string
+	ID         string
+	Body       string
+	BodySealed []byte
+	KeyVersion int32
+	Piece      string
 }
 
-// garam answers each piece of the group's mail that nobody did, before
-// the group is deleted: nobody is left to (ADR-0394 decision 9).
+// garam answers a piece of the group's mail that nobody did, before the
+// group is deleted: nobody is left to (ADR-0394 decision 9).
 func (q *Queries) AnswerTeamMail(ctx context.Context, arg AnswerTeamMailParams) error {
-	_, err := q.db.Exec(ctx, answerTeamMail, arg.Body, arg.Grn)
+	_, err := q.db.Exec(ctx, answerTeamMail,
+		arg.ID,
+		arg.Body,
+		arg.BodySealed,
+		arg.KeyVersion,
+		arg.Piece,
+	)
 	return err
 }
 
@@ -2017,6 +2026,36 @@ func (q *Queries) TeamContactReceives(ctx context.Context, arg TeamContactReceiv
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const unansweredTeamMail = `-- name: UnansweredTeamMail :many
+SELECT id, org_grn FROM team_mail WHERE team_grn = $1 AND direction = 'in' AND answered_at IS NULL
+ORDER BY created_at, id
+`
+
+type UnansweredTeamMailRow struct {
+	ID     string
+	OrgGrn string
+}
+
+func (q *Queries) UnansweredTeamMail(ctx context.Context, grn string) ([]UnansweredTeamMailRow, error) {
+	rows, err := q.db.Query(ctx, unansweredTeamMail, grn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnansweredTeamMailRow
+	for rows.Next() {
+		var i UnansweredTeamMailRow
+		if err := rows.Scan(&i.ID, &i.OrgGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unmanagedPages = `-- name: UnmanagedPages :many

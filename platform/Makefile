@@ -7,7 +7,7 @@ include ../tooling/make/go.mk
 include ../tooling/make/stack.mk
 
 .PHONY: ci format lint test build gen check-gen stack-up suites suites-parts integration shards-check
-.PHONY: policy-service e2e mutation compile-cache
+.PHONY: policy-service e2e rehearse-messages mutation compile-cache
 
 # A third tool directive on the terms go.mk states, and the only one no
 # whole-set name reaches: `mutation` is invoked by hand and by nothing
@@ -203,6 +203,23 @@ e2e:
 	GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' GARAM_TEST_POLICY_ADDR='$(POLICY_HOST_ADDR)' \
 		GARAM_TEST_POLICY_CA='$(POLICY_LOCAL_DIR)/ca.pem' GARAM_TEST_POLICY_KEY='$(POLICY_LOCAL_DIR)/signing.pem' \
 		go test -count=1 $(E2E_PKGS)
+
+# rehearse-messages takes a made-up database of the release BEFORE names,
+# a commit, whose migrations this one adds to, through the migrations and
+# the sealing of its messages and back, killing each half way, and
+# compares what each release reads (deployment-needs.md §Cowork root
+# key). It needs what e2e does and the shell of its Postgres, whose files
+# and log it searches. It is run by hand before a deployment, so the tag
+# keeps it out of `e2e`.
+rehearse-messages:
+	@test -n '$(BEFORE)' || { echo "rehearse-messages: name the release before, as in make -C platform rehearse-messages BEFORE=v0.1.4" >&2; exit 1; }
+	@test -n '$(TEST_DATABASE_URL)' && test -n '$(DB_CONTAINER)' || { echo "rehearse-messages: no postgres published on this host — run make -C platform stack-up" >&2; exit 1; }
+	@test -n '$(POLICY_HOST_ADDR)' || { echo "rehearse-messages: no policy service published on this host — run make -C platform stack-up" >&2; exit 1; }
+	@test -r '$(POLICY_LOCAL_DIR)/ca.pem' && test -r '$(POLICY_LOCAL_DIR)/signing.pem' || { echo "rehearse-messages: no ca.pem and signing.pem in $(POLICY_LOCAL_DIR) — run make -C platform stack-up" >&2; exit 1; }
+	GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' GARAM_TEST_POLICY_ADDR='$(POLICY_HOST_ADDR)' \
+		GARAM_TEST_POLICY_CA='$(POLICY_LOCAL_DIR)/ca.pem' GARAM_TEST_POLICY_KEY='$(POLICY_LOCAL_DIR)/signing.pem' \
+		GARAM_TEST_DB_CONTAINER='$(DB_CONTAINER)' GARAM_REHEARSE_BEFORE='$(BEFORE)' \
+		go test -count=1 -v -tags rehearse -run '^TestRehearseMessages$$' ./tests/e2e/
 
 # mutation runs gremlins over internal/ and reports the mutants no test
 # noticed; docs/architecture/README.md §Operation records why it is in
