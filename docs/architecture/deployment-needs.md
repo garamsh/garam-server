@@ -985,9 +985,10 @@ one space with `--owner <GRN>`; `serve api` seals the rows again and
 deletes the old keys, and `garam cowork status` shows how far it is.
 
 While a deployment is gone back to a release that has no
-`bot_chat_works` and `bot_chat_steps` (before migration 000222), no
-space key is rotated: that release seals none of their rows again and
-deletes the old key, after which their words do not open.
+`bot_chat_works` and `bot_chat_steps` (before migration 000222), or no
+`bot_work_names` (before migration 000227), no space key is rotated:
+that release seals none of their rows again and deletes the old key,
+after which what they hold does not open.
 
 **A key that does not open.** `garam cowork status` ends its line with
 `does not open: data_loss`, and `serve api` logs `the sealing goes past

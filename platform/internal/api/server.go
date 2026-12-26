@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -132,8 +133,10 @@ type Server struct {
 	// server follows none.
 	presenceStream *presenceStream
 	// works are the works of chat turns, nil where the server keeps none.
-	works  *workViews
-	cowork document.NodeStore
+	works *workViews
+	// workNames keeps the names PC bots gave their works (ADR-0418).
+	workNames botwork.Store
+	cowork    document.NodeStore
 	// titles holds the pages' titles a status names.
 	titles pageTitles
 	// orgReadWithin is the time one organization of a list has, zero for

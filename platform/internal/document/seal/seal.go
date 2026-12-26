@@ -51,6 +51,9 @@ var (
 	// Webhooks are the addresses that start a person's automations, whose
 	// key seals the secret and what the requests there say.
 	Webhooks = Scope{Info: "garam webhook 1", Value: "garam webhook value 1"}
+	// WorkNames are the names the bots of a person's PC gave their works
+	// (ADR-0418 decision 11).
+	WorkNames = Scope{Info: "garam bot work name 1", Value: "garam bot work name value 1"}
 )
 
 // ErrSealed is a value that does not open where it stands: it was
