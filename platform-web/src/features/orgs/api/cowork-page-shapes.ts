@@ -77,6 +77,7 @@ export const PageShape = z.object({
     views: z.array(View),
     template: z.string().optional(),
     folder: z.boolean().optional(),
+    asTemplate: z.boolean().optional(),
   }),
   access: z.object({
     role: z.enum(["view", "comment", "edit", "manage"]),
