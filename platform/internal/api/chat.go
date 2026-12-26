@@ -406,9 +406,29 @@ func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 		out.Bots = append(out.Bots, apigen.ChatBot{
 			Grn: b.GRN, Name: b.Name, Namespace: b.Namespace,
 			Instance: b.Instance, InstanceName: b.InstanceName, Ai: ai,
+			Availability: s.chatAvailability(r.Context(), target),
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// chatAvailability is target's availability as the chat's list carries
+// it, so a screen marks every bot it lists from one read. Nil where it
+// was not judged: the bot is listed all the same.
+func (s *Server) chatAvailability(ctx context.Context, target grn.GRN) *apigen.ChatBotAvailability {
+	if s.availability == nil {
+		return nil
+	}
+	a, err := s.availability.Watch(ctx, target, nil, 0)
+	if err != nil {
+		slog.WarnContext(ctx, "a chat bot is listed without its availability",
+			slog.String("bot", target.String()), slog.String("error", err.Error()))
+		return nil
+	}
+	return &apigen.ChatBotAvailability{
+		Status: apigen.ChatBotAvailabilityStatus(a.Verdict.Status),
+		Reason: a.Verdict.Reason,
+	}
 }
 
 // declaredAI is the AI b's declaration reads as, with the company of

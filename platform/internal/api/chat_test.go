@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -853,6 +854,34 @@ func TestChat_AMemberListsOnlyTheClusterBotsTheyMayChatWith(t *testing.T) {
 
 	f.allowed[permission{userGRNOf("member-sub"), org.ActionChatRead}] = false
 	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", f.path("/chat/bots"), "", f.member).Code, "listing is reading the chat")
+}
+
+// A screen marks each listed bot from the one read, so the list carries
+// garam's judgement of it; a bot with none is listed all the same.
+func TestChat_AClusterBotIsListedWithWhetherItCanTakeAMessage(t *testing.T) {
+	f := newChatFixture(t)
+	allowed, _ := f.clusterBots(t)
+
+	list := func() *apigen.ChatBotAvailability {
+		rec := f.do(t, "GET", f.path("/chat/bots"), "", f.member)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		got := decodeBody[apigen.ChatBotList](t, rec).Bots
+		require.Len(t, got, 1)
+		return got[0].Availability
+	}
+	assert.Nil(t, list(), "nothing judged is nothing said")
+
+	id, err := grn.Parse(allowed.GRN)
+	require.NoError(t, err)
+	place, err := grn.Parse(allowed.Instance)
+	require.NoError(t, err)
+	f.availability.set(bot.Availability{
+		Bot: id, Place: place, Since: time.Now(), Version: 1,
+		Verdict: bot.Verdict{Status: bot.AvailabilityFalse, Reason: "Stopped"},
+	})
+	assert.Equal(t, &apigen.ChatBotAvailability{
+		Status: apigen.ChatBotAvailabilityStatusFalse, Reason: "Stopped",
+	}, list())
 }
 
 func TestChat_AClusterBotSaysTheAIItsDeclarationReadsAs(t *testing.T) {

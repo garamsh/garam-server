@@ -622,6 +622,27 @@ func (e ChangeEventChange) Valid() bool {
 	}
 }
 
+// Defines values for ChatBotAvailabilityStatus.
+const (
+	ChatBotAvailabilityStatusFalse   ChatBotAvailabilityStatus = "False"
+	ChatBotAvailabilityStatusTrue    ChatBotAvailabilityStatus = "True"
+	ChatBotAvailabilityStatusUnknown ChatBotAvailabilityStatus = "Unknown"
+)
+
+// Valid indicates whether the value is a known member of the ChatBotAvailabilityStatus enum.
+func (e ChatBotAvailabilityStatus) Valid() bool {
+	switch e {
+	case ChatBotAvailabilityStatusFalse:
+		return true
+	case ChatBotAvailabilityStatusTrue:
+		return true
+	case ChatBotAvailabilityStatusUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChatMessageKind.
 const (
 	ChatMessageKindChat ChatMessageKind = "chat"
@@ -4555,6 +4576,9 @@ type ChatBot struct {
 	// Ai Which AI runs a bot. It is shown, and nothing is decided by it. A bot whose AI garam was not told carries none.
 	Ai *BotAI `json:"ai,omitempty"`
 
+	// Availability Whether the bot can take a message, as `getBotAvailability` judges it (ADR-0197). Absent where garam did not judge it, which says nothing of the bot.
+	Availability *ChatBotAvailability `json:"availability,omitempty"`
+
 	// Grn The bot's GRN, `grn:<org>/iam/bot/<declaration id>`, which a chat names as `to` or `with`.
 	//
 	// Example: grn:acme/iam/bot/decl-0123456789abcdef
@@ -4572,6 +4596,18 @@ type ChatBot struct {
 	// Namespace The namespace its declaration places it in.
 	Namespace string `json:"namespace"`
 }
+
+// ChatBotAvailability Whether the bot can take a message, as `getBotAvailability` judges it (ADR-0197). Absent where garam did not judge it, which says nothing of the bot.
+type ChatBotAvailability struct {
+	// Reason As `BotAvailability.reason`.
+	Reason string `json:"reason"`
+
+	// Status As `BotAvailability.status`.
+	Status ChatBotAvailabilityStatus `json:"status"`
+}
+
+// ChatBotAvailabilityStatus As `BotAvailability.status`.
+type ChatBotAvailabilityStatus string
 
 // ChatBotList defines model for ChatBotList.
 type ChatBotList struct {
