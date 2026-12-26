@@ -165,7 +165,8 @@ alone. A webhook is an address outside garam that is to start one
   signature, a bot that is switched off, an account whose deletion was
   asked for and a secret that does not open have one answer, 404, the
   same to the letter; the last is counted by
-  `garam_webhook_secrets_unopened_total`. A signed `ping` is answered and not kept.
+  `garam_webhook_secrets_unopened_total`. A signed `ping` is answered
+  and not kept.
 - **Only the person's own session reaches the rest**
   (`platform/internal/api/webhook.go`), and a secret is in the answer
   that made it alone. The lists choose by the PC in the bot's record. The
