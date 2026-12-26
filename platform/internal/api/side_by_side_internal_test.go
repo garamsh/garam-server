@@ -167,3 +167,18 @@ func TestPresenceSight_AsksWhoMayBeToldOfAtOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, out, 2)
 }
+
+// Internal: no read of the surface can be made to panic from outside.
+func TestSideBySide_AReadThatPanicsFailsItsRequestAlone(t *testing.T) {
+	h := RecoverPanics(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, sideBySide(r,
+			func(*http.Request) error { panic("a defect") },
+			func(*http.Request) error { return nil },
+		))
+	}))
+	w := httptest.NewRecorder()
+
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
