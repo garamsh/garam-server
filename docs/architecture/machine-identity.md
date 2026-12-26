@@ -595,13 +595,15 @@ else.
   deployment-contract.md §The identity issuer is off until it is named
   gives (`platform/internal/identity/issuer_test.go`).
 
-- **An exchange, not a new credential.** A CLI session's access token
-  or a bot's browser token (§Browser tokens) is presented as an RFC
-  8693 `subject_token` of the access-token type, naming one audience.
-  The answer is a JWT of at most 300 seconds, never longer than the
+- **An exchange, not a new credential.** A CLI session's access token or
+  a bot's browser token (§Browser tokens) is presented as an RFC 8693
+  `subject_token` of the access-token type, naming one audience. The
+  answer is a JWT of at most 300 seconds, never longer than the
   subject's session, that the client holds until it lapses and then
-  exchanges again. A refresh token, an ID token and a machine token
-  are refused.
+  exchanges again. A refresh token, an ID token and a machine token are
+  refused. `requested_token_type` is absent, or names that JWT as the
+  access token or as a JWT
+  ([ADR-0433](./adr/0433-the-exchange-of-a-session-takes-a-requested-token-type-that-names-the-token-it-issues-as-an-access-token-too.md)).
 - **Bound to one service.** The audience is one of a closed static
   list held in code, `policy` and `codehub` first; an unknown one
   refuses. A service verifies the token offline against the JWKS and
