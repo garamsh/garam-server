@@ -12,6 +12,7 @@ import { createPolicy, type CreatePolicyState } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { orgHref } from "../../../../../_components/navigation";
 import { ConnectedPolicyEditor } from "../../_components/connected-policy-editor";
+import { ConnectedTryPolicy } from "../../_components/connected-try-policy";
 import type { EditorNames } from "../../_components/editor/model";
 import type { CreatableKind } from "../../_components/policy-actions";
 import { POLICY_KIND_LABEL } from "../../_components/policy-kind";
@@ -108,7 +109,7 @@ export function CreatePolicyForm({
         initialText=""
         names={names}
         error={at === "body" ? message : undefined}
-        footer={({ savable, sentence }) => (
+        footer={({ savable, text, sentence }) => (
           <>
             {sentence && <p>{sentence}</p>}
             {at === "form" && <Refusal>{message}</Refusal>}
@@ -118,6 +119,12 @@ export function CreatePolicyForm({
                   ? t("permissions.new.creating")
                   : t("permissions.create")}
               </Button>
+              <ConnectedTryPolicy
+                org={org}
+                kind={kind}
+                text={text}
+                names={names}
+              />
               <Button asChild variant="ghost">
                 <Link href={orgHref(org, "permissions")}>
                   {t("shared.cancel")}

@@ -16,6 +16,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { orgHref } from "../../../../../../_components/navigation";
 import { PageHeader } from "../../../../../../_components/page-header";
 import { ConnectedPolicyEditor } from "../../../_components/connected-policy-editor";
+import { ConnectedTryPolicy } from "../../../_components/connected-try-policy";
 import type { EditorNames } from "../../../_components/editor/model";
 
 const initialState: CreatePolicyVersionState = { status: "idle" };
@@ -69,7 +70,7 @@ export function NewVersionForm({
             ? state.message
             : undefined
         }
-        header={({ savable, sentence }) => (
+        header={({ savable, text, sentence }) => (
           <>
             <div className="pb-2">
               <PageHeader
@@ -80,6 +81,13 @@ export function NewVersionForm({
                   )
                 }
               >
+                <ConnectedTryPolicy
+                  org={org}
+                  policy={policy}
+                  kind={kind}
+                  text={text}
+                  names={names}
+                />
                 <Button asChild variant="ghost">
                   <Link href={policyHref}>
                     {state.status === "stored"

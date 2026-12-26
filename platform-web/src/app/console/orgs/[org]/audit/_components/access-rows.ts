@@ -89,7 +89,11 @@ export async function readNames(
     const nameOf = personNames(t, members);
     const named = [
       ...members.data.map((member) => member.userGrn),
-      ...records.flatMap((record) => [record.subject, record.resource]),
+      ...records.flatMap((record) => [
+        record.subject,
+        record.resource,
+        record.trial?.by ?? "",
+      ]),
     ];
     for (const grn of named.filter(isPerson)) {
       names.set(`user/${slugFromGrn(grn)}`, nameOf(grn));
@@ -135,7 +139,10 @@ function added(t: Translate, record: AuditRecord): string | undefined {
           to: record.versionTo,
         });
   }
-  if (record.kind === "denial" && record.count > 1) {
+  if (
+    (record.kind === "denial" || record.kind === "trial") &&
+    record.count > 1
+  ) {
     return t("audit.times", { count: record.count });
   }
   return undefined;
@@ -158,18 +165,34 @@ export function recordEntries(
           : t("audit.notStored", { count: record.count })
         : undefined;
     const outcome = t(`audit.outcome.${record.outcome}` as MessageKey);
+    // A trial decided nothing: its row says so before its action, and
+    // carries who asked and both answers in the place of an outcome.
+    const { trial } = record;
+    const tried = trial && [
+      t("audit.trial.by", { who: nameOf(trial.by) ?? trial.by }),
+      t("audit.trial.now", {
+        decision: t(`audit.trial.decision.${trial.now}`),
+      }),
+      t("audit.trial.applied", {
+        decision: t(`audit.trial.decision.${trial.applied}`),
+      }),
+    ];
+    const action = actionWords(t, record.action);
     const policies = record.policyIds.flatMap((id) => nameOf(id) ?? []);
     return {
       id: `record-${record.id}`,
-      title:
-        overflow ??
-        actionWords(t, record.action) ??
-        (record.action || t(`audit.kind.${record.kind}`)),
+      title: trial
+        ? t("audit.trial.title", { action: action ?? record.action })
+        : (overflow ??
+          action ??
+          (record.action || t(`audit.kind.${record.kind}`))),
       detail:
         [
           nameOf(record.subject),
           nameOf(record.resource),
-          outcome.startsWith("audit.outcome.") ? record.outcome : outcome,
+          ...(tried ?? [
+            outcome.startsWith("audit.outcome.") ? record.outcome : outcome,
+          ]),
           added(t, record),
           ...policies,
         ]

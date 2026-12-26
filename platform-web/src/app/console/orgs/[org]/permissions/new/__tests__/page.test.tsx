@@ -33,6 +33,7 @@ const NAMES = {
   bots: [],
   projects: [],
   actions: [],
+  catalogue: [],
 };
 
 const CEDAR = "forbid (principal, action, resource);";

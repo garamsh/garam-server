@@ -1,0 +1,339 @@
+"use client";
+
+import { useId, useState, useTransition } from "react";
+
+import { Button } from "@garam/design/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@garam/design/ui/dialog";
+import { Input } from "@garam/design/ui/input";
+
+import type { MessageKey } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
+
+import { CONTEXT_KEYS, type EditorNames, type Problem } from "./editor/model";
+import { actionLabel, keyLabel } from "./editor/words";
+
+export interface TrialQuestion {
+  subject: { type: string; grn: string };
+  action: string;
+  resource: { type: string; grn: string };
+  context?: Record<string, string>;
+}
+
+type Decision = "allow" | "deny" | "unknown";
+
+/** What one trial answers. */
+export type TrialOutcome =
+  | {
+      status: "ok";
+      problems: Problem[];
+      /** Context keys the question left out; with any, no decision. */
+      needs: string[];
+      now?: Decision;
+      applied?: Decision;
+    }
+  /** Past the minute's bound. */
+  | { status: "busy" }
+  /** Nothing the caller may ask about, there or not. */
+  | { status: "nothing" }
+  | { status: "failed" };
+
+interface Choice {
+  type: string;
+  grn: string;
+  name: string;
+  group: MessageKey;
+}
+
+function choices(
+  type: string,
+  group: MessageKey,
+  all: EditorNames["members"],
+): Choice[] {
+  return all.map(({ grn, name }) => ({ type, group, grn, name }));
+}
+
+function Select({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: readonly { value: string; name: string; group?: string }[];
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  const groups = [...new Set(options.map((option) => option.group))];
+  const items = (group?: string) =>
+    options
+      .filter((option) => option.group === group)
+      .map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.name}
+        </option>
+      ));
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-9 w-full min-w-0 rounded-md border bg-background px-2"
+      >
+        {groups.map((group) =>
+          group === undefined ? (
+            items(group)
+          ) : (
+            <optgroup key={group} label={group}>
+              {items(group)}
+            </optgroup>
+          ),
+        )}
+      </select>
+    </div>
+  );
+}
+
+function Answer({ when, decision }: { when: string; decision: Decision }) {
+  const t = useTranslator();
+  return (
+    <div
+      role="group"
+      aria-label={when}
+      className="flex flex-col gap-1 rounded-[10px] border bg-card px-4 py-3"
+    >
+      <span className="text-muted-foreground">{when}</span>
+      <span
+        className={`text-lg font-medium ${decision === "deny" ? "text-danger" : ""}`}
+      >
+        {t(`permissions.try.${decision}`)}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * One question put to the text as it stands, answered for today and
+ * for after the save (ADR-0441). It reads nothing itself: the names and
+ * the asking are given to it.
+ */
+function Trial({
+  text,
+  names,
+  replaces,
+  ask,
+}: {
+  text: string;
+  names: EditorNames;
+  replaces: boolean;
+  ask: (question: TrialQuestion) => Promise<TrialOutcome>;
+}) {
+  const t = useTranslator();
+  const id = useId();
+  const [subject, setSubject] = useState("");
+  const [action, setAction] = useState("");
+  const [resource, setResource] = useState("");
+  const [context, setContext] = useState<Record<string, string>>({});
+  const [answered, setAnswered] = useState<{
+    of: string;
+    outcome: TrialOutcome;
+  }>();
+  const [pending, startTransition] = useTransition();
+
+  const targets: Choice[] = [
+    ...choices("Iam::Org", "permissions.editor.kind.Iam::Org", [names.org]),
+    ...choices("Iam::Team", "permissions.editor.group.teams", names.teams),
+    ...choices(
+      "Iam::Project",
+      "permissions.editor.group.projects",
+      names.projects,
+    ),
+    ...choices("Iam::Bot", "permissions.editor.group.bots", names.bots),
+  ];
+  const offered = new Set(targets.map((one) => one.type));
+  const askable = (type: string) =>
+    names.catalogue.filter(
+      (one) =>
+        one.principals.includes(type) &&
+        one.resources.some((to) => offered.has(to)),
+    );
+  const subjects = [
+    ...choices("Iam::User", "permissions.editor.group.people", names.members),
+    ...choices("Iam::Bot", "permissions.editor.group.bots", names.bots),
+  ].filter((one) => askable(one.type).length > 0);
+
+  const who = subjects.find((one) => one.grn === subject) ?? subjects[0];
+  const actions = who ? askable(who.type) : [];
+  const does = actions.find((one) => one.name === action) ?? actions[0];
+  const places = targets.filter((one) => does?.resources.includes(one.type));
+  const where = places.find((one) => one.grn === resource) ?? places[0];
+  if (!who || !does || !where) {
+    return <p>{t("permissions.try.noChoice")}</p>;
+  }
+
+  const key = (CONTEXT_KEYS as Record<string, string>)[does.name];
+  const value = key ? (context[key] ?? "") : "";
+  const question: TrialQuestion = {
+    subject: { type: who.type, grn: who.grn },
+    action: does.name,
+    resource: { type: where.type, grn: where.grn },
+    ...(value.trim() === "" ? {} : { context: { [key]: value } }),
+  };
+  // An answer is shown only beside the question and text it was to.
+  const asked = JSON.stringify([text, question]);
+  const outcome = answered?.of === asked ? answered.outcome : undefined;
+  const run = () =>
+    startTransition(async () => {
+      const result = await ask(question).catch((): TrialOutcome => ({
+        status: "failed",
+      }));
+      setAnswered({ of: asked, outcome: result });
+    });
+  const pick = (all: readonly Choice[]) =>
+    all.map((one) => ({
+      value: one.grn,
+      name: one.name,
+      group: t(one.group),
+    }));
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Select
+        label={t("permissions.try.who")}
+        value={who.grn}
+        options={pick(subjects)}
+        onChange={setSubject}
+      />
+      <Select
+        label={t("permissions.try.action")}
+        value={does.name}
+        options={actions.map((one) => ({
+          value: one.name,
+          name: actionLabel(t, one.name),
+        }))}
+        onChange={setAction}
+      />
+      <Select
+        label={t("permissions.try.target")}
+        value={where.grn}
+        options={pick(places)}
+        onChange={setResource}
+      />
+      {key && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-context`}>{keyLabel(t, key)}</label>
+          <Input
+            id={`${id}-context`}
+            value={value}
+            onChange={(event) =>
+              setContext({ ...context, [key]: event.target.value })
+            }
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              run();
+            }}
+          />
+        </div>
+      )}
+      <Button type="button" disabled={pending} onClick={run}>
+        {pending ? t("permissions.try.asking") : t("permissions.try.ask")}
+      </Button>
+      <div aria-live="polite" className="flex flex-col gap-2">
+        {outcome &&
+          (outcome.status !== "ok" ? (
+            <p>{t(`permissions.try.${outcome.status}`)}</p>
+          ) : outcome.problems.length > 0 ? (
+            <>
+              <p>{t("permissions.try.problems")}</p>
+              <ul className="text-danger">
+                {outcome.problems.map((problem, at) => (
+                  <li key={at}>
+                    {problem.line !== undefined &&
+                      `${t("permissions.editor.place", {
+                        line: problem.line,
+                        column: problem.column ?? 1,
+                      })} `}
+                    {problem.message}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : outcome.now && outcome.applied ? (
+            <>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Answer
+                  when={t("permissions.try.now")}
+                  decision={outcome.now}
+                />
+                <Answer
+                  when={t(
+                    replaces
+                      ? "permissions.try.ifDefault"
+                      : "permissions.try.ifActivated",
+                  )}
+                  decision={outcome.applied}
+                />
+              </div>
+              {[outcome.now, outcome.applied].includes("unknown") && (
+                <p className="text-muted-foreground">
+                  {t("permissions.try.unknownNote")}
+                </p>
+              )}
+            </>
+          ) : (
+            <p>
+              {t("permissions.try.needs", {
+                keys: outcome.needs.map((one) => keyLabel(t, one)).join(", "),
+              })}
+            </p>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+/** The button that opens the trial of a text, and the trial itself. */
+export function TryPolicy({
+  text,
+  ...props
+}: {
+  kind: "permit" | "guardrail";
+  text: string;
+  names: EditorNames;
+  /** Whether the text takes the place of a stored policy's version. */
+  replaces: boolean;
+  ask: (question: TrialQuestion) => Promise<TrialOutcome>;
+}) {
+  const t = useTranslator();
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" disabled={text.trim() === ""}>
+          {t("permissions.try.button")}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("permissions.try.title")}</DialogTitle>
+          <DialogDescription>{t("permissions.try.note")}</DialogDescription>
+        </DialogHeader>
+        <Trial
+          text={text}
+          names={props.names}
+          replaces={props.replaces}
+          ask={props.ask}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}

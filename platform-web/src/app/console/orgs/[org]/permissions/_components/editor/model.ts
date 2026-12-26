@@ -36,6 +36,14 @@ export interface EditorNames {
   projects: readonly Named[];
   /** The catalogue's action names, as `iam:org.read`. */
   actions: readonly string[];
+  /** Each of those actions with who may do it and to what. */
+  catalogue: readonly CatalogueAction[];
+}
+
+export interface CatalogueAction {
+  name: string;
+  principals: readonly string[];
+  resources: readonly string[];
 }
 
 /** The lists whose empty form opens the policy to all. */

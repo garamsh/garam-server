@@ -9,7 +9,7 @@ import { useDraft } from "./use-draft";
 import { describe } from "./words";
 
 /** What the page around the editor is told of its text. */
-type EditorState = { savable: boolean; sentence?: string };
+type EditorState = { savable: boolean; text: string; sentence?: string };
 
 /**
  * A permit or a guardrail, written as its text or by the choices above
@@ -52,7 +52,7 @@ export function PolicyEditor({
   return (
     <div className="flex flex-col gap-6">
       <input type="hidden" name="text" value={text} />
-      {header?.({ savable: draft.savable, sentence })}
+      {header?.({ savable: draft.savable, text, sentence })}
       {shown ? (
         <ChoiceCard picking={shown} names={names} onPick={draft.pick} />
       ) : (
@@ -84,7 +84,7 @@ export function PolicyEditor({
                   : "idle"
         }
       />
-      {footer?.({ savable: draft.savable, sentence })}
+      {footer?.({ savable: draft.savable, text, sentence })}
     </div>
   );
 }

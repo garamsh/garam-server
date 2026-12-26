@@ -179,6 +179,7 @@ func (e AppRegistrationInstances) Valid() bool {
 const (
 	AuditRecordKindDenial         AuditRecordKind = "denial"
 	AuditRecordKindDenialOverflow AuditRecordKind = "denial-overflow"
+	AuditRecordKindTrial          AuditRecordKind = "trial"
 	AuditRecordKindWrite          AuditRecordKind = "write"
 )
 
@@ -188,6 +189,8 @@ func (e AuditRecordKind) Valid() bool {
 	case AuditRecordKindDenial:
 		return true
 	case AuditRecordKindDenialOverflow:
+		return true
+	case AuditRecordKindTrial:
 		return true
 	case AuditRecordKindWrite:
 		return true
@@ -2203,6 +2206,27 @@ func (e IamPolicyKind) Valid() bool {
 	}
 }
 
+// Defines values for IamPolicyTrialDecision.
+const (
+	IamPolicyTrialDecisionAllow   IamPolicyTrialDecision = "allow"
+	IamPolicyTrialDecisionDeny    IamPolicyTrialDecision = "deny"
+	IamPolicyTrialDecisionUnknown IamPolicyTrialDecision = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the IamPolicyTrialDecision enum.
+func (e IamPolicyTrialDecision) Valid() bool {
+	switch e {
+	case IamPolicyTrialDecisionAllow:
+		return true
+	case IamPolicyTrialDecisionDeny:
+		return true
+	case IamPolicyTrialDecisionUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IamRoleLinkScope.
 const (
 	IamRoleLinkScopeOrganization  IamRoleLinkScope = "organization"
@@ -3742,16 +3766,16 @@ type AuditRecord struct {
 	FirstAt time.Time `json:"firstAt"`
 	Id      int64     `json:"id"`
 
-	// Kind What an audit record is: one `write` of a policy, the identical `denial`s of one request collapsed with a count, or the `denial-overflow` of a UTC day.
+	// Kind What an audit record is: one `write` of a policy, the identical `denial`s of one request collapsed with a count, the `denial-overflow` of a UTC day, or the identical `trial`s of an unsaved policy by one person, collapsed with a count (ADR-0441).
 	Kind AuditRecordKind `json:"kind"`
 
 	// LastAt When a denial last occurred; a write's `firstAt`.
 	LastAt time.Time `json:"lastAt"`
 
-	// Outcome `deny`, or `created`, `version-added`, `activated`, `rolled-back` or `removed`.
+	// Outcome `deny`, or `created`, `version-added`, `activated`, `rolled-back` or `removed`; `tried` on a trial, which decided nothing.
 	Outcome string `json:"outcome"`
 
-	// PolicyIds The policies of a denial's reasons, `fault` for a reason that is an evaluation fault; for a write, the policy.
+	// PolicyIds The policies of a denial's reasons, `fault` for a reason that is an evaluation fault; for a write, the policy; for a trial, the policy the text would have replaced, if any.
 	PolicyIds []string `json:"policyIds"`
 
 	// Resource The GRN asked about; for a write, the policy's.
@@ -3763,6 +3787,9 @@ type AuditRecord struct {
 	// Subject The GRN of who asked or wrote; empty for a write the service made with no writer and on an overflow record.
 	Subject string `json:"subject"`
 
+	// Trial Who tried an unsaved policy and what was answered, present on a `trial` alone. The record holds no text.
+	Trial *AuditTrial `json:"trial,omitempty"`
+
 	// VersionFrom The default a write moved from, or 0.
 	VersionFrom int32 `json:"versionFrom"`
 
@@ -3770,7 +3797,7 @@ type AuditRecord struct {
 	VersionTo int32 `json:"versionTo"`
 }
 
-// AuditRecordKind What an audit record is: one `write` of a policy, the identical `denial`s of one request collapsed with a count, or the `denial-overflow` of a UTC day.
+// AuditRecordKind What an audit record is: one `write` of a policy, the identical `denial`s of one request collapsed with a count, the `denial-overflow` of a UTC day, or the identical `trial`s of an unsaved policy by one person, collapsed with a count (ADR-0441).
 type AuditRecordKind string
 
 // AuditRecordPage defines model for AuditRecordPage.
@@ -3778,6 +3805,18 @@ type AuditRecordPage struct {
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string       `json:"nextPageToken,omitempty"`
 	Records       []AuditRecord `json:"records"`
+}
+
+// AuditTrial Who tried an unsaved policy and what was answered, present on a `trial` alone. The record holds no text.
+type AuditTrial struct {
+	// Applied `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Applied IamPolicyTrialDecision `json:"applied"`
+
+	// By The GRN of who asked.
+	By string `json:"by"`
+
+	// Now `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Now IamPolicyTrialDecision `json:"now"`
 }
 
 // AuthorizationCodeTokenRequest RFC 6749's access token request under the authorization code grant, with RFC 7636's verifier (ADR-0340).
@@ -5678,6 +5717,15 @@ type CoworkCopyWrite struct {
 	Version int `json:"version"`
 }
 
+// CoworkCursor defines model for CoworkCursor.
+type CoworkCursor struct {
+	// At A Yjs relative position in the node's `content` text, base64 of 200 bytes at most. Absent takes the cursor away.
+	At *[]byte `json:"at,omitempty"`
+
+	// Connection An ID the editor made for this open screen. It tells the person's screens apart, and two people's never meet.
+	Connection openapi_types.UUID `json:"connection"`
+}
+
 // CoworkDateValue A date: a day as `YYYY-MM-DD` or a time in RFC 3339, and an end of the same form not before it.
 type CoworkDateValue struct {
 	End   *string `json:"end,omitempty"`
@@ -5904,6 +5952,24 @@ type CoworkFilesUsage struct {
 
 // CoworkFilterOperator How a condition compares. A text takes `is`, `is_not`, `contains` and `does_not_contain`, ignoring case; a number `is`, `is_not` and the four comparisons; a checkbox `is`; a date `is`, `before`, `after`, `on_or_before` and `on_or_after`, by the time it covers in the query's time zone; a person, a status and a select `is` and `is_not`; people `contains` and `does_not_contain`. Every kind but a checkbox takes `is_empty` and `is_not_empty`, which carry no value (ADR-0363).
 type CoworkFilterOperator string
+
+// CoworkLiveCursor The `data` of a `cursor` event of `streamCoworkLive`: where a person's screen is. A later event of the same `connection` replaces it.
+type CoworkLiveCursor struct {
+	// At The position as sent, which garam does not read. Absent says the cursor is gone. A reader drops one it cannot read.
+	At *[]byte `json:"at,omitempty"`
+
+	// Color The same for one person everywhere.
+	Color int `json:"color"`
+
+	// Connection The screen the cursor is of, made by garam from the person and the ID their editor sent.
+	Connection string `json:"connection"`
+
+	// Name What a comment or a task calls the person.
+	Name string `json:"name"`
+
+	// Person The GRN of the person.
+	Person string `json:"person"`
+}
 
 // CoworkLiveEvent defines model for CoworkLiveEvent.
 type CoworkLiveEvent struct {
@@ -6389,8 +6455,12 @@ type CoworkPageDraft struct {
 	After *string `json:"after,omitempty"`
 	Body  *string `json:"body,omitempty"`
 
-	// Drawer Makes the page a drawer: its sheet is marked and has a list as its first view. Refused with 400 `cowork.drawer` under a `parent` or with a `kind` other than `page` (ADR-0388).
+	// Drawer The name `folder` had before ADR-0439, read where `folder` is absent; its refusal is `cowork.drawer`. A draft whose two differ is refused with 400 `cowork.folder`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *bool `json:"drawer,omitempty"`
+
+	// Folder Makes the page a folder: its sheet is marked and has a list as its first view. Refused with 400 `cowork.folder` under a `parent` or with a `kind` other than `page` (ADR-0388).
+	Folder *bool `json:"folder,omitempty"`
 
 	// Kind What a page's body is. Any kind holds children, values and a sheet (ADR-0356).
 	Kind *CoworkPageKind `json:"kind,omitempty"`
@@ -6444,8 +6514,12 @@ type CoworkPageKind string
 
 // CoworkPageList defines model for CoworkPageList.
 type CoworkPageList struct {
-	// Drawers Sent `true` by a server that knows drawers (ADR-0388). Absent means it is not known whether the server does.
+	// Drawers The name `folders` had before ADR-0439, sent with its value.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawers *bool `json:"drawers,omitempty"`
+
+	// Folders Sent `true` by a server that knows folders (ADR-0388). Absent, with `drawers` absent too, means it is not known whether the server does.
+	Folders *bool `json:"folders,omitempty"`
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string      `json:"nextPageToken,omitempty"`
@@ -6998,8 +7072,12 @@ type CoworkSharing struct {
 
 // CoworkSheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 type CoworkSheet struct {
-	// Drawer Marks the page a drawer, which a page at the top is drawn as (ADR-0388). A sheet written without the field leaves the mark as it is; `false` clears it.
+	// Drawer The name `folder` had before ADR-0439. Answered with the value of `folder` and read where `folder` is absent; a sheet whose two differ is refused with 400 `cowork.folder`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *bool `json:"drawer,omitempty"`
+
+	// Folder Marks the page a folder, which a page at the top is drawn as (ADR-0388). A sheet written without the mark, under this name or `drawer`, leaves it as it is; `false` clears it.
+	Folder *bool `json:"folder,omitempty"`
 
 	// OwnProperties The properties this page alone has, which its children do not. A sheet written without the field keeps them; an empty list takes them away. A page's sheet is always answered with the list, empty where it has none, and a screen offers a page at the top a property only where the answer carries it (ADR-0409).
 	OwnProperties *[]CoworkPropertyDefinition `json:"ownProperties,omitempty"`
@@ -8056,6 +8134,40 @@ type IamPolicyTarget struct {
 	// Kind An entity type, as `Iam::User`.
 	Kind   *string          `json:"kind,omitempty"`
 	Within *IamPolicyEntity `json:"within,omitempty"`
+}
+
+// IamPolicyTrial defines model for IamPolicyTrial.
+type IamPolicyTrial struct {
+	// Action A catalogue name, as `iam:org.read`.
+	Action string `json:"action"`
+
+	// Context The values of the context keys the action declares.
+	Context *map[string]string `json:"context,omitempty"`
+	Kind    IamPolicyKind      `json:"kind"`
+
+	// Policy The policy whose default version the text would replace. Absent, the text is added as a new policy.
+	Policy   *string         `json:"policy,omitempty"`
+	Resource IamPolicyEntity `json:"resource"`
+	Subject  IamPolicyEntity `json:"subject"`
+	Text     string          `json:"text"`
+}
+
+// IamPolicyTrialDecision `unknown` is a decision that met a condition it had no value for; it is not a denial.
+type IamPolicyTrialDecision string
+
+// IamPolicyTrialResult defines model for IamPolicyTrialResult.
+type IamPolicyTrialResult struct {
+	// Applied `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Applied *IamPolicyTrialDecision `json:"applied,omitempty"`
+
+	// Needs Context keys the action declares and the request left out. With any, there is no decision.
+	Needs []string `json:"needs"`
+
+	// Now `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Now *IamPolicyTrialDecision `json:"now,omitempty"`
+
+	// Problems With any, there is no decision.
+	Problems []IamPolicyProblem `json:"problems"`
 }
 
 // IamPolicyVersion defines model for IamPolicyVersion.
@@ -11678,7 +11790,7 @@ type ListCoworkPagesParams struct {
 	// Trashed List the trash rather than a page's children.
 	Trashed *bool `form:"trashed,omitempty" json:"trashed,omitempty"`
 
-	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no drawer, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent`, `trashed` or `files`.
+	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no folder, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent`, `trashed` or `files`.
 	Recent *bool `form:"recent,omitempty" json:"recent,omitempty"`
 
 	// Files List the organization's pages that keep a file, wherever they lie, rather than a page's children: the latest changed first and those changed at one time by id, with no page in the trash and none of a bot's memory, and `parentTitle` where the caller may read the page above. Read on with `nextPageToken` until it is absent: a page the caller may not read is left out, so an answer may hold fewer than `pageSize`, even none, and still carry a token. A file changed while the list is read on moves ahead of where it is, and is met by reading from the start again. Not with `parent`, `trashed`, `recent` or `withoutFiles`.
@@ -12362,6 +12474,9 @@ type CreateIamPolicyJSONRequestBody = IamPolicyCreate
 
 // CheckIamPolicyJSONRequestBody defines body for CheckIamPolicy for application/json ContentType.
 type CheckIamPolicyJSONRequestBody = IamPolicyCheck
+
+// TryIamPolicyJSONRequestBody defines body for TryIamPolicy for application/json ContentType.
+type TryIamPolicyJSONRequestBody = IamPolicyTrial
 
 // RollbackIamPolicyJSONRequestBody defines body for RollbackIamPolicy for application/json ContentType.
 type RollbackIamPolicyJSONRequestBody = PolicyRollback
@@ -13588,6 +13703,9 @@ type ServerInterface interface {
 	// CheckIamPolicy Check a guardrail or a permit without saving it, and read it into choices.
 	// (POST /v1/orgs/{org}/iam-policies/check)
 	CheckIamPolicy(w http.ResponseWriter, r *http.Request, org Org)
+	// TryIamPolicy Try a guardrail or a permit without saving it, against one question.
+	// (POST /v1/orgs/{org}/iam-policies/try)
+	TryIamPolicy(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteIamPolicy Delete a role link, guardrail or permit.
 	// (DELETE /v1/orgs/{org}/iam-policies/{iamPolicy})
 	DeleteIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
@@ -23765,6 +23883,32 @@ func (siw *ServerInterfaceWrapper) CheckIamPolicy(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// TryIamPolicy operation middleware
+func (siw *ServerInterfaceWrapper) TryIamPolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TryIamPolicy(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteIamPolicy operation middleware
 func (siw *ServerInterfaceWrapper) DeleteIamPolicy(w http.ResponseWriter, r *http.Request) {
 
@@ -31751,6 +31895,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies", wrapper.ListIamPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies", wrapper.CreateIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/check", wrapper.CheckIamPolicy)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/try", wrapper.TryIamPolicy)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.DeleteIamPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.GetIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}/versions", wrapper.CreateIamPolicyVersion)
