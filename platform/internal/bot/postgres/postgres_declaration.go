@@ -13,6 +13,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -227,6 +228,26 @@ func (s *Store) GetDeclaration(ctx context.Context, g grn.GRN, id string) (bot.D
 		return bot.Declaration{}, pgxerr.Classify(err, "get declaration", bot.ErrDeclarationNotFound, nil)
 	}
 	return storedDeclaration(row)
+}
+
+// PlaceOfDeclaredBot reads the instance orgGRN's declared bot is on.
+func (s *Store) PlaceOfDeclaredBot(ctx context.Context, orgGRN, g grn.GRN) (grn.GRN, error) {
+	place, err := s.q.GetDeclaredBotPlace(ctx, db.GetDeclaredBotPlaceParams{OrgGrn: orgGRN.String(), Grn: g.String()})
+	if err != nil {
+		return grn.GRN{}, pgxerr.Classify(err, "get a declared bot's instance", bot.ErrDeclarationNotFound, nil)
+	}
+	parsed, err := grn.Parse(place)
+	return parsed, errorx.Wrap(err, "a declared bot's instance", errorx.KindInternal)
+}
+
+// SetDeclaredBotLook writes the look of a declared bot.
+func (s *Store) SetDeclaredBotLook(ctx context.Context, orgGRN, g grn.GRN, look botlook.Look) error {
+	column, err := look.Column()
+	if err != nil {
+		return err
+	}
+	err = s.q.PutDeclaredBotLook(ctx, db.PutDeclaredBotLookParams{Grn: g.String(), OrgGrn: orgGRN.String(), Look: column})
+	return pgxerr.Classify(err, "set a declared bot's look", nil, nil)
 }
 
 // ListDeclarations reads g's live declarations, or

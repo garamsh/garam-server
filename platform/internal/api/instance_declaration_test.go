@@ -13,6 +13,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
@@ -358,4 +359,32 @@ func TestInstanceDeclaration_AnInstanceWhoseInstallationHostsNoBotsIsNoTarget(t 
 	f.apps.apps[connectorApp().GRN.String()].RequestsBotHosting = true
 	rec = f.do(t, "POST", path, declarationWrite("mira"), owner)
 	assert.Equal(t, http.StatusCreated, rec.Code, "the control: "+rec.Body.String())
+}
+
+// TestSetDeclaredBotLook_AsksWhatPlacingTheBotAsks keeps the look for a
+// holder of iam:bot.place on the bot's instance (ADR-0438) and writes no
+// generation: the refused and the invalid keep nothing.
+func TestSetDeclaredBotLook_AsksWhatPlacingTheBotAsks(t *testing.T) {
+	f := newFixture(t)
+	owner, slug, instanceGRN, path := declaringOrg(t, f)
+	f.declare(t, instanceGRN, "writer", "writer")
+	look := "/v1/orgs/" + slug + "/bots/writer/look"
+	kept := grn.New(slug, bot.ServiceType, "writer").String()
+	f.permit(permission{userGRNOf("owner-sub"), org.ActionBotRead})
+
+	rec := f.do(t, "PUT", look, `{}`, owner)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, "a look names a color")
+	rec = f.do(t, "PUT", "/v1/orgs/"+slug+"/bots/nobody/look", `{"color":"mint"}`, owner)
+	assert.Equal(t, http.StatusNotFound, rec.Code, "no such declared bot")
+	f.allowed[permission{userGRNOf("owner-sub"), org.ActionBotPlace}] = false
+	rec = f.do(t, "PUT", look, `{"color":"mint"}`, owner)
+	assert.Equal(t, http.StatusForbidden, rec.Code, "placing the bot is what it takes")
+	assert.Empty(t, f.declared.looks)
+
+	f.allowed[permission{userGRNOf("owner-sub"), org.ActionBotPlace}] = true
+	rec = f.do(t, "PUT", look, `{"color":"mint","head":"cap"}`, owner)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, botlook.Look{Color: "mint", Head: "cap"}, f.declared.looks[kept])
+	rec = f.do(t, "GET", path+"/writer", "", owner)
+	assert.Equal(t, int64(1), decodeBody[apigen.Declaration](t, rec).Generation, "the declaration is not written")
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
@@ -2245,12 +2246,14 @@ type fakeDeclarations struct {
 	// botIDs are the identifiers the organization's bot records
 	// hold, which no new declaration takes (ADR-0189).
 	botIDs map[string]bool
+	// looks are those kept, by the bot's GRN.
+	looks map[string]botlook.Look
 	// silent are the instances that cannot be told to delete anything.
 	silent map[grn.GRN]bool
 }
 
 func newFakeDeclarations(records *fakeAppStore) *fakeDeclarations {
-	return &fakeDeclarations{records: records, declarations: map[string]*bot.Declaration{}, written: map[string]int64{}}
+	return &fakeDeclarations{records: records, declarations: map[string]*bot.Declaration{}, written: map[string]int64{}, looks: map[string]botlook.Look{}}
 }
 
 func (s *fakeDeclarations) Declare(ctx context.Context, g grn.GRN, id string, object bot.DeclaredObject) (bot.Declaration, bool, error) {
@@ -2336,6 +2339,19 @@ func (s *fakeDeclarations) PlacesRunning(_ context.Context, orgGRN grn.GRN) ([]b
 	}
 	slices.SortFunc(out, func(a, b bot.RunningPlace) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
+}
+
+func (s *fakeDeclarations) PlaceOfDeclaredBot(_ context.Context, orgGRN, g grn.GRN) (grn.GRN, error) {
+	d, ok := s.declarations[g.Identifier]
+	if !ok || d.Tombstoned || s.records.instances[d.Instance.String()].Organization != orgGRN {
+		return grn.GRN{}, bot.ErrDeclarationNotFound
+	}
+	return d.Instance, nil
+}
+
+func (s *fakeDeclarations) SetDeclaredBotLook(_ context.Context, _, g grn.GRN, look botlook.Look) error {
+	s.looks[g.String()] = look
+	return nil
 }
 
 func (s *fakeDeclarations) GetDeclaration(_ context.Context, g grn.GRN, id string) (bot.Declaration, error) {
