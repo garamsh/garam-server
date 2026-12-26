@@ -526,19 +526,22 @@ key announced in its place begins two hours later, or at once after
 
 ## The Cowork's root key
 
-What a Cowork page says is sealed under a space key of its organization,
-and every space key is wrapped by one root key
+What a Cowork page says, and what people and bots write to one another
+([ADR-0425](./adr/0425-what-people-and-bots-write-to-one-another-is-sealed-under-the-space-key-of-the-organization-it-belongs-to.md)),
+is sealed under a space key of its organization, and every space key is
+wrapped by one root key
 ([ADR-0379](./adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md)).
 `garam serve api` and `garam serve machine` do not start without one: a
 Transit key, which is the only form the chart renders
 (`deploy/charts/garam/README.md` §The Cowork root key in OpenBao
 Transit), or in development the file `GARAM_COWORK_DEV_KEY_FILE` names.
-Both name the same one, since each opens what the other sealed. What the operator creates in OpenBao
-is [deployment-needs.md](./deployment-needs.md) §Cowork root key.
+Both name the same one, since each opens what the other sealed. What the
+operator creates in OpenBao is
+[deployment-needs.md](./deployment-needs.md) §Cowork root key.
 
-- **Losing the root key loses every page.** Neither the database nor
-  garam holds a space key unwrapped, so the Transit key is backed up
-  with OpenBao and is never deleted.
+- **Losing the root key loses every page and every message.** Neither
+  the database nor garam holds a space key unwrapped, so the Transit
+  key is backed up with OpenBao and is never deleted.
 - **While OpenBao cannot be reached**, the spaces whose key a process
   has opened go on being read and written, since it keeps opened keys in
   memory. A process that started since, and a space it has not met,

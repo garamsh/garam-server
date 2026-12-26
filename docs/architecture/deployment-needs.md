@@ -1043,19 +1043,34 @@ or a mail's, holds fewer rows than it did. `garam cowork seal` makes the
 pass of the sealing without serving, for a check before anybody is
 served.
 
+**Messages.** What people and bots write to one another is under the same
+keys ([ADR-0425](./adr/0425-what-people-and-bots-write-to-one-another-is-sealed-under-the-space-key-of-the-organization-it-belongs-to.md)),
+and `serve machine` opens it as `serve api` does. A release from before
+migration 000233 reads a sealed message as an empty one and hands it to
+its bot so, which nothing in the database stops. So the two never run
+together, and both processes, not the api alone, are at 0 before the
+migration and before the way back. Where the pass is to be checked
+before anybody is served, one-off Jobs of the new release run, in this
+order, `garam cowork check --count`, `garam migrate`, `garam cowork
+seal` and `garam cowork check --before '<the line>'`. `garam cowork
+unseal --messages` writes back the messages alone and leaves the pages
+sealed. `make -C platform rehearse-messages BEFORE=<release>` goes that
+way and back over a made-up database.
+
 **Going back a release.** No older pod starts before the last row is in
 plaintext. In this order:
 
-1. Scale `serve api` to 0 (`kubectl -n garam scale deploy garam-api
-   --replicas=0`, with whatever would scale it back paused), and wait
-   until no api pod is left. One that runs seals what it writes.
+1. Scale `serve api` and `serve machine` to 0 (`kubectl -n garam scale
+   deploy garam-api garam-machine --replicas=0`, with whatever would
+   scale them back paused), and wait until no pod of either is left. One
+   that runs seals what it writes.
 2. Run `garam cowork unseal` to its end. It ends with an error while a
    row is left sealed, one another transaction held for its whole run
    among them; run it again then, and do not go on before it succeeds.
 3. Take the schema back to the last migration the older release ships.
    `garam migrate` only goes up, so an operator runs golang-migrate's
    own tool: `migrate -path platform/migrations -database <url> goto
-   <version>`. 000186 refuses while a row is sealed.
+   <version>`. 000186 and 000233 refuse while a row of theirs is sealed.
 4. Start the older release.
 
 ### The machine listener's part of it

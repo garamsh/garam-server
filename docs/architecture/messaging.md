@@ -286,6 +286,31 @@ The retention above is this domain's own work rather than a schedule a
 deployment carries: the sweep rides the enqueue, so a queue being
 written to is a queue being swept (ADR-0034).
 
+## The texts are sealed
+
+What a message says is sealed under the space key of the organization
+its row belongs to, the one the Cowork's pages use
+([ADR-0425](./adr/0425-what-people-and-bots-write-to-one-another-is-sealed-under-the-space-key-of-the-organization-it-belongs-to.md)):
+the queue's bodies here, chat messages and the names of chats, and the
+mail of bots, seats, teams and organizations. `platform/internal/sealedtext`
+seals and opens for every store of them, each row under a key derived
+for its identifier and bound to its place.
+
+- **A body in the queue is under its recipient's organization**, and one
+  that is completed is dropped, sealed or not. A recipient of no
+  organization garam holds is refused.
+- **A message whose body does not open** is passed over by a claim and
+  ends as one that spent its attempts; the claim goes on to the next. A
+  key that cannot be had answers 503 and spends no attempt.
+- **A key sent again binds the body that was sent first**, compared once
+  opened.
+- Which columns are sealed, and what each is bound to, is stated by the
+  list `sealedTables`
+  (`platform/internal/document/postgres/resealing.go`), which the pass
+  that seals, the rotation, `garam cowork unseal --messages` and `garam
+  cowork check` go over. A test reads the schema and fails for a sealed
+  column that is not in it.
+
 ## A bot's mailbox
 
 The messages addressed to a bot garam declared, and how its process
