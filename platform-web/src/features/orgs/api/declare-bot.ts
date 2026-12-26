@@ -43,19 +43,17 @@ const Schema = z.object({
   role: z.string().trim().min(1).max(256),
   harness: z.enum(["claude-code", "codex"]),
   model: z.union([z.literal(""), z.string().trim().max(128).regex(MODEL)]),
-  auth: z.enum(["apiKey", "subscription"]),
   workspaceClass: z.string().trim().max(63).regex(LABEL),
   accounts: z.array(z.string().max(63).regex(LABEL)).max(16),
 });
 
 /**
  * Places a new Bot of the organization on an instance with
- * `createInstanceDeclaration`. The Bot names how its engine reaches its
- * model: by default an API key, the model route its cluster holds, and
- * then may use a paid key (garam-bot ADR 0097 decision 4, which lifts
- * the 2026-12-08 rule that a new bot keeps paid keys off for an
- * organization's bot); a subscription only for a person who signs in
- * from the workspace's terminal. Where the organization's cluster has
+ * `createInstanceDeclaration`. The Bot reaches its model with an API
+ * key, the model route its cluster holds, and may use a paid key
+ * (garam-bot ADR 0097 decision 4, which lifts the 2026-12-08 rule that
+ * a new bot keeps paid keys off for an organization's bot). Where the
+ * organization's cluster has
  * no model route, garam refuses with `no_model_route`, said apart so
  * the form can say what to register first. The Bot has one workspace,
  * `main`, living as long as the bot, of the WorkspaceClass the form
@@ -75,7 +73,6 @@ export async function declareBot(
     harness: formData.get("harness"),
     model: formData.get("model") ?? "",
     workspaceClass: formData.get("workspaceClass") ?? "standard",
-    auth: formData.get("auth"),
     accounts: formData
       .getAll("account")
       .flatMap((value) => String(value).split(/[\s,]+/))
@@ -83,7 +80,7 @@ export async function declareBot(
   });
   if (!parsed.success) return { status: "invalid" };
   const { org, installation, instance, namespace, name, role } = parsed.data;
-  const { harness, model, auth, accounts, workspaceClass } = parsed.data;
+  const { harness, model, accounts, workspaceClass } = parsed.data;
   const served = await connectorServesHub(org, installation, instance);
   const object = {
     apiVersion: "bot.garam.sh/v1alpha1",
@@ -95,8 +92,8 @@ export async function declareBot(
         harness,
         ...(model === "" ? {} : { model }),
         ...(accounts.length === 0 ? {} : { accounts }),
-        auth,
-        ...(auth === "apiKey" ? { paidKeys: true } : {}),
+        auth: "apiKey",
+        paidKeys: true,
       },
       ...(served ? {} : { permissions: withTaskTool(undefined) }),
       // The engine runs in the bot's workspace; a Bot with none runs

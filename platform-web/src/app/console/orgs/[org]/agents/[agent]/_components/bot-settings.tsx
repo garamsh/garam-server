@@ -46,7 +46,7 @@ export function BotSettings({
   const hydrated = useHydrated();
   const { installation, instance, generation } = declaration;
   const engine = useEngine(routes, instance, declaration);
-  const { harness, known, usable, routed, chosen, allDown, blocked } = engine;
+  const { harness, known, usable, chosen, allDown, blocked } = engine;
   // The accounts after the first are not edited here, and go back as
   // they were, save those the engine chosen now cannot use: nobody
   // could remove them from this form. Where the routes are unknown, a
@@ -72,7 +72,7 @@ export function BotSettings({
       <input type="hidden" name="installation" value={installation} />
       <input type="hidden" name="instance" value={instance} />
       <input type="hidden" name="generation" value={generation} />
-      {routed && known && usable.length === 0 && (
+      {known && usable.length === 0 && (
         <Banner tone="warn" title={t("orgBots.noKeyForEngine", { harness })}>
           <ModelHelp canManage={canManage} />
         </Banner>
@@ -83,15 +83,12 @@ export function BotSettings({
         </Banner>
       )}
       <EngineFields engine={engine} />
-      {routed && !known && (
-        <RouteInput defaultValue={declaration.accounts?.[0]} />
-      )}
-      {routed &&
-        rest
-          .filter((account) => account !== chosen?.name)
-          .map((account) => (
-            <input key={account} type="hidden" name="account" value={account} />
-          ))}
+      {!known && <RouteInput defaultValue={declaration.accounts?.[0]} />}
+      {rest
+        .filter((account) => account !== chosen?.name)
+        .map((account) => (
+          <input key={account} type="hidden" name="account" value={account} />
+        ))}
       {state.status === "conflict" && (
         <div role="alert" className="flex flex-col items-start gap-2">
           <Banner tone="warn" title={t("orgBots.editConflict")} />

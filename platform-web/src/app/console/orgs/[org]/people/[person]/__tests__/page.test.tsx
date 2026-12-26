@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -202,6 +202,28 @@ describe("a person's page", () => {
       expect(button(/^Make admin$/)).toBeInTheDocument();
       expect(button(/^Make owner$/)).not.toBeInTheDocument();
       expect(button(/Remove Bob/)).toBeInTheDocument();
+    });
+
+    it("draws nothing of admin for a member who may invite", async () => {
+      server.use(
+        http.get(`${API_URL}/v1/orgs/acme/members`, () =>
+          HttpResponse.json([
+            { ...aliceMembership, role: "member" },
+            bob,
+            { ...carol, role: "admin" },
+          ]),
+        ),
+      );
+
+      await renderPerson("bob");
+      // The control: they still change a plain member.
+      expect(button(/Remove Bob/)).toBeInTheDocument();
+      expect(button(/^Make admin$/)).not.toBeInTheDocument();
+      expect(button(/^Make owner$/)).not.toBeInTheDocument();
+      cleanup();
+      await renderPerson("carol");
+      expect(button(/^Make /)).not.toBeInTheDocument();
+      expect(button(/Remove Carol/)).not.toBeInTheDocument();
     });
 
     it("offers a person their own page's leave and no change of role", async () => {

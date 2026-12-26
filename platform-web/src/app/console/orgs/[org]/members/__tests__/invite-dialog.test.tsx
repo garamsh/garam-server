@@ -53,7 +53,7 @@ describe("invite dialog", () => {
   it("reveals the link once garam issues it, naming the role it admits as", async () => {
     server.use(http.post(INVITATIONS, () => issued("secret-token", "admin")));
     const user = userEvent.setup();
-    render(<InviteDialog org="acme" />);
+    render(<InviteDialog org="acme" admins />);
     await open(user);
 
     await chooseRole(user, "Admin");
@@ -78,7 +78,7 @@ describe("invite dialog", () => {
   it("closes on Copy and offers the same link again beside Invite", async () => {
     server.use(http.post(INVITATIONS, () => issued("secret-token")));
     const user = userEvent.setup();
-    render(<InviteDialog org="acme" />);
+    render(<InviteDialog org="acme" admins />);
     await open(user);
     await user.click(screen.getByRole("button", { name: "Create invitation" }));
     const reveal = await screen.findByRole("dialog", {
@@ -104,7 +104,7 @@ describe("invite dialog", () => {
   it("offers a new invitation on Invite, the last link kept aside", async () => {
     server.use(http.post(INVITATIONS, () => issued("secret-token")));
     const user = userEvent.setup();
-    render(<InviteDialog org="acme" />);
+    render(<InviteDialog org="acme" admins />);
     await open(user);
     await chooseRole(user, "Member");
     await user.click(screen.getByRole("button", { name: "Create invitation" }));
@@ -137,7 +137,7 @@ describe("invite dialog", () => {
   it("drops a refusal once the dialog closes", async () => {
     server.use(http.post(INVITATIONS, () => refused()));
     const user = userEvent.setup();
-    render(<InviteDialog org="acme" />);
+    render(<InviteDialog org="acme" admins />);
     await open(user);
     await chooseRole(user, "Admin");
     await user.click(screen.getByRole("button", { name: "Create invitation" }));
@@ -163,7 +163,7 @@ describe("invite dialog", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<InviteDialog org="acme" />);
+    render(<InviteDialog org="acme" admins />);
     await open(user);
 
     await chooseRole(user, "Admin");
@@ -194,7 +194,7 @@ describe("invite dialog", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<InviteDialog org="acme" />);
+    render(<InviteDialog org="acme" admins />);
     await open(user);
 
     expect(roleField()).toHaveTextContent("Member");
@@ -209,8 +209,15 @@ describe("invite dialog", () => {
     expect(roles).toEqual(["member"]);
   });
 
-  it("opens on arrival where the page asks for it", () => {
+  it("draws no role to choose for one who cannot give admin", async () => {
     render(<InviteDialog org="acme" defaultOpen />);
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Role" })).toBeNull();
+  });
+
+  it("opens on arrival where the page asks for it", () => {
+    render(<InviteDialog org="acme" defaultOpen admins />);
 
     expect(
       screen.getByRole("dialog", { name: "Invite a member" }),
@@ -220,7 +227,7 @@ describe("invite dialog", () => {
   it("keeps the form and says so when the API never answers", async () => {
     server.use(http.post(INVITATIONS, () => HttpResponse.error()));
     const user = userEvent.setup();
-    render(<InviteDialog org="acme" />);
+    render(<InviteDialog org="acme" admins />);
     await open(user);
 
     await chooseRole(user, "Member");
@@ -258,7 +265,7 @@ describe("invite dialog where garam mails invitations", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<InviteDialog org="acme" mails />);
+    render(<InviteDialog org="acme" mails admins />);
     await open(user);
 
     const email = screen.getByRole("textbox", { name: "Email" });
@@ -283,7 +290,7 @@ describe("invite dialog where garam mails invitations", () => {
       }),
     );
     const user = userEvent.setup();
-    render(<InviteDialog org="acme" mails />);
+    render(<InviteDialog org="acme" mails admins />);
     await open(user);
 
     await user.click(
@@ -313,7 +320,7 @@ describe("invite dialog where garam mails invitations", () => {
       ),
     );
     const user = userEvent.setup();
-    render(<InviteDialog org="acme" mails />);
+    render(<InviteDialog org="acme" mails admins />);
     await open(user);
 
     await user.type(
@@ -336,7 +343,7 @@ describe("invite dialog where garam mails invitations", () => {
 
   it("asks for no address where garam mails nothing", async () => {
     const user = userEvent.setup();
-    render(<InviteDialog org="acme" />);
+    render(<InviteDialog org="acme" admins />);
     await open(user);
 
     expect(screen.queryByRole("textbox", { name: "Email" })).toBeNull();

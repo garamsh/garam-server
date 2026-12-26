@@ -7,7 +7,7 @@ export const placesKo: Record<keyof typeof placesEn, string> = {
   "places.subject": "이 조직의 클러스터",
   "places.clustersSubject": "이 조직의 클러스터",
   "places.appsSubject": "이 조직의 커넥터 클러스터",
-  "places.register": "봇 클러스터 등록",
+  "places.register": "클러스터 등록",
   "places.lead":
     "조직 봇이 실행되는 쿠버네티스 클러스터입니다. PC에서 봇을 쓰면 필요 없습니다.",
   "places.none.title": "아직 봇 클러스터가 없습니다",

@@ -8,7 +8,9 @@ import { lookupMyChats, slugFromGrn } from "@/features/orgs";
 
 import { chatKind, madeByServer } from "../../console/_components/chat-kind";
 import { settle } from "../../console/_components/read-chats";
-import { answer, fromElsewhere } from "../answer";
+import { fromElsewhere } from "@/lib/request-origin";
+
+import { answer } from "../answer";
 
 /**
  * What a poll of the unread chats answers: whose they are, whether the
