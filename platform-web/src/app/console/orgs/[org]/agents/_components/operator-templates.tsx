@@ -348,7 +348,7 @@ function VersionFacts({ version }: { version: TemplateVersion }) {
         },
         {
           term: t("agentPage.tpl.facts.model"),
-          description: `${model.provider} · ${model.name}`,
+          description: `${model.provider} ${model.name}`,
         },
         {
           term: t("agentPage.tpl.facts.apiKey"),
