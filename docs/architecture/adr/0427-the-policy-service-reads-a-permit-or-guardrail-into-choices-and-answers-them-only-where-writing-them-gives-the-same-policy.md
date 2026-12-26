@@ -1,6 +1,6 @@
 # ADR 0427: The policy service reads a permit or guardrail into choices, and answers them only where writing them gives the same policy
 
-> Status: accepted, not built
+> Status: accepted
 > Date: 2026-12-26
 
 garam ADR 0438 decides the browser operation. This decides what the

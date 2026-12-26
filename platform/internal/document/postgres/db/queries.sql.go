@@ -1892,6 +1892,133 @@ func (q *Queries) ListCopyShares(ctx context.Context, copyID pgtype.UUID) ([]Lis
 	return items, nil
 }
 
+const listFilePages = `-- name: ListFilePages :many
+WITH RECURSIVE mem AS (
+    SELECT m.id FROM cowork_nodes m WHERE m.org_grn = $1 AND m.reserved = 'memory'
+    UNION ALL
+    SELECT c.id FROM cowork_nodes c JOIN mem ON c.parent_id = mem.id
+)
+SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS body, n.properties, n.sheet,
+       n.links, n.key_version, n.title_sealed, NULL::bytea AS body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, false::boolean AS has_body, n.trashed_at,
+       n.author_grn, n.editor_grn, n.version, n.size, n.created_at, n.changed_at,
+       coalesce(f.media_type, '')::text AS media_type, f.media_type_sealed, coalesce(f.key_version, 0)::integer AS file_key_version,
+       coalesce(octet_length(f.data_sealed), octet_length(f.data), 0)::integer AS file_bytes,
+       n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
+       coalesce(b.size, 0)::bigint AS blob_size
+FROM cowork_nodes n LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
+WHERE n.org_grn = $1 AND n.kind = 'file' AND n.trashed_at IS NULL AND n.reserved IS NULL
+  AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid
+       OR (n.changed_at, n.id) < ($3::timestamptz, $2::uuid))
+  AND NOT EXISTS (SELECT 1 FROM mem WHERE mem.id = n.id)
+ORDER BY n.changed_at DESC, n.id DESC
+LIMIT $4
+`
+
+type ListFilePagesParams struct {
+	OrgGrn  string
+	AfterID pgtype.UUID
+	AfterAt pgtype.Timestamptz
+	Max     int32
+}
+
+type ListFilePagesRow struct {
+	ID               pgtype.UUID
+	ParentID         pgtype.UUID
+	Position         string
+	Title            string
+	Kind             string
+	Reserved         pgtype.Text
+	Body             string
+	Properties       []byte
+	Sheet            []byte
+	Links            []string
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+	HasBody          bool
+	TrashedAt        pgtype.Timestamptz
+	AuthorGrn        string
+	EditorGrn        string
+	Version          int32
+	Size             int64
+	CreatedAt        pgtype.Timestamptz
+	ChangedAt        pgtype.Timestamptz
+	MediaType        string
+	MediaTypeSealed  []byte
+	FileKeyVersion   int32
+	FileBytes        int32
+	FileID           pgtype.UUID
+	BlobKeyVersion   int32
+	BlobName         []byte
+	BlobType         []byte
+	BlobSize         int64
+}
+
+// The pages that are files, without bodies, the latest change first:
+// none in the trash and none of the bots' memory. (after_at, after_id)
+// is the last page a read opened.
+func (q *Queries) ListFilePages(ctx context.Context, arg ListFilePagesParams) ([]ListFilePagesRow, error) {
+	rows, err := q.db.Query(ctx, listFilePages,
+		arg.OrgGrn,
+		arg.AfterID,
+		arg.AfterAt,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFilePagesRow
+	for rows.Next() {
+		var i ListFilePagesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ParentID,
+			&i.Position,
+			&i.Title,
+			&i.Kind,
+			&i.Reserved,
+			&i.Body,
+			&i.Properties,
+			&i.Sheet,
+			&i.Links,
+			&i.KeyVersion,
+			&i.TitleSealed,
+			&i.BodySealed,
+			&i.PropertiesSealed,
+			&i.SheetSealed,
+			&i.LinksSealed,
+			&i.HasBody,
+			&i.TrashedAt,
+			&i.AuthorGrn,
+			&i.EditorGrn,
+			&i.Version,
+			&i.Size,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.MediaType,
+			&i.MediaTypeSealed,
+			&i.FileKeyVersion,
+			&i.FileBytes,
+			&i.FileID,
+			&i.BlobKeyVersion,
+			&i.BlobName,
+			&i.BlobType,
+			&i.BlobSize,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMeetings = `-- name: ListMeetings :many
 SELECT m.id, m.room_id, m.page_id, p.title, p.title_sealed, p.key_version, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
        m.started_at, m.ended_at

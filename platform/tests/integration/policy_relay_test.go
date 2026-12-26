@@ -305,3 +305,49 @@ func TestPolicyRelay_AMembershipsRoleLinkIsNotWrittenHere(t *testing.T) {
 	status, got = s.create(t, s.owner, linkBody(s.ownerGRN.String(), team, "team-or-project"))
 	assert.Equal(t, http.StatusCreated, status, "control: a user's link to a team is a writer's: %s", got)
 }
+
+// A check asks what a write asks and stores nothing, and what it
+// answers for a text is what a write takes (ADR-0427).
+func TestPolicyRelay_Check(t *testing.T) {
+	s := newRelayStack(t, realRelay)
+	check := func(cookie *http.Cookie, body string) (int, apigen.IamPolicyCheckResult) {
+		status, got := s.send(t, http.MethodPost, "/check", cookie, body)
+		var result apigen.IamPolicyCheckResult
+		if status == http.StatusOK {
+			require.NoError(t, json.Unmarshal([]byte(got), &result), got)
+		}
+		return status, result
+	}
+
+	held := s.ids(t)
+
+	for name, cookie := range map[string]*http.Cookie{"a member": s.other, "another organization's owner": s.rival} {
+		status, _ := check(cookie, textBody("permit", relayPermit))
+		assert.Equal(t, http.StatusForbidden, status, name)
+	}
+
+	status, read := check(s.owner, textBody("permit", relayPermit))
+	require.Equal(t, http.StatusOK, status)
+	require.Empty(t, read.Problems)
+	require.NotNil(t, read.Choices)
+	require.NotNil(t, read.Text)
+	assert.Equal(t, []string{"iam:bot.read"}, read.Choices.Actions)
+
+	chosen, err := json.Marshal(apigen.IamPolicyCheck{Kind: "permit", Choices: read.Choices})
+	require.NoError(t, err)
+	status, written := check(s.owner, string(chosen))
+	require.Equal(t, http.StatusOK, status)
+	require.Empty(t, written.Problems)
+	require.NotNil(t, written.Text)
+	assert.Equal(t, read.Choices, written.Choices)
+
+	status, wrong := check(s.owner, textBody("permit", "permit (principal, action"))
+	require.Equal(t, http.StatusOK, status)
+	assert.NotEmpty(t, wrong.Problems)
+	assert.Nil(t, wrong.Choices)
+	assert.Nil(t, wrong.Text)
+	assert.ElementsMatch(t, held, s.ids(t), "a check stored a policy")
+
+	status, got := s.create(t, s.owner, textBody("permit", *written.Text))
+	assert.Equal(t, http.StatusCreated, status, got)
+}

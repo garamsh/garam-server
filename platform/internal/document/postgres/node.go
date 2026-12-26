@@ -540,6 +540,25 @@ func (s *Store) Recent(ctx context.Context, org grn.GRN, drawers []string, after
 	return openNodes(ctx, q, org, rows, func(r db.ListRecentPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
 }
 
+// Files implements document.NodeStore.
+func (s *Store) Files(ctx context.Context, org grn.GRN, after document.Cursor, limit int) ([]document.Node, error) {
+	afterID := zeroID
+	if after.ID != "" {
+		var err error
+		if afterID, err = nodeID(after.ID); err != nil {
+			return nil, err
+		}
+	}
+	q := s.reads()
+	rows, err := q.ListFilePages(ctx, db.ListFilePagesParams{
+		OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Max: int32(limit),
+	})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the files", nil, nil)
+	}
+	return openNodes(ctx, q, org, rows, func(r db.ListFilePagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
+}
+
 // Drawers implements document.NodeStore.
 func (s *Store) Drawers(ctx context.Context, org grn.GRN) ([]string, error) {
 	q := s.reads()
