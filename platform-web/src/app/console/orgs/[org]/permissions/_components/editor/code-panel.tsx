@@ -48,7 +48,10 @@ export function CodePanel({
         <h2 id={title} className="mr-auto">
           {t("permissions.editor.code")}
         </h2>
-        <p aria-live="polite" className="flex items-center gap-1 text-[13px]">
+        <p
+          aria-live="polite"
+          className="flex items-center gap-1 text-[0.8125rem]"
+        >
           {state === "fine" && (
             <span className="flex items-center gap-1.5 text-[color-mix(in_oklab,var(--ok)_70%,var(--foreground))] dark:text-ok">
               <CheckIcon aria-hidden className="size-3.5" />

@@ -313,7 +313,7 @@ export function ChoiceCard({
           }
         />
         {choices.when.length === 0 && (
-          <li className="text-[15px] text-muted-foreground">
+          <li className="text-[0.9375rem] text-muted-foreground">
             {t("permissions.editor.always")}
           </li>
         )}

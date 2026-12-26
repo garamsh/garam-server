@@ -75,7 +75,9 @@ export function NewVersionForm({
               <PageHeader
                 title={t("permissions.newVersion.heading", { name })}
                 description={
-                  sentence && <span className="text-[15px]">{sentence}</span>
+                  sentence && (
+                    <span className="text-[0.9375rem]">{sentence}</span>
+                  )
                 }
               >
                 <Button asChild variant="ghost">
