@@ -164,6 +164,8 @@ github.com/garamsh/garam/bot/api v0.24.1-0.20261225205033-02bc41f565f2 h1:B3nJ0P
 github.com/garamsh/garam/bot/api v0.24.1-0.20261225205033-02bc41f565f2/go.mod h1:9H3i4KgpwmV+gtfVpHf+ULHQ/G+nRDzipnHDag+U5Uw=
 github.com/garamsh/garam/garam-cli v0.0.0-20261225155511-1c641a97ef41 h1:eqWLWRlPMwHSS/TSqtQWejF9CSWTwRAF+CFlssc0ywE=
 github.com/garamsh/garam/garam-cli v0.0.0-20261225155511-1c641a97ef41/go.mod h1:K4EkyerL8KZJZ3EZaELEhgFpgDt2R1bEZOCCA4vz+Ok=
+github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14 h1:D2SYbX5X5K2CUBM5icsA1AWWXZ446VZ6c6rf7cLMWKI=
+github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14/go.mod h1:hU0cq53ciUcypirYU2jng+GzclM/x6VKncWNY1XZh5c=
 github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939 h1:Z2j+1651E/OyXOSaN6R7O1yuR9BRRl1QyV8jM6VZRE0=
 github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939/go.mod h1:SVCzTpC1dOpdXU20OG1f+EvnryiuOwQbVljCDnrgdrQ=
 github.com/garamsh/garam/lib/cowork v0.0.0-20261223084818-0cdc7113f435 h1:dAGPDxYzBe7obFs6btmvoWr5uPrSBDIu2DeH3hjcb3k=
@@ -176,8 +178,8 @@ github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261226095057-d8e4b76e2a14 
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261226095057-d8e4b76e2a14/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd h1:8rTLecSHL64LbyT5pNMoxN8v3ny/4iMob4NE6fqTdvU=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd/go.mod h1:8azwnQey4rikV/I6wqJTVRyVNcPMj3O0Bb8wSk6B9YM=
-github.com/garamsh/garam/lib/session v0.0.0-20261226010135-468b4de75ec4 h1:opuXyHb5FDWoJmbyQhwLbzjCY21+lDahKfuSfHazEak=
-github.com/garamsh/garam/lib/session v0.0.0-20261226010135-468b4de75ec4/go.mod h1:hz63VAxOyvMZW1F7hHrYSERDDot1bRFOE6aBewhyjdY=
+github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14 h1:SL8F4aI4qV72e4LPAZ3HbsNk4TuxEWa6PSPfwS9kJuY=
+github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14/go.mod h1:hz63VAxOyvMZW1F7hHrYSERDDot1bRFOE6aBewhyjdY=
 github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd h1:QClB3Zmh29dccKBvwxJ6zZzTbL6VLyj5qHwMS4njsD0=
 github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd/go.mod h1:eqN0J8NX4m7AwV3C2ea1bBs/xZPv8eftOoguUS67NO0=
 github.com/getkin/kin-openapi v0.152.0 h1:XRVo77lMRyOGMHf1paMu9lxX3wzuQDZeprssZJnz/x8=

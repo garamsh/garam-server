@@ -9,11 +9,6 @@ output-options:
   # Routes that no handler serves yet: each leaves this list as it is
   # implemented.
   exclude-operation-ids:
-    # A bot's cards in the chat.
-    - askInBotChat
-    - listChatCards
-    - answerChatCard
-    - listMyChatCards
     # Public skills, and the version of a skill in use.
     - listPublicSkills
     - addPublicSkill

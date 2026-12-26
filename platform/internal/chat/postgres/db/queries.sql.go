@@ -11,6 +11,136 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const cardAnsweredBy = `-- name: CardAnsweredBy :one
+SELECT k.id, k.org_grn, k.bot_grn, k.person_grn, k.kind, k.state, k.revision, k.sealed, k.key_version,
+    k.asked_at, t.message_id AS turn_message_id, x.id AS conversation
+FROM bot_chat_cards k
+JOIN bot_chat_turns t ON t.id = k.turn_id
+JOIN bot_chat_contexts x ON x.org_grn = k.org_grn AND x.bot_grn = k.bot_grn AND x.person_grn = k.person_grn
+WHERE k.org_grn = $1 AND k.answer_message_id = $2
+`
+
+type CardAnsweredByParams struct {
+	OrgGrn    string
+	MessageID pgtype.UUID
+}
+
+type CardAnsweredByRow struct {
+	ID            pgtype.UUID
+	OrgGrn        string
+	BotGrn        string
+	PersonGrn     string
+	Kind          string
+	State         string
+	Revision      string
+	Sealed        []byte
+	KeyVersion    int32
+	AskedAt       pgtype.Timestamptz
+	TurnMessageID pgtype.UUID
+	Conversation  pgtype.UUID
+}
+
+// The card the message answers.
+func (q *Queries) CardAnsweredBy(ctx context.Context, arg CardAnsweredByParams) (CardAnsweredByRow, error) {
+	row := q.db.QueryRow(ctx, cardAnsweredBy, arg.OrgGrn, arg.MessageID)
+	var i CardAnsweredByRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.PersonGrn,
+		&i.Kind,
+		&i.State,
+		&i.Revision,
+		&i.Sealed,
+		&i.KeyVersion,
+		&i.AskedAt,
+		&i.TurnMessageID,
+		&i.Conversation,
+	)
+	return i, err
+}
+
+const cardTurns = `-- name: CardTurns :many
+SELECT t.id, t.org_grn, t.message_id, m.sender_grn
+FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.bot_grn = $1 AND t.claim_expires_at > now()
+  AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+LIMIT 2
+`
+
+type CardTurnsRow struct {
+	ID        pgtype.UUID
+	OrgGrn    string
+	MessageID pgtype.UUID
+	SenderGrn string
+}
+
+// The chat turns the bot holds and has not answered: the ones a card may
+// be asked under, of which there is meant to be one.
+func (q *Queries) CardTurns(ctx context.Context, botGrn string) ([]CardTurnsRow, error) {
+	rows, err := q.db.Query(ctx, cardTurns, botGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CardTurnsRow
+	for rows.Next() {
+		var i CardTurnsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.MessageID,
+			&i.SenderGrn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cardWaitsBeside = `-- name: CardWaitsBeside :one
+SELECT EXISTS (
+    SELECT 1 FROM org_messages m
+    JOIN bot_chat_cards k ON k.org_grn = m.org_grn AND k.bot_grn = m.recipient_grn AND k.person_grn = m.sender_grn
+    WHERE m.org_grn = $1 AND m.id = $2 AND k.state = 'open' AND k.asked_at < m.sent_at
+)::boolean AS waits
+`
+
+type CardWaitsBesideParams struct {
+	OrgGrn    string
+	MessageID pgtype.UUID
+}
+
+// Whether a card of the conversation the message was written in is still
+// open, and was asked before it.
+func (q *Queries) CardWaitsBeside(ctx context.Context, arg CardWaitsBesideParams) (bool, error) {
+	row := q.db.QueryRow(ctx, cardWaitsBeside, arg.OrgGrn, arg.MessageID)
+	var waits bool
+	err := row.Scan(&waits)
+	return waits, err
+}
+
+const cardsSince = `-- name: CardsSince :one
+SELECT count(*) FROM bot_chat_cards WHERE bot_grn = $1 AND asked_at > now() - $2::interval
+`
+
+type CardsSinceParams struct {
+	BotGrn string
+	Span   pgtype.Interval
+}
+
+func (q *Queries) CardsSince(ctx context.Context, arg CardsSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, cardsSince, arg.BotGrn, arg.Span)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const chatContext = `-- name: ChatContext :one
 INSERT INTO bot_chat_contexts AS c (org_grn, bot_grn, person_grn)
 VALUES ($1, $2, $3)
@@ -268,10 +398,29 @@ func (q *Queries) CompleteChatTurn(ctx context.Context, arg CompleteChatTurnPara
 	return i, err
 }
 
+const conversationID = `-- name: ConversationID :one
+SELECT id FROM bot_chat_contexts
+WHERE org_grn = $1 AND bot_grn = $2 AND person_grn = $3
+`
+
+type ConversationIDParams struct {
+	OrgGrn    string
+	BotGrn    string
+	PersonGrn string
+}
+
+func (q *Queries) ConversationID(ctx context.Context, arg ConversationIDParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, conversationID, arg.OrgGrn, arg.BotGrn, arg.PersonGrn)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const conversationMessages = `-- name: ConversationMessages :many
 SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.body_sealed, m.key_version, m.replied_to, m.sent_at,
        COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
-       COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version
+       COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version,
+       COALESCE((SELECT k.id::text FROM bot_chat_cards k WHERE k.answer_message_id = m.id), '')::text AS card_id
 FROM org_messages m
 LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.org_grn = $1 AND ($2::bigint = 0 OR m.seq < $2) AND (
@@ -307,6 +456,7 @@ type ConversationMessagesRow struct {
 	QuotedBody      string
 	QuotedSealed    []byte
 	QuotedVersion   int32
+	CardID          string
 }
 
 // The page is read newest first, one more than a page long, so the store
@@ -344,6 +494,7 @@ func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMess
 			&i.QuotedBody,
 			&i.QuotedSealed,
 			&i.QuotedVersion,
+			&i.CardID,
 		); err != nil {
 			return nil, err
 		}
@@ -353,6 +504,17 @@ func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMess
 		return nil, err
 	}
 	return items, nil
+}
+
+const deleteCardsOf = `-- name: DeleteCardsOf :exec
+DELETE FROM bot_chat_cards WHERE person_grn = $1
+`
+
+// The cards asked of a person who is erased go with their chats' turns;
+// this takes what no turn of theirs holds.
+func (q *Queries) DeleteCardsOf(ctx context.Context, personGrn string) error {
+	_, err := q.db.Exec(ctx, deleteCardsOf, personGrn)
+	return err
 }
 
 const deleteChatForget = `-- name: DeleteChatForget :exec
@@ -734,6 +896,40 @@ func (q *Queries) InGroup(ctx context.Context, arg InGroupParams) (bool, error) 
 	return found, err
 }
 
+const insertCard = `-- name: InsertCard :exec
+INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version, question_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+`
+
+type InsertCardParams struct {
+	ID         pgtype.UUID
+	OrgGrn     string
+	BotGrn     string
+	PersonGrn  string
+	TurnID     pgtype.UUID
+	Kind       string
+	Revision   string
+	Sealed     []byte
+	KeyVersion int32
+	QuestionID pgtype.Text
+}
+
+func (q *Queries) InsertCard(ctx context.Context, arg InsertCardParams) error {
+	_, err := q.db.Exec(ctx, insertCard,
+		arg.ID,
+		arg.OrgGrn,
+		arg.BotGrn,
+		arg.PersonGrn,
+		arg.TurnID,
+		arg.Kind,
+		arg.Revision,
+		arg.Sealed,
+		arg.KeyVersion,
+		arg.QuestionID,
+	)
+	return err
+}
+
 const insertChatTurn = `-- name: InsertChatTurn :exec
 INSERT INTO bot_chat_turns (org_grn, bot_grn, message_id, message_seq, traceparent)
 VALUES ($1, $2, $3, $4, $5)
@@ -851,6 +1047,89 @@ func (q *Queries) KeepChatSettings(ctx context.Context, arg KeepChatSettingsPara
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listCards = `-- name: ListCards :many
+SELECT k.id, k.org_grn, k.bot_grn, k.person_grn, k.kind, k.state, k.revision, k.sealed, k.key_version,
+    k.asked_at, t.message_id AS turn_message_id, x.id AS conversation
+FROM bot_chat_cards k
+JOIN bot_chat_turns t ON t.id = k.turn_id
+JOIN bot_chat_contexts x ON x.org_grn = k.org_grn AND x.bot_grn = k.bot_grn AND x.person_grn = k.person_grn
+WHERE k.org_grn = $1 AND k.person_grn = $2
+  AND ($3::text = '' OR k.bot_grn = $3::text)
+  AND (NOT $4::boolean OR k.state = 'open')
+  AND ($5::timestamptz IS NULL
+       OR (k.asked_at, k.id::text) < ($5::timestamptz, $6::text))
+ORDER BY k.asked_at DESC, k.id DESC
+LIMIT $7
+`
+
+type ListCardsParams struct {
+	OrgGrn    string
+	PersonGrn string
+	BotGrn    string
+	OpenOnly  bool
+	BeforeAt  pgtype.Timestamptz
+	BeforeID  string
+	Max       int32
+}
+
+type ListCardsRow struct {
+	ID            pgtype.UUID
+	OrgGrn        string
+	BotGrn        string
+	PersonGrn     string
+	Kind          string
+	State         string
+	Revision      string
+	Sealed        []byte
+	KeyVersion    int32
+	AskedAt       pgtype.Timestamptz
+	TurnMessageID pgtype.UUID
+	Conversation  pgtype.UUID
+}
+
+// A person's cards in an organization, the latest first: those of their
+// chat with one bot, or of all where bot_grn is empty.
+func (q *Queries) ListCards(ctx context.Context, arg ListCardsParams) ([]ListCardsRow, error) {
+	rows, err := q.db.Query(ctx, listCards,
+		arg.OrgGrn,
+		arg.PersonGrn,
+		arg.BotGrn,
+		arg.OpenOnly,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCardsRow
+	for rows.Next() {
+		var i ListCardsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgGrn,
+			&i.BotGrn,
+			&i.PersonGrn,
+			&i.Kind,
+			&i.State,
+			&i.Revision,
+			&i.Sealed,
+			&i.KeyVersion,
+			&i.AskedAt,
+			&i.TurnMessageID,
+			&i.Conversation,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listChatForgets = `-- name: ListChatForgets :many
@@ -1098,6 +1377,46 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCard = `-- name: LockCard :one
+SELECT id FROM bot_chat_cards
+WHERE org_grn = $1 AND person_grn = $2 AND id = $3
+FOR UPDATE
+`
+
+type LockCardParams struct {
+	OrgGrn    string
+	PersonGrn string
+	ID        pgtype.UUID
+}
+
+func (q *Queries) LockCard(ctx context.Context, arg LockCardParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockCard, arg.OrgGrn, arg.PersonGrn, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const lockCardTurn = `-- name: LockCardTurn :one
+SELECT t.id FROM bot_chat_turns t
+WHERE t.bot_grn = $1 AND t.id = $2 AND t.claim_expires_at > now()
+  AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+FOR UPDATE OF t
+`
+
+type LockCardTurnParams struct {
+	BotGrn string
+	ID     pgtype.UUID
+}
+
+// The turn a card is being asked under, locked while it is still in
+// hand.
+func (q *Queries) LockCardTurn(ctx context.Context, arg LockCardTurnParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockCardTurn, arg.BotGrn, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockChatTurns = `-- name: LockChatTurns :many
@@ -1410,6 +1729,31 @@ func (q *Queries) NameChat(ctx context.Context, arg NameChatParams) error {
 	return err
 }
 
+const openCardOfQuestion = `-- name: OpenCardOfQuestion :one
+SELECT k.id, k.bot_grn FROM bot_chat_cards k
+WHERE k.org_grn = $1 AND k.question_id = $2 AND k.person_grn = $3 AND k.state = 'open'
+FOR UPDATE
+`
+
+type OpenCardOfQuestionParams struct {
+	OrgGrn     string
+	QuestionID pgtype.Text
+	PersonGrn  string
+}
+
+type OpenCardOfQuestionRow struct {
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+// The open card that draws the question, asked of person, locked.
+func (q *Queries) OpenCardOfQuestion(ctx context.Context, arg OpenCardOfQuestionParams) (OpenCardOfQuestionRow, error) {
+	row := q.db.QueryRow(ctx, openCardOfQuestion, arg.OrgGrn, arg.QuestionID, arg.PersonGrn)
+	var i OpenCardOfQuestionRow
+	err := row.Scan(&i.ID, &i.BotGrn)
+	return i, err
+}
+
 const orphanedChatTurns = `-- name: OrphanedChatTurns :many
 SELECT t.id, t.bot_grn FROM bot_chat_turns t
 WHERE t.completed_at IS NULL
@@ -1591,6 +1935,56 @@ func (q *Queries) PutStep(ctx context.Context, arg PutStepParams) error {
 		arg.ExitCode,
 	)
 	return err
+}
+
+const readCard = `-- name: ReadCard :one
+SELECT k.id, k.org_grn, k.bot_grn, k.person_grn, k.kind, k.state, k.revision, k.sealed, k.key_version,
+    k.asked_at, t.message_id AS turn_message_id, x.id AS conversation
+FROM bot_chat_cards k
+JOIN bot_chat_turns t ON t.id = k.turn_id
+JOIN bot_chat_contexts x ON x.org_grn = k.org_grn AND x.bot_grn = k.bot_grn AND x.person_grn = k.person_grn
+WHERE k.org_grn = $1 AND k.person_grn = $2 AND k.id = $3
+`
+
+type ReadCardParams struct {
+	OrgGrn    string
+	PersonGrn string
+	ID        pgtype.UUID
+}
+
+type ReadCardRow struct {
+	ID            pgtype.UUID
+	OrgGrn        string
+	BotGrn        string
+	PersonGrn     string
+	Kind          string
+	State         string
+	Revision      string
+	Sealed        []byte
+	KeyVersion    int32
+	AskedAt       pgtype.Timestamptz
+	TurnMessageID pgtype.UUID
+	Conversation  pgtype.UUID
+}
+
+func (q *Queries) ReadCard(ctx context.Context, arg ReadCardParams) (ReadCardRow, error) {
+	row := q.db.QueryRow(ctx, readCard, arg.OrgGrn, arg.PersonGrn, arg.ID)
+	var i ReadCardRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgGrn,
+		&i.BotGrn,
+		&i.PersonGrn,
+		&i.Kind,
+		&i.State,
+		&i.Revision,
+		&i.Sealed,
+		&i.KeyVersion,
+		&i.AskedAt,
+		&i.TurnMessageID,
+		&i.Conversation,
+	)
+	return i, err
 }
 
 const readSteps = `-- name: ReadSteps :many
@@ -1788,6 +2182,43 @@ func (q *Queries) ResolvesParticipant(ctx context.Context, arg ResolvesParticipa
 	return found, err
 }
 
+const saveCard = `-- name: SaveCard :exec
+UPDATE bot_chat_cards SET sealed = $1, key_version = $2, revision = $3
+WHERE id = $4
+`
+
+type SaveCardParams struct {
+	Sealed     []byte
+	KeyVersion int32
+	Revision   string
+	ID         pgtype.UUID
+}
+
+func (q *Queries) SaveCard(ctx context.Context, arg SaveCardParams) error {
+	_, err := q.db.Exec(ctx, saveCard,
+		arg.Sealed,
+		arg.KeyVersion,
+		arg.Revision,
+		arg.ID,
+	)
+	return err
+}
+
+const setCardAnswered = `-- name: SetCardAnswered :exec
+UPDATE bot_chat_cards SET state = 'answered', answered_at = now(), answer_message_id = $1
+WHERE id = $2
+`
+
+type SetCardAnsweredParams struct {
+	AnswerMessageID pgtype.UUID
+	ID              pgtype.UUID
+}
+
+func (q *Queries) SetCardAnswered(ctx context.Context, arg SetCardAnsweredParams) error {
+	_, err := q.db.Exec(ctx, setCardAnswered, arg.AnswerMessageID, arg.ID)
+	return err
+}
+
 const setChatTurnReply = `-- name: SetChatTurnReply :exec
 UPDATE bot_chat_turns SET reply_id = $1, reply_is_notice = $2 WHERE id = $3
 `
@@ -1922,6 +2353,17 @@ func (q *Queries) TotalUnread(ctx context.Context, arg TotalUnreadParams) (int32
 	var unread int32
 	err := row.Scan(&unread)
 	return unread, err
+}
+
+const turnHasCard = `-- name: TurnHasCard :one
+SELECT EXISTS (SELECT 1 FROM bot_chat_cards WHERE turn_id = $1)::boolean AS asked
+`
+
+func (q *Queries) TurnHasCard(ctx context.Context, turnID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, turnHasCard, turnID)
+	var asked bool
+	err := row.Scan(&asked)
+	return asked, err
 }
 
 const unarchiveChat = `-- name: UnarchiveChat :exec
@@ -2158,5 +2600,21 @@ func (q *Queries) WatchChatTurn(ctx context.Context, arg WatchChatTurnParams) er
 		arg.OrgGrn,
 		arg.PersonGrn,
 	)
+	return err
+}
+
+const withdrawOpenCards = `-- name: WithdrawOpenCards :exec
+UPDATE bot_chat_cards SET state = 'withdrawn'
+WHERE org_grn = $1 AND bot_grn = $2 AND person_grn = $3 AND state = 'open'
+`
+
+type WithdrawOpenCardsParams struct {
+	OrgGrn    string
+	BotGrn    string
+	PersonGrn string
+}
+
+func (q *Queries) WithdrawOpenCards(ctx context.Context, arg WithdrawOpenCardsParams) error {
+	_, err := q.db.Exec(ctx, withdrawOpenCards, arg.OrgGrn, arg.BotGrn, arg.PersonGrn)
 	return err
 }

@@ -295,6 +295,7 @@ func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGr
 			page.Messages[i] = chat.Message{
 				ID: uuidString(r.ID), Sender: r.SenderGrn, Recipient: r.RecipientGrn, ToGroup: r.ToGroup,
 				Body: said.Text, RepliedTo: uuidString(r.RepliedTo), SentAt: r.SentAt.Time, Quoted: quoted,
+				Card: r.CardID,
 			}
 		}
 		first, err := behind(ctx, q, keys, org.String(), again)
@@ -390,7 +391,7 @@ func (s *Store) EraseOf(ctx context.Context, who grn.GRN) error {
 			return err
 		}
 	}
-	return nil
+	return pgxerr.Classify(s.q.DeleteCardsOf(ctx, who.String()), "delete a person's cards", nil, nil)
 }
 
 // deleteChat deletes the chat of me and bot, with what is kept of it. With

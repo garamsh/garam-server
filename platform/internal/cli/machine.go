@@ -498,6 +498,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithSendPolicy(cfg.Decisions, recordStore).
 		WithBotAvailability(cfg.Availability).
 		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys)).
+		WithChatCards(chatpg.NewCards(cfg.SpaceKeys)).
 		WithSuggestions(cfg.Suggestions).
 		WithChatWorks(chatpg.NewWorks(cfg.SpaceKeys.Scoped(seal.Conversations), obs.logger), cfg.TurnWakes).
 		WithFeed(cfg.Feed).

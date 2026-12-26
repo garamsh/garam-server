@@ -8,6 +8,7 @@ package integration_test
 // columnsErased are of the person alone: their rows go, or the column
 // is emptied.
 const columnsErased = `
+bot_chat_cards: person_grn sealed
 bot_chat_contexts: person_grn
 bot_chat_steps: step_id parent_id state words output
 bot_chat_works: name
@@ -170,6 +171,7 @@ bot_activations: bot_grn request_id generation audience_grn grant_id
     operation_ref ended_reason
 bot_assignments: bot_grn assignee_grn
 bot_availability: bot_id status reason reported
+bot_chat_cards: org_grn bot_grn kind state revision question_id
 bot_chat_contexts: org_grn bot_grn
 bot_chat_gone_turns: bot_grn
 bot_chat_forgets: org_grn bot_grn

@@ -126,6 +126,9 @@ type Server struct {
 	webhooks *Webhooks
 	products product.Store
 	chats    chat.Store
+	// cards keeps the cards of bots' chats (ADR-0432); nil answers their
+	// routes unavailable.
+	cards chat.Cards
 	// suggested is what this process was told a person might say next
 	// (ADR-0423); nil shows none.
 	suggested *chat.Suggestions
