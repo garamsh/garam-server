@@ -252,6 +252,12 @@ func serveMachine(cmd *cobra.Command) error {
 	}
 	srv.Addr = envOr(envMachineAddr, ":8443")
 
+	stopOps, err := obs.listenOps(envOr(envMetricsAddr, defaultMetricsAddr), obs.machineMetricsHandler())
+	if err != nil {
+		return err
+	}
+	defer stopOps()
+
 	// A probe holds no certificate and reaches no route on the TLS
 	// listener, and losing this one must not take that one down.
 	healthAddr := envOr(envMachineHealthAddr, ":8444")
@@ -619,13 +625,19 @@ func boundedBodies(next http.Handler) http.Handler {
 
 // machineProbeHandler is what `serve machine` answers on the port
 // beside its TLS one, because the listener above answers a probe on no
-// route: what it serves is two specifications' operations. It
-// carries /metrics beside the probes: the count of requests by how
-// they authenticated (ADR-0100). recoverPanics
-// is outermost, as on every listener a serve command runs.
+// route: what it serves is two specifications' operations.
+// recoverPanics is outermost, as on every listener a serve command runs.
 func (o *observability) machineProbeHandler(deps ...health.Dependency) http.Handler {
 	mux := http.NewServeMux()
 	health.Register(mux, deps...)
+	return o.recoverPanics(mux)
+}
+
+// machineMetricsHandler is what `serve machine` answers on its metrics
+// port: among them the count of requests by how they authenticated
+// (ADR-0100, ADR-0426).
+func (o *observability) machineMetricsHandler() http.Handler {
+	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", o.metricsHandler())
 	return o.recoverPanics(mux)
 }

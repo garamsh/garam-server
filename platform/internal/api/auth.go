@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,6 +19,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/mail"
+	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
@@ -71,6 +73,21 @@ func (s *Server) startLogin(w http.ResponseWriter, r *http.Request, provider api
 	p, ok := s.providers[provider]
 	if !ok {
 		writeError(w, errorx.New(errorx.KindNotFound, "unknown provider"))
+		return
+	}
+	// A browser opens this address, so a refusal lands on the sign-in
+	// page, as a sign-in that stopped at the provider does, carrying
+	// where it was to land.
+	if err := s.loginStarts.take(s.cfg.Proxies.clientOf(r)); err != nil {
+		var exceeded *operator.Exceeded
+		if !errors.As(err, &exceeded) {
+			writeError(w, err)
+			return
+		}
+		query := landingQuery(asked)
+		query.Set("error", loginErrorRateLimited)
+		w.Header().Set("Retry-After", strconv.Itoa(exceeded.RetryAfterSeconds()))
+		http.Redirect(w, r, "/login?"+query.Encode(), http.StatusFound)
 		return
 	}
 	state, err := randomHex(stateBytes)
@@ -214,7 +231,16 @@ func (s *Server) askAge(w http.ResponseWriter, r *http.Request, state string) {
 		writeError(w, err)
 		return
 	}
-	query := url.Values{"age": {"required"}}
+	query := landingQuery(asked)
+	query.Set("age", "required")
+	s.expireLoginCookies(w)
+	http.Redirect(w, r, "/register?"+query.Encode(), http.StatusFound)
+}
+
+// landingQuery carries where a login was to land to a page of the site,
+// under the name that page reads it by.
+func landingQuery(asked authn.LoginAsked) url.Values {
+	query := url.Values{}
 	if path, ok := safeReturnPath(asked.ReturnPath); ok && path != defaultReturnPath {
 		name := "next"
 		if strings.HasPrefix(path, authorizePrefix) {
@@ -222,8 +248,7 @@ func (s *Server) askAge(w http.ResponseWriter, r *http.Request, state string) {
 		}
 		query.Set(name, path)
 	}
-	s.expireLoginCookies(w)
-	http.Redirect(w, r, "/register?"+query.Encode(), http.StatusFound)
+	return query
 }
 
 // expireLoginCookies clears what a provider login keeps in the browser.
@@ -305,6 +330,9 @@ const (
 	loginErrorCancelled = "oauth_cancelled"
 	loginErrorFailed    = "oauth_failed"
 	loginErrorErasing   = user.ReasonAccountErasing
+	// loginErrorRateLimited is a login refused before the provider, to a
+	// client that started too many.
+	loginErrorRateLimited = "too_many_sign_ins"
 )
 
 // issuedStateShape reports whether state has the shape startLogin

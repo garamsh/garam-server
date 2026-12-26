@@ -207,6 +207,9 @@ type Server struct {
 	// ADR-0343); empty answers no preview address.
 	previewHost     string
 	previewSessions *preview.Sessions
+	// loginStarts and deviceStarts bound how often one client starts a
+	// sign-in of each kind (ADR-0426).
+	loginStarts, deviceStarts startBounds
 }
 
 // Compile-time check that Server satisfies the generated interface.
@@ -220,7 +223,8 @@ func NewServer(users user.Store, orgs org.Store, bots bot.Store, operators opera
 		byName[p.Name()] = p
 	}
 	return &Server{users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, cfg: cfg,
-		orgReads: make(chan struct{}, cmp.Or(cfg.OrgReadsAtOnce, orgsAtOnce)),
+		orgReads:    make(chan struct{}, cmp.Or(cfg.OrgReadsAtOnce, orgsAtOnce)),
+		loginStarts: newStartBounds(time.Now), deviceStarts: newStartBounds(time.Now),
 		keysPerOperator: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerOperator,
 			Window: operator.KeyIssuanceWindow, MaxKeys: operator.TrackedClients}),
 		keysPerProcess: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerProcess,

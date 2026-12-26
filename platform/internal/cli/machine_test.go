@@ -97,6 +97,7 @@ func machineStart(t *testing.T, certFile, keyFile, caKeyFile, rootFile string) e
 		"GARAM_MACHINE_SERVER_ROOT_FILE":  rootFile,
 		"GARAM_BOT_ACCESS_TOKEN_LIFETIME": "",
 		"GARAM_MACHINE_ISSUER":            "",
+		"GARAM_METRICS_ADDR":              "127.0.0.1:0",
 	} {
 		t.Setenv(name, value)
 	}
