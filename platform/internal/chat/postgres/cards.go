@@ -71,6 +71,17 @@ func (w *Cards) Turn(ctx context.Context, bot grn.GRN) (chat.CardTurn, error) {
 	return out, err
 }
 
+// Askers implements chat.Cards.
+func (w *Cards) Askers(ctx context.Context, org, bot grn.GRN) ([]string, error) {
+	var out []string
+	err := w.run(ctx, "find who a bot's turns are of", func(q *db.Queries, _ seal.Keys) error {
+		var err error
+		out, err = q.TurnAskers(ctx, db.TurnAskersParams{BotGrn: bot.String(), OrgGrn: org.String()})
+		return pgxerr.Classify(err, "read who a bot's turns are of", nil, nil)
+	})
+	return out, err
+}
+
 // Admit implements chat.Cards. Ask counts again under the lock.
 func (w *Cards) Admit(ctx context.Context, bot grn.GRN) error {
 	return w.run(ctx, "count a bot's cards", func(q *db.Queries, _ seal.Keys) error {

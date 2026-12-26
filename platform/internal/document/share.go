@@ -74,6 +74,14 @@ var (
 	// manage (ADR-0373 decision 6).
 	ErrNoManager = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.no_manager",
 		"a page shared only to those listed keeps a person who can manage it: list one with manage on it and on the pages above it", nil)
+	// ErrManyAskers is a task under no page by a bot its organization
+	// runs, while it holds chat turns of more than one person (ADR-0434).
+	ErrManyAskers = errorx.NewWithCode(errorx.KindFailedPrecondition, "cowork.many_askers",
+		"the bot is answering more than one person, so none is taken as who asked for this: ask again after the other answer, or say which page it goes under", nil)
+	// ErrAsker is a task under no page asked for by someone who may not
+	// make a page there (ADR-0434).
+	ErrAsker = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.asker",
+		"whoever asked for this in the chat may not make a page here", nil)
 	// ErrPageOnly is an act on a page and what is under it by someone who
 	// has the page alone.
 	ErrPageOnly = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.page_only",

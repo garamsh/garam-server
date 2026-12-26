@@ -141,9 +141,15 @@ func (w cardWorld) person(who grn.GRN) *platformsdk.ClientWithResponses {
 // cluster.
 func (w cardWorld) asCardBot() *platformsdk.ClientWithResponses {
 	w.t.Helper()
+	return w.asCardBotWith(message.ActionSend)
+}
+
+// asCardBotWith is asCardBot with a token for scope.
+func (w cardWorld) asCardBotWith(scope ...string) *platformsdk.ClientWithResponses {
+	w.t.Helper()
 	key := dpoptest.NewKey(w.t)
 	issued, err := w.issuer.IssueDelegation(context.Background(), identity.Delegation{
-		Owner: w.org, Bot: w.bot, Scope: []string{message.ActionSend}, ClientID: w.instance.String(),
+		Owner: w.org, Bot: w.bot, Scope: scope, ClientID: w.instance.String(),
 		Audience: cardAudience, KeyThumbprint: key.Thumbprint(w.t), Lifetime: signer.MaxDelegationLifetime,
 	})
 	require.NoError(w.t, err)
@@ -305,15 +311,12 @@ func TestChatCard_OnlyWhoWasAskedMayAnswer(t *testing.T) {
 func TestChatCard_ABotAsksOnlyWithTheOneTurnItWorksOn(t *testing.T) {
 	ctx := context.Background()
 	w := newCardWorld(t, "cardturn")
-	execSQL(t, w.pool, `UPDATE bot_chat_turns SET claim_expires_at = now() - interval '1 second'`)
-	status, reason := w.put(chooseDraft())
-	assert.Equal(t, http.StatusConflict, status, "a turn not handed out")
-	assert.Equal(t, "chat.no_turn", reason)
-
-	execSQL(t, w.pool, `UPDATE bot_chat_turns SET claim_expires_at = now() + interval '1 minute'`)
 	_, err := w.chats.Post(ctx, w.org, w.sender.String(), false, chat.Draft{To: w.bot.String(), Body: "ping"})
 	require.NoError(t, err)
-	execSQL(t, w.pool, `UPDATE bot_chat_turns SET claim_expires_at = now() + interval '1 minute'`)
+	status, reason := w.put(chooseDraft())
+	assert.Equal(t, http.StatusNoContent, status, "one that waits to be taken is no turn in hand: %s", reason)
+	execSQL(t, w.pool, `DELETE FROM bot_chat_cards`)
+	execSQL(t, w.pool, `UPDATE bot_chat_turns SET claim_id = gen_random_uuid() WHERE claim_id IS NULL`)
 	status, reason = w.put(chooseDraft())
 	assert.Equal(t, http.StatusConflict, status, "two turns at once")
 	assert.Equal(t, "chat.no_turn", reason)

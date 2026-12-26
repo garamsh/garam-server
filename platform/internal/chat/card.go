@@ -177,6 +177,9 @@ type Cards interface {
 	// Turn answers the one chat turn bot is working on, or
 	// ErrNoCardTurn where there is none, or more than one.
 	Turn(ctx context.Context, bot grn.GRN) (CardTurn, error)
+	// Askers answers who wrote the chat turns bot holds in org and has
+	// not answered, each once and two at most (ADR-0434).
+	Askers(ctx context.Context, org, bot grn.GRN) ([]string, error)
 	// Admit refuses the card past what bot makes in a minute.
 	Admit(ctx context.Context, bot grn.GRN) error
 	// Asked says whether the turn made its card.
