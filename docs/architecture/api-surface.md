@@ -724,6 +724,10 @@ With none, none is registered and nothing else changes.
   browser-facing routes a registered bot calls; the connection
   token's answer names `kind` and `user_agent_comment`
   ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
+- **A bot on a cluster asks with a card** on the browser-facing
+  listener, `askInBotChat`, by its delegated token with
+  `iam:message.send` alone; the person reads and answers cards by their
+  session ([messaging.md](./messaging.md) §A bot's cards).
 - **An installation's token** is asked of the machine listener's
   `/oauth/token` with its GRN as `client_id` and `audience` `policy`,
   and answered the issuer's JWT for the policy service
