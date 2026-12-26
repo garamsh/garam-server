@@ -62,6 +62,14 @@ func (s *Server) ReportMyRunner(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// A PC that sends its work names only as they change is heard here
+	// too.
+	if s.workNames != nil {
+		if err := s.workNames.Heard(r.Context(), current.session.ID, time.Now().UTC()); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	waits := false
 	if s.cowork != nil {
 		if waits, err = s.cowork.ErrandWaits(r.Context(), u.GRN.String(), report.Runner()); err != nil {

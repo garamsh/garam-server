@@ -10530,6 +10530,12 @@ type ListMyTeamRepliesParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ListMyWorkNamesParams defines parameters for ListMyWorkNames.
+type ListMyWorkNamesParams struct {
+	// Bot The GRN of one bot; absent is every bot of the caller's.
+	Bot *string `form:"bot,omitempty" json:"bot,omitempty"`
+}
+
 // ListOrgsParams defines parameters for ListOrgs.
 type ListOrgsParams struct {
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
@@ -11287,6 +11293,9 @@ type UpdateMyPreferencesJSONRequestBody = PreferencesPatch
 
 // ReportMyRunnerJSONRequestBody defines body for ReportMyRunner for application/json ContentType.
 type ReportMyRunnerJSONRequestBody = RunnerReport
+
+// ReportMyWorkNamesJSONRequestBody defines body for ReportMyWorkNames for application/json ContentType.
+type ReportMyWorkNamesJSONRequestBody = WorkNamesReport
 
 // CreateOrgJSONRequestBody defines body for CreateOrg for application/json ContentType.
 type CreateOrgJSONRequestBody = OrganizationCreate
@@ -12097,6 +12106,12 @@ type ServerInterface interface {
 	// ListMyTeamReplies List what teams answered the signed-in person.
 	// (GET /v1/me/team-replies)
 	ListMyTeamReplies(w http.ResponseWriter, r *http.Request, params ListMyTeamRepliesParams)
+	// ListMyWorkNames List the names the works of the caller's own bots have.
+	// (GET /v1/me/work-names)
+	ListMyWorkNames(w http.ResponseWriter, r *http.Request, params ListMyWorkNamesParams)
+	// ReportMyWorkNames Tell the names the bots of the caller's PC gave their works.
+	// (PUT /v1/me/work-names)
+	ReportMyWorkNames(w http.ResponseWriter, r *http.Request)
 	// ListOrgs List organizations the caller belongs to.
 	// (GET /v1/orgs)
 	ListOrgs(w http.ResponseWriter, r *http.Request, params ListOrgsParams)
@@ -15593,6 +15608,53 @@ func (siw *ServerInterfaceWrapper) ListMyTeamReplies(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMyTeamReplies(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyWorkNames operation middleware
+func (siw *ServerInterfaceWrapper) ListMyWorkNames(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyWorkNamesParams
+
+	// ------------- Optional query parameter "bot" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bot", r.URL.Query(), &params.Bot, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bot"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyWorkNames(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportMyWorkNames operation middleware
+func (siw *ServerInterfaceWrapper) ReportMyWorkNames(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportMyWorkNames(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -29965,6 +30027,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.GetBotSwitch)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.SwitchOffBot)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/runner", wrapper.ReportMyRunner)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/work-names", wrapper.ListMyWorkNames)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/work-names", wrapper.ReportMyWorkNames)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/chats", wrapper.ListMyChats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/team-mail", wrapper.ListMyTeamMail)
