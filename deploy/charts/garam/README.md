@@ -1026,13 +1026,18 @@ until it is named states what each requires.
   Empty renders nothing. The binary refuses at start a server that is
   not an https URL, an audience garam's own tokens are accepted for,
   such as `policy`, and one audience on two apps, and a `scope` that
-  is not 1 to 32 of the app's actions, each once. A bot's service is
-  filled from `scope`, so a deployment with none is no bot's service
-  and its exchange for one is refused. For codehub the scope is
-  `codehub:repo.read`, `codehub:repo.write` and
+  is not 1 to 32 of the app's actions, each once, a `scope` holding
+  `codehub:repo.secrets`, which no bot's token carries, and a `scope`
+  at level 0 or 1, which no token for an organization's bot is signed
+  at. A bot's service is filled from `scope`, so a deployment with none
+  is no bot's service, and a cluster bot's delegated exchange for it is
+  refused; a bot's own service token is as before. For codehub the
+  scope is `codehub:repo.read`, `codehub:repo.write` and
   `codehub:repo.propose`, at level 2
   ([ADR-0431](../../../docs/architecture/adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md)
-  decision 5).
+  decision 5). An image from before `scope` refuses the unknown member
+  at start: add `scope` together with the new image, and take both back
+  together on a rollback.
 
 **The file is read from a Secret, though it holds no secret.** The
 chart reads every file it mounts from a Secret, the public ones too

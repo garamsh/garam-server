@@ -57,6 +57,18 @@ func (d Deployment) Level() int { return d.level }
 // the deployment (ADR-0431 decision 5). None offers no service.
 func (d Deployment) Scope() []string { return slices.Clone(d.scope) }
 
+// botUnaskable is every catalogue action no bot's token carries,
+// named one by one (ADR-0407). A token's scope is what may be asked and
+// a service may decide a bot's call as its owner's, so an action listed
+// here stays the owner's own.
+var botUnaskable = []string{"codehub:repo.secrets"}
+
+// BotMayAsk reports whether a bot's token may carry action in its
+// scope. It says nothing of whether the catalogue holds action.
+func BotMayAsk(action string) bool {
+	return !slices.Contains(botUnaskable, action)
+}
+
 // maxScope is the most actions a deployment's scope holds, as interface
 // 1 bounds a service's.
 const maxScope = 32
@@ -72,7 +84,9 @@ type Deployments struct {
 // ParseDeployments reads a JSON object from an app's slug to its
 // "server" and "audience", its "level" where it has one (0 to 2, none
 // is 0) and its "scope" where a bot may name it as a service: 1 to 32
-// of the app's actions, each once. Empty input holds none. reserved
+// of the app's actions, each once, none a bot may not ask and only at
+// [LevelBound]: a cluster's bot is its organization's, which no lower
+// level is signed a token for. Empty input holds none. reserved
 // names the audiences garam's own tokens are accepted for, which no
 // deployment may take: a token signed for one would be accepted there.
 func ParseDeployments(raw []byte, reserved ...string) (Deployments, error) {
@@ -120,6 +134,13 @@ func ParseDeployments(raw []byte, reserved ...string) (Deployments, error) {
 			scope = *d.Scope
 			if !isScopeOf(slug, scope) {
 				return invalid(slug + ": scope is 1 to 32 of the app's actions, each once")
+			}
+			if i := slices.IndexFunc(scope, func(name string) bool { return !BotMayAsk(name) }); i >= 0 {
+				return invalid(slug + ": scope holds " + scope[i] + ", which no bot's token carries")
+			}
+			if d.Level < LevelBound {
+				return invalid(slug + ": a scope takes level 2: a cluster's bot is its organization's, " +
+					"and no lower level is signed a token for an organization")
 			}
 		}
 		parsed[d.Audience] = Deployment{app: slug, server: d.Server, audience: d.Audience, level: d.Level,

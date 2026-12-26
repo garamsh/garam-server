@@ -165,14 +165,15 @@ with its installations and instances by migration 000165
 - **A deployment's `scope` fills a bot's service**
   ([ADR-0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md) decision 5).
   It is 1 to 32 of its app's actions, and a deployment with none is no
-  bot's service. A client names a service in a declaration by `name`,
-  and the write fills `server`, `audience` and `scope` from the
-  deployment of an app the organization has installed: with none it is
-  409 `service_not_installed`, and a value of the three that is neither
-  garam's nor the one the declaration holds is 400. A changed
-  deployment reaches a bot at its declaration's next write. The
-  exchange of a cluster bot's delegated token refuses a scope outside
-  the deployment's.
+  bot's service. A start refuses a `scope` holding an action no bot may
+  ask, or one below level 2. A client names a service in a declaration
+  by `name`, and the write fills `server`, `audience` and `scope` from
+  the deployment of an app the organization has installed: with none it
+  is 409 `service_not_installed`, and a value of the three that is
+  neither garam's nor the one the declaration holds is 400. A changed
+  deployment reaches a bot at its declaration's next write. The exchange
+  of a cluster bot's delegated token refuses a scope outside the
+  deployment's.
 - **A token reaches** the app system's own machine routes, the machine
   operations its record lists and nothing else on that listener, the
   issuer's exchange and introspection as its record lists them, the

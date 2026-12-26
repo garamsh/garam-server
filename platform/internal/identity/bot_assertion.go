@@ -6,12 +6,12 @@ import (
 	"crypto/elliptic"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
@@ -188,17 +188,11 @@ func refuseNotDelegable(err error) error {
 	return err
 }
 
-// botUnaskable is every catalogue action no bot's token carries,
-// named one by one and read by every exchange that takes a bot's
-// scope (ADR-0407). A token's scope is what may be asked and a service
-// may decide a bot's call as its owner's, so an action listed here
-// stays the owner's own.
-var botUnaskable = []string{"codehub:repo.secrets"}
-
 // BotMayAsk reports whether a bot's token may carry action in its
-// scope. It says nothing of whether the catalogue holds action.
+// scope, which every exchange that takes a bot's scope reads
+// ([app.BotMayAsk]).
 func BotMayAsk(action string) bool {
-	return !slices.Contains(botUnaskable, action)
+	return app.BotMayAsk(action)
 }
 
 // askedActions reports whether scope is one to maxScope distinct names

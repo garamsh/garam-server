@@ -77,9 +77,10 @@ func TestParseDeployments_AScopeIsTheAppsOwnActionsEachOnce(t *testing.T) {
 		"another app's":      {scope: `["iam:bot.host"]`, refused: true},
 		"one nobody defines": {scope: `["codehub:repo.invent"]`, refused: true},
 		"more than 32":       {scope: `[` + many + `]`, refused: true},
+		"one no bot may ask": {scope: `["codehub:repo.read","codehub:repo.secrets"]`, refused: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := app.ParseDeployments([]byte(`{"codehub":{"server":"https://a.example","audience":"a",`+
+			_, err := app.ParseDeployments([]byte(`{"codehub":{"server":"https://a.example","audience":"a","level":2,`+
 				`"scope":`+tc.scope+`}}`), "policy")
 			if tc.refused {
 				require.Error(t, err)
@@ -87,6 +88,14 @@ func TestParseDeployments_AScopeIsTheAppsOwnActionsEachOnce(t *testing.T) {
 			}
 			assert.NoError(t, err)
 		})
+	}
+}
+
+func TestParseDeployments_AScopeTakesLevelTwo(t *testing.T) {
+	for _, level := range []string{"", `"level":0,`, `"level":1,`} {
+		_, err := app.ParseDeployments([]byte(`{"codehub":{"server":"https://a.example","audience":"a",`+
+			level+`"scope":["codehub:repo.read"]}}`), "policy")
+		assert.ErrorContains(t, err, "level 2", level)
 	}
 }
 
@@ -98,7 +107,7 @@ func (noInstallationLive) IsInstallationLive(context.Context, grn.GRN) (bool, er
 
 func TestDeployments_AServiceIsOfferedWithAScopeAndAnInstallation(t *testing.T) {
 	deployments, err := app.ParseDeployments([]byte(`{"codehub":{"server":"https://a.example","audience":"a",`+
-		`"scope":["codehub:repo.read"]},"billing":{"server":"https://b.example","audience":"b"}}`), "policy")
+		`"level":2,"scope":["codehub:repo.read"]},"billing":{"server":"https://b.example","audience":"b"}}`), "policy")
 	require.NoError(t, err)
 	ctx, acme := context.Background(), grn.Org("acme")
 
