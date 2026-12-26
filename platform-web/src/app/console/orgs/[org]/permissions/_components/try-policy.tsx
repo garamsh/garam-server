@@ -17,8 +17,11 @@ import type { MessageKey } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import {
+  actionGroup,
   CONTEXT_KEYS,
+  orderActions,
   THROUGH_A_BOT,
+  type Choices,
   type EditorNames,
   type Problem,
 } from "./editor/model";
@@ -179,8 +182,10 @@ function Trial({
   text,
   names,
   replaces,
+  initial,
   ask,
 }: {
+  initial?: Choices;
   text: string;
   names: EditorNames;
   replaces: boolean;
@@ -207,6 +212,16 @@ function Trial({
       names.projects,
     ),
     ...choices("Iam::Bot", "permissions.editor.group.bots", names.bots),
+    ...choices(
+      "Iam::Installation",
+      "permissions.editor.kind.Iam::Installation",
+      names.installations,
+    ),
+    ...choices(
+      "Iam::Operator",
+      "permissions.editor.kind.Iam::Operator",
+      names.operators,
+    ),
   ];
   const offered = new Set(targets.map((one) => one.type));
   const askable = (type: string) =>
@@ -221,17 +236,57 @@ function Trial({
     ...choices("Iam::Bot", "permissions.editor.group.bots", names.bots),
   ].filter((one) => askable(one.type).length > 0);
 
-  const who = subjects.find((one) => one.grn === subject) ?? subjects[0];
-  const actions = who ? askable(who.type) : [];
-  const does = actions.find((one) => one.name === action) ?? actions[0];
+  // The trial starts from what the policy says: who it names, or a
+  // kind it names, then what that one may do, and where.
+  const named = (initial?.who ?? []).map((target) => target.entity?.grn);
+  const kinds = (initial?.who ?? []).map((target) => target.kind);
+  const exact = subjects.filter((one) => named.includes(one.grn));
+  const matching =
+    exact.length > 0
+      ? exact
+      : subjects.filter((one) => kinds.includes(one.type));
+  const wanted = initial?.actions ?? [];
+  const first =
+    (matching.length > 0 ? matching : subjects).find((one) =>
+      askable(one.type).some((may) => wanted.includes(may.name)),
+    ) ??
+    matching[0] ??
+    subjects[0];
+  const who = subjects.find((one) => one.grn === subject) ?? first;
+  const may = who ? askable(who.type) : [];
+  const actions = orderActions(may.map((one) => one.name)).flatMap((name) =>
+    may.filter((one) => one.name === name),
+  );
+  const there = (initial?.where ?? []).map(
+    (target) => target.entity?.grn ?? target.within?.grn,
+  );
+  const offeredByPolicy = actions.filter((one) => wanted.includes(one.name));
+  const does =
+    actions.find((one) => one.name === action) ??
+    offeredByPolicy.find((one) =>
+      targets.some(
+        (to) => there.includes(to.grn) && one.resources.includes(to.type),
+      ),
+    ) ??
+    offeredByPolicy[0] ??
+    actions[0];
   const places = targets.filter((one) => does?.resources.includes(one.type));
-  const where = places.find((one) => one.grn === resource) ?? places[0];
+  const where =
+    places.find((one) => one.grn === resource) ??
+    places.find((one) => there.includes(one.grn)) ??
+    places[0];
+  // A policy may name a subject a trial is not asked of, a connector.
+  const unasked = (initial?.who.length ?? 0) > 0 && matching.length === 0;
   if (!who || !does || !where) {
     return <p>{t("permissions.try.noChoice")}</p>;
   }
 
   const key = (CONTEXT_KEYS as Record<string, string>)[does.name];
-  const value = key ? (context[key] ?? "") : "";
+  const value = key
+    ? (context[key] ??
+      initial?.when.find((one) => one.key === key)?.value ??
+      "")
+    : "";
   const question: TrialQuestion = {
     subject: { type: who.type, grn: who.grn },
     action: does.name,
@@ -257,6 +312,11 @@ function Trial({
 
   return (
     <div className="flex flex-col gap-3">
+      {unasked && (
+        <p className="text-muted-foreground">
+          {t("permissions.try.otherSubject")}
+        </p>
+      )}
       <Select
         label={t("permissions.try.who")}
         value={who.grn}
@@ -269,6 +329,7 @@ function Trial({
         options={actions.map((one) => ({
           value: one.name,
           name: actionLabel(t, one.name),
+          group: t(`permissions.editor.actionGroup.${actionGroup(one.name)}`),
         }))}
         onChange={setAction}
       />
@@ -376,6 +437,8 @@ export function TryPolicy({
   kind: "permit" | "guardrail";
   text: string;
   names: EditorNames;
+  /** The choices of the text, which the trial starts from. */
+  initial?: Choices;
   /** Whether the text takes the place of a stored policy's version. */
   replaces: boolean;
   ask: (question: TrialQuestion) => Promise<TrialOutcome>;
@@ -402,6 +465,7 @@ export function TryPolicy({
           text={text}
           names={props.names}
           replaces={props.replaces}
+          initial={props.initial}
           ask={props.ask}
         />
       </DialogContent>

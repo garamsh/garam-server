@@ -25,9 +25,13 @@ func (s *service) HoldChatPoll(g grn.GRN) (func(), error) {
 
 // HoldChatWatch admits a request of g's process held on the turn it
 // runs (ADR-0418 decision 4), counted apart from its polls: past
-// ChatWatchesHeld held it answers *operator.Exceeded, and otherwise
-// what ends the hold.
+// ChatWatchesHeld held, or MailboxPollsPerBot a window, since one whose
+// state differs from what it heard is answered at once, it answers
+// *operator.Exceeded, and otherwise what ends the hold.
 func (s *service) HoldChatWatch(g grn.GRN) (func(), error) {
+	if err := s.chatWatchLimit.Check(g.String()); err != nil {
+		return nil, err
+	}
 	if !s.chatWatches.take(g) {
 		return nil, &operator.Exceeded{RetryAfter: mailboxRetryAfter}
 	}

@@ -327,6 +327,7 @@ function registeredBotRow(
       place: "pc",
       placeName: null,
       owner: bot.owner.name,
+      look: bot.look,
       chatHref: null,
       writeHref,
       settingsHref: null,

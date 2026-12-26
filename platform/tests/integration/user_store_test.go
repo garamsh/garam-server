@@ -3,6 +3,8 @@ package integration_test
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -189,4 +192,45 @@ func TestUserStore_AMenuPatchReplacesTheListsItNames(t *testing.T) {
 	got = patch(user.PreferencesPatch{Language: &language, Notifications: &user.NotificationsPatch{Chats: &off}})
 	assert.Equal(t, want, got.Cowork, "a patch that knows no menu leaves it")
 	assert.False(t, got.Notifications.Chats)
+}
+
+// A person's menu of an organization goes with their membership, and the
+// menus of all their organizations are bounded together.
+func TestUserStore_MenusLeaveWithTheMembershipAndAreBounded(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "menubounds")
+	other := grnOf("org", "menubounds-other")
+	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(other, "menubounds-other")))
+	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(other, w.owner, org.RoleMember)))
+	keep := func(org string, ids []string) error {
+		_, err := w.users.Update(ctx, w.owner, user.Patch{Preferences: &user.PreferencesPatch{
+			Cowork: map[string]user.CoworkMenu{org: {Order: &ids, Collapsed: &ids, Hidden: &ids}},
+		}})
+		return err
+	}
+	menus := func() map[string]user.CoworkMenu {
+		u, err := w.users.Get(ctx, w.owner)
+		require.NoError(t, err)
+		return u.Preferences.Cowork
+	}
+	require.NoError(t, keep(w.org.String(), []string{"a"}))
+	require.NoError(t, keep(other.String(), []string{"b"}))
+
+	require.NoError(t, w.orgs.RemoveMember(ctx, other, w.owner, ""))
+	assert.Contains(t, menus(), w.org.String())
+	assert.NotContains(t, menus(), other.String())
+
+	// Each patch is within the lists' own bounds; together they are not.
+	full := make([]string, user.MenuMaxIDs)
+	for i := range full {
+		full[i] = strings.Repeat("x", user.MenuMaxIDLength)
+	}
+	var err error
+	written := 0
+	for ; written < 4 && err == nil; written++ {
+		err = keep("grn:root/iam/organization/big"+strconv.Itoa(written), full)
+	}
+	require.ErrorIs(t, err, user.ErrMenusTooLarge)
+	assert.Equal(t, 3, written, "two fit and the third does not")
+	assert.Len(t, menus(), 3, "the refused patch left nothing")
 }

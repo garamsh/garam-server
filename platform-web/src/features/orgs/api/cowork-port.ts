@@ -114,6 +114,18 @@ export interface WebCoworkPort
    * file.
    */
   duplicatePage: (id: string, title: string, blocks: Block[]) => Promise<Page>;
+  /** Who the page is shared with as the server has it now, not as kept. */
+  sharesNow: (id: string) => Promise<Schemas["CoworkSharing"]["shares"]>;
+  /** The organization's templates, by title, without their lines. */
+  templates: () => Promise<Page[]>;
+  /** A new template holding what the page holds (ADR-0436). */
+  saveTemplate: (from: string) => Promise<Page>;
+  /** A new page holding what the template holds. */
+  startTemplate: (
+    template: string,
+    parent: string | null,
+    after: string,
+  ) => Promise<Page>;
   /** An empty page of a kind the screens' "new page" does not make. */
   createOfKind: (kind: "canvas" | "chat_room", after?: string) => Promise<Page>;
   /** What a move would change, asked before it is made. */
@@ -354,6 +366,28 @@ export function createCoworkPort(
           await writes.createPage(org, {
             kind,
             ...(after !== undefined && { after }),
+          }),
+        ),
+      );
+    },
+    async sharesNow(id) {
+      shared.delete(id);
+      return (await sharingOf(id)).shares;
+    },
+    async templates() {
+      // The server orders them by title, which `inOrder` would undo.
+      return taken(await reads.listTemplates(org)).map((wire) => keep(wire));
+    },
+    async saveTemplate(from) {
+      return keep(taken(await writes.createPage(org, { templateOf: from })));
+    },
+    async startTemplate(template, parent, after) {
+      return keep(
+        taken(
+          await writes.createPage(org, {
+            fromTemplate: template,
+            ...(parent !== null && { parent }),
+            after,
           }),
         ),
       );

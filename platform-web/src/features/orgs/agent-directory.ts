@@ -34,6 +34,8 @@ export type DirectoryAgent = {
   reported: Reported;
   /** The owner's name for a registered bot, null for the organization's own. */
   owner: string | null;
+  /** What a registered bot's owner chose for it to look like. */
+  look?: RegisteredBot["look"];
 };
 
 /**
@@ -60,6 +62,7 @@ export function directoryAgents(directory: AgentDirectory): DirectoryAgent[] {
         name: bot.name,
         reported: "reported" as const,
         owner: bot.owner.name,
+        look: bot.look,
       })),
   ];
 }

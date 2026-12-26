@@ -23,6 +23,7 @@ import {
   listFilePages,
   listPageBlocks,
   listPages,
+  listTemplates,
   listVersions,
   queryView,
 } from "./cowork-pages";
@@ -92,6 +93,7 @@ const READS = {
     listPages,
   ),
   listFilePages: read(z.tuple([Id, Token]), listFilePages),
+  listTemplates: read(org, listTemplates),
   listChildren: read(
     z.union([z.tuple([Id, Id]), z.tuple([Id, Id, Token])]),
     listChildren,

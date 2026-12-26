@@ -204,11 +204,11 @@ func legacyValue(def cowork.Definition, raw json.RawMessage) (any, bool) {
 }
 
 // legacyNode shows a page as a node. parent is the page above it, nil
-// at the top: its sheet names the fields.
-func (s *Server) legacyNode(r *http.Request, c *caller, n document.Node, parent *document.Node, withBody bool) apigen.CoworkNode {
-	path := []string{n.Title}
-	if trail, err := s.cowork.Trail(r.Context(), c.org, n.ID); err == nil {
-		path = trail
+// at the top: its sheet names the fields. path is the titles down to
+// the page as paths answers them, nil where there is none.
+func (s *Server) legacyNode(c *caller, n document.Node, parent *document.Node, path []string, withBody bool) apigen.CoworkNode {
+	if path == nil {
+		path = []string{n.Title}
 	}
 	full := "/" + strings.Join(path, "/")
 	above := "/" + strings.Join(path[:len(path)-1], "/")
@@ -264,8 +264,9 @@ var builtinIDs = func() []cowork.PropertyID {
 func (s *Server) legacyNodes(r *http.Request, c *caller, nodes []document.Node) []apigen.CoworkNode {
 	parents := map[string]*document.Node{}
 	out := make([]apigen.CoworkNode, 0, len(nodes))
+	paths := s.paths(r, c, idsOfPages(nodes))
 	for _, n := range nodes {
-		out = append(out, s.legacyNode(r, c, n, s.parentOf(r, c, n, parents), false))
+		out = append(out, s.legacyNode(c, n, s.parentOf(r, c, n, parents), paths[n.ID], false))
 	}
 	return out
 }
@@ -296,7 +297,7 @@ func (s *Server) writeLegacy(w http.ResponseWriter, r *http.Request, c *caller, 
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, status, s.legacyNode(r, c, n, s.parentOf(r, c, n, map[string]*document.Node{}), withBody))
+	writeJSON(w, status, s.legacyNode(c, n, s.parentOf(r, c, n, map[string]*document.Node{}), s.paths(r, c, []string{n.ID})[n.ID], withBody))
 }
 
 func (s *Server) writeLegacyList(w http.ResponseWriter, r *http.Request, c *caller, nodes []document.Node) {
@@ -915,8 +916,8 @@ func (s *Server) GetCoworkNodeVersion(w http.ResponseWriter, r *http.Request, or
 
 // pathOf is the path of the page id, "" where it cannot be read.
 func (s *Server) pathOf(r *http.Request, c *caller, id string) string {
-	trail, err := s.cowork.Trail(r.Context(), c.org, id)
-	if err != nil {
+	trail, ok := s.paths(r, c, []string{id})[id]
+	if !ok {
 		return ""
 	}
 	return "/" + strings.Join(trail, "/")
@@ -1050,7 +1051,7 @@ func (s *Server) PushCoworkLive(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeJSON(w, http.StatusOK, apigen.CoworkLivePush{Node: said{}.node(pushed.Node), Revision: pushed.Revision})
 		return
 	}
-	node := s.legacyNode(r, c, pushed.Node, s.parentOf(r, c, pushed.Node, map[string]*document.Node{}), true)
+	node := s.legacyNode(c, pushed.Node, s.parentOf(r, c, pushed.Node, map[string]*document.Node{}), s.paths(r, c, []string{pushed.Node.ID})[pushed.Node.ID], true)
 	writeJSON(w, http.StatusOK, apigen.CoworkLivePush{Node: node, Revision: pushed.Revision})
 }
 

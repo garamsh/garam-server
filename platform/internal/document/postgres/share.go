@@ -732,7 +732,14 @@ func (s *Store) SharedWith(ctx context.Context, recipient string) ([]document.Sh
 	if err != nil {
 		return nil, err
 	}
+	templates, err := s.templatesAmong(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
 	for i, r := range rows {
+		if r.IsNode && templates[uuidString(r.NodeID)] {
+			continue
+		}
 		kind, node := document.SharedCopy, ""
 		var name string
 		if r.IsNode {
@@ -750,6 +757,32 @@ func (s *Store) SharedWith(ctx context.Context, recipient string) ([]document.Sh
 			OwnerName: r.OwnerName, Name: name, Version: int(r.Version), Role: document.ShareRole(r.Role),
 			ChangedAt: r.ChangedAt.Time, SharedAt: r.SharedAt.Time, Comments: []document.Comment{}, Said: held[ids[i]],
 		})
+	}
+	return out, nil
+}
+
+// templatesAmong says which of the pages shared are templates, which no
+// list of pages holds (garam ADR-0436).
+func (s *Store) templatesAmong(ctx context.Context, rows []db.ListSharedWithRow) (map[string]bool, error) {
+	byOrg := map[string][]string{}
+	for _, r := range rows {
+		if r.IsNode {
+			byOrg[r.OrgGrn] = append(byOrg[r.OrgGrn], uuidString(r.NodeID))
+		}
+	}
+	out := map[string]bool{}
+	for of, ids := range byOrg {
+		org, err := grn.Parse(of)
+		if err != nil {
+			return nil, err
+		}
+		sheets, err := s.ParentSheets(ctx, org, ids)
+		if err != nil {
+			return nil, err
+		}
+		for id, sheet := range sheets {
+			out[id] = sheet != nil && sheet.AsTemplate
+		}
 	}
 	return out, nil
 }

@@ -93,7 +93,9 @@ func TestCoworkStore_PagesTrashVersionsAndFilesHoldAgainstTheSchema(t *testing.T
 	assert.Equal(t, one.ID, nested.Parent, "a page nests as deep as it is moved")
 	trail, err := store.Trail(ctx, w.org, two.ID)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"Work", "One", "Two"}, trail)
+	assert.Equal(t, []document.Crumb{
+		{ID: work.ID, Title: "Work"}, {ID: one.ID, Title: "One"}, {ID: two.ID, Title: "Two"},
+	}, trail)
 
 	changed, err := store.ChangeNode(ctx, w.org, bob, one.ID, document.NodeChange{Body: text("- [x] done\n"), Version: 1})
 	require.NoError(t, err)

@@ -177,6 +177,7 @@ async function teamBots(org: string) {
     // the list, an operator's agent on its own page.
     owner: bot.owner ?? undefined,
     listed: bot.owner !== null,
+    look: bot.look,
   }));
   const declared = (cluster.status === "ok" ? cluster.data : [])
     .filter((bot) => !listed.some((one) => one.id === bot.grn))

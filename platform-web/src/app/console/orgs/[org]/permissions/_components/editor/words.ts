@@ -24,9 +24,21 @@ function nameOf(names: EditorNames, grn: string): string {
     ...names.teams,
     ...names.bots,
     ...names.projects,
+    ...names.installations,
+    ...names.operators,
+    ...names.clusters,
   ];
-  // A thing no list names is said by its identifier, never left out.
-  return all.find((one) => one.grn === grn)?.name ?? grn;
+  // A thing no list names is said by its identifier, shortened, never
+  // left out.
+  return all.find((one) => one.grn === grn)?.name ?? shortId(grn);
+}
+
+const LONGEST_ID = 24;
+
+/** The last part of an identifier, which typed text may malform. */
+function shortId(grn: string): string {
+  const id = grn.slice(grn.lastIndexOf("/") + 1);
+  return id.length <= LONGEST_ID ? id : `${id.slice(0, LONGEST_ID - 1)}…`;
 }
 
 /** An entity type as a person says many of it, or as the code writes it. */

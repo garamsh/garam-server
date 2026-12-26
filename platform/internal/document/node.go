@@ -234,6 +234,13 @@ type NodeDraft struct {
 	// Given is whom the page is shared with for the task its values make
 	// of it.
 	Given Given
+	// TemplateOf is the page to save as a template, and FromTemplate the
+	// template to start from. Where one is set, the store reads that page
+	// and drafts from it in the write's own transaction (garam ADR-0436).
+	TemplateOf, FromTemplate string
+	// Quiet says making the page tells nobody it names: a template, and a
+	// page started from one.
+	Quiet bool
 }
 
 // NodeChange is a change to a page's title and body: each field that
@@ -298,6 +305,12 @@ type Without struct {
 	Tasks, Files bool
 }
 
+// Crumb is one page on the way from the top down to a page.
+type Crumb struct {
+	ID    string
+	Title string
+}
+
 // NodeStore keeps the organizations' Cowork pages. Every method is
 // scoped to one organization, and a page of another answers as unknown.
 type NodeStore interface {
@@ -314,6 +327,9 @@ type NodeStore interface {
 	// AllChildren answers every child of parent outside the trash, with
 	// no body, for a view to filter and sort.
 	AllChildren(ctx context.Context, org grn.GRN, parent string) ([]Node, error)
+	// Templates answers every template outside the trash, with no body, in
+	// no order (garam ADR-0436). No other list holds one.
+	Templates(ctx context.Context, org grn.GRN) ([]Node, error)
 	// Drawers answers the ids of org's drawers, never nil. Each is told
 	// by its sheet, so the answer opens the sheets of the pages at the top.
 	Drawers(ctx context.Context, org grn.GRN) ([]string, error)
@@ -393,9 +409,10 @@ type NodeStore interface {
 	// Descendants answers the IDs of every page under the page id that
 	// is outside the trash.
 	Descendants(ctx context.Context, org grn.GRN, id string) ([]string, error)
-	// Trail answers the titles of the pages from the top down to the
-	// page id, itself last.
-	Trail(ctx context.Context, org grn.GRN, id string) ([]string, error)
+	// Trail answers the pages from the top down to the page id, itself
+	// last. It asks nothing of who reads: a caller names a page above
+	// only to one who may read it.
+	Trail(ctx context.Context, org grn.GRN, id string) ([]Crumb, error)
 	// Pins answers the pinned pages outside the trash, first pinned first.
 	Pins(ctx context.Context, org grn.GRN) ([]Node, error)
 	// Pin pins a page, or unpins it with on false; neither is a version.
@@ -534,6 +551,9 @@ func Defined(in *Node, own *cowork.Sheet) cowork.Defined {
 // in, nil for the top, and answers it with the defaults filled: the
 // parent's template as body.
 func (d NodeDraft) Prepare(in *Node) (NodeDraft, error) {
+	if in != nil && in.IsTemplate() {
+		return NodeDraft{}, cowork.ErrTemplate
+	}
 	title, err := Title(d.Title)
 	if err != nil {
 		return NodeDraft{}, err
