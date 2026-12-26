@@ -65,6 +65,7 @@ export const chatEn = {
   "chatPanel.readFailed": "Could not read the page: {reason}",
   "chatPanel.unreachable": "The server did not answer.",
   "chat.back": "Back to the chats",
+  "chat.star": "Star",
   "chat.answering": "Waiting for {name}",
   "chat.noAnswer": "No answer yet.",
   "chat.noneCame": "No answer came.",

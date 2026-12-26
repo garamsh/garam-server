@@ -313,6 +313,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   const frame = {
     org,
     grn: open,
+    me,
     name,
     later,
     caption: kind === "team" ? t("chat.group") : null,

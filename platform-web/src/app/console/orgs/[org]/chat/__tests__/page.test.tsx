@@ -585,6 +585,23 @@ describe("the organization's Chat", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
   });
 
+  it("stars the chat from its head, and keeps the star under the caller", async () => {
+    localStorage.clear();
+    answer({ conversations: [], unread: 0 });
+    const user = userEvent.setup();
+    await render(BOT);
+
+    const star = screen.getByRole("button", { name: "Star" });
+    expect(star).toHaveAttribute("aria-pressed", "false");
+    await user.click(star);
+    expect(star).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem(`garam-chat-stars:${ALICE}`)).toBe(
+      JSON.stringify([BOT]),
+    );
+    await user.click(star);
+    expect(star).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("offers to make a task from a message where the server holds tasks", async () => {
     answerTasks([]);
     answer(
