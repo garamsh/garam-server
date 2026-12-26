@@ -21,6 +21,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/product"
+	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/wire"
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -234,6 +235,10 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	}
 	if size != nil {
 		body.Limit = &size.Limit
+	}
+	var text *skill.TextError
+	if errors.As(err, &text) && text.Line > 0 {
+		body.Line = &text.Line
 	}
 	var alone *account.LastOwnerError
 	if errors.As(err, &alone) {

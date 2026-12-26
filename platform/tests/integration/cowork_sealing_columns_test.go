@@ -26,6 +26,7 @@ var sealedInPlace = []string{
 	"cowork_task_moves.said", "cowork_questions.said", "cowork_answers.said",
 	"cowork_errand_questions.said", "cowork_errand_answers.said",
 	"cowork_blobs.file_key", "cowork_blobs.name", "cowork_blobs.media_type",
+	"org_skill_versions.name", "org_skill_versions.summary", "org_skill_versions.body",
 }
 
 // readableColumns are the columns of the Cowork's tables that stay
@@ -65,6 +66,8 @@ var readableColumns = []string{
 	"cowork_shares.recipient_grn", "cowork_shares.role", "cowork_shares.shared_by",
 	"cowork_space_keys.org_grn", "cowork_space_keys.owner_grn", "cowork_space_keys.user_grn", "cowork_space_keys.wrapped",
 	"cowork_task_laters.user_grn", "cowork_task_moves.by_grn", "cowork_task_people.who_grn",
+	"org_skill_versions.applied_by", "org_skill_versions.org_grn",
+	"org_skills.changed_by", "org_skills.org_grn", "org_skills.teams",
 }
 
 // TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable
@@ -78,7 +81,7 @@ func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *test
 	w := newSealedWorld(t, "sealcolumns")
 	rows, err := w.pool.Query(ctx, `SELECT table_name || '.' || column_name FROM information_schema.columns
 			JOIN information_schema.tables USING (table_schema, table_name)
-		WHERE table_type = 'BASE TABLE' AND table_schema = 'public' AND table_name LIKE 'cowork\_%'
+		WHERE table_type = 'BASE TABLE' AND table_schema = 'public' AND (table_name LIKE 'cowork\_%' OR table_name LIKE 'org\_skill%')
 		  AND ltrim(udt_name, '_') NOT IN ('uuid', 'timestamptz', 'int2', 'int4', 'int8', 'bool')`)
 	require.NoError(t, err)
 	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
