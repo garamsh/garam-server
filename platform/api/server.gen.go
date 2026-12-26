@@ -6500,7 +6500,7 @@ type CoworkPageDraft struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *bool `json:"drawer,omitempty"`
 
-	// Folder Makes the page a folder: its sheet is marked and has a list as its first view. Refused with 400 `cowork.folder` under a `parent` or with a `kind` other than `page` (ADR-0388).
+	// Folder Makes the page a folder: its sheet is marked and has a list as its first view. Refused with 400 `cowork.folder` under a file page or the skills' page, or with a `kind` other than `page` (ADR-0439).
 	Folder *bool `json:"folder,omitempty"`
 
 	// Kind What a page's body is. Any kind holds children, values and a sheet (ADR-0356).

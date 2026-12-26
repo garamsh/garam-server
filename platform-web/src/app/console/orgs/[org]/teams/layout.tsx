@@ -1,4 +1,4 @@
-import { lookupCoworkPeople } from "@/features/orgs";
+import { lookupCoworkPeople, mayApplySkills } from "@/features/orgs";
 import { tasksServed } from "@/features/orgs/actions";
 import {
   GaramApiError,
@@ -7,6 +7,8 @@ import {
 } from "@/lib/garam";
 import { checkPermissions } from "@/lib/permission-check";
 
+import { listConsoleOrgs } from "../../../_components/console-orgs";
+import { settle } from "../../../_components/read-chats";
 import { TeamScreen } from "./_components/team-screen";
 
 type Props = {
@@ -51,8 +53,22 @@ async function taskPeople(org: string) {
  */
 export default async function TeamsLayout({ params, children }: Props) {
   const { org } = await params;
+  const [people, list, opensSkills] = await Promise.all([
+    taskPeople(org),
+    settle(listConsoleOrgs()),
+    mayApplySkills(org),
+  ]);
+  const orgName =
+    list?.status === "ok"
+      ? list.orgs.find((one) => one.slug === org)?.name
+      : undefined;
   return (
-    <TeamScreen org={org} assignees={await taskPeople(org)}>
+    <TeamScreen
+      org={org}
+      assignees={people}
+      orgName={orgName}
+      opensSkills={opensSkills}
+    >
       {children}
     </TeamScreen>
   );
