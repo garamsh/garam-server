@@ -27,6 +27,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import type { MessageKey } from "@/lib/messages";
 import { refuseUnsent } from "@/lib/unsent-action";
 
+import { SettingsButton } from "../../../../../../_components/settings/frame";
 import { RegistrationToken } from "../../_components/registration-token";
 
 const initialState: CreateInstanceState = { status: "idle" };
@@ -80,13 +81,14 @@ export function CreateInstanceDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          variant={atHeading ? "outline" : "default"}
-          disabled={!hydrated}
-        >
-          {!atHeading && <Plus />}
-          {t(label)}
-        </Button>
+        {atHeading ? (
+          <SettingsButton disabled={!hydrated}>{t(label)}</SettingsButton>
+        ) : (
+          <Button disabled={!hydrated}>
+            <Plus />
+            {t(label)}
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <CreateForm

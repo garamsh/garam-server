@@ -20,6 +20,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import type { MessageKey } from "@/lib/messages";
 import { refuseUnsent } from "@/lib/unsent-action";
 
+import { SettingsButton } from "../../../../../_components/settings/frame";
 import { INSTANCES_LABEL, VISIBILITY_LABEL } from "./app-labels";
 
 /** What the dialog shows of an app before it is installed. */
@@ -75,9 +76,7 @@ export function InstallDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {label ? (
-          <Button variant="outline" disabled={!hydrated}>
-            {t(label)}
-          </Button>
+          <SettingsButton disabled={!hydrated}>{t(label)}</SettingsButton>
         ) : (
           <Button
             variant="outline"
