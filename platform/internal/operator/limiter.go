@@ -93,6 +93,20 @@ func (l *Limiter) Check(key string) error {
 	return &Exceeded{RetryAfter: retryAfter}
 }
 
+// Full answers what Check would refuse key with, and nil where it would
+// admit it. It counts nothing and tracks no new key, for a caller that
+// holds a call to two bounds.
+func (l *Limiter) Full(key string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	w, ok := l.windows[key]
+	if !ok || now.Sub(w.start) >= l.window || w.count < l.limit {
+		return nil
+	}
+	return &Exceeded{RetryAfter: w.start.Add(l.window).Sub(now)}
+}
+
 func (l *Limiter) allow(key string) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

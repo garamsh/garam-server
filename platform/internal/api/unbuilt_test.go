@@ -15,7 +15,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
-	"github.com/garamsh/garam-server/platform/internal/api"
 )
 
 // A client reads an operation this server does not build as one the
@@ -28,9 +27,7 @@ func TestNotBuilt_AnswersAsAPathTheListenerDoesNotServe(t *testing.T) {
 		Paths map[string]map[string]any `yaml:"paths"`
 	}
 	require.NoError(t, yaml.Unmarshal(raw, &spec))
-	mux := http.NewServeMux()
-	api.NotBuilt(mux)
-	handler := apigen.HandlerWithOptions(newFixture(t).server, apigen.StdHTTPServerOptions{BaseRouter: mux})
+	handler := apigen.Handler(newFixture(t).server)
 	unbuilt := unbuiltOperations(t)
 	parameter := regexp.MustCompile(`\{[^}]+\}`)
 
@@ -52,5 +49,5 @@ func TestNotBuilt_AnswersAsAPathTheListenerDoesNotServe(t *testing.T) {
 			assert.Equal(t, "404 page not found\n", rec.Body.String(), id)
 		}
 	}
-	assert.NotZero(t, asked, "the specification named none of them")
+	assert.Equal(t, len(unbuilt), asked, "the specification names each of them")
 }

@@ -106,6 +106,10 @@ ORDER BY org_grn;
 DELETE FROM bot_seat_mail m USING registered_bots b
 WHERE b.owner_grn = $1 AND m.from_bot_grn = b.grn;
 
+-- What they accepted for a bot of theirs.
+-- name: EraseSkillAcceptances :exec
+DELETE FROM org_skill_acceptances WHERE accepted_by = $1;
+
 -- name: EraseChatMarksOf :exec
 DELETE FROM org_chat_reads WHERE reader_grn = $1;
 

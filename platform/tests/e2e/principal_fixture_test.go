@@ -259,10 +259,10 @@ func TestPrincipalFixture_DrivesDelegationThroughThePublicAPI(t *testing.T) {
 	assert.True(t, p.ExpiresAt.Before(time.Now().Add(2*time.Hour)), "and soon: the default lifetime is an hour")
 
 	startPolicyFeed(t, garam, p.DatabaseURL)
-	httpAddr := freeAddr(t)
+	httpAddr, opsAddr := freeAddr(t), freeAddr(t)
 	stopAPI := serve(t, garam, "api", append([]string{
-		"GARAM_DATABASE_URL=" + p.DatabaseURL, "GARAM_HTTP_ADDR=" + httpAddr,
-	}, apiPolicyEnv(t)...), "http://"+httpAddr+readyPath)
+		"GARAM_DATABASE_URL=" + p.DatabaseURL, "GARAM_HTTP_ADDR=" + httpAddr, "GARAM_METRICS_ADDR=" + opsAddr,
+	}, apiPolicyEnv(t)...), "http://"+opsAddr+readyPath)
 	c := consumerClient{t: t, base: "http://" + httpAddr}
 	owner := p.Session.Token
 

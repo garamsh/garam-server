@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -321,12 +322,23 @@ func TestOauthCallback_UnknownProvider(t *testing.T) {
 // seen, which would refuse this one too.
 func TestLogin_ShedsLoadPastTheLiveStateBound(t *testing.T) {
 	f := newFixture(t)
+	// Each request is from an address of its own, so what refuses is the
+	// deployment's bound and not one address's.
+	var sent int
+	login := func() *httptest.ResponseRecorder {
+		sent++
+		req := httptest.NewRequest(http.MethodGet, versioned("/auth/login/google"), nil)
+		req.RemoteAddr = fmt.Sprintf("198.51.%d.%d:1234", sent/256, sent%256)
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		return rec
+	}
 	for range authn.MaxLiveOAuthStates {
-		rec := f.do(t, "GET", "/auth/login/google", "")
+		rec := login()
 		require.Equal(t, http.StatusFound, rec.Code)
 	}
 
-	rec := f.do(t, "GET", "/auth/login/google", "")
+	rec := login()
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
 
 	// A completed callback spends its state; stand in for it.
@@ -336,7 +348,7 @@ func TestLogin_ShedsLoadPastTheLiveStateBound(t *testing.T) {
 	}
 	_, err := f.states.Consume(testCtx(t), spent)
 	require.NoError(t, err)
-	rec = f.do(t, "GET", "/auth/login/google", "")
+	rec = login()
 	assert.Equal(t, http.StatusFound, rec.Code)
 }
 

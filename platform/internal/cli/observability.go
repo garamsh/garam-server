@@ -2,9 +2,11 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"runtime/debug"
@@ -156,6 +158,31 @@ func (o *observability) metricsHandler() http.Handler {
 	return promhttp.HandlerFor(o.registry, promhttp.HandlerOpts{
 		ErrorHandling: promhttp.ContinueOnError,
 	})
+}
+
+// defaultMetricsAddr is where a serve command answers /metrics unless
+// GARAM_METRICS_ADDR says otherwise.
+const defaultMetricsAddr = ":9090"
+
+// listenOps serves handler on addr, a port of its own that requests are
+// not sent to, until the returned stop is called. An address that
+// cannot be listened on refuses the start.
+func (o *observability) listenOps(addr string, handler http.Handler) (stop func(), err error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, errorx.Wrap(err, "GARAM_METRICS_ADDR", errorx.KindInvalidArgument)
+	}
+	srv := &http.Server{Handler: handler, ReadTimeout: requestReadTimeout}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			o.logger.Error("metrics listener stopped", slog.String("error", err.Error()))
+		}
+	}()
+	return func() {
+		if err := srv.Close(); err != nil {
+			o.logger.Warn("metrics listener not closed", slog.String("error", err.Error()))
+		}
+	}, nil
 }
 
 // logRequests emits one line per served request. It runs as the

@@ -1,0 +1,52 @@
+package api
+
+import (
+	"time"
+
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/operator"
+)
+
+// How often one client may start a sign-in, by the provider redirect or
+// by a device code (ADR-0426). The bound on an address is wide enough
+// for a home or an office that shares one, and a network's holds what
+// has many addresses.
+const (
+	startsPerClient  = 30
+	startsPerNetwork = 150
+	startWindow      = 10 * time.Minute
+)
+
+// startBounds counts one kind of start by client, in this process alone:
+// behind N replicas the ceiling is N times each bound. It is asked
+// before the start takes a slot of the deployment's own bound.
+type startBounds struct {
+	client, network *operator.Limiter
+}
+
+func newStartBounds(now func() time.Time) startBounds {
+	limiter := func(limit int) *operator.Limiter {
+		return operator.NewLimiter(operator.LimiterConfig{Limit: limit, Window: startWindow,
+			MaxKeys: operator.TrackedClients, Now: now})
+	}
+	return startBounds{client: limiter(startsPerClient), network: limiter(startsPerNetwork)}
+}
+
+// take counts a start of from, or answers an *operator.Exceeded.
+func (b startBounds) take(from authn.Client) error {
+	// A full network is refused first, so that its addresses take no
+	// room among the clients counted. An address past its own bound
+	// spends nothing of its network's.
+	if from.Network != "" {
+		if err := b.network.Full(from.Network); err != nil {
+			return err
+		}
+	}
+	if err := b.client.Check(from.Address); err != nil {
+		return err
+	}
+	if from.Network != "" {
+		return b.network.Check(from.Network)
+	}
+	return nil
+}

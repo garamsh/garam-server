@@ -94,6 +94,9 @@ refuses 'a failing test' 'go-test-shard: go test failed in shard 1of1' \
 	env BREAK=1 "$script" run 1of1 "$scratch/broken" .
 refuses 'a shard with no test' 'go-test-shard: shard 6of6 has no test to run' \
 	"$script" run 6of6 "$scratch/empty" .
+passes 'a shard of the tests a pattern names' env GO_TEST_SHARD_MATCH='^(TestA|TestB)$' \
+	"$script" run 1of1 "$scratch/matched" .
+printf 'TestA\nTestB\n' | cmp -s - "$scratch/matched/1of1" || fail 'the pattern did not narrow the shard'
 refuses 'a shard past the last' 'go-test-shard: there is no shard 4of3' "$script" run 4of3 "$ran" .
 mkdir "$scratch/none"
 refuses 'no record at all' "shards-ran: $scratch/none holds no shard's record" \

@@ -13,9 +13,9 @@ vi.mock("next/navigation", () => ({
 const read = vi.hoisted(() => vi.fn());
 const written = vi.hoisted(() => vi.fn());
 vi.mock("@/features/auth/actions", () => ({
-  readNotifications: read,
   setNotification: written,
 }));
+vi.mock("@/features/orgs/actions", () => ({ readNotifications: read }));
 
 const ALL_ON = {
   status: "ok",
@@ -66,6 +66,15 @@ describe("the notification settings", () => {
       await screen.findByText("Your notification settings could not be read."),
     ).toBeInTheDocument();
     expect(toggle("Chats")).toBeDisabled();
+  });
+
+  it("says they could not be read where the read is rejected", async () => {
+    read.mockRejectedValue(new Error("no answer"));
+    renderPage();
+
+    expect(
+      await screen.findByText("Your notification settings could not be read."),
+    ).toBeInTheDocument();
   });
 
   it("says a change was not saved and keeps what was shown", async () => {

@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -53,8 +54,13 @@ func TestLogin_EndpointShedsPastTheLiveStateBound(t *testing.T) {
 		nil, api.Config{SessionTTL: time.Hour})
 	handler := apigen.Handler(srv)
 
+	// Each request is from an address of its own, so what refuses is the
+	// deployment's bound and not one address's.
+	var sent int
 	login := func() int {
+		sent++
 		req := httptest.NewRequest(http.MethodGet, "/v1/auth/login/stub", nil)
+		req.RemoteAddr = fmt.Sprintf("198.51.%d.%d:1234", sent/256, sent%256)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		return rec.Code

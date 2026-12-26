@@ -215,6 +215,10 @@ func serveMachine(cmd *cobra.Command) error {
 		go live.serve(ctx, obs.logger)
 	}
 
+	suggestions, err := suggestionCarrier(pool)
+	if err != nil {
+		return err
+	}
 	srv, err := NewMachineServer(pool, MachineConfig{
 		LiveChannel:      hub,
 		Availability:     availability,
@@ -238,6 +242,7 @@ func serveMachine(cmd *cobra.Command) error {
 		ServiceKeys:               idKeys,
 		Decisions:                 decisions,
 		Feed:                      policyfeed.NewObservingGate(policyfeedpg.NewStore(pool), policyfeed.Bound),
+		Suggestions:               suggestions,
 		Connections:               connections,
 		Logger:                    obs.logger,
 		Metrics:                   obs.registry,
@@ -246,6 +251,12 @@ func serveMachine(cmd *cobra.Command) error {
 		return err
 	}
 	srv.Addr = envOr(envMachineAddr, ":8443")
+
+	stopOps, err := obs.listenOps(envOr(envMetricsAddr, defaultMetricsAddr), obs.machineMetricsHandler())
+	if err != nil {
+		return err
+	}
+	defer stopOps()
 
 	// A probe holds no certificate and reaches no route on the TLS
 	// listener, and losing this one must not take that one down.
@@ -344,6 +355,9 @@ type MachineConfig struct {
 	// delivery loop, so the gate only reads the outbox that the loop of
 	// `serve api` empties. Nil waits for nothing.
 	Feed policyfeed.Gate
+	// Suggestions tells the processes that answer reads what a bot
+	// suggests its person says next (ADR-0423). Nil tells none.
+	Suggestions chat.Announcer
 	// Connections are the organizations' app connections a cluster's
 	// connector is issued access tokens from (garam ADR-0344). Nil
 	// answers that route unavailable.
@@ -483,6 +497,7 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithSendPolicy(cfg.Decisions, recordStore).
 		WithBotAvailability(cfg.Availability).
 		WithChatTurns(chatpg.New(pool)).
+		WithSuggestions(cfg.Suggestions).
 		WithChatWorks(chatpg.NewWorks(workKeys(pool, cfg.CoworkKeys), obs.logger), cfg.TurnWakes).
 		WithFeed(cfg.Feed).
 		WithIdentity(cfg.Identity, principals).
@@ -610,13 +625,19 @@ func boundedBodies(next http.Handler) http.Handler {
 
 // machineProbeHandler is what `serve machine` answers on the port
 // beside its TLS one, because the listener above answers a probe on no
-// route: what it serves is two specifications' operations. It
-// carries /metrics beside the probes: the count of requests by how
-// they authenticated (ADR-0100). recoverPanics
-// is outermost, as on every listener a serve command runs.
+// route: what it serves is two specifications' operations.
+// recoverPanics is outermost, as on every listener a serve command runs.
 func (o *observability) machineProbeHandler(deps ...health.Dependency) http.Handler {
 	mux := http.NewServeMux()
 	health.Register(mux, deps...)
+	return o.recoverPanics(mux)
+}
+
+// machineMetricsHandler is what `serve machine` answers on its metrics
+// port: among them the count of requests by how they authenticated
+// (ADR-0100, ADR-0426).
+func (o *observability) machineMetricsHandler() http.Handler {
+	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", o.metricsHandler())
 	return o.recoverPanics(mux)
 }

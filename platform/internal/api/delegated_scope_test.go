@@ -19,6 +19,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/presence"
@@ -132,4 +133,18 @@ func TestStore_ADelegatedTokenReachesNoOrder(t *testing.T) {
 		}
 	}
 	assert.Len(t, f.store.orders, 1, "and none was placed")
+}
+
+// TestChat_ADelegatedTokenReadsNoSuggestion holds that a suggestion is
+// the person's alone: a bot's delegated token is refused their chat even
+// where its scope names reading one (ADR-0423).
+func TestChat_ADelegatedTokenReadsNoSuggestion(t *testing.T) {
+	d := newDelegatedRead(t, deskSession{})
+	d.f.grants = func(policydecision.Question) bool { return true }
+	d.f.server.WithChat(struct{ chat.Store }{}).WithSuggestions(&chat.Suggestions{}, nil)
+	with := d.f.path("/chat/messages?with=grn:" + d.f.slug + "/iam/bot/ops")
+
+	rec := d.send(t, http.MethodGet, with, "", d.issueFor(t, d.bot, "iam:"+org.ActionChatRead), d.proving)
+
+	assert.Contains(t, []int{http.StatusUnauthorized, http.StatusForbidden}, rec.Code, rec.Body.String())
 }

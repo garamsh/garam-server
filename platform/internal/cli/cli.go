@@ -56,6 +56,9 @@
 //	GARAM_MACHINE_HEALTH_ADDR  serve machine's probe listen address
 //	                       (default ":8444"); the machine listener
 //	                       itself serves no probe route
+//	GARAM_METRICS_ADDR     where serve api answers /metrics and its two
+//	                       probes, and serve machine /metrics (default
+//	                       ":9090"); no request port answers /metrics
 //	GARAM_MACHINE_TLS_CERT_FILE  the listener's own certificate, PEM
 //	                       (required for serve machine)
 //	GARAM_MACHINE_TLS_KEY_FILE   its private key, PEM, readable by its
@@ -346,6 +349,7 @@ const (
 	envSPIFFEKeyFile             envName = "GARAM_SPIFFE_KEY_FILE"
 	envMachineAddr               envName = "GARAM_MACHINE_ADDR"
 	envMachineHealthAddr         envName = "GARAM_MACHINE_HEALTH_ADDR"
+	envMetricsAddr               envName = "GARAM_METRICS_ADDR"
 	envMachineTLSCertFile        envName = "GARAM_MACHINE_TLS_CERT_FILE"
 	envMachineTLSKeyFile         envName = "GARAM_MACHINE_TLS_KEY_FILE"
 	envMachineServerRootFile     envName = "GARAM_MACHINE_SERVER_ROOT_FILE"

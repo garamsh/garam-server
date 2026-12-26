@@ -67,6 +67,7 @@ func serveAPIEnv(t *testing.T, overrides map[string]string) {
 		"GARAM_POLICY_TOKEN_ISSUER":     "https://garam.test",
 		"GARAM_DATABASE_URL":            unreachableDatabase,
 		"GARAM_HTTP_ADDR":               "",
+		"GARAM_METRICS_ADDR":            "127.0.0.1:0",
 		"GARAM_COWORK_DEV_KEY_FILE":     keyEncryptionKey(t),
 		"GARAM_COWORK_SEALING":          "",
 		"GARAM_TRANSIT_ADDR":            "",
@@ -107,15 +108,23 @@ func refusedStart(t *testing.T, overrides map[string]string) error {
 	return err
 }
 
-// servedAPI runs `serve api` on a loopback port until the test ends and
-// answers its base URL once the listener answers liveness.
-func servedAPI(t *testing.T) string {
+// unusedAddr is a loopback address nothing listens on.
+func unusedAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	addr := ln.Addr().String()
 	require.NoError(t, ln.Close())
-	serveAPIEnv(t, map[string]string{"GARAM_HTTP_ADDR": addr})
+	return addr
+}
+
+// servedAPI runs `serve api` on two loopback ports until the test ends
+// and answers the base URLs of the port requests come to and of the
+// probes' and metrics' once each answers.
+func servedAPI(t *testing.T) (url, ops string) {
+	t.Helper()
+	addr, opsAddr := unusedAddr(t), unusedAddr(t)
+	serveAPIEnv(t, map[string]string{"GARAM_HTTP_ADDR": addr, "GARAM_METRICS_ADDR": opsAddr})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
@@ -128,16 +137,35 @@ func servedAPI(t *testing.T) string {
 		assert.NoError(t, <-stopped, "a requested stop is not a failure")
 	})
 
-	url := "http://" + addr
+	url, ops = "http://"+addr, "http://"+opsAddr
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		resp, err := http.Get(url + health.LivePath)
-		if !assert.NoError(c, err) {
-			return
+		for _, probed := range []string{ops + health.LivePath, url + "/v1/auth/providers"} {
+			resp, err := http.Get(probed)
+			if !assert.NoError(c, err) {
+				return
+			}
+			_ = resp.Body.Close()
+			assert.Equal(c, http.StatusOK, resp.StatusCode)
 		}
-		_ = resp.Body.Close()
-		assert.Equal(c, http.StatusOK, resp.StatusCode)
-	}, 10*time.Second, 10*time.Millisecond, "serve api never answered liveness")
-	return url
+	}, 10*time.Second, 10*time.Millisecond, "serve api never answered")
+	return url, ops
+}
+
+// The port requests come to answers neither /metrics nor a probe.
+func TestServeAPI_AnswersMetricsAndProbesOnTheirOwnPortAlone(t *testing.T) {
+	url, ops := servedAPI(t)
+	for _, path := range []string{"/metrics", health.LivePath, health.ReadyPath} {
+		resp, err := http.Get(url + path)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode, path)
+	}
+	for _, path := range []string{"/metrics", health.LivePath} {
+		resp, err := http.Get(ops + path)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		assert.Equal(t, http.StatusOK, resp.StatusCode, path)
+	}
 }
 
 // TestServeAPI_RefusesToStartWithoutAPolicyService holds that a
@@ -258,7 +286,8 @@ func postTo(t *testing.T, url, body string) (int, string) {
 // that too — for the username, which names no account — so a refusal
 // alone would hold as readily for a route refusing everything.
 func TestAPIHandler_RefusesARequestBodyPastTheBound(t *testing.T) {
-	login := servedAPI(t) + "/v1/auth/password/login"
+	url, _ := servedAPI(t)
+	login := url + "/v1/auth/password/login"
 
 	status, body := postTo(t, login, passwordLogin(1024))
 	require.Equal(t, http.StatusUnauthorized, status, "the control: refused for what it says")
@@ -296,7 +325,8 @@ func connectionsReused(t *testing.T, url string) (closed, reused []bool) {
 }
 
 func TestAPIServer_ClosesEachConnectionAfterOneResponse(t *testing.T) {
-	closed, reused := connectionsReused(t, servedAPI(t)+health.LivePath)
+	url, _ := servedAPI(t)
+	closed, reused := connectionsReused(t, url+"/v1/auth/providers")
 	assert.Equal(t, []bool{true, true}, closed)
 	assert.Equal(t, []bool{false, false}, reused, "the second request reused a connection")
 
