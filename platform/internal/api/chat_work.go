@@ -190,10 +190,10 @@ func (s *Server) FollowChatWork(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-	out := eventWriter{w: w, control: http.NewResponseController(w)}
+	out, err := openEventStream(w)
+	if err != nil {
+		return
+	}
 	now := time.Now().UTC()
 	if err := out.event("works", apigen.ChatWorkSnapshot{Now: &now, Works: first}); err != nil {
 		return

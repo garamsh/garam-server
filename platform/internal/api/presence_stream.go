@@ -146,10 +146,10 @@ func (s *Server) StreamPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-	out := eventWriter{w: w, control: http.NewResponseController(w)}
+	out, err := openEventStream(w)
+	if err != nil {
+		return
+	}
 	if err := out.event("list", apigen.PresenceList{Entries: shown}); err != nil {
 		return
 	}
@@ -227,6 +227,18 @@ func sameEntry(a, b apigen.PresenceEntry) bool {
 	sinceSame := a.Since == nil && b.Since == nil || a.Since != nil && b.Since != nil && a.Since.Equal(*b.Since)
 	workSame := a.Work == nil && b.Work == nil || a.Work != nil && b.Work != nil && *a.Work == *b.Work
 	return a.Status == b.Status && sinceSame && workSame
+}
+
+// openEventStream answers 200 with an event stream and writes a line at
+// once. The console's proxy sends a response's headers with its first
+// bytes and ends one that is silent for 30 seconds, so a stream says
+// something as it opens and again well within that.
+func openEventStream(w http.ResponseWriter) (eventWriter, error) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	out := eventWriter{w: w, control: http.NewResponseController(w)}
+	return out, out.send(keepAliveComment)
 }
 
 // eventWriter writes a stream's events, each within presenceWriteTime.
