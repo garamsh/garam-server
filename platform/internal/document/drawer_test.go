@@ -29,10 +29,26 @@ func TestApplySheet_TheDrawerMarkIsKeptUnlessTheSheetSaysOtherwise(t *testing.T)
 	on := true
 	sheet.Drawer = &on
 	plain := cowork.NewSheet()
+	under := document.Node{Kind: document.NodePage, Version: 1, Sheet: &plain, Parent: "under"}
+	for what, in := range map[string]*document.Node{
+		"under a page":   {Kind: document.NodePage},
+		"under a folder": {Kind: document.NodePage, Sheet: &marked},
+	} {
+		set, err := document.ApplySheet(under, in, "ada", sheet, 1)
+		require.NoError(t, err, what)
+		assert.True(t, set.Sheet.Marked(), what)
+	}
+	for what, in := range map[string]*document.Node{
+		"under a file":   {Kind: document.NodeFile},
+		"under skills":   {Kind: document.NodePage, Reserved: document.ReservedSkills},
+		"under a memory": {Kind: document.NodePage, Reserved: document.ReservedMemory},
+	} {
+		_, err := document.ApplySheet(under, in, "ada", sheet, 1)
+		assert.ErrorIs(t, err, cowork.ErrFolder, what)
+	}
 	for what, page := range map[string]document.Node{
-		"under another": {Kind: document.NodePage, Version: 1, Sheet: &plain, Parent: "under"},
-		"a file":        {Kind: document.NodeFile, Version: 1},
-		"the memory":    {Kind: document.NodePage, Version: 1, Reserved: document.ReservedMemory},
+		"a file":     {Kind: document.NodeFile, Version: 1},
+		"the memory": {Kind: document.NodePage, Version: 1, Reserved: document.ReservedMemory},
 	} {
 		_, err := document.ApplySheet(page, nil, "ada", sheet, 1)
 		assert.ErrorIs(t, err, cowork.ErrFolder, what)
