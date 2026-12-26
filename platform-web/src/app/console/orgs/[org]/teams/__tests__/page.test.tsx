@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, delay, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import TeamPage from "@/app/console/orgs/[org]/teams/[team]/page";
@@ -86,6 +86,29 @@ describe("teams screen", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: /^Teams/ }),
     ).toBeInTheDocument();
+  });
+
+  it("reads the teams once, the seats arriving after them", async () => {
+    const reads: string[] = [];
+    const seen = ({ request }: { request: Request }) => {
+      reads.push(new URL(request.url).pathname);
+    };
+    server.events.on("request:start", seen);
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/seats`, async () => {
+        await delay(200);
+        return HttpResponse.json({ seats: [] });
+      }),
+    );
+
+    await show();
+    expect(await card("Engineering")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    server.events.removeListener("request:start", seen);
+
+    expect(
+      reads.filter((path) => path === "/reads/cowork/readTeamsScreen"),
+    ).toHaveLength(1);
   });
 
   it("opens the team the address names", async () => {

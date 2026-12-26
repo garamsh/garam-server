@@ -37,6 +37,11 @@ async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
   throw new Error(found.message);
 }
 
+// The screen reads the teams again where this changes, so it is one
+// function for good.
+const why = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
 // The console's answers to the Teams screen. It reads all of it in one
 // request, made when the screen asks for the teams, which it does first.
 function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
@@ -157,7 +162,7 @@ export function TeamScreen({
   const env = useMemo<TeamsEnv>(
     () => ({
       t: (word: Word, values) => translate(`teams.w.${word}`, values),
-      why: (error) => (error instanceof Error ? error.message : String(error)),
+      why,
       looks: new Map(),
       menu: <OpenMenu />,
       giveTask,
