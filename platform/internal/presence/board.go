@@ -24,7 +24,7 @@ type Changes interface {
 // is asked again every Recheck.
 const (
 	Gather  = time.Second
-	Beat    = 30 * time.Second
+	Beat    = 15 * time.Second
 	Recheck = time.Minute
 )
 
