@@ -16,6 +16,10 @@ func Test_Template_RefusesAPageGaramKeepsAndATrashedTemplate(t *testing.T) {
 	_, err := document.SaveAsTemplate(document.Node{Kind: document.NodePage, Reserved: document.ReservedMemory})
 	assert.ErrorIs(t, err, cowork.ErrTemplate)
 
+	gone := time.Now()
+	_, err = document.SaveAsTemplate(document.Node{Kind: document.NodePage, TrashedAt: &gone})
+	assert.ErrorIs(t, err, cowork.ErrTemplate, "a page in the trash")
+
 	sheet := cowork.NewSheet()
 	sheet.AsTemplate = true
 	trashed := time.Now()

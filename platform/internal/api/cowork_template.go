@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
@@ -39,23 +40,47 @@ func (s *Server) ListCoworkTemplates(w http.ResponseWriter, r *http.Request, org
 		return
 	}
 	document.SortTemplates(all)
-	from := 0
-	for from < len(all) && p.After != (listfilter.Cursor{}) &&
-		(all[from].Title < p.After.Key || all[from].Title == p.After.Key && all[from].ID <= p.After.ID) {
-		from++
+	nodes, next, err := s.readableTemplates(r, c, all, p)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
-	// The token is cut before the pages the caller may not read are left
-	// out, so an answer may hold fewer than its size and still carry one.
-	nodes, next := listfilter.Cut(all[from:min(len(all), from+p.Size+1)], p, func(n document.Node) listfilter.Cursor {
-		return listfilter.Cursor{Key: n.Title, ID: n.ID}
-	})
-	// The answer holds those of them the caller may read.
 	a, err := s.accessOf(r, c, nodes)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, pageList(nodes, a, next))
+}
+
+// readableTemplates is one page of those of all, in the list's order,
+// that the caller may read, and the token of the next. It reads on past
+// the ones they may not, so the token names the last page shown and
+// never one they were not; it holds that page's ID alone. A token whose
+// page is no longer a template is refused, and the caller starts again.
+func (s *Server) readableTemplates(r *http.Request, c *caller, all []document.Node, p listfilter.Page) ([]document.Node, *string, error) {
+	from := 0
+	if p.After != (listfilter.Cursor{}) {
+		at := slices.IndexFunc(all, func(n document.Node) bool { return n.ID == p.After.ID })
+		if at < 0 {
+			return nil, nil, listfilter.ErrToken
+		}
+		from = at + 1
+	}
+	var kept []document.Node
+	for from < len(all) && len(kept) <= p.Size {
+		batch := all[from:min(from+p.Size+1, len(all))]
+		from += len(batch)
+		shown, err := s.mayList(r, c)(r.Context(), batch)
+		if err != nil {
+			return nil, nil, err
+		}
+		kept = append(kept, shown...)
+	}
+	kept, next := listfilter.Cut(kept, p, func(n document.Node) listfilter.Cursor {
+		return listfilter.Cursor{ID: n.ID}
+	})
+	return kept, next, nil
 }
 
 // templateDraft reads the two fields of a new page's draft that name

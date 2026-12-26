@@ -13,9 +13,9 @@ func (n Node) IsTemplate() bool { return n.Sheet != nil && n.Sheet.AsTemplate }
 
 // SaveAsTemplate drafts the template saved from src: a top page with
 // its kind, title, body and property definitions and nothing else. A
-// file and a page garam keeps are not saved.
+// file, a page garam keeps and one in the trash are not saved.
 func SaveAsTemplate(src Node) (NodeDraft, error) {
-	if src.Kind == NodeFile || src.Reserved != "" {
+	if src.Kind == NodeFile || src.Reserved != "" || src.TrashedAt != nil {
 		return NodeDraft{}, cowork.ErrTemplate
 	}
 	sheet := definitionsOf(src.Sheet)

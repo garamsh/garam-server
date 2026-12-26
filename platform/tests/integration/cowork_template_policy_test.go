@@ -3,6 +3,7 @@
 package integration_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -248,4 +249,54 @@ func toJSON(t *testing.T, out map[string]any) string {
 	raw, err := json.Marshal(out)
 	require.NoError(t, err)
 	return string(raw)
+}
+
+// TestDocumentAccess_ATemplateListTokenNamesOnlyWhatItsReaderReads
+// pages a list mixed with templates the caller may not read.
+func TestDocumentAccess_ATemplateListTokenNamesOnlyWhatItsReaderReads(t *testing.T) {
+	w := newAccessWorld(t)
+	w.defaultRole("edit")
+	var hidden []string
+	var lent []string
+	want := []string{}
+	for _, title := range []string{"A secret", "B secret", "C lent", "D secret", "E lent", "F secret", "G secret", "H lent", "I secret"} {
+		page := w.child(title, "")
+		id := w.saved(page["id"].(string))
+		if strings.HasSuffix(title, "lent") {
+			w.lend(id)
+			lent = append(lent, id)
+			want = append(want, title)
+		} else {
+			hidden = append(hidden, id, title)
+		}
+	}
+
+	var got, tokens []string
+	for query := "?pageSize=1"; ; {
+		names, next := w.templateTitles("bob", query)
+		got = append(got, names...)
+		if next == "" {
+			break
+		}
+		tokens = append(tokens, next)
+		query = "?pageSize=1&pageToken=" + next
+		require.Less(t, len(tokens), 10, "the list ends")
+	}
+	assert.Equal(t, want, got, "every one bob reads")
+	require.NotEmpty(t, tokens)
+	for _, token := range tokens {
+		raw, err := base64.RawURLEncoding.DecodeString(token)
+		require.NoError(t, err)
+		for _, secret := range hidden {
+			assert.NotContains(t, string(raw), secret)
+		}
+		assert.NotContains(t, string(raw), "lent", "no title at all")
+	}
+
+	// The page a token names is gone, so the caller starts again.
+	_, next := w.templateTitles("bob", "?pageSize=1")
+	status, out := w.as("ada", http.MethodDelete, pages+"/"+lent[0], nil)
+	require.Less(t, status, 300, out)
+	status, out = w.as("bob", http.MethodGet, templates+"?pageSize=1&pageToken="+next, nil)
+	assert.Equal(t, http.StatusBadRequest, status, out)
 }

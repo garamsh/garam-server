@@ -522,6 +522,24 @@ func listed(nodes []document.Node) []document.Node {
 	return slices.DeleteFunc(nodes, document.Node.IsTemplate)
 }
 
+// listedUpTo is the first most pages that are no template. read answers
+// the first pages of one order, at most as many as it is asked for; it
+// is asked again for as many more as were templates.
+func listedUpTo(most int, read func(most int) ([]document.Node, error)) ([]document.Node, error) {
+	for asked := most; ; {
+		rows, err := read(asked)
+		if err != nil {
+			return nil, err
+		}
+		full, got := len(rows) == asked, len(rows)
+		out := listed(rows)
+		if !full || len(out) >= most {
+			return out[:min(len(out), most)], nil
+		}
+		asked += got - len(out)
+	}
+}
+
 // untemplated reads with next until limit pages that are no template
 // are read or none is left, so that a reader that takes a short answer
 // for the last one is not misled.
@@ -1728,14 +1746,16 @@ func (s *Store) Usage(ctx context.Context, org grn.GRN) (int64, error) {
 func (s *Store) Tree(ctx context.Context, org grn.GRN, without document.Without) ([]document.Node, error) {
 	var out []document.Node
 	err := s.tx(ctx, org, "read page tree", func(q *queries) error {
-		rows, err := q.ListPageTree(ctx, db.ListPageTreeParams{
-			OrgGrn: org.String(), WithoutTasks: without.Tasks, WithoutFiles: without.Files, Max: document.TreeNodes,
+		var err error
+		out, err = listedUpTo(document.TreeNodes, func(most int) ([]document.Node, error) {
+			rows, err := q.ListPageTree(ctx, db.ListPageTreeParams{
+				OrgGrn: org.String(), WithoutTasks: without.Tasks, WithoutFiles: without.Files, Max: int32(most),
+			})
+			if err != nil {
+				return nil, pgxerr.Classify(err, "read page tree", nil, nil)
+			}
+			return openNodes(ctx, q, org, rows, func(r db.ListPageTreeRow) db.GetNodeRow { return db.GetNodeRow(r) })
 		})
-		if err != nil {
-			return pgxerr.Classify(err, "read page tree", nil, nil)
-		}
-		out, err = openNodes(ctx, q, org, rows, func(r db.ListPageTreeRow) db.GetNodeRow { return db.GetNodeRow(r) })
-		out = listed(out)
 		return err
 	})
 	return out, err

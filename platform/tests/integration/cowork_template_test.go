@@ -97,3 +97,20 @@ func TestCoworkTemplate_MakingChangingAndDeletingOneAnnouncesNothing(t *testing.
 // tree is redrawn by. The text's own revisions, which the streams of
 // those who have the page open carry, do not hold it.
 func pageNotice(id string) string { return `"page":"` + id + `"` }
+
+// TestCoworkTemplate_AnUploadUnderOneIsRefusedAsItStarts keeps a file
+// from being sent whole only to be refused.
+func TestCoworkTemplate_AnUploadUnderOneIsRefusedAsItStarts(t *testing.T) {
+	ctx := context.Background()
+	l := newLiveWorld(t, "templateupload")
+	l.store.WithFiles(filesIn(newFileStore(t)))
+	ada := l.w.owner.String()
+	source, err := l.store.CreateNode(ctx, l.w.org, ada, document.NodeDraft{Title: "Source", Kind: document.NodePage})
+	require.NoError(t, err)
+	tpl, err := l.store.CreateNode(ctx, l.w.org, ada, document.NodeDraft{TemplateOf: source.ID})
+	require.NoError(t, err)
+
+	_, err = l.store.StartUpload(ctx, l.w.org, ada, document.UploadDraft{Name: "a.txt", Size: 2, Parent: tpl.ID})
+
+	assert.ErrorIs(t, err, cowork.ErrTemplate)
+}
