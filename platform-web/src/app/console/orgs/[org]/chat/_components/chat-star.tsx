@@ -18,7 +18,7 @@ export function ChatStar({ me, grn }: { me: string; grn: string }) {
       size="icon"
       aria-label={t("chat.star")}
       aria-pressed={on}
-      className="max-md:hidden"
+      className="text-muted-foreground max-md:hidden"
       onClick={() => stars.toggle(grn)}
     >
       <StarIcon aria-hidden className={on ? "fill-current text-primary" : ""} />

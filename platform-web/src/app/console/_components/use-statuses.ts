@@ -3,12 +3,18 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import type { FaceStatus } from "@/features/orgs";
+import { useTranslator } from "@/lib/messages/locale-context";
 
 export const STATUS_MS = 30_000;
 /** How long a status that is not read again is still shown (ADR-0398). */
 export const STALE_MS = 90_000;
 
-type Read = { at: number; who: Record<string, FaceStatus> };
+type Answered = {
+  who: Record<string, FaceStatus>;
+  /** Why a cluster's bot stands so, by GRN. */
+  why: Record<string, string>;
+};
+type Read = Answered & { at: number };
 
 const NONE: Readonly<Record<string, Read>> = {};
 
@@ -36,19 +42,22 @@ function expire() {
   }
 }
 
+/** One read of an organization's statuses; null where not answered. */
+export async function readStatuses(org: string): Promise<Answered | null> {
+  const response = await fetch(
+    `/reads/statuses?org=${encodeURIComponent(org)}`,
+    { signal: AbortSignal.timeout(STATUS_MS) },
+  );
+  return response.ok ? ((await response.json()) as Answered | null) : null;
+}
+
 async function ask(org: string) {
   if (asking.has(org)) return;
   asking.add(org);
   try {
-    const response = await fetch(
-      `/reads/statuses?org=${encodeURIComponent(org)}`,
-      { signal: AbortSignal.timeout(STATUS_MS) },
-    );
-    const who = response.ok
-      ? ((await response.json()) as Read["who"] | null)
-      : null;
-    if (who) {
-      keep({ ...reads, [org]: { at: Date.now(), who } });
+    const answered = await readStatuses(org);
+    if (answered) {
+      keep({ ...reads, [org]: { at: Date.now(), ...answered } });
       window.setTimeout(expire, STALE_MS);
     }
   } catch {
@@ -105,11 +114,14 @@ export function forgetStatuses() {
 /** A bot declared on a cluster, by the id the backend gives it. */
 const CLUSTER_BOT = /\/iam\/bot\/decl-/;
 
+export const isClusterBot = (grn: string) => CLUSTER_BOT.test(grn);
+
 /**
  * How someone stands in an organization, read again while the tab is on
  * show; undefined where that is not known. One who is not listed by an
- * organization that was read is offline, save a cluster's bot, whose
- * runtime may report no presence: of it nothing is known.
+ * organization that was read is offline. A cluster's bot always stands
+ * somehow: offline while nothing is known of it, and `useStandingWhy`
+ * says why.
  */
 export function useStatuses(orgs: readonly string[]) {
   const held = useSyncExternalStore(
@@ -120,7 +132,22 @@ export function useStatuses(orgs: readonly string[]) {
   const asked = [...new Set(orgs)].sort().join(",");
   useEffect(() => (asked ? watch(asked.split(",")) : undefined), [asked]);
   return (org: string, grn: string): FaceStatus | undefined =>
-    held[org]
-      ? (held[org].who[grn] ?? (CLUSTER_BOT.test(grn) ? undefined : "offline"))
-      : undefined;
+    held[org]?.who[grn] ??
+    (held[org] || isClusterBot(grn) ? "offline" : undefined);
+}
+
+/**
+ * The words for why a cluster's bot stands as it does, from what
+ * `useStatuses` has read; undefined for anyone else.
+ */
+export function useStandingWhy(grn: string): string | undefined {
+  const t = useTranslator();
+  const why = useSyncExternalStore(
+    subscribe,
+    () => Object.values(reads).find((read) => read.why[grn])?.why[grn],
+    () => undefined,
+  );
+  return isClusterBot(grn)
+    ? (why ?? t("console.agentStatus.notChecked"))
+    : undefined;
 }

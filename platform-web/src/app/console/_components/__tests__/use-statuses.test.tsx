@@ -5,11 +5,14 @@ import {
   forgetStatuses,
   STALE_MS,
   STATUS_MS,
+  useStandingWhy,
   useStatuses,
 } from "../use-statuses";
 
 const server = vi.fn<(address: string) => Promise<Response>>();
-const listed = () => Promise.resolve(Response.json({ bot: "working" }));
+const CLUSTER = "grn:acme/iam/bot/decl-0123456789abcdef";
+const listed = () =>
+  Promise.resolve(Response.json({ who: { bot: "working" }, why: {} }));
 const hangs = () => new Promise<Response>(() => {});
 
 describe("the statuses a chat list shows", () => {
@@ -40,14 +43,32 @@ describe("the statuses a chat list shows", () => {
     expect(result.current("acme", "bot")).toBeUndefined();
   });
 
-  it("says nothing of a cluster's bot that is not listed, not offline", async () => {
+  it("draws a cluster's bot offline while nothing is known of it", async () => {
     server.mockImplementation(listed);
     const { result } = renderHook(() => useStatuses(["acme"]));
+    expect(result.current("acme", CLUSTER)).toBe("offline");
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(
-      result.current("acme", "grn:acme/iam/bot/decl-0123456789abcdef"),
-    ).toBeUndefined();
-    expect(result.current("acme", "grn:acme/iam/bot/1c3d5e7f")).toBe("offline");
+    expect(result.current("acme", CLUSTER)).toBe("offline");
+  });
+
+  it("says why a cluster's bot stands as it does, once read", async () => {
+    server.mockImplementation(() =>
+      Promise.resolve(
+        Response.json({
+          who: { [CLUSTER]: "offline" },
+          why: { [CLUSTER]: "Stopped" },
+        }),
+      ),
+    );
+    const { result } = renderHook(() => ({
+      statusOf: useStatuses(["acme"]),
+      why: useStandingWhy(CLUSTER),
+      other: useStandingWhy("grn:acme/iam/bot/1c3d5e7f"),
+    }));
+    expect(result.current.why).toBe("Not checked");
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.why).toBe("Stopped");
+    expect(result.current.other).toBeUndefined();
   });
 
   it("reads an organization once for two lists, and a slow one holds back no other", async () => {
