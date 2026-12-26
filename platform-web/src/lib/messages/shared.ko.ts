@@ -40,7 +40,7 @@ export const sharedKo = {
   "shared.range": "{total}개 중 {first}–{last}",
   "shared.previous": "이전",
   "shared.next": "다음",
-  "shared.typeToConfirm": "확인하려면 {phrase}을(를) 입력하세요",
+  "shared.typeToConfirm": "확인하려면 이름을 입력하세요: {phrase}",
   "shared.unsent":
     "garam이 응답하지 않아 저장되었는지 알 수 없습니다. 다시 시도하기 전에 확인하세요.",
   "shared.cannotView": "{subject}을(를) 볼 수 없습니다",

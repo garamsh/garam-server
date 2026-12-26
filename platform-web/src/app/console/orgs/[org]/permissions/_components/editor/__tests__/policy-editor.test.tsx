@@ -20,6 +20,7 @@ const NAMES: EditorNames = {
   bots: [],
   projects: [],
   actions: ["iam:document.read", "iam:bot.tool-call"],
+  catalogue: [],
 };
 
 const alice = { entity: { type: "Iam::User", grn: ALICE } };

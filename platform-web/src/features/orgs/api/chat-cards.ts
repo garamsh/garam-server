@@ -129,7 +129,7 @@ export async function listMyChatCards(token?: string, org?: string) {
   return reply(() =>
     garamFetchAuthenticated(
       everyOrgPath(
-        "/me/chat/cards",
+        "/me/chat-cards",
         token === undefined ? undefined : z.string().max(4096).parse(token),
         org === undefined ? undefined : OrgId.parse(org),
       ),

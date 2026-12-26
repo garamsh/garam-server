@@ -108,13 +108,7 @@ func checkTargets(in []apigen.IamPolicyTarget) ([]policyrelay.Target, error) {
 }
 
 func policyReportToAPI(r policyrelay.Report) apigen.IamPolicyCheckResult {
-	out := apigen.IamPolicyCheckResult{Problems: make([]apigen.IamPolicyProblem, len(r.Problems))}
-	for i, p := range r.Problems {
-		out.Problems[i] = apigen.IamPolicyProblem{Message: p.Message}
-		if p.Line > 0 {
-			out.Problems[i].Line, out.Problems[i].Column = &p.Line, &p.Column
-		}
-	}
+	out := apigen.IamPolicyCheckResult{Problems: problemsToAPI(r.Problems)}
 	if len(r.Problems) > 0 {
 		return out
 	}
@@ -132,6 +126,17 @@ func policyReportToAPI(r policyrelay.Report) apigen.IamPolicyCheckResult {
 			choices.When[i] = apigen.IamPolicyCondition{Key: c.Key, Value: c.Value}
 		}
 		out.Choices = &choices
+	}
+	return out
+}
+
+func problemsToAPI(in []policyrelay.Problem) []apigen.IamPolicyProblem {
+	out := make([]apigen.IamPolicyProblem, len(in))
+	for i, p := range in {
+		out[i] = apigen.IamPolicyProblem{Message: p.Message}
+		if p.Line > 0 {
+			out[i].Line, out[i].Column = &p.Line, &p.Column
+		}
 	}
 	return out
 }

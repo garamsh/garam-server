@@ -84,7 +84,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             identifier and a trace number, and no name or email address. The
             gateway&rsquo;s access log holds the time, method, path, status,
             time taken and service, and no IP address and nothing after the
-            question mark of an address.
+            question mark of an address. While requests are passed on and
+            counted to see whether there are too many, IP addresses are in the
+            server&rsquo;s memory, and are gone when it restarts.
           </li>
         </List>
       </Part>
@@ -284,8 +286,11 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
         </p>
         <List>
           <li>
-            Cloudflare carries the traffic to garam.sh, and so sees your IP
-            address.
+            Cloudflare answers for the address of garam.sh (DNS). Normally your
+            requests do not pass through Cloudflare and go straight to the
+            server. Only while an attack has to be blocked does it carry the
+            traffic, and then it handles your IP address and what is sent and
+            received.
           </li>
           <li>
             Amazon Web Services, in its Seoul region, holds backup copies of the
@@ -301,8 +306,12 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
         <p>
           garam&rsquo;s servers and database are in the Republic of Korea, and
           garam runs them itself, without a hosting provider. Backup copies are
-          in Seoul. Your traffic passes through Cloudflare&rsquo;s network, so
-          information is transferred abroad:
+          in Seoul. Normally requests go straight to the server in Korea. Only
+          while the service has to be protected from an attack do requests reach
+          the server through Cloudflare&rsquo;s network around the world. The
+          HTTPS connection is then decrypted at Cloudflare, so your sign-in
+          session and what is sent and received pass through it, and information
+          is transferred abroad:
         </p>
         <List>
           <li>
@@ -310,7 +319,10 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             (outsourced processing or storage abroad needed to perform the
             contract).
           </li>
-          <li>What: your IP address and what your requests carry.</li>
+          <li>
+            What: your IP address and what your requests carry, your sign-in
+            session included.
+          </li>
           <li>To whom: Cloudflare, Inc. (privacyquestions@cloudflare.com).</li>
           <li>
             Countries: Cloudflare says it mainly stores information in the
@@ -335,13 +347,17 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             </a>
             ).
           </li>
-          <li>When and how: over the network, each time you use garam.</li>
           <li>
-            Why and how long: to carry and protect the traffic, for as long as
-            Cloudflare&rsquo;s terms say.
+            When and how: over the network, each time you use garam while it
+            goes through Cloudflare to block an attack.
           </li>
           <li>
-            To refuse: do not use garam. All its web traffic goes this way.
+            Why and how long: to block attacks and carry the traffic, for as
+            long as Cloudflare&rsquo;s terms say.
+          </li>
+          <li>
+            To refuse: do not use garam while it goes through Cloudflare. All
+            its web traffic goes this way then.
           </li>
         </List>
       </Part>

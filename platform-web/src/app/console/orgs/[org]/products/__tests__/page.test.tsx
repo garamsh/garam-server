@@ -305,7 +305,7 @@ describe("products section", () => {
 
     expect(screen.getByText("Twelve mugs")).toBeVisible();
     expect(screen.getByText("Delivered")).toBeVisible();
-    expect(screen.getByText("acme · organization")).toBeVisible();
+    expect(screen.getByText("acme, organization")).toBeVisible();
     expect(screen.getByText(/Shipped Monday/)).toBeVisible();
   });
 
@@ -338,7 +338,7 @@ describe("products section", () => {
       await renderServerComponent(ProductPage(params({ tab: "orders" })));
 
       expect(screen.getByRole("link", { name: "주문 1" })).toBeVisible();
-      expect(screen.getByText("alice · 봇")).toBeVisible();
+      expect(screen.getByText("alice, 봇")).toBeVisible();
       expect(screen.getByRole("link", { name: "열기" })).toHaveAttribute(
         "href",
         `/console/orgs/acme/products/${PRODUCT}/orders/o-1`,

@@ -71,6 +71,38 @@ describe("the access log", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("says a trial as one, never as what was refused or done", async () => {
+    server.use(
+      http.get(RECORDS, () =>
+        HttpResponse.json({
+          records: [
+            {
+              ...collapsedDenial,
+              id: 90,
+              kind: "trial",
+              outcome: "tried",
+              count: 2,
+              policyIds: [],
+              trial: {
+                by: "grn:root/iam/user/bob",
+                now: "allow",
+                applied: "deny",
+              },
+            },
+          ],
+        }),
+      ),
+    );
+
+    await renderAudit();
+
+    const trial = row("Trial: Project: delete");
+    expect(trial).toHaveTextContent(
+      "asked by Former member, now allowed, after saving denied, 2 times",
+    );
+    expect(trial).not.toHaveTextContent(/Refused|tried|grn:/);
+  });
+
   it("mixes the organization's events into the records by time", async () => {
     server.use(
       http.get(RECORDS, () =>
