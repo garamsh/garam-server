@@ -172,12 +172,12 @@ github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd h1:iLXrtw
 github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd/go.mod h1:11a+R5FsJ3g87McW+ZTygZNty2meQQd/0Ws6wR9moSQ=
 github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b h1:YfeCRoGI9mqODCOj8Vh5r4ORA3jVWWwxWGZ6He8rIFs=
 github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b/go.mod h1:aQncIeFt4maobRqPdLwsUfnl3xVxV66r1IvtEztntDs=
-github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261225153529-7c05a10ebbeb h1:cu40IcofkOVrf1kplwrztOvhuopuYqSNeedjFWy4Hko=
-github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261225153529-7c05a10ebbeb/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
+github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261225220900-4363b63fab8c h1:aokN2zpKc0TKG4SbwujjkjcwstvitPT0vgrOUoAzdHg=
+github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261225220900-4363b63fab8c/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd h1:8rTLecSHL64LbyT5pNMoxN8v3ny/4iMob4NE6fqTdvU=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd/go.mod h1:8azwnQey4rikV/I6wqJTVRyVNcPMj3O0Bb8wSk6B9YM=
-github.com/garamsh/garam/lib/session v0.0.0-20261223015059-d0850eb053fd h1:NEP52xALtZtvT3u8algoy9j2zGVo+bCeiginQtNbl4w=
-github.com/garamsh/garam/lib/session v0.0.0-20261223015059-d0850eb053fd/go.mod h1:hz63VAxOyvMZW1F7hHrYSERDDot1bRFOE6aBewhyjdY=
+github.com/garamsh/garam/lib/session v0.0.0-20261225220900-4363b63fab8c h1:EQ7VRiKhVnl6psFnNA7C/XgjPNggHANpdI7hhtiC4YU=
+github.com/garamsh/garam/lib/session v0.0.0-20261225220900-4363b63fab8c/go.mod h1:hz63VAxOyvMZW1F7hHrYSERDDot1bRFOE6aBewhyjdY=
 github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd h1:QClB3Zmh29dccKBvwxJ6zZzTbL6VLyj5qHwMS4njsD0=
 github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd/go.mod h1:eqN0J8NX4m7AwV3C2ea1bBs/xZPv8eftOoguUS67NO0=
 github.com/getkin/kin-openapi v0.152.0 h1:XRVo77lMRyOGMHf1paMu9lxX3wzuQDZeprssZJnz/x8=

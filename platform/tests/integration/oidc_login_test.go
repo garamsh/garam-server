@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
@@ -71,6 +72,24 @@ func newOIDCStack(t *testing.T) *oidcStack {
 	require.NoError(t, sessions.Create(ctx, token, authn.NewSession(s.ada, time.Hour)))
 	s.siteSign = token
 
+	listener, issuer := issuerAt(t, p)
+	s.identifier = listener.URL + "/api"
+	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
+		sessions, nil, authnpg.NewPasswordCredentialStore(p), nil, nil, newCurrentDecisions(p), cli.NewAuthorityService(p, newCurrentDecisions(p)),
+		api.Config{SessionTTL: time.Hour}).WithIdentity(issuer)
+	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError})
+	listener.Config.Handler = http.StripPrefix("/api", handler)
+
+	s.client = listener.Client()
+	s.ctx = oidc.ClientContext(ctx, s.client)
+	return s
+}
+
+// issuerAt answers a listener over TLS that serves nothing yet, and
+// garam's issuer under its /api with the console and the desktop app
+// registered.
+func issuerAt(t *testing.T, p *pgxpool.Pool) (*httptest.Server, *identity.Issuer) {
+	t.Helper()
 	private, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 	der, err := x509.MarshalPKCS8PrivateKey(private)
@@ -81,22 +100,14 @@ func newOIDCStack(t *testing.T) *oidcStack {
 	listener := httptest.NewUnstartedServer(nil)
 	listener.StartTLS()
 	t.Cleanup(listener.Close)
-	s.identifier = listener.URL + "/api"
-	issuer, err := identity.NewIssuer(s.identifier, key, sessions, nil, identity.WithClients([]identity.Client{
+	users, sessions := userpg.New(p), authnpg.NewSessionStore(p)
+	issuer, err := identity.NewIssuer(listener.URL+"/api", key, sessions, nil, identity.WithClients([]identity.Client{
 		{ID: "console", Kind: identity.ClientWeb, RedirectURIs: []string{consoleCallback}},
 		{ID: "desktop", Kind: identity.ClientNative, RedirectURIs: []string{desktopCallback}},
 	}, authnpg.NewAuthorizationCodeStore(p), sessions, users),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(p), nil)))
 	require.NoError(t, err)
-	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
-		sessions, nil, authnpg.NewPasswordCredentialStore(p), nil, nil, newCurrentDecisions(p), cli.NewAuthorityService(p, newCurrentDecisions(p)),
-		api.Config{SessionTTL: time.Hour}).WithIdentity(issuer)
-	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError})
-	listener.Config.Handler = http.StripPrefix("/api", handler)
-
-	s.client = listener.Client()
-	s.ctx = oidc.ClientContext(ctx, s.client)
-	return s
+	return listener, issuer
 }
 
 // dpopTransport is a native client's HTTP transport: it signs each

@@ -54,15 +54,20 @@ func newHookHTTP(t *testing.T, name string) hookHTTP {
 // serve answers the API over hooks.
 func (w hookWorld) serve(hooks webhook.Store) *httptest.Server {
 	w.t.Helper()
+	served := httptest.NewServer(apigen.HandlerWithOptions(w.api(hooks), apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
+	w.t.Cleanup(served.Close)
+	return served
+}
+
+// api is the API over hooks.
+func (w hookWorld) api(hooks webhook.Store) *api.Server {
+	w.t.Helper()
 	console, err := url.Parse("https://garam.example")
 	require.NoError(w.t, err)
-	srv := api.NewServer(w.users, nil, nil, nil, nil, authnpg.NewSessionStore(w.pool), nil, nil, nil, nil, nil, nil,
+	return api.NewServer(w.users, nil, nil, nil, nil, authnpg.NewSessionStore(w.pool), nil, nil, nil, nil, nil, nil,
 		api.Config{SessionTTL: time.Hour}).
 		WithBotRecords(w.bots, nil).WithPresence(presencepg.New(w.pool)).
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: func() {}})
-	served := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
-	w.t.Cleanup(served.Close)
-	return served
 }
 
 func (h hookHTTP) signIn(as string, who grn.GRN) {
@@ -81,6 +86,10 @@ type answer struct {
 }
 
 func sendHook(server, address, secret, body string) (answer, error) {
+	return sendHookBy(http.DefaultClient, server, address, secret, body)
+}
+
+func sendHookBy(client *http.Client, server, address, secret, body string) (answer, error) {
 	req, err := http.NewRequest(http.MethodPost, server+address, strings.NewReader(body))
 	if err != nil {
 		return answer{}, err
@@ -91,7 +100,7 @@ func sendHook(server, address, secret, body string) (answer, error) {
 		req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
 	}
 	req.Header.Set("X-GitHub-Event", "issues")
-	res, err := http.DefaultClient.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return answer{}, err
 	}
