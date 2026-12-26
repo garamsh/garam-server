@@ -76,7 +76,7 @@ func newDeletionFixture(t *testing.T) (*fixture, *fakeAccounts) {
 
 func (f *fixture) deletable() *fakeAccounts {
 	accounts := &fakeAccounts{f: f}
-	f.server.WithAccounts(accounts)
+	f.server.WithAccounts(accounts).WithAccountDeletion(true)
 	f.sessions.closing = func(g grn.GRN) bool {
 		u, err := f.users.Get(context.Background(), g)
 		return err == nil && u.Deletion.Requested()
@@ -116,6 +116,33 @@ func TestMyDeletion_IsAskedForAndTakenBack(t *testing.T) {
 	require.NotNil(t, after.DueAt)
 	assert.WithinDuration(t, due, *after.DueAt, 0)
 
+	assert.Equal(t, http.StatusNoContent, f.do(t, "DELETE", "/me/deletion", "", cookie).Code)
+	assert.Equal(t, http.StatusOK, f.do(t, "GET", "/me", "", cookie).Code)
+}
+
+// TestRequestMyDeletion_WhereItIsOff: nothing is asked of the store and
+// the person stays signed in, however old the sign-in is, while a
+// deletion that was asked for is still read and taken back.
+func TestRequestMyDeletion_WhereItIsOff(t *testing.T) {
+	f, accounts := newDeletionFixture(t)
+	f.server.WithAccountDeletion(false)
+	cookie := f.sessionCookieFor(t, "ada", "Ada")
+	for _, ago := range []time.Duration{0, time.Hour} {
+		f.sessions.byID[cookie.Value].SignedInAt = time.Now().Add(-ago)
+		rec := f.do(t, "PUT", "/me/deletion", "", cookie)
+		assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), `"reason"`)
+		assert.Nil(t, sessionCookie(rec.Result()))
+	}
+	assert.Zero(t, accounts.asked)
+	assert.Equal(t, http.StatusOK, f.do(t, "GET", "/me", "", cookie).Code)
+
+	f.server.WithAccountDeletion(true)
+	f.sessions.byID[cookie.Value].SignedInAt = time.Now()
+	require.Equal(t, http.StatusOK, f.do(t, "PUT", "/me/deletion", "", cookie).Code)
+	f.server.WithAccountDeletion(false)
+	standing := decodeBody[apigen.AccountDeletion](t, f.do(t, "GET", "/me/deletion", "", cookie))
+	assert.NotNil(t, standing.DueAt)
 	assert.Equal(t, http.StatusNoContent, f.do(t, "DELETE", "/me/deletion", "", cookie).Code)
 	assert.Equal(t, http.StatusOK, f.do(t, "GET", "/me", "", cookie).Code)
 }

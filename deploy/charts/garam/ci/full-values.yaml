@@ -76,6 +76,7 @@ api:
     eventTopics:
       - arn:aws:sns:ap-northeast-2:000000000000:garam-mail
   emailSignUp: true
+  accountDeletion: true
   google:
     clientId: "0000000000-ci.apps.googleusercontent.com"
     redirectUrl: https://garam.example/v1/auth/callback/google

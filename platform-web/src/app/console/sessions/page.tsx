@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { env } from "@/env";
 import {
   DELETE_ACCOUNT_PATH,
   getSession,
@@ -64,7 +65,8 @@ async function readDeleting(sessions: Session[]): Promise<Deleting | null> {
  * its row; revoking this one signs this browser out. An account that
  * has a password changes it here too (ADR-0378), and the page ends with
  * deleting the account (garam ADR-0420), whose dialog is open where the
- * person comes back from signing in for it.
+ * person comes back from signing in for it. Where that is off, whoever
+ * came for it, as the desktop sends them, is told so.
  */
 export default async function SessionsPage({ searchParams }: Props) {
   const asked = (await searchParams).delete === "1";
@@ -87,10 +89,16 @@ export default async function SessionsPage({ searchParams }: Props) {
           <ChangePasswordForm />
         </Section>
       )}
-      <DeleteAccount
-        signIn={signInAgainPath(DELETE_ACCOUNT_PATH)}
-        deleting={asked ? await readDeleting(read.data) : null}
-      />
+      {env.GARAM_ACCOUNT_DELETION ? (
+        <DeleteAccount
+          signIn={signInAgainPath(DELETE_ACCOUNT_PATH)}
+          deleting={asked ? await readDeleting(read.data) : null}
+        />
+      ) : (
+        asked && (
+          <p className="border-t pt-6">{t("console.deletion.unavailable")}</p>
+        )
+      )}
     </ListPage>
   );
 }

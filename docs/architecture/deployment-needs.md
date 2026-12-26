@@ -186,6 +186,7 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_MAIL_FROM`, `GARAM_MAIL_CONSOLE_URL` | with the host | refused at start where either is missing; the console URL is where a mailed link points |
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
 | `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
+| `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
 | `GARAM_MAIL_EVENT_TOPICS` | no | `POST /mail/sns` is not served, so no bounce or complaint is heard and a bounced address is mailed again; a comma-separated list of SNS topic ARNs (ADR-0359) |
 
 - Declarations: `cli.go:200-242`. What each Google, policy and issuer
@@ -434,6 +435,11 @@ A person may ask for their account to be deleted, and it is erased
 seven days later (garam ADR-0420; [users.md](./users.md) §Deleting an
 account).
 
+`api.accountDeletion` in the chart, `GARAM_ACCOUNT_DELETION` on the api
+and the console, takes the request. It is off until a deployment turns
+it on, once its privacy policy is published. Keeping an account, erasing
+one at its date and `garam account-deletion` do not depend on it.
+
 1. **The site first.** It has to answer 403 `account_closing` with the
    page where the person keeps the account.
 2. **The api with `api.recreate: true`**: an api of the version before
@@ -547,6 +553,7 @@ has one: both compare it, so a file of another environment is refused.
 | `GARAM_API_URL` | yes | the schema fails when the proxy module loads, which is the first request; the process stays up and every request, probes included, answers 500 (`env.ts:9-12`, [ADR-0150](./adr/0150-a-web-image-reads-the-api-address-when-it-starts-and-a-published-image-is-bound-to-no-release-name.md)) |
 | `GARAM_SITE_URL` | yes | the same (`env.ts:17-20`) |
 | `GARAM_CONSOLE_URL` | yes | the same; the console's own public origin, under which its sign-in's redirect URI is (`src/lib/oidc.ts`, garam ADR-0340) |
+| `GARAM_ACCOUNT_DELETION` | no | off: the Sign-ins page offers no deletion; the api has the same variable, and the chart sets both from `api.accountDeletion` |
 
 - All three are read when a request arrives and not at build
   (`env.ts:13-16`, `deploy/local/Dockerfile.web:26-32`). `GARAM_API_URL`

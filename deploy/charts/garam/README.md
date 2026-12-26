@@ -648,7 +648,9 @@ to, subscribed to `<api.mail.consoleUrl>/api/mail/sns` (ADR 0359).
 refused at render without `api.mail.smtpHost` or `api.trustedProxies`;
 what comes before turning it on is in
 `docs/architecture/deployment-needs.md` §Turning on sign-up with an
-address.
+address. `api.accountDeletion` lets a person ask for their account to be
+deleted (garam ADR-0420), in the api and the console, and is off until
+the privacy policy is published.
 
 `cluster/key-material.sh <new-directory>`, beside this chart, produces
 the five rows it is named for as files, and nothing else. It needs

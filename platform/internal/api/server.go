@@ -64,16 +64,19 @@ type Config struct {
 
 // Server implements apigen.ServerInterface.
 type Server struct {
-	users       user.Store
-	orgs        org.Store
-	bots        bot.Store
-	operators   operator.Store
-	watches     watch.Service
-	sessions    authn.SessionStore
-	accounts    account.Store
-	states      authn.OAuthStateStore
-	credentials authn.PasswordCredentialStore
-	attempts    authn.PasswordAttemptStore
+	users     user.Store
+	orgs      org.Store
+	bots      bot.Store
+	operators operator.Store
+	watches   watch.Service
+	sessions  authn.SessionStore
+	accounts  account.Store
+	// accountDeletion takes requests to delete an account; false refuses
+	// them, and still keeps an account whose deletion was asked for.
+	accountDeletion bool
+	states          authn.OAuthStateStore
+	credentials     authn.PasswordCredentialStore
+	attempts        authn.PasswordAttemptStore
 	// signIns says which account each way to sign in leads to (garam
 	// ADR-0421).
 	signIns authn.SignInStore
