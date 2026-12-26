@@ -346,6 +346,24 @@ func (e BotEventKind) Valid() bool {
 	}
 }
 
+// Defines values for BotInternet.
+const (
+	BotInternetListed BotInternet = "listed"
+	BotInternetOpen   BotInternet = "open"
+)
+
+// Valid indicates whether the value is a known member of the BotInternet enum.
+func (e BotInternet) Valid() bool {
+	switch e {
+	case BotInternetListed:
+		return true
+	case BotInternetOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotIsolation.
 const (
 	Isolated BotIsolation = "isolated"
@@ -4049,6 +4067,14 @@ type BotEventPage struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
+// BotHosts The hosts the organization's bots reach while `botInternet` is `listed`, each a DNS name in the form of a Bot's `permissions.egress`. A bot that names hosts of its own reaches those of them that are here, and one that names none reaches them all. Empty under `listed`, no bot reaches any. A list sent takes the place of the one before. Absent from a garam that has no such setting.
+//
+// Example: ["github.com","registry.npmjs.org"]
+type BotHosts = []string
+
+// BotInternet How far the organization's bots on its clusters reach: `open`, the default, any public address, or `listed`, the hosts of `botHosts` alone (ADR-0442 decision 11). A change reaches the bots that are there. Absent from a garam that has no such setting.
+type BotInternet string
+
 // BotIsolation defines model for BotIsolation.
 type BotIsolation string
 
@@ -5191,7 +5217,7 @@ type ClientTokenResponse struct {
 	TokenType string `json:"token_type"`
 }
 
-// ClusterRoute A route of the cluster, an `EgressRoute`, by name: never its key or where the key is kept (cluster-connection REP-15). Display data.
+// ClusterRoute A route of the cluster, a `ModelProvider`, by name: never its key or where the key is kept (cluster-connection REP-15). Display data.
 type ClusterRoute struct {
 	Hosts []string `json:"hosts"`
 
@@ -8182,10 +8208,22 @@ type IamPolicyTrial struct {
 // IamPolicyTrialDecision `unknown` is a decision that met a condition it had no value for; it is not a denial.
 type IamPolicyTrialDecision string
 
+// IamPolicyTrialPair defines model for IamPolicyTrialPair.
+type IamPolicyTrialPair struct {
+	// Applied `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Applied IamPolicyTrialDecision `json:"applied"`
+
+	// Now `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Now IamPolicyTrialDecision `json:"now"`
+}
+
 // IamPolicyTrialResult defines model for IamPolicyTrialResult.
 type IamPolicyTrialResult struct {
 	// Applied `unknown` is a decision that met a condition it had no value for; it is not a denial.
 	Applied *IamPolicyTrialDecision `json:"applied,omitempty"`
+
+	// ForOwner For a bot a user owns, what is decided where the bot acts for that user, present where it differs from `now` or `applied`, which are what is decided where the bot acts on its own.
+	ForOwner *IamPolicyTrialPair `json:"forOwner,omitempty"`
 
 	// Needs Context keys the action declares and the request left out. With any, there is no decision.
 	Needs []string `json:"needs"`
@@ -9558,6 +9596,14 @@ type OrgSkillVersion struct {
 
 // Organization defines model for Organization.
 type Organization struct {
+	// BotHosts The hosts the organization's bots reach while `botInternet` is `listed`, each a DNS name in the form of a Bot's `permissions.egress`. A bot that names hosts of its own reaches those of them that are here, and one that names none reaches them all. Empty under `listed`, no bot reaches any. A list sent takes the place of the one before. Absent from a garam that has no such setting.
+	//
+	// Example: ["github.com","registry.npmjs.org"]
+	BotHosts *BotHosts `json:"botHosts,omitempty"`
+
+	// BotInternet How far the organization's bots on its clusters reach: `open`, the default, any public address, or `listed`, the hosts of `botHosts` alone (ADR-0442 decision 11). A change reaches the bots that are there. Absent from a garam that has no such setting.
+	BotInternet *BotInternet `json:"botInternet,omitempty"`
+
 	// CoworkDefaultRole The role every member holds on a page where no page says otherwise, `edit` where it was never set. Manage stays with the organization's owners and admins (ADR-0363 decision 9).
 	CoworkDefaultRole *CoworkDefaultRole `json:"coworkDefaultRole,omitempty"`
 	CreatedAt         time.Time          `json:"createdAt"`
@@ -9584,6 +9630,14 @@ type OrganizationPage struct {
 
 // OrganizationPatch defines model for OrganizationPatch.
 type OrganizationPatch struct {
+	// BotHosts The hosts the organization's bots reach while `botInternet` is `listed`, each a DNS name in the form of a Bot's `permissions.egress`. A bot that names hosts of its own reaches those of them that are here, and one that names none reaches them all. Empty under `listed`, no bot reaches any. A list sent takes the place of the one before. Absent from a garam that has no such setting.
+	//
+	// Example: ["github.com","registry.npmjs.org"]
+	BotHosts *BotHosts `json:"botHosts,omitempty"`
+
+	// BotInternet How far the organization's bots on its clusters reach: `open`, the default, any public address, or `listed`, the hosts of `botHosts` alone (ADR-0442 decision 11). A change reaches the bots that are there. Absent from a garam that has no such setting.
+	BotInternet *BotInternet `json:"botInternet,omitempty"`
+
 	// CoworkDefaultRole The role every member holds on a page where no page says otherwise, `edit` where it was never set. Manage stays with the organization's owners and admins (ADR-0363 decision 9).
 	CoworkDefaultRole *CoworkDefaultRole `json:"coworkDefaultRole,omitempty"`
 
@@ -12550,6 +12604,9 @@ type CreateIamPolicyJSONRequestBody = IamPolicyCreate
 // CheckIamPolicyJSONRequestBody defines body for CheckIamPolicy for application/json ContentType.
 type CheckIamPolicyJSONRequestBody = IamPolicyCheck
 
+// TryIamPolicyJSONRequestBody defines body for TryIamPolicy for application/json ContentType.
+type TryIamPolicyJSONRequestBody = IamPolicyTrial
+
 // RollbackIamPolicyJSONRequestBody defines body for RollbackIamPolicy for application/json ContentType.
 type RollbackIamPolicyJSONRequestBody = PolicyRollback
 
@@ -13796,6 +13853,9 @@ type ServerInterface interface {
 	// CheckIamPolicy Check a guardrail or a permit without saving it, and read it into choices.
 	// (POST /v1/orgs/{org}/iam-policies/check)
 	CheckIamPolicy(w http.ResponseWriter, r *http.Request, org Org)
+	// TryIamPolicy Try a guardrail or a permit without saving it, against one question.
+	// (POST /v1/orgs/{org}/iam-policies/try)
+	TryIamPolicy(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteIamPolicy Delete a role link, guardrail or permit.
 	// (DELETE /v1/orgs/{org}/iam-policies/{iamPolicy})
 	DeleteIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
@@ -24240,6 +24300,32 @@ func (siw *ServerInterfaceWrapper) CheckIamPolicy(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// TryIamPolicy operation middleware
+func (siw *ServerInterfaceWrapper) TryIamPolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TryIamPolicy(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteIamPolicy operation middleware
 func (siw *ServerInterfaceWrapper) DeleteIamPolicy(w http.ResponseWriter, r *http.Request) {
 
@@ -32321,6 +32407,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies", wrapper.ListIamPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies", wrapper.CreateIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/check", wrapper.CheckIamPolicy)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/try", wrapper.TryIamPolicy)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.DeleteIamPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.GetIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}/versions", wrapper.CreateIamPolicyVersion)

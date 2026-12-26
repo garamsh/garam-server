@@ -57,7 +57,7 @@ const fn evidence_of(role: Role) -> &'static str {
 
 /// An organization's policies as a role is asked of: its role links
 /// alone, so neither a guardrail nor a `permit` decides who holds one.
-struct RolesOnly<'a, P>(&'a P);
+pub(crate) struct RolesOnly<'a, P>(pub(crate) &'a P);
 
 impl<P: PolicySource + Sync> PolicySource for RolesOnly<'_, P> {
     async fn active(&self, org: &OrgGrn) -> Result<OrgPolicies, Cause> {
@@ -725,6 +725,7 @@ fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
             audit::Kind::Write => proto::AuditRecordKind::Write,
             audit::Kind::Denial => proto::AuditRecordKind::Denial,
             audit::Kind::DenialOverflow => proto::AuditRecordKind::DenialOverflow,
+            audit::Kind::Trial => proto::AuditRecordKind::Trial,
         }
         .into(),
         first_at: Some(at(record.first_at)),
@@ -742,6 +743,11 @@ fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
         day: record
             .day
             .map(|seconds| prost_types::Timestamp { seconds, nanos: 0 }),
+        trial: record.trial.as_ref().map(|trial| proto::AuditTrial {
+            by: trial.by.clone(),
+            now: crate::policy_trial::decision_of(trial.now).into(),
+            applied: crate::policy_trial::decision_of(trial.applied).into(),
+        }),
     }
 }
 

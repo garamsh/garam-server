@@ -3,7 +3,9 @@
 //! and records neither a write nor a denial.
 
 use decision::{EntityRef, EntitySource, PolicySource};
-use grant::{Checked, Choices, Condition, Draft, Named, PermitRight, Report, Target, check};
+use grant::{
+    Checked, Choices, Condition, Draft, Named, PermitRight, Problem, Report, Target, check,
+};
 
 use crate::caller::Principal;
 use crate::policy_service::Service;
@@ -115,22 +117,21 @@ fn target_of(wire: &proto::PolicyTarget) -> Result<Target, ServiceError> {
 }
 
 fn response_of(report: Report) -> proto::CheckPolicyResponse {
-    let number = |at: u32| i32::try_from(at).unwrap_or(0);
     proto::CheckPolicyResponse {
-        problems: report
-            .problems
-            .into_iter()
-            .map(|problem| {
-                let (line, column) = problem.at.unwrap_or_default();
-                proto::PolicyProblem {
-                    message: problem.message,
-                    line: number(line),
-                    column: number(column),
-                }
-            })
-            .collect(),
+        problems: report.problems.into_iter().map(problem_of).collect(),
         choices: report.choices.map(choices_to),
         text: report.text,
+    }
+}
+
+/// A problem as the contract carries it.
+pub(crate) fn problem_of(problem: Problem) -> proto::PolicyProblem {
+    let number = |at: u32| i32::try_from(at).unwrap_or(0);
+    let (line, column) = problem.at.unwrap_or_default();
+    proto::PolicyProblem {
+        message: problem.message,
+        line: number(line),
+        column: number(column),
     }
 }
 

@@ -25,6 +25,7 @@ const (
 	PolicyService_ApplyEntityChanges_FullMethodName  = "/garam.policy.v1.PolicyService/ApplyEntityChanges"
 	PolicyService_CreatePolicy_FullMethodName        = "/garam.policy.v1.PolicyService/CreatePolicy"
 	PolicyService_CheckPolicy_FullMethodName         = "/garam.policy.v1.PolicyService/CheckPolicy"
+	PolicyService_TryPolicy_FullMethodName           = "/garam.policy.v1.PolicyService/TryPolicy"
 	PolicyService_AppendPolicyVersion_FullMethodName = "/garam.policy.v1.PolicyService/AppendPolicyVersion"
 	PolicyService_ActivatePolicy_FullMethodName      = "/garam.policy.v1.PolicyService/ActivatePolicy"
 	PolicyService_RollBackPolicy_FullMethodName      = "/garam.policy.v1.PolicyService/RollBackPolicy"
@@ -72,6 +73,10 @@ type PolicyServiceClient interface {
 	// write RPCs, naming the writer asked the action the write asks, and
 	// stores and records nothing.
 	CheckPolicy(ctx context.Context, in *CheckPolicyRequest, opts ...grpc.CallOption) (*CheckPolicyResponse, error)
+	// TryPolicy says what a permit or a guardrail that is not stored would
+	// decide for one person or bot, now and with it in force (ADR-0430).
+	// It stores no policy and is recorded, or not answered.
+	TryPolicy(ctx context.Context, in *TryPolicyRequest, opts ...grpc.CallOption) (*TryPolicyResponse, error)
 	// AppendPolicyVersion adds a version of the policy's own kind and
 	// leaves its default where it is.
 	AppendPolicyVersion(ctx context.Context, in *AppendPolicyVersionRequest, opts ...grpc.CallOption) (*AppendPolicyVersionResponse, error)
@@ -169,6 +174,16 @@ func (c *policyServiceClient) CheckPolicy(ctx context.Context, in *CheckPolicyRe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CheckPolicyResponse)
 	err := c.cc.Invoke(ctx, PolicyService_CheckPolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *policyServiceClient) TryPolicy(ctx context.Context, in *TryPolicyRequest, opts ...grpc.CallOption) (*TryPolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TryPolicyResponse)
+	err := c.cc.Invoke(ctx, PolicyService_TryPolicy_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -310,6 +325,10 @@ type PolicyServiceServer interface {
 	// write RPCs, naming the writer asked the action the write asks, and
 	// stores and records nothing.
 	CheckPolicy(context.Context, *CheckPolicyRequest) (*CheckPolicyResponse, error)
+	// TryPolicy says what a permit or a guardrail that is not stored would
+	// decide for one person or bot, now and with it in force (ADR-0430).
+	// It stores no policy and is recorded, or not answered.
+	TryPolicy(context.Context, *TryPolicyRequest) (*TryPolicyResponse, error)
 	// AppendPolicyVersion adds a version of the policy's own kind and
 	// leaves its default where it is.
 	AppendPolicyVersion(context.Context, *AppendPolicyVersionRequest) (*AppendPolicyVersionResponse, error)
@@ -377,6 +396,9 @@ func (UnimplementedPolicyServiceServer) CreatePolicy(context.Context, *CreatePol
 }
 func (UnimplementedPolicyServiceServer) CheckPolicy(context.Context, *CheckPolicyRequest) (*CheckPolicyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckPolicy not implemented")
+}
+func (UnimplementedPolicyServiceServer) TryPolicy(context.Context, *TryPolicyRequest) (*TryPolicyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method TryPolicy not implemented")
 }
 func (UnimplementedPolicyServiceServer) AppendPolicyVersion(context.Context, *AppendPolicyVersionRequest) (*AppendPolicyVersionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method AppendPolicyVersion not implemented")
@@ -515,6 +537,24 @@ func _PolicyService_CheckPolicy_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(PolicyServiceServer).CheckPolicy(ctx, req.(*CheckPolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PolicyService_TryPolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TryPolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).TryPolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_TryPolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).TryPolicy(ctx, req.(*TryPolicyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -725,6 +765,10 @@ var PolicyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckPolicy",
 			Handler:    _PolicyService_CheckPolicy_Handler,
+		},
+		{
+			MethodName: "TryPolicy",
+			Handler:    _PolicyService_TryPolicy_Handler,
 		},
 		{
 			MethodName: "AppendPolicyVersion",

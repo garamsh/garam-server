@@ -280,6 +280,7 @@ var feedClassification = map[string]string{
 	"activateIamPolicy": relayed, "rollbackIamPolicy": relayed,
 	"deleteIamPolicy":           relayed,
 	"checkIamPolicy":            "the service stores nothing",
+	"tryIamPolicy":              "the service stores no policy, and a trial's record feeds nothing",
 	"acceptInstallationActions": relayed, "updateApp": relayed,
 	"createApp": "writes apps, which feeds nothing", "deleteApp": waitsForDelivery,
 	"addAppKey": "writes app_keys", "deleteAppKey": "writes app_keys",

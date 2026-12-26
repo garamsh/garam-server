@@ -6,7 +6,7 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
-import { SettingsPage } from "../../../../_components/templates/settings-page";
+import { PageHeader } from "../../../../_components/page-header";
 import { creatableKinds } from "../_components/policy-actions";
 import { CreatePolicyForm } from "./_components/create-policy-form";
 
@@ -23,7 +23,7 @@ type Params = { params: Promise<{ org: string }> };
  * which kinds the caller may create, and only an explicit deny
  * withdraws one (ADR-0103); the policy service enforces the write
  * either way. A role is given to a team on the team's page instead
- * (ADR-0363), and the form says so.
+ * (ADR-0363).
  */
 export default async function NewPolicyPage({ params }: Params) {
   const t = translator(await readLocale());
@@ -37,24 +37,17 @@ export default async function NewPolicyPage({ params }: Params) {
       ? await readPolicyNames(org, organization.data)
       : null;
 
+  if (offered.length > 0 && names !== null) {
+    return <CreatePolicyForm org={org} offered={offered} names={names} />;
+  }
   return (
-    <SettingsPage
-      title={t("permissions.new.title")}
-      description={t("permissions.new.description")}
-      sections={[
-        {
-          id: "policy",
-          title: t("permissions.new.section"),
-          content:
-            offered.length === 0 ? (
-              <Banner tone="info" title={t("permissions.new.denied")} />
-            ) : names === null ? (
-              <ApiUnreachable subject={t("permissions.page.subject")} />
-            ) : (
-              <CreatePolicyForm org={org} offered={offered} names={names} />
-            ),
-        },
-      ]}
-    />
+    <div className="flex flex-col gap-6">
+      <PageHeader title={t("permissions.new.title")} />
+      {offered.length === 0 ? (
+        <Banner tone="info" title={t("permissions.new.denied")} />
+      ) : (
+        <ApiUnreachable subject={t("permissions.page.subject")} />
+      )}
+    </div>
   );
 }

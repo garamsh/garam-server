@@ -723,6 +723,14 @@ The chart rolls both out at once, so a deployment that cannot take that
 answer for the length of a rollout moves the policy service's image in
 an upgrade of its own.
 
+**The platform is not rolled back past the trial's audit kind while
+trials are held**
+([ADR-0430](./adr/0430-the-policy-service-tries-an-unstored-policy-with-its-own-decision-path-and-records-the-trial-apart-from-denials.md)).
+A platform that predates the kind fails an audit page that holds a
+trial's record. For the same reason such a page can fail during the
+rollout that brings the kind, while an earlier replica still serves; a
+retry answered by a newer one succeeds.
+
 ## The migrate job
 
 `migrate` applies all pending migrations and exits
