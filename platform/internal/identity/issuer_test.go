@@ -172,10 +172,12 @@ func TestExchange_RefusesARequestOutsideTheProfile(t *testing.T) {
 		assert.ErrorIs(t, err, identity.ErrInvalidRequest, name)
 	}
 
-	req := exchange("cli-access", "policy")
-	req.RequestedTokenType = identity.TokenTypeJWT
-	_, err := issuer.Exchange(context.Background(), req)
-	assert.NoError(t, err, "the JWT type may be named")
+	for _, requested := range []string{identity.TokenTypeJWT, identity.TokenTypeAccessToken} {
+		req := exchange("cli-access", "policy")
+		req.RequestedTokenType = requested
+		_, err := issuer.Exchange(context.Background(), req)
+		assert.NoError(t, err, "%s may be named", requested)
+	}
 }
 
 func TestIntrospect_AnswersForItsOwnAudienceWhileTheSessionRowLives(t *testing.T) {

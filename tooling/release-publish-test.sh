@@ -73,6 +73,7 @@ run "$work/dist" "${free}https://dl.test/garam/index.json 404
 "
 test "$status" -eq 0 || fail "the accepted release was refused"
 test "$(grep -c 's3 cp' "$work/aws.log")" -eq 3 || fail "expected three uploads"
+grep -qx 'configure set default.s3.max_concurrent_requests 4' "$work/aws.log" || fail "the concurrency was not set"
 tail -n 1 "$work/aws.log" | grep -q 's3://releases/garam/index.json' || fail "the index was not last"
 grep -q -- '--endpoint-url https://s3.test' "$work/aws.log" || fail "the endpoint was not used"
 
