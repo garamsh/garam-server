@@ -78,8 +78,18 @@ export default async function MembersPage({ params, searchParams }: Params) {
     }),
   ]);
   const mayInvite = choices.may.get("invite") !== "denied";
-  const mayOwn = choices.may.get("owner") !== "denied";
-  const pending = mayInvite ? await readPendingInvitations(org) : null;
+  const [pending, session] = await Promise.all([
+    mayInvite ? readPendingInvitations(org) : null,
+    getSession(),
+  ]);
+  const self = session.status === "signed-in" ? session.user.grn : null;
+  // What is above a member is a role's to give and touch, never a
+  // permit's (ADR-0436), so it is read off the caller's own role.
+  const administers =
+    people.status === "ok" &&
+    people.data.some(
+      (person) => person.userGrn === self && person.role !== "member",
+    );
 
   const actions = (
     <div className="flex items-center gap-2">
@@ -92,6 +102,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
           org={org}
           defaultOpen={query.invite !== undefined}
           mails={pending?.status === "ok" && pending.data.mails}
+          admins={administers}
         />
       ) : (
         <InactiveButton
@@ -121,17 +132,17 @@ export default async function MembersPage({ params, searchParams }: Params) {
     );
   }
 
-  const [session, teamsOf] = await Promise.all([
-    getSession(),
-    readTeamsOfMembers(org, choices.teams),
-  ]);
-  const self = session.status === "signed-in" ? session.user.grn : null;
+  const mayOwn = administers && choices.may.get("owner") !== "denied";
+  const teamsOf = await readTeamsOfMembers(org, choices.teams);
   const addable = new Set(choices.teamChoices.map((team) => team.value));
   const persons: Person[] = people.data.map((person) => {
     // Who may touch an owner, or make one, is an owner's alone
     // (ADR-0241); an admin changes members and admins.
     const may =
-      (person.role === "owner" ? mayOwn : mayInvite) && person.userGrn !== self;
+      (person.role === "owner"
+        ? mayOwn
+        : mayInvite && (person.role === "member" || administers)) &&
+      person.userGrn !== self;
     return {
       grn: person.userGrn,
       name: person.nickname ?? t("admin.members.noName"),
@@ -141,7 +152,10 @@ export default async function MembersPage({ params, searchParams }: Params) {
       role: person.role,
       roleOptions: may
         ? (["member", "admin", "owner"] as const).filter(
-            (role) => role !== person.role && (role !== "owner" || mayOwn),
+            (role) =>
+              role !== person.role &&
+              (role !== "owner" || mayOwn) &&
+              (role !== "admin" || administers),
           )
         : [],
       suspended: person.suspendedAt !== undefined,
