@@ -192,7 +192,9 @@ func twoBackends(t *testing.T, withoutKeepalive bool) (
 	t.Cleanup(func() { _ = conn.Close() })
 	client := policyv1.NewPolicyServiceClient(conn)
 
-	for i := 0; i < 20 && (lost.evaluates.Load() == 0 || live.evaluates.Load() == 0); i++ {
+	// Until both answered, however late one of the connections is.
+	warmed := time.Now().Add(10 * time.Second)
+	for time.Now().Before(warmed) && (lost.evaluates.Load() == 0 || live.evaluates.Load() == 0) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		_, err := client.Evaluate(ctx, &policyv1.EvaluateRequest{})
 		cancel()
