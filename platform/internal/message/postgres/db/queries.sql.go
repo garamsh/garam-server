@@ -59,7 +59,7 @@ WHERE id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent
+RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version
 `
 
 type ClaimMessageParams struct {
@@ -103,6 +103,8 @@ func (q *Queries) ClaimMessage(ctx context.Context, arg ClaimMessageParams) (Mes
 		&i.Author,
 		&i.ClaimHolder,
 		&i.Traceparent,
+		&i.BodySealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
@@ -110,7 +112,9 @@ func (q *Queries) ClaimMessage(ctx context.Context, arg ClaimMessageParams) (Mes
 const completeMessage = `-- name: CompleteMessage :execrows
 UPDATE messages SET
     completed_at = coalesce(completed_at, now()),
-    body         = NULL
+    body         = NULL,
+    body_sealed  = NULL,
+    key_version  = 0
 WHERE recipient_grn = $1 AND claim_id = $2
 `
 
@@ -172,11 +176,11 @@ func (q *Queries) DeleteExpiredMessages(ctx context.Context, retention pgtype.In
 }
 
 const enqueueMessage = `-- name: EnqueueMessage :one
-INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, author, traceparent, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, body_sealed, key_version, author, traceparent, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
 ON CONFLICT (sender_grn, idempotency_key) DO UPDATE SET
     idempotency_key = messages.idempotency_key
-RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent
+RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version
 `
 
 type EnqueueMessageParams struct {
@@ -185,6 +189,8 @@ type EnqueueMessageParams struct {
 	SenderGrn      string
 	IdempotencyKey string
 	Body           pgtype.Text
+	BodySealed     []byte
+	KeyVersion     int32
 	Author         string
 	Traceparent    pgtype.Text
 }
@@ -201,6 +207,8 @@ func (q *Queries) EnqueueMessage(ctx context.Context, arg EnqueueMessageParams) 
 		arg.SenderGrn,
 		arg.IdempotencyKey,
 		arg.Body,
+		arg.BodySealed,
+		arg.KeyVersion,
 		arg.Author,
 		arg.Traceparent,
 	)
@@ -220,6 +228,8 @@ func (q *Queries) EnqueueMessage(ctx context.Context, arg EnqueueMessageParams) 
 		&i.Author,
 		&i.ClaimHolder,
 		&i.Traceparent,
+		&i.BodySealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
@@ -228,13 +238,14 @@ const enqueueWithinBudget = `-- name: EnqueueWithinBudget :one
 WITH decision AS MATERIALIZED (
     SELECT clock_timestamp() AS decided_at
 ), stored AS (
-    INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, author, traceparent, created_at)
+    INSERT INTO messages (id, recipient_grn, sender_grn, idempotency_key, body, body_sealed, key_version, author, traceparent, created_at)
     SELECT $2::text, $3::text, $4::text,
-           $5::text, $6::text, $7::text,
-           $8::text, decision.decided_at
+           $5::text, $6::text, $7::bytea,
+           $8::integer, $9::text,
+           $10::text, decision.decided_at
     FROM decision
     WHERE $1::timestamptz <= decision.decided_at
-      AND $1::timestamptz + $9::interval > decision.decided_at
+      AND $1::timestamptz + $11::interval > decision.decided_at
     ON CONFLICT (sender_grn, idempotency_key) DO UPDATE SET
         idempotency_key = messages.idempotency_key
     RETURNING 1
@@ -254,6 +265,8 @@ type EnqueueWithinBudgetParams struct {
 	SenderGrn      string
 	IdempotencyKey string
 	Body           string
+	BodySealed     []byte
+	KeyVersion     int32
 	Author         string
 	Traceparent    pgtype.Text
 	Budget         pgtype.Interval
@@ -276,6 +289,8 @@ func (q *Queries) EnqueueWithinBudget(ctx context.Context, arg EnqueueWithinBudg
 		arg.SenderGrn,
 		arg.IdempotencyKey,
 		arg.Body,
+		arg.BodySealed,
+		arg.KeyVersion,
 		arg.Author,
 		arg.Traceparent,
 		arg.Budget,
@@ -333,7 +348,7 @@ func (q *Queries) LockSigningKeys(ctx context.Context) error {
 }
 
 const messageByKey = `-- name: MessageByKey :one
-SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent FROM messages
+SELECT id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version FROM messages
 WHERE sender_grn = $1 AND idempotency_key = $2
 `
 
@@ -363,6 +378,8 @@ func (q *Queries) MessageByKey(ctx context.Context, arg MessageByKeyParams) (Mes
 		&i.Author,
 		&i.ClaimHolder,
 		&i.Traceparent,
+		&i.BodySealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
@@ -455,7 +472,7 @@ WHERE recipient_grn = $3
   AND claim_id = $4
   AND completed_at IS NULL
   AND claim_expires_at > now()
-RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent
+RETURNING id, recipient_grn, sender_grn, idempotency_key, body, created_at, claim_id, claim_expires_at, completed_at, attempts, claimed_at, author, claim_holder, traceparent, body_sealed, key_version
 `
 
 type RenewClaimParams struct {
@@ -494,6 +511,8 @@ func (q *Queries) RenewClaim(ctx context.Context, arg RenewClaimParams) (Message
 		&i.Author,
 		&i.ClaimHolder,
 		&i.Traceparent,
+		&i.BodySealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }

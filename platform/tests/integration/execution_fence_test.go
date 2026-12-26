@@ -124,7 +124,8 @@ func newExecutionStack(t *testing.T, p *pgxpool.Pool) *executionStack {
 	s := &executionStack{
 		pool: p, browser: browser.URL, decisions: decisions,
 		config: cli.MachineConfig{
-			Sealer: sealer, Issuer: testIssuer, Certificate: presented, ServerRoot: certificatePEM(presented),
+			SpaceKeys: keySpace(t, p),
+			Sealer:    sealer, Issuer: testIssuer, Certificate: presented, ServerRoot: certificatePEM(presented),
 			Delivery: briefDelivery(), Decisions: decisions,
 			Logger:   slog.New(slog.NewJSONHandler(io.Discard, nil)),
 			TokenURL: testTokenURL,

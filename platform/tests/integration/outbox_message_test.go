@@ -33,7 +33,15 @@ type outbox struct {
 
 func newOutbox(t *testing.T, p *pgxpool.Pool) outbox {
 	t.Helper()
-	return outbox{p: p, s: messagepg.New(p)}
+	return outbox{p: p, s: messagepg.New(p, keySpace(t, p))}
+}
+
+// acmePool is a database that holds the organization acme alone.
+func acmePool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	p := pool(t)
+	createOrgs(t, p, "acme")
+	return p
 }
 
 // clock reads the database's clock, the one the budget is judged on.
@@ -77,7 +85,7 @@ func (o outbox) age(t *testing.T, id message.ID, d time.Duration) {
 // conflicts, so what answers the retry is the comparison rather than a
 // key that answers whatever it is sent.
 func TestOutbox_AnEntryInsideItsBudgetIsStoredOnceAndEveryRetryIsAnsweredWithIt(t *testing.T) {
-	o := newOutbox(t, pool(t))
+	o := newOutbox(t, acmePool(t))
 	subject, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
 
 	before := o.clock(t)
@@ -109,7 +117,7 @@ func TestOutbox_AnEntryInsideItsBudgetIsStoredOnceAndEveryRetryIsAnsweredWithIt(
 // clock so retention runs from there, and refused once past it. The
 // entry inside the budget is the control for both refusals.
 func TestOutbox_TheBudgetIsJudgedOnTheDatabaseClockWhicheverWayTheHostIsSkewed(t *testing.T) {
-	o := newOutbox(t, pool(t))
+	o := newOutbox(t, acmePool(t))
 	subject, ada := grnOf("bot", "bot"), grnOf("bot", "ada")
 
 	now := o.clock(t)
@@ -139,7 +147,7 @@ func TestOutbox_TheBudgetIsJudgedOnTheDatabaseClockWhicheverWayTheHostIsSkewed(t
 // and not from a budget that was not applied.
 func TestOutbox_AStoredResultIsAnsweredAfterTheBudget(t *testing.T) {
 	ctx := context.Background()
-	o := newOutbox(t, pool(t))
+	o := newOutbox(t, acmePool(t))
 	subject, ada, eve := grnOf("bot", "bot"), grnOf("bot", "ada"), grnOf("bot", "eve")
 	const elapsed = message.SubmissionBudget + time.Hour
 
@@ -185,7 +193,7 @@ func TestOutbox_AStoredResultIsAnsweredAfterTheBudget(t *testing.T) {
 // is what the budget sitting inside the retention buys (ADR-0083). A
 // fresh entry stored by a retry in the same state is the control.
 func TestOutbox_AKeyTheSweepEmptiedStoresNothingAgain(t *testing.T) {
-	o := newOutbox(t, pool(t))
+	o := newOutbox(t, acmePool(t))
 	subject, ada := grnOf("bot", "bot"), grnOf("bot", "ada")
 	const elapsed = message.RetentionWindow + time.Hour
 

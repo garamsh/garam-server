@@ -426,6 +426,9 @@ machine:
   # Two, spread over Nodes behind a PodDisruptionBudget (ADR-0178). A
   # deployment with one schedulable Node sets one; zero is refused.
   replicas: 2
+  # As `api.recreate`: for an upgrade between two releases whose
+  # listeners must not run together, and false after it.
+  recreate: false
   serviceAccount:
     name: ""
     create: false
@@ -526,34 +529,32 @@ machine:
   # images, and this reference is a digest, so which of the policies a
   # kubelet applies cannot change what runs.
   copyImage: alpine:3.24.1@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
-  # Holds the message signing keys in an OpenBao or Vault Transit key
-  # the deployment supplies, instead of sealing them under the
-  # key-encryption key (ADR-0104). Off while `address` is empty; set,
-  # the CA Secret, the key and one way to the token are required, and
-  # the render refuses a partial setting. None of these carries a
-  # secret — see the README, §Message signing keys in OpenBao Transit.
+  # The OpenBao or Vault the listener asks for the organizations' space
+  # keys (ADR-0379). Required: what is written to a bot is always
+  # sealed, and garam does not start without a root key. It may hold the
+  # message signing keys too (ADR-0104). None of these carries a secret
+  # — see the README, §The Cowork root key in OpenBao Transit and
+  # §Message signing keys in OpenBao Transit.
   transit:
     # OpenBao's https base URL, and the namespace every request names;
     # empty, no request names one, which is the root namespace.
     address: ""
     namespace: ""
-    # The Transit mount and the ecdsa-p256 key under it.
+    # The Transit mount, the aes256-gcm96 key `api.transit.coworkKey`
+    # names, and an ecdsa-p256 key messages are signed under. With no
+    # signingKey the message signing keys are sealed under the
+    # key-encryption key.
     mount: transit
+    coworkKey: cowork-root
     signingKey: ""
-    # The Transit key api.transit.coworkKey names, set for the listener
-    # to seal the words of a bot's work (ADR-0418); empty, it keeps a
-    # work's state and times and no word of it. With this set,
-    # signingKey may be empty.
-    coworkKey: ""
     # The Secret holding the PEM root OpenBao's certificate is verified
     # against, and its key.
     caSecretName: ""
     caKey: ca.crt
     # How garam gets its OpenBao token, exactly one of two, as
-    # `api.transit` says. Off here until one is named, so a deployment
-    # that has a token file keeps it: identityFile
-    # `/run/garam/openbao/token` has garam log in with the machine pod's
-    # own service account.
+    # `api.transit` says. Neither is named here, so a deployment that
+    # has a token file keeps it: identityFile `/run/garam/openbao/token`
+    # has garam log in with the machine pod's own service account.
     identityFile: ""
     identityAudience: openbao
     identityExpirationSeconds: 3600

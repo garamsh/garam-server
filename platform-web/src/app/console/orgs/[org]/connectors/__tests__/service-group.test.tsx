@@ -49,6 +49,31 @@ describe("the services group's connectors", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
+  it("describes a platform app in the screen's words, another as registered", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/apps`, () =>
+        HttpResponse.json([
+          {
+            ...deployHelper,
+            grn: "grn:root/iam/app/codehub",
+            slug: "codehub",
+            name: "codehub",
+            description: "stored on the platform",
+          },
+          // An organization's own app of that name is its own.
+          deployHelper,
+        ]),
+      ),
+    );
+
+    await renderPage();
+
+    expect(rowOf("codehub")).toHaveTextContent(
+      "Repositories for people and agents.",
+    );
+    expect(rowOf("Deploy helper")).toHaveTextContent(deployHelper.description);
+  });
+
   // Its instances are the clusters of the other group.
   it("leaves the connector program out, whose instances are bot clusters", async () => {
     await renderPage();

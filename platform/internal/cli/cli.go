@@ -78,10 +78,10 @@
 //	GARAM_CA_KEY_FILE      hex-encoded key-encryption key the message
 //	                       signing keys are sealed under, readable by its
 //	                       owner alone (required for serve machine)
-//	GARAM_COWORK_DEV_KEY_FILE  hex-encoded key serve api and garam
-//	                       cowork wrap the Cowork's space keys under in
-//	                       development and tests, readable by its owner
-//	                       alone. Exactly one of it and
+//	GARAM_COWORK_DEV_KEY_FILE  hex-encoded key serve api, serve
+//	                       machine and garam cowork wrap the space keys
+//	                       under in development and tests, readable by
+//	                       its owner alone. Exactly one of it and
 //	                       GARAM_TRANSIT_ADDR is required (ADR-0379)
 //	GARAM_COWORK_SEALING   whether serve api seals the rows written
 //	                       before the sealing, or under an older space
@@ -113,10 +113,10 @@
 //	                       credentials' (ADR 0342; unset, a connection
 //	                       is neither made nor used)
 //	GARAM_TRANSIT_ADDR     https base URL of the OpenBao or Vault that
-//	                       holds the message signing keys (ADR-0104;
-//	                       optional for serve machine — unset, they are
-//	                       sealed under GARAM_CA_KEY_FILE as before).
-//	                       Set, the CA file, the signing key and one of
+//	                       wraps the space keys (ADR-0379; required
+//	                       unless GARAM_COWORK_DEV_KEY_FILE is set) and
+//	                       may hold the message signing keys (ADR-0104).
+//	                       Set, the CA file, the Cowork key and one of
 //	                       the token file and the identity file are
 //	                       required; unset, none of GARAM_TRANSIT_* may
 //	                       be
@@ -141,11 +141,13 @@
 //	GARAM_TRANSIT_AUTH_ROLE  the auth role garam logs in as; with the
 //	                       identity file only
 //	GARAM_TRANSIT_SIGNING_KEY  the ecdsa-p256 Transit key messages are
-//	                       signed under
+//	                       signed under (optional for serve machine —
+//	                       unset, the signing keys are sealed under
+//	                       GARAM_CA_KEY_FILE)
 //	GARAM_TRANSIT_COWORK_KEY  the aes256-gcm96 Transit key the space
-//	                       keys that seal the Cowork are wrapped under
-//	                       (ADR-0379; serve api and garam cowork, which
-//	                       take it in place of the signing key)
+//	                       keys that seal the Cowork, the chats and the
+//	                       mail are wrapped under (ADR-0379; serve api,
+//	                       serve machine and garam cowork)
 //	GARAM_TRANSIT_MOUNT    the Transit mount (default "transit")
 //	GARAM_MACHINE_TOKEN_URL  absolute https URL of the machine listener's
 //	                       /oauth/token, which an operator's assertion

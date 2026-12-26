@@ -9,6 +9,8 @@ export const coworkEn = {
   "cowork.home.myTodos": "My to-dos",
   "cowork.home.reading": "Loading",
   "cowork.recent": "Recent",
+  "cowork.files": "Files",
+  "cowork.noFiles": "No files yet",
   "cowork.favorites": "Favorites",
   "cowork.find": "Find in Cowork",
   "cowork.home.today": "Today",

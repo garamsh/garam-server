@@ -174,7 +174,7 @@ function fact(term: string) {
 
 /** The state of the clusters row naming `operator`. */
 function status(operator: string) {
-  const list = screen.getByRole("list", { name: "Clusters" });
+  const list = screen.getByRole("list", { name: "Bot clusters" });
   const row = within(list)
     .getAllByRole("listitem")
     .find((r) => within(r).queryByRole("link", { name: operator }));

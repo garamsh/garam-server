@@ -101,9 +101,9 @@ decides:
   for the length of the rollout, which is the version-skew rule of
   ADR-0178 §Version skew during a rollout; the console's and the site's
   skew is unmeasured, and `Recreate` for the console is that ADR's
-  fallback. `api.recreate: true` renders `Recreate` for the api, for the
-  one upgrade whose two releases must not run together (§The Cowork root
-  key in OpenBao Transit).
+  fallback. `api.recreate: true` and `machine.recreate: true` render
+  `Recreate` for that workload, for an upgrade whose two releases must
+  not run together (§The Cowork root key in OpenBao Transit).
 - **A preStop sleep** of `preStopSeconds` (15) on every workload's
   container, with `terminationGracePeriodSeconds` 30 s longer
   ([ADR-0408](../../../docs/architecture/adr/0408-a-pod-goes-on-serving-while-what-sends-to-it-drops-it-and-a-policy-client-resolves-again-within-seconds.md)).
@@ -111,7 +111,7 @@ decides:
   front and the policy clients' DNS answers drop it. It needs Kubernetes
   1.30 or later. `0` renders none, and a rollout then fails requests.
   It adds that long to each replaced pod's stop, and to the gap of an
-  `api.recreate` upgrade.
+  `recreate` upgrade.
 - **A headless policy Service**, `clusterIP: None` under the same name,
   so DNS answers with every ready policy pod and a caller can balance
   over them. `spec.clusterIP` is immutable, so `helm upgrade` from a
@@ -279,6 +279,11 @@ fails without them:
   Cowork's space keys, and the role garam logs in to it as with the api
   pod's service account (§The Cowork root key in OpenBao Transit). A
   page is always sealed, so there is no default that does without it.
+- `machine.transit.address`, `machine.transit.caSecretName` and one of
+  `machine.transit.identityFile`, with `machine.transit.authRole`, or
+  `machine.transit.tokenFile` — the same OpenBao for the machine
+  listener, which seals what is written to a bot (§The Cowork root key
+  in OpenBao Transit).
 - `machine.policy.signingKey.secretName` or
   `machine.policy.signingKeyFile` — the Secret the machine container's
   token signing key is copied from, or where in the container it is
@@ -528,7 +533,7 @@ or a name here that the source no longer reads.
 | `GARAM_ADAPTER_PLACEMENT_TOKEN_FILE` | Same: the adapter's own deployment. |
 | `GARAM_ADAPTER_OUTBOX_DIR` | Same: the adapter's own deployment. |
 | `GARAM_ADAPTER_SIGN_MESSAGES` | Same: the adapter's own deployment, which alone knows whether the runtime beside it accepts a signature (ADR-0101). |
-| `GARAM_COWORK_DEV_KEY_FILE` | Development's root key for the Cowork, in the place of OpenBao (ADR-0379). A deployment names `api.transit`, and the binary refuses the two set together. |
+| `GARAM_COWORK_DEV_KEY_FILE` | Development's root key for the Cowork, in the place of OpenBao (ADR-0379). A deployment names `api.transit` and `machine.transit`, and the binary refuses the two set together. |
 | `GARAM_MIGRATIONS_DIR` | The migrations ship inside the image and the default resolves to them there. A value here could only point the Job away from them. |
 
 Two things sit outside that comparison:
@@ -782,22 +787,22 @@ it lives are the deployment's.
 
 ## Message signing keys in OpenBao Transit
 
-`machine.transit` holds the keys garam signs messages with in an
-OpenBao or Vault Transit key instead of sealing them under the
+`machine.transit.signingKey` holds the keys garam signs messages with in
+an OpenBao or Vault Transit key instead of sealing them under the
 key-encryption key
 ([ADR-0104](../../../docs/architecture/adr/0104-message-signing-keys-may-be-held-by-an-openbao-transit-provider-and-the-file-key-encryption-key-stays-the-default.md)).
-It is off while `machine.transit.address` is empty, and the render then
-carries none of its variables. Set, `caSecretName`, `signingKey` and one
-of `identityFile` and `tokenFile` are required and the render refuses
-without each, naming it: garam refuses to start holding part of the
-setting. What the
-deployment owes OpenBao — the key, the policy and the auth role — is
+It is off while `signingKey` is empty, and the render then carries no
+variable for it. How Transit is reached is `machine.transit`'s other
+values, which the space keys need either way (§The Cowork root key in
+OpenBao Transit): `caSecretName` and one of `identityFile` and
+`tokenFile` are required and the render refuses without each, naming
+it. What the deployment owes OpenBao for the signing key — the key, the policy and the auth role — is
 stated in
 `deployment-contract.md` §A Transit provider for message signing keys.
 
 - **The policy** grants `update` on `<mount>/keys/<key>/rotate` and
-  `<mount>/sign/<key>` and nothing else: those are the two calls garam
-  makes.
+  `<mount>/sign/<key>` and nothing else of this key: those are the two
+  calls garam makes with it.
 - **The CA** is read from the Secret `caSecretName` names, under
   `caKey`, and projected as it is: it is public, so it is not copied to
   an owner-only file.
@@ -841,14 +846,16 @@ and `api.serviceAccount.name` names an account no other workload runs
 as: with it empty the pod runs as the namespace's `default`, which every
 other pod without a name does too. A deployment that writes a token file
 empties `api.transit.identityFile` and sets `api.transit.tokenFile`.
-Give each workload its own role: the api's needs the Cowork key alone.
-The machine listener's needs it too where `machine.transit.coworkKey`
-names it, to seal the words of a bot's work
-([ADR-0418](../../../docs/architecture/adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)):
-`update` on `<mount>/encrypt/<key>` and `<mount>/decrypt/<key>`, and not
-on its `rewrap`. It is the key `api.transit.coworkKey` names, and the
-render refuses another. With it empty the listener keeps a work's state
-and times and drops its words.
+
+`machine.transit` names the same Transit key for the machine listener,
+which seals and opens what people and bots write to bots under the same
+space keys, so `machine.transit.coworkKey` is the key
+`api.transit.coworkKey` names and both are reached at one OpenBao: the
+render refuses an `address`, a `namespace`, a `mount` or a `coworkKey`
+that differs between the two. It is required as the api's is. Give each
+workload its own service account and its own role: the api's encrypts,
+decrypts and rewraps under the Cowork key, and the machine listener's
+encrypts and decrypts alone.
 
 An api from before the sealing must not run beside one that seals: it
 loses wakes and miscounts pages. The upgrade from it sets
@@ -1166,7 +1173,8 @@ covered and fails when a count is zero:
   policy Service with `clusterIP: None`; the preStop sleep and grace
   period ADR-0408 asks of each; a render for Kubernetes 1.30 and a
   refused one for 1.29, by the chart's `kubeVersion`; and a render with
-  `api.recreate`, for `Recreate` on the api and on nothing else.
+  each of `api.recreate` and `machine.recreate`, for `Recreate` on that
+  workload and on nothing else.
 - `chart-owner-files` — the render of `ci/full-values.yaml`, which
   names the signing key's Secret for api and machine alike, Sign in
   with Apple's key, the plugin registry credential key and the Cowork

@@ -124,6 +124,24 @@ func TestList_ReadsEveryKnownKindAndStatus(t *testing.T) {
 	assert.Equal(t, int32(2), got[0].DefaultVersion)
 }
 
+// The platform alone writes a page's share, so its identifier says the
+// sharing wrote it.
+func TestList_MarksAPagesShareAsWrittenBySharing(t *testing.T) {
+	share := summary(policyv1.PolicyKind_POLICY_KIND_PERMIT, policyv1.PolicyStatus_POLICY_STATUS_ACTIVE)
+	share.Policy = "grn:acme/iam/policy/doc-default-view-0a1b"
+	own := summary(policyv1.PolicyKind_POLICY_KIND_PERMIT, policyv1.PolicyStatus_POLICY_STATUS_ACTIVE)
+	client := relaygrpc.New(stubClient{list: &policyv1.ListPoliciesResponse{
+		Policies: []*policyv1.PolicySummary{share, own},
+	}})
+
+	got, err := client.List(context.Background(), reader, grn.Org("acme"))
+
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, policyrelay.ManagedByDocuments, got[0].ManagedBy)
+	assert.Empty(t, got[1].ManagedBy)
+}
+
 // TestWroteAny_AsksForAYesOrANo holds that no policy is read to learn
 // whether there is one, and that a page's share is not counted.
 func TestWroteAny_AsksForAYesOrANo(t *testing.T) {

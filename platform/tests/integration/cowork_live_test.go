@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,6 +19,12 @@ import (
 func spaceKeys(t testing.TB) *seal.Keyring {
 	t.Helper()
 	return seal.NewKeyring(fileRoot(t))
+}
+
+// keySpace is the space keys as a store of another domain takes them.
+func keySpace(t testing.TB, p *pgxpool.Pool) *documentpg.KeySpace {
+	t.Helper()
+	return documentpg.NewKeySpace(p, spaceKeys(t))
 }
 
 // yjsEngine is the engine the platform runs pages' Yjs state on.
