@@ -137,6 +137,14 @@ decides it. The platform's database holds none of it, and
   actor (ADR-0367); a denial with an actor is a record apart from the
   same denial without one. It holds no policy text beyond an id and a
   version, no request context and no token.
+- **A policy tried without being stored is recorded before it is
+  answered** ([ADR-0430](./adr/0430-the-policy-service-tries-an-unstored-policy-with-its-own-decision-path-and-records-the-trial-apart-from-denials.md)),
+  in `audit_trials` and not `audit_records`: who asked, what about and
+  both decisions, without the text. It is no denial and counts as none.
+  Identical trials of an hour collapse, an organization holds at most
+  10,000, a new one past that taking the place of the oldest, and they
+  go after 90 days or with the organization. A platform leaves out a
+  record of a kind it does not know.
 - **Recording a denial does not decide it.** The answer stands when
   the record cannot be written, and the failure is logged and counted.
 - **A caller denying in a loop is bounded.** Identical denials in an
@@ -155,7 +163,8 @@ decides it. The platform's database holds none of it, and
   token. The console's Audit section shows a record as the service
   makes it: who asked, the action and the resource, the outcome, the
   policies by id, a write's version step, a collapsed denial's count
-  and the time. `garam audit-records list` prints a table of the
+  and the time. A trial reads
+  as one, with who tried and both decisions. `garam audit-records list` prints a table of the
   record's own columns; the policies and the next page's token are in
   `-o json`.
 

@@ -338,3 +338,20 @@ func TestPurge_NamesEachEntityByItsTypeAndAnswersTheIdentifiers(t *testing.T) {
 	assert.Equal(t, installation.String(), asked[0].GetEntities()[0].GetId())
 	assert.Equal(t, "Iam::Instance", asked[0].GetEntities()[1].GetType())
 }
+
+func TestListAudit_LeavesOutARecordOfAKindItDoesNotKnow(t *testing.T) {
+	client := relaygrpc.New(stubClient{auditIn: new([]*policyv1.ListAuditRecordsRequest), audit: &policyv1.ListAuditRecordsResponse{
+		NextPageToken: "next",
+		Records: []*policyv1.AuditRecord{
+			{Id: 9, Kind: policyv1.AuditRecordKind(1000)},
+			{Id: 8, Kind: policyv1.AuditRecordKind_AUDIT_RECORD_KIND_WRITE},
+		},
+	}})
+
+	got, err := client.ListAudit(context.Background(), reader, grn.Org("acme"), 20, "")
+
+	require.NoError(t, err)
+	require.Len(t, got.Records, 1)
+	assert.Equal(t, int64(8), got.Records[0].ID)
+	assert.Equal(t, "next", got.NextPageToken)
+}

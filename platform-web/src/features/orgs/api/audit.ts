@@ -9,8 +9,9 @@ import { viaPolicyService } from "./policies";
 /**
  * One record of the policy service's audit, read through garam's relay
  * (ADR-0176): a policy write, the denials of one request collapsed
- * with a count, or the denials of a day that overflowed. It holds no
- * policy text, no context and no token.
+ * with a count, the denials of a day that overflowed, or the trials of
+ * an unsaved policy (ADR-0441). It holds no policy text, no context and
+ * no token.
  */
 export type AuditRecord = components["schemas"]["AuditRecord"];
 /** What an audit record is. */
@@ -21,7 +22,7 @@ export type AuditRecordPage = components["schemas"]["AuditRecordPage"];
 const AuditRecordParser = parserFor<AuditRecord>()(
   z.object({
     id: z.number().int(),
-    kind: z.enum(["write", "denial", "denial-overflow"]),
+    kind: z.enum(["write", "denial", "denial-overflow", "trial"]),
     firstAt: z.string(),
     lastAt: z.string(),
     count: z.number().int().min(1),
@@ -34,6 +35,13 @@ const AuditRecordParser = parserFor<AuditRecord>()(
     versionFrom: z.number().int(),
     versionTo: z.number().int(),
     day: z.string().optional(),
+    trial: z
+      .object({
+        by: z.string(),
+        now: z.enum(["allow", "deny", "unknown"]),
+        applied: z.enum(["allow", "deny", "unknown"]),
+      })
+      .optional(),
   }),
 );
 

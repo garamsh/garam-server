@@ -95,7 +95,7 @@ export const placesKo: Record<keyof typeof placesEn, string> = {
   "places.op.images": "이미지",
   "places.op.lastContact": "마지막 연락",
   "places.op.registered": "등록",
-  "places.op.by": " · {name}",
+  "places.op.by": " ({name})",
   "places.op.controlService": "제어 서비스",
   "places.op.endpoint": "엔드포인트",
   "places.op.delegationNotRead": "위임을 읽지 못했습니다",

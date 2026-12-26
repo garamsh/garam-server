@@ -24,6 +24,7 @@ and §4.5, with the mock-ups `access-A` (a team's Access tab) and
 `access-B` (a person's sources).
 
 ## Contents
+
 - Context
 - Decision
 - Rejected alternatives
@@ -307,3 +308,10 @@ and §4.5, with the mock-ups `access-A` (a team's Access tab) and
 - A directory's groups and the console's teams drift apart because
   people edit directory-managed teams elsewhere, which would argue for
   the manual override decision 16 refuses.
+
+## Errata
+
+- 2026-12-26: decision 5's line is no longer on the new-policy form, which
+  keeps only what the writer chooses. A
+  team is still given a role from its page's Access tab, and the rest of
+  the decisions stand.

@@ -94,7 +94,7 @@ describe("Home", () => {
 
     const title = screen.getByRole("heading", { level: 1, name: "Acme" });
     expect(title.parentElement?.querySelector("p")).toHaveTextContent(
-      /^1 bot · 1 person$/,
+      /^1 bot, 1 person$/,
     );
     expect(container.textContent).not.toContain("grn:");
   });
@@ -168,7 +168,7 @@ describe("Home", () => {
       screen
         .getByRole("heading", { level: 1, name: "Acme" })
         .parentElement?.querySelector("p"),
-    ).toHaveTextContent(/^2 bots · 1 person$/);
+    ).toHaveTextContent(/^2 bots, 1 person$/);
   });
 
   it("asks for the meetings from now to within the span the server takes", async () => {

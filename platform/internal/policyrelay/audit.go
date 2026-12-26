@@ -13,6 +13,8 @@ const (
 	// AuditDenialOverflow is the denials of a UTC day that no longer
 	// fit a record of their own.
 	AuditDenialOverflow AuditKind = "denial-overflow"
+	// AuditTried is the trials of one shape, collapsed. It is no denial.
+	AuditTried AuditKind = "trial"
 )
 
 // AuditRecord is one record of an organization's audit. It holds no
@@ -48,6 +50,8 @@ type AuditRecord struct {
 	VersionTo   int32
 	// Day is the UTC day an overflow record holds, zero otherwise.
 	Day time.Time
+	// Trial is set on a trial's record alone.
+	Trial *AuditTrial
 }
 
 // AuditPage is one page of records, newest first. NextPageToken reads

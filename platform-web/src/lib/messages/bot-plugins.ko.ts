@@ -27,7 +27,7 @@ export const botPluginsKo: Record<keyof typeof botPluginsEn, string> = {
   "botPlugins.changeVersion": "버전 바꾸기",
   "botPlugins.saveVersion": "이 버전 쓰기",
   "botPlugins.remove": "지우기",
-  "botPlugins.enabled": "켜기·끄기",
+  "botPlugins.enabled": "켜기와 끄기",
   "botPlugins.included": "기본 포함",
   "botPlugins.state.Pulling": "받는 중",
   "botPlugins.state.Applied": "켜짐",

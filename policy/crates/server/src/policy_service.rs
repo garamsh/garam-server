@@ -208,26 +208,9 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         bot: &str,
     ) -> Result<(), ServiceError> {
         const NOT_OWNED: ServiceError = ServiceError::ActorNotSubjects;
-        let uid = |entity| entity_uid(entity).map_err(|_| NOT_OWNED);
-        let (bot_uid, subject_uid) = (uid(bot_named(bot))?, uid(*subject)?);
-        let slice = entities
-            .slice(&bot_uid, &subject_uid)
-            .await
-            .map_err(|cause| ServiceError::Decision(decision::Error::EntityRead(cause)))?;
-        let document = slice
-            .entities
-            .get(&bot_uid)
-            .and_then(|bot| bot.to_json_value().ok())
+        let acts_for = Self::acts_for(entities, subject, bot)
+            .await?
             .ok_or(NOT_OWNED)?;
-        let named = |attribute: &str| {
-            let entity = document.pointer(&format!("/attrs/{attribute}/__entity"))?;
-            Some((
-                entity.get("type")?.as_str()?.to_owned(),
-                entity.get("id")?.as_str()?.to_owned(),
-            ))
-        };
-        // A bot with no owner acts for the organization it sits in.
-        let acts_for = named("owner").or_else(|| named("org")).ok_or(NOT_OWNED)?;
         if acts_for == (subject.entity_type.to_owned(), subject.id.to_owned()) {
             Ok(())
         } else {
@@ -235,12 +218,44 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         }
     }
 
+    /// Whom the bot acts for, as type and id: its `owner`, or with none
+    /// the organization it sits in. None where the store holds no such
+    /// bot. `beside` is the other entity of the slice read.
+    pub(crate) async fn acts_for(
+        entities: &impl EntitySource,
+        beside: &EntityRef<'_>,
+        bot: &str,
+    ) -> Result<Option<(String, String)>, ServiceError> {
+        const NOT_OWNED: ServiceError = ServiceError::ActorNotSubjects;
+        let uid = |entity| entity_uid(entity).map_err(|_| NOT_OWNED);
+        let (bot_uid, beside_uid) = (uid(bot_named(bot))?, uid(*beside)?);
+        let slice = entities
+            .slice(&bot_uid, &beside_uid)
+            .await
+            .map_err(|cause| ServiceError::Decision(decision::Error::EntityRead(cause)))?;
+        let Some(document) = slice
+            .entities
+            .get(&bot_uid)
+            .and_then(|bot| bot.to_json_value().ok())
+        else {
+            return Ok(None);
+        };
+        let named = |attribute: &str| {
+            let entity = document.pointer(&format!("/attrs/{attribute}/__entity"))?;
+            Some((
+                entity.get("type")?.as_str()?.to_owned(),
+                entity.get("id")?.as_str()?.to_owned(),
+            ))
+        };
+        Ok(named("owner").or_else(|| named("org")))
+    }
+
     /// Reads every entity one question is decided on, and no policy.
     /// Where it names an actor it is asked twice, with the subject and
     /// with the bot as principal, and is allowed where both are
     /// (ADR-0362 decision 6); an organization asks only that way, and
     /// its own side is tenant isolation alone (ADR-0366).
-    async fn pose<'a>(
+    pub(crate) async fn pose<'a>(
         &self,
         entities: &(impl EntitySource + Sync),
         principal: &Principal,
@@ -319,23 +334,32 @@ impl<P: PolicySource + Sync, E: EntitySource + Sync> Service<P, E> {
         principal: &Principal,
         posed: Posed<'_>,
     ) -> Result<proto::EvaluateResponse, ServiceError> {
-        let without_permits = posed.without_permits;
-        let owner_side = match posed.owner_side {
-            Side::Decided(decision) => decision,
-            Side::Gathered(gathered) => self.judge(policies, without_permits, &gathered).await?,
-        };
-        let decision = match posed.bot_side {
-            Some(gathered) => {
-                let bot_side = self.judge(policies, without_permits, &gathered).await?;
-                Decision::both(owner_side, bot_side)
-            }
-            None => owner_side,
-        };
+        let decision = self.decide_posed(policies, &posed).await?;
         if decision.outcome == Outcome::Deny && !posed.probe {
             let evaluation = as_named(&posed.asked, posed.named.as_ref());
             self.note_denial(principal, &evaluation, posed.bot, &decision);
         }
         Ok(response(&decision))
+    }
+
+    /// What `policies` decide of one posed question.
+    pub(crate) async fn decide_posed<Q: PolicySource + Sync>(
+        &self,
+        policies: &Q,
+        posed: &Posed<'_>,
+    ) -> Result<Decision, ServiceError> {
+        let without_permits = posed.without_permits;
+        let owner_side = match &posed.owner_side {
+            Side::Decided(decision) => decision.clone(),
+            Side::Gathered(gathered) => self.judge(policies, without_permits, gathered).await?,
+        };
+        Ok(match &posed.bot_side {
+            Some(gathered) => {
+                let bot_side = self.judge(policies, without_permits, gathered).await?;
+                Decision::both(owner_side, bot_side)
+            }
+            None => owner_side,
+        })
     }
 
     /// Decides one gathered evaluation, without the organization's
@@ -767,6 +791,17 @@ where
         Ok(Response::new(done))
     }
 
+    async fn try_policy(
+        &self,
+        request: Request<proto::TryPolicyRequest>,
+    ) -> Result<Response<proto::TryPolicyResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let tried = Service::try_policy(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(tried))
+    }
+
     async fn list_audit_records(
         &self,
         request: Request<proto::ListAuditRecordsRequest>,
@@ -790,19 +825,20 @@ fn principal_of<T>(request: &Request<T>) -> Result<Principal, ServiceError> {
 
 /// One question with each field resolved against the request's
 /// defaults.
-struct Question<'a> {
-    subject: Option<&'a proto::Subject>,
-    action: Option<&'a proto::Action>,
-    resource: Option<&'a proto::Resource>,
-    context: Option<&'a prost_types::Struct>,
+#[derive(Clone, Copy)]
+pub(crate) struct Question<'a> {
+    pub(crate) subject: Option<&'a proto::Subject>,
+    pub(crate) action: Option<&'a proto::Action>,
+    pub(crate) resource: Option<&'a proto::Resource>,
+    pub(crate) context: Option<&'a prost_types::Struct>,
     /// Whether the caller states it is deciding what to show, so a
     /// denial is not recorded (ADR-0148 item 2).
-    probe: bool,
+    pub(crate) probe: bool,
     /// Whether the caller asks as a write decides, leaving the
     /// organization's `permit`s out (ADR-0175).
-    without_permits: bool,
+    pub(crate) without_permits: bool,
     /// The bot acting for the subject, where one does.
-    actor: Option<&'a proto::Actor>,
+    pub(crate) actor: Option<&'a proto::Actor>,
 }
 
 impl<'a> Question<'a> {
@@ -857,7 +893,7 @@ impl<'a> Question<'a> {
 }
 
 /// One question with every entity it is decided on, and no policy.
-struct Posed<'a> {
+pub(crate) struct Posed<'a> {
     asked: Evaluation<'a>,
     named: Option<Names>,
     bot: Option<&'a str>,
@@ -908,7 +944,7 @@ fn or_refused<T>(
 
 /// The actions a bot does for a person, which the person is the
 /// principal of only as its owner (ADR-0374 decision 4).
-const ACTED_ACTIONS: [&str; 4] = [
+pub(crate) const ACTED_ACTIONS: [&str; 4] = [
     "iam:message.send",
     "iam:bot.tool-call",
     "iam:bot.site-reach",

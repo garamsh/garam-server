@@ -7,6 +7,7 @@ use sqlx::{PgExecutor, PgPool, Postgres, Transaction};
 use crate::error::Error;
 use crate::queue::{Counters, Counts, Queue};
 use crate::read::{self, Page, RETENTION_DAYS};
+use crate::trial::{self, Trial};
 
 /// How many live denial records an organization holds. Past it a
 /// denial that matches none is counted in its day's overflow record.
@@ -199,8 +200,16 @@ impl Recorder {
         read::list(&self.store.pool, org, after, limit).await
     }
 
-    /// Removes the denials past their retention, and answers how many
-    /// went. A write's record stays.
+    /// Writes a trial's record within the recorder's bound, and fails
+    /// where it cannot, so that the trial is not answered.
+    pub async fn trial(&self, trial: &Trial<'_>) -> Result<(), Error> {
+        tokio::time::timeout(self.store.bound, trial::record(&self.store.pool, trial))
+            .await
+            .map_err(|_| Error::Unrecordable("the record passed its bound"))?
+    }
+
+    /// Removes the denials and trials past their retention, and answers
+    /// how many went. A write's record stays.
     pub async fn sweep(&self) -> Result<u64, Error> {
         read::sweep(&self.store.pool).await
     }

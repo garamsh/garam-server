@@ -72,7 +72,8 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             일, 결과, 계정 번호, 추적 번호가 담기고 이름과 이메일 주소는 담기지
             않습니다. 게이트웨이의 접속 기록에는 시각, 메서드, 경로, 상태, 걸린
             시간, 서비스가 담기고, IP 주소와 주소의 물음표 뒤 값은 담기지
-            않습니다.
+            않습니다. 요청을 전달하고 너무 많은지 세는 동안에는 IP 주소가 서버의
+            메모리에 있으며, 다시 시작하면 사라집니다.
           </li>
         </List>
       </Part>
@@ -248,8 +249,10 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
         </p>
         <List>
           <li>
-            Cloudflare: garam.sh로 오가는 통신을 전달하므로 여러분의 IP 주소를
-            봅니다.
+            Cloudflare: garam.sh의 주소를 안내합니다(DNS). 평소에는 여러분의
+            요청이 Cloudflare를 거치지 않고 서버로 바로 갑니다. 공격을 막아야 할
+            때는 그동안만 통신을 전달하며, 그때는 여러분의 IP 주소와 주고받는
+            내용을 다룹니다.
           </li>
           <li>
             Amazon Web Services(서울 리전): 데이터베이스와 Cowork 파일의 백업
@@ -262,15 +265,18 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
       <Part title="저장 위치와 국외 이전">
         <p>
           garam의 서버와 데이터베이스는 대한민국에 있고, 호스팅 업체 없이 직접
-          운영합니다. 백업 사본은 서울에 있습니다. 통신은 Cloudflare의 망을
-          지나므로 정보가 국외로 이전됩니다.
+          운영합니다. 백업 사본은 서울에 있습니다. 평소에는 요청이 한국의 서버로
+          바로 갑니다. 공격으로부터 서비스를 지켜야 할 때는 그동안만 요청이 세계
+          곳곳에 있는 Cloudflare의 망을 거쳐 서버로 갑니다. 그때는 HTTPS 연결이
+          Cloudflare에서 풀리므로 로그인 세션과 주고받는 내용이 지나가고, 정보가
+          국외로 이전됩니다.
         </p>
         <List>
           <li>
             근거: 「개인정보 보호법」 제28조의8제1항제3호(계약 이행을 위한 국외
             처리위탁·보관).
           </li>
-          <li>항목: IP 주소와 요청에 담긴 내용.</li>
+          <li>항목: IP 주소와 요청에 담긴 내용(로그인 세션 포함).</li>
           <li>받는 곳: Cloudflare, Inc.(privacyquestions@cloudflare.com).</li>
           <li>
             나라: Cloudflare는 정보를 주로 미국과 유럽경제지역에 저장하며 세계
@@ -293,13 +299,17 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             </a>
             ).
           </li>
-          <li>때와 방법: garam을 쓸 때마다 통신망으로.</li>
           <li>
-            목적과 보유 기간: 통신 전달과 보호. Cloudflare의 약관이 정한 동안.
+            때와 방법: 공격을 막느라 Cloudflare를 거치는 동안, garam을 쓸 때마다
+            통신망으로.
           </li>
           <li>
-            거부하려면: garam을 쓰지 않아야 합니다. 웹 통신은 모두 이 길을
-            지납니다.
+            목적과 보유 기간: 공격 방어와 통신 전달. Cloudflare의 약관이 정한
+            동안.
+          </li>
+          <li>
+            거부하려면: Cloudflare를 거치는 동안 garam을 쓰지 않아야 합니다.
+            그동안에는 웹 통신이 모두 이 길을 지납니다.
           </li>
         </List>
       </Part>

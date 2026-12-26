@@ -61,11 +61,9 @@ export async function readPolicyNames(org: string, organization: Organization) {
     lookupProjects(org),
     garamFetchAuthenticated("/registry", RegistryParser)
       .then((registry) =>
-        registry.services.flatMap((service) =>
-          service.actions.map((action) => action.name),
-        ),
+        registry.services.flatMap((service) => service.actions),
       )
-      .catch(() => [] as string[]),
+      .catch(() => []),
   ]);
   return {
     org: { grn: organization.grn, name: organization.name },
@@ -79,6 +77,7 @@ export async function readPolicyNames(org: string, organization: Organization) {
       name: one.name ?? slugFromGrn(one.grn),
     })),
     projects: read(projects).map((one) => ({ grn: one.grn, name: one.name })),
-    actions,
+    actions: actions.map((action) => action.name),
+    catalogue: actions,
   };
 }

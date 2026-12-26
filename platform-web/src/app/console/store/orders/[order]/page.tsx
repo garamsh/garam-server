@@ -138,8 +138,8 @@ export default async function MyOrderPage({ params }: Params) {
                   {message.side === "orderer"
                     ? t("store.order.you.said")
                     : maker}{" "}
-                  · {when(message.at)}
-                  {message.kind === "change" && ` · ${t("store.order.change")}`}
+                  {when(message.at)}
+                  {message.kind === "change" && ` (${t("store.order.change")})`}
                 </div>
                 <p className="wrap-anywhere whitespace-pre-wrap">
                   {message.body}

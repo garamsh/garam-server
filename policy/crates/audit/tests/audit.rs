@@ -5,8 +5,8 @@
 use std::time::{Duration, Instant};
 
 use audit::{
-    Denial, FAULT, Kind, MAX_FIELD_BYTES, MAX_LIVE_DENIALS, Noted, Origin, Outcome, Recorded,
-    Recorder, Write, Written, record_write,
+    Denial, FAULT, Kind, MAX_FIELD_BYTES, MAX_LIVE_DENIALS, MAX_LIVE_TRIALS, Noted, Origin,
+    Outcome, Recorded, Recorder, Trial, Tried, Write, Written, record_write,
 };
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
@@ -638,4 +638,97 @@ async fn a_queue_the_store_keeps_up_with_is_emptied_at_shutdown_and_loses_nothin
 
     assert_eq!(recorder.lost(), 0);
     assert_eq!(records(&recorder, ACME).await.len(), 3);
+}
+
+fn trial<'a>(subject: &'a str) -> Trial<'a> {
+    Trial {
+        org: ACME,
+        service: "platform",
+        asker: "grn:acme/iam/user/owen",
+        subject,
+        actor: None,
+        action: "iam:bot.watch",
+        resource: BOT,
+        replaced: None,
+        now: Tried::Deny,
+        applied: Tried::Allow,
+    }
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_trial_is_not_recorded_for_an_unheld_organization_or_with_a_long_field(pool: PgPool) {
+    let recorder = Recorder::new(pool.clone());
+
+    assert!(recorder.trial(&trial(LEE)).await.is_err());
+    hold(&pool, ACME).await;
+    assert!(recorder.trial(&trial(&"x".repeat(513))).await.is_err());
+    recorder.trial(&trial(LEE)).await.unwrap();
+    assert_eq!(records(&recorder, ACME).await.len(), 1);
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn past_the_cap_a_new_trial_takes_the_place_of_the_oldest(pool: PgPool) {
+    hold(&pool, ACME).await;
+    let recorder = Recorder::new(pool.clone());
+    recorder.trial(&trial(LEE)).await.unwrap();
+    sqlx::query(
+        "INSERT INTO audit_trials
+             (org_grn, service, asker, subject, action, resource,
+              decided_now, decided_applied, identity, bucket)
+         SELECT $1, 'platform', 'a', 'b', 'c', 'd', 'deny', 'deny', n::text, 0
+         FROM generate_series(2, $2) AS n",
+    )
+    .bind(ACME)
+    .bind(MAX_LIVE_TRIALS)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The filled rows are one transaction's, so the one written before
+    // them is the oldest.
+    recorder.trial(&trial(BOT)).await.unwrap();
+    let held: (i64, i64) =
+        sqlx::query_as("SELECT count(*), count(*) FILTER (WHERE subject = $1) FROM audit_trials")
+            .bind(LEE)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(held, (MAX_LIVE_TRIALS, 0));
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_trial_past_the_retention_is_unread_and_swept(pool: PgPool) {
+    hold(&pool, ACME).await;
+    let recorder = Recorder::new(pool.clone());
+    recorder.trial(&trial(LEE)).await.unwrap();
+    sqlx::query("UPDATE audit_trials SET last_at = now() - interval '91 days'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert!(records(&recorder, ACME).await.is_empty());
+    assert_eq!(recorder.sweep().await.unwrap(), 1);
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn deleting_an_organization_removes_its_trials(pool: PgPool) {
+    hold(&pool, ACME).await;
+    let recorder = Recorder::new(pool.clone());
+    recorder.trial(&trial(LEE)).await.unwrap();
+
+    sqlx::query("UPDATE entities SET document = NULL WHERE entity_id = $1")
+        .bind(ACME)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let held: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_trials")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(held, 0);
 }
