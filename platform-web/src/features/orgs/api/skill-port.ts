@@ -57,6 +57,14 @@ async function answer<T>(made: () => Promise<T>): Promise<SkillAnswer<T>> {
     }
     if (error instanceof GaramApiError) {
       const code = error.reason?.code ?? "";
+      const line = error.reason?.line;
+      if (code === "skill.text" && line !== undefined) {
+        return {
+          ok: false,
+          message: t("skills.why.textLine", { line }),
+          stale: false,
+        };
+      }
       const said = WHY[code];
       if (said) {
         return { ok: false, message: t(said), stale: code === "skill.changed" };

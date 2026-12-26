@@ -55,4 +55,19 @@ describe("the organization's skills as the console asks for them", () => {
     expect(answer).toMatchObject({ ok: false, stale });
     expect(answer.ok ? "" : answer.message).not.toContain("server words");
   });
+
+  it("names the line of a refused character", async () => {
+    server.use(
+      http.post(`${SKILLS}/s1/versions`, () =>
+        problem(400, "invalid_argument", "server words", {
+          reason: "skill.text",
+          line: 7,
+        }),
+      ),
+    );
+
+    const answer = await applySkill("acme", "s1", { pageVersion: 2, seen: 1 });
+
+    expect(answer.ok ? "" : answer.message).toContain("line 7");
+  });
 });

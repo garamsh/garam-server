@@ -69,6 +69,8 @@ export const skillsEn = {
     "Its page is still there, so the skill is not deleted.",
   "skills.why.text":
     "This page cannot be applied. It is empty or too long, its title is missing or too long, or it holds a character that cannot be seen or turns the text around.",
+  "skills.why.textLine":
+    "This page cannot be applied: line {line} holds a character that cannot be seen or turns the text around.",
   "skills.why.forbidden": "You may not do this.",
   "skills.why.gone": "The skill is no longer there.",
   "skills.why.unreachable":

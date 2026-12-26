@@ -68,6 +68,8 @@ export const skillsKo: Record<keyof typeof skillsEn, string> = {
   "skills.why.pageExists": "페이지가 남아 있어 스킬을 지우지 않았습니다.",
   "skills.why.text":
     "이 페이지는 적용할 수 없습니다. 비었거나 너무 길거나, 제목이 없거나 너무 길거나, 보이지 않거나 글의 방향을 바꾸는 글자가 있습니다.",
+  "skills.why.textLine":
+    "이 페이지는 적용할 수 없습니다. {line}번째 줄에 보이지 않거나 글의 방향을 바꾸는 글자가 있습니다.",
   "skills.why.forbidden": "이 일을 할 권한이 없습니다.",
   "skills.why.gone": "스킬이 더는 없습니다.",
   "skills.why.unreachable":
