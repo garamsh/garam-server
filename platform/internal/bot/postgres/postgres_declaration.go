@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/bot/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
@@ -95,7 +96,7 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 		if held {
 			return bot.ErrDeclaredObjectHeld
 		}
-		row, err := s.write(ctx, q, g, db.WriteDeclarationParams{
+		row, err := write(ctx, q, g, db.WriteDeclarationParams{
 			ID: id, InstanceGrn: g.String(), Generation: generation,
 			Kind: object.Kind(), Namespace: object.Namespace(), Name: object.Name(),
 			Object: object.JSON(), WrittenAt: pgxtype.Timestamptz(now), Traceparent: traceparentOf(ctx),
@@ -138,7 +139,7 @@ func (s *Store) tombstone(ctx context.Context, q *db.Queries, g grn.GRN, id stri
 	if current.InstanceGrn != g.String() || current.Tombstoned {
 		return db.BotDeclaration{}, bot.ErrDeclarationNotFound
 	}
-	return s.write(ctx, q, g, db.WriteDeclarationParams{
+	return write(ctx, q, g, db.WriteDeclarationParams{
 		ID: id, InstanceGrn: g.String(), Generation: current.Generation + 1,
 		Kind: current.Kind, Namespace: current.Namespace, Name: current.Name,
 		Tombstoned: true, WrittenAt: pgxtype.Timestamptz(now),
@@ -184,7 +185,7 @@ func (s *Store) PlacesRunning(ctx context.Context, orgGRN grn.GRN) ([]bot.Runnin
 // write draws g's next position, stores the declaration at it, appends
 // its change, purges what is past retention and announces g, all in
 // q's transaction.
-func (s *Store) write(ctx context.Context, q *db.Queries, g grn.GRN, d db.WriteDeclarationParams, op string, now time.Time) (db.BotDeclaration, error) {
+func write(ctx context.Context, q *db.Queries, g grn.GRN, d db.WriteDeclarationParams, op string, now time.Time) (db.BotDeclaration, error) {
 	seq, err := q.AdvanceDeclarationHead(ctx, g.String())
 	if err != nil {
 		return db.BotDeclaration{}, pgxerr.Classify(err, "advance declaration head", nil, nil)
@@ -300,6 +301,14 @@ func (s *Store) DeclarationPage(ctx context.Context, g grn.GRN, after *string, s
 		return bot.Page{}, pgxerr.Classify(err, "get declaration place", app.ErrInstanceNotFound, nil)
 	}
 	page.Place = bot.Place{Organization: place.Organization, Cluster: place.Cluster}
+	// Read in the page's snapshot, so what is handed out is the setting
+	// the cursor's position knows.
+	reach := bot.Reach{Listed: place.BotInternet == org.BotInternetListed, Hosts: place.BotHosts}
+	for i := range page.Changes {
+		if page.Changes[i].Object, err = reach.HandOut(page.Changes[i].Object); err != nil {
+			return bot.Page{}, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return bot.Page{}, errorx.Wrap(err, "commit", errorx.KindUnavailable)
 	}

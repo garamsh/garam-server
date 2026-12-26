@@ -16,7 +16,8 @@ import (
 // each of its spec.plugins that names a tag is pinned to the tag's
 // digest by resolver (garam-bot ADR 0098 decision 2). Each of checks
 // is asked of the object so admitted, the one about to be written, and
-// the first that refuses it refuses the write.
+// the first that refuses it refuses the write. A Bot that states
+// spec.permissions.internet is ErrInternetStated.
 func Declare(ctx context.Context, declarations DeclarationStore, resolver PluginResolver, g grn.GRN, id string, raw []byte, checks ...func(json.RawMessage) error) (Declaration, bool, error) {
 	if id == "" {
 		drawn, err := NewDeclarationID()
@@ -35,6 +36,13 @@ func Declare(ctx context.Context, declarations DeclarationStore, resolver Plugin
 	object, err := ParseDeclaredObject(raw)
 	if err != nil {
 		return Declaration{}, false, err
+	}
+	stated, err := statesInternet(object)
+	if err != nil {
+		return Declaration{}, false, err
+	}
+	if stated {
+		return Declaration{}, false, ErrInternetStated
 	}
 	if object, err = keepWords(ctx, declarations, g, id, object); err != nil {
 		return Declaration{}, false, err

@@ -6,6 +6,7 @@
 package org
 
 import (
+	"regexp"
 	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
@@ -118,13 +119,59 @@ type Organization struct {
 	// Errands says whether members may have bots of their own do the
 	// tasks assigned to them (ADR-0395 decision 11).
 	Errands bool
+	// BotInternet is how far the organization's bots on its clusters
+	// reach, BotInternetOpen or BotInternetListed, and BotHosts the
+	// hosts they reach while it is the latter (ADR-0431 decision 3).
+	BotInternet string
+	BotHosts    []string
+}
+
+// The two settings of Organization.BotInternet.
+const (
+	BotInternetOpen   = "open"
+	BotInternetListed = "listed"
+)
+
+// MaxBotHosts bounds Organization.BotHosts, as interface 1 bounds a
+// Bot's permissions.egress.
+const MaxBotHosts = 64
+
+// botHost is a host as interface 1's permissions.egress spells one.
+var botHost = regexp.MustCompile(`^([a-z0-9]([-a-z0-9]*[a-z0-9])?\.)*[a-z]([-a-z0-9]*[a-z0-9])?$`)
+
+// ErrBotReach refuses a setting of how far bots reach that names no
+// setting, or hosts interface 1 would not.
+var ErrBotReach = errorx.New(errorx.KindInvalidArgument,
+	"botInternet is open or listed, and botHosts at most 64 DNS names, each once")
+
+// CheckBotReach is ErrBotReach unless internet and hosts, each where it
+// is set, are what an Organization may hold.
+func CheckBotReach(internet *string, hosts *[]string) error {
+	if internet != nil && *internet != BotInternetOpen && *internet != BotInternetListed {
+		return ErrBotReach
+	}
+	if hosts == nil {
+		return nil
+	}
+	if len(*hosts) > MaxBotHosts {
+		return ErrBotReach
+	}
+	seen := make(map[string]bool, len(*hosts))
+	for _, h := range *hosts {
+		if len(h) > 253 || !botHost.MatchString(h) || seen[h] {
+			return ErrBotReach
+		}
+		seen[h] = true
+	}
+	return nil
 }
 
 // NewOrganization constructs an Organization with the given GRN and
 // name, stamping CreatedAt and UpdatedAt from one instant.
 func NewOrganization(g grn.GRN, name string) *Organization {
 	now := time.Now().UTC()
-	return &Organization{GRN: g, Name: name, CreatedAt: now, UpdatedAt: now, CoworkDefaultRole: "edit", Errands: true}
+	return &Organization{GRN: g, Name: name, CreatedAt: now, UpdatedAt: now, CoworkDefaultRole: "edit", Errands: true,
+		BotInternet: BotInternetOpen}
 }
 
 // Contents counts what this domain holds for one Organization that

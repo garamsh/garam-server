@@ -127,7 +127,14 @@ func (s *Server) UpdateOrg(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "name must not be empty"))
 		return
 	}
-	patch := org.Patch{Name: body.Name, Errands: body.Errands}
+	patch := org.Patch{Name: body.Name, Errands: body.Errands, BotHosts: body.BotHosts, By: u.GRN}
+	if body.BotInternet != nil {
+		patch.BotInternet = optional(string(*body.BotInternet))
+	}
+	if err := org.CheckBotReach(patch.BotInternet, patch.BotHosts); err != nil {
+		writeError(w, err)
+		return
+	}
 	if body.CoworkDefaultRole != nil {
 		role, err := cowork.ParseDefaultRole(string(*body.CoworkDefaultRole))
 		if err != nil || *body.CoworkDefaultRole == "" {
@@ -713,6 +720,11 @@ func orgToAPI(o *org.Organization) apigen.Organization {
 		Name:      o.Name,
 		CreatedAt: o.CreatedAt,
 		Errands:   &o.Errands,
+	}
+	if o.BotInternet != "" {
+		internet := apigen.BotInternet(o.BotInternet)
+		hosts := apigen.BotHosts(append([]string{}, o.BotHosts...))
+		out.BotInternet, out.BotHosts = &internet, &hosts
 	}
 	if o.CoworkDefaultRole != "" {
 		role := apigen.CoworkDefaultRole(o.CoworkDefaultRole)

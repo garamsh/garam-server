@@ -549,7 +549,7 @@ func (q *Queries) GetInvitation(ctx context.Context, token string) (Invitation, 
 }
 
 const getOrg = `-- name: GetOrg :one
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands FROM orgs WHERE grn = $1
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts FROM orgs WHERE grn = $1
 `
 
 func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
@@ -565,7 +565,25 @@ func (q *Queries) GetOrg(ctx context.Context, grn string) (Org, error) {
 		&i.BotHoursPerMonth,
 		&i.CoworkDefaultRole,
 		&i.Errands,
+		&i.BotInternet,
+		&i.BotHosts,
 	)
+	return i, err
+}
+
+const getOrgBotReachForWrite = `-- name: GetOrgBotReachForWrite :one
+SELECT bot_internet, bot_hosts FROM orgs WHERE grn = $1 FOR NO KEY UPDATE
+`
+
+type GetOrgBotReachForWriteRow struct {
+	BotInternet string
+	BotHosts    []string
+}
+
+func (q *Queries) GetOrgBotReachForWrite(ctx context.Context, grn string) (GetOrgBotReachForWriteRow, error) {
+	row := q.db.QueryRow(ctx, getOrgBotReachForWrite, grn)
+	var i GetOrgBotReachForWriteRow
+	err := row.Scan(&i.BotInternet, &i.BotHosts)
 	return i, err
 }
 
@@ -851,7 +869,7 @@ func (q *Queries) LiftGroupsBeneath(ctx context.Context, arg LiftGroupsBeneathPa
 }
 
 const listActiveOrgsByMember = `-- name: ListActiveOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands, o.bot_internet, o.bot_hosts FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1 AND m.suspended_at IS NULL
 ORDER BY o.grn
@@ -876,6 +894,8 @@ func (q *Queries) ListActiveOrgsByMember(ctx context.Context, userGrn string) ([
 			&i.BotHoursPerMonth,
 			&i.CoworkDefaultRole,
 			&i.Errands,
+			&i.BotInternet,
+			&i.BotHosts,
 		); err != nil {
 			return nil, err
 		}
@@ -1280,7 +1300,7 @@ func (q *Queries) ListOrgMembers(ctx context.Context, orgGrn string) ([]OrgMembe
 }
 
 const listOrgs = `-- name: ListOrgs :many
-SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands FROM orgs
+SELECT grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts FROM orgs
 WHERE grn > $1
 ORDER BY grn
 LIMIT $2
@@ -1310,6 +1330,8 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 			&i.BotHoursPerMonth,
 			&i.CoworkDefaultRole,
 			&i.Errands,
+			&i.BotInternet,
+			&i.BotHosts,
 		); err != nil {
 			return nil, err
 		}
@@ -1322,7 +1344,7 @@ func (q *Queries) ListOrgs(ctx context.Context, arg ListOrgsParams) ([]Org, erro
 }
 
 const listOrgsByMember = `-- name: ListOrgsByMember :many
-SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands FROM orgs o
+SELECT o.grn, o.name, o.created_at, o.updated_at, o.orders_per_month, o.orders_per_person_day, o.bot_hours_per_month, o.cowork_default_role, o.errands, o.bot_internet, o.bot_hosts FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
 WHERE m.user_grn = $1 AND o.grn > $2
 ORDER BY o.grn
@@ -1354,6 +1376,8 @@ func (q *Queries) ListOrgsByMember(ctx context.Context, arg ListOrgsByMemberPara
 			&i.BotHoursPerMonth,
 			&i.CoworkDefaultRole,
 			&i.Errands,
+			&i.BotInternet,
+			&i.BotHosts,
 		); err != nil {
 			return nil, err
 		}
@@ -1649,6 +1673,28 @@ func (q *Queries) PutGroupGrant(ctx context.Context, arg PutGroupGrantParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const recordBotReachChange = `-- name: RecordBotReachChange :exec
+INSERT INTO audit_bot_reach_changes (org_grn, actor_grn, bot_internet, bot_hosts)
+VALUES ($1, $2, $3, $4::text[])
+`
+
+type RecordBotReachChangeParams struct {
+	OrgGrn      string
+	ActorGrn    string
+	BotInternet string
+	BotHosts    []string
+}
+
+func (q *Queries) RecordBotReachChange(ctx context.Context, arg RecordBotReachChangeParams) error {
+	_, err := q.db.Exec(ctx, recordBotReachChange,
+		arg.OrgGrn,
+		arg.ActorGrn,
+		arg.BotInternet,
+		arg.BotHosts,
+	)
+	return err
 }
 
 const releaseInvitationClaim = `-- name: ReleaseInvitationClaim :execrows
@@ -2132,15 +2178,19 @@ UPDATE orgs SET
     name       = coalesce($1, name),
     cowork_default_role = coalesce($2, cowork_default_role),
     errands    = coalesce($3, errands),
-    updated_at = $4
-WHERE grn = $5
-RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands
+    bot_internet = coalesce($4, bot_internet),
+    bot_hosts  = coalesce($5::text[], bot_hosts),
+    updated_at = $6
+WHERE grn = $7
+RETURNING grn, name, created_at, updated_at, orders_per_month, orders_per_person_day, bot_hours_per_month, cowork_default_role, errands, bot_internet, bot_hosts
 `
 
 type UpdateOrgParams struct {
 	Name              pgtype.Text
 	CoworkDefaultRole pgtype.Text
 	Errands           pgtype.Bool
+	BotInternet       pgtype.Text
+	BotHosts          []string
 	UpdatedAt         pgtype.Timestamptz
 	Grn               string
 }
@@ -2150,6 +2200,8 @@ func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, erro
 		arg.Name,
 		arg.CoworkDefaultRole,
 		arg.Errands,
+		arg.BotInternet,
+		arg.BotHosts,
 		arg.UpdatedAt,
 		arg.Grn,
 	)
@@ -2164,6 +2216,8 @@ func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, erro
 		&i.BotHoursPerMonth,
 		&i.CoworkDefaultRole,
 		&i.Errands,
+		&i.BotInternet,
+		&i.BotHosts,
 	)
 	return i, err
 }

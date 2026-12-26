@@ -67,6 +67,7 @@ webhooks: bot_grn secret_sealed
 // record they are in, and nothing beside the GRN says whose it is.
 const columnsKept = `
 audit_account_events: subject_grn
+audit_bot_reach_changes: actor_grn
 audit_change_events: subject_grn
 audit_connection_events: actor
 audit_credential_events: owner_grn
@@ -158,6 +159,7 @@ apps: grn slug org_grn name description visibility requested_actions
     instances delivery machine_operations issuer_audiences fixed_policies
     review_actions rejection_reason
 audit_account_events: change
+audit_bot_reach_changes: org_grn bot_internet bot_hosts
 audit_change_events: org_grn change role_before role_after
 audit_connection_events: org_grn connection event
 audit_connection_tokens: org_grn instance_grn bot_grn sandbox_namespace
@@ -279,7 +281,7 @@ org_trust_policies: org_grn policy
 org_work_items: org_grn state
 org_skill_versions: org_grn source_skill source_sha256 source_author source_repository source_commit source_license source_license_text
 org_skills: org_grn teams
-orgs: grn name cowork_default_role
+orgs: grn name cowork_default_role bot_internet bot_hosts
 password_attempts: attempt_id
 plugin_references: org_grn repository
 plugin_registry_credentials: org_grn host sealed

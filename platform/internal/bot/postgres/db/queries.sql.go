@@ -284,7 +284,8 @@ func (q *Queries) GetDeclarationForWrite(ctx context.Context, id string) (BotDec
 }
 
 const getDeclarationPlace = `-- name: GetDeclarationPlace :one
-SELECT left(o.name, 256)::text AS organization, left(i.name, 256)::text AS cluster
+SELECT left(o.name, 256)::text AS organization, left(i.name, 256)::text AS cluster,
+       o.bot_internet, o.bot_hosts
 FROM instances i JOIN orgs o ON o.grn = i.org_grn
 WHERE i.grn = $1
 `
@@ -292,13 +293,20 @@ WHERE i.grn = $1
 type GetDeclarationPlaceRow struct {
 	Organization string
 	Cluster      string
+	BotInternet  string
+	BotHosts     []string
 }
 
 // What a person named the record and its organization (DECL-20).
 func (q *Queries) GetDeclarationPlace(ctx context.Context, grn string) (GetDeclarationPlaceRow, error) {
 	row := q.db.QueryRow(ctx, getDeclarationPlace, grn)
 	var i GetDeclarationPlaceRow
-	err := row.Scan(&i.Organization, &i.Cluster)
+	err := row.Scan(
+		&i.Organization,
+		&i.Cluster,
+		&i.BotInternet,
+		&i.BotHosts,
+	)
 	return i, err
 }
 
@@ -429,6 +437,37 @@ func (q *Queries) HoldInstance(ctx context.Context, grn string) (pgtype.Timestam
 	var decided_at pgtype.Timestamptz
 	err := row.Scan(&decided_at)
 	return decided_at, err
+}
+
+const holdOrgInstances = `-- name: HoldOrgInstances :many
+SELECT grn, now()::timestamptz AS decided_at FROM instances
+WHERE org_grn = $1::text ORDER BY grn FOR NO KEY UPDATE
+`
+
+type HoldOrgInstancesRow struct {
+	Grn       string
+	DecidedAt pgtype.Timestamptz
+}
+
+// HoldInstance for every instance of the organization, in one order.
+func (q *Queries) HoldOrgInstances(ctx context.Context, orgGrn string) ([]HoldOrgInstancesRow, error) {
+	rows, err := q.db.Query(ctx, holdOrgInstances, orgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HoldOrgInstancesRow
+	for rows.Next() {
+		var i HoldOrgInstancesRow
+		if err := rows.Scan(&i.Grn, &i.DecidedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertBotToken = `-- name: InsertBotToken :one
@@ -973,6 +1012,17 @@ SELECT pg_advisory_xact_lock(hashtextextended(i.org_grn, 0)) FROM instances i WH
 // lock, which is taken before the instance's row.
 func (q *Queries) LockInstancePages(ctx context.Context, grn string) error {
 	_, err := q.db.Exec(ctx, lockInstancePages, grn)
+	return err
+}
+
+const lockOrgPages = `-- name: LockOrgPages :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// LockInstancePages by the organization, for a write of all its
+// instances.
+func (q *Queries) LockOrgPages(ctx context.Context, orgGrn string) error {
+	_, err := q.db.Exec(ctx, lockOrgPages, orgGrn)
 	return err
 }
 
