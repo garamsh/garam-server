@@ -1,7 +1,6 @@
 "use client";
 
 import { CoworkHome, type HomeRow } from "@garam/design/cowork/home/home.tsx";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import type { WirePage } from "@/features/orgs/actions";
@@ -14,6 +13,7 @@ import { useHomeWords } from "./home-words";
 import { useNewPage } from "./new-page";
 import { useShellCowork } from "./report";
 import { useViewerZone } from "./viewer-zone";
+import { IntentLink } from "../intent-link";
 
 /**
  * The organization's Cowork home, drawn by the screen the desktop draws
@@ -70,9 +70,9 @@ export function OrgCoworkHome({
           : undefined
       }
       open={(id, className, children) => (
-        <Link href={coworkHref(org, id)} className={className}>
+        <IntentLink href={coworkHref(org, id)} className={className}>
           {children}
-        </Link>
+        </IntentLink>
       )}
     />
   );

@@ -27,4 +27,6 @@ export const botProfileEn = {
   "bots.pickAll": "Select all bots",
   "bots.picked": "{count} selected",
   "bots.clear": "Clear selection",
+  "botProfile.doing": "Doing",
+  "botProfile.skills": "Skills",
 } as const;

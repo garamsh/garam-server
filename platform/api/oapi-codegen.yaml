@@ -6,13 +6,15 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
-  # Not built: the server leaves each out, so it answers 404 with no
-  # problem body, as a server of before the route does.
+  # Routes that no handler serves yet: each leaves this list as it is
+  # implemented.
   exclude-operation-ids:
-    - addPublicSkill
-    - listPublicSkills
-    - getCurrentOrgSkill
-    - listChatCards
-    - listMyChatCards
-    - answerChatCard
+    # A bot's cards in the chat.
     - askInBotChat
+    - listChatCards
+    - answerChatCard
+    - listMyChatCards
+    # Public skills, and the version of a skill in use.
+    - listPublicSkills
+    - addPublicSkill
+    - getCurrentOrgSkill

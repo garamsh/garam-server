@@ -55,6 +55,23 @@ const SCREENS: [string, string[], () => Promise<unknown>[]][] = [
     () => [actions.listBotWorkspacePorts("acme", "bot", "workspace")],
   ],
   [
+    "skills",
+    [
+      "readSkills",
+      "readSkill",
+      "readSkillVersion",
+      "readSkillTeams",
+      "readSkillMembers",
+    ],
+    () => [
+      actions.readSkills("acme"),
+      actions.readSkill("acme", "page"),
+      actions.readSkillVersion("acme", "page", 1),
+      actions.readSkillTeams("acme"),
+      actions.readSkillMembers("acme"),
+    ],
+  ],
+  [
     "notification settings",
     ["readNotifications"],
     () => [actions.readNotifications()],

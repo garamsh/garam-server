@@ -383,8 +383,10 @@ a console page the shell's links were most of its server work: measured
 against the built app, 19 prefetch renders per page view, against 3.5
 once the shell prefetches on intent (#1209). The cost is a link followed
 with no intent shown first, which waits for its render after the click:
-one server render and one round trip. Links in a page's own content,
-such as Home's lists, keep the default.
+one server render and one round trip. A list of documents is as long as
+its page, so a link to one is an `IntentLink` wherever it stands, as
+are the rows of Home. Other links in a page's own content keep the
+default.
 
 The rest of the shell, and where each part is decided:
 

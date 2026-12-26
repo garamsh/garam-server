@@ -3,6 +3,7 @@ import { ordering } from "./api/cowork-order";
 import * as taskReads from "./api/cowork-tasks-reads";
 import * as coworkWrites from "./api/cowork-writes";
 import * as seatWrites from "./api/seat-port";
+import * as skillWrites from "./api/skill-port";
 import * as teamWrites from "./api/team-port";
 
 export {
@@ -243,6 +244,11 @@ export {
   readAbouts,
   readTeamsScreen,
   readNotifications,
+  readSkill,
+  readSkillMembers,
+  readSkills,
+  readSkillTeams,
+  readSkillVersion,
 } from "./api/cowork-reads";
 export { type Newest } from "./api/newest-message";
 export {
@@ -287,6 +293,7 @@ export {
   type SeatAnswer,
   type SeatLetter,
 } from "./api/seat-port";
+export { type SkillAnswer } from "./api/skill-port";
 
 // The seats' and the teams' writes, and the mark of notices: each holds
 // back the reads asked for after it, which are GETs.
@@ -310,3 +317,5 @@ export const {
   applyForSeat,
   setSeatTeams,
 } = ordering(seatWrites);
+export const { applySkill, changeSkill, createSkill, removeSkill } =
+  ordering(skillWrites);

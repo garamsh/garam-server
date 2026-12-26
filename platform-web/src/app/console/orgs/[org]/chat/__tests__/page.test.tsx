@@ -21,6 +21,7 @@ import {
   botConnectorInstallation,
   fieldBot,
 } from "@/testing/mocks/handlers";
+import { askedBeside } from "@/testing/beside";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 import { answerTasks } from "@/testing/mocks/cowork-tasks";
@@ -583,6 +584,23 @@ describe("the organization's Chat", () => {
     expect(within(thread).getByText("You")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /helper/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+  });
+
+  it("stars the chat from its head, and keeps the star under the caller", async () => {
+    localStorage.clear();
+    answer({ conversations: [], unread: 0 });
+    const user = userEvent.setup();
+    await render(BOT);
+
+    const star = screen.getByRole("button", { name: "Star" });
+    expect(star).toHaveAttribute("aria-pressed", "false");
+    await user.click(star);
+    expect(star).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem(`garam-chat-stars:${ALICE}`)).toBe(
+      JSON.stringify([BOT]),
+    );
+    await user.click(star);
+    expect(star).toHaveAttribute("aria-pressed", "false");
   });
 
   it("offers to make a task from a message where the server holds tasks", async () => {
@@ -1798,5 +1816,19 @@ describe("the organization's Chat", () => {
       ).toBeVisible();
       expect(screen.queryByText("ready")).toBeNull();
     });
+  });
+});
+
+describe("the reads of an open chat", () => {
+  it("asks whether tasks are held while the messages are being read", async () => {
+    answer({ conversations: [], unread: 0 });
+    const beside = askedBeside(
+      `${API_URL}/v1/orgs/acme/chat/messages`,
+      "/me/cowork/tasks",
+    );
+
+    await render(BOT);
+
+    expect(beside()).toBe(true);
   });
 });

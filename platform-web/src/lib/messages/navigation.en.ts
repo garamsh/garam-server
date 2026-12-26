@@ -14,6 +14,7 @@ export const navigationEn = {
   "nav.products": "Products",
   "nav.groups": "Teams",
   "nav.settings": "Settings",
+  "nav.skills": "Skills",
   "nav.places": "Bot clusters",
   "nav.connectors": "Connectors",
   "nav.permissions": "Permissions",

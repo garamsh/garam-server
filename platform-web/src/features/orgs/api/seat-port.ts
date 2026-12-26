@@ -269,6 +269,7 @@ type Mine = Pick<
   terms: Version;
   acceptedTerms?: Version;
   request?: Pick<Schemas["BotSeatRequest"], "id" | "at">;
+  skillsWaiting?: number;
 };
 
 const VersionParser = z.object({
@@ -290,6 +291,7 @@ const MyPageParser = parserFor<{ seats: Mine[]; nextPageToken?: string }>()(
         terms: VersionParser,
         acceptedTerms: VersionParser.optional(),
         request: z.object({ id: z.string(), at: z.string() }).optional(),
+        skillsWaiting: z.number().int().optional(),
       }),
     ),
     nextPageToken: z.string().optional(),
@@ -309,6 +311,9 @@ export type SeatLetter = {
   // the version of the terms read.
   request?: string;
   version: number;
+  // Set where what waits is that many skills of the organization, which
+  // are accepted on the PC the seat's bot runs on (garam ADR-0429).
+  skills?: number;
 };
 
 const termsOf = ({ name, job, instructions }: Version): SeatTerms => ({
@@ -331,8 +336,22 @@ export async function readSeatLetters(): Promise<SeatAnswer<SeatLetter[]>> {
         accepted !== undefined &&
         terms.version > accepted.version &&
         mine.declinedVersion !== terms.version;
-      if (state !== "asked" && !changed) return [];
+      const skills: SeatLetter[] = mine.skillsWaiting
+        ? [
+            {
+              id: `skills:${mine.seat}`,
+              org: mine.organization.id,
+              orgName: named(mine.organization),
+              at: "",
+              terms: termsOf(terms),
+              version: terms.version,
+              skills: mine.skillsWaiting,
+            },
+          ]
+        : [];
+      if (state !== "asked" && !changed) return skills;
       return [
+        ...skills,
         {
           id: mine.seat,
           org: mine.organization.id,

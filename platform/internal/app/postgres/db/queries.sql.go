@@ -814,6 +814,31 @@ func (q *Queries) ListInstallations(ctx context.Context, orgGrn string) ([]Insta
 	return items, nil
 }
 
+const listInstanceContacts = `-- name: ListInstanceContacts :many
+SELECT instance_grn, last_contact_at FROM instance_contacts
+WHERE instance_grn = ANY ($1::text[])
+`
+
+func (q *Queries) ListInstanceContacts(ctx context.Context, instanceGrns []string) ([]InstanceContact, error) {
+	rows, err := q.db.Query(ctx, listInstanceContacts, instanceGrns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InstanceContact
+	for rows.Next() {
+		var i InstanceContact
+		if err := rows.Scan(&i.InstanceGrn, &i.LastContactAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInstanceKeys = `-- name: ListInstanceKeys :many
 SELECT id, instance_grn, kid, public_jwk, created_at, retires_at, revoked_at, predecessor_id,
        (revoked_at IS NULL AND (retires_at IS NULL OR retires_at > now())) AS live

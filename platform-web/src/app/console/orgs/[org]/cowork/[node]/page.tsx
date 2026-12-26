@@ -72,16 +72,30 @@ export default async function CoworkNodePage({
   const { org, node: id } = await params;
   const { comment } = await searchParams;
   const t = translator(await readLocale());
-  const [found, tree, permissions, people, timeZone, tasks] = await Promise.all(
-    [
-      lookupCoworkPage(org, id),
-      lookupCoworkPageTree(org),
-      checkPermissions(org, { write: { action: "iam:document.write" } }),
-      beside(lookupCoworkPeople(org), []),
-      readTimeZone(),
-      tasksServed(),
-    ],
-  );
+  // Only what rests on the page's kind waits for the page.
+  const [
+    found,
+    tree,
+    permissions,
+    people,
+    timeZone,
+    tasks,
+    comments,
+    backlinks,
+    pins,
+    teams,
+  ] = await Promise.all([
+    lookupCoworkPage(org, id),
+    lookupCoworkPageTree(org),
+    checkPermissions(org, { write: { action: "iam:document.write" } }),
+    beside(lookupCoworkPeople(org), []),
+    readTimeZone(),
+    tasksServed(),
+    beside(servesPageComments(org, id), false),
+    beside(lookupCoworkPageBacklinks(org, id), UNREAD),
+    beside(lookupCoworkPinnedPages(org), UNREAD),
+    beside(lookupCoworkTeams(org), []),
+  ]);
   const said = (body: React.ReactNode) => (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("cowork.title")} />
@@ -101,19 +115,14 @@ export default async function CoworkNodePage({
   if (found.status !== "ok") notFound();
 
   const { kind } = found.data;
-  const [sharing, comments, backlinks, pins, teams, messages] =
-    await Promise.all([
-      // Only a page is shared (ADR-0299): the server refuses the read for
-      // any other kind.
-      kind === "page" ? beside(lookupCoworkSharing(org, id), UNREAD) : null,
-      beside(servesPageComments(org, id), false),
-      beside(lookupCoworkPageBacklinks(org, id), UNREAD),
-      beside(lookupCoworkPinnedPages(org), UNREAD),
-      beside(lookupCoworkTeams(org), []),
-      kind === "chat_room"
-        ? beside(lookupCoworkRoomMessages(org, id), UNREAD)
-        : null,
-    ]);
+  const [sharing, messages] = await Promise.all([
+    // Only a page is shared (ADR-0299): the server refuses the read for
+    // any other kind.
+    kind === "page" ? beside(lookupCoworkSharing(org, id), UNREAD) : null,
+    kind === "chat_room"
+      ? beside(lookupCoworkRoomMessages(org, id), UNREAD)
+      : null,
+  ]);
   return (
     <CoworkScreen
       key={id}

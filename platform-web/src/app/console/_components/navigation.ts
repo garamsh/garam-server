@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Bot,
   FolderGit2,
   House,
@@ -151,6 +152,15 @@ export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
     label: "nav.settings",
     icon: Settings,
     reads: ["iam:org.read"],
+  },
+  {
+    // What the organization's bots are told to follow (garam ADR-0429),
+    // listed to who may apply it: the action applying asks for.
+    segment: "skills",
+    label: "nav.skills",
+    icon: BookOpen,
+    reads: ["iam:bot.configure"],
+    items: {},
   },
   {
     // What the organization's bots connect through (ADR-0387): the

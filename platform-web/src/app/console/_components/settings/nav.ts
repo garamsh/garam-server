@@ -20,6 +20,7 @@ const SECTION: Record<OrganizationKey, string> = {
   members: "members",
   permissions: "permissions",
   access: "audit",
+  skills: "skills",
   "org-connectors": "connectors",
 };
 

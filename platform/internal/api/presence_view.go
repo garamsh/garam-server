@@ -82,24 +82,38 @@ func (v *presenceSight) askWho(r *http.Request, entries []presence.Entry) error 
 	// again every minute, so none of it is recorded (ADR-0303).
 	r = r.WithContext(policydecision.AsProbe(r.Context()))
 	var bots []grn.GRN
+	persons := false
 	for _, e := range entries {
 		g, err := grn.Parse(e.Who)
 		if err != nil {
 			continue
 		}
 		if g.ServiceType == user.ServiceType {
-			if v.persons == nil {
-				ok, err := v.s.allows(r, v.c, v.c.org, org.ActionOrgMemberList)
-				if err != nil {
-					return err
-				}
-				v.persons = &ok
-			}
+			persons = persons || v.persons == nil
 		} else if _, asked := v.bots[e.Who]; !asked {
 			bots = append(bots, g)
 		}
 	}
-	allowed, err := visible(v.s, r, v.c, org.ActionBotRead, bots, func(g grn.GRN) grn.GRN { return g })
+	// Whether the members may be read and which bots may are asked at
+	// once, since neither answer rests on the other.
+	var allowed []grn.GRN
+	err := sideBySide(r,
+		func(r *http.Request) error {
+			if !persons {
+				return nil
+			}
+			ok, err := v.s.allows(r, v.c, v.c.org, org.ActionOrgMemberList)
+			if err != nil {
+				return err
+			}
+			v.persons = &ok
+			return nil
+		},
+		func(r *http.Request) (err error) {
+			allowed, err = visible(v.s, r, v.c, org.ActionBotRead, bots, func(g grn.GRN) grn.GRN { return g })
+			return err
+		},
+	)
 	if err != nil {
 		return err
 	}

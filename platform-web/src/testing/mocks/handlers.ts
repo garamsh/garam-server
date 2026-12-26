@@ -794,6 +794,10 @@ export const handlers = [
   http.get(`${API_URL}/v1/me/bot-seats`, () =>
     HttpResponse.json({ seats: [] }),
   ),
+  // A server without skills, until a test says one has them.
+  http.get(`${API_URL}/v1/orgs/:org/skills`, () =>
+    problem(404, "not_found", "no such route"),
+  ),
   // A server that holds no tasks, until a test says one does.
   http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
     problem(404, "not_found", "no such route"),

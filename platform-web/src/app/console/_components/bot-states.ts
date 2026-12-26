@@ -183,3 +183,49 @@ export function registeredBotState(
   const status = presence.data.get(bot.grn) ?? "offline";
   return { ...presenceState(status, t), sentence: null };
 }
+
+/** How a cluster's bot stands, as the mark on its face draws it. */
+export type Standing = { status: FaceStatus; label: string };
+
+/**
+ * How each cluster bot of a list stands, by GRN: online, or working
+ * where its presence says so, when its state is that it is on; offline
+ * otherwise, labelled with why. A bot the list does not judge is not
+ * checked. Only a bot that garam does not say is running has its
+ * cluster's report read, as its settings page reads it.
+ */
+export async function clusterStandings(
+  org: string,
+  bots: readonly ChatBot[],
+  presence: ReadonlyMap<string, FaceStatus>,
+  t: Translate,
+): Promise<Map<string, Standing>> {
+  const reportedSetup = reportedSetups(org);
+  const stand = async (bot: ChatBot): Promise<Standing> => {
+    const { availability } = bot;
+    if (!availability) {
+      return { status: "offline", label: t("console.agentStatus.notChecked") };
+    }
+    const setup =
+      availability.status === "True" ? null : await reportedSetup(bot);
+    const state = setup
+      ? declaredBotState(
+          setup.declaration,
+          [setup.outcome],
+          availability,
+          bot.instanceName,
+          t,
+          setup.running,
+        )
+      : availabilityState(availability, bot.instanceName, t);
+    if (state.tone !== "ok") return { status: "offline", label: state.label };
+    return presence.get(bot.grn) === "working"
+      ? { status: "working", label: t("chat.working") }
+      : { status: "online", label: state.label };
+  };
+  return new Map(
+    await Promise.all(
+      bots.map(async (bot) => [bot.grn, await stand(bot)] as const),
+    ),
+  );
+}

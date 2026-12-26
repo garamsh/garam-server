@@ -37,6 +37,7 @@ import { orgHref } from "../../../../_components/navigation";
 import type { ShellChat } from "../../../../_components/org-shell";
 import { useStatuses } from "../../../../_components/use-statuses";
 import { ChatPanel, type PanelView } from "./chat-panel";
+import { ChatStar } from "./chat-star";
 import { SuggestionSetting } from "./suggestion-setting";
 
 // Whether the panel stands open, held through one chat being left for
@@ -69,6 +70,7 @@ const PHONE = "(max-width: 767px)";
 export function ThreadFrame({
   org,
   grn,
+  me,
   name,
   later,
   caption,
@@ -82,6 +84,8 @@ export function ThreadFrame({
 }: {
   org: string;
   grn: string;
+  /** The caller, under whom a star is kept; none where not known. */
+  me: string | null;
   name: string;
   /**
    * What the list calls the chat where that is still being read; the
@@ -217,19 +221,21 @@ export function ThreadFrame({
               )
             )}
           </div>
-          {said && (
-            <PanelToggle
-              ref={toggle}
-              className="ml-auto"
-              label={t("chatPanel.title")}
-              open={open}
-              onClick={() => {
-                if (open) return closeAll();
-                step();
-                setView({ view: "chat" });
-              }}
-            />
-          )}
+          <div className="ml-auto flex items-center gap-2">
+            {me && <ChatStar me={me} grn={grn} />}
+            {said && (
+              <PanelToggle
+                ref={toggle}
+                label={t("chatPanel.title")}
+                open={open}
+                onClick={() => {
+                  if (open) return closeAll();
+                  step();
+                  setView({ view: "chat" });
+                }}
+              />
+            )}
+          </div>
         </header>
         {children}
         {foot && <div className={chatFoot}>{foot}</div>}
