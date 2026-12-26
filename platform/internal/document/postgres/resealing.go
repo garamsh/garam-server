@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
@@ -214,6 +215,13 @@ var sealedTables = []table{
 		owner: "b.owner_grn", person: true, page: "t.webhook_id", key: "t.id", sub: "0", row: "t.id::text",
 		columns: []column{{"event_sealed", webhook.ColumnEvent, asGiven}, {"body_sealed", webhook.ColumnBody, asGiven}},
 		scope:   &seal.Webhooks,
+	},
+	{
+		name: "bot_work_names", from: "bot_work_names t", lock: "t", stays: true,
+		owner: "t.owner_grn", person: true, page: "t.row_id", key: "t.row_id", sub: "0",
+		// As botwork binds a name: the owner, the bot and the row.
+		row:     "t.owner_grn || ' ' || t.bot_grn || ' ' || t.row_id::text",
+		columns: []column{{"name_sealed", botwork.ColumnName, asGiven}}, scope: &seal.WorkNames, unnamed: true,
 	},
 }
 

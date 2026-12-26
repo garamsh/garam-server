@@ -196,18 +196,25 @@ func (s *Store) Delete(ctx context.Context, owner grn.GRN, automation string) er
 
 // Receiver implements webhook.Store.
 func (s *Store) Receiver(ctx context.Context, id webhook.ID) (webhook.Receiver, error) {
-	var out webhook.Receiver
+	var (
+		out   webhook.Receiver
+		found bool
+	)
 	row := pgtype.UUID{Bytes: id, Valid: true}
 	err := s.transact(ctx, "read a webhook", "", func(s sealed) error {
+		found = false
 		held, err := s.q.GetReceiver(ctx, row)
 		if err != nil {
 			return pgxerr.Classify(err, "read a webhook", webhook.ErrNotFound, nil)
 		}
-		s.owner.GRN = held.OwnerGrn
+		s.owner.GRN, found = held.OwnerGrn, true
 		secret, err := s.open(ctx, row, held.KeyVersion, secretOf(row), held.SecretSealed)
 		out = webhook.Receiver{Secret: secret, Closed: held.Closed}
 		return err
 	})
+	if err != nil && found {
+		return webhook.Receiver{}, errors.Join(webhook.ErrUnopened, err)
+	}
 	if err != nil {
 		return webhook.Receiver{}, err
 	}
@@ -343,6 +350,12 @@ func (s sealed) request(ctx context.Context, r db.ListWaitingRow) (webhook.Reque
 	return webhook.Request{
 		ID: id, Automation: r.Automation, ReceivedAt: r.ReceivedAt.Time, Event: event, Body: body, Cut: r.Cut,
 	}, nil
+}
+
+// Waits implements webhook.Store.
+func (s *Store) Waits(ctx context.Context, owner grn.GRN, runner string) (bool, error) {
+	waits, err := s.q.RequestWaits(ctx, db.RequestWaitsParams{OwnerGrn: owner.String(), Runner: runner})
+	return waits, pgxerr.Classify(err, "read whether a request waits", nil, nil)
 }
 
 // Take implements webhook.Store.

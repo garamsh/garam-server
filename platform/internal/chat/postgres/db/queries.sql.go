@@ -473,12 +473,18 @@ func (q *Queries) EndChatTurn(ctx context.Context, arg EndChatTurnParams) (EndCh
 }
 
 const endStoppedChatTurns = `-- name: EndStoppedChatTurns :exec
-UPDATE bot_chat_turns SET completed_at = now()
-WHERE completed_at IS NULL AND stopped_at <= now() - $1::interval
+UPDATE bot_chat_turns SET completed_at = now() WHERE id IN (
+    SELECT s.id FROM bot_chat_turns s
+    WHERE s.completed_at IS NULL AND s.stopped_at <= now() - $1::interval
+    ORDER BY s.message_seq
+    FOR UPDATE SKIP LOCKED
+)
 `
 
 // Ends the stopped turns whose time for a last report is past, with no
 // notice: the work says they were stopped.
+// A row another transaction holds is left to the next pass: two passes,
+// or a pass and a deletion, lock no rows in opposite orders.
 func (q *Queries) EndStoppedChatTurns(ctx context.Context, grace pgtype.Interval) error {
 	_, err := q.db.Exec(ctx, endStoppedChatTurns, grace)
 	return err
@@ -1695,7 +1701,7 @@ func (q *Queries) SetChatTurnReply(ctx context.Context, arg SetChatTurnReplyPara
 
 const spentChatTurns = `-- name: SpentChatTurns :many
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = $1 AND completed_at IS NULL
+WHERE bot_grn = $1 AND completed_at IS NULL AND stopped_at IS NULL
   AND attempts >= $2 AND claim_expires_at <= now()
 ORDER BY message_seq
 `
@@ -1729,6 +1735,8 @@ func (q *Queries) SpentChatTurns(ctx context.Context, arg SpentChatTurnsParams) 
 
 const stampSteps = `-- name: StampSteps :many
 SELECT s.step_id, md5(s::text) AS stamp FROM bot_chat_steps s
+JOIN bot_chat_works w ON w.turn_id = s.turn_id
+JOIN bot_chat_turns c ON c.id = w.turn_id AND c.claim_id = w.claim_id
 WHERE s.turn_id = $1 AND NOT s.dropped ORDER BY s.seq
 `
 
@@ -1737,6 +1745,7 @@ type StampStepsRow struct {
 	Stamp  string
 }
 
+// The stamps of the steps of the turn's present hand-out.
 func (q *Queries) StampSteps(ctx context.Context, turnID pgtype.UUID) ([]StampStepsRow, error) {
 	rows, err := q.db.Query(ctx, stampSteps, turnID)
 	if err != nil {

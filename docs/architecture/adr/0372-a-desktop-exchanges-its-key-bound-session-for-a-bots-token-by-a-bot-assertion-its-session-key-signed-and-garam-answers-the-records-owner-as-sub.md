@@ -17,6 +17,7 @@ bot whose record names no person yet, and what is spent.
 - Rejected alternatives
 - Consequences
 - Signs the decision was wrong
+- Errata
 
 ## Context
 
@@ -130,3 +131,9 @@ bot whose record names no person yet, and what is spent.
   registration is read at the exchange and not at the placing.
 - Two devices of one person collide on an assertion's `jti`: the spend
   is by the session's key, so it would mean two devices shared a key.
+
+## Errata
+
+- 2026-12-26 — the decision leaves out the answer's `token_type`. It is
+  `DPoP`, as RFC 9449 section 5 has it for a token bound to a key by
+  `cnf.jkt`, and `Bearer` for an exchange that binds none.
