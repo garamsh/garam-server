@@ -4,8 +4,14 @@ import { Check } from "lucide-react";
 import { startTransition, useActionState } from "react";
 
 import { Banner } from "@garam/design/components/banner";
+import { FormField } from "@garam/design/components/form-field";
 import { Button } from "@garam/design/ui/button";
-import type { BotDeclaration, ModelRoute } from "@/features/orgs";
+import { Input } from "@garam/design/ui/input";
+import type {
+  BotDeclaration,
+  ModelRoute,
+  WorkspaceSize,
+} from "@/features/orgs";
 import { editBot, type EditBotState } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
@@ -20,8 +26,8 @@ import { ModelHelp } from "../../../../../_components/model-help";
 const idle: EditBotState = { status: "idle" };
 
 /**
- * Changes how a declared bot's engine signs in and which model account
- * it uses. Only these are sent: the server action writes them over the
+ * Changes how a declared bot's engine signs in, which model account it
+ * uses, and the size of its computer. Only these are sent: the server action writes them over the
  * declaration as it reads it then, and refuses where its generation is
  * no longer the one shown here. The form submits by hand, so a refused
  * save keeps what was chosen.
@@ -92,6 +98,7 @@ export function BotSettings({
           .map((account) => (
             <input key={account} type="hidden" name="account" value={account} />
           ))}
+      {declaration.size && <SizeFields size={declaration.size} />}
       {state.status === "conflict" && (
         <div role="alert" className="flex flex-col items-start gap-2">
           <Banner tone="warn" title={t("orgBots.editConflict")} />
@@ -127,5 +134,38 @@ export function BotSettings({
         )}
       </div>
     </form>
+  );
+}
+
+const SIZE = [
+  ["cpu", "orgBots.sizeCpu", "orgBots.sizeCpuHint"],
+  ["memory", "orgBots.sizeMemory", "orgBots.sizeMemoryHint"],
+  ["disk", "orgBots.sizeDisk", "orgBots.sizeDiskHint"],
+] as const;
+
+/** The computer's size, folded: an empty field takes the cluster's own. */
+function SizeFields({ size }: { size: WorkspaceSize }) {
+  const t = useTranslator();
+  return (
+    <details className="rounded-lg border px-3 py-2 [&[open]]:pb-4">
+      <summary className="cursor-pointer rounded-md py-1 text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+        {t("orgBots.sizeSection")}
+      </summary>
+      <div className="mt-3 flex flex-col gap-4">
+        {SIZE.map(([name, label, hint]) => (
+          <FormField key={name} label={t(label)} hint={t(hint)}>
+            {(control) => (
+              <Input
+                {...control}
+                name={name}
+                defaultValue={size[name]}
+                placeholder={t("orgBots.sizeDefault")}
+                autoComplete="off"
+              />
+            )}
+          </FormField>
+        ))}
+      </div>
+    </details>
   );
 }

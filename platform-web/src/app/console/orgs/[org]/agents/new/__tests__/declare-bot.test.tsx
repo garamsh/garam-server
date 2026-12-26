@@ -166,7 +166,7 @@ describe("declaring an organization's bot", () => {
             workspaces: [
               {
                 name: "main",
-                template: { class: "standard", lifetime: "Bot" },
+                template: { lifetime: "Bot" },
               },
             ],
           },
@@ -215,7 +215,7 @@ describe("declaring an organization's bot", () => {
             workspaces: [
               {
                 name: "main",
-                template: { class: "standard", lifetime: "Bot" },
+                template: { lifetime: "Bot" },
               },
             ],
           },
@@ -356,7 +356,7 @@ describe("declaring an organization's bot", () => {
             workspaces: [
               {
                 name: "main",
-                template: { class: "standard", lifetime: "Bot" },
+                template: { lifetime: "Bot" },
               },
             ],
           },
@@ -422,43 +422,67 @@ describe("the new bot page on a cluster that hosts bots", () => {
     expect(screen.queryByRole("button", { name: "Create bot" })).toBeNull();
   });
 
-  it("names the class the person picked where the cluster reported several", async () => {
+  it("asks no size and names none, so the cluster's default is taken", async () => {
     const sent = recordDeclarations();
     const user = userEvent.setup();
     const { container } = render(
-      <DeclareBotForm
-        org="acme"
-        places={[home]}
-        canManage
-        routes={[claude]}
-        classes={{ "garam-bot-connector/i-default": ["large", "standard"] }}
-      />,
+      <DeclareBotForm org="acme" places={[home]} canManage routes={[claude]} />,
     );
     const form = within(container);
 
-    const picker = form.getByLabelText(/Workspace class/);
-    expect(picker).toHaveValue("standard");
-    await user.selectOptions(picker, "large");
+    expect(form.queryByLabelText(/class|CPU|Memory|Storage/i)).toBeNull();
     await enter(user, form.getByLabelText("Namespace"), "org-acme");
     await enter(user, form.getByLabelText("Name"), "helper");
     await enter(user, form.getByLabelText("Role"), "Answers questions");
     await user.click(form.getByRole("button", { name: "Create bot" }));
 
-    expect(await form.findByRole("status")).toHaveTextContent(
-      "helper is created.",
+    await form.findByRole("status");
+    expect(JSON.stringify(sent)).toContain(
+      '"workspaces":[{"name":"main","template":{"lifetime":"Bot"}}]',
     );
-    expect(sent).toMatchObject([
-      {
-        object: {
-          spec: {
-            workspaces: [
-              { name: "main", template: { class: "large", lifetime: "Bot" } },
-            ],
-          },
-        },
-      },
-    ]);
   });
+
+  it.each([
+    [
+      409,
+      "failed_precondition",
+      "cluster_update_needed",
+      "the cluster's connector is older",
+      "Update the cluster's connector first.",
+    ],
+    [
+      400,
+      "invalid_argument",
+      undefined,
+      'spec.permissions.tools names the host "mcp.example.com": the declaration names a server whose host is not among the organization\'s botHosts',
+      "mcp.example.com is not in the organization's addresses. Add it in the organization's General settings.",
+    ],
+  ])(
+    "says a %i refusal in the console's own words (%s %s)",
+    async (status, kind, reason, detail, words) => {
+      server.use(
+        http.post(DECLARATIONS, () =>
+          problem(status, kind, detail, reason ? { reason } : {}),
+        ),
+      );
+      const user = userEvent.setup();
+      const { container } = render(
+        <DeclareBotForm
+          org="acme"
+          places={[home]}
+          canManage
+          routes={[claude]}
+        />,
+      );
+      const form = within(container);
+      await enter(user, form.getByLabelText("Namespace"), "org-acme");
+      await enter(user, form.getByLabelText("Name"), "helper");
+      await enter(user, form.getByLabelText("Role"), "Answers questions");
+      await user.click(form.getByRole("button", { name: "Create bot" }));
+
+      expect(await form.findByRole("alert")).toHaveTextContent(words);
+    },
+  );
 
   it("names the one cluster the bot runs on, marking one that never connected", () => {
     const { container } = render(
@@ -567,10 +591,6 @@ describe("the new bot page on a cluster that hosts bots", () => {
           { ...there, name: "first", allowedModels: ["claude-sonnet-5-6"] },
           { ...there, name: "second", allowedModels: ["claude-opus-4-5"] },
         ]}
-        classes={{
-          "garam-bot-connector/i-default": ["standard", "large"],
-          "garam-bot-connector/i-1a2b3c": ["gpu", "small"],
-        }}
         namespaces={{
           "garam-bot-connector/i-default": ["home-a", "home-b"],
           "garam-bot-connector/i-1a2b3c": ["field-a"],
@@ -580,7 +600,6 @@ describe("the new bot page on a cluster that hosts bots", () => {
     const form = within(container);
     await user.selectOptions(form.getByLabelText("Model route"), "second");
     await user.selectOptions(form.getByLabelText(/^Namespace/), "home-b");
-    await user.selectOptions(form.getByLabelText(/Workspace class/), "large");
     await user.click(form.getByLabelText("Model"));
     await user.click(screen.getByRole("option", { name: "claude-opus-4-5" }));
 
@@ -596,10 +615,9 @@ describe("the new bot page on a cluster that hosts bots", () => {
     expect(sent).toHaveLength(1);
     const body = JSON.stringify(sent);
     expect(body).toContain('"namespace":"field-a"');
-    expect(body).toContain('"gpu"');
     expect(body).toContain('"first"');
     expect(body).toContain("claude-sonnet-5-6");
-    for (const earlier of ["home-", "large", "second", "claude-opus-4-5"]) {
+    for (const earlier of ["home-", "second", "claude-opus-4-5"]) {
       expect(body).not.toContain(earlier);
     }
   });

@@ -25,12 +25,6 @@ const idle: DeclareBotState = { status: "idle" };
 const SELECT = "h-8 rounded-md border bg-background px-2";
 
 /**
- * The WorkspaceClass a bot's workspace takes where its cluster reported
- * that one, or none: the class garam-dev and the operator's guide name.
- */
-const DEFAULT_CLASS = "standard";
-
-/**
  * Declares a Bot of the organization on one of its places (garam-bot
  * ADR 0097 decision 4). Its engine reaches its model with an API key
  * unless the person picks a subscription, through a model route of the
@@ -40,19 +34,16 @@ const DEFAULT_CLASS = "standard";
  * `no_model_route`, which reads the same sentence. A route that cannot
  * be used says why, as its cluster said.
  *
- * Every value that is a cluster's own, its namespace, workspace class,
- * model route and model, starts over when another cluster is picked.
+ * Every value that is a cluster's own, its namespace, model route and
+ * model, starts over when another cluster is picked.
  *
- * The bot gets one workspace, `main`, living as long as the bot, of a
- * WorkspaceClass its cluster reported: without one the bot runs no
- * engine. Where the cluster reported several the person picks one,
- * `standard` first where it is among them.
+ * No size is asked: the cluster's default is taken, and the bot's
+ * settings change it.
  */
 export function DeclareBotForm({
   org,
   places,
   routes,
-  classes,
   namespaces,
   unconnected,
   canManage,
@@ -60,17 +51,12 @@ export function DeclareBotForm({
   org: string;
   places: BotPlace[];
   /**
-   * The WorkspaceClass names each place's cluster reported, by
-   * `<installation>/<instance>`; a place absent or with none takes
-   * `standard`.
-   */
-  classes?: Record<string, string[]>;
-  /**
-   * The namespaces each place's connector reported, keyed as `classes`;
-   * a place absent or with none has its namespace typed.
+   * The namespaces each place's connector reported, by
+   * `<installation>/<instance>`; a place absent or with none has its
+   * namespace typed.
    */
   namespaces?: Record<string, string[]>;
-  /** The places, keyed as `classes`, that never reached garam. */
+  /** The places, keyed as `namespaces`, that never reached garam. */
   unconnected?: string[];
   /**
    * The model routes the organization's clusters reported, or null
@@ -88,11 +74,6 @@ export function DeclareBotForm({
     keyOf(places.find((p) => !unconnected?.includes(keyOf(p))) ?? places[0]),
   );
   const place = places.find((p) => keyOf(p) === placeKey) ?? places[0];
-  const reported = classes?.[keyOf(place)] ?? [];
-  const classChoices = reported.length > 0 ? reported : [DEFAULT_CLASS];
-  const defaultClass = classChoices.includes(DEFAULT_CLASS)
-    ? DEFAULT_CLASS
-    : classChoices[0];
   const watched = namespaces?.[keyOf(place)] ?? [];
   const placeName = (p: BotPlace) =>
     unconnected?.includes(keyOf(p))
@@ -163,29 +144,6 @@ export function DeclareBotForm({
         </label>
       ) : (
         <p>{t("orgBots.placeOnly", { place: placeName(place) })}</p>
-      )}
-      {classChoices.length > 1 ? (
-        <label className="flex flex-col gap-1">
-          <span>{t("orgBots.workspaceClass")}</span>
-          <select
-            key={placeKey}
-            name="workspaceClass"
-            defaultValue={defaultClass}
-            disabled={!hydrated}
-            className={SELECT}
-          >
-            {classChoices.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <span className="text-muted-foreground">
-            {t("orgBots.workspaceClassHint")}
-          </span>
-        </label>
-      ) : (
-        <input type="hidden" name="workspaceClass" value={defaultClass} />
       )}
       {routed && !known && <RouteInput key={placeKey} />}
       {/* A reported namespace is filled in, so it stays folded. */}

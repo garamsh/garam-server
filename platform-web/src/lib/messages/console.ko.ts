@@ -234,6 +234,10 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
     "조직에는 소유자가 한 명 이상 필요합니다. 먼저 다른 구성원을 소유자로 만들거나 조직을 삭제하세요.",
   "console.refusal.reason.no_model_route":
     "클러스터에 모델 경로와 키를 먼저 등록하세요. 봇은 그 경로로 모델에 닿으므로, 경로 없이는 만들지 않습니다.",
+  "console.refusal.reason.cluster_update_needed":
+    "클러스터의 커넥터를 먼저 올려 주세요.",
+  "console.refusal.hostNotListed":
+    "{host}은(는) 조직의 정한 주소에 없습니다. 조직의 일반 설정에서 더하세요.",
   "console.refusal.reason.plugins_unsupported":
     "이 봇의 클러스터는 아직 워크스페이스 플러그인을 받지 않습니다. 정의가 인터페이스 1 릴리스 0.15.0보다 오래되었거나, garam이 그것이 무엇인지 알 수 없습니다. 클러스터를 운영하는 담당자가 업그레이드합니다.",
   "console.refusal.unmapped":

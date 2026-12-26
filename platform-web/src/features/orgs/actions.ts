@@ -171,8 +171,10 @@ export {
 } from "./api/update-operator";
 export { updateProject, type UpdateProjectState } from "./api/update-project";
 export {
+  setOrgBotReach,
   setOrgErrands,
   updateOrg,
+  type SetBotReachState,
   type SetErrandsState,
   type UpdateOrgState,
 } from "./api/update-org";

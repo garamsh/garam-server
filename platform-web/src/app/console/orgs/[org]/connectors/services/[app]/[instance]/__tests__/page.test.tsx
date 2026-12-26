@@ -313,6 +313,12 @@ describe("cluster page, declared bots", () => {
       "Field bot could not set up this bot.",
     ],
     [
+      "False",
+      "NotFromGaram",
+      "Stopped",
+      "garam did not make this bot. It does not run.",
+    ],
+    [
       "Unknown",
       "PlaceUnreachable",
       "Cluster offline",
