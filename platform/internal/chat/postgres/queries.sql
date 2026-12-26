@@ -588,7 +588,8 @@ FROM bot_chat_turns c
 JOIN org_messages m ON m.id = c.message_id
 LEFT JOIN bot_chat_works w ON w.turn_id = c.id AND w.claim_id = c.claim_id
 LEFT JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
-WHERE c.org_grn = @org_grn AND m.sender_grn = @person_grn AND c.bot_grn = ANY(@bot_grns::text[])
+WHERE c.org_grn = @org_grn AND m.org_grn = c.org_grn AND m.sender_grn = @person_grn
+  AND c.bot_grn = ANY(@bot_grns::text[])
   AND (c.completed_at IS NULL OR w.turn_id IS NOT NULL OR c.stopped_at IS NOT NULL)
   AND (NOT @recent::boolean OR c.completed_at IS NULL OR c.completed_at > now() - @recent_for::interval)
   AND c.message_seq < @before

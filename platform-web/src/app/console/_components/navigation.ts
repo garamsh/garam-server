@@ -64,7 +64,7 @@ export type ConsoleItemPage = { segment: string };
 /** The segment below an item section that opens its create page. */
 export const NEW_ITEM = "new";
 
-/** The org-scoped sections, in the palette's order. */
+/** The org-scoped sections. */
 export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
   { segment: "", label: "nav.home", icon: House },
   {

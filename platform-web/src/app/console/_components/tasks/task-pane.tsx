@@ -20,7 +20,14 @@ import { lookOfAnswer } from "@garam/design/lib/bot-look";
 import { InboxTaskPane } from "@garam/design/inbox/task-pane.tsx";
 import { Button } from "@garam/design/ui/button";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import {
   answered,
@@ -144,6 +151,7 @@ export function TaskPane({
   seen,
   person,
   takeFocus = false,
+  back,
 }: {
   org: string;
   page: string;
@@ -153,6 +161,8 @@ export function TaskPane({
   person: string;
   /** Whether what opened this is gone from sight, and its focus. */
   takeFocus?: boolean;
+  /** The way back to the list, first in the head. */
+  back: ReactNode;
 }) {
   const t = useTranslator();
   const statusOf = useStatuses([org]);
@@ -226,16 +236,23 @@ export function TaskPane({
 
   if (!task) {
     return (
-      <div className="flex flex-col items-start gap-2 px-8 py-9 max-md:px-4">
-        <p role="note" className="text-sm text-muted-foreground">
-          {t(stands === "plain" ? "tasks.notTask" : "cowork.task.task.shut")}
-        </p>
-        {stands === "plain" && (
-          <Button asChild variant="outline" size="sm">
-            <Link href={coworkHref(org, page)}>{t("tasks.openInCowork")}</Link>
-          </Button>
-        )}
-      </div>
+      <>
+        <header className="flex min-h-18 items-center border-b px-4 md:hidden">
+          {back}
+        </header>
+        <div className="flex flex-col items-start gap-2 px-8 py-9 max-md:px-4">
+          <p role="note" className="text-sm text-muted-foreground">
+            {t(stands === "plain" ? "tasks.notTask" : "cowork.task.task.shut")}
+          </p>
+          {stands === "plain" && (
+            <Button asChild variant="outline" size="sm">
+              <Link href={coworkHref(org, page)}>
+                {t("tasks.openInCowork")}
+              </Link>
+            </Button>
+          )}
+        </div>
+      </>
     );
   }
   const problem = refused ?? failed;
@@ -256,18 +273,21 @@ export function TaskPane({
     <CoworkProvider env={env}>
       <InboxTaskPane
         avatar={
-          <PartyFace status={statusOf(org, who.id)} bot={who.bot}>
-            {who.bot ? (
-              <BotAvatar
-                botId={who.id}
-                look={who.look ? lookOfAnswer(who.look, who.id) : undefined}
-                size={38}
-                className="shrink-0"
-              />
-            ) : (
-              <InboxInitial name={name} size="head" />
-            )}
-          </PartyFace>
+          <>
+            {back}
+            <PartyFace status={statusOf(org, who.id)} bot={who.bot}>
+              {who.bot ? (
+                <BotAvatar
+                  botId={who.id}
+                  look={who.look ? lookOfAnswer(who.look, who.id) : undefined}
+                  size={38}
+                  className="shrink-0"
+                />
+              ) : (
+                <InboxInitial name={name} size="head" />
+              )}
+            </PartyFace>
+          </>
         }
         name={name}
         organization={organization}

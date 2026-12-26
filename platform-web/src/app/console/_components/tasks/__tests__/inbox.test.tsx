@@ -343,6 +343,10 @@ describe("the Inbox", () => {
     expect(
       screen.getByRole("link", { name: "Open in Cowork" }),
     ).toHaveAttribute("href", "/console/orgs/acme/cowork/p-review");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Back to the list" }),
+    );
+    expect(screen.queryByText("This is not a task any more.")).toBeNull();
   });
 
   it("reads the questions again as the person comes back after a failed read", async () => {

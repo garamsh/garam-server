@@ -26,7 +26,13 @@ describe("searchOrgObjects", () => {
     if (engineers.status !== "ok") throw new Error("the search was unanswered");
     expect(
       engineers.found.find(({ kind }) => kind === "team")?.objects,
-    ).toEqual([{ name: "Engineering", identifier: "eng" }]);
+    ).toEqual([
+      {
+        grn: "grn:acme/iam/group/eng",
+        name: "Engineering",
+        identifier: "eng",
+      },
+    ]);
   });
 
   it("finds Cowork pages by what their body says, not only their name", async () => {
