@@ -335,6 +335,10 @@ func TestHost_TakesAWriteAndAWebSocketFromItsOwnOriginAlone(t *testing.T) {
 
 	assert.Equal(t, http.StatusForbidden, send(http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-site"}))
 	assert.Equal(t, http.StatusForbidden, send(http.MethodPost, map[string]string{"Origin": other}))
+	held = ""
+	assert.Equal(t, http.StatusForbidden, send(http.MethodPost, map[string]string{"Origin": other}),
+		"refused before the session is read")
+	held = cookie.Name + "=" + cookie.Value
 	assert.Equal(t, http.StatusForbidden, send(http.MethodGet, upgrade(other)))
 	assert.Equal(t, http.StatusOK, send(http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-origin"}))
 	assert.Equal(t, http.StatusOK, send(http.MethodPost, map[string]string{"Origin": "https://" + host}))

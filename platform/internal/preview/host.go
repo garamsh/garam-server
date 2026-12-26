@@ -89,6 +89,10 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.redeem(w, r, t)
 		return
 	}
+	if fromOtherSite(r) {
+		refuse(w, http.StatusForbidden, "The request came from another site.")
+		return
+	}
 	token := sessionToken(r)
 	s, ok, err := h.sessions.Find(r.Context(), token, t)
 	if err != nil {
@@ -102,10 +106,6 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	record, err := h.authorized(r, token, s)
 	if err != nil {
 		h.fail(w, err)
-		return
-	}
-	if fromOtherSite(r) {
-		refuse(w, http.StatusForbidden, "The request came from another site.")
 		return
 	}
 	if isWebSocket(r) {

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -26,6 +27,12 @@ func TestRegisteredBotCredential_IsRefusedWhileTheOwnerOrTheBotIsStopped(t *test
 			on: func(t *testing.T, f *registrationFixture, _ grn.GRN) {
 				_, err := f.orgs.ResumeMember(testCtx(t), orgGRNOf(f.slug), userGRNOf("member-sub"), "")
 				require.NoError(t, err)
+			},
+		},
+		"the owner has left the organization": {
+			off: func(t *testing.T, f *registrationFixture, _ grn.GRN) {
+				require.NoError(t, f.orgs.RemoveMember(testCtx(t),
+					orgGRNOf(f.slug), userGRNOf("member-sub"), org.RoleMember))
 			},
 		},
 		"the bot is switched off": {
@@ -69,8 +76,10 @@ func TestRegisteredBotCredential_IsRefusedWhileTheOwnerOrTheBotIsStopped(t *test
 				assert.Equal(t, http.StatusUnauthorized, code, call)
 			}
 
-			stop.on(t, f, g)
-			assert.Equal(t, before, answers())
+			if stop.on != nil {
+				stop.on(t, f, g)
+				assert.Equal(t, before, answers())
+			}
 		})
 	}
 }

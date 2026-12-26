@@ -16,9 +16,10 @@ var errOtherSite = errorx.NewWithReason(errorx.KindPermissionDenied,
 	errorx.Reason{Code: reasonOtherSite}, "the request came from another site")
 
 // crossSiteWrites are the routes a sender elsewhere posts to and that
-// read no session: Apple's sign-in callback, the mail service's events,
-// a webhook and the token endpoint.
+// read no session: the start of a sign-in, Apple's sign-in callback, the
+// mail service's events, a webhook and the token endpoint.
 var crossSiteWrites = []string{
+	"POST /v1/auth/login/{provider}",
 	"POST /v1/auth/callback/{provider}",
 	sns.Route,
 	"POST /v1/webhooks/{webhook}",

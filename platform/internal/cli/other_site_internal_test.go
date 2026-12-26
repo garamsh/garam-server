@@ -19,6 +19,7 @@ import (
 // sentElsewhere are the writes another site's sender posts, which the
 // listener takes from anywhere.
 var sentElsewhere = []string{
+	"POST /v1/auth/login/{provider}",
 	"POST /v1/auth/callback/{provider}",
 	"POST /mail/sns",
 	"POST /v1/webhooks/{webhook}",
