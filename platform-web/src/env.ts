@@ -26,6 +26,10 @@ const schema = z.object({
     process.env.NODE_ENV === "production"
       ? z.url()
       : z.url().default("http://console.garam.localhost:3000"),
+  // Whether a person may ask for their account to be deleted (garam
+  // ADR-0420). The api reads the same variable and refuses the request
+  // without it.
+  GARAM_ACCOUNT_DELETION: z.stringbool().default(false),
 });
 
 /**
@@ -36,4 +40,5 @@ export const env = schema.parse({
   GARAM_API_URL: process.env.GARAM_API_URL,
   GARAM_SITE_URL: process.env.GARAM_SITE_URL,
   GARAM_CONSOLE_URL: process.env.GARAM_CONSOLE_URL,
+  GARAM_ACCOUNT_DELETION: process.env.GARAM_ACCOUNT_DELETION,
 });

@@ -26,19 +26,24 @@ test.describe("console shell", () => {
     ).toHaveAttribute("aria-current", "page");
   });
 
-  test("unfolds Admin inside Admin alone, and holds the composer's pane to the window", async ({
+  test("turns the menu into the settings on a settings screen and back", async ({
     page,
     signedIn,
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/audit`);
-    await expect(page.getByRole("list", { name: "Admin" })).toBeVisible();
+    const settings = page.getByRole("list", { name: "Organization settings" });
+    await expect(
+      settings.getByRole("link", { name: "Access log", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("list", { name: "My space" })).toHaveCount(0);
 
+    await page.getByRole("link", { name: "Back", exact: true }).click();
     await page
       .getByRole("list", { name: "My space" })
       .getByRole("link", { name: /^Chat/ })
       .click();
     await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
-    await expect(page.getByRole("list", { name: "Admin" })).toHaveCount(0);
+    await expect(settings).toHaveCount(0);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollHeight - window.innerHeight,
     );

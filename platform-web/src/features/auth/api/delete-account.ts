@@ -37,7 +37,7 @@ export async function deleteAccount(): Promise<DeleteAccountState> {
       redirect(signInAgainPath(DELETE_ACCOUNT_PATH));
     }
     if (reason === "last_owner") {
-      revalidatePath("/console/sessions");
+      revalidatePath("/console/settings/profile");
       return { status: "held" };
     }
     return refusal(error);

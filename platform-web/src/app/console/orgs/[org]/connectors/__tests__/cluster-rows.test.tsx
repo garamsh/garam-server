@@ -89,7 +89,7 @@ function route(ready: { status: string; reason?: string }) {
 }
 
 function row() {
-  return screen.getByText(fieldBot.name).closest("tr")!;
+  return screen.getByText(fieldBot.name).closest("li")!;
 }
 
 describe("a cluster's row", () => {

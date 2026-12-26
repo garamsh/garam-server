@@ -7,7 +7,6 @@ import { ko } from "../ko";
 // Words that read the same in both languages.
 const SAME = new Set([
   "registeredBots.soul",
-  "locale.en",
   "agentPage.id",
   "shared.size.kib",
   "shared.size.mib",
@@ -24,6 +23,8 @@ const SAME = new Set([
   // A version number reads the same in both.
   "permissions.default.target",
   "audit.versionTo",
+  // Only the two slots and the mark between them.
+  "audit.action",
   // The CLI is named as its program is.
   "sessions.cli",
   // The bots table heads the column as its mockup does.
@@ -36,8 +37,6 @@ const SAME = new Set([
   "cowork.export.markdown",
   "cowork.export.pdf",
   "cowork.export.html",
-  // Only the two slots and the mark between them.
-  "cowork.w.editedBy",
 ]);
 
 describe("the message catalogue", () => {
@@ -56,6 +55,10 @@ describe("the message catalogue", () => {
       "console.deletion.pc",
       "shell.mybots.howto",
       "shell.mybots.deleteLine",
+      "seat.request.onDesktop",
+      "seat.request.onApp",
+      "seat.request.download",
+      "seat.approve.older",
     ]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)
@@ -94,17 +97,17 @@ describe("a Korean particle after a slot", () => {
   const t = translator("ko");
 
   it("takes the form the filled word reads with", () => {
-    expect(
-      t("admin.overview.eventMemberJoined", { who: "민지", role: "소유자" }),
-    ).toBe("민지님이 소유자로 들어왔습니다");
-    expect(
-      t("admin.overview.eventMemberJoined", { who: "민지", role: "구성원" }),
-    ).toBe("민지님이 구성원으로 들어왔습니다");
-    expect(t("admin.overview.partRefused", { subject: "UI Review R2" })).toBe(
-      "UI Review R2를 볼 수 없습니다.",
+    expect(t("audit.event.memberJoined", { who: "민지", role: "소유자" })).toBe(
+      "민지님이 소유자로 들어왔습니다",
     );
-    expect(t("admin.overview.partRefused", { subject: "앱 연결" })).toBe(
-      "앱 연결을 볼 수 없습니다.",
+    expect(t("audit.event.memberJoined", { who: "민지", role: "구성원" })).toBe(
+      "민지님이 구성원으로 들어왔습니다",
+    );
+    expect(t("shared.cannotView", { subject: "UI Review R2" })).toBe(
+      "UI Review R2를 볼 수 없습니다",
+    );
+    expect(t("shared.cannotView", { subject: "앱 연결" })).toBe(
+      "앱 연결을 볼 수 없습니다",
     );
   });
 

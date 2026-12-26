@@ -108,13 +108,16 @@ test.describe("permissions", () => {
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions`);
 
-    const row = page.getByRole("row", { name: /Deny project deletion/ });
+    const rules = page
+      .getByRole("group", { name: "Permission rules" })
+      .locator('[data-slot="settings-row"]');
+    const row = rules.filter({ hasText: "Deny project deletion" });
     await expect(row).toContainText("Guardrail");
     await expect(row).toContainText("Draft");
     await expect(row).toContainText("v1");
-    await expect(
-      page.getByRole("row", { name: /Engineering admins/ }),
-    ).toContainText("Role link");
+    await expect(rules.filter({ hasText: "Engineering admins" })).toContainText(
+      "Role link",
+    );
     // The owner is offered the creation, in place of a note about it.
     await expect(
       page.getByRole("link", { name: "Create policy" }),
@@ -411,21 +414,18 @@ test.describe("permissions", () => {
 });
 
 test.describe("permissions accessibility", () => {
-  // The policy table lists each policy as a link to its page. axe's
+  // The permissions screen lists each rule as a link to its page. axe's
   // target-size passes a target under 24px spaced off its neighbours,
-  // as the table's rows space it, so the size is measured as well as
+  // as the rows space it, so the size is measured as well as
   // scanned.
-  test("the policy table's links are 24px targets", async ({
-    page,
-    signedIn,
-  }) => {
+  test("the rules' links are 24px targets", async ({ page, signedIn }) => {
     for (const name of ["Deny project deletion", "Deny project renames"]) {
       await createGuardrail(page.request, signedIn, name);
     }
     await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions`);
     await expectHydrated(page);
     const links = page
-      .getByRole("table")
+      .getByRole("group", { name: "Permission rules" })
       .getByRole("link", { name: /^(Deny project|role link|bot worker link)/ });
     // The two made here and the role links an organization is created
     // with: at least the owner's.
@@ -437,7 +437,9 @@ test.describe("permissions accessibility", () => {
       expect(box?.height).toBeGreaterThanOrEqual(24);
     }
     // WCAG 2.2 AA, which carries target-size.
-    expect(await axeViolations(page, ["table"])).toEqual([]);
+    expect(
+      await axeViolations(page, ['[aria-label="Permission rules"]']),
+    ).toEqual([]);
   });
 
   /**

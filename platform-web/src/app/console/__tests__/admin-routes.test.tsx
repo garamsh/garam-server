@@ -3,14 +3,15 @@ import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import MembersPage from "@/app/console/orgs/[org]/members/page";
-import OverviewPage from "@/app/console/orgs/[org]/overview/page";
 import RegisteredBotsPage from "@/app/console/orgs/[org]/registered-bots/page";
 import ConnectorsPage from "@/app/console/orgs/[org]/connectors/page";
 import AuditPage from "@/app/console/orgs/[org]/audit/page";
 import PermissionsPage from "@/app/console/orgs/[org]/permissions/page";
-import ProjectsPage from "@/app/console/orgs/[org]/projects/page";
 import OrgSettingsPage from "@/app/console/orgs/[org]/settings/page";
-import { SHELL_MENU, flatItems } from "@/app/console/_components/shell-menu";
+import { settingsHref } from "@/app/console/_components/settings/nav";
+import { ORGANIZATION } from "@garam/design/settings/sections.ts";
+import { UndoToasts } from "@/app/console/_components/undo-toast";
+import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import {
   API_URL,
@@ -36,12 +37,28 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-// The list column hides Admin from a member, but hiding a link grants
-// and withholds nothing: the server answers each read. These routes are
-// what Admin holds, each opened by address as a member would open it,
-// with the organization readable and every read below it refused.
+// The settings' menu shows a member the products alone, but hiding a row
+// grants and withholds nothing: the server answers each read. These
+// routes are the organization's screens, each opened by address as a
+// member would open it, with the organization readable and every read
+// below it refused.
 const params = { params: Promise.resolve({ org: "acme" }) };
 const withSearch = { ...params, searchParams: Promise.resolve({}) };
+
+// The console layout mounts both.
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <TooltipProvider>
+      <UndoToasts>{children}</UndoToasts>
+    </TooltipProvider>
+  );
+}
+
+function render(page: Promise<React.ReactNode>) {
+  return renderServerComponent(page as Promise<React.ReactElement>, {
+    wrapper: Shell,
+  });
+}
 
 function asMember() {
   server.use(
@@ -52,9 +69,7 @@ function asMember() {
 }
 
 const ROUTES = [
-  ["overview", () => OverviewPage(params), "this organization's overview"],
   ["members", () => MembersPage(withSearch), "this organization's members"],
-  ["projects", () => ProjectsPage(params), "this organization's projects"],
   [
     "connectors",
     () => ConnectorsPage(withSearch),
@@ -68,15 +83,17 @@ const ROUTES = [
   ["audit", () => AuditPage(withSearch), "this organization's audit records"],
 ] as const;
 
-describe("the routes Admin holds, opened by a member", () => {
+describe("the organization's screens, opened by a member", () => {
   it.each(ROUTES)(
     "refuses /%s on the server and says so instead of listing",
     async (_segment, page, subject) => {
       asMember();
 
-      await renderServerComponent(page());
+      await render(page());
 
-      expect(screen.getByText(`You can't view ${subject}`)).toBeInTheDocument();
+      expect(
+        screen.getByText(new RegExp(`You can't view ${subject}`)),
+      ).toBeInTheDocument();
       expect(screen.queryByRole("table")).toBeNull();
     },
   );
@@ -89,9 +106,9 @@ describe("the routes Admin holds, opened by a member", () => {
       ),
     );
 
-    await renderServerComponent(OrgSettingsPage(params));
+    await render(OrgSettingsPage(params));
 
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Delete organization" }),
     ).toBeNull();
@@ -108,24 +125,23 @@ describe("the routes Admin holds, opened by a member", () => {
     async (_segment, page, said) => {
       asMember();
 
-      await renderServerComponent(page());
+      await render(page());
 
       expect(screen.getByText(said)).toBeInTheDocument();
       expect(screen.queryByRole("table")).toBeNull();
     },
   );
 
-  it("covers every section Admin lists", () => {
-    const admin = SHELL_MENU.find((entry) => entry.id === "admin");
-    const listed = flatItems(admin?.items ?? []).map((item) => item.segment);
+  it("covers every screen of the organization's settings", () => {
+    const listed = ORGANIZATION.map((key) =>
+      settingsHref(key, "acme").split("/").pop(),
+    );
 
-    expect([...listed].sort()).toEqual(
+    expect(listed.sort()).toEqual(
       [
-        // Products and the bots are every member's.
         ...ROUTES.map(([segment]) => segment),
-        "agents",
+        // Every member's.
         "products",
-        "registered-bots",
         "settings",
       ].sort(),
     );
@@ -133,9 +149,9 @@ describe("the routes Admin holds, opened by a member", () => {
 });
 
 // A member holds the organization's reads and the member list, so the
-// policy service alone answers 200 to both. These pages come back
+// policy service alone answers 200. The page comes back
 // refused for a member by role, with every other read left as it is.
-describe("Overview and Members, opened by a member who holds their reads", () => {
+describe("Members, opened by a member who holds its reads", () => {
   function as(role: "member" | "admin" | "owner") {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/members`, () =>
@@ -145,7 +161,6 @@ describe("Overview and Members, opened by a member who holds their reads", () =>
   }
 
   const PAGES = [
-    ["overview", () => OverviewPage(params), "this organization's overview"],
     ["members", () => MembersPage(withSearch), "this organization's members"],
   ] as const;
 
@@ -154,7 +169,7 @@ describe("Overview and Members, opened by a member who holds their reads", () =>
     async (_segment, page, subject) => {
       as("member");
 
-      await renderServerComponent(page());
+      await render(page());
 
       expect(screen.getByText(`You can't view ${subject}`)).toBeInTheDocument();
       expect(screen.queryByRole("table")).toBeNull();
@@ -173,7 +188,7 @@ describe("Overview and Members, opened by a member who holds their reads", () =>
         ),
       );
 
-      await renderServerComponent(page());
+      await render(page());
 
       expect(screen.getByText(`You can't view ${subject}`)).toBeInTheDocument();
     },
@@ -186,9 +201,11 @@ describe("Overview and Members, opened by a member who holds their reads", () =>
         http.get(`${API_URL}/v1/orgs/acme/members`, () => HttpResponse.error()),
       );
 
-      await renderServerComponent(page());
+      await render(page());
 
-      expect(screen.getByText("Cannot reach the API")).toBeInTheDocument();
+      expect(
+        screen.getByText(/can't show this organization's members/),
+      ).toBeInTheDocument();
       expect(screen.queryByText(/You can't view/)).toBeNull();
     },
   );
@@ -196,7 +213,7 @@ describe("Overview and Members, opened by a member who holds their reads", () =>
   it.each(PAGES)("shows /%s to an admin", async (_segment, page, subject) => {
     as("admin");
 
-    await renderServerComponent(page());
+    await render(page());
 
     expect(screen.queryByText(`You can't view ${subject}`)).toBeNull();
   });
@@ -205,11 +222,9 @@ describe("Overview and Members, opened by a member who holds their reads", () =>
     as("member");
     language.value = "ko";
     try {
-      await renderServerComponent(OverviewPage(params));
+      await render(MembersPage(withSearch));
 
-      expect(
-        screen.getByText("You can't view 이 조직의 개요"),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/구성원을 볼 수 없습니다/)).toBeInTheDocument();
     } finally {
       language.value = "en";
     }

@@ -6,3 +6,8 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
+  # Routes of a bot's work that no handler serves yet (ADR-0418): each
+  # leaves this list as it is implemented.
+  exclude-operation-ids:
+    - reportMyWorkNames
+    - listMyWorkNames

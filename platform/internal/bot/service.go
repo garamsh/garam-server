@@ -119,6 +119,14 @@ type Service interface {
 	// AdmitChatCall admits a reply of the bot g to a chat turn, counted
 	// with its chat polls and holding none (ADR-0360).
 	AdmitChatCall(g grn.GRN) error
+	// HoldChatWatch admits a request of the bot g held on a chat turn,
+	// at most ChatWatchesHeld at once, and answers what ends the hold;
+	// past it, it answers *operator.Exceeded (ADR-0418).
+	HoldChatWatch(g grn.GRN) (func(), error)
+	// AdmitChatReport admits a report of a chat turn's work of the bot
+	// g, at most ChatReportsPerBot a window, counted apart from every
+	// other call.
+	AdmitChatReport(g grn.GRN) error
 }
 
 type service struct {
@@ -142,6 +150,10 @@ type service struct {
 	// chatLimit and chatPolls are the same of its chat turns.
 	chatLimit *operator.Limiter
 	chatPolls *heldPolls
+	// chatReports and chatWatches bound the reports of chat turns' works
+	// and the requests held on turns.
+	chatReports *operator.Limiter
+	chatWatches *heldPolls
 }
 
 // NewService constructs the service over the credentials an actor
@@ -175,5 +187,7 @@ func NewService(credentials app.CredentialStore, declarations DeclarationStore, 
 		polls:             &heldPolls{held: map[grn.GRN]int{}},
 		chatLimit:         limiter(MailboxPollsPerBot),
 		chatPolls:         &heldPolls{held: map[grn.GRN]int{}},
+		chatReports:       limiter(ChatReportsPerBot),
+		chatWatches:       &heldPolls{held: map[grn.GRN]int{}},
 	}
 }

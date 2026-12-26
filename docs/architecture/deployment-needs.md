@@ -82,7 +82,7 @@ none of this onto any deployment kind.
 | Entry | Settings | Files | Listeners |
 |---|---|---|---|
 | `serve api` | 15 | 2 | 1 |
-| `serve machine` | 20 | 8 | 2 |
+| `serve machine` | 22 | 8 | 2 |
 | `garam migrate` | 2 | 0 | 0 |
 | `garam/console` | 2 (+3 image) | 0 | 1 |
 | `garam/site` | 4 (+3 image) | 0 | 1 |
@@ -187,6 +187,7 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_MAIL_CONSOLE_URL` | with the host | refused at start where it is missing with the host, or is no origin; the console's origin, which a mailed link opens. Without it a person's webhooks answer 503, since their addresses begin with it (garam ADR-0428) |
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
 | `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
+| `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
 | `GARAM_MAIL_EVENT_TOPICS` | no | `POST /mail/sns` is not served, so no bounce or complaint is heard and a bounced address is mailed again; a comma-separated list of SNS topic ARNs (ADR-0359) |
 
 - Declarations: `cli.go:200-242`. What each Google, policy and issuer
@@ -274,7 +275,10 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_INSTANCE_REGISTRATION_LIMIT` | no | 10 registrations per client address a minute; `0` or anything but a positive whole number is refused at start (`cli.go`, `instanceRegistrationLimit`) |
 | `GARAM_MACHINE_ISSUER` | yes | refused at start; `message.ParseIssuer` (`platform/internal/message/signing.go:53-62`) |
 | `GARAM_TRANSIT_ADDR` | no | no Transit; then none of the other `GARAM_TRANSIT_*` may be set (`machine.go:422-462`) |
-| `GARAM_TRANSIT_CA_FILE`, `GARAM_TRANSIT_SIGNING_KEY` | with the address | refused (`machine.go:441`) |
+| `GARAM_TRANSIT_CA_FILE` | with the address | refused at start (`machine.go`, `transitSettings`) |
+| `GARAM_TRANSIT_SIGNING_KEY` | with the address, unless the cowork key is named | refused at start; with the cowork key named and this empty, the signing keys stay under `GARAM_CA_KEY_FILE` (`machine.go`, `transitCustodian`) |
+| `GARAM_TRANSIT_COWORK_KEY` | no | no word of a bot's work is kept, its state and times are (`machine.go`, `machineCoworkKeys`; ADR-0418) |
+| `GARAM_COWORK_DEV_KEY_FILE` | no | development's root key in the place of the one above; refused beside the address |
 | `GARAM_TRANSIT_TOKEN_FILE` or `GARAM_TRANSIT_IDENTITY_FILE` | one of the two with the address | refused when neither or both is set (`machine.go:441-447`) |
 | `GARAM_TRANSIT_AUTH_ROLE` | with the identity file | refused without it, and beside the token file (`machine.go:449-456`) |
 | `GARAM_TRANSIT_AUTH_MOUNT` | no | `jwt`; refused beside the token file (`machine.go:449-451`) |
@@ -432,6 +436,11 @@ A person may ask for their account to be deleted, and it is erased
 seven days later (garam ADR-0420; [users.md](./users.md) §Deleting an
 account).
 
+`api.accountDeletion` in the chart, `GARAM_ACCOUNT_DELETION` on the api
+and the console, takes the request. It is off until a deployment turns
+it on, once its privacy policy is published. Keeping an account, erasing
+one at its date and `garam account-deletion` do not depend on it.
+
 1. **The site first.** It has to answer 403 `account_closing` with the
    page where the person keeps the account.
 2. **The api with `api.recreate: true`**: an api of the version before
@@ -545,6 +554,7 @@ has one: both compare it, so a file of another environment is refused.
 | `GARAM_API_URL` | yes | the schema fails when the proxy module loads, which is the first request; the process stays up and every request, probes included, answers 500 (`env.ts:9-12`, [ADR-0150](./adr/0150-a-web-image-reads-the-api-address-when-it-starts-and-a-published-image-is-bound-to-no-release-name.md)) |
 | `GARAM_SITE_URL` | yes | the same (`env.ts:17-20`) |
 | `GARAM_CONSOLE_URL` | yes | the same; the console's own public origin, under which its sign-in's redirect URI is (`src/lib/oidc.ts`, garam ADR-0340) |
+| `GARAM_ACCOUNT_DELETION` | no | off: the Sign-ins page offers no deletion; the api has the same variable, and the chart sets both from `api.accountDeletion` |
 
 - All three are read when a request arrives and not at build
   (`env.ts:13-16`, `deploy/local/Dockerfile.web:26-32`). `GARAM_API_URL`
@@ -897,7 +907,8 @@ export BAO_NAMESPACE=garam
    account is the api's own. Where `api.serviceAccount.name` is empty
    the pod runs as the namespace's `default`, and the role would admit
    every pod that does. `serve machine` has another role and never this
-   policy.
+   policy; §The machine listener's part of it states what that role
+   holds of this key.
 5. **The chart's values**, then the deploy:
 
    ```yaml
@@ -1010,6 +1021,33 @@ plaintext. In this order:
    own tool: `migrate -path platform/migrations -database <url> goto
    <version>`. 000186 refuses while a row is sealed.
 4. Start the older release.
+
+### The machine listener's part of it
+
+`serve machine` seals the words of a bot's work under the
+organizations' space keys and opens the ones it keeps (ADR-0418). It
+does that where `machine.transit.coworkKey` names this key, which the
+chart holds to the name `api.transit.coworkKey` has, and keeps a
+work's state and times alone where it is empty. Its role then holds a
+policy, beside the signing one where Transit signs, of exactly:
+
+```hcl
+path "transit/encrypt/cowork-root" {
+  capabilities = ["update"]
+}
+
+path "transit/decrypt/cowork-root" {
+  capabilities = ["update"]
+}
+```
+
+`encrypt` wraps the first space key of an organization that has none,
+and `decrypt` opens one. The policy is over the whole key: Transit
+cannot hold a caller to the keys of conversations, so what keeps the
+listener to those is its code, which derives no other key from a space's.
+Its chart values are `machine.transit`'s `address`, `mount`, the CA and
+the token, with `coworkKey: cowork-root`; with `signingKey` empty the
+message signing keys stay under the key file.
 
 ## Cowork file store
 

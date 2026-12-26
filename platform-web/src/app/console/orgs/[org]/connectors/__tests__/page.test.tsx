@@ -16,6 +16,8 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
+  usePathname: () => "/console/orgs/acme/connectors",
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ refresh: () => {} }),
 }));
 

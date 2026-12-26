@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,6 +68,26 @@ function renderPalette(
     </LocaleProvider>,
   );
 }
+
+function renderPaletteAs(role: "owner" | "member", hidden: string[] = []) {
+  return render(
+    <>
+      <ReportOrgShell
+        org="acme"
+        name={null}
+        user={null}
+        role={role}
+        hidden={hidden}
+      />
+      <CommandPalette orgs={orgs} />
+    </>,
+  );
+}
+
+const goTo = () =>
+  within(screen.getByRole("group", { name: "Go to" }))
+    .getAllByRole("option")
+    .map((option) => option.textContent);
 
 async function openPalette(user: ReturnType<typeof userEvent.setup>) {
   await user.keyboard("{Control>}k{/Control}");
@@ -229,7 +249,7 @@ describe("command palette", () => {
 
   it("jumps to a section of the organization on screen", async () => {
     const user = userEvent.setup();
-    renderPalette();
+    renderPaletteAs("owner");
 
     await openPalette(user);
     await user.type(screen.getByRole("combobox"), "access log");
@@ -239,9 +259,52 @@ describe("command palette", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("goes where an administrator's menu goes, by its names", async () => {
+    const user = userEvent.setup();
+    renderPaletteAs("owner");
+
+    await openPalette(user);
+    expect(goTo()).toEqual([
+      "Chat",
+      "Inbox",
+      "My bots",
+      "My documents",
+      "Teams",
+      "Cowork",
+      // The organization's settings, by the names their menu has.
+      "General",
+      "Products",
+      "Members",
+      "Permissions",
+      "Access log",
+      "Connectors",
+      "Trash",
+    ]);
+
+    await user.click(screen.getByRole("option", { name: "My bots" }));
+    expect(route.push).toHaveBeenCalledWith("/console/bots");
+  });
+
+  it("offers a member no list their menu does not draw", async () => {
+    const user = userEvent.setup();
+    renderPaletteAs("member");
+
+    await openPalette(user);
+    expect(goTo()).toEqual([
+      "Chat",
+      "Inbox",
+      "My bots",
+      "My documents",
+      "Teams",
+      "Cowork",
+      "Products",
+      "Trash",
+    ]);
+  });
+
   it("finds a section by its address as well as its name", async () => {
     const user = userEvent.setup();
-    renderPalette();
+    renderPaletteAs("owner");
 
     await openPalette(user);
     await user.type(screen.getByRole("combobox"), "audit");
@@ -250,7 +313,7 @@ describe("command palette", () => {
 
   it("finds a section by what a person does there", async () => {
     const user = userEvent.setup();
-    renderPalette();
+    renderPaletteAs("owner");
 
     await openPalette(user);
     await user.type(screen.getByRole("combobox"), "invite");
@@ -267,7 +330,7 @@ describe("command palette", () => {
 
   it("matches what was typed as written, not scattered letters", async () => {
     const user = userEvent.setup();
-    renderPalette();
+    renderPaletteAs("owner");
 
     await openPalette(user);
     await user.type(screen.getByRole("combobox"), "ccess");
@@ -486,18 +549,7 @@ describe("command palette", () => {
 
   it("offers no section the server denies the caller", async () => {
     const user = userEvent.setup();
-    render(
-      <>
-        <ReportOrgShell
-          org="acme"
-          name={null}
-          user={null}
-          role={null}
-          hidden={["permissions"]}
-        />
-        <CommandPalette orgs={orgs} />
-      </>,
-    );
+    renderPaletteAs("owner", ["permissions"]);
 
     await openPalette(user);
 

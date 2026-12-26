@@ -1,3 +1,4 @@
+import { prefsEn } from "./prefs.en";
 import { agentPageEn } from "./agent-page.en";
 import { settingsEn } from "./settings.en";
 import { placesEn } from "./places.en";
@@ -31,6 +32,7 @@ import { productsEn } from "./products.en";
 import { storeEn } from "./store.en";
 import { registeredBotsEn } from "./registered-bots.en";
 import { shellEn } from "./shell.en";
+import { seatsEn } from "./seats.en";
 import { sharedEn } from "./shared.en";
 
 /** Every word of the console that is worded through the catalogue. */
@@ -40,7 +42,9 @@ export const en = {
   ...consoleEn,
   ...controlEn,
   ...registeredBotsEn,
+  ...seatsEn,
   ...sharedEn,
+  ...prefsEn,
   ...botProfileEn,
   ...chatEn,
   ...coworkEn,

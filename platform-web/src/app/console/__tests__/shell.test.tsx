@@ -156,7 +156,7 @@ describe("the menu", () => {
       "My bots",
       "My documents",
     ]);
-    expect(entries(["Organization"])).toEqual(["Teams", "Cowork", "Admin"]);
+    expect(entries(["Organization"])).toEqual(["Teams", "Cowork"]);
     expect(screen.getByRole("link", { name: "My bots" })).toHaveAttribute(
       "href",
       "/console/bots",
@@ -221,16 +221,12 @@ describe("the menu", () => {
     );
   });
 
-  it("opens a member's Admin and Teams on pages the server lets them read", () => {
+  it("opens a member's Teams on pages the server lets them read", () => {
     renderSidebar("member");
 
-    expect(screen.getByRole("link", { name: "Admin" })).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/products",
-    );
     expect(screen.getByRole("link", { name: "Teams" })).toHaveAttribute(
       "href",
-      "/console/orgs/acme/agents",
+      "/console/orgs/acme/teams",
     );
   });
 
@@ -248,7 +244,7 @@ describe("the menu", () => {
     );
     expect(screen.getByRole("link", { name: "Teams" })).toHaveAttribute(
       "href",
-      "/console/orgs/beta/agents",
+      "/console/orgs/beta/teams",
     );
   });
 
@@ -270,47 +266,37 @@ describe("the menu", () => {
     ).toBeNull();
   });
 
-  it("unfolds the entry that holds the page and no other", () => {
-    path.current = "/console/orgs/acme/teams";
-    const view = renderSidebar("admin");
-    expect(screen.queryByRole("list", { name: "Admin" })).toBeNull();
+  it("puts the settings menu in the column on one of its screens", () => {
+    path.current = "/console/orgs/acme/connectors";
+    renderSidebar("owner");
 
-    path.current = "/console/orgs/acme/audit";
-    view.rerender(sidebar("admin"));
-    expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
-
-    path.current = "/console/orgs/acme/teams";
-    view.rerender(sidebar("admin"));
-    expect(
-      screen.queryByRole("list", { name: "Admin" }),
-      "nothing stays unfolded behind",
-    ).toBeNull();
-  });
-
-  it("lists Admin in one level under four headings", () => {
-    path.current = "/console/orgs/acme/overview";
-    renderSidebar("admin");
-
-    const admin = screen.getByRole("list", { name: "Admin" });
-    expect(
-      within(admin)
-        .getAllByRole("link")
-        .map((link) => link.textContent),
-    ).toEqual([
+    expect(screen.queryByRole("list", { name: "Organization" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Connectors" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    for (const name of [
+      "Profile",
+      "Notifications",
+      "Look and language",
+      "General",
       "Products",
       "Members",
-      "Bots",
       "Permissions",
       "Access log",
-      "Connectors",
-      "Settings",
-    ]);
-    for (const heading of ["People", "Access", "Running", "Organization"]) {
-      expect(within(admin).getByText(heading)).toBeVisible();
+    ]) {
+      expect(screen.getByRole("link", { name })).toBeVisible();
     }
-    expect(
-      within(admin).getByRole("link", { name: "Access log" }),
-    ).toHaveAttribute("href", "/console/orgs/acme/audit");
+  });
+
+  it("offers a member the products alone of the organization's settings", () => {
+    path.current = "/console/orgs/acme/products";
+    renderSidebar("member");
+
+    expect(screen.getByRole("link", { name: "Products" })).toBeVisible();
+    for (const name of ["General", "Members", "Permissions", "Connectors"]) {
+      expect(screen.queryByRole("link", { name })).toBeNull();
+    }
   });
 
   it("marks the row a page without a row of its own belongs to", () => {
@@ -323,19 +309,8 @@ describe("the menu", () => {
     );
   });
 
-  it("opens the entry the page on screen is inside, and marks the page", () => {
-    path.current = "/console/orgs/acme/connectors";
-    renderSidebar("owner");
-
-    expect(screen.getByRole("list", { name: "Admin" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Connectors" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-  });
-
-  it("leaves out a list the server denies the caller", () => {
-    path.current = "/console/orgs/acme/overview";
+  it("leaves out a screen the server denies the caller", () => {
+    path.current = "/console/orgs/acme/permissions";
     renderSidebar("admin", ["audit"]);
 
     expect(screen.getByRole("link", { name: "Connectors" })).toBeVisible();
@@ -365,7 +340,6 @@ describe("the menu", () => {
       "내 문서",
       "팀",
       "Cowork",
-      "관리",
     ]);
   });
 
@@ -1120,7 +1094,7 @@ describe("the menu before the page's report is in", () => {
 
   it("draws no row whose address the report decides", () => {
     const view = render(unreported());
-    path.current = "/console/orgs/acme/overview";
+    path.current = "/console/orgs/acme/teams";
     view.rerender(unreported());
 
     expect(held(row("Teams"))).toBe(true);

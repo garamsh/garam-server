@@ -150,7 +150,12 @@ func (s *Server) ListChats(w http.ResponseWriter, r *http.Request, orgSlug apige
 		writeError(w, err)
 		return
 	}
-	s.listChats(w, r, who, params.PageSize, params.PageToken)
+	person, err := grn.Parse(who.me)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.listChats(w, r, who, person, params.PageSize, params.PageToken)
 }
 
 // ListBotChats lists the conversations of the bot that presents its
@@ -161,10 +166,12 @@ func (s *Server) ListBotChats(w http.ResponseWriter, r *http.Request, orgSlug ap
 		writeError(w, err)
 		return
 	}
-	s.listChats(w, r, who, params.PageSize, params.PageToken)
+	s.listChats(w, r, who, grn.GRN{}, params.PageSize, params.PageToken)
 }
 
-func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf, size *int32, token *string) {
+// listChats answers who's conversations, with their works where person
+// names the member they are: a bot is told none.
+func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf, person grn.GRN, size *int32, token *string) {
 	p, err := listfilter.ParsePage(size, token, chat.PageSize)
 	if err != nil {
 		writeError(w, err)
@@ -187,6 +194,13 @@ func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf,
 		writeError(w, err)
 		return
 	}
+	var works map[string][]apigen.ChatWork
+	if !person.IsZero() {
+		if works, err = s.currentWorks(r.Context(), who.org, person, with); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	for _, v := range page.Conversations {
 		item := apigen.Conversation{With: v.With, Group: v.IsGroup, Unread: v.Unread}
 		if v.Last != nil {
@@ -201,6 +215,9 @@ func (s *Server) listChats(w http.ResponseWriter, r *http.Request, who chatSelf,
 		}
 		if party := parties[v.With]; party.Gone {
 			item.Gone, item.WithName = &party.Gone, optional(party.Name)
+		}
+		if of := works[v.With]; len(of) > 0 {
+			item.Works = &of
 		}
 		out.Conversations = append(out.Conversations, item)
 	}

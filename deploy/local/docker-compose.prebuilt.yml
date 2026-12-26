@@ -11,6 +11,10 @@ services:
     build: !reset null
     image: garam/server:ci
     pull_policy: never
+  api-mailing:
+    build: !reset null
+    image: garam/server:ci
+    pull_policy: never
   policy-feed:
     build: !reset null
     image: garam/server:ci

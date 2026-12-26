@@ -50,7 +50,9 @@ one a person was told stands when the wait is changed.
 - **Asking.** `PUT /v1/me/deletion` takes a browser session whose
   sign-in is at most `user.FreshSignIn`, ten minutes, old: the sign-in a
   web client's session was opened from, read from the database. An
-  older one is refused `sign_in_again`.
+  older one is refused `sign_in_again`. Where `GARAM_ACCOUNT_DELETION`
+  is not true the request is refused 403; the rest of this section does
+  not depend on it.
 - **The one active owner of an organization is refused** `last_owner`
   with the organizations named, and nothing changes. A suspended owner
   is not an active one.

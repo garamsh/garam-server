@@ -1,6 +1,5 @@
 "use client";
 
-import { Plus } from "lucide-react";
 import { useActionState, useState } from "react";
 
 import { Refusal } from "@garam/design/components/refusal";
@@ -21,6 +20,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import type { MessageKey } from "@/lib/messages";
 import { refuseUnsent } from "@/lib/unsent-action";
 
+import { SettingsButton } from "../../../../../_components/settings/frame";
 import { INSTANCES_LABEL, VISIBILITY_LABEL } from "./app-labels";
 
 /** What the dialog shows of an app before it is installed. */
@@ -64,7 +64,7 @@ export function InstallDialog({
   /**
    * Names the trigger where a page calls the install something else, as
    * the clusters group calls installing the connector program
-   * registering a cluster. It is then the primary button.
+   * registering a cluster. It then stands at that group's heading.
    */
   label?: MessageKey;
 }) {
@@ -76,10 +76,7 @@ export function InstallDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {label ? (
-          <Button disabled={!hydrated}>
-            <Plus />
-            {t(label)}
-          </Button>
+          <SettingsButton disabled={!hydrated}>{t(label)}</SettingsButton>
         ) : (
           <Button
             variant="outline"
