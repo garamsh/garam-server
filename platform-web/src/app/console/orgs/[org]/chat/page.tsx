@@ -357,7 +357,14 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
           marks={marks}
           asked={asked}
           noModel={noModel}
-          frame={frame}
+          frame={{
+            ...frame,
+            // Only an engine that suggests has anything to stop.
+            suggest:
+              declared?.ai?.engine === "claude-code" && page.status === "ok"
+                ? page.data.suggest
+                : undefined,
+          }}
           bot={bot}
           withBot={kind === "agent"}
           left={
@@ -551,6 +558,7 @@ function Thread({
         ...(token ? { page: token } : {}),
       })}`,
     );
+  const latest = page.status === "ok" ? page.data.messages.at(-1) : undefined;
   const composer = (
     <Composer
       key={grn}
@@ -558,6 +566,12 @@ function Thread({
       me={me}
       to={grn}
       placeholder={t("chat.messageTo", { name })}
+      suggestion={
+        // An older page is not where the chat stands.
+        page.status === "ok" && !pageToken && latest && page.data.suggestion
+          ? { of: latest.id, text: page.data.suggestion }
+          : undefined
+      }
     />
   );
   if (page.status !== "ok") {

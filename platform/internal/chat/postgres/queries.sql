@@ -352,11 +352,20 @@ WHERE org_grn = @org_grn AND archived
 
 -- name: SetChatSettings :exec
 -- A NULL argument leaves that setting as it is.
-INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, name, archived)
-VALUES (@org_grn, @owner_grn, @conversation, COALESCE(sqlc.narg('name')::text, ''), COALESCE(sqlc.narg('archived')::boolean, false))
+INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, name, archived, suggest_off)
+VALUES (@org_grn, @owner_grn, @conversation, COALESCE(sqlc.narg('name')::text, ''), COALESCE(sqlc.narg('archived')::boolean, false),
+        COALESCE(sqlc.narg('suggest_off')::boolean, false))
 ON CONFLICT (org_grn, owner_grn, conversation)
 DO UPDATE SET name = COALESCE(sqlc.narg('name')::text, s.name),
-              archived = COALESCE(sqlc.narg('archived')::boolean, s.archived);
+              archived = COALESCE(sqlc.narg('archived')::boolean, s.archived),
+              suggest_off = COALESCE(sqlc.narg('suggest_off')::boolean, s.suggest_off);
+
+-- name: ChatSuggests :one
+-- On until the person turned it off.
+SELECT NOT EXISTS (
+    SELECT 1 FROM org_chat_settings
+    WHERE org_grn = @org_grn AND owner_grn = @owner_grn AND conversation = @conversation AND suggest_off
+) AS suggests;
 
 -- name: LockChatTurns :many
 -- The turns the person gave the bot, locked before the organization's
@@ -402,6 +411,13 @@ WHERE org_grn = @org_grn
 
 -- name: DeleteChatSettings :exec
 DELETE FROM org_chat_settings
+WHERE org_grn = @org_grn AND owner_grn = @owner_grn AND conversation = @conversation AND NOT suggest_off;
+
+-- name: ResetChatSettings :exec
+-- What is left of a deleted chat's settings is that its suggestions are
+-- stopped (ADR-0423).
+UPDATE org_chat_settings
+SET name = '', archived = false
 WHERE org_grn = @org_grn AND owner_grn = @owner_grn AND conversation = @conversation;
 
 -- name: ForgetChatContext :exec

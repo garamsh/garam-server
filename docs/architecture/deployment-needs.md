@@ -104,7 +104,7 @@ Dockerfile under `deploy/local/`.
 
 - Sources: `deploy/local/Dockerfile:51-77`,
   `deploy/local/Dockerfile.policy:36-50`,
-  `deploy/local/Dockerfile.web:40-72`. The uid of `node` is the chart
+  `deploy/local/Dockerfile.web:45-77`. The uid of `node` is the chart
   README's (`deploy/charts/garam/README.md` §What it renders), not read
   from the base image.
 - `garam/server` and `garam/policy` are scratch images
@@ -116,13 +116,13 @@ Dockerfile under `deploy/local/`.
   (`deploy/local/Dockerfile.policy:20-21`,
   `policy/crates/server/src/lib.rs:87-92`).
 - The web image sets `NODE_ENV=production`, `HOSTNAME=0.0.0.0` and
-  `PORT=3000` and exposes 3000 (`deploy/local/Dockerfile.web:44,71-72`).
+  `PORT=3000` and exposes 3000 (`deploy/local/Dockerfile.web:49,76-77`).
   Its working directory is `/app/<app>` and the server is Next.js
   `output: "standalone"` (`platform-web/next.config.ts:12`,
   `site-web/next.config.ts:12`).
   The image sets placeholder `*.invalid` values for the address
   settings at build and the runtime values replace them
-  (`deploy/local/Dockerfile.web:31-32`). The local stack probes it with
+  (`deploy/local/Dockerfile.web:36-37`). The local stack probes it with
   `wget` against `/readyz`, so the node image carries a shell and
   `wget` (`deploy/local/docker-compose.yml`, the web services'
   healthchecks); the Go and Rust images carry neither.
@@ -308,7 +308,10 @@ owner's states the rule on what may stand in front of it.
   - `GARAM_CA_KEY_FILE`: owner-only, hex
     (`platform/internal/ca/sealer.go:80-95`).
   - `GARAM_POLICY_SIGNING_KEY_FILE`: owner-only RSA PEM, 2048 to 4096
-    bits (`platform/internal/signer/signer.go:68-76`).
+    bits (`platform/internal/signer/signer.go:68-76`). A bot's next-message
+    suggestion (ADR-0423) is sealed from it, so `serve api` and `serve
+    machine` must hold the same key: with two, the suggestion is dropped
+    and a warning logged, and nothing else changes.
   - `GARAM_TRANSIT_TOKEN_FILE`: owner-only
     (`platform/internal/message/transit/tokens.go:44`).
   - `GARAM_TRANSIT_IDENTITY_FILE`: its group may read it, and root may
@@ -547,7 +550,7 @@ has one: both compare it, so a file of another environment is refused.
 ## garam/console
 
 `garam/console` is the web app a signed-in person uses, Next.js on port
-3000 (`deploy/local/Dockerfile.web:44,71-72`).
+3000 (`deploy/local/Dockerfile.web:49,76-77`).
 
 | Setting | Required | If unset |
 |---|---|---|
@@ -557,7 +560,7 @@ has one: both compare it, so a file of another environment is refused.
 | `GARAM_ACCOUNT_DELETION` | no | off: the Sign-ins page offers no deletion; the api has the same variable, and the chart sets both from `api.accountDeletion` |
 
 - All three are read when a request arrives and not at build
-  (`env.ts:13-16`, `deploy/local/Dockerfile.web:26-32`). `GARAM_API_URL`
+  (`env.ts:13-16`, `deploy/local/Dockerfile.web:31-37`). `GARAM_API_URL`
   is the address the api answers at from inside the deployment; the
   browser never sees it (`env.ts:6-8`).
 - **Files.** None.

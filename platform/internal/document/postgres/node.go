@@ -309,7 +309,8 @@ func lockInOrder(ctx context.Context, q *queries, org grn.GRN, ids ...string) er
 }
 
 // above locks and reads the page a page goes under, nil for the top: a
-// page the call does not reach, in the trash or of no such ID refuses.
+// page the call does not reach, in the trash, of the bots' memory or of
+// no such ID refuses. What may go under the skills' page is fileable's.
 func above(ctx context.Context, q *queries, org grn.GRN, id, reach string) (*document.Node, error) {
 	if id == "" {
 		if reach != "" {
@@ -330,10 +331,19 @@ func above(ctx context.Context, q *queries, org grn.GRN, id, reach string) (*doc
 	if p.TrashedAt != nil {
 		return nil, document.ErrTrashed
 	}
-	if p.Reserved != "" {
+	if p.Reserved != "" && p.Reserved != document.ReservedSkills {
 		return nil, document.ErrReserved
 	}
 	return &p, nil
+}
+
+// fileable refuses a page of kind that goes under in where in takes no
+// page of that kind: the skills' page takes pages alone.
+func fileable(in *document.Node, kind document.NodeKind) error {
+	if in != nil && in.Reserved == document.ReservedSkills && kind != document.NodePage {
+		return document.ErrReserved
+	}
+	return nil
 }
 
 // fits refuses a write that would take the organization past its
@@ -460,7 +470,7 @@ func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, withou
 			if err != nil {
 				return err
 			}
-			if p.Reserved != "" {
+			if p.Reserved != "" && p.Reserved != document.ReservedSkills {
 				return document.ErrReserved
 			}
 		}
@@ -619,6 +629,9 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 	}
 	d, err = d.Prepare(in)
 	if err != nil {
+		return document.Node{}, err
+	}
+	if err := fileable(in, d.Kind); err != nil {
 		return document.Node{}, err
 	}
 	if err := checkRoom(ctx, q, org, d.Properties); err != nil {
@@ -1226,6 +1239,9 @@ func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m 
 		if err != nil {
 			return err
 		}
+		if err := fileable(in, cur.Kind); err != nil {
+			return err
+		}
 		pid, _ := nodeID(cur.ID)
 		parent, err := parentID(m.Parent, document.ErrUnknownParent)
 		if err != nil {
@@ -1535,7 +1551,7 @@ func (s *Store) Pin(ctx context.Context, org grn.GRN, id string, on bool) error 
 		if !on {
 			return pgxerr.Classify(q.UnpinNode(ctx, db.UnpinNodeParams{NodeID: pid, OrgGrn: org.String()}), "unpin page", nil, nil)
 		}
-		if cur.Reserved != "" || cur.TrashedAt != nil {
+		if cur.Reserved == document.ReservedMemory || cur.TrashedAt != nil {
 			return document.ErrReserved
 		}
 		count, err := q.CountNodePins(ctx, org.String())

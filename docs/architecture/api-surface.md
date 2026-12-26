@@ -767,6 +767,14 @@ from the two specifications, `platform/internal/api` and
 output and the specifications disagree. A path, a parameter or a model
 therefore cannot diverge from the file describing it.
 
+An operation a specification states and this server does not build yet
+is named under `exclude-operation-ids` in the listener's generator
+configuration (`platform/api/oapi-codegen.yaml`,
+`platform/api/machine-codegen.yaml`). No route is generated for it, so
+it answers as a path the listener does not serve: 404 with no problem
+body, which a client reads as "this server has no such operation"
+rather than "no such thing".
+
 It is authority over the shape of what the listener serves, and not
 over the whole of what a caller can meet. Each specification states two
 limits on itself, in the file rather than here, because the reader they

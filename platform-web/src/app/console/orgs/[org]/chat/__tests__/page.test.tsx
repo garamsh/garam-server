@@ -1084,6 +1084,33 @@ describe("the organization's Chat", () => {
     expect(screen.queryByRole("complementary")).toBeNull();
   });
 
+  it.each([
+    ["claude-code", 1],
+    ["codex", 0],
+  ])(
+    "keeps the suggestion's setting in the bot's settings, for an engine that suggests: %s",
+    async (engine, boxes) => {
+      const user = userEvent.setup();
+      answer(
+        { conversations: [], unread: 0 },
+        { messages: [], canPost: true, suggest: true },
+      );
+      answerClusterBots([
+        { ...clusterBot, ai: { engine, reportedBy: "declaration" } },
+      ]);
+      await render(CLUSTER_BOT);
+      await user.click(screen.getByRole("button", { name: "This chat" }));
+      const setting = { name: "Suggest what to say next" };
+      expect(screen.queryByRole("checkbox", setting)).toBeNull();
+
+      await user.click(
+        screen.getByRole("button", { name: "Settings of Researcher" }),
+      );
+
+      expect(screen.queryAllByRole("checkbox", setting)).toHaveLength(boxes);
+    },
+  );
+
   it("keeps the panel open at its first view in another bot's chat", async () => {
     const user = userEvent.setup();
     answer(

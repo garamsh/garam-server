@@ -523,6 +523,10 @@ Members and bots of an organization talk in its chat
 - Unread is a per-reader mark that only moves forward and stops at the
   last message the reader was shown; a group's unread starts when the
   member joined it. Both lists are read in pages by a cursor.
+- A page of the latest messages of a person's chat with a cluster bot
+  may carry what the bot suggests they say next, which they stop per
+  chat
+  ([ADR-0423](./adr/0423-a-bots-suggestion-of-what-to-say-next-is-held-in-memory-alone-and-given-to-the-person-of-the-chat.md)).
 - Each person names and archives a chat for themselves
   (`setChatSettings`), and a message written in an archived chat takes
   it out of the archive. `deleteChat` removes a person's chat with a
@@ -731,7 +735,7 @@ page nothing narrows, and that what a page says is sealed
   only with `--delete`.
 - Not built: the move of the files in the database (ADR-0385).
 - Members with `iam:document.write` pin up to 20 nodes for the whole
-  organization; a pin is no version, and a reserved node or one in the
+  organization; a pin is no version, and the memory or a node in the
   trash is not pinned
   ([ADR-0288](./adr/0288-an-organization-pins-cowork-nodes-reads-its-whole-tree-at-once-and-the-web-console-draws-its-cowork.md)).
 - The tree is one read of up to 2000 nodes without bodies, the trash and
@@ -888,6 +892,30 @@ page holds for whoever joins it, and for no bot of it by itself.
 after the page is gone. `start_over` has the next run begin a new
 conversation. A task's `mayErrand` says `not_assignee` before any other
 reason, then `off`, then `forbidden`.
+
+### Organization skills
+
+A person writes a skill as a Cowork page, an administrator applies its
+text, and a bot is served the applied text alone (garam ADR-0429).
+
+- `createOrgSkill` is a person's, on `iam:document.write` of the skills
+  page, or of the organization where the first skill is still to make
+  it; a delegated token and a bot are refused. It makes a page titled
+  as given, of 1 to 100 characters, under the organization's skills
+  page.
+- The skills page is a top page reserved as `skills`, titled `Skills`,
+  made with the organization's first skill at the end of the top, one an
+  organization (`000227_org_skills_page.up.sql`). Members make and move
+  pages under it, nothing of another kind, read the list under it, pin
+  and share it. Its name, body, values, sheet, place, live editing,
+  files and the trash are refused as `cowork.reserved`. Search,
+  backlinks and the agenda do not answer it. Pages under it are
+  ordinary pages.
+- Going back below `000227` leaves the skills page an ordinary top page
+  and deletes nothing.
+
+Not built: applying a skill, the lists of skills and what a bot is
+served. Those routes answer 404 with no problem body.
 
 ### A person's lists of every organization
 

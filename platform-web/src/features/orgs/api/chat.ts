@@ -128,6 +128,8 @@ const ChatMessageListParser = parserFor<ChatMessages>()(
     messages: z.array(ChatMessageParser),
     nextPageToken: z.string().optional(),
     canPost: z.boolean(),
+    suggest: z.boolean().optional(),
+    suggestion: z.string().optional(),
   }),
 );
 
@@ -140,6 +142,14 @@ const ChatBotListParser = parserFor<components["schemas"]["ChatBotList"]>()(
         namespace: z.string(),
         instance: z.string(),
         instanceName: z.string(),
+        ai: z
+          .object({
+            engine: z.string(),
+            company: z.string().optional(),
+            model: z.string().optional(),
+            reportedBy: z.enum(["pc", "declaration"]),
+          })
+          .optional(),
         availability: z
           .object({
             status: z.enum(["True", "False", "Unknown"]),

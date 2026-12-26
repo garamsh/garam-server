@@ -33,6 +33,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seat"
+	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam-server/platform/internal/watch"
@@ -119,11 +120,17 @@ type Server struct {
 	botPlaces  BotPlaces
 	// webhooks serves the webhooks of people's automations (garam
 	// ADR-0428); nil answers their routes unavailable.
-	webhooks  *Webhooks
-	products  product.Store
-	chats     chat.Store
-	orgEvents orgevent.Store
-	presences presence.Store
+	webhooks *Webhooks
+	products product.Store
+	chats    chat.Store
+	// suggested is what this process was told a person might say next
+	// (ADR-0423); nil shows none.
+	suggested *chat.Suggestions
+	// suggesting tells the other processes a chat's is gone; nil tells
+	// none.
+	suggesting chat.Announcer
+	orgEvents  orgevent.Store
+	presences  presence.Store
 	// contacts answers whom a member or a bot can write to (ADR-0394),
 	// and contactSearches bounds each caller's searches; nil answers
 	// those routes unavailable.
@@ -140,6 +147,9 @@ type Server struct {
 	// workNames keeps the names PC bots gave their works (ADR-0418).
 	workNames botwork.Store
 	cowork    document.NodeStore
+	// skills keeps organizations' skills (ADR-0429); nil answers their
+	// routes unavailable.
+	skills skill.Store
 	// titles holds the pages' titles a status names.
 	titles pageTitles
 	// orgReadWithin is the time one organization of a list has, zero for

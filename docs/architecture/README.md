@@ -3229,6 +3229,11 @@ ADRs:
   first and its connections are revoked; what others hold stays with
   them, and an organization reads why an app of another is gone;
   supersedes 0106 and 0201 in part; accepted, built
+- [0423](./adr/0423-a-bots-suggestion-of-what-to-say-next-is-held-in-memory-alone-and-given-to-the-person-of-the-chat.md)
+  — what a cluster bot's engine suggests a person says next is announced
+  between processes and held in memory alone, given to that person on the
+  latest page of their chat while it follows the last message, and
+  stopped per chat; the server's side of garam ADR-0424; accepted, built
 - [0424](./adr/0424-the-teams-screen-and-the-seats-on-it-draw-no-action-the-caller-may-not-take.md)
   — the shared Teams screen, its seats and the Inbox's seat letters draw
   only the actions the caller may take; supersedes 0113 in part;

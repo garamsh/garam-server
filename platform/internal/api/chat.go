@@ -25,6 +25,28 @@ func (s *Server) WithChat(store chat.Store) *Server {
 	return s
 }
 
+// WithSuggestions gives the server the suggestions its process holds
+// and what tells the others that a chat's is gone (ADR-0423).
+func (s *Server) WithSuggestions(held *chat.Suggestions, others chat.Announcer) *Server {
+	s.suggested, s.suggesting = held, others
+	return s
+}
+
+// forgetSuggestion drops the suggestion of c here and, where it can,
+// everywhere else. The chat is deleted by then, so one that cannot be
+// told is logged and ages out.
+func (s *Server) forgetSuggestion(ctx context.Context, c chat.Dialogue) {
+	if s.suggested != nil {
+		s.suggested.Forget(c)
+	}
+	if s.suggesting == nil {
+		return
+	}
+	if err := s.suggesting.Announce(ctx, chat.Suggestion{Dialogue: c}); err != nil {
+		slog.WarnContext(ctx, "chat suggestion not forgotten elsewhere", slog.String("error", err.Error()))
+	}
+}
+
 // chatCall is what a chat route reads before it acts: the signed-in
 // member of the organization, who holds action in it.
 func (s *Server) chatCall(r *http.Request, orgSlug apigen.Org, action string) (*caller, error) {
@@ -237,7 +259,7 @@ func (s *Server) SetChatSettings(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	set := chat.Settings{Archived: body.Archived}
+	set := chat.Settings{Archived: body.Archived, Suggest: body.Suggest}
 	if body.Name != nil {
 		name, err := chat.Name(*body.Name)
 		if err != nil {
@@ -245,6 +267,14 @@ func (s *Server) SetChatSettings(w http.ResponseWriter, r *http.Request, orgSlug
 			return
 		}
 		set.Name = &name
+	}
+	// Stopping suggestions alone needs no message yet, so who it is
+	// said of is checked here.
+	if chat.SuggestOnly(params.With, set) {
+		if _, _, err := s.chatPeer(r, who, params.With, false); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	if err := s.chats.SetSettings(r.Context(), who.org, who.me, params.With, set); err != nil {
 		writeError(w, err)
@@ -270,6 +300,7 @@ func (s *Server) DeleteChat(w http.ResponseWriter, r *http.Request, orgSlug apig
 		writeError(w, err)
 		return
 	}
+	s.forgetSuggestion(r.Context(), chat.Dialogue{Org: who.org.String(), Person: who.me, Bot: params.With})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -313,6 +344,20 @@ func (s *Server) listChatMessages(w http.ResponseWriter, r *http.Request, who ch
 	out := apigen.ChatMessageList{Messages: make([]apigen.ChatMessage, 0, len(page.Messages)), CanPost: open, NextPageToken: page.Next}
 	for _, m := range page.Messages {
 		out.Messages = append(out.Messages, chatMessageToAPI(m))
+	}
+	// Only a person's own chat with a bot has a suggestion, and only on
+	// the page that ends with the answer it came with (ADR-0423).
+	if chat.IsBot(with) && !chat.IsBot(who.me) {
+		on, err := s.chats.Suggests(r.Context(), who.org, who.me, with)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		out.Suggest = &on
+		if on && s.suggested != nil && token == nil && len(page.Messages) > 0 {
+			key := chat.Dialogue{Org: who.org.String(), Person: who.me, Bot: with}
+			out.Suggestion = optional(s.suggested.After(key, page.Messages[len(page.Messages)-1].ID))
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

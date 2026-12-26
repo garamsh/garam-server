@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,7 @@ func (l scannedListener) ask(t *testing.T, op spectest.Operation) (*http.Respons
 // here.
 func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 	const scopeOfNoRoute = "codehub:repo.read"
+	unbuilt := unbuiltOperations(t)
 	machine := serveDelegatedWith(t, deskSessions{}, false, scopeOfNoRoute)
 	cluster := serveDelegatedConnection(t)
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/garamsh/garam/bot/api").Output()
@@ -81,7 +83,7 @@ func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 			"bot": deskBot.String(), "Garam-Contract-Version": operator.ContractVersion,
 		}) {
 			// reportBotPresence asks no action of the token (ADR-0400).
-			if op.Open || op.ID == "reportBotPresence" {
+			if op.Open || op.ID == "reportBotPresence" || slices.Contains(unbuilt, op.ID) {
 				continue
 			}
 			resp, raw := l.ask(t, op)

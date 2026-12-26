@@ -72,6 +72,8 @@ export const sharedKo = {
   "shared.makeRole": "{role}(으)로 변경",
   "shared.admitsAs": "구성원 한 명을 {role}(으)로 한 번 들어오게 합니다.",
   "shared.somethingWrong": "문제가 생겼습니다",
+  "shared.newVersion": "새 버전이 나왔습니다",
+  "shared.reload": "새로고침",
   "shared.tryAgain": "다시 시도",
   "shared.and": " 및 ",
   "shared.unknownTime": "알 수 없는 시각",

@@ -98,8 +98,9 @@ type Server struct {
 	// works keeps what the bots tell of their turns' work, and
 	// turnWakes wakes the requests held for a turn (ADR-0418); nil
 	// works answers those routes unavailable.
-	works     chat.Works
-	turnWakes *chat.TurnWakes
+	works       chat.Works
+	turnWakes   *chat.TurnWakes
+	suggestions chat.Announcer
 }
 
 // Rechecker reads again, for one decision, what admitted the caller's

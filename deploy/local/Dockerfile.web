@@ -22,6 +22,10 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch
 
 ARG APP
+# The build's version, which Next names to the browser so that a tab of
+# another build loads anew (`deploymentId`). Empty, Next's own build id
+# tells them apart.
+ARG IMAGE_REVISION
 
 # Each app's env.ts requires the addresses of the apps it sends a
 # visitor to, and of the backend its `/api/*` proxy reaches, in
@@ -34,7 +38,7 @@ ENV GARAM_API_URL=http://api.invalid \
 COPY . .
 RUN test -n "$APP" || { echo "APP names the app's folder: platform-web or site-web" >&2; exit 1; }; \
   pnpm install --offline --frozen-lockfile --filter "{./$APP}..." && \
-  pnpm --dir "$APP" build && \
+  NEXT_DEPLOYMENT_ID="$IMAGE_REVISION" pnpm --dir "$APP" build && \
   mkdir -p "$APP/public"
 
 FROM mirror.gcr.io/library/node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392
