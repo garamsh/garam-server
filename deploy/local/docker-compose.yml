@@ -187,6 +187,7 @@ services:
           - api.localhost
     ports:
       - "127.0.0.1:${GARAM_LOCAL_API_PORT:-8080}:8080"
+      - "127.0.0.1:${GARAM_LOCAL_METRICS_PORT:-9090}:9090"
     volumes:
       - policy-tls:/policy-tls:ro
       - policy-keys:/policy-keys:ro
@@ -216,7 +217,7 @@ services:
     # its port. The probe is the binary's own subcommand: the image
     # carries no shell or wget.
     healthcheck:
-      test: ["CMD", "/usr/local/bin/garam", "probe", "http://127.0.0.1:8080/readyz"]
+      test: ["CMD", "/usr/local/bin/garam", "probe", "http://127.0.0.1:9090/readyz"]
       interval: 2s
       timeout: 5s
       retries: 10

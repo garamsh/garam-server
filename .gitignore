@@ -31,6 +31,7 @@ Thumbs.db
 
 # What `make -C platform integration-<k>of<n>` writes: the tests it ran
 /platform/.shards-ran/
+/platform/.shards-ran-policy-service/
 /platform-web/.shards-ran/
 
 # Playwright MCP scratch output

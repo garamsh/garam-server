@@ -252,7 +252,8 @@ being applied again.
 Once running, each process reports for itself. `/healthz` answers for
 the process alone and `/readyz` for what it depends on, on the ports
 [ADR-0021](../../../docs/architecture/adr/0021-liveness-and-readiness.md)
-publishes. A database outage takes the pods out of rotation and leaves
+publishes, `serve api`'s on 9090
+([ADR-0426](../../../docs/architecture/adr/0426-a-sign-in-start-is-bounded-by-address-and-the-go-processes-answer-metrics-on-a-port-of-their-own.md)). A database outage takes the pods out of rotation and leaves
 them running, so they serve again when it returns.
 
 The web app answers the same two paths

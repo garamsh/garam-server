@@ -434,3 +434,17 @@ func TestBoundedBodies_AReportIsReadPastTheListenersBound(t *testing.T) {
 	assert.Equal(t, http.StatusRequestEntityTooLarge, send("/cluster-connection/v1alpha1/clusters/self/keys", 2*maxRequestBody),
 		"the control: any other body past the listener's bound")
 }
+
+// The probe port answers no /metrics, and the metrics port does.
+func TestMachineHandlers_AnswerMetricsOnTheirOwnPortAlone(t *testing.T) {
+	// Internal: the two handlers are the composition root's.
+	var out lines
+	obs := recordingObservability(&out)
+	status := func(h http.Handler) int {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		return rec.Code
+	}
+	assert.Equal(t, http.StatusNotFound, status(obs.machineProbeHandler()))
+	assert.Equal(t, http.StatusOK, status(obs.machineMetricsHandler()))
+}

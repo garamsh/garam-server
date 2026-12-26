@@ -1,5 +1,5 @@
 # The browser-facing API (ADR-0003). Its probes and /metrics answer on
-# the same listener, with no credential (ADR-0021).
+# the metrics port, with no credential (ADR-0021, ADR-0426).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -74,6 +74,8 @@ spec:
             {{- include "garam.databaseEnv" . | nindent 12 }}
             - name: GARAM_HTTP_ADDR
               value: ":8080"
+            - name: GARAM_METRICS_ADDR
+              value: ":9090"
             - name: GARAM_SESSION_TTL
               value: {{ required "api.sessionTTL is required" .Values.api.sessionTTL | quote }}
 {{- with .Values.api.trustedProxies }}
@@ -253,14 +255,16 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: metrics
+              containerPort: 9090
           livenessProbe:
             httpGet:
               path: /healthz
-              port: 8080
+              port: 9090
           readinessProbe:
             httpGet:
               path: /readyz
-              port: 8080
+              port: 9090
             timeoutSeconds: 3
           volumeMounts:
 {{- include "garam.ownerOnlyMount" $signing }}
@@ -319,6 +323,9 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+    - name: metrics
+      port: 9090
+      targetPort: metrics
 {{- include "garam.serviceAccount" (dict "root" $ "component" "api") }}
 ---
 {{ include "garam.podDisruptionBudget" (dict "root" $ "component" "api") }}

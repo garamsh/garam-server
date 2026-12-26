@@ -126,7 +126,7 @@ func TestIdentityTokens_AnswersAGaramTokenAndNothingElse(t *testing.T) {
 
 // TestCountMachineRequests_CountsEachRequestByHowItAuthenticated drives
 // the machine listener with a token and without one, and reads the
-// counter the probe port's /metrics serves. Each method is counted for
+// counter the metrics port's /metrics serves. Each method is counted for
 // its own requests, so a counter that labelled every request alike
 // would fail one of the two.
 func TestCountMachineRequests_CountsEachRequestByHowItAuthenticated(t *testing.T) {
@@ -164,7 +164,7 @@ func TestCountMachineRequests_CountsEachRequestByHowItAuthenticated(t *testing.T
 	request(anonymous, "")
 
 	rec := httptest.NewRecorder()
-	obs.machineProbeHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	obs.machineMetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
 	scraped := rec.Body.String()
 	assert.Contains(t, scraped, machineRequestsMetric+`{authentication="token"} 2`)

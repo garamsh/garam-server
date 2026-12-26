@@ -46,6 +46,18 @@ function continuing(next?: string) {
 }
 
 describe("login page", () => {
+  it("says why a sign-in refused for how often it was started did not start", async () => {
+    server.use(...signedOutWith(["google"]));
+    await renderServerComponent(
+      LoginPage({
+        searchParams: Promise.resolve({ error: "too_many_sign_ins" }),
+      }),
+    );
+    expect(
+      screen.getByText(/Too many sign-ins were started from your network/),
+    ).toBeInTheDocument();
+  });
+
   /** An account being deleted, due at `dueAt`, `acme` its alone. */
   function closing(dueAt?: string) {
     return [

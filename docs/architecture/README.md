@@ -306,8 +306,8 @@ on hosted runners.
   suite and no `ci (…)` job is started for them, so their result waits
   for the images. Each checks every one of its images and names
   those that failed (`make images-check`).
-  The platform's `integration` and the console's browser suite run in
-  shards that divide their tests by name, and `ci-ok` fails
+  The platform's `integration` and `policy-service` and the console's
+  browser suite run in shards that divide their tests by name, and `ci-ok` fails
   unless each suite's shards ran every test it declares once
   (`tooling/ci/shards-ran.sh`), so a count of shards can change with
   nothing else to edit. The counts are set by the plan's 20 hosted
@@ -614,7 +614,8 @@ ADRs:
 - [0020](./adr/0020-published-artifacts.md) — garam publishes images and
   a contract, not manifests; superseded by 0042
 - [0021](./adr/0021-liveness-and-readiness.md) — liveness and readiness
-  answer on a port that carries no credential
+  answer on a port that carries no credential; the port `serve api`'s
+  probes answer on is superseded by 0426
 - [0022](./adr/0022-watching-an-agent.md) — a bot is watched only
   while someone is watching
 - [0023](./adr/0023-web-probes.md) — the web app answers the same two
@@ -3238,3 +3239,7 @@ ADRs:
   — the shared Teams screen, its seats and the Inbox's seat letters draw
   only the actions the caller may take; supersedes 0113 in part;
   accepted, built
+- [0426](./adr/0426-a-sign-in-start-is-bounded-by-address-and-the-go-processes-answer-metrics-on-a-port-of-their-own.md)
+  — a sign-in start is bounded by client, and `serve api` and `serve
+  machine` answer `/metrics` on a port of their own, `serve api`'s probes
+  with it; supersedes 0021 in part; accepted, built

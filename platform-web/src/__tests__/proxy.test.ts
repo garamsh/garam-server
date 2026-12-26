@@ -136,6 +136,7 @@ describe("proxy /api/*", () => {
       "/v1/auth/google/callback?code=a%2Fb",
     ],
     ["/api", "/"],
+    ["/api/mail/sns", "/mail/sns"],
     [
       "/api/v1/orgs/acme/agents/grn%3Aacme%2Fiam%2Fbot%2F1?x=a%2Fb",
       "/v1/orgs/acme/agents/grn%3Aacme%2Fiam%2Fbot%2F1?x=a%2Fb",

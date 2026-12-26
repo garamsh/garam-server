@@ -38,6 +38,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message/transit"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
+	skillpkg "github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -52,12 +53,14 @@ var sealedTables = []string{
 	"cowork_nodes", "cowork_node_versions", "cowork_files", "cowork_live_states", "cowork_live_updates",
 	"cowork_live_checkpoints", "cowork_changes", "cowork_comments", "cowork_room_messages", "cowork_runs", "cowork_wakes", "cowork_copies",
 	"cowork_task_moves", "cowork_questions", "cowork_answers", "cowork_errand_questions", "cowork_errand_answers", "cowork_blobs",
+	"org_skill_versions",
 }
 
 // plainTables are those of sealedTables whose rows an unsealing writes
-// back: a file in the store is never in plaintext.
+// back: a file in the store and a skill's version are never in
+// plaintext.
 func plainTables() []string {
-	return slices.DeleteFunc(slices.Clone(sealedTables), func(table string) bool { return table == "cowork_blobs" })
+	return slices.DeleteFunc(slices.Clone(sealedTables), func(table string) bool { return table == "cowork_blobs" || table == "org_skill_versions" })
 }
 
 // sealedWorld is an organization holding a row in every sealed table.
@@ -205,6 +208,14 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	require.NoError(t, err)
 	_, err = w.store.Comment(ctx, onCopy(ada, "n-1"), ada, onWords(secret+" reply", secret+" diary"), document.CommentTelling{})
 	require.NoError(t, err)
+	skill, err := w.store.CreateSkill(ctx, w.org, ada, secret+" skill")
+	require.NoError(t, err)
+	said := secret + " how\n"
+	_, err = w.store.ChangeNode(ctx, w.org, ada, skill.ID, document.NodeChange{Body: text(said), Version: 1})
+	require.NoError(t, err)
+	require.NoError(t, w.store.ApplySkill(ctx, w.org, skillpkg.Application{
+		ID: skill.ID, By: ada, PageVersion: 2, Target: &skillpkg.TargetChange{All: true},
+	}))
 	return w
 }
 
@@ -442,6 +453,9 @@ func TestCoworkSealing_PlaintextRowsAreSealedOnceByEveryProcessTogether(t *testi
 	}
 	before := w.everything(w.store)
 	require.NoError(t, w.store.Unseal(ctx))
+	// Nor has it a skill's version, which keeps the key it is sealed
+	// under.
+	execSQL(t, w.pool, `DELETE FROM org_skill_versions`)
 	execSQL(t, w.pool, `DELETE FROM cowork_space_keys`)
 	left, err := w.store.Unsealed(ctx)
 	require.NoError(t, err)

@@ -8,7 +8,8 @@
 #
 # `run` lists the package's tests with `go test -list`, sorts them and
 # takes every n-th from the k-th on, so a new test falls in exactly one
-# shard with nothing to edit. It writes the names that finished,
+# shard with nothing to edit. GO_TEST_SHARD_MATCH, when set, is the
+# pattern of the tests to shard in place of every one. It writes the names that finished,
 # passed or failed, to <dir>/<k>of<n>.
 #
 # `check` reads every file in <dir> against the tests the given test
@@ -43,7 +44,7 @@ run)
 	test "$shard" = "${k}of$n" && test -n "$k" && test -n "$n" || fail "$shard is not <k>of<n>"
 	test "$k" -ge 1 && test "$k" -le "$n" || fail "there is no shard $shard"
 
-	go test -list . "$pkg" >"$scratch/list" || fail "go test -list failed on $pkg: $(cat "$scratch/list")"
+	go test -list "${GO_TEST_SHARD_MATCH:-.}" "$pkg" >"$scratch/list" || fail "go test -list failed on $pkg: $(cat "$scratch/list")"
 	grep -E '^(Test|Example|Fuzz)' "$scratch/list" | sort >"$scratch/all" || true
 	awk -v k="$k" -v n="$n" 'NR % n == k % n' "$scratch/all" >"$scratch/given"
 	given=$(wc -l <"$scratch/given" | tr -d ' ')
