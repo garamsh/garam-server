@@ -180,7 +180,7 @@ func TestCoworkSkills_TheSkillsPageIsNotAmongThePagesRead(t *testing.T) {
 }
 
 // orgSkillsMigration is the migration that reserves the skills' page.
-const orgSkillsMigration = 225
+const orgSkillsMigration = 227
 
 // Going down keeps the skills' page and what is under it as ordinary
 // pages, sealed as they were, and the next skill after going up again
