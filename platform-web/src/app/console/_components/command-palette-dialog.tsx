@@ -45,6 +45,7 @@ import { useShellCowork } from "./cowork/report";
 import { CONSOLE_SECTIONS, orgHref, type ConsoleOrg } from "./navigation";
 import { useOrgShell } from "./org-shell";
 import { usePageActions } from "./page-actions";
+import { menuItems, SHELL_MENU } from "./shell-menu";
 
 /**
  * How each kind found is listed: its heading, where one opens, and the
@@ -178,6 +179,7 @@ function ObjectMark({
       return (
         <MemberMark
           kind={kind === "bot" ? "agent" : kind}
+          grn={object.grn}
           name={object.name}
           size={20}
         />
@@ -193,13 +195,15 @@ const SECTION_TERMS: Readonly<Record<string, MessageKey>> = {
   members: "palette.terms.members",
   teams: "palette.terms.teams",
   permissions: "palette.terms.permissions",
-  projects: "palette.terms.projects",
   audit: "palette.terms.audit",
   connectors: "palette.terms.connectors",
   settings: "palette.terms.settings",
   overview: "palette.terms.overview",
-  "registered-bots": "palette.terms.registered-bots",
 };
+
+const SECTION_ICON = new Map(
+  CONSOLE_SECTIONS.map(({ segment, icon }) => [segment, icon]),
+);
 
 /**
  * Matches an entry when the query appears in one of its words as typed,
@@ -272,7 +276,19 @@ export function CommandPaletteDialog({
 
   const hidden = new Set(shell?.hidden);
   const sections = org
-    ? CONSOLE_SECTIONS.filter((entry) => !hidden.has(entry.segment))
+    ? SHELL_MENU.flatMap((entry) =>
+        entry.href
+          ? [{ ...entry, segment: entry.id, href: entry.href }]
+          : menuItems(entry, shell?.role ?? null, hidden).map((item) => ({
+              ...item,
+              // Admin's lists share its row's icon in the menu; here
+              // each is told apart by its own.
+              icon:
+                (entry.id === "admin" && SECTION_ICON.get(item.segment)) ||
+                entry.icon,
+              href: orgHref(org, item.segment),
+            })),
+      )
     : [];
   // Objects are found, not browsed: an organization lists too many to
   // scroll, so they are searched for once something is typed.
@@ -533,9 +549,7 @@ export function CommandPaletteDialog({
                           ? t(SECTION_TERMS[entry.segment]).split(" ")
                           : []),
                       ]}
-                      onSelect={() =>
-                        run(() => router.push(orgHref(org, entry.segment)))
-                      }
+                      onSelect={() => run(() => router.push(entry.href))}
                     >
                       <entry.icon />
                       {t(entry.label)}

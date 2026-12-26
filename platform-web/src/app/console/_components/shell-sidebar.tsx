@@ -56,7 +56,7 @@ import {
   ORG_MENU,
   entryOf,
   itemHref,
-  shownItems,
+  menuItems,
   type ShellEntry,
   type ShellItem,
 } from "./shell-menu";
@@ -143,9 +143,6 @@ function sublistOf(entry: ShellEntry, shown: readonly ShellItem[]) {
   if (entry.id === "chat") return "chat" as const;
   // Cowork is entered: its menu takes the column's place.
   if (entry.id === "cowork") return null;
-  // The Teams screen holds its people and bots itself. A member has no
-  // such screen, so their row keeps the pages under it.
-  if (entry.id === "teams" && shown[0]?.segment === "teams") return null;
   // An entry whose one list is its own page holds nothing further.
   return shown.length > 1 ? shown : null;
 }
@@ -209,7 +206,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
     entryOf(location.section.segment, role)?.id === "chat";
 
   const row = (entry: ShellEntry): MenuRow => {
-    const shown = shownItems(entry, role, hidden);
+    const shown = menuItems(entry, role, hidden);
     const sublist = sublistOf(entry, shown);
     // The entry that holds the page on screen is the one unfolded.
     const open =
@@ -294,11 +291,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
                   <ul aria-label={label} className="flex flex-col gap-px">
                     {sublist
                       // The entry's own row leads to its first page.
-                      .filter(
-                        (item) =>
-                          item.segment !== homeOf(entry, shown) &&
-                          item.under === undefined,
-                      )
+                      .slice(1)
                       .map((item) => (
                         <ItemRow
                           key={item.segment}
@@ -329,8 +322,7 @@ function useRows(org: string | null, onNavigate?: () => void) {
     entries
       .filter(
         (entry) =>
-          entry.items.length === 0 ||
-          shownItems(entry, role, hidden).length > 0,
+          entry.items.length === 0 || menuItems(entry, role, hidden).length > 0,
       )
       .map(row);
 

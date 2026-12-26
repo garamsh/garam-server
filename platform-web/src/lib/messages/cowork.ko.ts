@@ -208,7 +208,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.viewing": "{when} 판을 보는 중",
   "cowork.w.backToNow": "돌아가기",
   "cowork.w.title": "제목",
-  "cowork.w.editedBy": "{who} · {when}",
+  "cowork.w.editedBy": "{who} {when} 수정",
   "cowork.w.readOnly": "읽기 전용 · {role}",
   "cowork.w.readOnlyWhy": "{who}에게 편집 역할을 부탁하세요",
   "cowork.w.ownerNamed": "공간 주인 {who}",

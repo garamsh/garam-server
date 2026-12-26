@@ -47,11 +47,9 @@ export const navigationEn = {
   "palette.terms.teams": "team group lead",
   "palette.terms.permissions":
     "roles role policy permission access guardrail cedar",
-  "palette.terms.projects": "project resource",
   "palette.terms.audit": "log history who denied",
   "palette.terms.connectors":
     "connector service connection install cluster kubernetes register model",
   "palette.terms.settings": "general rename delete identifier organization",
   "palette.terms.overview": "start summary events mail",
-  "palette.terms.registered-bots": "registered bot request approve",
 } as const;
