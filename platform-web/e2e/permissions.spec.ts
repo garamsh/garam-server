@@ -307,7 +307,14 @@ test.describe("permissions", () => {
 
     // Nothing is stored, and the access log says it was a trial.
     await page.goto(`${org}/permissions`);
-    await expect(page.getByText("No policies")).toBeVisible();
+    const rules = page
+      .getByRole("group", { name: "Permission rules" })
+      .locator('[data-slot="settings-row"]');
+    // The control: the list is read, and holds the owner's role link.
+    await expect(
+      page.getByRole("link", { name: "role link owner" }),
+    ).toBeVisible();
+    await expect(rules.filter({ hasText: "Guardrail" })).toHaveCount(0);
     await page.goto(`${org}/audit`);
     await expect(page.getByText(/^Trial: /)).toBeVisible();
   });
