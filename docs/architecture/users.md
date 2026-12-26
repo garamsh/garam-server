@@ -160,7 +160,9 @@ alone. A webhook is an address outside garam that is to start one
   over the bytes of the body, under the secret as the person was given
   it. One client, an IPv6 /64 being one, sends 3,000 a minute, and 120
   to one webhook, and an IPv6 /48 sends 30,000, counted by each process
-  before anything is read; a body has at most 256 KiB,
+  before anything is read. A request past one of them is counted under
+  none, so one loud webhook spends nothing of an address many people's
+  are sent from; a body has at most 256 KiB,
   of which the first 32 KiB are kept as text. No such webhook, no right
   signature, a bot that is switched off, an account whose deletion was
   asked for and a secret that does not open have one answer, 404, the

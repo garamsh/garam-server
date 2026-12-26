@@ -47,9 +47,9 @@ func NewRates(now func() time.Time) *Rates { return &Rates{now: now} }
 // Take counts a request of a client to hook, and answers how long until
 // one more is taken where this one is past a bound, and zero where it
 // is not. network is the one an IPv6 client is in, empty for an IPv4
-// one. A request past the network's bound or the client's takes no room
-// for its hook, and one past the network's none for its client. Every
-// address that has not an address's form counts as one.
+// one. A request past a bound is counted under none: a client many
+// people send from, such as GitHub's, is not spent by one loud hook.
+// Every address that has not an address's form counts as one.
 //
 // Where a minute holds ratesKept clients, those that come after share
 // one count, the IPv6 ones theirs and the IPv4 ones theirs, as networks
@@ -63,27 +63,22 @@ func (r *Rates) Take(client, network string, hook ID) time.Duration {
 		r.since, r.clients, r.networks, r.pairs = now, map[string]int{}, map[string]int{}, map[clientAndHook]int{}
 	}
 	left := r.since.Add(rateWindow).Sub(now)
-	// The network before the client, so that its addresses past the bound
-	// take none of the clients' room.
 	shared := othersIPv4
 	if network != "" {
 		shared, network = othersIPv6, countedAs(r.networks, network, othersIPv6)
-		if r.networks[network] >= MaxFromNetwork {
-			return left
-		}
 	}
 	client = countedAs(r.clients, client, shared)
-	if r.clients[client] >= MaxFromClient {
+	pair := clientAndHook{client, hook}
+	toOne, known := r.pairs[pair]
+	// Every bound before any count, so that what is refused takes no
+	// room.
+	if toOne >= MaxFromClientToOne || r.clients[client] >= MaxFromClient ||
+		network != "" && r.networks[network] >= MaxFromNetwork {
 		return left
 	}
 	r.clients[client]++
 	if network != "" {
 		r.networks[network]++
-	}
-	pair := clientAndHook{client, hook}
-	toOne, known := r.pairs[pair]
-	if toOne >= MaxFromClientToOne {
-		return left
 	}
 	if known || len(r.pairs) < ratesKept {
 		r.pairs[pair] = toOne + 1

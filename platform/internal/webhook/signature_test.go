@@ -91,8 +91,8 @@ func TestRates_BoundAClientAndEachOfItsWebhooksInAMinute(t *testing.T) {
 	assert.Equal(t, 40*time.Second, rates.Take("c1", "", a))
 	assert.Zero(t, rates.Take("c2", "", a), "another client's are its own")
 
-	// The one refused for its webhook alone counts all the same.
-	for i := 2*webhook.MaxFromClientToOne + 1; i < webhook.MaxFromClient; i++ {
+	// The one refused for its webhook alone is not counted.
+	for i := 2 * webhook.MaxFromClientToOne; i < webhook.MaxFromClient; i++ {
 		require.Zero(t, rates.Take("c1", "", webhook.NewID()), i)
 	}
 	assert.Equal(t, 40*time.Second, rates.Take("c1", "", webhook.NewID()), "the client's own bound")
@@ -100,6 +100,25 @@ func TestRates_BoundAClientAndEachOfItsWebhooksInAMinute(t *testing.T) {
 
 	now = now.Add(40 * time.Second)
 	assert.Zero(t, rates.Take("c1", "", a), "a new minute counts anew")
+}
+
+// GitHub sends the webhooks of many people from one address.
+func TestRates_ALoudWebhookSpendsNothingOfItsClientsBoundNorItsNetworks(t *testing.T) {
+	for _, network := range []string{"", "n1"} {
+		rates := webhook.NewRates(func() time.Time { return time.Unix(1000, 0) })
+		loud := webhook.NewID()
+		for range webhook.MaxFromClientToOne {
+			require.Zero(t, rates.Take("shared", network, loud))
+		}
+		for range 2 * webhook.MaxFromNetwork {
+			require.NotZero(t, rates.Take("shared", network, loud))
+		}
+		for i := webhook.MaxFromClientToOne; i < webhook.MaxFromClient; i++ {
+			require.Zero(t, rates.Take("shared", network, webhook.NewID()), "%q %d", network, i)
+		}
+		assert.NotZero(t, rates.Take("shared", network, webhook.NewID()), "control: the client's own bound")
+		assert.Zero(t, rates.Take("another", network, webhook.NewID()))
+	}
 }
 
 func TestRates_ANetworksClientsShareABound(t *testing.T) {
