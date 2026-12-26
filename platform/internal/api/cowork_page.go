@@ -677,19 +677,43 @@ func (s *Server) ChangeCoworkPageSheet(w http.ResponseWriter, r *http.Request, o
 	s.writePage(w, r, c, http.StatusOK, n, said{sheet: &sheet})
 }
 
-// MoveCoworkPage moves a page under another, or reorders it.
-func (s *Server) MoveCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+// askedMove reads the move a request asks for and checks the caller may
+// make it: what a move and its preview both do.
+func (s *Server) askedMove(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) (*caller, document.NodeMove, error) {
+	var none document.NodeMove
 	c, err := s.coworkCallOn(r, orgSlug, org.ActionDocumentWrite, id)
+	if err != nil {
+		return nil, none, err
+	}
+	var body apigen.CoworkPageMove
+	if err := decodeJSON(r, &body); err != nil {
+		return nil, none, err
+	}
+	move, err := s.mayMove(r, c, id, document.NodeMove{
+		Parent: chatQuery(body.Parent), After: chatQuery(body.After), Confirmed: chatQuery(body.Confirmed),
+	})
+	return c, move, err
+}
+
+// PreviewCoworkPageMove says what a move would change, and makes none:
+// it records nothing and raises no mark (ADR-0429 decision 4).
+func (s *Server) PreviewCoworkPageMove(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, move, err := s.askedMove(w, r, orgSlug, id)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var body apigen.CoworkPageMove
-	if err := decodeJSON(r, &body); err != nil {
+	effect, err := s.cowork.PreviewMoveNode(r.Context(), c.org, c.user.GRN.String(), id, move)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	move, err := s.mayMove(r, c, id, document.NodeMove{Parent: chatQuery(body.Parent), After: chatQuery(body.After)})
+	writeJSON(w, http.StatusOK, apigen.CoworkPageMovePreview{ChangesAccess: effect.ChangesAccess, Stamp: effect.Stamp})
+}
+
+// MoveCoworkPage moves a page under another, or reorders it.
+func (s *Server) MoveCoworkPage(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.CoworkPageID) {
+	c, move, err := s.askedMove(w, r, orgSlug, id)
 	if err != nil {
 		writeError(w, err)
 		return

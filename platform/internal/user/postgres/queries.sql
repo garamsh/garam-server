@@ -27,10 +27,17 @@ UPDATE users SET
     -- A merge in the statement, not a read and a write: the row is locked
     -- while it runs, so a patch that names another field is not lost.
     preferences = CASE WHEN sqlc.narg('preferences')::jsonb IS NULL THEN preferences ELSE
-        (preferences || (sqlc.narg('preferences')::jsonb - 'notifications'))
+        (preferences || (sqlc.narg('preferences')::jsonb - 'notifications' - 'cowork'))
         || jsonb_build_object('notifications',
             coalesce(preferences->'notifications', '{}'::jsonb)
             || coalesce(sqlc.narg('preferences')::jsonb->'notifications', '{}'::jsonb))
+        -- Each organization a patch names keeps the lists the patch does
+        -- not, and every other organization keeps its own (ADR-0429).
+        || CASE WHEN sqlc.narg('preferences')::jsonb ? 'cowork' THEN jsonb_build_object('cowork',
+            coalesce(preferences->'cowork', '{}'::jsonb)
+            || coalesce((SELECT jsonb_object_agg(o.key, coalesce(preferences->'cowork'->o.key, '{}'::jsonb) || o.value)
+                FROM jsonb_each(sqlc.narg('preferences')::jsonb->'cowork') o), '{}'::jsonb))
+        ELSE '{}'::jsonb END
     END,
     updated_at = sqlc.arg('updated_at')
 WHERE grn = sqlc.arg('grn')

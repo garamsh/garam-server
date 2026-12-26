@@ -3251,3 +3251,7 @@ ADRs:
 - [0428](./adr/0428-a-persons-place-on-a-page-goes-to-its-readers-over-the-live-stream-and-is-kept-nowhere.md)
   — a person's place on a page goes to its readers over the live
   stream, named by the server, and is kept nowhere; accepted, built
+- [0429](./adr/0429-the-order-folding-hiding-and-favorites-of-a-persons-cowork-menu-are-their-preferences-and-a-move-says-what-it-would-change-before-it-is-made.md)
+  — a person's Cowork menu order, folding, hiding and favorites are their
+  preferences, and a page move can be asked what it would change before
+  it is made; accepted, the server built and no screen yet
