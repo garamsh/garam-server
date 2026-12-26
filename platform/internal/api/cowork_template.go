@@ -14,8 +14,8 @@ import (
 // templatesPerPage is how many templates one answer holds at most.
 const templatesPerPage = 200
 
-// ListCoworkTemplates lists the templates the caller may read, by title,
-// without their bodies (garam ADR-0436).
+// ListCoworkTemplates lists the templates the caller may read, by
+// title, without their bodies (garam ADR-0436).
 func (s *Server) ListCoworkTemplates(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, params apigen.ListCoworkTemplatesParams) {
 	c, err := s.coworkIn(r, orgSlug, s.actor)
 	if err == nil && c.user.Errand != nil {

@@ -68,10 +68,10 @@ func (w *accessWorld) templateTitles(who, query string) ([]string, string) {
 	return drawerTitles(out), next
 }
 
-// TestDocumentAccess_ATemplateIsAPageOfItsOwnAndItsMakers holds ADR-0436
-// decisions 1 to 3: what a template takes of the page it is saved from,
-// that it starts as its maker's, and that a page started from it is an
-// ordinary one.
+// TestDocumentAccess_ATemplateIsAPageOfItsOwnAndItsMakers holds
+// ADR-0436 decisions 1 to 3: what a template takes of the page it is
+// saved from, that it starts as its maker's, and that a page started
+// from it is an ordinary one.
 func TestDocumentAccess_ATemplateIsAPageOfItsOwnAndItsMakers(t *testing.T) {
 	w := newAccessWorld(t)
 	w.defaultRole("edit")
@@ -189,8 +189,8 @@ func TestDocumentAccess_WhatMayNotBeSavedOrSentIsRefused(t *testing.T) {
 }
 
 // TestDocumentAccess_NoListOfPagesHoldsOne holds ADR-0436 decision 4
-// against every list a released app fills its screens from, and that the
-// templates list and the trash do.
+// against every list a released app fills its screens from, and that
+// the templates list and the trash do.
 func TestDocumentAccess_NoListOfPagesHoldsOne(t *testing.T) {
 	w := newAccessWorld(t)
 	w.defaultRole("edit")

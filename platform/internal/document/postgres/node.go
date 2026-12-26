@@ -492,9 +492,9 @@ func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, withou
 		})
 }
 
-// Templates implements document.NodeStore. A template is at the top, and
-// which page is one is told by its sheet, so the answer opens every page
-// there.
+// Templates implements document.NodeStore. A template is at the top,
+// and which page is one is told by its sheet, so the answer opens every
+// page there.
 func (s *Store) Templates(ctx context.Context, org grn.GRN) ([]document.Node, error) {
 	out := []document.Node{}
 	var after document.Cursor
@@ -522,9 +522,9 @@ func listed(nodes []document.Node) []document.Node {
 	return slices.DeleteFunc(nodes, document.Node.IsTemplate)
 }
 
-// untemplated reads with next until limit pages that are no template are
-// read or none is left, so that a reader that takes a short answer for
-// the last one is not misled.
+// untemplated reads with next until limit pages that are no template
+// are read or none is left, so that a reader that takes a short answer
+// for the last one is not misled.
 func untemplated(after document.Cursor, limit int, cursor func(document.Node) document.Cursor,
 	next func(after document.Cursor) ([]document.Node, error)) ([]document.Node, error) {
 	var out []document.Node
