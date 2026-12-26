@@ -2,9 +2,11 @@ package integration_test
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -279,65 +281,71 @@ func TestChatStore_ADeletionWaitsForATurnBeingTaken(t *testing.T) {
 	assert.Len(t, names, 1)
 }
 
-// TestChatStore_ADeletionStoppedByADeadlockIsMadeAgain holds that a
-// turn posted after the deletion locked the chat's turns, and answered
-// meanwhile, does not fail the deletion PostgreSQL stops.
-func TestChatStore_ADeletionStoppedByADeadlockIsMadeAgain(t *testing.T) {
-	ctx := context.Background()
-	c := newChatBots(t, "chatlock")
-	helper := c.helper.String()
-	c.say(t, c.ada, helper, "one")
-	const lockOrg = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`
-
-	// Holds the deletion where it has locked the turns and not yet the chat.
-	hold, err := c.world.pool.Begin(ctx)
-	require.NoError(t, err)
-	defer func() { _ = hold.Rollback(ctx) }()
-	_, err = hold.Exec(ctx, lockOrg, c.world.org.String())
-	require.NoError(t, err)
-
-	done := make(chan error, 1)
-	go func() { done <- c.store.Delete(ctx, c.world.org, c.ada, helper) }()
-	waiting := func(n int) {
-		require.Eventually(t, func() bool {
-			var got int
-			err := c.world.pool.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
-				AND (classid::bigint << 32 | objid::bigint) = hashtextextended($1, 0)`, c.world.org.String()).Scan(&got)
-			return err == nil && got == n
-		}, 5*time.Second, 10*time.Millisecond)
+// TestChatStore_ADeletionAndTheEndOfATurnLockInOneOrder holds that a
+// turn posted while a deletion waits for the organization's chat, and
+// answered or acknowledged meanwhile, is a deadlock with neither: both
+// are made, and the chat goes with that turn.
+func TestChatStore_ADeletionAndTheEndOfATurnLockInOneOrder(t *testing.T) {
+	ends := map[string]func(ctx context.Context, c chatBots, store *chatpg.Store, turn, cursor string) error{
+		"answered": func(ctx context.Context, c chatBots, store *chatpg.Store, turn, _ string) error {
+			_, _, err := store.ReplyTurn(ctx, c.helper, turn, "an answer")
+			return err
+		},
+		"acknowledged": func(ctx context.Context, c chatBots, store *chatpg.Store, _, cursor string) error {
+			return store.CompleteTurn(ctx, c.helper, cursor)
+		},
 	}
-	waiting(1)
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			c := newChatBots(t, "chatlock")
+			helper, org := c.helper.String(), c.world.org.String()
+			c.say(t, c.ada, helper, "one")
+			seen := &deadlocks{}
+			store := chatpg.New(connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), func(cfg *pgxpool.Config) {
+				cfg.ConnConfig.Tracer = seen
+				cfg.ConnConfig.RuntimeParams["deadlock_timeout"] = "50ms"
+			}))
 
-	// A message and its turn that the deletion did not see, written
-	// without the chat's lock as this test holds it.
-	var late string
-	require.NoError(t, c.world.pool.QueryRow(ctx, `INSERT INTO org_messages (org_grn, sender_grn, recipient_grn, to_group, body)
-		VALUES ($1, $2, $3, false, 'late') RETURNING id`, c.world.org.String(), c.ada, helper).Scan(&late))
-	_, err = c.world.pool.Exec(ctx, `INSERT INTO bot_chat_turns (org_grn, bot_grn, message_id, message_seq)
-		SELECT org_grn, $2, id, seq FROM org_messages WHERE id = $1`, late, helper)
-	require.NoError(t, err)
+			// Holds the deletion where it has locked the turns and not yet the chat.
+			hold, err := c.world.pool.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = hold.Rollback(ctx) }()
+			_, err = hold.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, org)
+			require.NoError(t, err)
+			waiting := func(n int) {
+				t.Helper()
+				require.Eventually(t, func() bool {
+					var got int
+					err := c.world.pool.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+						AND (classid::bigint << 32 | objid::bigint) = hashtextextended($1, 0)`, org).Scan(&got)
+					return err == nil && got == n
+				}, 5*time.Second, 10*time.Millisecond)
+			}
+			deleted := make(chan error, 1)
+			go func() { deleted <- store.Delete(ctx, c.world.org, c.ada, helper) }()
+			waiting(1)
 
-	answer, err := c.world.pool.Begin(ctx)
-	require.NoError(t, err)
-	defer func() { _ = answer.Rollback(ctx) }()
-	// The answer never looks for the deadlock, so the deletion is stopped.
-	_, err = answer.Exec(ctx, `SET LOCAL deadlock_timeout = '30s'`)
-	require.NoError(t, err)
-	_, err = answer.Exec(ctx, `SELECT 1 FROM bot_chat_turns WHERE message_id = $1 FOR UPDATE`, late)
-	require.NoError(t, err)
-	answered := make(chan error, 1)
-	go func() {
-		_, err := answer.Exec(ctx, lockOrg, c.world.org.String())
-		if err == nil {
-			err = answer.Commit(ctx)
-		}
-		answered <- err
-	}()
-	waiting(2)
+			// A message and its turn, handed out, that the deletion did not
+			// see, written without the chat's lock as this test holds it.
+			var message, turn, cursor string
+			require.NoError(t, c.world.pool.QueryRow(ctx, `INSERT INTO org_messages (org_grn, sender_grn, recipient_grn, to_group, body)
+				VALUES ($1, $2, $3, false, 'late') RETURNING id::text`, org, c.ada, helper).Scan(&message))
+			require.NoError(t, c.world.pool.QueryRow(ctx, `INSERT INTO bot_chat_turns
+					(org_grn, bot_grn, message_id, message_seq, attempts, claim_id, claim_holder, claim_expires_at)
+				SELECT org_grn, recipient_grn, id, seq, 1, gen_random_uuid(), 'holder', now() + interval '1 minute' FROM org_messages WHERE id = $1
+				RETURNING id::text, claim_id::text`, message).Scan(&turn, &cursor))
+			ended := make(chan error, 1)
+			go func() { ended <- end(ctx, c, store, turn, cursor) }()
+			waiting(2)
 
-	require.NoError(t, hold.Commit(ctx))
-	require.NoError(t, <-answered)
-	require.NoError(t, <-done)
-	got, _ := c.of(t, c.ada)
-	assert.NotContains(t, got, helper)
+			require.NoError(t, hold.Commit(ctx))
+			assert.NoError(t, <-ended)
+			assert.NoError(t, <-deleted)
+			assert.Zero(t, seen.seen.Load(), "deadlocks")
+			assert.Zero(t, countRows(t, c.world.pool, `SELECT count(*) FROM bot_chat_turns WHERE bot_grn = $1`, helper))
+			got, _ := c.of(t, c.ada)
+			assert.NotContains(t, got, helper)
+		})
+	}
 }

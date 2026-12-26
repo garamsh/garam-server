@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"math"
 	"strconv"
 	"time"
@@ -302,8 +303,9 @@ func (s *Store) SetSettings(ctx context.Context, org grn.GRN, me, with string, s
 // outlived the chat.
 //
 // A turn of a message posted after the turns were locked is not among
-// them, so a reply to it can deadlock with the deletion; the deletion
-// PostgreSQL ends for it is run again.
+// them. It is locked once the chat is, without waiting: where a reply or
+// a claim holds it, the deletion lets go of every lock and starts again,
+// since whoever holds the turn may be waiting for the chat.
 func (s *Store) Delete(ctx context.Context, org grn.GRN, me, bot string) error {
 	return s.deleteChat(ctx, org.String(), me, bot, true)
 }
@@ -326,16 +328,16 @@ func (s *Store) EraseOf(ctx context.Context, who grn.GRN) error {
 // deleteChat deletes the chat of me and bot, with what is kept of it. With
 // none there it answers ErrNoChat and deletes nothing where wanted says so.
 func (s *Store) deleteChat(ctx context.Context, org, me, bot string, wanted bool) error {
-	for attempt := 1; ; attempt++ {
-		err := s.deleteOnce(ctx, org, me, bot, wanted)
-		if attempt == deleteAttempts || !pgxerr.IsDeadlock(err) {
+	for {
+		if err := s.deleteOnce(ctx, org, me, bot, wanted); !errors.Is(err, errTurnHeld) {
 			return err
 		}
 	}
 }
 
-// deleteAttempts bounds how often a deletion ended by a deadlock is run.
-const deleteAttempts = 3
+// errTurnHeld is that somebody holds a turn of the chat that was posted
+// after its deletion locked the others.
+var errTurnHeld = errors.New("a turn of the chat is held")
 
 func (s *Store) deleteOnce(ctx context.Context, org, me, bot string, wanted bool) error {
 	return s.inTx(ctx, "delete chat", func(q *db.Queries) error {
@@ -344,6 +346,13 @@ func (s *Store) deleteOnce(ctx context.Context, org, me, bot string, wanted bool
 		}
 		if err := q.LockOrgChat(ctx, org); err != nil {
 			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
+		}
+		_, err := q.LockLateChatTurns(ctx, db.LockLateChatTurnsParams{OrgGrn: org, BotGrn: bot, PersonGrn: me})
+		if pgxerr.IsLockTimeout(err) {
+			return errTurnHeld
+		}
+		if err != nil {
+			return pgxerr.Classify(err, "lock the chat's late turns", nil, nil)
 		}
 		n, err := q.DeleteDirectChat(ctx, db.DeleteDirectChatParams{OrgGrn: org, Me: me, Peer: bot})
 		if err != nil {

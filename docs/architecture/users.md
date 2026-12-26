@@ -125,6 +125,35 @@ and erased since, and which organizations were deleted, by
 every column that can hold a person, words or bytes, and a test fails
 for a column in none of its lists.
 
+## Webhooks of a person's automations
+
+An automation is on the person's PC, and garam knows its identifier
+alone. A webhook is an address outside garam that is to start one
+(garam ADR-0428, `platform/internal/webhook`).
+
+- **A webhook is its bot's record's.** `webhooks` names a row of
+  `personal_bots`, whose owner is the webhook's, and goes with it, so
+  with the person. A person has 10, and an automation one, which may
+  change its bot.
+- **An address holds 128 random bits**, the row's `id` in hex. No log
+  or error holds it.
+- **The secret and what a request says are sealed** under the person's
+  own space key, with the information string `seal.Webhooks`, bound to
+  the person, the webhook, the column, the row and the key's version.
+  Where the key cannot be had nothing is kept. The resealing knows both
+  tables and leaves them sealed when the pages are unsealed.
+- **A request is kept once for each signature**, for as long as its
+  secret stands: `webhook_requests` keeps the signature when what was
+  sent is deleted, which is when the PC has it or after 7 days. At most
+  20 wait at a webhook, and 100 of a person's are kept in 24 hours. A
+  new secret deletes them all, and one that was checked against the
+  secret before is not kept. What a new secret or a deletion takes goes
+  out of the day's 100 as well, which the person alone can bring about.
+- **A request that does not open is emptied** when its PC asks for it,
+  and the next one is answered. Where the key cannot be had it stays.
+- **Decided and not built:** no route takes a request or answers a
+  webhook, and nothing deletes what is 7 days old yet.
+
 ## Memberships, names and settings
 
 A user can belong to multiple orgs; membership is recorded only in the

@@ -979,6 +979,40 @@ func (q *Queries) LockChatTurns(ctx context.Context, arg LockChatTurnsParams) ([
 	return items, nil
 }
 
+const lockLateChatTurns = `-- name: LockLateChatTurns :many
+SELECT t.id FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.org_grn = $1 AND t.bot_grn = $2 AND m.sender_grn = $3
+FOR UPDATE OF t NOWAIT
+`
+
+type LockLateChatTurnsParams struct {
+	OrgGrn    string
+	BotGrn    string
+	PersonGrn string
+}
+
+// The turns of LockChatTurns again, with those posted since, and an
+// error where another transaction holds one.
+func (q *Queries) LockLateChatTurns(ctx context.Context, arg LockLateChatTurnsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockLateChatTurns, arg.OrgGrn, arg.BotGrn, arg.PersonGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockOrgChat = `-- name: LockOrgChat :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
