@@ -7975,6 +7975,43 @@ type IamPolicyBody struct {
 	Text     *string       `json:"text,omitempty"`
 }
 
+// IamPolicyCheck A draft to check, with `text` or `choices` and not both.
+type IamPolicyCheck struct {
+	// Choices What a policy says, as choices. Within `who`, `actions` and `where` any one suffices, every entry of `when` must hold, and the four lists all hold. An empty list leaves its part open. A permit's `where` is never empty.
+	Choices *IamPolicyChoices `json:"choices,omitempty"`
+	Kind    IamPolicyKind     `json:"kind"`
+	Text    *string           `json:"text,omitempty"`
+}
+
+// IamPolicyCheckResult defines model for IamPolicyCheckResult.
+type IamPolicyCheckResult struct {
+	// Choices What a policy says, as choices. Within `who`, `actions` and `where` any one suffices, every entry of `when` must hold, and the four lists all hold. An empty list leaves its part open. A permit's `where` is never empty.
+	Choices *IamPolicyChoices `json:"choices,omitempty"`
+
+	// Problems With any, `choices` and `text` are absent.
+	Problems []IamPolicyProblem `json:"problems"`
+
+	// Text The policy laid out, or written from the choices.
+	Text *string `json:"text,omitempty"`
+}
+
+// IamPolicyChoices What a policy says, as choices. Within `who`, `actions` and `where` any one suffices, every entry of `when` must hold, and the four lists all hold. An empty list leaves its part open. A permit's `where` is never empty.
+type IamPolicyChoices struct {
+	Actions []string             `json:"actions"`
+	When    []IamPolicyCondition `json:"when"`
+	Where   []IamPolicyTarget    `json:"where"`
+	Who     []IamPolicyTarget    `json:"who"`
+}
+
+// IamPolicyCondition defines model for IamPolicyCondition.
+type IamPolicyCondition struct {
+	// Key A context key the manifests declare, as `tool`.
+	Key string `json:"key"`
+
+	// Value What the key equals.
+	Value string `json:"value"`
+}
+
 // IamPolicyCreate defines model for IamPolicyCreate.
 type IamPolicyCreate struct {
 	// Body What one version says: `text` for a guardrail (one Cedar `forbid`) or a permit (one Cedar `permit`), `roleLink` for a role link. The service validates the Cedar text; the platform refuses only the role links it derives from a membership.
@@ -7990,8 +8027,36 @@ type IamPolicyDetail struct {
 	Versions []IamPolicyVersion `json:"versions"`
 }
 
+// IamPolicyEntity defines model for IamPolicyEntity.
+type IamPolicyEntity struct {
+	Grn string `json:"grn"`
+
+	// Type The entity's type as the policy names it, as `Iam::User` or `Iam::OrgMembers`.
+	Type string `json:"type"`
+}
+
 // IamPolicyKind defines model for IamPolicyKind.
 type IamPolicyKind string
+
+// IamPolicyProblem defines model for IamPolicyProblem.
+type IamPolicyProblem struct {
+	Column *int32 `json:"column,omitempty"`
+
+	// Line Present with `column` where the fault has a place in `text`.
+	Line *int32 `json:"line,omitempty"`
+
+	// Message The words a save refuses with.
+	Message string `json:"message"`
+}
+
+// IamPolicyTarget One item of who or of where: `entity` alone is that one, `within` alone is all that are in it, `kind` alone is all of that type, and `kind` with `within` is all of that type in it. No other combination is one.
+type IamPolicyTarget struct {
+	Entity *IamPolicyEntity `json:"entity,omitempty"`
+
+	// Kind An entity type, as `Iam::User`.
+	Kind   *string          `json:"kind,omitempty"`
+	Within *IamPolicyEntity `json:"within,omitempty"`
+}
 
 // IamPolicyVersion defines model for IamPolicyVersion.
 type IamPolicyVersion struct {
@@ -12295,6 +12360,9 @@ type AddGroupMemberJSONRequestBody = MemberRef
 // CreateIamPolicyJSONRequestBody defines body for CreateIamPolicy for application/json ContentType.
 type CreateIamPolicyJSONRequestBody = IamPolicyCreate
 
+// CheckIamPolicyJSONRequestBody defines body for CheckIamPolicy for application/json ContentType.
+type CheckIamPolicyJSONRequestBody = IamPolicyCheck
+
 // RollbackIamPolicyJSONRequestBody defines body for RollbackIamPolicy for application/json ContentType.
 type RollbackIamPolicyJSONRequestBody = PolicyRollback
 
@@ -13517,6 +13585,9 @@ type ServerInterface interface {
 	// CreateIamPolicy Write an organization's role link, guardrail or permit.
 	// (POST /v1/orgs/{org}/iam-policies)
 	CreateIamPolicy(w http.ResponseWriter, r *http.Request, org Org)
+	// CheckIamPolicy Check a guardrail or a permit without saving it, and read it into choices.
+	// (POST /v1/orgs/{org}/iam-policies/check)
+	CheckIamPolicy(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteIamPolicy Delete a role link, guardrail or permit.
 	// (DELETE /v1/orgs/{org}/iam-policies/{iamPolicy})
 	DeleteIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
@@ -23668,6 +23739,32 @@ func (siw *ServerInterfaceWrapper) CreateIamPolicy(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// CheckIamPolicy operation middleware
+func (siw *ServerInterfaceWrapper) CheckIamPolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckIamPolicy(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteIamPolicy operation middleware
 func (siw *ServerInterfaceWrapper) DeleteIamPolicy(w http.ResponseWriter, r *http.Request) {
 
@@ -31653,6 +31750,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/operation-authorities", wrapper.MintOperationAuthority)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies", wrapper.ListIamPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies", wrapper.CreateIamPolicy)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/check", wrapper.CheckIamPolicy)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.DeleteIamPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.GetIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}/versions", wrapper.CreateIamPolicyVersion)

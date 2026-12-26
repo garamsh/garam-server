@@ -1163,7 +1163,9 @@ organization role stays the membership's.
 permit's or guardrail's text, or choices, asks the right a write asks,
 runs the write's checks and answers the problems by place, the text
 laid out, and choices only where writing them gives the same policy.
-Decided and not yet built: the platform relaying it
+The platform relays it from
+`checkIamPolicy`, holds one person to 60 checks a minute in each
+replica, and keeps nothing of it
 ([ADR-0427](./adr/0427-the-policy-service-reads-a-permit-or-guardrail-into-choices-and-answers-them-only-where-writing-them-gives-the-same-policy.md)).
 
 **The earlier engine's policy endpoints are removed.**
