@@ -461,31 +461,40 @@ func TestChatStore_StoppedSuggestionsOutliveTheChat(t *testing.T) {
 	assert.False(t, archived)
 }
 
-// TestChatSettings_GoWithTheBot holds that whichever way a bot goes, the
-// settings every person kept of their chat with it go too, a stop of its
-// suggestions with them, and another bot's stay.
-func TestChatSettings_GoWithTheBot(t *testing.T) {
+// TestChatSettings_StayWhenTheBotGoes holds that whichever way a bot
+// goes, the name and the archiving a person set on their chat with it
+// stay, and that they still set them anew.
+func TestChatSettings_StayWhenTheBotGoes(t *testing.T) {
+	ctx := context.Background()
 	c := newChatBots(t, "chatbotgone")
 	org, pool := c.world.org.String(), c.world.pool
+	helper := c.helper.String()
 	registered := grn.New(c.world.org.Identifier, "bot", "registered-gone").String()
 	personal := "grn:root/iam/bot/personal-gone"
 	execSQL(t, pool, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
 		VALUES ($1, $2, $3, 'Reviewer', 'active', 'on_this_pc', 'Reads.', 1)`, registered, org, c.ada)
 	execSQL(t, pool, `INSERT INTO personal_bots (grn, owner_grn, name) VALUES ($1, $2, 'Mine')`, personal, c.ada)
-	for _, bot := range []string{c.helper.String(), c.qa.String(), registered, personal} {
-		for _, who := range []string{c.ada, c.bob} {
-			execSQL(t, pool, `INSERT INTO org_chat_settings (org_grn, owner_grn, conversation, suggest_off) VALUES ($1, $2, $3, true)`, org, who, bot)
-		}
-	}
-	of := func(bot string) int {
-		return countRows(t, pool, `SELECT count(*) FROM org_chat_settings WHERE conversation = $1`, bot)
+	c.say(t, c.ada, helper, "one")
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, set("Release", true)))
+	for _, bot := range []string{registered, personal} {
+		execSQL(t, pool, `INSERT INTO org_chat_settings (org_grn, owner_grn, conversation, name, archived)
+			VALUES ($1, $2, $3, 'Release', true)`, org, c.ada, bot)
 	}
 
 	c.removeHelp()
-	assert.Zero(t, of(c.helper.String()), "a declaration tombstoned")
 	execSQL(t, pool, `DELETE FROM registered_bots WHERE grn = $1`, registered)
-	assert.Zero(t, of(registered), "a registration deleted")
 	execSQL(t, pool, `DELETE FROM personal_bots WHERE grn = $1`, personal)
-	assert.Zero(t, of(personal), "a personal bot deleted")
-	assert.Equal(t, 2, of(c.qa.String()), "a bot that stays")
+
+	for _, bot := range []string{helper, registered, personal} {
+		assert.Equal(t, 1, countRows(t, pool,
+			`SELECT count(*) FROM org_chat_settings WHERE conversation = $1 AND name = 'Release' AND archived`, bot), bot)
+	}
+	got, _ := c.of(t, c.ada)
+	assert.Equal(t, "Release", got[helper].Name)
+	assert.True(t, got[helper].Archived)
+
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, set("Old release", false)))
+	got, _ = c.of(t, c.ada)
+	assert.Equal(t, "Old release", got[helper].Name)
+	assert.False(t, got[helper].Archived)
 }

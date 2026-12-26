@@ -32,8 +32,9 @@ reply (`serve machine`) is not the one that answers a person's read
    turn says whether its person sees suggestions, so a bot is not asked
    for one nobody reads, and a reply's suggestion is dropped where they
    do not. They may stop it before the first message, and deleting the
-   chat leaves it stopped. The setting goes with the person's account
-   and, with the chat's other settings, with the bot.
+   chat leaves it stopped. The setting goes with the person's account.
+   A deleted bot's chat keeps it, with the name and the archiving set on
+   it, which the person still changes.
 4. **Only a line of at most 500 bytes in which every character is seen
    as itself is passed on**, and a suggestion that cannot be announced never refuses
    the reply.
