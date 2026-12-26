@@ -2,17 +2,21 @@ package postgres
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/lapsing"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/errorx"
@@ -27,17 +31,26 @@ const LiveChannel = "garam_live_update"
 // loses the next ones.
 const followBuffer = 64
 
+// A process hands its followers no more than cursorsASecond places of
+// one connection, and counts at most cursorCounted connections.
+const (
+	cursorsASecond = 5
+	cursorCounted  = 10_000
+)
+
 // liveAnnouncement is what a notification carries: which node something
 // happened to, and either the revision it kept an update at, the bot
-// that marked its blocks, or the page whose fields or place changed.
-// The update and the marks are read from their tables, since a
-// notification takes under 8000 bytes and either may be larger.
+// that marked its blocks, the page whose fields or place changed, or a
+// person's place in it. The update and the marks are read from their
+// tables, since a notification takes under 8000 bytes and either may be
+// larger. A place has no table, so it travels here, sealed (ADR-0428).
 type liveAnnouncement struct {
 	Node     string `json:"node"`
 	Revision int64  `json:"revision,omitempty"`
 	Writing  string `json:"writing,omitempty"`
 	Page     string `json:"page,omitempty"`
 	Version  int    `json:"version,omitempty"`
+	Cursor   string `json:"cursor,omitempty"`
 }
 
 // Feed delivers the updates kept for a node to the streams open in this
@@ -47,6 +60,10 @@ type liveAnnouncement struct {
 type Feed struct {
 	pool *pgxpool.Pool
 	keys *seal.Keyring
+	// cursors seals the places announced between processes; nil
+	// announces none.
+	cursors ca.Sealer
+	passed  *lapsing.Map[int]
 
 	mu        sync.Mutex
 	followers map[string]map[*follower]struct{}
@@ -61,8 +78,47 @@ var _ document.LiveFeed = (*Feed)(nil)
 // NewFeed constructs a Feed over pool, which opens the updates with
 // keys. It delivers while it is listened to.
 func NewFeed(pool *pgxpool.Pool, keys *seal.Keyring) *Feed {
-	return &Feed{pool: pool, keys: keys, followers: map[string]map[*follower]struct{}{}}
+	return &Feed{pool: pool, keys: keys, followers: map[string]map[*follower]struct{}{},
+		passed: lapsing.New[int](time.Second, cursorCounted, nil)}
 }
+
+// WithCursorSealer gives the Feed what seals the places announced, whose
+// key every process that announces or listens must share.
+func (f *Feed) WithCursorSealer(sealer ca.Sealer) *Feed {
+	f.cursors = sealer
+	return f
+}
+
+// AnnounceCaret implements document.CaretAnnouncer.
+func (f *Feed) AnnounceCaret(ctx context.Context, node string, c document.Caret) error {
+	if f.cursors == nil {
+		return errorx.New(errorx.KindUnavailable, "cursors are not configured")
+	}
+	id, err := uuid.Parse(node)
+	if err != nil {
+		return document.ErrUnknownNode
+	}
+	plain, err := json.Marshal(c)
+	if err != nil {
+		return errorx.New(errorx.KindInternal, "cursor: encode")
+	}
+	sealed, err := f.cursors.Seal(ctx, cursorBinding(id.String()), plain)
+	if err != nil {
+		return errorx.New(errorx.KindInternal, "cursor: seal")
+	}
+	payload, err := json.Marshal(liveAnnouncement{Node: id.String(), Cursor: base64.StdEncoding.EncodeToString(sealed)})
+	if err != nil {
+		return errorx.New(errorx.KindInternal, "cursor: encode")
+	}
+	if _, err := f.pool.Exec(ctx, "SELECT pg_notify($1, $2)", LiveChannel, string(payload)); err != nil {
+		return errorx.Wrap(err, "cursor: announce", errorx.KindUnavailable)
+	}
+	return nil
+}
+
+// cursorBinding names where a sealed place belongs, so one does not
+// open as another node's.
+func cursorBinding(node string) []byte { return []byte(LiveChannel + " cursor " + node) }
 
 // Follow implements document.LiveFeed.
 func (f *Feed) Follow(ctx context.Context, node string) (<-chan document.LiveEvent, func()) {
@@ -104,6 +160,10 @@ func (f *Feed) deliver(node string, e document.LiveEvent) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for fl := range f.followers[node] {
+		// A follower that is behind loses places before updates.
+		if e.Caret != nil && len(fl.events) >= followBuffer/2 {
+			continue
+		}
 		select {
 		case fl.events <- e:
 		default:
@@ -153,6 +213,8 @@ func (f *Feed) Receive(ctx context.Context) error {
 // gap, and followers catch up.
 func (f *Feed) tell(ctx context.Context, a liveAnnouncement, id pgtype.UUID) {
 	switch {
+	case a.Cursor != "":
+		f.tellCursor(ctx, a)
 	case a.Page != "":
 		f.deliver(a.Node, document.LiveEvent{Page: &document.PageChange{ID: a.Page, Version: a.Version}})
 	case a.Writing != "":
@@ -173,6 +235,29 @@ func (f *Feed) tell(ctx context.Context, a liveAnnouncement, id pgtype.UUID) {
 			return
 		}
 		f.deliver(a.Node, document.LiveEvent{Update: data, Revision: a.Revision})
+	}
+}
+
+// tellCursor opens the place a carries and hands it to the node's
+// followers. One that does not open is dropped.
+func (f *Feed) tellCursor(ctx context.Context, a liveAnnouncement) {
+	if f.cursors == nil {
+		return
+	}
+	var c document.Caret
+	sealed, err := base64.StdEncoding.DecodeString(a.Cursor)
+	if err == nil {
+		var plain []byte
+		if plain, err = f.cursors.Open(ctx, cursorBinding(a.Node), sealed); err == nil {
+			err = json.Unmarshal(plain, &c)
+		}
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "live feed: a place did not open")
+		return
+	}
+	if lapsing.Take(f.passed, c.Connection, cursorsASecond) {
+		f.deliver(a.Node, document.LiveEvent{Caret: &c})
 	}
 }
 

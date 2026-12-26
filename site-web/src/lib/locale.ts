@@ -29,7 +29,8 @@ export function browserLocale(acceptLanguage: string | null): Locale {
 }
 
 /**
- * The language a path is served in. The privacy page and the terms are
+ * The language a path is served in. The privacy page and the terms, and
+ * their other versions at `/previous` and `/upcoming` below each, are
  * written once per language, each at its own address, and `/abuse` in
  * English alone, so their language is the address's; every other page
  * follows the browser.
@@ -38,8 +39,9 @@ export function localeOfPath(
   pathname: string,
   acceptLanguage: string | null,
 ): Locale {
-  if (pathname === "/privacy/ko" || pathname === "/terms/ko") return "ko";
-  if (pathname === "/privacy" || pathname === "/terms" || pathname === "/abuse")
+  const page = pathname.replace(/\/(previous|upcoming)$/, "");
+  if (page === "/privacy/ko" || page === "/terms/ko") return "ko";
+  if (page === "/privacy" || page === "/terms" || pathname === "/abuse")
     return "en";
   return browserLocale(acceptLanguage);
 }

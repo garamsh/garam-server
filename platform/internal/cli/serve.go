@@ -212,7 +212,7 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
-	})
+	}).OnAnswered(chatpg.TaskAnswered)
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
@@ -237,7 +237,11 @@ func serveAPI(cmd *cobra.Command) error {
 	go documents.RunSealing(ctx, sealingEvery, sealing, unsealed.set)
 	// An update kept by any process reaches the streams open here
 	// (ADR-0338).
-	liveFeed := documentpg.NewFeed(pool, keys)
+	cursorSealer, err := processSealer("garam cowork cursor")
+	if err != nil {
+		return err
+	}
+	liveFeed := documentpg.NewFeed(pool, keys).WithCursorSealer(cursorSealer)
 	presences := presencepg.New(pool)
 	// A change of presence kept by any process reaches the streams open
 	// here over the feed's one connection (ADR-0395 decision 4).
@@ -341,6 +345,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool, documents)).
+		WithChatCards(chatpg.NewCards(documents)).
 		WithSuggestions(suggested, suggestions).
 		WithChatWorks(chatpg.NewWorks(documents.Scoped(seal.Conversations), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
 		WithWorkNames(names).

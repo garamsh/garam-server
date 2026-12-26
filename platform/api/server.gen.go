@@ -5678,6 +5678,15 @@ type CoworkCopyWrite struct {
 	Version int `json:"version"`
 }
 
+// CoworkCursor defines model for CoworkCursor.
+type CoworkCursor struct {
+	// At A Yjs relative position in the node's `content` text, base64 of 200 bytes at most. Absent takes the cursor away.
+	At *[]byte `json:"at,omitempty"`
+
+	// Connection An ID the editor made for this open screen. It tells the person's screens apart, and two people's never meet.
+	Connection openapi_types.UUID `json:"connection"`
+}
+
 // CoworkDateValue A date: a day as `YYYY-MM-DD` or a time in RFC 3339, and an end of the same form not before it.
 type CoworkDateValue struct {
 	End   *string `json:"end,omitempty"`
@@ -5904,6 +5913,24 @@ type CoworkFilesUsage struct {
 
 // CoworkFilterOperator How a condition compares. A text takes `is`, `is_not`, `contains` and `does_not_contain`, ignoring case; a number `is`, `is_not` and the four comparisons; a checkbox `is`; a date `is`, `before`, `after`, `on_or_before` and `on_or_after`, by the time it covers in the query's time zone; a person, a status and a select `is` and `is_not`; people `contains` and `does_not_contain`. Every kind but a checkbox takes `is_empty` and `is_not_empty`, which carry no value (ADR-0363).
 type CoworkFilterOperator string
+
+// CoworkLiveCursor The `data` of a `cursor` event of `streamCoworkLive`: where a person's screen is. A later event of the same `connection` replaces it.
+type CoworkLiveCursor struct {
+	// At The position as sent, which garam does not read. Absent says the cursor is gone. A reader drops one it cannot read.
+	At *[]byte `json:"at,omitempty"`
+
+	// Color The same for one person everywhere.
+	Color int `json:"color"`
+
+	// Connection The screen the cursor is of, made by garam from the person and the ID their editor sent.
+	Connection string `json:"connection"`
+
+	// Name What a comment or a task calls the person.
+	Name string `json:"name"`
+
+	// Person The GRN of the person.
+	Person string `json:"person"`
+}
 
 // CoworkLiveEvent defines model for CoworkLiveEvent.
 type CoworkLiveEvent struct {
@@ -6389,8 +6416,12 @@ type CoworkPageDraft struct {
 	After *string `json:"after,omitempty"`
 	Body  *string `json:"body,omitempty"`
 
-	// Drawer Makes the page a drawer: its sheet is marked and has a list as its first view. Refused with 400 `cowork.drawer` under a `parent` or with a `kind` other than `page` (ADR-0388).
+	// Drawer The name `folder` had before ADR-0439, read where `folder` is absent; its refusal is `cowork.drawer`. A draft whose two differ is refused with 400 `cowork.folder`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *bool `json:"drawer,omitempty"`
+
+	// Folder Makes the page a folder: its sheet is marked and has a list as its first view. Refused with 400 `cowork.folder` under a `parent` or with a `kind` other than `page` (ADR-0388).
+	Folder *bool `json:"folder,omitempty"`
 
 	// Kind What a page's body is. Any kind holds children, values and a sheet (ADR-0356).
 	Kind *CoworkPageKind `json:"kind,omitempty"`
@@ -6444,8 +6475,12 @@ type CoworkPageKind string
 
 // CoworkPageList defines model for CoworkPageList.
 type CoworkPageList struct {
-	// Drawers Sent `true` by a server that knows drawers (ADR-0388). Absent means it is not known whether the server does.
+	// Drawers The name `folders` had before ADR-0439, sent with its value.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawers *bool `json:"drawers,omitempty"`
+
+	// Folders Sent `true` by a server that knows folders (ADR-0388). Absent, with `drawers` absent too, means it is not known whether the server does.
+	Folders *bool `json:"folders,omitempty"`
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string      `json:"nextPageToken,omitempty"`
@@ -6998,8 +7033,12 @@ type CoworkSharing struct {
 
 // CoworkSheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 type CoworkSheet struct {
-	// Drawer Marks the page a drawer, which a page at the top is drawn as (ADR-0388). A sheet written without the field leaves the mark as it is; `false` clears it.
+	// Drawer The name `folder` had before ADR-0439. Answered with the value of `folder` and read where `folder` is absent; a sheet whose two differ is refused with 400 `cowork.folder`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *bool `json:"drawer,omitempty"`
+
+	// Folder Marks the page a folder, which a page at the top is drawn as (ADR-0388). A sheet written without the mark, under this name or `drawer`, leaves it as it is; `false` clears it.
+	Folder *bool `json:"folder,omitempty"`
 
 	// OwnProperties The properties this page alone has, which its children do not. A sheet written without the field keeps them; an empty list takes them away. A page's sheet is always answered with the list, empty where it has none, and a screen offers a page at the top a property only where the answer carries it (ADR-0409).
 	OwnProperties *[]CoworkPropertyDefinition `json:"ownProperties,omitempty"`
@@ -11235,6 +11274,18 @@ type DeletePersonalBotParams struct {
 	Pc *PersonalBotPC `form:"pc,omitempty" json:"pc,omitempty"`
 }
 
+// ListMyChatCardsParams defines parameters for ListMyChatCards.
+type ListMyChatCardsParams struct {
+	// OnlyOrg Reads this organization alone, by its identifier. One the caller is not an active member of is 404, as one that is not there. A garam that does not read it answers for every organization, and its answer has no `orgs`.
+	OnlyOrg *OnlyOrg `form:"org,omitempty" json:"org,omitempty"`
+
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListMyChatsParams defines parameters for ListMyChats.
 type ListMyChatsParams struct {
 	// OnlyOrg Reads this organization alone, by its identifier. One the caller is not an active member of is 404, as one that is not there. A garam that does not read it answers for every organization, and its answer has no `orgs`.
@@ -11463,6 +11514,18 @@ type ListChatsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ListChatCardsParams defines parameters for ListChatCards.
+type ListChatCardsParams struct {
+	// With The GRN of the other member or bot, or of the group.
+	With ChatWith `form:"with" json:"with"`
+
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListChatMessagesParams defines parameters for ListChatMessages.
 type ListChatMessagesParams struct {
 	// With The GRN of the other member or bot, or of the group.
@@ -11678,7 +11741,7 @@ type ListCoworkPagesParams struct {
 	// Trashed List the trash rather than a page's children.
 	Trashed *bool `form:"trashed,omitempty" json:"trashed,omitempty"`
 
-	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no drawer, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent`, `trashed` or `files`.
+	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no folder, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent`, `trashed` or `files`.
 	Recent *bool `form:"recent,omitempty" json:"recent,omitempty"`
 
 	// Files List the organization's pages that keep a file, wherever they lie, rather than a page's children: the latest changed first and those changed at one time by id, with no page in the trash and none of a bot's memory, and `parentTitle` where the caller may read the page above. Read on with `nextPageToken` until it is absent: a page the caller may not read is left out, so an answer may hold fewer than `pageSize`, even none, and still carry a token. A file changed while the list is read on moves ahead of where it is, and is met by reading from the start again. Not with `parent`, `trashed`, `recent` or `withoutFiles`.
@@ -12194,6 +12257,9 @@ type UpdateAppJSONRequestBody = AppChange
 // AddAppKeyJSONRequestBody defines body for AddAppKey for application/json ContentType.
 type AddAppKeyJSONRequestBody = AppKeyCreation
 
+// AskInBotChatJSONRequestBody defines body for AskInBotChat for application/json ContentType.
+type AskInBotChatJSONRequestBody = ChatCardDraft
+
 // RenameBotJSONRequestBody defines body for RenameBot for application/json ContentType.
 type RenameBotJSONRequestBody = BotPatch
 
@@ -12205,6 +12271,9 @@ type CheckBotPermissionsJSONRequestBody = BotPermissionCheckRequest
 
 // PutBotPluginsJSONRequestBody defines body for PutBotPlugins for application/json ContentType.
 type PutBotPluginsJSONRequestBody = BotPluginsWrite
+
+// AnswerChatCardJSONRequestBody defines body for AnswerChatCard for application/json ContentType.
+type AnswerChatCardJSONRequestBody = ChatCardAnswerDraft
 
 // PostChatMessageJSONRequestBody defines body for PostChatMessage for application/json ContentType.
 type PostChatMessageJSONRequestBody = ChatDraft
@@ -12258,6 +12327,9 @@ type CommentCoworkNodeJSONRequestBody = CoworkCommentDraft
 
 // ChangeCoworkCommentJSONRequestBody defines body for ChangeCoworkComment for application/json ContentType.
 type ChangeCoworkCommentJSONRequestBody = CoworkCommentChange
+
+// PutCoworkCursorJSONRequestBody defines body for PutCoworkCursor for application/json ContentType.
+type PutCoworkCursorJSONRequestBody = CoworkCursor
 
 // CatchUpCoworkLiveJSONRequestBody defines body for CatchUpCoworkLive for application/json ContentType.
 type CatchUpCoworkLiveJSONRequestBody = CoworkLiveVector
@@ -12874,6 +12946,9 @@ type ServerInterface interface {
 	// SwitchOffPersonalBot Switch one of the signed-in person's personal bots off.
 	// (PUT /v1/me/bots/{bot}/switch-off)
 	SwitchOffPersonalBot(w http.ResponseWriter, r *http.Request, personalBotSlug PersonalBotSlug)
+	// ListMyChatCards List the cards that wait for the caller, in every organization.
+	// (GET /v1/me/chat-cards)
+	ListMyChatCards(w http.ResponseWriter, r *http.Request, params ListMyChatCardsParams)
 	// ListMyChats List the caller's conversations in every organization.
 	// (GET /v1/me/chats)
 	ListMyChats(w http.ResponseWriter, r *http.Request, params ListMyChatsParams)
@@ -13072,6 +13147,9 @@ type ServerInterface interface {
 	// ListAuditRecords Read an organization's audit records, newest first.
 	// (GET /v1/orgs/{org}/audit-records)
 	ListAuditRecords(w http.ResponseWriter, r *http.Request, org Org, params ListAuditRecordsParams)
+	// AskInBotChat Ask the person of the chat turn the bot is working on with a card. Is a bot on a cluster.
+	// (POST /v1/orgs/{org}/bot-cards)
+	AskInBotChat(w http.ResponseWriter, r *http.Request, org Org)
 	// GetBotModelUsage Read the model usage of the organization's bots this month. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bot-model-usage)
 	GetBotModelUsage(w http.ResponseWriter, r *http.Request, org Org)
@@ -13158,6 +13236,12 @@ type ServerInterface interface {
 	// ListChatBots List the organization's cluster bots the caller may chat with. Requires `iam:chat.read`.
 	// (GET /v1/orgs/{org}/chat/bots)
 	ListChatBots(w http.ResponseWriter, r *http.Request, org Org)
+	// ListChatCards List the cards of one conversation. Requires `iam:chat.read`.
+	// (GET /v1/orgs/{org}/chat/cards)
+	ListChatCards(w http.ResponseWriter, r *http.Request, org Org, params ListChatCardsParams)
+	// AnswerChatCard Answer a card of the caller's chat. Requires `iam:chat.post` and `iam:bot.chat`.
+	// (POST /v1/orgs/{org}/chat/cards/{card}/answer)
+	AnswerChatCard(w http.ResponseWriter, r *http.Request, org Org, card string)
 	// ListChatMessages Read one conversation. Requires `iam:chat.read`.
 	// (GET /v1/orgs/{org}/chat/messages)
 	ListChatMessages(w http.ResponseWriter, r *http.Request, org Org, params ListChatMessagesParams)
@@ -13322,6 +13406,9 @@ type ServerInterface interface {
 	// JoinCoworkLive Open a page or a canvas for live editing. Requires `iam:document.write`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/live)
 	JoinCoworkLive(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
+	// PutCoworkCursor Say where the person is in a page or a canvas. Requires `iam:document.write`.
+	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/live/cursor)
+	PutCoworkCursor(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// CatchUpCoworkLive Receive what a page or a canvas holds that the editor does not. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/live/since)
 	CatchUpCoworkLive(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
@@ -15136,6 +15223,65 @@ func (siw *ServerInterfaceWrapper) SwitchOffPersonalBot(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SwitchOffPersonalBot(w, r, personalBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyChatCards operation middleware
+func (siw *ServerInterfaceWrapper) ListMyChatCards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyChatCardsParams
+
+	// ------------- Optional query parameter "org" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "org", r.URL.Query(), &params.OnlyOrg, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "org"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyChatCards(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17280,6 +17426,32 @@ func (siw *ServerInterfaceWrapper) ListAuditRecords(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// AskInBotChat operation middleware
+func (siw *ServerInterfaceWrapper) AskInBotChat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AskInBotChat(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetBotModelUsage operation middleware
 func (siw *ServerInterfaceWrapper) GetBotModelUsage(w http.ResponseWriter, r *http.Request) {
 
@@ -18394,6 +18566,109 @@ func (siw *ServerInterfaceWrapper) ListChatBots(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListChatBots(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListChatCards operation middleware
+func (siw *ServerInterfaceWrapper) ListChatCards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListChatCardsParams
+
+	// ------------- Required query parameter "with" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "with", r.URL.Query(), &params.With, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "with"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "with", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListChatCards(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerChatCard operation middleware
+func (siw *ServerInterfaceWrapper) AnswerChatCard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "card" -------------
+	var card string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "card", r.PathValue("card"), &card, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "card", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerChatCard(w, r, org, card)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20465,6 +20740,41 @@ func (siw *ServerInterfaceWrapper) JoinCoworkLive(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.JoinCoworkLive(w, r, org, coworkNodeID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutCoworkCursor operation middleware
+func (siw *ServerInterfaceWrapper) PutCoworkCursor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node" -------------
+	var coworkNodeID CoworkNodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &coworkNodeID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutCoworkCursor(w, r, org, coworkNodeID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31782,6 +32092,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/work-names", wrapper.ListMyWorkNames)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/work-names", wrapper.ReportMyWorkNames)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/chats", wrapper.ListMyChats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/chat-cards", wrapper.ListMyChatCards)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/team-mail", wrapper.ListMyTeamMail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/team-replies", wrapper.ListMyTeamReplies)
@@ -31885,6 +32196,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat/works/{message}", wrapper.GetChatWork)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/chat/works/{message}/stop", wrapper.StopChatWork)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat/work-stream", wrapper.FollowChatWork)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bot-cards", wrapper.AskInBotChat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat/cards", wrapper.ListChatCards)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/chat/cards/{card}/answer", wrapper.AnswerChatCard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes", wrapper.ListCoworkNodes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes", wrapper.CreateCoworkNode)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}", wrapper.TrashCoworkNode)
@@ -31894,6 +32208,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live/updates", wrapper.PushCoworkLive)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live/since", wrapper.CatchUpCoworkLive)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live/stream", wrapper.StreamCoworkLive)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live/cursor", wrapper.PutCoworkCursor)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/move", wrapper.MoveCoworkNode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/restore", wrapper.RestoreCoworkNode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/purge", wrapper.PurgeCoworkNode)

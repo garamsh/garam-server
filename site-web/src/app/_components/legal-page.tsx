@@ -76,6 +76,11 @@ export function Part({
   );
 }
 
+/** The points of one part. */
+export function List({ children }: { children: React.ReactNode }) {
+  return <ul className="flex list-disc flex-col gap-2 pl-5">{children}</ul>;
+}
+
 /** What a cookie is for and how long it stays, one row each. */
 export function CookieTable({
   head,
