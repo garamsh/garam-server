@@ -262,6 +262,25 @@ func (s *Store) LastContact(ctx context.Context, g grn.GRN) (*time.Time, error) 
 	return &at, nil
 }
 
+// LastContacts reads the latest contact of each of gs in one query.
+func (s *Store) LastContacts(ctx context.Context, gs []grn.GRN) (map[grn.GRN]time.Time, error) {
+	named := make(map[string]grn.GRN, len(gs))
+	grns := make([]string, 0, len(gs))
+	for _, g := range gs {
+		named[g.String()] = g
+		grns = append(grns, g.String())
+	}
+	rows, err := s.q.ListInstanceContacts(ctx, grns)
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list instance contacts", nil, nil)
+	}
+	contacts := make(map[grn.GRN]time.Time, len(rows))
+	for _, r := range rows {
+		contacts[named[r.InstanceGrn]] = r.LastContactAt.Time.UTC()
+	}
+	return contacts, nil
+}
+
 // UpdateInstance writes the name, description and kind patch sets.
 func (s *Store) UpdateInstance(ctx context.Context, g grn.GRN, patch app.DetailsPatch) (*app.Instance, error) {
 	row, err := s.q.UpdateInstance(ctx, db.UpdateInstanceParams{

@@ -16,6 +16,7 @@ import { chatKind, chatTitle } from "./chat-kind";
 import { IntentLink } from "./intent-link";
 import { chatHref } from "./navigation";
 import type { ShellChat } from "./org-shell";
+import { useStandingWhy } from "./use-statuses";
 
 /** The face of a chat's other end: a bot's, a person's or a group's. */
 export function ChatMark({
@@ -62,6 +63,7 @@ export function ChatFace({
   status?: FaceStatus;
 }) {
   const t = useTranslator();
+  const why = useStandingWhy(grn);
   const face = <ChatMark grn={grn} name={name} size={size} />;
   const kind = chatKind(grn);
   if (kind === "team" || !status) return face;
@@ -73,7 +75,8 @@ export function ChatFace({
         : { kind: "person", status: personStatus(status) })}
       size={size}
       // Away is drawn as online, and is called what the dot means.
-      label={t(STATUS_WORD[shown === "away" ? "online" : shown])}
+      // A cluster's bot says why it stands so.
+      label={why ?? t(STATUS_WORD[shown === "away" ? "online" : shown])}
     >
       {face}
     </StatusFace>

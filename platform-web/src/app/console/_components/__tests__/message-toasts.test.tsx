@@ -34,6 +34,14 @@ const unread = (message: string, account = "kim") => ({
   sources: ["acme"],
 });
 
+/**
+ * Waits for a read just made to be on the screen. A read that is only
+ * made can be drawn together with the one after it, which is then the
+ * first look and no news.
+ */
+const drawn = () =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+
 /** Draws the notices over reads that answer `first` until told otherwise. */
 async function mount(first: string) {
   vi.stubGlobal(
@@ -45,7 +53,12 @@ async function mount(first: string) {
     })),
   );
   const answered = { last: unread(first) };
-  const read = vi.fn(async () => Response.json(answered.last));
+  // A body that answers at once, so one turn of the clock in `drawn`
+  // is past the whole read.
+  const read = vi.fn(async () => {
+    const body = answered.last;
+    return { ok: true, json: async () => body };
+  });
   vi.stubGlobal("fetch", read);
   render(
     <Toaster label="Notices" closeLabel="Close">
@@ -53,13 +66,14 @@ async function mount(first: string) {
     </Toaster>,
   );
   await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  await drawn();
   // The window is come back to, which reads at once.
   const next = async (message: string, over: { account?: string } = {}) => {
     answered.last = unread(message, over.account);
     const before = read.mock.calls.length;
     act(() => void window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(before + 1));
-    await act(async () => {});
+    await drawn();
   };
   return { next };
 }

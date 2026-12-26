@@ -203,6 +203,16 @@ SELECT DISTINCT instance_grn FROM placed_bots ORDER BY instance_grn;
 -- name: GetBotPlace :one
 SELECT instance_grn FROM placed_bots WHERE id = grn_id(sqlc.arg('bot_grn')) AND grn = sqlc.arg('bot_grn');
 
+-- Where each of the named bots is placed, at the database's time.
+-- name: ListBotPlaces :many
+SELECT grn, instance_grn, now()::timestamptz AS judged_at FROM placed_bots
+WHERE id = ANY (ARRAY(SELECT grn_id(g) FROM unnest(sqlc.arg('bot_grns')::text[]) AS g))
+  AND grn = ANY (sqlc.arg('bot_grns')::text[]);
+
+-- name: ListReportArrivals :many
+SELECT instance_grn, report, received_at FROM bot_reports
+WHERE instance_grn = ANY (sqlc.arg('instance_grns')::text[]);
+
 -- The kept report with the time it arrived by the database's clock.
 -- name: GetReportArrival :one
 SELECT report, received_at FROM bot_reports WHERE instance_grn = $1;
