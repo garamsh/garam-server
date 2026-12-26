@@ -176,10 +176,14 @@ const (
 )
 
 var (
-	declaredKinds  = []string{"Bot", "Workspace", "WorkspaceClass", "BotPool"}
+	declaredKinds  = []string{"Bot", "Workspace"}
 	connectorModes = []string{"apply", "reportOnly"}
-	outcomes       = []string{"applied", "conflict", "invalid", "namespaceNotWatched", "refused"}
-	owners         = []string{OwnerGaram, OwnerCluster}
+	// removedKinds are declared no longer (release 0.18.0). A connector
+	// of an earlier release still reports them, so they are left out
+	// rather than refusing its whole report.
+	removedKinds = []string{"WorkspaceClass", "BotPool"}
+	outcomes     = []string{"applied", "conflict", "invalid", "namespaceNotWatched", "refused"}
+	owners       = []string{OwnerGaram, OwnerCluster}
 )
 
 // ParseReport reads raw as a report, refusing one that misses a
@@ -220,6 +224,9 @@ func ParseReport(raw []byte) (Report, error) {
 			return Report{}, invalidReport("a declaration outcome is incomplete or unknown")
 		}
 	}
+	r.Objects = slices.DeleteFunc(r.Objects, func(o ReportedObject) bool {
+		return slices.Contains(removedKinds, o.Kind)
+	})
 	for _, o := range r.Objects {
 		if !slices.Contains(declaredKinds, o.Kind) {
 			return Report{}, invalidReport("REP-7: an object is not of a declared kind")

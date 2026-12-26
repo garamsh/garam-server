@@ -63,7 +63,7 @@ func TestServiceToken_IsSignedForABotItsDeclarationNames(t *testing.T) {
 	declared, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
 		"metadata":{"namespace":"team-a","name":"reviewer"},
 		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"permissions":{"services":[
-		{"name":"codehub","server":"https://codehub.example.com","audience":"codehub-prod"}]}}}`))
+		{"name":"codehub","server":"https://codehub.example.com","audience":"codehub-prod","scope":["codehub:repo.read"]}]}}}`))
 	require.NoError(t, err)
 	_, _, err = botpg.New(p).Declare(context.Background(), a.g, "reviewer", declared)
 	require.NoError(t, err)

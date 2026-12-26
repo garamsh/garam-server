@@ -48,6 +48,15 @@ func (f *fixture) declare(t *testing.T, instanceGRN, id, name string) {
 	require.NoError(t, err)
 }
 
+// keepUpToDate keeps a report of instanceGRN naming the release a Bot
+// is declared under.
+func keepUpToDate(t *testing.T, f *fixture, instanceGRN string) {
+	t.Helper()
+	place, err := grn.Parse(instanceGRN)
+	require.NoError(t, err)
+	keepDefinitionsRelease(f, place, bot.DeclarationsRelease)
+}
+
 // hosting is slug's installation of garam-bot-connector holding
 // iam:bot.host, which its owner grants (ADR-0192 decision 10).
 func hosting(slug string) permission {
@@ -74,6 +83,7 @@ func declaringOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, instanceG
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	instanceGRN = decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
+	keepUpToDate(t, f, instanceGRN)
 	return owner, slug, instanceGRN, connectorPath(slug) + "/instances/" + instanceGRN[len(instanceGRN)-16:] + "/declarations"
 }
 
@@ -175,6 +185,7 @@ func TestInstanceDeclaration_AnIdentifierAndAnObjectNameOneDeclaration(t *testin
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	other := decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
+	keepUpToDate(t, f, other)
 	otherPath := connectorPath(slug) + "/instances/" + other[len(other)-16:] + "/declarations"
 
 	rec = f.do(t, "PUT", path+"/shared", declarationWrite("reviewer"), owner)
@@ -282,6 +293,7 @@ func TestInstanceDeclaration_EachWriteIsDecidedAsBotPlaceOnTheInstance(t *testin
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	instance := decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
+	keepUpToDate(t, f, instance)
 	path := connectorPath(slug) + "/instances/" + instance[len(instance)-16:] + "/declarations"
 
 	for _, write := range []struct{ method, path, body string }{
@@ -329,6 +341,7 @@ func TestInstanceDeclaration_AnInstanceWhoseInstallationHostsNoBotsIsNoTarget(t 
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	instance := decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
+	keepUpToDate(t, f, instance)
 	f.declare(t, instance, "placed", "reviewer")
 	path := connectorPath(slug) + "/instances/" + instance[len(instance)-16:] + "/declarations"
 

@@ -177,7 +177,7 @@ func served(t *testing.T, name string) bot.DeclaredObject {
 		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"permissions":{
 			"tools":[{"name":"kept","server":"https://a.example.com/mcp"},
 				{"name":"gone","server":"https://other.example.net/mcp"}],
-			"services":[{"name":"codehub","server":"https://other.example.net","audience":"codehub"}]}}}`))
+			"services":[{"name":"codehub","server":"https://other.example.net","audience":"codehub","scope":["codehub:repo.read"]}]}}}`))
 	require.NoError(t, err)
 	return o
 }

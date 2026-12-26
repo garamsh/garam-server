@@ -151,7 +151,8 @@ with its installations and instances by migration 000165
   client writes the service.
 - **Where a platform app runs is configuration, not a record**
   ([ADR-0207](./adr/0207-where-an-app-runs-is-the-platforms-configuration-read-through-each-installation.md)).
-  `GARAM_APP_DEPLOYMENTS` on `serve machine` names, by app slug, one
+  `GARAM_APP_DEPLOYMENTS` on `serve api` and `serve machine` names, by
+  app slug, one
   deployment's server URL and the audience of its tokens
   (`deploy/charts/garam/README.md` is authoritative for the value). A
   deployment says its level, 0, 1 or 2 and 0 where it says none, and

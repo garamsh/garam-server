@@ -154,6 +154,7 @@ func TestBotIdentifier_NamesOneBotThroughTheBuiltServers(t *testing.T) {
 	code, minted := clusterFixture(t, bin, env, "mint-token")
 	require.Equal(t, 0, code, "%v", minted)
 	record := minted["cluster"].(string)
+	keptRelease(t, db, record)
 	connected := proveConnector(t, c, record, minted["registrationToken"].(string), tokenURL)
 	declare := func(id string) (int, map[string]any) {
 		file := filepath.Join(t.TempDir(), "declaration.json")

@@ -28,13 +28,19 @@ part.
 ## Decision
 
 1. **A migration rewrites each live declaration once.** It removes
-   `template.class` and `spec.pool`, raises `generation` by one and
-   appends the `apply` to the instance's log, in one transaction for each
-   instance and under the row that orders its log. It adds no size: a
-   size nobody stated keeps the disk the workspace has (garam ADR-0442
-   decision 13). A live declaration of a removed kind stops the
-   migration, naming it. The down migration puts `class: standard` back
-   where a template has none, by the same path.
+   `template.class`, `spec.class` and `spec.pool`, raises `generation`
+   by one and appends the `apply` to the instance's log, in one
+   transaction for every instance and under the rows that order their
+   logs. It rewrites the entries the log already holds and takes the
+   removed kinds out of it and out of the stored reports, so no
+   connector is handed the old shape. It adds no size: a size nobody
+   stated keeps the disk the workspace has (garam ADR-0442 decision
+   13). A live declaration of a removed kind, or with a service that has
+   no `scope`, stops the migration, naming it. A constraint then refuses
+   the old shape, so a server of the earlier release that still runs
+   stores none. The down migration puts `class: standard` back where a
+   template or a Workspace has none and takes `resources` and `scope`
+   out, by the same path; the sizes given since are lost.
 2. **A Bot takes `resources`, and only a cluster that can read it is
    written to.** Declaring or changing a Bot on an instance whose latest
    report names a release below 0.18.0, or none, is refused 409
@@ -56,10 +62,14 @@ part.
    the object handed out also keeps only the listed hosts of each screen
    target, and leaves out a tool or service whose `server`, or a tool
    whose federated `tokenURL`, is on a host neither in `botHosts` nor one
-   garam's own issuers name. The stored object keeps them, so `open`
-   hands them out again. A declaration of a `listed` organization's bot
-   that names such a server is refused 400, naming the host. A client
-   that writes `permissions.internet` itself is refused 400. A change of either member raises the generation
+   garam's own issuers name, or exactly the host of a deployment in
+   `GARAM_APP_DEPLOYMENTS`: the operator wrote that address and the
+   organization chose it by installing the app. It is not checked
+   against the organization's installations. The stored object keeps
+   them, so `open` hands them out again. A declaration of a `listed`
+   organization's bot that names such a server is refused 400, naming
+   the host. A client that writes `permissions.internet` itself is
+   refused 400. A change of either member raises the generation
    of each live Bot declaration of the organization and appends its
    `apply`, in the transaction that changes the organization, so no bot
    keeps the older answer. A change that alters nothing handed out raises
@@ -71,10 +81,13 @@ part.
    `service_not_installed` where there is none. A client's own value of
    the three that differs is refused 400. The exchange of ADR-0362 also
    refuses a scope outside the deployment's.
-6. **A report of a removed kind is refused as any undeclared kind is.**
-   The declared kinds are `Bot` and `Workspace`. A Bot reported with the
-   reason `NotFromGaram` is listed with the cluster, marked as not made in
-   garam, with no action but how to make it here.
+6. **A removed kind is left out of a report.** The declared kinds are
+   `Bot` and `Workspace`. A connector of an earlier release still
+   reports `WorkspaceClass` and `BotPool` objects; they are dropped and
+   the rest of the report is kept, and any other undeclared kind is
+   refused. A Bot reported with the reason `NotFromGaram` is listed with
+   the cluster, marked as not made in garam, with no action but how to
+   make it here.
 
 ## Consequences
 

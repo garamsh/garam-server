@@ -151,7 +151,12 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 		}
 		return bot.Reach{Listed: o.BotInternet == org.BotInternetListed, Hosts: o.BotHosts, Own: s.cfg.OwnHosts}.Admit(object)
 	}
-	d, created, err := bot.Declare(r.Context(), declarations, s.pluginResolver(), g, id, object, reached, routes)
+	// A cluster of an earlier release refuses a Bot written now
+	// (ADR-0431 decision 2).
+	upToDate := func(object json.RawMessage) error {
+		return bot.CheckClusterRelease(r.Context(), clusterReleases{records: s.apps.records, reports: s.apps.reports}, g, object)
+	}
+	d, created, err := bot.Declare(r.Context(), declarations, s.pluginResolver(), g, id, object, upToDate, reached, routes)
 	if err != nil {
 		writeError(w, err)
 		return

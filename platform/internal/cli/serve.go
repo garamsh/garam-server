@@ -306,6 +306,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	own, err := ownHosts()
+	if err != nil {
+		return err
+	}
 	names := botworkpg.New(pool, workNameKeys(pool, keys), obs.logger)
 	srv := api.NewServer(
 		userpg.New(pool),
@@ -324,7 +328,7 @@ func serveAPI(cmd *cobra.Command) error {
 			SessionTTL:   ttl,
 			CookieSecure: cookieSecure,
 			TokenURL:     tokenURL,
-			OwnHosts:     ownHosts(),
+			OwnHosts:     own,
 			Connection:   connection,
 			Proxies:      proxies,
 			// One connection stays for everything that is not a list.

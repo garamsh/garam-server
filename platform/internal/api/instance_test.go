@@ -268,6 +268,7 @@ func TestInstance_EachRouteOnARecordTakesItsOwnAction(t *testing.T) {
 			if tt.path != "list" {
 				g := decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
 				f.instanceKeys.place(g, app.Key{KID: "held", State: app.KeyStateActive})
+				keepUpToDate(t, f, g)
 				f.declare(t, g, "placed", "reviewer")
 				path += "/" + g[len(g)-16:] + tt.path
 			}

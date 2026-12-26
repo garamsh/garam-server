@@ -18,6 +18,7 @@ what the binary enforces about key material, and what is not known.
 - The PodSecurity level is the deployment's
 - Replicas, spreading and rollout
 - Turning on an organization's botInternet
+- Releasing the declarations of interface 1 release 0.18.0
 - Not established
 - Decisions this rests on
 
@@ -902,6 +903,20 @@ cluster bots go).
   release handed declarations out without the setting, and a connector
   that reads on from its cursor is not sent them again. A restarted one
   reads the full set.
+
+## Releasing the declarations of interface 1 release 0.18.0
+
+`000237_bot_declarations_018.up.sql` rewrites every live declaration to
+a shape an earlier connector cannot read
+([clusters.md](./clusters.md)).
+
+- **Replace the connectors first, then garam-server**, once their
+  reports name release 0.18.0.
+- **The migration stops, naming the declaration,** on a live
+  `WorkspaceClass` or `BotPool` and on a live service with no `scope`.
+  Change or delete it and run the job again.
+- **To go back, run the down migration before the earlier image,** then
+  put the earlier connectors back. Sizes given since are lost.
 
 ## Not established
 

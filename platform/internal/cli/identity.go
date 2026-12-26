@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/signer"
@@ -62,18 +63,23 @@ func identityIssuer(sessions identity.Sessions, logger *slog.Logger, extra ...id
 	return identity.NewIssuer(issuer, key, sessions, nil, append(second, extra...)...)
 }
 
-// ownHosts are the hosts garam's own issuers name, which a Listed
-// organization's bots reach beside its botHosts (ADR-0431 decision 4).
-// Both serve processes read the same two, so what one refuses the other
+// ownHosts are the hosts a Listed organization's bots reach beside its
+// botHosts (ADR-0431 decision 4): those garam's own issuers name and
+// those of the servers its apps run on (GARAM_APP_DEPLOYMENTS). Both
+// serve processes read the same values, so what one refuses the other
 // leaves out.
-func ownHosts() []string {
+func ownHosts() ([]string, error) {
 	var hosts []string
 	for _, name := range []envName{envIdentityIssuer, envMachineIssuer} {
 		if u, err := url.Parse(envOr(name, "")); err == nil && u.Hostname() != "" {
 			hosts = append(hosts, u.Hostname())
 		}
 	}
-	return hosts
+	deployments, err := app.ParseDeployments([]byte(envOr(envAppDeployments, "")))
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envAppDeployments))
+	}
+	return append(hosts, deployments.Hosts()...), nil
 }
 
 // identityClients reads GARAM_IDENTITY_CLIENTS, the public clients the

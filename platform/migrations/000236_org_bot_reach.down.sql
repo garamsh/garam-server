@@ -1,3 +1,4 @@
+SET LOCAL lock_timeout = '5s';
 DROP TABLE audit_bot_reach_changes;
 
 ALTER TABLE orgs

@@ -115,6 +115,19 @@ type LiveInstallations interface {
 	IsInstallationLive(ctx context.Context, g grn.GRN) (bool, error)
 }
 
+// Hosts are the hosts of the deployments' servers, in order.
+func (d Deployments) Hosts() []string {
+	var hosts []string
+	for _, deployment := range d.byAudience {
+		// ParseDeployments admitted the server as a URL with a host.
+		if u, err := url.Parse(deployment.server); err == nil {
+			hosts = append(hosts, u.Hostname())
+		}
+	}
+	slices.Sort(hosts)
+	return slices.Compact(hosts)
+}
+
 // Registered answers the deployment of audience where orgGRN holds a
 // live installation of its app, and ErrDeploymentNotFound otherwise.
 func (d Deployments) Registered(ctx context.Context, installations LiveInstallations,

@@ -214,7 +214,8 @@
 //	                       (serve machine)
 //	GARAM_APP_DEPLOYMENTS  where the platform's apps run, JSON, by
 //	                       app slug, each a server URL and the
-//	                       audience of its tokens (serve machine)
+//	                       audience of its tokens (serve api and serve
+//	                       machine)
 //	GARAM_IDENTITY_SERVICE_JWKS_URLS  where each platform app publishes
 //	                       its public keys, a JSON object from its slug
 //	                       to an https URL; a slug named here is read

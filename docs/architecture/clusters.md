@@ -354,11 +354,16 @@ instance, first met here.
   ([ADR-0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md) decision 4), as
   [organizations.md](./organizations.md) §How far an organization's
   cluster bots go says.
-- **Unbuilt: the rest of ADR-0431.** Nothing rewrites the declarations
-  held in the shape before interface 1 release 0.18.0 (decision 1),
-  nothing refuses a write for a cluster's release (decision 2), and a
-  report of a removed kind or one not made in garam is read as before
-  (decision 6).
+- **Declarations are held in the shape of interface 1 release 0.18.0**
+  (ADR-0431 decisions 1, 2 and 6). `000237_bot_declarations_018.up.sql`
+  rewrote the ones held before, and a constraint refuses the old shape.
+  Declaring or changing a Bot on an instance whose latest report names a
+  release below 0.18.0, or none, is refused 409 `cluster_update_needed`.
+  A report's `WorkspaceClass` and `BotPool` objects are dropped, and
+  `NotFromGaram` is a reason a Bot may report.
+- **Unbuilt: the rest of ADR-0431.** A client still writes a whole
+  service (decision 5), and the console has no screen for the sizes or
+  for the organization's setting (decisions 2 and 3).
 
 ## Rationale
 

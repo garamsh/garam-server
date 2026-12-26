@@ -23,6 +23,7 @@ import (
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
@@ -241,6 +242,20 @@ func startFixtureStack(t *testing.T, extra ...string) (string, []string, *connec
 	return bin, env, newConnector(t, "https://"+machineAddr, rootFile), tokenURL, slug
 }
 
+// keptRelease keeps a report of record naming the release of interface
+// 1 a Bot is declared under (ADR-0431 decision 2), as its connector's
+// first report would.
+func keptRelease(t *testing.T, databaseURL, record string) {
+	t.Helper()
+	pg, err := pgx.Connect(t.Context(), databaseURL)
+	require.NoError(t, err)
+	defer func() { _ = pg.Close(context.WithoutCancel(t.Context())) }()
+	_, err = pg.Exec(t.Context(), `INSERT INTO bot_reports (instance_grn, observed_at, received_at, report)
+		VALUES ($1, now(), now(), '{"observedAt":"2026-01-01T00:00:00Z","connector":{"version":"e2e","mode":"apply",
+			"namespaces":[],"definitions":{"release":"0.18.0"}},"declarations":[],"objects":[]}')`, record)
+	require.NoError(t, err)
+}
+
 // poll is one watch of the declarations after cursor, held up to wait
 // seconds, answered with its status, page and how long it was held.
 func (c *connector) poll(token, cursor string, wait int) (int, map[string]any, time.Duration) {
@@ -280,6 +295,7 @@ func TestClusterFixture_DeclarationsReachTheConnectorsLongPoll(t *testing.T) {
 	code, minted := clusterFixture(t, bin, env, "mint-token")
 	require.Equal(t, 0, code, "%v", minted)
 	record := minted["cluster"].(string)
+	keptRelease(t, envOf(t, env, "GARAM_FIXTURE_DATABASE_URL"), record)
 	status, registered := c.register(minted["registrationToken"].(string))
 	require.Equal(t, http.StatusCreated, status, "%v", registered)
 	token, err := c.exchange(record, tokenURL)
@@ -377,6 +393,8 @@ func TestClusterFixture_ReportsReachLatestReport(t *testing.T) {
 	code, before := clusterFixture(t, bin, env, "latest-report", record)
 	require.Equal(t, 0, code, "%v", before)
 	assert.Equal(t, map[string]any{"cluster": record, "lastContactAt": nil, "report": nil}, before)
+	keptRelease(t, envOf(t, env, "GARAM_FIXTURE_DATABASE_URL"), record)
+	keptRelease(t, envOf(t, env, "GARAM_FIXTURE_DATABASE_URL"), other["cluster"].(string))
 
 	subject := `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"%s"},
 		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"}}}`
@@ -394,7 +412,8 @@ func TestClusterFixture_ReportsReachLatestReport(t *testing.T) {
 			`","uid":"u-` + name + `","owner":"` + owner + `","generation":1,"status":{"phase":"Ready"}` + extra + `}`
 	}
 	report := func(observedAt, objects string) []byte {
-		return []byte(`{"observedAt":"` + observedAt + `","connector":{"version":"0.1.0","mode":"apply","namespaces":["team-a"]},
+		return []byte(`{"observedAt":"` + observedAt + `","connector":{"version":"0.1.0","mode":"apply","namespaces":["team-a"],
+			"definitions":{"release":"0.18.0"}},
 			"declarations":[{"id":"e2e-ours","generation":1,"outcome":"applied"},
 				{"id":"e2e-theirs","generation":1,"outcome":"applied"}],
 			"objects":[` + objects + `]}`)
@@ -524,7 +543,7 @@ func (c *connector) exchangeBot(tokenURL, actor, subject, audience string) (int,
 //     garam's nonce from its first answer, use_dpop_nonce, and is
 //     answered token_type DPoP (ADR-0191);
 //   - another audience is invalid_target;
-//   - a bot never declared, an identifier a WorkspaceClass holds, and
+//   - a bot never declared, an identifier a Workspace holds, and
 //     the bot of a declaration the organization tombstoned are
 //     invalid_request (AUTH-5, RFC 8693 §2.2.2).
 func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) {
@@ -532,6 +551,7 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 	code, minted := clusterFixture(t, bin, env, "mint-token")
 	require.Equal(t, 0, code, "%v", minted)
 	record := minted["cluster"].(string)
+	keptRelease(t, envOf(t, env, "GARAM_FIXTURE_DATABASE_URL"), record)
 	status, registered := c.register(minted["registrationToken"].(string))
 	require.Equal(t, http.StatusCreated, status, "%v", registered)
 	actor, err := c.exchange(record, tokenURL)
@@ -541,8 +561,8 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 	for id, object := range map[string]string{
 		"e2e-bot": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"reviewer"},
 			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"}}}`,
-		"e2e-class": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"WorkspaceClass","metadata":{"namespace":"team-a","name":"small"},
-			"spec":{"provider":"sandbox","resources":{"cpu":2,"memory":"4Gi","disk":"20Gi"}}}`,
+		"e2e-workspace": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Workspace","metadata":{"namespace":"team-a","name":"small"},
+			"spec":{}}`,
 	} {
 		file := filepath.Join(dir, id+".json")
 		require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+record+`","id":"`+id+`","object":`+object+`}`), 0o600))
@@ -567,8 +587,8 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 	assert.Equal(t, "invalid_target", other["error"], "another audience")
 
 	for name, subject := range map[string]string{
-		"a bot never declared":                 "grn:" + slug + "/iam/bot/never-declared",
-		"an identifier a WorkspaceClass holds": "grn:" + slug + "/iam/bot/e2e-class",
+		"a bot never declared":            "grn:" + slug + "/iam/bot/never-declared",
+		"an identifier a Workspace holds": "grn:" + slug + "/iam/bot/e2e-workspace",
 	} {
 		status, refused := c.exchangeBot(tokenURL, actor, subject, "")
 		assert.Equal(t, http.StatusBadRequest, status, name)

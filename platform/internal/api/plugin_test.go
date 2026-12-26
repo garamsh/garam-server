@@ -250,6 +250,7 @@ func TestPlugins_AreKeptOffAPlaceNotKnownToCarryRelease0150(t *testing.T) {
 				botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins"}))
 			owner, slug, instancePath := ownClusterOrg(t, f)
 			place := botOnInstance(t, f, slug, instancePath, "rev")
+			delete(f.reports.kept, place.String())
 			if tc.reported != "" {
 				keepDefinitionsRelease(f, place, tc.reported)
 			}
@@ -300,6 +301,7 @@ func TestPlugins_AreWrittenWhereTheClusterReportsRelease0150(t *testing.T) {
 	owner, slug, instancePath := ownClusterOrg(t, f)
 	place := botOnInstance(t, f, slug, instancePath, "rev")
 	path := "/orgs/" + slug + "/bots/rev/plugins"
+	delete(f.reports.kept, place.String())
 	rec := f.do(t, "GET", path, "", owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.False(t, decodeBody[apigen.BotPlugins](t, rec).PluginsSupported, "control: no release reported")

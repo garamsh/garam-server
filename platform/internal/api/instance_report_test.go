@@ -23,6 +23,7 @@ func TestInstanceReport_AnswersTheKeptReportAndTheLatestContact(t *testing.T) {
 	f := newFixture(t)
 	owner, slug, instanceGRN, declarations := declaringOrg(t, f)
 	path := declarations[:len(declarations)-len("/declarations")] + "/report"
+	delete(f.reports.kept, instanceGRN)
 
 	rec := f.do(t, "GET", path, "", owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

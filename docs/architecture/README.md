@@ -3258,6 +3258,6 @@ ADRs:
 - [0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md)
   — garam holds a cluster bot's size, where its organization lets it go
   and the service it reaches, and rewrites the declarations it holds
-  once; supersedes 0207 in part; accepted, built in part: the
-  organization's setting and its hand-out (decisions 3 and 4) without
-  the console's screen
+  once; supersedes 0207 in part; accepted, built in part: the rewrite,
+  the release gate, the report and the organization's setting and its
+  hand-out (decisions 1, 2, 3, 4 and 6) without the console's screens

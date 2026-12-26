@@ -1052,7 +1052,9 @@ internet or the hosts it lists alone
   them. A declaration written while the organization is `listed` that
   names one is refused 400, naming the host. The hosts
   `GARAM_IDENTITY_ISSUER` and `GARAM_MACHINE_ISSUER` name are garam's own
-  and are taken without being listed.
+  and are taken without being listed, and so is exactly the host of a
+  deployment in `GARAM_APP_DEPLOYMENTS`, whether or not the
+  organization has installed the app.
 - A change raises the generation of each live Bot declaration it hands
   out differently and appends its `apply`, in the transaction that
   changes the organization, holding the instances a declaration write

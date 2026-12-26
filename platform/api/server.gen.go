@@ -3276,10 +3276,8 @@ func (e ReportConnectorTrustPolicyAccess) Valid() bool {
 
 // Defines values for ReportedObjectKind.
 const (
-	ReportedObjectKindBot            ReportedObjectKind = "Bot"
-	ReportedObjectKindBotPool        ReportedObjectKind = "BotPool"
-	ReportedObjectKindWorkspace      ReportedObjectKind = "Workspace"
-	ReportedObjectKindWorkspaceClass ReportedObjectKind = "WorkspaceClass"
+	ReportedObjectKindBot       ReportedObjectKind = "Bot"
+	ReportedObjectKindWorkspace ReportedObjectKind = "Workspace"
 )
 
 // Valid indicates whether the value is a known member of the ReportedObjectKind enum.
@@ -3287,11 +3285,7 @@ func (e ReportedObjectKind) Valid() bool {
 	switch e {
 	case ReportedObjectKindBot:
 		return true
-	case ReportedObjectKindBotPool:
-		return true
 	case ReportedObjectKindWorkspace:
-		return true
-	case ReportedObjectKindWorkspaceClass:
 		return true
 	default:
 		return false
@@ -8208,10 +8202,22 @@ type IamPolicyTrial struct {
 // IamPolicyTrialDecision `unknown` is a decision that met a condition it had no value for; it is not a denial.
 type IamPolicyTrialDecision string
 
+// IamPolicyTrialPair defines model for IamPolicyTrialPair.
+type IamPolicyTrialPair struct {
+	// Applied `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Applied IamPolicyTrialDecision `json:"applied"`
+
+	// Now `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Now IamPolicyTrialDecision `json:"now"`
+}
+
 // IamPolicyTrialResult defines model for IamPolicyTrialResult.
 type IamPolicyTrialResult struct {
 	// Applied `unknown` is a decision that met a condition it had no value for; it is not a denial.
 	Applied *IamPolicyTrialDecision `json:"applied,omitempty"`
+
+	// ForOwner For a bot a user owns, what is decided where the bot acts for that user, present where it differs from `now` or `applied`, which are what is decided where the bot acts on its own.
+	ForOwner *IamPolicyTrialPair `json:"forOwner,omitempty"`
 
 	// Needs Context keys the action declares and the request left out. With any, there is no decision.
 	Needs []string `json:"needs"`

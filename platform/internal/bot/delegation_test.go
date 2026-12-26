@@ -616,9 +616,8 @@ func TestMintDelegation_RefusesForGaramsOwnRoutes(t *testing.T) {
 			e.BotAssertion = sign(t, f.store.deviceKey, deviceKID, claims, cnf)
 		}, bot.ErrBotNotPlaced},
 		{"a declaration of no Bot", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
-			f.store.manifest = `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"WorkspaceClass",
-				"metadata":{"namespace":"team-a","name":"small"},
-				"spec":{"provider":"sandbox","resources":{"cpu":2,"memory":"4Gi","disk":"20Gi"}}}`
+			f.store.manifest = `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Workspace",
+				"metadata":{"namespace":"team-a","name":"small"},"spec":{}}`
 		}, bot.ErrBotNotPlaced},
 		{"a subject token not live", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
 			e.SubjectToken = app.TokenPrefix + strings.Repeat("00", 32)

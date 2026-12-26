@@ -14,8 +14,7 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// declaredBot is a Bot with permissions, in the shape written before
-// release 0.18.0: its template names a class.
+// declaredBot is a Bot with permissions and a workspace of its own.
 func declaredBot(t *testing.T, permissions string) json.RawMessage {
 	t.Helper()
 	if permissions != "" {
@@ -24,7 +23,7 @@ func declaredBot(t *testing.T, permissions string) json.RawMessage {
 	o, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
 		"metadata":{"namespace":"team-a","name":"reviewer"},
 		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},
-			"workspaces":[{"name":"main","template":{"class":"standard","lifetime":"Bot"}}]` + permissions + `}}`))
+			"workspaces":[{"name":"main","template":{"lifetime":"Bot"}}]` + permissions + `}}`))
 	require.NoError(t, err)
 	return o.JSON()
 }
@@ -84,7 +83,7 @@ func TestReach_HandOut(t *testing.T) {
 
 func TestReach_HandOutLeavesAWorkspaceAlone(t *testing.T) {
 	o, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Workspace",
-		"metadata":{"namespace":"team-a","name":"files"},"spec":{"class":"standard"}}`))
+		"metadata":{"namespace":"team-a","name":"files"},"spec":{}}`))
 	require.NoError(t, err)
 	out, err := bot.Reach{Listed: true, Hosts: []string{"a.example.com"}}.HandOut(o.JSON())
 	require.NoError(t, err)
@@ -134,7 +133,7 @@ func reaching(t *testing.T, agent string) json.RawMessage {
 				{"name":"other","server":"https://other.example.net/mcp"},
 				{"name":"exchanged","server":"https://a.example.com/mcp",
 					"federated":{"tokenURL":"https://other.example.net/token","audience":"x"}}],
-			"services":[{"name":"codehub","server":"https://other.example.net","audience":"codehub"}]},
+			"services":[{"name":"codehub","server":"https://other.example.net","audience":"codehub","scope":["codehub:repo.read"]}]},
 		"screenTargets":[{"kind":"browser","enabled":true,
 			"hosts":[{"host":"a.example.com"},{"host":"other.example.net"}]}]}}`))
 	require.NoError(t, err)
@@ -209,6 +208,8 @@ func TestReach_HandOutToAConfinedBotWithNoListedHost(t *testing.T) {
 
 	out, err := bot.Reach{Listed: true, Hosts: []string{"a.example.com"}}.HandOut(raw)
 	require.NoError(t, err)
+	_, err = manifest.Parse(out)
+	require.NoError(t, err, "the contract admits a confined Bot that reaches nothing")
 	assert.Contains(t, string(out), `"internet":"Listed"`)
 	assert.Contains(t, string(out), `"egress":[]`)
 }

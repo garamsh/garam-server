@@ -70,7 +70,7 @@ func naming(audience string) string {
 	return `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
 	"metadata":{"namespace":"team-a","name":"reviewer"},
 	"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},
-	"permissions":{"services":[{"name":"codehub","server":"https://codehub.example","audience":"` + audience + `"}]}}}`
+	"permissions":{"services":[{"name":"codehub","server":"https://codehub.example","audience":"` + audience + `","scope":["codehub:repo.read"]}]}}}`
 }
 
 var now = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
