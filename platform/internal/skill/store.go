@@ -38,4 +38,13 @@ type Store interface {
 	ChangeSkill(ctx context.Context, org grn.GRN, c Change) error
 	// DeleteSkill removes a skill whose page is deleted for good.
 	DeleteSkill(ctx context.Context, org grn.GRN, id string) error
+
+	// Offers answers the skills of org that are on and go to bot, with
+	// the version the bot is given of each. It is the one rule of what a
+	// bot is given.
+	Offers(ctx context.Context, org, bot grn.GRN) ([]Offer, error)
+	// AcceptSkills records what owner accepts for their bot in its seat:
+	// all of accepted, each the version in use of a skill that goes to
+	// the bot, or ErrChanged and nothing.
+	AcceptSkills(ctx context.Context, org, bot, owner grn.GRN, accepted []Accepted) error
 }

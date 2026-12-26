@@ -346,6 +346,16 @@ func (q *Queries) EraseSharesWith(ctx context.Context, recipientGrn string) erro
 	return err
 }
 
+const eraseSkillAcceptances = `-- name: EraseSkillAcceptances :exec
+DELETE FROM org_skill_acceptances WHERE accepted_by = $1
+`
+
+// What they accepted for a bot of theirs.
+func (q *Queries) EraseSkillAcceptances(ctx context.Context, acceptedBy string) error {
+	_, err := q.db.Exec(ctx, eraseSkillAcceptances, acceptedBy)
+	return err
+}
+
 const eraseStagedFiles = `-- name: EraseStagedFiles :exec
 DELETE FROM store_files WHERE owner_grn = $1 AND order_id IS NULL
 `

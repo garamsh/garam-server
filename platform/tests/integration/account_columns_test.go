@@ -39,6 +39,7 @@ oauth_authorization_codes: code_hash client_id redirect_uri
 org_chat_reads: reader_grn
 org_chat_settings: owner_grn name
 org_mail_recipients: user_grn
+org_skill_acceptances: bot_grn accepted_by
 org_members: user_grn role
 org_presence: participant_grn status
 password_credentials: user_grn verifier

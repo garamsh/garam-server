@@ -948,8 +948,28 @@ text, and a bot is served the applied text alone (garam ADR-0429).
   name and no first paragraph, which no version otherwise has, and the
   other skills as they are. Applying the page anew replaces it.
 
-Not built: what a bot is served and a person's own acceptance of a
-skill. Those routes answer 404 with no problem body.
+A bot is given the skills that are on and go to it, by one rule
+(garam ADR-0429 decisions 5 to 8). A team gives a skill to its direct
+members alone.
+
+- `listBotSkills` and `getBotSkill` are answered to the calling bot, by
+  its own credential or a delegated token of `iam:bot.read`. No action
+  is asked of what it is given, and a skill it is not given is not
+  found. A person is refused.
+- A bot declared on a cluster is given the version in use. A bot in a
+  seat is given the newest version its owner accepted that is not newer
+  than the one in use, and not the skill where there is none. Any other
+  bot is given none.
+- The owner of a seat's bot reads the versions that wait and accepts
+  them (`listSeatSkills`, `acceptSeatSkills`), each only where it is
+  still in use (`skill.changed`). `GET /v1/me/bot-seats` counts them as
+  `skillsWaiting`. There is no declining.
+- An acceptance is of one bot in its seat. Taking up an earlier version
+  deletes, in the same transaction, the acceptances of the newer ones,
+  and the bot leaving the seat deletes all of its
+  (`000231_org_skill_acceptances.up.sql`). Going back below `000231`
+  drops what was accepted.
+- A version that does not open is left out of what is listed.
 
 ### A person's lists of every organization
 

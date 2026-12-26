@@ -307,6 +307,9 @@ func (s *Store) ChangeSkill(ctx context.Context, org grn.GRN, c skill.Change) er
 				return skill.ErrUnknown
 			}
 			put.Version = int32(*c.Version)
+			if err := q.EndSkillAcceptancesAbove(ctx, db.EndSkillAcceptancesAboveParams{PageID: pid, Version: put.Version}); err != nil {
+				return pgxerr.Classify(err, "end the skill's acceptances", nil, nil)
+			}
 		}
 		if c.On != nil {
 			if *c.On && !was.SwitchedOn {
