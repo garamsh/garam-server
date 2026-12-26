@@ -35,6 +35,12 @@ service PolicyService {
   // evaluates on the organization, read current, before it stores.
   rpc CreatePolicy(CreatePolicyRequest) returns (CreatePolicyResponse);
 
+  // CheckPolicy says what a write of a permit or a guardrail would say
+  // of it, and reads it into choices (ADR-0427). It is a call of the
+  // write RPCs, naming the writer asked the action the write asks, and
+  // stores and records nothing.
+  rpc CheckPolicy(CheckPolicyRequest) returns (CheckPolicyResponse);
+
   // AppendPolicyVersion adds a version of the policy's own kind and
   // leaves its default where it is.
   rpc AppendPolicyVersion(AppendPolicyVersionRequest) returns (AppendPolicyVersionResponse);
@@ -402,6 +408,74 @@ message CreatePolicyRequest {
 }
 
 message CreatePolicyResponse {}
+
+message CheckPolicyRequest {
+  Subject writer = 1;
+  // org is the organization's GRN.
+  string org = 2;
+  // kind is POLICY_KIND_GUARDRAIL or POLICY_KIND_PERMIT.
+  PolicyKind kind = 3;
+  oneof draft {
+    // text is checked and read into choices.
+    string text = 4;
+    // choices are written as text and checked.
+    PolicyChoices choices = 5;
+  }
+}
+
+message CheckPolicyResponse {
+  // problems are why a write would refuse the policy. With any, choices
+  // and text are unset.
+  repeated PolicyProblem problems = 1;
+  // choices are set only where the text says exactly them.
+  PolicyChoices choices = 2;
+  // text is the text laid out, or written from the choices.
+  string text = 3;
+}
+
+message PolicyProblem {
+  // message is the words a write refuses with.
+  string message = 1;
+  // line and column start at 1, and are 0 where the fault has no place.
+  int32 line = 2;
+  int32 column = 3;
+}
+
+// PolicyChoices is who may do what, where and when. Within a list any
+// item suffices, and the lists all hold. An empty list leaves its part
+// open.
+message PolicyChoices {
+  repeated PolicyTarget who = 1;
+  // actions are named as a manifest names them: `iam:org.read`.
+  repeated string actions = 2;
+  repeated PolicyTarget where = 3;
+  repeated PolicyCondition when = 4;
+}
+
+// PolicyTarget is one item of who or of where.
+message PolicyTarget {
+  oneof target {
+    // entity is one entity.
+    EntityRef entity = 1;
+    // within is all in one entity.
+    EntityRef within = 2;
+    // kind is all of an entity type.
+    string kind = 3;
+    KindWithin kind_within = 4;
+  }
+}
+
+// KindWithin is all of an entity type in one entity.
+message KindWithin {
+  string kind = 1;
+  EntityRef within = 2;
+}
+
+// PolicyCondition holds where the context's key equals the value.
+message PolicyCondition {
+  string key = 1;
+  string value = 2;
+}
 
 message AppendPolicyVersionRequest {
   Subject writer = 1;

@@ -7,6 +7,7 @@
 
 mod audit_cases;
 mod caller_tokens;
+mod check_cases;
 mod listening;
 mod reason_cases;
 mod reserved_cases;
