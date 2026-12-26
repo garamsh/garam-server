@@ -3261,3 +3261,7 @@ ADRs:
   most releases raise L; only the highest is latest; no development
   build takes a `-dev.*` or `-rc.*` tag of any number; supersedes 0397;
   accepted
+- [0433](./adr/0433-the-exchange-of-a-session-takes-a-requested-token-type-that-names-the-token-it-issues-as-an-access-token-too.md)
+  — the exchange of a session takes a `requested_token_type` that names
+  the access token as well as the JWT type; supersedes 0141 in part;
+  accepted, built
