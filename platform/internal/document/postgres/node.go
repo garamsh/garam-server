@@ -69,6 +69,19 @@ type keptSheet struct {
 	OwnSheet bool `json:"ownSheet,omitempty"`
 }
 
+// UnmarshalJSON reads the sheet and then the mark beside it: the
+// sheet's own UnmarshalJSON, promoted, would read the sheet alone.
+func (k *keptSheet) UnmarshalJSON(b []byte) error {
+	var mark struct {
+		OwnSheet bool `json:"ownSheet"`
+	}
+	if err := json.Unmarshal(b, &mark); err != nil {
+		return err
+	}
+	k.OwnSheet = mark.OwnSheet
+	return k.Sheet.UnmarshalJSON(b)
+}
+
 // decodeSheet reads the sheet column, null or JSON's null where the
 // page never was given one, and whether the page has it only for its
 // own properties.
