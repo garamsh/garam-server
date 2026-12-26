@@ -21,6 +21,7 @@ import {
   botConnectorInstallation,
   fieldBot,
 } from "@/testing/mocks/handlers";
+import { askedBeside } from "@/testing/beside";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 import { answerTasks } from "@/testing/mocks/cowork-tasks";
@@ -1815,5 +1816,19 @@ describe("the organization's Chat", () => {
       ).toBeVisible();
       expect(screen.queryByText("ready")).toBeNull();
     });
+  });
+});
+
+describe("the reads of an open chat", () => {
+  it("asks whether tasks are held while the messages are being read", async () => {
+    answer({ conversations: [], unread: 0 });
+    const beside = askedBeside(
+      `${API_URL}/v1/orgs/acme/chat/messages`,
+      "/me/cowork/tasks",
+    );
+
+    await render(BOT);
+
+    expect(beside()).toBe(true);
   });
 });

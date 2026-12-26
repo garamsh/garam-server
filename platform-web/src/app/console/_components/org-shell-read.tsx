@@ -36,11 +36,26 @@ export async function OrgShellRead({
       (action) => [`${entry.segment} ${action}`, { action }] as const,
     ),
   );
-  const [orgs, session, members, may] = await Promise.all([
+  const permitted = settle(checkPermissions(slug, Object.fromEntries(checks)));
+  const sections = permitted.then((may) => {
+    const hidden = gated
+      .filter((entry) =>
+        entry.reads?.every(
+          (action) => may?.get(`${entry.segment} ${action}`) === "denied",
+        ),
+      )
+      .map((entry) => entry.segment);
+    return { may, hidden };
+  });
+  // The chats rest on what may be read and on nothing else here.
+  const [orgs, session, members, { may, hidden }, chats] = await Promise.all([
     settle(listConsoleOrgs()),
     settle(getSession()),
     settle(lookupOrgMembers(slug)),
-    settle(checkPermissions(slug, Object.fromEntries(checks))),
+    sections,
+    sections.then(({ hidden }) =>
+      hidden.includes("chat") ? null : readChats(slug),
+    ),
   ]);
 
   const name =
@@ -52,14 +67,6 @@ export async function OrgShellRead({
     user && members?.status === "ok"
       ? members.data.find((member) => member.userGrn === user.grn)
       : undefined;
-  const hidden = gated
-    .filter((entry) =>
-      entry.reads?.every(
-        (action) => may?.get(`${entry.segment} ${action}`) === "denied",
-      ),
-    )
-    .map((entry) => entry.segment);
-  const chats = hidden.includes("chat") ? null : await readChats(slug);
 
   const missed =
     orgs?.status !== "ok" ||

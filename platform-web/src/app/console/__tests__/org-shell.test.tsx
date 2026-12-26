@@ -16,6 +16,7 @@ import {
   answerPermissionChecks,
 } from "@/testing/mocks/handlers";
 import { en } from "@/lib/messages/en";
+import { askedBeside } from "@/testing/beside";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
@@ -372,5 +373,15 @@ describe("the chats the shell reads", () => {
     await renderRead();
 
     expect(screen.getByText("Chats: helper/1 (1, next -)")).toBeInTheDocument();
+  });
+});
+
+describe("the shell's reads", () => {
+  it("asks for the chats while the members are still being read", async () => {
+    const beside = askedBeside(`${API_URL}/v1/orgs/acme/members`, "/me/chats");
+
+    await renderRead();
+
+    expect(beside()).toBe(true);
   });
 });

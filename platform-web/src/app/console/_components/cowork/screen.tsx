@@ -35,7 +35,6 @@ import { canEdit } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
 import { SkillsProvider } from "@garam/design/skills/env.tsx";
 import { SkillPageLine } from "@garam/design/skills/page-line.tsx";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -90,6 +89,7 @@ import { withoutTasks } from "../tasks/without-tasks";
 import { coworkHref, TYPE_ICON } from "./links";
 import { skillsPort, useSkills, useSkillsEnv } from "../skills/skills-port";
 import { notify, notifyFailure } from "./toasts";
+import { IntentLink } from "../intent-link";
 
 export interface CoworkScreenProps {
   org: string;
@@ -1100,7 +1100,7 @@ function Screen({
           <ul>
             {backlinks.map((from) => (
               <li key={from.id}>
-                <Link
+                <IntentLink
                   href={coworkHref(org, from.id)}
                   className="inline-flex max-w-full items-center gap-2 underline-offset-4 hover:underline"
                 >
@@ -1108,7 +1108,7 @@ function Screen({
                   <span className="min-w-0 wrap-anywhere">
                     {from.title || t("cowork.w.untitled")}
                   </span>
-                </Link>
+                </IntentLink>
               </li>
             ))}
           </ul>

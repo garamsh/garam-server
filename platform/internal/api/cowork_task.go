@@ -184,27 +184,45 @@ func (s *Server) tasksToAPI(r *http.Request, who *user.User, pages []document.Ta
 			orgs[p.Org], offs[p.Org] = o.Name, !o.Errands
 		}
 	}
-	v, err := s.viewer(r, who, ids)
+	// Who is named, what may be written and be done by a bot, whose
+	// statuses are seen and what an errand asks about rest on the pages
+	// alone, and not on each other.
+	var v taskViewer
+	var statuses map[grn.GRN]bool
+	var mays map[string]apigen.CoworkMayErrand
+	var titles map[grn.GRN]string
+	var shut map[grn.GRN]bool
+	written := map[string]bool{}
+	err := sideBySide(r,
+		func(r *http.Request) (err error) {
+			v, err = s.viewer(r, who, ids)
+			return err
+		},
+		func(r *http.Request) error {
+			writes, err := visible(s, r, &caller{user: who}, org.ActionDocumentWrite, pages, func(p document.TaskPage) grn.GRN { return docOf(p.Org, p.Node.ID) })
+			if err != nil {
+				return err
+			}
+			for _, p := range writes {
+				written[p.Node.ID] = true
+			}
+			mays, err = s.mayErrands(r, who, pages, offs, written)
+			return err
+		},
+		func(r *http.Request) (err error) {
+			statuses, err = s.statusesSeen(r, who, errands)
+			return err
+		},
+		func(r *http.Request) (err error) {
+			titles, shut, err = s.errandTitles(r, who, pages)
+			return err
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
-	writes, err := visible(s, r, &caller{user: who}, org.ActionDocumentWrite, pages, func(p document.TaskPage) grn.GRN { return docOf(p.Org, p.Node.ID) })
-	if err != nil {
-		return nil, err
-	}
-	if v.statuses, err = s.statusesSeen(r, who, errands); err != nil {
-		return nil, err
-	}
-	v.orgs, v.writes = orgs, make(map[string]bool, len(writes))
-	for _, p := range writes {
-		v.writes[p.Node.ID] = true
-	}
-	if v.errands, err = s.mayErrands(r, who, pages, offs, v.writes); err != nil {
-		return nil, err
-	}
-	if v.titles, v.shut, err = s.errandTitles(r, who, pages); err != nil {
-		return nil, err
-	}
+	v.orgs, v.writes, v.statuses = orgs, written, statuses
+	v.errands, v.titles, v.shut = mays, titles, shut
 	for _, p := range pages {
 		t, err := v.task(p)
 		if err != nil {
