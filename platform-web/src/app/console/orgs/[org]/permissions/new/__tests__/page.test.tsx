@@ -32,6 +32,9 @@ const NAMES = {
   teams: [],
   bots: [],
   projects: [],
+  installations: [],
+  operators: [],
+  clusters: [],
   actions: [],
   catalogue: [],
 };
