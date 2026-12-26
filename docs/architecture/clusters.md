@@ -349,6 +349,17 @@ instance, first met here.
   Operate lets the keyboard and mouse in. The runtime and the
   workspace provider carry no screen feature.
 
+- **What a connector is handed is the stored declaration under the
+  organization's `botInternet` setting**
+  ([ADR-0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md) decision 4), as
+  [organizations.md](./organizations.md) §How far an organization's
+  cluster bots go says.
+- **Unbuilt: the rest of ADR-0431.** Nothing rewrites the declarations
+  held in the shape before interface 1 release 0.18.0 (decision 1),
+  nothing refuses a write for a cluster's release (decision 2), and a
+  report of a removed kind or one not made in garam is read as before
+  (decision 6).
+
 ## Rationale
 
 - Why a cluster is its own machine identity and not an operator, and

@@ -145,6 +145,10 @@ with its installations and instances by migration 000165
   there.
   An instance holds what its installation holds and nothing of its
   own, and no grant crosses the organization.
+- **Unbuilt: a deployment's `scope`.** garam is to fill a bot's service
+  from the deployment, which is to name the actions of it
+  ([ADR-0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md) decision 5). Today a deployment is as below and the
+  client writes the service.
 - **Where a platform app runs is configuration, not a record**
   ([ADR-0207](./adr/0207-where-an-app-runs-is-the-platforms-configuration-read-through-each-installation.md)).
   `GARAM_APP_DEPLOYMENTS` on `serve machine` names, by app slug, one

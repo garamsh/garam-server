@@ -1016,6 +1016,33 @@ ADR-0431).
   none past the one in use. Anything else is not found, and a bot and a
   delegated token are refused.
 
+### How far an organization's cluster bots go
+
+An organization says whether its bots on clusters reach the open
+internet or the hosts it lists alone
+([ADR-0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md) decisions 3 and 4).
+
+- `botInternet` is `open`, the default, or `listed`, and `botHosts`
+  holds at most 64 DNS names. Both are read with the organization and
+  set on it under `iam:org.update`. Each change is kept in
+  `audit_bot_reach_changes` with who made it
+  (`000236_org_bot_reach.up.sql`). The console has no screen for them
+  yet.
+- The setting is laid over a declaration as it is handed to a
+  connector, never over what is stored, so the hosts a bot's own
+  settings name survive both values. Under `listed` a bot is handed
+  `permissions.internet: Listed` with its own hosts that are listed, or
+  every listed host where it names none; where none of its own is
+  listed it is handed none. A declaration that states
+  `permissions.internet` itself is refused 400.
+- A change raises the generation of each live Bot declaration it hands
+  out differently and appends its `apply`, in the transaction that
+  changes the organization, holding the instances a declaration write
+  holds.
+- A connector built on an interface 1 release without
+  `permissions.internet` refuses a `listed` bot's declaration and
+  applies nothing of it.
+
 ### A person's lists of every organization
 
 The caller's tasks, done tasks, notices, organization mail and chats

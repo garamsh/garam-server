@@ -3251,3 +3251,9 @@ ADRs:
 - [0428](./adr/0428-a-persons-place-on-a-page-goes-to-its-readers-over-the-live-stream-and-is-kept-nowhere.md)
   — a person's place on a page goes to its readers over the live
   stream, named by the server, and is kept nowhere; accepted, built
+- [0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md)
+  — garam holds a cluster bot's size, where its organization lets it go
+  and the service it reaches, and rewrites the declarations it holds
+  once; supersedes 0207 in part; accepted, built in part: the
+  organization's setting and its hand-out (decisions 3 and 4) without
+  the console's screen
