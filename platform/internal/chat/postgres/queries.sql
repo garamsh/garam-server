@@ -31,9 +31,9 @@ SELECT EXISTS (
 )::boolean AS found;
 
 -- name: InsertMessage :one
-INSERT INTO org_messages (org_grn, sender_grn, recipient_grn, to_group, body, replied_to)
-VALUES (@org_grn, @sender_grn, @recipient_grn, @to_group, @body, sqlc.narg('replied_to'))
-RETURNING id, seq, sent_at;
+INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to)
+VALUES (@id, @org_grn, @sender_grn, @recipient_grn, @to_group, @body, @body_sealed, @key_version, sqlc.narg('replied_to'))
+RETURNING seq, sent_at;
 
 -- name: InConversation :one
 SELECT EXISTS (
@@ -58,12 +58,10 @@ SELECT EXISTS (
 -- name: ConversationMessages :many
 -- The page is read newest first, one more than a page long, so the store
 -- can tell whether an older page exists. before is a seq, 0 for the latest.
--- quoted_sender is empty where a message replies to none that is kept, and
--- quoted_again says it has the sender and the whole body of the one it
--- replies to (garam ADR-0418).
-SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.replied_to, m.sent_at,
-       COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(left(q.body, 200), '')::text AS quoted_body,
-       COALESCE(q.sender_grn = m.sender_grn AND q.body = m.body, false)::boolean AS quoted_again
+-- quoted_sender is empty where a message replies to none that is kept.
+SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.body_sealed, m.key_version, m.replied_to, m.sent_at,
+       COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
+       COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version
 FROM org_messages m
 LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
 WHERE m.org_grn = @org_grn AND (@before::bigint = 0 OR m.seq < @before) AND (
@@ -73,25 +71,21 @@ WHERE m.org_grn = @org_grn AND (@before::bigint = 0 OR m.seq < @before) AND (
     )
 ORDER BY m.seq DESC LIMIT @max;
 
--- name: RepeatedQuotes :many
--- What each of ids, a message said again, quotes: the first message
--- behind it that it does not only say again, through every earlier time
--- it was said (garam ADR-0418). One with none behind it has no row. body
--- is cut at length.
-WITH RECURSIVE said AS (
-    SELECT m.id AS message_id, m.sender_grn AS sender, m.body AS words,
-        m.sender_grn AS at_sender, m.body AS at_body, m.replied_to AS next
+-- name: MessagesBehind :many
+-- The messages ids and, behind each, the one it replies to and so on,
+-- up to and with the first of another sender, at most length of them.
+WITH RECURSIVE behind AS (
+    SELECT m.id, m.sender_grn, m.replied_to, true AS goes_on, 1 AS place
     FROM org_messages m
     WHERE m.org_grn = @org_grn AND m.id = ANY(@ids::uuid[])
-    UNION ALL
-    SELECT s.message_id, s.sender, s.words, q.sender_grn, q.body, q.replied_to
-    FROM said s
-    JOIN org_messages q ON q.id = s.next AND q.org_grn = @org_grn
-    WHERE s.at_sender = s.sender AND s.at_body = s.words
+    UNION
+    SELECT q.id, q.sender_grn, q.replied_to, q.sender_grn = b.sender_grn, b.place + 1
+    FROM behind b
+    JOIN org_messages q ON q.id = b.replied_to AND q.org_grn = @org_grn
+    WHERE b.goes_on AND b.place < @length::int
 )
-SELECT message_id, at_sender AS sender_grn, left(at_body, @length::int)::text AS body
-FROM said
-WHERE at_sender <> sender OR at_body <> words;
+SELECT m.id, m.sender_grn, m.recipient_grn, m.body, m.body_sealed, m.key_version, m.replied_to
+FROM org_messages m WHERE m.id IN (SELECT b.id FROM behind b);
 
 -- name: ListConversations :many
 -- A page of the conversations, the latest first and a group nobody has
@@ -122,8 +116,10 @@ WITH mine AS (
 SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq::bigint AS last_seq,
        l.id AS last_id, COALESCE(l.sender_grn, '')::text AS last_sender, COALESCE(l.recipient_grn, '')::text AS last_recipient,
        COALESCE(l.to_group, false)::boolean AS last_to_group, COALESCE(l.body, '')::text AS last_body,
+       l.body_sealed AS last_sealed, COALESCE(l.key_version, 0)::integer AS last_version,
        l.replied_to AS last_replied_to, l.sent_at AS last_sent_at,
-       COALESCE(s.name, '')::text AS name, COALESCE(s.archived, false)::boolean AS archived,
+       s.id AS settings_id, COALESCE(s.name, '')::text AS name, s.name_sealed, COALESCE(s.key_version, 0)::integer AS name_version,
+       COALESCE(s.archived, false)::boolean AS archived,
        (SELECT count(*) FROM org_messages u
         WHERE u.org_grn = @org_grn AND u.sender_grn <> @me AND u.seq > COALESCE(r.read_seq, 0) AND (
             (c.is_group AND u.to_group AND u.recipient_grn = c.with_grn AND u.sent_at >= c.joined_at)
@@ -213,14 +209,11 @@ WHERE bot_grn = @bot_grn AND completed_at IS NULL AND stopped_at IS NULL
   AND attempts >= @max_attempts AND claim_expires_at <= now()
 ORDER BY message_seq;
 
--- name: InsertTurnNotice :one
--- garam's notice, in the bot's name, answering the turn's message where
--- the bot could not: kept as the turn's one answer.
-INSERT INTO org_messages (org_grn, sender_grn, recipient_grn, to_group, body, replied_to)
-SELECT t.org_grn, t.bot_grn, m.sender_grn, false, @body, t.message_id
+-- name: ChatTurnAsked :one
+-- The message the turn id is, and who wrote it.
+SELECT t.message_id, m.sender_grn
 FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
-WHERE t.id = @id
-RETURNING id;
+WHERE t.id = @id;
 
 -- name: ReleaseChatTurns :exec
 -- Lapses the bot's live claims holder took, so the turn a lost answer
@@ -258,9 +251,10 @@ WHERE m.id = t.message_id AND t.id = (
     LIMIT 1
     FOR UPDATE SKIP LOCKED
 )
-RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.body, m.sent_at,
-    COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.body, '')::text AS quoted_body,
-    COALESCE(q.sender_grn = m.sender_grn AND q.body = m.body, false)::boolean AS quoted_again;
+RETURNING t.id, t.org_grn, t.message_seq, t.attempts, t.traceparent, m.id AS message_id, m.sender_grn, m.recipient_grn,
+    m.body, m.body_sealed, m.key_version, m.sent_at, m.replied_to,
+    COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
+    COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version;
 
 -- name: ChatContext :one
 -- The name of the conversation person has with the bot, drawn the first
@@ -350,15 +344,18 @@ UPDATE org_chat_settings SET archived = false
 WHERE org_grn = @org_grn AND archived
   AND ((owner_grn = @sender AND conversation = @recipient) OR (owner_grn = @recipient AND conversation = @sender));
 
--- name: SetChatSettings :exec
+-- name: KeepChatSettings :one
 -- A NULL argument leaves that setting as it is.
-INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, name, archived, suggest_off)
-VALUES (@org_grn, @owner_grn, @conversation, COALESCE(sqlc.narg('name')::text, ''), COALESCE(sqlc.narg('archived')::boolean, false),
+INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, archived, suggest_off)
+VALUES (@org_grn, @owner_grn, @conversation, COALESCE(sqlc.narg('archived')::boolean, false),
         COALESCE(sqlc.narg('suggest_off')::boolean, false))
 ON CONFLICT (org_grn, owner_grn, conversation)
-DO UPDATE SET name = COALESCE(sqlc.narg('name')::text, s.name),
-              archived = COALESCE(sqlc.narg('archived')::boolean, s.archived),
-              suggest_off = COALESCE(sqlc.narg('suggest_off')::boolean, s.suggest_off);
+DO UPDATE SET archived = COALESCE(sqlc.narg('archived')::boolean, s.archived),
+              suggest_off = COALESCE(sqlc.narg('suggest_off')::boolean, s.suggest_off)
+RETURNING s.id;
+
+-- name: NameChat :exec
+UPDATE org_chat_settings SET name = @name, name_sealed = @name_sealed, key_version = @key_version WHERE id = @id;
 
 -- name: ChatSuggests :one
 -- On until the person turned it off.
@@ -417,7 +414,7 @@ WHERE org_grn = @org_grn AND owner_grn = @owner_grn AND conversation = @conversa
 -- What is left of a deleted chat's settings is that its suggestions are
 -- stopped (ADR-0423).
 UPDATE org_chat_settings
-SET name = '', archived = false
+SET name = '', name_sealed = NULL, key_version = 0, archived = false
 WHERE org_grn = @org_grn AND owner_grn = @owner_grn AND conversation = @conversation;
 
 -- name: ForgetChatContext :exec

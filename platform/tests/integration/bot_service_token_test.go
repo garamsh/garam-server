@@ -47,7 +47,8 @@ func TestServiceToken_IsSignedForABotItsDeclarationNames(t *testing.T) {
 	require.NoError(t, err)
 	presented := loopbackCertificate(t)
 	srv, err := cli.NewMachineServer(p, cli.MachineConfig{
-		Issuer: testIssuer, Certificate: presented, ServerRoot: certificatePEM(presented),
+		SpaceKeys: keySpace(t, p),
+		Issuer:    testIssuer, Certificate: presented, ServerRoot: certificatePEM(presented),
 		Delivery: briefDelivery(), Decisions: newCurrentDecisions(p),
 		Logger:   slog.New(slog.NewJSONHandler(io.Discard, nil)),
 		TokenURL: testTokenURL, Identity: issuer, Deployments: deployments,

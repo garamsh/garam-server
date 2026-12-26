@@ -27,7 +27,7 @@ type seatTaskWorld struct {
 func newSeatTaskWorld(t *testing.T, name string) seatTaskWorld {
 	t.Helper()
 	w := seatTaskWorld{taskWorld: newTaskWorld(t, name)}
-	w.seatWorld = seatWorld{registrationWorld: w.w, seats: seatpg.New(w.w.pool), admin: grnOf("user", name+"-admin")}
+	w.seatWorld = seatWorld{registrationWorld: w.w, seats: seatpg.New(w.w.pool, keySpace(t, w.w.pool)), admin: grnOf("user", name+"-admin")}
 	require.NoError(t, w.w.users.Create(t.Context(), user.New(w.admin, "Cho")))
 	require.NoError(t, w.w.orgs.AddMember(t.Context(), org.NewMembership(w.w.org, w.admin, org.RoleOwner)))
 	return w

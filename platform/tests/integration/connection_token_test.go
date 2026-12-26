@@ -331,7 +331,7 @@ func TestConnection_ARegisteredBotsPCIsIssuedForTheBotTheAllowListNames(t *testi
 	owner := grnOf("user", "connpc-owner")
 	require.NoError(t, userpg.New(s.pool).Create(ctx, user.New(owner, "Ada")))
 	require.NoError(t, orgpg.New(s.pool).AddMember(ctx, org.NewMembership(s.acme, owner, org.RoleMember)))
-	regs := registrationpg.New(s.pool)
+	regs := registrationpg.New(s.pool, keySpace(t, s.pool))
 	register := func() grn.GRN {
 		b, err := regs.Request(ctx, s.acme, owner, offer)
 		require.NoError(t, err)

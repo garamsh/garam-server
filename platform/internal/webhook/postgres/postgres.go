@@ -17,30 +17,25 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
 	"github.com/garamsh/garam-server/platform/internal/webhook/postgres/db"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// KeySpace runs a function in one transaction with the space keys. The
-// function runs again where a key had to be fetched first.
-type KeySpace interface {
-	WithSpaceKeys(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.Keys) error) error
-}
-
 // Store keeps the webhooks, their secrets and what a request says
 // sealed under their owner's space key.
 type Store struct {
 	q    *db.Queries
-	keys KeySpace
+	keys sealedtext.KeySpace
 	log  *slog.Logger
 }
 
 var _ webhook.Store = (*Store)(nil)
 
 // New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool, keys KeySpace, log *slog.Logger) *Store {
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace, log *slog.Logger) *Store {
 	return &Store{q: db.New(pool), keys: keys, log: log}
 }
 

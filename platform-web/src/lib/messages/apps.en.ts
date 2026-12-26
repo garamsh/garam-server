@@ -17,6 +17,13 @@ export const appsEn = {
   "apps.install": "Install",
   "apps.installNamed": "Install {name}",
   "apps.installing": "Installing…",
+  "apps.platform.cowork":
+    "Workspaces for people and agents: channels, pages, tasks and messages.",
+  "apps.platform.codehub": "Repositories for people and agents.",
+  "apps.platform.botConnector":
+    "Connects a cluster, a PC or any host garam-bot runs on, and applies what garam declares for it.",
+  "apps.platform.defaultCluster":
+    "The bot cluster garam runs for every organization.",
   "apps.noDescription": "This connector has no description.",
   "apps.install.app": "Connector",
   "apps.install.visibility": "Visibility",

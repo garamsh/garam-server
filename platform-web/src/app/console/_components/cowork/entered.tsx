@@ -86,6 +86,12 @@ export function CoworkEntered({
         current: current === undefined || current === null,
         onSelect: onNavigate,
       }}
+      files={{
+        label: t("cowork.files"),
+        href: `${coworkHref(org)}/files`,
+        current: current === "files",
+        onSelect: onNavigate,
+      }}
       favorites={(shell?.pins ?? []).map((pin) => ({
         id: pin.id,
         icon: pin.sheet?.drawer ? Archive : TYPE_ICON[pin.kind],

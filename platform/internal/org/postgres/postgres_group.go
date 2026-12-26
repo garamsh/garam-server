@@ -5,15 +5,19 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
+	teammailpg "github.com/garamsh/garam-server/platform/internal/teammail/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -352,8 +356,9 @@ const teamDeleted = "The team this was written to was deleted, and nobody had an
 // directly under it where it stood. Whoever wrote mail to it that nobody
 // answered is told.
 func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
-	return s.deleteRecording(ctx, "delete group", org.ErrGroupNotFound,
-		func(q *db.Queries) (int64, error) {
+	const op = "delete group"
+	return s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		return deleteRecordingIn(ctx, tx, s.q.WithTx(tx), op, org.ErrGroupNotFound, func(q *db.Queries) (int64, error) {
 			// The pages the team is named on lose it with it, and a page
 			// shared only to those listed is not left without a person to
 			// manage it by that: the team is not deleted while its members
@@ -386,7 +391,7 @@ func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 			if err != nil {
 				return 0, err
 			}
-			if err := q.AnswerTeamMail(ctx, db.AnswerTeamMailParams{Grn: g.String(), Body: teamDeleted}); err != nil {
+			if err := answerTeamMail(ctx, q, keys, g); err != nil {
 				return 0, err
 			}
 			if err := q.DeleteTeamMail(ctx, g.String()); err != nil {
@@ -394,6 +399,29 @@ func (s *Store) DeleteGroup(ctx context.Context, g grn.GRN) error {
 			}
 			return q.DeleteGroup(ctx, g.String())
 		})
+	})
+}
+
+// answerTeamMail answers what waits for a team that is about to be
+// deleted.
+func answerTeamMail(ctx context.Context, q *db.Queries, keys seal.Keys, g grn.GRN) error {
+	waiting, err := q.UnansweredTeamMail(ctx, g.String())
+	if err != nil {
+		return err
+	}
+	for _, m := range waiting {
+		id := uuid.New()
+		said, err := sealedtext.Seal(ctx, keys, teammailpg.BodyAt(m.OrgGrn, id), teamDeleted)
+		if err != nil {
+			return err
+		}
+		if err := q.AnswerTeamMail(ctx, db.AnswerTeamMailParams{
+			ID: id.String(), Piece: m.ID, Body: said.Plain, BodySealed: said.Sealed, KeyVersion: said.Version,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // AddGroupMember adds a member to the Group, or returns

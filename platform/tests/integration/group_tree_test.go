@@ -35,7 +35,7 @@ func newGroupTree(t *testing.T, p *pgxpool.Pool) groupTree {
 	t.Helper()
 	of, err := grn.Parse(outboxOrg)
 	require.NoError(t, err)
-	return groupTree{t: t, pool: p, s: orgpg.New(p), org: of}
+	return groupTree{t: t, pool: p, s: orgpg.New(p).WithKeys(keySpace(t, p)), org: of}
 }
 
 func (g groupTree) grn(name string) grn.GRN {

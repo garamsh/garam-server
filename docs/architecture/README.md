@@ -3239,6 +3239,11 @@ ADRs:
   — the shared Teams screen, its seats and the Inbox's seat letters draw
   only the actions the caller may take; supersedes 0113 in part;
   accepted, built
+- [0425](./adr/0425-what-people-and-bots-write-to-one-another-is-sealed-under-the-space-key-of-the-organization-it-belongs-to.md)
+  — chats, the names given to them, mail and the messages between bots
+  are sealed in their stores, each row under a key derived from its
+  organization's space key; a key that cannot be had is an error and a
+  damaged row reads as empty alone; accepted, built
 - [0426](./adr/0426-a-sign-in-start-is-bounded-by-address-and-the-go-processes-answer-metrics-on-a-port-of-their-own.md)
   — a sign-in start is bounded by client, and `serve api` and `serve
   machine` answer `/metrics` on a port of their own, `serve api`'s probes

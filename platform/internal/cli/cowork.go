@@ -6,6 +6,8 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -31,6 +33,7 @@ func newCoworkCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE:  withCowork(coworkStatus),
 	}
+	var messages bool
 	unseal := &cobra.Command{
 		Use:   "unseal",
 		Short: "Write every sealed row back in plaintext, before going back a release",
@@ -39,13 +42,40 @@ func newCoworkCommand() *cobra.Command {
 			"taken back. A file in the store of files stays sealed, and that " +
 			"release does not know it.\n\n" +
 			"Stop every `garam serve api` first: one that runs seals what it " +
-			"writes, and seals the rest again once this ends.",
+			"writes, and seals the rest again once this ends.\n\n" +
+			"With --messages only what people and bots write to one another " +
+			"is written back, for the release that seals the Cowork and not " +
+			"it. Stop every `garam serve machine` too then.",
 		Args: cobra.NoArgs,
 		RunE: withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
+			if messages {
+				if err := store.UnsealMessages(ctx); err != nil {
+					return err
+				}
+				_, err := fmt.Fprintln(out, "every message is in plaintext")
+				return err
+			}
 			if err := store.Unseal(ctx); err != nil {
 				return err
 			}
 			_, err := fmt.Fprintln(out, "every cowork row but those of files in the store is in plaintext")
+			return err
+		}),
+	}
+	unseal.Flags().BoolVar(&messages, "messages", false, "write back only what people and bots write to one another")
+	sealAll := &cobra.Command{
+		Use:   "seal",
+		Short: "Seal every row in plaintext, without serving anything",
+		Long: "Make the one pass serve api makes at its start with the sealing " +
+			"on, for an upgrade that checks what it did before anybody is " +
+			"served. Every process that writes the rows is stopped meanwhile. " +
+			"garam cowork check then says how each table stands.",
+		Args: cobra.NoArgs,
+		RunE: withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
+			if err := store.Seal(ctx); err != nil {
+				return err
+			}
+			_, err := fmt.Fprintln(out, "the pass is over")
 			return err
 		}),
 	}
@@ -65,8 +95,112 @@ func newCoworkCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE:  withCowork(coworkRewrap),
 	}
-	cmd.AddCommand(status, unseal, rotate, rewrap, newCoworkFilesCommand())
+	cmd.AddCommand(status, newCoworkCheckCommand(), sealAll, unseal, rotate, rewrap, newCoworkFilesCommand())
 	return cmd
+}
+
+// newCoworkCheckCommand reads every sealed row back.
+func newCoworkCheckCommand() *cobra.Command {
+	var count bool
+	var before string
+	var cmd *cobra.Command
+	cmd = &cobra.Command{
+		Use:   "check",
+		Short: "Open every sealed row, and fail where one is in plaintext, does not open or is gone",
+		Long: "Open every sealed row and count, by table, the rows, those in " +
+			"plaintext and those that do not open. It ends with an error " +
+			"where there is any of the last two, and changes nothing. No " +
+			"title, text or key is shown.\n\n" +
+			"--count only counts the rows, over the schema of an earlier " +
+			"release too, and prints them on one line. Given to --before of a " +
+			"later check, that line has it end with an error where a table of " +
+			"what people and bots write to one another holds fewer, or is not " +
+			"in it. The Cowork's are printed beside theirs and compared by " +
+			"nobody, since rows of it go by themselves.",
+		Args: cobra.NoArgs,
+		RunE: withCowork(func(ctx context.Context, out io.Writer, store *documentpg.Store) error {
+			if count {
+				return coworkCount(ctx, out, store)
+			}
+			if !cmd.Flags().Changed("before") {
+				return coworkCheck(ctx, out, store, nil)
+			}
+			counted, err := parseCounts(before)
+			if err != nil {
+				return err
+			}
+			return coworkCheck(ctx, out, store, counted)
+		}),
+	}
+	cmd.Flags().BoolVar(&count, "count", false, "print how many rows each table holds, and open none")
+	cmd.Flags().StringVar(&before, "before", "", "the line --count printed earlier")
+	cmd.MarkFlagsMutuallyExclusive("count", "before")
+	return cmd
+}
+
+func coworkCount(ctx context.Context, out io.Writer, store *documentpg.Store) error {
+	rows, err := store.Rows(ctx)
+	if err != nil {
+		return err
+	}
+	line := make([]string, 0, len(rows))
+	for _, table := range slices.Sorted(maps.Keys(rows)) {
+		line = append(line, fmt.Sprintf("%s=%d", table, rows[table]))
+	}
+	_, err = fmt.Fprintln(out, strings.Join(line, ","))
+	return err
+}
+
+// parseCounts reads the line coworkCount prints.
+func parseCounts(line string) (map[string]int64, error) {
+	out := map[string]int64{}
+	for _, part := range strings.Split(strings.TrimSpace(line), ",") {
+		table, number, _ := strings.Cut(part, "=")
+		n, err := strconv.ParseInt(number, 10, 64)
+		if err != nil {
+			return nil, errorx.New(errorx.KindInvalidArgument, "cowork: --before is not a line `garam cowork check --count` printed")
+		}
+		out[table] = n
+	}
+	return out, nil
+}
+
+// coworkCheck prints how each table stands. before is how many rows each
+// held, nil where nobody counted.
+func coworkCheck(ctx context.Context, out io.Writer, store *documentpg.Store, before map[string]int64) error {
+	tables, err := store.Check(ctx)
+	if err != nil {
+		return err
+	}
+	failed := 0
+	for _, t := range tables {
+		was, counted := before[t.Table]
+		delete(before, t.Table)
+		line := fmt.Sprintf("%s: %d rows, %d in plaintext, %d do not open", t.Table, t.Rows, t.Plain, t.Unopened)
+		fewer := t.Message && t.Rows < was
+		switch {
+		case counted:
+			line += fmt.Sprintf(", %d before", was)
+		case before != nil:
+			line += ", not counted before"
+			fewer = t.Message
+		}
+		if t.Plain > 0 || t.Unopened > 0 || fewer {
+			failed++
+			line += ": FAILED"
+		}
+		if _, err := fmt.Fprintln(out, line); err != nil {
+			return err
+		}
+	}
+	if len(before) > 0 {
+		return errorx.New(errorx.KindInvalidArgument,
+			"cowork: --before names tables that are not sealed: "+strings.Join(slices.Sorted(maps.Keys(before)), ", "))
+	}
+	if failed > 0 {
+		return errorx.New(errorx.KindFailedPrecondition, fmt.Sprintf("cowork: %d tables are not as they should be", failed))
+	}
+	return nil
 }
 
 // sweptAge is how old an object no row names is before the sweep takes
