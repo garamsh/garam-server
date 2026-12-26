@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -34,12 +35,17 @@ func New(pool *pgxpool.Pool) *Store {
 }
 
 // Create persists a new User.
-func (s *Store) Create(ctx context.Context, u *user.User) error {
+func (s *Store) Create(ctx context.Context, u *user.User) error { return insert(ctx, s.q, u) }
+
+// Insert persists a new User in tx, for an account made whole.
+func Insert(ctx context.Context, tx pgx.Tx, u *user.User) error { return insert(ctx, db.New(tx), u) }
+
+func insert(ctx context.Context, q *db.Queries, u *user.User) error {
 	prefs, err := json.Marshal(u.Preferences)
 	if err != nil {
 		return errorx.Wrap(err, "user preferences", errorx.KindInternal)
 	}
-	err = s.q.CreateUser(ctx, db.CreateUserParams{
+	err = q.CreateUser(ctx, db.CreateUserParams{
 		Grn:         u.GRN.String(),
 		Nickname:    u.Nickname,
 		Policies:    strs(u.Policies),
@@ -135,12 +141,9 @@ func (s *Store) Update(ctx context.Context, g grn.GRN, p user.Patch) (*user.User
 	return rowToUser(row)
 }
 
-// Delete removes the User with the given GRN.
-//
-// The foreign-key reading is made here because only here is the
-// statement known: [pgxerr.Classify] maps 23503 to not found, which is
-// what it means for an insert, and on this delete it means the opposite
-// — the row is present and something still points at it.
+// Delete removes the User with the given GRN, with what its foreign keys
+// take: an account just made whose making did not finish. A person's
+// account is erased by the account domain.
 func (s *Store) Delete(ctx context.Context, g grn.GRN) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -153,9 +156,6 @@ func (s *Store) Delete(ctx context.Context, g grn.GRN) error {
 	}
 	n, err := q.DeleteUser(ctx, g.String())
 	if err != nil {
-		if pgxerr.IsForeignKeyViolation(err) {
-			return user.ErrUserReferenced
-		}
 		return pgxerr.Classify(err, "delete", nil, nil)
 	}
 	if n == 0 {
@@ -183,6 +183,7 @@ func rowToUser(row db.User) (*user.User, error) {
 		Preferences: prefs,
 		CreatedAt:   row.CreatedAt.Time,
 		UpdatedAt:   row.UpdatedAt.Time,
+		Deletion:    user.Deletion{RequestedAt: row.DeletionRequestedAt.Time, DueAt: row.DeletionDueAt.Time, StartedAt: row.DeletionStartedAt.Time},
 	}, nil
 }
 

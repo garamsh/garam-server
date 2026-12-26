@@ -21,7 +21,7 @@ export const teamsEn = {
   "teamMember.name.unknownIdentity": "Unknown identity",
   "teamMember.name.unavailable": "Name not available",
   "teamMember.name.unknownAgent": "Unknown agent",
-  "teamMember.name.unknownMember": "Unknown member",
+  "teamMember.name.unknownMember": "Former member",
   "teamMember.name.noName": "No name on record",
   "teamMember.label.unknown": "an unknown member",
   "teamMember.label.agentUnavailable": "an agent whose name is not available",

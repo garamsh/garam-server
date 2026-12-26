@@ -37,8 +37,8 @@ function display(enabled: boolean, state: string) {
         plugins: [
           {
             name: "display",
-            ref: `registry.garam.sh/mvmd/plugins/display@${digest}`,
-            repository: "registry.garam.sh/mvmd/plugins/display",
+            ref: `registry.garam.sh/mica/plugins/display@${digest}`,
+            repository: "registry.garam.sh/mica/plugins/display",
             version: "1.0.0",
             enabled,
             states: [{ attachment: "main", state }],

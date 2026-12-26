@@ -3,17 +3,21 @@ package api_test
 import (
 	"bufio"
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -285,4 +289,49 @@ func TestWatchBot_AnswersNotFoundForABotNobodyReported(t *testing.T) {
 
 	answered, _, _ := open(t, server.URL, "/orgs/"+slug+"/bots/"+held.Identifier+"/watch", watcher)
 	assert.Equal(t, http.StatusOK, answered.StatusCode)
+}
+
+// TestWatchBot_EndsOnceItsWatcherMayNot: a stream goes on while its
+// watcher is signed in and holds the watch, and ends once either is over.
+func TestWatchBot_EndsOnceItsWatcherMayNot(t *testing.T) {
+	prev := api.SetLiveKeepAlive(20 * time.Millisecond)
+	t.Cleanup(func() { api.SetLiveKeepAlive(prev) })
+	for name, end := range map[string]func(t *testing.T, f *fixture, watcher *http.Cookie, lost *atomic.Bool){
+		"the watcher signs out": func(t *testing.T, f *fixture, watcher *http.Cookie, _ *atomic.Bool) {
+			require.Equal(t, http.StatusNoContent, f.do(t, http.MethodPost, "/auth/logout", "", watcher).Code)
+		},
+		"the watch is taken": func(_ *testing.T, _ *fixture, _ *http.Cookie, lost *atomic.Bool) { lost.Store(true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			lost := &atomic.Bool{}
+			f.answers(func(q policydecision.Question) (bool, error) {
+				return !lost.Load() && q.Subject == userGRNOf("watcher-sub") && q.Action == org.ActionBotWatch, nil
+			})
+			slug, held, watcher, _ := watchers(t, f)
+			server := httptest.NewServer(f.handler)
+			t.Cleanup(server.Close)
+			f.awaitReceiving(t)
+			resp, stream, _ := open(t, server.URL, "/orgs/"+slug+"/bots/"+held.Identifier+"/watch", watcher)
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+			time.Sleep(200 * time.Millisecond)
+			f.forward(t, held, "turn.output", "still there")
+			for frame := ""; !strings.Contains(frame, "still there"); {
+				frame = nextFrame(t, stream)
+			}
+
+			end(t, f, watcher, lost)
+			ended := make(chan error, 1)
+			go func() {
+				_, err := io.Copy(io.Discard, stream)
+				ended <- err
+			}()
+			select {
+			case err := <-ended:
+				require.NoError(t, err)
+			case <-time.After(2 * time.Second):
+				t.Fatal("the stream goes on")
+			}
+		})
+	}
 }

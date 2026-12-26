@@ -6,7 +6,9 @@ import {
   lookupApps,
   lookupBots,
   lookupInstallations,
+  lookupOrgMembers,
   lookupProjects,
+  personNames,
   slugFromGrn,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
@@ -16,7 +18,10 @@ import { checkPermissions } from "@/lib/permission-check";
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { orgHref } from "../../../../_components/navigation";
 import { RefusedRead } from "../../../../_components/refused-read";
-import { Section } from "../../../../_components/section";
+import {
+  SettingsEmpty,
+  SettingsSection,
+} from "../../../../_components/settings/frame";
 import { ServiceList } from "./service-list";
 
 // What garam's callback says of a connect it finished (ADR-0342).
@@ -60,6 +65,7 @@ export async function ServiceGroup({
     apps,
     installations,
     projects,
+    members,
     permissions,
     locale,
   ] = await Promise.all([
@@ -69,6 +75,7 @@ export async function ServiceGroup({
     lookupApps(org),
     lookupInstallations(org),
     lookupProjects(org),
+    lookupOrgMembers(org),
     checkPermissions(org, {
       write: { action: "iam:org.update" },
       install: { action: "iam:installation.create" },
@@ -97,6 +104,7 @@ export async function ServiceGroup({
     connections.status === "ok" ? providers.status : connections.status;
   const appReads = [apps.status, installations.status];
   const offered = providers.status === "ok" ? providers.data : [];
+  const nameOf = personNames(t, members);
   const connected = connections.status === "ok" ? connections.data : undefined;
   const rows =
     services.length +
@@ -106,7 +114,7 @@ export async function ServiceGroup({
   const complete = accounts === "ok" && apps.status === "ok";
 
   return (
-    <Section region title={t("connections.group")}>
+    <SettingsSection id="services" title={t("connections.group")}>
       {accounts === "unreachable" ? (
         <ApiUnreachable subject={t("connections.subject")} />
       ) : accounts === "forbidden" ? (
@@ -132,6 +140,12 @@ export async function ServiceGroup({
           org={org}
           locale={locale}
           connections={connected}
+          connectedBy={Object.fromEntries(
+            (connected ?? []).map((each) => [
+              each.name,
+              nameOf(each.connectedBy),
+            ]),
+          )}
           providers={offered}
           bots={bots.status === "ok" ? bots.data : undefined}
           apps={services.map((app) => ({
@@ -149,12 +163,8 @@ export async function ServiceGroup({
           unfolded={ended === "connected" ? connection : undefined}
         />
       ) : (
-        complete && (
-          <p role="note" className="text-muted-foreground">
-            {t("connections.empty")}
-          </p>
-        )
+        complete && <SettingsEmpty>{t("connections.empty")}</SettingsEmpty>
       )}
-    </Section>
+    </SettingsSection>
   );
 }

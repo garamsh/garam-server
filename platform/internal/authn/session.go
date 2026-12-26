@@ -46,7 +46,10 @@ type Session struct {
 	// web client's session was opened from (garam ADR-0340): its own for
 	// that one. Empty before it is stored.
 	SignIn string
-	Kind   SessionKind
+	// SignedInAt is when that sign-in was made. A read by token or by ID
+	// answers it, and it is zero elsewhere.
+	SignedInAt time.Time
+	Kind       SessionKind
 	// Name is what a CLI said it runs on, empty where it said nothing.
 	Name string
 	// RefreshExpiresAt is when a CLI session's refresh token lapses,

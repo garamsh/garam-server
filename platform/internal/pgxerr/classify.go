@@ -38,19 +38,6 @@ var ErrOrgDeleting = errorx.NewWithCode(errorx.KindFailedPrecondition, "org.dele
 
 const orgDeleting = "org_deleting"
 
-// IsForeignKeyViolation reports whether err is postgres refusing a
-// statement on a foreign key.
-//
-// It answers what the driver said and not what it meant: 23503 on an
-// insert means the row the new one names is missing, and on a delete it
-// means a row still references the one being removed. [Classify] sees
-// the code and never the statement, so a caller whose statement gives
-// 23503 the second reading reads it here and answers for itself.
-func IsForeignKeyViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == codeForeignKey
-}
-
 // IsDeadlock reports whether err is postgres ending a transaction to
 // break a deadlock. The transaction did nothing, and is safe to run
 // again from its start.

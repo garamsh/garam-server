@@ -10,6 +10,7 @@ import (
 	"time"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
@@ -63,18 +64,31 @@ type Config struct {
 
 // Server implements apigen.ServerInterface.
 type Server struct {
-	users       user.Store
-	orgs        org.Store
-	bots        bot.Store
-	operators   operator.Store
-	watches     watch.Service
-	sessions    authn.SessionStore
-	states      authn.OAuthStateStore
-	credentials authn.PasswordCredentialStore
-	attempts    authn.PasswordAttemptStore
+	users     user.Store
+	orgs      org.Store
+	bots      bot.Store
+	operators operator.Store
+	watches   watch.Service
+	sessions  authn.SessionStore
+	accounts  account.Store
+	// accountDeletion takes requests to delete an account; false refuses
+	// them, and still keeps an account whose deletion was asked for.
+	accountDeletion bool
+	states          authn.OAuthStateStore
+	credentials     authn.PasswordCredentialStore
+	attempts        authn.PasswordAttemptStore
+	// signIns says which account each way to sign in leads to (garam
+	// ADR-0421).
+	signIns authn.SignInStore
 	// signUps bounds the sign-ups that present no invitation
 	// (ADR-0353); nil refuses them.
 	signUps authn.SignUpAttemptStore
+	// emailSignUp mails the codes that prove an address (garam ADR-0421);
+	// nil mails none.
+	emailSignUp *EmailSignUp
+	// knownBrowsers are those a person signed in on with a password; nil
+	// knows none.
+	knownBrowsers authn.KnownBrowserStore
 	// mail mails an invitation (ADR-0359); nil sends none.
 	mail *InvitationMail
 	// signInAddresses keeps the verified address each user signs in

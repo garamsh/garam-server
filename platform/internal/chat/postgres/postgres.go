@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"math"
 	"strconv"
 	"time"
@@ -305,46 +306,75 @@ func (s *Store) SetSettings(ctx context.Context, org grn.GRN, me, with string, s
 // outlived the chat.
 //
 // A turn of a message posted after the turns were locked is not among
-// them, so a reply to it can deadlock with the deletion; the deletion
-// PostgreSQL ends for it is run again.
+// them. It is locked once the chat is, without waiting: where a reply or
+// a claim holds it, the deletion lets go of every lock and starts again,
+// since whoever holds the turn may be waiting for the chat.
 func (s *Store) Delete(ctx context.Context, org grn.GRN, me, bot string) error {
-	for attempt := 1; ; attempt++ {
-		err := s.deleteOnce(ctx, org, me, bot)
-		if attempt == deleteAttempts || !pgxerr.IsDeadlock(err) {
+	return s.deleteChat(ctx, org.String(), me, bot, true)
+}
+
+// EraseOf deletes every chat a person has with a bot, in an organization
+// they left too, and has each bot forget it, as Delete does.
+func (s *Store) EraseOf(ctx context.Context, who grn.GRN) error {
+	chats, err := s.q.ListChatsWithBots(ctx, who.String())
+	if err != nil {
+		return pgxerr.Classify(err, "list a person's chats with bots", nil, nil)
+	}
+	for _, c := range chats {
+		if err := s.deleteChat(ctx, c.OrgGrn, who.String(), c.BotGrn, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// deleteChat deletes the chat of me and bot, with what is kept of it. With
+// none there it answers ErrNoChat and deletes nothing where wanted says so.
+func (s *Store) deleteChat(ctx context.Context, org, me, bot string, wanted bool) error {
+	for {
+		if err := s.deleteOnce(ctx, org, me, bot, wanted); !errors.Is(err, errTurnHeld) {
 			return err
 		}
 	}
 }
 
-// deleteAttempts bounds how often a deletion ended by a deadlock is run.
-const deleteAttempts = 3
+// errTurnHeld is that somebody holds a turn of the chat that was posted
+// after its deletion locked the others.
+var errTurnHeld = errors.New("a turn of the chat is held")
 
-func (s *Store) deleteOnce(ctx context.Context, org grn.GRN, me, bot string) error {
+func (s *Store) deleteOnce(ctx context.Context, org, me, bot string, wanted bool) error {
 	return s.inTx(ctx, "delete chat", func(q *db.Queries) error {
-		if _, err := q.LockChatTurns(ctx, db.LockChatTurnsParams{OrgGrn: org.String(), BotGrn: bot, PersonGrn: me}); err != nil {
+		if _, err := q.LockChatTurns(ctx, db.LockChatTurnsParams{OrgGrn: org, BotGrn: bot, PersonGrn: me}); err != nil {
 			return pgxerr.Classify(err, "lock the chat's turns", nil, nil)
 		}
-		if err := q.LockOrgChat(ctx, org.String()); err != nil {
+		if err := q.LockOrgChat(ctx, org); err != nil {
 			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
 		}
-		n, err := q.DeleteDirectChat(ctx, db.DeleteDirectChatParams{OrgGrn: org.String(), Me: me, Peer: bot})
+		_, err := q.LockLateChatTurns(ctx, db.LockLateChatTurnsParams{OrgGrn: org, BotGrn: bot, PersonGrn: me})
+		if pgxerr.IsLockTimeout(err) {
+			return errTurnHeld
+		}
+		if err != nil {
+			return pgxerr.Classify(err, "lock the chat's late turns", nil, nil)
+		}
+		n, err := q.DeleteDirectChat(ctx, db.DeleteDirectChatParams{OrgGrn: org, Me: me, Peer: bot})
 		if err != nil {
 			return pgxerr.Classify(err, "delete messages", nil, nil)
 		}
-		if n == 0 {
+		if n == 0 && wanted {
 			return chat.ErrNoChat
 		}
-		if err := q.DeleteChatMarks(ctx, db.DeleteChatMarksParams{OrgGrn: org.String(), Me: me, Peer: bot}); err != nil {
+		if err := q.DeleteChatMarks(ctx, db.DeleteChatMarksParams{OrgGrn: org, Me: me, Peer: bot}); err != nil {
 			return pgxerr.Classify(err, "delete read marks", nil, nil)
 		}
-		if err := q.DeleteChatSettings(ctx, db.DeleteChatSettingsParams{OrgGrn: org.String(), OwnerGrn: me, Conversation: bot}); err != nil {
+		if err := q.DeleteChatSettings(ctx, db.DeleteChatSettingsParams{OrgGrn: org, OwnerGrn: me, Conversation: bot}); err != nil {
 			return pgxerr.Classify(err, "delete chat settings", nil, nil)
 		}
 		// Suggestions stopped stay stopped: the row is kept for that alone.
-		if err := q.ResetChatSettings(ctx, db.ResetChatSettingsParams{OrgGrn: org.String(), OwnerGrn: me, Conversation: bot}); err != nil {
+		if err := q.ResetChatSettings(ctx, db.ResetChatSettingsParams{OrgGrn: org, OwnerGrn: me, Conversation: bot}); err != nil {
 			return pgxerr.Classify(err, "reset chat settings", nil, nil)
 		}
-		if err := q.ForgetChatContext(ctx, db.ForgetChatContextParams{OrgGrn: org.String(), BotGrn: bot, PersonGrn: me}); err != nil {
+		if err := q.ForgetChatContext(ctx, db.ForgetChatContextParams{OrgGrn: org, BotGrn: bot, PersonGrn: me}); err != nil {
 			return pgxerr.Classify(err, "keep the conversation to forget", nil, nil)
 		}
 		return nil
@@ -671,7 +701,7 @@ func repeatedQuotes(ctx context.Context, q *db.Queries, org string, ids []pgtype
 // and the organization's chat for the message, in that order, so two
 // replies to one turn keep one answer. An answer that comes after
 // garam's notice is kept after it and becomes the turn's answer.
-func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (chat.Reply, bool, error) {
+func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body string) (chat.Reply, bool, error) {
 	id, err := uuid.Parse(turn)
 	if err != nil {
 		return chat.Reply{}, false, chat.ErrNoTurn
@@ -682,12 +712,18 @@ func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
-	t, err := q.ChatTurnForReply(ctx, db.ChatTurnForReplyParams{BotGrn: bot.String(), ID: pgtype.UUID{Bytes: id, Valid: true}})
+	t, err := q.ChatTurnForReply(ctx, db.ChatTurnForReplyParams{BotGrn: bot.String(), ID: pgtype.UUID{Bytes: id, Valid: true}, Grace: grace()})
 	if err != nil {
 		return chat.Reply{}, false, pgxerr.Classify(err, "read chat turn", chat.ErrNoTurn, nil)
 	}
 	if t.ReplyID.Valid && !t.ReplyIsNotice {
 		return chat.Reply{ID: uuid.UUID(t.ReplyID.Bytes).String(), SentAt: t.ReplySentAt.Time}, false, nil
+	}
+	if claim != "" && (!t.ClaimID.Valid || uuid.UUID(t.ClaimID.Bytes).String() != claim) {
+		return chat.Reply{}, false, chat.ErrStaleTurn
+	}
+	if t.StopLapsed {
+		return chat.Reply{}, false, chat.ErrStopped
 	}
 	if err := q.LockOrgChat(ctx, t.OrgGrn); err != nil {
 		return chat.Reply{}, false, pgxerr.Classify(err, "lock the organization's chat", nil, nil)

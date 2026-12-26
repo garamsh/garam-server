@@ -75,6 +75,8 @@ api:
     consoleUrl: https://garam.example
     eventTopics:
       - arn:aws:sns:ap-northeast-2:000000000000:garam-mail
+  emailSignUp: true
+  accountDeletion: true
   google:
     clientId: "0000000000-ci.apps.googleusercontent.com"
     redirectUrl: https://garam.example/v1/auth/callback/google
@@ -212,6 +214,7 @@ machine:
     address: https://openbao.garam.example:8200
     namespace: garam
     signingKey: garam-message-signing
+    coworkKey: garam-cowork-root
     caSecretName: garam-openbao-ca
     identityFile: /run/garam/openbao/token
     authRole: garam-machine

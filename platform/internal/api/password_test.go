@@ -43,18 +43,31 @@ func inviteTo(t *testing.T, f *fixture, slug, token string) string {
 
 // registerBody renders a registration request.
 func registerBody(token, username, password string) string {
-	return fmt.Sprintf(`{"invitationToken":%q,"username":%q,"password":%q}`, token, username, password)
+	return fmt.Sprintf(`{"invitationToken":%q,"username":%q,"password":%q,"ageConfirmed":true}`, token, username, password)
 }
 
 // openRegisterBody renders a registration request that presents no
 // invitation (ADR-0353).
 func openRegisterBody(username, password string) string {
-	return fmt.Sprintf(`{"username":%q,"password":%q}`, username, password)
+	return fmt.Sprintf(`{"username":%q,"password":%q,"ageConfirmed":true}`, username, password)
 }
 
 // loginBody renders a sign-in request.
 func loginBody(username, password string) string {
 	return fmt.Sprintf(`{"username":%q,"password":%q}`, username, password)
+}
+
+// accountsNamed counts the users nickname names.
+func (f *fixture) accountsNamed(nickname string) int {
+	f.users.mu.Lock()
+	defer f.users.mu.Unlock()
+	n := 0
+	for _, u := range f.users.byID {
+		if u.Nickname == nickname {
+			n++
+		}
+	}
+	return n
 }
 
 // sessionCookie returns the session cookie a response set, or nil.
@@ -78,19 +91,19 @@ func TestRegisterPassword_CreatesTheAccountTheInvitationNames(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code)
 
 	created := decodeBody[apigen.PasswordRegistrationResult](t, rec)
-	// The account sits under the reserved prefix, which is what keeps
-	// it and any provider's account from ever being one row.
-	assert.Equal(t, "grn:root/iam/user/local-alice", created.User.Grn)
+	alice := f.accountNamed(t, "alice").String()
+	assert.Equal(t, alice, created.User.Grn)
+	assert.Regexp(t, `^grn:root/iam/user/usr-[0-9a-f]{32}$`, alice, "the identifier says nothing of the username")
 	require.NotNil(t, created.Membership, "the invitation's membership is answered")
 	assert.Equal(t, apigen.RoleMember, created.Membership.Role)
-	assert.Equal(t, "grn:root/iam/user/local-alice", created.Membership.UserGrn)
+	assert.Equal(t, alice, created.Membership.UserGrn)
 
 	cookie := sessionCookie(rec.Result())
 	require.NotNil(t, cookie, "registration signs the new account in")
 
 	rec = f.do(t, "GET", "/me", "", cookie)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, "grn:root/iam/user/local-alice", decodeBody[apigen.User](t, rec).Grn)
+	assert.Equal(t, alice, decodeBody[apigen.User](t, rec).Grn)
 }
 
 // TestRegisterPassword_WithoutAnInvitationCreatesAnAccountInNoOrganization
@@ -103,7 +116,7 @@ func TestRegisterPassword_WithoutAnInvitationCreatesAnAccountInNoOrganization(t 
 	require.Equal(t, http.StatusCreated, rec.Code)
 
 	created := decodeBody[apigen.PasswordRegistrationResult](t, rec)
-	assert.Equal(t, "grn:root/iam/user/local-bob", created.User.Grn)
+	assert.Equal(t, f.accountNamed(t, "bob").String(), created.User.Grn)
 	assert.Nil(t, created.Membership, "no invitation, no membership")
 	assert.Equal(t, 0, f.orgs.claimed(), "no invitation was claimed")
 
@@ -111,7 +124,7 @@ func TestRegisterPassword_WithoutAnInvitationCreatesAnAccountInNoOrganization(t 
 	require.NotNil(t, cookie, "registration signs the new account in")
 	rec = f.do(t, "GET", "/me", "", cookie)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, "grn:root/iam/user/local-bob", decodeBody[apigen.User](t, rec).Grn)
+	assert.Equal(t, f.accountNamed(t, "bob").String(), decodeBody[apigen.User](t, rec).Grn)
 
 	rec = f.do(t, "POST", "/auth/password/login", loginBody("bob", registeredPassword))
 	assert.Equal(t, http.StatusOK, rec.Code, "the password signs the account in again")
@@ -158,8 +171,7 @@ func TestRegisterPassword_WithoutAnInvitationKeepsToABoundOfItsOwn(t *testing.T)
 	rec := f.do(t, "POST", "/auth/password/register", openRegisterBody("carol", registeredPassword))
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code, "shed before anything is hashed")
 	assert.Nil(t, sessionCookie(rec.Result()))
-	_, err := f.users.Get(testCtx(t), grn.New("root", user.ServiceType, "local-carol"))
-	assert.ErrorIs(t, err, user.ErrUserNotFound, "and nothing is created")
+	assert.Zero(t, f.accountsNamed("carol"), "and nothing is created")
 
 	// The controls: with the sign-up bound full, a password sign-in and
 	// a registration an invitation gates are both answered.
@@ -250,14 +262,12 @@ func TestRegisterPassword_ReadsTheClientThroughTrustedProxiesAlone(t *testing.T)
 // stored takes the user it was for with it, so the username stays free.
 func TestRegisterPassword_WithoutAnInvitationAFailureLeavesNoUser(t *testing.T) {
 	f := newFixture(t)
-	alice := grn.New("root", user.ServiceType, "local-alice")
 
 	f.credentials.refuseCreates(true)
 	rec := f.do(t, "POST", "/auth/password/register", openRegisterBody("alice", registeredPassword))
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	assert.Nil(t, sessionCookie(rec.Result()))
-	_, err := f.users.Get(testCtx(t), alice)
-	assert.ErrorIs(t, err, user.ErrUserNotFound, "the user it created is gone")
+	assert.Zero(t, f.accountsNamed("alice"), "the user it created is gone")
 
 	// The control: once the store answers, the same request succeeds.
 	f.credentials.refuseCreates(false)
@@ -278,7 +288,7 @@ func TestLoginPassword_RoundTrip(t *testing.T) {
 
 	rec = f.do(t, "POST", "/auth/password/login", loginBody("alice", registeredPassword))
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, "grn:root/iam/user/local-alice", decodeBody[apigen.User](t, rec).Grn)
+	assert.Equal(t, f.accountNamed(t, "alice").String(), decodeBody[apigen.User](t, rec).Grn)
 
 	cookie := sessionCookie(rec.Result())
 	require.NotNil(t, cookie)
@@ -471,7 +481,7 @@ func TestLoginPassword_ReportsAVerifierItCouldNotUpgrade(t *testing.T) {
 	token := inviteTo(t, f, "acme", "invite-tok")
 	require.Equal(t, http.StatusCreated,
 		f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword)).Code)
-	alice := grn.New("root", user.ServiceType, "local-alice")
+	alice := f.accountNamed(t, "alice")
 
 	require.NoError(t, f.credentials.Replace(testCtx(t), alice, f.credentials.held(alice), supersededVerifier(t, registeredPassword)))
 	require.Equal(t, http.StatusOK,
@@ -489,6 +499,39 @@ func TestLoginPassword_ReportsAVerifierItCouldNotUpgrade(t *testing.T) {
 		"and what is stored is still the superseded verifier")
 }
 
+// TestLoginPassword_UpgradedByAnotherMeanwhile: a sign-in whose verifier
+// another took the place of while it re-hashed is checked against that one,
+// so both of two at once succeed, and a password changed meanwhile does
+// not sign in.
+func TestLoginPassword_UpgradedByAnotherMeanwhile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		password string
+		want     int
+	}{
+		"by the same password": {registeredPassword, http.StatusOK},
+		"by another password":  {"another " + registeredPassword, http.StatusUnauthorized},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			token := inviteTo(t, f, "acme", "invite-tok")
+			require.Equal(t, http.StatusCreated,
+				f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword)).Code)
+			alice := f.accountNamed(t, "alice")
+			superseded := supersededVerifier(t, registeredPassword)
+			require.NoError(t, f.credentials.Replace(testCtx(t), alice, f.credentials.held(alice), superseded))
+			meanwhile, err := authn.NewVerifier(authn.Password(tc.password))
+			require.NoError(t, err)
+			f.credentials.beforeReplace = func() {
+				f.credentials.beforeReplace = nil
+				require.NoError(t, f.credentials.Replace(testCtx(t), alice, superseded, meanwhile))
+			}
+
+			assert.Equal(t, tc.want, f.do(t, "POST", "/auth/password/login", loginBody("alice", registeredPassword)).Code)
+			assert.Equal(t, meanwhile, f.credentials.held(alice), "what took its place stands")
+		})
+	}
+}
+
 // TestLoginPassword_UpgradesASupersededVerifier holds the upgrade path
 // end to end: a credential stored under weaker parameters still signs
 // in, and is rewritten at the current policy on the way out, so the
@@ -500,7 +543,7 @@ func TestLoginPassword_UpgradesASupersededVerifier(t *testing.T) {
 	require.Equal(t, http.StatusCreated,
 		f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword)).Code)
 
-	alice := grn.New("root", user.ServiceType, "local-alice")
+	alice := f.accountNamed(t, "alice")
 	superseded := supersededVerifier(t, registeredPassword)
 	require.NoError(t, f.credentials.Replace(testCtx(t), alice, f.credentials.held(alice), superseded))
 	require.False(t, f.credentials.held(alice).AtCurrentPolicy())
@@ -597,15 +640,13 @@ func TestRegisterPassword_RefusesAnUnusablePasswordBeforeClaiming(t *testing.T) 
 func TestRegisterPassword_AFailureAfterTheUserIsCreatedLeavesNothing(t *testing.T) {
 	f := newFixture(t)
 	token := inviteTo(t, f, "acme", "invite-tok")
-	alice := grn.New("root", user.ServiceType, "local-alice")
 
 	f.credentials.refuseCreates(true)
 	rec := f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword))
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	assert.Nil(t, sessionCookie(rec.Result()))
 
-	_, err := f.users.Get(testCtx(t), alice)
-	assert.ErrorIs(t, err, user.ErrUserNotFound, "the user it created is gone")
+	assert.Zero(t, f.accountsNamed("alice"), "the user it created is gone")
 	assert.False(t, f.orgs.spent(token), "the invitation is live again")
 
 	// The control: the same request, once the credential store answers,
@@ -623,13 +664,11 @@ func TestRegisterPassword_AFailureAfterTheUserIsCreatedLeavesNothing(t *testing.
 func TestRegisterPassword_ACompletionThatFailsReleasesTheClaim(t *testing.T) {
 	f := newFixture(t)
 	token := inviteTo(t, f, "acme", "invite-tok")
-	alice := grn.New("root", user.ServiceType, "local-alice")
 
 	f.orgs.completeErr = errorx.New(errorx.KindUnavailable, "complete claim")
 	rec := f.do(t, "POST", "/auth/password/register", registerBody(token, "alice", registeredPassword))
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
-	_, err := f.users.Get(testCtx(t), alice)
-	assert.ErrorIs(t, err, user.ErrUserNotFound)
+	assert.Zero(t, f.accountsNamed("alice"))
 	assert.False(t, f.orgs.spent(token), "the claim was released")
 
 	// The fake keeps the membership the user's deletion cascades away
@@ -669,8 +708,7 @@ func TestOauthCallback_RefusesAProviderSubjectInTheReservedSpace(t *testing.T) {
 // the callback's response.
 func callbackFor(t *testing.T, f *fixture) *httptest.ResponseRecorder {
 	t.Helper()
-	login := f.do(t, "GET", "/auth/login/google", "")
-	require.Equal(t, http.StatusFound, login.Code)
+	login := f.startSignUp(t, "google")
 	var state, verifier *http.Cookie
 	for _, c := range login.Result().Cookies() {
 		switch c.Name {

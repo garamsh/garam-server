@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/signer"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -26,11 +27,13 @@ var noon = time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC)
 // token and by id, which a test deletes to revoke.
 type sessions struct {
 	byToken map[string]*authn.Session
+	// closing refuses each of them as of an account being deleted.
+	closing bool
 }
 
 func (s *sessions) Get(_ context.Context, token string) (*authn.Session, error) {
 	if row, ok := s.byToken[token]; ok {
-		return row, nil
+		return s.answer(row)
 	}
 	return nil, authn.ErrSessionNotFound
 }
@@ -38,10 +41,17 @@ func (s *sessions) Get(_ context.Context, token string) (*authn.Session, error) 
 func (s *sessions) GetByID(_ context.Context, id string) (*authn.Session, error) {
 	for _, row := range s.byToken {
 		if row.ID == id {
-			return row, nil
+			return s.answer(row)
 		}
 	}
 	return nil, authn.ErrSessionNotFound
+}
+
+func (s *sessions) answer(row *authn.Session) (*authn.Session, error) {
+	if s.closing {
+		return nil, user.ErrAccountClosing
+	}
+	return row, nil
 }
 
 func newKey(t *testing.T) *signer.Key {
@@ -130,8 +140,13 @@ func TestExchange_RefusesWhatIsNotALiveCLIAccessToken(t *testing.T) {
 		assert.ErrorIs(t, err, identity.ErrInvalidGrant, name)
 	}
 
-	delete(store.byToken, "cli-access")
+	store.closing = true
 	_, err := issuer.Exchange(context.Background(), exchange("cli-access", identity.AudiencePolicy))
+	require.ErrorIs(t, err, identity.ErrInvalidGrant, "a session of an account being deleted")
+	store.closing = false
+
+	delete(store.byToken, "cli-access")
+	_, err = issuer.Exchange(context.Background(), exchange("cli-access", identity.AudiencePolicy))
 	assert.ErrorIs(t, err, identity.ErrInvalidGrant, "a revoked or expired session")
 }
 

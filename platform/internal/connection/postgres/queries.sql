@@ -74,6 +74,15 @@ WHERE org_grn = @org_grn AND name = @name;
 DELETE FROM connections
 WHERE org_grn = @org_grn AND name = @name;
 
+-- name: TakeConnectionsOf :many
+DELETE FROM connections
+WHERE connected_by = @user_grn
+RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
+    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots;
+
+-- name: TakeEveryConnection :many
+DELETE FROM connections RETURNING org_grn, name;
+
 -- name: SetConnectionAllowAll :execrows
 UPDATE connections
 SET allow_all_bots = @allow_all_bots, updated_at = now()

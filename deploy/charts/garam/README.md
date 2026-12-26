@@ -644,6 +644,13 @@ password Secret, console URL or topic set without it is refused at
 render. A bounce or a complaint reaches garam only where
 `api.mail.eventTopics` names the SNS topics the mail service publishes
 to, subscribed to `<api.mail.consoleUrl>/api/mail/sns` (ADR 0359).
+`api.emailSignUp` mails codes to sign up with (garam ADR-0421) and is
+refused at render without `api.mail.smtpHost` or `api.trustedProxies`;
+what comes before turning it on is in
+`docs/architecture/deployment-needs.md` §Turning on sign-up with an
+address. `api.accountDeletion` lets a person ask for their account to be
+deleted (garam ADR-0420), in the api and the console, and is off until
+the privacy policy is published.
 
 `cluster/key-material.sh <new-directory>`, beside this chart, produces
 the five rows it is named for as files, and nothing else. It needs
@@ -822,8 +829,13 @@ and `api.serviceAccount.name` names an account no other workload runs
 as: with it empty the pod runs as the namespace's `default`, which every
 other pod without a name does too. A deployment that writes a token file
 empties `api.transit.identityFile` and sets `api.transit.tokenFile`.
-Give each workload its own role: the api's needs the Cowork key alone,
-and the machine listener's never needs it.
+Give each workload its own role: the api's needs the Cowork key alone.
+The machine listener's needs it too where `machine.transit.coworkKey`
+names it, to seal the words of a bot's work
+([ADR-0418](../../../docs/architecture/adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)):
+`update` on `<mount>/encrypt/<key>` and `<mount>/decrypt/<key>`, and not
+on its `rewrap`. With it empty the listener keeps a work's state and
+times and drops its words.
 
 An api from before the sealing must not run beside one that seals: it
 loses wakes and miscounts pages. The upgrade from it sets

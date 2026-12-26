@@ -4,12 +4,17 @@ import {
   PASSWORD_REFUSED,
   USERNAME_MAX_LENGTH,
 } from "@garam/platform-sdk-ts/password-credentials";
-import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
+import { REFUSAL_COPY, refusalCopy } from "@garam/platform-sdk-ts/refusal-copy";
 
 import type { Locale } from "@/lib/locale";
 
+import { AUTH_WORDS } from "./words";
+
 /** The sentence a form says when its fields did not reach the action. */
 export const FORM_INCOMPLETE = "The form did not arrive complete.";
+
+/** What a refusal read by its reason alone needs beside it. */
+const REFUSED = { status: 400, kind: "", message: "" };
 
 /**
  * The Korean for each sentence the sign-in and register forms can show
@@ -19,6 +24,8 @@ export const FORM_INCOMPLETE = "The form did not arrive complete.";
  * entry is shown as written.
  */
 const KOREAN = new Map<string, string>([
+  [AUTH_WORDS.en.ageUnconfirmed, AUTH_WORDS.ko.ageUnconfirmed],
+  [AUTH_WORDS.en.emailPasswordRefused, AUTH_WORDS.ko.emailPasswordRefused],
   [FORM_INCOMPLETE, "양식이 다 전달되지 않았습니다. 다시 시도하세요."],
   [PASSWORD_REFUSED, "사용자 이름이나 비밀번호가 맞지 않습니다."],
   ["Choose the username the account is to have.", "사용자 이름을 정하세요."],
@@ -45,6 +52,21 @@ const KOREAN = new Map<string, string>([
   [
     "This invitation can no longer be used: it was already accepted or it has expired. Ask an admin of the organization for a new one.",
     "이 초대는 이미 쓰였거나 만료되었습니다. 조직 관리자에게 새 초대를 요청하세요.",
+  ],
+  [
+    refusalCopy(
+      { ...REFUSED, reason: "mail_unconfigured" },
+      "requestEmailCode",
+    ),
+    "여기서는 메일을 보내지 않아 이메일로 계정을 만들 수 없습니다.",
+  ],
+  [
+    refusalCopy({ ...REFUSED, reason: "mail_failed" }, "requestEmailCode"),
+    "메일을 보내지 못했습니다. 잠시 뒤 다시 시도하세요.",
+  ],
+  [
+    refusalCopy({ ...REFUSED, reason: "email_required" }),
+    "이메일, Google, Apple 가운데 하나로 가입해 주세요.",
   ],
   [
     REFUSAL_COPY.tooManyRequests,

@@ -7,7 +7,14 @@ import {
 import { SESSION_COOKIE } from "@garam/platform-sdk-ts/session";
 
 import { env } from "@/env";
+import { logRoutesOfFailedProxies } from "@/lib/proxy-log";
 import { SIGN_IN_PATH } from "@/lib/sign-in-path";
+
+// The proxy is loaded before the first request it can hand on.
+logRoutesOfFailedProxies(
+  env.GARAM_API_URL,
+  JSON.parse(process.env.API_PATHS ?? "[]") as string[],
+);
 
 /**
  * Answers `/api/*` from the backend at `GARAM_API_URL`, with the `/api`

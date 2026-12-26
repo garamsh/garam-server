@@ -81,6 +81,30 @@ func (e BotAvailabilityStatus) Valid() bool {
 	}
 }
 
+// Defines values for BotChatStepState.
+const (
+	BotChatStepCancelled BotChatStepState = "cancelled"
+	BotChatStepDone      BotChatStepState = "done"
+	BotChatStepFailed    BotChatStepState = "failed"
+	BotChatStepRunning   BotChatStepState = "running"
+)
+
+// Valid indicates whether the value is a known member of the BotChatStepState enum.
+func (e BotChatStepState) Valid() bool {
+	switch e {
+	case BotChatStepCancelled:
+		return true
+	case BotChatStepDone:
+		return true
+	case BotChatStepFailed:
+		return true
+	case BotChatStepRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotEnrollmentApprovalPlacement.
 const (
 	BotEnrollmentApprovalPlacementManaged BotEnrollmentApprovalPlacement = "managed"
@@ -687,6 +711,9 @@ type BotChatDelivery struct {
 	// Attempt Which hand-out of this turn this is: delivery is at-least-once, so this tells a first delivery from a repeat.
 	Attempt int `json:"attempt"`
 
+	// ClaimId Names this hand-out, which the reports of the turn's work, the held request and the reply name. Absent from a garam of before.
+	ClaimId *string `json:"claim_id,omitempty"`
+
 	// Cursor What the next chat poll names to acknowledge this turn.
 	Cursor string `json:"cursor"`
 
@@ -700,6 +727,15 @@ type BotChatForgetList struct {
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// BotChatOutputCut The middle of an output was left out.
+type BotChatOutputCut struct {
+	// At Where in the output the part left out was, in bytes.
+	At int `json:"at"`
+
+	// Bytes The size the output had, in bytes.
+	Bytes int64 `json:"bytes"`
 }
 
 // BotChatQuote The earlier message of the chat the person's message quotes, so that the bot knows what they mean. It is something to read, not part of the instruction. Absent where there is none. A message that says an earlier one's words again quotes what that one quoted (garam ADR-0418).
@@ -723,9 +759,63 @@ type BotChatReplySubmission struct {
 	// Body The bot's answer, UTF-8 of at most 32 KiB.
 	Body string `json:"body"`
 
+	// ClaimId The `claim_id` the turn was handed out with.
+	ClaimId *string `json:"claim_id,omitempty"`
+
 	// Suggestion What the bot's harness suggests the person says next, one line of at most 500 bytes, of a turn that asked with `suggest`. It is what was said in a conversation: garam stores it nowhere, logs it nowhere and shows it to that person alone. A reply that names one no turn asked for is taken and the suggestion dropped.
 	Suggestion *string `json:"suggestion,omitempty"`
 }
+
+// BotChatStep One tool call, whole but for its output: where a report names no output, the output garam holds stands.
+type BotChatStep struct {
+	// Command A command's own words, in `subject`'s place.
+	Command  *string    `json:"command,omitempty"`
+	EndedAt  *time.Time `json:"endedAt,omitempty"`
+	ExitCode *int       `json:"exitCode,omitempty"`
+
+	// Id Names the step among its work's steps.
+	Id string `json:"id"`
+
+	// Kind What the call does, an open enumeration: read, edit, create, search, command, fetch, webSearch, subagent, skill or other.
+	Kind *string `json:"kind,omitempty"`
+
+	// Label The phrase the model wrote for the call.
+	Label *string `json:"label,omitempty"`
+
+	// Name The tool's name.
+	Name *string `json:"name,omitempty"`
+
+	// Output The step's output as it stands. Sent for the kinds command, read, edit, create and search alone.
+	Output *string `json:"output,omitempty"`
+
+	// OutputCut The middle of an output was left out.
+	OutputCut *BotChatOutputCut `json:"outputCut,omitempty"`
+
+	// OutputWithheld True where the process does not send the output, which the step says.
+	OutputWithheld *bool `json:"outputWithheld,omitempty"`
+
+	// Parent The step of the subagent this one is of.
+	Parent *string `json:"parent,omitempty"`
+
+	// Server True for a tool of a tool server.
+	Server *bool `json:"server,omitempty"`
+
+	// StartedAt By the process's clock, as `endedAt` is.
+	StartedAt time.Time        `json:"startedAt"`
+	State     BotChatStepState `json:"state"`
+
+	// Subject What the call acts on.
+	Subject *string `json:"subject,omitempty"`
+
+	// Title The title the tool gives itself.
+	Title *string `json:"title,omitempty"`
+
+	// Tool The tool server's name.
+	Tool *string `json:"tool,omitempty"`
+}
+
+// BotChatStepState defines model for BotChatStep.State.
+type BotChatStepState string
 
 // BotChatTurn A message a person posted to the bot in the organization's chat, which the bot takes as that person's instruction.
 type BotChatTurn struct {
@@ -759,6 +849,48 @@ type BotChatTurn struct {
 
 	// Traceparent The W3C traceparent of the request the message was posted in, where that request was traced.
 	Traceparent *string `json:"traceparent,omitempty"`
+}
+
+// BotChatTurnState defines model for BotChatTurnState.
+type BotChatTurnState struct {
+	// Gone True where the turn went with its chat's deletion.
+	Gone bool `json:"gone"`
+
+	// Stop True where the person stopped the turn.
+	Stop bool `json:"stop"`
+
+	// Watched True while the person of the conversation has the work open.
+	Watched bool `json:"watched"`
+}
+
+// BotChatWorkProgress How many are done of how many, where the bot said.
+type BotChatWorkProgress struct {
+	Count int `json:"count"`
+	Done  int `json:"done"`
+}
+
+// BotChatWorkReport What changed of a turn's work since the last report. A member left out stands as garam holds it. A report with no step and no other member but `claim_id` and `sentAt` changes nothing.
+type BotChatWorkReport struct {
+	// ClaimId The `claim_id` the turn was handed out with.
+	ClaimId string `json:"claim_id"`
+
+	// Failed True where the task failed. Absent, a turn that takes its answer is done.
+	Failed *bool `json:"failed,omitempty"`
+
+	// Name The short name the bot gave the work. garam makes it one line, leaves out every character that draws nothing (a control or format character, a line or paragraph separator, a private or unassigned code point, a variation selector, a filler drawn as a blank, U+2800) and cuts it to 60 characters. It refuses no report for a name; one with nothing left is no name.
+	Name *string `json:"name,omitempty"`
+
+	// NewsAt When the engine last sent anything, by the process's clock.
+	NewsAt *time.Time `json:"newsAt,omitempty"`
+
+	// Progress How many are done of how many, where the bot said.
+	Progress *BotChatWorkProgress `json:"progress,omitempty"`
+
+	// SentAt The process's present time as it sends. garam moves every time of the report onto its own clock by the difference, so the times it answers a person are its own.
+	SentAt time.Time `json:"sentAt"`
+
+	// Steps The steps that changed since the last report.
+	Steps *[]BotChatStep `json:"steps,omitempty"`
 }
 
 // BotDelivery One message handed to a bot's process, the cursor that acknowledges it, and garam's signature over it (ADR-0101).
@@ -1406,6 +1538,15 @@ type ListBotChatForgetsParams struct {
 	PageToken *string `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// WatchBotChatTurnParams defines parameters for WatchBotChatTurn.
+type WatchBotChatTurnParams struct {
+	// ClaimId The `claim_id` the turn was handed out with.
+	ClaimId string `form:"claim_id" json:"claim_id"`
+
+	// Watched What the process last heard; absent is false.
+	Watched *bool `form:"watched,omitempty" json:"watched,omitempty"`
+}
+
 // RecoverBotCredentialParams defines parameters for RecoverBotCredential.
 type RecoverBotCredentialParams struct {
 	// ExecutionContractVersion `execution-fence.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
@@ -1478,6 +1619,9 @@ type ActivateBotJSONRequestBody = ActivationRequest
 // ReplyBotChatJSONRequestBody defines body for ReplyBotChat for application/json ContentType.
 type ReplyBotChatJSONRequestBody = BotChatReplySubmission
 
+// ReportBotChatWorkJSONRequestBody defines body for ReportBotChatWork for application/json ContentType.
+type ReportBotChatWorkJSONRequestBody = BotChatWorkReport
+
 // RecoverBotCredentialJSONRequestBody defines body for RecoverBotCredential for application/json ContentType.
 type RecoverBotCredentialJSONRequestBody = CredentialRecoveryRequest
 
@@ -1549,6 +1693,12 @@ type ServerInterface interface {
 	// ReplyBotChat Answer a chat turn in the conversation it came from.
 	// (POST /bots/{bot}/chat/turns/{turn}/reply)
 	ReplyBotChat(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string)
+	// WatchBotChatTurn Wait until a running chat turn is watched, unwatched or to be stopped.
+	// (GET /bots/{bot}/chat/turns/{turn}/watch)
+	WatchBotChatTurn(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string, params WatchBotChatTurnParams)
+	// ReportBotChatWork Tell what the bot is doing for a chat turn.
+	// (PUT /bots/{bot}/chat/turns/{turn}/work)
+	ReportBotChatWork(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string)
 	// ClaimMessage Claim the next message addressed to a bot.
 	// (POST /bots/{bot}/claims)
 	ClaimMessage(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
@@ -2045,6 +2195,105 @@ func (siw *ServerInterfaceWrapper) ReplyBotChat(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReplyBotChat(w, r, botGrn, turn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WatchBotChatTurn operation middleware
+func (siw *ServerInterfaceWrapper) WatchBotChatTurn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "turn" -------------
+	var turn string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "turn", r.PathValue("turn"), &turn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "turn", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params WatchBotChatTurnParams
+
+	// ------------- Required query parameter "claim_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "claim_id", r.URL.Query(), &params.ClaimId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "claim_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "claim_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "watched" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "watched", r.URL.Query(), &params.Watched, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "watched"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "watched", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WatchBotChatTurn(w, r, botGrn, turn, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportBotChatWork operation middleware
+func (siw *ServerInterfaceWrapper) ReportBotChatWork(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "turn" -------------
+	var turn string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "turn", r.PathValue("turn"), &turn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "turn", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportBotChatWork(w, r, botGrn, turn)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2988,6 +3237,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat", wrapper.PollBotChat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/forgets", wrapper.ListBotChatForgets)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/bots/{bot}/chat/forgets/{conversation}", wrapper.AckBotChatForget)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/work", wrapper.ReportBotChatWork)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/watch", wrapper.WatchBotChatTurn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/reply", wrapper.ReplyBotChat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operation-authorities/introspection", wrapper.IntrospectOperationAuthority)

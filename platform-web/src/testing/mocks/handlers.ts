@@ -588,6 +588,12 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
   },
   { path: "/orgs/acme/iam-policies", guarded: true, body: acmePolicies },
   { path: "/orgs/acme/audit-records", guarded: true, body: acmeAuditPage },
+  { path: "/orgs/acme/events", guarded: true, body: { events: [] } },
+  {
+    path: "/orgs/acme/registered-bot-access",
+    guarded: true,
+    body: { entries: [] },
+  },
   ...[denyDeletes, engineeringAdmins].map((detail) => ({
     path: `/orgs/acme/iam-policies/${detail.policy.id}`,
     guarded: true,
@@ -782,6 +788,12 @@ export const handlers = [
       params: Promise.resolve({ name: String(params.name) }),
     });
   }),
+  http.get(`${API_URL}/v1/orgs/:org/seats`, () =>
+    HttpResponse.json({ seats: [] }),
+  ),
+  http.get(`${API_URL}/v1/me/bot-seats`, () =>
+    HttpResponse.json({ seats: [] }),
+  ),
   // A server that holds no tasks, until a test says one does.
   http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
     problem(404, "not_found", "no such route"),

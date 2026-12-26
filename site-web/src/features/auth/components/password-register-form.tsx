@@ -11,6 +11,7 @@ import { CONTINUE_PARAM } from "@garam/platform-sdk-ts/return-path";
 import type { Locale } from "@/lib/locale";
 import { navigate } from "@/lib/navigate";
 
+import { AGE_CONFIRMED } from "../age-confirmed";
 import { AUTH_WORDS } from "../words";
 import { PasswordInput } from "./password-input";
 import {
@@ -37,15 +38,18 @@ const initialState: RegisterWithPasswordState = { status: "idle" };
  *
  * `continueTo` is the issuer's authorization request the visitor was
  * sent to sign in for (garam ADR-0340), which the action lands on where
- * it is another app's than the console's.
+ * it is another app's than the console's. `ageConfirmed` is what the
+ * person said of their age, above the form (`RegisterOptions`).
  */
 export function PasswordRegisterForm({
   invitationToken: invited = null,
   continueTo = null,
+  ageConfirmed,
   locale,
 }: {
   invitationToken?: string | null;
   continueTo?: string | null;
+  ageConfirmed: boolean;
   locale: Locale;
 }) {
   const words = AUTH_WORDS[locale];
@@ -74,6 +78,9 @@ export function PasswordRegisterForm({
       )}
       {invited !== null && (
         <input type="hidden" name="invitationToken" value={invited} />
+      )}
+      {ageConfirmed && (
+        <input type="hidden" name={AGE_CONFIRMED} value="true" />
       )}
       <FormField
         label={words.username}

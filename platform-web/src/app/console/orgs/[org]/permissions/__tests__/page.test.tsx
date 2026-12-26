@@ -10,6 +10,7 @@ import {
   DENY_DELETES_ID,
   ENGINEERING_ADMINS_ID,
   answerPermissionChecks,
+  signedOut,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
@@ -21,9 +22,13 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
+  useRouter: () => ({ push: () => {}, refresh: () => {} }),
+  usePathname: () => "/console/orgs/acme/permissions",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 const POLICIES = `${API_URL}/v1/orgs/acme/iam-policies`;
+const PROJECTS = `${API_URL}/v1/orgs/acme/projects`;
 
 // The console layout mounts the provider a `<Time>` needs.
 function renderPolicies() {
@@ -31,6 +36,14 @@ function renderPolicies() {
     PermissionsPage({ params: Promise.resolve({ org: "acme" }) }),
     { wrapper: TooltipProvider },
   );
+}
+
+function rowOf(box: HTMLElement, name: string): HTMLElement {
+  const row = within(box)
+    .getByRole("link", { name })
+    .closest<HTMLElement>('[data-slot="settings-row"]');
+  if (!row) throw new Error(`no row for ${name}`);
+  return row;
 }
 
 function refuse() {
@@ -41,22 +54,13 @@ describe("permissions page", () => {
   it("lists each policy by name with its kind, state and default version", async () => {
     const { container } = await renderPolicies();
 
-    const guardrail = screen.getByRole("row", {
-      // Presence: a row's accessible name is all of its cells.
-      name: /Deny project deletion/,
-    });
-    expect(within(guardrail).getByText("Guardrail")).toBeInTheDocument();
+    const rules = screen.getByRole("group", { name: "Permission rules" });
+    const guardrail = rowOf(rules, "Deny project deletion");
+    expect(guardrail).toHaveTextContent("Guardrail, v1");
     expect(within(guardrail).getByText("Active")).toBeInTheDocument();
-    expect(within(guardrail).getByText("v1")).toBeInTheDocument();
-    const roleLink = screen.getByRole("row", { name: /Engineering admins/ });
-    expect(within(roleLink).getByText("Role link")).toBeInTheDocument();
+    const roleLink = rowOf(rules, "Engineering admins");
+    expect(roleLink).toHaveTextContent("Role link");
     expect(within(roleLink).getByText("Draft")).toBeInTheDocument();
-    // The count stands beside the title, read from the list.
-    // Presence: the count is its own text node, so the accessible name
-    // joins it to the title with no space a string could name.
-    expect(
-      screen.getByRole("heading", { level: 1, name: /^Permissions\s*2$/ }),
-    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Deny project deletion" }),
     ).toHaveAttribute(
@@ -98,13 +102,15 @@ describe("permissions page", () => {
     ).toBeInTheDocument();
   });
 
-  it("says the organization has no policies rather than showing an empty table", async () => {
+  it("says the organization has no policies rather than showing an empty box", async () => {
     server.use(http.get(POLICIES, () => HttpResponse.json([])));
 
     await renderPolicies();
 
     expect(screen.getByText("No policies")).toBeInTheDocument();
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Permission rules" }),
+    ).not.toBeInTheDocument();
   });
 
   it("says the policies are refused rather than empty when garam answers 403", async () => {
@@ -125,22 +131,32 @@ describe("permissions page", () => {
     expect(screen.queryByText("No policies")).not.toBeInTheDocument();
   });
 
-  it("renders not-found when the organization is not the caller's", async () => {
-    // The control: the same page, the organization read, renders.
-    const allowed = await renderPolicies();
-    // Presence: the count is its own text node, so the accessible name
-    // joins it to the title with no space a string could name.
-    expect(
-      screen.getByRole("heading", { level: 1, name: /^Permissions\s*2$/ }),
-    ).toBeInTheDocument();
-    allowed.unmount();
+  it.each([403, 404])(
+    "renders not-found when the organization read answers %i",
+    async (status) => {
+      // The control: the same page, the organization read, renders.
+      const allowed = await renderPolicies();
+      expect(
+        screen.getByRole("heading", { level: 1, name: "Permissions" }),
+      ).toBeInTheDocument();
+      allowed.unmount();
 
-    server.use(
-      http.get(`${API_URL}/v1/orgs/acme`, refuse),
-      http.get(POLICIES, refuse),
+      server.use(
+        http.get(`${API_URL}/v1/orgs/acme`, () =>
+          problem(status, "denied", "no"),
+        ),
+      );
+
+      await expect(renderPolicies()).rejects.toThrow("NEXT_NOT_FOUND");
+    },
+  );
+
+  it("sends a rejected session to the login page, not to a notice", async () => {
+    server.use(...signedOut());
+
+    await expect(renderPolicies()).rejects.toThrow(
+      "NEXT_REDIRECT:/auth/sign-in",
     );
-
-    await expect(renderPolicies()).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   it("says the API is unreachable rather than showing no policies", async () => {
@@ -179,6 +195,69 @@ describe("permissions page", () => {
 
     expect(
       screen.getByRole("heading", { name: "Cannot reach the API" }),
+    ).toBeInTheDocument();
+  });
+
+  it("lists the organization's projects by name, each opening its own page", async () => {
+    const { container } = await renderPolicies();
+
+    const projects = screen.getByRole("group", { name: "Projects" });
+    expect(
+      within(projects).getByRole("link", { name: "Frontend" }),
+    ).toHaveAttribute("href", "/console/orgs/acme/projects/frontend");
+    expect(container.textContent).not.toContain("grn:");
+  });
+
+  it("says the organization has no project rather than showing an empty box", async () => {
+    server.use(http.get(PROJECTS, () => HttpResponse.json({ projects: [] })));
+
+    await renderPolicies();
+
+    expect(screen.getByText("No project yet.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Projects" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(["allow", "unknown"] as const)(
+    "offers to create a project when the check answers %s",
+    async (decision) => {
+      server.use(answerPermissionChecks(() => decision));
+
+      await renderPolicies();
+
+      expect(
+        screen.getByRole("button", { name: "Create project" }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("leaves creating a project out when the server denies it, and keeps the list", async () => {
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:project.create" ? "deny" : "allow",
+      ),
+    );
+
+    await renderPolicies();
+
+    expect(
+      screen.queryByRole("button", { name: "Create project" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Projects" })).toBeInTheDocument();
+  });
+
+  it("says a refused list of projects is not shown, and keeps the rules", async () => {
+    server.use(http.get(PROJECTS, refuse));
+
+    await renderPolicies();
+
+    expect(
+      screen.getByText("You can't view this organization's projects"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No project yet.")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "Permission rules" }),
     ).toBeInTheDocument();
   });
 });

@@ -230,6 +230,38 @@ describe("a row of the tree", () => {
 });
 
 describe("the column's tree", () => {
+  it("draws no row for a reserved page it does not know, or under it", async () => {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[
+            PLAN,
+            coworkPage({
+              id: "p-skills",
+              title: "Skills",
+              // A word this console's API types do not name yet.
+              reserved: "skills" as "memory",
+            }),
+            coworkPage({ id: "p-skill", title: "Refunds", parent: "p-skills" }),
+          ]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+      </LocaleProvider>,
+    );
+
+    expect(
+      await screen.findByRole("treeitem", { name: /Plan/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("treeitem", { name: /Skills/ })).toBeNull();
+    expect(screen.queryByRole("treeitem", { name: /Refunds/ })).toBeNull();
+  });
+
   it("draws no row for the bots' memory", async () => {
     render(
       <LocaleProvider locale="en">

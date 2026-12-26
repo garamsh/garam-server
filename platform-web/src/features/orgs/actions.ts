@@ -167,7 +167,12 @@ export {
   type UpdateOperatorState,
 } from "./api/update-operator";
 export { updateProject, type UpdateProjectState } from "./api/update-project";
-export { updateOrg, type UpdateOrgState } from "./api/update-org";
+export {
+  setOrgErrands,
+  updateOrg,
+  type SetErrandsState,
+  type UpdateOrgState,
+} from "./api/update-org";
 export {
   approveBotRegistration,
   endBotRegistration,
@@ -272,3 +277,32 @@ export {
   type Answer,
   type ScreenBot,
 } from "./api/team-port";
+export {
+  approveSeatApplication,
+  askForSeatBot,
+  changeSeatTerms,
+  endSeat,
+  mailSeatBot,
+  makeSeat,
+  mayKeepSeats,
+  readSeatLetters,
+  readSeatApplications,
+  declineSeat,
+  declineSeatTerms,
+  type SeatApplicationLetter,
+  readOlderApplication,
+  readSeatMembers,
+  readSeatRights,
+  readSeats,
+  readSeatTeams,
+  readSeatTerms,
+  refuseSeatApplication,
+  removeSeatBot,
+  showSeatInstructions,
+  takeBackSeatRequest,
+  withdrawSeatApplication,
+  applyForSeat,
+  setSeatTeams,
+  type SeatAnswer,
+  type SeatLetter,
+} from "./api/seat-port";

@@ -10,11 +10,13 @@ import {
 } from "@garam/design/ui/card";
 import {
   AppleSignInButton,
+  ClosingAccount,
   GoogleSignInButton,
-  PasswordSignInForm,
   PasswordSignInReveal,
+  PasswordWayIn,
   getSession,
   listProviders,
+  type AccountDeletion,
 } from "@/features/auth";
 import { Refusal } from "@garam/design/components/refusal";
 
@@ -55,9 +57,6 @@ const WORDS = {
     tab: "Sign in — garam",
     title: "Sign in to garam",
     join: (org: string) => `Sign in to join ${org}`,
-    firstSignIn: (providers: string) =>
-      `Your first sign-in with ${providers} creates your account.`,
-    or: " or ",
     noAccount: "No account yet?",
     createAccount: "Create an account",
     unreachable: { en: "the way in", ko: "로그인 화면" },
@@ -66,15 +65,13 @@ const WORDS = {
         "Sign-in was cancelled at the provider. Choose a way in to try again.",
       oauth_failed:
         "The provider did not complete the sign-in. Try again, or use another way in.",
+      account_erasing: "This account is being deleted.",
     },
   },
   ko: {
     tab: "로그인 — garam",
     title: "garam에 로그인",
     join: (org: string) => `로그인하고 ${org}에 참여하기`,
-    firstSignIn: (providers: string) =>
-      `${providers}로 처음 로그인하면 계정이 만들어집니다.`,
-    or: " 또는 ",
     noAccount: "계정이 없나요?",
     createAccount: "계정 만들기",
     unreachable: { en: "the way in", ko: "로그인 화면" },
@@ -82,6 +79,7 @@ const WORDS = {
       oauth_cancelled: "로그인을 취소했습니다. 다시 하려면 방법을 고르세요.",
       oauth_failed:
         "로그인이 끝나지 않았습니다. 다시 시도하거나 다른 방법을 쓰세요.",
+      account_erasing: "이 계정은 삭제되고 있습니다.",
     },
   },
 } satisfies Record<Locale, unknown>;
@@ -96,6 +94,16 @@ function providerOutcomeOf(
     : null;
 }
 
+/**
+ * The organizations that hold a deletion up: those the person must hand
+ * over or delete, once its date is past.
+ */
+function holdingUp({ dueAt, handOver }: AccountDeletion): string[] {
+  return dueAt !== undefined && Date.parse(dueAt) < Date.now()
+    ? handOver.map((org) => org.name)
+    : [];
+}
+
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
@@ -103,7 +111,9 @@ type Props = {
 /**
  * The way in. A visitor who already holds a valid session is sent on
  * to where a sign-in would land instead of being offered the form
- * again. An API
+ * again, unless the issuer asked for a sign-in again (`again=1`), as it
+ * does before an account is deleted. One who holds the session of an
+ * account being deleted is shown that alone (garam ADR-0420). An API
  * that did not answer is said out loud: every way in from here runs
  * through it, so offering the buttons would be offering a door that is
  * shut.
@@ -130,7 +140,23 @@ export default async function LoginPage({ searchParams }: Props) {
   const providerOutcome = providerOutcomeOf(params.error);
   const [session, locale] = await Promise.all([getSession(), readLocale()]);
   const words = WORDS[locale];
-  if (session.status === "signed-in") redirect(landing);
+  if (session.status === "signed-in" && params.again !== "1") {
+    redirect(landing);
+  }
+  if (session.status === "closing") {
+    const { dueAt, nickname } = session.deletion;
+    // Kept meanwhile, on another device.
+    if (dueAt === undefined) redirect(landing);
+    return (
+      <ClosingAccount
+        nickname={nickname}
+        dueAt={dueAt}
+        heldBy={holdingUp(session.deletion)}
+        next={landing}
+        locale={locale}
+      />
+    );
+  }
   if (session.status === "unreachable") {
     return <ApiUnreachableCard subject={words.unreachable} locale={locale} />;
   }
@@ -159,8 +185,8 @@ export default async function LoginPage({ searchParams }: Props) {
             {words.outcomes.oauth_cancelled}
           </p>
         )}
-        {providerOutcome === "oauth_failed" && (
-          <Refusal>{words.outcomes.oauth_failed}</Refusal>
+        {providerOutcome !== null && providerOutcome !== "oauth_cancelled" && (
+          <Refusal>{words.outcomes[providerOutcome]}</Refusal>
         )}
         {invitation !== null && (
           <InvitationContext context={invitation} locale={locale} />
@@ -175,17 +201,14 @@ export default async function LoginPage({ searchParams }: Props) {
             {offersGoogle && (
               <GoogleSignInButton next={landing} locale={locale} />
             )}
-            <PasswordSignInReveal next={landing} locale={locale} />
-            <p className="text-center text-sm text-pretty text-muted-foreground break-keep">
-              {words.firstSignIn(
-                [offersApple && "Apple", offersGoogle && "Google"]
-                  .filter(Boolean)
-                  .join(words.or),
-              )}
-            </p>
+            <PasswordSignInReveal
+              next={landing}
+              providers={providers}
+              locale={locale}
+            />
           </div>
         ) : (
-          <PasswordSignInForm next={landing} locale={locale} />
+          <PasswordWayIn next={landing} providers={providers} locale={locale} />
         )}
       </CardContent>
       <CardFooter className="justify-center text-muted-foreground">

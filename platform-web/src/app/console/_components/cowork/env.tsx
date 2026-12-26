@@ -30,6 +30,8 @@ export function useCoworkEnv(
     comments?: CommentEnv;
     signedIn?: SignedIn;
     mentions?: boolean;
+    // False where `people` is not the organization's members.
+    everyMember?: boolean;
   },
 ): CoworkEnv {
   const translate = useTranslator();
@@ -52,6 +54,8 @@ export function useCoworkEnv(
         name: name || id,
         bot,
       })),
+      // The members were read where the person is among them.
+      everyMember: extra?.everyMember ?? people.some((p) => p.you),
       teams,
       ...(page
         ? {

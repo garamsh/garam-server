@@ -27,6 +27,7 @@ import { logReadFailure } from "@/lib/log-read-failure";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
+import { BotsEmpty } from "@garam/design/bots/empty.tsx";
 import { Button } from "@garam/design/ui/button";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
@@ -39,6 +40,7 @@ import { EmptyState } from "../../../_components/empty-state";
 import { chatHref, orgHref } from "../../../_components/navigation";
 import { readable, settle, shellChats } from "../../../_components/read-chats";
 import { RefusedRead } from "../../../_components/refused-read";
+import { ScreenPage } from "../../../_components/screen-page";
 import { SearchButton } from "../../../_components/search-button";
 import { ChatTasks } from "../../../_components/tasks/chat-tasks";
 import { ANSWER_MS } from "./_components/answer-wait";
@@ -149,7 +151,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
     nameOf,
     listed: listedName,
     candidates: startable,
-  } = chatNames({
+  } = chatNames(t, {
     members,
     agents,
     bots,
@@ -209,19 +211,18 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       // Nothing to open and nobody to start one with: one line, and
       // where a bot is made.
       return whole(
-        <Pane title={t("chat.title")}>
-          <EmptyState
-            icon={MessagesSquare}
-            title={t("chat.nobody")}
+        <ScreenPage title={t("chat.title")}>
+          <BotsEmpty
+            line={t("chat.nobody")}
             action={
-              <Button asChild>
+              <Button asChild variant="outline">
                 <Link href={orgHref(org, "agents/new")}>
                   {t("agentPage.list.newBot")}
                 </Link>
               </Button>
             }
           />
-        </Pane>,
+        </ScreenPage>,
       );
     }
     const dialog = query.new !== undefined && (
@@ -365,6 +366,11 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
           }}
           bot={bot}
           withBot={kind === "agent"}
+          left={
+            kind === "person" &&
+            members.status === "ok" &&
+            !members.data.some((member) => member.userGrn === open)
+          }
           // The open conversation may be on another page of the list; an
           // unread count that is not known is asked to be marked.
           unread={conversations.find((c) => c.with === open)?.unread ?? 1}
@@ -497,6 +503,7 @@ function Thread({
   frame,
   bot,
   withBot,
+  left,
   marks,
   asked,
   noModel,
@@ -519,6 +526,8 @@ function Thread({
   bot: OpenBot | null;
   /** Whether the other end is a bot, the one end a member writes to. */
   withBot: boolean;
+  /** Whether the other end is a person who left the organization. */
+  left: boolean;
   /** The caller's messages with no answer, by identifier. */
   marks: ReadonlyMap<string, Outcome>;
   /** The newest of them an answer may still come to. */
@@ -689,9 +698,9 @@ function Thread({
             composer
           ) : (
             <p className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
-              {!withBot
+              {!withBot && !left
                 ? t("chat.botsOnly")
-                : page.data.canPost
+                : left || page.data.canPost
                   ? t("chat.readOnly")
                   : t("chat.closed", { name })}
             </p>

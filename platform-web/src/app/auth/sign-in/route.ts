@@ -17,7 +17,7 @@ import {
   sealFlow,
   servedOverTls,
 } from "@/lib/oidc";
-import { CALLBACK_PATH } from "@/lib/sign-in-path";
+import { AGAIN_PARAM, CALLBACK_PATH } from "@/lib/sign-in-path";
 
 /**
  * Starts the console's sign-in as the issuer's web client (garam
@@ -30,6 +30,9 @@ import { CALLBACK_PATH } from "@/lib/sign-in-path";
  * also sent to the issuer as `next`, which the issuer carries to the
  * site's `/login` within `continue`, so an invitation opened signed out
  * is shown there and carried to registering.
+ *
+ * With `again=1` the issuer has the person sign in although they are
+ * signed in, as deleting an account needs (garam ADR-0420).
  *
  * A browser navigation lands here, from the proxy or from a page whose
  * session the backend rejected, so this is a route and not an action.
@@ -55,6 +58,9 @@ export async function GET(request: NextRequest) {
     nonce: flow.nonce,
     code_challenge: challengeOf(flow.verifier),
     code_challenge_method: "S256",
+    ...(request.nextUrl.searchParams.get(AGAIN_PARAM) === "1"
+      ? { prompt: "login" }
+      : {}),
     ...(next === DEFAULT_RETURN_PATH ? {} : { [RETURN_PARAM]: next }),
   }).toString();
   const response = NextResponse.redirect(target, 303);

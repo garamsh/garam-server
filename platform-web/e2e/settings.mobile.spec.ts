@@ -20,7 +20,7 @@ test.describe("settings and an invitation, on a phone", () => {
       await useTheme(page, theme);
       await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
       await expect(
-        page.getByRole("heading", { level: 1, name: "Settings" }),
+        page.getByRole("heading", { level: 1, name: "General" }),
       ).toBeVisible();
 
       await expectHydrated(page);

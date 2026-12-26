@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -15,15 +16,6 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-const (
-	// localPrefix reserves a region of the user identifier space for
-	// the accounts garam mints itself. A provider subject may not claim
-	// it, so a local account and a provider account can never resolve
-	// to one user row — the takeover that a flat subject space would
-	// otherwise allow in both directions (ADR-0041).
-	localPrefix = "local-"
-)
-
 // errSignUpUnconfigured refuses a sign-up without an invitation on a
 // server given no store to bound it: an unbounded one is never served.
 var errSignUpUnconfigured = errorx.New(errorx.KindUnavailable, "sign-up without an invitation is not configured")
@@ -35,9 +27,17 @@ func (s *Server) WithSignUps(store authn.SignUpAttemptStore) *Server {
 	return s
 }
 
-// ErrUsernameInvalid refuses a username that cannot name an account.
-// It names the rule and never the value sent.
-var ErrUsernameInvalid = errorx.New(errorx.KindInvalidArgument, "username must be lowercase letters, digits or '-'")
+// errSignInsUnconfigured refuses a sign-in on a server given no store
+// that says which account it leads to.
+var errSignInsUnconfigured = errorx.New(errorx.KindUnavailable, "signing in is not configured")
+
+// WithSignIns gives the server the store of which account each way to
+// sign in leads to (garam ADR-0421). Without it nobody signs in and no
+// account is made.
+func (s *Server) WithSignIns(store authn.SignInStore) *Server {
+	s.signIns = store
+	return s
+}
 
 // RegisterPassword creates a password account and signs it in. Anyone
 // may register; joining an organization stays by invitation (ADR-0353).
@@ -45,14 +45,27 @@ var ErrUsernameInvalid = errorx.New(errorx.KindInvalidArgument, "username must b
 // that admits the account to its organization, and it gates the hash
 // registerClaimed derives. Without one the account joins nothing, and
 // the sign-up takes a slot in the sign-ups' own bounds before anything
-// is hashed or written (registerOpen).
+// is hashed or written (registerOpen). An account is made only for a
+// person who confirmed their age.
 func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 	var body apigen.PasswordRegistration
-	if err := decodeJSON(r, &body); err != nil {
+	if err := decodeCredentials(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	g, err := LocalUserGRN(body.Username)
+	if s.signIns == nil {
+		writeError(w, errSignInsUnconfigured)
+		return
+	}
+	if s.emailSignUp != nil {
+		writeError(w, authn.ErrEmailRequired)
+		return
+	}
+	if body.AgeConfirmed == nil || !*body.AgeConfirmed {
+		writeError(w, authn.ErrAgeUnconfirmed)
+		return
+	}
+	signIn, err := authn.UsernameSignIn(body.Username)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -64,7 +77,7 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.InvitationToken == nil {
-		s.registerOpen(w, r, g, body)
+		s.registerOpen(w, r, signIn, body)
 		return
 	}
 	// The claim spends the invitation before anything is created, so
@@ -75,7 +88,7 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	u, m, err := s.registerClaimed(r, inv, g, body)
+	u, m, err := s.registerClaimed(r, inv, signIn, body)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -85,6 +98,7 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.keepBrowser(w, r, signIn)
 	// The wait is the last of the request's own work: the invitation
 	// is spent and the person is signed in whatever it answers, so an
 	// answer at the bound carries the session and names the
@@ -113,9 +127,8 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 // the users and hashes an unauthenticated caller can make are bounded
 // for the deployment and per address, by the statement that writes
 // (ADR-0030's shape), in a table of the sign-ups' own so filling it
-// sheds no password sign-in. A failure after the user was created
-// deletes it, which takes the credential with it.
-func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, g grn.GRN, body apigen.PasswordRegistration) {
+// sheds no password sign-in.
+func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, signIn authn.SignIn, body apigen.PasswordRegistration) {
 	ctx := r.Context()
 	if s.signUps == nil {
 		writeError(w, errSignUpUnconfigured)
@@ -130,18 +143,8 @@ func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, g grn.GRN,
 		writeError(w, err)
 		return
 	}
-	verifier, err := authn.NewVerifier(authn.Password(body.Password))
+	u, err := s.createPasswordAccount(ctx, signIn, body)
 	if err != nil {
-		writeError(w, err)
-		return
-	}
-	u := user.New(g, body.Username)
-	if err := s.users.Create(ctx, u); err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := s.credentials.Create(ctx, g, verifier); err != nil {
-		s.abandonAccount(r, g)
 		writeError(w, err)
 		return
 	}
@@ -152,54 +155,66 @@ func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, g grn.GRN,
 		writeError(w, err)
 		return
 	}
+	s.keepBrowser(w, r, signIn)
 	writeJSON(w, http.StatusCreated, apigen.PasswordRegistrationResult{
 		User: apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname},
 	})
 }
 
-// registerClaimed creates the account a claimed invitation admits:
-// the user, its credential and its membership, then names the user on
-// the claim. A failure deletes the user, which takes the credential
-// and the membership with it, and then releases the claim, so a retry
-// with the same username and token finds neither taken.
+// createPasswordAccount makes the account signIn is to lead to, with its
+// user, its way to sign in and its password in one transaction, or
+// authn.ErrSignInTaken where the username leads to one. The verifier is
+// derived here, once what gates the request let it through.
+func (s *Server) createPasswordAccount(ctx context.Context, signIn authn.SignIn, body apigen.PasswordRegistration) (*user.User, error) {
+	verifier, err := authn.NewVerifier(authn.Password(body.Password))
+	if err != nil {
+		return nil, err
+	}
+	g, err := user.NewGRN()
+	if err != nil {
+		return nil, err
+	}
+	u := user.New(g, body.Username)
+	if err := s.signIns.CreateAccount(ctx, authn.Account{User: u, SignIn: signIn, Verifier: verifier}); err != nil {
+		return nil, err
+	}
+	return u, nil
+}
+
+// registerClaimed creates the account a claimed invitation admits and
+// its membership, then names the user on the claim. A failure deletes
+// the user, which takes the sign-in, the credential and the membership
+// with it, and then releases the claim, so a retry with the same
+// username and token finds neither taken.
 //
 // A process that dies before that cleanup leaves the invitation spent
 // with no acceptor named, which fails closed: an admin issues a new
 // one. If it dies after the user was created, an account, possibly
 // with a password, and no membership remains. It reaches no
 // organization, and its username stays taken.
-func (s *Server) registerClaimed(r *http.Request, inv *org.Invitation, g grn.GRN, body apigen.PasswordRegistration) (*user.User, *org.Membership, error) {
+func (s *Server) registerClaimed(r *http.Request, inv *org.Invitation, signIn authn.SignIn, body apigen.PasswordRegistration) (*user.User, *org.Membership, error) {
 	ctx := r.Context()
-	// Derived only once the invitation is claimed, so the cost is spent
-	// for a caller holding a live one and for nobody else.
-	verifier, err := authn.NewVerifier(authn.Password(body.Password))
+	u, err := s.createPasswordAccount(ctx, signIn, body)
 	if err != nil {
-		s.releaseClaim(r, inv, g)
+		s.releaseClaim(r, inv)
 		return nil, nil, err
 	}
-	u := user.New(g, body.Username)
-	if err := s.users.Create(ctx, u); err != nil {
-		s.releaseClaim(r, inv, g)
-		return nil, nil, err
-	}
+	g := u.GRN
 	m := org.NewMembership(inv.Organization, g, inv.Role)
-	err = s.credentials.Create(ctx, g, verifier)
-	if err == nil {
-		err = s.orgs.AddMember(ctx, m)
-	}
+	err = s.orgs.AddMember(ctx, m)
 	if err == nil {
 		err = s.orgs.CompleteInvitationClaim(ctx, inv, g)
 	}
 	if err != nil {
 		s.abandonAccount(r, g)
-		s.releaseClaim(r, inv, g)
+		s.releaseClaim(r, inv)
 		return nil, nil, err
 	}
 	return u, m, nil
 }
 
 // abandonAccount deletes a user a registration created and could not
-// finish. The credential and membership go with it by cascade.
+// finish. The sign-in, credential and membership go with it by cascade.
 func (s *Server) abandonAccount(r *http.Request, g grn.GRN) {
 	ctx := context.WithoutCancel(r.Context())
 	if err := s.users.Delete(ctx, g); err != nil {
@@ -211,38 +226,44 @@ func (s *Server) abandonAccount(r *http.Request, g grn.GRN) {
 
 // releaseClaim returns the invitation a registration claimed to
 // pending. It never logs the token, which is the invitation itself.
-func (s *Server) releaseClaim(r *http.Request, inv *org.Invitation, g grn.GRN) {
+func (s *Server) releaseClaim(r *http.Request, inv *org.Invitation) {
 	ctx := context.WithoutCancel(r.Context())
 	err := s.orgs.ReleaseInvitationClaim(ctx, inv)
-	attrs := []any{
-		slog.String("org", inv.Organization.String()),
-		slog.String("user_id", g.String()),
-	}
+	organization := slog.String("org", inv.Organization.String())
 	if err != nil {
-		slog.WarnContext(ctx, "invitation claim not released",
-			append(attrs, slog.String("error", err.Error()))...)
+		slog.WarnContext(ctx, "invitation claim not released", organization, slog.String("error", err.Error()))
 		return
 	}
-	slog.InfoContext(ctx, "invitation claim released", attrs...)
+	slog.InfoContext(ctx, "invitation claim released", organization)
 }
 
-// LoginPassword signs in with a username and a password.
+// LoginPassword signs in with a username, or the address of an account
+// made with one, and a password. The session is made only where the
+// password that was checked is still the account's.
 func (s *Server) LoginPassword(w http.ResponseWriter, r *http.Request) {
 	var body apigen.PasswordLogin
-	if err := decodeJSON(r, &body); err != nil {
+	if err := decodeCredentials(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	u, err := s.verifyPassword(r, body.Username, authn.Password(body.Password))
+	signedIn, err := s.verifyPassword(r, body.Username, authn.Password(body.Password))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	u := signedIn.user
 	identify(r, u)
-	if err := s.startSession(w, r, u); err != nil {
+	token, err := authn.NewToken()
+	if err != nil {
 		writeError(w, err)
 		return
 	}
+	if err := s.sessions.CreateByPassword(r.Context(), token, authn.NewSession(u.GRN, s.cfg.SessionTTL), signedIn.held); err != nil {
+		writeError(w, err)
+		return
+	}
+	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
+	s.keepBrowser(w, r, signedIn.signIn)
 	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname})
 }
 
@@ -320,18 +341,29 @@ func (s *Server) releaseAttempt(r *http.Request, g grn.GRN, attempt string) {
 	}
 }
 
-// verifyPassword resolves the username to the user its password
-// authenticates, or refuses. A wrong password and a username no
+// verified is an account whose password was checked.
+type verified struct {
+	user   *user.User
+	signIn authn.SignIn
+	// held is the account's verifier as the check left it.
+	held authn.Verifier
+}
+
+// verifyPassword resolves the username or the address to the user its
+// password authenticates, or refuses. A wrong password and a name no
 // credential belongs to leave by the same return with the same error:
 // they are one answer, because telling them apart publishes the
 // account list (ADR-0041).
-func (s *Server) verifyPassword(r *http.Request, username string, p authn.Password) (*user.User, error) {
-	g, err := LocalUserGRN(username)
+func (s *Server) verifyPassword(r *http.Request, typed string, p authn.Password) (*verified, error) {
+	if s.signIns == nil {
+		return nil, errSignInsUnconfigured
+	}
+	signIn, name, err := authn.PasswordSignIn(typed)
 	if err != nil {
-		// A username that cannot name an account is refused as one
+		// A name that cannot name an account is refused as one
 		// that names none. What this does reveal is whether a string
-		// is a well-formed username, which the API specification
-		// already states.
+		// is a well-formed username or address, which the API
+		// specification already states.
 		return nil, authn.ErrPasswordRejected
 	}
 	attempt, err := randomHex(16)
@@ -341,7 +373,17 @@ func (s *Server) verifyPassword(r *http.Request, username string, p authn.Passwo
 	// Recorded before anything is hashed, so the bound is what decides
 	// whether the computation happens at all (ADR-0041). An absent
 	// account is counted as one that is there.
-	if err := s.attempts.Record(r.Context(), authn.NewSignInAttempt(attempt, s.cfg.Proxies.clientOf(r), username)); err != nil {
+	counted := authn.NewSignInAttempt(attempt, s.cfg.Proxies.clientOf(r), name)
+	if browser, known := s.knownBrowser(r, signIn); known {
+		counted = authn.NewKnownAttempt(attempt, browser, name)
+	}
+	if err := s.attempts.Record(r.Context(), counted); err != nil {
+		return nil, err
+	}
+	// A username no account has goes on to ask for the password of none,
+	// so it costs the reads one that names an account costs.
+	g, err := s.signIns.Find(r.Context(), signIn)
+	if err != nil && !errors.Is(err, authn.ErrSignInNotFound) {
 		return nil, err
 	}
 	verifier, err := s.credentials.Get(r.Context(), g)
@@ -361,9 +403,14 @@ func (s *Server) verifyPassword(r *http.Request, username string, p authn.Passwo
 	if err != nil {
 		return nil, err
 	}
-	s.upgradeVerifier(r, g, verifier, p)
+	if verifier, err = s.upgradeVerifier(r, g, verifier, p); err != nil {
+		return nil, err
+	}
 	s.releaseAttempt(r, g, attempt)
-	return u, nil
+	if u.Deletion.Started() {
+		return nil, user.ErrAccountErasing
+	}
+	return &verified{user: u, signIn: signIn, held: verifier}, nil
 }
 
 // upgradeVerifier re-hashes a verified password when what is stored
@@ -372,23 +419,39 @@ func (s *Server) verifyPassword(r *http.Request, username string, p authn.Passwo
 // asking anyone to reset (ADR-0041). The sign-in has already
 // succeeded, so a failure here is reported and not raised: the upgrade
 // is maintenance, and refusing a valid sign-in over it would be worse
-// than carrying the old parameters one login longer.
-func (s *Server) upgradeVerifier(r *http.Request, g grn.GRN, held authn.Verifier, p authn.Password) {
+// than carrying the old parameters one login longer. It answers the
+// verifier the account is left with, and checks p against one that took
+// held's place meanwhile: another sign-in's upgrade, or another password,
+// which is authn.ErrPasswordRejected.
+func (s *Server) upgradeVerifier(r *http.Request, g grn.GRN, held authn.Verifier, p authn.Password) (authn.Verifier, error) {
 	if held.AtCurrentPolicy() {
-		return
+		return held, nil
 	}
 	fresh, err := authn.NewVerifier(p)
 	if err != nil {
 		slog.WarnContext(r.Context(), "password verifier not upgraded",
 			slog.String("error", err.Error()),
 			slog.String("user_id", g.String()))
-		return
+		return held, nil
 	}
-	if err := s.credentials.Replace(r.Context(), g, held, fresh); err != nil {
+	err = s.credentials.Replace(r.Context(), g, held, fresh)
+	if errors.Is(err, authn.ErrPasswordRejected) {
+		current, err := s.credentials.Get(r.Context(), g)
+		if errors.Is(err, authn.ErrPasswordCredentialNotFound) {
+			return "", authn.ErrPasswordRejected
+		}
+		if err != nil {
+			return "", err
+		}
+		return current, current.Match(p)
+	}
+	if err != nil {
 		slog.WarnContext(r.Context(), "password verifier not upgraded",
 			slog.String("error", err.Error()),
 			slog.String("user_id", g.String()))
+		return held, nil
 	}
+	return fresh, nil
 }
 
 // startSession issues a session for u and sets the session cookie. It
@@ -407,22 +470,6 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *user.Us
 	return nil
 }
 
-// LocalUserGRN builds the GRN for the local account a username names,
-// or ErrUsernameInvalid when it cannot name one. The reserved prefix is
-// what keeps that account and any provider's from ever being the same
-// row. The server and `garam bootstrap-owner` both mint accounts
-// through it.
-func LocalUserGRN(username string) (grn.GRN, error) {
-	if username == "" {
-		return grn.GRN{}, ErrUsernameInvalid
-	}
-	g := grn.New(grn.RootOwner, user.ServiceType, localPrefix+username)
-	if err := g.Validate(); err != nil {
-		return grn.GRN{}, ErrUsernameInvalid
-	}
-	return g, nil
-}
-
 // providerSubjectPrefixes names the providers whose subjects open with
 // a prefix of their own, and the prefix (ADR-0235). Such a provider
 // asserts only subjects under it, and no other provider asserts one.
@@ -437,7 +484,7 @@ var providerSubjectPrefixes = map[string]string{
 // another provider's prefix, which would hand it that provider's
 // account, and one outside the provider's own prefix where it has one.
 func reservedSubject(provider, subject string) bool {
-	if strings.HasPrefix(subject, localPrefix) {
+	if strings.HasPrefix(subject, authn.LocalPrefix) {
 		return true
 	}
 	for owner, prefix := range providerSubjectPrefixes {

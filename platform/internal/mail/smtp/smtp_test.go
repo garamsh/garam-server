@@ -26,6 +26,7 @@ import (
 
 	garammail "github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/mail/smtp"
+	"github.com/garamsh/garam/lib/errorx"
 )
 
 // received is what the test's SMTP server was told on one connection.
@@ -37,10 +38,17 @@ type received struct {
 }
 
 // serveSMTP answers one connection as a submission server would,
-// offering STARTTLS where offerTLS, and reports what it was told.
-func serveSMTP(t *testing.T, offerTLS bool) (port int, roots *x509.CertPool, got <-chan received) {
+// offering STARTTLS where offerTLS, and reports what it was told. says are
+// its answers to the message and to QUIT where they are not the usual.
+func serveSMTP(t *testing.T, offerTLS bool, says ...string) (port int, roots *x509.CertPool, got <-chan received) {
 	t.Helper()
 	cert, roots := selfSigned(t)
+	accepts, bye := "250 queued", "221 bye"
+	for i, answer := range []*string{&accepts, &bye} {
+		if i < len(says) {
+			*answer = says[i]
+		}
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = ln.Close() })
@@ -112,9 +120,9 @@ func serveSMTP(t *testing.T, offerTLS bool) (port int, roots *x509.CertPool, got
 					b.WriteString(l)
 				}
 				r.data = b.String()
-				say("250 queued")
+				say(accepts)
 			case "QUIT":
-				say("221 bye")
+				say(bye)
 				return
 			default:
 				say("502 no")
@@ -170,7 +178,7 @@ func sender(t *testing.T, port int, roots *x509.CertPool) *smtp.Sender {
 func TestSend_SubmitsOverSTARTTLSWithBothParts(t *testing.T) {
 	port, roots, got := serveSMTP(t, true)
 	err := sender(t, port, roots).Send(context.Background(), garammail.Message{
-		To:      "ada@example.com",
+		To:      ada(t),
 		Subject: "초대 · Invitation",
 		Text:    "안녕하세요 hello",
 		HTML:    "<p>안녕하세요 hello</p>",
@@ -218,7 +226,7 @@ func TestSend_SubmitsOverSTARTTLSWithBothParts(t *testing.T) {
 // upgrade is told nothing, neither the password nor the mail. The
 // control is the same sender against a server that offers one.
 func TestSend_RefusesAServerWithoutSTARTTLS(t *testing.T) {
-	m := garammail.Message{To: "ada@example.com", Subject: "s", Text: "t", HTML: "h"}
+	m := garammail.Message{To: ada(t), Subject: "s", Text: "t", HTML: "h"}
 
 	port, roots, got := serveSMTP(t, true)
 	require.NoError(t, sender(t, port, roots).Send(context.Background(), m))
@@ -233,18 +241,47 @@ func TestSend_RefusesAServerWithoutSTARTTLS(t *testing.T) {
 	assert.Empty(t, r.data)
 }
 
-// TestSend_RefusesAnAddressThatIsNotOne: a line break or a second
-// address in To is refused before anything is dialled. The control is
-// one bare address, sent through the same server.
+// TestSend_SaysTheAnswersNumberAlone: what a server writes beside the
+// number may repeat the address, so an error, which is logged, holds the
+// step and the number.
+func TestSend_SaysTheAnswersNumberAlone(t *testing.T) {
+	m := garammail.Message{To: ada(t), Subject: "s", Text: "t", HTML: "h"}
+	for says, want := range map[string]string{
+		"554 no such mailbox ada@example.com": "smtp data: the server answered 554",
+		"ada@example.com is not here":         "smtp data: the server did not answer in SMTP",
+	} {
+		port, roots, got := serveSMTP(t, true, says)
+		err := sender(t, port, roots).Send(context.Background(), m)
+		assert.EqualError(t, err, want)
+		assert.Equal(t, errorx.KindUnavailable, errorx.KindOf(err))
+		assert.NotEmpty(t, (<-got).data)
+	}
+}
+
+// TestSend_StandsOnceTheMessageIsTaken: how the server says goodbye does
+// not make a message it took one that was not sent.
+func TestSend_StandsOnceTheMessageIsTaken(t *testing.T) {
+	port, roots, got := serveSMTP(t, true, "250 queued", "421 busy")
+	require.NoError(t, sender(t, port, roots).Send(context.Background(), garammail.Message{To: ada(t), Subject: "s", Text: "t", HTML: "h"}))
+	assert.NotEmpty(t, (<-got).data)
+}
+
+func ada(t *testing.T) garammail.Address {
+	t.Helper()
+	a, err := garammail.ParseAddress("ada@example.com")
+	require.NoError(t, err)
+	return a
+}
+
+// TestSend_RefusesAnAddressThatIsNotOne: an Address nobody parsed is
+// refused before anything is dialled. The control is one that was, sent
+// through the same server.
 func TestSend_RefusesAnAddressThatIsNotOne(t *testing.T) {
 	port, roots, got := serveSMTP(t, true)
 	s := sender(t, port, roots)
-	for _, to := range []string{"ada@example.com\r\nBcc: eve@example.com", "ada@example.com, eve@example.com", "Ada <ada@example.com>"} {
-		err := s.Send(context.Background(), garammail.Message{To: to})
-		assert.ErrorIs(t, err, garammail.ErrAddressInvalid, to)
-	}
+	assert.ErrorIs(t, s.Send(context.Background(), garammail.Message{}), garammail.ErrAddressInvalid)
 
-	require.NoError(t, s.Send(context.Background(), garammail.Message{To: "ada@example.com", Subject: "s", Text: "t", HTML: "h"}))
+	require.NoError(t, s.Send(context.Background(), garammail.Message{To: ada(t), Subject: "s", Text: "t", HTML: "h"}))
 	assert.NotEmpty(t, (<-got).data)
 }
 
@@ -266,7 +303,7 @@ func TestSend_KeepsALineBreakInTheSubjectInsideIt(t *testing.T) {
 		port, roots, got := serveSMTP(t, true)
 		subject := "[garam] " + name + " 초대 · Invitation to " + name
 		require.NoError(t, sender(t, port, roots).Send(context.Background(), garammail.Message{
-			To: "ada@example.com", Subject: subject, Text: "t", HTML: "h",
+			To: ada(t), Subject: subject, Text: "t", HTML: "h",
 		}))
 		r := <-got
 

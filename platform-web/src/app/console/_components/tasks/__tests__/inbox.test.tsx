@@ -50,7 +50,11 @@ const draw = (node: React.ReactNode) =>
 const inbox = () =>
   draw(
     <>
-      <Inbox person={ME} initialTab="tasks">
+      <Inbox
+        person={ME}
+        initialTab="tasks"
+        download="http://site.test/download"
+      >
         <p>organization mail</p>
       </Inbox>
       {/* The console's layout holds where a notice stands. */}
@@ -339,6 +343,10 @@ describe("the Inbox", () => {
     expect(
       screen.getByRole("link", { name: "Open in Cowork" }),
     ).toHaveAttribute("href", "/console/orgs/acme/cowork/p-review");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Back to the list" }),
+    );
+    expect(screen.queryByText("This is not a task any more.")).toBeNull();
   });
 
   it("reads the questions again as the person comes back after a failed read", async () => {
@@ -818,5 +826,76 @@ describe("an organization the Inbox's lists are without", () => {
 
     expect(alone).toBeGreaterThan(0);
     expect(screen.queryByText("Globex's notifications didn't load")).toBeNull();
+  });
+
+  it("keeps an application and its window where its seats can't be read", async () => {
+    answerTasks([]);
+    let reads = 0;
+    let down = false;
+    server.use(
+      http.get(`${API_URL}/v1/orgs`, () =>
+        HttpResponse.json({
+          organizations: [
+            {
+              grn: "grn:root/iam/organization/acme",
+              name: "Acme",
+              createdAt: "2026-12-20T00:00:00Z",
+            },
+          ],
+        }),
+      ),
+      http.post(`${API_URL}/v1/orgs/acme/permission-checks`, () =>
+        HttpResponse.json({
+          results: [{ action: "iam:bot.register", decision: "allow" }],
+        }),
+      ),
+      http.get(`${API_URL}/v1/orgs/acme/seats`, () => {
+        reads++;
+        if (down) return problem(503, "unavailable", "down");
+        return HttpResponse.json({
+          seats: [
+            {
+              id: "grn:acme/iam/seat/n1",
+              state: "applied",
+              version: 2,
+              name: "Night desk",
+              job: "",
+              instructionsShown: false,
+              teams: [],
+              request: {
+                id: "r1",
+                by: "member",
+                member: { id: "grn:root/iam/user/mina", name: "Mina" },
+                version: 2,
+                at: "2026-12-20T00:00:00Z",
+              },
+            },
+          ],
+        });
+      }),
+    );
+    inbox();
+    await userEvent.click(screen.getByRole("tab", { name: /Notifications/ }));
+    await userEvent.click(
+      await screen.findByText("Mina applied for the 'Night desk' seat"),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Approve" }),
+    );
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+
+    down = true;
+    const before = reads;
+    again();
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    await settle();
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(
+      screen.getAllByText("Mina applied for the 'Night desk' seat").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText("The seat requests could not be read"),
+    ).toBeInTheDocument();
   });
 });

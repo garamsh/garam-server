@@ -69,10 +69,13 @@ func machineRoutes(t *testing.T, values map[string]string) map[string]machineRou
 		method, path, ok := strings.Cut(pattern, " ")
 		require.True(t, ok, "the pattern %q names no method", pattern)
 		routes[pattern] = machineRoute{method: method, path: fillPath(t, path, values)}
-		// The one route that requires a query parameter, which is read
+		// The routes that require a query parameter, which is read
 		// before any boundary refuses the caller.
 		if pattern == botMailboxAckRoute {
 			routes[pattern] = machineRoute{method: method, path: routes[pattern].path + "?cursor=c-1"}
+		}
+		if pattern == botChatWatchRoute {
+			routes[pattern] = machineRoute{method: method, path: routes[pattern].path + "?claim_id=c-1"}
 		}
 	}
 	operations := reflect.TypeOf((*machinegen.ServerInterface)(nil)).Elem().NumMethod()
@@ -117,6 +120,8 @@ const (
 	botChatReplyRoute      = http.MethodPost + " /bots/{bot}/chat/turns/{turn}/reply"
 	botChatForgetsRoute    = http.MethodGet + " /bots/{bot}/chat/forgets"
 	botChatForgotRoute     = http.MethodDelete + " /bots/{bot}/chat/forgets/{conversation}"
+	botChatWorkRoute       = http.MethodPut + " /bots/{bot}/chat/turns/{turn}/work"
+	botChatWatchRoute      = http.MethodGet + " /bots/{bot}/chat/turns/{turn}/watch"
 )
 
 // TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches
@@ -186,7 +191,8 @@ func TestServer_TheExemptRoutesAreTheOnlyOnesAnUnauthenticatedCallerReaches(t *t
 
 	// So are the bot's chat, its reply (ADR-0360) and the conversations
 	// it has to forget (ADR-0413).
-	for _, route := range []string{botChatRoute, botChatReplyRoute, botChatForgetsRoute, botChatForgotRoute} {
+	for _, route := range []string{botChatRoute, botChatReplyRoute, botChatForgetsRoute, botChatForgotRoute,
+		botChatWorkRoute, botChatWatchRoute} {
 		chat, ok := routes[route]
 		require.True(t, ok, "the exemption names no operation the specification declares")
 		delete(routes, route)

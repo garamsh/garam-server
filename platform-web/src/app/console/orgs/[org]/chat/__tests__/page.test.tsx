@@ -409,27 +409,26 @@ describe("the organization's Chat", () => {
     expect(within(row).getByText("2 unread")).toBeInTheDocument();
   });
 
-  const withOne = () =>
-    answer(
-      {
-        conversations: [
-          {
-            with: "grn:acme/iam/registered-bot/live",
-            group: false,
-            last: message("1", ALICE, "grn:acme/iam/registered-bot/live", "hi"),
-            unread: 0,
-          },
-        ],
-        unread: 0,
-      },
-      undefined,
-      [],
-      [
-        bot("grn:acme/iam/registered-bot/live", "Live bot", "active"),
-        bot("grn:acme/iam/registered-bot/fresh", "Fresh bot", "active"),
-        bot("grn:acme/iam/registered-bot/other", "Other bot", "active"),
+  const named = (name: string) => ({
+    ...clusterBot,
+    grn: `grn:acme/iam/registered-bot/${name.split(" ")[0].toLowerCase()}`,
+    name,
+  });
+
+  const withOne = () => {
+    answerClusterBots(["Live bot", "Fresh bot", "Other bot"].map(named));
+    answer({
+      conversations: [
+        {
+          with: "grn:acme/iam/registered-bot/live",
+          group: false,
+          last: message("1", ALICE, "grn:acme/iam/registered-bot/live", "hi"),
+          unread: 0,
+        },
       ],
-    );
+      unread: 0,
+    });
+  };
 
   it("offers a new chat with every bot, one talked with opening its chat", async () => {
     withOne();
@@ -773,6 +772,18 @@ describe("the organization's Chat", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
+  it("sends nobody to write by mail to a person who left", async () => {
+    const LEFT = "grn:root/iam/user/u-left";
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [message("1", LEFT, ALICE, "farewell")], canPost: false },
+    );
+    await render(LEFT);
+
+    expect(screen.getByText(/^You can read this chat/)).toBeInTheDocument();
+    expect(screen.queryByText(/by mail/)).toBeNull();
+  });
+
   it("offers the composer to a participant who is still here", async () => {
     answer(
       { conversations: [], unread: 0 },
@@ -800,25 +811,21 @@ describe("the organization's Chat", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
-  it("starts a new chat only with the bots that are active", async () => {
+  it("offers no member's bot, which takes messages at its seat", async () => {
     answer(
       { conversations: [], unread: 0 },
       undefined,
       [],
-      [
-        bot("grn:acme/iam/registered-bot/live", "Live bot", "active"),
-        bot("grn:acme/iam/registered-bot/waiting", "Waiting bot", "requested"),
-        bot("grn:acme/iam/registered-bot/over", "Ended bot", "ended"),
-      ],
+      [bot("grn:acme/iam/registered-bot/live", "Live bot", "active")],
     );
+    answerClusterBots([clusterBot]);
     await render();
 
     const people = screen.getByRole("list", { name: "Chat with" });
     expect(
-      within(people).getByRole("link", { name: /Live bot/ }),
+      within(people).getByRole("link", { name: /Researcher/ }),
     ).toBeInTheDocument();
-    expect(within(people).queryByText("Waiting bot")).toBeNull();
-    expect(within(people).queryByText("Ended bot")).toBeNull();
+    expect(within(people).queryByText("Live bot")).toBeNull();
   });
 
   it("offers a bot declared on a cluster, named by the place it runs on", async () => {
@@ -1283,20 +1290,15 @@ describe("the organization's Chat", () => {
     expect(screen.queryByRole("button", { expanded: false })).toBeNull();
   });
 
-  it("still offers the other bots where a cluster's bots were not answered", async () => {
-    answer(
-      { conversations: [], unread: 0 },
-      undefined,
-      [],
-      [bot("grn:acme/iam/registered-bot/live", "Live bot", "active")],
-    );
+  it("still offers the agents where a cluster's bots were not answered", async () => {
+    answer({ conversations: [], unread: 0 });
     server.use(http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () => denied()));
     await render();
 
     expect(
       within(screen.getByRole("list", { name: "Chat with" })).getByRole(
         "link",
-        { name: /Live bot/ },
+        { name: /1c3d5e7f90a2b4c6/ },
       ),
     ).toBeInTheDocument();
   });
@@ -1357,12 +1359,8 @@ describe("the organization's Chat", () => {
   });
 
   it("offers a bot and never a member to start a chat with", async () => {
-    answer(
-      { conversations: [], unread: 0 },
-      undefined,
-      [],
-      [bot("grn:acme/iam/registered-bot/live", "Live bot", "active")],
-    );
+    answer({ conversations: [], unread: 0 });
+    answerClusterBots([clusterBot]);
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/members`, () =>
         HttpResponse.json([
@@ -1379,7 +1377,7 @@ describe("the organization's Chat", () => {
 
     const people = screen.getByRole("list", { name: "Chat with" });
     expect(
-      within(people).getByRole("link", { name: /Live bot/ }),
+      within(people).getByRole("link", { name: /Researcher/ }),
     ).toBeInTheDocument();
     expect(within(people).queryByText("Bob")).toBeNull();
   });

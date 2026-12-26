@@ -59,6 +59,6 @@ export async function changePassword(
     }
     return refusal(error);
   }
-  revalidatePath("/console/sessions");
+  revalidatePath("/console/settings/profile");
   return { status: "changed" };
 }

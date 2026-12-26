@@ -4,6 +4,7 @@ import { RETURN_PARAM } from "@garam/platform-sdk-ts/return-path";
 
 import type { Locale } from "@/lib/locale";
 
+import { AGE_CONFIRMED } from "../age-confirmed";
 import { AUTH_WORDS } from "../words";
 
 /** Apple's approved title, the button's text and its accessible name. */
@@ -40,19 +41,25 @@ const LOGO_HEIGHT = 44;
  * with a 302 to Apple and sets the PKCE cookies on this origin, and
  * Apple posts its answer back to the backend's callback (ADR-0235).
  * `next`, where the sign-in lands, travels in the body, so it reaches no
- * URL.
+ * URL. `ageConfirmed` says the person confirmed the age an account takes,
+ * without which a first sign-in makes none and comes back to ask.
  */
 export function AppleSignInButton({
   next = null,
+  ageConfirmed = false,
   locale,
 }: {
   next?: string | null;
+  ageConfirmed?: boolean;
   locale: Locale;
 }) {
   return (
     <form method="post" action="/api/v1/auth/login/apple" className="w-full">
       {next !== null && (
         <input type="hidden" name={RETURN_PARAM} value={next} />
+      )}
+      {ageConfirmed && (
+        <input type="hidden" name={AGE_CONFIRMED} value="true" />
       )}
       <button
         type="submit"

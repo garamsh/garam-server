@@ -19,6 +19,8 @@ export const botProfileEn = {
   "bots.state": "Status",
   "bots.ai": "AI",
   "bots.where": "Runs on",
+  "bots.works": "Show {count} things {name} is doing",
+  "bots.worksFold": "Hide what {name} is doing",
   "bots.menu": "Menu",
   "bots.everywhere": "All",
   "bots.pick": "Select {name}",

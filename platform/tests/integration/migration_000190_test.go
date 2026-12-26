@@ -42,7 +42,7 @@ func TestMigration000190_AnIdentifierIsOneBots(t *testing.T) {
 	p, err := pgxpool.New(ctx, databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
-	org, ada, place := grn.Org("mig190"), grnOf("user", "ada"), grn.New("mig190", "instance", "i1")
+	org, ada, place := grn.Org("mig190"), grn.New("root", "user", "local-ada"), grn.New("mig190", "instance", "i1")
 	botOf := func(id string) grn.GRN { return bot.BotGRN("mig190", id) }
 	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ($1, 'mig190', now(), now())`, org.String())
 	execSQL(t, p, `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ($1, 'Ada', now(), now())`, ada.String())

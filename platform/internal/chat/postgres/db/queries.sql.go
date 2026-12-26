@@ -73,15 +73,18 @@ func (q *Queries) ChatSuggests(ctx context.Context, arg ChatSuggestsParams) (boo
 }
 
 const chatTurnForReply = `-- name: ChatTurnForReply :one
-SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, t.reply_is_notice, r.sent_at AS reply_sent_at
+SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, t.reply_is_notice, r.sent_at AS reply_sent_at,
+    t.claim_id,
+    COALESCE(t.stopped_at + $1::interval <= now(), false)::boolean AS stop_lapsed
 FROM bot_chat_turns t
 JOIN org_messages m ON m.id = t.message_id
 LEFT JOIN org_messages r ON r.id = t.reply_id
-WHERE t.bot_grn = $1 AND t.id = $2 AND t.attempts > 0
+WHERE t.bot_grn = $2 AND t.id = $3 AND t.attempts > 0
 FOR UPDATE OF t
 `
 
 type ChatTurnForReplyParams struct {
+	Grace  pgtype.Interval
 	BotGrn string
 	ID     pgtype.UUID
 }
@@ -93,6 +96,8 @@ type ChatTurnForReplyRow struct {
 	ReplyID       pgtype.UUID
 	ReplyIsNotice bool
 	ReplySentAt   pgtype.Timestamptz
+	ClaimID       pgtype.UUID
+	StopLapsed    bool
 }
 
 // The turn a bot answers, locked for the answer: who the conversation
@@ -100,7 +105,7 @@ type ChatTurnForReplyRow struct {
 // whether that answer is garam's notice. Only a turn handed out to the
 // bot is answered.
 func (q *Queries) ChatTurnForReply(ctx context.Context, arg ChatTurnForReplyParams) (ChatTurnForReplyRow, error) {
-	row := q.db.QueryRow(ctx, chatTurnForReply, arg.BotGrn, arg.ID)
+	row := q.db.QueryRow(ctx, chatTurnForReply, arg.Grace, arg.BotGrn, arg.ID)
 	var i ChatTurnForReplyRow
 	err := row.Scan(
 		&i.OrgGrn,
@@ -109,6 +114,8 @@ func (q *Queries) ChatTurnForReply(ctx context.Context, arg ChatTurnForReplyPara
 		&i.ReplyID,
 		&i.ReplyIsNotice,
 		&i.ReplySentAt,
+		&i.ClaimID,
+		&i.StopLapsed,
 	)
 	return i, err
 }
@@ -125,6 +132,7 @@ WHERE m.id = t.message_id AND t.id = (
     SELECT r.id FROM bot_chat_turns r
     WHERE r.bot_grn = $4
       AND r.completed_at IS NULL
+      AND r.stopped_at IS NULL
       AND r.attempts < $5
       AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
       -- The bot is still placed on a cluster of the turn's organization.
@@ -378,6 +386,21 @@ func (q *Queries) DeleteDirectChat(ctx context.Context, arg DeleteDirectChatPara
 	return result.RowsAffected(), nil
 }
 
+const deleteStaleWork = `-- name: DeleteStaleWork :exec
+DELETE FROM bot_chat_works WHERE turn_id = $1 AND claim_id <> $2
+`
+
+type DeleteStaleWorkParams struct {
+	TurnID  pgtype.UUID
+	ClaimID pgtype.UUID
+}
+
+// A turn handed out again begins its work anew; its steps go with it.
+func (q *Queries) DeleteStaleWork(ctx context.Context, arg DeleteStaleWorkParams) error {
+	_, err := q.db.Exec(ctx, deleteStaleWork, arg.TurnID, arg.ClaimID)
+	return err
+}
+
 const dropOrphanedChatForgets = `-- name: DropOrphanedChatForgets :exec
 DELETE FROM bot_chat_forgets f
 WHERE NOT EXISTS (
@@ -389,6 +412,53 @@ WHERE NOT EXISTS (
 // nothing, so the names kept for it are dropped.
 func (q *Queries) DropOrphanedChatForgets(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, dropOrphanedChatForgets)
+	return err
+}
+
+const dropOutputPast = `-- name: DropOutputPast :exec
+UPDATE bot_chat_steps s SET
+    output = NULL, output_size = 0, output_at = NULL,
+    cut_at = NULL, cut_bytes = coalesce(s.cut_bytes, s.output_size),
+    key_version = CASE WHEN s.words IS NULL THEN NULL ELSE s.key_version END
+FROM (
+    SELECT o.step_id, sum(o.output_size) OVER (ORDER BY o.state = 'running' DESC, o.seq DESC) AS upto
+    FROM bot_chat_steps o WHERE o.turn_id = $1 AND o.output IS NOT NULL
+) kept
+WHERE s.turn_id = $1 AND s.step_id = kept.step_id AND kept.upto > $2::bigint
+`
+
+type DropOutputPastParams struct {
+	TurnID pgtype.UUID
+	Keep   int64
+}
+
+// Keeps the work's output to its bytes: the running steps' and then the
+// newest ended keep theirs, and those past the bound lose it. The size
+// the output had stays, which tells it from a step that had none.
+func (q *Queries) DropOutputPast(ctx context.Context, arg DropOutputPastParams) error {
+	_, err := q.db.Exec(ctx, dropOutputPast, arg.TurnID, arg.Keep)
+	return err
+}
+
+const dropStepsPast = `-- name: DropStepsPast :exec
+UPDATE bot_chat_steps s SET
+    dropped = true, parent_id = NULL, key_version = NULL, words = NULL,
+    output = NULL, output_size = 0, output_at = NULL, cut_at = NULL, cut_bytes = NULL
+WHERE s.turn_id = $1 AND s.step_id IN (
+    SELECT o.step_id FROM bot_chat_steps o WHERE o.turn_id = $1 AND NOT o.dropped
+    ORDER BY o.state = 'running', o.seq
+    LIMIT greatest((SELECT count(*) FROM bot_chat_steps n WHERE n.turn_id = $1 AND NOT n.dropped) - $2::bigint, 0)
+)
+`
+
+type DropStepsPastParams struct {
+	TurnID pgtype.UUID
+	Keep   int64
+}
+
+// Keeps the work's steps to their number, the oldest ended going first.
+func (q *Queries) DropStepsPast(ctx context.Context, arg DropStepsPastParams) error {
+	_, err := q.db.Exec(ctx, dropStepsPast, arg.TurnID, arg.Keep)
 	return err
 }
 
@@ -423,6 +493,21 @@ func (q *Queries) EndChatTurn(ctx context.Context, arg EndChatTurnParams) (EndCh
 	return i, err
 }
 
+const ensureWork = `-- name: EnsureWork :exec
+INSERT INTO bot_chat_works (turn_id, claim_id) VALUES ($1, $2)
+ON CONFLICT (turn_id) DO NOTHING
+`
+
+type EnsureWorkParams struct {
+	TurnID  pgtype.UUID
+	ClaimID pgtype.UUID
+}
+
+func (q *Queries) EnsureWork(ctx context.Context, arg EnsureWorkParams) error {
+	_, err := q.db.Exec(ctx, ensureWork, arg.TurnID, arg.ClaimID)
+	return err
+}
+
 const forgetChatContext = `-- name: ForgetChatContext :exec
 WITH gone AS (
     DELETE FROM bot_chat_contexts c
@@ -444,6 +529,80 @@ type ForgetChatContextParams struct {
 func (q *Queries) ForgetChatContext(ctx context.Context, arg ForgetChatContextParams) error {
 	_, err := q.db.Exec(ctx, forgetChatContext, arg.OrgGrn, arg.BotGrn, arg.PersonGrn)
 	return err
+}
+
+const forgetDroppedPast = `-- name: ForgetDroppedPast :exec
+DELETE FROM bot_chat_steps s
+WHERE s.turn_id = $1 AND s.step_id IN (
+    SELECT o.step_id FROM bot_chat_steps o WHERE o.turn_id = $1 AND o.dropped
+    ORDER BY o.seq DESC OFFSET $2::bigint
+)
+`
+
+type ForgetDroppedPastParams struct {
+	TurnID pgtype.UUID
+	Keep   int64
+}
+
+// Keeps the rows of the work's dropped steps to their number, the oldest
+// going first. A step whose row went is counted again if reported again.
+func (q *Queries) ForgetDroppedPast(ctx context.Context, arg ForgetDroppedPastParams) error {
+	_, err := q.db.Exec(ctx, forgetDroppedPast, arg.TurnID, arg.Keep)
+	return err
+}
+
+const forgetGoneTurns = `-- name: ForgetGoneTurns :exec
+DELETE FROM bot_chat_gone_turns WHERE gone_at < now() - $1::interval
+`
+
+func (q *Queries) ForgetGoneTurns(ctx context.Context, kept pgtype.Interval) error {
+	_, err := q.db.Exec(ctx, forgetGoneTurns, kept)
+	return err
+}
+
+const forgetStepOutputs = `-- name: ForgetStepOutputs :execrows
+UPDATE bot_chat_steps s SET
+    output = NULL, output_size = 0, output_at = NULL,
+    cut_at = NULL, cut_bytes = coalesce(s.cut_bytes, s.output_size),
+    key_version = CASE WHEN s.words IS NULL THEN NULL ELSE s.key_version END
+WHERE (s.turn_id, s.step_id) IN (
+    SELECT o.turn_id, o.step_id FROM bot_chat_steps o
+    WHERE o.output IS NOT NULL AND o.output_at < now() - $1::interval
+    ORDER BY o.output_at
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
+`
+
+type ForgetStepOutputsParams struct {
+	Kept  pgtype.Interval
+	Batch int32
+}
+
+// Removes at most batch of the outputs garam took longer ago than they
+// are kept, leaving the size each had.
+func (q *Queries) ForgetStepOutputs(ctx context.Context, arg ForgetStepOutputsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, forgetStepOutputs, arg.Kept, arg.Batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const goneTurn = `-- name: GoneTurn :one
+SELECT true FROM bot_chat_gone_turns WHERE turn_id = $1 AND bot_grn = $2
+`
+
+type GoneTurnParams struct {
+	TurnID pgtype.UUID
+	BotGrn string
+}
+
+func (q *Queries) GoneTurn(ctx context.Context, arg GoneTurnParams) (bool, error) {
+	row := q.db.QueryRow(ctx, goneTurn, arg.TurnID, arg.BotGrn)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const hasDirectChat = `-- name: HasDirectChat :one
@@ -662,6 +821,46 @@ func (q *Queries) ListChatForgets(ctx context.Context, arg ListChatForgetsParams
 	return items, nil
 }
 
+const listChatsWithBots = `-- name: ListChatsWithBots :many
+WITH chats AS (
+    SELECT org_grn, CASE WHEN sender_grn = $1 THEN recipient_grn ELSE sender_grn END AS with_grn
+    FROM org_messages WHERE NOT to_group AND (sender_grn = $1 OR recipient_grn = $1)
+    UNION SELECT org_grn, bot_grn FROM bot_chat_contexts WHERE person_grn = $1
+    UNION SELECT org_grn, conversation FROM org_chat_reads WHERE reader_grn = $1
+    UNION SELECT org_grn, reader_grn FROM org_chat_reads WHERE conversation = $1
+    UNION SELECT org_grn, conversation FROM org_chat_settings WHERE owner_grn = $1
+)
+SELECT org_grn, with_grn::text AS bot_grn FROM chats
+WHERE split_part(with_grn, '/', 2) = 'iam' AND split_part(with_grn, '/', 3) = 'bot'
+ORDER BY org_grn, with_grn
+`
+
+type ListChatsWithBotsRow struct {
+	OrgGrn string
+	BotGrn string
+}
+
+// Every bot a person has something kept with, by organization.
+func (q *Queries) ListChatsWithBots(ctx context.Context, personGrn string) ([]ListChatsWithBotsRow, error) {
+	rows, err := q.db.Query(ctx, listChatsWithBots, personGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChatsWithBotsRow
+	for rows.Next() {
+		var i ListChatsWithBotsRow
+		if err := rows.Scan(&i.OrgGrn, &i.BotGrn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listClusterBots = `-- name: ListClusterBots :many
 SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object
 FROM placed_bots p
@@ -854,6 +1053,40 @@ func (q *Queries) LockChatTurns(ctx context.Context, arg LockChatTurnsParams) ([
 	return items, nil
 }
 
+const lockLateChatTurns = `-- name: LockLateChatTurns :many
+SELECT t.id FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.org_grn = $1 AND t.bot_grn = $2 AND m.sender_grn = $3
+FOR UPDATE OF t NOWAIT
+`
+
+type LockLateChatTurnsParams struct {
+	OrgGrn    string
+	BotGrn    string
+	PersonGrn string
+}
+
+// The turns of LockChatTurns again, with those posted since, and an
+// error where another transaction holds one.
+func (q *Queries) LockLateChatTurns(ctx context.Context, arg LockLateChatTurnsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockLateChatTurns, arg.OrgGrn, arg.BotGrn, arg.PersonGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockOrgChat = `-- name: LockOrgChat :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
@@ -861,6 +1094,91 @@ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 func (q *Queries) LockOrgChat(ctx context.Context, orgGrn string) error {
 	_, err := q.db.Exec(ctx, lockOrgChat, orgGrn)
 	return err
+}
+
+const lockStep = `-- name: LockStep :one
+SELECT key_version, words, output, output_size, output_at, cut_at, cut_bytes, dropped
+FROM bot_chat_steps WHERE turn_id = $1 AND step_id = $2
+FOR NO KEY UPDATE
+`
+
+type LockStepParams struct {
+	TurnID pgtype.UUID
+	StepID string
+}
+
+type LockStepRow struct {
+	KeyVersion pgtype.Int4
+	Words      []byte
+	Output     []byte
+	OutputSize int32
+	OutputAt   pgtype.Timestamptz
+	CutAt      pgtype.Int4
+	CutBytes   pgtype.Int8
+	Dropped    bool
+}
+
+func (q *Queries) LockStep(ctx context.Context, arg LockStepParams) (LockStepRow, error) {
+	row := q.db.QueryRow(ctx, lockStep, arg.TurnID, arg.StepID)
+	var i LockStepRow
+	err := row.Scan(
+		&i.KeyVersion,
+		&i.Words,
+		&i.Output,
+		&i.OutputSize,
+		&i.OutputAt,
+		&i.CutAt,
+		&i.CutBytes,
+		&i.Dropped,
+	)
+	return i, err
+}
+
+const lockWorkTurn = `-- name: LockWorkTurn :one
+SELECT c.org_grn, c.claim_id, x.id AS conversation,
+    (c.completed_at IS NOT NULL)::boolean AS completed,
+    COALESCE(c.watched_until > now(), false)::boolean AS watched,
+    (c.stopped_at IS NOT NULL)::boolean AS stopped,
+    COALESCE(c.stopped_at + $1::interval <= now(), false)::boolean AS stop_lapsed
+FROM bot_chat_turns c
+JOIN org_messages m ON m.id = c.message_id
+JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
+WHERE c.id = $2 AND c.bot_grn = $3
+FOR NO KEY UPDATE OF c
+`
+
+type LockWorkTurnParams struct {
+	Grace  pgtype.Interval
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+type LockWorkTurnRow struct {
+	OrgGrn       string
+	ClaimID      pgtype.UUID
+	Conversation pgtype.UUID
+	Completed    bool
+	Watched      bool
+	Stopped      bool
+	StopLapsed   bool
+}
+
+// The bot's turn a work is reported for, locked so that its reports are
+// kept one at a time and its chat is not deleted meanwhile, with the
+// name of the conversation its words are sealed for.
+func (q *Queries) LockWorkTurn(ctx context.Context, arg LockWorkTurnParams) (LockWorkTurnRow, error) {
+	row := q.db.QueryRow(ctx, lockWorkTurn, arg.Grace, arg.ID, arg.BotGrn)
+	var i LockWorkTurnRow
+	err := row.Scan(
+		&i.OrgGrn,
+		&i.ClaimID,
+		&i.Conversation,
+		&i.Completed,
+		&i.Watched,
+		&i.Stopped,
+		&i.StopLapsed,
+	)
+	return i, err
 }
 
 const markConversationRead = `-- name: MarkConversationRead :execrows
@@ -1027,6 +1345,196 @@ func (q *Queries) PartyTeams(ctx context.Context, arg PartyTeamsParams) ([]Party
 		return nil, err
 	}
 	return items, nil
+}
+
+const putStep = `-- name: PutStep :exec
+INSERT INTO bot_chat_steps (turn_id, step_id, parent_id, state, started_at, ended_at,
+    key_version, words, output, output_size, output_at, cut_at, cut_bytes, withheld, exit_code)
+VALUES ($1, $2, $3, $4, $5, $6,
+    $7, $8, $9, $10, $11,
+    $12, $13, $14, $15)
+ON CONFLICT (turn_id, step_id) DO UPDATE SET
+    parent_id = EXCLUDED.parent_id, state = EXCLUDED.state, started_at = EXCLUDED.started_at,
+    ended_at = EXCLUDED.ended_at, key_version = EXCLUDED.key_version, words = EXCLUDED.words,
+    output = EXCLUDED.output, output_size = EXCLUDED.output_size, output_at = EXCLUDED.output_at,
+    cut_at = EXCLUDED.cut_at, cut_bytes = EXCLUDED.cut_bytes, withheld = EXCLUDED.withheld,
+    exit_code = EXCLUDED.exit_code
+`
+
+type PutStepParams struct {
+	TurnID     pgtype.UUID
+	StepID     string
+	ParentID   pgtype.Text
+	State      string
+	StartedAt  pgtype.Timestamptz
+	EndedAt    pgtype.Timestamptz
+	KeyVersion pgtype.Int4
+	Words      []byte
+	Output     []byte
+	OutputSize int32
+	OutputAt   pgtype.Timestamptz
+	CutAt      pgtype.Int4
+	CutBytes   pgtype.Int8
+	Withheld   bool
+	ExitCode   pgtype.Int4
+}
+
+// A step keeps the place it was first reported at.
+func (q *Queries) PutStep(ctx context.Context, arg PutStepParams) error {
+	_, err := q.db.Exec(ctx, putStep,
+		arg.TurnID,
+		arg.StepID,
+		arg.ParentID,
+		arg.State,
+		arg.StartedAt,
+		arg.EndedAt,
+		arg.KeyVersion,
+		arg.Words,
+		arg.Output,
+		arg.OutputSize,
+		arg.OutputAt,
+		arg.CutAt,
+		arg.CutBytes,
+		arg.Withheld,
+		arg.ExitCode,
+	)
+	return err
+}
+
+const readSteps = `-- name: ReadSteps :many
+SELECT step_id, parent_id, state, started_at, ended_at, key_version, words, output, cut_at, cut_bytes, withheld, exit_code
+FROM bot_chat_steps WHERE turn_id = $1 AND NOT dropped ORDER BY seq
+`
+
+type ReadStepsRow struct {
+	StepID     string
+	ParentID   pgtype.Text
+	State      string
+	StartedAt  pgtype.Timestamptz
+	EndedAt    pgtype.Timestamptz
+	KeyVersion pgtype.Int4
+	Words      []byte
+	Output     []byte
+	CutAt      pgtype.Int4
+	CutBytes   pgtype.Int8
+	Withheld   bool
+	ExitCode   pgtype.Int4
+}
+
+func (q *Queries) ReadSteps(ctx context.Context, turnID pgtype.UUID) ([]ReadStepsRow, error) {
+	rows, err := q.db.Query(ctx, readSteps, turnID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReadStepsRow
+	for rows.Next() {
+		var i ReadStepsRow
+		if err := rows.Scan(
+			&i.StepID,
+			&i.ParentID,
+			&i.State,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.KeyVersion,
+			&i.Words,
+			&i.Output,
+			&i.CutAt,
+			&i.CutBytes,
+			&i.Withheld,
+			&i.ExitCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const readTurnState = `-- name: ReadTurnState :one
+SELECT claim_id,
+    COALESCE(watched_until > now(), false)::boolean AS watched,
+    GREATEST(COALESCE(EXTRACT(EPOCH FROM watched_until - now()) * 1000000, 0), 0)::bigint AS watched_for,
+    (stopped_at IS NOT NULL)::boolean AS stopped
+FROM bot_chat_turns
+WHERE id = $1 AND bot_grn = $2 AND attempts > 0
+`
+
+type ReadTurnStateParams struct {
+	ID     pgtype.UUID
+	BotGrn string
+}
+
+type ReadTurnStateRow struct {
+	ClaimID    pgtype.UUID
+	Watched    bool
+	WatchedFor int64
+	Stopped    bool
+}
+
+// What a held request is told of a turn the bot was handed, and for how
+// many microseconds more it stays watched with nothing written.
+func (q *Queries) ReadTurnState(ctx context.Context, arg ReadTurnStateParams) (ReadTurnStateRow, error) {
+	row := q.db.QueryRow(ctx, readTurnState, arg.ID, arg.BotGrn)
+	var i ReadTurnStateRow
+	err := row.Scan(
+		&i.ClaimID,
+		&i.Watched,
+		&i.WatchedFor,
+		&i.Stopped,
+	)
+	return i, err
+}
+
+const readWork = `-- name: ReadWork :one
+SELECT w.key_version, w.name, w.started_at, c.completed_at, w.news_at, w.done, w.total, w.failed, w.step_count,
+    x.id AS conversation
+FROM bot_chat_works w
+JOIN bot_chat_turns c ON c.id = w.turn_id AND c.claim_id = w.claim_id
+JOIN org_messages m ON m.id = c.message_id
+JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
+WHERE c.id = $1 AND c.org_grn = $2 AND m.sender_grn = $3
+`
+
+type ReadWorkParams struct {
+	ID        pgtype.UUID
+	OrgGrn    string
+	PersonGrn string
+}
+
+type ReadWorkRow struct {
+	KeyVersion   pgtype.Int4
+	Name         []byte
+	StartedAt    pgtype.Timestamptz
+	CompletedAt  pgtype.Timestamptz
+	NewsAt       pgtype.Timestamptz
+	Done         pgtype.Int4
+	Total        pgtype.Int4
+	Failed       bool
+	StepCount    int32
+	Conversation pgtype.UUID
+}
+
+// The work of a turn of the organization under its present hand-out.
+func (q *Queries) ReadWork(ctx context.Context, arg ReadWorkParams) (ReadWorkRow, error) {
+	row := q.db.QueryRow(ctx, readWork, arg.ID, arg.OrgGrn, arg.PersonGrn)
+	var i ReadWorkRow
+	err := row.Scan(
+		&i.KeyVersion,
+		&i.Name,
+		&i.StartedAt,
+		&i.CompletedAt,
+		&i.NewsAt,
+		&i.Done,
+		&i.Total,
+		&i.Failed,
+		&i.StepCount,
+		&i.Conversation,
+	)
+	return i, err
 }
 
 const releaseChatTurns = `-- name: ReleaseChatTurns :exec
@@ -1293,5 +1801,43 @@ type UnclaimChatTurnParams struct {
 // its attempt with it: the turn was not given to the bot.
 func (q *Queries) UnclaimChatTurn(ctx context.Context, arg UnclaimChatTurnParams) error {
 	_, err := q.db.Exec(ctx, unclaimChatTurn, arg.BotGrn, arg.ClaimID)
+	return err
+}
+
+const updateWork = `-- name: UpdateWork :exec
+UPDATE bot_chat_works SET
+    name        = coalesce($1, name),
+    key_version = coalesce($2, key_version),
+    news_at     = coalesce($3, news_at),
+    done        = coalesce($4, done),
+    total       = coalesce($5, total),
+    failed      = coalesce($6, failed),
+    step_count  = step_count + $7
+WHERE turn_id = $8
+`
+
+type UpdateWorkParams struct {
+	Name       []byte
+	KeyVersion pgtype.Int4
+	NewsAt     pgtype.Timestamptz
+	Done       pgtype.Int4
+	Total      pgtype.Int4
+	Failed     pgtype.Bool
+	AddedSteps int32
+	TurnID     pgtype.UUID
+}
+
+// A NULL argument leaves that member as it is.
+func (q *Queries) UpdateWork(ctx context.Context, arg UpdateWorkParams) error {
+	_, err := q.db.Exec(ctx, updateWork,
+		arg.Name,
+		arg.KeyVersion,
+		arg.NewsAt,
+		arg.Done,
+		arg.Total,
+		arg.Failed,
+		arg.AddedSteps,
+		arg.TurnID,
+	)
 	return err
 }

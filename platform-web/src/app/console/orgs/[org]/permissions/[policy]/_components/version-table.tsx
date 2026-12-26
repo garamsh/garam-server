@@ -132,9 +132,7 @@ function columns(
       header: t("permissions.versions.author"),
       accessorFn: (row) => row.author,
       cell: ({ row }) => (
-        <span className="break-all font-mono text-table">
-          {row.original.author}
-        </span>
+        <span className="wrap-anywhere text-table">{row.original.author}</span>
       ),
     },
     {

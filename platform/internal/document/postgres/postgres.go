@@ -82,6 +82,64 @@ func (s *Store) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *
 	}
 }
 
+// WithSpaceKeys runs fn in one transaction with the space keys, for a
+// store of another domain that seals under them (ADR-0418). As in
+// transact, fn runs again where a key had to be fetched first, and the
+// run that needed it is rolled back whatever fn answered.
+func (s *Store) WithSpaceKeys(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.Keys) error) error {
+	return s.transact(ctx, what, func(t pgx.Tx, q *queries) error { return fn(t, spaceKeys{q}) })
+}
+
+// spaceKeys are a transaction's keys as another domain's store asks them.
+type spaceKeys struct{ q *queries }
+
+func (k spaceKeys) Write(ctx context.Context, owner seal.Owner) (seal.SpaceKey, error) {
+	return k.q.writeKey(ctx, owner)
+}
+
+func (k spaceKeys) Version(ctx context.Context, owner seal.Owner, version int32) (seal.SpaceKey, error) {
+	return k.q.spaceKey(ctx, owner, version)
+}
+
+// Scoped answers the store's keys of scope alone, for a store of another
+// domain that seals under them (ADR-0418).
+func (s *Store) Scoped(scope seal.Scope) *ScopedKeys { return &ScopedKeys{store: s, scope: scope} }
+
+// ScopedKeys are the space keys as one scope derives from them.
+type ScopedKeys struct {
+	store *Store
+	scope seal.Scope
+}
+
+// WithPages runs fn in one transaction with the scope's keys. As in
+// transact, fn runs again where a key had to be fetched first, and the
+// run that needed it is rolled back whatever fn answered.
+func (k *ScopedKeys) WithPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error {
+	return k.store.transact(ctx, what, func(t pgx.Tx, q *queries) error { return fn(t, pageKeys{q, k.scope}) })
+}
+
+// pageKeys are a transaction's keys of one scope.
+type pageKeys struct {
+	q     *queries
+	scope seal.Scope
+}
+
+func (k pageKeys) Write(ctx context.Context, owner seal.Owner, id string) (*seal.Page, error) {
+	key, err := k.q.writeKey(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	return key.Derive(k.scope, id)
+}
+
+func (k pageKeys) Version(ctx context.Context, owner seal.Owner, version int32, id string) (*seal.Page, error) {
+	key, err := k.q.spaceKey(ctx, owner, version)
+	if err != nil {
+		return nil, err
+	}
+	return key.Derive(k.scope, id)
+}
+
 // attempt is one run of fn, which is committed where it needs no key it
 // did not have.
 func (s *Store) attempt(ctx context.Context, what string, q *queries, fn func(t pgx.Tx, q *queries) error) error {

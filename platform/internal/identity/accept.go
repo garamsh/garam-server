@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
-	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/errorx"
@@ -210,7 +209,7 @@ func (i *Issuer) readDeviceKey(ctx context.Context, a Accepted) error {
 	if a.SessionID != "" {
 		session, err := i.sessions.GetByID(ctx, a.SessionID)
 		switch {
-		case errors.Is(err, authn.ErrSessionNotFound):
+		case noSession(err):
 			return ErrDelegationRefused
 		case err != nil:
 			return err
@@ -267,7 +266,7 @@ func (i *Issuer) readSwitches(ctx context.Context, owner, bot grn.GRN, clientID,
 	if sessionID != "" {
 		session, err := i.sessions.GetByID(ctx, sessionID)
 		switch {
-		case errors.Is(err, authn.ErrSessionNotFound):
+		case noSession(err):
 			return ErrDelegationRefused
 		case err != nil:
 			return err

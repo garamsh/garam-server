@@ -81,22 +81,21 @@ test.describe("signed in", () => {
       page.getByRole("link", { name: signedIn.nickname, exact: true }),
     ).toBeVisible();
 
-    // The menu stays: Admin unfolds in place rather than replacing it.
-    await menu.getByRole("link", { name: "Admin", exact: true }).click();
-    await expect(page).toHaveURL(`/console/orgs/${signedIn.orgSlug}/overview`);
-    const admin = page.getByRole("list", { name: "Admin", exact: true });
-    // Projects has no row of its own: its page marks Permissions.
-    await admin.getByRole("link", { name: "Permissions", exact: true }).click();
+    // The settings take the menu's place, and list the organization's
+    // screens. Projects has no row of its own: its page marks
+    // Permissions.
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const settings = page.getByRole("list", { name: "Organization settings" });
+    await settings
+      .getByRole("link", { name: "Permissions", exact: true })
+      .click();
     await expect(page).toHaveURL(
       `/console/orgs/${signedIn.orgSlug}/permissions`,
     );
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/projects`);
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/projects/frontend`);
     await expect(
-      admin.getByRole("link", { name: "Permissions", exact: true }),
+      settings.getByRole("link", { name: "Permissions", exact: true }),
     ).toHaveAttribute("aria-current", "page");
-    await expect(
-      page.getByText(signedIn.projectName, { exact: true }),
-    ).toBeVisible();
   });
 
   test("finds a page from the sidebar's search by keyboard", async ({
@@ -111,9 +110,11 @@ test.describe("signed in", () => {
     // on screen would go to the page and be lost.
     const palette = page.getByRole("dialog", { name: "Search or jump to" });
     await expect(palette.getByRole("combobox")).toBeFocused();
+    // The organization's settings are found under the names their menu
+    // has, and the address still finds the first of them.
     await page.keyboard.type("Settings");
     await expect(palette.getByRole("option", { selected: true })).toHaveText(
-      /Settings/,
+      "General",
     );
     await page.keyboard.press("Enter");
 

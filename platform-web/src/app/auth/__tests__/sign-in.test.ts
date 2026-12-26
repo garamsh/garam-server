@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { GET as callback } from "@/app/auth/callback/route";
 import { GET as start } from "@/app/auth/sign-in/route";
+import { signInAgainPath } from "@/lib/sign-in-path";
 import { FLOW_COOKIE, openFlow, sealFlow, type Flow } from "@/lib/oidc";
 import { SESSION_COOKIE } from "@garam/platform-sdk-ts/session";
 import { API_URL } from "@/testing/mocks/handlers";
@@ -131,6 +132,22 @@ beforeEach(() => {
 });
 
 describe("starting a sign-in", () => {
+  it("has the issuer ask again where the person is to sign in once more", async () => {
+    issuer();
+    const prompted = async (path: string) => {
+      const response = await start(request(path));
+      return new URL(response.headers.get("location") ?? "").searchParams;
+    };
+
+    const again = await prompted(signInAgainPath("/console/sessions?delete=1"));
+    expect(again.get("prompt")).toBe("login");
+    expect(again.get("next")).toBe("/console/sessions?delete=1");
+    // The control: no other sign-in asks somebody signed in.
+    expect(
+      (await prompted("/auth/sign-in?next=%2Fconsole")).has("prompt"),
+    ).toBe(false);
+  });
+
   it("sends the visitor to the issuer with a state, a nonce and an S256 challenge this host holds", async () => {
     issuer();
 

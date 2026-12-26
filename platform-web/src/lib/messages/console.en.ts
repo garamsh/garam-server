@@ -1,10 +1,5 @@
 // The console shell's words, in English. Merged into `en` in en.ts.
 export const consoleEn = {
-  "locale.label": "Language",
-  "locale.system": "Browser language",
-  "locale.en": "English",
-  "locale.ko": "한국어",
-
   // The console's error boundary (error.tsx).
   "console.error.title": "This page didn’t load",
   "console.error.body":
@@ -18,7 +13,6 @@ export const consoleEn = {
   "console.device.you": "you",
 
   // The sessions page (sessions/page.tsx).
-  "console.sessions.pageTitle": "Sessions — garam",
   "console.sessions.subject": "your sessions",
 
   // The password form on that page.
@@ -34,6 +28,30 @@ export const consoleEn = {
   "console.password.length": "The new password must be 15 to 128 characters.",
   "console.password.none": "This account has no password.",
   "console.password.tooMany": "Too many attempts. Try again later.",
+
+  // Deleting the account, at the end of that page (garam ADR-0420).
+  "console.deletion.button": "Delete account",
+  "console.deletion.unavailable": "Account deletion is not available yet.",
+  "console.deletion.line":
+    "You are signed out everywhere now, and your account is erased for good in 7 days.",
+  "console.deletion.account": "Account: {name}",
+  "console.deletion.keep":
+    "To keep the account, sign in again within 7 days and choose “Keep account”.",
+  "console.deletion.service": "{n} service you connected is disconnected now.",
+  "console.deletion.services":
+    "{n} services you connected are disconnected now.",
+  "console.deletion.stays":
+    "What you wrote for an organization stays without your name. The names and instructions of your bots there stay too.",
+  "console.deletion.pages":
+    "An owner will be able to see the organization’s pages that only you could.",
+  "console.deletion.pc":
+    "Bots and documents on your PC stay. Delete them in the app.",
+  "console.deletion.pending": "Deleting…",
+  "console.deletion.first": "Hand over or delete these first:",
+  "console.deletion.handOver": "Hand over",
+  "console.deletion.handOverOrg": "Hand over {org}",
+  "console.deletion.deleteOrg": "Delete",
+  "console.deletion.deleteOrgNamed": "Delete {org}",
 
   // The "Your access" panel (your-access.tsx, access-reading.ts).
   "console.access.title": "Your access",
@@ -118,7 +136,6 @@ export const consoleEn = {
   // The member list (_components/member-list.tsx): the people and the
   // agents tables, their filters and the add-to-a-group dialog.
   "console.memberList.columnName": "Name",
-  "console.memberList.columnRole": "Role",
   "console.memberList.columnStatus": "Status",
   "console.memberList.columnRunsOn": "Runs on",
   "console.memberList.columnLastReport": "Last report",
@@ -127,13 +144,11 @@ export const consoleEn = {
   "console.memberList.actionsFor": "Actions for {name}",
   "console.memberList.open": "Open",
   "console.memberList.addToGroupItem": "Add to a team…",
-  "console.memberList.countPeople": "{count} people",
   "console.memberList.countBots": "{count} bots",
   "console.memberList.chooseA": "Choose a {name}",
   "console.memberList.aMember": "A member",
   "console.memberList.noGroupToAdd": "No team you may add to.",
   "console.memberList.addToGroup": "Add to team",
-  "console.memberList.tablePeople": "Members",
   "console.memberList.tableBots": "Bots",
   "console.memberList.group": "Team",
   "console.memberList.search": "Filter by name or identifier",
@@ -247,13 +262,5 @@ export const consoleEn = {
   "console.memberList.suspendedChip": "Suspended",
   "undo.cancelling": "The invitation will be cancelled.",
   "undo.cancelled": "The invitation was cancelled.",
-  "console.memberList.botTag": "Bot",
   "console.memberList.removeItem": "Remove from organization",
-  "console.memberList.roleOf": "Role of {name}",
-  "console.memberList.columnRoleStatus": "Role",
-  "console.memberList.columnLastActive": "Last active",
-  "console.memberList.columnTeams": "Teams",
-  "console.memberList.columnSource": "Source",
-  "console.memberList.invitedTag": "Invited",
-  "console.memberList.madeBy": "Made by {name}",
 } as const;

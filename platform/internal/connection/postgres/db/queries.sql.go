@@ -498,6 +498,92 @@ func (q *Queries) TakeConnectionFlow(ctx context.Context, arg TakeConnectionFlow
 	return i, err
 }
 
+const takeConnectionsOf = `-- name: TakeConnectionsOf :many
+DELETE FROM connections
+WHERE connected_by = $1
+RETURNING org_grn, name, provider, scopes, connected_by, connected_at, status, client_id,
+    sealed_client_secret, sealed_access_token, access_expires_at, sealed_refresh_token, allow_all_bots
+`
+
+type TakeConnectionsOfRow struct {
+	OrgGrn             string
+	Name               string
+	Provider           string
+	Scopes             []string
+	ConnectedBy        string
+	ConnectedAt        pgtype.Timestamptz
+	Status             string
+	ClientID           pgtype.Text
+	SealedClientSecret []byte
+	SealedAccessToken  []byte
+	AccessExpiresAt    pgtype.Timestamptz
+	SealedRefreshToken []byte
+	AllowAllBots       bool
+}
+
+func (q *Queries) TakeConnectionsOf(ctx context.Context, userGrn string) ([]TakeConnectionsOfRow, error) {
+	rows, err := q.db.Query(ctx, takeConnectionsOf, userGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TakeConnectionsOfRow
+	for rows.Next() {
+		var i TakeConnectionsOfRow
+		if err := rows.Scan(
+			&i.OrgGrn,
+			&i.Name,
+			&i.Provider,
+			&i.Scopes,
+			&i.ConnectedBy,
+			&i.ConnectedAt,
+			&i.Status,
+			&i.ClientID,
+			&i.SealedClientSecret,
+			&i.SealedAccessToken,
+			&i.AccessExpiresAt,
+			&i.SealedRefreshToken,
+			&i.AllowAllBots,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const takeEveryConnection = `-- name: TakeEveryConnection :many
+DELETE FROM connections RETURNING org_grn, name
+`
+
+type TakeEveryConnectionRow struct {
+	OrgGrn string
+	Name   string
+}
+
+func (q *Queries) TakeEveryConnection(ctx context.Context) ([]TakeEveryConnectionRow, error) {
+	rows, err := q.db.Query(ctx, takeEveryConnection)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TakeEveryConnectionRow
+	for rows.Next() {
+		var i TakeEveryConnectionRow
+		if err := rows.Scan(&i.OrgGrn, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateConnectionTokens = `-- name: UpdateConnectionTokens :exec
 UPDATE connections
 SET sealed_access_token = $1, access_expires_at = $2,

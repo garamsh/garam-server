@@ -14,6 +14,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	agentv1alpha1 "github.com/garamsh/garam/bot/api/agent/v1alpha1"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -84,7 +85,11 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 	if t.Traceparent != "" {
 		turn.Traceparent = &t.Traceparent
 	}
-	writeJSON(w, http.StatusOK, machinegen.BotChatDelivery{Cursor: t.Cursor, Attempt: t.Attempt, Turn: turn})
+	writeJSON(w, http.StatusOK, machinegen.BotChatDelivery{
+		// The cursor is the hand-out's claim, which the report, the held
+		// request and the reply name apart from acknowledging.
+		Cursor: t.Cursor, ClaimId: &t.Cursor, Attempt: t.Attempt, Turn: turn,
+	})
 }
 
 // mayStillChat asks the policy service, as each turn is handed out,
@@ -124,7 +129,15 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 		writeError(w, err)
 		return
 	}
-	reply, created, err := s.turns.ReplyTurn(r.Context(), bot, turn, body)
+	claim := ""
+	if submitted.ClaimId != nil {
+		if *submitted.ClaimId == "" {
+			writeError(w, errorx.New(errorx.KindInvalidArgument, "claim_id is empty"))
+			return
+		}
+		claim = *submitted.ClaimId
+	}
+	reply, created, err := s.turns.ReplyTurn(r.Context(), bot, turn, claim, body)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -141,7 +154,7 @@ func (s *Server) ReplyBotChat(w http.ResponseWriter, r *http.Request, botGRN mac
 // to see one. An answer stands without it, so nothing here refuses the
 // reply, and no error carries the words.
 func (s *Server) suggest(ctx context.Context, reply chat.Reply, text *string) {
-	if s.suggestions == nil || reply.Suggests == nil || text == nil || !chat.Showable(*text) {
+	if s.suggestions == nil || reply.Suggests == nil || text == nil || !agentv1alpha1.ShowableSuggestion(*text) {
 		return
 	}
 	err := s.suggestions.Announce(ctx, chat.Suggestion{Dialogue: *reply.Suggests, After: reply.ID, Text: *text})

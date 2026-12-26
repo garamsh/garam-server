@@ -1,0 +1,9 @@
+# Codes mailed with no proxy named. The render must refuse and name
+# api.trustedProxies: every client would be counted as one, and one
+# person would use up everybody's codes.
+api:
+  trustedProxies: []
+  mail:
+    smtpHost: smtp.garam.example
+    consoleUrl: https://garam.example
+  emailSignUp: true

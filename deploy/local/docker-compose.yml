@@ -221,6 +221,65 @@ services:
       timeout: 5s
       retries: 10
 
+  # The api once more, on the same database, signing people up by email
+  # (garam ADR-0421): make -C site-web e2e-email drives the site against
+  # it. The other `api` mails nothing, which is what the rest of the
+  # suites run on. Its mail goes to `mailbox` over STARTTLS, whose
+  # certificate mail-tls writes and SSL_CERT_FILE has it trust. The
+  # proxies it trusts are the private ranges Docker gives a network.
+  api-mailing:
+    profiles: ["mail"]
+    extends:
+      service: api
+    environment:
+      GARAM_EMAIL_SIGN_UP: "true"
+      GARAM_API_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      GARAM_MAIL_SMTP_HOST: mailbox
+      GARAM_MAIL_SMTP_PORT: "1025"
+      GARAM_MAIL_FROM: garam <noreply@garam.example>
+      GARAM_MAIL_CONSOLE_URL: ${GARAM_CONSOLE_URL:-http://console.garam.localhost:3000}
+      SSL_CERT_FILE: /mail-tls/tls.crt
+    networks: !override
+      - default
+    ports: !override
+      - "127.0.0.1::8080"
+    volumes:
+      - mail-tls:/mail-tls:ro
+    depends_on:
+      mailbox:
+        condition: service_healthy
+
+  # Takes every mail and delivers none; a suite reads them over HTTP.
+  # It keeps them in memory, so they go with the container.
+  mailbox:
+    profiles: ["mail"]
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    environment:
+      MP_SMTP_TLS_CERT: /tls/tls.crt
+      MP_SMTP_TLS_KEY: /tls/tls.key
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+    ports:
+      - "127.0.0.1::8025"
+    volumes:
+      - mail-tls:/tls:ro
+    depends_on:
+      mail-tls:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  mail-tls:
+    profiles: ["mail"]
+    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    command: ["sh", "/policy-tls.sh", "mailbox", "0"]
+    volumes:
+      - ./policy-tls.sh:/policy-tls.sh:ro
+      - mail-tls:/tls
+    restart: "no"
+
   # Opt-in: `docker compose --profile web up`, which starts the
   # console at console.garam.localhost:3000 and the site at
   # garam.localhost:3001.
@@ -446,6 +505,9 @@ services:
       GARAM_MACHINE_TLS_KEY_FILE: /machine-material/machine.key
       GARAM_MACHINE_SERVER_ROOT_FILE: /machine-material/machine.crt
       GARAM_CA_KEY_FILE: /machine-material/kek.hex
+      # The api's key, so that the words of a bot's work are sealed
+      # under keys it opens (ADR-0418).
+      GARAM_COWORK_DEV_KEY_FILE: /machine-material/kek.hex
       GARAM_MACHINE_ISSUER: https://machine:8443
       GARAM_MACHINE_TOKEN_URL: https://machine:8443/oauth/token
       GARAM_IDENTITY_ISSUER: *identity-issuer
@@ -484,5 +546,6 @@ volumes:
   rustfs-credential:
   postgres-data:
   policy-tls:
+  mail-tls:
   policy-keys:
   machine-material:

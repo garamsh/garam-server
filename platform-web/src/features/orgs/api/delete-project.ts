@@ -46,5 +46,6 @@ export async function deleteProject(
   }
 
   revalidatePath(`/console/orgs/${org}/projects`, "layout");
-  redirect(`/console/orgs/${org}/projects`);
+  revalidatePath(`/console/orgs/${org}/permissions`);
+  redirect(`/console/orgs/${org}/permissions`);
 }

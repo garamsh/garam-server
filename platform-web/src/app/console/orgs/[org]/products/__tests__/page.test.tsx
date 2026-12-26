@@ -24,6 +24,8 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   useRouter: () => ({ refresh: () => {} }),
+  usePathname: () => "/console/orgs/acme/products",
+  useSearchParams: () => new URLSearchParams(),
 }));
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
@@ -116,8 +118,9 @@ describe("products section", () => {
       "href",
       `/console/orgs/acme/products/${PRODUCT}`,
     );
-    expect(link).toHaveTextContent("1 open");
-    expect(link).toHaveTextContent("Not in Store");
+    const row = link.closest('[data-slot="settings-row"]');
+    expect(row).toHaveTextContent("1 open");
+    expect(row).toHaveTextContent("Not in Store");
     expect(screen.getByRole("button", { name: "New product" })).toBeVisible();
   });
 

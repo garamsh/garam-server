@@ -1,17 +1,18 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  MemberList,
-  type MemberFilters,
-  type MemberRow,
-} from "@/app/console/_components/member-list";
+  MembersScreen,
+  type Person,
+} from "@/app/console/orgs/[org]/members/_components/members-screen";
 import { UndoToasts } from "@/app/console/_components/undo-toast";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { API_URL } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
+import { translator } from "@/lib/messages";
+import { SettingsProvider } from "@garam/design/settings/env.tsx";
 import { problem } from "@/testing/mocks/problem";
 
 const route = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
@@ -31,66 +32,45 @@ vi.stubGlobal(
 );
 
 const UNDO = 150;
-const FILTERS: MemberFilters = { team: "", runs: "", teams: [], runsOn: null };
 const BOB = "grn:root/iam/user/bob";
 const MEMBER_URL = `${API_URL}/v1/orgs/acme/members/${encodeURIComponent(BOB)}`;
 
-const BOB_ROW: MemberRow = {
-  kind: "person",
+const BOB_ROW: Person = {
   grn: BOB,
-  identifier: "bob",
   name: "Bob",
+  you: false,
   href: "/console/orgs/acme/people/bob",
-  status: { tone: "neutral", label: "Member" },
-  runsOn: null,
-  lastSeen: null,
+  teams: [{ value: "eng", label: "Engineering" }],
   role: "member",
   roleOptions: ["admin", "owner"],
+  suspended: false,
+  suspendable: false,
   removable: true,
-  teams: ["Engineering", "Design"],
-  source: "Invited by Alice",
 };
 
-function renderRows(rows: MemberRow[]) {
-  return render(
+function screenOf(people: Person[]) {
+  return (
     <TooltipProvider>
       <UndoToasts delay={UNDO}>
-        <MemberList
-          org="acme"
-          kind="mixed"
-          rows={rows}
-          filters={FILTERS}
-          teamChoices={[]}
-          empty={null}
-        />
+        <SettingsProvider env={{ t: translator("en") }}>
+          <MembersScreen org="acme" people={people} teams={[]} />
+        </SettingsProvider>
       </UndoToasts>
-    </TooltipProvider>,
+    </TooltipProvider>
   );
 }
 
+const renderRows = (people: Person[]) => render(screenOf(people));
+
 describe("a role changed elsewhere", () => {
   it("is shown once the list is read again", () => {
-    const table = (role: MemberRow["role"]) => (
-      <TooltipProvider>
-        <UndoToasts delay={UNDO}>
-          <MemberList
-            org="acme"
-            kind="mixed"
-            rows={[{ ...BOB_ROW, role }]}
-            filters={FILTERS}
-            teamChoices={[]}
-            empty={null}
-          />
-        </UndoToasts>
-      </TooltipProvider>
-    );
-    const { rerender } = render(table("member"));
+    const { rerender } = renderRows([BOB_ROW]);
 
-    rerender(table("admin"));
+    rerender(screenOf([{ ...BOB_ROW, role: "admin" }]));
 
-    expect(screen.getByRole("combobox", { name: /Bob/ })).toHaveTextContent(
-      "Admin",
-    );
+    expect(
+      screen.getByRole("combobox", { name: "Role of Bob" }),
+    ).toHaveTextContent("Admin");
   });
 });
 
@@ -106,60 +86,17 @@ async function pickRole(
 }
 
 async function removeBob(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "Actions for Bob" }));
+  await user.click(screen.getByRole("button", { name: "Menu of Bob" }));
   await user.click(
     await screen.findByRole("menuitem", { name: "Remove from organization" }),
   );
 }
 
-describe("members table rows", () => {
-  it("shows teams, source and last active beside the name and role", () => {
-    renderRows([{ ...BOB_ROW, lastSeen: "2026-01-02T03:04:05Z" }]);
+describe("a member's row", () => {
+  it("says a person's teams under their name", () => {
+    renderRows([BOB_ROW]);
 
-    const headers = screen
-      .getAllByRole("columnheader")
-      .map((header) => header.textContent);
-    expect(headers).toEqual(
-      expect.arrayContaining(["Name", "Teams", "Role", "Source"]),
-    );
-    expect(screen.getByText("Engineering, Design")).toBeInTheDocument();
-    expect(screen.getByText("Invited by Alice")).toBeInTheDocument();
-  });
-
-  it("gives an invitation no link, no checkbox and only a cancel", async () => {
-    const user = userEvent.setup();
-    renderRows([
-      BOB_ROW,
-      {
-        ...BOB_ROW,
-        kind: "invitation",
-        grn: "invitation:i1",
-        identifier: "i1",
-        name: "Pending invitation",
-        href: "",
-        role: undefined,
-        roleOptions: undefined,
-        removable: false,
-        teams: [],
-        invitationId: "i1",
-        cancellable: true,
-      },
-    ]);
-
-    const row = screen.getByText("Pending invitation").closest("tr")!;
-    expect(within(row).queryByRole("link")).not.toBeInTheDocument();
-    expect(within(row).queryByRole("checkbox")).not.toBeInTheDocument();
-    await user.click(
-      within(row).getByRole("button", {
-        name: "Actions for Pending invitation",
-      }),
-    );
-    expect(
-      await screen.findByRole("menuitem", { name: "Cancel invitation" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("menuitem", { name: "Remove from organization" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText("Engineering")).toBeInTheDocument();
   });
 
   it("sends a role change at once and offers Undo", async () => {
@@ -243,15 +180,15 @@ describe("members table rows", () => {
     await removeBob(user);
 
     expect(await screen.findByText(/keeps at least one owner/)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Bob" })).toBeInTheDocument();
+    expect(screen.getByText("Bob")).toBeInTheDocument();
   });
 
-  it("marks a suspended member with a chip and offers Resume, not Suspend", async () => {
+  it("marks a suspended member and offers Resume, not Suspend", async () => {
     const user = userEvent.setup();
     renderRows([{ ...BOB_ROW, suspended: true, suspendable: true }]);
 
-    expect(screen.getByText("Suspended")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Actions for Bob" }));
+    expect(screen.getByText("Suspended", { exact: false })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Menu of Bob" }));
     expect(
       await screen.findByRole("menuitem", { name: "Resume" }),
     ).toBeVisible();
@@ -264,8 +201,10 @@ describe("members table rows", () => {
     const user = userEvent.setup();
     renderRows([BOB_ROW]);
 
-    expect(screen.queryByText("Suspended")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Actions for Bob" }));
+    expect(
+      screen.queryByText("Suspended", { exact: false }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Menu of Bob" }));
     await screen.findByRole("menuitem", { name: "Remove from organization" });
     expect(
       screen.queryByRole("menuitem", { name: "Suspend" }),
@@ -287,7 +226,7 @@ describe("members table rows", () => {
     const user = userEvent.setup();
     renderRows([{ ...BOB_ROW, suspendable: true }]);
 
-    await user.click(screen.getByRole("button", { name: "Actions for Bob" }));
+    await user.click(screen.getByRole("button", { name: "Menu of Bob" }));
     await user.click(await screen.findByRole("menuitem", { name: "Suspend" }));
     await waitFor(() => expect(sent).toEqual(["PUT"]));
 
@@ -310,7 +249,7 @@ describe("members table rows", () => {
     const user = userEvent.setup();
     renderRows([{ ...BOB_ROW, suspended: true, suspendable: true }]);
 
-    await user.click(screen.getByRole("button", { name: "Actions for Bob" }));
+    await user.click(screen.getByRole("button", { name: "Menu of Bob" }));
     await user.click(await screen.findByRole("menuitem", { name: "Resume" }));
     await waitFor(() => expect(sent).toEqual(["DELETE"]));
 
@@ -323,7 +262,7 @@ describe("members table rows", () => {
     const user = userEvent.setup();
     renderRows([{ ...BOB_ROW, suspendable: true }]);
 
-    await user.click(screen.getByRole("button", { name: "Actions for Bob" }));
+    await user.click(screen.getByRole("button", { name: "Menu of Bob" }));
     await user.click(await screen.findByRole("menuitem", { name: "Suspend" }));
 
     expect(await screen.findByText(/keeps at least one owner/)).toBeVisible();

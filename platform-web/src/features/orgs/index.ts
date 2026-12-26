@@ -6,6 +6,7 @@
  * in `actions.ts` — reaching this file from a client module would pull
  * the server-only backend client into the browser bundle.
  */
+export { isPerson, personNames } from "./person-name";
 export {
   agentChoiceLabel,
   agentDisplayName,
@@ -186,6 +187,7 @@ export {
   type OrgMailList,
 } from "./api/org-mail";
 export type { ListHow } from "./api/every-org";
+export { lookupBotAccess, type BotAccess } from "./api/bot-access";
 export {
   lookupOrgEvents,
   type OrgEvent,

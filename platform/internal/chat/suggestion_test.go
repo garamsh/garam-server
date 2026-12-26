@@ -1,7 +1,6 @@
 package chat_test
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -24,28 +23,6 @@ func TestSuggestions_AreAnsweredToTheirConversationAndAnswerAlone(t *testing.T) 
 	held.Forget(mine)
 
 	assert.Empty(t, held.After(mine, "reply-1"))
-}
-
-func TestShowable_IsOneShortLine(t *testing.T) {
-	assert.True(t, chat.Showable("로그도 보여 줘"))
-	assert.True(t, chat.Showable(strings.Repeat("a", chat.MaxSuggestionBytes)))
-	for name, text := range map[string]string{
-		"empty": "", "blank": "  ", "two lines": "a\nb", "a control": "a\x1bb",
-		"too long": strings.Repeat("a", chat.MaxSuggestionBytes+1), "not UTF-8": "a\xff",
-	} {
-		assert.False(t, chat.Showable(text), name)
-	}
-	// Each changes how the line reads, or is read as nothing at all.
-	for name, r := range map[string]rune{
-		"a right-to-left override": '\u202e', "a zero-width space": '\u200b',
-		"a line separator": '\u2028', "a paragraph separator": '\u2029',
-		"a soft hyphen": '\u00ad', "a byte order mark": '\ufeff',
-		"a tag letter": '\U000e0061', "private use": '\ue000', "unassigned": '\u0378',
-		"a braille blank": '\u2800', "a Hangul filler": '\u3164',
-		"a choseong filler": '\u115f', "a variation selector": '\ufe0f',
-	} {
-		assert.False(t, chat.Showable("ls "+string(r)+"-a"), name)
-	}
 }
 
 func TestSuggestions_AgeOutAndOneWithNoTextDropsAChats(t *testing.T) {

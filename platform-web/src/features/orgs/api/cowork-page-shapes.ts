@@ -62,7 +62,13 @@ export const PageShape = z.object({
   position: z.string(),
   kind: z.enum(["page", "canvas", "file", "chat_room"]),
   title: z.string(),
-  reserved: z.enum(["memory"]).optional(),
+  // Any word is read: a server reserves pages this console may not
+  // know, and the type names only the words of the pinned API.
+  reserved: z
+    .custom<NonNullable<Schemas["CoworkPage"]["reserved"]>>(
+      (word) => typeof word === "string",
+    )
+    .optional(),
   body: z.string().optional(),
   properties: z.record(z.string(), z.unknown()),
   sheet: z.object({

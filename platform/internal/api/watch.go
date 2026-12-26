@@ -10,6 +10,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -66,6 +67,14 @@ func (s *Server) WatchBot(w http.ResponseWriter, r *http.Request, orgSlug apigen
 	// a reader knows it is connected rather than waiting to find out.
 	flusher.Flush()
 
+	// What was allowed when the stream opened may not be now: the person
+	// signed out, was suspended or lost the watch.
+	mayWatch := func() bool {
+		return s.stillCalls(r, &caller{user: u}) &&
+			s.authorizeOn(r.WithContext(policydecision.AsProbe(r.Context())), orgGRN(orgSlug), g, u, org.ActionBotWatch) == nil
+	}
+	recheck := time.NewTicker(liveKeepAlive)
+	defer recheck.Stop()
 	keepAlive := time.NewTicker(sub.KeepAlive())
 	defer keepAlive.Stop()
 	for {
@@ -80,6 +89,10 @@ func (s *Server) WatchBot(w http.ResponseWriter, r *http.Request, orgSlug apigen
 				return
 			}
 			flusher.Flush()
+		case <-recheck.C:
+			if !mayWatch() {
+				return
+			}
 		case <-keepAlive.C:
 			// One tick proves both halves: the lease that has this stream
 			// counted, and the connection that still takes bytes. A lease

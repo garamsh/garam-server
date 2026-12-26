@@ -18,18 +18,145 @@ rather than copying what it was passed.
 
 | Field | Meaning |
 |-------|---------|
-| `GRN` | user identifier (`service_type = "user"`) |
+| `GRN` | user identifier (`service_type = "user"`): `usr-` and 32 hex digits drawn at random (`user.NewGRN`), so it says nothing of the person or of how they sign in. An account made before garam ADR-0421 keeps the one it had |
 | `Nickname` | display name, not enforced unique |
 | `Roles` | directly assigned roles |
 | `Policies` | directly assigned policies |
 | `CreatedAt`, `UpdatedAt` | insert and last-update instants |
 
 A user's verified sign-in address is not a field of `User`: the mail
-domain keeps its hash alone, in `sign_in_addresses`, written at each
-sign-in from the address the provider verified and removed where it
-verified none, and read only when a mailed invitation is accepted
+domain keeps its hash alone, in `sign_in_addresses`, written where an
+account is made with an address, and at each sign-in with a provider
+from the address it verified, removed where it verified none, and read
+only when a mailed invitation is accepted
 ([ADR-0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)).
 A user deleted takes the row with it.
+
+How a user signs in is not a field either: `user_sign_ins` leads from a
+way to sign in to the user, and goes with them
+([sign-in.md](./sign-in.md) §Which account a sign-in leads to).
+
+## Deleting an account
+
+garam ADR-0420 decides what a person's deletion of their account does.
+It reaches past the user row, so it is a package of its own,
+`platform/internal/account`, whose store changes the rows of the other
+domains in one transaction; the user row keeps when it was asked for,
+when it is due and when erasing began (`user.Deletion`). An account is
+erased `user.DeletionWait`, seven days, after it was asked for, and is
+cut off from the moment it is. The date is stored at the request, so
+one a person was told stands when the wait is changed.
+
+- **Asking.** `PUT /v1/me/deletion` takes a browser session whose
+  sign-in is at most `user.FreshSignIn`, ten minutes, old: the sign-in a
+  web client's session was opened from, read from the database. An
+  older one is refused `sign_in_again`. Where `GARAM_ACCOUNT_DELETION`
+  is not true the request is refused 403; the rest of this section does
+  not depend on it.
+- **The one active owner of an organization is refused** `last_owner`
+  with the organizations named, and nothing changes. A suspended owner
+  is not an active one.
+- **What the request does**, all or nothing: it suspends the person's
+  active memberships and marks them `suspended_by_deletion`; ends
+  their sessions, approved devices and preview sessions, the
+  credentials of the bots they registered and what their PCs said of
+  presence; removes the app connections they made; and records
+  `deletion_requested` ([audit.md](./audit.md)). Once it stands, the
+  apps' providers are asked to revoke, for five seconds at most, and the
+  policy service is waited for. Neither takes the request back.
+- **While it lasts** the person may sign in, and the session does three
+  things: read the deletion, take it back and sign out. Everything else
+  answers 403 `account_closing` ([sign-in.md](./sign-in.md) §An account
+  being deleted), and the site's `/login` shows the three.
+- **Taking it back**, `DELETE /v1/me/deletion`, ends the suspensions the
+  request made, known by their mark, and none an administrator made
+  before it or since. App connections and ended sign-ins do not come
+  back, and it ends the sessions and approvals of devices and the
+  credentials of the person's bots once more, so that none that was
+  under way at the request outlives it. Once erasing has begun it is
+  refused 409 `account_erasing`.
+- **A connection being renewed** is locked while its provider is asked,
+  for 15 seconds at most. The request waits half a second for it, lets
+  go of everything it holds and begins again, so the person's
+  organizations are not held up meanwhile.
+- **What is open already ends** within a minute: a watch of a bot, a
+  live page and a preview's WebSocket ask again whether the sign-in
+  they were opened with stands.
+- **Nobody joins meanwhile.** Making an organization, an invitation or a
+  membership, and connecting an app, hold the user row open
+  (`userpg.HoldOpen`), so of one of them and a request at the same time
+  the later sees the earlier. Locks are taken in one order: the
+  organizations by GRN, then the user.
+
+### Erasing it
+
+Every `serve api` looks once a minute for accounts past their date
+(`account.Erasing`, `platform/internal/cli/account.go`), and one process
+at a time erases an account, under an advisory lock of its connection.
+Each step does nothing where it was done before, so a process that
+stops, or a try that is over its five minutes, leaves an account the
+next look goes on with. The gauge `garam_account_deletions_stuck` counts
+the accounts an hour or more past their date in the database, -1 where
+they cannot be counted.
+
+1. **Every organization is looked at first.** Where the person is the
+   one active owner of any, nothing is erased: one line is logged that
+   names the organizations, and it is tried again an hour later. Until
+   then the person may still keep the account. Otherwise
+   `deletion_started_at` is written, from where nothing takes it back.
+2. **The chats with bots go**, by the person's GRN and so in an
+   organization they left too, and each bot is told to forget them, as
+   when a person deletes a chat.
+3. **The person leaves each organization** the way a removed member
+   does, so their registered bots, seats, places in teams and projects
+   and the sharing with them end as they do there.
+4. **One transaction erases the rest**, the user row last, and leaves
+   one record, `deleted`.
+
+What stays is the organization's: pages, comments, messages between
+people, orders and the records of who did what. They name the person by
+GRN alone, which says nothing of who they were and is given to nobody
+again. An invitation the person made still stands.
+
+A database restored from a backup is told what was asked for, taken back
+and erased since, and which organizations were deleted, by
+`garam account-deletion restore`
+([deployment-needs.md](./deployment-needs.md) §Restoring a backup).
+
+`tests/integration/account_columns_test.go` lists what erasing does with
+every column that can hold a person, words or bytes, and a test fails
+for a column in none of its lists.
+
+## Webhooks of a person's automations
+
+An automation is on the person's PC, and garam knows its identifier
+alone. A webhook is an address outside garam that is to start one
+(garam ADR-0428, `platform/internal/webhook`).
+
+- **A webhook is its bot's record's.** `webhooks` names a row of
+  `personal_bots`, whose owner is the webhook's, and goes with it, so
+  with the person. A person has 10, and an automation one, which may
+  change its bot.
+- **An address holds 128 random bits**, the row's `id` in hex. No log
+  or error holds it.
+- **The secret and what a request says are sealed** under the person's
+  own space key, with the information string `seal.Webhooks`, bound to
+  the person, the webhook, the column, the row and the key's version.
+  Where the key cannot be had nothing is kept. The resealing knows both
+  tables and leaves them sealed when the pages are unsealed.
+- **A request is kept once for each signature**, for as long as its
+  secret stands: `webhook_requests` keeps the signature when what was
+  sent is deleted, which is when the PC has it or after 7 days. At most
+  20 wait at a webhook, and 100 of a person's are kept in 24 hours. A
+  new secret deletes them all, and one that was checked against the
+  secret before is not kept. What a new secret or a deletion takes goes
+  out of the day's 100 as well, which the person alone can bring about.
+- **A request that does not open is emptied** when its PC asks for it,
+  and the next one is answered. Where the key cannot be had it stays.
+- **Decided and not built:** no route takes a request or answers a
+  webhook, and nothing deletes what is 7 days old yet.
+
+## Memberships, names and settings
 
 A user can belong to multiple orgs; membership is recorded only in the
 organizations domain (`Membership` / `org_members`), never duplicated on

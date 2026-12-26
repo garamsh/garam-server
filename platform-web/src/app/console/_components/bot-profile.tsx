@@ -4,7 +4,7 @@ import { MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { BotLookAvatar } from "@/components/bot-look-avatar";
+import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import { useTranslator } from "@/lib/messages/locale-context";
 import {
@@ -39,6 +39,8 @@ export type BotProfile = {
   owner: string | null;
   /** Where its chat opens; none on Chat itself, which holds it. */
   chatHref: string | null;
+  // Where a member's bot, which does not chat, is written to.
+  writeHref?: string;
   /** Its own page, where it has one. */
   settingsHref: string | null;
 };
@@ -95,7 +97,7 @@ export function BotProfilePanel({
   beside = false,
 }: {
   profile: BotProfile;
-  /** The bot drawn, where it is not drawn by its name. */
+  /** The bot drawn, where a look was chosen for it. */
   avatar?: React.ReactNode;
   /** What can be done with it besides what the profile links to. */
   actions?: React.ReactNode;
@@ -130,7 +132,7 @@ export function BotProfilePanel({
         }
       >
         <ProfileTop
-          avatar={avatar ?? <BotLookAvatar name={profile.name} size={72} />}
+          avatar={avatar ?? <BotAvatar botId={profile.grn} size={72} />}
           name={profile.name}
           state={
             profile.state && (
@@ -139,7 +141,10 @@ export function BotProfilePanel({
           }
           place={<PlaceTag place={profile.place} name={profile.placeName} />}
           actions={
-            (actions || profile.chatHref || profile.settingsHref) && (
+            (actions ||
+              profile.chatHref ||
+              profile.writeHref ||
+              profile.settingsHref) && (
               <>
                 {profile.chatHref && (
                   <Button
@@ -150,6 +155,18 @@ export function BotProfilePanel({
                     <Link href={profile.chatHref}>
                       <MessageSquare aria-hidden />
                       {t("botProfile.chat")}
+                    </Link>
+                  </Button>
+                )}
+                {profile.writeHref && (
+                  <Button
+                    asChild
+                    size="sm"
+                    className="bg-brand text-brand-foreground hover:bg-brand/80 max-sm:h-11"
+                  >
+                    <Link href={profile.writeHref}>
+                      <MessageSquare aria-hidden />
+                      {t("seat.mail")}
                     </Link>
                   </Button>
                 )}

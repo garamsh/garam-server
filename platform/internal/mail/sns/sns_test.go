@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"math/big"
 	"net/http"
@@ -47,6 +48,10 @@ func (s *suppressions) Suppress(_ context.Context, h mail.Hash, r mail.Cause) er
 		s.kept[h] = r
 	}
 	return nil
+}
+
+func (s *suppressions) Allow(context.Context, mail.Hash) (bool, error) {
+	return false, errors.New("an event lifts nothing")
 }
 
 func (s *suppressions) Suppressed(_ context.Context, h mail.Hash) (bool, error) {
@@ -174,7 +179,7 @@ func TestServeHTTP_SuppressesABouncedAddress(t *testing.T) {
 	h, sg, store, _ := setup(t)
 	code := deliver(t, h, sg.sign(t, notification(permanentBounce), "1"))
 	require.Equal(t, http.StatusNoContent, code)
-	assert.Equal(t, map[mail.Hash]mail.Cause{mail.HashOf("ada@example.com"): mail.CauseBounce}, store.kept)
+	assert.Equal(t, map[mail.Hash]mail.Cause{addressHash(t, "ada@example.com"): mail.CauseBounce}, store.kept)
 }
 
 // TestServeHTTP_SuppressesAComplaint: a configuration set's complaint
@@ -185,7 +190,7 @@ func TestServeHTTP_SuppressesAComplaint(t *testing.T) {
 	env := notification(msg)
 	env["Subject"] = "Amazon SES Email Event Notification"
 	require.Equal(t, http.StatusNoContent, deliver(t, h, sg.sign(t, env, "2")))
-	assert.Equal(t, map[mail.Hash]mail.Cause{mail.HashOf("eve@example.com"): mail.CauseComplaint}, store.kept)
+	assert.Equal(t, map[mail.Hash]mail.Cause{addressHash(t, "eve@example.com"): mail.CauseComplaint}, store.kept)
 }
 
 // TestServeHTTP_LeavesATransientBounce: an address that bounced for
@@ -349,4 +354,11 @@ func TestServeHTTP_FollowsNoRedirectOffSNS(t *testing.T) {
 	host.redirect = map[string]string{certURL: moved}
 	assert.Equal(t, http.StatusNoContent, deliver(t, h, sg.sign(t, notification(permanentBounce), "1")))
 	assert.Contains(t, host.requested, moved)
+}
+
+func addressHash(t *testing.T, s string) mail.Hash {
+	t.Helper()
+	a, err := mail.ParseAddress(s)
+	require.NoError(t, err)
+	return mail.HashOf(a)
 }

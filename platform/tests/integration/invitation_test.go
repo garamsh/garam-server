@@ -58,7 +58,8 @@ func TestGetInvitation_ReadsEachStateFromPostgres(t *testing.T) {
 		authnpg.NewSessionStore(p), nil,
 		authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p),
-		nil, nil, nil, api.Config{SessionTTL: time.Hour})
+		nil, nil, nil, api.Config{SessionTTL: time.Hour}).
+		WithSignIns(authnpg.NewSignInStore(p))
 	handler := apigen.Handler(srv)
 	read := func(token string) (int, apigen.InvitationPreview) {
 		rec := httptest.NewRecorder()
@@ -78,7 +79,7 @@ func TestGetInvitation_ReadsEachStateFromPostgres(t *testing.T) {
 	assert.Equal(t, apigen.RoleMember, before.Role)
 
 	req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
-		fmt.Sprintf(`{"invitationToken":%q,"username":"alice","password":%q}`, live, integrationPassword)))
+		fmt.Sprintf(`{"invitationToken":%q,"username":"alice","password":%q,"ageConfirmed":true}`, live, integrationPassword)))
 	req.Header.Set("Content-Type", "application/json")
 	registered := httptest.NewRecorder()
 	handler.ServeHTTP(registered, req)
@@ -143,7 +144,8 @@ func newInvitationStack(t *testing.T) *invitationStack {
 		authnpg.NewSessionStore(p), nil,
 		authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p),
-		nil, nil, nil, api.Config{SessionTTL: time.Hour})
+		nil, nil, nil, api.Config{SessionTTL: time.Hour}).
+		WithSignIns(authnpg.NewSignInStore(p))
 	return &invitationStack{pool: p, handler: apigen.Handler(srv), users: users, orgs: orgs, owner: owner}
 }
 
@@ -226,7 +228,7 @@ func TestRegisterPassword_TwoRacingRegistrationsCreateOneAccount(t *testing.T) {
 	p := st.pool
 	register := func(token, username string) *http.Request {
 		req := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
-			fmt.Sprintf(`{"invitationToken":%q,"username":%q,"password":%q}`, token, username, integrationPassword)))
+			fmt.Sprintf(`{"invitationToken":%q,"username":%q,"password":%q,"ageConfirmed":true}`, token, username, integrationPassword)))
 		req.Header.Set("Content-Type", "application/json")
 		return req
 	}
@@ -234,27 +236,24 @@ func TestRegisterPassword_TwoRacingRegistrationsCreateOneAccount(t *testing.T) {
 	for round := range raceRounds {
 		orgGRN, token := st.invite(t, fmt.Sprintf("acme-%d", round))
 		names := []string{fmt.Sprintf("alice-%d", round), fmt.Sprintf("carol-%d", round)}
-		accounts := []string{
-			grn.New(grn.RootOwner, "user", "local-"+names[0]).String(),
-			grn.New(grn.RootOwner, "user", "local-"+names[1]).String(),
-		}
 		a, b := race(st.handler, register(token, names[0]), register(token, names[1]))
 		won := winner(t, http.StatusCreated, a, b)
 		lost := 1 - won
+		account := accountOf(t, p, names[won])
 
 		assert.Equal(t, 1, countRows(t, p,
-			"SELECT count(*) FROM users WHERE grn = $1", accounts[won]), "round %d: the account", round)
+			"SELECT count(*) FROM user_sign_ins WHERE user_grn = $1", account), "round %d: the account", round)
 		assert.Equal(t, 1, countRows(t, p,
-			"SELECT count(*) FROM password_credentials WHERE user_grn = $1", accounts[won]),
+			"SELECT count(*) FROM password_credentials WHERE user_grn = $1", account),
 			"round %d: its credential", round)
 		assert.Equal(t, 1, countRows(t, p,
 			"SELECT count(*) FROM org_members WHERE org_grn = $1", orgGRN.String()),
 			"round %d: one member", round)
 		assert.Equal(t, 1, countRows(t, p,
 			"SELECT count(*) FROM invitations WHERE token = $1 AND accepted_by = $2",
-			token, accounts[won]), "round %d: the invitation names it", round)
+			token, account), "round %d: the invitation names it", round)
 		assert.Equal(t, 0, countRows(t, p,
-			"SELECT count(*) FROM users WHERE grn = $1", accounts[lost]),
+			"SELECT count(*) FROM users WHERE nickname = $1", names[lost]),
 			"round %d: the refused registration created no user", round)
 	}
 }
@@ -277,9 +276,9 @@ func TestInvitation_AnAcceptRacingARegistrationAdmitsOne(t *testing.T) {
 		orgGRN, token := st.invite(t, fmt.Sprintf("acme-%d", round))
 		accept := httptest.NewRequest(http.MethodPost, "/v1/invitations/"+token+"/accept", nil)
 		accept.AddCookie(&http.Cookie{Name: "garam_session", Value: session})
-		account := fmt.Sprintf("grn:root/iam/user/local-dave-%d", round)
+		dave := fmt.Sprintf("dave-%d", round)
 		register := httptest.NewRequest(http.MethodPost, "/v1/auth/password/register", strings.NewReader(
-			fmt.Sprintf(`{"invitationToken":%q,"username":"dave-%d","password":%q}`, token, round, integrationPassword)))
+			fmt.Sprintf(`{"invitationToken":%q,"username":"dave-%d","password":%q,"ageConfirmed":true}`, token, round, integrationPassword)))
 		register.Header.Set("Content-Type", "application/json")
 
 		a, r := race(st.handler, accept, register)
@@ -287,7 +286,7 @@ func TestInvitation_AnAcceptRacingARegistrationAdmitsOne(t *testing.T) {
 		switch {
 		case a.Code == http.StatusOK && r.Code == http.StatusConflict:
 		case r.Code == http.StatusCreated && a.Code == http.StatusConflict:
-			admitted = account
+			admitted = accountOf(t, p, dave)
 		default:
 			t.Fatalf("round %d: want one admitted and one 409, got accept %d, register %d (%s | %s)",
 				round, a.Code, r.Code, a.Body, r.Body)
@@ -299,7 +298,7 @@ func TestInvitation_AnAcceptRacingARegistrationAdmitsOne(t *testing.T) {
 			"SELECT count(*) FROM invitations WHERE token = $1 AND accepted_by = $2", token, admitted),
 			"round %d: the invitation names who was admitted", round)
 		if admitted == bob.String() {
-			assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM users WHERE grn = $1", account),
+			assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM users WHERE nickname = $1", dave),
 				"round %d: the refused registration created no user", round)
 		}
 	}

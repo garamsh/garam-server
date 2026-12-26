@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -10,13 +11,24 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
 // AddMember persists a new org Membership.
 func (s *Store) AddMember(ctx context.Context, m *org.Membership) error {
-	err := s.q.AddOrgMember(ctx, db.AddOrgMemberParams{
+	return s.inTx(ctx, "add member", func(tx pgx.Tx) error {
+		if err := userpg.HoldOpen(ctx, tx, m.User, m.Organization); err != nil {
+			return err
+		}
+		return addMember(ctx, tx, m)
+	})
+}
+
+// addMember writes m in tx, which holds m's user open (userpg.HoldOpen).
+func addMember(ctx context.Context, tx pgx.Tx, m *org.Membership) error {
+	err := db.New(tx).AddOrgMember(ctx, db.AddOrgMemberParams{
 		OrgGrn:    m.Organization.String(),
 		UserGrn:   m.User.String(),
 		Role:      string(m.Role),

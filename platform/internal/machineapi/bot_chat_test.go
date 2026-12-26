@@ -123,7 +123,7 @@ func (c *chatTurns) UnclaimTurn(_ context.Context, b grn.GRN, cursor string) err
 	return nil
 }
 
-func (c *chatTurns) ReplyTurn(_ context.Context, b grn.GRN, turn, body string) (chat.Reply, bool, error) {
+func (c *chatTurns) ReplyTurn(_ context.Context, b grn.GRN, turn, _, body string) (chat.Reply, bool, error) {
 	c.record("reply " + b.String() + " " + turn)
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -226,7 +226,8 @@ func TestPollBotChat_HandsTheTokensBotItsTurnAfterAcknowledgingTheCursor(t *test
 	var delivery machinegen.BotChatDelivery
 	require.NoError(t, json.Unmarshal(body, &delivery))
 	named, continued := "context-of-ada-and-a", true
-	assert.Equal(t, machinegen.BotChatDelivery{Cursor: "cursor-1", Attempt: 1, Turn: machinegen.BotChatTurn{
+	claim := "cursor-1"
+	assert.Equal(t, machinegen.BotChatDelivery{Cursor: "cursor-1", ClaimId: &claim, Attempt: 1, Turn: machinegen.BotChatTurn{
 		Id: "turn-1", Conversation: "grn:acme/iam/user/ada", Sender: "grn:acme/iam/user/ada", Message: "message-1",
 		Body: "ping", SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
 		ContextId: &named, Continued: &continued,

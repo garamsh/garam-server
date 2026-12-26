@@ -23,6 +23,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/signer"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -75,6 +76,13 @@ type Sessions interface {
 	// GetByID answers the live session whose row id is id, or
 	// authn.ErrSessionNotFound.
 	GetByID(ctx context.Context, id string) (*authn.Session, error)
+}
+
+// noSession reports whether err is of a session that stands behind
+// nothing: one that ended, or one of an account being deleted, which the
+// store refuses with a reason only a person's own request is told.
+func noSession(err error) bool {
+	return errors.Is(err, authn.ErrSessionNotFound) || errors.Is(err, user.ErrAccountClosing)
 }
 
 // ParseIssuer returns raw where it is an issuer identity of ADR-0141
@@ -330,7 +338,7 @@ func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, 
 	}
 	session, err := i.sessions.Get(ctx, req.SubjectToken)
 	switch {
-	case errors.Is(err, authn.ErrSessionNotFound):
+	case noSession(err):
 		return Exchanged{}, ErrInvalidGrant
 	case err != nil:
 		return Exchanged{}, err
@@ -478,7 +486,7 @@ func (i *Issuer) Introspect(ctx context.Context, audience, token, proofKey strin
 	}
 	session, err := i.sessions.GetByID(ctx, claims.SessionID)
 	switch {
-	case errors.Is(err, authn.ErrSessionNotFound):
+	case noSession(err):
 		return signer.Claims{}, false, nil
 	case err != nil:
 		return signer.Claims{}, false, err

@@ -208,6 +208,20 @@ spec:
             {{- else if or $mail.username $mail.consoleUrl $mail.eventTopics $mail.password.secretName }}
             {{- fail "api.mail.smtpHost is required once any other api.mail value is set: without it garam sends no mail" }}
             {{- end }}
+            {{- if .Values.api.emailSignUp }}
+            {{- if not $mail.smtpHost }}
+            {{- fail "api.mail.smtpHost is required once api.emailSignUp is true: signing up with an address mails a code" }}
+            {{- end }}
+            {{- if not .Values.api.trustedProxies }}
+            {{- fail "api.trustedProxies is required once api.emailSignUp is true: codes are counted by client, and without it every client is one" }}
+            {{- end }}
+            - name: GARAM_EMAIL_SIGN_UP
+              value: "true"
+            {{- end }}
+            {{- if .Values.api.accountDeletion }}
+            - name: GARAM_ACCOUNT_DELETION
+              value: "true"
+            {{- end }}
             # The policy feed is delivered here (ADR-0140), to the
             # policy service this chart deploys unless a value names
             # another.

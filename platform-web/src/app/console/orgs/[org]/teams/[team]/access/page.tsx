@@ -5,7 +5,7 @@ import {
   getOrg,
   lookupOrgMembers,
   lookupProjects,
-  slugFromGrn,
+  personNames,
 } from "@/features/orgs";
 import { parseGrn } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
@@ -76,21 +76,16 @@ export default async function TeamAccessPage({ params }: Params) {
     );
   }
 
-  // A giver is named from the organization's people where listed, and
-  // by identifier otherwise; a project the caller cannot list is not
+  // A project the caller cannot list is not
   // offered, and the organization always is.
-  const names = new Map(
-    people.status === "ok"
-      ? people.data.map((person) => [person.userGrn, person.nickname])
-      : [],
-  );
+  const nameOf = personNames(t, people);
   const grants: GrantRow[] = read.data.grants.map((grant) => ({
     ...grant,
     kind:
       parseGrn(grant.resourceGrn)?.serviceType === "project"
         ? "project"
         : "organization",
-    grantedByName: names.get(grant.grantedBy) ?? slugFromGrn(grant.grantedBy),
+    grantedByName: nameOf(grant.grantedBy),
   }));
   const targets: GrantTarget[] = [
     {

@@ -16,6 +16,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -24,17 +25,22 @@ import (
 // pending Invitations that have expired. An accepted one is kept: it
 // records where a membership came from.
 func (s *Store) CreateInvitation(ctx context.Context, inv *org.Invitation) error {
-	err := s.q.CreateInvitation(ctx, db.CreateInvitationParams{
-		ID:        invitationID(inv.ID),
-		Token:     inv.Token,
-		OrgGrn:    inv.Organization.String(),
-		Role:      string(inv.Role),
-		CreatedBy: inv.CreatedBy.String(),
-		CreatedAt: pgxtype.Timestamptz(inv.CreatedAt),
-		ExpiresAt: pgxtype.Timestamptz(inv.ExpiresAt),
-		EmailHash: hashBytes(inv.Email),
+	return s.inTx(ctx, "create invitation", func(tx pgx.Tx) error {
+		if err := userpg.HoldOpen(ctx, tx, inv.CreatedBy, inv.Organization); err != nil {
+			return err
+		}
+		err := db.New(tx).CreateInvitation(ctx, db.CreateInvitationParams{
+			ID:        invitationID(inv.ID),
+			Token:     inv.Token,
+			OrgGrn:    inv.Organization.String(),
+			Role:      string(inv.Role),
+			CreatedBy: inv.CreatedBy.String(),
+			CreatedAt: pgxtype.Timestamptz(inv.CreatedAt),
+			ExpiresAt: pgxtype.Timestamptz(inv.ExpiresAt),
+			EmailHash: hashBytes(inv.Email),
+		})
+		return pgxerr.Classify(err, "create invitation", nil, nil)
 	})
-	return pgxerr.Classify(err, "create invitation", nil, nil)
 }
 
 // GetInvitation returns the Invitation with the given token, or
@@ -142,17 +148,15 @@ func (s *Store) AcceptInvitation(ctx context.Context, token string, userGRN grn.
 	if err != nil {
 		return nil, err
 	}
+	if err := userpg.HoldOpen(ctx, tx, userGRN, inv.Organization); err != nil {
+		return nil, err
+	}
 	if err := admitsAddress(ctx, q, inv, userGRN); err != nil {
 		return nil, err
 	}
 	m := org.NewMembership(inv.Organization, userGRN, inv.Role)
-	if err := q.AddOrgMember(ctx, db.AddOrgMemberParams{
-		OrgGrn:    m.Organization.String(),
-		UserGrn:   m.User.String(),
-		Role:      string(m.Role),
-		CreatedAt: pgxtype.Timestamptz(m.CreatedAt),
-	}); err != nil {
-		return nil, pgxerr.Classify(err, "add member", nil, org.ErrMemberAlreadyExists)
+	if err := addMember(ctx, tx, m); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, errorx.Wrap(err, "commit")

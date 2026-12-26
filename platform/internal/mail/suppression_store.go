@@ -10,4 +10,7 @@ type SuppressionStore interface {
 	Suppress(ctx context.Context, h Hash, cause Cause) error
 	// Suppressed reports whether h is suppressed.
 	Suppressed(ctx context.Context, h Hash) (bool, error)
+	// Allow lets h be mailed to again, and answers whether it was
+	// suppressed.
+	Allow(ctx context.Context, h Hash) (bool, error)
 }

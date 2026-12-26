@@ -10,8 +10,8 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261225165800-555a9432e51c
-	github.com/garamsh/garam/bot/api v0.24.1-0.20261223015059-d0850eb053fd
+	github.com/garamsh/garam/api v0.0.0-20261225205033-02bc41f565f2
+	github.com/garamsh/garam/bot/api v0.24.1-0.20261225205033-02bc41f565f2
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939
 	github.com/garamsh/garam/lib/cowork v0.0.0-20261223084818-0cdc7113f435
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd
@@ -114,7 +114,7 @@ require (
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.1 // indirect
-	github.com/garamsh/garam/garam-cli v0.0.0-20261225153529-7c05a10ebbeb // indirect
+	github.com/garamsh/garam/garam-cli v0.0.0-20261225155511-1c641a97ef41 // indirect
 	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261225153529-7c05a10ebbeb // indirect
 	github.com/garamsh/garam/lib/session v0.0.0-20261223015059-d0850eb053fd // indirect
 	github.com/getkin/kin-openapi v0.153.0 // indirect

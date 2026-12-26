@@ -1,117 +1,87 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
-import { Button } from "@garam/design/ui/button";
 import {
   getOrg,
   listAuditRecords,
-  listIamPolicies,
-  lookupAgents,
-  lookupGroups,
-  lookupOrgMembers,
-  lookupProjects,
-  slugFromGrn,
+  lookupBotAccess,
+  lookupOrgEvents,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
-import { ApiUnreachable } from "../../../_components/api-unreachable";
-import { orgHref } from "../../../_components/navigation";
-import { RefusedRead } from "../../../_components/refused-read";
-import { ListPage } from "../../../_components/templates/list-page";
-import { AuditTable, type AuditNames } from "./_components/audit-table";
+import { SettingsScreen } from "../../../_components/settings/screen";
+import {
+  eventEntries,
+  openingEntries,
+  readNames,
+  readWording,
+  recordEntries,
+} from "./_components/access-rows";
+import { AccessScreen } from "./_components/access-screen";
+import type { Side } from "./_components/entry";
+import { sideFailure } from "./_components/side-failure";
 
 /** Head metadata for the audit route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translator(await readLocale())("audit.pageTitle") };
 }
 
-type Params = {
-  params: Promise<{ org: string }>;
-  searchParams: Promise<{ page?: string }>;
-};
+type Params = { params: Promise<{ org: string }> };
 
 /**
- * The organization's audit records, newest first, a page at a time
- * (ADR-0176). The policy service decides the read on `iam:audit.read`,
- * so a refusal is said and never shown as an empty list. The
- * organization is read for itself, so one the caller cannot read
- * answers 404 (ADR-0011). The page token of the next page is the
- * `page` search parameter.
+ * The organization's access log (ADR-0176, ADR-0282). Each list is
+ * garam's to answer, and a refusal is said and never shown as an empty
+ * list. The organization is read for itself, so one the caller cannot
+ * read answers 404 (ADR-0011).
  */
-export default async function AuditPage({ params, searchParams }: Params) {
-  const t = translator(await readLocale());
-  const [{ org }, { page }] = await Promise.all([params, searchParams]);
-  const [organization, records, members, groups, projects, agents, policies] =
-    await Promise.all([
-      getOrg(org),
-      listAuditRecords(org, page),
-      lookupOrgMembers(org),
-      lookupGroups(org),
-      lookupProjects(org),
-      lookupAgents(org),
-      listIamPolicies(org),
-    ]);
-  // What the organization calls the objects a record names. A list garam
-  // refused or did not answer names nothing, and its objects are read by
-  // their identifiers as before.
-  const names: Record<string, string> = {};
-  if (organization.status === "ok") {
-    names[`org/${org}`] = organization.data.name;
-  }
-  if (members.status === "ok") {
-    for (const member of members.data) {
-      if (member.nickname) {
-        names[`user/${slugFromGrn(member.userGrn)}`] = member.nickname;
-      }
-    }
-  }
-  if (groups.status === "ok") {
-    for (const group of groups.data) {
-      names[`group/${slugFromGrn(group.grn)}`] = group.name;
-    }
-  }
-  if (projects.status === "ok") {
-    for (const project of projects.data) {
-      names[`project/${slugFromGrn(project.grn)}`] = project.name;
-    }
-  }
-  if (agents.status === "ok") {
-    for (const agent of agents.data) {
-      if (agent.name) names[`agent/${slugFromGrn(agent.grn)}`] = agent.name;
-    }
-  }
-  if (policies.status === "ok") {
-    for (const policy of policies.data)
-      names[`policy/${policy.id}`] = policy.name;
-  }
+export default async function AuditPage({ params }: Params) {
+  const { org } = await params;
+  const [wording, , openings, records, events] = await Promise.all([
+    readWording(),
+    getOrg(org),
+    lookupBotAccess(org),
+    listAuditRecords(org),
+    lookupOrgEvents(org),
+  ]);
+  const { t } = wording;
+
+  const recordSide: Side =
+    records.status === "ok"
+      ? {
+          entries: recordEntries(
+            records.data.records,
+            await readNames(org, records.data.records, t),
+            wording,
+          ),
+          next: records.data.nextPageToken,
+        }
+      : { entries: [], failure: sideFailure(t, "records", records.status) };
+  const eventSide: Side =
+    events.status === "ok"
+      ? {
+          entries: eventEntries(events.data.events, wording),
+          next: events.data.nextPageToken,
+        }
+      : { entries: [], failure: sideFailure(t, "events", events.status) };
 
   return (
-    <ListPage title={t("nav.audit")}>
-      {organization.status === "unreachable" ||
-      records.status === "unreachable" ? (
-        <ApiUnreachable subject={t("audit.subject")} />
-      ) : records.status === "forbidden" ? (
-        <RefusedRead subject={t("audit.subject")} />
-      ) : (
-        <>
-          <AuditTable
-            records={records.data.records}
-            names={names satisfies AuditNames}
-          />
-          {records.data.nextPageToken && (
-            <div>
-              <Button asChild variant="outline">
-                <Link
-                  href={`${orgHref(org, "audit")}?page=${encodeURIComponent(records.data.nextPageToken)}`}
-                >
-                  {t("audit.older")}
-                </Link>
-              </Button>
-            </div>
-          )}
-        </>
-      )}
-    </ListPage>
+    <SettingsScreen>
+      <AccessScreen
+        key={org}
+        org={org}
+        openings={
+          openings.status === "ok"
+            ? openingEntries(openings.data.entries, wording)
+            : undefined
+        }
+        openingsFailure={
+          openings.status === "ok"
+            ? undefined
+            : sideFailure(t, "openings", openings.status)
+        }
+        records={recordSide}
+        events={eventSide}
+      />
+    </SettingsScreen>
   );
 }

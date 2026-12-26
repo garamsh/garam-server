@@ -13,11 +13,16 @@ persists through `platform/internal/authn/postgres` (ADR-0069).
 | `SessionStore` | persists sessions keyed by token hash; spends a CLI session's refresh token, and lists and revokes a user's sessions by id |
 | `DeviceGrant` | the device code and user code one device sign-in is answered with (RFC 8628) |
 | `DeviceStore` | persists device authorizations by their codes' hashes until an approved one is redeemed once for a CLI session; issuing refuses past `MaxLiveDeviceAuthorizations` (ADR-0120) |
-| `OAuthStateStore` | persists the state a login issued, until the callback spends it or its lifetime runs out (ADR-0028); issuing refuses past `MaxLiveOAuthStates` live states (ADR-0030) |
+| `SignIn` | one way to sign in: its kind (`google`, `apple`, `username`, `email`) and the hash of the subject, the username or the address (garam ADR-0421) |
+| `SignInStore` | answers the account a `SignIn` leads to, and writes a new `Account` whole |
+| `OAuthStateStore` | persists the state a login issued, with where it lands and whether the person confirmed their age, until the callback spends it or its lifetime runs out (ADR-0028); issuing refuses past `MaxLiveOAuthStates` live states (ADR-0030) |
 | `Password` | a password as typed; renders as a redaction marker in every form, so it cannot reach a log line, a response, or a message (ADR-0041) |
 | `Verifier` | the stored Argon2id form of a password, carrying the parameters it was computed under |
 | `PasswordCredentialStore` | persists one verifier per user that has a password |
-| `PasswordAttemptStore` | bounds the verifications live at once, for a username, a client and the deployment, and for a sign-in and an account that change one (ADR-0041, ADR-0415) |
+| `PasswordAttemptStore` | bounds the verifications live at once, for a username, a client and the deployment, for a sign-in and an account that change one, and for a known browser (ADR-0041, ADR-0415) |
+| `EmailCode`, `EmailFlow` | the digits a mail carries, and what the browser that asked for them holds; neither is good alone, and both render as a redaction marker (garam ADR-0421) |
+| `EmailCodeStore` | bounds, keeps and spends the codes, as hashes; makes the account or replaces the password in the transaction that spends one |
+| `KnownBrowserStore` | the browsers a person signed in on with a password, by the hash of a random token |
 
 A further provider is a new file implementing `Provider`; call sites
 depend only on the interface. Raw session tokens live in cookies, or
@@ -34,9 +39,134 @@ session row and a cookie, unchanged (ADR-0005, ADR-0041). What is
 stored is an Argon2id
 verifier carrying its own parameters, so raising them invalidates no
 row: a sign-in against any other setting re-hashes on its way out.
-Accounts minted this way take the reserved `local-` prefix in the user
-identifier space, which a provider subject may not claim, so a password
-account and a provider account can never resolve to one user row.
+
+## Which account a sign-in leads to
+
+`user_sign_ins` holds a row for each way to sign in: its kind and the
+SHA-256 of the provider's subject, the username or the address, which
+lead to one user (garam ADR-0421). No two rows have one kind and value,
+so of two first sign-ins at once one makes the account and the other
+signs in to it. The user, the row, the password where there is one and
+the verified address are written in one transaction
+(`SignInStore.CreateAccount`), and all go with the user. The same person
+signing in afterwards gets another account, with another identifier.
+Two ways are never joined: an email account and a Google account of one
+address are two accounts.
+
+- **An account from before keeps its identifier**, which was the
+  provider's subject, or `local-` and the username. Migration 000218 gave
+  each its row. `SignInStore.Find` gives one that has none its own row at
+  its next sign-in.
+- **No provider may assert a subject under `local-`**, nor one under
+  another's prefix (`reservedSubject`): it would be the former identifier
+  of an account that is not the provider's.
+- **A name comes from the provider or is "사용자" or "User"**, by the
+  browser's language. Neither the subject nor an address stands in for
+  one.
+
+**An account is made for a person who confirmed they are 14 or older.**
+`registerPassword` refuses with `age_unconfirmed` before it claims an
+invitation or counts a sign-up. A provider's login takes `ageConfirmed`
+in its form and holds it with the state; a callback that would make an
+account without it spends the state, writes nothing and redirects to
+`/register?age=required`, with `next` or `continue` as the login had
+them. A login started by `GET` confirms nothing. `verifyEmailCode`
+refuses a new account without it before it looks at the code. An account
+that is there is never asked, `garam bootstrap-owner` asks nothing, and
+the answer is not kept.
+
+**Signing in and registering with a password, and both routes of the
+mailed codes, take JSON alone**, 415 otherwise, and refuse a request
+another site's page made with 403
+(`decodeCredentials`), so no page signs somebody in to an account that is
+not theirs. A call with no browser's headers, as the site's own server
+makes, is let through.
+
+## Signing up with an address
+
+Where `GARAM_EMAIL_SIGN_UP` is true, a person signs up with an address
+and replaces a forgotten password by a code mailed to it (garam
+ADR-0421). Elsewhere both routes answer 409 `mail_unconfigured`.
+`listProviders` names `email` where it is on.
+
+- **An address is one value**, `mail.Address`: ASCII, in small letters,
+  with no space round it. `mail.ParseAddress` alone makes one and
+  refuses any other byte, and only an `Address` is hashed or mailed to.
+  It renders as a mark. An invitation's address and the one a provider
+  verified are read by the same function.
+- **`requestEmailCode`** counts, looks at `mail_suppressions` and mails
+  eight digits, good for ten minutes. It never looks for an account, so
+  its answer, its mail and its time say nothing of one. A code that was
+  not mailed is ended and stays counted.
+- **`verifyEmailCode`** first refuses what the request says by itself,
+  then spends one of the flow's five tries, before it compares. With
+  `nickname` it makes the account; without, it replaces the password. A
+  right code for the wrong one of the two answers `account_exists` or
+  `account_absent`, gives the try back and changes nothing.
+- **One transaction** spends every code of the address, writes the
+  account or the password, ends every other sign-in, approved device and
+  preview session of the account, forgets the browsers known for it,
+  makes the new session, and records `password_reset`
+  ([audit.md](./audit.md)). The password's row is locked first, as it is
+  for a change.
+- **A sign-in by password makes its session only under the password it
+  checked** (`SessionStore.CreateByPassword`): it holds the row while it
+  writes, so a replacement at the same time ends the session or keeps it
+  from being made.
+- **The site keeps the flow in its form alone**
+  (`site-web/src/features/auth/components/email-code-form.tsx`): not in
+  a URL, a cookie or a store, so a reload begins again. After
+  `account_exists` or `account_absent` it asks before it sends the code
+  a second time.
+- **The address is told of a replaced password** after the change,
+  within five seconds or not at all. The words of both mails are in
+  `platform/internal/api/email_mail.go`.
+- **What is stored opens nothing.** `email_codes` holds hashes of the
+  flow, of the address, and of the code with the flow. A row bounds
+  the codes asked for in its day and is deleted within ten minutes of
+  its end, by `serve api` or by the next code.
+
+The bounds are constants in `platform/internal/authn/email_code.go`:
+
+| Counted by | In an hour | In a day |
+| --- | --- | --- |
+| Address, without what stands after a `+` | 5 | 10 |
+| Client, an IPv4 address or an IPv6 /64 | 10 | 30 |
+| IPv6 /48 | 50 | 150 |
+| Deployment | 300, the last 60 for known browsers | 2,000, the last 200 for known browsers |
+| Known browser's address, in place of the first three | 5 | 10 |
+
+**A browser that signed in with a password is known** for 180 days from
+its last sign-in, by a random token in the cookie `garam_known`, whose
+hash is kept with the way to sign in and goes with it. Its wrong
+passwords hold ten slots of the browser's and 100 of the account's, and
+none a stranger can fill; its codes are counted as the table says. The
+token opens nothing and skips no check, and signing out leaves it.
+
+An account made with an address signs in by `loginPassword`, whose
+`username` is an address where it holds an `@`. While codes are mailed,
+`registerPassword` is refused 409 `email_required`, with an invitation
+as without one; accounts with a username sign in as before.
+
+## An account being deleted
+
+One place refuses an account whose deletion was asked for (garam
+ADR-0420, [users.md](./users.md) §Deleting an account): the
+`SessionStore`. `Get` and `GetByID` answer `user.ErrAccountClosing`, and
+`Refresh` and `RefreshDevice` find no live token, so every route, every
+exchange and every bot's delegated token that stands on a session is
+refused with it. `GetClosing` answers such a session, and only the
+routes of `/v1/me/deletion` call it. A registered bot's own credential
+is refused while its registrant's account is being deleted.
+
+Signing in is not refused, so that the person can take it back, until
+erasing begins: then each way to sign in answers `account_erasing`, and
+only to who gave the right password, the right code or the provider's
+word. An authorization request on such a session is sent to `/login`,
+as one with no session is, and there the site reads the deletion and
+offers to take it back.
+
+## Passwords
 
 A signed-in person replaces their password from a browser session by
 giving the current one, and every other sign-in of the account ends
@@ -46,23 +176,23 @@ Anyone may register a password account, and joining an organization
 stays by invitation
 ([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)).
 A registration that presents an invitation creates the membership it
-names and answers it beside the user; one that presents none creates
-the user and the credential alone. Nothing gates the second, so it
-records a row in `sign_up_attempts`, with the client's address, before
-it hashes or writes anything, and keeps it for ten minutes. It is
-refused past `MaxLiveSignUps` for the deployment, `MaxSignUpsPerNetwork`
-for an IPv6 /48 or `MaxSignUpsPerClient` for the client, and past any a
-registration answers 429 and creates nothing. The table is
-the sign-ups' own, so filling it sheds no password sign-in. The
-client's address is the peer, or, from a peer
-`GARAM_API_TRUSTED_PROXIES` lists, the rightmost `X-Forwarded-For`
-address no listed proxy holds; the site's register and sign-in actions
-carry the chain on. An address of `GARAM_API_EDGE_PROXIES`, a service in
-front of those that others send through too, is passed once, and the
-entry before it is the client. One client is an IPv4 address or an IPv6
-/64, and a /48 has looser bounds of its own. `registerOpen` in
-`platform/internal/api/password.go` and `Proxies` in
-`platform/internal/api/client_address.go` carry it.
+names and answers it beside the user; one that presents none creates the
+account alone. Nothing gates the second, so it records a row in
+`sign_up_attempts`, with the client's address, before it hashes or
+writes anything, and keeps it for ten minutes. It is refused past
+`MaxLiveSignUps` for the deployment, `MaxSignUpsPerNetwork` for an IPv6
+/48 or `MaxSignUpsPerClient` for the client, and past any a registration
+answers 429 and creates nothing. The table is the sign-ups' own, so
+filling it sheds no password sign-in. The client's address is the peer,
+or, from a peer `GARAM_API_TRUSTED_PROXIES` lists, the rightmost
+`X-Forwarded-For` address no listed proxy holds; the site's register,
+sign-in and code actions carry the chain on, and `garam_known` both ways
+(`site-web/src/features/auth/api/sign-in-request.ts`). An address of
+`GARAM_API_EDGE_PROXIES`, a service in front of those that others send
+through too, is passed once, and the entry before it is the client. One
+client is an IPv4 address or an IPv6 /64, and a /48 has looser bounds of
+its own. `registerOpen` in `platform/internal/api/password.go` and
+`Proxies` in `platform/internal/api/client_address.go` carry it.
 
 A password is tried a few times and no client keeps another out
 ([ADR-0415](./adr/0415-a-password-is-tried-a-few-times-for-one-username-from-one-client-and-no-client-keeps-another-out.md)).
@@ -73,7 +203,8 @@ of one username from one client, 50 of one username from one IPv6 /48,
 answers 429, hashes nothing and takes no slot, so one client fills no
 username's bound. An account that is not there is counted as one that
 is. A password change is counted apart: ten for the sign-in its session
-belongs to and 100 for the account. The bounds are read and the row
+belongs to and 100 for the account. So is a sign-in from a known browser
+(§Signing up with an address). The bounds are read and the row
 written under one lock, so requests that arrive at once pass none
 together; one that waited two seconds for it answers 503.
 
@@ -101,9 +232,10 @@ A `web` client's session records the sign-in it came from
 revoking any session of that family deletes the sign-in, which takes
 every client session opened from it with it.
 
-A wrong password and a username no credential belongs to are one
-refusal, in message and in the work done: the second verifies against a
-verifier derived from random bytes rather than returning early.
+A wrong password and a username or address no credential belongs to are
+one refusal, in message and in the work done: the second verifies
+against a verifier derived from random bytes rather than returning
+early.
 
 A callback completes once because the state it carries is spent from a
 row, not because the response asked the browser to drop the cookie
@@ -142,7 +274,9 @@ chart renders https alone.
 - **Authorization.** `GET /oauth/authorize` under the issuer, which is
   the site's origin with `/api`, so it reads the site's `garam_session`
   cookie and never a bearer. With no session it redirects to the
-  site's `/login?continue=` and the request; with one, to the client's
+  site's `/login?continue=` and the request, with `again=1` where
+  `prompt=login` asks for a sign-in although there is a session; with
+  one, to the client's
   redirect URI with `code`, `state` and `iss`. `S256` is required; an
   unknown client or a redirect URI the client did not register is
   answered 400 and never redirected.
@@ -209,10 +343,9 @@ Apple is a provider with three differences, each decided in ADR-0235.
   `AuthCodeURL` sent, derived from the PKCE verifier.
   The name Apple posts on the first authorization alone rides a cookie
   bound to the state to the `GET`, and names the account it creates;
-  without one the nickname is the subject.
+  without one it is called as any account without a name is.
 - **An email address is no nickname.** With Google and with Apple, an
-  account whose provider gives no name, or an email address as one, is
-  named by its subject (ADR-0394 decision 6).
+  email address given as a name is taken as none (ADR-0394 decision 6).
 - **The subject** is `apple-` and 128 bits of the SHA-256 of Apple's
   subject. No other provider may assert a subject under `apple-`, and
   Apple may assert none outside it.

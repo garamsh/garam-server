@@ -8,10 +8,12 @@ import {
   getApp,
   getInstallation,
   getOrg,
+  isPerson,
   lookupInstanceContact,
   lookupInstances,
   lookupOrgMembers,
   lookupProjects,
+  personNames,
   slugFromGrn,
 } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
@@ -153,8 +155,8 @@ export default async function InstallationPage({
       ? new Map(projects.data.map((project) => [project.grn, project.name]))
       : new Map<string, string>();
   const installedBy =
-    members.status === "ok"
-      ? members.data.find((member) => member.userGrn === i.createdBy)?.nickname
+    members.status === "ok" && isPerson(i.createdBy)
+      ? personNames(t, members)(i.createdBy)
       : undefined;
   const appsHref = orgHref(org, "connectors/services");
 

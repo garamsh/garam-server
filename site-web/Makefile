@@ -5,9 +5,9 @@
 
 include ../tooling/make/stack.mk
 
-.PHONY: ci install format lint test build stack-up suites suites-parts e2e
+.PHONY: ci install format lint test build proxy-log stack-up suites suites-parts e2e e2e-email
 
-ci: install format lint test build
+ci: install format lint test build proxy-log
 
 # install pins the install to the lockfile, which pnpm would otherwise
 # resolve itself. The gate runs it first, so a gate never reads a tree
@@ -78,17 +78,28 @@ test:
 build:
 	GARAM_API_URL=http://localhost:8080 GARAM_CONSOLE_URL=http://console.garam.localhost:3000 pnpm build
 
+# What the built app logs of a request it could not hand to the backend:
+# the route, and nothing its caller sent. The line is written by Next.js,
+# so it is read from the server the image ships and not from a test of
+# src/lib/proxy-log.ts alone.
+proxy-log: build
+	node ../tooling/ci/proxy-log-test.mjs site-web
+
 # The backend the browser suite drives: postgres, the one-shot
-# migration, the policy service and api.
+# migration, the policy service and api, and the api that mails.
 stack-up:
 	@$(MAKE) --no-print-directory -C ../deploy/local backend-up
+	@$(MAKE) --no-print-directory -C ../deploy/local mailing-up
 
-suites: install e2e
+# One after the other, since both serve the apps on the same ports.
+suites: install
+	@$(MAKE) --no-print-directory e2e
+	@$(MAKE) --no-print-directory e2e-email
 
-# What CI runs, with the verb of deploy/local that brings up what it
+# What CI runs, with the verbs of deploy/local that bring up what it
 # needs (tooling/ci/affected.sh).
 suites-parts:
-	@echo 'suites backend-up'
+	@echo 'suites backend-up mailing-up'
 
 # e2e drives the built app in a real browser against the backend
 # stack-up starts. It builds and serves the app itself, and the
@@ -104,9 +115,16 @@ define e2e-needs
 	pnpm exec playwright install chromium
 endef
 
-E2E_ENV = GARAM_API_URL=http://$(API_HOST_ADDR) GARAM_E2E_DATABASE_URL='$(WEB_E2E_DATABASE_URL)' \
+E2E_ENV = GARAM_E2E_DATABASE_URL='$(WEB_E2E_DATABASE_URL)' \
 	$(if $(STACK_PREBUILT),GARAM_E2E_CONSOLE_IMAGE=garam/console:ci GARAM_E2E_SITE_IMAGE=garam/site:ci)
 
 e2e:
 	$(e2e-needs)
-	$(E2E_ENV) pnpm e2e
+	GARAM_API_URL=http://$(API_HOST_ADDR) $(E2E_ENV) pnpm e2e
+
+# e2e-email drives the same two apps against the api that signs people
+# up by email, and reads the codes out of its mailbox.
+e2e-email:
+	$(e2e-needs)
+	@test -n "$(MAILING_API_HOST_ADDR)" && test -n "$(MAILBOX_HOST_ADDR)" || { echo "e2e-email: no mailing api published on this host — run make -C site-web stack-up" >&2; exit 1; }
+	GARAM_API_URL=http://$(MAILING_API_HOST_ADDR) GARAM_E2E_MAILBOX_URL=http://$(MAILBOX_HOST_ADDR) $(E2E_ENV) pnpm e2e

@@ -2,20 +2,14 @@ package chat
 
 import (
 	"context"
-	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 )
 
 // What a bot's engine suggests a person says next is as private as the
 // conversation and is kept nowhere (ADR-0423): it travels between
 // garam's processes unstored, and the one a person reads from holds it
 // in memory. Nothing here logs one.
-
-// MaxSuggestionBytes is the longest suggestion that is shown.
-const MaxSuggestionBytes = 500
 
 // suggestionsHeld bounds how many conversations one process holds a
 // suggestion of, and suggestionHeldFor how long it holds one.
@@ -42,25 +36,6 @@ type Suggestion struct {
 // Announcer tells every process that answers reads of a suggestion.
 type Announcer interface {
 	Announce(ctx context.Context, s Suggestion) error
-}
-
-// Showable reports whether text is a suggestion to show: one line of at
-// most MaxSuggestionBytes in which every character is seen as itself, so
-// that a person sends what they read.
-func Showable(text string) bool {
-	return len(text) <= MaxSuggestionBytes && utf8.ValidString(text) &&
-		strings.TrimSpace(text) != "" && !strings.ContainsFunc(text, unseen)
-}
-
-// unseen reports a character that shows nothing of its own, or changes
-// how another is shown: a control or format character, a line or
-// paragraph separator, private use or unassigned, and the blanks Unicode
-// files among letters and symbols.
-func unseen(r rune) bool {
-	if !unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Zs) {
-		return true
-	}
-	return r == '\u2800' || unicode.In(r, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 // Suggestions is the latest suggestion of each conversation this process

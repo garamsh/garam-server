@@ -246,6 +246,7 @@ WHERE m.id = t.message_id AND t.id = (
     SELECT r.id FROM bot_chat_turns r
     WHERE r.bot_grn = @bot_grn
       AND r.completed_at IS NULL
+      AND r.stopped_at IS NULL
       AND r.attempts < @max_attempts
       AND (r.claim_expires_at IS NULL OR r.claim_expires_at <= now())
       -- The bot is still placed on a cluster of the turn's organization.
@@ -281,7 +282,9 @@ RETURNING c.id, EXISTS (
 -- is with, the message answered and the answer already kept, and
 -- whether that answer is garam's notice. Only a turn handed out to the
 -- bot is answered.
-SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, t.reply_is_notice, r.sent_at AS reply_sent_at
+SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, t.reply_is_notice, r.sent_at AS reply_sent_at,
+    t.claim_id,
+    COALESCE(t.stopped_at + @grace::interval <= now(), false)::boolean AS stop_lapsed
 FROM bot_chat_turns t
 JOIN org_messages m ON m.id = t.message_id
 LEFT JOIN org_messages r ON r.id = t.reply_id
@@ -373,11 +376,32 @@ WHERE t.org_grn = @org_grn AND t.bot_grn = @bot_grn AND m.sender_grn = @person_g
 ORDER BY t.message_seq
 FOR UPDATE OF t;
 
+-- name: LockLateChatTurns :many
+-- The turns of LockChatTurns again, with those posted since, and an
+-- error where another transaction holds one.
+SELECT t.id FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.org_grn = @org_grn AND t.bot_grn = @bot_grn AND m.sender_grn = @person_grn
+FOR UPDATE OF t NOWAIT;
+
 -- name: DeleteDirectChat :execrows
 -- Every message between the two; their turns go with them.
 DELETE FROM org_messages
 WHERE org_grn = @org_grn AND NOT to_group
   AND ((sender_grn = @me AND recipient_grn = @peer) OR (sender_grn = @peer AND recipient_grn = @me));
+
+-- Every bot a person has something kept with, by organization.
+-- name: ListChatsWithBots :many
+WITH chats AS (
+    SELECT org_grn, CASE WHEN sender_grn = @person_grn THEN recipient_grn ELSE sender_grn END AS with_grn
+    FROM org_messages WHERE NOT to_group AND (sender_grn = @person_grn OR recipient_grn = @person_grn)
+    UNION SELECT org_grn, bot_grn FROM bot_chat_contexts WHERE person_grn = @person_grn
+    UNION SELECT org_grn, conversation FROM org_chat_reads WHERE reader_grn = @person_grn
+    UNION SELECT org_grn, reader_grn FROM org_chat_reads WHERE conversation = @person_grn
+    UNION SELECT org_grn, conversation FROM org_chat_settings WHERE owner_grn = @person_grn
+)
+SELECT org_grn, with_grn::text AS bot_grn FROM chats
+WHERE split_part(with_grn, '/', 2) = 'iam' AND split_part(with_grn, '/', 3) = 'bot'
+ORDER BY org_grn, with_grn;
 
 -- name: DeleteChatMarks :exec
 -- What each of the two had read of the other.
@@ -424,3 +448,136 @@ DELETE FROM bot_chat_forgets f
 WHERE NOT EXISTS (
     SELECT 1 FROM placed_bots p WHERE p.org_grn = f.org_grn AND p.grn = f.bot_grn
 );
+
+-- name: LockWorkTurn :one
+-- The bot's turn a work is reported for, locked so that its reports are
+-- kept one at a time and its chat is not deleted meanwhile, with the
+-- name of the conversation its words are sealed for.
+SELECT c.org_grn, c.claim_id, x.id AS conversation,
+    (c.completed_at IS NOT NULL)::boolean AS completed,
+    COALESCE(c.watched_until > now(), false)::boolean AS watched,
+    (c.stopped_at IS NOT NULL)::boolean AS stopped,
+    COALESCE(c.stopped_at + @grace::interval <= now(), false)::boolean AS stop_lapsed
+FROM bot_chat_turns c
+JOIN org_messages m ON m.id = c.message_id
+JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
+WHERE c.id = @id AND c.bot_grn = @bot_grn
+FOR NO KEY UPDATE OF c;
+
+-- name: DeleteStaleWork :exec
+-- A turn handed out again begins its work anew; its steps go with it.
+DELETE FROM bot_chat_works WHERE turn_id = @turn_id AND claim_id <> @claim_id;
+
+-- name: EnsureWork :exec
+INSERT INTO bot_chat_works (turn_id, claim_id) VALUES (@turn_id, @claim_id)
+ON CONFLICT (turn_id) DO NOTHING;
+
+-- name: UpdateWork :exec
+-- A NULL argument leaves that member as it is.
+UPDATE bot_chat_works SET
+    name        = coalesce(sqlc.narg('name'), name),
+    key_version = coalesce(sqlc.narg('key_version'), key_version),
+    news_at     = coalesce(sqlc.narg('news_at'), news_at),
+    done        = coalesce(sqlc.narg('done'), done),
+    total       = coalesce(sqlc.narg('total'), total),
+    failed      = coalesce(sqlc.narg('failed'), failed),
+    step_count  = step_count + @added_steps
+WHERE turn_id = @turn_id;
+
+-- name: LockStep :one
+SELECT key_version, words, output, output_size, output_at, cut_at, cut_bytes, dropped
+FROM bot_chat_steps WHERE turn_id = @turn_id AND step_id = @step_id
+FOR NO KEY UPDATE;
+
+-- name: PutStep :exec
+-- A step keeps the place it was first reported at.
+INSERT INTO bot_chat_steps (turn_id, step_id, parent_id, state, started_at, ended_at,
+    key_version, words, output, output_size, output_at, cut_at, cut_bytes, withheld, exit_code)
+VALUES (@turn_id, @step_id, sqlc.narg('parent_id'), @state, @started_at, sqlc.narg('ended_at'),
+    sqlc.narg('key_version'), sqlc.narg('words'), sqlc.narg('output'), @output_size, sqlc.narg('output_at'),
+    sqlc.narg('cut_at'), sqlc.narg('cut_bytes'), @withheld, sqlc.narg('exit_code'))
+ON CONFLICT (turn_id, step_id) DO UPDATE SET
+    parent_id = EXCLUDED.parent_id, state = EXCLUDED.state, started_at = EXCLUDED.started_at,
+    ended_at = EXCLUDED.ended_at, key_version = EXCLUDED.key_version, words = EXCLUDED.words,
+    output = EXCLUDED.output, output_size = EXCLUDED.output_size, output_at = EXCLUDED.output_at,
+    cut_at = EXCLUDED.cut_at, cut_bytes = EXCLUDED.cut_bytes, withheld = EXCLUDED.withheld,
+    exit_code = EXCLUDED.exit_code;
+
+-- name: DropStepsPast :exec
+-- Keeps the work's steps to their number, the oldest ended going first.
+UPDATE bot_chat_steps s SET
+    dropped = true, parent_id = NULL, key_version = NULL, words = NULL,
+    output = NULL, output_size = 0, output_at = NULL, cut_at = NULL, cut_bytes = NULL
+WHERE s.turn_id = @turn_id AND s.step_id IN (
+    SELECT o.step_id FROM bot_chat_steps o WHERE o.turn_id = @turn_id AND NOT o.dropped
+    ORDER BY o.state = 'running', o.seq
+    LIMIT greatest((SELECT count(*) FROM bot_chat_steps n WHERE n.turn_id = @turn_id AND NOT n.dropped) - @keep::bigint, 0)
+);
+
+-- name: ForgetDroppedPast :exec
+-- Keeps the rows of the work's dropped steps to their number, the oldest
+-- going first. A step whose row went is counted again if reported again.
+DELETE FROM bot_chat_steps s
+WHERE s.turn_id = @turn_id AND s.step_id IN (
+    SELECT o.step_id FROM bot_chat_steps o WHERE o.turn_id = @turn_id AND o.dropped
+    ORDER BY o.seq DESC OFFSET @keep::bigint
+);
+
+-- name: DropOutputPast :exec
+-- Keeps the work's output to its bytes: the running steps' and then the
+-- newest ended keep theirs, and those past the bound lose it. The size
+-- the output had stays, which tells it from a step that had none.
+UPDATE bot_chat_steps s SET
+    output = NULL, output_size = 0, output_at = NULL,
+    cut_at = NULL, cut_bytes = coalesce(s.cut_bytes, s.output_size),
+    key_version = CASE WHEN s.words IS NULL THEN NULL ELSE s.key_version END
+FROM (
+    SELECT o.step_id, sum(o.output_size) OVER (ORDER BY o.state = 'running' DESC, o.seq DESC) AS upto
+    FROM bot_chat_steps o WHERE o.turn_id = @turn_id AND o.output IS NOT NULL
+) kept
+WHERE s.turn_id = @turn_id AND s.step_id = kept.step_id AND kept.upto > @keep::bigint;
+
+-- name: ForgetStepOutputs :execrows
+-- Removes at most batch of the outputs garam took longer ago than they
+-- are kept, leaving the size each had.
+UPDATE bot_chat_steps s SET
+    output = NULL, output_size = 0, output_at = NULL,
+    cut_at = NULL, cut_bytes = coalesce(s.cut_bytes, s.output_size),
+    key_version = CASE WHEN s.words IS NULL THEN NULL ELSE s.key_version END
+WHERE (s.turn_id, s.step_id) IN (
+    SELECT o.turn_id, o.step_id FROM bot_chat_steps o
+    WHERE o.output IS NOT NULL AND o.output_at < now() - @kept::interval
+    ORDER BY o.output_at
+    LIMIT @batch
+    FOR UPDATE SKIP LOCKED
+);
+
+-- name: ReadWork :one
+-- The work of a turn of the organization under its present hand-out.
+SELECT w.key_version, w.name, w.started_at, c.completed_at, w.news_at, w.done, w.total, w.failed, w.step_count,
+    x.id AS conversation
+FROM bot_chat_works w
+JOIN bot_chat_turns c ON c.id = w.turn_id AND c.claim_id = w.claim_id
+JOIN org_messages m ON m.id = c.message_id
+JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
+WHERE c.id = @id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn;
+
+-- name: ReadSteps :many
+SELECT step_id, parent_id, state, started_at, ended_at, key_version, words, output, cut_at, cut_bytes, withheld, exit_code
+FROM bot_chat_steps WHERE turn_id = @turn_id AND NOT dropped ORDER BY seq;
+
+-- name: ReadTurnState :one
+-- What a held request is told of a turn the bot was handed, and for how
+-- many microseconds more it stays watched with nothing written.
+SELECT claim_id,
+    COALESCE(watched_until > now(), false)::boolean AS watched,
+    GREATEST(COALESCE(EXTRACT(EPOCH FROM watched_until - now()) * 1000000, 0), 0)::bigint AS watched_for,
+    (stopped_at IS NOT NULL)::boolean AS stopped
+FROM bot_chat_turns
+WHERE id = @id AND bot_grn = @bot_grn AND attempts > 0;
+
+-- name: GoneTurn :one
+SELECT true FROM bot_chat_gone_turns WHERE turn_id = @turn_id AND bot_grn = @bot_grn;
+
+-- name: ForgetGoneTurns :exec
+DELETE FROM bot_chat_gone_turns WHERE gone_at < now() - @kept::interval;

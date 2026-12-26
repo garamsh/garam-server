@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/authn"
 	garamapi "github.com/garamsh/garam/api"
 )
 
@@ -22,7 +23,7 @@ import (
 // cookie the login set and the response.
 func startLoginWith(t *testing.T, f *fixture, next string) (string, *httptest.ResponseRecorder) {
 	t.Helper()
-	return startLoginFor(t, f, url.Values{"next": {next}})
+	return startLoginFor(t, f, url.Values{"next": {next}, "ageConfirmed": {"true"}})
 }
 
 // startLoginFor posts the provider login form with form, as the site's
@@ -105,7 +106,7 @@ func TestLoginWithReturnPath_HoldsTheSharedVectors(t *testing.T) {
 				require.NoError(t, err)
 				next = string(decoded)
 			}
-			form := url.Values{"next": {next}}
+			form := url.Values{"next": {next}, "ageConfirmed": {"true"}}
 			f := callbackFixture(t)
 			state, _ := startLoginFor(t, f, form)
 
@@ -169,7 +170,7 @@ func TestOauthCallback_ChecksTheStoredPathAgain(t *testing.T) {
 	} {
 		t.Run(tc.stored, func(t *testing.T) {
 			f := callbackFixture(t)
-			require.NoError(t, f.states.Issue(testCtx(t), "state-abc", time.Minute, tc.stored))
+			require.NoError(t, f.states.Issue(testCtx(t), "state-abc", time.Minute, authn.LoginAsked{ReturnPath: tc.stored, AgeConfirmed: true}))
 
 			rec := f.callback(t, "state-abc")
 

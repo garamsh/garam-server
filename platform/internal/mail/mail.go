@@ -7,8 +7,10 @@ package mail
 
 import (
 	"crypto/sha256"
+	"log/slog"
 	"net/mail"
 	"strings"
+	"unicode"
 
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -16,7 +18,7 @@ import (
 // Message is one mail to one address, in plain text and in HTML, which
 // a reader's mail program chooses between.
 type Message struct {
-	To      string
+	To      Address
 	Subject string
 	Text    string
 	HTML    string
@@ -82,24 +84,52 @@ var ErrAddressInvalid = errorx.New(errorx.KindInvalidArgument, "email must be on
 // path less its angle brackets).
 const maxAddressLength = 254
 
+// Address is one address in the one form garam hashes, compares and mails
+// to (garam ADR-0421 decision 4): ASCII, in small letters, with nothing
+// round it. ParseAddress alone makes one. Every way the standard library
+// renders a value renders this one as a mark, so a log line that meets
+// it carries no address.
+type Address struct{ mailbox string }
+
+// redacted is what an Address renders as, in every form.
+const redacted = "[address]"
+
+func (Address) String() string               { return redacted }
+func (Address) GoString() string             { return redacted }
+func (Address) LogValue() slog.Value         { return slog.StringValue(redacted) }
+func (Address) MarshalJSON() ([]byte, error) { return []byte(`"` + redacted + `"`), nil }
+
+// Mailbox answers the address itself, to hand to a mail service.
+func (a Address) Mailbox() string { return a.mailbox }
+
 // ParseAddress reads s as one bare address, such as name@example.com,
-// with no display name, and answers it as written less surrounding
-// space.
-func ParseAddress(s string) (string, error) {
-	s = strings.TrimSpace(s)
-	if s == "" || len(s) > maxAddressLength {
-		return "", ErrAddressInvalid
+// with no display name. The spaces round it go and its letters are made
+// small: the domain is case-insensitive by rule and the local part is by
+// every mail service garam is likely to meet. One with a byte beyond
+// ASCII is refused and never folded, since a letter that only looks like
+// another would lead a mail to a mailbox that is not the one hashed.
+func ParseAddress(s string) (Address, error) {
+	s = strings.Trim(s, " \t\r\n")
+	if s == "" || len(s) > maxAddressLength || strings.ContainsFunc(s, func(r rune) bool { return r > unicode.MaxASCII }) {
+		return Address{}, ErrAddressInvalid
 	}
 	a, err := mail.ParseAddress(s)
 	if err != nil || a.Name != "" || a.Address != s {
-		return "", ErrAddressInvalid
+		return Address{}, ErrAddressInvalid
 	}
-	return a.Address, nil
+	return Address{mailbox: strings.ToLower(s)}, nil
 }
 
-// HashOf answers the Hash of address. The domain is case-insensitive
-// by rule and the local part is by every mail service garam is likely
-// to meet, so the whole address is folded to lower case first.
-func HashOf(address string) Hash {
-	return sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(address))))
+// HashOf answers the Hash of a.
+func HashOf(a Address) Hash { return sha256.Sum256([]byte(a.mailbox)) }
+
+// CountedAs answers the Hash the mails to a are counted by: that of a
+// without what stands after a `+`, which many mail services deliver to
+// one mailbox.
+func CountedAs(a Address) Hash {
+	at := strings.LastIndexByte(a.mailbox, '@')
+	if plus := strings.IndexByte(a.mailbox[:max(at, 0)], '+'); plus > 0 {
+		a.mailbox = a.mailbox[:plus] + a.mailbox[at:]
+	}
+	return HashOf(a)
 }

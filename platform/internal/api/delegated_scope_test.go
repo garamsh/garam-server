@@ -44,17 +44,7 @@ func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 	d := newDelegatedRead(t, deskSession{})
 	allowEverything := func(policydecision.Question) bool { return true }
 	d.f.probe, d.f.grants = allowEverything, allowEverything
-	store := &memoryProducts{}
-	d.f.server.WithProducts(store).WithMarket(store).
-		WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent)}).
-		WithChat(struct{ chat.Store }{}).
-		WithContacts(contact.NewService(struct{ contact.Store }{}), nil).
-		WithTeamMail(teammail.NewService(struct{ teammail.Store }{})).WithPresence(struct{ presence.Store }{}).
-		WithOrgEvents(struct{ orgevent.Store }{}).WithBotUsage(struct{ bot.UsageStore }{}).
-		WithTrustPolicies(struct{ bot.TrustPolicyStore }{}).
-		WithBotRecords(struct{ botrecord.Store }{}, memoryPlaces{}).
-		WithConnections(connection.NewService(newMemConnections(), connection.Config{})).
-		WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}), botplugin.Config{}))
+	d.f.withEveryStore()
 
 	// The one operation that reads its body before it asks who calls.
 	bodies := map[string]string{"setOperatorControlEndpoint": `{"url":"https://control.example"}`}
@@ -81,6 +71,23 @@ func TestDelegatedToken_NoOperationServesOneItsScopeDoesNotName(t *testing.T) {
 		}
 	}
 	assert.NotZero(t, taken, "control: some operation takes a delegated token")
+}
+
+// withEveryStore gives the server a store for each of its routes, so
+// that a route is refused for its caller and not for what is missing.
+func (f *fixture) withEveryStore() {
+	store := &memoryProducts{}
+	f.server.WithProducts(store).WithMarket(store).
+		WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent)}).
+		WithChat(struct{ chat.Store }{}).
+		WithContacts(contact.NewService(struct{ contact.Store }{}), nil).
+		WithTeamMail(teammail.NewService(struct{ teammail.Store }{})).WithPresence(struct{ presence.Store }{}).
+		WithOrgEvents(struct{ orgevent.Store }{}).WithBotUsage(struct{ bot.UsageStore }{}).
+		WithTrustPolicies(struct{ bot.TrustPolicyStore }{}).
+		WithBotRecords(struct{ botrecord.Store }{}, memoryPlaces{}).
+		WithConnections(connection.NewService(newMemConnections(), connection.Config{})).
+		WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}), botplugin.Config{})).
+		WithAccounts(&fakeAccounts{f: f})
 }
 
 // refusedForScope says whether body is the refusal of a token whose

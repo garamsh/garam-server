@@ -36,9 +36,10 @@ const (
 	// everywhere. It is loose, so that no client fills it alone and keeps
 	// the account's holder out.
 	MaxPasswordAttemptsPerName = 500
-	// MaxPasswordChangeAttemptsPerAccount bounds the changes of one
-	// account's password by all of its sign-ins.
-	MaxPasswordChangeAttemptsPerAccount = 100
+	// MaxPasswordAttemptsPerAccount bounds the changes of one account's
+	// password by all of its sign-ins, and apart from them the sign-ins to
+	// it from all of its known browsers.
+	MaxPasswordAttemptsPerAccount = 100
 )
 
 // ErrAttemptsBusy answers an attempt that waited for others being
@@ -58,8 +59,9 @@ type Client struct {
 // PasswordAttempt is one password verification and whose it is.
 type PasswordAttempt struct {
 	ID string
-	// Client is where a sign-in came from, zero for a password change,
-	// which is counted for its sign-in and its account alone.
+	// Client is where a sign-in came from. It is zero for a password
+	// change and a sign-in from a known browser, which are counted for
+	// Holder and Name alone, so no stranger's tries stop one.
 	Client Client
 	// Holder is what MaxPasswordAttemptsPerHolder is counted for. It is a
 	// hash, as what is typed as a username may be a password.
@@ -76,6 +78,12 @@ func NewSignInAttempt(id string, client Client, username string) PasswordAttempt
 		Holder: holderOf("sign-in", client.Address, username), Name: holderOf("name", "", username)}
 }
 
+// NewKnownAttempt is a sign-in as username from browser, a KnownBrowser
+// of the account it names.
+func NewKnownAttempt(id, browser, username string) PasswordAttempt {
+	return PasswordAttempt{ID: id, Holder: holderOf("browser", browser, ""), Name: holderOf("known", "", username)}
+}
+
 // NewChangeAttempt is a change of account's password under signIn, a
 // Session.SignIn, so that opening more sessions from one sign-in opens no
 // more tries.
@@ -83,13 +91,13 @@ func NewChangeAttempt(id, signIn, account string) PasswordAttempt {
 	return PasswordAttempt{ID: id, Holder: holderOf("change", signIn, ""), Name: holderOf("account", "", account)}
 }
 
-// IsChange reports whether a is a password change and not a sign-in.
-func (a PasswordAttempt) IsChange() bool { return a.Client.Address == "" }
+// Apart reports whether a is counted for its Holder and its Name alone.
+func (a PasswordAttempt) Apart() bool { return a.Client.Address == "" }
 
 // MaxPerName is the bound a.Name is held to.
 func (a PasswordAttempt) MaxPerName() int64 {
-	if a.IsChange() {
-		return MaxPasswordChangeAttemptsPerAccount
+	if a.Apart() {
+		return MaxPasswordAttemptsPerAccount
 	}
 	return MaxPasswordAttemptsPerName
 }

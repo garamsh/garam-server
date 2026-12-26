@@ -390,6 +390,10 @@ conversation and no other
   more, so `chat.SweepOrphanedTurns`, run by `serve machine`
   (`platform/internal/cli/machine.go`), ends its open turns with the
   notice every 30 seconds.
+- **What ends a turn and what deletes a chat lock in one order**: the
+  turns, then the organization's chat (`LockOrgChat`). A deletion that
+  finds a turn posted after it locked the others, and held, lets go of
+  its locks and starts again.
 - **A deleted chat is forgotten between tasks.** The process reads the
   conversation names to forget from `listBotChatForgets` and drops each
   with `ackBotChatForget` once its workspace says the records are gone
@@ -399,10 +403,26 @@ conversation and no other
   turn; a second reply answers the first. A reply writes no turn, and a
   turn is written only for a person's message, so no answer returns to
   a bot.
-- **What the bot does for a turn is not kept yet.** Decided and not
-  built: the turn keeps its work's name, steps and output, sealed, shows
-  them to the person of the conversation alone, and that person can stop
-  it ([ADR-0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)).
+- **A turn's work is stored sealed**: its name, how far it got and a
+  row for each step, the words and output of them under the
+  organization's space key with an information string of the
+  conversation's own. The rows go with the turn, so with its chat. A
+  step keeps 32 KiB of output and a work 256 KiB and 200 steps, the
+  oldest ended going first, and `serve api` removes output after 7 days.
+  Where the key cannot be had the words are dropped and the state kept.
+  The resealing knows these rows and leaves them sealed when the pages
+  are unsealed.
+- **The bot's process reports the work** with `reportBotChatWork`, under
+  the claim the turn was handed out with, and holds
+  `watchBotChatTurn` while it runs it
+  ([ADR-0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)).
+  Both answer whether the person is watching, whether to stop and
+  whether the turn is gone. A turn stopped more than 30 seconds ago
+  takes no report and no reply, and is not handed out again. A report
+  of an acknowledged turn changes nothing. `serve machine` derives the
+  keys of conversations from a space's and no other. **Decided and not
+  built:** nothing sets a turn as watched or stopped, and no route shows
+  a work.
 - A turn is not signed: it reaches the bot only over its binding's
   origin, in answer to its own token.
 - garam's `api/machine.yaml` §pollBotChat and §replyBotChat are

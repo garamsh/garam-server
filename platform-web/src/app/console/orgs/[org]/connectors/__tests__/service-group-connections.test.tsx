@@ -88,7 +88,7 @@ describe("the services group's connections", () => {
     await userEvent.click(
       within(eng).getByRole("button", { name: "Issue tracker" }),
     );
-    expect(within(eng).getByText("sam")).toBeInTheDocument();
+    expect(within(eng).getByText("Former member")).toBeInTheDocument();
     expect(
       within(eng).getByRole("button", { name: "Disconnect eng-tracker" }),
     ).toBeInTheDocument();

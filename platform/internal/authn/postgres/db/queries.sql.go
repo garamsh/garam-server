@@ -11,6 +11,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const abandonEmailCode = `-- name: AbandonEmailCode :exec
+UPDATE email_codes SET spent_at = now() WHERE flow_hash = $1 AND spent_at IS NULL
+`
+
+func (q *Queries) AbandonEmailCode(ctx context.Context, flowHash []byte) error {
+	_, err := q.db.Exec(ctx, abandonEmailCode, flowHash)
+	return err
+}
+
 const boundLockWait = `-- name: BoundLockWait :exec
 SELECT set_config('lock_timeout', $1::text, true)
 `
@@ -70,14 +79,19 @@ func (q *Queries) ChangePassword(ctx context.Context, arg ChangePasswordParams) 
 
 const consumeOAuthState = `-- name: ConsumeOAuthState :one
 DELETE FROM oauth_states WHERE state_hash = $1 AND expires_at > now()
-RETURNING return_path
+RETURNING return_path, age_confirmed
 `
 
-func (q *Queries) ConsumeOAuthState(ctx context.Context, stateHash string) (pgtype.Text, error) {
+type ConsumeOAuthStateRow struct {
+	ReturnPath   pgtype.Text
+	AgeConfirmed bool
+}
+
+func (q *Queries) ConsumeOAuthState(ctx context.Context, stateHash string) (ConsumeOAuthStateRow, error) {
 	row := q.db.QueryRow(ctx, consumeOAuthState, stateHash)
-	var return_path pgtype.Text
-	err := row.Scan(&return_path)
-	return return_path, err
+	var i ConsumeOAuthStateRow
+	err := row.Scan(&i.ReturnPath, &i.AgeConfirmed)
+	return i, err
 }
 
 const createCLISession = `-- name: CreateCLISession :exec
@@ -202,6 +216,70 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	return err
 }
 
+const createSessionByPassword = `-- name: CreateSessionByPassword :execrows
+WITH held AS (
+    SELECT p.user_grn FROM password_credentials p
+    WHERE p.user_grn = $4 AND p.verifier = $5 FOR SHARE
+), pruned AS (
+    DELETE FROM sessions WHERE expires_at <= now()
+        AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
+)
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at)
+SELECT $1, held.user_grn, $2, $3 FROM held
+`
+
+type CreateSessionByPasswordParams struct {
+	TokenHash string
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	UserGrn   string
+	Held      string
+}
+
+// A session made by a password holds the verifier that was checked until
+// it is written, and waits for one that is being replaced: it is made
+// under the password there is or not at all.
+func (q *Queries) CreateSessionByPassword(ctx context.Context, arg CreateSessionByPasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createSessionByPassword,
+		arg.TokenHash,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+		arg.UserGrn,
+		arg.Held,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const createSignIn = `-- name: CreateSignIn :execrows
+INSERT INTO user_sign_ins (kind, value_hash, user_grn, created_at)
+SELECT $1, $2, $3, now()
+WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = $4::text)
+ON CONFLICT DO NOTHING
+`
+
+type CreateSignInParams struct {
+	Kind      string
+	ValueHash []byte
+	UserGrn   string
+	Former    pgtype.Text
+}
+
+func (q *Queries) CreateSignIn(ctx context.Context, arg CreateSignInParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createSignIn,
+		arg.Kind,
+		arg.ValueHash,
+		arg.UserGrn,
+		arg.Former,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const decideDeviceAuthorization = `-- name: DecideDeviceAuthorization :execrows
 UPDATE device_authorizations
 SET decision = $2, user_grn = $3, decided_at = now()
@@ -243,6 +321,90 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash string) error {
 	return err
 }
 
+const emailCodeHasRoom = `-- name: EmailCodeHasRoom :one
+SELECT ((SELECT count(*) FROM email_codes c WHERE c.count_hash = $1 AND c.known = $2 AND c.created_at > now() - interval '1 hour') < $3::bigint
+    AND (SELECT count(*) FROM email_codes c WHERE c.count_hash = $1 AND c.known = $2 AND c.created_at > now() - interval '1 day') < $4::bigint
+    AND ($5::text = '' OR (
+        (SELECT count(*) FROM email_codes c WHERE c.client = $5 AND c.created_at > now() - interval '1 hour') < $6::bigint
+        AND (SELECT count(*) FROM email_codes c WHERE c.client = $5 AND c.created_at > now() - interval '1 day') < $7::bigint))
+    AND ($8::text = '' OR (
+        (SELECT count(*) FROM email_codes c WHERE c.network = $8 AND c.created_at > now() - interval '1 hour') < $9::bigint
+        AND (SELECT count(*) FROM email_codes c WHERE c.network = $8 AND c.created_at > now() - interval '1 day') < $10::bigint))
+    AND (SELECT count(*) FROM email_codes c WHERE c.created_at > now() - interval '1 hour') < $11::bigint
+    AND (SELECT count(*) FROM email_codes c WHERE c.created_at > now() - interval '1 day') < $12::bigint)::boolean AS room
+`
+
+type EmailCodeHasRoomParams struct {
+	CountHash      []byte
+	Known          bool
+	PerAddressHour int64
+	PerAddressDay  int64
+	Client         string
+	PerClientHour  int64
+	PerClientDay   int64
+	Network        string
+	PerNetworkHour int64
+	PerNetworkDay  int64
+	InAllHour      int64
+	InAllDay       int64
+}
+
+// Whether each bound of a code has room (garam ADR-0421 decision 10). A
+// known browser's is counted for its address apart from a stranger's, for
+// no client, and up to the whole of the deployment's hour and day.
+func (q *Queries) EmailCodeHasRoom(ctx context.Context, arg EmailCodeHasRoomParams) (bool, error) {
+	row := q.db.QueryRow(ctx, emailCodeHasRoom,
+		arg.CountHash,
+		arg.Known,
+		arg.PerAddressHour,
+		arg.PerAddressDay,
+		arg.Client,
+		arg.PerClientHour,
+		arg.PerClientDay,
+		arg.Network,
+		arg.PerNetworkHour,
+		arg.PerNetworkDay,
+		arg.InAllHour,
+		arg.InAllDay,
+	)
+	var room bool
+	err := row.Scan(&room)
+	return room, err
+}
+
+const findSignIn = `-- name: FindSignIn :one
+WITH held AS (
+    SELECT s.user_grn FROM user_sign_ins s
+    WHERE s.kind = $1 AND s.value_hash = $2
+), taken AS (
+    INSERT INTO user_sign_ins (kind, value_hash, user_grn, created_at)
+    SELECT $1, $2, u.grn, now() FROM users u
+    WHERE u.grn = $3::text
+      AND NOT EXISTS (SELECT 1 FROM held)
+      AND NOT EXISTS (SELECT 1 FROM user_sign_ins s WHERE s.user_grn = u.grn)
+    ON CONFLICT (kind, value_hash) DO UPDATE SET user_grn = user_sign_ins.user_grn
+    RETURNING user_grn
+)
+SELECT user_grn FROM held UNION ALL SELECT user_grn FROM taken
+`
+
+type FindSignInParams struct {
+	Kind      string
+	ValueHash []byte
+	Former    pgtype.Text
+}
+
+// FindSignIn answers the account a way to sign in leads to. An account
+// with the way's former identifier and no way yet is given this one, by
+// the same statement: of two at once, the second waits and answers the
+// row of the first.
+func (q *Queries) FindSignIn(ctx context.Context, arg FindSignInParams) (string, error) {
+	row := q.db.QueryRow(ctx, findSignIn, arg.Kind, arg.ValueHash, arg.Former)
+	var user_grn string
+	err := row.Scan(&user_grn)
+	return user_grn, err
+}
+
 const getPasswordCredential = `-- name: GetPasswordCredential :one
 SELECT verifier FROM password_credentials WHERE user_grn = $1
 `
@@ -255,56 +417,120 @@ func (q *Queries) GetPasswordCredential(ctx context.Context, userGrn string) (st
 }
 
 const getSession = `-- name: GetSession :one
-SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at FROM sessions WHERE token_hash = $1 AND expires_at > now()
+SELECT s.token_hash, s.user_grn, s.created_at, s.expires_at, s.id, s.kind, s.name, s.refresh_hash, s.refresh_expires_at, s.signed_in_from, s.cnf_jkt, s.device_name, s.last_used_at, coalesce(o.created_at, s.created_at)::timestamptz AS signed_in_at,
+       (u.deletion_requested_at IS NOT NULL)::boolean AS closing
+FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
+WHERE s.token_hash = $1 AND s.expires_at > now()
 `
 
-func (q *Queries) GetSession(ctx context.Context, tokenHash string) (Session, error) {
+type GetSessionRow struct {
+	Session    Session
+	SignedInAt pgtype.Timestamptz
+	Closing    bool
+}
+
+// A session is read with whether its account is being deleted, which the
+// store refuses it for (garam ADR-0420), and with when its person signed
+// in: a web client's session was opened from that sign-in.
+func (q *Queries) GetSession(ctx context.Context, tokenHash string) (GetSessionRow, error) {
 	row := q.db.QueryRow(ctx, getSession, tokenHash)
-	var i Session
+	var i GetSessionRow
 	err := row.Scan(
-		&i.TokenHash,
-		&i.UserGrn,
-		&i.CreatedAt,
-		&i.ExpiresAt,
-		&i.ID,
-		&i.Kind,
-		&i.Name,
-		&i.RefreshHash,
-		&i.RefreshExpiresAt,
-		&i.SignedInFrom,
-		&i.CnfJkt,
-		&i.DeviceName,
-		&i.LastUsedAt,
+		&i.Session.TokenHash,
+		&i.Session.UserGrn,
+		&i.Session.CreatedAt,
+		&i.Session.ExpiresAt,
+		&i.Session.ID,
+		&i.Session.Kind,
+		&i.Session.Name,
+		&i.Session.RefreshHash,
+		&i.Session.RefreshExpiresAt,
+		&i.Session.SignedInFrom,
+		&i.Session.CnfJkt,
+		&i.Session.DeviceName,
+		&i.Session.LastUsedAt,
+		&i.SignedInAt,
+		&i.Closing,
 	)
 	return i, err
 }
 
 const getSessionByID = `-- name: GetSessionByID :one
-SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at FROM sessions WHERE id = $1 AND expires_at > now()
+SELECT s.token_hash, s.user_grn, s.created_at, s.expires_at, s.id, s.kind, s.name, s.refresh_hash, s.refresh_expires_at, s.signed_in_from, s.cnf_jkt, s.device_name, s.last_used_at, coalesce(o.created_at, s.created_at)::timestamptz AS signed_in_at,
+       (u.deletion_requested_at IS NOT NULL)::boolean AS closing
+FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
+WHERE s.id = $1 AND s.expires_at > now()
 `
+
+type GetSessionByIDRow struct {
+	Session    Session
+	SignedInAt pgtype.Timestamptz
+	Closing    bool
+}
 
 // A token the issuer signed names the session it was exchanged from by
 // id, and introspection asks whether that row is still live
 // (ADR-0141).
-func (q *Queries) GetSessionByID(ctx context.Context, id pgtype.UUID) (Session, error) {
+func (q *Queries) GetSessionByID(ctx context.Context, id pgtype.UUID) (GetSessionByIDRow, error) {
 	row := q.db.QueryRow(ctx, getSessionByID, id)
-	var i Session
+	var i GetSessionByIDRow
 	err := row.Scan(
-		&i.TokenHash,
-		&i.UserGrn,
-		&i.CreatedAt,
-		&i.ExpiresAt,
-		&i.ID,
-		&i.Kind,
-		&i.Name,
-		&i.RefreshHash,
-		&i.RefreshExpiresAt,
-		&i.SignedInFrom,
-		&i.CnfJkt,
-		&i.DeviceName,
-		&i.LastUsedAt,
+		&i.Session.TokenHash,
+		&i.Session.UserGrn,
+		&i.Session.CreatedAt,
+		&i.Session.ExpiresAt,
+		&i.Session.ID,
+		&i.Session.Kind,
+		&i.Session.Name,
+		&i.Session.RefreshHash,
+		&i.Session.RefreshExpiresAt,
+		&i.Session.SignedInFrom,
+		&i.Session.CnfJkt,
+		&i.Session.DeviceName,
+		&i.Session.LastUsedAt,
+		&i.SignedInAt,
+		&i.Closing,
 	)
 	return i, err
+}
+
+const giveBackEmailCodeTry = `-- name: GiveBackEmailCodeTry :exec
+UPDATE email_codes SET tries = tries - 1 WHERE flow_hash = $1 AND tries > 0
+`
+
+func (q *Queries) GiveBackEmailCodeTry(ctx context.Context, flowHash []byte) error {
+	_, err := q.db.Exec(ctx, giveBackEmailCodeTry, flowHash)
+	return err
+}
+
+const insertEmailCode = `-- name: InsertEmailCode :exec
+INSERT INTO email_codes (flow_hash, code_hash, address_hash, count_hash, client, network, known, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, now() + make_interval(secs => $8::double precision))
+`
+
+type InsertEmailCodeParams struct {
+	FlowHash    []byte
+	CodeHash    []byte
+	AddressHash []byte
+	CountHash   []byte
+	Client      string
+	Network     string
+	Known       bool
+	TtlSeconds  float64
+}
+
+func (q *Queries) InsertEmailCode(ctx context.Context, arg InsertEmailCodeParams) error {
+	_, err := q.db.Exec(ctx, insertEmailCode,
+		arg.FlowHash,
+		arg.CodeHash,
+		arg.AddressHash,
+		arg.CountHash,
+		arg.Client,
+		arg.Network,
+		arg.Known,
+		arg.TtlSeconds,
+	)
+	return err
 }
 
 const insertPasswordAttempt = `-- name: InsertPasswordAttempt :exec
@@ -355,6 +581,30 @@ func (q *Queries) InsertSignUpAttempt(ctx context.Context, arg InsertSignUpAttem
 	return err
 }
 
+const isKnownBrowser = `-- name: IsKnownBrowser :one
+SELECT EXISTS (SELECT 1 FROM known_browsers
+    WHERE token_hash = $1 AND kind = $2 AND value_hash = $3 AND last_used_at > $4)
+`
+
+type IsKnownBrowserParams struct {
+	TokenHash []byte
+	Kind      string
+	ValueHash []byte
+	Since     pgtype.Timestamptz
+}
+
+func (q *Queries) IsKnownBrowser(ctx context.Context, arg IsKnownBrowserParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isKnownBrowser,
+		arg.TokenHash,
+		arg.Kind,
+		arg.ValueHash,
+		arg.Since,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const issueAuthorizationCode = `-- name: IssueAuthorizationCode :execrows
 WITH pruned AS (
     DELETE FROM oauth_authorization_codes WHERE expires_at <= now()
@@ -362,8 +612,9 @@ WITH pruned AS (
 INSERT INTO oauth_authorization_codes (code_hash, session_id, client_id, redirect_uri, code_challenge, nonce, scope, expires_at)
 SELECT $1, coalesce(s.signed_in_from, s.id), $2, $3,
        $4, $5, $6, $7
-FROM sessions s
+FROM sessions s JOIN users u ON u.grn = s.user_grn
 WHERE s.token_hash = $8 AND s.expires_at > now() AND s.kind = 'browser'
+  AND u.deletion_requested_at IS NULL
 `
 
 type IssueAuthorizationCodeParams struct {
@@ -379,7 +630,8 @@ type IssueAuthorizationCodeParams struct {
 
 // An authorization code is issued on a live browser session and names
 // the sign-in that session belongs to, so every session a code opens
-// is one step from a sign-in (garam ADR 0340). A token naming no live browser session writes nothing.
+// is one step from a sign-in (garam ADR 0340). A token naming no live
+// browser session, or one of an account being deleted, writes nothing.
 func (q *Queries) IssueAuthorizationCode(ctx context.Context, arg IssueAuthorizationCodeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, issueAuthorizationCode,
 		arg.CodeHash,
@@ -439,16 +691,17 @@ const issueOAuthState = `-- name: IssueOAuthState :execrows
 WITH pruned AS (
     DELETE FROM oauth_states WHERE expires_at <= now()
 )
-INSERT INTO oauth_states (state_hash, expires_at, return_path)
-SELECT $1, $2, $3
-WHERE (SELECT count(*) FROM oauth_states live WHERE live.expires_at > now()) < $4::bigint
+INSERT INTO oauth_states (state_hash, expires_at, return_path, age_confirmed)
+SELECT $1, $2, $3, $4
+WHERE (SELECT count(*) FROM oauth_states live WHERE live.expires_at > now()) < $5::bigint
 `
 
 type IssueOAuthStateParams struct {
-	StateHash  string
-	ExpiresAt  pgtype.Timestamptz
-	ReturnPath pgtype.Text
-	MaxLive    int64
+	StateHash    string
+	ExpiresAt    pgtype.Timestamptz
+	ReturnPath   pgtype.Text
+	AgeConfirmed bool
+	MaxLive      int64
 }
 
 // Issuing writes nothing once max_live states are live, which is what
@@ -464,12 +717,44 @@ func (q *Queries) IssueOAuthState(ctx context.Context, arg IssueOAuthStateParams
 		arg.StateHash,
 		arg.ExpiresAt,
 		arg.ReturnPath,
+		arg.AgeConfirmed,
 		arg.MaxLive,
 	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const keepKnownBrowser = `-- name: KeepKnownBrowser :exec
+INSERT INTO known_browsers (token_hash, kind, value_hash, last_used_at) VALUES ($1, $2, $3, now())
+ON CONFLICT (token_hash) DO UPDATE
+SET kind = EXCLUDED.kind, value_hash = EXCLUDED.value_hash, last_used_at = EXCLUDED.last_used_at
+`
+
+type KeepKnownBrowserParams struct {
+	TokenHash []byte
+	Kind      string
+	ValueHash []byte
+}
+
+func (q *Queries) KeepKnownBrowser(ctx context.Context, arg KeepKnownBrowserParams) error {
+	_, err := q.db.Exec(ctx, keepKnownBrowser, arg.TokenHash, arg.Kind, arg.ValueHash)
+	return err
+}
+
+const keepSignInAddress = `-- name: KeepSignInAddress :exec
+INSERT INTO sign_in_addresses (user_grn, address_hash, recorded_at) VALUES ($1, $2, now())
+`
+
+type KeepSignInAddressParams struct {
+	UserGrn     string
+	AddressHash []byte
+}
+
+func (q *Queries) KeepSignInAddress(ctx context.Context, arg KeepSignInAddressParams) error {
+	_, err := q.db.Exec(ctx, keepSignInAddress, arg.UserGrn, arg.AddressHash)
+	return err
 }
 
 const listUserSessions = `-- name: ListUserSessions :many
@@ -557,6 +842,18 @@ func (q *Queries) LockDeviceAuthorization(ctx context.Context, deviceCodeHash st
 	return i, err
 }
 
+const lockPassword = `-- name: LockPassword :exec
+SELECT 1 FROM password_credentials WHERE user_grn = $1 FOR UPDATE
+`
+
+// Holds an account's password until the transaction ends. What ends the
+// account's sessions afterwards is a statement of its own, so it sees one
+// made under the old password while this waited.
+func (q *Queries) LockPassword(ctx context.Context, userGrn string) error {
+	_, err := q.db.Exec(ctx, lockPassword, userGrn)
+	return err
+}
+
 const openSessionOfSignIn = `-- name: OpenSessionOfSignIn :one
 INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_from)
 SELECT $1, s.user_grn, $2, s.expires_at, s.id
@@ -620,8 +917,9 @@ type PasswordAttemptHasRoomParams struct {
 
 // Whether each bound of a password verification has room (ADR-0415).
 // What lapsed is counted in none, and this deletes nothing. A password
-// change has no client, so it is counted for its holder and its name
-// alone, and no sign-in's bound counts it.
+// change and a sign-in from a known browser have no client, so each is
+// counted for its holder and its name alone, and no other bound counts
+// it.
 func (q *Queries) PasswordAttemptHasRoom(ctx context.Context, arg PasswordAttemptHasRoomParams) (bool, error) {
 	row := q.db.QueryRow(ctx, passwordAttemptHasRoom,
 		arg.Holder,
@@ -638,6 +936,26 @@ func (q *Queries) PasswordAttemptHasRoom(ctx context.Context, arg PasswordAttemp
 	var room bool
 	err := row.Scan(&room)
 	return room, err
+}
+
+const pruneEmailCodes = `-- name: PruneEmailCodes :exec
+DELETE FROM email_codes WHERE flow_hash IN (
+    SELECT counted.flow_hash FROM email_codes counted WHERE counted.created_at <= now() - interval '1 day' FOR UPDATE SKIP LOCKED)
+`
+
+func (q *Queries) PruneEmailCodes(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, pruneEmailCodes)
+	return err
+}
+
+const pruneKnownBrowsers = `-- name: PruneKnownBrowsers :exec
+DELETE FROM known_browsers WHERE token_hash IN (
+    SELECT lapsed.token_hash FROM known_browsers lapsed WHERE lapsed.last_used_at <= $1 FOR UPDATE SKIP LOCKED)
+`
+
+func (q *Queries) PruneKnownBrowsers(ctx context.Context, lastUsedAt pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, pruneKnownBrowsers, lastUsedAt)
+	return err
 }
 
 const prunePasswordAttempts = `-- name: PrunePasswordAttempts :exec
@@ -662,12 +980,29 @@ func (q *Queries) PruneSignUpAttempts(ctx context.Context) error {
 	return err
 }
 
+const readOAuthState = `-- name: ReadOAuthState :one
+SELECT return_path, age_confirmed FROM oauth_states WHERE state_hash = $1 AND expires_at > now()
+`
+
+type ReadOAuthStateRow struct {
+	ReturnPath   pgtype.Text
+	AgeConfirmed bool
+}
+
+func (q *Queries) ReadOAuthState(ctx context.Context, stateHash string) (ReadOAuthStateRow, error) {
+	row := q.db.QueryRow(ctx, readOAuthState, stateHash)
+	var i ReadOAuthStateRow
+	err := row.Scan(&i.ReturnPath, &i.AgeConfirmed)
+	return i, err
+}
+
 const refreshCLISession = `-- name: RefreshCLISession :one
 UPDATE sessions
 SET token_hash = $1, expires_at = $2,
     refresh_hash = $3, refresh_expires_at = $4
 WHERE refresh_hash = $5 AND refresh_expires_at > now() AND kind = 'cli'
   AND cnf_jkt IS NULL AND (name IS NULL OR name <> ALL($6::text[]))
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sessions.user_grn AND u.deletion_requested_at IS NOT NULL)
 RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
 `
 
@@ -717,6 +1052,7 @@ SET token_hash = $1, expires_at = $2,
     last_used_at = now()
 WHERE refresh_hash = $5 AND refresh_expires_at > now() AND kind = 'cli'
   AND cnf_jkt = $6 AND name = $7
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sessions.user_grn AND u.deletion_requested_at IS NOT NULL)
 RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
 `
 
@@ -768,7 +1104,7 @@ func (q *Queries) ReleasePasswordAttempt(ctx context.Context, attemptID string) 
 	return err
 }
 
-const replacePasswordVerifier = `-- name: ReplacePasswordVerifier :exec
+const replacePasswordVerifier = `-- name: ReplacePasswordVerifier :execrows
 UPDATE password_credentials SET verifier = $1, updated_at = $2
 WHERE user_grn = $3 AND verifier = $4
 `
@@ -782,14 +1118,51 @@ type ReplacePasswordVerifierParams struct {
 
 // A re-hash writes only over the verifier the sign-in checked: a
 // password changed in between keeps the new one.
-func (q *Queries) ReplacePasswordVerifier(ctx context.Context, arg ReplacePasswordVerifierParams) error {
-	_, err := q.db.Exec(ctx, replacePasswordVerifier,
+func (q *Queries) ReplacePasswordVerifier(ctx context.Context, arg ReplacePasswordVerifierParams) (int64, error) {
+	result, err := q.db.Exec(ctx, replacePasswordVerifier,
 		arg.Verifier,
 		arg.UpdatedAt,
 		arg.UserGrn,
 		arg.Held,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resetPassword = `-- name: ResetPassword :execrows
+WITH changed AS (
+    UPDATE password_credentials SET verifier = $1, updated_at = now()
+    WHERE user_grn = $2::text
+    RETURNING user_grn
+), ended AS (
+    DELETE FROM sessions s USING changed WHERE s.user_grn = changed.user_grn
+), approvals AS (
+    DELETE FROM device_authorizations d USING changed WHERE d.user_grn = changed.user_grn
+), previews AS (
+    DELETE FROM preview_sessions p USING changed WHERE p.user_grn = changed.user_grn
+), forgotten AS (
+    DELETE FROM known_browsers k USING changed, user_sign_ins s
+    WHERE s.user_grn = changed.user_grn AND k.kind = s.kind AND k.value_hash = s.value_hash
+)
+INSERT INTO audit_account_events (subject_grn, change)
+SELECT user_grn, 'password_reset' FROM changed
+`
+
+type ResetPasswordParams struct {
+	Verifier string
+	UserGrn  string
+}
+
+// A password replaced by a code ends every sign-in, as ChangePassword
+// ends every other, and no browser stays known for the account.
+func (q *Queries) ResetPassword(ctx context.Context, arg ResetPasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resetPassword, arg.Verifier, arg.UserGrn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeUserSession = `-- name: RevokeUserSession :execrows
@@ -885,6 +1258,37 @@ func (q *Queries) SpendAuthorizationCode(ctx context.Context, codeHash string) (
 	return i, err
 }
 
+const spendEmailCodes = `-- name: SpendEmailCodes :many
+WITH unspent AS (
+    SELECT c.flow_hash FROM email_codes c WHERE c.address_hash = $1 AND c.spent_at IS NULL ORDER BY c.flow_hash FOR UPDATE
+)
+UPDATE email_codes c SET spent_at = now() FROM unspent WHERE c.flow_hash = unspent.flow_hash
+RETURNING c.flow_hash
+`
+
+// Spends every code of an address and answers whose were still good. The
+// rows are locked in one order, so of two that spend them at once one
+// waits and finds none.
+func (q *Queries) SpendEmailCodes(ctx context.Context, addressHash []byte) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, spendEmailCodes, addressHash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var flow_hash []byte
+		if err := rows.Scan(&flow_hash); err != nil {
+			return nil, err
+		}
+		items = append(items, flow_hash)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchDeviceAuthorization = `-- name: TouchDeviceAuthorization :exec
 UPDATE device_authorizations SET last_polled_at = clock_timestamp(), interval_seconds = $2
 WHERE device_code_hash = $1
@@ -898,4 +1302,29 @@ type TouchDeviceAuthorizationParams struct {
 func (q *Queries) TouchDeviceAuthorization(ctx context.Context, arg TouchDeviceAuthorizationParams) error {
 	_, err := q.db.Exec(ctx, touchDeviceAuthorization, arg.DeviceCodeHash, arg.IntervalSeconds)
 	return err
+}
+
+const tryEmailCode = `-- name: TryEmailCode :one
+UPDATE email_codes SET tries = tries + 1
+WHERE flow_hash = $1 AND tries < $2::integer AND spent_at IS NULL AND expires_at > now()
+RETURNING address_hash, code_hash
+`
+
+type TryEmailCodeParams struct {
+	FlowHash []byte
+	MaxTries int32
+}
+
+type TryEmailCodeRow struct {
+	AddressHash []byte
+	CodeHash    []byte
+}
+
+// A try is counted before the code is compared, so of many at once no
+// more than the bound are.
+func (q *Queries) TryEmailCode(ctx context.Context, arg TryEmailCodeParams) (TryEmailCodeRow, error) {
+	row := q.db.QueryRow(ctx, tryEmailCode, arg.FlowHash, arg.MaxTries)
+	var i TryEmailCodeRow
+	err := row.Scan(&i.AddressHash, &i.CodeHash)
+	return i, err
 }

@@ -47,6 +47,7 @@ type fixture struct {
 	states       *fakeOAuthStateStore
 	credentials  *fakePasswordCredentialStore
 	attempts     *fakePasswordAttemptStore
+	signIns      *fakeSignInStore
 	signUps      *fakeSignUpAttemptStore
 	provider     *fakeProvider
 	decisions    *policydecisionmocks.MockService
@@ -99,6 +100,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		policies:    &fakePolicies{},
 		botTokens:   &fakeBotTokens{},
 	}
+	f.signIns = &fakeSignInStore{f: f, held: map[string]grn.GRN{}}
 	f.instanceKeys = newFakeInstanceCredentials(f.apps)
 	f.declared = newFakeDeclarations(f.apps)
 	f.reports = newFakeReports(f.apps)
@@ -114,6 +116,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	go func() { _ = watches.Receive(ctx) }()
 	srv := api.NewServer(f.users, f.orgs, f.bots, f.operators, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, cfg).
 		WithDeviceGrant(f.devices).
+		WithSignIns(f.signIns).
 		WithSignUps(f.signUps).
 		WithApps(f.apps, f.instanceKeys, f.declared, f.reports, f.botTokens).
 		WithPolicyRelay(f.policies).
@@ -442,7 +445,7 @@ func TestOauthCallback_StateAndVerifierGuards(t *testing.T) {
 			f := callbackFixture(t)
 			// The login that started this flow issued the state the
 			// query carries; only the cookies differ between cases.
-			require.NoError(t, f.states.Issue(testCtx(t), returnedState, time.Minute, ""))
+			require.NoError(t, f.states.Issue(testCtx(t), returnedState, time.Minute, signingUp))
 
 			rec := f.do(t, "GET", "/auth/callback/google?code=ok&state="+returnedState, "", tt.cookies...)
 
@@ -469,6 +472,39 @@ func sessionCookieIn(rec *httptest.ResponseRecorder) *http.Cookie {
 	return nil
 }
 
+// signingUp is what a login started from the register page asked for,
+// with the age confirmed.
+var signingUp = authn.LoginAsked{AgeConfirmed: true}
+
+// startSignUp starts a login with provider as the register page does,
+// with the age confirmed.
+func (f *fixture) startSignUp(t *testing.T, provider string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := f.postForm(t, "/auth/login/"+provider, "ageConfirmed=true")
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+	return rec
+}
+
+// accountBy is the account provider's subject signs in to.
+func (f *fixture) accountBy(t *testing.T, provider, subject string) grn.GRN {
+	t.Helper()
+	signIn, err := authn.ProviderSignIn(provider, subject)
+	require.NoError(t, err)
+	g, err := f.signIns.Find(testCtx(t), signIn)
+	require.NoError(t, err)
+	return g
+}
+
+// accountNamed is the account username signs in to.
+func (f *fixture) accountNamed(t *testing.T, username string) grn.GRN {
+	t.Helper()
+	signIn, err := authn.UsernameSignIn(username)
+	require.NoError(t, err)
+	g, err := f.signIns.Find(testCtx(t), signIn)
+	require.NoError(t, err)
+	return g
+}
+
 // callback issues the callback a login's redirect would produce for
 // state, carrying the cookies that login set.
 func (f *fixture) callback(t *testing.T, state string) *httptest.ResponseRecorder {
@@ -486,7 +522,7 @@ func (f *fixture) callback(t *testing.T, state string) *httptest.ResponseRecorde
 func TestOauthCallback_StateIsSingleUse(t *testing.T) {
 	const returnedState = "state-abc"
 	f := callbackFixture(t)
-	require.NoError(t, f.states.Issue(testCtx(t), returnedState, time.Minute, ""))
+	require.NoError(t, f.states.Issue(testCtx(t), returnedState, time.Minute, signingUp))
 
 	rec := f.callback(t, returnedState)
 	require.Equal(t, http.StatusFound, rec.Code)
@@ -535,7 +571,7 @@ func TestOauthCallback_StateMustBeLive(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := callbackFixture(t)
 			if tt.issue {
-				require.NoError(t, f.states.Issue(testCtx(t), returnedState, tt.ttl, ""))
+				require.NoError(t, f.states.Issue(testCtx(t), returnedState, tt.ttl, signingUp))
 			}
 
 			rec := f.callback(t, returnedState)
@@ -560,7 +596,7 @@ func TestOauthCallback_StateMustBeLive(t *testing.T) {
 func TestOauthCallback_RefusedExchangeLeavesStateLive(t *testing.T) {
 	const returnedState = "state-abc"
 	f := callbackFixture(t)
-	require.NoError(t, f.states.Issue(testCtx(t), returnedState, time.Minute, ""))
+	require.NoError(t, f.states.Issue(testCtx(t), returnedState, time.Minute, signingUp))
 	f.provider.identity, f.provider.err = nil, errorx.New(errorx.KindUnauthenticated, "token exchange")
 
 	rec := f.callback(t, returnedState)
@@ -580,7 +616,7 @@ func TestOauthCallback_RefusedExchangeLeavesStateLive(t *testing.T) {
 func TestOauthCallback_ExpiresSingleUseCookies(t *testing.T) {
 	const returnedState = "state-abc"
 	f := callbackFixture(t)
-	require.NoError(t, f.states.Issue(testCtx(t), returnedState, time.Minute, ""))
+	require.NoError(t, f.states.Issue(testCtx(t), returnedState, time.Minute, signingUp))
 
 	rec := f.do(t, "GET", "/auth/callback/google?code=ok&state="+returnedState, "",
 		oauthStateCookie(returnedState), oauthVerifierCookie("verifier-xyz"))
@@ -607,8 +643,7 @@ func TestLoginCallbackMeLogout_RoundTrip(t *testing.T) {
 	f.provider.identity = &authn.Identity{Subject: "123", Nickname: "Ada"}
 
 	// Login to obtain state and verifier cookies.
-	rec := f.do(t, "GET", "/auth/login/google", "")
-	require.Equal(t, http.StatusFound, rec.Code)
+	rec := f.startSignUp(t, "google")
 	var cookies []*http.Cookie
 	var state string
 	for _, c := range rec.Result().Cookies() {
@@ -619,7 +654,7 @@ func TestLoginCallbackMeLogout_RoundTrip(t *testing.T) {
 	}
 	require.NotEmpty(t, state)
 
-	// Callback issues a session cookie and upserts the user.
+	// Callback issues a session cookie and makes the user.
 	rec = f.do(t, "GET", "/auth/callback/google?code=ok&state="+state, "", cookies...)
 	require.Equal(t, http.StatusFound, rec.Code)
 	var session *http.Cookie
@@ -630,12 +665,12 @@ func TestLoginCallbackMeLogout_RoundTrip(t *testing.T) {
 	}
 	require.NotNil(t, session, "session cookie set")
 
-	// Me returns the upserted user.
+	// Me returns the user made.
 	rec = f.do(t, "GET", "/me", "", session)
 	require.Equal(t, http.StatusOK, rec.Code)
 	me := decodeBody[apigen.User](t, rec)
 	assert.Equal(t, "Ada", me.Nickname)
-	assert.Equal(t, "grn:root/iam/user/123", me.Grn)
+	assert.Equal(t, f.accountBy(t, "google", "123").String(), me.Grn)
 
 	// Logout revokes the session.
 	rec = f.do(t, "POST", "/auth/logout", "", session)

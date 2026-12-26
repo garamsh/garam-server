@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -50,7 +51,11 @@ func NewSessionStore(pool *pgxpool.Pool) *SessionStore {
 // Create persists a new session for the raw token, and deletes the
 // sessions that have expired.
 func (s *SessionStore) Create(ctx context.Context, token string, sess *authn.Session) error {
-	err := s.q.CreateSession(ctx, db.CreateSessionParams{
+	return createSession(ctx, s.q, token, sess)
+}
+
+func createSession(ctx context.Context, q *db.Queries, token string, sess *authn.Session) error {
+	err := q.CreateSession(ctx, db.CreateSessionParams{
 		TokenHash: authn.HashToken(token),
 		UserGrn:   sess.User.String(),
 		CreatedAt: pgxtype.Timestamptz(sess.CreatedAt),
@@ -59,14 +64,53 @@ func (s *SessionStore) Create(ctx context.Context, token string, sess *authn.Ses
 	return pgxerr.Classify(err, "create session", nil, nil)
 }
 
+// CreateByPassword implements authn.SessionStore.
+func (s *SessionStore) CreateByPassword(ctx context.Context, token string, sess *authn.Session, held authn.Verifier) error {
+	made, err := s.q.CreateSessionByPassword(ctx, db.CreateSessionByPasswordParams{
+		TokenHash: authn.HashToken(token),
+		UserGrn:   sess.User.String(),
+		Held:      string(held),
+		CreatedAt: pgxtype.Timestamptz(sess.CreatedAt),
+		ExpiresAt: pgxtype.Timestamptz(sess.ExpiresAt),
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "create session by password", nil, nil)
+	}
+	if made == 0 {
+		return authn.ErrPasswordRejected
+	}
+	return nil
+}
+
 // Get returns the live session for the raw token, or
 // ErrSessionNotFound.
 func (s *SessionStore) Get(ctx context.Context, token string) (*authn.Session, error) {
+	sess, closing, err := s.get(ctx, token)
+	if err == nil && closing {
+		return nil, user.ErrAccountClosing
+	}
+	return sess, err
+}
+
+// GetClosing implements authn.SessionStore.
+func (s *SessionStore) GetClosing(ctx context.Context, token string) (*authn.Session, error) {
+	sess, _, err := s.get(ctx, token)
+	return sess, err
+}
+
+// get answers the live session of token and whether its account is being
+// deleted.
+func (s *SessionStore) get(ctx context.Context, token string) (*authn.Session, bool, error) {
 	row, err := s.q.GetSession(ctx, authn.HashToken(token))
 	if err != nil {
-		return nil, pgxerr.Classify(err, "get session", authn.ErrSessionNotFound, nil)
+		return nil, false, pgxerr.Classify(err, "get session", authn.ErrSessionNotFound, nil)
 	}
-	return rowToSession(row)
+	sess, err := rowToSession(row.Session)
+	if err != nil {
+		return nil, false, err
+	}
+	sess.SignedInAt = row.SignedInAt.Time
+	return sess, row.Closing, nil
 }
 
 // GetByID answers the live session whose row id is id, or
@@ -82,7 +126,15 @@ func (s *SessionStore) GetByID(ctx context.Context, id string) (*authn.Session, 
 	if err != nil {
 		return nil, pgxerr.Classify(err, "get session by id", authn.ErrSessionNotFound, nil)
 	}
-	return rowToSession(row)
+	if row.Closing {
+		return nil, user.ErrAccountClosing
+	}
+	sess, err := rowToSession(row.Session)
+	if err != nil {
+		return nil, err
+	}
+	sess.SignedInAt = row.SignedInAt.Time
+	return sess, nil
 }
 
 // rowToSession converts a stored session. A user GRN that no longer
@@ -203,12 +255,13 @@ func NewOAuthStateStore(pool *pgxpool.Pool) *OAuthStateStore {
 // ErrOAuthStateRateLimited when MaxLiveOAuthStates are already live.
 // The statement decides: it inserts nothing past the bound, so the
 // rows it reports are the whole answer.
-func (s *OAuthStateStore) Issue(ctx context.Context, state string, ttl time.Duration, returnPath string) error {
+func (s *OAuthStateStore) Issue(ctx context.Context, state string, ttl time.Duration, asked authn.LoginAsked) error {
 	issued, err := s.q.IssueOAuthState(ctx, db.IssueOAuthStateParams{
-		StateHash:  authn.HashToken(state),
-		ExpiresAt:  pgxtype.Timestamptz(time.Now().UTC().Add(ttl)),
-		ReturnPath: pgtype.Text{String: returnPath, Valid: returnPath != ""},
-		MaxLive:    authn.MaxLiveOAuthStates,
+		StateHash:    authn.HashToken(state),
+		ExpiresAt:    pgxtype.Timestamptz(time.Now().UTC().Add(ttl)),
+		ReturnPath:   pgtype.Text{String: asked.ReturnPath, Valid: asked.ReturnPath != ""},
+		AgeConfirmed: asked.AgeConfirmed,
+		MaxLive:      authn.MaxLiveOAuthStates,
 	})
 	if err != nil {
 		return pgxerr.Classify(err, "issue oauth state", nil, nil)
@@ -219,23 +272,34 @@ func (s *OAuthStateStore) Issue(ctx context.Context, state string, ttl time.Dura
 	return nil
 }
 
-// Consume spends a live state and answers its return path, or returns
-// ErrOAuthStateNotLive. The delete is the whole decision: two
-// callbacks racing on one state, one row deleted, so only one of them
-// is told it spent it, and only that one reads the path.
-func (s *OAuthStateStore) Consume(ctx context.Context, state string) (string, error) {
-	returnPath, err := s.q.ConsumeOAuthState(ctx, authn.HashToken(state))
+// Asked answers what a live state was issued with, or returns
+// ErrOAuthStateNotLive.
+func (s *OAuthStateStore) Asked(ctx context.Context, state string) (authn.LoginAsked, error) {
+	row, err := s.q.ReadOAuthState(ctx, authn.HashToken(state))
 	if err != nil {
-		return "", pgxerr.Classify(err, "consume oauth state", authn.ErrOAuthStateNotLive, nil)
+		return authn.LoginAsked{}, pgxerr.Classify(err, "read oauth state", authn.ErrOAuthStateNotLive, nil)
 	}
-	return returnPath.String, nil
+	return authn.LoginAsked{ReturnPath: row.ReturnPath.String, AgeConfirmed: row.AgeConfirmed}, nil
+}
+
+// Consume spends a live state and answers what it was issued with, or
+// returns ErrOAuthStateNotLive. The delete is the whole decision: two
+// callbacks racing on one state, one row deleted, so only one of them
+// is told it spent it.
+func (s *OAuthStateStore) Consume(ctx context.Context, state string) (authn.LoginAsked, error) {
+	row, err := s.q.ConsumeOAuthState(ctx, authn.HashToken(state))
+	if err != nil {
+		return authn.LoginAsked{}, pgxerr.Classify(err, "consume oauth state", authn.ErrOAuthStateNotLive, nil)
+	}
+	return authn.LoginAsked{ReturnPath: row.ReturnPath.String, AgeConfirmed: row.AgeConfirmed}, nil
 }
 
 // PasswordCredentialStore implements PasswordCredentialStore
 // against PostgreSQL. Only the Argon2id verifier is persisted; the
 // password never reaches the database (ADR-0041).
 type PasswordCredentialStore struct {
-	q *db.Queries
+	pool *pgxpool.Pool
+	q    *db.Queries
 }
 
 // Compile-time check that PasswordCredentialStore satisfies
@@ -245,7 +309,7 @@ var _ authn.PasswordCredentialStore = (*PasswordCredentialStore)(nil)
 // NewPasswordCredentialStore constructs a Postgres-backed
 // PasswordCredentialStore.
 func NewPasswordCredentialStore(pool *pgxpool.Pool) *PasswordCredentialStore {
-	return &PasswordCredentialStore{q: db.New(pool)}
+	return &PasswordCredentialStore{pool: pool, q: db.New(pool)}
 }
 
 // Create records the first verifier for a user.
@@ -272,23 +336,36 @@ func (s *PasswordCredentialStore) Get(ctx context.Context, userGRN grn.GRN) (aut
 // Replace writes fresh over held, which is how a sign-in under
 // parameters other than the current policy re-hashes.
 func (s *PasswordCredentialStore) Replace(ctx context.Context, userGRN grn.GRN, held, fresh authn.Verifier) error {
-	err := s.q.ReplacePasswordVerifier(ctx, db.ReplacePasswordVerifierParams{
+	replaced, err := s.q.ReplacePasswordVerifier(ctx, db.ReplacePasswordVerifierParams{
 		UserGrn:   userGRN.String(),
 		Held:      string(held),
 		Verifier:  string(fresh),
 		UpdatedAt: pgxtype.Timestamptz(time.Now().UTC()),
 	})
+	if err == nil && replaced == 0 {
+		return authn.ErrPasswordRejected
+	}
 	return pgxerr.Classify(err, "replace password verifier", nil, nil)
 }
 
 // Change writes fresh over held, ends the user's other sign-ins and
-// records the change in one statement.
+// records the change in one statement, once it holds the password, so
+// that a sign-in by the old one that was being made is among those ended.
 func (s *PasswordCredentialStore) Change(ctx context.Context, userGRN grn.GRN, held, fresh authn.Verifier, keep string) error {
 	id, err := uuid.Parse(keep)
 	if err != nil {
 		return authn.ErrSessionNotFound
 	}
-	changed, err := s.q.ChangePassword(ctx, db.ChangePasswordParams{
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, "change password", nil, nil)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	q := s.q.WithTx(tx)
+	if err := q.LockPassword(ctx, userGRN.String()); err != nil {
+		return pgxerr.Classify(err, "lock password", nil, nil)
+	}
+	changed, err := q.ChangePassword(ctx, db.ChangePasswordParams{
 		UserGrn:  userGRN.String(),
 		Held:     string(held),
 		Verifier: string(fresh),
@@ -300,7 +377,7 @@ func (s *PasswordCredentialStore) Change(ctx context.Context, userGRN grn.GRN, h
 	if changed == 0 {
 		return authn.ErrPasswordRejected
 	}
-	return nil
+	return pgxerr.Classify(tx.Commit(ctx), "change password", nil, nil)
 }
 
 // attemptLockWait is how long an attempt waits for those recorded at the
@@ -374,8 +451,8 @@ func NewPasswordAttemptStore(pool *pgxpool.Pool) *PasswordAttemptStore {
 // Record implements authn.PasswordAttemptStore.
 func (s *PasswordAttemptStore) Record(ctx context.Context, a authn.PasswordAttempt) error {
 	name := "password"
-	if a.IsChange() {
-		name = "password change"
+	if a.Apart() {
+		name = "password apart"
 	}
 	recorded, err := recordAttempt(ctx, s.pool, attemptKind{
 		name: name,
@@ -692,5 +769,5 @@ func (s *AuthorizationCodeStore) OpenDevice(ctx context.Context, user grn.GRN, c
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read device session", authn.ErrSessionNotFound, nil)
 	}
-	return rowToSession(row)
+	return rowToSession(row.Session)
 }

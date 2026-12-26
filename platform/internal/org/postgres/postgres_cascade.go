@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	policyfeedpg "github.com/garamsh/garam-server/platform/internal/policyfeed/postgres"
@@ -36,6 +38,19 @@ func (s *Store) deleteRecording(
 		return errorx.Wrap(pgxerr.Classify(err, op, notFound, nil), op)
 	}
 	return nil
+}
+
+// inTx runs do in a transaction of its own and commits what it did.
+func (s *Store) inTx(ctx context.Context, op string, do func(tx pgx.Tx) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := do(tx); err != nil {
+		return err
+	}
+	return pgxerr.Classify(tx.Commit(ctx), op, nil, nil)
 }
 
 // changeMembership runs change, which puts a member in a group or a

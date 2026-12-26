@@ -1,0 +1,293 @@
+package integration_test
+
+// Every stored field that can hold a person, words or bytes, by what the
+// erasing of an account does with it (garam ADR-0420 decisions 8 and 14).
+// A column added by a migration is written into one of the three lists,
+// and TestAccountErasing_AnswersForEveryColumn fails until it is.
+
+// columnsErased are of the person alone: their rows go, or the column
+// is emptied.
+const columnsErased = `
+bot_chat_contexts: person_grn
+bot_chat_steps: step_id parent_id state words output
+bot_chat_works: name
+bot_memory_owners: owner_grn bot_grn
+bot_seat_mail: person_grn from_bot_grn body
+bot_seats: pc_id pc_name bot_grn
+bot_switch_offs: bot_grn
+connection_flows: user_grn state_hash sealed_verifier
+    sealed_client_secret
+connections: connected_by sealed_client_secret sealed_access_token
+    sealed_refresh_token
+contact_intros: entry_grn about
+cowork_copies: owner_grn name body name_sealed body_sealed source
+cowork_errand_pages: owner_grn
+cowork_errands: bot_name bot_look
+cowork_notices: user_grn
+cowork_room_members: member_grn
+cowork_shares: recipient_grn
+cowork_space_keys: user_grn owner_grn wrapped
+cowork_task_laters: user_grn
+device_authorizations: user_grn device_code_hash user_code_hash
+    client_name decision
+group_members: member_grn
+known_browsers: token_hash kind value_hash
+oauth_authorization_codes: code_hash client_id redirect_uri
+    code_challenge nonce scope
+org_chat_reads: reader_grn
+org_chat_settings: owner_grn name
+org_mail_recipients: user_grn
+org_members: user_grn role
+org_presence: participant_grn status
+password_credentials: user_grn verifier
+personal_bots: owner_grn grn name pc pc_name display_name look ai_engine ai_model
+presence_runners: owner_grn runner
+presence_states: participant_grn runner
+preview_sessions: user_grn token_hash code_hash
+project_members: member_grn
+registered_bot_access_traces: bot_grn actor target
+registered_bot_credentials: bot_grn token_hash
+registered_bot_mail: person_grn from_bot_grn bot_grn body
+registered_bots: owner_grn grn name soul engine company model job
+sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
+sign_in_addresses: user_grn address_hash
+team_mail: writer_grn for_grn holder_grn via_contact
+user_sign_ins: user_grn kind value_hash
+users: grn nickname preferences policies
+webhook_requests: signature event_sealed body_sealed
+webhooks: bot_grn secret_sealed
+`
+
+// columnsKept may hold the person's GRN, or words somebody wrote that
+// name them. They stay with the organization, or for as long as the
+// record they are in, and nothing beside the GRN says whose it is.
+const columnsKept = `
+audit_account_events: subject_grn
+audit_change_events: subject_grn
+audit_connection_events: actor
+audit_credential_events: owner_grn
+audit_send_events: sender_grn recipient_grn owner_grn
+bot_declaration_changes: object
+bot_declarations: object
+bot_identifiers: grn
+bot_managed_creations: controller_grn
+bot_seat_moves: by_grn about_grn bot_grn
+bot_seat_requests: member_grn by_grn bot_grn pc_id
+bot_seat_roles: by_grn bot_grn
+bot_seat_task_left: giver_grn
+bot_seat_task_moves: by_grn to_bot
+bot_seat_terms: written_by name job instructions
+bot_seats: keeper_grn unread_bot
+connection_allowed_bots: bot_grn
+contact_intros: written_by
+cowork_answers: by_grn said
+cowork_blobs: started_by name
+cowork_block_marks: bot_grn
+cowork_bot_writes: bot_grn
+cowork_changes: by_grn cause_principal note was
+cowork_comments: author_grn resolved_by body body_sealed
+cowork_copies: editor_grn
+cowork_errand_answers: said
+cowork_errand_events: owner_grn bot_grn let_readers
+cowork_errand_pages: readers
+cowork_errand_questions: owner_grn said
+cowork_errand_reads: bot_grn
+cowork_errands: owner_grn bot_grn
+cowork_files: data data_sealed
+cowork_live_checkpoints: state
+cowork_live_states: state state_sealed
+cowork_live_updates: editor_grn data data_sealed
+cowork_meetings: note_taker started_by
+cowork_node_versions: editor_grn title body properties sheet
+    title_sealed body_sealed properties_sealed sheet_sealed name
+cowork_nodes: author_grn editor_grn title body properties sheet
+    title_sealed body_sealed properties_sealed sheet_sealed
+cowork_notices: by_grn bot_grn
+cowork_publications: published_by
+cowork_questions: by_grn said
+cowork_room_messages: sender_grn body body_sealed
+cowork_runs: bot note note_sealed
+cowork_shares: shared_by
+cowork_task_moves: by_grn said
+cowork_task_people: who_grn
+cowork_wakes: who who_sealed
+email_codes: flow_hash code_hash address_hash count_hash client network
+group_grants: granted_by
+groups: contact_grn
+installations: created_by
+instances: created_by
+invitations: created_by accepted_by email_hash
+mail_suppressions: address_hash
+messages: sender_grn recipient_grn body
+operation_authorities: actor_grn
+operator_delegation_controllers: controller_grn
+operator_delegations: granted_by
+operator_keys: issued_by
+operators: registered_by
+org_chat_reads: conversation
+org_chat_settings: conversation
+org_deletions: member_grns
+org_mail: sender_grn subject body
+org_messages: sender_grn recipient_grn body
+org_work_items: assignee_grn given_by_grn title context
+password_attempts: client network holder name
+policy_outbox: entity_id
+product_items: title content
+product_moves: actor_grn
+product_processes: owner_grn
+products: manager_grn promotion_title promotion_summary promotion_intro
+sign_up_attempts: client network
+store_files: owner_grn name data
+store_order_messages: author_grn body
+store_orders: placed_by_grn for_grn title request result
+team_mail: team_name body
+`
+
+// columnsOfNobody say nothing of a person: they name an organization, a
+// cluster, an app or another object, or are of a fixed set of words.
+const columnsOfNobody = `
+app_keys: app_grn kid public_jwk
+app_slugs: slug
+apps: grn slug org_grn name description visibility requested_actions
+    instances delivery machine_operations issuer_audiences fixed_policies
+    review_actions rejection_reason
+audit_account_events: change
+audit_change_events: org_grn change role_before role_after
+audit_connection_events: org_grn connection event
+audit_connection_tokens: org_grn instance_grn bot_grn sandbox_namespace
+    sandbox_name sandbox_uid connection outcome
+audit_credential_events: org_grn credential action outcome reason serial
+    device_grn audience subject_grn
+audit_send_events: sender_org recipient_org decision message_id
+bot_access_tokens: token_hash serial bot_grn audience_grn assignee_grn
+bot_activations: bot_grn request_id generation audience_grn grant_id
+    operation_ref ended_reason
+bot_assignments: bot_grn assignee_grn
+bot_availability: bot_id status reason reported
+bot_chat_contexts: org_grn bot_grn
+bot_chat_gone_turns: bot_grn
+bot_chat_forgets: org_grn bot_grn
+bot_chat_turns: org_grn bot_grn traceparent claim_holder
+bot_declaration_changes: instance_grn op declaration_id traceparent
+bot_declaration_heads: instance_grn
+bot_declaration_ids: id
+bot_declarations: id instance_grn kind namespace name traceparent
+bot_enrollment_approvals: org_grn request_id placement audience_grn
+    operation_ref bot_grn replaced_bot_grn name assignee_grn
+    expected_assignee_grn
+bot_events: bot_grn kind state previous
+bot_executions: bot_grn token_hash
+bot_identifier_conflicts: grn claimed_as instance_grn
+bot_identifiers: kind
+bot_managed_creations: bot_grn audience_grn request_id operation_ref
+    name
+bot_memory_owners: org_grn
+bot_model_usage: instance_grn source event_id org_grn bot_id route model
+    limit_kind
+bot_recoveries: bot_grn request_id operation_ref body_sha256
+bot_reports: instance_grn report
+bot_seat_mail: id seat_grn
+bot_seat_moves: seat_grn org_grn what request_id
+bot_seat_request_rights: request_id right_id kind resource role
+bot_seat_requests: id seat_grn began ended_as
+bot_seat_rights: id seat_grn kind resource role
+bot_seat_roles: policy_id request_id right_id org_grn resource role
+bot_seat_task_left: seat_grn
+bot_seat_task_moves: seat_grn org_grn
+bot_seat_teams: seat_grn group_grn
+bot_seat_terms: seat_grn
+bot_seats: grn org_grn state
+bot_switch_offs: org_grn
+bot_tokens: token_hash instance_grn declaration_id scope jkt
+bot_usage_notices: org_grn kind bot_id
+bot_watches: id bot_grn
+bots: grn org_grn provisioning_state runtime_state name
+connection_allowed_bots: org_grn name
+connection_flows: org_grn name provider scopes client_id
+connections: org_grn name provider scopes status client_id
+contact_intros: org_grn
+cowork_blob_pieces: org_grn state
+cowork_blobs: org_grn state file_key media_type
+cowork_block_marks: block
+cowork_bot_writes: org_grn
+cowork_changes: cause
+cowork_comments: place
+cowork_errand_events: org_grn state why
+cowork_errands: org_grn state over_why run_key stopped_why
+cowork_files: media_type media_type_sealed
+cowork_node_versions: kind
+cowork_nodes: org_grn kind reserved position links links_sealed
+cowork_notices: kind
+cowork_object_deletions: org_grn
+cowork_page_bytes: org_grn
+cowork_pins: org_grn
+cowork_publications: org_grn token
+cowork_runs: outcome
+cowork_shares: role
+cowork_space_keys: org_grn
+dpop_jtis: jkt jti
+dpop_nonces: nonce
+group_grants: group_grn resource_grn project_grn role
+group_members: group_grn
+groups: grn org_grn name roles policies parent_grn
+installation_endings: org_grn kind app_name owner_grn owner_name
+installation_tokens: token_hash installation_grn
+installations: grn org_grn app_grn scope project_grns accepted_actions
+instance_contacts: instance_grn
+instance_jtis: instance_grn jti
+instance_keys: instance_grn kid public_jwk
+instance_registration_tokens: instance_grn token_hash
+instance_tokens: token_hash instance_grn
+instance_workload_identities: instance_grn kind issuer subject jwks
+instances: grn org_grn name description installation_grn kind
+invitation_mail_sends: org_grn
+invitations: token org_grn role
+live_channels: record relay
+machine_authentication_evidence: caller_grn path org_grn
+mail_suppressions: reason
+message_signing_keys: id public_key sealed_private_key transit_mount
+    transit_key
+messages: id idempotency_key claim_id claim_holder traceparent author
+oauth_states: state_hash return_path
+operation_authorities: ref org_grn audience_grn request_id delegation_id
+    operation target_grn assignment_epoch body_sha256 token_hash
+    request_target destination_grn assignee_grn
+operator_assertions: operator_grn jti
+operator_delegation_controllers: delegation_id
+operator_delegations: id org_grn operator_grn request_id replaces
+    operations
+operator_identifiers: grn
+operator_keys: operator_grn kid algorithm public_jwk
+operator_tokens: token_hash operator_grn audience_grn
+operators: grn org_grn name description control_endpoint manager_grn
+org_chat_reads: org_grn
+org_chat_settings: org_grn
+org_deletions: org_grn confirmation
+org_mail: org_grn
+org_members: org_grn
+org_messages: org_grn
+org_presence: org_grn
+org_trust_policies: org_grn policy
+org_work_items: org_grn state
+orgs: grn name cowork_default_role
+password_attempts: attempt_id
+plugin_references: org_grn repository
+plugin_registry_credentials: org_grn host sealed
+policy_outbox: entity_type set_aside_code set_aside_reason
+presence_states: org_grn status
+preview_sessions: org_grn bot_id workspace sandbox
+product_items: state
+product_processes: name
+products: org_grn name image_type image kind
+project_members: project_grn
+projects: grn org_grn name roles policies
+registered_bot_access_traces: id
+registered_bot_mail: id direction in_reply_to
+registered_bots: org_grn state isolation seat_grn
+sign_up_attempts: attempt_id
+store_files: role media_type
+store_order_messages: side kind
+store_orders: maker_org_grn product_name for_kind state deleted_maker
+team_mail: id org_grn team_grn direction in_reply_to received via_grn
+webhooks: automation
+`

@@ -33,7 +33,6 @@ export const teamsScreenKo: typeof teamsScreenEn = {
   "teams.w.team.delete.action": "삭제",
   "teams.w.team.delete.body": "팀만 없어지고 멤버는 조직에 남습니다.",
   "teams.w.team.delete.title": "{name} 팀을 삭제할까요?",
-  "teams.w.team.denied": "권한 없음",
   "teams.w.team.empty": "아직 멤버가 없습니다",
   "teams.w.team.find": "팀 찾기",
   "teams.w.team.findMember": "멤버 찾기",

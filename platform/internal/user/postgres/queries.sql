@@ -49,5 +49,11 @@ FROM (SELECT m.org_grn FROM org_members m WHERE m.user_grn = @grn::text
       SELECT b.org_grn FROM bot_memory_owners b WHERE b.owner_grn = @grn::text
       ORDER BY org_grn) o;
 
+-- name: KeepOrg :exec
+SELECT 1 FROM orgs WHERE grn = $1 FOR KEY SHARE;
+
+-- name: HoldOpen :one
+SELECT (deletion_requested_at IS NOT NULL)::boolean AS closing FROM users WHERE grn = $1 FOR SHARE;
+
 -- name: DeleteUser :execrows
 DELETE FROM users WHERE grn = $1;

@@ -9,6 +9,8 @@
 package user
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"slices"
 	"strings"
 	"time"
@@ -25,13 +27,6 @@ const ServiceType = "user"
 // ErrUserNotFound is returned when a user lookup misses.
 var ErrUserNotFound = errorx.New(errorx.KindNotFound, "user not found")
 
-// ErrUserReferenced is a delete another row refuses. The user is there
-// and stays there, which is why this is not ErrUserNotFound: a caller
-// told the row is referenced can remove what references it and ask
-// again. It names no table and no constraint, which would put the
-// schema in an answer a caller reads (#733).
-var ErrUserReferenced = errorx.New(errorx.KindFailedPrecondition, "user is referenced by another record")
-
 // User is a human account. Every field is one the store writes and
 // reads back, and the aggregate holds no invariant over any of them,
 // so they are exported and whatever restores a row does it from
@@ -45,6 +40,8 @@ type User struct {
 	Preferences Preferences
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// Deletion is where the deletion of the account stands.
+	Deletion Deletion
 	// OnBehalfOf is the person or organization a bot acts for where the
 	// bot is a *User only because it presented a delegated token, and
 	// zero for everyone else. Only the API's authentication of that
@@ -134,6 +131,17 @@ func DefaultPreferences() Preferences {
 func New(g grn.GRN, nickname string) *User {
 	now := time.Now().UTC()
 	return &User{GRN: g, Nickname: nickname, Preferences: DefaultPreferences(), CreatedAt: now, UpdatedAt: now}
+}
+
+// NewGRN draws a user's GRN, `grn:root/iam/user/usr-<32 hex>`: an
+// identifier that says nothing of the person or of how they sign in, and
+// that no other user is given (garam ADR-0421 decision 1).
+func NewGRN() (grn.GRN, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return grn.GRN{}, errorx.Wrap(err, "user: draw an identifier", errorx.KindInternal)
+	}
+	return grn.New(grn.RootOwner, ServiceType, "usr-"+hex.EncodeToString(b)), nil
 }
 
 // NicknameMaxLength is the most characters a nickname holds.

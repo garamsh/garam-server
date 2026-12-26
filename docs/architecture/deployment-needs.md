@@ -82,7 +82,7 @@ none of this onto any deployment kind.
 | Entry | Settings | Files | Listeners |
 |---|---|---|---|
 | `serve api` | 15 | 2 | 1 |
-| `serve machine` | 20 | 8 | 2 |
+| `serve machine` | 22 | 8 | 2 |
 | `garam migrate` | 2 | 0 | 0 |
 | `garam/console` | 2 (+3 image) | 0 | 1 |
 | `garam/site` | 4 (+3 image) | 0 | 1 |
@@ -185,6 +185,8 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_MAIL_SMTP_PASSWORD`, `GARAM_MAIL_SMTP_PASSWORD_FILE` | with the username | refused at start where both are set; the file is read at start |
 | `GARAM_MAIL_FROM`, `GARAM_MAIL_CONSOLE_URL` | with the host | refused at start where either is missing; the console URL is where a mailed link points |
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
+| `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
+| `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
 | `GARAM_MAIL_EVENT_TOPICS` | no | `POST /mail/sns` is not served, so no bounce or complaint is heard and a bounced address is mailed again; a comma-separated list of SNS topic ARNs (ADR-0359) |
 
 - Declarations: `cli.go:200-242`. What each Google, policy and issuer
@@ -215,7 +217,10 @@ file not yet written fails a request and not the start.
 
 **Listeners.** One: `GARAM_HTTP_ADDR`, HTTP, plaintext, no TLS. Callers
 are browsers through the site's and the console's `/api` proxy
-(`site-web/src/proxy.ts:21-26`, `platform-web/src/proxy.ts:41-43`).
+(`src/proxy.ts` of `site-web` and of `platform-web`). Either logs a
+request it could not hand on by its route and the failure's code alone,
+such as `Failed to proxy /api/v1/orgs/{org}: ECONNREFUSED`, and never by
+its address (`src/lib/proxy-log.ts`).
 Read timeout 30s, a request body bounded at 1 MiB and a file of the
 Cowork or of an order at 8 MiB, keep-alives off (`cli.go:263,273`,
 `serve.go:168-176,200`).
@@ -243,7 +248,7 @@ the policy service where configured, Google where configured, and, where
 mutual TLS (ADR-0347). Where `GARAM_PREVIEW_HOST` is set, the same
 listener answers `*.preview.<host>` before the API's middleware. Where
 `GARAM_MAIL_SMTP_HOST` is set, it dials that host to send an
-invitation's mail, requiring STARTTLS, and an
+invitation's mail or a code's, requiring STARTTLS, and an
 `sns.<region>.amazonaws.com` host over HTTPS for a signing certificate
 or a subscription confirmation (ADR-0359). It holds one session
 connection for `LISTEN`, from which a goroutine relays turn events
@@ -269,7 +274,10 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_INSTANCE_REGISTRATION_LIMIT` | no | 10 registrations per client address a minute; `0` or anything but a positive whole number is refused at start (`cli.go`, `instanceRegistrationLimit`) |
 | `GARAM_MACHINE_ISSUER` | yes | refused at start; `message.ParseIssuer` (`platform/internal/message/signing.go:53-62`) |
 | `GARAM_TRANSIT_ADDR` | no | no Transit; then none of the other `GARAM_TRANSIT_*` may be set (`machine.go:422-462`) |
-| `GARAM_TRANSIT_CA_FILE`, `GARAM_TRANSIT_SIGNING_KEY` | with the address | refused (`machine.go:441`) |
+| `GARAM_TRANSIT_CA_FILE` | with the address | refused at start (`machine.go`, `transitSettings`) |
+| `GARAM_TRANSIT_SIGNING_KEY` | with the address, unless the cowork key is named | refused at start; with the cowork key named and this empty, the signing keys stay under `GARAM_CA_KEY_FILE` (`machine.go`, `transitCustodian`) |
+| `GARAM_TRANSIT_COWORK_KEY` | no | no word of a bot's work is kept, its state and times are (`machine.go`, `machineCoworkKeys`; ADR-0418) |
+| `GARAM_COWORK_DEV_KEY_FILE` | no | development's root key in the place of the one above; refused beside the address |
 | `GARAM_TRANSIT_TOKEN_FILE` or `GARAM_TRANSIT_IDENTITY_FILE` | one of the two with the address | refused when neither or both is set (`machine.go:441-447`) |
 | `GARAM_TRANSIT_AUTH_ROLE` | with the identity file | refused without it, and beside the token file (`machine.go:449-456`) |
 | `GARAM_TRANSIT_AUTH_MOUNT` | no | `jwt`; refused beside the token file (`machine.go:449-451`) |
@@ -299,7 +307,10 @@ owner's states the rule on what may stand in front of it.
   - `GARAM_CA_KEY_FILE`: owner-only, hex
     (`platform/internal/ca/sealer.go:80-95`).
   - `GARAM_POLICY_SIGNING_KEY_FILE`: owner-only RSA PEM, 2048 to 4096
-    bits (`platform/internal/signer/signer.go:68-76`).
+    bits (`platform/internal/signer/signer.go:68-76`). A bot's next-message
+    suggestion (ADR-0423) is sealed from it, so `serve api` and `serve
+    machine` must hold the same key: with two, the suggestion is dropped
+    and a warning logged, and nothing else changes.
   - `GARAM_TRANSIT_TOKEN_FILE`: owner-only
     (`platform/internal/message/transit/tokens.go:44`).
   - `GARAM_TRANSIT_IDENTITY_FILE`: its group may read it, and root may
@@ -362,6 +373,179 @@ job.
   `platform/migrations/*.up.sql`, and the exact privileges are not
   established.
 
+### The release that draws identifiers
+
+Migration 000218 gives every account the row of how it signs in, and an
+api of a version before finds no account made after it (garam ADR-0421).
+
+1. **The site first.** An api of the version before ignores what the
+   newer site adds, and the newer api makes no account for a site of the
+   version before, which never says the person's age was confirmed.
+2. **A backup of garam's database**, looked at right before the api.
+3. **The api with `api.recreate: true`**, so every api of the version
+   before stops before the first new one starts. The release after goes
+   back to `false`.
+4. **There is no way back to the version before** once anybody made an
+   account: undoing the migration is refused then, and a fault is mended
+   by a later release.
+
+The migration stops and changes nothing where an account's identifier is
+of a shape it does not know: Google's number, `apple-` and 32 hex digits,
+or `local-` and a username. `garam migrate` then leaves version 218
+marked dirty ([deployment-contract.md](./deployment-contract.md) §The
+migrate job), and every later run refuses until
+an operator sets the version back to 217.
+
+### Turning on sign-up with an address
+
+`api.emailSignUp` in the chart, `GARAM_EMAIL_SIGN_UP`, mails codes to
+sign up and to replace a forgotten password (garam ADR-0421;
+[sign-in.md](./sign-in.md) §Signing up with an address). It is off until
+a deployment turns it on, after these:
+
+1. **The mail service knows of it.** It carries invitations and codes,
+   up to 2,000 codes a day and 300 an hour, and one more mail for each
+   code that replaced a password: 4,000 a day at most beside the
+   invitations.
+2. **`api.trustedProxies` names every proxy of the deployment's own.**
+   Codes are counted by client, and the api does not start without it.
+3. **The site offers it.** From then on an account with a username is
+   not made any more, so a site of before leaves only the providers. Its
+   server passes the `garam_known` cookie both ways and
+   `x-forwarded-for` on, for signing in, asking for a code and using
+   one: without them no browser is known and everybody is one client.
+4. **A code arrives** in the inbox of the mail services people use, and
+   not among the spam.
+
+`garam_email_codes_total` counts the codes asked for by `result`:
+`sent`, `limited`, `suppressed` or `unsent`. Warn an operator where a
+day's `sent` passes 1,000, half of what a day takes:
+`sum(increase(garam_email_codes_total{result="sent"}[1d])) > 1000`.
+
+Turning it off mails no more codes. Accounts made with an address go on
+signing in with their password, and a forgotten one waits.
+
+**Letting an address be mailed again.** One that bounced or reported
+garam's mail is refused 409 `mail_suppressed`. Once the person who holds
+it asks, an operator runs `garam mail allow` where `garam migrate` runs
+and types the address on standard input, never as an argument. The mail
+service may keep a list of its own, which the address has to leave too:
+with Amazon SES, the account's suppression list.
+
+### The release that deletes accounts
+
+A person may ask for their account to be deleted, and it is erased
+seven days later (garam ADR-0420; [users.md](./users.md) §Deleting an
+account).
+
+`api.accountDeletion` in the chart, `GARAM_ACCOUNT_DELETION` on the api
+and the console, takes the request. It is off until a deployment turns
+it on, once its privacy policy is published. Keeping an account, erasing
+one at its date and `garam account-deletion` do not depend on it.
+
+1. **The site first.** It has to answer 403 `account_closing` with the
+   page where the person keeps the account.
+2. **The api with `api.recreate: true`**: an api of the version before
+   does not know an account that is being deleted, so none runs beside
+   the new one.
+3. **An alert on `garam_account_deletions_stuck != 0`.** It counts the
+   accounts an hour or more past their date, read from the database
+   before each look and after each account, and is -1 where they could
+   not be counted. The log line "account not erased" beside it says why.
+   Where organizations the person alone owns are in the way it names
+   them, and an operator finds each another owner or deletes it.
+4. **There is no way back to the version before while a deletion
+   waits.** `SELECT count(*) FROM users WHERE deletion_requested_at IS
+   NOT NULL` tells whether one does; a fault is mended by a later
+   release.
+
+The provider of an app connection is asked once to revoke what the
+person had connected. garam keeps nothing to ask with again, so where
+the provider did not answer, the person ends it there.
+
+### Restoring a backup
+
+A backup says of each account and organization what stood when it was
+made. A deletion taken back since stands in it again, with a date that
+may have passed; one asked for since is not in it; an account or an
+organization deleted since is there; and so is each sign-in that ended
+since. An api that starts on it would act on that. So after restoring
+one, however young, and before any api runs, the deletions of the
+database being replaced are carried over. The commands run where
+`garam migrate` runs, with the api's `GARAM_IDENTITY_ISSUER` where it
+has one: both compare it, so a file of another environment is refused.
+
+1. **Every api is stopped**, and stays so to step 7.
+2. **What the replaced database says is saved**, from the release that
+   runs beside it: `garam account-deletion save deletions.json`. It
+   makes the file, readable by its owner alone, and writes over none.
+   The file names accounts and organizations by GRN alone, with when it
+   was saved and which database it is of. That database keeps which
+   files were saved from it, so one saved after the backup was restored
+   in its place is refused in step 5, as is one from before an earlier
+   restore. Such a file is deleted and never used again: the same backup
+   restored once more does not know it, and would take it. Where the
+   replaced database is gone by then, step 5 runs with `--lost`.
+3. **The policy service's database is read where step 2 could not be
+   done**, before it is emptied in step 6. Each `entity_id` of its
+   `entities` with `entity_type = 'Iam::User'` and a null `document` is
+   somebody it does not know, who may have been erased or only refused
+   by it. It is a list for a person to check and never one to erase by.
+4. **The backup is restored and `garam migrate up` runs**, since a
+   backup may be older than what step 5 writes.
+5. **The deletions are carried over**:
+   `garam account-deletion restore deletions.json` prints what it would
+   do, with how many accounts and organizations the database holds and
+   which are erased, deleted and handed over. A person reads that, and
+   the same command with `--confirm` does it:
+   - An organization that is not in the file is deleted again, with what
+     it holds. One of the same GRN that was made at another time is
+     another organization.
+   - A deletion that stands in the backup and not in the file is taken
+     back.
+   - Who asked since is cut off, and who was erased is erased. An
+     account whose erasing had not begun when the file was saved is
+     given the time since on top, and one day more for the time before
+     that and until step 7, in which nobody can sign in to keep it.
+   - An organization that stays, and that only those accounts own in the
+     backup, is given the owners it had in the replaced database. Where
+     all of them joined after the backup it is printed as without an
+     owner, and its owner in the backup is left, cut off and with no way
+     back, until the command is run again with
+     `--owner <organization GRN>=<user GRN>`. No other organization
+     takes one.
+   - Every sign-in ends, of bots on people's own computers too, and
+     every app connection goes, since one that ended after the backup
+     would be good again. Everybody signs in and connects their apps
+     again.
+   - The records of all this are kept, so the next restore knows of
+     them.
+
+   It ends with an error that names each account left, and is run again
+   until it does not. After that the same file is refused, since it
+   would undo what people chose in between. Where step 2 could not be
+   done, `restore --lost` takes the place of the file. Everybody whose
+   deletion stands in the backup is given seven days from now to keep
+   the account, and an account a person established was erased is named
+   with `--erased <user GRN>`; one that is not there is refused. An
+   organization such an account alone owns is given to whom `--owner`
+   names. Who asked after the backup is not known and asks again, and an
+   organization deleted after it is deleted again by its owner. `--lost`
+   is never run after step 7.
+
+   A person then looks for what else was undone after the backup and
+   stands again: members who were removed, invitations that were
+   cancelled, and the keys of clusters that were taken away.
+6. **The policy service's entities are rebuilt**, because the restored
+   database's sequence is behind what the service has seen
+   ([ADR-0140](./adr/0140-owners-feed-the-policy-service-from-a-dirty-set-of-entities-read-at-delivery-and-a-caller-is-a-closed-list-of-services.md)):
+   `TRUNCATE entities CASCADE` in its database, then
+   `garam policy-feed start`.
+7. **The api starts.** It is opened once `garam policy-feed status` says
+   nothing is pending and `garam_account_deletions_stuck` is 0.
+8. **`deletions.json` is deleted**, wherever it was copied to: it says
+   who deleted an account.
+
 ## garam/console
 
 `garam/console` is the web app a signed-in person uses, Next.js on port
@@ -372,6 +556,7 @@ job.
 | `GARAM_API_URL` | yes | the schema fails when the proxy module loads, which is the first request; the process stays up and every request, probes included, answers 500 (`env.ts:9-12`, [ADR-0150](./adr/0150-a-web-image-reads-the-api-address-when-it-starts-and-a-published-image-is-bound-to-no-release-name.md)) |
 | `GARAM_SITE_URL` | yes | the same (`env.ts:17-20`) |
 | `GARAM_CONSOLE_URL` | yes | the same; the console's own public origin, under which its sign-in's redirect URI is (`src/lib/oidc.ts`, garam ADR-0340) |
+| `GARAM_ACCOUNT_DELETION` | no | off: the Sign-ins page offers no deletion; the api has the same variable, and the chart sets both from `api.accountDeletion` |
 
 - All three are read when a request arrives and not at build
   (`env.ts:13-16`, `deploy/local/Dockerfile.web:26-32`). `GARAM_API_URL`
@@ -724,7 +909,8 @@ export BAO_NAMESPACE=garam
    account is the api's own. Where `api.serviceAccount.name` is empty
    the pod runs as the namespace's `default`, and the role would admit
    every pod that does. `serve machine` has another role and never this
-   policy.
+   policy; §The machine listener's part of it states what that role
+   holds of this key.
 5. **The chart's values**, then the deploy:
 
    ```yaml
@@ -801,6 +987,11 @@ version. `garam cowork rotate` gives every space a new key instead, or
 one space with `--owner <GRN>`; `serve api` seals the rows again and
 deletes the old keys, and `garam cowork status` shows how far it is.
 
+While a deployment is gone back to a release that has no
+`bot_chat_works` and `bot_chat_steps` (before migration 000222), no
+space key is rotated: that release seals none of their rows again and
+deletes the old key, after which their words do not open.
+
 **A key that does not open.** `garam cowork status` ends its line with
 `does not open: data_loss`, and `serve api` logs `the sealing goes past
 an owner` with the GRN. That owner's pages answer an error and its rows
@@ -832,6 +1023,32 @@ plaintext. In this order:
    own tool: `migrate -path platform/migrations -database <url> goto
    <version>`. 000186 refuses while a row is sealed.
 4. Start the older release.
+
+### The machine listener's part of it
+
+`serve machine` seals the words of a bot's work under the
+organizations' space keys and opens the ones it keeps (ADR-0418). It
+does that where `machine.transit.coworkKey` names this key, and keeps a
+work's state and times alone where it is empty. Its role then holds a
+policy, beside the signing one where Transit signs, of exactly:
+
+```hcl
+path "transit/encrypt/cowork-root" {
+  capabilities = ["update"]
+}
+
+path "transit/decrypt/cowork-root" {
+  capabilities = ["update"]
+}
+```
+
+`encrypt` wraps the first space key of an organization that has none,
+and `decrypt` opens one. The policy is over the whole key: Transit
+cannot hold a caller to the keys of conversations, so what keeps the
+listener to those is its code, which derives no other key from a space's.
+Its chart values are `machine.transit`'s `address`, `mount`, the CA and
+the token, with `coworkKey: cowork-root`; with `signingKey` empty the
+message signing keys stay under the key file.
 
 ## Cowork file store
 

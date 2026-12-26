@@ -14,7 +14,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
-	"github.com/garamsh/garam/lib/grn"
 )
 
 const bootstrapPassword = "correct horse battery"
@@ -57,14 +56,22 @@ func TestBootstrapOwner_CreatesTheFirstOwnerOfAnEmptyDatabase(t *testing.T) {
 	assert.Contains(t, out, `first owner "first" created`)
 	assert.NotContains(t, out, bootstrapPassword)
 
+	first := accountOf(t, p, "first")
+	assert.Regexp(t, `^grn:root/iam/user/usr-[0-9a-f]{32}$`, first)
+	signIn, err := authn.UsernameSignIn("first")
+	require.NoError(t, err)
+	found, err := authnpg.NewSignInStore(p).Find(context.Background(), signIn)
+	require.NoError(t, err)
+	assert.Equal(t, first, found.String())
+
 	var role, orgName string
 	require.NoError(t, p.QueryRow(context.Background(),
-		`SELECT m.role, o.name FROM org_members m JOIN orgs o ON o.grn = m.org_grn WHERE m.user_grn = 'grn:root/iam/user/local-first'`).
+		`SELECT m.role, o.name FROM org_members m JOIN orgs o ON o.grn = m.org_grn WHERE m.user_grn = $1`, first).
 		Scan(&role, &orgName))
 	assert.Equal(t, "owner", role)
 	assert.Equal(t, "Acme", orgName)
 
-	v, err := authnpg.NewPasswordCredentialStore(p).Get(context.Background(), grn.New(grn.RootOwner, "user", "local-first"))
+	v, err := authnpg.NewPasswordCredentialStore(p).Get(context.Background(), found)
 	require.NoError(t, err)
 	require.NoError(t, v.Match(authn.Password(bootstrapPassword)), "the stored verifier accepts the password")
 	assert.Error(t, v.Match(authn.Password("another password!")))
@@ -117,7 +124,7 @@ func TestBootstrapOwner_AFailureAfterTheFirstWriteRollsEverythingBack(t *testing
 
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, cli.ErrDatabaseNotEmpty)
-	for _, table := range []string{"users", "password_credentials", "orgs", "org_members"} {
+	for _, table := range []string{"users", "user_sign_ins", "password_credentials", "orgs", "org_members"} {
 		assert.Equal(t, 0, bootstrapRows(t, table), table+" holds a row of the failed run")
 	}
 

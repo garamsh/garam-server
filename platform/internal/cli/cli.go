@@ -85,6 +85,10 @@
 //	                       key (default true). False until no release
 //	                       from before the sealing is left; what is
 //	                       written is sealed either way (ADR-0379)
+//	GARAM_ACCOUNT_DELETION  whether serve api takes a person's request
+//	                       to delete their account (default false, garam
+//	                       ADR-0420). One that was asked for is read,
+//	                       taken back and carried out either way
 //	GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE  hex-encoded key the
 //	                       organizations' plugin registry credentials
 //	                       are sealed under, readable by its owner alone
@@ -236,7 +240,8 @@ func NewRootCommand() *cobra.Command {
 	root.AddCommand(newServeCommand(), newMigrateCommand(), newProbeCommand(),
 		newAdapterCommand(), newRetireMessageSigningKeyCommand(),
 		newInstallationCommand(),
-		newPolicyFeedCommand(), newBootstrapOwnerCommand(),
+		newPolicyFeedCommand(), newBootstrapOwnerCommand(), newMailCommand(),
+		newAccountDeletionCommand(),
 		newAppCommand(), newCoworkCommand())
 	silenceUsageOnRun(root)
 	return root
@@ -329,6 +334,8 @@ const (
 	envMailReplyTo               envName = "GARAM_MAIL_REPLY_TO"
 	envMailConsoleURL            envName = "GARAM_MAIL_CONSOLE_URL"
 	envMailEventTopics           envName = "GARAM_MAIL_EVENT_TOPICS"
+	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
+	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
 	envLiveRelayAddr             envName = "GARAM_LIVE_RELAY_ADDR"
 	envLiveRelayPeer             envName = "GARAM_LIVE_RELAY_PEER"
 	envPodIP                     envName = "GARAM_POD_IP"

@@ -17,6 +17,7 @@ const PersonalBotListParser = parserFor<Schemas["PersonalBotList"]>()(
         grn: z.string(),
         name: z.string(),
         displayName: z.string().optional(),
+        look: z.custom<Schemas["BotLook"]>().optional(),
         createdAt: z.string(),
         switchedOffAt: z.string().optional(),
         pc: z.string().optional(),
