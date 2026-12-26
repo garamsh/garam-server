@@ -219,3 +219,7 @@ list it names and no other, in the one statement that writes the row. A
 list holds 500 IDs, favorites 100, and no ID is checked against what the
 person may read. While a person has no favorites for an organization, a
 client shows the organization's pins.
+A membership that ends takes that organization's menu off the row, in the
+same transaction, and the menus of all a person's organizations together
+are bounded at 256 KiB (`users_cowork_menus_size`); a patch past that is
+refused as a whole.
