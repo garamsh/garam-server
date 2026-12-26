@@ -55,11 +55,18 @@ connector is `garamsh/garam-bot-operator`'s interface
   read when it was pressed
   ([ADR-0404](./adr/0404-a-personal-bot-is-named-to-people-by-its-display-name-and-an-errand-keeps-the-name-read-when-it-was-pressed.md),
   [garam ADR-0401](https://github.com/garamsh/garam/blob/082ac962ff16986c8827012a25f0257502dc38fd/docs/architecture/adr/0401-a-personal-bots-record-holds-a-display-name-which-is-what-people-read-as-the-bots-name-and-decides-nothing.md)).
-  What a PC's bot works on will be kept by the name the bot gave it,
-  sealed and answered to its owner alone, for an hour after the work
-  ends (not built,
-  [ADR-0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
-  decision 11).
+  What a PC's bot works on is kept by the name the bot gave it, sealed
+  under the owner's space key and answered to the owner alone, for an
+  hour after the work ends
+  ([ADR-0418](./adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)
+  decision 11). The PC is its session, which sends the names with
+  `reportMyWorkNames` and reads them with `listMyWorkNames`
+  (`platform/internal/api/work_names.go`, `platform/internal/botwork/`).
+  The body is read strictly, so no message, step or output is taken. The
+  rows carry no organization, and go with the session, the bot and the
+  person in the statement that removes it (migration 000227). Nothing
+  else reads them but the resealing. Where the key cannot be had no row
+  is written.
   `look` names the parts the bot is drawn with, set and kept in the same
   way ([garam ADR-0403](https://github.com/garamsh/garam/blob/b412706d0890142373ec8ea2e8835b325ff1f660/docs/architecture/adr/0403-a-personal-bots-record-holds-the-look-it-is-drawn-with-as-names-of-parts-and-an-errand-keeps-it-as-picked.md)).
   `ai` is the engine and the model the bot runs on as its PC said

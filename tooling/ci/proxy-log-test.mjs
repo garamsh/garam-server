@@ -97,11 +97,15 @@ const REFUSED = [
   ["GET", `/api/${MARK}/${MARK}?x=${MARK}`, "/api/…"],
   ["GET", `/api/v1/orgs/%${MARK}`, "/api/v1/orgs/{org}"],
 ];
+// A webhook's identifier, in the address its sender posts to.
+const WEBHOOK = `/api/v1/webhooks/${MARK}`;
 const headers = { Authorization: MARK, Cookie: `x=${MARK}` };
 
 const refused = await outputOf(await closedPort(), async (port, logged) => {
   for (const [method, path] of REFUSED) await send(port, method, path, headers);
-  await logged(REFUSED.length);
+  await send(port, "POST", WEBHOOK, headers);
+  await send(port, "GET", `${WEBHOOK}/x`, headers);
+  await logged(REFUSED.length + 2);
 });
 // A backend that ends a connection it took.
 const { port: backend, server } = await listen((socket) => socket.destroy());

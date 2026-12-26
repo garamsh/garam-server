@@ -3682,6 +3682,9 @@ type AuthorizationCodeTokenRequest struct {
 // AuthorizationCodeTokenRequestGrantType defines model for AuthorizationCodeTokenRequest.GrantType.
 type AuthorizationCodeTokenRequestGrantType string
 
+// AutomationID An ID a PC drew for an automation it has.
+type AutomationID = string
+
 // Bot A bot an operator provisioned outside garam. Provisioning state and runtime state are separate facts reported by different parties, and neither substitutes for the other. `assignment` is absent while no operator holds the bot, and `updatedAt` is when a state report last landed — either party's report moves it.
 type Bot struct {
 	// Ai Which AI runs a bot. It is shown, and nothing is decided by it. A bot whose AI garam was not told carries none.
@@ -9882,6 +9885,9 @@ type RunnerState struct {
 
 	// Revision The revision garam holds of the PC; 0 where it holds none.
 	Revision int64 `json:"revision"`
+
+	// Webhooks True where a request from outside waits for a bot of this PC (`listMyWebhookRequests`). A garam of before answers none.
+	Webhooks *bool `json:"webhooks,omitempty"`
 }
 
 // ScopedRoles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
@@ -10275,6 +10281,73 @@ type UserPatch struct {
 	Nickname string `json:"nickname"`
 }
 
+// Webhook defines model for Webhook.
+type Webhook struct {
+	// Address The whole address requests are sent to (`receiveWebhook`). It names the webhook and proves nothing.
+	Address string `json:"address"`
+
+	// Automation An ID a PC drew for an automation it has.
+	Automation AutomationID `json:"automation"`
+
+	// Bot The GRN of the personal bot whose automation it starts.
+	Bot       string    `json:"bot"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// WebhookKept defines model for WebhookKept.
+type WebhookKept struct {
+	Webhook Webhook `json:"webhook"`
+}
+
+// WebhookList defines model for WebhookList.
+type WebhookList struct {
+	Items []Webhook `json:"items"`
+}
+
+// WebhookMade defines model for WebhookMade.
+type WebhookMade struct {
+	// Secret What requests are signed with. garam answers it once and keeps it sealed.
+	Secret  WebhookSecretValue `json:"secret"`
+	Webhook Webhook            `json:"webhook"`
+}
+
+// WebhookPut defines model for WebhookPut.
+type WebhookPut struct {
+	// Bot The GRN of a personal bot of the caller's.
+	Bot string `json:"bot"`
+}
+
+// WebhookRequest defines model for WebhookRequest.
+type WebhookRequest struct {
+	// Automation An ID a PC drew for an automation it has.
+	Automation AutomationID `json:"automation"`
+
+	// Body The first 32 KiB of what was sent, as text: a byte that is not UTF-8, and NUL, is U+FFFD.
+	Body string `json:"body"`
+
+	// Cut Whether more was sent than `body` holds.
+	Cut bool `json:"cut"`
+
+	// Event The `X-GitHub-Event` it came with, which nobody signed.
+	Event      *string            `json:"event,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+	ReceivedAt time.Time          `json:"receivedAt"`
+}
+
+// WebhookRequestList defines model for WebhookRequestList.
+type WebhookRequestList struct {
+	Items []WebhookRequest `json:"items"`
+}
+
+// WebhookSecret defines model for WebhookSecret.
+type WebhookSecret struct {
+	// Secret What requests are signed with. garam answers it once and keeps it sealed.
+	Secret WebhookSecretValue `json:"secret"`
+}
+
+// WebhookSecretValue What requests are signed with. garam answers it once and keeps it sealed.
+type WebhookSecretValue = string
+
 // WorkChange defines model for WorkChange.
 type WorkChange struct {
 	State WorkState `json:"state"`
@@ -10536,6 +10609,9 @@ type SkillVersion = int
 // TeamMailId defines model for teamMailId.
 type TeamMailId = string
 
+// WebhookAutomation An ID a PC drew for an automation it has.
+type WebhookAutomation = AutomationID
+
 // WithoutFiles defines model for withoutFiles.
 type WithoutFiles = bool
 
@@ -10772,6 +10848,24 @@ type ListMyTeamRepliesParams struct {
 
 	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListMyWebhookRequestsParams defines parameters for ListMyWebhookRequests.
+type ListMyWebhookRequestsParams struct {
+	// Pc The PC's own ID, as `declarePersonalBot` gave it.
+	Pc ErrandPC `form:"pc" json:"pc"`
+}
+
+// ListMyWebhooksParams defines parameters for ListMyWebhooks.
+type ListMyWebhooksParams struct {
+	// Pc The PC's own ID, as `declarePersonalBot` gave it.
+	Pc ErrandPC `form:"pc" json:"pc"`
+}
+
+// ListMyWorkNamesParams defines parameters for ListMyWorkNames.
+type ListMyWorkNamesParams struct {
+	// Bot The GRN of one bot; absent is every bot of the caller's.
+	Bot *string `form:"bot,omitempty" json:"bot,omitempty"`
 }
 
 // ListOrgsParams defines parameters for ListOrgs.
@@ -11454,6 +11548,15 @@ type ListStoreProductsParams struct {
 	Kind *ProductKind `form:"kind,omitempty" json:"kind,omitempty"`
 }
 
+// ReceiveWebhookParams defines parameters for ReceiveWebhook.
+type ReceiveWebhookParams struct {
+	// XHubSignature256 The signature. A request without one is 404.
+	XHubSignature256 *string `json:"X-Hub-Signature-256,omitempty"`
+
+	// XGitHubEvent What happened, in at most 64 lower-case letters and underscores; anything else is dropped. The signature does not cover it.
+	XGitHubEvent *string `json:"X-GitHub-Event,omitempty"`
+}
+
 // RequestIssuerTokenFormdataRequestBody defines body for RequestIssuerToken for application/x-www-form-urlencoded ContentType.
 type RequestIssuerTokenFormdataRequestBody RequestIssuerTokenFormdataBody
 
@@ -11540,6 +11643,12 @@ type UpdateMyPreferencesJSONRequestBody = PreferencesPatch
 
 // ReportMyRunnerJSONRequestBody defines body for ReportMyRunner for application/json ContentType.
 type ReportMyRunnerJSONRequestBody = RunnerReport
+
+// PutMyWebhookJSONRequestBody defines body for PutMyWebhook for application/json ContentType.
+type PutMyWebhookJSONRequestBody = WebhookPut
+
+// ReportMyWorkNamesJSONRequestBody defines body for ReportMyWorkNames for application/json ContentType.
+type ReportMyWorkNamesJSONRequestBody = WorkNamesReport
 
 // CreateOrgJSONRequestBody defines body for CreateOrg for application/json ContentType.
 type CreateOrgJSONRequestBody = OrganizationCreate
@@ -12359,6 +12468,30 @@ type ServerInterface interface {
 	// ListMyTeamReplies List what teams answered the signed-in person.
 	// (GET /v1/me/team-replies)
 	ListMyTeamReplies(w http.ResponseWriter, r *http.Request, params ListMyTeamRepliesParams)
+	// ListMyWebhookRequests List the requests that wait for a PC of the caller's.
+	// (GET /v1/me/webhook-requests)
+	ListMyWebhookRequests(w http.ResponseWriter, r *http.Request, params ListMyWebhookRequestsParams)
+	// TakeMyWebhookRequest Say that the caller's PC has a request.
+	// (DELETE /v1/me/webhook-requests/{request})
+	TakeMyWebhookRequest(w http.ResponseWriter, r *http.Request, request openapi_types.UUID)
+	// ListMyWebhooks List the webhooks of the bots of a PC of the caller's.
+	// (GET /v1/me/webhooks)
+	ListMyWebhooks(w http.ResponseWriter, r *http.Request, params ListMyWebhooksParams)
+	// DeleteMyWebhook Delete an automation's webhook.
+	// (DELETE /v1/me/webhooks/{automation})
+	DeleteMyWebhook(w http.ResponseWriter, r *http.Request, automation WebhookAutomation)
+	// PutMyWebhook Make an automation's webhook, or name another bot for it.
+	// (PUT /v1/me/webhooks/{automation})
+	PutMyWebhook(w http.ResponseWriter, r *http.Request, automation WebhookAutomation)
+	// ReplaceMyWebhookSecret Put a new secret in the place of a webhook's.
+	// (POST /v1/me/webhooks/{automation}/secret)
+	ReplaceMyWebhookSecret(w http.ResponseWriter, r *http.Request, automation WebhookAutomation)
+	// ListMyWorkNames List the names the works of the caller's own bots have.
+	// (GET /v1/me/work-names)
+	ListMyWorkNames(w http.ResponseWriter, r *http.Request, params ListMyWorkNamesParams)
+	// ReportMyWorkNames Tell the names the bots of the caller's PC gave their works.
+	// (PUT /v1/me/work-names)
+	ReportMyWorkNames(w http.ResponseWriter, r *http.Request)
 	// ListOrgs List organizations the caller belongs to.
 	// (GET /v1/orgs)
 	ListOrgs(w http.ResponseWriter, r *http.Request, params ListOrgsParams)
@@ -13505,6 +13638,9 @@ type ServerInterface interface {
 	// PlaceOrder Order a published product. Requires a signed-in person.
 	// (POST /v1/store/products/{product}/orders)
 	PlaceOrder(w http.ResponseWriter, r *http.Request, productID ProductID)
+	// ReceiveWebhook Send a request from outside to an automation.
+	// (POST /v1/webhooks/{webhook})
+	ReceiveWebhook(w http.ResponseWriter, r *http.Request, webhook string, params ReceiveWebhookParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -15876,6 +16012,223 @@ func (siw *ServerInterfaceWrapper) ListMyTeamReplies(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMyTeamReplies(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyWebhookRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListMyWebhookRequests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyWebhookRequestsParams
+
+	// ------------- Required query parameter "pc" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "pc", r.URL.Query(), &params.Pc, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pc"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pc", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyWebhookRequests(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TakeMyWebhookRequest operation middleware
+func (siw *ServerInterfaceWrapper) TakeMyWebhookRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request" -------------
+	var request openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &request, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TakeMyWebhookRequest(w, r, request)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyWebhooks operation middleware
+func (siw *ServerInterfaceWrapper) ListMyWebhooks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyWebhooksParams
+
+	// ------------- Required query parameter "pc" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "pc", r.URL.Query(), &params.Pc, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pc"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pc", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyWebhooks(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyWebhook operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "automation" -------------
+	var automation WebhookAutomation
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", r.PathValue("automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyWebhook(w, r, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyWebhook operation middleware
+func (siw *ServerInterfaceWrapper) PutMyWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "automation" -------------
+	var automation WebhookAutomation
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", r.PathValue("automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyWebhook(w, r, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceMyWebhookSecret operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceMyWebhookSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "automation" -------------
+	var automation WebhookAutomation
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", r.PathValue("automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceMyWebhookSecret(w, r, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyWorkNames operation middleware
+func (siw *ServerInterfaceWrapper) ListMyWorkNames(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyWorkNamesParams
+
+	// ------------- Optional query parameter "bot" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bot", r.URL.Query(), &params.Bot, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bot"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyWorkNames(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportMyWorkNames operation middleware
+func (siw *ServerInterfaceWrapper) ReportMyWorkNames(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportMyWorkNames(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30249,6 +30602,75 @@ func (siw *ServerInterfaceWrapper) PlaceOrder(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ReceiveWebhook operation middleware
+func (siw *ServerInterfaceWrapper) ReceiveWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "webhook" -------------
+	var webhook string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook", r.PathValue("webhook"), &webhook, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReceiveWebhookParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Hub-Signature-256" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Hub-Signature-256")]; found {
+		var XHubSignature256 string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Hub-Signature-256", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Hub-Signature-256", valueList[0], &XHubSignature256, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Hub-Signature-256", Err: err})
+			return
+		}
+
+		params.XHubSignature256 = &XHubSignature256
+
+	}
+
+	// ------------- Optional header parameter "X-GitHub-Event" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-GitHub-Event")]; found {
+		var XGitHubEvent string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-GitHub-Event", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-GitHub-Event", valueList[0], &XGitHubEvent, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-GitHub-Event", Err: err})
+			return
+		}
+
+		params.XGitHubEvent = &XGitHubEvent
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReceiveWebhook(w, r, webhook, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -30516,10 +30938,19 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/bots/{bot}", wrapper.DeletePersonalBot)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/bots/{bot}/switch-off", wrapper.SwitchOnPersonalBot)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/bots/{bot}/switch-off", wrapper.SwitchOffPersonalBot)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/webhooks", wrapper.ListMyWebhooks)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/webhooks/{automation}", wrapper.DeleteMyWebhook)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/webhooks/{automation}", wrapper.PutMyWebhook)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/webhooks/{automation}/secret", wrapper.ReplaceMyWebhookSecret)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/webhook-requests", wrapper.ListMyWebhookRequests)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/webhook-requests/{request}", wrapper.TakeMyWebhookRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/webhooks/{webhook}", wrapper.ReceiveWebhook)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.SwitchOnBot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.GetBotSwitch)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.SwitchOffBot)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/runner", wrapper.ReportMyRunner)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/work-names", wrapper.ListMyWorkNames)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/work-names", wrapper.ReportMyWorkNames)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/chats", wrapper.ListMyChats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/team-mail", wrapper.ListMyTeamMail)

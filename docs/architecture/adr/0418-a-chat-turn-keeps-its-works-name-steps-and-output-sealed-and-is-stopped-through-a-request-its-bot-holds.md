@@ -1,6 +1,6 @@
 # ADR 0418: A chat turn keeps its work's name, steps and output sealed, and is stopped through a request its bot holds
 
-> Status: accepted, not built; supersedes in part
+> Status: accepted, built; supersedes in part
 > [ADR-0413](./0413-a-deleted-chat-goes-in-one-transaction-and-the-name-of-its-conversation-is-kept-until-the-bot-says-it-forgot.md)
 > (a turn being answered is not stopped)
 > Date: 2026-12-24

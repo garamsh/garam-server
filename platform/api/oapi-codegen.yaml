@@ -13,6 +13,3 @@ output-options:
     - acceptSeatSkills
     - listBotSkills
     - getBotSkill
-    # Routes of a bot's work that no handler serves yet (ADR-0418).
-    - reportMyWorkNames
-    - listMyWorkNames

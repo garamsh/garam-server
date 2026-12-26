@@ -1,6 +1,7 @@
 package api
 
 import (
+	"log/slog"
 	"net/http"
 	"slices"
 	"time"
@@ -62,6 +63,15 @@ func (s *Server) ReportMyRunner(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// A PC that sends its work names only as they change is heard here
+	// too.
+	if s.workNames != nil {
+		// The report is kept already, so it is answered as kept.
+		if err := s.workNames.Heard(r.Context(), current.session.ID, time.Now().UTC()); err != nil {
+			slog.WarnContext(r.Context(), "a PC that told what its bots do was not marked heard for its work names",
+				slog.String("error", err.Error()))
+		}
+	}
 	waits := false
 	if s.cowork != nil {
 		if waits, err = s.cowork.ErrandWaits(r.Context(), u.GRN.String(), report.Runner()); err != nil {
@@ -69,7 +79,16 @@ func (s *Server) ReportMyRunner(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, apigen.RunnerState{Revision: revision, Refused: refused, Errands: waits})
+	var requests *bool
+	if s.webhooks != nil {
+		wait, err := s.webhooks.Store.Waits(r.Context(), u.GRN, report.Runner())
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		requests = &wait
+	}
+	writeJSON(w, http.StatusOK, apigen.RunnerState{Revision: revision, Refused: refused, Errands: waits, Webhooks: requests})
 }
 
 // runnerBots reads the bots a report names, the last word of each.

@@ -47,6 +47,9 @@ var (
 	ErrNotFound = errorx.New(errorx.KindNotFound, "webhook not found")
 	// ErrBotNotFound is a bot that is no personal bot of the caller's.
 	ErrBotNotFound = errorx.New(errorx.KindNotFound, "bot not found")
+	// ErrUnopened is a webhook that is there and whose secret garam cannot
+	// open now.
+	ErrUnopened = errorx.New(errorx.KindUnavailable, "a webhook's secret does not open")
 	// ErrTooMany refuses a person's webhook past MaxWebhooks.
 	ErrTooMany = errorx.NewWithCode(errorx.KindFailedPrecondition, "webhook.too_many",
 		"the person holds as many webhooks as one person may", nil)
@@ -153,7 +156,7 @@ type Store interface {
 	Delete(ctx context.Context, owner grn.GRN, automation string) error
 
 	// Receiver reads what a request to id is checked against, or returns
-	// ErrNotFound.
+	// ErrNotFound or an error that is ErrUnopened.
 	Receiver(ctx context.Context, id ID) (Receiver, error)
 	// Keep keeps a request that was checked against secret, once for each
 	// signature. It returns ErrNotFound where the webhook is gone, takes
@@ -165,8 +168,28 @@ type Store interface {
 	// it is emptied, and the next is answered. Where the key itself cannot
 	// be had, nothing is emptied.
 	Waiting(ctx context.Context, owner grn.GRN, pc string) ([]Request, error)
+	// Waits reports whether a request waits for a bot the PC of the runner
+	// says it has.
+	Waits(ctx context.Context, owner grn.GRN, runner string) (bool, error)
 	// Take deletes what the request said, if it is owner's.
 	Take(ctx context.Context, owner grn.GRN, request string) error
 	// Forget deletes what the requests said that were taken Kept ago.
 	Forget(ctx context.Context) error
+}
+
+// Sweep forgets what is past its time every until ctx is done. A
+// failure is handed to warn and the sweep goes on.
+func Sweep(ctx context.Context, store Store, every time.Duration, warn func(error)) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		if err := store.Forget(ctx); err != nil && ctx.Err() == nil {
+			warn(err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/signer"
@@ -147,7 +148,7 @@ func (i *Issuer) IssueDelegation(ctx context.Context, d Delegation) (Exchanged, 
 	if err != nil {
 		return Exchanged{}, err
 	}
-	return Exchanged{Token: token, ExpiresIn: int(d.Lifetime / time.Second)}, nil
+	return Exchanged{Token: token, Type: dpop.TokenType, ExpiresIn: int(d.Lifetime / time.Second)}, nil
 }
 
 // checkOwner answers [ErrNotDelegable] unless d's owner owns its bot
