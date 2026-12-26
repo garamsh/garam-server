@@ -1,18 +1,25 @@
 import type { Page, Request } from "@playwright/test";
 
-/** A load made this often with something lost every time is left as it is. */
+/**
+ * A load made this often with something lost every time is left as it
+ * is.
+ */
 const ATTEMPTS = 3;
 
-/** What a page cannot do without: without one of these it never hydrates. */
+/**
+ * What a page cannot do without: without one of these it never
+ * hydrates.
+ */
 const NEEDED = ["document", "script", "stylesheet"];
 
 /**
- * Loads by `load`, and loads again where the browser itself dropped part
- * of the page. Chromium gives up what it is fetching when a network
- * interface of the machine comes or goes, a container's among them, and
- * the page then stays as the server sent it: no script of it is asked
- * for again. That is the machine's doing and none of the app's, so a load
- * is repeated for `dropped` alone, and any other failure stands.
+ * Loads by `load`, and loads again where the browser itself dropped
+ * part of the page. Chromium gives up what it is fetching when a
+ * network interface of the machine comes or goes, a container's among
+ * them, and the page then stays as the server sent it: no script of it
+ * is asked for again. That is the machine's doing and none of the
+ * app's, so a load is repeated for `dropped` alone, and any other
+ * failure stands.
  */
 export async function loadWhole<T>(
   page: Page,

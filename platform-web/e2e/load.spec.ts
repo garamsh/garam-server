@@ -3,7 +3,10 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { loadWhole } from "./load";
 
-/** A page whose one part is still hidden at its load, and moved a second on. */
+/**
+ * A page whose one part is still hidden at its load, and moved a second
+ * on.
+ */
 async function streamLate(page: Page) {
   await page.route("**/streamed-late", (route) =>
     route.fulfill({
