@@ -4,7 +4,7 @@
  * `site-web/src/app/_components/legal-dates.ts`; the two apps share no
  * package, so a test holds them equal.
  */
-export const TERMS_EFFECTIVE_DATE: string = "2027-01-03";
+export const TERMS_EFFECTIVE_DATE: string = "2027-01-04";
 
 /** Holds the day whose notice this browser closed. */
 export const TERMS_CLOSED_COOKIE = "garam-terms-closed";

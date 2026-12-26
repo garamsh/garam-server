@@ -1494,7 +1494,8 @@ ADRs:
   so `tooling/image-build.sh` refuses them for a development build;
   from `v0.1.0` the form is `vX.Y.Z` again; accepted, built in
   `release.yml`; supersedes in part 0039's `vX.Y.Z`, 0071's bare
-  `X.Y.Z` and 0134's §Decision 3; superseded in part by 0397
+  `X.Y.Z` and 0134's §Decision 3; superseded in part by 0397, and
+  that one superseded by 0432
 - [0158](./adr/0158-garam-carries-no-gaon-operator-and-a-release-publishes-six-images.md)
   — garam carries no gaon operator and publishes none: a release
   publishes six images, all or none, and `ci.yml` builds the six;
@@ -3128,7 +3129,7 @@ ADRs:
   — a release is `v0.1.N`, before it `v0.1.N-dev.M` or `v0.1.N-rc.M`,
   and every other tag is refused; only the highest `v0.1.N` is latest;
   no development build takes a `0.1.N-dev.*` or `-rc.*` tag;
-  supersedes 0157 in part; accepted
+  supersedes 0157 in part; superseded by 0432
 - [0398](./adr/0398-an-operators-identifier-is-used-once.md)
   — an operator's identifier registers one operator, ever:
   `operator_identifiers` takes it as the record is written, neither the
@@ -3261,3 +3262,8 @@ ADRs:
   once; supersedes 0207 in part; accepted, built in part: the rewrite,
   the release gate, the report and the organization's setting and its
   hand-out (decisions 1, 2, 3, 4 and 6) without the console's screens
+- [0432](./adr/0432-a-release-is-vh-m-l-most-releases-raise-l-and-only-the-highest-is-latest.md)
+  — a release is `vH.M.L`, before it `vH.M.L-dev.N` or `vH.M.L-rc.N`;
+  most releases raise L; only the highest is latest; no development
+  build takes a `-dev.*` or `-rc.*` tag of any number; supersedes 0397;
+  accepted

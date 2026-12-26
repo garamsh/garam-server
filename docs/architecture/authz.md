@@ -1168,6 +1168,15 @@ The platform relays it from
 replica, and keeps nothing of it
 ([ADR-0427](./adr/0427-the-policy-service-reads-a-permit-or-guardrail-into-choices-and-answers-them-only-where-writing-them-gives-the-same-policy.md)).
 
+**A trial stores no policy and is recorded.** `TryPolicy` takes an
+unstored text and one person or bot, action and resource, and answers
+what is decided now and with the text in force, by the code a question
+is decided with. It answers only about what the writer may already
+read, one refusal covering everything else, and records the trial
+before it answers. The platform relays it from `tryIamPolicy` within
+the check's bound
+([ADR-0430](./adr/0430-the-policy-service-tries-an-unstored-policy-with-its-own-decision-path-and-records-the-trial-apart-from-denials.md)).
+
 **The earlier engine's policy endpoints are removed.**
 `/v1/orgs/{org}/policies` and its versions, activation, rollback and
 attachment operations are gone from the browser listener, the

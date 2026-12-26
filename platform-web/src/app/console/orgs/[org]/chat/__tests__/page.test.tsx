@@ -587,6 +587,21 @@ describe("the organization's Chat", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
   });
 
+  it("says whose the chat is on one line under the name", async () => {
+    const live = "grn:acme/iam/registered-bot/live";
+    answer({
+      conversations: [{ with: live, group: false, unread: 0 }],
+      unread: 0,
+    });
+    await render(live);
+
+    const head = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    const line = within(head).getByText("Acme");
+    // The mark and the name stand side by side, in one paragraph.
+    expect(line.parentElement?.tagName).toBe("P");
+    expect(line.parentElement?.childElementCount).toBe(2);
+  });
+
   it("stars the chat from its head, and keeps the star under the caller", async () => {
     localStorage.clear();
     answer({ conversations: [], unread: 0 });

@@ -208,7 +208,9 @@ export function ThreadFrame({
               )}
             </h1>
             {whose ? (
-              <ChatWhose chat={whose} />
+              <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                <ChatWhose chat={whose} />
+              </p>
             ) : profile ? (
               <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                 <span className="truncate">

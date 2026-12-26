@@ -2,13 +2,15 @@
 //! every write of a policy, in the transaction that makes it, and
 //! every denial, collapsed and capped, for the organization's owners
 //! and administrators to read. No record holds a policy's text, a
-//! request's context, a token or the text of a fault: the table has no
-//! column for them.
+//! request's context, a token or the text of a fault: the tables have
+//! no column for them. A policy tried without being stored is recorded
+//! too, before it is answered, in a table of its own (ADR-0430).
 
 mod denial;
 mod error;
 mod queue;
 mod read;
+mod trial;
 mod write;
 
 pub use denial::{
@@ -17,5 +19,6 @@ pub use denial::{
 };
 pub use error::Error;
 pub use queue::Counts;
-pub use read::{Kind, Page, RETENTION_DAYS, Record};
+pub use read::{Kind, Page, RETENTION_DAYS, Record, Trialled};
+pub use trial::{MAX_LIVE_TRIALS, Trial, Tried};
 pub use write::{Origin, Outcome, Write, Written, record_write};

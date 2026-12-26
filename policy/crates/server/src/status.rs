@@ -50,6 +50,17 @@ pub(crate) enum ServiceError {
     /// The service was given no recorder to read audit records from.
     #[error("this service keeps no audit records")]
     AuditUnavailable,
+    /// What a trial asks about is not the asker's to see, or is not
+    /// there: the two are answered alike (ADR-0430).
+    #[error("there is nothing here for you to try")]
+    NotTriable,
+    /// A trial of a person taking an action a person takes only as the
+    /// owner a bot acts for.
+    #[error("this action is tried with a bot")]
+    TriedWithABot,
+    /// A trial whose record could not be written.
+    #[error("the trial could not be recorded")]
+    TrialUnrecorded(#[source] audit::Error),
     /// The audit records could not be read.
     #[error(transparent)]
     Audit(#[from] audit::Error),
@@ -127,6 +138,14 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
             tracing::error!(error = ?error, "the audit records could not be read");
             Status::unavailable("the policy service could not read its audit records")
         }
+        ServiceError::NotTriable => {
+            tracing::info!("refused a trial");
+            Status::not_found(error.to_string())
+        }
+        ServiceError::TrialUnrecorded(_) => {
+            tracing::error!(error = ?error, "a trial could not be recorded");
+            Status::unavailable("the policy service could not record the trial")
+        }
         ServiceError::Policy(inner) => policy_status(error, inner),
         ServiceError::NoWriter
         | ServiceError::WriterDenied { .. }
@@ -155,6 +174,7 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
         | ServiceError::Malformed(_)
         | ServiceError::Grounds(_)
         | ServiceError::Actor(_)
+        | ServiceError::TriedWithABot
         | ServiceError::TooManyEvaluations { .. }
         | ServiceError::TooManyChanges { .. }
         | ServiceError::Decision(Error::Evaluation(_) | Error::Entities(_)) => {

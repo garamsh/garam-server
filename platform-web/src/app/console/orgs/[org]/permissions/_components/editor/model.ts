@@ -36,6 +36,14 @@ export interface EditorNames {
   projects: readonly Named[];
   /** The catalogue's action names, as `iam:org.read`. */
   actions: readonly string[];
+  /** Each of those actions with who may do it and to what. */
+  catalogue: readonly CatalogueAction[];
+}
+
+export interface CatalogueAction {
+  name: string;
+  principals: readonly string[];
+  resources: readonly string[];
 }
 
 /** The lists whose empty form opens the policy to all. */
@@ -49,6 +57,11 @@ export type OpenPart = "who" | "actions" | "where";
 export interface Picking {
   choices: Choices;
   emptied: ReadonlySet<OpenPart>;
+  /**
+   * The empty parts of a new policy nobody has touched yet, which are
+   * not called out until a save is asked for.
+   */
+  untouched?: ReadonlySet<OpenPart>;
 }
 
 const orgMembers = (org: string) => ({ type: "Iam::OrgMembers", grn: org });
@@ -63,6 +76,7 @@ export function newPicking(org: string): Picking {
       when: [],
     },
     emptied: new Set<OpenPart>(["who", "actions"]),
+    untouched: new Set<OpenPart>(["who", "actions"]),
   };
 }
 
@@ -83,12 +97,15 @@ export function addItem<P extends OpenPart>(
 ): Picking {
   const emptied = new Set(picking.emptied);
   emptied.delete(part);
+  const untouched = new Set(picking.untouched);
+  untouched.delete(part);
   return {
     choices: {
       ...picking.choices,
       [part]: [...picking.choices[part], item],
     },
     emptied,
+    untouched,
   };
 }
 
@@ -99,6 +116,7 @@ export function removeItem(
 ): Picking {
   const left = picking.choices[part].filter((_, at) => at !== index);
   return {
+    ...picking,
     choices: { ...picking.choices, [part]: left },
     emptied:
       left.length === 0 ? new Set([...picking.emptied, part]) : picking.emptied,
@@ -169,6 +187,18 @@ export const CONTEXT_KEYS = {
   "iam:bot.site-reach": "site",
   "iam:bot.secret-use": "secret",
 } as const;
+
+/**
+ * The actions a person takes only as the owner a bot acts for, so that
+ * a trial asks them of a bot. The system policy
+ * `user-acts-through-a-bot` names them, and a test holds this to it.
+ */
+export const THROUGH_A_BOT: readonly string[] = [
+  "iam:message.send",
+  "iam:bot.tool-call",
+  "iam:bot.site-reach",
+  "iam:bot.secret-use",
+];
 
 /** The keys a condition may be added on, for the actions chosen. */
 export function contextKeys(actions: readonly string[]): string[] {

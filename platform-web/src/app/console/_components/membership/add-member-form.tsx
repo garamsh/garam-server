@@ -174,16 +174,17 @@ export function AddMemberForm({
                           {candidate.note && (
                             <span className="text-muted-foreground">
                               {" "}
-                              · {candidate.note}
+                              ({candidate.note})
                             </span>
                           )}
                           {candidate.owner && (
                             <span className="text-muted-foreground">
                               {" "}
-                              ·{" "}
+                              (
                               {t("console.membership.owner", {
                                 owner: candidate.owner,
                               })}
+                              )
                             </span>
                           )}
                         </SelectItem>

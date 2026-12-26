@@ -1,6 +1,7 @@
 use sqlx::{PgPool, Row};
 
 use crate::error::Error;
+use crate::trial::Tried;
 
 /// How long a denial is kept past its last occurrence, in days.
 pub const RETENTION_DAYS: i32 = 90;
@@ -14,6 +15,9 @@ pub enum Kind {
     Denial,
     /// The denials of a UTC day the cap stored no row for.
     DenialOverflow,
+    /// A policy tried without being stored, or the identical trials of
+    /// an hour.
+    Trial,
 }
 
 impl Kind {
@@ -23,11 +27,12 @@ impl Kind {
             Self::Write => "write",
             Self::Denial => "denial",
             Self::DenialOverflow => "denial-overflow",
+            Self::Trial => "trial",
         }
     }
 
     fn from_tag(tag: &str) -> Option<Self> {
-        [Self::Write, Self::Denial, Self::DenialOverflow]
+        [Self::Write, Self::Denial, Self::DenialOverflow, Self::Trial]
             .into_iter()
             .find(|kind| kind.tag() == tag)
     }
@@ -68,6 +73,19 @@ pub struct Record {
     pub version_to: Option<i32>,
     /// The UTC day an overflow record holds, as its first second.
     pub day: Option<i64>,
+    /// Who tried and what was decided, on a trial alone.
+    pub trial: Option<Trialled>,
+}
+
+/// What a trial's record holds past a denial's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trialled {
+    /// The GRN of who asked.
+    pub by: String,
+    /// What was decided then.
+    pub now: Tried,
+    /// What would have been with the text in force.
+    pub applied: Tried,
 }
 
 /// A page of an organization's records, newest first.
@@ -93,12 +111,35 @@ pub(crate) async fn list(
                 (extract(epoch FROM first_at) * 1000000)::bigint AS first_at,
                 (extract(epoch FROM last_at) * 1000000)::bigint AS last_at,
                 count, service, subject, actor, action, resource, outcome,
-                policy_ids, version_from, version_to,
-                CASE WHEN kind = 'denial-overflow' THEN bucket * 86400 END AS day
-         FROM audit_records
-         WHERE org_grn = $1
-           AND ($2::bigint IS NULL OR id < $2)
-           AND (kind = 'write' OR last_at > now() - make_interval(days => $3))
+                policy_ids, version_from, version_to, day,
+                asker, decided_now, decided_applied
+         FROM (
+             (SELECT id, kind, first_at, last_at, count, service, subject,
+                     actor, action, resource, outcome, policy_ids,
+                     version_from, version_to,
+                     CASE WHEN kind = 'denial-overflow' THEN bucket * 86400 END
+                         AS day,
+                     NULL::text AS asker, NULL::text AS decided_now,
+                     NULL::text AS decided_applied
+              FROM audit_records
+              WHERE org_grn = $1
+                AND ($2::bigint IS NULL OR id < $2)
+                AND (kind = 'write' OR last_at > now() - make_interval(days => $3))
+              ORDER BY id DESC
+              LIMIT $4)
+             UNION ALL
+             (SELECT id, 'trial', first_at, last_at, count, service, subject,
+                     actor, action, resource, 'tried',
+                     CASE WHEN replaced IS NULL THEN '{}'::text[]
+                          ELSE ARRAY[replaced] END,
+                     NULL, NULL, NULL, asker, decided_now, decided_applied
+              FROM audit_trials
+              WHERE org_grn = $1
+                AND ($2::bigint IS NULL OR id < $2)
+                AND last_at > now() - make_interval(days => $3)
+              ORDER BY id DESC
+              LIMIT $4)
+         ) AS both_tables
          ORDER BY id DESC
          LIMIT $4",
     )
@@ -118,8 +159,15 @@ pub(crate) async fn list(
     Ok(Page { records, next })
 }
 
-/// Removes the denials past their retention. A write stays.
+/// Removes the denials and trials past their retention. A write stays.
 pub(crate) async fn sweep(pool: &PgPool) -> Result<u64, Error> {
+    let trials =
+        sqlx::query("DELETE FROM audit_trials WHERE last_at <= now() - make_interval(days => $1)")
+            .bind(RETENTION_DAYS)
+            .execute(pool)
+            .await
+            .map(|done| done.rows_affected())
+            .map_err(Error::Store)?;
     sqlx::query(
         "DELETE FROM audit_records
          WHERE kind <> 'write' AND last_at <= now() - make_interval(days => $1)",
@@ -127,7 +175,7 @@ pub(crate) async fn sweep(pool: &PgPool) -> Result<u64, Error> {
     .bind(RETENTION_DAYS)
     .execute(pool)
     .await
-    .map(|done| done.rows_affected())
+    .map(|done| trials + done.rows_affected())
     .map_err(Error::Store)
 }
 
@@ -154,5 +202,22 @@ fn record(row: &sqlx::postgres::PgRow) -> Result<Record, Error> {
         version_from: row.try_get("version_from").map_err(Error::Store)?,
         version_to: row.try_get("version_to").map_err(Error::Store)?,
         day: row.try_get("day").map_err(Error::Store)?,
+        trial: match kind {
+            Kind::Trial => Some(Trialled {
+                by: row.try_get("asker").map_err(Error::Store)?,
+                now: tried(row, "decided_now")?,
+                applied: tried(row, "decided_applied")?,
+            }),
+            _ => None,
+        },
+    })
+}
+
+fn tried(row: &sqlx::postgres::PgRow, column: &str) -> Result<Tried, Error> {
+    let tag: String = row.try_get(column).map_err(Error::Store)?;
+    Tried::from_tag(&tag).ok_or_else(|| {
+        Error::Store(sqlx::Error::Decode(
+            format!("a trial that decided {tag}").into(),
+        ))
     })
 }
