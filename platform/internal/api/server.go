@@ -47,6 +47,9 @@ type Config struct {
 	// CookieSecure marks cookies Secure. Disable only for local dev
 	// over plain HTTP.
 	CookieSecure bool
+	// OwnHosts are garam's own hosts, whose servers a Listed
+	// organization's bots may name (bot.Reach.Own).
+	OwnHosts []string
 	// TokenURL is the machine listener's token endpoint URL, which
 	// operator.ParseTokenEndpoint read: what an issued key's assertions
 	// name as their audience (ADR-0102). Empty issues no key.

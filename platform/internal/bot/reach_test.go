@@ -121,3 +121,94 @@ func TestDeclare_RefusesABotThatStatesItsInternet(t *testing.T) {
 		assert.Equal(t, errorx.KindInvalidArgument, errorx.KindOf(err))
 	}
 }
+
+// reaching is a Bot whose tools, services and screen targets name
+// servers and hosts, with agent spelled as given.
+func reaching(t *testing.T, agent string) json.RawMessage {
+	t.Helper()
+	o, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
+		"metadata":{"namespace":"team-a","name":"reviewer"},
+		"spec":{"persona":{"role":"Reviewer"},"agent":` + agent + `,"permissions":{
+			"tools":[{"name":"hub"},{"name":"listed","server":"https://a.example.com:8443/mcp"},
+				{"name":"own","server":"https://garam.example.org/mcp"},
+				{"name":"other","server":"https://other.example.net/mcp"},
+				{"name":"exchanged","server":"https://a.example.com/mcp",
+					"federated":{"tokenURL":"https://other.example.net/token","audience":"x"}}],
+			"services":[{"name":"codehub","server":"https://other.example.net","audience":"codehub"}]},
+		"screenTargets":[{"kind":"browser","enabled":true,
+			"hosts":[{"host":"a.example.com"},{"host":"other.example.net"}]}]}}`))
+	require.NoError(t, err)
+	return o.JSON()
+}
+
+func TestReach_HandOutLeavesOutWhatAListedBotDoesNotReach(t *testing.T) {
+	r := bot.Reach{Listed: true, Hosts: []string{"a.example.com"}, Own: []string{"garam.example.org"}}
+	object := reaching(t, `{"harness":"claude-code"}`)
+
+	out, err := r.HandOut(object)
+	require.NoError(t, err)
+	_, err = manifest.Parse(out)
+	require.NoError(t, err)
+	assert.NotContains(t, string(out), "other.example.net")
+	var parsed struct {
+		Spec struct {
+			Permissions struct {
+				Tools []struct {
+					Name string `json:"name"`
+				} `json:"tools"`
+				Services []any `json:"services"`
+			} `json:"permissions"`
+			ScreenTargets []struct {
+				Hosts []struct {
+					Host string `json:"host"`
+				} `json:"hosts"`
+			} `json:"screenTargets"`
+		} `json:"spec"`
+	}
+	require.NoError(t, json.Unmarshal(out, &parsed))
+	names := []string{}
+	for _, tool := range parsed.Spec.Permissions.Tools {
+		names = append(names, tool.Name)
+	}
+	assert.Equal(t, []string{"hub", "listed", "own"}, names, "no server, a listed one and garam's own stay")
+	assert.Empty(t, parsed.Spec.Permissions.Services)
+	require.Len(t, parsed.Spec.ScreenTargets, 1)
+	require.Len(t, parsed.Spec.ScreenTargets[0].Hosts, 1)
+	assert.Equal(t, "a.example.com", parsed.Spec.ScreenTargets[0].Hosts[0].Host)
+
+	open, err := bot.Reach{Hosts: r.Hosts}.HandOut(object)
+	require.NoError(t, err)
+	assert.Equal(t, string(object), string(open), "open hands out all that is stored")
+}
+
+func TestReach_Admit(t *testing.T) {
+	object := reaching(t, `{"harness":"claude-code"}`)
+	require.NoError(t, bot.Reach{}.Admit(object))
+
+	err := bot.Reach{Listed: true, Hosts: []string{"a.example.com"}, Own: []string{"garam.example.org"}}.Admit(object)
+	assert.ErrorIs(t, err, bot.ErrServerUnlisted)
+	assert.Equal(t, errorx.KindInvalidArgument, errorx.KindOf(err))
+	assert.ErrorContains(t, err, `"other.example.net"`)
+
+	assert.NoError(t, bot.Reach{Listed: true, Hosts: []string{"a.example.com", "other.example.net"},
+		Own: []string{"garam.example.org"}}.Admit(object))
+}
+
+// A confined Bot whose hosts are none of the organization's is handed
+// an empty list, which reaches nothing (CONF-1).
+func TestReach_HandOutToAConfinedBotWithNoListedHost(t *testing.T) {
+	o := reaching(t, `{"harness":"claude-code"}`)
+	var object map[string]any
+	require.NoError(t, json.Unmarshal(o, &object))
+	spec := object["spec"].(map[string]any)
+	delete(spec, "screenTargets")
+	spec["agent"].(map[string]any)["confined"] = true
+	spec["permissions"] = map[string]any{"egress": []any{map[string]any{"host": "c.example.com"}}}
+	raw, err := json.Marshal(object)
+	require.NoError(t, err)
+
+	out, err := bot.Reach{Listed: true, Hosts: []string{"a.example.com"}}.HandOut(raw)
+	require.NoError(t, err)
+	assert.Contains(t, string(out), `"internet":"Listed"`)
+	assert.Contains(t, string(out), `"egress":[]`)
+}

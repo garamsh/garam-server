@@ -5,11 +5,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 )
@@ -78,4 +80,34 @@ func TestInstanceDeclaration_ABotDoesNotStateItsInternet(t *testing.T) {
 
 	rec = f.do(t, "POST", path, `{"object":`+declaredBot("a")+`}`, owner)
 	assert.Equal(t, http.StatusCreated, rec.Code, "the same object without it is taken")
+}
+
+// TestInstanceDeclaration_AListedOrganizationTakesNoUnlistedServer
+// holds ADR-0431 decision 4 at the route: a tool on a server the
+// organization's bots do not reach is refused by its host's name, and
+// one on a listed host or on garam's own is taken.
+func TestInstanceDeclaration_AListedOrganizationTakesNoUnlistedServer(t *testing.T) {
+	f := newFixtureConfigured(t, api.Config{SessionTTL: time.Hour, TokenURL: fixtureTokenURL,
+		OwnHosts: []string{"garam.example.org"}})
+	// The first stub answers for good, so it holds everything the test
+	// needs and declaringOrg's adds nothing.
+	f.answers(func(policydecision.Question) (bool, error) { return true, nil })
+	owner, slug, _, path := declaringOrg(t, f)
+	rec := f.do(t, "PATCH", "/v1/orgs/"+slug, `{"botInternet":"listed","botHosts":["a.example.com"]}`, owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	with := func(name, server string) string {
+		return `{"object":` + strings.Replace(declaredBot(name), `"permissions":{`,
+			`"permissions":{"tools":[{"name":"t","server":"`+server+`"}],`, 1) + `}`
+	}
+	rec = f.do(t, "POST", path, with("a", "https://other.example.net/mcp"), owner)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Contains(t, rec.Body.String(), "other.example.net")
+
+	for name, server := range map[string]string{
+		"b": "https://a.example.com/mcp", "c": "https://garam.example.org/mcp",
+	} {
+		rec = f.do(t, "POST", path, with(name, server), owner)
+		assert.Equal(t, http.StatusCreated, rec.Code, server)
+	}
 }

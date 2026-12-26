@@ -52,8 +52,14 @@ part.
    `listed`, the object handed out has `permissions.internet: Listed` and
    in `permissions.egress` the bot's own hosts that are also in
    `botHosts`, or all of `botHosts` where the bot names none. With `open`
-   it has neither changed. A client that writes `permissions.internet`
-   itself is refused 400. A change of either member raises the generation
+   it has neither changed. `listed` covers every address a bot reaches:
+   the object handed out also keeps only the listed hosts of each screen
+   target, and leaves out a tool or service whose `server`, or a tool
+   whose federated `tokenURL`, is on a host neither in `botHosts` nor one
+   garam's own issuers name. The stored object keeps them, so `open`
+   hands them out again. A declaration of a `listed` organization's bot
+   that names such a server is refused 400, naming the host. A client
+   that writes `permissions.internet` itself is refused 400. A change of either member raises the generation
    of each live Bot declaration of the organization and appends its
    `apply`, in the transaction that changes the organization, so no bot
    keeps the older answer. A change that alters nothing handed out raises

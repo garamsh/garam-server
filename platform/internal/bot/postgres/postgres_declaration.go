@@ -303,7 +303,7 @@ func (s *Store) DeclarationPage(ctx context.Context, g grn.GRN, after *string, s
 	page.Place = bot.Place{Organization: place.Organization, Cluster: place.Cluster}
 	// Read in the page's snapshot, so what is handed out is the setting
 	// the cursor's position knows.
-	reach := bot.Reach{Listed: place.BotInternet == org.BotInternetListed, Hosts: place.BotHosts}
+	reach := bot.Reach{Listed: place.BotInternet == org.BotInternetListed, Hosts: place.BotHosts, Own: s.ownHosts}
 	for i := range page.Changes {
 		if page.Changes[i].Object, err = reach.HandOut(page.Changes[i].Object); err != nil {
 			return bot.Page{}, err

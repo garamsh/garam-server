@@ -17,6 +17,7 @@ what the binary enforces about key material, and what is not known.
 - Termination
 - The PodSecurity level is the deployment's
 - Replicas, spreading and rollout
+- Turning on an organization's botInternet
 - Not established
 - Decisions this rests on
 
@@ -887,6 +888,20 @@ every connection of `openPool`.
 - **Not changed by replicas:** a lost replica's queued policy denials
   are lost and counted, a Watcher count over-reports for up to 45 s,
   and per-replica metrics are summed by the deployment.
+
+## Turning on an organization's botInternet
+
+Only `serve machine` lays the setting over what a connector is given
+([organizations.md](./organizations.md) §How far an organization's
+cluster bots go).
+
+- **Set `listed` after `serve machine` has been replaced.** A pod of an
+  earlier release hands a declaration out without the setting, and a
+  connector that read its answer keeps it until the declaration changes.
+- **After a rollback and a return, restart each connector.** The earlier
+  release handed declarations out without the setting, and a connector
+  that reads on from its cursor is not sent them again. A restarted one
+  reads the full set.
 
 ## Not established
 

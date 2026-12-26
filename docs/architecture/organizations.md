@@ -1045,10 +1045,19 @@ internet or the hosts it lists alone
   every listed host where it names none; where none of its own is
   listed it is handed none. A declaration that states
   `permissions.internet` itself is refused 400.
+- `listed` covers every address a bot reaches. Each screen target is
+  handed the listed hosts of its own alone, and a tool or service whose
+  `server`, or a tool whose federated `tokenURL`, is on a host that is
+  not listed is left out of what is handed. The stored declaration keeps
+  them. A declaration written while the organization is `listed` that
+  names one is refused 400, naming the host. The hosts
+  `GARAM_IDENTITY_ISSUER` and `GARAM_MACHINE_ISSUER` name are garam's own
+  and are taken without being listed.
 - A change raises the generation of each live Bot declaration it hands
   out differently and appends its `apply`, in the transaction that
   changes the organization, holding the instances a declaration write
-  holds.
+  holds. An instance created meanwhile waits for the change, on the same
+  organization lock.
 - A connector built on an interface 1 release without
   `permissions.internet` refuses a `listed` bot's declaration and
   applies nothing of it.

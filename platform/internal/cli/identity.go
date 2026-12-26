@@ -2,6 +2,7 @@ package cli
 
 import (
 	"log/slog"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -59,6 +60,20 @@ func identityIssuer(sessions identity.Sessions, logger *slog.Logger, extra ...id
 		return nil, err
 	}
 	return identity.NewIssuer(issuer, key, sessions, nil, append(second, extra...)...)
+}
+
+// ownHosts are the hosts garam's own issuers name, which a Listed
+// organization's bots reach beside its botHosts (ADR-0431 decision 4).
+// Both serve processes read the same two, so what one refuses the other
+// leaves out.
+func ownHosts() []string {
+	var hosts []string
+	for _, name := range []envName{envIdentityIssuer, envMachineIssuer} {
+		if u, err := url.Parse(envOr(name, "")); err == nil && u.Hostname() != "" {
+			hosts = append(hosts, u.Hostname())
+		}
+	}
+	return hosts
 }
 
 // identityClients reads GARAM_IDENTITY_CLIENTS, the public clients the

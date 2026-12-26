@@ -1,5 +1,7 @@
 -- How far the bots on an organization's clusters reach (ADR-0431
 -- decision 3): the open internet, or the hosts listed beside it.
+SET LOCAL lock_timeout = '5s';
+
 ALTER TABLE orgs
     ADD COLUMN bot_internet text NOT NULL DEFAULT 'open'
         CONSTRAINT orgs_bot_internet CHECK (bot_internet IN ('open', 'listed')),

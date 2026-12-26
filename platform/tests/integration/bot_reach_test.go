@@ -11,6 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
+	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
@@ -163,4 +166,104 @@ func waitingOnLock(t *testing.T, p *pgxpool.Pool, n int) {
 		return countRows(t, p, `SELECT count(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND wait_event_type = 'Lock'`) >= n
 	}, 10*time.Second, 10*time.Millisecond)
+}
+
+// served is a Bot that names a tool on a listed host, one on another,
+// and a service on another.
+func served(t *testing.T, name string) bot.DeclaredObject {
+	t.Helper()
+	o, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
+		"metadata":{"namespace":"team-a","name":"` + name + `"},
+		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"permissions":{
+			"tools":[{"name":"kept","server":"https://a.example.com/mcp"},
+				{"name":"gone","server":"https://other.example.net/mcp"}],
+			"services":[{"name":"codehub","server":"https://other.example.net","audience":"codehub"}]}}}`))
+	require.NoError(t, err)
+	return o
+}
+
+// TestBotReach_EveryInstanceIsReachedAndTurningItBackRestores holds
+// ADR-0431 decision 4 over two instances: a server the setting does not
+// reach leaves what each is handed and stays stored, and opening the
+// internet hands it out again.
+func TestBotReach_EveryInstanceIsReachedAndTurningItBackRestores(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s, orgs := botpg.New(p), orgpg.New(p)
+	instances := declarationRecords(t, p, 2)
+	of := orgOfInstance(t, p, instances[0])
+	names := []string{"one", "two"}
+	for i, g := range instances {
+		_, _, err := s.Declare(ctx, g, names[i], served(t, names[i]))
+		require.NoError(t, err)
+	}
+	handed := func(g grn.GRN) string {
+		changes := page(t, s, g, "", 100).Changes
+		require.Len(t, changes, 1)
+		return string(changes[0].Object)
+	}
+
+	_, err := orgs.UpdateOrg(ctx, of, reachPatch(org.BotInternetListed, "a.example.com"))
+	require.NoError(t, err)
+	for i, g := range instances {
+		assert.Equal(t, []string{"apply " + names[i] + " 2"}, idsOf(page(t, s, g, "", 100)))
+		assert.Contains(t, handed(g), "a.example.com/mcp")
+		assert.NotContains(t, handed(g), "other.example.net")
+		stored, err := s.GetDeclaration(ctx, g, names[i])
+		require.NoError(t, err)
+		assert.Equal(t, string(served(t, names[i]).JSON()), string(stored.Object.JSON()))
+	}
+
+	_, err = orgs.UpdateOrg(ctx, of, reachPatch(org.BotInternetOpen))
+	require.NoError(t, err)
+	for i, g := range instances {
+		assert.Equal(t, []string{"apply " + names[i] + " 3"}, idsOf(page(t, s, g, "", 100)))
+		assert.JSONEq(t, string(served(t, names[i]).JSON()), handed(g))
+	}
+}
+
+// TestBotReach_WhatIsWrittenWhileAChangeHoldsIsHandedOutUnderIt has the
+// change take its locks first: a declaration written and an instance
+// created meanwhile both wait for it, so neither is answered or placed
+// under the older setting.
+func TestBotReach_WhatIsWrittenWhileAChangeHoldsIsHandedOutUnderIt(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s, orgs := botpg.New(p), orgpg.New(p)
+	installation := connectorInstallation(t, p, "acme")
+	g := instancesOf(t, p, installation, 1)[0]
+	of := orgOfInstance(t, p, g)
+
+	// Holding the organization's row stops the change after it has
+	// taken its locks and before it commits.
+	holding, err := p.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = holding.Rollback(ctx) }()
+	_, err = holding.Exec(ctx, "SELECT 1 FROM orgs WHERE grn = $1 FOR NO KEY UPDATE", of.String())
+	require.NoError(t, err)
+
+	changed, declared, created := make(chan error, 1), make(chan error, 1), make(chan error, 1)
+	go func() {
+		_, err := orgs.UpdateOrg(ctx, of, reachPatch(org.BotInternetListed, "a.example.com"))
+		changed <- err
+	}()
+	waitingOnLock(t, p, 1)
+	go func() {
+		_, _, err := s.Declare(ctx, g, "one", object(t, "bot-one"))
+		declared <- err
+	}()
+	waitingOnLock(t, p, 2)
+	another, err := app.NewInstance(installation, installation.CreatedBy, app.DetailsPatch{})
+	require.NoError(t, err)
+	go func() {
+		_, err := apppg.New(p).CreateInstance(ctx, another)
+		created <- err
+	}()
+	waitingOnLock(t, p, 3)
+	require.NoError(t, holding.Commit(ctx))
+	require.NoError(t, <-changed)
+	require.NoError(t, <-declared)
+	require.NoError(t, <-created)
+
+	assert.Equal(t, map[string]string{"one": "Listed a.example.com"}, handedTo(t, s, g))
 }

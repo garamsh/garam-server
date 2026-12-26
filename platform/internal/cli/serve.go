@@ -324,6 +324,7 @@ func serveAPI(cmd *cobra.Command) error {
 			SessionTTL:   ttl,
 			CookieSecure: cookieSecure,
 			TokenURL:     tokenURL,
+			OwnHosts:     ownHosts(),
 			Connection:   connection,
 			Proxies:      proxies,
 			// One connection stays for everything that is not a list.
