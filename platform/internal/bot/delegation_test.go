@@ -168,7 +168,8 @@ func newClusterFixtureAt(t *testing.T, level int) *clusterFixture {
 		jwks(t, workloadKey, workloadKeyID))
 	require.NoError(t, err)
 	deployments, err := app.ParseDeployments([]byte(
-		`{"codehub":{"server":"https://codehub.example","audience":"` + codehubAudience + `","level":` + strconv.Itoa(level) + `}}`))
+		`{"codehub":{"server":"https://codehub.example","audience":"` + codehubAudience + `","level":` + strconv.Itoa(level) +
+			`,"scope":["codehub:repo.read","codehub:repo.write","codehub:repo.propose"]}}`))
 	require.NoError(t, err)
 	f := &clusterFixture{
 		store: &delegationStore{deviceKey: deviceKey, identity: &id, spent: map[string]bool{},
@@ -492,6 +493,9 @@ func TestMintDelegation_Refuses(t *testing.T) {
 		}, bot.ErrScopeRefused, true},
 		{"an action no bot may ask", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
 			e.Scope = "codehub:repo.read codehub:repo.secrets"
+		}, bot.ErrScopeRefused, true},
+		{"an action outside the deployment's scope", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.Scope = "codehub:repo.read codehub:repo.delete"
 		}, bot.ErrScopeRefused, true},
 		{"a name the catalogue does not hold", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
 			e.Scope = "codehub:repo.everything"

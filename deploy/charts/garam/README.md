@@ -1021,11 +1021,18 @@ until it is named states what each requires.
   on too, so a deployment sets both.
 - **`identity.appDeployments`** renders `GARAM_APP_DEPLOYMENTS` on
   `serve machine` and `serve api` as JSON: by app slug, each
-  deployment's `server` and `audience`
+  deployment's `server`, `audience`, `level` and `scope`
   ([ADR-0207](../../../docs/architecture/adr/0207-where-an-app-runs-is-the-platforms-configuration-read-through-each-installation.md)).
   Empty renders nothing. The binary refuses at start a server that is
   not an https URL, an audience garam's own tokens are accepted for,
-  such as `policy`, and one audience on two apps.
+  such as `policy`, and one audience on two apps, and a `scope` that
+  is not 1 to 32 of the app's actions, each once. A bot's service is
+  filled from `scope`, so a deployment with none is no bot's service
+  and its exchange for one is refused. For codehub the scope is
+  `codehub:repo.read`, `codehub:repo.write` and
+  `codehub:repo.propose`, at level 2
+  ([ADR-0431](../../../docs/architecture/adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md)
+  decision 5).
 
 **The file is read from a Secret, though it holds no secret.** The
 chart reads every file it mounts from a Secret, the public ones too

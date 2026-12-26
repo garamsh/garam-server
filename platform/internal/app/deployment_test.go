@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -62,4 +63,51 @@ func TestDeployment_LevelIsWhatTheDeploymentDeclaresAndZeroOtherwise(t *testing.
 		got[audience] = d.Level()
 	}
 	assert.Equal(t, map[string]int{"a": app.LevelBound, "b": app.LevelUnaware}, got)
+}
+
+func TestParseDeployments_AScopeIsTheAppsOwnActionsEachOnce(t *testing.T) {
+	many := strings.Repeat(`"codehub:repo.read",`, 32) + `"codehub:repo.write"`
+	for name, tc := range map[string]struct {
+		scope   string
+		refused bool
+	}{
+		"two actions":        {scope: `["codehub:repo.read","codehub:repo.write"]`},
+		"none":               {scope: `[]`, refused: true},
+		"one twice":          {scope: `["codehub:repo.read","codehub:repo.read"]`, refused: true},
+		"another app's":      {scope: `["iam:bot.host"]`, refused: true},
+		"one nobody defines": {scope: `["codehub:repo.invent"]`, refused: true},
+		"more than 32":       {scope: `[` + many + `]`, refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := app.ParseDeployments([]byte(`{"codehub":{"server":"https://a.example","audience":"a",`+
+				`"scope":`+tc.scope+`}}`), "policy")
+			if tc.refused {
+				require.Error(t, err)
+				return
+			}
+			assert.NoError(t, err)
+		})
+	}
+}
+
+type noInstallationLive struct{}
+
+func (noInstallationLive) IsInstallationLive(context.Context, grn.GRN) (bool, error) {
+	return false, nil
+}
+
+func TestDeployments_AServiceIsOfferedWithAScopeAndAnInstallation(t *testing.T) {
+	deployments, err := app.ParseDeployments([]byte(`{"codehub":{"server":"https://a.example","audience":"a",`+
+		`"scope":["codehub:repo.read"]},"billing":{"server":"https://b.example","audience":"b"}}`), "policy")
+	require.NoError(t, err)
+	ctx, acme := context.Background(), grn.Org("acme")
+
+	d, err := deployments.Offered(ctx, everyInstallationLive{}, acme, "codehub")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"codehub:repo.read"}, d.Scope())
+
+	_, err = deployments.Offered(ctx, noInstallationLive{}, acme, "codehub")
+	assert.ErrorIs(t, err, app.ErrDeploymentNotFound, "not installed")
+	_, err = deployments.Offered(ctx, everyInstallationLive{}, acme, "billing")
+	assert.ErrorIs(t, err, app.ErrDeploymentNotFound, "no scope")
 }
