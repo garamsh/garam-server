@@ -5,13 +5,13 @@ import { useId, useState } from "react";
 
 import { Button } from "@garam/design/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from "@garam/design/ui/dropdown-menu";
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@garam/design/ui/command";
 import { Input } from "@garam/design/ui/input";
 import {
   Popover,
@@ -23,8 +23,10 @@ import type { MessageKey } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import {
+  actionGroup,
   addItem,
   contextKeys,
+  orderActions,
   removeItem,
   targetKey,
   whereOptions,
@@ -52,7 +54,8 @@ interface Entry {
   key: string;
   group?: MessageKey;
   label: string;
-  add: () => void;
+  chosen: boolean;
+  toggle: () => void;
 }
 
 function Chips({
@@ -83,13 +86,23 @@ function Chips({
   ));
 }
 
+/** Keeps the entries whose label or heading holds what was typed. */
+function holds(_: string, search: string, keywords: string[] = []) {
+  const typed = search.trim().toLowerCase();
+  return keywords.some((word) => word.toLowerCase().includes(typed)) ? 1 : 0;
+}
+
+/**
+ * The list a part is picked from, searched by what is typed. It stays
+ * open while picking, and picking a chosen entry takes it away.
+ */
 function AddMenu({ part, entries }: { part: string; entries: Entry[] }) {
   const t = useTranslator();
   if (entries.length === 0) return null;
   const groups = [...new Set(entries.map((entry) => entry.group))];
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <Popover>
+      <PopoverTrigger asChild>
         <Button
           type="button"
           variant="outline"
@@ -99,22 +112,43 @@ function AddMenu({ part, entries }: { part: string; entries: Entry[] }) {
           <PlusIcon aria-hidden />
           {t("permissions.editor.add")}
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="max-h-80 overflow-y-auto">
-        {groups.map((group) => (
-          <DropdownMenuGroup key={group ?? ""}>
-            {group && <DropdownMenuLabel>{t(group)}</DropdownMenuLabel>}
-            {entries
-              .filter((entry) => entry.group === group)
-              .map((entry) => (
-                <DropdownMenuItem key={entry.key} onSelect={entry.add}>
-                  {entry.label}
-                </DropdownMenuItem>
-              ))}
-          </DropdownMenuGroup>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-72 p-0">
+        <Command filter={holds} label={t("permissions.editor.search")}>
+          <CommandInput placeholder={t("permissions.editor.search")} />
+          <CommandList>
+            <CommandEmpty>{t("permissions.editor.noneFound")}</CommandEmpty>
+            {groups.map((group) => {
+              const heading = group && t(group);
+              return (
+                <CommandGroup key={group ?? ""} heading={heading}>
+                  {entries
+                    .filter((entry) => entry.group === group)
+                    .map((entry) => (
+                      <CommandItem
+                        key={entry.key}
+                        value={entry.key}
+                        keywords={[entry.label, heading ?? ""]}
+                        data-checked={entry.chosen}
+                        onSelect={entry.toggle}
+                      >
+                        <span className="min-w-0 wrap-anywhere">
+                          {entry.label}
+                        </span>
+                        {entry.chosen && (
+                          <span className="sr-only">
+                            {t("permissions.editor.chosen")}
+                          </span>
+                        )}
+                      </CommandItem>
+                    ))}
+                </CommandGroup>
+              );
+            })}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -246,26 +280,46 @@ export function ChoiceCard({
   const t = useTranslator();
   const { choices, emptied } = picking;
 
+  const entry = <P extends OpenPart>(
+    part: P,
+    item: (typeof choices)[P][number],
+    at: number,
+    group: MessageKey,
+    key: string,
+    label: string,
+  ): Entry => ({
+    key,
+    group,
+    label,
+    chosen: at >= 0,
+    toggle: () =>
+      onPick(
+        at >= 0 ? removeItem(picking, part, at) : addItem(picking, part, item),
+      ),
+  });
+
   const targetRow = (
     part: "who" | "where",
     title: MessageKey,
     options: Option[],
   ) => {
-    const held = new Set(choices[part].map(targetKey));
+    const held = choices[part].map(targetKey);
     return {
       title: t(title),
       chips: choices[part].map((target) => ({
         key: targetKey(target),
         label: targetLabel(t, names, part, target),
       })),
-      entries: options
-        .filter((option) => !held.has(targetKey(option.target)))
-        .map((option): Entry => ({
-          key: targetKey(option.target),
-          group: `permissions.editor.group.${option.group}`,
-          label: targetLabel(t, names, part, option.target),
-          add: () => onPick(addItem(picking, part, option.target)),
-        })),
+      entries: options.map((option) =>
+        entry(
+          part,
+          option.target,
+          held.indexOf(targetKey(option.target)),
+          `permissions.editor.group.${option.group}`,
+          targetKey(option.target),
+          targetLabel(t, names, part, option.target),
+        ),
+      ),
     };
   };
 
@@ -277,13 +331,16 @@ export function ChoiceCard({
         key: action,
         label: actionLabel(t, action),
       })),
-      entries: names.actions
-        .filter((action) => !choices.actions.includes(action))
-        .map((action): Entry => ({
-          key: action,
-          label: actionLabel(t, action),
-          add: () => onPick(addItem(picking, "actions", action)),
-        })),
+      entries: orderActions(names.actions).map((action) =>
+        entry(
+          "actions",
+          action,
+          choices.actions.indexOf(action),
+          `permissions.editor.actionGroup.${actionGroup(action)}`,
+          action,
+          actionLabel(t, action),
+        ),
+      ),
     },
     where: targetRow("where", "permissions.editor.where", whereOptions(names)),
   };

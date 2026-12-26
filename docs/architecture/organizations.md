@@ -567,7 +567,7 @@ page nothing narrows, and that what a page says is sealed
 - Every node is a page under a parent, any depth, named by its ID; a
   parent defines its children's properties beside the built-in ones,
   and shows them as a table, a board, a calendar or a list.
-- A folder is a top page marked on its sealed sheet
+- A folder is a page at any depth marked on its sealed sheet
   ([ADR-0401](./adr/0401-a-cowork-drawer-is-a-page-at-the-top-whose-sealed-sheet-is-marked-and-the-mark-changes-nothing-of-who-may-do-what.md)):
   its views may sort by last change, size or type, the list of pages
   and the tree answer `folders: true` and may leave out files under
@@ -580,6 +580,16 @@ page nothing narrows, and that what a page says is sealed
   refused with `cowork.folder`; one that says `drawer` alone is refused
   as `cowork.drawer`. The sealed sheet holds both, so a server put back
   to the version before reads and writes it.
+- A template is a top page whose sealed sheet says `asTemplate`
+  (garam ADR-0436). `templateOf` saves one from a page its caller
+  reads, taking the title, body and property definitions, and starts it
+  as its maker's to share; `fromTemplate` starts an ordinary page from
+  one, copying no file and telling nobody the body names. The store
+  leaves a template out of every list of pages, holds no page under it,
+  plans no wake and announces no change of the page; the streams of
+  those who have it open still carry its text. It is read by ID, listed
+  by the templates operation to whoever may read it and found in the
+  trash. A person alone saves one.
 - Everything a page stores is sealed under a key derived from its
   organization's space key, which the Transit key `cowork-root`
   wraps; the PC's personal Cowork seals under a key in the OS
