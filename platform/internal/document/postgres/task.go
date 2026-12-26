@@ -163,6 +163,10 @@ func firstMove(n document.Node, t cowork.Task) document.Moved {
 // page goes under, and status says that the write names the status
 // itself. The bots' memory keeps no tasks.
 func written(ctx context.Context, q *queries, org grn.GRN, at pgtype.UUID, before, next *document.Node, status bool) (*document.TaskWrite, error) {
+	// Values on a template make no task of it (garam ADR-0436).
+	if next.IsTemplate() {
+		return nil, nil
+	}
 	kept, w, err := document.Written(before, *next, status)
 	if err != nil {
 		return nil, err
