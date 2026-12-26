@@ -151,9 +151,9 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
+	if _, err := openEventStream(w); err != nil {
+		return
+	}
 	for _, m := range writing {
 		if err := writeLiveEvent(w, document.LiveEvent{Writing: &m}); err != nil {
 			return
