@@ -153,22 +153,27 @@ describe("the ⋯ of a page", () => {
   const menu = async (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole("button", { name: en["cowork.w.more"] }));
 
-  it("holds the pin and the export, which the page has no buttons for", async () => {
+  const item = (word: string) =>
+    screen.queryByRole("menuitem", { name: new RegExp(`^${word}`) });
+
+  it("holds the favourite, and leaves the export to the Share dialog", async () => {
     await open("p-top", [TOP]);
     const user = userEvent.setup();
     expect(screen.queryByRole("button", { name: en["cowork.pin"] })).toBeNull();
 
     await menu(user);
-    expect(
-      screen.getByRole("menuitem", {
-        name: new RegExp(`^${en["cowork.pin"]}`),
-      }),
-    ).toBeVisible();
+    expect(item(en["cowork.pin"])).toBeVisible();
+    expect(item(en["cowork.export"])).toBeNull();
+    expect(item(en["cowork.w.asMarkdown"])).toBeNull();
+    expect(item(en["cowork.w.duplicate"])).toBeNull();
+    await user.keyboard("{Escape}");
     await user.click(
-      screen.getByRole("menuitem", {
-        name: new RegExp(`^${en["cowork.export"]}`),
-      }),
+      screen.getByRole("button", { name: en["cowork.w.share"] }),
     );
+    expect(
+      screen.getByRole("button", { name: en["cowork.w.asMarkdown"] }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: en["cowork.export"] }));
 
     expect(
       await screen.findByRole("link", { name: en["cowork.export.markdown"] }),
@@ -176,12 +181,36 @@ describe("the ⋯ of a page", () => {
       "href",
       "/console/orgs/acme/cowork/p-top/export?format=markdown",
     );
-    await user.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: en["cowork.w.more"] }),
-      ).toHaveFocus(),
+  });
+
+  it("keeps the wide view in this browser and writes nothing to the page", async () => {
+    await open("p-top", [TOP]);
+    const user = userEvent.setup();
+    let written = 0;
+    server.use(
+      http.patch(`${BASE}/pages/p-top`, () => {
+        written += 1;
+        return HttpResponse.json(TOP);
+      }),
     );
+    const wide = () =>
+      screen.getByRole("menuitemcheckbox", {
+        name: new RegExp(`^${en["cowork.w.wide"]}`),
+      });
+
+    await menu(user);
+    expect(wide()).not.toBeChecked();
+    await user.click(wide());
+
+    expect(localStorage.getItem(`garam-cowork-wide:${BOB}:acme:p-top`)).toBe(
+      "1",
+    );
+    cleanup();
+    dropPorts();
+    await open("p-top", [TOP]);
+    await menu(user);
+    expect(wide()).toBeChecked();
+    expect(written).toBe(0);
   });
 });
 
@@ -516,7 +545,7 @@ describe("saving a page as its parent's template", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: en["cowork.w.more"] }));
     await screen.findByRole("menuitem", {
-      name: new RegExp(en["cowork.w.asMarkdown"]),
+      name: new RegExp(en["cowork.w.history"]),
     });
     return { user, written };
   }

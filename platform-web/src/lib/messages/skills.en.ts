@@ -113,6 +113,11 @@ export const skillsEn = {
   "library.noMatch": "No skill matches",
   "library.none": "There are no skills",
   "library.old": "The list must be read again before adding",
+  "library.commitNamed":
+    "Whether this commit is on a branch of this repository was not checked",
+  "library.unreadable": "Reload the page to see the list",
+  "library.unread": "The list could not be loaded",
+  "library.reread": "Read again",
   "library.org": "Skills made in {org}",
   "library.pickedFile": "A file you chose",
   "library.public": "Public skills",

@@ -15,6 +15,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { parseConsolePath } from "../navigation";
 import { moveReaches } from "./access";
+import { afterKept } from "./open-page";
 import { folderWrite, mayBeFolder } from "./folders";
 import { useCoworkEnv } from "./env";
 import { coworkHref, TYPE_ICON } from "./links";
@@ -141,6 +142,19 @@ function Rows({
       open: at ? (current ?? undefined) : undefined,
     });
   };
+  // The open page's words are kept first, so the copy has them.
+  const duplicate = (id: string) =>
+    afterKept(id, () => {
+      void run(async () => {
+        const from = await port.getPage(id);
+        const made = await port.duplicatePage(
+          id,
+          t("cowork.copyOf", { name: from.title || t("cowork.w.untitled") }),
+          from.blocks,
+        );
+        open(made.id);
+      });
+    });
   // A server that knows no folders leaves the page a page, and is said so.
   const folderRun = (work: () => Promise<unknown>) =>
     run(() => folderWrite(work, () => notifyFailure(t("cowork.noFolders"))));
@@ -203,6 +217,9 @@ function Rows({
       onNewPage={(parent) => void create(parent)}
       onMove={(to) => void move(to)}
       onTrash={trash}
+      onDuplicate={duplicate}
+      // A copy would hold none of a file's bytes (ADR-0388).
+      mayDuplicate={(page) => wires.get(page.id)?.kind !== "file"}
       onFiles={(id, dropped, directory) => {
         if (directory) notifyFailure(env.t("folder.noDirectories"));
         sendToFolder(env, id, dropped);

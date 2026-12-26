@@ -112,6 +112,11 @@ export const skillsKo: Record<keyof typeof skillsEn, string> = {
   "library.noMatch": "찾는 스킬이 없습니다",
   "library.none": "스킬이 없습니다",
   "library.old": "목록을 다시 읽어야 추가할 수 있습니다",
+  "library.commitNamed":
+    "이 커밋이 이 저장소의 가지에 있는지는 확인하지 않았습니다",
+  "library.unreadable": "페이지를 새로 고쳐야 목록이 보입니다",
+  "library.unread": "목록을 불러오지 못했습니다",
+  "library.reread": "다시 읽기",
   "library.org": "{org}에서 만든 스킬",
   "library.pickedFile": "직접 고른 파일",
   "library.public": "공개 스킬",
