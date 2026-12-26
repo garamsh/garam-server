@@ -1077,8 +1077,8 @@ when it is packaged, so the two are different numbers by design.
 
 The images are pinned separately, through `image.server.tag`,
 `image.web.tag`, `image.site.tag` and `image.policy.tag`. A release is a
-git tag, `v0.1.N`, `v0.1.N-dev.M` or `v0.1.N-rc.M`
-(ADR-0397), and the image tag is that tag with the `v` dropped; one
+git tag, `vH.M.L`, `vH.M.L-dev.N` or `vH.M.L-rc.N`
+(ADR-0432), and the image tag is that tag with the `v` dropped; one
 commit publishes every image under one version, so a deployment pins
 one version across them (ADR-0039). A release tag is immutable, so
 the tag answers what is deployed on its own. Each image has one
