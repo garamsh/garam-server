@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -56,6 +57,9 @@ type botCowork struct {
 	reaches []string
 	said    map[string]document.CommentsState
 	taskFake
+	// logs guards what a read records: a list of every organization
+	// reads its parts side by side.
+	logs sync.Mutex
 }
 
 func (s *botCowork) MemoryOf(_ context.Context, _ grn.GRN, id string) (string, string, error) {
@@ -145,7 +149,9 @@ func (s *botCowork) Notices(_ context.Context, q document.NoticeQuery) ([]docume
 	if err := s.downIn[q.Org]; err != nil {
 		return nil, err
 	}
+	s.logs.Lock()
 	s.noticeMaxes = append(s.noticeMaxes, q.Max)
+	s.logs.Unlock()
 	out := []document.Notice{}
 	for _, n := range s.notices {
 		if !q.Org.IsZero() && n.Org != q.Org || q.OwnCopies && !n.Org.IsZero() {
