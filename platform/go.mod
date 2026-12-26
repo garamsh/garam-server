@@ -10,7 +10,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261226060032-397eee24429c
+	github.com/garamsh/garam/api v0.0.0-20261226074219-e4ea88240fc8
 	github.com/garamsh/garam/bot/api v0.24.1-0.20261225205033-02bc41f565f2
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939
 	github.com/garamsh/garam/lib/cowork v0.0.0-20261223084818-0cdc7113f435
