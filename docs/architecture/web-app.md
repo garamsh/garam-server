@@ -201,7 +201,11 @@ ADR-0398,
 The web's Inbox is under `…/mail`: the person's tasks and notices of
 every organization, with the mail the organization sent every member
 under the notices, and where the server holds no tasks that mail alone
-(garam ADR-0377). Home belongs to no entry and is reached by the
+(garam ADR-0377). A bot's waiting questions stand above the notices and
+are answered beside the list, and a chat draws each under the turn that
+asked, both with the shared card
+([messaging.md](./messaging.md#a-bots-cards), garam ADR-0432). Home
+belongs to no entry and is reached by the
 organization's name ([ADR-0358](./adr/0358-the-console-follows-the-desktop-a-dialog-opens-on-its-first-field-and-asks-before-dropping-writing-a-screen-stays-across-a-menu-click-and-an-organization-opens-on-today.md)). No floating Chats sits over the page. Documents is no
 entry and no route: its documents are Cowork pages, canvases and drawers
 ([ADR-0300](./adr/0300-documents-become-cowork-pages-canvases-and-drawers-keeping-their-ids-and-history-and-the-documents-screens-go.md)),

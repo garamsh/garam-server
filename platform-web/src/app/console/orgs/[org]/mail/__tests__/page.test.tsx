@@ -7,9 +7,11 @@ import OrgMailPage from "@/app/console/orgs/[org]/mail/page";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { answerTasks, coworkTask } from "@/testing/mocks/cowork-tasks";
 import { renderServerComponent } from "@/testing/render";
+import { chatCard } from "@/testing/mocks/chat-cards";
 import { server } from "@/testing/setup";
 
 const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/locale-server", () => ({
   readLocale: async () => language.value,
 }));
@@ -551,5 +553,92 @@ describe("a seat an organization asks for, declined on the web", () => {
     await user.click(screen.getByRole("button", { name: "Decline" }));
 
     await vi.waitFor(() => expect(declined).toEqual([{ version: 3 }]));
+  });
+});
+
+describe("a bot's question in the Inbox", () => {
+  const BOT = "grn:acme/iam/bot/decl-0123456789abcdef";
+  const named = { orgName: "Acme", botName: "Researcher" };
+
+  async function open(cards: unknown[]) {
+    language.value = "en";
+    answerTasks([]);
+    answer([]);
+    server.use(
+      http.get(`${API_URL}/v1/me/chat/cards`, () =>
+        HttpResponse.json({ cards }),
+      ),
+    );
+    await act(async () => {
+      await renderServerComponent(
+        OrgMailPage({
+          ...params,
+          searchParams: Promise.resolve({ tab: "notices" }),
+        }),
+      );
+    });
+  }
+
+  it("waits among the notifications, is answered beside the list and leaves", async () => {
+    const cards: unknown[] = [chatCard(BOT, "1", named)];
+    await open(cards);
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(
+        `${API_URL}/v1/orgs/acme/chat/cards/card-1/answer`,
+        async ({ request }) => {
+          bodies.push(await request.json());
+          cards.length = 0;
+          return HttpResponse.json({});
+        },
+      ),
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Which day\?/ }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Friday" }));
+
+    // It was the only thing waiting, so nothing is left.
+    expect(await screen.findByText("Nothing for you.")).toBeInTheDocument();
+    expect(screen.queryByText("Which day?")).toBeNull();
+    expect(bodies).toEqual([
+      { revision: "rev-1", action: "accept", pick: "1" },
+    ]);
+  });
+
+  it("is not listed twice where it draws a task's question", async () => {
+    await open([
+      chatCard(BOT, "1", { ...named, task: { id: "t", question: "q" } }),
+    ]);
+
+    expect(await screen.findByText("Nothing for you.")).toBeInTheDocument();
+  });
+
+  it("is said to be unread where an organization's questions were not read", async () => {
+    language.value = "en";
+    answerTasks([]);
+    answer([]);
+    server.use(
+      http.get(`${API_URL}/v1/me/chat/cards`, () =>
+        HttpResponse.json({
+          cards: [],
+          orgs: [{ org: "globex", name: "Globex", state: "slow" }],
+        }),
+      ),
+    );
+    await act(async () => {
+      await renderServerComponent(
+        OrgMailPage({
+          ...params,
+          searchParams: Promise.resolve({ tab: "notices" }),
+        }),
+      );
+    });
+
+    expect(
+      await screen.findByText("Couldn’t load the bot’s questions."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Nothing for you.")).toBeNull();
   });
 });
