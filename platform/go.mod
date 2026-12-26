@@ -10,13 +10,13 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261226080210-02da9d449cc8
+	github.com/garamsh/garam/api v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/bot/api v0.24.1-0.20261225205033-02bc41f565f2
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939
 	github.com/garamsh/garam/lib/cowork v0.0.0-20261223084818-0cdc7113f435
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b
-	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261226010135-468b4de75ec4
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/session v0.0.0-20261226010135-468b4de75ec4
 	github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd
