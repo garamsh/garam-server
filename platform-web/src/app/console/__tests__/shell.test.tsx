@@ -1148,6 +1148,19 @@ describe("Cowork entered", () => {
     expect(screen.queryByRole("list", { name: "My space" })).toBeNull();
   });
 
+  it("holds the way to the files, marked while they are open", () => {
+    path.current = "/console/orgs/acme/cowork/files";
+    renderSidebar("member");
+
+    const menu = screen.getByRole("navigation", { name: "Cowork" });
+    const files = within(menu).getByRole("link", { name: "Files" });
+    expect(files).toHaveAttribute("href", "/console/orgs/acme/cowork/files");
+    expect(files).toHaveAttribute("aria-current", "page");
+    expect(
+      within(menu).getByRole("link", { name: "Recent" }),
+    ).not.toHaveAttribute("aria-current");
+  });
+
   it("leads back to the organization's home once another is chosen", () => {
     path.current = "/console/orgs/acme/mail";
     const view = renderSidebar("member");
