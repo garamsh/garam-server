@@ -40,8 +40,9 @@ func newMemberFixture(t *testing.T) *memberFixture {
 	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(og, m.memberG, org.RoleMember)))
 	m.permitMore(
 		permission{m.ownerG, org.ActionOrgInvite}, permission{m.ownerG, org.ActionOrgDelete}, permission{m.ownerG, org.ActionOrgRead},
-		permission{m.ownerG, org.ActionOrgMemberList},
+		permission{m.ownerG, org.ActionOrgMemberList}, permission{m.ownerG, org.ActionOrgUpdate},
 		permission{m.adminG, org.ActionOrgInvite}, permission{m.adminG, org.ActionOrgRead},
+		permission{m.adminG, org.ActionOrgUpdate},
 		permission{m.memberG, org.ActionOrgRead},
 	)
 	return m
@@ -264,7 +265,7 @@ func TestSuspendOrgMember_TheLastOwnerWhoActsCannotBeSuspended(t *testing.T) {
 	second := grn.New("root", user.ServiceType, "second-owner-sub")
 	secondCookie := m.sessionCookieFor(t, "second-owner-sub", "Second")
 	require.NoError(t, m.orgs.AddMember(testCtx(t), org.NewMembership(grn.Org(m.slug), second, org.RoleOwner)))
-	m.permitMore(permission{second, org.ActionOrgInvite}, permission{second, org.ActionOrgDelete}, permission{second, org.ActionOrgRead})
+	m.permitMore(permission{second, org.ActionOrgInvite}, permission{second, org.ActionOrgDelete}, permission{second, org.ActionOrgRead}, permission{second, org.ActionOrgUpdate})
 	require.Equal(t, http.StatusOK, m.do(t, "PUT", m.suspension(m.ownerG), "", secondCookie).Code)
 
 	// The first owner is suspended, so the second is the one left: the
