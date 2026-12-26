@@ -1,12 +1,90 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { NewPrivacy } from "@/app/privacy/_components/new-en";
+import { NewPrivacyKo } from "@/app/privacy/_components/new-ko";
+import { OldPrivacy } from "@/app/privacy/_components/old-en";
+import { OldPrivacyKo } from "@/app/privacy/_components/old-ko";
 import PrivacyKoPage from "@/app/privacy/ko/page";
+import PrivacyKoPreviousPage from "@/app/privacy/ko/previous/page";
+import PrivacyKoUpcomingPage from "@/app/privacy/ko/upcoming/page";
 import PrivacyPage from "@/app/privacy/page";
+import PrivacyPreviousPage from "@/app/privacy/previous/page";
+import PrivacyUpcomingPage from "@/app/privacy/upcoming/page";
 
-describe("privacy page", () => {
-  it("says what a Google sign-in keeps and that no model key is received", () => {
+vi.mock("@/app/_components/legal-dates", () => ({
+  EFFECTIVE_DATE: "2030-03-08",
+}));
+
+// 00:00 on 8 March in Korea is 15:00 on 7 March in UTC.
+const dayBefore = new Date("2030-03-07T14:59:59.999Z");
+const theDay = new Date("2030-03-07T15:00:00.000Z");
+
+const link = (name: string) => screen.getByRole("link", { name });
+
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+afterEach(() => vi.useRealTimers());
+
+describe("privacy page until the effective date", () => {
+  beforeEach(() => vi.setSystemTime(dayBefore));
+
+  it("shows the text in use, the date and the way to the new one", () => {
     render(<PrivacyPage />);
+
+    expect(screen.getByText(/takes effect on 2030-03-08/)).toBeInTheDocument();
+    expect(link("See the new version")).toHaveAttribute(
+      "href",
+      "/privacy/upcoming",
+    );
+    expect(screen.getByText(/Signing in with Apple/)).toBeInTheDocument();
+  });
+
+  it("shows the new text at upcoming, linked in its own edition", () => {
+    render(<PrivacyKoUpcomingPage />);
+
+    expect(screen.getByText(/시행 예정: 2030-03-08/)).toBeInTheDocument();
+    expect(link("English")).toHaveAttribute("href", "/privacy/upcoming");
+    expect(link("서비스 약관")).toHaveAttribute("href", "/terms/ko/upcoming");
+  });
+
+  it("has no previous version yet", () => {
+    expect(() => PrivacyPreviousPage()).toThrow("NEXT_REDIRECT");
+    expect(() => PrivacyKoPreviousPage()).toThrow("NEXT_REDIRECT");
+  });
+});
+
+describe("privacy page from the effective date", () => {
+  beforeEach(() => vi.setSystemTime(theDay));
+
+  it("shows the new text with its date and the previous version", () => {
+    render(<PrivacyKoPage />);
+
+    expect(screen.getByText("시행일: 2030-03-08")).toBeInTheDocument();
+    expect(link("이전 판 보기")).toHaveAttribute(
+      "href",
+      "/privacy/ko/previous",
+    );
+  });
+
+  it("keeps the old text at previous", () => {
+    render(<PrivacyKoPreviousPage />);
+
+    expect(
+      screen.getByText(/Apple로 로그인하면 Apple 계정/),
+    ).toBeInTheDocument();
+    expect(link("지금의 판 보기")).toHaveAttribute("href", "/privacy/ko");
+    expect(link("서비스 약관")).toHaveAttribute("href", "/terms/ko/previous");
+  });
+
+  it("has nothing upcoming any more", () => {
+    expect(() => PrivacyUpcomingPage()).toThrow("NEXT_REDIRECT");
+    expect(() => PrivacyKoUpcomingPage()).toThrow("NEXT_REDIRECT");
+  });
+});
+
+describe("new privacy text", () => {
+  it("says what a Google sign-in keeps and that no model key is received", () => {
+    render(<NewPrivacy at="" />);
 
     expect(
       screen.getByRole("heading", { level: 1, name: "Privacy" }),
@@ -20,39 +98,55 @@ describe("privacy page", () => {
     ).toBeInTheDocument();
   });
 
-  it("says an invited address is kept only as a hash", () => {
-    render(<PrivacyPage />);
+  it("says an address is kept only as a hash", () => {
+    render(<NewPrivacy at="" />);
 
     expect(
-      screen.getByText(
-        /keeps\s+only a hash of your address, never the address/,
-      ),
+      screen.getByText(/keeps a hash of an address, never the address/),
+    ).toBeInTheDocument();
+  });
+
+  it("says when a deleted account is erased and what an only owner does", () => {
+    render(<NewPrivacy at="" />);
+
+    expect(
+      screen.getByText(/After 7 days garam permanently deletes/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/only owner of an organization, you cannot delete/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/in backups for up to 70 more days/),
     ).toBeInTheDocument();
   });
 
   it("lists each cookie garam sets", () => {
-    render(<PrivacyPage />);
+    render(<NewPrivacy at="" />);
 
-    for (const name of ["garam_session", "garam-locale", "garam-tz"]) {
+    for (const name of [
+      "garam_session",
+      "garam_known",
+      "garam_org",
+      "garam-locale",
+      "garam-tz",
+    ]) {
       expect(screen.getByRole("cell", { name })).toBeInTheDocument();
     }
   });
 
-  it("links its Korean version, which says the same parts", () => {
-    render(<PrivacyPage />);
-    expect(screen.getByRole("link", { name: "한국어" })).toHaveAttribute(
-      "href",
-      "/privacy/ko",
-    );
+  it("has the same parts, points and rows in both languages", () => {
+    const shape = (page: React.ReactElement) => {
+      const { container, unmount } = render(page);
+      const parts = [...container.querySelectorAll("section")].map((part) => [
+        part.querySelectorAll("p").length,
+        part.querySelectorAll("li").length,
+        part.querySelectorAll("tr").length,
+      ]);
+      unmount();
+      return parts;
+    };
 
-    render(<PrivacyKoPage />);
-    expect(
-      screen.getByRole("heading", { level: 1, name: "개인정보 처리방침" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "English" })).toHaveAttribute(
-      "href",
-      "/privacy",
-    );
-    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(2 * 7);
+    expect(shape(<NewPrivacyKo at="" />)).toEqual(shape(<NewPrivacy at="" />));
+    expect(shape(<OldPrivacyKo at="" />)).toEqual(shape(<OldPrivacy at="" />));
   });
 });

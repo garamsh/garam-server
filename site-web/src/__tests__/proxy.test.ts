@@ -72,6 +72,10 @@ describe("proxy", () => {
     ["/download", "fr-FR,de;q=0.9", "en"],
     ["/register", null, "en"],
     ["/privacy/ko", "en-US", "ko"],
+    ["/privacy/ko/previous", "en-US", "ko"],
+    ["/terms/previous", "ko-KR", "en"],
+    ["/terms/ko/upcoming", "en-US", "ko"],
+    ["/privacy/upcoming", "ko-KR", "en"],
     ["/terms", "ko-KR", "en"],
   ])(
     "serves %s itself, in the language its path or %s names",
