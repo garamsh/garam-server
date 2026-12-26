@@ -1,16 +1,11 @@
 // The words of the permissions screens (policies, versions, role
 // links), in English. Merged into `en` in en.ts.
 export const permissionsEn = {
-  "permissions.title": "Permissions",
   "permissions.pageTitle": "Permissions — garam",
   "permissions.subject": "this organization's policies",
   "permissions.create": "Create policy",
-  "permissions.table": "Policies",
-  "permissions.search": "Search policies",
   "permissions.empty": "No policies",
-  "permissions.col.policy": "Policy",
   "permissions.col.kind": "Kind",
-  "permissions.col.status": "Status",
   "permissions.col.defaultVersion": "Default version",
   "permissions.kind.role-link": "Role link",
   "permissions.kind.guardrail": "Guardrail",

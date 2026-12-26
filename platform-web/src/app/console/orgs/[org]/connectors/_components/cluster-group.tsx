@@ -25,7 +25,7 @@ import { checkPermissions } from "@/lib/permission-check";
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { orgHref } from "../../../../_components/navigation";
 import { RefusedRead } from "../../../../_components/refused-read";
-import { Section } from "../../../../_components/section";
+import { SettingsSection } from "../../../../_components/settings/frame";
 import { CreateInstanceDialog } from "../services/[app]/_components/create-instance-dialog";
 import { InstallDialog } from "../services/_components/install-dialog";
 import { ConnectOperatorDialog } from "../clusters/_components/connect-operator-dialog";
@@ -35,10 +35,10 @@ import {
 } from "../clusters/_components/program-menu";
 import { pairOperators } from "../clusters/_components/operator-pairs";
 import {
-  PlaceTable,
+  PlaceList,
   type AppPlace,
   type Place,
-} from "../clusters/_components/place-table";
+} from "../clusters/_components/place-list";
 import { reportsSource } from "../clusters/_components/reports-source";
 
 /**
@@ -275,6 +275,7 @@ export async function ClusterGroup({
           label="places.register"
           lead="places.lead"
           nameOnly
+          atHeading
           openedBy={register === undefined ? undefined : "register"}
         />
       )}
@@ -344,8 +345,7 @@ export async function ClusterGroup({
   const none = complete && clusters.length === 0 && apps.registered === 0;
 
   return (
-    <Section
-      region
+    <SettingsSection
       title={t("nav.places")}
       count={complete ? places.length : undefined}
       action={<div className="flex flex-wrap gap-2">{actions}</div>}
@@ -364,7 +364,7 @@ export async function ClusterGroup({
       {none && <Banner tone="info" title={t("places.none.title")} />}
       {/* An empty table beside an unread list would claim there is none. */}
       {(places.length > 0 || (complete && !none)) && (
-        <PlaceTable
+        <PlaceList
           org={org}
           botsHref={orgHref(org, "agents")}
           placesHref={placesHref}
@@ -376,6 +376,6 @@ export async function ClusterGroup({
           }
         />
       )}
-    </Section>
+    </SettingsSection>
   );
 }

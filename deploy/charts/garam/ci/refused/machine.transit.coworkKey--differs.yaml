@@ -1,0 +1,11 @@
+# The machine listener's cowork key other than the api's. The render must
+# refuse and name machine.transit.coworkKey: the api could not open what
+# the listener sealed (ADR-0418).
+# expects: differs from api.transit.coworkKey
+machine:
+  transit:
+    address: https://openbao.garam.test:8200
+    coworkKey: another-root
+    caSecretName: garam-openbao-ca
+    identityFile: /run/garam/openbao/token
+    authRole: garam-machine-cowork

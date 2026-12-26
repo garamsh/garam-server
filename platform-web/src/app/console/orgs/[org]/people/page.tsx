@@ -232,7 +232,7 @@ export default async function PeoplePage({ params, searchParams }: Params) {
         <ul className="flex flex-col divide-y rounded-xl border">
           {shown.map((entry) => (
             <li key={entry.key} className="flex items-center gap-3 px-4 py-2.5">
-              <MemberMark kind={entry.kind} name={entry.name} />
+              <MemberMark kind={entry.kind} grn={entry.key} name={entry.name} />
               <Link
                 href={entry.href}
                 className="min-w-0 truncate font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"

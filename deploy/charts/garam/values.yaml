@@ -156,6 +156,11 @@ api:
   # is sent, and how much, before turning it on
   # (docs/architecture/deployment-needs.md).
   emailSignUp: false
+  # Asking for one's account to be deleted (garam ADR-0420), in the api
+  # and the console. Turn it on once the privacy policy that says so is
+  # published. A deletion that was asked for is carried out, or taken
+  # back, either way.
+  accountDeletion: false
   # Set all of these or none of them. Setting any one makes the rest
   # required: garam refuses to start holding one half of the credential,
   # so the render refuses first rather than installing a release whose
@@ -182,11 +187,11 @@ api:
       secretName: ""
       key: AuthKey.p8
   # The registry and path garam's default workspace plugins are
-  # published under (garam-bot ADR 0098): registry.garam.sh/mvmd/plugins,
-  # where every mvmd release publishes them (mvmd ADR 0182). Empty lists
+  # published under (garam-bot ADR 0098): registry.garam.sh/mica/plugins,
+  # where every mica release publishes them (mica ADR 0182). Empty lists
   # no default plugin; an organization's own repositories are listed
   # either way.
-  pluginRegistryPrefix: registry.garam.sh/mvmd/plugins
+  pluginRegistryPrefix: registry.garam.sh/mica/plugins
   # The key an organization's plugin registry credentials are sealed
   # under (garam-server ADR 0335): secretName names a Secret holding a
   # hex-encoded 32-byte key under key, never the machine listener's
@@ -529,6 +534,11 @@ machine:
     # The Transit mount and the ecdsa-p256 key under it.
     mount: transit
     signingKey: ""
+    # The Transit key api.transit.coworkKey names, set for the listener
+    # to seal the words of a bot's work (ADR-0418); empty, it keeps a
+    # work's state and times and no word of it. With this set,
+    # signingKey may be empty.
+    coworkKey: ""
     # The Secret holding the PEM root OpenBao's certificate is verified
     # against, and its key.
     caSecretName: ""

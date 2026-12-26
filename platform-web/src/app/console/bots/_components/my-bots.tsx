@@ -18,6 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
+import { lookOfAnswer } from "@garam/design/lib/bot-look";
 import { modelLabel } from "@garam/design/lib/models";
 
 import { BotProfilePanel, useBotProfile } from "../../_components/bot-profile";
@@ -44,6 +45,17 @@ const ENGINES: Record<string, string> = {
   antigravity: "Google Antigravity",
   pi: "pi",
 };
+
+// A bot as its owner chose it, or as its GRN picks where they did not.
+function Face({ bot, size }: { bot: PersonalBot; size: number }) {
+  return (
+    <BotAvatar
+      botId={bot.grn}
+      look={bot.look && lookOfAnswer(bot.look, bot.grn)}
+      size={size}
+    />
+  );
+}
 
 /**
  * The person's own bots, in the table the desktop lists bots in: how
@@ -86,7 +98,7 @@ export function MyBots({
     return {
       id: bot.grn,
       name,
-      avatar: <BotAvatar botId={bot.grn} size={28} />,
+      avatar: <Face bot={bot} size={28} />,
       dot: state && (
         <StatusDot
           tone={state.tone}
@@ -165,7 +177,7 @@ export function MyBots({
             chatHref: null,
             settingsHref: null,
           }}
-          avatar={<BotAvatar botId={shown.grn} size={72} />}
+          avatar={<Face bot={shown} size={72} />}
           actions={
             <Button
               size="sm"

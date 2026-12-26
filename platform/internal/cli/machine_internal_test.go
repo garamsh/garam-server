@@ -278,6 +278,27 @@ func TestTransitCustodian_TakesTheProviderWholeOrNotAtAll(t *testing.T) {
 	}
 }
 
+// A deployment may name Transit for the root key of the bots' work
+// alone, its signing keys staying under the key file. The same setting
+// without that name is refused above as "no key".
+func TestTransitCustodian_TheCoworkKeyAloneSignsUnderNoTransitKey(t *testing.T) {
+	// Internal: which custodian a start chose is not observable.
+	dir := t.TempDir()
+	for _, name := range []envName{envTransitSigningKey, envTransitMount, envTransitIdentityFile, envTransitAuthMount,
+		envTransitAuthRole, envTransitNamespace} {
+		t.Setenv(string(name), "")
+	}
+	t.Setenv(string(envTransitAddr), "https://openbao.example:8200")
+	t.Setenv(string(envTransitCAFile), writeServerRoot(t, dir))
+	t.Setenv(string(envTransitTokenFile), filepath.Join(dir, "token"))
+	t.Setenv(string(envTransitCoworkKey), "cowork-root")
+
+	custodian, err := transitCustodian()
+
+	require.NoError(t, err)
+	assert.Nil(t, custodian)
+}
+
 // TestTransitCustodian_HoldsTheTokenOneWayOrTheOther holds ADR-0152's
 // rule: the token is a file the deployment keeps
 // (GARAM_TRANSIT_TOKEN_FILE) or one garam logs in for

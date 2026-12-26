@@ -4,7 +4,6 @@ import {
   Inbox,
   NotebookText,
   MessageCircle,
-  Settings,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -21,22 +20,16 @@ export type ShellItem = {
   segment: string;
   /** The lists one level down under this item, shown beneath it. */
   children?: readonly ShellItem[];
-  /** A heading set above this item, opening a group of the list. */
-  group?: MessageKey;
   /**
    * The item whose row stands for this page: it has no row of its own,
    * and its parent's row is marked while it is on screen.
    */
   under?: string;
-  /** Shown to administrators only. */
-  adminOnly?: boolean;
-  /** Shown to everyone else only: an administrator finds it in Admin. */
-  memberOnly?: boolean;
 };
 
 /** An entry of the menu (ADR-0399). */
 export type ShellEntry = {
-  id: "chat" | "inbox" | "bots" | "documents" | "teams" | "cowork" | "admin";
+  id: "chat" | "inbox" | "bots" | "documents" | "teams" | "cowork";
   label: MessageKey;
   icon: LucideIcon;
   /** The page of an entry that lists no organization's section. */
@@ -90,14 +83,9 @@ export const ORG_MENU: readonly ShellEntry[] = [
     icon: Users,
     items: [
       { label: "shell.menu.teams", segment: "teams" },
-      // The Teams screen lists the bots, so a member has no row for
-      // them; their pages mark Teams.
-      {
-        label: "shell.bots.bots",
-        segment: "agents",
-        under: "teams",
-        memberOnly: true,
-      },
+      // The Teams screen lists the bots, so they have no row of their
+      // own; their pages mark Teams.
+      { label: "shell.bots.bots", segment: "agents", under: "teams" },
       { label: "shell.menu.people", segment: "people" },
     ],
   },
@@ -107,82 +95,37 @@ export const ORG_MENU: readonly ShellEntry[] = [
     icon: NotebookText,
     items: [{ label: "shell.cowork.cowork", segment: "cowork" }],
   },
-  {
-    id: "admin",
-    label: "shell.menu.admin",
-    icon: Settings,
-    items: [
-      { label: "shell.admin.overview", segment: "overview", adminOnly: true },
-      { label: "shell.products.products", segment: "products" },
-      {
-        label: "shell.admin.members",
-        segment: "members",
-        group: "shell.admin.groupPeople",
-        adminOnly: true,
-      },
-      {
-        label: "shell.admin.registeredBots",
-        segment: "registered-bots",
-        under: "members",
-        adminOnly: true,
-      },
-      { label: "shell.bots.bots", segment: "agents", adminOnly: true },
-      {
-        label: "shell.admin.permissions",
-        segment: "permissions",
-        group: "shell.admin.groupAccess",
-        adminOnly: true,
-      },
-      {
-        label: "shell.admin.projects",
-        segment: "projects",
-        under: "permissions",
-        adminOnly: true,
-      },
-      { label: "shell.admin.audit", segment: "audit", adminOnly: true },
-      {
-        label: "shell.admin.connectors",
-        segment: "connectors",
-        group: "shell.admin.groupRunning",
-        adminOnly: true,
-      },
-      {
-        label: "shell.admin.settings",
-        segment: "settings",
-        group: "shell.admin.groupOrganization",
-        adminOnly: true,
-      },
-    ],
-  },
 ];
 
 /** Every entry, the upper group first. */
 export const SHELL_MENU: readonly ShellEntry[] = [...MY_MENU, ...ORG_MENU];
 
-/**
- * The sections of an entry the caller sees: not those the server
- * denies, and an administrator's to administrators alone. A role that
- * was not
- * read, or not yet, is not an administrator's.
- */
+/** The sections of an entry, less those the server denies the caller. */
 export function shownItems(
   entry: ShellEntry,
-  role: OrgRole | null,
   hidden: ReadonlySet<string>,
 ): readonly ShellItem[] {
-  return flatItems(entry.items).filter(
-    (item) => !hidden.has(item.segment) && offered(item, role),
-  );
-}
-
-// Whether the role's menu holds the item.
-function offered(item: ShellItem, role: OrgRole | null | undefined): boolean {
-  return mayAdminister(role) ? !item.memberOnly : !item.adminOnly;
+  return flatItems(entry.items).filter((item) => !hidden.has(item.segment));
 }
 
 /**
- * The roles that may open Admin. A role that was not read opens
- * nothing: Admin is shown once the caller is known to administer.
+ * The items the menu draws for an entry, the first its own row and the
+ * rest those under it.
+ */
+export function menuItems(
+  entry: ShellEntry,
+  hidden: ReadonlySet<string>,
+): readonly ShellItem[] {
+  const shown = shownItems(entry, hidden);
+  // The Teams screen holds its people and bots itself. Where garam
+  // denies it, the pages under the row stay.
+  if (shown[0]?.segment === "teams") return shown.slice(0, 1);
+  return shown.filter((item, at) => at === 0 || item.under === undefined);
+}
+
+/**
+ * The roles that administer an organization. A role that was not read
+ * administers nothing.
  */
 export function mayAdminister(role: OrgRole | null | undefined): boolean {
   return role === "owner" || role === "admin";
@@ -194,21 +137,13 @@ export function flatItems(items: readonly ShellItem[]): readonly ShellItem[] {
 }
 
 /**
- * The menu entry a section belongs to, or none on the organization's
- * landing page, where the menu itself is the first screen. A section
- * two entries hold belongs to the one the role's menu lists it under.
+ * The menu entry a section belongs to, or none where no entry lists it:
+ * the organization's landing page and the screens of the settings.
  */
-export function entryOf(
-  segment: string,
-  role?: OrgRole | null,
-): ShellEntry | undefined {
+export function entryOf(segment: string): ShellEntry | undefined {
   if (segment === "") return undefined;
-  const holds = (entry: ShellEntry) =>
-    flatItems(entry.items).filter((item) => item.segment === segment);
-  return (
-    SHELL_MENU.find((entry) =>
-      holds(entry).some((item) => offered(item, role)),
-    ) ?? SHELL_MENU.find((entry) => holds(entry).length > 0)
+  return SHELL_MENU.find((entry) =>
+    flatItems(entry.items).some((item) => item.segment === segment),
   );
 }
 
