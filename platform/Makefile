@@ -92,19 +92,26 @@ stack-up:
 suites: integration e2e policy-service
 
 # The same suites in parts CI runs side by side, each with the verbs of
-# deploy/local that bring up what it needs: `integration` in shards,
-# since on one runner it takes longer than go test's default limit of
-# ten minutes. tooling/ci/affected.sh reads these lines.
+# deploy/local that bring up what it needs: `integration` and
+# `policy-service` in shards, since on one runner each takes as long as
+# go test's default limit of ten minutes or longer.
+# tooling/ci/affected.sh reads these lines.
 INTEGRATION_SHARDS := 1of3 2of3 3of3
+POLICY_SERVICE_SHARDS := 1of3 2of3 3of3
 
 suites-parts:
 	@printf '%s db-up\n' $(INTEGRATION_SHARDS:%=integration-%)
-	@printf '%s db-up backend-up\n' e2e policy-service
+	@printf '%s db-up backend-up\n' e2e $(POLICY_SERVICE_SHARDS:%=policy-service-%)
 
 INTEGRATION_PKGS = $(call go-test-pkgs,./tests/integration/...)
 INTEGRATION_TEST_FILES = $(call go-test-files,./tests/integration/...)
 E2E_PKGS = $(call go-test-pkgs,./tests/e2e/...)
 E2E_TEST_FILES = $(call go-test-files,./tests/e2e/...)
+# The files the policyservice tag adds, and the tests of them it runs.
+# shards-check reads every test those files declare, so one the pattern
+# does not match is reported as run in no shard.
+POLICY_SERVICE_TEST_FILES = $(filter-out $(INTEGRATION_TEST_FILES),$(call go-test-files,-tags policyservice ./tests/integration/...))
+POLICY_SERVICE_TESTS := TestDelegatedAuthorityPolicy_|TestPolicyRelay_|TestEnforcement_|TestConsentedSend_|TestDocumentAccess_|TestBotSeatAPI_|TestBotMemoryAPI_|TestDesktopBot_
 
 # integration runs the store round-trips and the services over them in
 # process, against real Postgres, the Transit custodian against the
@@ -145,9 +152,14 @@ $(INTEGRATION_SHARDS:%=integration-%): integration-%:
 	$(integration-one-package)
 	$(INTEGRATION_ENV) ../tooling/ci/go-test-shard.sh run $* '$(SHARDS_RAN_DIR)' $(INTEGRATION_PKGS) -timeout $(INTEGRATION_TIMEOUT)
 
+# The two suites' records stand apart: each check reads every file of
+# its folder.
+POLICY_SERVICE_RAN_DIR = $(SHARDS_RAN_DIR)-policy-service
+
 shards-check:
 	$(integration-one-package)
 	@../tooling/ci/go-test-shard.sh check '$(SHARDS_RAN_DIR)' $(addprefix tests/integration/,$(INTEGRATION_TEST_FILES))
+	@../tooling/ci/go-test-shard.sh check '$(POLICY_SERVICE_RAN_DIR)' $(addprefix tests/integration/,$(POLICY_SERVICE_TEST_FILES))
 
 # policy-service runs the platform's suites that ask the stack's real
 # policy service: what it decides, what the relay writes to it and what
@@ -157,15 +169,28 @@ shards-check:
 # the platform's signing key in POLICY_LOCAL_DIR
 # (deploy/local/README.md §policy). The tag keeps the suite out of
 # `integration`.
-policy-service:
+#
+# policy-service-<k>of<n> runs one shard of it, as integration's do.
+define policy-service-needs
 	@test -n '$(TEST_DATABASE_URL)' || { echo "policy-service: no postgres published on this host — run make -C platform stack-up" >&2; exit 1; }
 	@test -n '$(POLICY_HOST_ADDR)' || { echo "policy-service: no policy service published on this host — run make -C platform stack-up" >&2; exit 1; }
 	@test -r '$(POLICY_LOCAL_DIR)/ca.pem' && test -r '$(POLICY_LOCAL_DIR)/signing.pem' || { echo "policy-service: no ca.pem and signing.pem in $(POLICY_LOCAL_DIR) — run make -C platform stack-up" >&2; exit 1; }
 	@echo 'policy-service: the policy service at $(POLICY_HOST_ADDR), trusting and signing with the files in $(POLICY_LOCAL_DIR)'
-	GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' POLICY_SERVICE_ADDR='$(POLICY_HOST_ADDR)' \
-		POLICY_SERVICE_CA='$(POLICY_LOCAL_DIR)/ca.pem' POLICY_SERVICE_KEY='$(POLICY_LOCAL_DIR)/signing.pem' \
-		POLICY_SERVICE_ISSUER=http://garam.localhost:3001/api \
-		go test -count=1 -tags policyservice -run 'TestDelegatedAuthorityPolicy_|TestPolicyRelay_|TestEnforcement_|TestConsentedSend_|TestDocumentAccess_|TestBotSeatAPI_|TestBotMemoryAPI_|TestDesktopBot_' ./tests/integration/
+endef
+POLICY_SERVICE_ENV = GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' POLICY_SERVICE_ADDR='$(POLICY_HOST_ADDR)' \
+	POLICY_SERVICE_CA='$(POLICY_LOCAL_DIR)/ca.pem' POLICY_SERVICE_KEY='$(POLICY_LOCAL_DIR)/signing.pem' \
+	POLICY_SERVICE_ISSUER=http://garam.localhost:3001/api
+
+policy-service:
+	$(policy-service-needs)
+	$(POLICY_SERVICE_ENV) go test -count=1 -timeout $(INTEGRATION_TIMEOUT) -tags policyservice -run '$(POLICY_SERVICE_TESTS)' ./tests/integration/
+
+.PHONY: $(POLICY_SERVICE_SHARDS:%=policy-service-%)
+$(POLICY_SERVICE_SHARDS:%=policy-service-%): policy-service-%:
+	$(policy-service-needs)
+	$(integration-one-package)
+	$(POLICY_SERVICE_ENV) GOFLAGS=-tags=policyservice GO_TEST_SHARD_MATCH='$(POLICY_SERVICE_TESTS)' \
+		../tooling/ci/go-test-shard.sh run $* '$(POLICY_SERVICE_RAN_DIR)' $(INTEGRATION_PKGS)
 
 # e2e runs the built binary as the processes a deployment runs, against
 # the same Postgres.
