@@ -382,6 +382,8 @@ func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 	probe := r.WithContext(policydecision.AsProbe(r.Context()))
 	reports := map[string]*bot.Report{}
 	out := apigen.ChatBotList{Bots: make([]apigen.ChatBot, 0, len(bots))}
+	// targets holds the GRN of each bot of out.Bots, at its index.
+	targets := make([]grn.GRN, 0, len(bots))
 	for _, b := range bots {
 		target, err := grn.Parse(b.GRN)
 		if err != nil {
@@ -406,28 +408,35 @@ func (s *Server) ListChatBots(w http.ResponseWriter, r *http.Request, orgSlug ap
 		out.Bots = append(out.Bots, apigen.ChatBot{
 			Grn: b.GRN, Name: b.Name, Namespace: b.Namespace,
 			Instance: b.Instance, InstanceName: b.InstanceName, Ai: ai,
-			Availability: s.chatAvailability(r.Context(), target),
 		})
+		targets = append(targets, target)
 	}
+	s.markAvailability(r.Context(), targets, out.Bots)
 	writeJSON(w, http.StatusOK, out)
 }
 
-// chatAvailability is target's availability as the chat's list carries
-// it, so a screen marks every bot it lists from one read. Nil where it
-// was not judged: the bot is listed all the same.
-func (s *Server) chatAvailability(ctx context.Context, target grn.GRN) *apigen.ChatBotAvailability {
+// markAvailability gives each of bots, whose GRN is at its index in
+// targets, its availability, so a screen marks every bot it lists from
+// one read. A bot that was not judged is listed all the same.
+func (s *Server) markAvailability(ctx context.Context, targets []grn.GRN, bots []apigen.ChatBot) {
 	if s.availability == nil {
-		return nil
+		return
 	}
-	a, err := s.availability.Watch(ctx, target, nil, 0)
-	if err != nil {
+	verdicts, err := s.availability.Judged(ctx, targets, func(b grn.GRN, err error) {
 		slog.WarnContext(ctx, "a chat bot is listed without its availability",
-			slog.String("bot", target.String()), slog.String("error", err.Error()))
-		return nil
+			slog.String("bot", b.String()), slog.String("error", err.Error()))
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "the chat bots are listed without their availability",
+			slog.String("error", err.Error()))
+		return
 	}
-	return &apigen.ChatBotAvailability{
-		Status: apigen.ChatBotAvailabilityStatus(a.Verdict.Status),
-		Reason: a.Verdict.Reason,
+	for i, target := range targets {
+		if v, ok := verdicts[target]; ok {
+			bots[i].Availability = &apigen.ChatBotAvailability{
+				Status: apigen.ChatBotAvailabilityStatus(v.Status), Reason: v.Reason,
+			}
+		}
 	}
 }
 

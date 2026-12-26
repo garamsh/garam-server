@@ -126,6 +126,10 @@ SELECT * FROM instances WHERE installation_grn = $1 ORDER BY grn;
 -- name: GetInstanceContact :many
 SELECT last_contact_at FROM instance_contacts WHERE instance_grn = $1;
 
+-- name: ListInstanceContacts :many
+SELECT instance_grn, last_contact_at FROM instance_contacts
+WHERE instance_grn = ANY (sqlc.arg('instance_grns')::text[]);
+
 -- An absent argument keeps the column it would have written, so a
 -- caller changing one leaves the others as they stand.
 -- name: UpdateInstance :one

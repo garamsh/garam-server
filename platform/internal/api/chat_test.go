@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -882,6 +883,85 @@ func TestChat_AClusterBotIsListedWithWhetherItCanTakeAMessage(t *testing.T) {
 	assert.Equal(t, &apigen.ChatBotAvailability{
 		Status: apigen.ChatBotAvailabilityStatusFalse, Reason: "Stopped",
 	}, list())
+}
+
+// placedBots sets n cluster bots the member may chat with, each on a
+// place of its own and judged True.
+func (f *chatFixture) placedBots(t *testing.T, n int) []chat.Bot {
+	t.Helper()
+	f.clusterBots(t)
+	f.decisions.ExpectedCalls = nil
+	f.answers(func(q policydecision.Question) (bool, error) {
+		if q.Action == org.ActionBotChat {
+			return true, nil
+		}
+		return f.allowed[permission{q.Subject, q.Action}], nil
+	})
+	bots := make([]chat.Bot, n)
+	for i := range bots {
+		id := fmt.Sprintf("decl-%d", i)
+		place := grn.New(f.slug, "instance", fmt.Sprintf("place-%d", i))
+		bots[i] = chat.Bot{GRN: bot.BotGRN(f.slug, id).String(), Name: id, Instance: place.String()}
+		f.availability.set(bot.Availability{
+			Bot: bot.BotGRN(f.slug, id), Place: place, Version: 1,
+			Verdict: bot.Verdict{Status: bot.AvailabilityTrue, Reason: "Available"},
+		})
+	}
+	f.store.bots[orgGRNOf(f.slug)] = bots
+	return bots
+}
+
+func (f *chatFixture) listBots(t *testing.T) []apigen.ChatBot {
+	t.Helper()
+	rec := f.do(t, "GET", f.path("/chat/bots"), "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	return decodeBody[apigen.ChatBotList](t, rec).Bots
+}
+
+// The screen reads the list often and an organization holds up to a
+// thousand bots, so the list reads availability no more for many.
+func TestChat_TheBotListReadsAvailabilityAsOftenForManyBotsAsForOne(t *testing.T) {
+	reads := func(n int) (int, int) {
+		f := newChatFixture(t)
+		f.placedBots(t, n)
+		f.availability.reads, f.apps.contactReads = 0, 0
+		got := f.listBots(t)
+		require.Len(t, got, n)
+		for _, b := range got {
+			require.NotNil(t, b.Availability, b.Name)
+		}
+		return f.availability.reads, f.apps.contactReads
+	}
+	store, contacts := reads(1)
+	manyStore, manyContacts := reads(50)
+	assert.Equal(t, store, manyStore)
+	assert.Equal(t, contacts, manyContacts)
+}
+
+func TestChat_ListingTheBotsSpendsNoneOfABotsAvailabilityReads(t *testing.T) {
+	f := newChatFixture(t)
+	f.placedBots(t, 1)
+	f.allowed[permission{userGRNOf("member-sub"), org.ActionBotRead}] = true
+	var got []apigen.ChatBot
+	for range bot.AvailabilityReadsPerBot + 1 {
+		got = f.listBots(t)
+	}
+	assert.NotNil(t, got[0].Availability)
+	rec := f.do(t, "GET", f.path("/bots/decl-0/availability"), "", f.member)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+func TestChat_ABotThatCannotBeJudgedIsListedWithoutItAlone(t *testing.T) {
+	f := newChatFixture(t)
+	bots := f.placedBots(t, 2)
+	place, err := grn.Parse(bots[0].Instance)
+	require.NoError(t, err)
+	f.availability.unread = map[grn.GRN]bool{place: true}
+
+	got := f.listBots(t)
+	require.Len(t, got, 2)
+	assert.Nil(t, got[0].Availability)
+	assert.NotNil(t, got[1].Availability)
 }
 
 func TestChat_AClusterBotSaysTheAIItsDeclarationReadsAs(t *testing.T) {

@@ -1654,6 +1654,8 @@ func connectorApp() *app.App {
 // answers as the Postgres store does. It starts with the connector, as
 // every deployment does.
 type fakeAppStore struct {
+	// contactReads counts the reads of contacts.
+	contactReads  int
 	mu            sync.Mutex
 	apps          map[string]*app.App
 	installations map[string]*app.Installation
@@ -1807,11 +1809,25 @@ func (s *fakeAppStore) GetInstance(_ context.Context, g grn.GRN) (*app.Instance,
 func (s *fakeAppStore) LastContact(_ context.Context, g grn.GRN) (*time.Time, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.contactReads++
 	at, ok := s.contacts[g.String()]
 	if !ok {
 		return nil, nil
 	}
 	return &at, nil
+}
+
+func (s *fakeAppStore) LastContacts(_ context.Context, gs []grn.GRN) (map[grn.GRN]time.Time, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.contactReads++
+	found := map[grn.GRN]time.Time{}
+	for _, g := range gs {
+		if at, ok := s.contacts[g.String()]; ok {
+			found[g] = at
+		}
+	}
+	return found, nil
 }
 
 // contact records at as g's last contact, as a resolved token does.

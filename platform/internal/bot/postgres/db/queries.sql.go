@@ -562,6 +562,39 @@ func (q *Queries) KeepReport(ctx context.Context, arg KeepReportParams) error {
 	return err
 }
 
+const listBotPlaces = `-- name: ListBotPlaces :many
+SELECT grn, instance_grn, now()::timestamptz AS judged_at FROM placed_bots
+WHERE id = ANY (ARRAY(SELECT grn_id(g) FROM unnest($1::text[]) AS g))
+  AND grn = ANY ($1::text[])
+`
+
+type ListBotPlacesRow struct {
+	Grn         string
+	InstanceGrn string
+	JudgedAt    pgtype.Timestamptz
+}
+
+// Where each of the named bots is placed, at the database's time.
+func (q *Queries) ListBotPlaces(ctx context.Context, botGrns []string) ([]ListBotPlacesRow, error) {
+	rows, err := q.db.Query(ctx, listBotPlaces, botGrns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBotPlacesRow
+	for rows.Next() {
+		var i ListBotPlacesRow
+		if err := rows.Scan(&i.Grn, &i.InstanceGrn, &i.JudgedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDeclarationChangesAfter = `-- name: ListDeclarationChangesAfter :many
 SELECT instance_grn, seq, op, declaration_id, generation, object, written_at, traceparent FROM bot_declaration_changes
 WHERE instance_grn = $1 AND seq > $2
@@ -890,6 +923,37 @@ func (q *Queries) ListPlacesRunning(ctx context.Context, arg ListPlacesRunningPa
 			&i.Declared,
 			&i.Reachable,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReportArrivals = `-- name: ListReportArrivals :many
+SELECT instance_grn, report, received_at FROM bot_reports
+WHERE instance_grn = ANY ($1::text[])
+`
+
+type ListReportArrivalsRow struct {
+	InstanceGrn string
+	Report      []byte
+	ReceivedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListReportArrivals(ctx context.Context, instanceGrns []string) ([]ListReportArrivalsRow, error) {
+	rows, err := q.db.Query(ctx, listReportArrivals, instanceGrns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReportArrivalsRow
+	for rows.Next() {
+		var i ListReportArrivalsRow
+		if err := rows.Scan(&i.InstanceGrn, &i.Report, &i.ReceivedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

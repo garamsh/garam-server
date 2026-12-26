@@ -39,6 +39,10 @@ type noContacts struct{}
 
 func (noContacts) LastContact(context.Context, grn.GRN) (*time.Time, error) { return nil, nil }
 
+func (noContacts) LastContacts(context.Context, []grn.GRN) (map[grn.GRN]time.Time, error) {
+	return nil, nil
+}
+
 // TestServer_AnswersABotsAvailabilityToABotOfItsOrganizationOnly
 // holds ADR-0411 decision 1 at the machine route: a bot the policy
 // permits `iam:bot.read` on the bot reads it, a policy-denied
