@@ -1,23 +1,24 @@
 #!/bin/sh
 # Prints the image version of a release tag, and refuses any tag that
-# is not a release (ADR-0397). Its one caller is
+# is not a release (ADR-0432). Its one caller is
 # .github/workflows/release.yml, which runs it before anything is built.
 #
-# A release is `v0.1.N`, N zero or a positive integer, a development
-# build of it `v0.1.N-dev.M` and a rehearsal candidate `v0.1.N-rc.M`, M
-# a positive integer; neither number has a leading zero. The image
-# version is the tag without its `v`, so `v0.1.1-dev.2` publishes
-# `0.1.1-dev.2`. The repositories are IMMUTABLE, so a tag outside these
+# A release is `vH.M.L`, a development build of it `vH.M.L-dev.N` and a
+# rehearsal candidate `vH.M.L-rc.N`. H, M and L are zero or a positive
+# integer and N a positive one, none with a leading zero. The image
+# version is the tag without its `v`, so `v0.2.0-dev.2` publishes
+# `0.2.0-dev.2`. The repositories are IMMUTABLE, so a tag outside these
 # forms is refused here rather than published under a name nothing can
 # take back.
 #
 # With `--marks` it prints instead how the GitHub release is marked, as
 # two `name=value` lines the workflow appends to its step outputs: a
-# `-dev.M` or `-rc.M` release is a pre-release and not latest, and a
-# `v0.1.N` is not a pre-release and is latest unless a higher `v0.1.N`
-# is already tagged. It reads the tags of the repository it runs in, so
-# the checkout holds them all. The one pattern below decides the form
-# and the marks, so the workflow holds none.
+# `-dev.N` or `-rc.N` release is a pre-release and not latest, and a
+# `vH.M.L` is not a pre-release and is latest unless a higher `vH.M.L`
+# is already tagged, the three numbers compared as numbers. It reads the
+# tags of the repository it runs in, so the checkout holds them all. The
+# one pattern below decides the form and the marks, so the workflow
+# holds none.
 set -eu
 
 marks=false
@@ -32,7 +33,7 @@ test $# -eq 1 \
 tag=$1
 
 refuse() {
-	echo "release-version: tag $tag is not v0.1.N, v0.1.N-dev.M or v0.1.N-rc.M: nothing published (ADR-0397)" >&2
+	echo "release-version: tag $tag is not vH.M.L, vH.M.L-dev.N or vH.M.L-rc.N: nothing published (ADR-0432)" >&2
 	exit 1
 }
 
@@ -43,7 +44,9 @@ case $tag in
 '*) refuse ;;
 esac
 
-printf '%s' "$tag" | grep -Eq '^v0\.1\.(0|[1-9][0-9]*)(-(dev|rc)\.[1-9][0-9]*)?$' || refuse
+number='(0|[1-9][0-9]*)'
+release="v$number\.$number\.$number"
+printf '%s' "$tag" | grep -Eq "^$release(-(dev|rc)\.[1-9][0-9]*)?\$" || refuse
 
 if [ "$marks" = false ]; then
 	echo "${tag#v}"
@@ -59,9 +62,10 @@ case $tag in
 esac
 
 # Assigned on its own so that a git that cannot list stops the script.
-tags=$(git tag --list 'v0.1.*')
-highest=$(printf '%s\n' "$tags" | sed -En 's/^v0\.1\.(0|[1-9][0-9]*)$/\1/p' | sort -n | tail -n 1)
-if [ -n "$highest" ] && [ "$highest" -gt "${tag#v0.1.}" ]; then
+tags=$(git tag --list 'v*')
+highest=$(printf '%s\n' "$tags" "$tag" | grep -E "^$release\$" | sed 's/^v//' \
+	| sort -t . -k 1,1n -k 2,2n -k 3,3n | tail -n 1)
+if [ "v$highest" != "$tag" ]; then
 	printf 'prerelease=false\nmake_latest=false\n'
 else
 	printf 'prerelease=false\nmake_latest=true\n'
