@@ -154,6 +154,9 @@ spec:
 {{- if and $transit.coworkKey (not $transit.address) }}
 {{- fail (printf "machine.transit.coworkKey %s is set and machine.transit.address is empty" $transit.coworkKey) }}
 {{- end }}
+{{- if and $transit.coworkKey (ne $transit.coworkKey .Values.api.transit.coworkKey) }}
+{{- fail (printf "machine.transit.coworkKey %s differs from api.transit.coworkKey %s: what the machine listener seals, the api opens under the one key" $transit.coworkKey .Values.api.transit.coworkKey) }}
+{{- end }}
 {{- if $transit.address }}
 {{- include "garam.transitEnv" (dict "transit" $transit "value" "machine.transit") }}
 {{- if or $transit.signingKey (not $transit.coworkKey) }}

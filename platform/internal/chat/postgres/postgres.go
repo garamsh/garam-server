@@ -567,6 +567,9 @@ func (s *Store) UnclaimTurn(ctx context.Context, bot grn.GRN, cursor string) err
 // EndOrphanedTurns implements chat.Orphans, ending at most
 // chat.OrphanBatch turns a call.
 func (s *Store) EndOrphanedTurns(ctx context.Context) error {
+	if err := s.q.EndStoppedChatTurns(ctx, grace()); err != nil {
+		return pgxerr.Classify(err, "end stopped chat turns", nil, nil)
+	}
 	if err := s.q.DropOrphanedChatForgets(ctx); err != nil {
 		return pgxerr.Classify(err, "drop orphaned chat forgets", nil, nil)
 	}

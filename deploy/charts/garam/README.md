@@ -832,8 +832,9 @@ The machine listener's needs it too where `machine.transit.coworkKey`
 names it, to seal the words of a bot's work
 ([ADR-0418](../../../docs/architecture/adr/0418-a-chat-turn-keeps-its-works-name-steps-and-output-sealed-and-is-stopped-through-a-request-its-bot-holds.md)):
 `update` on `<mount>/encrypt/<key>` and `<mount>/decrypt/<key>`, and not
-on its `rewrap`. With it empty the listener keeps a work's state and
-times and drops its words.
+on its `rewrap`. It is the key `api.transit.coworkKey` names, and the
+render refuses another. With it empty the listener keeps a work's state
+and times and drops its words.
 
 An api from before the sealing must not run beside one that seals: it
 loses wakes and miscounts pages. The upgrade from it sets
