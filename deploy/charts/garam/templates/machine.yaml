@@ -63,6 +63,8 @@ spec:
               value: ":8443"
             - name: GARAM_MACHINE_HEALTH_ADDR
               value: ":8444"
+            - name: GARAM_METRICS_ADDR
+              value: ":9090"
 {{- if $connections.sources }}
             {{- include "garam.connectionsEnv" (dict "root" $ "connections" $connections) | nindent 12 }}
 {{- end }}
@@ -176,6 +178,8 @@ spec:
               containerPort: 8443
             - name: health
               containerPort: 8444
+            - name: metrics
+              containerPort: 9090
 {{- if $svid.sources }}
             - name: live-relay
               containerPort: {{ .Values.liveChannel.relayPort }}
@@ -261,6 +265,9 @@ spec:
     - name: health
       port: 8444
       targetPort: health
+    - name: metrics
+      port: 9090
+      targetPort: metrics
 {{- include "garam.serviceAccount" (dict "root" $ "component" "machine") }}
 ---
 {{ include "garam.podDisruptionBudget" (dict "root" $ "component" "machine") }}

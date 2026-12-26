@@ -5,8 +5,9 @@
 # reconciles a real cluster is not this (ADR-0020).
 #
 # `/healthz` and `/readyz` on the ports below are the interface ADR-0021
-# publishes. A repository this one does not control probes them, so they
-# are not free to move here.
+# publishes, with `serve api`'s on the port ADR-0426 moved them to. A
+# repository this one does not control probes them, so they are not free
+# to move here.
 #
 # GARAM_IMAGE_ID, GARAM_WEB_IMAGE_ID, GARAM_SITE_IMAGE_ID and
 # GARAM_POLICY_IMAGE_ID are replaced by `make minikube-apps` with the
@@ -269,14 +270,16 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: metrics
+              containerPort: 9090
           livenessProbe:
             httpGet:
               path: /healthz
-              port: 8080
+              port: 9090
           readinessProbe:
             httpGet:
               path: /readyz
-              port: 8080
+              port: 9090
             timeoutSeconds: 3
           volumeMounts:
             - name: policy-material

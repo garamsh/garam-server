@@ -12,7 +12,8 @@ import (
 // TestNewObservability_CollectsIntoOneRegistry reads the /metrics
 // `serve api` serves.
 func TestNewObservability_CollectsIntoOneRegistry(t *testing.T) {
-	resp, err := http.Get(servedAPI(t) + "/metrics")
+	_, ops := servedAPI(t)
+	resp, err := http.Get(ops + "/metrics")
 	require.NoError(t, err)
 	defer func() { _ = resp.Body.Close() }()
 	require.Equal(t, http.StatusOK, resp.StatusCode)

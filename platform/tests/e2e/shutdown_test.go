@@ -140,11 +140,12 @@ func TestServe_ExitsZeroOnSIGTERM(t *testing.T) {
 		setup func(t *testing.T) (env []string, probeBase string)
 	}{
 		{"api", func(t *testing.T) ([]string, string) {
-			addr := freeAddr(t)
+			opsAddr := freeAddr(t)
 			return append([]string{
 				"GARAM_DATABASE_URL=" + databaseURL,
-				"GARAM_HTTP_ADDR=" + addr,
-			}, apiPolicyEnv(t)...), "http://" + addr
+				"GARAM_HTTP_ADDR=" + freeAddr(t),
+				"GARAM_METRICS_ADDR=" + opsAddr,
+			}, apiPolicyEnv(t)...), "http://" + opsAddr
 		}},
 		{"machine", func(t *testing.T) ([]string, string) {
 			certFile, keyFile, kekFile, rootFile := machineKeyMaterialFiles(t)
@@ -153,6 +154,7 @@ func TestServe_ExitsZeroOnSIGTERM(t *testing.T) {
 				"GARAM_DATABASE_URL=" + databaseURL,
 				"GARAM_MACHINE_ADDR=" + freeAddr(t),
 				"GARAM_MACHINE_HEALTH_ADDR=" + healthAddr,
+				"GARAM_METRICS_ADDR=" + freeAddr(t),
 				"GARAM_MACHINE_TLS_CERT_FILE=" + certFile,
 				"GARAM_MACHINE_TLS_KEY_FILE=" + keyFile,
 				"GARAM_CA_KEY_FILE=" + kekFile,
@@ -201,20 +203,21 @@ func TestServe_ExitsZeroOnSIGTERM(t *testing.T) {
 func TestServeAPI_ExitsZeroWhenTheGraceExpiresWithWorkInFlight(t *testing.T) {
 	databaseURL := migrated(t)
 	bin := buildGaram(t)
-	addr := freeAddr(t)
+	addr, opsAddr := freeAddr(t), freeAddr(t)
 
 	var logs bytes.Buffer
 	cmd := exec.Command(bin, "serve", "api")
 	cmd.Env = append([]string{
 		"GARAM_DATABASE_URL=" + databaseURL,
 		"GARAM_HTTP_ADDR=" + addr,
+		"GARAM_METRICS_ADDR=" + opsAddr,
 	}, apiPolicyEnv(t)...)
 	cmd.Stdout = &logs
 	cmd.Stderr = &logs
 	require.NoError(t, cmd.Start())
 	t.Cleanup(func() { _ = cmd.Process.Kill() })
 
-	waitForProbe(t, "http://"+addr+livePath, &logs)
+	waitForProbe(t, "http://"+opsAddr+livePath, &logs)
 
 	// A body shorter than its Content-Length on an unauthenticated
 	// endpoint that decodes before it does anything else: the handler
@@ -261,16 +264,17 @@ func TestServeAPI_ExitsZeroWhenTheGraceExpiresWithWorkInFlight(t *testing.T) {
 func TestServeAPI_ReadyzAnswersReadyWithItsDatabase(t *testing.T) {
 	databaseURL := migrated(t)
 	bin := buildGaram(t)
-	httpAddr := freeAddr(t)
+	opsAddr := freeAddr(t)
 
 	stop := serve(t, bin, "api", append([]string{
 		"GARAM_DATABASE_URL=" + databaseURL,
-		"GARAM_HTTP_ADDR=" + httpAddr,
-	}, apiPolicyEnv(t)...), "http://"+httpAddr+livePath)
+		"GARAM_HTTP_ADDR=" + freeAddr(t),
+		"GARAM_METRICS_ADDR=" + opsAddr,
+	}, apiPolicyEnv(t)...), "http://"+opsAddr+livePath)
 
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		resp, err := http.Get("http://" + httpAddr + readyPath)
+		resp, err := http.Get("http://" + opsAddr + readyPath)
 		if err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {

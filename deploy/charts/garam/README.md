@@ -46,9 +46,10 @@ each of the five that run as Deployments, and a `ServiceAccount` for
 each workload a deployment names one for (§Workload identities). Each
 workload's file renders all of its own objects:
 
-- `templates/api.yaml` — `serve api`, port 8080.
+- `templates/api.yaml` — `serve api`, port 8080, probes and `/metrics`
+  on 9090.
 - `templates/machine.yaml` — `serve machine`, mTLS on 8443, probes on
-  8444.
+  8444, `/metrics` on 9090.
 - `templates/policy.yaml` — `policy serve`, gRPC over TLS on 8443,
   probes on 8091 (§The policy service).
 - `templates/policy-migrate.yaml` — `policy migrate`, a `pre-install`
@@ -852,6 +853,10 @@ among them, and how the root key is rotated and the pages unsealed, are
 `docs/architecture/deployment-needs.md` §Cowork root key.
 
 ## The policy service
+
+`serve api` and `serve machine` answer `/metrics` on 9090 alone, which
+each Service names `metrics`; `serve api`'s probes are there too, and
+`serve machine`'s on 8444.
 
 `templates/policy.yaml` deploys `policy serve` (ADR-0146), and
 `templates/policy-migrate.yaml` its migration as a hook, as
