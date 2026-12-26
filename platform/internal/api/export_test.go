@@ -27,6 +27,15 @@ func SetLiveKeepAlive(d time.Duration) time.Duration {
 	return prev
 }
 
+// SetLiveAnswerHeld sets how long a live stream and a cursor's sender go
+// on one answer, for a server given its live state after, and answers the
+// span it replaces.
+func SetLiveAnswerHeld(d time.Duration) time.Duration {
+	prev := liveAnswerHeld
+	liveAnswerHeld = d
+	return prev
+}
+
 // PartiesOf is who a question about u is asked of.
 func PartiesOf(u *user.User) policydecision.Question { return partiesOf(u) }
 
