@@ -474,7 +474,6 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		mux.Handle(sns.Route, mailEvents)
 	}
 	health.Register(mux, deps...)
-	api.NotBuilt(mux)
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  mux,
 		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},

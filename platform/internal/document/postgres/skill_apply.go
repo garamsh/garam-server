@@ -1,0 +1,396 @@
+package postgres
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/skill"
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+)
+
+// What an organization applies of its skills (ADR-0429). Every write
+// locks the organization's row first, so that two do not switch on past
+// the bound together.
+
+// The events of a skill's record.
+const (
+	skillApplied = "applied"
+	skillChanged = "changed"
+	skillDeleted = "deleted"
+)
+
+// errNoFirstTarget refuses a first application that says nobody to give
+// the skill to.
+var errNoFirstTarget = errorx.New(errorx.KindInvalidArgument, "a skill's first application names its target")
+
+// SkillRefs implements skill.Store.
+func (s *Store) SkillRefs(ctx context.Context, org grn.GRN) ([]skill.Ref, error) {
+	q := s.reads()
+	under, err := s.SkillsPage(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	refs := map[pgtype.UUID]skill.Ref{}
+	if under != "" {
+		parent := mustID(under)
+		pages, err := q.ListSkillPages(ctx, db.ListSkillPagesParams{OrgGrn: org.String(), ParentID: parent})
+		if err != nil {
+			return nil, pgxerr.Classify(err, "list the skills' pages", nil, nil)
+		}
+		for _, p := range pages {
+			refs[p.ID] = skill.Ref{ID: uuidString(p.ID), Made: p.CreatedAt.Time, Listed: true}
+		}
+	}
+	applied, err := q.ListAppliedSkills(ctx, org.String())
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the applied skills", nil, nil)
+	}
+	for _, a := range applied {
+		r := refs[a.PageID]
+		r.ID, r.Made, r.Applied = uuidString(a.PageID), a.MadeAt.Time, true
+		refs[a.PageID] = r
+	}
+	out := make([]skill.Ref, 0, len(refs))
+	for _, r := range refs {
+		out = append(out, r)
+	}
+	slices.SortFunc(out, func(a, b skill.Ref) int {
+		return cmp.Or(a.Made.Compare(b.Made), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+// ReadSkills implements skill.Store.
+func (s *Store) ReadSkills(ctx context.Context, org grn.GRN, ids ...string) ([]skill.Entry, error) {
+	q := s.reads()
+	under, err := s.SkillsPage(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]skill.Entry, 0, len(ids))
+	for _, id := range ids {
+		e, ok, err := readSkill(ctx, q, org, under, id)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// readSkill reads one skill, under the skills' page under, and says
+// whether there is one: a page applied before, or one that is there
+// under that page.
+func readSkill(ctx context.Context, q *queries, org grn.GRN, under, id string) (skill.Entry, bool, error) {
+	pid, err := nodeID(id)
+	if err != nil {
+		return skill.Entry{}, false, nil
+	}
+	e := skill.Entry{ID: uuidString(pid)}
+	row, err := q.GetSkill(ctx, db.GetSkillParams{OrgGrn: org.String(), PageID: pid})
+	applied := err == nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return skill.Entry{}, false, pgxerr.Classify(err, "read the skill", nil, nil)
+	}
+	if applied {
+		current, err := q.skillVersion(ctx, org, pid, row.Version)
+		if err != nil {
+			return skill.Entry{}, false, err
+		}
+		e.Current, e.On = &current, row.SwitchedOn
+		e.Target = skill.Target{All: row.ToAll, Teams: row.Teams}
+	}
+	node, err := readHeld(ctx, q, org, pid)
+	switch {
+	case errors.Is(err, document.ErrUnknownNode):
+		e.Place = skill.PageGone
+		return e, applied, nil
+	case err != nil:
+		return skill.Entry{}, false, err
+	}
+	if node.TrashedAt != nil {
+		e.Place = skill.PageTrashed
+	}
+	listed := under != "" && node.Parent == under && node.Kind == document.NodePage && node.TrashedAt == nil
+	switch err := hidden(ctx, q, org, node, ""); {
+	case errors.Is(err, document.ErrUnknownNode):
+	case err != nil:
+		return skill.Entry{}, false, err
+	default:
+		e.Page = &skill.Page{Text: skill.TextOf(node.Title, node.Body), Version: node.Version, Editor: node.Editor, ChangedAt: node.ChangedAt}
+	}
+	return e, applied || listed, nil
+}
+
+// skillVersion reads and opens one applied version.
+func (q *queries) skillVersion(ctx context.Context, org grn.GRN, page pgtype.UUID, number int32) (skill.Version, error) {
+	row, err := q.GetSkillVersion(ctx, db.GetSkillVersionParams{OrgGrn: org.String(), PageID: page, Version: number})
+	if err != nil {
+		return skill.Version{}, pgxerr.Classify(err, "read the skill's version", skill.ErrUnknown, nil)
+	}
+	at := rowOf(row.Version)
+	held, err := q.open(ctx, ofOrg(org), uuidString(page), row.KeyVersion,
+		value{at: seal.Place{Column: colSkillName, Row: at}, sealed: row.Name},
+		value{at: seal.Place{Column: colSkillSummary, Row: at}, sealed: row.Summary},
+		value{at: seal.Place{Column: colSkillBody, Row: at}, sealed: row.Body})
+	if err != nil {
+		return skill.Version{}, err
+	}
+	return skill.Version{
+		Number: int(row.Version), PageVersion: int(row.PageVersion),
+		Name: string(held[0]), Summary: string(held[1]), Body: string(held[2]),
+		By: row.AppliedBy, At: row.AppliedAt.Time,
+	}, nil
+}
+
+// SkillVersions implements skill.Store.
+func (s *Store) SkillVersions(ctx context.Context, org grn.GRN, id string) ([]skill.Version, error) {
+	pid, err := nodeID(id)
+	if err != nil {
+		return nil, skill.ErrUnknown
+	}
+	rows, err := s.reads().ListSkillVersions(ctx, db.ListSkillVersionsParams{OrgGrn: org.String(), PageID: pid})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list the skill's versions", nil, nil)
+	}
+	out := make([]skill.Version, len(rows))
+	for i, r := range rows {
+		out[i] = skill.Version{Number: int(r.Version), By: r.AppliedBy, At: r.AppliedAt.Time}
+	}
+	return out, nil
+}
+
+// SkillVersion implements skill.Store.
+func (s *Store) SkillVersion(ctx context.Context, org grn.GRN, id string, number int) (skill.Version, error) {
+	pid, err := nodeID(id)
+	if err != nil {
+		return skill.Version{}, skill.ErrUnknown
+	}
+	return s.reads().skillVersion(ctx, org, pid, int32(number))
+}
+
+// ApplySkill implements skill.Store.
+func (s *Store) ApplySkill(ctx context.Context, org grn.GRN, a skill.Application) error {
+	return s.tx(ctx, org, "apply skill", func(q *queries) error {
+		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock the organization", nil, nil)
+		}
+		node, err := lock(ctx, q, org, a.ID, "")
+		if errors.Is(err, document.ErrUnknownNode) {
+			return skill.ErrUnknown
+		}
+		if err != nil {
+			return err
+		}
+		pid := mustID(node.ID)
+		was, applied, err := lockSkill(ctx, q, org, pid)
+		if err != nil {
+			return err
+		}
+		if !applied {
+			under, err := q.SkillsPageID(ctx, org.String())
+			if errors.Is(err, pgx.ErrNoRows) {
+				return skill.ErrUnknown
+			}
+			if err != nil {
+				return pgxerr.Classify(err, "read the skills' page", nil, nil)
+			}
+			if node.Parent != uuidString(under) || node.Kind != document.NodePage || node.TrashedAt != nil {
+				return skill.ErrUnknown
+			}
+		}
+		if node.Version != a.PageVersion || int(was.Version) != a.Seen {
+			return skill.ErrChanged
+		}
+		if !applied && a.Target == nil {
+			return errNoFirstTarget
+		}
+		text := skill.TextOf(node.Title, node.Body)
+		if err := text.Check(); err != nil {
+			return err
+		}
+		put := db.PutSkillParams{
+			PageID: pid, OrgGrn: org.String(), SwitchedOn: was.SwitchedOn, ToAll: was.ToAll, Teams: was.Teams, ChangedBy: a.By,
+		}
+		if !applied {
+			if err := roomToSwitchOn(ctx, q, org); err != nil {
+				return err
+			}
+			put.SwitchedOn, put.Teams = true, []string{}
+		}
+		if a.Target != nil {
+			target, err := retarget(ctx, q, org, put.Teams, *a.Target)
+			if err != nil {
+				return err
+			}
+			put.ToAll, put.Teams = target.All, target.Teams
+		}
+		page, err := q.writePage(ctx, ofOrg(org), node.ID)
+		if err != nil {
+			return err
+		}
+		last, err := q.LastSkillVersion(ctx, pid)
+		if err != nil {
+			return pgxerr.Classify(err, "read the skill's versions", nil, nil)
+		}
+		put.Version = last + 1
+		if err := pgxerr.Classify(q.PutSkill(ctx, put), "keep the skill", nil, nil); err != nil {
+			return err
+		}
+		version := db.InsertSkillVersionParams{
+			PageID: pid, Version: put.Version, OrgGrn: org.String(), PageVersion: int32(node.Version),
+			AppliedBy: a.By, KeyVersion: page.Version(),
+		}
+		at := rowOf(put.Version)
+		if version.Name, err = sealText(page, seal.Place{Column: colSkillName, Row: at}, text.Name); err != nil {
+			return err
+		}
+		if version.Summary, err = sealText(page, seal.Place{Column: colSkillSummary, Row: at}, text.Summary); err != nil {
+			return err
+		}
+		if version.Body, err = sealText(page, seal.Place{Column: colSkillBody, Row: at}, text.Body); err != nil {
+			return err
+		}
+		if err := pgxerr.Classify(q.InsertSkillVersion(ctx, version), "keep the skill's version", nil, nil); err != nil {
+			return err
+		}
+		return recordSkill(ctx, q, org, pid, put.Version, skillApplied)
+	})
+}
+
+// ChangeSkill implements skill.Store.
+func (s *Store) ChangeSkill(ctx context.Context, org grn.GRN, c skill.Change) error {
+	pid, err := nodeID(c.ID)
+	if err != nil {
+		return skill.ErrUnknown
+	}
+	return s.tx(ctx, org, "change skill", func(q *queries) error {
+		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock the organization", nil, nil)
+		}
+		was, applied, err := lockSkill(ctx, q, org, pid)
+		if err != nil {
+			return err
+		}
+		if !applied {
+			return skill.ErrUnknown
+		}
+		if c.Seen != nil && *c.Seen != int(was.Version) {
+			return skill.ErrChanged
+		}
+		put := db.PutSkillParams{
+			PageID: pid, OrgGrn: org.String(), SwitchedOn: was.SwitchedOn, Version: was.Version,
+			ToAll: was.ToAll, Teams: was.Teams, ChangedBy: c.By,
+		}
+		if c.Version != nil {
+			versions, err := q.ListSkillVersions(ctx, db.ListSkillVersionsParams{OrgGrn: org.String(), PageID: pid})
+			if err != nil {
+				return pgxerr.Classify(err, "list the skill's versions", nil, nil)
+			}
+			if !slices.ContainsFunc(versions, func(v db.ListSkillVersionsRow) bool { return int(v.Version) == *c.Version }) {
+				return skill.ErrUnknown
+			}
+			put.Version = int32(*c.Version)
+		}
+		if c.On != nil {
+			if *c.On && !was.SwitchedOn {
+				if err := roomToSwitchOn(ctx, q, org); err != nil {
+					return err
+				}
+			}
+			put.SwitchedOn = *c.On
+		}
+		if c.Target != nil {
+			target, err := retarget(ctx, q, org, was.Teams, *c.Target)
+			if err != nil {
+				return err
+			}
+			put.ToAll, put.Teams = target.All, target.Teams
+		}
+		if err := pgxerr.Classify(q.PutSkill(ctx, put), "keep the skill", nil, nil); err != nil {
+			return err
+		}
+		return recordSkill(ctx, q, org, pid, put.Version, skillChanged)
+	})
+}
+
+// DeleteSkill implements skill.Store.
+func (s *Store) DeleteSkill(ctx context.Context, org grn.GRN, id string) error {
+	pid, err := nodeID(id)
+	if err != nil {
+		return skill.ErrUnknown
+	}
+	return s.tx(ctx, org, "delete skill", func(q *queries) error {
+		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock the organization", nil, nil)
+		}
+		was, applied, err := lockSkill(ctx, q, org, pid)
+		if err != nil {
+			return err
+		}
+		if !applied {
+			return skill.ErrUnknown
+		}
+		there, err := q.SkillPageExists(ctx, pid)
+		if err != nil {
+			return pgxerr.Classify(err, "read the skill's page", nil, nil)
+		}
+		if there {
+			return skill.ErrPageExists
+		}
+		if err := q.DeleteSkill(ctx, db.DeleteSkillParams{OrgGrn: org.String(), PageID: pid}); err != nil {
+			return pgxerr.Classify(err, "delete the skill", nil, nil)
+		}
+		return recordSkill(ctx, q, org, pid, was.Version, skillDeleted)
+	})
+}
+
+// lockSkill locks the row of an applied skill and says whether there is
+// one.
+func lockSkill(ctx context.Context, q *queries, org grn.GRN, page pgtype.UUID) (db.LockSkillRow, bool, error) {
+	row, err := q.LockSkill(ctx, db.LockSkillParams{OrgGrn: org.String(), PageID: page})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return db.LockSkillRow{}, false, nil
+	}
+	return row, err == nil, pgxerr.Classify(err, "lock the skill", nil, nil)
+}
+
+// roomToSwitchOn refuses where the organization has its most skills on.
+// The caller holds the organization's row.
+func roomToSwitchOn(ctx context.Context, q *queries, org grn.GRN) error {
+	on, err := q.CountSkillsOn(ctx, org.String())
+	if err != nil {
+		return pgxerr.Classify(err, "count the skills that are on", nil, nil)
+	}
+	if on >= skill.MaxOn {
+		return skill.ErrTooMany
+	}
+	return nil
+}
+
+// retarget answers what change makes of a target that names teams, of
+// which those deleted are dropped.
+func retarget(ctx context.Context, q *queries, org grn.GRN, teams []string, change skill.TargetChange) (skill.Target, error) {
+	held, err := q.SkillTeamsThere(ctx, db.SkillTeamsThereParams{OrgGrn: org.String(), Grns: teams})
+	if err != nil {
+		return skill.Target{}, pgxerr.Classify(err, "read the skill's teams", nil, nil)
+	}
+	return change.Over(held)
+}
+
+func recordSkill(ctx context.Context, q *queries, org grn.GRN, page pgtype.UUID, version int32, event string) error {
+	err := q.InsertSkillEvent(ctx, db.InsertSkillEventParams{OrgGrn: org.String(), PageID: page, Version: version, Event: event})
+	return pgxerr.Classify(err, "record the skill's change", nil, nil)
+}

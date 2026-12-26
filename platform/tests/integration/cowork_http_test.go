@@ -42,6 +42,10 @@ type coworkHTTP struct {
 	tokens  map[string]string
 	version map[string]int
 	store   *documentpg.Store
+	// decisions answer what the server asks, so a test says what a
+	// person may not do, and orgs keeps the organizations.
+	decisions *currentDecisions
+	orgs      *orgpg.Store
 }
 
 func newCoworkHTTP(t *testing.T) *coworkHTTP {
@@ -70,8 +74,9 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		require.NoError(t, sessions.Create(ctx, token, authn.NewSession(who, time.Hour)))
 		h.tokens[name] = token
 	}
+	h.decisions, h.orgs = newCurrentDecisions(p), orgs
 	srv := api.NewServer(users, orgs, botpg.NewExecutionStore(p), operatorpg.New(p), nil,
-		sessions, nil, nil, nil, nil, newCurrentDecisions(p),
+		sessions, nil, nil, nil, nil, h.decisions,
 		cli.NewAuthorityService(p, newCurrentDecisions(p)),
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithPolicyRelay(&listedPolicies{}).

@@ -137,6 +137,8 @@ product_moves: actor_grn
 product_processes: owner_grn
 products: manager_grn promotion_title promotion_summary promotion_intro
 sign_up_attempts: client network
+org_skill_versions: applied_by name summary body
+org_skills: changed_by
 store_files: owner_grn name data
 store_order_messages: author_grn body
 store_orders: placed_by_grn for_grn title request result
@@ -159,6 +161,7 @@ audit_connection_tokens: org_grn instance_grn bot_grn sandbox_namespace
 audit_credential_events: org_grn credential action outcome reason serial
     device_grn audience subject_grn
 audit_send_events: sender_org recipient_org decision message_id
+audit_skill_events: org_grn event
 bot_access_tokens: token_hash serial bot_grn audience_grn assignee_grn
 bot_activations: bot_grn request_id generation audience_grn grant_id
     operation_ref ended_reason
@@ -268,6 +271,8 @@ org_messages: org_grn
 org_presence: org_grn
 org_trust_policies: org_grn policy
 org_work_items: org_grn state
+org_skill_versions: org_grn
+org_skills: org_grn teams
 orgs: grn name cowork_default_role
 password_attempts: attempt_id
 plugin_references: org_grn repository
