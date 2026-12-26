@@ -37,6 +37,7 @@ import { orgHref } from "../../../../_components/navigation";
 import type { ShellChat } from "../../../../_components/org-shell";
 import { useStatuses } from "../../../../_components/use-statuses";
 import { ChatPanel, type PanelView } from "./chat-panel";
+import { SuggestionSetting } from "./suggestion-setting";
 
 // Whether the panel stands open, held through one chat being left for
 // another.
@@ -75,6 +76,7 @@ export function ThreadFrame({
   whose,
   said,
   read,
+  suggest,
   foot,
   children,
 }: {
@@ -96,6 +98,8 @@ export function ThreadFrame({
   said?: readonly Said[];
   /** What the panel's times are read against. */
   read: ReadAt;
+  /** Whether the caller has this chat suggest; none shows no setting. */
+  suggest?: boolean;
   /** What stands under the messages; none where they were not read. */
   foot?: React.ReactNode;
   children: React.ReactNode;
@@ -240,6 +244,11 @@ export function ThreadFrame({
           <BotProfilePanel
             key={profile.grn}
             profile={profile}
+            setting={
+              suggest !== undefined && (
+                <SuggestionSetting org={org} grn={grn} on={suggest} />
+              )
+            }
             onClose={closeAll}
             beside
           />

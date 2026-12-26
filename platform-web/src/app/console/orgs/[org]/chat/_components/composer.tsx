@@ -27,12 +27,15 @@ export function Composer({
   me,
   to,
   placeholder,
+  suggestion,
 }: {
   org: string;
   /** Who writes; null where the session was not read. */
   me: string | null;
   to: string;
   placeholder: string;
+  /** What the bot's engine suggests the caller says after message `of`. */
+  suggestion?: { of: string; text: string };
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
@@ -129,6 +132,13 @@ export function Composer({
         }}
         aria-label={placeholder}
         placeholder={placeholder}
+        suggestion={
+          suggestion && { ...suggestion, hint: t("chat.takeSuggestion") }
+        }
+        take={(text) => {
+          setDraft(text);
+          keep(text);
+        }}
         send={{
           label: pending ? t("chat.sending") : t("chat.send"),
           title: t("chat.send"),

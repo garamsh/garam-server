@@ -243,8 +243,16 @@ func serveAPI(cmd *cobra.Command) error {
 	// its own, outside the pool (ADR-0395 decision 4). Losing it leaves
 	// the live views and the streams without the others' news and every
 	// durable path untouched (ADR-0022, ADR-0338).
+	// What a bot suggests its person says next is held here alone, told
+	// by the process that took the bot's answer (ADR-0423).
+	suggested := &chat.Suggestions{}
+	suggestions, err := suggestionCarrier(pool)
+	if err != nil {
+		return err
+	}
 	go func() {
 		err := pglisten.Listen(ctx, pool,
+			suggestions.Listening(suggested.Hold),
 			turnRelay.Listening(watches.Deliver),
 			botpg.AvailabilityListening(availabilityWakes),
 			liveFeed.Listening(),
@@ -326,6 +334,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
+		WithSuggestions(suggested, suggestions).
 		WithChatWorks(chatpg.NewWorks(workKeys(pool, keys), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
 		WithWorkNames(names).
 		WithOrgEvents(orgeventpg.New(pool)).

@@ -523,6 +523,10 @@ Members and bots of an organization talk in its chat
 - Unread is a per-reader mark that only moves forward and stops at the
   last message the reader was shown; a group's unread starts when the
   member joined it. Both lists are read in pages by a cursor.
+- A page of the latest messages of a person's chat with a cluster bot
+  may carry what the bot suggests they say next, which they stop per
+  chat
+  ([ADR-0423](./adr/0423-a-bots-suggestion-of-what-to-say-next-is-held-in-memory-alone-and-given-to-the-person-of-the-chat.md)).
 - Each person names and archives a chat for themselves
   (`setChatSettings`), and a message written in an archived chat takes
   it out of the archive. `deleteChat` removes a person's chat with a

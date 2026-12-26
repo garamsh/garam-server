@@ -308,7 +308,10 @@ owner's states the rule on what may stand in front of it.
   - `GARAM_CA_KEY_FILE`: owner-only, hex
     (`platform/internal/ca/sealer.go:80-95`).
   - `GARAM_POLICY_SIGNING_KEY_FILE`: owner-only RSA PEM, 2048 to 4096
-    bits (`platform/internal/signer/signer.go:68-76`).
+    bits (`platform/internal/signer/signer.go:68-76`). A bot's next-message
+    suggestion (ADR-0423) is sealed from it, so `serve api` and `serve
+    machine` must hold the same key: with two, the suggestion is dropped
+    and a warning logged, and nothing else changes.
   - `GARAM_TRANSIT_TOKEN_FILE`: owner-only
     (`platform/internal/message/transit/tokens.go:44`).
   - `GARAM_TRANSIT_IDENTITY_FILE`: its group may read it, and root may
