@@ -162,16 +162,27 @@ func (s *Server) openAfter(r *http.Request, t taskReader, from listfilter.Cursor
 	if named, err = s.readable(r, t, named); err != nil {
 		return nil, counts, err
 	}
-	tasks, err := s.openTasks(r, t, named, false)
+	// Neither the open tasks nor the count of the done ones rests on the
+	// other.
+	var tasks []document.TaskPage
+	var done int
+	err = sideBySide(r,
+		func(r *http.Request) (err error) {
+			tasks, err = s.openTasks(r, t, named, false)
+			return err
+		},
+		func(r *http.Request) (err error) {
+			done, err = s.countDone(r, t, document.TaskQuery{}, document.MaxDoneTasks)
+			return err
+		},
+	)
 	if err != nil {
 		return nil, counts, err
 	}
 	who := t.who.GRN.String()
 	document.OrderTasks(tasks, who)
 	counts = countTasks(tasks, who)
-	if counts.Done, err = s.countDone(r, t, document.TaskQuery{}, document.MaxDoneTasks); err != nil {
-		return nil, counts, err
-	}
+	counts.Done = done
 	for !from.IsZero() && len(tasks) > 0 && tasks[0].Place(who).Compare(after) <= 0 {
 		tasks = tasks[1:]
 	}
