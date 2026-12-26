@@ -241,6 +241,19 @@ func startFixtureStack(t *testing.T, extra ...string) (string, []string, *connec
 	return bin, env, newConnector(t, "https://"+machineAddr, rootFile), tokenURL, slug
 }
 
+// reportModelRoute has the connector holding token report a model route,
+// so that a bot of its record that names none may be declared with a key
+// (ADR-0341).
+func (c *connector) reportModelRoute(token string) {
+	c.t.Helper()
+	status, answered := c.send(http.MethodPost, "/cluster-connection/v1alpha1/clusters/self/reports", token,
+		[]byte(`{"observedAt":"2026-11-24T11:00:00Z","connector":{"version":"0.13.0","mode":"apply","namespaces":["team-a"]},
+			"declarations":[],"objects":[],"routes":[{"name":"claude","hosts":["api.anthropic.com"],
+			"llm":{"provider":"anthropic","allowedModels":["claude-sonnet-4-5"]},
+			"ready":{"status":"False","reason":"KeyMissing","message":"no Secret"}}]}`))
+	require.Equal(c.t, http.StatusNoContent, status, "%v", answered)
+}
+
 // poll is one watch of the declarations after cursor, held up to wait
 // seconds, answered with its status, page and how long it was held.
 func (c *connector) poll(token, cursor string, wait int) (int, map[string]any, time.Duration) {
@@ -284,6 +297,7 @@ func TestClusterFixture_DeclarationsReachTheConnectorsLongPoll(t *testing.T) {
 	require.Equal(t, http.StatusCreated, status, "%v", registered)
 	token, err := c.exchange(record, tokenURL)
 	require.NoError(t, err)
+	c.reportModelRoute(token)
 
 	status, full, _ := c.poll(token, "", 0)
 	require.Equal(t, http.StatusOK, status, "%v", full)
@@ -294,7 +308,7 @@ func TestClusterFixture_DeclarationsReachTheConnectorsLongPoll(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "declare.json")
 	require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+record+`","id":"e2e-bot","object":
 		{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"reviewer"},
-		 "spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"},"permissions":{"secrets":["bot-token/value"]}}}}`), 0o600))
+		 "spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"apiKey"},"permissions":{"secrets":["bot-token/value"]}}}}`), 0o600))
 	held := make(chan struct{})
 	type answer struct {
 		status int
@@ -342,7 +356,7 @@ func TestClusterFixture_DeclarationsReachTheConnectorsLongPoll(t *testing.T) {
 	bad := filepath.Join(t.TempDir(), "image.json")
 	require.NoError(t, os.WriteFile(bad, []byte(`{"cluster":"`+record+`","object":
 		{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"x"},
-		 "spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"},"image":"evil:latest"}}}`), 0o600))
+		 "spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"apiKey"},"image":"evil:latest"}}}`), 0o600))
 	code, refused := clusterFixture(t, bin, env, "declare", bad)
 	assert.Equal(t, 1, code)
 	assert.Equal(t, "invalid_request", refused["error"], "DECL-9 is refused at garam, before any connector reads it")
@@ -377,9 +391,15 @@ func TestClusterFixture_ReportsReachLatestReport(t *testing.T) {
 	code, before := clusterFixture(t, bin, env, "latest-report", record)
 	require.Equal(t, 0, code, "%v", before)
 	assert.Equal(t, map[string]any{"cluster": record, "lastContactAt": nil, "report": nil}, before)
+	c.reportModelRoute(token)
+	status, registered = c.register(other["registrationToken"].(string))
+	require.Equal(t, http.StatusCreated, status, "%v", registered)
+	otherToken, err := c.exchange(other["cluster"].(string), tokenURL)
+	require.NoError(t, err)
+	c.reportModelRoute(otherToken)
 
 	subject := `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"%s"},
-		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"}}}`
+		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"apiKey"}}}`
 	for _, d := range []struct{ on, id, name string }{{record, "e2e-ours", "reviewer"}, {other["cluster"].(string), "e2e-theirs", "theirs"}} {
 		file := filepath.Join(t.TempDir(), "declare.json")
 		require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+d.on+`","id":"`+d.id+`","object":`+
@@ -536,11 +556,12 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 	require.Equal(t, http.StatusCreated, status, "%v", registered)
 	actor, err := c.exchange(record, tokenURL)
 	require.NoError(t, err)
+	c.reportModelRoute(actor)
 
 	dir := t.TempDir()
 	for id, object := range map[string]string{
 		"e2e-bot": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"reviewer"},
-			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"subscription"}}}`,
+			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"apiKey"}}}`,
 		"e2e-class": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"WorkspaceClass","metadata":{"namespace":"team-a","name":"small"},
 			"spec":{"provider":"sandbox","resources":{"cpu":2,"memory":"4Gi","disk":"20Gi"}}}`,
 	} {

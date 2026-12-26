@@ -119,7 +119,6 @@ describe("declaring an organization's bot", () => {
     const form = within(container);
 
     expect(form.getByText(NO_ROUTE)).toBeInTheDocument();
-    expect(form.getByRole("radio", { name: /API key/ })).toBeChecked();
     const submit = form.getByRole("button", { name: "Create bot" });
     expect(submit).toBeDisabled();
     await enter(user, form.getByLabelText("Namespace"), "org-acme");

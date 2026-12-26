@@ -101,9 +101,9 @@ export function DeclareBotForm({
   // A place's routes are those its own cluster reported, so a bot never
   // names another cluster's, or another organization's.
   const engine = useEngine(routes, place.instance);
-  const { harness, known, here, usable, routed, allDown, blocked } = engine;
+  const { harness, known, here, usable, allDown, blocked } = engine;
   const noRoute =
-    (routed && known && here.length === 0) || state.status === "noModelRoute";
+    (known && here.length === 0) || state.status === "noModelRoute";
 
   return (
     <form action={formAction} className="flex max-w-2xl flex-col gap-4">
@@ -115,7 +115,7 @@ export function DeclareBotForm({
           <ModelHelp canManage={canManage} />
         </Banner>
       )}
-      {routed && here.length > 0 && usable.length === 0 && (
+      {here.length > 0 && usable.length === 0 && (
         <Banner tone="warn" title={t("orgBots.noKeyForEngine", { harness })}>
           <ModelHelp canManage={canManage} />
         </Banner>
@@ -187,7 +187,7 @@ export function DeclareBotForm({
       ) : (
         <input type="hidden" name="workspaceClass" value={defaultClass} />
       )}
-      {routed && !known && <RouteInput key={placeKey} />}
+      {!known && <RouteInput key={placeKey} />}
       {/* A reported namespace is filled in, so it stays folded. */}
       <details
         key={placeKey}
@@ -237,7 +237,7 @@ export function DeclareBotForm({
       </details>
       {/* The engine and its model keep their defaults unless opened. */}
       <details
-        open={(routed && !known) || undefined}
+        open={!known || undefined}
         className="rounded-lg border px-3 py-2 [&[open]]:pb-4"
       >
         <summary className="cursor-pointer rounded-md py-1 text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">

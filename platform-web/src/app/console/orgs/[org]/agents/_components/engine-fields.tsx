@@ -81,8 +81,7 @@ export function useEngine(
     down,
     /** The engine has routes and not one of them works. */
     allDown:
-      usable.length > 0 &&
-      usable.every((r) => r.ready.status === "False"),
+      usable.length > 0 && usable.every((r) => r.ready.status === "False"),
     /** No model can be named, so garam would refuse the bot. */
     blocked: known && model === "",
   };

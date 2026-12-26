@@ -58,6 +58,23 @@ func hosting(slug string) permission {
 // declarations path.
 func declaringOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, instanceGRN, path string) {
 	t.Helper()
+	owner, slug, instanceGRN, path = unreportedOrg(t, f)
+	reportsModelRoute(t, f, instanceGRN)
+	return owner, slug, instanceGRN, path
+}
+
+// reportsModelRoute keeps a report of instanceGRN whose cluster holds a
+// model route declaredBot can use.
+func reportsModelRoute(t *testing.T, f *fixture, instanceGRN string) {
+	t.Helper()
+	instance, err := grn.Parse(instanceGRN)
+	require.NoError(t, err)
+	reportsRoute(t, f, instance, "claude", "anthropic", "claude-sonnet-4-5")
+}
+
+// unreportedOrg is declaringOrg before its instance reported anything.
+func unreportedOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, instanceGRN, path string) {
+	t.Helper()
 	owner = f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug = createOrg(t, f, owner, "acme")
 	f.permit(
@@ -174,6 +191,7 @@ func TestInstanceDeclaration_AnIdentifierAndAnObjectNameOneDeclaration(t *testin
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	other := decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
+	reportsModelRoute(t, f, other)
 	otherPath := connectorPath(slug) + "/instances/" + other[len(other)-16:] + "/declarations"
 
 	rec = f.do(t, "PUT", path+"/shared", declarationWrite("reviewer"), owner)
@@ -281,6 +299,7 @@ func TestInstanceDeclaration_EachWriteIsDecidedAsBotPlaceOnTheInstance(t *testin
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	instance := decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
+	reportsModelRoute(t, f, instance)
 	path := connectorPath(slug) + "/instances/" + instance[len(instance)-16:] + "/declarations"
 
 	for _, write := range []struct{ method, path, body string }{
@@ -328,6 +347,7 @@ func TestInstanceDeclaration_AnInstanceWhoseInstallationHostsNoBotsIsNoTarget(t 
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	instance := decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
+	reportsModelRoute(t, f, instance)
 	f.declare(t, instance, "placed", "reviewer")
 	path := connectorPath(slug) + "/instances/" + instance[len(instance)-16:] + "/declarations"
 
