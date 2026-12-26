@@ -292,7 +292,11 @@ most. Beside the screens are the web's own public link address and
 backlinks; its favourite is an item of the page's ⋯ and its export one
 at the foot of the Share dialog, of the ⋯ where the page is not shared,
 and a to-do is done from its status row. Whether a page is read wide is
-kept in the browser for the person and the page and never written to it.
+kept in the browser for the person and the page and never written to it,
+and so is whether a folder is looked at as cards or a list
+([garam ADR-0440](https://github.com/garamsh/garam/blob/eb7b15fe954e8c199b16935c7a5f82b34d4d9a46/docs/architecture/adr/0440-a-folder-opens-as-cards-that-draw-what-is-in-them-on-the-screen-that-shows-them.md)).
+A card of a page inside shows its first words, read by the page's GET
+once the card is on screen.
 A copy of a page is made from its row in the tree or by Ctrl+Alt+D, the
 tree's waiting for what is written on the open page to be kept. The port
 reads times in the browser's own zone from the first, so drawing the

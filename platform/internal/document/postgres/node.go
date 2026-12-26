@@ -359,6 +359,19 @@ func fileable(in *document.Node, kind document.NodeKind) error {
 	return nil
 }
 
+// holdsNoFolder refuses moving a folder under in where in holds none: a
+// file page and the skills' page (ADR-0429 decision 6). Nothing moves
+// under the bots' memory, which above refuses.
+func holdsNoFolder(in *document.Node, moved document.Node) error {
+	if in == nil || moved.Sheet == nil || !moved.Sheet.Marked() {
+		return nil
+	}
+	if in.Kind == document.NodeFile || in.Reserved == document.ReservedSkills {
+		return cowork.ErrFolder
+	}
+	return nil
+}
+
 // fits refuses a write that would take the organization past its
 // Cowork's limit: grow is what the write adds.
 func fits(ctx context.Context, q *queries, org grn.GRN, grow int64) error {
@@ -1247,97 +1260,165 @@ func readHeld(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) (do
 	return q.openNode(ctx, org, row)
 }
 
-// MoveNode implements document.NodeStore.
-func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m document.NodeMove) (document.Node, error) {
+// movedPage is a page as a move leaves it, and what the move changes of
+// who may reach it.
+type movedPage struct {
+	node   document.Node
+	effect document.MoveEffect
+}
+
+// move is the move itself, which MoveNode makes and PreviewMoveNode
+// makes and takes back.
+func (s *Store) move(ctx context.Context, q *queries, org grn.GRN, editor, id string, m document.NodeMove) (movedPage, error) {
+	var none movedPage
+	if err := q.LockMoves(ctx, org.String()); err != nil {
+		return none, pgxerr.Classify(err, "lock moves", nil, nil)
+	}
+	if err := lockInOrder(ctx, q, org, id, m.Parent); err != nil {
+		return none, err
+	}
+	cur, err := lock(ctx, q, org, id, "")
+	if err != nil {
+		return none, err
+	}
+	if cur.Reserved != "" {
+		return none, document.ErrReserved
+	}
+	if cur.TrashedAt != nil {
+		return none, document.ErrTrashed
+	}
+	in, err := above(ctx, q, org, m.Parent, "")
+	if err != nil {
+		return none, err
+	}
+	if err := fileable(in, cur.Kind); err != nil {
+		return none, err
+	}
+	if err := holdsNoFolder(in, cur); err != nil {
+		return none, err
+	}
+	pid, _ := nodeID(cur.ID)
+	parent, err := parentID(m.Parent, document.ErrUnknownParent)
+	if err != nil {
+		return none, err
+	}
+	was, _ := parentID(cur.Parent, document.ErrUnknownParent)
+	if err := sameChain(ctx, q, org, was, m.Left); err != nil {
+		return none, err
+	}
+	if err := sameChain(ctx, q, org, parent, m.Joined); err != nil {
+		return none, err
+	}
+	if m.Parent != "" {
+		if m.Parent == cur.ID {
+			return none, document.ErrIntoSelf
+		}
+		up, err := ancestors(ctx, q, org, mustID(m.Parent))
+		if err != nil {
+			return none, err
+		}
+		for _, a := range up {
+			if a.ID == pid {
+				return none, document.ErrIntoSelf
+			}
+		}
+	}
+	if m.Parent != cur.Parent {
+		if !m.Manages {
+			if err := raisesNobody(ctx, q, org, pid, parent); err != nil {
+				return none, err
+			}
+		}
+		if err := roomFor(ctx, q, org, parent); err != nil {
+			return none, err
+		}
+	}
+	position, from, to, err := positionAt(ctx, q, org, parent, m.After, pid)
+	if err != nil {
+		return none, err
+	}
+	if m.Parent == cur.Parent && cur.Position > from && (to == "" || cur.Position < to) {
+		return none, document.ErrNoChange
+	}
+	before, err := accessOf(ctx, q, org, pid)
+	if err != nil {
+		return none, err
+	}
+	everyone, err := q.CoworkDefaultRole(ctx, org.String())
+	if err != nil {
+		return none, pgxerr.Classify(err, "read the organization's default role", nil, nil)
+	}
 	var moved document.Node
-	err := s.tx(ctx, org, "move page", func(q *queries) error {
-		if err := q.LockMoves(ctx, org.String()); err != nil {
-			return pgxerr.Classify(err, "lock moves", nil, nil)
-		}
-		if err := lockInOrder(ctx, q, org, id, m.Parent); err != nil {
-			return err
-		}
-		cur, err := lock(ctx, q, org, id, "")
-		if err != nil {
-			return err
-		}
-		if cur.Reserved != "" {
-			return document.ErrReserved
-		}
-		if cur.TrashedAt != nil {
-			return document.ErrTrashed
-		}
-		in, err := above(ctx, q, org, m.Parent, "")
-		if err != nil {
-			return err
-		}
-		if err := fileable(in, cur.Kind); err != nil {
-			return err
-		}
-		pid, _ := nodeID(cur.ID)
-		parent, err := parentID(m.Parent, document.ErrUnknownParent)
-		if err != nil {
-			return err
-		}
-		was, _ := parentID(cur.Parent, document.ErrUnknownParent)
-		if err := sameChain(ctx, q, org, was, m.Left); err != nil {
-			return err
-		}
-		if err := sameChain(ctx, q, org, parent, m.Joined); err != nil {
-			return err
-		}
-		if m.Parent != "" {
-			if m.Parent == cur.ID {
-				return document.ErrIntoSelf
-			}
-			up, err := ancestors(ctx, q, org, mustID(m.Parent))
-			if err != nil {
-				return err
-			}
-			for _, a := range up {
-				if a.ID == pid {
-					return document.ErrIntoSelf
-				}
-			}
-		}
-		if m.Parent != cur.Parent {
-			if !m.Manages {
-				if err := raisesNobody(ctx, q, org, pid, parent); err != nil {
-					return err
-				}
-			}
-			if err := roomFor(ctx, q, org, parent); err != nil {
-				return err
-			}
-		}
-		position, from, to, err := positionAt(ctx, q, org, parent, m.After, pid)
-		if err != nil {
-			return err
-		}
-		if m.Parent == cur.Parent && cur.Position > from && (to == "" || cur.Position < to) {
-			return document.ErrNoChange
-		}
-		err = keepsManagers(ctx, q, org, pid, func() error {
-			moved, err = s.moveTo(ctx, q, org, editor, cur, parent, in, position, kindMove)
-			return err
-		})
-		if err != nil || m.Parent == cur.Parent {
-			return err
-		}
-		// A page that goes under a restricted page is no longer open to
-		// whoever holds its link: the public links of it and of what is
-		// under it are taken back, as they are where the page above is
-		// restricted, and a manager publishes again what is to be public.
-		if len(m.Joined) == 0 {
-			return nil
-		}
-		if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
-			return pgxerr.Classify(err, "take back the public links", nil, nil)
-		}
-		moved, err = readHeld(ctx, q, org, pid)
+	err = keepsManagers(ctx, q, org, pid, func() error {
+		moved, err = s.moveTo(ctx, q, org, editor, cur, parent, in, position, kindMove)
 		return err
 	})
-	return moved, err
+	if err != nil {
+		return none, err
+	}
+	after, err := accessOf(ctx, q, org, pid)
+	if err != nil {
+		return none, err
+	}
+	effect := document.EffectOf(before, after, document.ShareRole(everyone))
+	if m.Confirmed != "" && m.Confirmed != effect.Stamp {
+		return none, document.ErrMoveChanged
+	}
+	// A page that goes under a restricted page is no longer open to
+	// whoever holds its link: the public links of it and of what is
+	// under it are taken back, as they are where the page above is
+	// restricted, and a manager publishes again what is to be public.
+	if m.Parent != cur.Parent && len(m.Joined) > 0 {
+		if err := q.RevokeSubtreePublications(ctx, db.RevokeSubtreePublicationsParams{OrgGrn: org.String(), ID: pid}); err != nil {
+			return none, pgxerr.Classify(err, "take back the public links", nil, nil)
+		}
+		if moved, err = readHeld(ctx, q, org, pid); err != nil {
+			return none, err
+		}
+	}
+	return movedPage{node: moved, effect: effect}, nil
+}
+
+// accessOf reads who reaches the page pid as the pages stand.
+func accessOf(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) (document.Access, error) {
+	listed, err := q.ListedChain(ctx, db.ListedChainParams{OrgGrn: org.String(), ID: pid})
+	if err != nil {
+		return document.Access{}, pgxerr.Classify(err, "read the restrictions above the page", nil, nil)
+	}
+	shares, err := sharesReaching(ctx, q, org, pid)
+	return document.Access{Listed: uuidStrings(listed), Shares: shares}, err
+}
+
+// MoveNode implements document.NodeStore.
+func (s *Store) MoveNode(ctx context.Context, org grn.GRN, editor, id string, m document.NodeMove) (document.Node, error) {
+	var moved movedPage
+	err := s.tx(ctx, org, "move page", func(q *queries) (err error) {
+		moved, err = s.move(ctx, q, org, editor, id, m)
+		return err
+	})
+	return moved.node, err
+}
+
+// errPreviewed takes back the transaction a preview moved the page in.
+var errPreviewed = errors.New("a previewed move is taken back")
+
+// PreviewMoveNode implements document.NodeStore. It makes the move in a
+// transaction it rolls back, so it judges as the move does.
+func (s *Store) PreviewMoveNode(ctx context.Context, org grn.GRN, editor, id string, m document.NodeMove) (document.MoveEffect, error) {
+	m.Confirmed = ""
+	var effect document.MoveEffect
+	err := s.tx(ctx, org, "preview a page move", func(q *queries) error {
+		moved, err := s.move(ctx, q, org, editor, id, m)
+		if err != nil {
+			return err
+		}
+		effect = moved.effect
+		return errPreviewed
+	})
+	if errors.Is(err, errPreviewed) {
+		return effect, nil
+	}
+	return document.MoveEffect{}, err
 }
 
 // TrashNode implements document.NodeStore.

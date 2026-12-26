@@ -381,8 +381,6 @@ export const coworkEn = {
   "cowork.w.moved.nested":
     "Shown as a page here. It is a folder again at the top",
   "cowork.w.folder.empty": "Empty folder",
-  "cowork.w.folder.writeAbout": "Add a description",
-  "cowork.w.folder.find": "Find in this folder",
   "cowork.w.folder.cards": "Cards",
   "cowork.w.folder.list": "List",
   "cowork.w.folder.views": "Other views",
@@ -397,6 +395,8 @@ export const coworkEn = {
   "cowork.w.folder.kind.photo": "Picture",
   "cowork.w.folder.kind.web": "Web page",
   "cowork.w.folder.kind.sheet": "Spreadsheet",
+  "cowork.w.folder.writeAbout": "Add a description",
+  "cowork.w.folder.find": "Find in this folder",
   "cowork.w.folder.noDirectories": "Folders on this PC can't be added",
   "cowork.w.folder.shareNote":
     "Only the folder's own words are shown, not the pages and files in it",
