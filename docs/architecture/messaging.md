@@ -434,6 +434,10 @@ conversation and no other
   conversation's own. The rows go with the turn, so with its chat. A
   step keeps 32 KiB of output and a work 256 KiB and 200 steps, the
   oldest ended going first, and `serve api` removes output after 7 days.
+  A report that
+  repeats a step's output leaves its age as it was, and an ended step
+  whose output was removed takes none again. A bot's watches are bounded
+  a window as its polls are, beside how many it holds at once.
   Where the key cannot be had the words are dropped and the state kept.
   The resealing knows these rows and leaves them sealed when the pages
   are unsealed.

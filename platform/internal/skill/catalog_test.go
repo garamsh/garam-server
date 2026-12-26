@@ -92,6 +92,40 @@ func TestCatalog_ReadsTheListAsItIs(t *testing.T) {
 	assert.ErrorIs(t, err, skill.ErrNotListed)
 }
 
+// A list published before the one held is not taken, else what was
+// taken off the list could be put back by serving an earlier file again.
+func TestCatalog_TakesNoListPublishedBeforeTheOneHeld(t *testing.T) {
+	ctx := context.Background()
+	at := func(sequence int64, id string) []byte {
+		raw, err := json.Marshal(map[string]any{"format": 1, "sequence": sequence, "items": []skill.PublicSkill{entry(id)}})
+		require.NoError(t, err)
+		return raw
+	}
+	s := serveList(t)
+	s.body = at(20, "refunds")
+	c := skill.NewCatalog(s.url, time.Now)
+	require.NoError(t, c.Read(ctx))
+
+	for name, older := range map[string][]byte{
+		"a lower sequence": at(19, "returns"),
+		"no sequence":      listOf(t, 1, entry("returns")),
+	} {
+		s.body = older
+		assert.Error(t, c.Read(ctx), name)
+		items, _, err := c.Listed()
+		require.NoError(t, err, name)
+		assert.Equal(t, []string{"refunds"}, ids(items), name)
+	}
+
+	for _, sequence := range []int64{20, 21} {
+		s.body = at(sequence, "returns")
+		require.NoError(t, c.Read(ctx), sequence)
+		items, _, err := c.Listed()
+		require.NoError(t, err)
+		assert.Equal(t, []string{"returns"}, ids(items), sequence)
+	}
+}
+
 // A read that fails leaves the last list in place. Each case answers
 // another list than the one held, so taking it would be seen.
 func TestCatalog_AReadThatFailsKeepsTheLastList(t *testing.T) {
