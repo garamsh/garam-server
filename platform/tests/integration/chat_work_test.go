@@ -37,7 +37,7 @@ type workWorld struct {
 func newWorkWorld(t *testing.T, name string) workWorld {
 	t.Helper()
 	w := workWorld{registrationWorld: newRegistrationWorld(t, name), t: t, log: &lockedBuffer{}}
-	w.chats = chatpg.New(w.pool)
+	w.chats = chatpg.New(w.pool, keySpace(t, w.pool))
 	w.docs = documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	w.works = chatpg.NewWorks(w.docs.Scoped(seal.Conversations), slog.New(slog.NewJSONHandler(w.log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	w.bot = placeClusterBot(t, w.registrationWorld, "decl-"+name)
@@ -429,6 +429,8 @@ func TestChatWork_AnOldKeyThatCannotBeHadLeavesTheStepAsItStands(t *testing.T) {
 				root.err.Store(&c.refuses)
 			}
 			if c.removed {
+				// A version a message is under stays (000233).
+				execSQL(t, w.pool, `UPDATE org_messages SET body = 'ping', body_sealed = NULL, key_version = 0 WHERE org_grn = $1`, w.org.String())
 				require.NoError(t, w.pool.QueryRow(ctx, `SELECT wrapped`+row, w.org.String(), before.Version).Scan(&wrapped))
 				execSQL(t, w.pool, `DELETE`+row, w.org.String(), before.Version)
 			}

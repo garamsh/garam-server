@@ -37,8 +37,8 @@ SELECT EXISTS (
 );
 
 -- name: InsertPiece :one
-INSERT INTO team_mail (org_grn, team_grn, team_name, direction, writer_grn, body, in_reply_to, received, via_grn, via_contact)
-SELECT g.org_grn, g.grn, g.name, 'in', @writer_grn::text, @body, sqlc.narg('in_reply_to'), @received::text,
+INSERT INTO team_mail (id, org_grn, team_grn, team_name, direction, writer_grn, body, body_sealed, key_version, in_reply_to, received, via_grn, via_contact)
+SELECT @id::text, g.org_grn, g.grn, g.name, 'in', @writer_grn::text, @body, @body_sealed, @key_version, sqlc.narg('in_reply_to'), @received::text,
        sqlc.narg('via_grn'), sqlc.narg('via_contact')
 FROM groups g WHERE g.grn = @team_grn AND g.org_grn = @org_grn
 RETURNING id;
@@ -55,10 +55,10 @@ WHERE m.id IN (
 ORDER BY m.created_at, m.id;
 
 -- name: ListBodies :many
-SELECT id, body FROM team_mail WHERE org_grn = @org_grn AND id = ANY(@ids::text[]);
+SELECT id, body, body_sealed, key_version FROM team_mail WHERE org_grn = @org_grn AND id = ANY(@ids::text[]);
 
 -- name: GetPiece :one
-SELECT sqlc.embed(m), b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id = @id AND m.org_grn = @org_grn AND m.direction = 'in';
 
 -- name: LockPiece :one
@@ -70,21 +70,21 @@ UPDATE team_mail SET holder_grn = @holder::text, held_at = now()
 WHERE id = @id AND holder_grn IS DISTINCT FROM @holder::text;
 
 -- name: InsertAnswer :one
-INSERT INTO team_mail (org_grn, team_grn, team_name, direction, writer_grn, for_grn, body, in_reply_to)
-SELECT m.org_grn, m.team_grn, coalesce(g.name, m.team_name), 'out', @writer_grn::text, m.writer_grn, @body, m.id
+INSERT INTO team_mail (id, org_grn, team_grn, team_name, direction, writer_grn, for_grn, body, body_sealed, key_version, in_reply_to)
+SELECT @id::text, m.org_grn, m.team_grn, coalesce(g.name, m.team_name), 'out', @writer_grn::text, m.writer_grn, @body, @body_sealed, @key_version, m.id
 FROM team_mail m LEFT JOIN groups g ON g.grn = m.team_grn
-WHERE m.id = @id
+WHERE m.id = @piece
 RETURNING id;
 
 -- name: MarkAnswered :exec
 UPDATE team_mail SET answered_at = now() WHERE id = @id;
 
 -- name: GetAnswer :one
-SELECT sqlc.embed(m), b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id = @id AND m.direction = 'out';
 
 -- name: ListReplies :many
-SELECT sqlc.embed(m), b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = @person_grn::text AND o.direction = 'out'
@@ -95,7 +95,7 @@ WHERE m.id IN (
 ORDER BY m.created_at DESC, m.id;
 
 -- name: ListAnswersWaiting :many
-SELECT sqlc.embed(m), b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT sqlc.embed(m), b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = @bot_grn::text AND o.direction = 'out' AND o.org_grn = @org_grn AND o.taken_at IS NULL

@@ -377,7 +377,7 @@ func TestMessageSigningKeys_ConcurrentRotationsStoreOneKey(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make([]error, replicas)
 	for i := range replicas {
-		ring, err := message.NewKeyring(messagepg.New(p), testIssuer, message.Config{}, message.NewFileCustodian(sealer))
+		ring, err := message.NewKeyring(messagepg.New(p, nil), testIssuer, message.Config{}, message.NewFileCustodian(sealer))
 		require.NoError(t, err)
 		wg.Add(1)
 		go func() {

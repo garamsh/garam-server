@@ -38,24 +38,24 @@ type workServed struct {
 
 // newWorkServed places a bot, has the person post to it and serves it.
 // The turn is not handed out: the bot's poll does that.
-func newWorkServed(t *testing.T, name string, keys *seal.Keyring) workServed {
+func newWorkServed(t *testing.T, name string) workServed {
 	t.Helper()
 	w := workWorld{registrationWorld: newRegistrationWorld(t, name), t: t, log: &lockedBuffer{}}
-	w.chats = chatpg.New(w.pool)
 	w.docs = documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
+	w.chats = chatpg.New(w.pool, w.docs)
 	w.works = chatpg.NewWorks(w.docs.Scoped(seal.Conversations), slog.New(slog.DiscardHandler))
 	instance := instancesOf(t, w.pool, installConnector(t, w.registrationWorld), 1)[0]
 	w.bot = declareClusterBot(t, w.registrationWorld, instance, "decl-"+name)
 	on := connectedOn(t, w.pool, []grn.GRN{instance})[0]
 	s := workServed{workWorld: w, on: on, process: anotherProcess(t, w.pool, on, "decl-"+name)}
-	s.base = s.replica(keys)
+	s.base = s.replica()
 	s.post()
 	return s
 }
 
 // replica is one more serve machine over the world's database, hearing
 // what is written of its turns.
-func (s workServed) replica(keys *seal.Keyring) string {
+func (s workServed) replica() string {
 	t := s.t
 	t.Helper()
 	ctx, stop := context.WithCancel(context.Background())
@@ -70,7 +70,7 @@ func (s workServed) replica(keys *seal.Keyring) string {
 	srv, err := cli.NewMachineServer(s.pool, cli.MachineConfig{
 		Sealer: sealer, Issuer: testIssuer, Certificate: presented, ServerRoot: certificatePEM(presented),
 		Delivery: briefDelivery(), Decisions: newCurrentDecisions(s.pool), TokenURL: testTokenURL,
-		Logger: slog.New(slog.NewJSONHandler(s.log, nil)), TurnWakes: wakes, CoworkKeys: keys,
+		Logger: slog.New(slog.NewJSONHandler(s.log, nil)), TurnWakes: wakes, SpaceKeys: keySpace(t, s.pool),
 	})
 	require.NoError(t, err)
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -204,7 +204,7 @@ func within(t *testing.T, got <-chan answered, limit time.Duration) machinegen.B
 }
 
 func TestChatWorkRoutes_AReportIsKeptOnGaramsClock(t *testing.T) {
-	s := newWorkServed(t, "routereport", spaceKeys(t))
+	s := newWorkServed(t, "routereport")
 	status, _ := s.handOut("")
 	require.Equal(t, http.StatusOK, status)
 	before := time.Now().Add(-time.Second)
@@ -221,7 +221,7 @@ func TestChatWorkRoutes_AReportIsKeptOnGaramsClock(t *testing.T) {
 
 // Each refusal is read against the same report accepted.
 func TestChatWorkRoutes_AReportIsRefused(t *testing.T) {
-	s := newWorkServed(t, "routerefuse", spaceKeys(t))
+	s := newWorkServed(t, "routerefuse")
 	status, _ := s.handOut("")
 	require.Equal(t, http.StatusOK, status)
 	good := func() machinegen.BotChatWorkReport { return s.wire(0) }
@@ -270,7 +270,7 @@ func secondBot(t *testing.T, s workServed) string {
 }
 
 func TestChatWorkRoutes_ABotsReportsHaveABound(t *testing.T) {
-	s := newWorkServed(t, "routebound", spaceKeys(t))
+	s := newWorkServed(t, "routebound")
 	status, _ := s.handOut("")
 	require.Equal(t, http.StatusOK, status)
 	empty := machinegen.BotChatWorkReport{ClaimId: s.turn.Cursor, SentAt: time.Now()}
@@ -282,7 +282,7 @@ func TestChatWorkRoutes_ABotsReportsHaveABound(t *testing.T) {
 }
 
 func TestChatWorkRoutes_AnAcknowledgedTurnsWorkStands(t *testing.T) {
-	s := newWorkServed(t, "routedone", spaceKeys(t))
+	s := newWorkServed(t, "routedone")
 	status, delivery := s.handOut("")
 	require.Equal(t, http.StatusOK, status)
 	require.Equal(t, http.StatusOK, s.report(s.wire(0)).status)
@@ -306,10 +306,10 @@ func TestChatWorkRoutes_AnAcknowledgedTurnsWorkStands(t *testing.T) {
 // A stop written by any process reaches a request held by another
 // replica.
 func TestChatWorkRoutes_AHeldRequestHearsWhatIsWritten(t *testing.T) {
-	s := newWorkServed(t, "routewatch", spaceKeys(t))
+	s := newWorkServed(t, "routewatch")
 	status, _ := s.handOut("")
 	require.Equal(t, http.StatusOK, status)
-	second := s.replica(spaceKeys(t))
+	second := s.replica()
 
 	got := s.hold(second, false)
 	execSQL(t, s.pool, `UPDATE bot_chat_turns SET watched_until = now() + interval '2 seconds' WHERE id = $1`, s.turn.ID)
@@ -325,7 +325,7 @@ func TestChatWorkRoutes_AHeldRequestHearsWhatIsWritten(t *testing.T) {
 }
 
 func TestChatWorkRoutes_ADeletedTurnIsGone(t *testing.T) {
-	s := newWorkServed(t, "routegone", spaceKeys(t))
+	s := newWorkServed(t, "routegone")
 	status, _ := s.handOut("")
 	require.Equal(t, http.StatusOK, status)
 	require.Equal(t, http.StatusOK, s.report(s.wire(0)).status)
@@ -342,7 +342,7 @@ func TestChatWorkRoutes_ADeletedTurnIsGone(t *testing.T) {
 }
 
 func TestChatWorkRoutes_ABotHoldsTwoRequestsOfAReplica(t *testing.T) {
-	s := newWorkServed(t, "routeheld", spaceKeys(t))
+	s := newWorkServed(t, "routeheld")
 	status, _ := s.handOut("")
 	require.Equal(t, http.StatusOK, status)
 	first, second := s.hold(s.base, false), s.hold(s.base, false)
@@ -358,7 +358,7 @@ func TestChatWorkRoutes_ABotHoldsTwoRequestsOfAReplica(t *testing.T) {
 // A stopped turn takes what is left of it for 30 seconds, and nothing
 // after.
 func TestChatWorkRoutes_AStoppedTurn(t *testing.T) {
-	s := newWorkServed(t, "routestop", spaceKeys(t))
+	s := newWorkServed(t, "routestop")
 	status, _ := s.handOut("")
 	require.Equal(t, http.StatusOK, status)
 	reply := func(claim string) int {
@@ -384,23 +384,6 @@ func TestChatWorkRoutes_AStoppedTurn(t *testing.T) {
 	stoppedAgo(5) // the poll above waited out its own 30 seconds
 	assert.Equal(t, http.StatusConflict, reply("00000000-0000-0000-0000-000000000000"))
 	assert.Equal(t, http.StatusCreated, reply(s.turn.Cursor))
-}
-
-// A listener given no root key keeps a work's state and times and no
-// word of it.
-func TestChatWorkRoutes_AListenerWithNoKeyKeepsNoWord(t *testing.T) {
-	s := newWorkServed(t, "routekeyless", nil)
-	status, _ := s.handOut("")
-	require.Equal(t, http.StatusOK, status)
-
-	require.Equal(t, http.StatusOK, s.report(s.wire(0)).status)
-
-	work := s.read()
-	assert.Empty(t, work.Name)
-	require.Len(t, work.Steps, 1)
-	assert.Equal(t, chat.StepRunning, work.Steps[0].State)
-	assert.Nil(t, work.Steps[0].Output)
-	assert.Empty(t, found(t, s.pool, secret+" "))
 }
 
 // The rows that only remember a dropped step have a bound, and go when
@@ -451,7 +434,7 @@ func TestChatWork_DirectionControlsAreShownAsMarks(t *testing.T) {
 // A report's words are in no answer and no line of the request log,
 // whatever the report is answered.
 func TestChatWorkRoutes_AReportsWordsAreInNoAnswerAndNoLog(t *testing.T) {
-	s := newWorkServed(t, "routewords", spaceKeys(t))
+	s := newWorkServed(t, "routewords")
 	status, _ := s.handOut("")
 	require.Equal(t, http.StatusOK, status)
 	encoded := func(change func(*machinegen.BotChatWorkReport)) []byte {
@@ -491,7 +474,7 @@ func TestChatWorkRoutes_AReportsWordsAreInNoAnswerAndNoLog(t *testing.T) {
 
 // A moved time keeps a year an answer can write.
 func TestChatWorkRoutes_AMovedTimeStaysWritable(t *testing.T) {
-	s := newWorkServed(t, "routetimes", spaceKeys(t))
+	s := newWorkServed(t, "routetimes")
 	status, _ := s.handOut("")
 	require.Equal(t, http.StatusOK, status)
 

@@ -116,7 +116,7 @@ func TestMachineSurface_ABotActsOnItsOwnQueueAndNoOther(t *testing.T) {
 		`{"recipient":"`+ghost.String()+`","idempotencyKey":"key-2","body":"nobody is home"}`)
 	require.Equal(t, http.StatusCreated, status, string(body))
 
-	stranded, err := messagepg.New(p).Claim(ctx, ghost, time.Minute, 1, nil, nil)
+	stranded, err := messagepg.New(p, keySpace(t, p)).Claim(ctx, ghost, time.Minute, 1, nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "nobody is home", stranded.Message.Body)
 	_, err = botpg.NewExecutionStore(p).Get(ctx, ghost)

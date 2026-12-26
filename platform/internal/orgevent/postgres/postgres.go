@@ -6,28 +6,41 @@ package postgres
 import (
 	"context"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/orgevent/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// Store reads the events of the organizations and keeps their mail.
+// Store reads the events of the organizations and keeps their mail,
+// whose subject and body are sealed under the space key of theirs.
 type Store struct {
-	pool *pgxpool.Pool
 	q    *db.Queries
+	keys sealedtext.KeySpace
 }
 
 var _ orgevent.Store = (*Store)(nil)
 
-// New constructs a Postgres-backed store.
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: db.New(pool)} }
+// New constructs a Postgres-backed store that seals and opens the mail
+// with keys.
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store {
+	return &Store{q: db.New(pool), keys: keys}
+}
+
+// mailAt is where column of the mail id of org is kept.
+func mailAt(org string, id uuid.UUID, column string) sealedtext.Place {
+	return sealedtext.Place{Org: org, ID: id, Column: column}
+}
 
 // Events implements orgevent.Store.
 func (s *Store) Events(ctx context.Context, org grn.GRN, f listfilter.Filter) ([]orgevent.Event, error) {
@@ -35,46 +48,75 @@ func (s *Store) Events(ctx context.Context, org grn.GRN, f listfilter.Filter) ([
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListOrgEvents(ctx, db.ListOrgEventsParams{OrgGrn: org.String(), Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit)})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list organization events", nil, nil)
-	}
-	out := make([]orgevent.Event, 0, len(rows))
-	for _, r := range rows {
-		who, err := grn.Parse(r.WhoGrn)
+	var out []orgevent.Event
+	err = s.keys.WithSpaceKeys(ctx, "list organization events", func(tx pgx.Tx, keys seal.Keys) error {
+		rows, err := s.q.WithTx(tx).ListOrgEvents(ctx, db.ListOrgEventsParams{OrgGrn: org.String(), Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit)})
 		if err != nil {
-			return nil, errorx.Wrap(err, "stored event", errorx.KindInternal)
+			return pgxerr.Classify(err, "list organization events", nil, nil)
 		}
-		out = append(out, orgevent.Event{
-			ID: r.ID, Kind: orgevent.Kind(r.Kind), Who: who, WhoName: r.WhoName, Detail: r.Detail, At: r.At.Time.UTC(),
-			BotsLeft: int(r.BotsLeft),
-		})
+		// What is no mail is at version 0, and its detail as it reads.
+		kept := make([]sealedtext.Kept, len(rows))
+		for i, r := range rows {
+			kept[i] = sealedtext.Kept{
+				Place: mailAt(org.String(), uuid.UUID(r.MailID.Bytes), orgevent.ColumnSubject),
+				Text:  sealedtext.Text{Plain: r.Detail, Sealed: r.DetailSealed, Version: r.KeyVersion},
+			}
+		}
+		said, err := sealedtext.Open(ctx, keys, kept...)
+		if err != nil {
+			return err
+		}
+		out = make([]orgevent.Event, 0, len(rows))
+		for i, r := range rows {
+			who, err := grn.Parse(r.WhoGrn)
+			if err != nil {
+				return errorx.Wrap(err, "stored event", errorx.KindInternal)
+			}
+			out = append(out, orgevent.Event{
+				ID: r.ID, Kind: orgevent.Kind(r.Kind), Who: who, WhoName: r.WhoName, Detail: said[i].Text, At: r.At.Time.UTC(),
+				BotsLeft: int(r.BotsLeft),
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }
 
 // SendMail implements orgevent.Store.
 func (s *Store) SendMail(ctx context.Context, org, sender grn.GRN, subject, body string) (orgevent.Mail, error) {
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
+	var sent orgevent.Mail
+	err := s.keys.WithSpaceKeys(ctx, "send mail to an organization", func(tx pgx.Tx, keys seal.Keys) error {
+		q, id := s.q.WithTx(tx), uuid.New()
+		about, err := sealedtext.Seal(ctx, keys, mailAt(org.String(), id, orgevent.ColumnSubject), subject)
+		if err != nil {
+			return err
+		}
+		says, err := sealedtext.Seal(ctx, keys, mailAt(org.String(), id, orgevent.ColumnBody), body)
+		if err != nil {
+			return err
+		}
+		key := pgtype.UUID{Bytes: id, Valid: true}
+		at, err := q.InsertOrgMail(ctx, db.InsertOrgMailParams{
+			ID: key, OrgGrn: org.String(), SenderGrn: sender.String(), Subject: about.Plain, SubjectSealed: about.Sealed,
+			Body: says.Plain, BodySealed: says.Sealed, KeyVersion: says.Version,
+		})
+		if err != nil {
+			return pgxerr.Classify(err, "keep mail", nil, nil)
+		}
+		n, err := q.InsertOrgMailRecipients(ctx, db.InsertOrgMailRecipientsParams{MailID: key, SentAt: at, OrgGrn: org.String()})
+		if err != nil {
+			return pgxerr.Classify(err, "deliver mail", nil, nil)
+		}
+		sent = orgevent.Mail{ID: id.String(), Org: org, Sender: sender, Subject: subject, Body: body, SentAt: at.Time.UTC(), Recipients: int(n)}
+		return nil
+	})
 	if err != nil {
-		return orgevent.Mail{}, pgxerr.Classify(err, "begin mail", nil, nil)
+		return orgevent.Mail{}, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := s.q.WithTx(tx)
-	k, err := q.InsertOrgMail(ctx, db.InsertOrgMailParams{OrgGrn: org.String(), SenderGrn: sender.String(), Subject: subject, Body: body})
-	if err != nil {
-		return orgevent.Mail{}, pgxerr.Classify(err, "keep mail", nil, nil)
-	}
-	n, err := q.InsertOrgMailRecipients(ctx, db.InsertOrgMailRecipientsParams{MailID: k.ID, SentAt: k.SentAt, OrgGrn: org.String()})
-	if err != nil {
-		return orgevent.Mail{}, pgxerr.Classify(err, "deliver mail", nil, nil)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return orgevent.Mail{}, pgxerr.Classify(err, "commit mail", nil, nil)
-	}
-	return orgevent.Mail{
-		ID: k.ID.String(), Org: org, Sender: sender, Subject: k.Subject, Body: k.Body, SentAt: k.SentAt.Time.UTC(), Recipients: int(n),
-	}, nil
+	return sent, nil
 }
 
 // MailOf implements orgevent.Store.
@@ -91,24 +133,43 @@ func (s *Store) MailOf(ctx context.Context, user grn.GRN, of orgevent.From, f li
 	for _, o := range of.Except {
 		except = append(except, o.String())
 	}
-	rows, err := s.q.ListMyOrgMail(ctx, db.ListMyOrgMailParams{UserGrn: user.String(), OrgGrn: in, Skip: except, Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit)})
+	var out []orgevent.Mail
+	err = s.keys.WithSpaceKeys(ctx, "list mail", func(tx pgx.Tx, keys seal.Keys) error {
+		rows, err := s.q.WithTx(tx).ListMyOrgMail(ctx, db.ListMyOrgMailParams{UserGrn: user.String(), OrgGrn: in, Skip: except, Before: before, BeforeID: f.After.ID, Max: pgxtype.Rows(f.Limit)})
+		if err != nil {
+			return pgxerr.Classify(err, "list mail", nil, nil)
+		}
+		// A mail's subject, then its body.
+		kept := make([]sealedtext.Kept, 0, 2*len(rows))
+		for _, r := range rows {
+			id := uuid.UUID(r.ID.Bytes)
+			kept = append(kept,
+				sealedtext.Kept{Place: mailAt(r.OrgGrn, id, orgevent.ColumnSubject), Text: sealedtext.Text{Plain: r.Subject, Sealed: r.SubjectSealed, Version: r.KeyVersion}},
+				sealedtext.Kept{Place: mailAt(r.OrgGrn, id, orgevent.ColumnBody), Text: sealedtext.Text{Plain: r.Body, Sealed: r.BodySealed, Version: r.KeyVersion}})
+		}
+		said, err := sealedtext.Open(ctx, keys, kept...)
+		if err != nil {
+			return err
+		}
+		out = make([]orgevent.Mail, 0, len(rows))
+		for i, r := range rows {
+			o, err := grn.Parse(r.OrgGrn)
+			if err != nil {
+				return errorx.Wrap(err, "stored mail", errorx.KindInternal)
+			}
+			from, err := grn.Parse(r.SenderGrn)
+			if err != nil {
+				return errorx.Wrap(err, "stored mail", errorx.KindInternal)
+			}
+			out = append(out, orgevent.Mail{
+				ID: r.ID.String(), Org: o, OrgName: r.OrgName, Sender: from, SenderName: r.SenderName,
+				Subject: said[2*i].Text, Body: said[2*i+1].Text, SentAt: r.SentAt.Time.UTC(),
+			})
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, pgxerr.Classify(err, "list mail", nil, nil)
-	}
-	out := make([]orgevent.Mail, 0, len(rows))
-	for _, r := range rows {
-		o, err := grn.Parse(r.OrgGrn)
-		if err != nil {
-			return nil, errorx.Wrap(err, "stored mail", errorx.KindInternal)
-		}
-		from, err := grn.Parse(r.SenderGrn)
-		if err != nil {
-			return nil, errorx.Wrap(err, "stored mail", errorx.KindInternal)
-		}
-		out = append(out, orgevent.Mail{
-			ID: r.ID.String(), Org: o, OrgName: r.OrgName, Sender: from, SenderName: r.SenderName,
-			Subject: r.Subject, Body: r.Body, SentAt: r.SentAt.Time.UTC(),
-		})
+		return nil, err
 	}
 	return out, nil
 }

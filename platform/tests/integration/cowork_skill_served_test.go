@@ -328,7 +328,7 @@ func TestOrgSkills_TheOwnerOfASeatsBotReadsAndAccepts(t *testing.T) {
 	ctx := context.Background()
 	h := newCoworkHTTP(t)
 	p := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
-	seats := seatpg.New(p)
+	seats := seatpg.New(p, keySpace(t, p))
 	bob := grn.New(grn.RootOwner, "user", "bob")
 	made, err := seats.Create(ctx, h.acme, grn.New(grn.RootOwner, "user", "ada"), seat.Draft{Terms: seatTerms, InstructionsShown: true})
 	require.NoError(t, err)
