@@ -34,16 +34,24 @@ part.
    logs. It rewrites the entries the log already holds and takes the
    removed kinds out of it and out of the stored reports, so no
    connector is handed the old shape. It adds no size: a size nobody
-   stated keeps the disk the workspace has (garam ADR-0442 decision
-   13). A live declaration of a removed kind, or with a service that has
-   no `scope`, stops the migration, naming it. A constraint then refuses
-   the old shape, so a server of the earlier release that still runs
-   stores none. The down migration puts `class: standard` back where a
-   template or a Workspace has none and takes `resources` and `scope`
-   out, by the same path; the sizes given since are lost.
+   stated keeps the disk the workspace has (garam ADR-0442 decision 13).
+   It stops, naming what stops it and writing nothing, on a live
+   declaration of a removed kind or with a service that has no `scope`,
+   on a declaration to be rewritten whose organization is being deleted,
+   and on an instance holding one whose latest report names a release
+   below 0.18.0 or none: that connector holds the new shape invalid and
+   its bot gets no new token. The one exception is an instance that has
+   reported nothing for 30 days, or ever, which serves no bot and is
+   rewritten. A constraint then refuses the old shape, so a server of
+   the earlier release that still runs stores none. The classes and
+   pools taken away are kept in `bot_declarations_before_018`, which a
+   later release drops. The down migration puts them back, `standard`
+   where a template or a Workspace never had one, and takes `resources`
+   and `scope` out, by the same path; the sizes given since are lost.
 2. **A Bot takes `resources`, and only a cluster that can read it is
-   written to.** Declaring or changing a Bot on an instance whose latest
-   report names a release below 0.18.0, or none, is refused 409
+   written to.** Declaring, changing, starting or restarting a Bot, or
+   setting its plugins, on an instance whose latest report names a
+   release below 0.18.0, or none, is refused 409
    `cluster_update_needed`. The console's bot form asks for no workspace
    class. Size is three optional fields in the bot's settings, each
    showing "the cluster's default" while empty.

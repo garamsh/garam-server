@@ -142,8 +142,8 @@ func TestPluginRegistryCredentials_AreSetByAnAdministratorAndNeverAnswered(t *te
 }
 
 // TestPlugins_ListVersionsDeclareAndRestart holds the plugin routes
-// (garam#3002, garam-bot ADR 0098) on a place whose report names interface 1
-// release 0.15.0: the
+// (garam#3002, garam-bot ADR 0098) on a place whose report names the
+// release of interface 1 garam writes Bots of: the
 // list holds garam's defaults and the organization's repositories, a
 // repository's versions are read and one that holds no plugin is 422, a
 // bot's plugins are written with each tag pinned to its digest and read
@@ -154,7 +154,7 @@ func TestPlugins_ListVersionsDeclareAndRestart(t *testing.T) {
 		botplugin.Config{DefaultPrefix: "ghcr.io/garamsh/plugins"}))
 	owner, slug, instancePath := ownClusterOrg(t, f)
 	place := botOnInstance(t, f, slug, instancePath, "rev")
-	keepDefinitionsRelease(f, place, "0.15.0")
+	keepDefinitionsRelease(f, place, bot.DeclarationsRelease)
 
 	rec := f.do(t, "GET", "/orgs/"+slug+"/bots/rev/plugins", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -232,7 +232,8 @@ func botOnInstance(t *testing.T, f *fixture, slug, instancePath, id string) grn.
 // the plugins with pluginsSupported false and saying whether the
 // cluster reported an earlier release or none, and refuse a plugin, a
 // restart and a declaration naming either 409 plugins_unsupported,
-// writing nothing; an empty list is taken.
+// writing nothing. An empty list names no plugin and is refused as any
+// write of a Bot there is, 409 cluster_update_needed (ADR-0431).
 func TestPlugins_AreKeptOffAPlaceNotKnownToCarryRelease0150(t *testing.T) {
 	const reportedNone = "the cluster reported no release of interface 1 for its definitions"
 	for _, tc := range []struct {
@@ -286,14 +287,18 @@ func TestPlugins_AreKeptOffAPlaceNotKnownToCarryRelease0150(t *testing.T) {
 			assert.Equal(t, int64(1), held.Generation)
 
 			rec = f.do(t, "PUT", path, `{"plugins":[]}`, owner)
-			require.Equal(t, http.StatusOK, rec.Code, "an empty list names no plugin: "+rec.Body.String())
+			require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+			problem := decodeBody[apigen.Error](t, rec)
+			require.NotNil(t, problem.Reason)
+			assert.Equal(t, bot.ReasonClusterUpdateNeeded, *problem.Reason)
 		})
 	}
 }
 
 // TestPlugins_AreWrittenWhereTheClusterReportsRelease0150 holds that a
 // place's release is read from its latest report (REP-12): a cluster
-// takes a bot's plugins once it reports 0.15.0 or later.
+// reads as carrying plugins at 0.15.0 or later, and takes a write once it
+// reports the release garam writes Bots of (ADR-0431).
 func TestPlugins_AreWrittenWhereTheClusterReportsRelease0150(t *testing.T) {
 	f := newFixture(t)
 	f.server.WithPlugins(botplugin.NewService(memPluginReferences{}, anyOrganization(onePluginRegistry{}),
@@ -312,7 +317,14 @@ func TestPlugins_AreWrittenWhereTheClusterReportsRelease0150(t *testing.T) {
 	read := decodeBody[apigen.BotPlugins](t, rec)
 	assert.True(t, read.PluginsSupported)
 	assert.Nil(t, read.PluginsUnsupportedReason)
-	rec = f.do(t, "PUT", path, `{"plugins":[{"reference":"ghcr.io/garamsh/plugins/node:1.2.0","enabled":true}]}`, owner)
+	write := `{"plugins":[{"reference":"ghcr.io/garamsh/plugins/node:1.2.0","enabled":true}]}`
+	rec = f.do(t, "PUT", path, write, owner)
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	rec = f.do(t, "POST", "/orgs/"+slug+"/bots/rev/restart", "", owner)
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+
+	keepDefinitionsRelease(f, place, bot.DeclarationsRelease)
+	rec = f.do(t, "PUT", path, write, owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 

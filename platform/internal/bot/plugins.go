@@ -184,13 +184,18 @@ func reportedPluginStatus(ctx context.Context, reports ReportStore, g grn.GRN, i
 // declaration id on g, its next generation, each tag resolved by
 // resolver. An empty list leaves the field out, so a cluster whose
 // definitions predate it still admits the Bot.
-func SetPlugins(ctx context.Context, declarations DeclarationStore, resolver PluginResolver, g grn.GRN, id string, plugins []PluginWrite) (Declaration, error) {
+func SetPlugins(ctx context.Context, declarations DeclarationStore, releases DefinitionsReleases, resolver PluginResolver,
+	g grn.GRN, id string, plugins []PluginWrite,
+) (Declaration, error) {
 	held, err := declarations.GetDeclaration(ctx, g, id)
 	if err != nil {
 		return Declaration{}, err
 	}
 	if held.Object.Kind() != BotKind {
 		return Declaration{}, ErrDeclarationNotFound
+	}
+	if err := requireDeclarationsRelease(ctx, releases, g); err != nil {
+		return Declaration{}, err
 	}
 	entries := make([]any, 0, len(plugins))
 	for _, p := range plugins {
@@ -227,8 +232,10 @@ func SetPlugins(ctx context.Context, declarations DeclarationStore, resolver Plu
 // RestartWorkspaces writes at as the workspace restart of the live Bot
 // declaration id on g, its next generation, which has the place restart
 // each of the Bot's workspaces once, keeping its disk (PLUG-3).
-func RestartWorkspaces(ctx context.Context, declarations DeclarationStore, g grn.GRN, id string, at time.Time) (Declaration, error) {
-	return writeWord(ctx, declarations, g, id, workspaceRestartField, at)
+func RestartWorkspaces(ctx context.Context, declarations DeclarationStore, releases DefinitionsReleases, g grn.GRN,
+	id string, at time.Time,
+) (Declaration, error) {
+	return writeWord(ctx, declarations, releases, g, id, workspaceRestartField, at)
 }
 
 // resolvePlugins answers raw with each entry of a Bot's spec.plugins

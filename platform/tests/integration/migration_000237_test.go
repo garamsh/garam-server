@@ -107,11 +107,17 @@ func TestMigration000237_RewritesTheDeclarationsOnceAndBack(t *testing.T) {
 	declared237(t, s, b, "elsewhere", `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
 		"metadata":{"namespace":"team-a","name":"elsewhere"},
 		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"}}}`)
-	rewritten237(t, p, "reviewer", `jsonb_set(jsonb_set(object, '{spec,workspaces,0,template,class}', '"standard"'), '{spec,pool}', '"shared"')`)
-	rewritten237(t, p, "files", `jsonb_set(object, '{spec,class}', '"standard"')`)
+	declared237(t, s, b, "gone", `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
+		"metadata":{"namespace":"team-a","name":"gone"},
+		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"}}}`)
+	rewritten237(t, p, "gone", `jsonb_set(object, '{spec,pool}', '"shared"')`)
+	_, err := s.Tombstone(ctx, b.g, "gone")
+	require.NoError(t, err)
+	rewritten237(t, p, "reviewer", `jsonb_set(jsonb_set(object, '{spec,workspaces,0,template,class}', '"large"'), '{spec,pool}', '"shared"')`)
+	rewritten237(t, p, "files", `jsonb_set(object, '{spec,class}', '"fast"')`)
 	rewritten237(t, p, "elsewhere", `jsonb_set(object, '{spec,pool}', '"shared"')`)
 	execSQL(t, p, `INSERT INTO bot_reports (instance_grn, observed_at, received_at, report) VALUES ($1, now(), now(),
-		'{"objects":[{"kind":"BotPool","name":"a"},{"kind":"Bot","name":"b"},{"kind":"WorkspaceClass","name":"c"}]}')`, a.g.String())
+		'{"connector":{"definitions":{"release":"0.18.0"}},"objects":[{"kind":"BotPool","name":"a"},{"kind":"Bot","name":"b"},{"kind":"WorkspaceClass","name":"c"}]}')`, a.g.String())
 	before := rows237(t, p)
 	cursor := page(t, s, a.g, "", 100).Cursor
 
@@ -150,40 +156,154 @@ func TestMigration000237_RewritesTheDeclarationsOnceAndBack(t *testing.T) {
 		assert.NotContains(t, string(c.Object), "other.example.net", c.ID)
 	}
 
-	_, err := p.Exec(ctx, `UPDATE bot_declarations SET object = jsonb_set(object, '{spec,pool}', '"x"') WHERE id = 'plain'`)
+	_, err = p.Exec(ctx, `UPDATE bot_declarations SET object = jsonb_set(object, '{spec,pool}', '"x"') WHERE id = 'plain'`)
 	assert.ErrorContains(t, err, "bot_declarations_release_018", "a server of the earlier release stores no old form")
 
+	execSQL(t, p, `UPDATE orgs SET bot_internet = 'open', bot_hosts = '{}'`)
+	declared237(t, s, a, "later", `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
+		"metadata":{"namespace":"team-a","name":"later"},
+		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},
+			"workspaces":[{"name":"main","template":{"lifetime":"Bot","resources":{"cpu":50}}}],
+			"permissions":{"services":[{"name":"codehub","server":"https://a.example.com","audience":"codehub","scope":["iam:bot.read"]}]}}}`)
+	declared237(t, s, a, "big", `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Workspace",
+		"metadata":{"namespace":"team-a","name":"big"},"spec":{"resources":{"cpu":50}}}`)
+
 	require.NoError(t, m.Migrate(236), "000237 rolls back")
-	for _, r := range rows237(t, p) {
-		if r.ID == "reviewer" || r.ID == "files" {
-			assert.Contains(t, r.Object, `"class": "standard"`, r.ID)
-		}
+	down := rows237(t, p)
+	objects := map[string]string{}
+	for _, r := range down {
+		objects[r.ID] = r.Object
 	}
+	for _, r := range before {
+		assert.JSONEq(t, r.Object, objects[r.ID], "%s is what it was", r.ID)
+	}
+	// What the earlier parser requires of one made since, and refuses.
+	assert.Contains(t, objects["later"], `"class": "standard"`)
+	assert.Contains(t, objects["big"], `"class": "standard"`)
+	for _, id := range []string{"later", "big"} {
+		assert.NotContains(t, objects[id], `"resources"`, id)
+		assert.NotContains(t, objects[id], `"scope"`, id)
+	}
+	// The earlier form holds no scope, so a service declared since is
+	// taken out before the migration runs again.
+	rewritten237(t, p, "later", `object #- '{spec,permissions,services}'`)
 	require.NoError(t, m.Migrate(237))
 	again := rows237(t, p)
-	require.Len(t, again, len(after))
-	for i, r := range again {
-		assert.Equal(t, after[i].ID, r.ID)
-		assert.Equal(t, after[i].Object, r.Object, "%s is the same after down and up", r.ID)
+	require.Len(t, again, len(after)+2)
+	for _, want := range after {
+		for _, r := range again {
+			if r.ID == want.ID {
+				assert.Equal(t, want.Object, r.Object, "%s is the same after down and up", r.ID)
+			}
+		}
 	}
 }
 
-// What the migration cannot rewrite stops it, by name.
+// untouched237 is all the migration writes of p, to hold that a stop
+// wrote none of it.
+func untouched237(t *testing.T, p *pgxpool.Pool) []string {
+	t.Helper()
+	var held []string
+	require.NoError(t, p.QueryRow(context.Background(), `SELECT ARRAY[
+		(SELECT string_agg(to_jsonb(d)::text, ',' ORDER BY id) FROM bot_declarations d),
+		(SELECT string_agg(to_jsonb(c)::text, ',' ORDER BY instance_grn, seq) FROM bot_declaration_changes c),
+		(SELECT string_agg(to_jsonb(h)::text, ',' ORDER BY instance_grn) FROM bot_declaration_heads h),
+		COALESCE(to_regclass('bot_declarations_before_018')::text, '')]`).Scan(&held))
+	return held
+}
+
+// earlier237 is a schema at 236 holding one declaration of the earlier
+// form, "held-back".
+func earlier237(t *testing.T, schema, expression string) (*migrate.Migrate, *pgxpool.Pool, actor) {
+	t.Helper()
+	m, p, actors := before237(t, schema)
+	declared237(t, botpg.New(p), actors[0], "held-back", `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
+		"metadata":{"namespace":"team-a","name":"held"},
+		"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"}}}`)
+	rewritten237(t, p, "held-back", expression)
+	execSQL(t, p, `UPDATE bot_declarations SET kind = object ->> 'kind'`)
+	return m, p, actors[0]
+}
+
+func reported237(t *testing.T, p *pgxpool.Pool, a actor, age, connector string) {
+	t.Helper()
+	execSQL(t, p, `INSERT INTO bot_reports (instance_grn, observed_at, received_at, report)
+		VALUES ($1, now(), now() - $2::interval, jsonb_build_object('connector', $3::jsonb, 'objects', '[]'::jsonb))`,
+		a.g.String(), age, connector)
+}
+
+func deleting237(t *testing.T, p *pgxpool.Pool, a actor) {
+	t.Helper()
+	execSQL(t, p, `INSERT INTO org_deletions (org_grn, confirmation, member_grns, expires_at)
+		VALUES ($1, 'x', '{}', now() + interval '1 hour')`, "grn:root/iam/org/"+a.g.Organization)
+}
+
+const pooled237 = `jsonb_set(object, '{spec,pool}', '"shared"')`
+
+// What the migration cannot rewrite stops it, by name, with nothing
+// written.
 func TestMigration000237_StopsOnWhatItCannotRewrite(t *testing.T) {
-	for name, c := range map[string]struct{ schema, expression string }{
-		"a live declaration of a removed kind": {"migrate_000237_kind", `jsonb_set(object, '{kind}', '"BotPool"')`},
-		"a service with no scope": {"migrate_000237_scope",
-			`jsonb_set(object, '{spec,permissions}', '{"services":[{"name":"codehub","server":"https://a.example.com","audience":"codehub"}]}')`},
+	for name, c := range map[string]struct {
+		schema, expression string
+		held               func(t *testing.T, p *pgxpool.Pool, a actor)
+		names              func(a actor) string
+	}{
+		"a live declaration of a removed kind": {schema: "migrate_000237_kind",
+			expression: `jsonb_set(object, '{kind}', '"BotPool"')`},
+		"a service with no scope": {schema: "migrate_000237_scope",
+			expression: `jsonb_set(object, '{spec,permissions}', '{"services":[{"name":"codehub","server":"https://a.example.com","audience":"codehub"}]}')`},
+		"an organization being deleted": {schema: "migrate_000237_deleting", expression: pooled237,
+			held: deleting237},
+		"a connector of an earlier release": {schema: "migrate_000237_earlier", expression: pooled237,
+			held: func(t *testing.T, p *pgxpool.Pool, a actor) {
+				reported237(t, p, a, "29 days", `{"definitions":{"release":"0.17.0"}}`)
+			},
+			names: func(a actor) string { return a.g.String() }},
+		"a connector naming no release": {schema: "migrate_000237_unnamed", expression: pooled237,
+			held:  func(t *testing.T, p *pgxpool.Pool, a actor) { reported237(t, p, a, "1 hour", `{}`) },
+			names: func(a actor) string { return a.g.String() }},
 	} {
 		t.Run(name, func(t *testing.T) {
-			m, p, actors := before237(t, c.schema)
-			declared237(t, botpg.New(p), actors[0], "held-back", `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot",
-				"metadata":{"namespace":"team-a","name":"held"},
-				"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"}}}`)
-			rewritten237(t, p, "held-back", c.expression)
-			execSQL(t, p, `UPDATE bot_declarations SET kind = object ->> 'kind'`)
+			m, p, a := earlier237(t, c.schema, c.expression)
+			if c.held != nil {
+				c.held(t, p, a)
+			}
+			want := "held-back"
+			if c.names != nil {
+				want = c.names(a)
+			}
+			untouched := untouched237(t, p)
 
-			assert.ErrorContains(t, m.Migrate(237), "held-back")
+			assert.ErrorContains(t, m.Migrate(237), want)
+			assert.Equal(t, untouched, untouched237(t, p))
 		})
 	}
+}
+
+// An instance that serves no bot, or whose connector is current, holds
+// nothing back.
+func TestMigration000237_RewritesPastAnInstanceThatHoldsNothingBack(t *testing.T) {
+	for name, c := range map[string]struct{ schema, age, release string }{
+		"silent for over 30 days": {"migrate_000237_silent", "31 days", "0.17.0"},
+		"at the release":          {"migrate_000237_current", "1 hour", "0.18.0"},
+		"past it":                 {"migrate_000237_past", "1 hour", "0.100.0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, p, a := earlier237(t, c.schema, pooled237)
+			reported237(t, p, a, c.age, `{"definitions":{"release":"`+c.release+`"}}`)
+
+			require.NoError(t, m.Migrate(237))
+			assert.NotContains(t, rows237(t, p)[0].Object, `"pool"`)
+		})
+	}
+}
+
+func TestMigration000237_DownStopsOnAnOrganizationBeingDeleted(t *testing.T) {
+	m, p, a := earlier237(t, "migrate_000237_down_deleting", pooled237)
+	require.NoError(t, m.Migrate(237))
+	deleting237(t, p, a)
+	held := rows237(t, p)
+
+	assert.ErrorContains(t, m.Migrate(236), "held-back")
+	assert.Equal(t, held, rows237(t, p))
 }

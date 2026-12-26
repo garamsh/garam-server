@@ -912,9 +912,18 @@ a shape an earlier connector cannot read
 
 - **Replace the connectors first, then garam-server**, once their
   reports name release 0.18.0.
-- **The migration stops, naming the declaration,** on a live
-  `WorkspaceClass` or `BotPool` and on a live service with no `scope`.
-  Change or delete it and run the job again.
+- **The migration stops, naming what stops it:** an instance that
+  reported an earlier release within 30 days (update its connector; one
+  silent for longer, or that never reported, is rewritten), a live
+  `WorkspaceClass` or `BotPool`, a declaration of an organization being
+  deleted, and a live service with no `scope`. The earlier server knows
+  no `scope`, so take such a service out of the declaration rather than
+  give it one.
+- **A stop leaves the database dirty.** Force the version to 236, then
+  run the job again (§The migrate job).
+- **While the job has run and earlier pods still serve,** their reads of
+  a declaration answer 500, and go on doing so while the new pods fail
+  to start.
 - **To go back, run the down migration before the earlier image,** then
   put the earlier connectors back. Sizes given since are lost.
 

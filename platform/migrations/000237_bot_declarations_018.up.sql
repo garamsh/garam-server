@@ -8,6 +8,19 @@ SET LOCAL lock_timeout = '5s';
 -- record's row is taken before a declaration is read.
 SELECT 1 FROM instances ORDER BY grn FOR NO KEY UPDATE;
 
+CREATE FUNCTION pg_temp.declaration_018(object jsonb) RETURNS jsonb
+LANGUAGE sql IMMUTABLE AS $$
+SELECT CASE
+    WHEN object ->> 'kind' = 'Workspace' THEN object #- '{spec,class}'
+    WHEN object ->> 'kind' = 'Bot' AND jsonb_typeof(object #> '{spec,workspaces}') = 'array'
+        THEN jsonb_set(object #- '{spec,pool}', '{spec,workspaces}', (
+            SELECT COALESCE(jsonb_agg(attached #- '{template,class}' ORDER BY n), '[]'::jsonb)
+            FROM jsonb_array_elements(object #> '{spec,workspaces}') WITH ORDINALITY AS a (attached, n)))
+    WHEN object ->> 'kind' = 'Bot' THEN object #- '{spec,pool}'
+    ELSE object
+END
+$$;
+
 -- What cannot be rewritten without choosing for its owner stops the
 -- migration: a live declaration of a removed kind, and a service that
 -- names no scope.
@@ -28,18 +41,65 @@ BEGIN
 END
 $$;
 
-CREATE FUNCTION pg_temp.declaration_018(object jsonb) RETURNS jsonb
-LANGUAGE sql IMMUTABLE AS $$
-SELECT CASE
-    WHEN object ->> 'kind' = 'Workspace' THEN object #- '{spec,class}'
-    WHEN object ->> 'kind' = 'Bot' AND jsonb_typeof(object #> '{spec,workspaces}') = 'array'
-        THEN jsonb_set(object #- '{spec,pool}', '{spec,workspaces}', (
-            SELECT COALESCE(jsonb_agg(attached #- '{template,class}' ORDER BY n), '[]'::jsonb)
-            FROM jsonb_array_elements(object #> '{spec,workspaces}') WITH ORDINALITY AS a (attached, n)))
-    WHEN object ->> 'kind' = 'Bot' THEN object #- '{spec,pool}'
-    ELSE object
+-- Each check names what stops the migration, before anything is written.
+-- The organization's trigger (000216) would refuse the rewrite of one
+-- being deleted without naming it.
+DO $$
+DECLARE
+    named text;
+BEGIN
+    SELECT string_agg(format('%s (%s of %s)', d.id, d.name, i.org_grn), ', ' ORDER BY i.org_grn, d.id)
+    INTO named
+    FROM bot_declarations d
+    JOIN instances i ON i.grn = d.instance_grn
+    JOIN org_deletions x ON x.org_grn = i.org_grn AND x.expires_at > now()
+    WHERE NOT d.tombstoned AND d.object IS DISTINCT FROM pg_temp.declaration_018(d.object);
+    IF named IS NOT NULL THEN
+        RAISE EXCEPTION 'these declarations are of an organization being deleted; let the deletion finish or lapse first: %', named;
+    END IF;
 END
 $$;
+
+-- A connector of an earlier release holds a rewritten declaration
+-- invalid and its bot gets no new token. One that has reported nothing
+-- for 30 days, or ever, serves no bot and holds nothing back.
+DO $$
+DECLARE
+    named text;
+BEGIN
+    SELECT string_agg(r.instance_grn, ', ' ORDER BY r.instance_grn)
+    INTO named
+    FROM bot_reports r
+    WHERE r.received_at > now() - interval '30 days'
+      -- A report's release is three whole numbers (REP-12).
+      AND NOT COALESCE(string_to_array(r.report #>> '{connector,definitions,release}', '.')::numeric[]
+          >= '{0,18,0}'::numeric[], false)
+      AND EXISTS (SELECT 1 FROM bot_declarations d
+          WHERE d.instance_grn = r.instance_grn AND NOT d.tombstoned
+            AND d.object IS DISTINCT FROM pg_temp.declaration_018(d.object));
+    IF named IS NOT NULL THEN
+        RAISE EXCEPTION 'these instances last reported a release of interface 1 before 0.18.0; update their connectors first: %', named;
+    END IF;
+END
+$$;
+
+-- What the rewrite takes away, for the down migration to put back. A
+-- later release drops the table.
+CREATE TABLE bot_declarations_before_018 (
+    declaration_id   text PRIMARY KEY,
+    spec_class       jsonb,
+    spec_pool        jsonb,
+    -- The class of each workspace template, by the attachment's name.
+    template_classes jsonb NOT NULL
+);
+INSERT INTO bot_declarations_before_018 (declaration_id, spec_class, spec_pool, template_classes)
+SELECT id, object #> '{spec,class}', object #> '{spec,pool}', COALESCE((
+    SELECT jsonb_object_agg(attached ->> 'name', attached #> '{template,class}')
+    FROM jsonb_array_elements(CASE WHEN jsonb_typeof(object #> '{spec,workspaces}') = 'array'
+        THEN object #> '{spec,workspaces}' ELSE '[]'::jsonb END) AS a (attached)
+    WHERE attached #> '{template,class}' IS NOT NULL), '{}'::jsonb)
+FROM bot_declarations
+WHERE NOT tombstoned AND object IS DISTINCT FROM pg_temp.declaration_018(object);
 
 -- A connector behind in a record's log reads none of the removed form
 -- either.

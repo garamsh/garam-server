@@ -33,6 +33,12 @@ func CheckClusterRelease(ctx context.Context, releases DefinitionsReleases, plac
 	if json.Unmarshal(object, &parsed) != nil || parsed.Kind != BotKind {
 		return nil
 	}
+	return requireDeclarationsRelease(ctx, releases, place)
+}
+
+// requireDeclarationsRelease refuses unless place's cluster reported
+// DeclarationsRelease or later. releases nil knows none.
+func requireDeclarationsRelease(ctx context.Context, releases DefinitionsReleases, place grn.GRN) error {
 	var known ClusterRelease
 	if releases != nil {
 		var err error

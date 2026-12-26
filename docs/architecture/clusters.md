@@ -357,8 +357,9 @@ instance, first met here.
 - **Declarations are held in the shape of interface 1 release 0.18.0**
   (ADR-0431 decisions 1, 2 and 6). `000237_bot_declarations_018.up.sql`
   rewrote the ones held before, and a constraint refuses the old shape.
-  Declaring or changing a Bot on an instance whose latest report names a
-  release below 0.18.0, or none, is refused 409 `cluster_update_needed`.
+  Declaring, changing, starting or restarting a Bot, or setting its
+  plugins, on an instance whose latest report names a release below
+  0.18.0, or none, is refused 409 `cluster_update_needed`.
   A report's `WorkspaceClass` and `BotPool` objects are dropped, and
   `NotFromGaram` is a reason a Bot may report.
 - **Unbuilt: the rest of ADR-0431.** A client still writes a whole

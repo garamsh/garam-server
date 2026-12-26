@@ -9,8 +9,8 @@ SELECT 1 FROM instances ORDER BY grn FOR NO KEY UPDATE;
 
 ALTER TABLE bot_declarations DROP CONSTRAINT bot_declarations_release_018;
 
-CREATE FUNCTION pg_temp.declaration_017(object jsonb) RETURNS jsonb
-LANGUAGE sql IMMUTABLE AS $$
+CREATE FUNCTION pg_temp.declaration_017(declaration text, object jsonb) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
 WITH bare AS (
     SELECT CASE WHEN jsonb_typeof(object #> '{spec,permissions,services}') = 'array'
         THEN jsonb_set(object, '{spec,permissions,services}', (
@@ -18,32 +18,60 @@ WITH bare AS (
             FROM jsonb_array_elements(object #> '{spec,permissions,services}') WITH ORDINALITY AS a (s, n)))
         ELSE object
     END AS o
+), held AS (
+    SELECT b.spec_class, b.spec_pool, b.template_classes
+    FROM (VALUES (1)) AS one
+    LEFT JOIN bot_declarations_before_018 b ON b.declaration_id = declaration
 )
 SELECT CASE
     WHEN o ->> 'kind' = 'Workspace'
-        THEN jsonb_set(o #- '{spec,resources}', '{spec,class}', COALESCE(o #> '{spec,class}', '"standard"'))
-    WHEN o ->> 'kind' = 'Bot' AND jsonb_typeof(o #> '{spec,workspaces}') = 'array'
-        THEN jsonb_set(o, '{spec,workspaces}', (
-            SELECT COALESCE(jsonb_agg(CASE WHEN attached ? 'template'
-                THEN jsonb_set(attached #- '{template,resources}', '{template,class}',
-                    COALESCE(attached #> '{template,class}', '"standard"'))
-                ELSE attached
-            END ORDER BY n), '[]'::jsonb)
-            FROM jsonb_array_elements(o #> '{spec,workspaces}') WITH ORDINALITY AS a (attached, n)))
+        THEN jsonb_set(o #- '{spec,resources}', '{spec,class}',
+            COALESCE(o #> '{spec,class}', spec_class, '"standard"'))
+    WHEN o ->> 'kind' = 'Bot' THEN (
+        SELECT CASE WHEN jsonb_typeof(pooled #> '{spec,workspaces}') = 'array'
+            THEN jsonb_set(pooled, '{spec,workspaces}', (
+                SELECT COALESCE(jsonb_agg(CASE WHEN attached ? 'template'
+                    THEN jsonb_set(attached #- '{template,resources}', '{template,class}', COALESCE(
+                        attached #> '{template,class}', template_classes -> (attached ->> 'name'), '"standard"'))
+                    ELSE attached
+                END ORDER BY n), '[]'::jsonb)
+                FROM jsonb_array_elements(pooled #> '{spec,workspaces}') WITH ORDINALITY AS a (attached, n)))
+            ELSE pooled
+        END
+        FROM (SELECT CASE WHEN spec_pool IS NULL THEN o
+            ELSE jsonb_set(o, '{spec,pool}', spec_pool) END AS pooled) AS p)
     ELSE o
 END
-FROM bare
+FROM bare, held
 $$;
 
-UPDATE bot_declaration_changes SET object = pg_temp.declaration_017(object)
-WHERE object IS DISTINCT FROM pg_temp.declaration_017(object);
+-- The organization's trigger (000216) would refuse the rewrite of one
+-- being deleted without naming it.
+DO $$
+DECLARE
+    named text;
+BEGIN
+    SELECT string_agg(format('%s (%s of %s)', d.id, d.name, i.org_grn), ', ' ORDER BY i.org_grn, d.id)
+    INTO named
+    FROM bot_declarations d
+    JOIN instances i ON i.grn = d.instance_grn
+    JOIN org_deletions x ON x.org_grn = i.org_grn AND x.expires_at > now()
+    WHERE NOT d.tombstoned AND d.object IS DISTINCT FROM pg_temp.declaration_017(d.id, d.object);
+    IF named IS NOT NULL THEN
+        RAISE EXCEPTION 'these declarations are of an organization being deleted; let the deletion finish or lapse first: %', named;
+    END IF;
+END
+$$;
+
+UPDATE bot_declaration_changes SET object = pg_temp.declaration_017(declaration_id, object)
+WHERE object IS DISTINCT FROM pg_temp.declaration_017(declaration_id, object);
 
 WITH changed AS (
-    SELECT id, instance_grn, pg_temp.declaration_017(object) AS object,
+    SELECT id, instance_grn, pg_temp.declaration_017(id, object) AS object,
         row_number() OVER (PARTITION BY instance_grn ORDER BY last_seq) AS n,
         count(*) OVER (PARTITION BY instance_grn) AS total
     FROM bot_declarations
-    WHERE NOT tombstoned AND object IS DISTINCT FROM pg_temp.declaration_017(object)
+    WHERE NOT tombstoned AND object IS DISTINCT FROM pg_temp.declaration_017(id, object)
 ), heads AS (
     INSERT INTO bot_declaration_heads (instance_grn, head)
     SELECT instance_grn, count(*) FROM changed GROUP BY instance_grn
@@ -63,4 +91,5 @@ WITH changed AS (
 )
 SELECT pg_notify('garam_bot_declarations', instance_grn) FROM (SELECT DISTINCT instance_grn FROM logged) r;
 
-DROP FUNCTION pg_temp.declaration_017(jsonb);
+DROP FUNCTION pg_temp.declaration_017(text, jsonb);
+DROP TABLE bot_declarations_before_018;
