@@ -407,6 +407,7 @@ func (m *memoryRegistrations) Replies(_ context.Context, person grn.GRN, _ listf
 type registrationFixture struct {
 	*fixture
 	store          *memoryRegistrations
+	switches       *memoryBotRecords
 	allowed        map[permission]bool
 	slug           string
 	admin, member  *http.Cookie
@@ -427,7 +428,8 @@ func newRegistrationFixture(t *testing.T) *registrationFixture {
 	t.Helper()
 	f := newFixture(t)
 	store := &memoryRegistrations{}
-	f.server.WithRegistrations(store)
+	switches := &memoryBotRecords{}
+	f.server.WithRegistrations(store).WithBotRecords(switches, nil)
 	admin := f.sessionCookieFor(t, "admin-sub", "Admin")
 	slug := createOrg(t, f, admin, "acme")
 	for _, sub := range []string{"member-sub", "reader-sub"} {
@@ -438,7 +440,7 @@ func newRegistrationFixture(t *testing.T) *registrationFixture {
 		{userGRNOf("member-sub"), org.ActionBotRead}: true, {userGRNOf("reader-sub"), org.ActionBotRead}: true,
 	}
 	r := &registrationFixture{
-		fixture: f, store: store, allowed: allowed, slug: slug, admin: admin,
+		fixture: f, store: store, switches: switches, allowed: allowed, slug: slug, admin: admin,
 		member: f.sessionCookieFor(t, "member-sub", "Member"),
 		reader: f.sessionCookieFor(t, "reader-sub", "Reader"),
 		nobody: f.sessionCookieFor(t, "nobody-sub", "Nobody"),

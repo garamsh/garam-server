@@ -17,6 +17,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/dpop"
 	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
@@ -213,6 +214,20 @@ func (b switchedBots) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, erro
 	return b.off.Load(), nil
 }
 
+// switchedRecords is switchedBots as the whole store of bot records.
+type switchedRecords struct {
+	switchedBots
+	*memoryBotRecords
+}
+
+func (r switchedRecords) GetPersonal(ctx context.Context, bot grn.GRN) (botrecord.PersonalBot, error) {
+	return r.switchedBots.GetPersonal(ctx, bot)
+}
+
+func (r switchedRecords) SwitchedOff(ctx context.Context, organization, bot grn.GRN) (bool, error) {
+	return r.switchedBots.SwitchedOff(ctx, organization, bot)
+}
+
 // TestCoworkLive_ADelegatedStreamIsClosedOnceATokensSwitchIsOff holds
 // that a stream a bot opened with its delegated token, still allowed by
 // the policy, ends at the next keep-alive once the bot is switched off,
@@ -299,6 +314,7 @@ func TestCoworkLive_AStreamIsClosedOnceWhatOpenedItIsNoLongerAccepted(t *testing
 		t.Run(name, func(t *testing.T) {
 			off := &atomic.Bool{}
 			d := newDelegatedReadHolding(t, deskSession{cut: &atomic.Bool{}}, switchedBots{off: off})
+			d.f.server.WithBotRecords(switchedRecords{switchedBots{off: off}, &memoryBotRecords{}}, nil)
 			d.f.grants = func(q policydecision.Question) bool { return q.Action == org.ActionDocumentRead }
 			d.f.server.WithLive(&liveStub{}, feedStub{events: make(chan document.LiveEvent, 4)})
 			srv := httptest.NewServer(d.f.handler)

@@ -220,8 +220,8 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 // stillCalls reports whether what the stream was opened with is still
 // accepted as the same caller. A session is read again, so one signed out
 // or run out ends its streams, and so is a bot's credential, which stops
-// with the bot's registration, with the bot's switch and its owner's
-// suspension beside it. A delegated token's proof is spent and
+// with the bot's registration, its switch off or its owner's
+// suspension. A delegated token's proof is spent and
 // cannot be asked again, so its three switches are: the bot is on, its
 // owner is not suspended and the device that asked still stands, with
 // the key it proved itself by.
@@ -232,13 +232,7 @@ func (s *Server) stillCalls(r *http.Request, c *caller) bool {
 			SessionID: c.user.DelegationSession, IssuedAt: c.user.DelegationIssuedAt}) == nil
 	}
 	again, err := s.actor(r)
-	if err != nil || again.GRN != c.user.GRN {
-		return false
-	}
-	if isRegisteredBot(again) && s.issuer != nil {
-		_, err = s.issuer.RegisteredOwner(r.Context(), again.GRN)
-	}
-	return err == nil
+	return err == nil && again.GRN == c.user.GRN
 }
 
 // sameID says whether two spellings name one page.
