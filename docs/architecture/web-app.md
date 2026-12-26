@@ -850,6 +850,15 @@ it is under Roster.
   shows inline, and a failure of a field or of one screen is said
   beside it; a failure of the whole app is said in a notice, and no
   failure in both places (garam ADR-0425).
+- **A coming change of the terms.** From the publication of a new
+  version of the terms and the privacy policy until 00:00 KST of the
+  day it takes effect, every console page starts with one line that
+  names the day and links both new texts, for a person in no
+  organization too. It is a line of the page, above its content, not a
+  notice of the stack. Closing it keeps it closed in that browser for
+  that day; a change on another day shows again. The day is site-web's
+  `EFFECTIVE_DATE`, and platform-web's copy is held equal to it by a
+  test (`platform-web/src/lib/terms-change.ts`).
 - **Notices.** What a page does not keep where it happened (a change
   that can be taken back, and what Cowork says was done) stands in one
   stack at the bottom right, the design package's `Toaster`, which the

@@ -57,4 +57,8 @@ export const shellEn = {
   "shell.bots.bots": "Bots",
   "shell.bots.new": "New bot",
   "shell.chat.chat": "Chat",
+  "shell.terms.change": "The terms and the privacy policy change on {date}",
+  "shell.terms.terms": "New terms",
+  "shell.terms.privacy": "New privacy policy",
+  "shell.terms.close": "Close",
 } as const;
