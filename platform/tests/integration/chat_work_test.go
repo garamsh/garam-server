@@ -315,6 +315,38 @@ func TestChatWork_OutputIsRemovedSevenDaysAfterItWasTaken(t *testing.T) {
 	assert.Equal(t, secret+" label", step.Words.Label, "the step stays")
 }
 
+func TestChatWork_ARepeatedOutputKeepsItsAge(t *testing.T) {
+	ctx := context.Background()
+	w := newWorkWorld(t, "workrepeat")
+	r := w.report()
+	w.tell(r)
+	aged := func() int {
+		return countRows(t, w.pool, `SELECT count(*) FROM bot_chat_steps WHERE output_at < now() - interval '5 days'`)
+	}
+	age := func(d string) {
+		execSQL(t, w.pool, `UPDATE bot_chat_steps SET output_at = now() - $1::interval WHERE turn_id = $2`, d, w.turn.ID)
+	}
+
+	age("6 days")
+	w.tell(r)
+	assert.Equal(t, 1, aged(), "the same output again")
+
+	more := secret + " output, and more"
+	r.Steps[0].Output = &more
+	w.tell(r)
+	assert.Zero(t, aged(), "the control: another output is taken now")
+
+	// An ended step's output that was removed stays removed.
+	r.Steps[0].State, r.Steps[0].EndedAt = chat.StepDone, &r.Steps[0].StartedAt
+	w.tell(r)
+	age("8 days")
+	require.NoError(t, w.chats.ForgetOutputs(ctx))
+	w.tell(r)
+	step := w.read().Steps[0]
+	assert.Nil(t, step.Output)
+	assert.Equal(t, &chat.OutputCut{Bytes: int64(len(more))}, step.Cut)
+}
+
 func TestChatWork_TheRemovalTakesMoreThanOneBatch(t *testing.T) {
 	w := newWorkWorld(t, "workbatch")
 	w.tell(w.report())

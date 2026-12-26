@@ -483,7 +483,7 @@ UPDATE bot_chat_works SET
 WHERE turn_id = @turn_id;
 
 -- name: LockStep :one
-SELECT key_version, words, output, output_size, output_at, cut_at, cut_bytes, dropped
+SELECT key_version, words, output, output_size, output_at, cut_at, cut_bytes, dropped, ended_at
 FROM bot_chat_steps WHERE turn_id = @turn_id AND step_id = @step_id
 FOR NO KEY UPDATE;
 
