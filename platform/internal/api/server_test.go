@@ -1220,3 +1220,30 @@ func TestServer_AnswersTheBrowserAPIUnderV1Alone(t *testing.T) {
 		assert.Equal(t, want, rec.Code, path)
 	}
 }
+
+// A person keeps their menu of an organization they are a member of,
+// named by its slug, and of no other; what they kept of one they left is
+// not answered.
+func TestMyPreferences_KeepTheMenuOfAMembersOwnOrganizations(t *testing.T) {
+	f := newFixture(t)
+	ada := f.sessionCookieFor(t, "ada", "Ada")
+	bo := f.sessionCookieFor(t, "bo", "Bo")
+	acme := createOrg(t, f, ada, "acme")
+
+	rec := f.do(t, "PATCH", "/me/preferences", `{"cowork":{"`+acme+`":{"order":["a","b"],"favorites":[]}}}`, ada)
+	require.Equal(t, http.StatusOK, rec.Code)
+	// A patch that knows no menu leaves it.
+	require.Equal(t, http.StatusOK, f.do(t, "PATCH", "/me/preferences", `{"language":"ko"}`, ada).Code)
+	rec = f.do(t, "GET", "/me/preferences", "", ada)
+	menus := decodeBody[apigen.Preferences](t, rec).Cowork
+	require.NotNil(t, menus)
+	assert.Equal(t, map[string]apigen.CoworkMenu{acme: {Order: &[]string{"a", "b"}, Favorites: &[]string{}}}, *menus)
+
+	rec = f.do(t, "PATCH", "/me/preferences", `{"cowork":{"`+acme+`":{"order":["a"]}}}`, bo)
+	assert.Equal(t, http.StatusNotFound, rec.Code, "not a member")
+	assert.Nil(t, decodeBody[apigen.Preferences](t, f.do(t, "GET", "/me/preferences", "", bo)).Cowork)
+
+	long := strings.Repeat("a", 65)
+	rec = f.do(t, "PATCH", "/me/preferences", `{"cowork":{"`+acme+`":{"order":["`+long+`"]}}}`, ada)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}

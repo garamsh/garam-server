@@ -179,6 +179,7 @@ func (e AppRegistrationInstances) Valid() bool {
 const (
 	AuditRecordKindDenial         AuditRecordKind = "denial"
 	AuditRecordKindDenialOverflow AuditRecordKind = "denial-overflow"
+	AuditRecordKindTrial          AuditRecordKind = "trial"
 	AuditRecordKindWrite          AuditRecordKind = "write"
 )
 
@@ -188,6 +189,8 @@ func (e AuditRecordKind) Valid() bool {
 	case AuditRecordKindDenial:
 		return true
 	case AuditRecordKindDenialOverflow:
+		return true
+	case AuditRecordKindTrial:
 		return true
 	case AuditRecordKindWrite:
 		return true
@@ -2203,6 +2206,27 @@ func (e IamPolicyKind) Valid() bool {
 	}
 }
 
+// Defines values for IamPolicyTrialDecision.
+const (
+	IamPolicyTrialDecisionAllow   IamPolicyTrialDecision = "allow"
+	IamPolicyTrialDecisionDeny    IamPolicyTrialDecision = "deny"
+	IamPolicyTrialDecisionUnknown IamPolicyTrialDecision = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the IamPolicyTrialDecision enum.
+func (e IamPolicyTrialDecision) Valid() bool {
+	switch e {
+	case IamPolicyTrialDecisionAllow:
+		return true
+	case IamPolicyTrialDecisionDeny:
+		return true
+	case IamPolicyTrialDecisionUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IamRoleLinkScope.
 const (
 	IamRoleLinkScopeOrganization  IamRoleLinkScope = "organization"
@@ -3742,16 +3766,16 @@ type AuditRecord struct {
 	FirstAt time.Time `json:"firstAt"`
 	Id      int64     `json:"id"`
 
-	// Kind What an audit record is: one `write` of a policy, the identical `denial`s of one request collapsed with a count, or the `denial-overflow` of a UTC day.
+	// Kind What an audit record is: one `write` of a policy, the identical `denial`s of one request collapsed with a count, the `denial-overflow` of a UTC day, or the identical `trial`s of an unsaved policy by one person, collapsed with a count (ADR-0441).
 	Kind AuditRecordKind `json:"kind"`
 
 	// LastAt When a denial last occurred; a write's `firstAt`.
 	LastAt time.Time `json:"lastAt"`
 
-	// Outcome `deny`, or `created`, `version-added`, `activated`, `rolled-back` or `removed`.
+	// Outcome `deny`, or `created`, `version-added`, `activated`, `rolled-back` or `removed`; `tried` on a trial, which decided nothing.
 	Outcome string `json:"outcome"`
 
-	// PolicyIds The policies of a denial's reasons, `fault` for a reason that is an evaluation fault; for a write, the policy.
+	// PolicyIds The policies of a denial's reasons, `fault` for a reason that is an evaluation fault; for a write, the policy; for a trial, the policy the text would have replaced, if any.
 	PolicyIds []string `json:"policyIds"`
 
 	// Resource The GRN asked about; for a write, the policy's.
@@ -3763,6 +3787,9 @@ type AuditRecord struct {
 	// Subject The GRN of who asked or wrote; empty for a write the service made with no writer and on an overflow record.
 	Subject string `json:"subject"`
 
+	// Trial Who tried an unsaved policy and what was answered, present on a `trial` alone. The record holds no text.
+	Trial *AuditTrial `json:"trial,omitempty"`
+
 	// VersionFrom The default a write moved from, or 0.
 	VersionFrom int32 `json:"versionFrom"`
 
@@ -3770,7 +3797,7 @@ type AuditRecord struct {
 	VersionTo int32 `json:"versionTo"`
 }
 
-// AuditRecordKind What an audit record is: one `write` of a policy, the identical `denial`s of one request collapsed with a count, or the `denial-overflow` of a UTC day.
+// AuditRecordKind What an audit record is: one `write` of a policy, the identical `denial`s of one request collapsed with a count, the `denial-overflow` of a UTC day, or the identical `trial`s of an unsaved policy by one person, collapsed with a count (ADR-0441).
 type AuditRecordKind string
 
 // AuditRecordPage defines model for AuditRecordPage.
@@ -3778,6 +3805,18 @@ type AuditRecordPage struct {
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string       `json:"nextPageToken,omitempty"`
 	Records       []AuditRecord `json:"records"`
+}
+
+// AuditTrial Who tried an unsaved policy and what was answered, present on a `trial` alone. The record holds no text.
+type AuditTrial struct {
+	// Applied `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Applied IamPolicyTrialDecision `json:"applied"`
+
+	// By The GRN of who asked.
+	By string `json:"by"`
+
+	// Now `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Now IamPolicyTrialDecision `json:"now"`
 }
 
 // AuthorizationCodeTokenRequest RFC 6749's access token request under the authorization code grant, with RFC 7636's verifier (ADR-0340).
@@ -6040,6 +6079,21 @@ type CoworkMeetingDraft struct {
 	Properties *CoworkProperties `json:"properties,omitempty"`
 }
 
+// CoworkMenu One organization's Cowork menu as one person keeps it: page IDs and no name. An ID of a page the person has none of is passed over.
+type CoworkMenu struct {
+	// Collapsed The folders drawn folded.
+	Collapsed *[]string `json:"collapsed,omitempty"`
+
+	// Favorites The person's favorites. Absent while they have none of their own, when a client shows the organization's pins.
+	Favorites *[]string `json:"favorites,omitempty"`
+
+	// Hidden The folders left out of the menu.
+	Hidden *[]string `json:"hidden,omitempty"`
+
+	// Order The top folders in the person's order.
+	Order *[]string `json:"order,omitempty"`
+}
+
 // CoworkNode defines model for CoworkNode.
 //
 // Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
@@ -6522,8 +6576,20 @@ type CoworkPageMove struct {
 	// After The ID of the sibling it follows, first where absent.
 	After *string `json:"after,omitempty"`
 
+	// Confirmed The `stamp` of the preview the person confirmed. Where the move would now change access otherwise, it is refused with 409 `cowork.move_changed`. A move without it is made as it stands. `previewCoworkPageMove` passes it over.
+	Confirmed *string `json:"confirmed,omitempty"`
+
 	// Parent The ID of the page it goes under, the top where absent.
 	Parent *string `json:"parent,omitempty"`
+}
+
+// CoworkPageMovePreview defines model for CoworkPageMovePreview.
+type CoworkPageMovePreview struct {
+	// ChangesAccess Whether who may reach the page would change.
+	ChangesAccess bool `json:"changesAccess"`
+
+	// Stamp Names that change, for `confirmed` of the move.
+	Stamp string `json:"stamp"`
 }
 
 // CoworkPageRevert Where to take the page back to: `version`, a version of this page, or `at`, a moment; exactly one is set. Under the page, a version names the moment it closed.
@@ -8095,6 +8161,40 @@ type IamPolicyTarget struct {
 	// Kind An entity type, as `Iam::User`.
 	Kind   *string          `json:"kind,omitempty"`
 	Within *IamPolicyEntity `json:"within,omitempty"`
+}
+
+// IamPolicyTrial defines model for IamPolicyTrial.
+type IamPolicyTrial struct {
+	// Action A catalogue name, as `iam:org.read`.
+	Action string `json:"action"`
+
+	// Context The values of the context keys the action declares.
+	Context *map[string]string `json:"context,omitempty"`
+	Kind    IamPolicyKind      `json:"kind"`
+
+	// Policy The policy whose default version the text would replace. Absent, the text is added as a new policy.
+	Policy   *string         `json:"policy,omitempty"`
+	Resource IamPolicyEntity `json:"resource"`
+	Subject  IamPolicyEntity `json:"subject"`
+	Text     string          `json:"text"`
+}
+
+// IamPolicyTrialDecision `unknown` is a decision that met a condition it had no value for; it is not a denial.
+type IamPolicyTrialDecision string
+
+// IamPolicyTrialResult defines model for IamPolicyTrialResult.
+type IamPolicyTrialResult struct {
+	// Applied `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Applied *IamPolicyTrialDecision `json:"applied,omitempty"`
+
+	// Needs Context keys the action declares and the request left out. With any, there is no decision.
+	Needs []string `json:"needs"`
+
+	// Now `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Now *IamPolicyTrialDecision `json:"now,omitempty"`
+
+	// Problems With any, there is no decision.
+	Problems []IamPolicyProblem `json:"problems"`
 }
 
 // IamPolicyVersion defines model for IamPolicyVersion.
@@ -9831,6 +9931,9 @@ type PolicyStatus string
 
 // Preferences defines model for Preferences.
 type Preferences struct {
+	// Cowork How the person's Cowork menu stands, keyed by organization slug (ADR-0439), for the organizations they are a member of. One they chose nothing in has no entry.
+	Cowork *map[string]CoworkMenu `json:"cowork,omitempty"`
+
 	// Language The language of the apps' words: English, Korean, or the one the computer uses.
 	Language Language `json:"language"`
 
@@ -9840,6 +9943,9 @@ type Preferences struct {
 
 // PreferencesPatch defines model for PreferencesPatch.
 type PreferencesPatch struct {
+	// Cowork Menus keyed by organization slug. Each list an entry names replaces that list whole; a list left out, and every other organization's entry, stays.
+	Cowork *map[string]CoworkMenu `json:"cowork,omitempty"`
+
 	// Language The language of the apps' words: English, Korean, or the one the computer uses.
 	Language      *Language           `json:"language,omitempty"`
 	Notifications *NotificationsPatch `json:"notifications,omitempty"`
@@ -12378,6 +12484,9 @@ type PushCoworkPageLiveJSONRequestBody = CoworkLiveUpdate
 // MoveCoworkPageJSONRequestBody defines body for MoveCoworkPage for application/json ContentType.
 type MoveCoworkPageJSONRequestBody = CoworkPageMove
 
+// PreviewCoworkPageMoveJSONRequestBody defines body for PreviewCoworkPageMove for application/json ContentType.
+type PreviewCoworkPageMoveJSONRequestBody = CoworkPageMove
+
 // SetCoworkPagePropertiesJSONRequestBody defines body for SetCoworkPageProperties for application/json ContentType.
 type SetCoworkPagePropertiesJSONRequestBody = CoworkPropertyPatch
 
@@ -13528,6 +13637,9 @@ type ServerInterface interface {
 	// MoveCoworkPage Move a page under another parent or among its siblings. Requires `iam:document.write` on the page and on its new parent.
 	// (POST /v1/orgs/{org}/cowork/pages/{page}/move)
 	MoveCoworkPage(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
+	// PreviewCoworkPageMove Ask what a move would change, without making it. Requires what `moveCoworkPage` requires.
+	// (POST /v1/orgs/{org}/cowork/pages/{page}/move/preview)
+	PreviewCoworkPageMove(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
 	// SetCoworkPageProperties Set or clear some of a page's values. Requires `iam:document.write`.
 	// (PATCH /v1/orgs/{org}/cowork/pages/{page}/properties)
 	SetCoworkPageProperties(w http.ResponseWriter, r *http.Request, org Org, coworkPageID CoworkPageID)
@@ -22217,6 +22329,41 @@ func (siw *ServerInterfaceWrapper) MoveCoworkPage(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MoveCoworkPage(w, r, org, coworkPageID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewCoworkPageMove operation middleware
+func (siw *ServerInterfaceWrapper) PreviewCoworkPageMove(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "page" -------------
+	var coworkPageID CoworkPageID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "page", r.PathValue("page"), &coworkPageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewCoworkPageMove(w, r, org, coworkPageID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -32263,6 +32410,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}", wrapper.ChangeCoworkPage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/restore", wrapper.RestoreCoworkPage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/move", wrapper.MoveCoworkPage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/move/preview", wrapper.PreviewCoworkPageMove)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/properties", wrapper.SetCoworkPageProperties)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/sheet", wrapper.ChangeCoworkPageSheet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages/{page}/views/{view}/query", wrapper.QueryCoworkView)

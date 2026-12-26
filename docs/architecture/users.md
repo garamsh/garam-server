@@ -208,3 +208,14 @@ nothing sends the mail yet, so no app offers it (#2862). Like the nickname, the 
 or `system`, the default, which follows the computer's own. The route
 refuses any other value (`user.ParseLanguage`); a `PATCH` that leaves
 it out leaves it.
+
+`preferences.cowork` is the person's own Cowork menu of each
+organization: the order of its top folders, which are folded and which
+hidden, and their favorites, as lists of page IDs
+([ADR-0429](./adr/0429-the-order-folding-hiding-and-favorites-of-a-persons-cowork-menu-are-their-preferences-and-a-move-says-what-it-would-change-before-it-is-made.md)).
+The API names an organization by slug and the row by GRN, and answers
+and takes only those the person is a member of. A patch replaces each
+list it names and no other, in the one statement that writes the row. A
+list holds 500 IDs, favorites 100, and no ID is checked against what the
+person may read. While a person has no favorites for an organization, a
+client shows the organization's pins.

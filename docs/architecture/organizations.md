@@ -750,6 +750,16 @@ page nothing narrows, and that what a page says is sealed
   organization; a pin is no version, and the memory or a node in the
   trash is not pinned
   ([ADR-0288](./adr/0288-an-organization-pins-cowork-nodes-reads-its-whole-tree-at-once-and-the-web-console-draws-its-cowork.md)).
+  Pins are deprecated for each person's own favorites
+  ([users.md](./users.md) §Memberships, names and settings), and stay for
+  released clients.
+- `previewCoworkPageMove` makes a move in a transaction it rolls back and
+  answers whether who may reach the page would change, with a stamp of
+  the change: the restricted pages above the page and the shares that
+  reach it. A move that names a stamp as `confirmed` is made only while
+  the change still has it (409 `cowork.move_changed`). A move puts no
+  folder under a file page or the skills' page
+  ([ADR-0429](./adr/0429-the-order-folding-hiding-and-favorites-of-a-persons-cowork-menu-are-their-preferences-and-a-move-says-what-it-would-change-before-it-is-made.md)).
 - The tree is one read of up to 2000 nodes without bodies, the trash and
   the memory drawers included and what they hold left out; the web
   console draws it, with the pins, in the list column of its Cowork
