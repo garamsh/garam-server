@@ -163,7 +163,7 @@ function Rows({
     orgDefault: "edit" as const,
   };
 
-  const move = ({ id, parent, before, folderNested }: TreeMove) =>
+  const move = ({ id, parent, before }: TreeMove) =>
     run(async () => {
       const was = pages[id]?.parent ?? null;
       const siblings = childrenOf(was);
@@ -183,13 +183,9 @@ function Rows({
       ).catch(() => false);
       await port.movePage(id, parent, rest[at - 1]?.id);
       // Said after the move, with the way back.
-      const said = [
-        reaches && t("cowork.w.moveChangesAccess"),
-        folderNested && t("cowork.w.moved.nested"),
-      ].filter(Boolean);
-      if (said.length > 0) {
+      if (reaches) {
         notify(
-          said.join(" "),
+          t("cowork.w.moveChangesAccess"),
           {
             label: t("cowork.moveBack"),
             undoFailed: t("undo.notUndone"),
