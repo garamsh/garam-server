@@ -66,13 +66,15 @@ type Config struct {
 
 // Server implements apigen.ServerInterface.
 type Server struct {
-	users     user.Store
-	orgs      org.Store
-	bots      bot.Store
-	operators operator.Store
-	watches   watch.Service
-	sessions  authn.SessionStore
-	accounts  account.Store
+	// policyChecks bounds the policy checks one person asks a minute.
+	policyChecks *operator.Limiter
+	users        user.Store
+	orgs         org.Store
+	bots         bot.Store
+	operators    operator.Store
+	watches      watch.Service
+	sessions     authn.SessionStore
+	accounts     account.Store
 	// accountDeletion takes requests to delete an account; false refuses
 	// them, and still keeps an account whose deletion was asked for.
 	accountDeletion bool
@@ -222,7 +224,8 @@ func NewServer(users user.Store, orgs org.Store, bots bot.Store, operators opera
 	for _, p := range providers {
 		byName[p.Name()] = p
 	}
-	return &Server{users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, cfg: cfg,
+	return &Server{
+		policyChecks: newPolicyCheckLimiter(), users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, cfg: cfg,
 		orgReads:    make(chan struct{}, cmp.Or(cfg.OrgReadsAtOnce, orgsAtOnce)),
 		loginStarts: newStartBounds(time.Now), deviceStarts: newStartBounds(time.Now),
 		keysPerOperator: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerOperator,
