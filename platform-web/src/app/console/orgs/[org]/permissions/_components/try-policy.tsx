@@ -16,7 +16,12 @@ import { Input } from "@garam/design/ui/input";
 import type { MessageKey } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { CONTEXT_KEYS, type EditorNames, type Problem } from "./editor/model";
+import {
+  CONTEXT_KEYS,
+  THROUGH_A_BOT,
+  type EditorNames,
+  type Problem,
+} from "./editor/model";
 import { actionLabel, keyLabel } from "./editor/words";
 
 export interface TrialQuestion {
@@ -37,6 +42,12 @@ export type TrialOutcome =
       needs: string[];
       now?: Decision;
       applied?: Decision;
+      /**
+       * For a bot a user owns, where acting for that user decides
+       * something else than acting on its own, which `now` and
+       * `applied` are.
+       */
+      forOwner?: { now: Decision; applied: Decision };
     }
   /** Past the minute's bound. */
   | { status: "busy" }
@@ -121,6 +132,44 @@ function Answer({ when, decision }: { when: string; decision: Decision }) {
   );
 }
 
+/** Today's answer beside the one with the text in force. */
+function Answers({
+  replaces,
+  now,
+  applied,
+}: {
+  replaces: boolean;
+  now: Decision;
+  applied: Decision;
+}) {
+  const t = useTranslator();
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      <Answer when={t("permissions.try.now")} decision={now} />
+      <Answer
+        when={t(
+          replaces
+            ? "permissions.try.ifDefault"
+            : "permissions.try.ifActivated",
+        )}
+        decision={applied}
+      />
+    </div>
+  );
+}
+
+function Side({ name, children }: { name: string; children: React.ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-1">
+      <h3 id={id} className="font-medium">
+        {name}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
 /**
  * One question put to the text as it stands, answered for today and
  * for after the save (ADR-0441). It reads nothing itself: the names and
@@ -164,6 +213,7 @@ function Trial({
     names.catalogue.filter(
       (one) =>
         one.principals.includes(type) &&
+        !(type === "Iam::User" && THROUGH_A_BOT.includes(one.name)) &&
         one.resources.some((to) => offered.has(to)),
     );
   const subjects = [
@@ -228,6 +278,11 @@ function Trial({
         options={pick(places)}
         onChange={setResource}
       />
+      {does.name.startsWith("iam:document.") && (
+        <p className="text-muted-foreground">
+          {t("permissions.try.documentNote")}
+        </p>
+      )}
       {key && (
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-context`}>{keyLabel(t, key)}</label>
@@ -270,21 +325,32 @@ function Trial({
             </>
           ) : outcome.now && outcome.applied ? (
             <>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Answer
-                  when={t("permissions.try.now")}
-                  decision={outcome.now}
+              {outcome.forOwner ? (
+                <>
+                  <Side name={t("permissions.try.onItsOwn")}>
+                    <Answers
+                      replaces={replaces}
+                      now={outcome.now}
+                      applied={outcome.applied}
+                    />
+                  </Side>
+                  <Side name={t("permissions.try.forOwner")}>
+                    <Answers replaces={replaces} {...outcome.forOwner} />
+                  </Side>
+                </>
+              ) : (
+                <Answers
+                  replaces={replaces}
+                  now={outcome.now}
+                  applied={outcome.applied}
                 />
-                <Answer
-                  when={t(
-                    replaces
-                      ? "permissions.try.ifDefault"
-                      : "permissions.try.ifActivated",
-                  )}
-                  decision={outcome.applied}
-                />
-              </div>
-              {[outcome.now, outcome.applied].includes("unknown") && (
+              )}
+              {[
+                outcome.now,
+                outcome.applied,
+                outcome.forOwner?.now,
+                outcome.forOwner?.applied,
+              ].includes("unknown") && (
                 <p className="text-muted-foreground">
                   {t("permissions.try.unknownNote")}
                 </p>

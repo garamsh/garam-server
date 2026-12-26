@@ -188,6 +188,18 @@ export const CONTEXT_KEYS = {
   "iam:bot.secret-use": "secret",
 } as const;
 
+/**
+ * The actions a person takes only as the owner a bot acts for, so that
+ * a trial asks them of a bot. The system policy
+ * `user-acts-through-a-bot` names them, and a test holds this to it.
+ */
+export const THROUGH_A_BOT: readonly string[] = [
+  "iam:message.send",
+  "iam:bot.tool-call",
+  "iam:bot.site-reach",
+  "iam:bot.secret-use",
+];
+
 /** The keys a condition may be added on, for the actions chosen. */
 export function contextKeys(actions: readonly string[]): string[] {
   const known: Record<string, string> = CONTEXT_KEYS;

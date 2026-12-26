@@ -279,7 +279,10 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.try.deny": "거절",
   "permissions.try.unknown": "알 수 없음",
   "permissions.try.unknownNote":
-    "판단하지 못한 조건이 있습니다. 거절한다는 뜻은 아닙니다.",
+    "판단하지 못한 조건이 있습니다. 실제 요청은 거절됩니다.",
+  "permissions.try.documentNote": "페이지 공유 범위는 넣지 않고 묻습니다.",
+  "permissions.try.onItsOwn": "봇이 스스로 할 때",
+  "permissions.try.forOwner": "주인을 대신할 때",
   "permissions.try.needs": "{keys} 값을 넣어야 답을 알 수 있습니다.",
   "permissions.try.problems": "코드에 틀린 곳이 있어 판단하지 않았습니다.",
   "permissions.try.nothing": "이것은 시험해 볼 수 없습니다.",

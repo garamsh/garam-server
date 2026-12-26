@@ -85,7 +85,9 @@ export function NewVersionForm({
                   org={org}
                   policy={policy}
                   kind={kind}
-                  text={text}
+                  // While choices are being written the text is the old
+                  // one, which is not tried.
+                  text={save.savable ? text : ""}
                   names={names}
                 />
                 <SaveButton pending={pending} {...save} />

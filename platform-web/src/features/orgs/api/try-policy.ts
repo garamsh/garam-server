@@ -23,6 +23,9 @@ const ResultParser = parserFor<Schemas["IamPolicyTrialResult"]>()(
     needs: z.array(z.string()),
     now: DecisionParser.optional(),
     applied: DecisionParser.optional(),
+    forOwner: parserFor<Schemas["IamPolicyTrialPair"]>()(
+      z.object({ now: DecisionParser, applied: DecisionParser }),
+    ).optional(),
   }),
 );
 

@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import type { EditorNames } from "../editor/model";
+import { THROUGH_A_BOT, type EditorNames } from "../editor/model";
 import { TryPolicy, type TrialOutcome } from "../try-policy";
 
 const ORG = "grn:acme/iam/org/acme";
@@ -101,6 +104,7 @@ describe("trying a policy", () => {
   it("asks for the value an action needs and drops a stale answer", async () => {
     const { ask, user } = open({ ...decided, needs: ["tool"], now: undefined });
     await user.click(button("Try it"));
+    await user.selectOptions(select("Person or bot"), HELPER);
     await user.selectOptions(select("Action"), "iam:bot.tool-call");
     await user.click(button("See the answers"));
 
@@ -123,7 +127,7 @@ describe("trying a policy", () => {
     await user.click(button("See the answers"));
 
     expect(answer("With this policy on")).toHaveTextContent("Cannot tell");
-    expect(screen.getByText(/does not mean denied/)).toBeInTheDocument();
+    expect(screen.getByText(/A real request is denied/)).toBeInTheDocument();
     expect(screen.queryByText("Denied")).not.toBeInTheDocument();
   });
 
@@ -150,5 +154,59 @@ describe("trying a policy", () => {
     await user.click(button("See the answers"));
 
     expect(screen.getByText(said)).toBeInTheDocument();
+  });
+});
+
+describe("what a person does only through a bot", () => {
+  it("is what the system policy says", () => {
+    const policy = readFileSync(
+      resolve(
+        process.cwd(),
+        "../policy/system-policies/user-acts-through-a-bot.cedar",
+      ),
+      "utf8",
+    ).replace(/\/\/.*$/gm, "");
+    const named = [...policy.matchAll(/Iam::Action::"([^"]+)"/g)].map(
+      ([, name]) => `iam:${name}`,
+    );
+    expect(named).not.toHaveLength(0);
+    expect(named.sort()).toEqual([...THROUGH_A_BOT].sort());
+  });
+
+  it("is offered for a bot and not for a person", async () => {
+    const { user } = open(decided);
+    await user.click(button("Try it"));
+    const offered = () =>
+      within(select("Action"))
+        .getAllByRole<HTMLOptionElement>("option")
+        .map((option) => option.value);
+
+    expect(offered()).not.toContain("iam:bot.tool-call");
+    await user.selectOptions(select("Person or bot"), HELPER);
+    expect(offered()).toContain("iam:bot.tool-call");
+  });
+});
+
+describe("a bot a user owns", () => {
+  it("shows its own answers beside those for its owner", async () => {
+    const { user } = open({
+      ...decided,
+      applied: "allow",
+      forOwner: { now: "allow", applied: "deny" },
+    });
+    await user.click(button("Try it"));
+    await user.click(button("See the answers"));
+
+    const side = (name: string) => within(screen.getByRole("region", { name }));
+    expect(
+      side("The bot on its own").getByRole("group", {
+        name: "With this policy on",
+      }),
+    ).toHaveTextContent("Allowed");
+    expect(
+      side("The bot for its owner").getByRole("group", {
+        name: "With this policy on",
+      }),
+    ).toHaveTextContent("Denied");
   });
 });

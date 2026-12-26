@@ -278,7 +278,11 @@ export const permissionsEn = {
   "permissions.try.deny": "Denied",
   "permissions.try.unknown": "Cannot tell",
   "permissions.try.unknownNote":
-    "A condition could not be judged. This does not mean denied.",
+    "A condition could not be judged. A real request is denied.",
+  "permissions.try.documentNote":
+    "How a page is shared is not part of the question.",
+  "permissions.try.onItsOwn": "The bot on its own",
+  "permissions.try.forOwner": "The bot for its owner",
   "permissions.try.needs": "Enter a value for {keys} to get an answer.",
   "permissions.try.problems": "Nothing was decided: the code has a fault.",
   "permissions.try.nothing": "This cannot be tried.",
