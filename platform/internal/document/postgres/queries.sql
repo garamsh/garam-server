@@ -560,12 +560,12 @@ SELECT v.version, v.kind, v.title, v.parent_id, v.body, v.properties, v.sheet,
 FROM cowork_node_versions v JOIN cowork_nodes n ON n.id = v.node_id
 WHERE n.org_grn = @org_grn AND v.node_id = @node_id AND v.version = @version;
 
--- name: TopSheets :many
--- The sheets of the pages that can be a drawer: those at the top with
--- one. Sheets are sealed, so which of them is marked is read off each
--- once it is open.
+-- name: PageSheets :many
+-- The sheets of the pages that can be a folder, at any depth: the pages
+-- with one. Sheets are sealed, so which of them is marked is read off
+-- each once it is open.
 SELECT id, sheet, sheet_sealed, key_version FROM cowork_nodes
-WHERE org_grn = @org_grn AND parent_id IS NULL AND kind = 'page' AND trashed_at IS NULL AND reserved IS NULL
+WHERE org_grn = @org_grn AND kind = 'page' AND trashed_at IS NULL AND reserved IS NULL
   AND (sheet IS NOT NULL OR sheet_sealed IS NOT NULL);
 
 -- name: ListRecentPages :many

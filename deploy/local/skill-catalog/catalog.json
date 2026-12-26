@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "items": [
+    {
+      "id": "meeting-minutes",
+      "version": 1,
+      "name": {
+        "ko": "회의록 정리",
+        "en": "Meeting minutes"
+      },
+      "summary": {
+        "ko": "정한 것과 맡은 사람을 적습니다",
+        "en": "Write down what was decided and who does it"
+      },
+      "categories": [
+        "docs"
+      ],
+      "body": "Write down what was decided, who does each thing and by when.\n\nLeave out what was only talked about.\n",
+      "sha256": "c921643e60ab38e82059da68b257278723f31e512ef4eb3224773363563f7606",
+      "left": 0,
+      "source": {
+        "author": "garam",
+        "repository": "https://github.com/garamsh/garam-server",
+        "path": "deploy/local/skill-catalog",
+        "commit": "0000000000000000000000000000000000000000"
+      },
+      "license": {
+        "spdx": "Apache-2.0",
+        "text": "Apache License, Version 2.0. A text of this development stack alone."
+      }
+    }
+  ]
+}

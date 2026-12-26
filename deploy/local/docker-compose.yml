@@ -124,6 +124,22 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # The list of public skills the api reads (garam ADR-0431): the one
+  # entry under skill-catalog/, so that the browser suite has a skill to
+  # add without reaching outside the machine.
+  skill-catalog:
+    image: alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+    command: ["sh", "/skill-catalog.sh", "skill-catalog"]
+    volumes:
+      - ./skill-catalog.sh:/skill-catalog.sh:ro
+      - ./skill-catalog:/catalog:ro
+      - skill-catalog-tls:/tls
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --no-check-certificate -O /dev/null https://127.0.0.1:8443/catalog.json"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   api:
     build:
       context: ../..
@@ -132,6 +148,10 @@ services:
     environment:
       GARAM_DATABASE_URL: ${GARAM_DATABASE_URL:-postgres://garam:garam@postgres:5432/garam?sslmode=disable}
       GARAM_HTTP_ADDR: ":8080"
+      # The stack's own list of public skills, and its certificate
+      # beside the system's, which stay read from their directory.
+      GARAM_SKILL_CATALOG_URL: https://skill-catalog:8443/catalog.json
+      SSL_CERT_FILE: /skill-catalog-tls/tls.crt
       # The policy service the feed delivers to (ADR-0140) and that
       # decides delegated authority (ADR-0146), verifying
       # its certificate against the pair policy-tls wrote and signing
@@ -193,6 +213,7 @@ services:
       - policy-keys:/policy-keys:ro
       - machine-material:/machine-material:ro
       - rustfs-credential:/rustfs-credential:ro
+      - skill-catalog-tls:/skill-catalog-tls:ro
     # The api's delegated operation authority and the controller proof
     # are the policy service's decision, read current (ADR-0146), so the
     # api waits for a healthy service as the machine listener does, and
@@ -211,6 +232,8 @@ services:
       rustfs-bucket:
         condition: service_completed_successfully
       policy:
+        condition: service_healthy
+      skill-catalog:
         condition: service_healthy
     # /readyz covers what the api cannot serve without, so `web` waits
     # for an api that can serve a request rather than one that has bound
@@ -549,3 +572,4 @@ volumes:
   mail-tls:
   policy-keys:
   machine-material:
+  skill-catalog-tls:

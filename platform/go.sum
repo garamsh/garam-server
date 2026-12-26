@@ -168,8 +168,8 @@ github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14 h1:D2SYbX5X
 github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14/go.mod h1:hU0cq53ciUcypirYU2jng+GzclM/x6VKncWNY1XZh5c=
 github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939 h1:Z2j+1651E/OyXOSaN6R7O1yuR9BRRl1QyV8jM6VZRE0=
 github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939/go.mod h1:SVCzTpC1dOpdXU20OG1f+EvnryiuOwQbVljCDnrgdrQ=
-github.com/garamsh/garam/lib/cowork v0.0.0-20261226080526-0565d14d0c93 h1:5zmvtnLjqw6Ljuy6c0IKhyuKJq6xBKbOYqGDPuzyn3A=
-github.com/garamsh/garam/lib/cowork v0.0.0-20261226080526-0565d14d0c93/go.mod h1:ZmzJ/nmnATXtyXtLbljebFZDtBOjVVMfL/vTfji9Vj4=
+github.com/garamsh/garam/lib/cowork v0.0.0-20261226154507-993f6d0a7000 h1:vsVS2zcC+81q0TupmbFV5wcbyJwttKkDbqmrWGDztrc=
+github.com/garamsh/garam/lib/cowork v0.0.0-20261226154507-993f6d0a7000/go.mod h1:ZmzJ/nmnATXtyXtLbljebFZDtBOjVVMfL/vTfji9Vj4=
 github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd h1:iLXrtw28gSHjAIPnAiDw9lbBZdRPr+hinboU+iKEnBQ=
 github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd/go.mod h1:11a+R5FsJ3g87McW+ZTygZNty2meQQd/0Ws6wR9moSQ=
 github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b h1:YfeCRoGI9mqODCOj8Vh5r4ORA3jVWWwxWGZ6He8rIFs=

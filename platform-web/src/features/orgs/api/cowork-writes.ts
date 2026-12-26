@@ -93,22 +93,6 @@ async function one(
   return act(parsed.data.org, parsed.data.id);
 }
 
-/** Pins a node to the top of the organization's tree (ADR-0288). */
-export async function pinCoworkNode(
-  _state: RegistrationState,
-  formData: FormData,
-): Promise<RegistrationState> {
-  return one(formData, (org, id) => send(org, "PUT", `${node(id)}/pin`));
-}
-
-/** Takes a node's pin off. */
-export async function unpinCoworkNode(
-  _state: RegistrationState,
-  formData: FormData,
-): Promise<RegistrationState> {
-  return one(formData, (org, id) => send(org, "DELETE", `${node(id)}/pin`));
-}
-
 /** Brings a page and what went to the trash with it back. */
 export async function restoreCoworkNode(
   _state: RegistrationState,

@@ -475,8 +475,9 @@ served by `platform/internal/api/chat_card.go`; the rules of a card are
 garam's `lib/card`.
 
 - **The turn is found, not named.** A card goes to the one turn the bot
-  holds a claim of, asked of who wrote it. With none, or two or more, the
-  ask is refused. A turn makes one card, a bot ten in a minute, and a new
+  holds a claim of, asked of who wrote it, past the claim's lease too
+  ([ADR-0434](./adr/0434-a-bot-its-organization-runs-makes-a-task-under-no-page-for-whoever-asked-it-in-the-chat.md)
+  decision 2). With none, or two or more, the ask is refused. A turn makes one card, a bot ten in a minute, and a new
   card takes back the one that waits in the conversation.
 - **Everything a card says is sealed**, in one column of
   `bot_chat_cards` under the conversation's key: its question, buttons,

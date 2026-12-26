@@ -37,6 +37,7 @@ STUB
 cat >"$work/bin/aws" <<'STUB'
 #!/bin/sh
 echo "$*" >>"$STUB_DIR/aws.log"
+echo "${AWS_MAX_ATTEMPTS:-}" >>"$STUB_DIR/attempts.log"
 STUB
 chmod +x "$work/bin/curl" "$work/bin/aws"
 
@@ -73,6 +74,8 @@ run "$work/dist" "${free}https://dl.test/garam/index.json 404
 "
 test "$status" -eq 0 || fail "the accepted release was refused"
 test "$(grep -c 's3 cp' "$work/aws.log")" -eq 3 || fail "expected three uploads"
+grep -qx 'configure set default.s3.max_concurrent_requests 4' "$work/aws.log" || fail "the concurrency was not set"
+grep -qx 10 "$work/attempts.log" || fail "the uploads were not tried ten times"
 tail -n 1 "$work/aws.log" | grep -q 's3://releases/garam/index.json' || fail "the index was not last"
 grep -q -- '--endpoint-url https://s3.test' "$work/aws.log" || fail "the endpoint was not used"
 
