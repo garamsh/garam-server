@@ -285,6 +285,33 @@ test.describe("permissions", () => {
     await expect(page.getByText("Active", { exact: true })).toBeVisible();
   });
 
+  test("tries an unsaved guardrail and records it as a trial", async ({
+    page,
+    signedIn,
+  }) => {
+    const org = `/console/orgs/${signedIn.orgSlug}`;
+    await page.goto(`${org}/permissions/new`);
+    await expectHydrated(page);
+    await page.getByLabel("Cedar text").fill(forbid("org.read"));
+    await page.getByRole("button", { name: "Try it" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Action").selectOption("iam:org.read");
+    await dialog.getByRole("button", { name: "See the answers" }).click();
+    await expect(dialog.getByRole("group", { name: "Now" })).toContainText(
+      "Allowed",
+    );
+    await expect(
+      dialog.getByRole("group", { name: "With this policy on" }),
+    ).toContainText("Denied");
+    expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
+
+    // Nothing is stored, and the access log says it was a trial.
+    await page.goto(`${org}/permissions`);
+    await expect(page.getByText("No policies")).toBeVisible();
+    await page.goto(`${org}/audit`);
+    await expect(page.getByText(/^Trial: /)).toBeVisible();
+  });
+
   test("offers no role link and points to the groups, whose pages give a role", async ({
     page,
     signedIn,
