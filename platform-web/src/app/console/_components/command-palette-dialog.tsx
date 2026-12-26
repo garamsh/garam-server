@@ -27,6 +27,11 @@ import {
   CommandList,
 } from "@garam/design/ui/command";
 import { Kbd } from "@garam/design/ui/kbd";
+import {
+  SECTION_ICONS,
+  SECTION_WORDS,
+} from "@garam/design/settings/sections.ts";
+
 import { MemberMark } from "@/components/member-mark";
 import {
   listMyCoworkAgenda,
@@ -42,9 +47,14 @@ import type { MessageKey } from "@/lib/messages";
 import { TYPE_ICON, coworkHref } from "./cowork/links";
 import { useNewPage } from "./cowork/new-page";
 import { useShellCowork } from "./cowork/report";
-import { CONSOLE_SECTIONS, orgHref, type ConsoleOrg } from "./navigation";
+import { orgHref, type ConsoleOrg } from "./navigation";
 import { useOrgShell } from "./org-shell";
 import { usePageActions } from "./page-actions";
+import {
+  organizationScreens,
+  organizationSection,
+  settingsHref,
+} from "./settings/nav";
 import { menuItems, SHELL_MENU } from "./shell-menu";
 
 /**
@@ -198,12 +208,7 @@ const SECTION_TERMS: Readonly<Record<string, MessageKey>> = {
   audit: "palette.terms.audit",
   connectors: "palette.terms.connectors",
   settings: "palette.terms.settings",
-  overview: "palette.terms.overview",
 };
-
-const SECTION_ICON = new Map(
-  CONSOLE_SECTIONS.map(({ segment, icon }) => [segment, icon]),
-);
 
 /**
  * Matches an entry when the query appears in one of its words as typed,
@@ -276,19 +281,24 @@ export function CommandPaletteDialog({
 
   const hidden = new Set(shell?.hidden);
   const sections = org
-    ? SHELL_MENU.flatMap((entry) =>
-        entry.href
-          ? [{ ...entry, segment: entry.id, href: entry.href }]
-          : menuItems(entry, shell?.role ?? null, hidden).map((item) => ({
-              ...item,
-              // Admin's lists share its row's icon in the menu; here
-              // each is told apart by its own.
-              icon:
-                (entry.id === "admin" && SECTION_ICON.get(item.segment)) ||
-                entry.icon,
-              href: orgHref(org, item.segment),
-            })),
-      )
+    ? [
+        ...SHELL_MENU.flatMap((entry) =>
+          entry.href
+            ? [{ ...entry, segment: entry.id, href: entry.href }]
+            : menuItems(entry, hidden).map((item) => ({
+                ...item,
+                icon: entry.icon,
+                href: orgHref(org, item.segment),
+              })),
+        ),
+        // The organization's settings, by the names their menu has.
+        ...organizationScreens(shell?.role ?? null, hidden).map((key) => ({
+          segment: organizationSection(key),
+          label: SECTION_WORDS[key],
+          icon: SECTION_ICONS[key],
+          href: settingsHref(key, org),
+        })),
+      ]
     : [];
   // Objects are found, not browsed: an organization lists too many to
   // scroll, so they are searched for once something is typed.

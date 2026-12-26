@@ -1,21 +1,18 @@
 import type { Metadata } from "next";
 
 import { Banner } from "@garam/design/components/banner";
-import { CopyId } from "@/components/copy-id";
-import { DescriptionList } from "@/components/description-list";
 import { getOrg, getOrgDeletionPreview } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { PageHeader } from "../../../_components/page-header";
-import { DangerZone } from "../../../_components/templates/danger-zone";
-import { SettingsPage } from "../../../_components/templates/settings-page";
+import { SettingsScreen } from "../../../_components/settings/screen";
 import {
   DeleteOrgDialog,
   type DeletionPreviewRead,
 } from "./_components/delete-org-dialog";
-import { RenameOrgForm } from "./_components/rename-org-form";
+import { GeneralScreen } from "./_components/general-screen";
 
 /** Head metadata for the settings route; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,8 +22,8 @@ export async function generateMetadata(): Promise<Metadata> {
 type Params = { params: Promise<{ org: string }> };
 
 /**
- * The organization's own settings: its name and identifier under
- * General, and a danger zone that deletes it (ADR-0405). The page asks the
+ * The organization's General: its name and address, whether members may
+ * hand tasks to their bots, and deleting it (ADR-0405). The page asks the
  * server once whether the caller may rename and delete, and leaves a
  * control out only on an explicit deny; an unanswered check renders it
  * and the API refuses (ADR-0103).
@@ -58,52 +55,25 @@ export default async function OrgSettingsPage({ params }: Params) {
     );
   }
 
-  const { name } = organization.data;
+  const { name, errands } = organization.data;
   const read: DeletionPreviewRead =
     preview.status === "ok"
       ? { status: "ok", preview: preview.data }
       : { status: preview.status };
 
   return (
-    <SettingsPage
-      title={t("settings.title")}
-      sections={[
-        {
-          id: "general",
-          title: t("settings.general"),
-          content: (
-            <div className="flex flex-col gap-4">
-              {permissions.get("rename") === "denied" ? (
-                <DescriptionList
-                  items={[{ term: t("settings.nameTerm"), description: name }]}
-                />
-              ) : (
-                <RenameOrgForm org={org} name={name} />
-              )}
-              <DescriptionList
-                items={[
-                  {
-                    term: t("settings.identifier"),
-                    description: <CopyId value={org} label={name} />,
-                  },
-                ]}
-              />
-            </div>
-          ),
-        },
-      ]}
-      after={
-        permissions.get("delete") !== "denied" && (
-          <DangerZone
-            actions={[
-              {
-                title: t("settings.deleteThis"),
-                control: <DeleteOrgDialog org={org} name={name} read={read} />,
-              },
-            ]}
-          />
-        )
-      }
-    />
+    <SettingsScreen>
+      <GeneralScreen
+        org={org}
+        name={name}
+        mayRename={permissions.get("rename") !== "denied"}
+        errands={errands}
+        deletion={
+          permissions.get("delete") !== "denied" && (
+            <DeleteOrgDialog org={org} name={name} read={read} />
+          )
+        }
+      />
+    </SettingsScreen>
   );
 }

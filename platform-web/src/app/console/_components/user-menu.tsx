@@ -1,193 +1,22 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import {
-  KeyRound,
-  LogOut,
-  Monitor,
-  Moon,
-  Store,
-  Sun,
-  UserRound,
-} from "lucide-react";
+import { KeyRound, LogOut, Store, UserRound } from "lucide-react";
 
-import { SettingsRow } from "@garam/design/menu/space-menu.tsx";
 import { Avatar, AvatarFallback } from "@garam/design/ui/avatar";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
-import {
-  logOut,
-  readNotifications,
-  setNotification,
-  type NotificationKind,
-  type NotificationsState,
-} from "@/features/auth/actions";
+import { logOut } from "@/features/auth/actions";
 import { dropUnsent } from "@/features/orgs/actions";
-import { useTheme } from "@/hooks/use-theme";
-import { LOCALES, LOCALE_SYSTEM, isLocale } from "@/lib/locale";
-import { readLocaleChoice } from "@/lib/locale-client";
 import { initials } from "@/lib/initials";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { setLocale } from "@/lib/set-locale";
-import { parseThemePreference } from "@garam/design/lib/theme";
 
 import { dropPorts } from "./cowork/ports";
 import { IntentLink } from "./intent-link";
 import { sendWaitingActs } from "./undo-toast";
-
-const THEMES = [
-  { value: "system", label: "shell.theme.system", icon: Monitor },
-  { value: "light", label: "shell.theme.light", icon: Sun },
-  { value: "dark", label: "shell.theme.dark", icon: Moon },
-] as const;
-
-const NOTIFICATIONS = [
-  { kind: "chats", label: "shell.notifications.chats" },
-  { kind: "handOffs", label: "shell.notifications.handOffs" },
-  { kind: "faults", label: "shell.notifications.faults" },
-] as const satisfies readonly { kind: NotificationKind; label: string }[];
-
-/**
- * The member's notification choices, read from the platform each
- * time the menu opens and written back one kind at a time (ADR-0280).
- * What a checkbox shows is what the platform answered it holds.
- */
-function NotificationChoices() {
-  const t = useTranslator();
-  const [state, setState] = useState<NotificationsState | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let current = true;
-    void readNotifications().then((read) => {
-      if (current) setState(read);
-    });
-    return () => {
-      current = false;
-    };
-  }, []);
-
-  const choose = (kind: NotificationKind, on: boolean) => {
-    void setNotification(kind, on).then((saved) => {
-      setFailed(saved.status !== "ok");
-      if (saved.status === "ok") setState(saved);
-    });
-  };
-
-  return (
-    <>
-      <DropdownMenuLabel className="text-xs text-muted-foreground">
-        {t("shell.notifications")}
-      </DropdownMenuLabel>
-      {state === null ? null : state.status === "unavailable" ? (
-        <p role="status" className="px-2 py-1.5 text-sm text-muted-foreground">
-          {t("shell.notifications.unavailable")}
-        </p>
-      ) : (
-        NOTIFICATIONS.map(({ kind, label }) => (
-          <DropdownMenuCheckboxItem
-            key={kind}
-            checked={state.notifications[kind]}
-            onSelect={(event) => event.preventDefault()}
-            onCheckedChange={(on) => choose(kind, on)}
-          >
-            {t(label)}
-          </DropdownMenuCheckboxItem>
-        ))
-      )}
-      {failed && (
-        <p role="alert" className="px-2 py-1.5 text-sm text-destructive">
-          {t("shell.notifications.saveFailed")}
-        </p>
-      )}
-    </>
-  );
-}
-
-/**
- * The console's language: the browser's own, until a person picks one.
- * Drawn only while the menu is open, so the cookie it reads is the
- * browser's and never a server render's.
- */
-function LanguageChoices() {
-  const t = useTranslator();
-  const [, choose] = useTransition();
-  const [chosen, setChosen] = useState(readLocaleChoice);
-  return (
-    <DropdownMenuRadioGroup
-      value={chosen}
-      onValueChange={(value) => {
-        if (value !== LOCALE_SYSTEM && !isLocale(value)) return;
-        setChosen(value);
-        choose(() => setLocale(value));
-      }}
-    >
-      <DropdownMenuRadioItem value={LOCALE_SYSTEM}>
-        {t("locale.system")}
-      </DropdownMenuRadioItem>
-      {LOCALES.map((choice) => (
-        <DropdownMenuRadioItem key={choice} value={choice}>
-          {t(`locale.${choice}`)}
-        </DropdownMenuRadioItem>
-      ))}
-    </DropdownMenuRadioGroup>
-  );
-}
-
-/**
- * The app's own settings, the gear at the sidebar's foot (mockup 8,
- * decision 2): the console's theme and language, which belong to this
- * browser, and the member's notifications, which belong to them.
- */
-export function AppSettingsMenu() {
-  const t = useTranslator();
-  const { theme, setTheme } = useTheme();
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <SettingsRow label={t("shell.settings")} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        className="min-w-56"
-        align="start"
-        side="top"
-        sideOffset={8}
-      >
-        <DropdownMenuLabel className="text-xs text-muted-foreground">
-          {t("shell.theme")}
-        </DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={theme}
-          onValueChange={(value) => setTheme(parseThemePreference(value))}
-        >
-          {THEMES.map(({ value, label, icon: Icon }) => (
-            <DropdownMenuRadioItem key={value} value={value}>
-              <Icon />
-              {t(label)}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs text-muted-foreground">
-          {t("locale.label")}
-        </DropdownMenuLabel>
-        <LanguageChoices />
-        <DropdownMenuSeparator />
-        <NotificationChoices />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 /**
  * The signed-in identity and the way out. `nickname` is null when the
@@ -234,7 +63,7 @@ export function UserMenu({
         sideOffset={8}
       >
         <DropdownMenuItem asChild>
-          <IntentLink href="/console/sessions">
+          <IntentLink href="/console/settings/profile">
             <KeyRound />
             {t("shell.sessions")}
           </IntentLink>

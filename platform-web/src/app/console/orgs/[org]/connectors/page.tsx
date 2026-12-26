@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
-import { PageHeader } from "../../../_components/page-header";
+import { SettingsPage } from "../../../_components/settings/frame";
+import { SettingsScreen } from "../../../_components/settings/screen";
 import { ClusterGroup } from "./_components/cluster-group";
 import { ServiceGroup } from "./_components/service-group";
 
@@ -37,14 +38,15 @@ export default async function ConnectorsPage({ params, searchParams }: Params) {
     ClusterGroup({ org, connect, register }),
   ]);
   return (
-    <div className="flex flex-col gap-10">
-      <PageHeader title={t("connections.title")} />
-      <div id="services" className="scroll-mt-16">
-        {services}
-      </div>
-      <div id="bot-clusters" className="scroll-mt-16">
-        {clusters}
-      </div>
-    </div>
+    <SettingsScreen>
+      <SettingsPage title={t("connections.title")}>
+        <div id="services" className="scroll-mt-16">
+          {services}
+        </div>
+        <div id="bot-clusters" className="scroll-mt-16">
+          {clusters}
+        </div>
+      </SettingsPage>
+    </SettingsScreen>
   );
 }

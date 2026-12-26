@@ -46,18 +46,20 @@ const OrgEventListParser = parserFor<OrgEventList>()(
 );
 
 /**
- * The newest events of an organization (`iam:event.read`, an
- * administrator's). A refusal is said as one, and an unanswered read is
- * not an empty list.
+ * A page of an organization's events, newest first (`iam:event.read`,
+ * an administrator's). A refusal is said as one, and an unanswered read
+ * is not an empty list. `pageToken` is the previous page's
+ * `nextPageToken`.
  */
 export function lookupOrgEvents(
   org: string,
-  limit = 5,
-): Promise<RefusableRead<OrgEvent[]>> {
+  pageToken?: string,
+): Promise<RefusableRead<OrgEventList>> {
+  const query = pageToken ? `?pageToken=${encodeURIComponent(pageToken)}` : "";
   return refusableRead(
     garamFetchAuthenticated(
-      `/orgs/${orgPath(org)}/events?pageSize=${limit}`,
+      `/orgs/${orgPath(org)}/events${query}`,
       OrgEventListParser,
-    ).then((list) => list.events),
+    ),
   );
 }

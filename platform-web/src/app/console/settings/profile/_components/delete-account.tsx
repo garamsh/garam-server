@@ -20,8 +20,8 @@ import {
 } from "@/features/auth/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { ActionDialog } from "../../_components/action-dialog";
-import { orgHref } from "../../_components/navigation";
+import { ActionDialog } from "../../../_components/action-dialog";
+import { orgHref } from "../../../_components/navigation";
 
 const initialState: DeleteAccountState = { status: "idle" };
 

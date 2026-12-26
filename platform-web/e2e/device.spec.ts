@@ -85,7 +85,7 @@ test.describe("device sign-in", () => {
     expect(await me.json()).toMatchObject({ nickname: signedIn.nickname });
 
     // The person sees the CLI among their sessions and revokes it.
-    await page.goto("/console/sessions");
+    await page.goto("/console/settings/profile");
     await expectHydrated(page);
     await page
       .getByRole("button", { name: "Revoke CLI on e2e-laptop", exact: true })
@@ -101,7 +101,7 @@ test.describe("device sign-in", () => {
     await expect(dialog).toBeHidden();
     await expect(
       page
-        .getByRole("table", { name: "Sessions" })
+        .getByRole("list", { name: "Sessions" })
         .getByText("CLI on e2e-laptop"),
     ).toHaveCount(0);
     const revoked = await cli.get("/api/v1/me", {
@@ -145,7 +145,7 @@ test.describe("device sign-in", () => {
   });
 
   for (const theme of ["light", "dark"] as const) {
-    test(`the device and sessions pages pass axe in the ${theme} theme`, async ({
+    test(`the device and profile pages pass axe in the ${theme} theme`, async ({
       page,
       signedIn,
     }) => {
@@ -158,9 +158,9 @@ test.describe("device sign-in", () => {
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);
 
-      await page.goto("/console/sessions");
+      await page.goto("/console/settings/profile");
       await expect(
-        page.getByRole("heading", { level: 1, name: /^Sessions/ }),
+        page.getByRole("heading", { level: 1, name: "Profile" }),
       ).toBeVisible();
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);

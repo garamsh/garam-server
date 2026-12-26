@@ -5,7 +5,7 @@ import {
   type PermissionCheck,
 } from "@/lib/permission-check";
 
-import type { Choice } from "./member-list";
+import type { Choice } from "./choice-field";
 
 /**
  * What the People and Agents lists both read beside their rows: the
@@ -61,21 +61,21 @@ export async function readMemberChoices(
 }
 
 /**
- * The names of the teams each member is in, by member GRN: one read per
- * team, which the members table shows beside each row. A team whose
+ * The teams each member is in, by member GRN: one read per
+ * team, which the members list shows under each name. A team whose
  * members cannot be read leaves them out, and `unread` says so.
  */
 export async function readTeamsOfMembers(
   org: string,
   teams: readonly Choice[],
-): Promise<{ byMember: Map<string, string[]>; unread: boolean }> {
+): Promise<{ byMember: Map<string, Choice[]>; unread: boolean }> {
   const reads = await Promise.all(
     teams.map(async (team) => ({
       team,
       members: await listGroupMembers(org, team.value),
     })),
   );
-  const byMember = new Map<string, string[]>();
+  const byMember = new Map<string, Choice[]>();
   let unread = false;
   for (const { team, members } of reads) {
     if (members.status !== "ok") {
@@ -85,7 +85,7 @@ export async function readTeamsOfMembers(
     for (const member of members.data) {
       byMember.set(member.memberGrn, [
         ...(byMember.get(member.memberGrn) ?? []),
-        team.label,
+        team,
       ]);
     }
   }

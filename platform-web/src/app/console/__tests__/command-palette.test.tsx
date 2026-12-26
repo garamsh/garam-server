@@ -271,14 +271,13 @@ describe("command palette", () => {
       "My documents",
       "Teams",
       "Cowork",
-      "Overview",
+      // The organization's settings, by the names their menu has.
+      "General",
       "Products",
       "Members",
-      "Bots",
       "Permissions",
       "Access log",
       "Connectors",
-      "Settings",
       "Trash",
     ]);
 

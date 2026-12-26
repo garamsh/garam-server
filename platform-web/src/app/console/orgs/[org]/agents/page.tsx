@@ -223,7 +223,6 @@ export default async function AgentsPage({ params, searchParams }: Params) {
         key={org}
         org={org}
         openIdentifier={query.bot}
-        kind="agent"
         rows={rows}
         filters={{
           team: query.team ?? "",
