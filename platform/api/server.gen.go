@@ -6494,8 +6494,11 @@ type CoworkPageDraft struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *bool `json:"drawer,omitempty"`
 
-	// Folder Makes the page a folder: its sheet is marked and has a list as its first view. Refused with 400 `cowork.folder` under a `parent` or with a `kind` other than `page` (ADR-0388).
+	// Folder Makes the page a folder: its sheet is marked and has a list as its first view. Refused with 400 `cowork.folder` under a file page or the skills' page, or with a `kind` other than `page` (ADR-0439).
 	Folder *bool `json:"folder,omitempty"`
+
+	// FromTemplate The ID of a template to start from: the new page takes its title, body and property definitions, under `parent` and after `after`, and is no template. Needs read on the template; `kind`, `title`, `body`, `properties` and `folder` are not taken with it (400 `cowork.template`, ADR-0436).
+	FromTemplate *string `json:"fromTemplate,omitempty"`
 
 	// Kind What a page's body is. Any kind holds children, values and a sheet (ADR-0356).
 	Kind *CoworkPageKind `json:"kind,omitempty"`
@@ -6505,7 +6508,10 @@ type CoworkPageDraft struct {
 
 	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363). `next`, `requested_by` and `origin` are read here and change by a task's moves alone: a page made or its values changed with one of them named, one named in a block edit, and a sheet that declares one are each refused 400 `cowork.server_property`, whatever the caller may do on the page (ADR-0377).
 	Properties *CoworkPropertyValues `json:"properties,omitempty"`
-	Title      *string               `json:"title,omitempty"`
+
+	// TemplateOf The ID of a page to save as a template: the new page is a top template with that page's title, body and property definitions and nothing else, shared with no one but the caller. Needs read on that page; no other field is taken with it (400 `cowork.template`). A file page, the bots' memory and the skills' page are refused with 400 `cowork.template`, and a registered bot with 403 (ADR-0436).
+	TemplateOf *string `json:"templateOf,omitempty"`
+	Title      *string `json:"title,omitempty"`
 }
 
 // CoworkPageEdit defines model for CoworkPageEdit.
@@ -7119,6 +7125,9 @@ type CoworkSharing struct {
 
 // CoworkSheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 type CoworkSheet struct {
+	// AsTemplate The page is a template (ADR-0436). Said when the page is made; a sheet write neither sets nor clears it.
+	AsTemplate *bool `json:"asTemplate,omitempty"`
+
 	// Drawer The name `folder` had before ADR-0439. Answered with the value of `folder` and read where `folder` is absent; a sheet whose two differ is refused with 400 `cowork.folder`.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *bool `json:"drawer,omitempty"`
