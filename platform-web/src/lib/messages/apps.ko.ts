@@ -116,7 +116,7 @@ export const appsKo: Record<keyof typeof appsEn, string> = {
   "apps.page.granted": "허용됨",
   "apps.page.notGranted": "허용 안 됨",
   "apps.page.installed": "설치",
-  "apps.page.by": " · {name}",
+  "apps.page.by": " ({name})",
   "apps.page.overview": "개요",
   "apps.page.instancesTab": "클러스터",
   "apps.page.noInstance":

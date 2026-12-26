@@ -576,7 +576,7 @@ describe("a bot's question in the Inbox", () => {
     answerTasks([]);
     answer([]);
     server.use(
-      http.get(`${API_URL}/v1/me/chat/cards`, () =>
+      http.get(`${API_URL}/v1/me/chat-cards`, () =>
         HttpResponse.json({ cards }),
       ),
     );
@@ -631,7 +631,7 @@ describe("a bot's question in the Inbox", () => {
     answerTasks([]);
     answer([]);
     server.use(
-      http.get(`${API_URL}/v1/me/chat/cards`, () =>
+      http.get(`${API_URL}/v1/me/chat-cards`, () =>
         HttpResponse.json({
           cards: [],
           orgs: [{ org: "globex", name: "Globex", state: "slow" }],

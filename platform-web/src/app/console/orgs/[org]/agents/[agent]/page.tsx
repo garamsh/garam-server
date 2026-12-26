@@ -20,6 +20,7 @@ import {
   readBotModelUsage,
   connectorServesHub,
   readBotPlugins,
+  readSkills,
   slugFromGrn,
   type BotDeclaration,
   type BotPlugins as BotPluginsData,
@@ -42,6 +43,7 @@ import {
 import { orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
+import { ConsoleBotSkills } from "../../../../_components/skills/bot";
 import { Section } from "../../../../_components/section";
 import {
   DetailPage,
@@ -133,6 +135,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
     plugins,
     modelUsage,
     recordSettings,
+    skills,
   ] = await Promise.all([
     getOrg(org),
     agentsRead,
@@ -144,6 +147,7 @@ export default async function AgentPage({ params, searchParams }: Params) {
     readBotPlugins(org, agent),
     readBotModelUsage(org),
     recordSettingsRead,
+    readSkills(org),
   ]);
 
   const fallback = <PageHeader title={t("agentPage.title")} />;
@@ -370,6 +374,14 @@ export default async function AgentPage({ params, searchParams }: Params) {
         ),
       });
     }
+  }
+  // What the organization gives its bots, on a server that keeps it.
+  if (skills.ok) {
+    tabs.push({
+      value: "skills",
+      label: t("skills.title"),
+      content: <ConsoleBotSkills org={org} bot={{ id: agentGrn, name }} />,
+    });
   }
   const state = declared && (await clusterBotState(org, declared, t));
   const shown = state && shownState(state, presence, agentGrn, t);

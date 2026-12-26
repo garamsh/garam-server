@@ -1,0 +1,85 @@
+import {
+  lookupCoworkPageTree,
+  lookupCoworkPeople,
+  lookupCoworkPinnedPages,
+  lookupCoworkRootPages,
+  lookupCoworkTeams,
+} from "@/features/orgs";
+import { checkPermissions } from "@/lib/permission-check";
+import { readTimeZone } from "@/lib/time-zone-server";
+
+import { AskedFolder } from "./asked-folder";
+import { FolderActions } from "./folder-actions";
+import { KindActions } from "./kind-actions";
+import { ReportShellCowork } from "./report";
+
+/** The page a new one at the top goes after. */
+function lastOf(
+  roots: readonly { id: string; position: string; reserved?: string }[],
+) {
+  return roots
+    .filter((page) => !page.reserved)
+    .sort((a, b) => (a.position < b.position ? -1 : 1))
+    .at(-1)?.id;
+}
+
+/**
+ * Reports the organization's Cowork tree and pins to the list column,
+ * for the home and for a page alike, with whether the caller may write.
+ * A read that was refused or never answered reports none: the page says
+ * why, and the column does not guess.
+ */
+export async function ShellCoworkRead({
+  org: asked,
+}: {
+  org: Promise<string>;
+}) {
+  const org = await asked;
+  const [tree, pins, roots, people, teams, permissions, timeZone] =
+    await Promise.all([
+      lookupCoworkPageTree(org, { withoutTasks: true }),
+      lookupCoworkPinnedPages(org),
+      lookupCoworkRootPages(org),
+      lookupCoworkPeople(org),
+      lookupCoworkTeams(org),
+      checkPermissions(org, { write: { action: "iam:document.write" } }),
+      readTimeZone(),
+    ]);
+  const memory =
+    roots.status === "ok"
+      ? roots.data.pages.find((page) => page.reserved === "memory")?.id
+      : undefined;
+  const user = people.find((person) => person.you)?.id ?? "";
+  const mayWrite = permissions.get("write") !== "denied";
+  const after = roots.status === "ok" ? lastOf(roots.data.pages) : undefined;
+  return (
+    <>
+      {tree.status === "ok" && (
+        <ReportShellCowork
+          org={org}
+          tree={tree.data.pages}
+          folders={tree.data.folders === true}
+          pins={pins.status === "ok" ? pins.data.pages : []}
+          memory={memory}
+          people={people}
+          teams={teams}
+          timeZone={timeZone}
+          mayWrite={mayWrite}
+        />
+      )}
+      <AskedFolder org={org} read={tree.status === "ok"} />
+      {roots.status === "ok" && mayWrite && (
+        <KindActions org={org} user={user} after={after} />
+      )}
+      {tree.status === "ok" && tree.data.folders === true && (
+        <FolderActions
+          org={org}
+          user={user}
+          tree={tree.data.pages}
+          mayWrite={mayWrite}
+          after={after}
+        />
+      )}
+    </>
+  );
+}

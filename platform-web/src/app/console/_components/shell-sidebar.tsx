@@ -160,6 +160,7 @@ const REPORTING: ReadonlySet<string> = new Set([
   "orgs",
   "bots",
   "documents",
+  "skills",
   "settings",
   "store",
 ]);
@@ -582,9 +583,11 @@ export function ShellTopBar(read: Props) {
       ? t("shell.menu.mybots")
       : location.kind === "documents"
         ? t("shell.menu.documents")
-        : location.kind === "org" && location.section.segment === "mail"
-          ? t("shell.menu.inbox")
-          : null;
+        : location.kind === "skills"
+          ? t("skills.title")
+          : location.kind === "org" && location.section.segment === "mail"
+            ? t("shell.menu.inbox")
+            : null;
   const name = settingsKeyOf(location)
     ? t("prefs.title")
     : chatOf

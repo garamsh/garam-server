@@ -164,7 +164,7 @@ export async function lookupOrderingNames(): Promise<{
             found.push({
               kind: "bot",
               subject: bot.grn,
-              name: `${bot.name} · ${org.name}`,
+              name: `${bot.name}, ${org.name}`,
             });
           }
         }

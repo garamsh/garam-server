@@ -124,10 +124,11 @@ func TestCoworkDrawer_TheMarkOutlivesAWriteThatSaysNothingOfIt(t *testing.T) {
 	assert.False(t, isMarked(h.read(id)))
 }
 
-// TestCoworkDrawer_OnlyATopPageIsMarkedAndAMarkedOneKeepsIt holds where
-// a page is marked, and that one moved under a page keeps its mark and
-// is changed there without being refused.
-func TestCoworkDrawer_OnlyATopPageIsMarkedAndAMarkedOneKeepsIt(t *testing.T) {
+// TestCoworkDrawer_WhereAPageIsMarkedAndAMarkedOneKeepsIt holds where a
+// page is marked, at any depth but not on a file or the memory page, and
+// that one moved under a page keeps its mark and is changed there
+// without being refused.
+func TestCoworkDrawer_WhereAPageIsMarkedAndAMarkedOneKeepsIt(t *testing.T) {
 	h := newCoworkHTTP(t)
 	home := h.page("Home", "page")["id"].(string)
 	status, _, child := h.do("ada", http.MethodPost, drawerPages, map[string]any{"title": "Under", "parent": home})
@@ -140,12 +141,14 @@ func TestCoworkDrawer_OnlyATopPageIsMarkedAndAMarkedOneKeepsIt(t *testing.T) {
 	require.GreaterOrEqual(t, i, 0, "the control: the tree holds the memory page")
 	memory := rows(tree)[i]["id"].(string)
 
-	for what, id := range map[string]string{"a page under another": child["id"].(string), "a file": file.ID, "the memory page": memory} {
+	status, out := h.mark("ada", child["id"].(string), true)
+	require.Equal(t, http.StatusOK, status, "a page under another: %v", out)
+	for what, id := range map[string]string{"a file": file.ID, "the memory page": memory} {
 		status, out := h.mark("ada", id, true)
 		assert.Equal(t, http.StatusBadRequest, status, "%s: %v", what, out)
 		assert.Equal(t, "cowork.drawer", out["reason"], what)
 	}
-	status, _, out := h.do("ada", http.MethodPost, drawerPages, map[string]any{"drawer": true, "parent": home})
+	status, _, out = h.do("ada", http.MethodPost, drawerPages, map[string]any{"drawer": true, "parent": file.ID})
 	assert.Equal(t, http.StatusBadRequest, status, out)
 	assert.Equal(t, "cowork.drawer", out["reason"])
 
