@@ -600,6 +600,37 @@ func TestChatCard_NoWordOfItIsKeptInPlaintext(t *testing.T) {
 	})
 }
 
+func TestChatCard_OneThatDoesNotOpenKeepsNoOtherBack(t *testing.T) {
+	ctx := context.Background()
+	w := newCardWorld(t, "cardunread")
+	status, _ := w.put(chooseDraft())
+	require.Equal(t, http.StatusNoContent, status)
+	broken := w.waiting()
+	answered := w.press(w.owner, broken.Id, broken.Revision, "accept", "0", "")
+	require.NotNil(t, answered.JSON200, string(answered.Body))
+	execSQL(t, w.pool, `UPDATE bot_chat_turns SET completed_at = now()`)
+	w.turn = w.ask()
+	status, _ = w.put(chooseDraft())
+	require.Equal(t, http.StatusNoContent, status)
+	execSQL(t, w.pool, `UPDATE bot_chat_cards SET sealed = substring(sealed FOR 5) || decode(repeat('00', 64), 'hex')
+		WHERE id = $1`, broken.Id)
+
+	listed := w.cardsOf(w.owner)
+
+	require.Len(t, listed, 2)
+	assert.Equal(t, secret+" which one?", listed[0].Message)
+	assert.Equal(t, broken.Id, listed[1].Id)
+	assert.Empty(t, listed[1].Message)
+	assert.Empty(t, listed[1].Choices)
+	note, err := w.cards.Note(ctx, w.org, answered.JSON200.Message.Id)
+	require.NoError(t, err, "the bot's poll goes on")
+	assert.Empty(t, note)
+	assert.Contains(t, w.logged.String(), broken.Id)
+	assert.NotContains(t, w.logged.String(), secret)
+	refused := w.press(w.owner, broken.Id, broken.Revision, "cancel", "", "")
+	assert.NotEqual(t, http.StatusOK, refused.StatusCode(), "nothing is saved over what is sealed")
+}
+
 func TestChatCard_WithNoKeyNoCardIsMade(t *testing.T) {
 	ctx := context.Background()
 	w := newCardWorld(t, "cardnokey")

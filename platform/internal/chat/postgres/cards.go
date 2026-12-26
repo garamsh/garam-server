@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -214,18 +215,36 @@ func openCard(ctx context.Context, keys seal.Keys, r cardRow) (chat.Card, error)
 		// The decoder's error may quote what was sealed.
 		return chat.Card{}, errorx.New(errorx.KindInternal, "a card does not read")
 	}
+	return cardOf(r, s)
+}
+
+// cardOf is the card a row and what was sealed in it make.
+func cardOf(r cardRow, s sealedCard) (chat.Card, error) {
 	org, err := grn.Parse(r.OrgGrn)
 	if err != nil {
 		return chat.Card{}, errorx.Wrap(err, "read a card's organization", errorx.KindInternal)
 	}
 	return chat.Card{
 		Card: card.Card{
-			ID: id, Kind: card.Kind(r.Kind), Message: s.Message, Choices: s.Choices, Facts: s.Facts,
+			ID: uuidString(r.ID), Kind: card.Kind(r.Kind), Message: s.Message, Choices: s.Choices, Facts: s.Facts,
 			Revision: r.Revision, State: card.State(r.State), Answer: s.Answer, AskedAt: r.AskedAt.Time,
 		},
 		Org: org, Bot: r.BotGrn, Person: r.PersonGrn, Turn: uuidString(r.TurnMessageID),
 		CardKept: chat.CardKept{Targets: s.Targets, Owner: s.Owner, Task: s.Task, Question: s.Question},
 	}, nil
+}
+
+// unreadable logs, by its ID alone, a card that does not open where it
+// stands, and answers whether err is that. Reading many cards goes on
+// past one; reading or answering it alone stays refused, so that nothing
+// is saved over what is sealed.
+func unreadable(ctx context.Context, err error, r cardRow) bool {
+	if !errors.Is(err, seal.ErrSealed) {
+		return false
+	}
+	slog.ErrorContext(ctx, "a sealed text does not open",
+		slog.String("column", chat.ColumnCard), slog.String("id", uuidString(r.ID)))
+	return true
 }
 
 // Card implements chat.Cards.
@@ -424,6 +443,10 @@ func (w *Cards) Of(ctx context.Context, org grn.GRN, person, bot string, open bo
 		}
 		for _, r := range rows {
 			c, err := openCard(ctx, keys, cardRow(r))
+			if unreadable(ctx, err, cardRow(r)) {
+				// It is listed with none of its words.
+				c, err = cardOf(cardRow(r), sealedCard{})
+			}
 			if err != nil {
 				return err
 			}
@@ -456,6 +479,9 @@ func (w *Cards) Note(ctx context.Context, org grn.GRN, message string) (string, 
 			return pgxerr.Classify(err, "read the card of an answer", nil, nil)
 		}
 		c, err := openCard(ctx, keys, cardRow(row))
+		if unreadable(ctx, err, cardRow(row)) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}

@@ -488,6 +488,9 @@ garam's `lib/card`.
   and its key version. So the count of what is left in plaintext does not
   read it, as `sealedTables` states of it (`stays`), while `garam cowork
   check`, the rotation and the resealing go over it.
+- **A card that does not open keeps no other back.** It is listed with
+  none of its words, logged by its ID, and the bot's poll goes on. It
+  takes no answer, so nothing is saved over what is sealed.
 - **A contact card's facts are garam's**, looked up with the bot's own
   permissions by `listContacts`' rule, and looked up again as the card
   is accepted. A fact that changed gives the card a new revision and
