@@ -641,6 +641,47 @@ describe("a folder's long list", () => {
   });
 });
 
+describe("a folder's cards", () => {
+  const folder = coworkPage({
+    id: "p-folder",
+    title: "Scans",
+    body: "",
+    sheet: {
+      properties: [],
+      folder: true,
+      views: [{ id: "list", name: "List", layout: "list", ...unsorted }],
+    },
+  });
+  const child = page({
+    id: "p-note",
+    title: "Note",
+    parent: "p-folder",
+    body: "Ask the **supplier**",
+  });
+  const list = () =>
+    screen.getByRole("button", { name: en["cowork.w.folder.list"] });
+
+  it("show the start of a page's words", async () => {
+    await open("p-folder", [folder, child]);
+
+    expect(await screen.findByText("Ask the supplier")).toBeInTheDocument();
+  });
+
+  it("stay a list on the next visit once this person picked one", async () => {
+    await open("p-folder", [folder, child]);
+    await userEvent.setup().click(list());
+    cleanup();
+    dropPorts();
+
+    await open("p-folder", [folder, child]);
+
+    await waitFor(() => expect(list()).toHaveAttribute("aria-pressed", "true"));
+    expect(
+      localStorage.getItem(`garam-cowork-layout:${BOB}:acme:p-folder`),
+    ).toBe("list");
+  });
+});
+
 describe("the files of a page that is no folder", () => {
   const file = coworkPage({
     id: "p-file",
