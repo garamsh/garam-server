@@ -453,6 +453,9 @@ func TestCoworkSealing_PlaintextRowsAreSealedOnceByEveryProcessTogether(t *testi
 	}
 	before := w.everything(w.store)
 	require.NoError(t, w.store.Unseal(ctx))
+	// Nor has it a skill's version, which keeps the key it is sealed
+	// under.
+	execSQL(t, w.pool, `DELETE FROM org_skill_versions`)
 	execSQL(t, w.pool, `DELETE FROM cowork_space_keys`)
 	left, err := w.store.Unsealed(ctx)
 	require.NoError(t, err)
