@@ -3009,7 +3009,8 @@ ADRs:
   alone, by whoever may share it; a bot an organization runs is shared
   a page and never manages one; no page change wakes a bot; the notices
   leave `listMyOrgMail`; builds garam's 0377; supersedes 0380 decision
-  10 in part; accepted
+  10 in part; superseded in part by ADR-0434 (a task under no page by a
+  bot its organization runs); accepted
 - [0382](./adr/0382-a-clusters-bot-is-signed-a-token-for-garams-own-routes-by-the-issuers-identifier-and-a-listed-action-with-no-deployment-or-declared-service.md)
   — a cluster's bot asks a token for garam's own routes by the issuer's
   identifier, compared whole, with no app's deployment and no service
@@ -3261,3 +3262,8 @@ ADRs:
   most releases raise L; only the highest is latest; no development
   build takes a `-dev.*` or `-rc.*` tag of any number; supersedes 0397;
   accepted
+- [0434](./adr/0434-a-bot-its-organization-runs-makes-a-task-under-no-page-for-whoever-asked-it-in-the-chat.md)
+  — a task under no page by a bot its organization runs is managed by
+  the one person whose chat turns it holds, who may make a page, and is
+  refused with none or with two; supersedes 0381 decision 6 in part;
+  accepted, built

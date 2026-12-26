@@ -665,6 +665,15 @@ WHERE t.bot_grn = @bot_grn AND t.claim_expires_at > now()
   AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
 LIMIT 2;
 
+-- name: TurnAskers :many
+-- Who wrote the chat turns the bot holds in the organization and has
+-- not answered, two at most: the caller only asks whether it is one.
+SELECT DISTINCT m.sender_grn
+FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.bot_grn = @bot_grn AND t.org_grn = @org_grn AND t.claim_expires_at > now()
+  AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+LIMIT 2;
+
 -- name: LockCardTurn :one
 -- The turn a card is being asked under, locked while it is still in
 -- hand.

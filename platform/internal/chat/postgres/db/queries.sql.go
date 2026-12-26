@@ -2355,6 +2355,41 @@ func (q *Queries) TotalUnread(ctx context.Context, arg TotalUnreadParams) (int32
 	return unread, err
 }
 
+const turnAskers = `-- name: TurnAskers :many
+SELECT DISTINCT m.sender_grn
+FROM bot_chat_turns t JOIN org_messages m ON m.id = t.message_id
+WHERE t.bot_grn = $1 AND t.org_grn = $2 AND t.claim_expires_at > now()
+  AND t.completed_at IS NULL AND t.reply_id IS NULL AND t.stopped_at IS NULL
+LIMIT 2
+`
+
+type TurnAskersParams struct {
+	BotGrn string
+	OrgGrn string
+}
+
+// Who wrote the chat turns the bot holds in the organization and has
+// not answered, two at most: the caller only asks whether it is one.
+func (q *Queries) TurnAskers(ctx context.Context, arg TurnAskersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, turnAskers, arg.BotGrn, arg.OrgGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var sender_grn string
+		if err := rows.Scan(&sender_grn); err != nil {
+			return nil, err
+		}
+		items = append(items, sender_grn)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const turnHasCard = `-- name: TurnHasCard :one
 SELECT EXISTS (SELECT 1 FROM bot_chat_cards WHERE turn_id = $1)::boolean AS asked
 `

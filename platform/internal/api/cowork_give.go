@@ -213,21 +213,60 @@ func (s *Server) ownerOf(r *http.Request, c *caller) (grn.GRN, error) {
 	return p.Owner, nil
 }
 
-// listedFor is who a task that goes under no page is shared with, and
-// nobody else: whoever made it as manage, a bot's owner for a bot, since
-// a bot manages nothing, and the bot and whoever it is given to as edit.
-// A bot its organization runs makes one only under a page. A seat is
-// answered as given has it.
-func (s *Server) listedFor(r *http.Request, c *caller, to string) (listed []document.ShareDraft, given document.Given, err error) {
+// managerOf is who manages a task c makes under no page: c's owner. A
+// bot its organization runs has none, and whoever asked it for the task
+// in the chat stands in (ADR-0434), which asked says.
+func (s *Server) managerOf(r *http.Request, c *caller) (manager grn.GRN, asked bool, err error) {
 	owner, err := s.ownerOf(r, c)
+	if err != nil || owner.ServiceType == user.ServiceType {
+		return owner, false, err
+	}
+	manager, err = s.askerOf(r, c)
+	return manager, true, err
+}
+
+// askerOf is the one person whose chat turns the bot c holds, who is a
+// member now and may make a page at the top. Who it is is read from the
+// turns and never taken from the request.
+func (s *Server) askerOf(r *http.Request, c *caller) (grn.GRN, error) {
+	// No chat turn leaves no person to manage the page.
+	none := document.ErrNoManager
+	if s.cards == nil {
+		return grn.GRN{}, none
+	}
+	senders, err := s.cards.Askers(r.Context(), c.org, c.user.GRN)
+	switch {
+	case err != nil:
+		return grn.GRN{}, err
+	case len(senders) == 0:
+		return grn.GRN{}, none
+	case len(senders) > 1:
+		return grn.GRN{}, document.ErrManyAskers
+	}
+	// A suspended member is not active.
+	p, ok, err := s.cowork.Party(r.Context(), c.org, senders[0])
 	if err != nil {
-		return nil, given, err
+		return grn.GRN{}, err
 	}
-	if owner.ServiceType != user.ServiceType {
-		// A bot the organization runs has no person to manage the page.
-		return nil, given, document.ErrNoManager
+	if !ok || p.Bot {
+		return grn.GRN{}, document.ErrAsker
 	}
-	out := []document.ShareDraft{{Recipient: owner.String(), Role: document.RoleManage}}
+	// The person did not make this request, so a denial is no attempt of
+	// theirs. Asking as them refuses one with no permit.
+	probe := r.WithContext(policydecision.AsProbe(r.Context()))
+	err = s.authorize(probe, c.org, &user.User{GRN: p.ID}, org.ActionDocumentWrite)
+	if errorx.KindOf(err) == errorx.KindPermissionDenied {
+		return grn.GRN{}, document.ErrAsker
+	}
+	return p.ID, err
+}
+
+// listedFor is who a task that goes under no page is shared with, and
+// nobody else: manager, as managerOf has it, as manage, since a bot
+// manages nothing, and the bot and whoever it is given to as edit. A
+// seat is answered as given has it.
+func (s *Server) listedFor(r *http.Request, c *caller, manager grn.GRN, to string) (listed []document.ShareDraft, given document.Given, err error) {
+	out := []document.ShareDraft{{Recipient: manager.String(), Role: document.RoleManage}}
 	add := func(who grn.GRN) {
 		for _, d := range out {
 			if d.Recipient == who.String() {

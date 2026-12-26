@@ -141,9 +141,15 @@ func (w cardWorld) person(who grn.GRN) *platformsdk.ClientWithResponses {
 // cluster.
 func (w cardWorld) asCardBot() *platformsdk.ClientWithResponses {
 	w.t.Helper()
+	return w.asCardBotWith(message.ActionSend)
+}
+
+// asCardBotWith is asCardBot with a token for scope.
+func (w cardWorld) asCardBotWith(scope ...string) *platformsdk.ClientWithResponses {
+	w.t.Helper()
 	key := dpoptest.NewKey(w.t)
 	issued, err := w.issuer.IssueDelegation(context.Background(), identity.Delegation{
-		Owner: w.org, Bot: w.bot, Scope: []string{message.ActionSend}, ClientID: w.instance.String(),
+		Owner: w.org, Bot: w.bot, Scope: scope, ClientID: w.instance.String(),
 		Audience: cardAudience, KeyThumbprint: key.Thumbprint(w.t), Lifetime: signer.MaxDelegationLifetime,
 	})
 	require.NoError(w.t, err)
