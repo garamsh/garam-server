@@ -208,7 +208,7 @@ func (w *Works) view(ctx context.Context, what string, org grn.GRN, fn func(q *d
 		return fn(q, open)
 	})
 	if err == nil && unread != nil {
-		w.log.WarnContext(ctx, "words of a chat work could not be opened", "values", missing, "error", unread)
+		w.warnUnopened(ctx, org, "values", missing, "error", unread)
 	}
 	return err
 }
@@ -245,7 +245,13 @@ func viewed(r db.ViewWorksRow, open openerOf) chat.ViewedWork {
 	}
 	out.Work.StartedAt, out.Work.NewsAt = r.StartedAt.Time, timeOf(r.NewsAt)
 	if r.Name != nil {
-		out.Work.Name = string(open(r.Conversation)(r.KeyVersion, seal.Place{Column: chat.ColumnWorkName, Row: uuidString(r.TurnID)}, r.Name))
+		name := open(r.Conversation)(r.KeyVersion, seal.Place{Column: chat.ColumnWorkName, Row: uuidString(r.TurnID)}, r.Name)
+		out.Work.Name = string(name)
+		// The stamp of a work whose name did not open differs, so that a
+		// stream sends it again once it does.
+		if name == nil {
+			out.Stamp += "/unopened"
+		}
 	}
 	if r.Done.Valid && r.Total.Valid {
 		out.Work.Progress = &chat.Progress{Done: int(r.Done.Int32), Count: int(r.Total.Int32)}

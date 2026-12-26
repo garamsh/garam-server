@@ -206,6 +206,41 @@ func TestChatWork_WithoutTheKeyItsWordsAreDroppedAndItsStateKept(t *testing.T) {
 	assert.Equal(t, secret+" name", w.read().Name, "with the key they are kept")
 }
 
+// A reading without the key says which steps did not open and gives the
+// work another stamp, so that a stream reads them again; the log says it
+// once however often it is read.
+func TestChatWork_AReadingWithoutTheKeyIsMarkedAndSaidOnce(t *testing.T) {
+	ctx := context.Background()
+	w := newWorkWorld(t, "workaway")
+	w.tell(w.report())
+	root := &watchedRoot{Root: fileRoot(t)}
+	root.down.Store(true)
+	log := &lockedBuffer{}
+	works := chatpg.NewWorks(documentpg.New(w.pool, yjsEngine(t), seal.NewKeyring(root)).Scoped(seal.Conversations),
+		slog.New(slog.NewJSONHandler(log, nil)))
+	message := w.message(w.turn)
+	read := func() chat.ViewedWork {
+		v, err := works.WorkOf(ctx, w.org, w.owner, message, nil)
+		require.NoError(t, err)
+		require.Len(t, v.Work.Steps, 1)
+		return v
+	}
+
+	away := read()
+	read()
+	assert.True(t, away.Work.Steps[0].Unopened)
+	assert.Empty(t, away.Work.Name)
+	assert.Equal(t, 1, strings.Count(log.String(), "could not be opened"))
+
+	// A keyring holds a failure for a while, so the key's return is read
+	// by a store that has it.
+	back, err := w.works.WorkOf(ctx, w.org, w.owner, message, nil)
+	require.NoError(t, err)
+	assert.False(t, back.Work.Steps[0].Unopened)
+	assert.Equal(t, secret+" name", back.Work.Name)
+	assert.NotEqual(t, away.Stamp, back.Stamp)
+}
+
 func TestChatWork_ARotatedKeySealsItAgainAndUnsealingLeavesItSealed(t *testing.T) {
 	ctx := context.Background()
 	w := newWorkWorld(t, "workrotate")
