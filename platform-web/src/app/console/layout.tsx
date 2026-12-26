@@ -10,6 +10,7 @@ import { ConsoleToaster } from "./_components/console-toaster";
 import { Toasts } from "./_components/cowork/toasts";
 import { ShellSidebarFallback } from "./_components/shell-sidebar";
 import { SkipLink } from "./_components/skip-link";
+import { TermsLine } from "./_components/terms-line";
 import { UndoToasts } from "./_components/undo-toast";
 
 /**
@@ -21,7 +22,9 @@ import { UndoToasts } from "./_components/undo-toast";
  * because awaiting one at this level would block the whole segment and
  * no route's `loading.tsx` could stream (stack-nextjs.md §App Router
  * file conventions). A page that marks itself `data-fill` takes the
- * whole pane, with no margin and no widest line.
+ * whole pane, with no margin and no widest line. The line about new
+ * terms stands above the page; a page that marks itself `data-pinned`
+ * takes one screen's height, so the line and it share that screen.
  */
 export default function ConsoleLayout({
   children,
@@ -30,19 +33,22 @@ export default function ConsoleLayout({
     <TooltipProvider delayDuration={300}>
       <ConsoleToaster>
         <UndoToasts>
-          <div className="group/console flex min-h-svh flex-col md:flex-row">
+          <div className="group/console flex min-h-svh flex-col has-[[data-pinned]]:has-[[data-terms-line]]:h-dvh md:flex-row">
             <SkipLink />
             <Suspense fallback={<ShellSidebarFallback />}>
               <ConsoleShell />
             </Suspense>
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               <Suspense fallback={<CommandPalette orgs={[]} />}>
                 <ConsoleCommand />
+              </Suspense>
+              <Suspense fallback={null}>
+                <TermsLine />
               </Suspense>
               <main
                 id="main"
                 tabIndex={-1}
-                className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 has-[[data-fill]]:max-w-none has-[[data-fill]]:p-0 focus:outline-none"
+                className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 has-[[data-fill]]:max-w-none has-[[data-fill]]:p-0 group-has-[[data-terms-line]]/console:has-[[data-pinned]]:min-h-0 focus:outline-none"
               >
                 {children}
               </main>

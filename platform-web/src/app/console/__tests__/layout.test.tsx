@@ -23,6 +23,10 @@ vi.mock("@/app/console/_components/shell-sidebar", () => ({
   ShellSidebarFallback: () => <p>Sidebar loading</p>,
 }));
 
+vi.mock("@/app/console/_components/terms-line", () => ({
+  TermsLine: () => <p>Terms are changing</p>,
+}));
+
 vi.mock("@/app/console/_components/console-command", () => ({
   ConsoleCommand: () => {
     if (shell.pending) throw shell.pending;
@@ -105,5 +109,21 @@ describe("console layout", () => {
     const stack = screen.getByRole("region", { name: "Notifications" });
     expect(stack).toContainElement(screen.getByText("Bob is now admin."));
     expect(stack).toContainElement(screen.getByText("The page was saved."));
+  });
+
+  // The layout reads no organization for it, so a person in none has it
+  // on the page that asks them to make one.
+  it("stands the line about new terms above every page", () => {
+    render(
+      <ConsoleLayout>
+        <p>No organization yet</p>
+      </ConsoleLayout>,
+    );
+
+    const line = screen.getByText("Terms are changing");
+    expect(screen.getByRole("main")).not.toContainElement(line);
+    expect(line.compareDocumentPosition(screen.getByRole("main"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 });
