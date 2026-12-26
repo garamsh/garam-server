@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
 )
 
 // A client reads an operation this server does not build as one the
@@ -27,7 +28,9 @@ func TestNotBuilt_AnswersAsAPathTheListenerDoesNotServe(t *testing.T) {
 		Paths map[string]map[string]any `yaml:"paths"`
 	}
 	require.NoError(t, yaml.Unmarshal(raw, &spec))
-	handler := apigen.Handler(newFixture(t).server)
+	mux := http.NewServeMux()
+	api.NotBuilt(mux)
+	handler := apigen.HandlerWithOptions(newFixture(t).server, apigen.StdHTTPServerOptions{BaseRouter: mux})
 	unbuilt := unbuiltOperations(t)
 	parameter := regexp.MustCompile(`\{[^}]+\}`)
 
@@ -45,12 +48,6 @@ func TestNotBuilt_AnswersAsAPathTheListenerDoesNotServe(t *testing.T) {
 			asked++
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, httptest.NewRequest(strings.ToUpper(method), versioned(parameter.ReplaceAllString(path, "x")), nil))
-			// This path is one `{skill}` takes under other methods, so
-			// the router answers that the method is not allowed.
-			if id == "addPublicSkill" {
-				assert.Equal(t, http.StatusMethodNotAllowed, rec.Code, id)
-				continue
-			}
 			assert.Equal(t, http.StatusNotFound, rec.Code, id)
 			assert.Equal(t, "404 page not found\n", rec.Body.String(), id)
 		}
