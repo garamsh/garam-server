@@ -667,7 +667,7 @@ func (s *Server) CreateCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 	ctx, raised := s.recording(r.Context())
 	n, err := s.createPage(ctx, r, c, d)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, cowork.UnderOldName(err))
 		return
 	}
 	if err := s.awaitRaised(r.Context(), raised, c.org.String()); err != nil {
@@ -759,7 +759,7 @@ func (s *Server) ChangeCoworkNode(w http.ResponseWriter, r *http.Request, orgSlu
 		n, err = s.cowork.ChangeLegacy(recorded, c.org, editor, id, change)
 		return err
 	}); err != nil {
-		writeError(w, err)
+		writeError(w, cowork.UnderOldName(err))
 		return
 	}
 	if err := s.awaitRaised(ctx, raised, c.org.String()); err != nil {

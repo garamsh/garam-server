@@ -790,7 +790,7 @@ describe("reads answered out of order", () => {
   });
 });
 
-describe("a drawer", () => {
+describe("a folder", () => {
   const list = {
     id: "list",
     name: "List",
@@ -800,7 +800,7 @@ describe("a drawer", () => {
   };
   const marked = {
     ...page(),
-    sheet: { properties: [], views: [list], drawer: true },
+    sheet: { properties: [], views: [list], folder: true },
   };
 
   it("is made at the top, after the page named", async () => {
@@ -808,18 +808,18 @@ describe("a drawer", () => {
       HttpResponse.json(marked),
     );
 
-    const made = await port().createPage(null, "p0", { drawer: true });
+    const made = await port().createPage(null, "p0", { folder: true });
 
-    expect(sent[0]!.body).toEqual({ after: "p0", drawer: true });
-    expect(made.drawer).toBe(true);
+    expect(sent[0]!.body).toEqual({ after: "p0", folder: true });
+    expect(made.folder).toBe(true);
   });
 
   it("is refused where the server answers a sheet without the mark", async () => {
     route("post", `${BASE}/pages`, () => HttpResponse.json(page()));
 
     await expect(
-      port().createPage(null, undefined, { drawer: true }),
-    ).rejects.toMatchObject({ code: "cowork.drawer_unknown" });
+      port().createPage(null, undefined, { folder: true }),
+    ).rejects.toMatchObject({ code: "cowork.folder_unknown" });
   });
 
   it("is marked on the sheet the page has", async () => {
@@ -833,13 +833,32 @@ describe("a drawer", () => {
       HttpResponse.json({ ...marked, version: 4 }),
     );
 
-    const made = await port().setDrawer!("p1", true);
+    const made = await port().setFolder!("p1", true);
 
     expect(sent[0]!.body).toMatchObject({
       version: 3,
-      sheet: { drawer: true, views: [{ id: "list" }] },
+      sheet: { folder: true, views: [{ id: "list" }] },
     });
-    expect(made.drawer).toBe(true);
+    expect(made.folder).toBe(true);
+  });
+
+  it("is unmarked without the old name the server answered", async () => {
+    // A write that says both names and differs is refused (ADR-0439).
+    route("get", PAGE, () =>
+      HttpResponse.json({
+        ...page({ version: 3 }),
+        sheet: { properties: [], views: [list], folder: true, drawer: true },
+      }),
+    );
+    const sent = route("put", `${PAGE}/sheet`, () =>
+      HttpResponse.json(page({ version: 4 })),
+    );
+
+    await port().setFolder!("p1", false);
+
+    const { sheet } = sent[0]!.body as { sheet: Record<string, unknown> };
+    expect(sheet.folder).toBe(false);
+    expect(sheet).not.toHaveProperty("drawer");
   });
 
   it("reads one answer of its list and names the next", async () => {
