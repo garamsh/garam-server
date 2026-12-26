@@ -110,9 +110,11 @@ test.describe("signed in", () => {
     // on screen would go to the page and be lost.
     const palette = page.getByRole("dialog", { name: "Search or jump to" });
     await expect(palette.getByRole("combobox")).toBeFocused();
+    // The organization's settings are found under the names their menu
+    // has, and the address still finds the first of them.
     await page.keyboard.type("Settings");
     await expect(palette.getByRole("option", { selected: true })).toHaveText(
-      /Settings/,
+      "General",
     );
     await page.keyboard.press("Enter");
 
