@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/cobra"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
@@ -24,6 +25,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botwork"
+	botworkpg "github.com/garamsh/garam-server/platform/internal/botwork/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -58,6 +61,8 @@ import (
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
+	"github.com/garamsh/garam-server/platform/internal/webhook"
+	webhookpg "github.com/garamsh/garam-server/platform/internal/webhook/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/pluginregistry"
@@ -265,7 +270,11 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	invitationMail, mailEvents, err := mailSetup(pool)
+	console, err := consoleURL()
+	if err != nil {
+		return err
+	}
+	invitationMail, mailEvents, err := mailSetup(pool, console)
 	if err != nil {
 		return err
 	}
@@ -274,10 +283,19 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	hooks := webhookpg.New(pool, documents, obs.logger)
+	unopened := prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "garam_webhook_secrets_unopened_total",
+		Help: "Requests to webhooks refused because the webhook's secret did not open.",
+	})
+	if err := obs.registry.Register(unopened); err != nil {
+		return errorx.Wrap(err, "register the webhooks counter", errorx.KindInternal)
+	}
 	accountDeletion, err := envBool(envAccountDeletion, "false")
 	if err != nil {
 		return err
 	}
+	names := botworkpg.New(pool, workNameKeys(pool, keys), obs.logger)
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool),
@@ -313,10 +331,12 @@ func serveAPI(cmd *cobra.Command) error {
 		WithRegistrations(registrationpg.New(pool)).
 		WithSeats(seatpg.New(pool)).
 		WithBotRecords(botrecordpg.New(pool), bots).
+		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
 		WithSuggestions(suggested, suggestions).
 		WithChatWorks(chatpg.NewWorks(workKeys(pool, keys), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
+		WithWorkNames(names).
 		WithOrgEvents(orgeventpg.New(pool)).
 		WithPresence(presences).
 		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{
@@ -349,6 +369,15 @@ func serveAPI(cmd *cobra.Command) error {
 	// The output of a bot's steps is kept for seven days (ADR-0418).
 	go chat.SweepOutputs(ctx, chatpg.New(pool), chat.OutputSweep, func(err error) {
 		obs.logger.Warn("old step output was not removed", slog.String("error", err.Error()))
+	})
+	// What a webhook's request said is kept for seven days (garam
+	// ADR-0428).
+	go webhook.Sweep(ctx, hooks, webhooksForgottenEvery, func(err error) {
+		obs.logger.Warn("old webhook requests were not forgotten", slog.String("error", err.Error()))
+	})
+	// A PC's work names are kept an hour past their end (ADR-0418).
+	go botwork.SweepNames(ctx, names, botwork.Sweep, func(err error) {
+		obs.logger.Warn("old work names were not removed", slog.String("error", err.Error()))
 	})
 	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
 	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
@@ -445,6 +474,10 @@ const seatTasksMovedEvery = 10 * time.Second
 // the time a page's updates are kept (ADR-0380).
 const historyForgottenEvery = time.Hour
 
+// webhooksForgottenEvery is how often `serve api` forgets what is past
+// the time a webhook's request is kept.
+const webhooksForgottenEvery = time.Hour
+
 // attemptsForgottenEvery is how often `serve api` deletes the codes and
 // the attempts that bound nothing any more.
 const attemptsForgottenEvery = 10 * time.Minute
@@ -496,7 +529,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		// error body reaches that refusal.
 		ErrorHandlerFunc: api.BindingError,
 	})
-	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(handler, serviceAPI)))
+	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(handler), serviceAPI)))
 }
 
 // boundedAPIBodies bounds each request's body before a decoder
@@ -513,6 +546,7 @@ func boundedAPIBodies(next http.Handler) http.Handler {
 		"POST /v1/orgs/{org}/product-orders/{order}/files": product.MaxFileBytes,
 		// A byte past a part, which the route refuses in its own words.
 		"PUT /v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}": cowork.PieceSize + 1,
+		"POST /v1/webhooks/{webhook}":                             webhook.MaxBody + 1,
 	}
 	files := http.NewServeMux()
 	for pattern := range limits {

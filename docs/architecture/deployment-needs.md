@@ -165,7 +165,7 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_COWORK_FILE_KEEP` | no | `168h`; a positive duration |
 | `GARAM_SESSION_TTL` | no | `168h`; an unparsable value is refused (`serve.go:81-83`) |
 | `GARAM_COOKIE_SECURE` | no | `true`; an unparsable value is refused (`serve.go:85`) |
-| `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up and a failed password sign-in are counted against, so behind the site everybody shares one address's bounds: list the site before it takes sign-ins, and only addresses nobody else sends from; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353, ADR-0415) |
+| `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up and a failed password sign-in are counted against, and a request to a webhook, so behind the site everybody shares one address's bounds: list the site before it takes sign-ins, and only addresses nobody else sends from; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353, ADR-0415) |
 | `GARAM_API_EDGE_PROXIES` | no | nothing others send through too is in front of the listed proxies; where a CDN is, its ranges go here and not there, since one of them is passed once (`serve.go`; ADR-0415) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL` | no | no Google sign-in; the first two are set together or neither (`serve.go:215-234`) |
 | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_FILE`, `APPLE_REDIRECT_URL` | no | no Apple sign-in; all five are set together or neither, and the key is read and parsed at start (`serve.go`, `appleProvider`; ADR-0235) |
@@ -179,11 +179,12 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_IDENTITY_CLIENTS` | no | no client signs in by the authorization code, the console and the desktop app included, and `/oauth/authorize` refuses every request as an unknown client; the chart renders it with the issuer (`platform/internal/identity/clients.go`; garam ADR-0340) |
 | `GARAM_MACHINE_ISSUER` | with the root file | an identity issuer equal to it is refused (`identity.go:26-56`); with `GARAM_MACHINE_SERVER_ROOT_FILE` set it is required, and answered as the machine listener's URL and origin beside each registration token (`connection.go`, `instanceConnection`; garam#2996) |
 | `GARAM_MACHINE_SERVER_ROOT_FILE` | no | no connection is answered beside a registration token; set, the issuer above is required and a file holding no certificate is refused at start (`connection.go`, `instanceConnection`) |
-| `GARAM_MAIL_SMTP_HOST` | no | no mail: an invitation with an address answers 409 `mail_unconfigured`, and every other `GARAM_MAIL_*` set is refused at start (`platform/internal/cli/mail.go`; ADR-0359) |
+| `GARAM_MAIL_SMTP_HOST` | no | no mail: an invitation with an address answers 409 `mail_unconfigured`, and every other `GARAM_MAIL_*` but the console URL set is refused at start (`platform/internal/cli/mail.go`; ADR-0359) |
 | `GARAM_MAIL_SMTP_PORT` | no | `587` |
 | `GARAM_MAIL_SMTP_USERNAME` | no | no SMTP authentication; set with no password, or a password with no username, is refused at start (`platform/internal/mail/smtp`) |
 | `GARAM_MAIL_SMTP_PASSWORD`, `GARAM_MAIL_SMTP_PASSWORD_FILE` | with the username | refused at start where both are set; the file is read at start |
-| `GARAM_MAIL_FROM`, `GARAM_MAIL_CONSOLE_URL` | with the host | refused at start where either is missing; the console URL is where a mailed link points |
+| `GARAM_MAIL_FROM` | with the host | refused at start where it is missing |
+| `GARAM_MAIL_CONSOLE_URL` | with the host | refused at start where it is missing with the host, or is no origin; the console's origin, which a mailed link opens. Without it a person's webhooks answer 503, since their addresses begin with it (garam ADR-0428) |
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
 | `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
 | `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
@@ -988,9 +989,10 @@ one space with `--owner <GRN>`; `serve api` seals the rows again and
 deletes the old keys, and `garam cowork status` shows how far it is.
 
 While a deployment is gone back to a release that has no
-`bot_chat_works` and `bot_chat_steps` (before migration 000222), no
-space key is rotated: that release seals none of their rows again and
-deletes the old key, after which their words do not open.
+`bot_chat_works` and `bot_chat_steps` (before migration 000222), or no
+`bot_work_names` (before migration 000227), no space key is rotated:
+that release seals none of their rows again and deletes the old key,
+after which what they hold does not open.
 
 **A key that does not open.** `garam cowork status` ends its line with
 `does not open: data_loss`, and `serve api` logs `the sealing goes past

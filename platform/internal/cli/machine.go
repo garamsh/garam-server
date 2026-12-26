@@ -24,6 +24,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	botworkpg "github.com/garamsh/garam-server/platform/internal/botwork/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -548,6 +549,15 @@ func workKeys(pool *pgxpool.Pool, keys *seal.Keyring) chatpg.KeySpace {
 	// The store seals for another domain here and holds no page, so it
 	// takes no engine.
 	return documentpg.New(pool, nil, keys).Scoped(seal.Conversations)
+}
+
+// workNameKeys seals the names PC bots gave their works, or refuses
+// every call where no root key is named.
+func workNameKeys(pool *pgxpool.Pool, keys *seal.Keyring) botworkpg.KeySpace {
+	if keys == nil {
+		return botworkpg.Keyless()
+	}
+	return documentpg.New(pool, nil, keys).Scoped(seal.WorkNames)
 }
 
 // serviceTokens is issuer as what signs a bot's token for an app's

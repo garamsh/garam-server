@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -116,8 +117,11 @@ type Server struct {
 	// (ADR-0368); nil serves neither.
 	botRecords botrecord.Store
 	botPlaces  BotPlaces
-	products   product.Store
-	chats      chat.Store
+	// webhooks serves the webhooks of people's automations (garam
+	// ADR-0428); nil answers their routes unavailable.
+	webhooks *Webhooks
+	products product.Store
+	chats    chat.Store
 	// suggested is what this process was told a person might say next
 	// (ADR-0423); nil shows none.
 	suggested *chat.Suggestions
@@ -138,8 +142,10 @@ type Server struct {
 	// server follows none.
 	presenceStream *presenceStream
 	// works are the works of chat turns, nil where the server keeps none.
-	works  *workViews
-	cowork document.NodeStore
+	works *workViews
+	// workNames keeps the names PC bots gave their works (ADR-0418).
+	workNames botwork.Store
+	cowork    document.NodeStore
 	// titles holds the pages' titles a status names.
 	titles pageTitles
 	// orgReadWithin is the time one organization of a list has, zero for
