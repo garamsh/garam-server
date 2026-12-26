@@ -5678,6 +5678,15 @@ type CoworkCopyWrite struct {
 	Version int `json:"version"`
 }
 
+// CoworkCursor defines model for CoworkCursor.
+type CoworkCursor struct {
+	// At A Yjs relative position in the node's `content` text, base64 of 200 bytes at most. Absent takes the cursor away.
+	At *[]byte `json:"at,omitempty"`
+
+	// Connection An ID the editor made for this open screen. It tells the person's screens apart, and two people's never meet.
+	Connection openapi_types.UUID `json:"connection"`
+}
+
 // CoworkDateValue A date: a day as `YYYY-MM-DD` or a time in RFC 3339, and an end of the same form not before it.
 type CoworkDateValue struct {
 	End   *string `json:"end,omitempty"`
@@ -5904,6 +5913,24 @@ type CoworkFilesUsage struct {
 
 // CoworkFilterOperator How a condition compares. A text takes `is`, `is_not`, `contains` and `does_not_contain`, ignoring case; a number `is`, `is_not` and the four comparisons; a checkbox `is`; a date `is`, `before`, `after`, `on_or_before` and `on_or_after`, by the time it covers in the query's time zone; a person, a status and a select `is` and `is_not`; people `contains` and `does_not_contain`. Every kind but a checkbox takes `is_empty` and `is_not_empty`, which carry no value (ADR-0363).
 type CoworkFilterOperator string
+
+// CoworkLiveCursor The `data` of a `cursor` event of `streamCoworkLive`: where a person's screen is. A later event of the same `connection` replaces it.
+type CoworkLiveCursor struct {
+	// At The position as sent, which garam does not read. Absent says the cursor is gone. A reader drops one it cannot read.
+	At *[]byte `json:"at,omitempty"`
+
+	// Color The same for one person everywhere.
+	Color int `json:"color"`
+
+	// Connection The screen the cursor is of, made by garam from the person and the ID their editor sent.
+	Connection string `json:"connection"`
+
+	// Name What a comment or a task calls the person.
+	Name string `json:"name"`
+
+	// Person The GRN of the person.
+	Person string `json:"person"`
+}
 
 // CoworkLiveEvent defines model for CoworkLiveEvent.
 type CoworkLiveEvent struct {
@@ -12265,6 +12292,9 @@ type CommentCoworkNodeJSONRequestBody = CoworkCommentDraft
 // ChangeCoworkCommentJSONRequestBody defines body for ChangeCoworkComment for application/json ContentType.
 type ChangeCoworkCommentJSONRequestBody = CoworkCommentChange
 
+// PutCoworkCursorJSONRequestBody defines body for PutCoworkCursor for application/json ContentType.
+type PutCoworkCursorJSONRequestBody = CoworkCursor
+
 // CatchUpCoworkLiveJSONRequestBody defines body for CatchUpCoworkLive for application/json ContentType.
 type CatchUpCoworkLiveJSONRequestBody = CoworkLiveVector
 
@@ -13325,6 +13355,9 @@ type ServerInterface interface {
 	// JoinCoworkLive Open a page or a canvas for live editing. Requires `iam:document.write`.
 	// (GET /v1/orgs/{org}/cowork/nodes/{node}/live)
 	JoinCoworkLive(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
+	// PutCoworkCursor Say where the person is in a page or a canvas. Requires `iam:document.write`.
+	// (PUT /v1/orgs/{org}/cowork/nodes/{node}/live/cursor)
+	PutCoworkCursor(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
 	// CatchUpCoworkLive Receive what a page or a canvas holds that the editor does not. Requires `iam:document.write`.
 	// (POST /v1/orgs/{org}/cowork/nodes/{node}/live/since)
 	CatchUpCoworkLive(w http.ResponseWriter, r *http.Request, org Org, coworkNodeID CoworkNodeID)
@@ -20459,6 +20492,41 @@ func (siw *ServerInterfaceWrapper) JoinCoworkLive(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.JoinCoworkLive(w, r, org, coworkNodeID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutCoworkCursor operation middleware
+func (siw *ServerInterfaceWrapper) PutCoworkCursor(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "node" -------------
+	var coworkNodeID CoworkNodeID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &coworkNodeID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutCoworkCursor(w, r, org, coworkNodeID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31794,6 +31862,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live/updates", wrapper.PushCoworkLive)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live/since", wrapper.CatchUpCoworkLive)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live/stream", wrapper.StreamCoworkLive)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/live/cursor", wrapper.PutCoworkCursor)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/move", wrapper.MoveCoworkNode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/restore", wrapper.RestoreCoworkNode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}/purge", wrapper.PurgeCoworkNode)

@@ -12,6 +12,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/lapsing"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/errorx"
@@ -21,12 +22,18 @@ import (
 // comment, so a reader can tell it from a connection that is gone.
 var liveKeepAlive = 15 * time.Second
 
+// liveAnswerHeld is how long a live stream or a cursor's sender goes on
+// an answer about what it may do.
+var liveAnswerHeld = time.Second
+
 // WithLive gives the server the Yjs state of the organizations' pages
 // and canvases and the feed of the updates kept to it (ADR-0338). A
 // server without them answers the live routes unavailable.
 func (s *Server) WithLive(store document.LiveStore, feed document.LiveFeed) *Server {
 	s.live = store
 	s.liveFeed = feed
+	s.cursorSent = lapsing.New[int](time.Second, cursorKeys, nil)
+	s.cursorMay = lapsing.New[cursorAnswer](liveAnswerHeld, cursorKeys, nil)
 	return s
 }
 
@@ -159,6 +166,18 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 	mayRead := func(page string) bool {
 		return s.mayOn(r.WithContext(policydecision.AsProbe(r.Context())), c, page, org.ActionDocumentRead) == nil
 	}
+	// Whether the stream may still be written to, asked again before an
+	// event once the last answer is older than liveAnswerHeld, so one
+	// that lost the page is sent nothing more (ADR-0428 decision 4). An
+	// answer that cannot be had closes it too.
+	asked := time.Now()
+	allowed := func() bool {
+		if time.Since(asked) < liveAnswerHeld {
+			return true
+		}
+		asked = time.Now()
+		return mayRead(id) && s.stillCalls(r, c)
+	}
 	keepAlive := time.NewTicker(liveKeepAlive)
 	defer keepAlive.Stop()
 	for {
@@ -168,6 +187,13 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 		case e, open := <-events:
 			if !open {
 				return
+			}
+			if !allowed() {
+				return
+			}
+			if e.Caret != nil && !c.user.InPerson() {
+				// A place is told to a person's own screen alone.
+				continue
 			}
 			if e.Page != nil && !sameID(e.Page.ID, id) && !mayRead(e.Page.ID) {
 				// A page under it the caller may not read is not told of.
@@ -179,10 +205,8 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 			flusher.Flush()
 		case <-keepAlive.C:
 			// A stream that is no longer allowed is closed.
-			if !mayRead(id) {
-				return
-			}
-			if !s.stillCalls(r, c) {
+			asked = time.Now()
+			if !mayRead(id) || !s.stillCalls(r, c) {
 				return
 			}
 			if _, err := io.WriteString(w, keepAliveComment); err != nil {
@@ -252,6 +276,9 @@ func writeLiveEvent(w io.Writer, e document.LiveEvent) error {
 	case e.Page != nil:
 		name, id = "page", ""
 		what = livePage{Page: e.Page.ID, Version: e.Page.Version}
+	case e.Caret != nil:
+		name, id = "cursor", ""
+		what = cursorToAPI(*e.Caret)
 	}
 	data, err := json.Marshal(what)
 	if err != nil {

@@ -116,6 +116,7 @@ export {
   type DeleteOperatorState,
 } from "./api/delete-operator";
 export { deletePolicy, type DeletePolicyState } from "./api/delete-policy";
+export { checkPolicy } from "./api/check-policy";
 export { createPolicy, type CreatePolicyState } from "./api/create-policy";
 export {
   createPolicyVersion,

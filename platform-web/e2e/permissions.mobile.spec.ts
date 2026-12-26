@@ -36,6 +36,10 @@ const routes: {
 }[] = [
   { name: "the policy list", path: (a) => a.base },
   { name: "a policy", path: (a) => `${a.base}/${a.policy}` },
+  {
+    name: "a policy's editor",
+    path: (a) => `${a.base}/${a.policy}/new-version`,
+  },
 ];
 
 test.describe("permissions on a phone", () => {

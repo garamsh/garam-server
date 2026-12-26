@@ -41,6 +41,7 @@ const inbox = () =>
   render(
     <LocaleProvider locale="en">
       <Inbox
+        org="acme"
         person={ME}
         initialTab="tasks"
         download="http://site.test/download"

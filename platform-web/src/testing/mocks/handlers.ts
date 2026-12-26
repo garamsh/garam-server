@@ -587,6 +587,23 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
     },
   },
   { path: "/orgs/acme/iam-policies", guarded: true, body: acmePolicies },
+  {
+    path: "/registry",
+    guarded: true,
+    body: {
+      services: [
+        {
+          name: "iam",
+          types: [],
+          actions: ["iam:bot.tool-call", "iam:document.read"].map((name) => ({
+            name,
+            principals: ["Iam::User"],
+            resources: ["Iam::Org"],
+          })),
+        },
+      ],
+    },
+  },
   { path: "/orgs/acme/audit-records", guarded: true, body: acmeAuditPage },
   { path: "/orgs/acme/events", guarded: true, body: { events: [] } },
   {
@@ -788,6 +805,10 @@ export const handlers = [
       params: Promise.resolve({ name: String(params.name) }),
     });
   }),
+  http.get("*/reads/statuses", async ({ request }) => {
+    const { GET } = await import("@/app/reads/statuses/route");
+    return GET(request);
+  }),
   http.get(`${API_URL}/v1/orgs/:org/seats`, () =>
     HttpResponse.json({ seats: [] }),
   ),
@@ -826,6 +847,23 @@ export const handlers = [
           : [],
     });
   }),
+  // A check stores nothing: it says what a save would refuse, and reads
+  // no choices out of any text, as of a policy only code can edit.
+  http.post(
+    `${API_URL}/v1/orgs/acme/iam-policies/check`,
+    async ({ request }) => {
+      const { kind, text } = (await request.json()) as {
+        kind: "guardrail" | "permit";
+        text?: string;
+      };
+      const refusal = refusedBody({ kind, text: text ?? "" });
+      return HttpResponse.json(
+        refusal === null
+          ? { problems: [] }
+          : { problems: [{ message: refusal, line: 1, column: 1 }] },
+      );
+    },
+  ),
   http.post(`${API_URL}/v1/orgs/acme/iam-policies`, async ({ request }) => {
     const { name, body } = PolicyWrite.parse(await request.json());
     const refusal = refusedBody(body);

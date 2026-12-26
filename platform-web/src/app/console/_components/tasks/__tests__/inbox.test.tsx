@@ -20,9 +20,11 @@ import {
 } from "@/testing/mocks/cowork-tasks";
 import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
+import { askedBeside } from "@/testing/beside";
 import { server } from "@/testing/setup";
 
 import { Toasts } from "../../cowork/toasts";
+import { forgetStatuses } from "../../use-statuses";
 import { Inbox } from "../inbox";
 
 vi.mock("next/link", () => import("@/testing/next-link"));
@@ -53,6 +55,7 @@ const inbox = () =>
   draw(
     <>
       <Inbox
+        org="acme"
         person={ME}
         initialTab="tasks"
         download="http://site.test/download"
@@ -105,6 +108,18 @@ describe("the Inbox", () => {
     expect(screen.getByRole("tab", { name: /Tasks/ })).toHaveTextContent(
       "Tasks1",
     );
+  });
+
+  it("asks how the shown organization's members stand beside its tasks", async () => {
+    answerTasks(tasks());
+    // An answer a test before this one left pending would stand in.
+    forgetStatuses();
+    const beside = askedBeside("*/v1/me/cowork/tasks", "/reads/statuses");
+
+    inbox();
+
+    expect(await screen.findByText("Review the plan")).toBeInTheDocument();
+    expect(beside()).toBe(true);
   });
 
   it("narrows both lists to one organization", async () => {
