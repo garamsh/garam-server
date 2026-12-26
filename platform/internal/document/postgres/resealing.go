@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
@@ -202,6 +203,14 @@ var sealedTables = []table{
 		columns: []column{{"words", chat.ColumnStepWords, asGiven}, {"output", chat.ColumnStepOutput, asGiven}},
 		scope:   &seal.Conversations,
 	},
+	// What an organization applied of its skills, which was never in
+	// plaintext. A row names its organization, so it is reached when
+	// its page is gone.
+	{
+		name: "org_skill_versions", from: "org_skill_versions t", lock: "t", stays: true,
+		owner: "t.org_grn", page: "t.page_id", key: "t.page_id", sub: "t.version", row: "t.version::text",
+		columns: []column{{"name", colSkillName, asGiven}, {"summary", colSkillSummary, asGiven}, {"body", colSkillBody, asGiven}},
+	},
 	// A person's webhooks and the requests that wait at them, which were
 	// never in plaintext.
 	{
@@ -214,6 +223,13 @@ var sealedTables = []table{
 		owner: "b.owner_grn", person: true, page: "t.webhook_id", key: "t.id", sub: "0", row: "t.id::text",
 		columns: []column{{"event_sealed", webhook.ColumnEvent, asGiven}, {"body_sealed", webhook.ColumnBody, asGiven}},
 		scope:   &seal.Webhooks,
+	},
+	{
+		name: "bot_work_names", from: "bot_work_names t", lock: "t", stays: true,
+		owner: "t.owner_grn", person: true, page: "t.row_id", key: "t.row_id", sub: "0",
+		// As botwork binds a name: the owner, the bot and the row.
+		row:     "t.owner_grn || ' ' || t.bot_grn || ' ' || t.row_id::text",
+		columns: []column{{"name_sealed", botwork.ColumnName, asGiven}}, scope: &seal.WorkNames, unnamed: true,
 	},
 }
 

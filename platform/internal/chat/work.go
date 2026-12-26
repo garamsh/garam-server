@@ -233,6 +233,10 @@ func workName(s string) string {
 	return cutRunes(strings.Join(strings.Fields(drawnLine(s)), " "), workNameRunes)
 }
 
+// DrawnName is s as the name of a work is kept: its characters that
+// draw something, on one line.
+func DrawnName(s string) string { return workName(s) }
+
 // drawnLine is s on one line of the characters that draw something.
 func drawnLine(s string) string {
 	return strings.Map(func(c rune) rune {

@@ -34,8 +34,8 @@ const (
 	NodeChatRoom = cowork.PageKindChatRoom
 )
 
-// Reserved names the one top page garam keeps for every organization;
-// a member neither makes, moves, renames nor trashes it.
+// Reserved names a top page garam keeps for an organization; a member
+// neither makes, moves, renames nor trashes it.
 type Reserved string
 
 // ReservedMemory holds the bots' memory, a home page for each bot. A
@@ -43,8 +43,15 @@ type Reserved string
 // owner's (#2889).
 const ReservedMemory Reserved = "memory"
 
-// MemoryTitle is the title of the reserved top page.
-const MemoryTitle = ".memory"
+// ReservedSkills holds the pages an organization's skills are written
+// as (ADR-0429). Members read it and file pages under it.
+const ReservedSkills Reserved = "skills"
+
+// The titles of the reserved top pages.
+const (
+	MemoryTitle = ".memory"
+	SkillsTitle = "Skills"
+)
 
 // The limits of the tree, beside MaxContentBytes for a body.
 const (
@@ -73,8 +80,9 @@ var (
 	ErrIntoSelf = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.into_itself", "a page does not move into itself or a page under it", nil)
 	ErrQuery    = errorx.NewWithCode(errorx.KindInvalidArgument, "cowork.query", fmt.Sprintf("a search is 1 to %d characters", MaxSearchRunes), nil)
 	ErrReserved = errorx.NewWithCode(errorx.KindPermissionDenied, "cowork.reserved",
-		"the bots' memory is kept by garam: it is not made, moved, renamed or deleted, "+
-			"nothing is filed in it here, and what is in the trash is restored before it is changed", nil)
+		"garam keeps this page: it is not made, moved, renamed or deleted, nothing but a page is filed "+
+			"under the skills' page and nothing under the bots' memory, and what is in the trash is restored "+
+			"before it is changed", nil)
 	ErrUnknownNode    = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown", "no such page", nil)
 	ErrUnknownParent  = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_parent", "no such page to go under", nil)
 	ErrUnknownAfter   = errorx.NewWithCode(errorx.KindNotFound, "cowork.unknown_after", "the page to follow is not among its new siblings", nil)
@@ -139,7 +147,7 @@ type Node struct {
 	Position string
 	Title    string
 	Kind     NodeKind
-	// Reserved is set on the one page garam keeps.
+	// Reserved is set on a page garam keeps.
 	Reserved   Reserved
 	Body       string
 	Properties Properties

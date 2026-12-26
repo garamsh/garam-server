@@ -104,7 +104,7 @@ Dockerfile under `deploy/local/`.
 
 - Sources: `deploy/local/Dockerfile:51-77`,
   `deploy/local/Dockerfile.policy:36-50`,
-  `deploy/local/Dockerfile.web:40-72`. The uid of `node` is the chart
+  `deploy/local/Dockerfile.web:45-77`. The uid of `node` is the chart
   README's (`deploy/charts/garam/README.md` §What it renders), not read
   from the base image.
 - `garam/server` and `garam/policy` are scratch images
@@ -116,13 +116,13 @@ Dockerfile under `deploy/local/`.
   (`deploy/local/Dockerfile.policy:20-21`,
   `policy/crates/server/src/lib.rs:87-92`).
 - The web image sets `NODE_ENV=production`, `HOSTNAME=0.0.0.0` and
-  `PORT=3000` and exposes 3000 (`deploy/local/Dockerfile.web:44,71-72`).
+  `PORT=3000` and exposes 3000 (`deploy/local/Dockerfile.web:49,76-77`).
   Its working directory is `/app/<app>` and the server is Next.js
   `output: "standalone"` (`platform-web/next.config.ts:12`,
   `site-web/next.config.ts:12`).
   The image sets placeholder `*.invalid` values for the address
   settings at build and the runtime values replace them
-  (`deploy/local/Dockerfile.web:31-32`). The local stack probes it with
+  (`deploy/local/Dockerfile.web:36-37`). The local stack probes it with
   `wget` against `/readyz`, so the node image carries a shell and
   `wget` (`deploy/local/docker-compose.yml`, the web services'
   healthchecks); the Go and Rust images carry neither.
@@ -146,8 +146,8 @@ Dockerfile under `deploy/local/`.
 ## garam/server: serve api
 
 `garam serve api` is the browser API: the operations of the API
-specification and `GET /metrics`, `/healthz` and `/readyz`, on one
-plaintext HTTP port (`serve.go:51-159`).
+specification on one plaintext HTTP port, and `GET /metrics`,
+`/healthz` and `/readyz` on a second (`serve.go`; [ADR-0426](./adr/0426-a-sign-in-start-is-bounded-by-address-and-the-go-processes-answer-metrics-on-a-port-of-their-own.md)).
 
 **Settings.**
 
@@ -155,6 +155,7 @@ plaintext HTTP port (`serve.go:51-159`).
 |---|---|---|
 | `GARAM_DATABASE_URL` | yes | exit 1, "GARAM_DATABASE_URL is required" (`connect.go:17-27`) |
 | `GARAM_HTTP_ADDR` | no | `:8080` (`serve.go:153`) |
+| `GARAM_METRICS_ADDR` | no | `:9090`; an address that cannot be listened on is refused at start (`observability.go`) |
 | `GARAM_TRANSIT_ADDR` | yes, but in development | the root key the Cowork is sealed under; refused at start where neither this nor `GARAM_COWORK_DEV_KEY_FILE` is set, or both are (`cowork.go`, `coworkKeys`; ADR-0379) |
 | `GARAM_TRANSIT_COWORK_KEY`, `GARAM_TRANSIT_CA_FILE` | with the address | refused at start; the first is the Transit key's name, `cowork-root` |
 | `GARAM_TRANSIT_IDENTITY_FILE` or `GARAM_TRANSIT_TOKEN_FILE`; `GARAM_TRANSIT_AUTH_ROLE`, `GARAM_TRANSIT_AUTH_MOUNT`, `GARAM_TRANSIT_NAMESPACE`, `GARAM_TRANSIT_MOUNT` | as for `serve machine` | as for `serve machine`; the chart renders the identity file, a token of the pod's service account, unless told otherwise |
@@ -165,7 +166,7 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_COWORK_FILE_KEEP` | no | `168h`; a positive duration |
 | `GARAM_SESSION_TTL` | no | `168h`; an unparsable value is refused (`serve.go:81-83`) |
 | `GARAM_COOKIE_SECURE` | no | `true`; an unparsable value is refused (`serve.go:85`) |
-| `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up and a failed password sign-in are counted against, so behind the site everybody shares one address's bounds: list the site before it takes sign-ins, and only addresses nobody else sends from; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353, ADR-0415) |
+| `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up and a failed password sign-in are counted against, and a request to a webhook, so behind the site everybody shares one address's bounds: list the site before it takes sign-ins, and only addresses nobody else sends from; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353, ADR-0415) |
 | `GARAM_API_EDGE_PROXIES` | no | nothing others send through too is in front of the listed proxies; where a CDN is, its ranges go here and not there, since one of them is passed once (`serve.go`; ADR-0415) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL` | no | no Google sign-in; the first two are set together or neither (`serve.go:215-234`) |
 | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_FILE`, `APPLE_REDIRECT_URL` | no | no Apple sign-in; all five are set together or neither, and the key is read and parsed at start (`serve.go`, `appleProvider`; ADR-0235) |
@@ -179,11 +180,12 @@ plaintext HTTP port (`serve.go:51-159`).
 | `GARAM_IDENTITY_CLIENTS` | no | no client signs in by the authorization code, the console and the desktop app included, and `/oauth/authorize` refuses every request as an unknown client; the chart renders it with the issuer (`platform/internal/identity/clients.go`; garam ADR-0340) |
 | `GARAM_MACHINE_ISSUER` | with the root file | an identity issuer equal to it is refused (`identity.go:26-56`); with `GARAM_MACHINE_SERVER_ROOT_FILE` set it is required, and answered as the machine listener's URL and origin beside each registration token (`connection.go`, `instanceConnection`; garam#2996) |
 | `GARAM_MACHINE_SERVER_ROOT_FILE` | no | no connection is answered beside a registration token; set, the issuer above is required and a file holding no certificate is refused at start (`connection.go`, `instanceConnection`) |
-| `GARAM_MAIL_SMTP_HOST` | no | no mail: an invitation with an address answers 409 `mail_unconfigured`, and every other `GARAM_MAIL_*` set is refused at start (`platform/internal/cli/mail.go`; ADR-0359) |
+| `GARAM_MAIL_SMTP_HOST` | no | no mail: an invitation with an address answers 409 `mail_unconfigured`, and every other `GARAM_MAIL_*` but the console URL set is refused at start (`platform/internal/cli/mail.go`; ADR-0359) |
 | `GARAM_MAIL_SMTP_PORT` | no | `587` |
 | `GARAM_MAIL_SMTP_USERNAME` | no | no SMTP authentication; set with no password, or a password with no username, is refused at start (`platform/internal/mail/smtp`) |
 | `GARAM_MAIL_SMTP_PASSWORD`, `GARAM_MAIL_SMTP_PASSWORD_FILE` | with the username | refused at start where both are set; the file is read at start |
-| `GARAM_MAIL_FROM`, `GARAM_MAIL_CONSOLE_URL` | with the host | refused at start where either is missing; the console URL is where a mailed link points |
+| `GARAM_MAIL_FROM` | with the host | refused at start where it is missing |
+| `GARAM_MAIL_CONSOLE_URL` | with the host | refused at start where it is missing with the host, or is no origin; the console's origin, which a mailed link opens. Without it a person's webhooks answer 503, since their addresses begin with it (garam ADR-0428) |
 | `GARAM_MAIL_REPLY_TO` | no | no Reply-To header |
 | `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
 | `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
@@ -215,8 +217,9 @@ are `serve machine`'s, by the same rules: the identity file is read at
 start and at each login, and the token file on every call, so a token
 file not yet written fails a request and not the start.
 
-**Listeners.** One: `GARAM_HTTP_ADDR`, HTTP, plaintext, no TLS. Callers
-are browsers through the site's and the console's `/api` proxy
+**Listeners.** Two, both HTTP, plaintext, no TLS:
+`GARAM_METRICS_ADDR`, for the probes and `/metrics`, and
+`GARAM_HTTP_ADDR`, whose callers are browsers through the site's and the console's `/api` proxy
 (`src/proxy.ts` of `site-web` and of `platform-web`). Either logs a
 request it could not hand on by its route and the failure's code alone,
 such as `Failed to proxy /api/v1/orgs/{org}: ECONNREFUSED`, and never by
@@ -225,7 +228,7 @@ Read timeout 30s, a request body bounded at 1 MiB and a file of the
 Cowork or of an order at 8 MiB, keep-alives off (`cli.go:263,273`,
 `serve.go:168-176,200`).
 
-**Probes.** `/healthz` and `/readyz` on the same port. Readiness is
+**Probes.** `/healthz` and `/readyz` on the metrics port. Readiness is
 bounded at 2s and reports the database
 (`platform/internal/health/health.go:17-72`, `serve.go:156,236-260`).
 What readiness reports is
@@ -266,6 +269,7 @@ owner's states the rule on what may stand in front of it.
 | `GARAM_DATABASE_URL` | yes | exit 1 (`connect.go:17-27`) |
 | `GARAM_MACHINE_ADDR` | no | `:8443` (`machine.go:142`) |
 | `GARAM_MACHINE_HEALTH_ADDR` | no | `:8444` (`machine.go:146`) |
+| `GARAM_METRICS_ADDR` | no | `:9090`, as for `serve api` |
 | `GARAM_MACHINE_TLS_CERT_FILE` | yes | refused at start (`machine.go:400`) |
 | `GARAM_MACHINE_TLS_KEY_FILE` | yes | refused at start (`machine.go:400`) |
 | `GARAM_MACHINE_SERVER_ROOT_FILE` | yes | refused at start (`machine.go:404-414`) |
@@ -307,7 +311,10 @@ owner's states the rule on what may stand in front of it.
   - `GARAM_CA_KEY_FILE`: owner-only, hex
     (`platform/internal/ca/sealer.go:80-95`).
   - `GARAM_POLICY_SIGNING_KEY_FILE`: owner-only RSA PEM, 2048 to 4096
-    bits (`platform/internal/signer/signer.go:68-76`).
+    bits (`platform/internal/signer/signer.go:68-76`). A bot's next-message
+    suggestion (ADR-0423) is sealed from it, so `serve api` and `serve
+    machine` must hold the same key: with two, the suggestion is dropped
+    and a warning logged, and nothing else changes.
   - `GARAM_TRANSIT_TOKEN_FILE`: owner-only
     (`platform/internal/message/transit/tokens.go:44`).
   - `GARAM_TRANSIT_IDENTITY_FILE`: its group may read it, and root may
@@ -328,8 +335,9 @@ owner's states the rule on what may stand in front of it.
   30s, body bound 1 MiB (`machine.go:347-352`). Callers: bots;
   codehub at `/oauth/token` and `/oauth/introspect` (§codehub as a
   caller).
-  `GARAM_MACHINE_HEALTH_ADDR`: HTTP, plaintext, `/healthz`, `/readyz`
-  (database) and `/metrics` (`machine.go:146-155`).
+  `GARAM_MACHINE_HEALTH_ADDR`: HTTP, plaintext, `/healthz` and
+  `/readyz` (database). `GARAM_METRICS_ADDR`: HTTP, plaintext,
+  `/metrics` (`machine.go`).
 - **Assertion audience.** An installation's assertion names as `aud`
   `GARAM_IDENTITY_ISSUER` as the only value, with `typ`
   `client-authentication+jwt` or `JWT`. An `aud` naming the endpoint's
@@ -546,7 +554,7 @@ has one: both compare it, so a file of another environment is refused.
 ## garam/console
 
 `garam/console` is the web app a signed-in person uses, Next.js on port
-3000 (`deploy/local/Dockerfile.web:44,71-72`).
+3000 (`deploy/local/Dockerfile.web:49,76-77`).
 
 | Setting | Required | If unset |
 |---|---|---|
@@ -556,7 +564,7 @@ has one: both compare it, so a file of another environment is refused.
 | `GARAM_ACCOUNT_DELETION` | no | off: the Sign-ins page offers no deletion; the api has the same variable, and the chart sets both from `api.accountDeletion` |
 
 - All three are read when a request arrives and not at build
-  (`env.ts:13-16`, `deploy/local/Dockerfile.web:26-32`). `GARAM_API_URL`
+  (`env.ts:13-16`, `deploy/local/Dockerfile.web:31-37`). `GARAM_API_URL`
   is the address the api answers at from inside the deployment; the
   browser never sees it (`env.ts:6-8`).
 - **Files.** None.
@@ -985,9 +993,15 @@ one space with `--owner <GRN>`; `serve api` seals the rows again and
 deletes the old keys, and `garam cowork status` shows how far it is.
 
 While a deployment is gone back to a release that has no
-`bot_chat_works` and `bot_chat_steps` (before migration 000222), no
-space key is rotated: that release seals none of their rows again and
-deletes the old key, after which their words do not open.
+`bot_chat_works` and `bot_chat_steps` (before migration 000222), or no
+`bot_work_names` (before migration 000227), no space key is rotated:
+that release seals none of their rows again and deletes the old key,
+after which what they hold does not open.
+
+While a deployment is gone back to a release that has no
+`org_skill_versions` (before migration 000230), no space key is rotated
+either: that release seals none of its rows again, and the database
+refuses to delete the key they are under.
 
 **A key that does not open.** `garam cowork status` ends its line with
 `does not open: data_loss`, and `serve api` logs `the sealing goes past

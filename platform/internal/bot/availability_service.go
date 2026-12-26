@@ -25,6 +25,13 @@ type AvailabilityStore interface {
 	// BotPlace answers the instance the live Bot declaration bot names
 	// is placed on, or ErrBotNotFound.
 	BotPlace(ctx context.Context, bot grn.GRN) (grn.GRN, error)
+	// BotPlaces answers, for many bots at once, the instance each is
+	// placed on, with the store's time now. A bot no live Bot
+	// declaration names is left out.
+	BotPlaces(ctx context.Context, bots []grn.GRN) (map[grn.GRN]grn.GRN, time.Time, error)
+	// ReportArrivals answers the report kept of each of places that
+	// has one, by place.
+	ReportArrivals(ctx context.Context, places []grn.GRN) (map[grn.GRN]ReportArrival, error)
 	// EvaluateAvailability judges every live Bot declaration of g on
 	// its kept report and contact by the store's clock, writes each
 	// judgement that differs from the kept one in status or reason with
@@ -43,6 +50,17 @@ type AvailabilityStore interface {
 // system records (ADR-0193); app.Store is one.
 type ContactReader interface {
 	LastContact(ctx context.Context, g grn.GRN) (*time.Time, error)
+	// LastContacts answers the latest contact of each of gs that has
+	// made one.
+	LastContacts(ctx context.Context, gs []grn.GRN) (map[grn.GRN]time.Time, error)
+}
+
+// ReportArrival is the report kept of one place and when it arrived by
+// the store's clock, or why it cannot be read.
+type ReportArrival struct {
+	Report     *Report
+	ReceivedAt time.Time
+	Err        error
 }
 
 // AvailabilityConfig holds what an AvailabilityService waits on.
@@ -148,6 +166,56 @@ func (a *AvailabilityService) Watch(ctx context.Context, bot grn.GRN, after *int
 			return Availability{}, errorx.Wrap(ctx.Err(), "watch availability", errorx.KindCanceled)
 		}
 	}
+}
+
+// Judged answers the verdict of each of bots, judged now, for a list
+// that shows many at once. It reads the store the same number of times
+// however many there are, waits for nothing, spends none of a bot's
+// reads and keeps no judgement: Read, a report and Sweep do that. A bot
+// named by no live Bot declaration of its organization is left out, and
+// so is one whose facts cannot be read, which warn is told of.
+func (a *AvailabilityService) Judged(ctx context.Context, bots []grn.GRN, warn func(grn.GRN, error)) (map[grn.GRN]Verdict, error) {
+	verdicts := make(map[grn.GRN]Verdict, len(bots))
+	if len(bots) == 0 {
+		return verdicts, nil
+	}
+	places, now, err := a.store.BotPlaces(ctx, bots)
+	if err != nil {
+		return nil, err
+	}
+	held := make([]grn.GRN, 0, len(places))
+	seen := map[grn.GRN]bool{}
+	for b, place := range places {
+		if place.Organization != b.Organization {
+			delete(places, b)
+			continue
+		}
+		if !seen[place] {
+			seen[place] = true
+			held = append(held, place)
+		}
+	}
+	contacts, err := a.contacts.LastContacts(ctx, held)
+	if err != nil {
+		return nil, err
+	}
+	reports, err := a.store.ReportArrivals(ctx, held)
+	if err != nil {
+		return nil, err
+	}
+	for b, place := range places {
+		kept := reports[place]
+		if kept.Err != nil {
+			warn(b, kept.Err)
+			continue
+		}
+		evidence := AvailabilityEvidence{Report: kept.Report, ReceivedAt: kept.ReceivedAt}
+		if at, ok := contacts[place]; ok {
+			evidence.LastContactAt = &at
+		}
+		verdicts[b] = Judge(b.Identifier, evidence, now)
+	}
+	return verdicts, nil
 }
 
 // Known answers nil where a live Bot declaration of the bot's

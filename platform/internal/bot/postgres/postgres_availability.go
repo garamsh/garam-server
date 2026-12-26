@@ -38,6 +38,67 @@ func (s *Store) BotPlace(ctx context.Context, botGRN grn.GRN) (grn.GRN, error) {
 	return storedGRN(place)
 }
 
+// BotPlaces answers the instance each live Bot declaration of bots is
+// placed on, in one query, at the database's time.
+func (s *Store) BotPlaces(ctx context.Context, bots []grn.GRN) (map[grn.GRN]grn.GRN, time.Time, error) {
+	named := make(map[string]grn.GRN, len(bots))
+	grns := make([]string, 0, len(bots))
+	for _, g := range bots {
+		if g != bot.BotGRN(g.Organization, g.Identifier) {
+			continue
+		}
+		named[g.String()] = g
+		grns = append(grns, g.String())
+	}
+	rows, err := s.q.ListBotPlaces(ctx, grns)
+	if err != nil {
+		return nil, time.Time{}, pgxerr.Classify(err, "list bot places", nil, nil)
+	}
+	var now time.Time
+	places := make(map[grn.GRN]grn.GRN, len(rows))
+	for _, r := range rows {
+		place, err := storedGRN(r.InstanceGrn)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		places[named[r.Grn]], now = place, r.JudgedAt.Time.UTC()
+	}
+	return places, now, nil
+}
+
+// ReportArrivals reads the reports kept of places in one query. One
+// that does not decode carries its error, so it costs its own place
+// alone.
+func (s *Store) ReportArrivals(ctx context.Context, places []grn.GRN) (map[grn.GRN]bot.ReportArrival, error) {
+	named := make(map[string]grn.GRN, len(places))
+	grns := make([]string, 0, len(places))
+	for _, g := range places {
+		named[g.String()] = g
+		grns = append(grns, g.String())
+	}
+	rows, err := s.q.ListReportArrivals(ctx, grns)
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list report arrivals", nil, nil)
+	}
+	arrivals := make(map[grn.GRN]bot.ReportArrival, len(rows))
+	for _, r := range rows {
+		report, err := decodeReport(r.Report)
+		arrivals[named[r.InstanceGrn]] = bot.ReportArrival{
+			Report: report, ReceivedAt: r.ReceivedAt.Time, Err: err,
+		}
+	}
+	return arrivals, nil
+}
+
+// decodeReport reads a kept report.
+func decodeReport(kept []byte) (*bot.Report, error) {
+	var r bot.Report
+	if err := json.Unmarshal(kept, &r); err != nil {
+		return nil, errorx.Wrap(err, "decode report", errorx.KindDataLoss)
+	}
+	return &r, nil
+}
+
 // EvaluateAvailability judges every live Bot declaration of g at the
 // database's time, in one transaction holding g's row.
 func (s *Store) EvaluateAvailability(ctx context.Context, g grn.GRN, contact *time.Time) error {
@@ -56,11 +117,11 @@ func (s *Store) EvaluateAvailability(ctx context.Context, g grn.GRN, contact *ti
 		case err != nil:
 			return pgxerr.Classify(err, "get report arrival", nil, nil)
 		default:
-			var r bot.Report
-			if err := json.Unmarshal(kept.Report, &r); err != nil {
-				return errorx.Wrap(err, "decode report", errorx.KindDataLoss)
+			r, err := decodeReport(kept.Report)
+			if err != nil {
+				return err
 			}
-			evidence.Report, evidence.ReceivedAt = &r, kept.ReceivedAt.Time
+			evidence.Report, evidence.ReceivedAt = r, kept.ReceivedAt.Time
 		}
 		for _, id := range ids {
 			if err := judgeOne(ctx, q, g, id, bot.Judge(id, evidence, now), now); err != nil {

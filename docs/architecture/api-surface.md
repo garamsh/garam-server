@@ -49,8 +49,9 @@ repeated. A second copy is a second thing to keep true.
 | Browser-facing HTTP | `garam serve api` | garam's `api/openapi.yaml` | a signed-in person, through the web app's same-origin `/api/*` rewrite (ADR-0009) |
 | Machine | `garam serve machine` | garam's `api/machine.yaml` | an operator or a bot presenting a token garam issued (ADR-0100, ADR-0118) |
 | Cluster connection | `garam serve machine`, on the machine listener, under `/cluster-connection/v1alpha1/` | `platform/api/cluster-connection/v1alpha1/openapi.yaml`, garam-bot-operator's, vendored (ADR-0186) | a connected cluster's connector, an instance of `garam-bot-connector`: registering with no token, then presenting an instance's token (ADR-0184, ADR-0192) |
-| Probes | every serve command, and the web app | no specification | anything that can open the port (ADR-0021, ADR-0023) |
-| Metrics | `garam serve api`, on the listener it already runs, and `garam serve machine`, on its probe port | no specification | anything that can open the port (§Not decided) |
+| Probes | every serve command, and the web app; `serve api` on its metrics port | no specification | anything that can open the port (ADR-0021, ADR-0023, ADR-0426) |
+| Metrics | `garam serve api` and `garam serve machine`, each on a second port (`GARAM_METRICS_ADDR`) | no specification | anything that can open the port (ADR-0426) |
+| Webhooks | `garam serve api`, at `POST /v1/webhooks/{webhook}` on its listener | `openapi.yaml`, `receiveWebhook` | whoever holds the secret of a person's webhook, such as GitHub, with no session or token: the signature of the body is what is checked; reached through the console's `/api` proxy ([users.md](./users.md) §Webhooks of a person's automations) |
 | Mail events | `garam serve api`, at `POST /mail/sns` on its listener, where mail event topics are configured | no specification | Amazon SNS, posting a message it signed for a topic garam names; reached through the console's `/api` proxy ([ADR-0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)) |
 
 The first two are separate processes
@@ -120,13 +121,15 @@ rather than a provider
 Starting a login, by `GET` or by the `POST` that names where it lands,
 its callback, the provider list, reading an invitation, registering
 an account from one, signing in with a password, and the device
-grant's code and token requests carry no credential, as do the probes
-and metrics this process serves from the same router. Which operations
+grant's code and token requests carry no credential. Which operations
 those are is read from garam's `api/openapi.yaml` rather than
 remembered: an operation carrying `security: []` opts out of the session
 requirement, cookie or bearer, the file applies to every other one. The
 login write rate is bounded at the store
-([ADR-0030](./adr/0030-the-login-write-rate-is-bounded-at-the-store.md)).
+([ADR-0030](./adr/0030-the-login-write-rate-is-bounded-at-the-store.md)),
+and starting a login or asking for a device code is bounded by client
+as well
+([ADR-0426](./adr/0426-a-sign-in-start-is-bounded-by-address-and-the-go-processes-answer-metrics-on-a-port-of-their-own.md)).
 The same session is accepted as `Authorization: Bearer <token>` wherever
 the cookie is, which is how the CLI presents its own, and a request
 carrying an `Authorization` header is read by that header alone. The CLI
@@ -766,6 +769,14 @@ from the two specifications, `platform/internal/api` and
 output and the specifications disagree. A path, a parameter or a model
 therefore cannot diverge from the file describing it.
 
+An operation a specification states and this server does not build yet
+is named under `exclude-operation-ids` in the listener's generator
+configuration (`platform/api/oapi-codegen.yaml`,
+`platform/api/machine-codegen.yaml`). No route is generated for it, so
+it answers as a path the listener does not serve: 404 with no problem
+body, which a client reads as "this server has no such operation"
+rather than "no such thing".
+
 It is authority over the shape of what the listener serves, and not
 over the whole of what a caller can meet. Each specification states two
 limits on itself, in the file rather than here, because the reader they
@@ -838,7 +849,8 @@ probes have no specification at all: their paths, and the
 ports they answer on, are interface rather than implementation, so
 changing one supersedes the ADR that set it instead of editing a handler
 (ADR-0021, [ADR-0023](./adr/0023-web-probes.md)). The metrics surface is
-fixed by nothing at all (§Not decided).
+fixed by nothing at all; [ADR-0426](./adr/0426-a-sign-in-start-is-bounded-by-address-and-the-go-processes-answer-metrics-on-a-port-of-their-own.md)
+decides which port answers it.
 
 ## What nothing checks
 
@@ -977,19 +989,13 @@ an author having read this far, which is weaker than a check;
   changes an endpoint now has a responsibility document to be paired
   with — and leaves the half only a rule can. What that rule should say
   is the index's to decide and not this document's.
-- **What decides the metrics surface.** `/metrics` is served by `garam
-  serve api` and `garam serve machine` (§The surfaces) and decided by no
-  ADR: every ADR that names it treats it as a surface that already
-  exists. ADR-0014 and ADR-0017 name it as the shape a listener of its
-  own follows, ADR-0021 puts the probes on the listener its metrics
-  already use, and ADR-0030 counts it among the paths that write nothing
-  — context and reasoning, never a decision. `garam serve machine` is
-  the exception: it serves `/metrics` on its probe port because
-  ADR-0100's migration plan gated removing the certificate path on a
-  count of the listener's requests by how each authenticated,
-  `garam_machine_requests_total`
-  (`platform/internal/cli/machine_token.go`). That decides that this
-  process exposes the count, and nothing about what `serve api` exposes.
+- **What the metrics surface carries.** `/metrics` is served by `garam
+  serve api` and `garam serve machine` on a port of their own (§The
+  surfaces, [ADR-0426](./adr/0426-a-sign-in-start-is-bounded-by-address-and-the-go-processes-answer-metrics-on-a-port-of-their-own.md)), and no ADR decides what either exposes beyond the
+  count `garam serve machine` keeps of its requests by how each
+  authenticated, `garam_machine_requests_total`
+  (`platform/internal/cli/machine_token.go`), which ADR-0100's migration
+  plan gated removing the certificate path on.
 - **Whether anything outside the cluster reaches any listener.** The
   chart renders four `ClusterIP` Services and refuses to offer a value
   that would expose one (ADR-0042), so exposure is the deployment's
@@ -1042,6 +1048,9 @@ document owes an update.
   login's state is a record the callback spends
 - [ADR-0030](./adr/0030-the-login-write-rate-is-bounded-at-the-store.md)
   — the login write rate is bounded at the store
+- [ADR-0426](./adr/0426-a-sign-in-start-is-bounded-by-address-and-the-go-processes-answer-metrics-on-a-port-of-their-own.md)
+  — a sign-in start is bounded by client, and metrics and `serve api`'s
+  probes answer on a port of their own
 - [ADR-0035](./adr/0035-a-cross-organization-message-needs-both-organizations-consent.md)
   — a cross-organization message needs both organizations' consent
 - [ADR-0036](./adr/0036-a-secret-in-garam-is-a-reference-not-a-value.md)

@@ -29,6 +29,10 @@ import { seatsEnv, seatsPort } from "../../../../_components/seats/seats-port";
 import { SeatListProvider } from "../../../../_components/seats/seat-list";
 import { orgHref } from "../../../../_components/navigation";
 import { OpenMenu } from "../../../../_components/tasks/open-menu";
+import {
+  isClusterBot,
+  readStatuses,
+} from "../../../../_components/use-statuses";
 import { giveTaskFrom } from "./give-task";
 
 async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
@@ -36,6 +40,11 @@ async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
   if (found.ok) return found.data;
   throw new Error(found.message);
 }
+
+// The screen reads the teams again where this changes, so it is
+// one function for good.
+const why = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 
 // The console's answers to the Teams screen. It reads all of it in one
 // request, made when the screen asks for the teams, which it does first.
@@ -73,7 +82,22 @@ function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
       return found;
     },
     botsPartly: async () => (await screen).botsPartly,
-    presence: async () => (await screen).presence,
+    presence: async (org) => {
+      const { presence, bots } = await screen;
+      // A cluster's bot always has a mark, offline where not read.
+      const cluster = (bots ?? []).filter((bot) => isClusterBot(bot.id));
+      if (cluster.length === 0) return presence;
+      const read = await readStatuses(org).catch(() => null);
+      return [
+        ...presence.filter((one) => !isClusterBot(one.who)),
+        ...cluster.map(({ id }) => ({
+          who: id,
+          status: read?.who[id] ?? "offline",
+          label: read?.why[id] ?? translate("console.agentStatus.notChecked"),
+          doing: presence.find((one) => one.who === id)?.doing,
+        })),
+      ];
+    },
     doing: async () =>
       new Map(
         (await screen).presence.flatMap(({ who, doing }) =>
@@ -157,7 +181,7 @@ export function TeamScreen({
   const env = useMemo<TeamsEnv>(
     () => ({
       t: (word: Word, values) => translate(`teams.w.${word}`, values),
-      why: (error) => (error instanceof Error ? error.message : String(error)),
+      why,
       looks: new Map(),
       menu: <OpenMenu />,
       giveTask,

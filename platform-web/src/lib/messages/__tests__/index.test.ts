@@ -10,6 +10,8 @@ const SAME = new Set([
   "agentPage.id",
   "shared.size.kib",
   "shared.size.mib",
+  // A number alone, as the desktop writes it.
+  "skills.version",
   // Mockup 14 keeps these names in English in the Korean screens.
   "cowork.title",
   "cowork.pageTitle",
@@ -37,6 +39,7 @@ const SAME = new Set([
   "cowork.export.markdown",
   "cowork.export.pdf",
   "cowork.export.html",
+  "library.from.github",
 ]);
 
 describe("the message catalogue", () => {
@@ -59,6 +62,7 @@ describe("the message catalogue", () => {
       "seat.request.onApp",
       "seat.request.download",
       "seat.approve.older",
+      "library.mine.desktop",
     ]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)

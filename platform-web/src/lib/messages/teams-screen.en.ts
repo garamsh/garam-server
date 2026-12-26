@@ -92,4 +92,5 @@ export const teamsScreenEn = {
   "teams.w.why.unreachable":
     "the server couldn’t be reached. Try again in a moment",
   "teams.w.title": "Permissions",
+  "teams.w.team.skills": "Skills",
 };

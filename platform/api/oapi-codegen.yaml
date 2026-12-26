@@ -6,8 +6,15 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
-  # Routes of a bot's work that no handler serves yet (ADR-0418): each
-  # leaves this list as it is implemented.
+  # Routes that no handler serves yet: each leaves this list as it is
+  # implemented.
   exclude-operation-ids:
-    - reportMyWorkNames
-    - listMyWorkNames
+    # A bot's cards in the chat.
+    - askInBotChat
+    - listChatCards
+    - answerChatCard
+    - listMyChatCards
+    # Public skills, and the version of a skill in use.
+    - listPublicSkills
+    - addPublicSkill
+    - getCurrentOrgSkill

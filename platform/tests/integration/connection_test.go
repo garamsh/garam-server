@@ -198,13 +198,19 @@ func newConnectionStack(t *testing.T) *connectionStack {
 	t.Helper()
 	p := pool(t)
 	createOrgs(t, p, "connacme", "connglobex")
+	return connectionStackOver(t, p, orgRootGRN("connacme"), orgRootGRN("connglobex"))
+}
+
+// connectionStackOver is newConnectionStack over organizations p holds.
+func connectionStackOver(t *testing.T, p *pgxpool.Pool, acme, globex grn.GRN) *connectionStack {
+	t.Helper()
 	key := make([]byte, ca.KeySize)
 	_, err := rand.Read(key)
 	require.NoError(t, err)
 	sealer, err := ca.NewAESGCMSealer(key)
 	require.NoError(t, err)
 	s := &connectionStack{pool: p, provider: newOAuthProvider(t), logs: &bytes.Buffer{}, now: time.Now(),
-		acme: orgRootGRN("connacme"), globex: orgRootGRN("connglobex"), ada: grn.New(grn.RootOwner, "user", "ada")}
+		acme: acme, globex: globex, ada: grn.New(grn.RootOwner, "user", "ada")}
 	s.service = connection.NewService(connectionpg.New(p), connection.Config{
 		Providers: connection.Providers{RedirectURL: "https://garam.example/api/v1/connections/callback",
 			List: []connection.Provider{s.provider.provider("tracker", false), s.provider.provider("dynamic", true)}},

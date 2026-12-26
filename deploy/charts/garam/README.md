@@ -46,9 +46,10 @@ each of the five that run as Deployments, and a `ServiceAccount` for
 each workload a deployment names one for (§Workload identities). Each
 workload's file renders all of its own objects:
 
-- `templates/api.yaml` — `serve api`, port 8080.
+- `templates/api.yaml` — `serve api`, port 8080, probes and `/metrics`
+  on 9090.
 - `templates/machine.yaml` — `serve machine`, mTLS on 8443, probes on
-  8444.
+  8444, `/metrics` on 9090.
 - `templates/policy.yaml` — `policy serve`, gRPC over TLS on 8443,
   probes on 8091 (§The policy service).
 - `templates/policy-migrate.yaml` — `policy migrate`, a `pre-install`
@@ -71,6 +72,12 @@ workload's file renders all of its own objects:
   failed run's log is the only place its error exists. A consumer that
   renders with `helm template` receives the Job as an ordinary manifest
   and orders it itself (helm v4.2.4, the version `deploy/charts/Makefile` pins).
+
+`serve api` and `serve machine` answer `/metrics` on 9090 alone, which
+each one's Service names `metrics`; `serve api`'s probes are there too,
+and `serve machine`'s on 8444. A chart and a server image disagree on
+those ports across that change, so the chart and the `garam/server`
+image are upgraded together and rolled back together.
 
 Every workload but the two migration Jobs runs two replicas, a value
 each (`api.replicas`, `machine.replicas`, `policy.replicas`,

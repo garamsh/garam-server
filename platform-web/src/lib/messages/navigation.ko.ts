@@ -16,6 +16,7 @@ export const navigationKo: Record<keyof typeof navigationEn, string> = {
   "nav.products": "제품",
   "nav.groups": "팀",
   "nav.settings": "설정",
+  "nav.skills": "스킬",
   "nav.places": "봇 클러스터",
   "nav.connectors": "커넥터",
   "nav.permissions": "권한",

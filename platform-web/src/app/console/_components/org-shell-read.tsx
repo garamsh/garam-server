@@ -11,7 +11,8 @@ import { readChats, settle } from "./read-chats";
  * Reads what the shell above the organization's pages needs and
  * reports it: the organization's name and the caller, the caller's
  * role for the sidebar's menu, and which sections the server denies,
- * asked in one check, and the first page of the caller's chats unless
+ * asked in one check, whether the caller may apply the organization's
+ * skills, and the first page of the caller's chats unless
  * the chat is denied. The palette searches
  * by name when something is typed (`searchOrgObjects`), so no object
  * list is read here. Nothing here is a page's, so no failure reaches an
@@ -35,11 +36,26 @@ export async function OrgShellRead({
       (action) => [`${entry.segment} ${action}`, { action }] as const,
     ),
   );
-  const [orgs, session, members, may] = await Promise.all([
+  const permitted = settle(checkPermissions(slug, Object.fromEntries(checks)));
+  const sections = permitted.then((may) => {
+    const hidden = gated
+      .filter((entry) =>
+        entry.reads?.every(
+          (action) => may?.get(`${entry.segment} ${action}`) === "denied",
+        ),
+      )
+      .map((entry) => entry.segment);
+    return { may, hidden };
+  });
+  // The chats rest on what may be read and on nothing else here.
+  const [orgs, session, members, { may, hidden }, chats] = await Promise.all([
     settle(listConsoleOrgs()),
     settle(getSession()),
     settle(lookupOrgMembers(slug)),
-    settle(checkPermissions(slug, Object.fromEntries(checks))),
+    sections,
+    sections.then(({ hidden }) =>
+      hidden.includes("chat") ? null : readChats(slug),
+    ),
   ]);
 
   const name =
@@ -51,14 +67,6 @@ export async function OrgShellRead({
     user && members?.status === "ok"
       ? members.data.find((member) => member.userGrn === user.grn)
       : undefined;
-  const hidden = gated
-    .filter((entry) =>
-      entry.reads?.every(
-        (action) => may?.get(`${entry.segment} ${action}`) === "denied",
-      ),
-    )
-    .map((entry) => entry.segment);
-  const chats = hidden.includes("chat") ? null : await readChats(slug);
 
   const missed =
     orgs?.status !== "ok" ||

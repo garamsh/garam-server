@@ -51,6 +51,27 @@ func (q *Queries) ChatContext(ctx context.Context, arg ChatContextParams) (ChatC
 	return i, err
 }
 
+const chatSuggests = `-- name: ChatSuggests :one
+SELECT NOT EXISTS (
+    SELECT 1 FROM org_chat_settings
+    WHERE org_grn = $1 AND owner_grn = $2 AND conversation = $3 AND suggest_off
+) AS suggests
+`
+
+type ChatSuggestsParams struct {
+	OrgGrn       string
+	OwnerGrn     string
+	Conversation string
+}
+
+// On until the person turned it off.
+func (q *Queries) ChatSuggests(ctx context.Context, arg ChatSuggestsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, chatSuggests, arg.OrgGrn, arg.OwnerGrn, arg.Conversation)
+	var suggests bool
+	err := row.Scan(&suggests)
+	return suggests, err
+}
+
 const chatTurnForReply = `-- name: ChatTurnForReply :one
 SELECT t.org_grn, m.sender_grn, t.message_id, t.reply_id, t.reply_is_notice, r.sent_at AS reply_sent_at,
     t.claim_id,
@@ -330,7 +351,7 @@ func (q *Queries) DeleteChatMarks(ctx context.Context, arg DeleteChatMarksParams
 
 const deleteChatSettings = `-- name: DeleteChatSettings :exec
 DELETE FROM org_chat_settings
-WHERE org_grn = $1 AND owner_grn = $2 AND conversation = $3
+WHERE org_grn = $1 AND owner_grn = $2 AND conversation = $3 AND NOT suggest_off
 `
 
 type DeleteChatSettingsParams struct {
@@ -473,12 +494,18 @@ func (q *Queries) EndChatTurn(ctx context.Context, arg EndChatTurnParams) (EndCh
 }
 
 const endStoppedChatTurns = `-- name: EndStoppedChatTurns :exec
-UPDATE bot_chat_turns SET completed_at = now()
-WHERE completed_at IS NULL AND stopped_at <= now() - $1::interval
+UPDATE bot_chat_turns SET completed_at = now() WHERE id IN (
+    SELECT s.id FROM bot_chat_turns s
+    WHERE s.completed_at IS NULL AND s.stopped_at <= now() - $1::interval
+    ORDER BY s.message_seq
+    FOR UPDATE SKIP LOCKED
+)
 `
 
 // Ends the stopped turns whose time for a last report is past, with no
 // notice: the work says they were stopped.
+// A row another transaction holds is left to the next pass: two passes,
+// or a pass and a deletion, lock no rows in opposite orders.
 func (q *Queries) EndStoppedChatTurns(ctx context.Context, grace pgtype.Interval) error {
 	_, err := q.db.Exec(ctx, endStoppedChatTurns, grace)
 	return err
@@ -1626,6 +1653,25 @@ func (q *Queries) RepeatedQuotes(ctx context.Context, arg RepeatedQuotesParams) 
 	return items, nil
 }
 
+const resetChatSettings = `-- name: ResetChatSettings :exec
+UPDATE org_chat_settings
+SET name = '', archived = false
+WHERE org_grn = $1 AND owner_grn = $2 AND conversation = $3
+`
+
+type ResetChatSettingsParams struct {
+	OrgGrn       string
+	OwnerGrn     string
+	Conversation string
+}
+
+// What is left of a deleted chat's settings is that its suggestions are
+// stopped (ADR-0423).
+func (q *Queries) ResetChatSettings(ctx context.Context, arg ResetChatSettingsParams) error {
+	_, err := q.db.Exec(ctx, resetChatSettings, arg.OrgGrn, arg.OwnerGrn, arg.Conversation)
+	return err
+}
+
 const resolvesParticipant = `-- name: ResolvesParticipant :one
 SELECT (
     EXISTS (SELECT 1 FROM org_members m WHERE m.org_grn = $1 AND m.user_grn = $2)
@@ -1649,11 +1695,13 @@ func (q *Queries) ResolvesParticipant(ctx context.Context, arg ResolvesParticipa
 }
 
 const setChatSettings = `-- name: SetChatSettings :exec
-INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, name, archived)
-VALUES ($1, $2, $3, COALESCE($4::text, ''), COALESCE($5::boolean, false))
+INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, name, archived, suggest_off)
+VALUES ($1, $2, $3, COALESCE($4::text, ''), COALESCE($5::boolean, false),
+        COALESCE($6::boolean, false))
 ON CONFLICT (org_grn, owner_grn, conversation)
 DO UPDATE SET name = COALESCE($4::text, s.name),
-              archived = COALESCE($5::boolean, s.archived)
+              archived = COALESCE($5::boolean, s.archived),
+              suggest_off = COALESCE($6::boolean, s.suggest_off)
 `
 
 type SetChatSettingsParams struct {
@@ -1662,6 +1710,7 @@ type SetChatSettingsParams struct {
 	Conversation string
 	Name         pgtype.Text
 	Archived     pgtype.Bool
+	SuggestOff   pgtype.Bool
 }
 
 // A NULL argument leaves that setting as it is.
@@ -1672,6 +1721,7 @@ func (q *Queries) SetChatSettings(ctx context.Context, arg SetChatSettingsParams
 		arg.Conversation,
 		arg.Name,
 		arg.Archived,
+		arg.SuggestOff,
 	)
 	return err
 }
@@ -1695,7 +1745,7 @@ func (q *Queries) SetChatTurnReply(ctx context.Context, arg SetChatTurnReplyPara
 
 const spentChatTurns = `-- name: SpentChatTurns :many
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = $1 AND completed_at IS NULL
+WHERE bot_grn = $1 AND completed_at IS NULL AND stopped_at IS NULL
   AND attempts >= $2 AND claim_expires_at <= now()
 ORDER BY message_seq
 `
@@ -1729,6 +1779,8 @@ func (q *Queries) SpentChatTurns(ctx context.Context, arg SpentChatTurnsParams) 
 
 const stampSteps = `-- name: StampSteps :many
 SELECT s.step_id, md5(s::text) AS stamp FROM bot_chat_steps s
+JOIN bot_chat_works w ON w.turn_id = s.turn_id
+JOIN bot_chat_turns c ON c.id = w.turn_id AND c.claim_id = w.claim_id
 WHERE s.turn_id = $1 AND NOT s.dropped ORDER BY s.seq
 `
 
@@ -1737,6 +1789,7 @@ type StampStepsRow struct {
 	Stamp  string
 }
 
+// The stamps of the steps of the turn's present hand-out.
 func (q *Queries) StampSteps(ctx context.Context, turnID pgtype.UUID) ([]StampStepsRow, error) {
 	rows, err := q.db.Query(ctx, stampSteps, turnID)
 	if err != nil {

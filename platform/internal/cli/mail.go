@@ -25,14 +25,29 @@ import (
 // refused rather than ignored.
 var mailEnv = []envName{
 	envMailSMTPPort, envMailSMTPUsername, envMailSMTPPassword, envMailSMTPPasswordFile,
-	envMailFrom, envMailReplyTo, envMailConsoleURL, envMailEventTopics,
+	envMailFrom, envMailReplyTo, envMailEventTopics,
+}
+
+// consoleURL is the console's origin, which a mailed link opens and a
+// webhook's address begins with, or nil where GARAM_MAIL_CONSOLE_URL is
+// unset.
+func consoleURL() (*url.URL, error) {
+	set := envOr(envMailConsoleURL, "")
+	if set == "" {
+		return nil, nil
+	}
+	console, err := url.Parse(set)
+	if err != nil || (console.Scheme != "https" && console.Scheme != "http") || console.Host == "" {
+		return nil, errorx.New(errorx.KindInvalidArgument, string(envMailConsoleURL)+" is not the console's origin, such as https://garam.sh")
+	}
+	return console, nil
 }
 
 // mailSetup is what `serve api` mails invitations with and receives
 // the mail service's events on (ADR-0359). Both are nil where
 // GARAM_MAIL_SMTP_HOST is unset: no mail is sent, and an invitation is
 // handed over as a link alone.
-func mailSetup(pool *pgxpool.Pool) (*api.InvitationMail, http.Handler, error) {
+func mailSetup(pool *pgxpool.Pool, console *url.URL) (*api.InvitationMail, http.Handler, error) {
 	host := envOr(envMailSMTPHost, "")
 	if host == "" {
 		for _, e := range mailEnv {
@@ -61,8 +76,7 @@ func mailSetup(pool *pgxpool.Pool) (*api.InvitationMail, http.Handler, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	console, err := url.Parse(envOr(envMailConsoleURL, ""))
-	if err != nil || (console.Scheme != "https" && console.Scheme != "http") || console.Host == "" {
+	if console == nil {
 		return nil, nil, errorx.New(errorx.KindInvalidArgument, string(envMailConsoleURL)+" is required with "+string(envMailSMTPHost)+": the console's origin, such as https://garam.sh")
 	}
 	store := mailpg.New(pool)

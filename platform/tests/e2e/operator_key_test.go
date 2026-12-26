@@ -92,20 +92,21 @@ func TestOperatorKey_TheBuiltBinariesIssueAKeyAndExchangeItsAssertion(t *testing
 	// (ADR-0171), so what it writes reaches the service by the feed.
 	startPolicyFeed(t, garam, p.DatabaseURL)
 	apiAddr, unconfiguredAddr := freeAddr(t), freeAddr(t)
+	apiOps, unconfiguredOps := freeAddr(t), freeAddr(t)
 	machineAddr, machineHealthAddr := freeAddr(t), freeAddr(t)
 	tokenURL := "https://" + machineAddr + "/oauth/token"
 
 	serve(t, garam, "api", append([]string{
-		"GARAM_DATABASE_URL=" + p.DatabaseURL, "GARAM_HTTP_ADDR=" + apiAddr,
+		"GARAM_DATABASE_URL=" + p.DatabaseURL, "GARAM_HTTP_ADDR=" + apiAddr, "GARAM_METRICS_ADDR=" + apiOps,
 		"GARAM_MACHINE_TOKEN_URL=" + tokenURL,
-	}, apiPolicyEnv(t)...), "http://"+apiAddr+readyPath)
+	}, apiPolicyEnv(t)...), "http://"+apiOps+readyPath)
 	serve(t, garam, "api", append([]string{
-		"GARAM_DATABASE_URL=" + p.DatabaseURL, "GARAM_HTTP_ADDR=" + unconfiguredAddr,
-	}, apiPolicyEnv(t)...), "http://"+unconfiguredAddr+readyPath)
+		"GARAM_DATABASE_URL=" + p.DatabaseURL, "GARAM_HTTP_ADDR=" + unconfiguredAddr, "GARAM_METRICS_ADDR=" + unconfiguredOps,
+	}, apiPolicyEnv(t)...), "http://"+unconfiguredOps+readyPath)
 	certFile, keyFile, kekFile, rootFile := machineKeyMaterialFiles(t)
 	serve(t, garam, "machine", append([]string{
 		"GARAM_DATABASE_URL=" + p.DatabaseURL,
-		"GARAM_MACHINE_ADDR=" + machineAddr, "GARAM_MACHINE_HEALTH_ADDR=" + machineHealthAddr,
+		"GARAM_MACHINE_ADDR=" + machineAddr, "GARAM_MACHINE_HEALTH_ADDR=" + machineHealthAddr, "GARAM_METRICS_ADDR=" + freeAddr(t),
 		"GARAM_MACHINE_TLS_CERT_FILE=" + certFile, "GARAM_MACHINE_TLS_KEY_FILE=" + keyFile,
 		"GARAM_CA_KEY_FILE=" + kekFile, "GARAM_MACHINE_SERVER_ROOT_FILE=" + rootFile,
 		"GARAM_MACHINE_ISSUER=https://garam.test", "GARAM_MACHINE_TOKEN_URL=" + tokenURL,

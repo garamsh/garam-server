@@ -52,9 +52,14 @@ func TestServeAPI_AnswersWithTheSmallestDefaultPool(t *testing.T) {
 	require.NoError(t, err)
 	addr := ln.Addr().String()
 	require.NoError(t, ln.Close())
+	ln, err = net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	opsAddr := ln.Addr().String()
+	require.NoError(t, ln.Close())
 	for name, value := range map[string]string{
 		"GARAM_DATABASE_URL":            database.String(),
 		"GARAM_HTTP_ADDR":               addr,
+		"GARAM_METRICS_ADDR":            opsAddr,
 		"GARAM_POLICY_ADDR":             "127.0.0.1:1",
 		"GARAM_POLICY_CA_FILE":          write("ca.pem", certificatePEM(certificate)),
 		"GARAM_POLICY_SIGNING_KEY_FILE": write("signing.pem", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})),
@@ -92,7 +97,7 @@ func TestServeAPI_AnswersWithTheSmallestDefaultPool(t *testing.T) {
 
 	client := &http.Client{Timeout: 5 * time.Second}
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		resp, err := client.Get("http://" + addr + health.ReadyPath)
+		resp, err := client.Get("http://" + opsAddr + health.ReadyPath)
 		if !assert.NoError(c, err) {
 			return
 		}

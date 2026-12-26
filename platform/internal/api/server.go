@@ -15,6 +15,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
+	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -32,6 +33,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/seat"
+	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam-server/platform/internal/watch"
@@ -116,8 +118,17 @@ type Server struct {
 	// (ADR-0368); nil serves neither.
 	botRecords botrecord.Store
 	botPlaces  BotPlaces
-	products   product.Store
-	chats      chat.Store
+	// webhooks serves the webhooks of people's automations (garam
+	// ADR-0428); nil answers their routes unavailable.
+	webhooks *Webhooks
+	products product.Store
+	chats    chat.Store
+	// suggested is what this process was told a person might say next
+	// (ADR-0423); nil shows none.
+	suggested *chat.Suggestions
+	// suggesting tells the other processes a chat's is gone; nil tells
+	// none.
+	suggesting chat.Announcer
 	orgEvents  orgevent.Store
 	presences  presence.Store
 	// contacts answers whom a member or a bot can write to (ADR-0394),
@@ -132,8 +143,13 @@ type Server struct {
 	// server follows none.
 	presenceStream *presenceStream
 	// works are the works of chat turns, nil where the server keeps none.
-	works  *workViews
-	cowork document.NodeStore
+	works *workViews
+	// workNames keeps the names PC bots gave their works (ADR-0418).
+	workNames botwork.Store
+	cowork    document.NodeStore
+	// skills keeps organizations' skills (ADR-0429); nil answers their
+	// routes unavailable.
+	skills skill.Store
 	// titles holds the pages' titles a status names.
 	titles pageTitles
 	// orgReadWithin is the time one organization of a list has, zero for
@@ -191,6 +207,9 @@ type Server struct {
 	// ADR-0343); empty answers no preview address.
 	previewHost     string
 	previewSessions *preview.Sessions
+	// loginStarts and deviceStarts bound how often one client starts a
+	// sign-in of each kind (ADR-0426).
+	loginStarts, deviceStarts startBounds
 }
 
 // Compile-time check that Server satisfies the generated interface.
@@ -204,7 +223,8 @@ func NewServer(users user.Store, orgs org.Store, bots bot.Store, operators opera
 		byName[p.Name()] = p
 	}
 	return &Server{users: users, orgs: orgs, bots: bots, operators: operators, watches: watches, sessions: sessions, states: states, credentials: credentials, attempts: attempts, providers: byName, decisions: decisions, authority: authority, cfg: cfg,
-		orgReads: make(chan struct{}, cmp.Or(cfg.OrgReadsAtOnce, orgsAtOnce)),
+		orgReads:    make(chan struct{}, cmp.Or(cfg.OrgReadsAtOnce, orgsAtOnce)),
+		loginStarts: newStartBounds(time.Now), deviceStarts: newStartBounds(time.Now),
 		keysPerOperator: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerOperator,
 			Window: operator.KeyIssuanceWindow, MaxKeys: operator.TrackedClients}),
 		keysPerProcess: operator.NewLimiter(operator.LimiterConfig{Limit: operator.KeyIssuancesPerProcess,

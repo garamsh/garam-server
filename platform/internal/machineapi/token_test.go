@@ -6,6 +6,7 @@ import (
 	"net/http"
 	neturl "net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,9 +46,10 @@ func TestSpecification_EveryOperationButTheExemptOnesTakesAToken(t *testing.T) {
 		botChatWorkRoute: true, botChatWatchRoute: true}
 	listed, bearer, every := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	operations := 0
+	unbuilt := unbuiltOperations(t)
 	for path, methods := range spec.Paths {
 		for method, operation := range methods {
-			if operation.OperationID == "" {
+			if operation.OperationID == "" || slices.Contains(unbuilt, operation.OperationID) {
 				continue
 			}
 			operations++

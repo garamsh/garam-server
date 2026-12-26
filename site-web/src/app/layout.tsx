@@ -11,6 +11,7 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
 
 import { readLocale } from "@/lib/locale-server";
+import { NewVersion } from "./_components/new-version";
 import "@garam/design/styles/globals.css";
 import "@/styles/primary.css";
 import "@/styles/fields.css";
@@ -54,16 +55,20 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const locale = await readLocale();
   return (
     <html
-      lang={await readLocale()}
+      lang={locale}
       className={`${geistMono.variable} ${pretendardLatin.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        {children}
+        <NewVersion locale={locale} />
+      </body>
     </html>
   );
 }

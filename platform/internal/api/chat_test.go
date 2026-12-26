@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -49,8 +51,9 @@ type memoryChat struct {
 }
 
 type chatSettings struct {
-	name     string
-	archived bool
+	name       string
+	archived   bool
+	suggestOff bool
 }
 
 func (m *memoryChat) SetSettings(ctx context.Context, o grn.GRN, me, with string, s chat.Settings) error {
@@ -58,7 +61,7 @@ func (m *memoryChat) SetSettings(ctx context.Context, o grn.GRN, me, with string
 	if err != nil {
 		return err
 	}
-	if !had && !m.groups[o][with][me] {
+	if !had && !m.groups[o][with][me] && !chat.SuggestOnly(with, s) {
 		return chat.ErrNoChat
 	}
 	kept := m.settings[m.key(o, me, with)]
@@ -68,8 +71,15 @@ func (m *memoryChat) SetSettings(ctx context.Context, o grn.GRN, me, with string
 	if s.Archived != nil {
 		kept.archived = *s.Archived
 	}
+	if s.Suggest != nil {
+		kept.suggestOff = !*s.Suggest
+	}
 	m.settings[m.key(o, me, with)] = kept
 	return nil
+}
+
+func (m *memoryChat) Suggests(_ context.Context, o grn.GRN, me, bot string) (bool, error) {
+	return !m.settings[m.key(o, me, bot)].suggestOff, nil
 }
 
 func (m *memoryChat) Delete(_ context.Context, o grn.GRN, me, bot string) error {
@@ -78,7 +88,11 @@ func (m *memoryChat) Delete(_ context.Context, o grn.GRN, me, bot string) error 
 	if len(m.messages) == before {
 		return chat.ErrNoChat
 	}
-	delete(m.settings, m.key(o, me, bot))
+	if off := m.settings[m.key(o, me, bot)].suggestOff; off {
+		m.settings[m.key(o, me, bot)] = chatSettings{suggestOff: true}
+	} else {
+		delete(m.settings, m.key(o, me, bot))
+	}
 	return nil
 }
 
@@ -855,6 +869,113 @@ func TestChat_AMemberListsOnlyTheClusterBotsTheyMayChatWith(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, f.do(t, "GET", f.path("/chat/bots"), "", f.member).Code, "listing is reading the chat")
 }
 
+// A screen marks each listed bot from the one read, so the list carries
+// garam's judgement of it; a bot with none is listed all the same.
+func TestChat_AClusterBotIsListedWithWhetherItCanTakeAMessage(t *testing.T) {
+	f := newChatFixture(t)
+	allowed, _ := f.clusterBots(t)
+
+	list := func() *apigen.ChatBotAvailability {
+		rec := f.do(t, "GET", f.path("/chat/bots"), "", f.member)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		got := decodeBody[apigen.ChatBotList](t, rec).Bots
+		require.Len(t, got, 1)
+		return got[0].Availability
+	}
+	assert.Nil(t, list(), "nothing judged is nothing said")
+
+	id, err := grn.Parse(allowed.GRN)
+	require.NoError(t, err)
+	place, err := grn.Parse(allowed.Instance)
+	require.NoError(t, err)
+	f.availability.set(bot.Availability{
+		Bot: id, Place: place, Since: time.Now(), Version: 1,
+		Verdict: bot.Verdict{Status: bot.AvailabilityFalse, Reason: "Stopped"},
+	})
+	assert.Equal(t, &apigen.ChatBotAvailability{
+		Status: apigen.ChatBotAvailabilityStatusFalse, Reason: "Stopped",
+	}, list())
+}
+
+// placedBots sets n cluster bots the member may chat with, each on a
+// place of its own and judged True.
+func (f *chatFixture) placedBots(t *testing.T, n int) []chat.Bot {
+	t.Helper()
+	f.clusterBots(t)
+	f.decisions.ExpectedCalls = nil
+	f.answers(func(q policydecision.Question) (bool, error) {
+		if q.Action == org.ActionBotChat {
+			return true, nil
+		}
+		return f.allowed[permission{q.Subject, q.Action}], nil
+	})
+	bots := make([]chat.Bot, n)
+	for i := range bots {
+		id := fmt.Sprintf("decl-%d", i)
+		place := grn.New(f.slug, "instance", fmt.Sprintf("place-%d", i))
+		bots[i] = chat.Bot{GRN: bot.BotGRN(f.slug, id).String(), Name: id, Instance: place.String()}
+		f.availability.set(bot.Availability{
+			Bot: bot.BotGRN(f.slug, id), Place: place, Version: 1,
+			Verdict: bot.Verdict{Status: bot.AvailabilityTrue, Reason: "Available"},
+		})
+	}
+	f.store.bots[orgGRNOf(f.slug)] = bots
+	return bots
+}
+
+func (f *chatFixture) listBots(t *testing.T) []apigen.ChatBot {
+	t.Helper()
+	rec := f.do(t, "GET", f.path("/chat/bots"), "", f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	return decodeBody[apigen.ChatBotList](t, rec).Bots
+}
+
+// The screen reads the list often and an organization holds up to a
+// thousand bots, so the list reads availability no more for many.
+func TestChat_TheBotListReadsAvailabilityAsOftenForManyBotsAsForOne(t *testing.T) {
+	reads := func(n int) (int, int) {
+		f := newChatFixture(t)
+		f.placedBots(t, n)
+		f.availability.reads, f.apps.contactReads = 0, 0
+		got := f.listBots(t)
+		require.Len(t, got, n)
+		for _, b := range got {
+			require.NotNil(t, b.Availability, b.Name)
+		}
+		return f.availability.reads, f.apps.contactReads
+	}
+	store, contacts := reads(1)
+	manyStore, manyContacts := reads(50)
+	assert.Equal(t, store, manyStore)
+	assert.Equal(t, contacts, manyContacts)
+}
+
+func TestChat_ListingTheBotsSpendsNoneOfABotsAvailabilityReads(t *testing.T) {
+	f := newChatFixture(t)
+	f.placedBots(t, 1)
+	f.allowed[permission{userGRNOf("member-sub"), org.ActionBotRead}] = true
+	var got []apigen.ChatBot
+	for range bot.AvailabilityReadsPerBot + 1 {
+		got = f.listBots(t)
+	}
+	assert.NotNil(t, got[0].Availability)
+	rec := f.do(t, "GET", f.path("/bots/decl-0/availability"), "", f.member)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+func TestChat_ABotThatCannotBeJudgedIsListedWithoutItAlone(t *testing.T) {
+	f := newChatFixture(t)
+	bots := f.placedBots(t, 2)
+	place, err := grn.Parse(bots[0].Instance)
+	require.NoError(t, err)
+	f.availability.unread = map[grn.GRN]bool{place: true}
+
+	got := f.listBots(t)
+	require.Len(t, got, 2)
+	assert.Nil(t, got[0].Availability)
+	assert.NotNil(t, got[1].Availability)
+}
+
 func TestChat_AClusterBotSaysTheAIItsDeclarationReadsAs(t *testing.T) {
 	f := newChatFixture(t)
 	allowed, forbidden := f.clusterBots(t)
@@ -946,4 +1067,82 @@ func TestChat_AMemberNamesArchivesAndDeletesTheirOwnChat(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, remove(f.admin, bot), "another's chat")
 	assert.Equal(t, http.StatusNoContent, remove(f.member, bot))
 	assert.Equal(t, http.StatusNotFound, remove(f.member, bot))
+}
+
+func TestChat_ASuggestionIsOnTheLatestPageOfItsPersonsOwnChatAndNoOther(t *testing.T) {
+	f := newChatFixture(t)
+	held := &chat.Suggestions{}
+	f.server.WithSuggestions(held, nil)
+	bot := "grn:" + f.slug + "/iam/bot/ops"
+	me := userGRNOf("member-sub").String()
+	f.say(t, f.member, bot, "hi")
+	f.say(t, f.admin, bot, "hello")
+	answer := f.botSays(bot, me, false, "pong", "")
+	held.Hold(chat.Suggestion{
+		Dialogue: chat.Dialogue{Org: orgGRNOf(f.slug).String(), Person: me, Bot: bot}, After: answer.ID, Text: "and the logs?",
+	})
+	page := func(who *http.Cookie, query string) apigen.ChatMessageList {
+		rec := f.do(t, "GET", f.path("/chat/messages?with="+bot+query), "", who)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return decodeBody[apigen.ChatMessageList](t, rec)
+	}
+	set := func(on string) {
+		rec := f.do(t, "PATCH", f.path("/chat/settings?with="+bot), `{"suggest":`+on+`}`, f.member)
+		require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	}
+
+	mine := page(f.member, "")
+	require.NotNil(t, mine.Suggestion)
+	assert.Equal(t, "and the logs?", *mine.Suggestion)
+	assert.True(t, *mine.Suggest, "on until turned off")
+	assert.Nil(t, page(f.admin, "").Suggestion, "another member's chat with the same bot")
+	older := page(f.member, "&pageSize=1")
+	require.NotNil(t, older.NextPageToken)
+	assert.Nil(t, page(f.member, "&pageSize=1&pageToken="+*older.NextPageToken).Suggestion, "an older page")
+
+	set("false")
+	off := page(f.member, "")
+	assert.Nil(t, off.Suggestion)
+	assert.False(t, *off.Suggest)
+	set("true")
+	assert.NotNil(t, page(f.member, "").Suggestion)
+
+	f.say(t, f.member, bot, "one more thing")
+	assert.Nil(t, page(f.member, "").Suggestion, "something was said since")
+}
+
+// toOther hands what one process announces to another's memory.
+type toOther struct{ to *chat.Suggestions }
+
+func (r toOther) Announce(_ context.Context, s chat.Suggestion) error {
+	r.to.Hold(s)
+	return nil
+}
+
+func TestChat_ADeletedChatsSuggestionIsForgottenByEveryProcessAndItsStopStays(t *testing.T) {
+	f := newChatFixture(t)
+	here, there := &chat.Suggestions{}, &chat.Suggestions{}
+	f.server.WithSuggestions(here, toOther{to: there})
+	bot := "grn:" + f.slug + "/iam/bot/ops"
+	me := userGRNOf("member-sub").String()
+	c := chat.Dialogue{Org: orgGRNOf(f.slug).String(), Person: me, Bot: bot}
+	stop := func() int {
+		return f.do(t, "PATCH", f.path("/chat/settings?with="+bot), `{"suggest":false}`, f.member).Code
+	}
+	suggest := func() bool {
+		rec := f.do(t, "GET", f.path("/chat/messages?with="+bot), "", f.member)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return *decodeBody[apigen.ChatMessageList](t, rec).Suggest
+	}
+
+	require.Equal(t, http.StatusNoContent, stop(), "before the first message")
+	assert.False(t, suggest())
+	f.say(t, f.member, bot, "hi")
+	there.Hold(chat.Suggestion{Dialogue: c, After: "answer", Text: "and the logs?"})
+
+	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", f.path("/chat?with="+bot), "", f.member).Code)
+
+	assert.Empty(t, there.After(c, "answer"), "the other process still holds it")
+	f.say(t, f.member, bot, "again")
+	assert.False(t, suggest(), "the deletion turned suggestions on again")
 }

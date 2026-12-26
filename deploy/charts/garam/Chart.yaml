@@ -7,7 +7,7 @@ type: application
 # version, set when it is packaged, so a consumer pins that artifact by
 # digest or this source by a git ref of garamsh/garam, and pins the
 # images separately through image.*.tag (ADR-0042).
-version: 0.42.0
+version: 0.44.0
 # The preStop sleep action (ADR-0408) is not in an earlier apiserver. The `-0`
 # admits a distribution's suffixed versions, such as 1.30.1-gke.1.
 kubeVersion: ">=1.30.0-0"

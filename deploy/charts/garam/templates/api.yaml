@@ -1,5 +1,5 @@
 # The browser-facing API (ADR-0003). Its probes and /metrics answer on
-# the same listener, with no credential (ADR-0021).
+# the metrics port, with no credential (ADR-0021, ADR-0426).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -74,6 +74,8 @@ spec:
             {{- include "garam.databaseEnv" . | nindent 12 }}
             - name: GARAM_HTTP_ADDR
               value: ":8080"
+            - name: GARAM_METRICS_ADDR
+              value: ":9090"
             - name: GARAM_SESSION_TTL
               value: {{ required "api.sessionTTL is required" .Values.api.sessionTTL | quote }}
 {{- with .Values.api.trustedProxies }}
@@ -178,6 +180,12 @@ spec:
               value: {{ . | quote }}
 {{- end }}
             {{- $mail := .Values.api.mail }}
+            {{- with $mail.consoleUrl }}
+            # What a mailed link opens and a webhook's address begins
+            # with (garam-server ADR-0359, garam ADR-0428).
+            - name: GARAM_MAIL_CONSOLE_URL
+              value: {{ . | quote }}
+            {{- end }}
             {{- if $mail.smtpHost }}
             # Invitations are mailed over SMTP (garam-server ADR-0359).
             - name: GARAM_MAIL_SMTP_HOST
@@ -190,8 +198,9 @@ spec:
             - name: GARAM_MAIL_REPLY_TO
               value: {{ . | quote }}
             {{- end }}
-            - name: GARAM_MAIL_CONSOLE_URL
-              value: {{ required "api.mail.consoleUrl is required once api.mail.smtpHost is set: an invitation's link opens the console" $mail.consoleUrl | quote }}
+            {{- if not $mail.consoleUrl }}
+            {{- fail "api.mail.consoleUrl is required once api.mail.smtpHost is set: an invitation's link opens the console" }}
+            {{- end }}
             {{- if $mail.username }}
             - name: GARAM_MAIL_SMTP_USERNAME
               value: {{ $mail.username | quote }}
@@ -205,8 +214,8 @@ spec:
             - name: GARAM_MAIL_EVENT_TOPICS
               value: {{ join "," . | quote }}
             {{- end }}
-            {{- else if or $mail.username $mail.consoleUrl $mail.eventTopics $mail.password.secretName }}
-            {{- fail "api.mail.smtpHost is required once any other api.mail value is set: without it garam sends no mail" }}
+            {{- else if or $mail.username $mail.eventTopics $mail.password.secretName }}
+            {{- fail "api.mail.smtpHost is required once api.mail.username, eventTopics or password is set: without it garam sends no mail" }}
             {{- end }}
             {{- if .Values.api.emailSignUp }}
             {{- if not $mail.smtpHost }}
@@ -246,14 +255,16 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: metrics
+              containerPort: 9090
           livenessProbe:
             httpGet:
               path: /healthz
-              port: 8080
+              port: 9090
           readinessProbe:
             httpGet:
               path: /readyz
-              port: 8080
+              port: 9090
             timeoutSeconds: 3
           volumeMounts:
 {{- include "garam.ownerOnlyMount" $signing }}
@@ -312,6 +323,9 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+    - name: metrics
+      port: 9090
+      targetPort: metrics
 {{- include "garam.serviceAccount" (dict "root" $ "component" "api") }}
 ---
 {{ include "garam.podDisruptionBudget" (dict "root" $ "component" "api") }}

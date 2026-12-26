@@ -2,9 +2,11 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"runtime/debug"
@@ -158,6 +160,31 @@ func (o *observability) metricsHandler() http.Handler {
 	})
 }
 
+// defaultMetricsAddr is where a serve command answers /metrics unless
+// GARAM_METRICS_ADDR says otherwise.
+const defaultMetricsAddr = ":9090"
+
+// listenOps serves handler on addr, a port of its own that requests are
+// not sent to, until the returned stop is called. An address that
+// cannot be listened on refuses the start.
+func (o *observability) listenOps(addr string, handler http.Handler) (stop func(), err error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, errorx.Wrap(err, "GARAM_METRICS_ADDR", errorx.KindInvalidArgument)
+	}
+	srv := &http.Server{Handler: handler, ReadTimeout: requestReadTimeout}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			o.logger.Error("metrics listener stopped", slog.String("error", err.Error()))
+		}
+	}()
+	return func() {
+		if err := srv.Close(); err != nil {
+			o.logger.Warn("metrics listener not closed", slog.String("error", err.Error()))
+		}
+	}, nil
+}
+
 // logRequests emits one line per served request. It runs as the
 // generated router's per-operation middleware, so the request already
 // carries the route pattern that names the operation — a concrete
@@ -225,6 +252,21 @@ func scrubSpanPath(r *http.Request) {
 		route = r.Pattern
 	}
 	trace.SpanFromContext(r.Context()).SetAttributes(semconv.URLPath(route))
+}
+
+// nameWebhookPaths replaces the span's url.path before a route is
+// chosen where the path may hold a webhook's identifier, which no trace
+// keeps (garam ADR-0428). [scrubSpanPath] runs in the route's own
+// handler alone, which a request by another method, or to a path beside
+// the route, never reaches; one that does reach a route is named by it
+// afterwards.
+func nameWebhookPaths(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(strings.ToLower(r.URL.Path), "webhooks/") {
+			trace.SpanFromContext(r.Context()).SetAttributes(semconv.URLPath("/v1/webhooks/{webhook}"))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // recoverPanics answers a panicking handler on behalf of the server

@@ -306,8 +306,8 @@ on hosted runners.
   suite and no `ci (…)` job is started for them, so their result waits
   for the images. Each checks every one of its images and names
   those that failed (`make images-check`).
-  The platform's `integration` and the console's browser suite run in
-  shards that divide their tests by name, and `ci-ok` fails
+  The platform's `integration` and `policy-service` and the console's
+  browser suite run in shards that divide their tests by name, and `ci-ok` fails
   unless each suite's shards ran every test it declares once
   (`tooling/ci/shards-ran.sh`), so a count of shards can change with
   nothing else to edit. The counts are set by the plan's 20 hosted
@@ -614,7 +614,8 @@ ADRs:
 - [0020](./adr/0020-published-artifacts.md) — garam publishes images and
   a contract, not manifests; superseded by 0042
 - [0021](./adr/0021-liveness-and-readiness.md) — liveness and readiness
-  answer on a port that carries no credential
+  answer on a port that carries no credential; the port `serve api`'s
+  probes answer on is superseded by 0426
 - [0022](./adr/0022-watching-an-agent.md) — a bot is watched only
   while someone is watching
 - [0023](./adr/0023-web-probes.md) — the web app answers the same two
@@ -3218,7 +3219,7 @@ ADRs:
   under the organization's space key, streamed to the person of the
   conversation alone, and is stopped by them; the names a PC's bots give
   their works are sealed for their owner alone; the server's side of
-  garam ADR-0417; supersedes in part 0413; accepted, not built
+  garam ADR-0417; supersedes in part 0413; accepted, built
 - [0419](./adr/0419-the-server-gives-a-reply-the-message-it-quotes-and-gives-a-cluster-bot-the-quote-with-its-turn.md)
   — a page of chat messages gives a reply the message it quotes, and a
   cluster bot's turn carries it; the server's side of garam ADR-0418;
@@ -3229,7 +3230,16 @@ ADRs:
   first and its connections are revoked; what others hold stays with
   them, and an organization reads why an app of another is gone;
   supersedes 0106 and 0201 in part; accepted, built
+- [0423](./adr/0423-a-bots-suggestion-of-what-to-say-next-is-held-in-memory-alone-and-given-to-the-person-of-the-chat.md)
+  — what a cluster bot's engine suggests a person says next is announced
+  between processes and held in memory alone, given to that person on the
+  latest page of their chat while it follows the last message, and
+  stopped per chat; the server's side of garam ADR-0424; accepted, built
 - [0424](./adr/0424-the-teams-screen-and-the-seats-on-it-draw-no-action-the-caller-may-not-take.md)
   — the shared Teams screen, its seats and the Inbox's seat letters draw
   only the actions the caller may take; supersedes 0113 in part;
   accepted, built
+- [0426](./adr/0426-a-sign-in-start-is-bounded-by-address-and-the-go-processes-answer-metrics-on-a-port-of-their-own.md)
+  — a sign-in start is bounded by client, and `serve api` and `serve
+  machine` answer `/metrics` on a port of their own, `serve api`'s probes
+  with it; supersedes 0021 in part; accepted, built

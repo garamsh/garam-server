@@ -92,6 +92,7 @@ export function BotProfilePanel({
   profile,
   avatar,
   actions,
+  setting,
   onClose,
   beside = false,
 }: {
@@ -100,6 +101,8 @@ export function BotProfilePanel({
   avatar?: React.ReactNode;
   /** What can be done with it besides what the profile links to. */
   actions?: React.ReactNode;
+  /** What the reader sets of it here, under what it is. */
+  setting?: React.ReactNode;
   onClose: () => void;
   beside?: boolean;
 }) {
@@ -194,6 +197,7 @@ export function BotProfilePanel({
             <dd className="wrap-anywhere">{profile.owner}</dd>
           </dl>
         )}
+        {setting}
       </ProfilePanel>
     </BotWords>
   );

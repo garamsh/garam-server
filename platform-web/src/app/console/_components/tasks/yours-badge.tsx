@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { answered, listMyTasks } from "@/features/orgs/actions";
 
@@ -49,8 +49,14 @@ export function useYoursCount(): number | undefined {
   const [read] = useState(yoursReader);
   const { data, failure, refresh } = usePolled(read, YOURS_MS);
   const path = usePathname();
-  // Another screen may have been opened because of what changed it.
-  useEffect(() => refresh(), [path, refresh]);
+  const shown = useRef(path);
+  // Another screen may have been opened because of what changed it. The
+  // first is read as the badge is drawn.
+  useEffect(() => {
+    if (shown.current === path) return;
+    shown.current = path;
+    refresh();
+  }, [path, refresh]);
   // A server that holds no tasks has none to count.
   const gone =
     typeof failure === "object" &&

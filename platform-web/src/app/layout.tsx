@@ -14,6 +14,7 @@ import { translator } from "@/lib/messages";
 import { LocaleProvider } from "@/lib/messages/locale-context";
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
 import { TitleHints } from "@garam/design/ui/title-hints";
+import { NewVersion } from "@/components/new-version";
 import { ThemeKeeper } from "@/components/theme-keeper";
 import "@garam/design/styles/globals.css";
 import "./overlays.css";
@@ -62,6 +63,7 @@ export default async function RootLayout({
         <TitleHints />
         <LocaleProvider locale={locale}>
           <MenuWidthProvider width={menuWidth}>{children}</MenuWidthProvider>
+          <NewVersion />
         </LocaleProvider>
       </body>
     </html>

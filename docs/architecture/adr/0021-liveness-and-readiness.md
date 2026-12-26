@@ -1,6 +1,7 @@
 # ADR 0021: Liveness and readiness answer on a port that carries no credential
 
-> Status: accepted
+> Status: superseded in part by ADR-0426 (the port `serve api`'s probes
+> answer on)
 > Date: 2026-08-17
 
 ## Contents

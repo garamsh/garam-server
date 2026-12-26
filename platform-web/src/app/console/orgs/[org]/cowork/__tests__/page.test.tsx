@@ -22,6 +22,7 @@ import { answerCowork as answer, coworkPage } from "@/testing/mocks/cowork";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
+import { askedBeside } from "@/testing/beside";
 import { server } from "@/testing/setup";
 
 const pushed = vi.hoisted(() => vi.fn());
@@ -29,6 +30,7 @@ const language = vi.hoisted(() => ({ value: "en" as "en" | "ko" }));
 vi.mock("@/lib/locale-server", () => ({
   readLocale: async () => language.value,
 }));
+vi.mock("next/link", () => import("@/testing/next-link"));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -540,5 +542,51 @@ describe("a canvas page", () => {
       screen.getByRole("img", { name: "Page 1: Plan" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit canvas" })).toBeNull();
+  });
+});
+
+describe("the reads of a page", () => {
+  it("asks what links it while the page is still being read", async () => {
+    answer([PLAN]);
+    const beside = askedBeside(`${BASE}/pages/p-plan`, "/backlinks");
+
+    await open("p-plan");
+
+    expect(beside()).toBe(true);
+  });
+});
+
+describe("the links to documents", () => {
+  const prefetching = async (name: RegExp | string) =>
+    screen.findByRole("link", { name });
+
+  it("prefetch from the home only once pointed at", async () => {
+    answer([PLAN]);
+    await renderServerComponent(
+      CoworkHome({ params: Promise.resolve({ org: "acme" }) }),
+    );
+    const link = await prefetching(/Launch plan/);
+    expect(link).toHaveAttribute("data-prefetch", "false");
+
+    fireEvent.mouseEnter(link);
+
+    expect(link).toHaveAttribute("data-prefetch", "true");
+  });
+
+  it("do not prefetch a backlink on sight", async () => {
+    answer([PLAN]);
+    server.use(
+      http.get(`${BASE}/pages/p-plan/backlinks`, () =>
+        HttpResponse.json({
+          pages: [coworkPage({ id: "p-board", title: "Board" })],
+        }),
+      ),
+    );
+    await open("p-plan");
+
+    expect(await prefetching("Board")).toHaveAttribute(
+      "data-prefetch",
+      "false",
+    );
   });
 });

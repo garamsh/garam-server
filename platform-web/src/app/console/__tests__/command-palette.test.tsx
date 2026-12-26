@@ -277,6 +277,7 @@ describe("command palette", () => {
       "Members",
       "Permissions",
       "Access log",
+      "Skills",
       "Connectors",
       "Trash",
     ]);

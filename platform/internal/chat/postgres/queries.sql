@@ -209,7 +209,7 @@ RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_
 -- The bot's turns that spent their attempts, their last hand-out lapsed
 -- and none acknowledged: no poll hands them out again.
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = @bot_grn AND completed_at IS NULL
+WHERE bot_grn = @bot_grn AND completed_at IS NULL AND stopped_at IS NULL
   AND attempts >= @max_attempts AND claim_expires_at <= now()
 ORDER BY message_seq;
 
@@ -352,11 +352,20 @@ WHERE org_grn = @org_grn AND archived
 
 -- name: SetChatSettings :exec
 -- A NULL argument leaves that setting as it is.
-INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, name, archived)
-VALUES (@org_grn, @owner_grn, @conversation, COALESCE(sqlc.narg('name')::text, ''), COALESCE(sqlc.narg('archived')::boolean, false))
+INSERT INTO org_chat_settings AS s (org_grn, owner_grn, conversation, name, archived, suggest_off)
+VALUES (@org_grn, @owner_grn, @conversation, COALESCE(sqlc.narg('name')::text, ''), COALESCE(sqlc.narg('archived')::boolean, false),
+        COALESCE(sqlc.narg('suggest_off')::boolean, false))
 ON CONFLICT (org_grn, owner_grn, conversation)
 DO UPDATE SET name = COALESCE(sqlc.narg('name')::text, s.name),
-              archived = COALESCE(sqlc.narg('archived')::boolean, s.archived);
+              archived = COALESCE(sqlc.narg('archived')::boolean, s.archived),
+              suggest_off = COALESCE(sqlc.narg('suggest_off')::boolean, s.suggest_off);
+
+-- name: ChatSuggests :one
+-- On until the person turned it off.
+SELECT NOT EXISTS (
+    SELECT 1 FROM org_chat_settings
+    WHERE org_grn = @org_grn AND owner_grn = @owner_grn AND conversation = @conversation AND suggest_off
+) AS suggests;
 
 -- name: LockChatTurns :many
 -- The turns the person gave the bot, locked before the organization's
@@ -402,6 +411,13 @@ WHERE org_grn = @org_grn
 
 -- name: DeleteChatSettings :exec
 DELETE FROM org_chat_settings
+WHERE org_grn = @org_grn AND owner_grn = @owner_grn AND conversation = @conversation AND NOT suggest_off;
+
+-- name: ResetChatSettings :exec
+-- What is left of a deleted chat's settings is that its suggestions are
+-- stopped (ADR-0423).
+UPDATE org_chat_settings
+SET name = '', archived = false
 WHERE org_grn = @org_grn AND owner_grn = @owner_grn AND conversation = @conversation;
 
 -- name: ForgetChatContext :exec
@@ -604,7 +620,10 @@ JOIN org_messages m ON m.id = c.message_id
 WHERE c.message_id = @message_id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn;
 
 -- name: StampSteps :many
+-- The stamps of the steps of the turn's present hand-out.
 SELECT s.step_id, md5(s::text) AS stamp FROM bot_chat_steps s
+JOIN bot_chat_works w ON w.turn_id = s.turn_id
+JOIN bot_chat_turns c ON c.id = w.turn_id AND c.claim_id = w.claim_id
 WHERE s.turn_id = @turn_id AND NOT s.dropped ORDER BY s.seq;
 
 -- name: WatchChatTurn :exec
@@ -630,5 +649,11 @@ WHERE id = @id;
 -- name: EndStoppedChatTurns :exec
 -- Ends the stopped turns whose time for a last report is past, with no
 -- notice: the work says they were stopped.
-UPDATE bot_chat_turns SET completed_at = now()
-WHERE completed_at IS NULL AND stopped_at <= now() - @grace::interval;
+-- A row another transaction holds is left to the next pass: two passes,
+-- or a pass and a deletion, lock no rows in opposite orders.
+UPDATE bot_chat_turns SET completed_at = now() WHERE id IN (
+    SELECT s.id FROM bot_chat_turns s
+    WHERE s.completed_at IS NULL AND s.stopped_at <= now() - @grace::interval
+    ORDER BY s.message_seq
+    FOR UPDATE SKIP LOCKED
+);

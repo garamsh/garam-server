@@ -55,6 +55,11 @@ var feedClassification = map[string]string{
 	"takeBackSeatMail":           "writes bot_seat_mail, which no trigger watches (ADR-0393)",
 	"deleteMyBotMemory":          "writes the cowork tables, which no trigger watches (ADR-0295)",
 	"forgetMovedMemory":          "writes the cowork tables, which no trigger watches (ADR-0295)",
+	"putMyWebhook":               "writes webhooks, which no trigger watches (garam ADR-0428)",
+	"deleteMyWebhook":            "writes webhooks, which no trigger watches (garam ADR-0428)",
+	"replaceMyWebhookSecret":     "writes webhooks, which no trigger watches (garam ADR-0428)",
+	"takeMyWebhookRequest":       "writes webhook_requests, which no trigger watches (garam ADR-0428)",
+	"receiveWebhook":             "writes webhook_requests, which no trigger watches (garam ADR-0428)",
 	"putContactIntro":            "feeds nothing: an introduction is the platform's own row (ADR-0394)",
 	"assignTaskToMyBot":          "feeds nothing: the errands are the platform's own rows (ADR-0395)",
 	"releaseTaskFromMyBot":       "feeds nothing: the errands are the platform's own rows (ADR-0395)",
@@ -117,6 +122,11 @@ var feedClassification = map[string]string{
 	"changeCoworkPage":                 "writes the cowork tables, which no trigger watches (ADR-0363)",
 	"changeCoworkPageSheet":            "writes the cowork tables, which no trigger watches (ADR-0363)",
 	"createCoworkPage":                 waitsForDelivery + " when it shares the page",
+	"createOrgSkill":                   "writes the cowork tables, which no trigger watches (ADR-0363)",
+	"applyOrgSkill":                    "writes the skills tables, which no trigger watches (ADR-0429)",
+	"changeOrgSkill":                   "writes the skills tables, which no trigger watches (ADR-0429)",
+	"deleteOrgSkill":                   "writes the skills tables, which no trigger watches (ADR-0429)",
+	"acceptSeatSkills":                 "writes the skills tables, which no trigger watches (ADR-0429)",
 	"editCoworkPage":                   "writes the cowork tables, which no trigger watches (ADR-0363)",
 	"moveCoworkPage":                   "writes the cowork tables, which no trigger watches (ADR-0363)",
 	"nameCoworkPageVersion":            "writes the cowork tables, which no trigger watches (ADR-0363)",
@@ -191,6 +201,7 @@ var feedClassification = map[string]string{
 	"deleteChat":                       "writes the chat tables, which no trigger watches (ADR-0413)",
 	"reportPresence":                   "writes the presence table, which no trigger watches (ADR-0278)",
 	"reportMyRunner":                   "writes the presence tables, which no trigger watches (ADR-0395)",
+	"reportMyWorkNames":                "writes the work name tables, which no trigger watches (ADR-0418)",
 	"giveWork":                         "writes the work item table, which no trigger watches (ADR-0278)",
 	"changeWorkItem":                   "writes the work item table, which no trigger watches (ADR-0278)",
 	"postBotChatMessage":               "writes the chat tables, which no trigger watches (ADR-0276)",
@@ -348,19 +359,24 @@ func TestFeedClassification_NamesEveryOperationThatWrites(t *testing.T) {
 	assert.Empty(t, gone, "these name no written operation")
 }
 
-// unbuiltOperations are the operations of openapi.yaml the generated
-// server leaves out (api/oapi-codegen.yaml).
+// unbuiltOperations are the operations of openapi.yaml and
+// machine.yaml the generated servers leave out (api/oapi-codegen.yaml,
+// api/machine-codegen.yaml).
 func unbuiltOperations(t *testing.T) []string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "api", "oapi-codegen.yaml"))
-	require.NoError(t, err)
-	var config struct {
-		Output struct {
-			Exclude []string `yaml:"exclude-operation-ids"`
-		} `yaml:"output-options"`
+	var unbuilt []string
+	for _, name := range []string{"oapi-codegen.yaml", "machine-codegen.yaml"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "api", name))
+		require.NoError(t, err)
+		var config struct {
+			Output struct {
+				Exclude []string `yaml:"exclude-operation-ids"`
+			} `yaml:"output-options"`
+		}
+		require.NoError(t, yaml.Unmarshal(raw, &config))
+		unbuilt = append(unbuilt, config.Output.Exclude...)
 	}
-	require.NoError(t, yaml.Unmarshal(raw, &config))
-	return config.Output.Exclude
+	return unbuilt
 }
 
 // pinnedModuleDir answers the folder of the module this module's go.mod

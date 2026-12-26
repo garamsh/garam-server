@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/spf13/cobra"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
@@ -24,6 +25,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botwork"
+	botworkpg "github.com/garamsh/garam-server/platform/internal/botwork/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -58,6 +61,8 @@ import (
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam-server/platform/internal/watch"
 	watchpg "github.com/garamsh/garam-server/platform/internal/watch/postgres"
+	"github.com/garamsh/garam-server/platform/internal/webhook"
+	webhookpg "github.com/garamsh/garam-server/platform/internal/webhook/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/pluginregistry"
@@ -238,8 +243,16 @@ func serveAPI(cmd *cobra.Command) error {
 	// its own, outside the pool (ADR-0395 decision 4). Losing it leaves
 	// the live views and the streams without the others' news and every
 	// durable path untouched (ADR-0022, ADR-0338).
+	// What a bot suggests its person says next is held here alone, told
+	// by the process that took the bot's answer (ADR-0423).
+	suggested := &chat.Suggestions{}
+	suggestions, err := suggestionCarrier(pool)
+	if err != nil {
+		return err
+	}
 	go func() {
 		err := pglisten.Listen(ctx, pool,
+			suggestions.Listening(suggested.Hold),
 			turnRelay.Listening(watches.Deliver),
 			botpg.AvailabilityListening(availabilityWakes),
 			liveFeed.Listening(),
@@ -257,7 +270,11 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	invitationMail, mailEvents, err := mailSetup(pool)
+	console, err := consoleURL()
+	if err != nil {
+		return err
+	}
+	invitationMail, mailEvents, err := mailSetup(pool, console)
 	if err != nil {
 		return err
 	}
@@ -266,10 +283,19 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	hooks := webhookpg.New(pool, documents, obs.logger)
+	unopened := prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "garam_webhook_secrets_unopened_total",
+		Help: "Requests to webhooks refused because the webhook's secret did not open.",
+	})
+	if err := obs.registry.Register(unopened); err != nil {
+		return errorx.Wrap(err, "register the webhooks counter", errorx.KindInternal)
+	}
 	accountDeletion, err := envBool(envAccountDeletion, "false")
 	if err != nil {
 		return err
 	}
+	names := botworkpg.New(pool, workNameKeys(pool, keys), obs.logger)
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool),
@@ -305,9 +331,12 @@ func serveAPI(cmd *cobra.Command) error {
 		WithRegistrations(registrationpg.New(pool)).
 		WithSeats(seatpg.New(pool)).
 		WithBotRecords(botrecordpg.New(pool), bots).
+		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
+		WithSuggestions(suggested, suggestions).
 		WithChatWorks(chatpg.NewWorks(workKeys(pool, keys), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
+		WithWorkNames(names).
 		WithOrgEvents(orgeventpg.New(pool)).
 		WithPresence(presences).
 		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{
@@ -316,6 +345,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithTeamMail(teammail.NewService(teammailpg.New(pool))).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
+		WithSkills(documents).
 		WithLive(documents, liveFeed).
 		WithMarket(productpg.New(pool)).
 		WithPlugins(plugins).
@@ -341,6 +371,15 @@ func serveAPI(cmd *cobra.Command) error {
 	go chat.SweepOutputs(ctx, chatpg.New(pool), chat.OutputSweep, func(err error) {
 		obs.logger.Warn("old step output was not removed", slog.String("error", err.Error()))
 	})
+	// What a webhook's request said is kept for seven days (garam
+	// ADR-0428).
+	go webhook.Sweep(ctx, hooks, webhooksForgottenEvery, func(err error) {
+		obs.logger.Warn("old webhook requests were not forgotten", slog.String("error", err.Error()))
+	})
+	// A PC's work names are kept an hour past their end (ADR-0418).
+	go botwork.SweepNames(ctx, names, botwork.Sweep, func(err error) {
+		obs.logger.Warn("old work names were not removed", slog.String("error", err.Error()))
+	})
 	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
 	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
 
@@ -350,6 +389,9 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	defer stopDelivery()
 	srv.WithFeed(gate)
+	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
+		return err
+	}
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
 	go srv.TellSeatRoles(ctx, seatRolesToldEvery)
@@ -363,8 +405,14 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	stopOps, err := obs.listenOps(envOr(envMetricsAddr, defaultMetricsAddr), obs.apiOpsHandler(health.Database(pool)))
+	if err != nil {
+		return err
+	}
+	// Closed after the drain below, so the probes answer through it.
+	defer stopOps()
 	addr := envOr(envHTTPAddr, ":8080")
-	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, mailEvents, health.Database(pool)), obs))
+	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, mailEvents), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
 	return obs.serveHTTP(ctx, shutdownGrace, httpSrv, httpSrv.ListenAndServe)
 }
@@ -436,6 +484,10 @@ const seatTasksMovedEvery = 10 * time.Second
 // the time a page's updates are kept (ADR-0380).
 const historyForgottenEvery = time.Hour
 
+// webhooksForgottenEvery is how often `serve api` forgets what is past
+// the time a webhook's request is kept.
+const webhooksForgottenEvery = time.Hour
+
 // attemptsForgottenEvery is how often `serve api` deletes the codes and
 // the attempts that bound nothing any more.
 const attemptsForgottenEvery = 10 * time.Minute
@@ -461,9 +513,22 @@ func apiServer(addr string, handler http.Handler) *http.Server {
 	return srv
 }
 
-// apiHandler is everything `serve api` answers on its one port: the
-// spec operations, and /metrics and the two probes beside them, and
-// the mail service's events where mailEvents is set (ADR-0359).
+// countStartsRefusedFull reports on /metrics the sign-in starts srv
+// refused because a table of clients was full.
+func countStartsRefusedFull(registry prometheus.Registerer, srv *api.Server) error {
+	err := registry.Register(prometheus.NewCounterFunc(prometheus.CounterOpts{
+		Name: "garam_sign_in_starts_table_full_total",
+		Help: "Sign-in starts refused because the table of clients counted was full.",
+	}, func() float64 { return float64(srv.StartsRefusedFull()) }))
+	if err != nil {
+		return errorx.Wrap(err, "register the sign-in starts counter", errorx.KindInternal)
+	}
+	return nil
+}
+
+// apiHandler is everything `serve api` answers on the port requests
+// come to: the spec operations, and the mail service's events where
+// mailEvents is set (ADR-0359).
 //
 // The generated router matches before the middleware runs, so the log
 // line can name the route rather than the path. The last middleware
@@ -472,13 +537,11 @@ func apiServer(addr string, handler http.Handler) *http.Server {
 // all, so every route the mux carries is answered rather than dropped,
 // and the body bound sits under it for the same reason: one wrapping
 // covers every route rather than each decoder in turn.
-func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.Handler, deps ...health.Dependency) http.Handler {
+func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("GET /metrics", o.metricsHandler())
 	if mailEvents != nil {
 		mux.Handle(sns.Route, mailEvents)
 	}
-	health.Register(mux, deps...)
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  mux,
 		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},
@@ -487,7 +550,16 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		// error body reaches that refusal.
 		ErrorHandlerFunc: api.BindingError,
 	})
-	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(handler, serviceAPI)))
+	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(handler), serviceAPI)))
+}
+
+// apiOpsHandler is what `serve api` answers on its second port, which
+// requests are not sent to: the two probes and /metrics (ADR-0426).
+func (o *observability) apiOpsHandler(deps ...health.Dependency) http.Handler {
+	mux := http.NewServeMux()
+	health.Register(mux, deps...)
+	mux.Handle("GET /metrics", o.metricsHandler())
+	return o.recoverPanics(mux)
 }
 
 // boundedAPIBodies bounds each request's body before a decoder
@@ -504,6 +576,7 @@ func boundedAPIBodies(next http.Handler) http.Handler {
 		"POST /v1/orgs/{org}/product-orders/{order}/files": product.MaxFileBytes,
 		// A byte past a part, which the route refuses in its own words.
 		"PUT /v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}": cowork.PieceSize + 1,
+		"POST /v1/webhooks/{webhook}":                             webhook.MaxBody + 1,
 	}
 	files := http.NewServeMux()
 	for pattern := range limits {

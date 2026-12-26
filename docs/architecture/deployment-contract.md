@@ -783,13 +783,12 @@ shutdown outlasts it. Under the chart a `terminationGracePeriodSeconds`
 below 25 seconds, the 15 s preStop sleep and those ten, truncates
 in-flight work.
 
-A request carries a bound of its own, thirty seconds to arrive, on two
-of the three HTTP listeners the chart's Go workloads start: the
-browser-facing one and the machine one (`requestReadTimeout` in
-`platform/internal/cli/cli.go`, and on the machine listener it covers
-the handshake read too). The third carries no such bound — the machine
-process's probe and metrics port — and it is reachable on a Service the
-chart renders. It bounds reading rather than a handler — a watch stream
+A request carries a bound of its own, thirty seconds to arrive, on the
+browser-facing listener, the machine one and the two metrics ports
+(`requestReadTimeout` in `platform/internal/cli/cli.go`, and on the
+machine listener it covers the handshake read too). The machine
+process's probe port carries no such bound, and it is reachable on a
+Service the chart renders. It bounds reading rather than a handler — a watch stream
 and a message claim both outlive it by design — so what it disconnects
 is a client that has stopped sending, which would otherwise hold a
 connection open until the shutdown bound above expired.

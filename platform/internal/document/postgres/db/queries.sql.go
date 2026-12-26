@@ -1533,6 +1533,45 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
 	return err
 }
 
+const insertSkillsPage = `-- name: InsertSkillsPage :exec
+INSERT INTO cowork_nodes (id, org_grn, parent_id, position, title, kind, reserved, author_grn, editor_grn, size,
+                          key_version, title_sealed, body_sealed, properties_sealed, sheet_sealed, links_sealed)
+VALUES ($1, $2, NULL, $3, '', 'page', 'skills', 'garam', 'garam', $4,
+        $5, $6, $7, $8, $9, $10)
+ON CONFLICT (org_grn, reserved) WHERE reserved IS NOT NULL DO NOTHING
+`
+
+type InsertSkillsPageParams struct {
+	ID               pgtype.UUID
+	OrgGrn           string
+	Position         string
+	Size             int64
+	KeyVersion       int32
+	TitleSealed      []byte
+	BodySealed       []byte
+	PropertiesSealed []byte
+	SheetSealed      []byte
+	LinksSealed      []byte
+}
+
+// The top page an organization's skills are written under, made with
+// its first skill and kept from then on (ADR-0429).
+func (q *Queries) InsertSkillsPage(ctx context.Context, arg InsertSkillsPageParams) error {
+	_, err := q.db.Exec(ctx, insertSkillsPage,
+		arg.ID,
+		arg.OrgGrn,
+		arg.Position,
+		arg.Size,
+		arg.KeyVersion,
+		arg.TitleSealed,
+		arg.BodySealed,
+		arg.PropertiesSealed,
+		arg.SheetSealed,
+		arg.LinksSealed,
+	)
+	return err
+}
+
 const insertSpaceKey = `-- name: InsertSpaceKey :execrows
 INSERT INTO cowork_space_keys (org_grn, user_grn, version, wrapped)
 VALUES ($1, $2, $3, $4)
@@ -1662,6 +1701,20 @@ func (q *Queries) KeptVersionUntil(ctx context.Context, arg KeptVersionUntilPara
 	var version int32
 	err := row.Scan(&version)
 	return version, err
+}
+
+const lastTopPosition = `-- name: LastTopPosition :one
+SELECT coalesce(max(position COLLATE "C"), '')::text FROM cowork_nodes
+WHERE org_grn = $1 AND parent_id IS NULL AND reserved IS DISTINCT FROM 'memory'
+`
+
+// The position of the last top page, ” where the organization has none.
+// The bots' memory page is hidden and is no sibling.
+func (q *Queries) LastTopPosition(ctx context.Context, orgGrn string) (string, error) {
+	row := q.db.QueryRow(ctx, lastTopPosition, orgGrn)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const listChanges = `-- name: ListChanges :many
@@ -2022,7 +2075,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, ''::text AS b
        n.file_id, coalesce(b.key_version, 0)::integer AS blob_key_version, b.name AS blob_name, b.media_type AS blob_type,
        coalesce(b.size, 0)::bigint AS blob_size
 FROM cowork_pins p JOIN cowork_nodes n ON n.id = p.node_id LEFT JOIN cowork_files f ON f.node_id = n.id LEFT JOIN cowork_blobs b ON b.id = n.file_id
-WHERE p.org_grn = $1 AND n.trashed_at IS NULL AND n.reserved IS NULL
+WHERE p.org_grn = $1 AND n.trashed_at IS NULL AND n.reserved IS DISTINCT FROM 'memory'
 ORDER BY p.pinned_at
 `
 
@@ -4843,7 +4896,7 @@ SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.pro
        ''::text AS media_type, NULL::bytea AS media_type_sealed, 0::integer AS file_key_version, 0::integer AS file_bytes,
        NULL::uuid AS file_id, 0::integer AS blob_key_version, NULL::bytea AS blob_name, NULL::bytea AS blob_type, 0::bigint AS blob_size
 FROM cowork_nodes n
-WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.id NOT IN (SELECT id FROM mem)
+WHERE n.org_grn = $1 AND n.trashed_at IS NULL AND n.reserved IS NULL AND n.id NOT IN (SELECT id FROM mem)
   AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid
        OR (n.changed_at, n.id) < ($3::timestamptz, $2::uuid))
 ORDER BY n.changed_at DESC, n.id DESC
@@ -4893,8 +4946,8 @@ type ScanPagesRow struct {
 	BlobSize         int64
 }
 
-// The pages outside the trash and the bots' memory, the latest change
-// first, that a search, a backlink read or the agenda opens (ADR-0356
+// The pages outside the trash and the bots' memory, but for those garam
+// keeps, the latest change first, that a search, a backlink read or the agenda opens (ADR-0356
 // decisions 5 and 6): the server keeps no plaintext index of them.
 // (after_at, after_id) is the last page a read opened.
 func (q *Queries) ScanPages(ctx context.Context, arg ScanPagesParams) ([]ScanPagesRow, error) {
@@ -5279,6 +5332,17 @@ func (q *Queries) SinceEditorWrote(ctx context.Context, arg SinceEditorWrotePara
 	var seconds float64
 	err := row.Scan(&seconds)
 	return seconds, err
+}
+
+const skillsPageID = `-- name: SkillsPageID :one
+SELECT id FROM cowork_nodes WHERE org_grn = $1 AND reserved = 'skills'
+`
+
+func (q *Queries) SkillsPageID(ctx context.Context, orgGrn string) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, skillsPageID, orgGrn)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const subtree = `-- name: Subtree :many

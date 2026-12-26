@@ -622,6 +622,108 @@ func (e ChangeEventChange) Valid() bool {
 	}
 }
 
+// Defines values for ChatBotAvailabilityStatus.
+const (
+	ChatBotAvailabilityStatusFalse   ChatBotAvailabilityStatus = "False"
+	ChatBotAvailabilityStatusTrue    ChatBotAvailabilityStatus = "True"
+	ChatBotAvailabilityStatusUnknown ChatBotAvailabilityStatus = "Unknown"
+)
+
+// Valid indicates whether the value is a known member of the ChatBotAvailabilityStatus enum.
+func (e ChatBotAvailabilityStatus) Valid() bool {
+	switch e {
+	case ChatBotAvailabilityStatusFalse:
+		return true
+	case ChatBotAvailabilityStatusTrue:
+		return true
+	case ChatBotAvailabilityStatusUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatCardState.
+const (
+	ChatCardStateAnswered  ChatCardState = "answered"
+	ChatCardStateOpen      ChatCardState = "open"
+	ChatCardStateWithdrawn ChatCardState = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the ChatCardState enum.
+func (e ChatCardState) Valid() bool {
+	switch e {
+	case ChatCardStateAnswered:
+		return true
+	case ChatCardStateOpen:
+		return true
+	case ChatCardStateWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatCardAnswerAction.
+const (
+	ChatCardAnswerActionAccept  ChatCardAnswerAction = "accept"
+	ChatCardAnswerActionCancel  ChatCardAnswerAction = "cancel"
+	ChatCardAnswerActionDecline ChatCardAnswerAction = "decline"
+)
+
+// Valid indicates whether the value is a known member of the ChatCardAnswerAction enum.
+func (e ChatCardAnswerAction) Valid() bool {
+	switch e {
+	case ChatCardAnswerActionAccept:
+		return true
+	case ChatCardAnswerActionCancel:
+		return true
+	case ChatCardAnswerActionDecline:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatCardAnswerDraftAction.
+const (
+	ChatCardAnswerDraftActionAccept  ChatCardAnswerDraftAction = "accept"
+	ChatCardAnswerDraftActionCancel  ChatCardAnswerDraftAction = "cancel"
+	ChatCardAnswerDraftActionDecline ChatCardAnswerDraftAction = "decline"
+)
+
+// Valid indicates whether the value is a known member of the ChatCardAnswerDraftAction enum.
+func (e ChatCardAnswerDraftAction) Valid() bool {
+	switch e {
+	case ChatCardAnswerDraftActionAccept:
+		return true
+	case ChatCardAnswerDraftActionCancel:
+		return true
+	case ChatCardAnswerDraftActionDecline:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatCardDraftKind.
+const (
+	ChatCardDraftKindChoose  ChatCardDraftKind = "choose"
+	ChatCardDraftKindContact ChatCardDraftKind = "contact"
+)
+
+// Valid indicates whether the value is a known member of the ChatCardDraftKind enum.
+func (e ChatCardDraftKind) Valid() bool {
+	switch e {
+	case ChatCardDraftKindChoose:
+		return true
+	case ChatCardDraftKindContact:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChatMessageKind.
 const (
 	ChatMessageKindChat ChatMessageKind = "chat"
@@ -1108,6 +1210,7 @@ func (e CoworkMayErrand) Valid() bool {
 // Defines values for CoworkNodeReserved.
 const (
 	CoworkReservedMemory CoworkNodeReserved = "memory"
+	CoworkReservedSkills CoworkNodeReserved = "skills"
 	CoworkReservedTrash  CoworkNodeReserved = "trash"
 )
 
@@ -1115,6 +1218,8 @@ const (
 func (e CoworkNodeReserved) Valid() bool {
 	switch e {
 	case CoworkReservedMemory:
+		return true
+	case CoworkReservedSkills:
 		return true
 	case CoworkReservedTrash:
 		return true
@@ -1258,12 +1363,15 @@ func (e CoworkOptionColor) Valid() bool {
 // Defines values for CoworkPageReserved.
 const (
 	CoworkPageReservedMemory CoworkPageReserved = "memory"
+	CoworkPageReservedSkills CoworkPageReserved = "skills"
 )
 
 // Valid indicates whether the value is a known member of the CoworkPageReserved enum.
 func (e CoworkPageReserved) Valid() bool {
 	switch e {
 	case CoworkPageReservedMemory:
+		return true
+	case CoworkPageReservedSkills:
 		return true
 	default:
 		return false
@@ -2791,6 +2899,27 @@ func (e OrgReadState) Valid() bool {
 	}
 }
 
+// Defines values for OrgSkillPage.
+const (
+	OrgSkillPageGone  OrgSkillPage = "gone"
+	OrgSkillPageHere  OrgSkillPage = "here"
+	OrgSkillPageTrash OrgSkillPage = "trash"
+)
+
+// Valid indicates whether the value is a known member of the OrgSkillPage enum.
+func (e OrgSkillPage) Valid() bool {
+	switch e {
+	case OrgSkillPageGone:
+		return true
+	case OrgSkillPageHere:
+		return true
+	case OrgSkillPageTrash:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PermissionBasis.
 const (
 	BasisOperation       PermissionBasis = "operation"
@@ -3004,6 +3133,24 @@ func (e ProductKind) Valid() bool {
 	case Ops:
 		return true
 	case Other:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicSkillAdditionLanguage.
+const (
+	PublicSkillEnglish PublicSkillAdditionLanguage = "en"
+	PublicSkillKorean  PublicSkillAdditionLanguage = "ko"
+)
+
+// Valid indicates whether the value is a known member of the PublicSkillAdditionLanguage enum.
+func (e PublicSkillAdditionLanguage) Valid() bool {
+	switch e {
+	case PublicSkillEnglish:
+		return true
+	case PublicSkillKorean:
 		return true
 	default:
 		return false
@@ -3654,6 +3801,9 @@ type AuthorizationCodeTokenRequest struct {
 
 // AuthorizationCodeTokenRequestGrantType defines model for AuthorizationCodeTokenRequest.GrantType.
 type AuthorizationCodeTokenRequestGrantType string
+
+// AutomationID An ID a PC drew for an automation it has.
+type AutomationID = string
 
 // Bot A bot an operator provisioned outside garam. Provisioning state and runtime state are separate facts reported by different parties, and neither substitutes for the other. `assignment` is absent while no operator holds the bot, and `updatedAt` is when a state report last landed — either party's report moves it.
 type Bot struct {
@@ -4421,6 +4571,28 @@ type BotSeatWaiting struct {
 	Tasks int `json:"tasks"`
 }
 
+// BotSkill defines model for BotSkill.
+type BotSkill struct {
+	Id   string `json:"id"`
+	Name string `json:"name"`
+
+	// Summary When to use it, cut at its 200th character; empty where the page has no first paragraph.
+	Summary string `json:"summary"`
+}
+
+// BotSkillList defines model for BotSkillList.
+type BotSkillList struct {
+	Items []BotSkill `json:"items"`
+}
+
+// BotSkillText defines model for BotSkillText.
+type BotSkillText struct {
+	Body    string `json:"body"`
+	Id      string `json:"id"`
+	Name    string `json:"name"`
+	Version int    `json:"version"`
+}
+
 // BotSoul defines model for BotSoul.
 type BotSoul struct {
 	Soul string `json:"soul"`
@@ -4503,6 +4675,9 @@ type ChatBot struct {
 	// Ai Which AI runs a bot. It is shown, and nothing is decided by it. A bot whose AI garam was not told carries none.
 	Ai *BotAI `json:"ai,omitempty"`
 
+	// Availability Whether the bot can take a message, as `getBotAvailability` judges it (ADR-0197). Absent where garam did not judge it, which says nothing of the bot.
+	Availability *ChatBotAvailability `json:"availability,omitempty"`
+
 	// Grn The bot's GRN, `grn:<org>/iam/bot/<declaration id>`, which a chat names as `to` or `with`.
 	//
 	// Example: grn:acme/iam/bot/decl-0123456789abcdef
@@ -4521,9 +4696,210 @@ type ChatBot struct {
 	Namespace string `json:"namespace"`
 }
 
+// ChatBotAvailability Whether the bot can take a message, as `getBotAvailability` judges it (ADR-0197). Absent where garam did not judge it, which says nothing of the bot.
+type ChatBotAvailability struct {
+	// Reason As `BotAvailability.reason`.
+	Reason string `json:"reason"`
+
+	// Status As `BotAvailability.status`.
+	Status ChatBotAvailabilityStatus `json:"status"`
+}
+
+// ChatBotAvailabilityStatus As `BotAvailability.status`.
+type ChatBotAvailabilityStatus string
+
 // ChatBotList defines model for ChatBotList.
 type ChatBotList struct {
 	Bots []ChatBot `json:"bots"`
+}
+
+// ChatCard One question a bot put to a person in their chat (ADR-0432). The bot's words are `message` and the choices' `title` and `note`. What garam says of a choice's target is in `facts`, and a screen keeps the two apart.
+type ChatCard struct {
+	// Answer Present where `state` is `answered`.
+	Answer  *ChatCardAnswer `json:"answer,omitempty"`
+	AskedAt time.Time       `json:"askedAt"`
+
+	// Bot The GRN of the bot that asked.
+	Bot string `json:"bot"`
+
+	// BotName The bot's name in that organization, which `listMyChatCards` alone gives; absent where there is none to show.
+	BotName *string          `json:"botName,omitempty"`
+	Choices []ChatCardChoice `json:"choices"`
+	Facts   []ChatCardFact   `json:"facts"`
+	Id      string           `json:"id"`
+
+	// Kind `choose`, `contact`, `skill`, `connector` or `send`. It is no closed list: a screen that does not know a `kind` or a `state` shows `message`, says a newer version is needed and draws no button.
+	Kind    string `json:"kind"`
+	Message string `json:"message"`
+
+	// Org The organization's identifier.
+	Org string `json:"org"`
+
+	// OrgName The organization's name, which `listMyChatCards` alone gives.
+	OrgName *string `json:"orgName,omitempty"`
+
+	// Revision The digest of what the card does and shows, which an answer names.
+	Revision string `json:"revision"`
+
+	// State `withdrawn` is one the bot took back by asking again.
+	State ChatCardState `json:"state"`
+
+	// Task The task's question this card draws; absent where it draws none.
+	Task *struct {
+		Id       string `json:"id"`
+		Question string `json:"question"`
+	} `json:"task,omitempty"`
+
+	// Turn The identifier of the message whose turn asked, under which the card is drawn.
+	Turn string `json:"turn"`
+}
+
+// ChatCardState `withdrawn` is one the bot took back by asking again.
+type ChatCardState string
+
+// ChatCardAnswer Present where `state` is `answered`.
+type ChatCardAnswer struct {
+	Action ChatCardAnswerAction `json:"action"`
+	At     time.Time            `json:"at"`
+
+	// By The GRN of the member who answered.
+	By string `json:"by"`
+
+	// Pick The `const` of the choice taken.
+	Pick *string `json:"pick,omitempty"`
+
+	// Words The person's own words.
+	Words *string `json:"words,omitempty"`
+}
+
+// ChatCardAnswerAction defines model for ChatCardAnswer.Action.
+type ChatCardAnswerAction string
+
+// ChatCardAnswerDraft defines model for ChatCardAnswerDraft.
+type ChatCardAnswerDraft struct {
+	Action   ChatCardAnswerDraftAction `json:"action"`
+	Pick     *string                   `json:"pick,omitempty"`
+	Revision string                    `json:"revision"`
+	Words    *string                   `json:"words,omitempty"`
+}
+
+// ChatCardAnswerDraftAction defines model for ChatCardAnswerDraft.Action.
+type ChatCardAnswerDraftAction string
+
+// ChatCardAnswered defines model for ChatCardAnswered.
+type ChatCardAnswered struct {
+	// Card One question a bot put to a person in their chat (ADR-0432). The bot's words are `message` and the choices' `title` and `note`. What garam says of a choice's target is in `facts`, and a screen keeps the two apart.
+	Card    ChatCard     `json:"card"`
+	Message *ChatMessage `json:"message,omitempty"`
+}
+
+// ChatCardChoice defines model for ChatCardChoice.
+type ChatCardChoice struct {
+	// Const The choice's place in the card, which `pick` names.
+	Const string  `json:"const"`
+	Note  *string `json:"note,omitempty"`
+
+	// Title The bot's label, empty where only facts name the choice.
+	Title string `json:"title"`
+}
+
+// ChatCardDraft defines model for ChatCardDraft.
+type ChatCardDraft struct {
+	// Choices Of `choose`, which needs it. No two have one label.
+	Choices *[]struct {
+		Label string  `json:"label"`
+		Note  *string `json:"note,omitempty"`
+	} `json:"choices,omitempty"`
+
+	// Contacts Of `contact`, which needs it. The IDs of the bot's contacts to choose between.
+	Contacts *[]string         `json:"contacts,omitempty"`
+	Kind     ChatCardDraftKind `json:"kind"`
+
+	// Message What the bot asks.
+	Message string `json:"message"`
+
+	// Task Of `choose`, where the question is about a task the bot has in hand: it is asked on that task.
+	Task *struct {
+		Id string `json:"id"`
+
+		// Over The task's `over` as the bot last read it.
+		Over string `json:"over"`
+	} `json:"task,omitempty"`
+
+	// Turn The identifier of the message whose turn asks. Where it is given and is not the turn in hand, the call is 409.
+	Turn *string `json:"turn,omitempty"`
+}
+
+// ChatCardDraftKind defines model for ChatCardDraft.Kind.
+type ChatCardDraftKind string
+
+// ChatCardFact defines model for ChatCardFact.
+type ChatCardFact struct {
+	// Name Which fact it is. `name` is what the target is called, `affiliation` where it belongs and `source` where it comes from. Where two choices have one `name`, each has an `affiliation` or a `source` that tells them apart. A screen draws none of a name it does not know.
+	Name string `json:"name"`
+
+	// Of The `const` of the choice it is of; absent for the card as a whole.
+	Of    *string `json:"of,omitempty"`
+	Value string  `json:"value"`
+}
+
+// ChatCardList defines model for ChatCardList.
+type ChatCardList struct {
+	Cards []ChatCard `json:"cards"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// ChatCardRefusal A refusal of an answer, with the card as it now is.
+type ChatCardRefusal struct {
+	// Card One question a bot put to a person in their chat (ADR-0432). The bot's words are `message` and the choices' `title` and `note`. What garam says of a choice's target is in `facts`, and a screen keeps the two apart.
+	Card *ChatCard `json:"card,omitempty"`
+
+	// Detail What went wrong, in English, for a person to read. A client shows it and never branches on it: it may be reworded at any release. A 5xx reads `internal error`.
+	Detail *string `json:"detail,omitempty"`
+
+	// Instance The path of the request this answers.
+	Instance *string `json:"instance,omitempty"`
+
+	// Kind errorx kind, e.g. `not_found`, `permission_denied`.
+	Kind string `json:"kind"`
+
+	// Left The bytes the organization's files still have room for. Present with `cowork.files_full`.
+	Left *int64 `json:"left,omitempty"`
+
+	// Limit The most bytes one file holds. Present with `cowork.file_size`.
+	Limit *int64 `json:"limit,omitempty"`
+
+	// Line The line of the text, counted from 1. Present with `skill.text` where a character is what is refused.
+	Line *int `json:"line,omitempty"`
+
+	// Organizations The organizations that stand in the way of deleting an account. Present with `last_owner` from `requestMyDeletion`.
+	Organizations *[]OwnedOrganization `json:"organizations,omitempty"`
+
+	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
+	Path *string `json:"path,omitempty"`
+
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	Reason *string `json:"reason,omitempty"`
+
+	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
+	Resource *string `json:"resource,omitempty"`
+
+	// Returning The bytes of deleted files that are still counted. Present with `cowork.files_full`.
+	Returning *int64 `json:"returning,omitempty"`
+
+	// ReturnsAt When the first of `returning` comes back. Present with `cowork.files_full` where `returning` is not 0.
+	ReturnsAt *time.Time `json:"returnsAt,omitempty"`
+
+	// Status The HTTP status code of this answer.
+	Status int `json:"status"`
+
+	// Title The status's reason phrase, e.g. `Not Found`.
+	Title string `json:"title"`
+
+	// Type `about:blank`: the problem is the status itself, and `kind` and `reason` say which refusal it was.
+	Type string `json:"type"`
 }
 
 // ChatDraft defines model for ChatDraft.
@@ -4553,7 +4929,10 @@ type ChatList struct {
 
 // ChatMessage defines model for ChatMessage.
 type ChatMessage struct {
-	Body string          `json:"body"`
+	Body string `json:"body"`
+
+	// Card The identifier of the card this message answers, where it was made by `answerChatCard`.
+	Card *string         `json:"card,omitempty"`
 	Id   string          `json:"id"`
 	Kind ChatMessageKind `json:"kind"`
 
@@ -5666,7 +6045,7 @@ type CoworkNode struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Properties CoworkProperties `json:"properties"`
 
-	// Reserved Set on the two drawers garam keeps.
+	// Reserved Set on the drawers garam keeps.
 	Reserved *CoworkNodeReserved `json:"reserved,omitempty"`
 
 	// Schedule What a schedule node says of itself, beside its drawer's properties (ADR-0294). A new schedule without one starts at the next whole hour.
@@ -5687,7 +6066,7 @@ type CoworkNode struct {
 	Version int            `json:"version"`
 }
 
-// CoworkNodeReserved Set on the two drawers garam keeps.
+// CoworkNodeReserved Set on the drawers garam keeps.
 type CoworkNodeReserved string
 
 // CoworkNodeChange defines model for CoworkNodeChange.
@@ -5904,7 +6283,7 @@ type CoworkPage struct {
 	// Parent The ID of the page it is under; absent at the top.
 	Parent *string `json:"parent,omitempty"`
 
-	// ParentTitle The title of the page above, in a `recent` list alone, and only where the caller may read that page.
+	// ParentTitle The title of the page above, in a `recent` or `files` list alone, and only where the caller may read that page.
 	ParentTitle *string `json:"parentTitle,omitempty"`
 
 	// Position Orders it among its siblings, compared as text.
@@ -5913,7 +6292,7 @@ type CoworkPage struct {
 	// Properties A page's values by property ID, each of its property's kind: a string for a text, a person's GRN for a person, a list of GRNs for people, a `CoworkStatus` for a status, an option's ID for a select and a page's ID for a relation, a number, a boolean for a checkbox, and a `CoworkDateValue` for a date. A property the page holds no value for is absent (ADR-0363). `next`, `requested_by` and `origin` are read here and change by a task's moves alone: a page made or its values changed with one of them named, one named in a block edit, and a sheet that declares one are each refused 400 `cowork.server_property`, whatever the caller may do on the page (ADR-0377).
 	Properties CoworkPropertyValues `json:"properties"`
 
-	// Reserved Set on the top page garam keeps for the bots' memory.
+	// Reserved Set on the top page garam keeps for the bots' memory, and on the one it keeps for the organization's skills (ADR-0429).
 	Reserved *CoworkPageReserved `json:"reserved,omitempty"`
 
 	// Runs The runs of the bots it was assigned to, the oldest first; absent where none ran.
@@ -5936,7 +6315,7 @@ type CoworkPage struct {
 	Version   int        `json:"version"`
 }
 
-// CoworkPageReserved Set on the top page garam keeps for the bots' memory.
+// CoworkPageReserved Set on the top page garam keeps for the bots' memory, and on the one it keeps for the organization's skills (ADR-0429).
 type CoworkPageReserved string
 
 // CoworkPageAccess What the caller may do with a page, so a client draws it without asking again (ADR-0363 decision 9).
@@ -6353,6 +6732,9 @@ type CoworkQuestionConflict struct {
 	// Limit The most bytes one file holds. Present with `cowork.file_size`.
 	Limit *int64 `json:"limit,omitempty"`
 
+	// Line The line of the text, counted from 1. Present with `skill.text` where a character is what is refused.
+	Line *int `json:"line,omitempty"`
+
 	// Organizations The organizations that stand in the way of deleting an account. Present with `last_owner` from `requestMyDeletion`.
 	Organizations *[]OwnedOrganization `json:"organizations,omitempty"`
 
@@ -6362,7 +6744,7 @@ type CoworkQuestionConflict struct {
 	// Question A question sent with a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
 	Question *CoworkQuestion `json:"question,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -7333,7 +7715,7 @@ type ErrandTake struct {
 	Pc PCID `json:"pc"`
 }
 
-// Error An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path` and `resource` are garam's extension members.
+// Error An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path`, `resource` and `line` are garam's extension members.
 type Error struct {
 	// Detail What went wrong, in English, for a person to read. A client shows it and never branches on it: it may be reworded at any release. A 5xx reads `internal error`.
 	Detail *string `json:"detail,omitempty"`
@@ -7350,13 +7732,16 @@ type Error struct {
 	// Limit The most bytes one file holds. Present with `cowork.file_size`.
 	Limit *int64 `json:"limit,omitempty"`
 
+	// Line The line of the text, counted from 1. Present with `skill.text` where a character is what is refused.
+	Line *int `json:"line,omitempty"`
+
 	// Organizations The organizations that stand in the way of deleting an account. Present with `last_owner` from `requestMyDeletion`.
 	Organizations *[]OwnedOrganization `json:"organizations,omitempty"`
 
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -7574,7 +7959,10 @@ type IamPolicy struct {
 	DefaultVersion int32         `json:"defaultVersion"`
 	Id             string        `json:"id"`
 	Kind           IamPolicyKind `json:"kind"`
-	Name           string        `json:"name"`
+
+	// ManagedBy What the platform wrote this policy for. `documents` is one written by the sharing of a document or a folder. Absent on a policy a person made. A client treats a value it does not know as a policy the platform made. For display only: it changes nothing about what the policy decides or who may change or delete it.
+	ManagedBy *string `json:"managedBy,omitempty"`
+	Name      string  `json:"name"`
 
 	// Status A policy's lifecycle state. Only an `active` policy contributes its default version to decisions.
 	Status PolicyStatus `json:"status"`
@@ -8124,6 +8512,9 @@ type MyBotSeat struct {
 	// Since When the bot came to the seat.
 	Since *time.Time `json:"since,omitempty"`
 
+	// SkillsWaiting The skills that wait for the owner of the seat's bot (`listSeatSkills`), and no name of one. Absent where the caller's bot is not in the seat and from a garam of before.
+	SkillsWaiting *int `json:"skillsWaiting,omitempty"`
+
 	// State `removed` says that the bot was taken out. garam keeps no word on what becomes of it on the PC.
 	State MyBotSeatState `json:"state"`
 
@@ -8176,6 +8567,17 @@ type MyChat struct {
 
 	// Works To the person of a conversation with a bot: the work in hand, those that wait, which have no name, and those that ended within the last hour. None holds a step. Absent where there is none, and from a garam of before.
 	Works *[]ChatWork `json:"works,omitempty"`
+}
+
+// MyChatCardList defines model for MyChatCardList.
+type MyChatCardList struct {
+	Cards []ChatCard `json:"cards"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
+	Orgs *OrgReads `json:"orgs,omitempty"`
 }
 
 // MyChatList defines model for MyChatList.
@@ -8771,6 +9173,183 @@ type OrgReads = []OrgRead
 type OrgSearch struct {
 	// Found One entry per kind the caller may list, in the order person, bot, team, policy, project.
 	Found []FoundKind `json:"found"`
+}
+
+// OrgSkill A skill of an organization (ADR-0429).
+type OrgSkill struct {
+	// Changed Whether the page's title or body differs from the version in use.
+	Changed *bool `json:"changed,omitempty"`
+
+	// ChangedAt When the page was last changed, where `changed`.
+	ChangedAt *time.Time `json:"changedAt,omitempty"`
+
+	// ChangedBy The GRN of whoever last changed the page, where `changed`.
+	ChangedBy *string `json:"changedBy,omitempty"`
+
+	// Draft Answered by `getOrgSkill` alone.
+	Draft *OrgSkillDraft `json:"draft,omitempty"`
+
+	// Id The ID of its page.
+	Id string `json:"id"`
+
+	// Name The name of the version in use, or of the page as it is now where the skill was never applied.
+	Name string `json:"name"`
+
+	// On Off, no bot is given any version of it.
+	On bool `json:"on"`
+
+	// Page `trash` is a page in the trash and `gone` one deleted for good. Neither takes anything from a bot.
+	Page OrgSkillPage `json:"page"`
+
+	// Source Where the version in use is from; absent unless the skill was made from a public one.
+	Source *OrgSkillSource `json:"source,omitempty"`
+
+	// Summary The first paragraph, of the version in use, or of the page where the skill was never applied; empty where there is none. Cut at its 200th character.
+	Summary string `json:"summary"`
+
+	// Target Absent where the skill was never applied.
+	Target *OrgSkillTarget `json:"target,omitempty"`
+
+	// Version The version in use; absent where it was never applied.
+	Version *int `json:"version,omitempty"`
+
+	// Versions Every applied version, the newest first. Answered by `getOrgSkill` alone, to a caller who may apply skills.
+	Versions *[]OrgSkillApplied `json:"versions,omitempty"`
+}
+
+// OrgSkillPage `trash` is a page in the trash and `gone` one deleted for good. Neither takes anything from a bot.
+type OrgSkillPage string
+
+// OrgSkillApplication defines model for OrgSkillApplication.
+type OrgSkillApplication struct {
+	// PageVersion The page's version the caller was shown.
+	PageVersion int `json:"pageVersion"`
+
+	// Seen The version in use the caller saw, 0 where there was none.
+	Seen int `json:"seen"`
+
+	// Target Required at the first application.
+	Target *OrgSkillTarget `json:"target,omitempty"`
+}
+
+// OrgSkillApplied defines model for OrgSkillApplied.
+type OrgSkillApplied struct {
+	AppliedAt time.Time `json:"appliedAt"`
+
+	// AppliedBy The GRN of who applied it.
+	AppliedBy string `json:"appliedBy"`
+	Version   int    `json:"version"`
+}
+
+// OrgSkillChange defines model for OrgSkillChange.
+type OrgSkillChange struct {
+	On *bool `json:"on,omitempty"`
+
+	// Seen The version in use the caller saw, 0 where there was none. Required unless the body is `on: false` alone.
+	Seen *int `json:"seen,omitempty"`
+
+	// Target Who gets a skill: every bot of the organization, or the bots that are members of the teams named, not of those beneath them. A body sends `all: true` or `teams`, and one that sends both or neither is 400.
+	Target *OrgSkillTarget `json:"target,omitempty"`
+
+	// Version An applied version to take up.
+	Version *int `json:"version,omitempty"`
+}
+
+// OrgSkillCreate defines model for OrgSkillCreate.
+type OrgSkillCreate struct {
+	// Title The page's title, which is the skill's name.
+	Title string `json:"title"`
+}
+
+// OrgSkillCurrent defines model for OrgSkillCurrent.
+type OrgSkillCurrent struct {
+	Body string `json:"body"`
+
+	// Latest The version in use.
+	Latest  int    `json:"latest"`
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+
+	// Version The version answered.
+	Version int `json:"version"`
+}
+
+// OrgSkillDraft What the bots would be given if the page were applied now.
+type OrgSkillDraft struct {
+	// Body The bare text, character for character.
+	Body string `json:"body"`
+
+	// Left The files and pictures of the page that bots are not given.
+	Left int    `json:"left"`
+	Name string `json:"name"`
+
+	// PageVersion The page's version this text is of.
+	PageVersion int `json:"pageVersion"`
+
+	// Summary The first paragraph, cut at its 200th character.
+	Summary string `json:"summary"`
+}
+
+// OrgSkillList defines model for OrgSkillList.
+type OrgSkillList struct {
+	// Home The ID of the skills' page; absent where no skill was made yet or the caller may not read it.
+	Home  *string    `json:"home,omitempty"`
+	Items []OrgSkill `json:"items"`
+
+	// MayApply Whether the caller holds `iam:bot.configure` on the organization, which applying, changing and deleting a skill ask.
+	MayApply bool `json:"mayApply"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// OrgSkillSource The public skill a skill was made from. A later version applied from the page carries it too, so `sha256` is that of the list's text and not of an edited one.
+type OrgSkillSource struct {
+	Author string `json:"author"`
+	Commit string `json:"commit"`
+
+	// License The licence's SPDX identifier.
+	License string `json:"license"`
+
+	// LicenseText The licence in full. Absent from `listOrgSkills`; present where one skill or a version of it is read.
+	LicenseText *string `json:"licenseText,omitempty"`
+	Repository  string  `json:"repository"`
+
+	// Sha256 The SHA-256 of the list's text.
+	Sha256 string `json:"sha256"`
+
+	// Skill The public skill's ID in the list.
+	Skill string `json:"skill"`
+
+	// Version The list's number for the text.
+	Version int `json:"version"`
+}
+
+// OrgSkillTarget Who gets a skill: every bot of the organization, or the bots that are members of the teams named, not of those beneath them. A body sends `all: true` or `teams`, and one that sends both or neither is 400.
+type OrgSkillTarget struct {
+	// All Every bot of the organization.
+	All *bool `json:"all,omitempty"`
+
+	// Others `true` where there are teams the caller may not read, which a change the caller makes leaves as they are. A body's `others` is ignored.
+	Others *bool `json:"others,omitempty"`
+
+	// Teams The teams' GRNs. A body sends none only where teams the caller may not read stay, and is 400 where none would be left. An answer leaves out those the caller may not read and those deleted, so it may be empty.
+	Teams *[]string `json:"teams,omitempty"`
+}
+
+// OrgSkillVersion defines model for OrgSkillVersion.
+type OrgSkillVersion struct {
+	AppliedAt time.Time `json:"appliedAt"`
+
+	// AppliedBy The GRN of who applied it.
+	AppliedBy string `json:"appliedBy"`
+	Body      string `json:"body"`
+	Name      string `json:"name"`
+
+	// Source Absent unless the skill was made from a public one.
+	Source  *OrgSkillSource `json:"source,omitempty"`
+	Summary string          `json:"summary"`
+	Version int             `json:"version"`
 }
 
 // Organization defines model for Organization.
@@ -9407,6 +9986,79 @@ type ProjectPatch struct {
 	Roles *ScopedRoles `json:"roles,omitempty"`
 }
 
+// PublicSkill A skill of garam's public list (ADR-0431 decision 6).
+type PublicSkill struct {
+	// Body The text a bot reads, as its author wrote it.
+	Body string `json:"body"`
+
+	// Categories Known values are `docs`, `mail`, `calendar`, `research`, `support`, `development` and `design`. A later list may hold another.
+	Categories []string `json:"categories"`
+	Id         string   `json:"id"`
+
+	// Left The files of the source's folder that are not taken.
+	Left    int                `json:"left"`
+	License PublicSkillLicense `json:"license"`
+	Name    PublicSkillWords   `json:"name"`
+
+	// Sha256 The SHA-256 of `body`.
+	Sha256  string            `json:"sha256"`
+	Source  PublicSkillOrigin `json:"source"`
+	Summary PublicSkillWords  `json:"summary"`
+
+	// Version The list's number for the text.
+	Version int `json:"version"`
+}
+
+// PublicSkillAddition defines model for PublicSkillAddition.
+type PublicSkillAddition struct {
+	// Language The language of the skill's name and line.
+	Language PublicSkillAdditionLanguage `json:"language"`
+
+	// Sha256 The SHA-256 of the text the caller was shown.
+	Sha256 string `json:"sha256"`
+
+	// Skill The public skill's ID in the list.
+	Skill string `json:"skill"`
+
+	// Target Who gets a skill: every bot of the organization, or the bots that are members of the teams named, not of those beneath them. A body sends `all: true` or `teams`, and one that sends both or neither is 400.
+	Target OrgSkillTarget `json:"target"`
+
+	// Version The list's number the caller was shown.
+	Version int `json:"version"`
+}
+
+// PublicSkillAdditionLanguage The language of the skill's name and line.
+type PublicSkillAdditionLanguage string
+
+// PublicSkillLicense defines model for PublicSkillLicense.
+type PublicSkillLicense struct {
+	Spdx string `json:"spdx"`
+
+	// Text The licence in full.
+	Text string `json:"text"`
+}
+
+// PublicSkillList defines model for PublicSkillList.
+type PublicSkillList struct {
+	// AsOf When garam read the list.
+	AsOf  time.Time     `json:"asOf"`
+	Items []PublicSkill `json:"items"`
+}
+
+// PublicSkillOrigin defines model for PublicSkillOrigin.
+type PublicSkillOrigin struct {
+	Author     string `json:"author"`
+	Commit     string `json:"commit"`
+	Path       string `json:"path"`
+	Repository string `json:"repository"`
+}
+
+// PublicSkillWords defines model for PublicSkillWords.
+type PublicSkillWords struct {
+	En string `json:"en"`
+	Ko string `json:"ko"`
+}
+
 // RegisteredBot defines model for RegisteredBot.
 type RegisteredBot struct {
 	// Ai Which AI runs a bot. It is shown, and nothing is decided by it. A bot whose AI garam was not told carries none.
@@ -9483,13 +10135,16 @@ type RegistrationGone struct {
 	// Limit The most bytes one file holds. Present with `cowork.file_size`.
 	Limit *int64 `json:"limit,omitempty"`
 
+	// Line The line of the text, counted from 1. Present with `skill.text` where a character is what is refused.
+	Line *int `json:"line,omitempty"`
+
 	// Organizations The organizations that stand in the way of deleting an account. Present with `last_owner` from `requestMyDeletion`.
 	Organizations *[]OwnedOrganization `json:"organizations,omitempty"`
 
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// RegistrationState The registration ended. Absent where the caller is not told there is one.
@@ -9685,6 +10340,9 @@ type RunnerState struct {
 
 	// Revision The revision garam holds of the PC; 0 where it holds none.
 	Revision int64 `json:"revision"`
+
+	// Webhooks True where a request from outside waits for a bot of this PC (`listMyWebhookRequests`). A garam of before answers none.
+	Webhooks *bool `json:"webhooks,omitempty"`
 }
 
 // ScopedRoles Roles a group or project grants its own members, scoped to that group or project alone. Omitting the field on a patch leaves the roles unchanged; an empty array clears them.
@@ -9712,6 +10370,47 @@ type SeatMailList struct {
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// SeatSkill A skill's version in use that waits for the bot's owner.
+type SeatSkill struct {
+	// Accepted The version the bot is given now; absent where none.
+	Accepted  *SeatSkillAccepted `json:"accepted,omitempty"`
+	AppliedAt time.Time          `json:"appliedAt"`
+
+	// AppliedBy The GRN of who applied it.
+	AppliedBy string `json:"appliedBy"`
+	Body      string `json:"body"`
+	Name      string `json:"name"`
+
+	// Skill The skill's ID.
+	Skill   string `json:"skill"`
+	Version int    `json:"version"`
+}
+
+// SeatSkillAcceptance defines model for SeatSkillAcceptance.
+type SeatSkillAcceptance struct {
+	Items []SeatSkillChoice `json:"items"`
+}
+
+// SeatSkillAccepted defines model for SeatSkillAccepted.
+type SeatSkillAccepted struct {
+	Body    string `json:"body"`
+	Name    string `json:"name"`
+	Version int    `json:"version"`
+}
+
+// SeatSkillChoice defines model for SeatSkillChoice.
+type SeatSkillChoice struct {
+	Skill string `json:"skill"`
+
+	// Version The version the owner read.
+	Version int `json:"version"`
+}
+
+// SeatSkillList defines model for SeatSkillList.
+type SeatSkillList struct {
+	Items []SeatSkill `json:"items"`
 }
 
 // SendEvent defines model for SendEvent.
@@ -9966,7 +10665,7 @@ type TokenExchangeResponse struct {
 	ExpiresIn       int                                  `json:"expires_in"`
 	IssuedTokenType TokenExchangeResponseIssuedTokenType `json:"issued_token_type"`
 
-	// TokenType Always `Bearer`.
+	// TokenType `DPoP` for a token bound to a key by `cnf.jkt`, which a desktop's exchange for a bot answers (RFC 9449 §5), and `Bearer` for any other.
 	TokenType string `json:"token_type"`
 }
 
@@ -10036,6 +10735,73 @@ type UserPatch struct {
 	// Nickname The new nickname, 1 to 100 characters once trimmed.
 	Nickname string `json:"nickname"`
 }
+
+// Webhook defines model for Webhook.
+type Webhook struct {
+	// Address The whole address requests are sent to (`receiveWebhook`). It names the webhook and proves nothing.
+	Address string `json:"address"`
+
+	// Automation An ID a PC drew for an automation it has.
+	Automation AutomationID `json:"automation"`
+
+	// Bot The GRN of the personal bot whose automation it starts.
+	Bot       string    `json:"bot"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// WebhookKept defines model for WebhookKept.
+type WebhookKept struct {
+	Webhook Webhook `json:"webhook"`
+}
+
+// WebhookList defines model for WebhookList.
+type WebhookList struct {
+	Items []Webhook `json:"items"`
+}
+
+// WebhookMade defines model for WebhookMade.
+type WebhookMade struct {
+	// Secret What requests are signed with. garam answers it once and keeps it sealed.
+	Secret  WebhookSecretValue `json:"secret"`
+	Webhook Webhook            `json:"webhook"`
+}
+
+// WebhookPut defines model for WebhookPut.
+type WebhookPut struct {
+	// Bot The GRN of a personal bot of the caller's.
+	Bot string `json:"bot"`
+}
+
+// WebhookRequest defines model for WebhookRequest.
+type WebhookRequest struct {
+	// Automation An ID a PC drew for an automation it has.
+	Automation AutomationID `json:"automation"`
+
+	// Body The first 32 KiB of what was sent, as text: a byte that is not UTF-8, and NUL, is U+FFFD.
+	Body string `json:"body"`
+
+	// Cut Whether more was sent than `body` holds.
+	Cut bool `json:"cut"`
+
+	// Event The `X-GitHub-Event` it came with, which nobody signed.
+	Event      *string            `json:"event,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+	ReceivedAt time.Time          `json:"receivedAt"`
+}
+
+// WebhookRequestList defines model for WebhookRequestList.
+type WebhookRequestList struct {
+	Items []WebhookRequest `json:"items"`
+}
+
+// WebhookSecret defines model for WebhookSecret.
+type WebhookSecret struct {
+	// Secret What requests are signed with. garam answers it once and keeps it sealed.
+	Secret WebhookSecretValue `json:"secret"`
+}
+
+// WebhookSecretValue What requests are signed with. garam answers it once and keeps it sealed.
+type WebhookSecretValue = string
 
 // WorkChange defines model for WorkChange.
 type WorkChange struct {
@@ -10289,8 +11055,17 @@ type SeatRequestID = string
 // SeatRightID defines model for seatRight.
 type SeatRightID = string
 
+// SkillID defines model for skill.
+type SkillID = string
+
+// SkillVersion defines model for skillVersion.
+type SkillVersion = int
+
 // TeamMailId defines model for teamMailId.
 type TeamMailId = string
+
+// WebhookAutomation An ID a PC drew for an automation it has.
+type WebhookAutomation = AutomationID
 
 // WithoutFiles defines model for withoutFiles.
 type WithoutFiles = bool
@@ -10298,7 +11073,7 @@ type WithoutFiles = bool
 // WithoutTasks defines model for withoutTasks.
 type WithoutTasks = bool
 
-// ContractError An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path` and `resource` are garam's extension members.
+// ContractError An RFC 9457 Problem Details object, served as `application/problem+json` (ADR-0327). `type`, `title`, `status`, `detail` and `instance` are RFC 9457's members; `kind`, `reason`, `path`, `resource` and `line` are garam's extension members.
 type ContractError = Error
 
 // AuthorizeParams defines parameters for Authorize.
@@ -10528,6 +11303,24 @@ type ListMyTeamRepliesParams struct {
 
 	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListMyWebhookRequestsParams defines parameters for ListMyWebhookRequests.
+type ListMyWebhookRequestsParams struct {
+	// Pc The PC's own ID, as `declarePersonalBot` gave it.
+	Pc ErrandPC `form:"pc" json:"pc"`
+}
+
+// ListMyWebhooksParams defines parameters for ListMyWebhooks.
+type ListMyWebhooksParams struct {
+	// Pc The PC's own ID, as `declarePersonalBot` gave it.
+	Pc ErrandPC `form:"pc" json:"pc"`
+}
+
+// ListMyWorkNamesParams defines parameters for ListMyWorkNames.
+type ListMyWorkNamesParams struct {
+	// Bot The GRN of one bot; absent is every bot of the caller's.
+	Bot *string `form:"bot,omitempty" json:"bot,omitempty"`
 }
 
 // ListOrgsParams defines parameters for ListOrgs.
@@ -10820,8 +11613,11 @@ type ListCoworkPagesParams struct {
 	// Trashed List the trash rather than a page's children.
 	Trashed *bool `form:"trashed,omitempty" json:"trashed,omitempty"`
 
-	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no drawer, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent` or `trashed`.
+	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no drawer, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent`, `trashed` or `files`.
 	Recent *bool `form:"recent,omitempty" json:"recent,omitempty"`
+
+	// Files List the organization's pages that keep a file, wherever they lie, rather than a page's children: the latest changed first and those changed at one time by id, with no page in the trash and none of a bot's memory, and `parentTitle` where the caller may read the page above. Read on with `nextPageToken` until it is absent: a page the caller may not read is left out, so an answer may hold fewer than `pageSize`, even none, and still carry a token. A file changed while the list is read on moves ahead of where it is, and is met by reading from the start again. Not with `parent`, `trashed`, `recent` or `withoutFiles`.
+	Files *bool `form:"files,omitempty" json:"files,omitempty"`
 
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
@@ -11174,6 +11970,15 @@ type ListSendEventsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// ListOrgSkillsParams defines parameters for ListOrgSkills.
+type ListOrgSkillsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListWorkItemsParams defines parameters for ListWorkItems.
 type ListWorkItemsParams struct {
 	// Assignee The GRN of the member or bot.
@@ -11199,6 +12004,15 @@ type ListStoreProductsParams struct {
 
 	// Kind Only the products of this kind.
 	Kind *ProductKind `form:"kind,omitempty" json:"kind,omitempty"`
+}
+
+// ReceiveWebhookParams defines parameters for ReceiveWebhook.
+type ReceiveWebhookParams struct {
+	// XHubSignature256 The signature. A request without one is 404.
+	XHubSignature256 *string `json:"X-Hub-Signature-256,omitempty"`
+
+	// XGitHubEvent What happened, in at most 64 lower-case letters and underscores; anything else is dropped. The signature does not cover it.
+	XGitHubEvent *string `json:"X-GitHub-Event,omitempty"`
 }
 
 // RequestIssuerTokenFormdataRequestBody defines body for RequestIssuerToken for application/x-www-form-urlencoded ContentType.
@@ -11287,6 +12101,12 @@ type UpdateMyPreferencesJSONRequestBody = PreferencesPatch
 
 // ReportMyRunnerJSONRequestBody defines body for ReportMyRunner for application/json ContentType.
 type ReportMyRunnerJSONRequestBody = RunnerReport
+
+// PutMyWebhookJSONRequestBody defines body for PutMyWebhook for application/json ContentType.
+type PutMyWebhookJSONRequestBody = WebhookPut
+
+// ReportMyWorkNamesJSONRequestBody defines body for ReportMyWorkNames for application/json ContentType.
+type ReportMyWorkNamesJSONRequestBody = WorkNamesReport
 
 // CreateOrgJSONRequestBody defines body for CreateOrg for application/json ContentType.
 type CreateOrgJSONRequestBody = OrganizationCreate
@@ -11681,6 +12501,9 @@ type MoveBotSeatJSONRequestBody = BotSeatMove
 // AddBotSeatRightJSONRequestBody defines body for AddBotSeatRight for application/json ContentType.
 type AddBotSeatRightJSONRequestBody = BotSeatRightDraft
 
+// AcceptSeatSkillsJSONRequestBody defines body for AcceptSeatSkills for application/json ContentType.
+type AcceptSeatSkillsJSONRequestBody = SeatSkillAcceptance
+
 // ChangeBotSeatTermsJSONRequestBody defines body for ChangeBotSeatTerms for application/json ContentType.
 type ChangeBotSeatTermsJSONRequestBody = BotSeatTermsChange
 
@@ -11689,6 +12512,15 @@ type AcceptBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
 
 // DeclineBotSeatTermsJSONRequestBody defines body for DeclineBotSeatTerms for application/json ContentType.
 type DeclineBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
+
+// CreateOrgSkillJSONRequestBody defines body for CreateOrgSkill for application/json ContentType.
+type CreateOrgSkillJSONRequestBody = OrgSkillCreate
+
+// ChangeOrgSkillJSONRequestBody defines body for ChangeOrgSkill for application/json ContentType.
+type ChangeOrgSkillJSONRequestBody = OrgSkillChange
+
+// ApplyOrgSkillJSONRequestBody defines body for ApplyOrgSkill for application/json ContentType.
+type ApplyOrgSkillJSONRequestBody = OrgSkillApplication
 
 // ReplyTeamMailJSONRequestBody defines body for ReplyTeamMail for application/json ContentType.
 type ReplyTeamMailJSONRequestBody = BotMailBody
@@ -12097,6 +12929,30 @@ type ServerInterface interface {
 	// ListMyTeamReplies List what teams answered the signed-in person.
 	// (GET /v1/me/team-replies)
 	ListMyTeamReplies(w http.ResponseWriter, r *http.Request, params ListMyTeamRepliesParams)
+	// ListMyWebhookRequests List the requests that wait for a PC of the caller's.
+	// (GET /v1/me/webhook-requests)
+	ListMyWebhookRequests(w http.ResponseWriter, r *http.Request, params ListMyWebhookRequestsParams)
+	// TakeMyWebhookRequest Say that the caller's PC has a request.
+	// (DELETE /v1/me/webhook-requests/{request})
+	TakeMyWebhookRequest(w http.ResponseWriter, r *http.Request, request openapi_types.UUID)
+	// ListMyWebhooks List the webhooks of the bots of a PC of the caller's.
+	// (GET /v1/me/webhooks)
+	ListMyWebhooks(w http.ResponseWriter, r *http.Request, params ListMyWebhooksParams)
+	// DeleteMyWebhook Delete an automation's webhook.
+	// (DELETE /v1/me/webhooks/{automation})
+	DeleteMyWebhook(w http.ResponseWriter, r *http.Request, automation WebhookAutomation)
+	// PutMyWebhook Make an automation's webhook, or name another bot for it.
+	// (PUT /v1/me/webhooks/{automation})
+	PutMyWebhook(w http.ResponseWriter, r *http.Request, automation WebhookAutomation)
+	// ReplaceMyWebhookSecret Put a new secret in the place of a webhook's.
+	// (POST /v1/me/webhooks/{automation}/secret)
+	ReplaceMyWebhookSecret(w http.ResponseWriter, r *http.Request, automation WebhookAutomation)
+	// ListMyWorkNames List the names the works of the caller's own bots have.
+	// (GET /v1/me/work-names)
+	ListMyWorkNames(w http.ResponseWriter, r *http.Request, params ListMyWorkNamesParams)
+	// ReportMyWorkNames Tell the names the bots of the caller's PC gave their works.
+	// (PUT /v1/me/work-names)
+	ReportMyWorkNames(w http.ResponseWriter, r *http.Request)
 	// ListOrgs List organizations the caller belongs to.
 	// (GET /v1/orgs)
 	ListOrgs(w http.ResponseWriter, r *http.Request, params ListOrgsParams)
@@ -12147,6 +13003,12 @@ type ServerInterface interface {
 	//
 	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	ListBotRegistrations(w http.ResponseWriter, r *http.Request, org Org)
+	// ListBotSkills List the skills the calling bot is given. Is a bot of the organization's.
+	// (GET /v1/orgs/{org}/bot-skills)
+	ListBotSkills(w http.ResponseWriter, r *http.Request, org Org)
+	// GetBotSkill Read a skill the calling bot is given. Is a bot of the organization's.
+	// (GET /v1/orgs/{org}/bot-skills/{skill})
+	GetBotSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
 	// GetBotUsage Read the stops of the organization's bots this month. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bot-usage)
 	GetBotUsage(w http.ResponseWriter, r *http.Request, org Org)
@@ -13138,6 +14000,12 @@ type ServerInterface interface {
 	// RemoveBotSeatRight Take an entry off what the next bot of a seat may be given. Requires `iam:bot.register`.
 	// (DELETE /v1/orgs/{org}/seats/{seat}/rights/{right})
 	RemoveBotSeatRight(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, seatRightID SeatRightID)
+	// ListSeatSkills List the skills that wait for the owner of a seat's bot. Requires being the bot's owner.
+	// (GET /v1/orgs/{org}/seats/{seat}/skills)
+	ListSeatSkills(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
+	// AcceptSeatSkills Accept versions of skills for a bot in its seat. Requires being the bot's owner.
+	// (POST /v1/orgs/{org}/seats/{seat}/skills/acceptance)
+	AcceptSeatSkills(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug)
 	// ListBotSeatTasks List a seat's open tasks. Requires `iam:bot.read`, and `iam:document.read` on each.
 	// (GET /v1/orgs/{org}/seats/{seat}/tasks)
 	ListBotSeatTasks(w http.ResponseWriter, r *http.Request, org Org, seatSlug SeatSlug, params ListBotSeatTasksParams)
@@ -13153,6 +14021,27 @@ type ServerInterface interface {
 	// ListSendEvents List the message sends garam decided that name the organization, newest first. Requires `iam:audit.read`.
 	// (GET /v1/orgs/{org}/send-events)
 	ListSendEvents(w http.ResponseWriter, r *http.Request, org Org, params ListSendEventsParams)
+	// ListOrgSkills List the organization's skills. Takes a person's session alone.
+	// (GET /v1/orgs/{org}/skills)
+	ListOrgSkills(w http.ResponseWriter, r *http.Request, org Org, params ListOrgSkillsParams)
+	// CreateOrgSkill Make a skill's page. Requires `iam:document.write`; takes a person's session alone.
+	// (POST /v1/orgs/{org}/skills)
+	CreateOrgSkill(w http.ResponseWriter, r *http.Request, org Org)
+	// DeleteOrgSkill Delete a skill with its versions. Requires `iam:bot.configure` on the organization; takes a person's session alone.
+	// (DELETE /v1/orgs/{org}/skills/{skill})
+	DeleteOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
+	// GetOrgSkill Read a skill with what applying it now would give the bots. Takes a person's session alone.
+	// (GET /v1/orgs/{org}/skills/{skill})
+	GetOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
+	// ChangeOrgSkill Switch a skill, choose who gets it or take up an earlier version. Requires `iam:bot.configure` on the organization; takes a person's session alone.
+	// (PATCH /v1/orgs/{org}/skills/{skill})
+	ChangeOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
+	// ApplyOrgSkill Apply the page's text as a new version. Requires `iam:bot.configure` on the organization and `iam:document.read` on the page; takes a person's session alone.
+	// (POST /v1/orgs/{org}/skills/{skill}/versions)
+	ApplyOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
+	// GetOrgSkillVersion Read an applied version. Requires `iam:bot.configure` on the organization; takes a person's session alone.
+	// (GET /v1/orgs/{org}/skills/{skill}/versions/{version})
+	GetOrgSkillVersion(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID, skillVersion SkillVersion)
 	// ReplyTeamMail Answer a piece of a team's mail in the team's name. Requires receiving it.
 	// (POST /v1/orgs/{org}/team-mail/{mail}/reply)
 	ReplyTeamMail(w http.ResponseWriter, r *http.Request, org Org, teamMailId TeamMailId)
@@ -13222,6 +14111,9 @@ type ServerInterface interface {
 	// PlaceOrder Order a published product. Requires a signed-in person.
 	// (POST /v1/store/products/{product}/orders)
 	PlaceOrder(w http.ResponseWriter, r *http.Request, productID ProductID)
+	// ReceiveWebhook Send a request from outside to an automation.
+	// (POST /v1/webhooks/{webhook})
+	ReceiveWebhook(w http.ResponseWriter, r *http.Request, webhook string, params ReceiveWebhookParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -15602,6 +16494,223 @@ func (siw *ServerInterfaceWrapper) ListMyTeamReplies(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyWebhookRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListMyWebhookRequests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyWebhookRequestsParams
+
+	// ------------- Required query parameter "pc" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "pc", r.URL.Query(), &params.Pc, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pc"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pc", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyWebhookRequests(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TakeMyWebhookRequest operation middleware
+func (siw *ServerInterfaceWrapper) TakeMyWebhookRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "request" -------------
+	var request openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "request", r.PathValue("request"), &request, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TakeMyWebhookRequest(w, r, request)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyWebhooks operation middleware
+func (siw *ServerInterfaceWrapper) ListMyWebhooks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyWebhooksParams
+
+	// ------------- Required query parameter "pc" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "pc", r.URL.Query(), &params.Pc, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pc"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pc", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyWebhooks(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyWebhook operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "automation" -------------
+	var automation WebhookAutomation
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", r.PathValue("automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyWebhook(w, r, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyWebhook operation middleware
+func (siw *ServerInterfaceWrapper) PutMyWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "automation" -------------
+	var automation WebhookAutomation
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", r.PathValue("automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyWebhook(w, r, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceMyWebhookSecret operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceMyWebhookSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "automation" -------------
+	var automation WebhookAutomation
+
+	err = runtime.BindStyledParameterWithOptions("simple", "automation", r.PathValue("automation"), &automation, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "automation", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceMyWebhookSecret(w, r, automation)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyWorkNames operation middleware
+func (siw *ServerInterfaceWrapper) ListMyWorkNames(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyWorkNamesParams
+
+	// ------------- Optional query parameter "bot" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bot", r.URL.Query(), &params.Bot, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bot"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyWorkNames(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportMyWorkNames operation middleware
+func (siw *ServerInterfaceWrapper) ReportMyWorkNames(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportMyWorkNames(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrgs operation middleware
 func (siw *ServerInterfaceWrapper) ListOrgs(w http.ResponseWriter, r *http.Request) {
 
@@ -16125,6 +17234,67 @@ func (siw *ServerInterfaceWrapper) ListBotRegistrations(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBotRegistrations(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBotSkills operation middleware
+func (siw *ServerInterfaceWrapper) ListBotSkills(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBotSkills(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBotSkill operation middleware
+func (siw *ServerInterfaceWrapper) GetBotSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skill" -------------
+	var skillID SkillID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skill", r.PathValue("skill"), &skillID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skill", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBotSkill(w, r, org, skillID)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20211,6 +21381,19 @@ func (siw *ServerInterfaceWrapper) ListCoworkPages(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "recent"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recent", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "files" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "files", r.URL.Query(), &params.Files, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "files"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "files", Err: err})
 		}
 		return
 	}
@@ -28817,6 +30000,76 @@ func (siw *ServerInterfaceWrapper) RemoveBotSeatRight(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListSeatSkills operation middleware
+func (siw *ServerInterfaceWrapper) ListSeatSkills(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSeatSkills(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptSeatSkills operation middleware
+func (siw *ServerInterfaceWrapper) AcceptSeatSkills(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "seat" -------------
+	var seatSlug SeatSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat", r.PathValue("seat"), &seatSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptSeatSkills(w, r, org, seatSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListBotSeatTasks operation middleware
 func (siw *ServerInterfaceWrapper) ListBotSeatTasks(w http.ResponseWriter, r *http.Request) {
 
@@ -29032,6 +30285,271 @@ func (siw *ServerInterfaceWrapper) ListSendEvents(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListSendEvents(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrgSkills operation middleware
+func (siw *ServerInterfaceWrapper) ListOrgSkills(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrgSkillsParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrgSkills(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateOrgSkill operation middleware
+func (siw *ServerInterfaceWrapper) CreateOrgSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateOrgSkill(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteOrgSkill operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOrgSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skill" -------------
+	var skillID SkillID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skill", r.PathValue("skill"), &skillID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skill", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOrgSkill(w, r, org, skillID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrgSkill operation middleware
+func (siw *ServerInterfaceWrapper) GetOrgSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skill" -------------
+	var skillID SkillID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skill", r.PathValue("skill"), &skillID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skill", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrgSkill(w, r, org, skillID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeOrgSkill operation middleware
+func (siw *ServerInterfaceWrapper) ChangeOrgSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skill" -------------
+	var skillID SkillID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skill", r.PathValue("skill"), &skillID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skill", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeOrgSkill(w, r, org, skillID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApplyOrgSkill operation middleware
+func (siw *ServerInterfaceWrapper) ApplyOrgSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skill" -------------
+	var skillID SkillID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skill", r.PathValue("skill"), &skillID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skill", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApplyOrgSkill(w, r, org, skillID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrgSkillVersion operation middleware
+func (siw *ServerInterfaceWrapper) GetOrgSkillVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skill" -------------
+	var skillID SkillID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skill", r.PathValue("skill"), &skillID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skill", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version" -------------
+	var skillVersion SkillVersion
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version", r.PathValue("version"), &skillVersion, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrgSkillVersion(w, r, org, skillID, skillVersion)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -29701,6 +31219,75 @@ func (siw *ServerInterfaceWrapper) PlaceOrder(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ReceiveWebhook operation middleware
+func (siw *ServerInterfaceWrapper) ReceiveWebhook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "webhook" -------------
+	var webhook string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "webhook", r.PathValue("webhook"), &webhook, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "webhook", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReceiveWebhookParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Hub-Signature-256" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Hub-Signature-256")]; found {
+		var XHubSignature256 string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Hub-Signature-256", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Hub-Signature-256", valueList[0], &XHubSignature256, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Hub-Signature-256", Err: err})
+			return
+		}
+
+		params.XHubSignature256 = &XHubSignature256
+
+	}
+
+	// ------------- Optional header parameter "X-GitHub-Event" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-GitHub-Event")]; found {
+		var XGitHubEvent string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-GitHub-Event", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-GitHub-Event", valueList[0], &XGitHubEvent, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-GitHub-Event", Err: err})
+			return
+		}
+
+		params.XGitHubEvent = &XGitHubEvent
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReceiveWebhook(w, r, webhook, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -29893,6 +31480,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights", wrapper.ListBotSeatRights)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights", wrapper.AddBotSeatRight)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights/{right}", wrapper.RemoveBotSeatRight)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills", wrapper.ListOrgSkills)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/skills", wrapper.CreateOrgSkill)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}", wrapper.DeleteOrgSkill)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}", wrapper.GetOrgSkill)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}", wrapper.ChangeOrgSkill)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}/versions", wrapper.ApplyOrgSkill)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}/versions/{version}", wrapper.GetOrgSkillVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/skills", wrapper.ListSeatSkills)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/skills/acceptance", wrapper.AcceptSeatSkills)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-skills", wrapper.ListBotSkills)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bot-skills/{skill}", wrapper.GetBotSkill)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests", wrapper.AskForBotSeat)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests/{request}", wrapper.TakeBackBotSeat)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seat-requests/{request}/acceptance", wrapper.AcceptBotSeat)
@@ -29961,10 +31559,19 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/bots/{bot}", wrapper.DeletePersonalBot)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/bots/{bot}/switch-off", wrapper.SwitchOnPersonalBot)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/bots/{bot}/switch-off", wrapper.SwitchOffPersonalBot)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/webhooks", wrapper.ListMyWebhooks)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/webhooks/{automation}", wrapper.DeleteMyWebhook)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/webhooks/{automation}", wrapper.PutMyWebhook)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/webhooks/{automation}/secret", wrapper.ReplaceMyWebhookSecret)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/webhook-requests", wrapper.ListMyWebhookRequests)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/webhook-requests/{request}", wrapper.TakeMyWebhookRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/webhooks/{webhook}", wrapper.ReceiveWebhook)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.SwitchOnBot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.GetBotSwitch)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/bots/{bot}/switch-off", wrapper.SwitchOffBot)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/runner", wrapper.ReportMyRunner)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/work-names", wrapper.ListMyWorkNames)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/work-names", wrapper.ReportMyWorkNames)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/chats", wrapper.ListMyChats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/team-mail", wrapper.ListMyTeamMail)

@@ -219,14 +219,15 @@ func startFixtureStack(t *testing.T, extra ...string) (string, []string, *connec
 	p := prepareDatabase(t, buildPrincipalFixture(t))
 	startPolicyFeed(t, garam, p.DatabaseURL)
 	apiAddr, machineAddr, machineHealthAddr := freeAddr(t), freeAddr(t), freeAddr(t)
+	apiOps := freeAddr(t)
 	tokenURL := "https://" + machineAddr + "/oauth/token"
 	serve(t, garam, "api", append([]string{
-		"GARAM_DATABASE_URL=" + p.DatabaseURL, "GARAM_HTTP_ADDR=" + apiAddr, "GARAM_MACHINE_TOKEN_URL=" + tokenURL,
-	}, append(apiPolicyEnv(t), extra...)...), "http://"+apiAddr+readyPath)
+		"GARAM_DATABASE_URL=" + p.DatabaseURL, "GARAM_HTTP_ADDR=" + apiAddr, "GARAM_METRICS_ADDR=" + apiOps, "GARAM_MACHINE_TOKEN_URL=" + tokenURL,
+	}, append(apiPolicyEnv(t), extra...)...), "http://"+apiOps+readyPath)
 	certFile, keyFile, kekFile, rootFile := machineKeyMaterialFiles(t)
 	serve(t, garam, "machine", append([]string{
 		"GARAM_DATABASE_URL=" + p.DatabaseURL,
-		"GARAM_MACHINE_ADDR=" + machineAddr, "GARAM_MACHINE_HEALTH_ADDR=" + machineHealthAddr,
+		"GARAM_MACHINE_ADDR=" + machineAddr, "GARAM_MACHINE_HEALTH_ADDR=" + machineHealthAddr, "GARAM_METRICS_ADDR=" + freeAddr(t),
 		"GARAM_MACHINE_TLS_CERT_FILE=" + certFile, "GARAM_MACHINE_TLS_KEY_FILE=" + keyFile,
 		"GARAM_CA_KEY_FILE=" + kekFile, "GARAM_MACHINE_SERVER_ROOT_FILE=" + rootFile,
 		"GARAM_MACHINE_ISSUER=https://" + machineAddr, "GARAM_MACHINE_TOKEN_URL=" + tokenURL,

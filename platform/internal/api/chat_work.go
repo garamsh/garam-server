@@ -185,7 +185,7 @@ func (s *Server) FollowChatWork(w http.ResponseWriter, r *http.Request, orgSlug 
 	defer release()
 
 	told := followed{}
-	first, err := s.changedWorks(r.Context(), c, params.With, told)
+	first, err := s.changedWorks(r.Context(), c, params.With, told, true)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -225,7 +225,7 @@ func (s *Server) FollowChatWork(w http.ResponseWriter, r *http.Request, orgSlug 
 			if err := s.hasWorkChat(r.Context(), c, params.With); err != nil {
 				return
 			}
-			changed, err := s.changedWorks(r.Context(), c, params.With, told)
+			changed, err := s.changedWorks(r.Context(), c, params.With, told, false)
 			if err != nil {
 				return
 			}
@@ -246,21 +246,22 @@ type followed map[string]sentWork
 type sentWork struct {
 	stamp string
 	ended bool
-	// steps are the stamps of the steps sent.
+	// steps are the stamps of the steps as last read.
 	steps map[string]string
+	// unsent is that the snapshot sent none of them.
+	unsent bool
 }
 
 // changedWorks reads the conversation's current works, counts the one in
 // hand watched, and answers those that differ from what told holds, which
 // it then brings up to date. A work is sent with the steps that changed,
-// or whole as it ends. An empty told answers the snapshot: the work in
-// hand whole, the others without steps.
-func (s *Server) changedWorks(ctx context.Context, c *caller, with string, told followed) ([]apigen.ChatWorkDetail, error) {
+// or whole as it ends. snapshot is the stream's first reading: the work
+// in hand whole, the others without steps.
+func (s *Server) changedWorks(ctx context.Context, c *caller, with string, told followed, snapshot bool) ([]apigen.ChatWorkDetail, error) {
 	current, err := s.works.store.CurrentWorks(ctx, c.org, c.user.GRN, []string{with})
 	if err != nil {
 		return nil, err
 	}
-	snapshot := len(told) == 0
 	out := []apigen.ChatWorkDetail{}
 	seen := make(map[string]bool, len(current[with]))
 	for _, v := range current[with] {
@@ -320,9 +321,19 @@ func (s *Server) changedWork(ctx context.Context, c *caller, v chat.ViewedWork, 
 	} else {
 		next.steps = prior.steps
 	}
-	// A stopped work in the snapshot has ended, and holds no step there.
-	if snapshot && v.State != chat.WorkRunning {
+	switch {
+	case snapshot && v.State != chat.WorkRunning:
+		// A stopped work in the snapshot has ended, and holds no step
+		// there.
+		next.unsent = v.State == chat.WorkStopped
 		only = map[string]bool{}
+	case prior.unsent && prior.stamp == v.Stamp && len(only) == 0 && len(removed) == 0:
+		next.unsent = true
+	case prior.unsent:
+		// What changes it next carries all of them.
+		for id := range next.steps {
+			only[id] = true
+		}
 	}
 	if !snapshot && sent && prior.stamp == v.Stamp && len(only) == 0 && len(removed) == 0 {
 		return nil, next, nil
@@ -400,7 +411,7 @@ func detailToAPI(v chat.ViewedWork) apigen.ChatWorkDetail {
 			step.OutputCut = &struct {
 				At    *int  `json:"at,omitempty"`
 				Bytes int64 `json:"bytes"`
-			}{At: optional(cut.At), Bytes: cut.Bytes}
+			}{At: &cut.At, Bytes: cut.Bytes}
 		}
 		out.Steps = append(out.Steps, step)
 	}
