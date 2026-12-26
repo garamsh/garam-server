@@ -91,6 +91,19 @@ export function lookupCoworkRecentPages(
 }
 
 /**
+ * The first answer of the organization's files the caller may read, the
+ * latest changed first. One that carries a token is not all of them, and
+ * may hold none.
+ */
+export function lookupCoworkFilePages(
+  org: string,
+): Promise<RefusableRead<CoworkPageList>> {
+  return refusableRead(
+    garamFetchAuthenticated(`${base(org)}/pages?files=true`, PageListParser),
+  );
+}
+
+/**
  * The pages in the trash whose parent is not, the last trashed first,
  * without their bodies.
  */

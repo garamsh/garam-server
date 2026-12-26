@@ -98,7 +98,7 @@ export function SessionList({ sessions }: { sessions: Session[] }) {
                 detail={
                   <>
                     {t("sessions.col.created")}{" "}
-                    <Time value={session.createdAt} /> ·{" "}
+                    <Time value={session.createdAt} />,{" "}
                     {t("sessions.col.expires")}{" "}
                     <Time value={session.expiresAt} />
                   </>

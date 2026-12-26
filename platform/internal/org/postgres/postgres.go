@@ -9,6 +9,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -20,6 +21,7 @@ import (
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
+	keys sealedtext.KeySpace
 }
 
 // Compile-time check that Store satisfies org.Store.
@@ -28,6 +30,13 @@ var _ org.Store = (*Store)(nil)
 // New constructs a Postgres-backed org.Store.
 func New(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool, q: db.New(pool)}
+}
+
+// WithKeys has DeleteGroup seal with keys what it answers the group's
+// mail, and answers the store.
+func (s *Store) WithKeys(keys sealedtext.KeySpace) *Store {
+	s.keys = keys
+	return s
 }
 
 func parseGRNs(ss []string, op string) ([]grn.GRN, error) {

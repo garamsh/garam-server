@@ -9,7 +9,7 @@ metadata:
   labels:
     {{- include "garam.labels" (dict "root" $ "component" "machine") | nindent 4 }}
 spec:
-{{- include "garam.replicasAndRollout" (dict "root" $ "workload" "machine") }}
+{{- include "garam.replicasAndRollout" (dict "root" $ "workload" "machine" "recreate" .Values.machine.recreate) }}
   selector:
     matchLabels:
       {{- include "garam.selectorLabels" (dict "root" $ "component" "machine") | nindent 6 }}
@@ -153,25 +153,17 @@ spec:
 {{- include "garam.liveChannelEnv" (dict "root" $ "component" "machine" "peer" "api" "dest" $svid.dest) }}
 {{- end }}
 {{- $transit := .Values.machine.transit }}
-{{- if and $transit.coworkKey (not $transit.address) }}
-{{- fail (printf "machine.transit.coworkKey %s is set and machine.transit.address is empty" $transit.coworkKey) }}
-{{- end }}
-{{- if and $transit.coworkKey (ne $transit.coworkKey .Values.api.transit.coworkKey) }}
-{{- fail (printf "machine.transit.coworkKey %s differs from api.transit.coworkKey %s: what the machine listener seals, the api opens under the one key" $transit.coworkKey .Values.api.transit.coworkKey) }}
-{{- end }}
-{{- if $transit.address }}
+            # What people and bots write to bots is sealed under the
+            # organizations' space keys, wrapped under the Transit key
+            # the api names (ADR-0379); the message signing keys may be
+            # held in Transit too (ADR-0104).
+{{- $_ := required "machine.transit.address is required: what is written to a bot is always sealed, under a key OpenBao holds" $transit.address }}
 {{- include "garam.transitEnv" (dict "transit" $transit "value" "machine.transit") }}
-{{- if or $transit.signingKey (not $transit.coworkKey) }}
-            # The message signing keys are held in Transit (ADR-0104).
-            - name: GARAM_TRANSIT_SIGNING_KEY
-              value: {{ required "machine.transit.signingKey is required beside machine.transit.address: it names the Transit key messages are signed under" $transit.signingKey | quote }}
-{{- end }}
-{{- with $transit.coworkKey }}
-            # The space keys the words of a bot's work are sealed under
-            # are wrapped under this key (ADR-0418).
             - name: GARAM_TRANSIT_COWORK_KEY
+              value: {{ required "machine.transit.coworkKey is required: it names the Transit key the space keys are wrapped under, the one api.transit.coworkKey names" $transit.coworkKey | quote }}
+{{- with $transit.signingKey }}
+            - name: GARAM_TRANSIT_SIGNING_KEY
               value: {{ . | quote }}
-{{- end }}
 {{- end }}
           ports:
             - name: mtls
@@ -204,9 +196,7 @@ spec:
             - name: policy-ca
               mountPath: /etc/garam/policy
               readOnly: true
-{{- if $transit.address }}
 {{- include "garam.transitMounts" (dict "transit" $transit) }}
-{{- end }}
 {{- if $serviceKeys.secretName }}
             - name: identity-service-keys
               mountPath: /etc/garam/identity
@@ -233,9 +223,7 @@ spec:
             items:
               - key: {{ $policy.caKey }}
                 path: {{ $policy.caKey }}
-{{- if $transit.address }}
 {{- include "garam.transitVolumes" (dict "transit" $transit "value" "machine.transit") }}
-{{- end }}
 {{- if $serviceKeys.secretName }}
         # The first-party services' public keys. Mounted as a directory,
         # so a change to the Secret reaches the file the process

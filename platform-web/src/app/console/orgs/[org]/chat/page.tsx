@@ -270,7 +270,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
           <div className="pt-2">
             <SearchButton />
           </div>
-          <ChatList org={org} chats={listedChats} preview />
+          <ChatList org={org} me={me} chats={listedChats} preview />
         </div>
         <div className="flex flex-1 flex-col max-md:hidden">
           <EmptyState

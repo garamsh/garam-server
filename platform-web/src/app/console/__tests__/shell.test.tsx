@@ -882,7 +882,10 @@ describe("an organization whose chats were not read", () => {
     view.unmount();
     forgetOrgShells();
     renderChat({ ...chats, rows: [late], orgs: ORGS });
-    await userEvent.click(screen.getByRole("button", { name: "Acme" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "All organizations" }),
+    );
+    await userEvent.click(screen.getByRole("menuitemradio", { name: /Acme/ }));
     expect(screen.getByRole("note")).toHaveTextContent("No chat to show");
   });
 
@@ -1021,13 +1024,17 @@ describe("the chats of several organizations", () => {
       "Beta Design +2",
     );
 
-    // A few organizations are chips.
-    await user.click(within(list).getByRole("button", { name: "Acme" }));
+    // The menu's list is a narrow column, so the choice is one button's
+    // menu however few the organizations.
+    await user.click(
+      within(list).getByRole("button", { name: "All organizations" }),
+    );
+    await user.click(screen.getByRole("menuitemradio", { name: /Acme/ }));
 
     expect(within(list).queryByRole("link", { name: /Kai/ })).toBeNull();
     expect(
-      within(list).getByRole("button", { name: /Beta.*2 unread/ }),
-    ).toHaveAttribute("aria-pressed", "false");
+      within(list).getByRole("button", { name: /Acme.*2 unread/ }),
+    ).toBeVisible();
   });
 
   it("puts many organizations in one button's menu, the unread ones named or not", async () => {
@@ -1139,6 +1146,19 @@ describe("Cowork entered", () => {
     );
     // The column's own rows are not drawn under it.
     expect(screen.queryByRole("list", { name: "My space" })).toBeNull();
+  });
+
+  it("holds the way to the files, marked while they are open", () => {
+    path.current = "/console/orgs/acme/cowork/files";
+    renderSidebar("member");
+
+    const menu = screen.getByRole("navigation", { name: "Cowork" });
+    const files = within(menu).getByRole("link", { name: "Files" });
+    expect(files).toHaveAttribute("href", "/console/orgs/acme/cowork/files");
+    expect(files).toHaveAttribute("aria-current", "page");
+    expect(
+      within(menu).getByRole("link", { name: "Recent" }),
+    ).not.toHaveAttribute("aria-current");
   });
 
   it("leads back to the organization's home once another is chosen", () => {

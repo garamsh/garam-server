@@ -252,8 +252,8 @@ and the key-set route.
 
 The keys are rows of their own, never deleted. With no provider
 configured each is sealed under the key-encryption key the machine
-process is given and bound to its row. A deployment that
-sets `GARAM_TRANSIT_ADDR` holds every key it creates from then on in
+process is given and bound to its row. A deployment that sets
+`GARAM_TRANSIT_SIGNING_KEY` holds every key it creates from then on in
 one OpenBao or Vault Transit key instead: each garam key is one version
 of it, made by `rotate`, its row naming the mount, the key and the
 version and holding no private material, and Transit signs every
@@ -285,6 +285,31 @@ side of it is the adapter garam ships ([adapter.md](./adapter.md)).
 The retention above is this domain's own work rather than a schedule a
 deployment carries: the sweep rides the enqueue, so a queue being
 written to is a queue being swept (ADR-0034).
+
+## The texts are sealed
+
+What a message says is sealed under the space key of the organization
+its row belongs to, the one the Cowork's pages use
+([ADR-0425](./adr/0425-what-people-and-bots-write-to-one-another-is-sealed-under-the-space-key-of-the-organization-it-belongs-to.md)):
+the queue's bodies here, chat messages and the names of chats, and the
+mail of bots, seats, teams and organizations. `platform/internal/sealedtext`
+seals and opens for every store of them, each row under a key derived
+for its identifier and bound to its place.
+
+- **A body in the queue is under its recipient's organization**, and one
+  that is completed is dropped, sealed or not. A recipient of no
+  organization garam holds is refused.
+- **A message whose body does not open** is passed over by a claim and
+  ends as one that spent its attempts; the claim goes on to the next. A
+  key that cannot be had answers 503 and spends no attempt.
+- **A key sent again binds the body that was sent first**, compared once
+  opened.
+- Which columns are sealed, and what each is bound to, is stated by the
+  list `sealedTables`
+  (`platform/internal/document/postgres/resealing.go`), which the pass
+  that seals, the rotation, `garam cowork unseal --messages` and `garam
+  cowork check` go over. A test reads the schema and fails for a sealed
+  column that is not in it.
 
 ## A bot's mailbox
 
@@ -420,7 +445,7 @@ conversation and no other
   whether the turn is gone. A turn stopped more than 30 seconds ago
   takes no report and no reply, and is not handed out again. A report
   of an acknowledged turn changes nothing. `serve machine` derives the
-  keys of conversations from a space's and no other.
+  keys of conversations and of messages from a space's and no other.
 - **The person reads the works of their own conversations** and nobody
   else does: `listChatWorks`, `getChatWork`, `followChatWork` and the
   lists of conversations, under `iam:chat.read`
@@ -455,8 +480,14 @@ garam's `lib/card`.
   card takes back the one that waits in the conversation.
 - **Everything a card says is sealed**, in one column of
   `bot_chat_cards` under the conversation's key: its question, buttons,
-  facts and answer. Without the key no card is made. The row goes with
-  its turn, so with its chat, and the resealing knows it.
+  facts and answer. The message an answer adds to the chat is sealed as
+  every message is. Without the key no card is made. The row goes with
+  its turn, so with its chat.
+- **A card has no plaintext form.** The table has no column that could
+  hold its words, and takes no row without the header of a sealed value
+  and its key version. So the count of what is left in plaintext does not
+  read it, as `sealedTables` states of it (`stays`), while `garam cowork
+  check`, the rotation and the resealing go over it.
 - **A contact card's facts are garam's**, looked up with the bot's own
   permissions by `listContacts`' rule, and looked up again as the card
   is accepted. A fact that changed gives the card a new revision and

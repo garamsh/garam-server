@@ -15,6 +15,7 @@ import (
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -81,9 +82,9 @@ func newCardWorld(t *testing.T, name string) cardWorld {
 	require.NoError(t, w.users.Create(ctx, user.New(w.admin, "Ann")))
 	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(w.org, w.admin, org.RoleAdmin)))
 
-	w.chats = chatpg.New(w.pool)
 	w.docs = documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
-	w.cards = chatpg.NewCards(w.docs.Scoped(seal.Conversations))
+	w.chats = chatpg.New(w.pool, w.docs)
+	w.cards = chatpg.NewCards(w.docs)
 	w.docs = w.docs.OnAnswered(chatpg.TaskAnswered)
 	w.instance = instancesOf(t, w.pool, installConnector(t, w.registrationWorld), 1)[0]
 	w.bot = declareClusterBot(t, w.registrationWorld, w.instance, "decl-"+name)
@@ -97,7 +98,7 @@ func newCardWorld(t *testing.T, name string) cardWorld {
 	sessions := authnpg.NewSessionStore(w.pool)
 	w.issuer, err = identity.NewIssuer(cardAudience, key, sessions, nil,
 		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
-		identity.WithBotOwners(registrationpg.New(w.pool), orgpg.New(w.pool), botrecordpg.New(w.pool)),
+		identity.WithBotOwners(registrationpg.New(w.pool, w.docs), orgpg.New(w.pool), botrecordpg.New(w.pool)),
 		identity.WithDevices(apppg.New(w.pool)), identity.WithPlacedBots(botpg.New(w.pool)))
 	require.NoError(t, err)
 	for _, who := range []grn.GRN{w.owner, w.sender, w.admin} {
@@ -525,10 +526,84 @@ func TestChatCard_ABotAsksNoMoreThanTenAMinute(t *testing.T) {
 	assert.Equal(t, "chat.card_rate", reason)
 }
 
+// noCardKeys runs the store's transactions where no space key can be had.
+type noCardKeys struct{ pool *pgxpool.Pool }
+
+func (k noCardKeys) WithSpaceKeys(ctx context.Context, _ string, fn func(t pgx.Tx, keys seal.Keys) error) error {
+	t, err := k.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = t.Rollback(ctx) }()
+	if err := fn(t, noKey{}); err != nil {
+		return err
+	}
+	return t.Commit(ctx)
+}
+
+type noKey struct{}
+
+var errNoCardKey = errorx.New(errorx.KindUnavailable, "no space key")
+
+func (noKey) Write(context.Context, seal.Owner) (seal.SpaceKey, error) {
+	return seal.SpaceKey{}, errNoCardKey
+}
+
+func (noKey) Version(context.Context, seal.Owner, int32) (seal.SpaceKey, error) {
+	return seal.SpaceKey{}, errNoCardKey
+}
+
+// What a person and a bot say through a card is in no row in plaintext:
+// not the question, its buttons or the answer, whether it is pressed or
+// written on the task, nor the message the answer adds to the chat.
+func TestChatCard_NoWordOfItIsKeptInPlaintext(t *testing.T) {
+	const words = secret + " the answer in my own words"
+	plain := func(w cardWorld, said string) {
+		t.Helper()
+		for _, table := range []string{"bot_chat_cards", "org_messages"} {
+			// A bytea column reads as hexadecimal, so the words are sought
+			// in that form too.
+			assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table+` r
+				WHERE strpos(r::text, $1) > 0 OR strpos(r::text, encode(convert_to($1, 'UTF8'), 'hex')) > 0`, said), "%s holds %q", table, said)
+		}
+	}
+	t.Run("pressed in the chat", func(t *testing.T) {
+		w := newCardWorld(t, "cardsealed")
+		status, _ := w.put(chooseDraft())
+		require.Equal(t, http.StatusNoContent, status)
+		c := w.waiting()
+
+		answered := w.press(w.owner, c.Id, c.Revision, "accept", "", words)
+
+		require.Equal(t, http.StatusOK, answered.StatusCode(), "%s", answered.Body)
+		plain(w, secret)
+		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM org_messages m JOIN bot_chat_cards k ON k.answer_message_id = m.id
+			WHERE m.key_version > 0 AND m.body = ''`))
+	})
+	t.Run("answered on the task", func(t *testing.T) {
+		w, c := askedOnATask(t, "cardtasksealed")
+
+		w.answerOnTheTask(c)
+
+		plain(w, secret)
+		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM org_messages m JOIN bot_chat_cards k ON k.answer_message_id = m.id
+			WHERE m.key_version > 0 AND m.body = ''`))
+	})
+	t.Run("the database takes no card at key version 0", func(t *testing.T) {
+		w := newCardWorld(t, "cardunsealed")
+		status, _ := w.put(chooseDraft())
+		require.Equal(t, http.StatusNoContent, status)
+
+		_, err := w.pool.Exec(context.Background(), `UPDATE bot_chat_cards SET key_version = 0, sealed = 'plain words'`)
+
+		assert.ErrorContains(t, err, "bot_chat_cards_sealed_check")
+	})
+}
+
 func TestChatCard_WithNoKeyNoCardIsMade(t *testing.T) {
 	ctx := context.Background()
 	w := newCardWorld(t, "cardnokey")
-	keyless := chatpg.NewCards(chatpg.Keyless(w.pool))
+	keyless := chatpg.NewCards(noCardKeys{w.pool})
 	turn, err := keyless.Turn(ctx, w.bot)
 	require.NoError(t, err)
 	err = keyless.Ask(ctx, turn, chat.Card{
@@ -543,10 +618,10 @@ func TestChatCard_WithNoKeyNoCardIsMade(t *testing.T) {
 // its turn's body.
 func TestChatCard_ThePollTellsTheBotOfTheCard(t *testing.T) {
 	ctx := context.Background()
-	s := newWorkServed(t, "cardpoll", spaceKeys(t))
+	s := newWorkServed(t, "cardpoll")
 	status, first := s.handOut("")
 	require.Equal(t, http.StatusOK, status)
-	cards := chatpg.NewCards(s.docs.Scoped(seal.Conversations))
+	cards := chatpg.NewCards(s.docs)
 	turn, err := cards.Turn(ctx, s.bot)
 	require.NoError(t, err)
 	require.NoError(t, cards.Ask(ctx, turn, chat.Card{
@@ -561,16 +636,20 @@ func TestChatCard_ThePollTellsTheBotOfTheCard(t *testing.T) {
 	assert.Contains(t, next.Turn.Body, "[garam] "+chat.NoteWaits)
 }
 
+// chatCardsMigration adds the cards.
+const chatCardsMigration = 234
+
 // Going back drops the cards, and coming up again keeps none.
-func TestMigration000233_ChatCardsGoBackAndComeUpAgain(t *testing.T) {
+
+func TestMigration000234_ChatCardsGoBackAndComeUpAgain(t *testing.T) {
 	ctx := context.Background()
-	databaseURL := isolatedSchema(t, pool(t), "migrate_000233")
+	databaseURL := isolatedSchema(t, pool(t), "migrate_000234")
 	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Migrate(233))
+	require.NoError(t, m.Migrate(chatCardsMigration))
 	require.NoError(t, m.Migrate(230))
-	require.NoError(t, m.Migrate(233))
+	require.NoError(t, m.Migrate(chatCardsMigration))
 	p, err := pgxpool.New(ctx, databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)

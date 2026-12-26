@@ -22,9 +22,8 @@ import (
 // Yjs state of pages and canvases (ADR-0338), and what a page says is
 // sealed under the keys of its keyring (ADR-0356 decision 7).
 type Store struct {
-	pool   *pgxpool.Pool
+	*KeySpace
 	engine document.Engine
-	keys   *seal.Keyring
 	files  Files
 	held   *document.Holder
 	// opened are the pieces of files read lately.
@@ -50,15 +49,27 @@ type shared struct {
 	resting map[keyNeed]time.Time
 }
 
+// KeySpace runs transactions with the space keys, which is all a store
+// of another domain needs of this one (ADR-0418).
+type KeySpace struct {
+	pool *pgxpool.Pool
+	keys *seal.Keyring
+}
+
+// NewKeySpace constructs a KeySpace over the keys of keyring.
+func NewKeySpace(pool *pgxpool.Pool, keyring *seal.Keyring) *KeySpace {
+	return &KeySpace{pool: pool, keys: keyring}
+}
+
 // New constructs a Postgres-backed store whose live editing runs on
 // engine and which seals with keys.
 func New(pool *pgxpool.Pool, engine document.Engine, keys *seal.Keyring) *Store {
-	return &Store{pool: pool, engine: engine, keys: keys, held: document.NewHolder(document.MaxPiecesHeld), opened: &pieceCache{}, shared: &shared{resting: map[keyNeed]time.Time{}}}
+	return &Store{KeySpace: NewKeySpace(pool, keys), engine: engine, held: document.NewHolder(document.MaxPiecesHeld), opened: &pieceCache{}, shared: &shared{resting: map[keyNeed]time.Time{}}}
 }
 
 // reads answers the store's statements for one operation that runs
 // outside a transaction.
-func (s *Store) reads() *queries { return newQueries(db.New(s.pool), s.keys) }
+func (s *KeySpace) reads() *queries { return newQueries(db.New(s.pool), s.keys) }
 
 // transact runs fn in one transaction. Nothing calls the root key while
 // the transaction holds its connection and its locks: where fn needs a
@@ -66,7 +77,7 @@ func (s *Store) reads() *queries { return newQueries(db.New(s.pool), s.keys) }
 // yet, the transaction is given up, the key is fetched, and fn runs
 // again from the start. What fn leaves outside it is therefore what its
 // last run set.
-func (s *Store) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *queries) error) error {
+func (s *KeySpace) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *queries) error) error {
 	got := map[keyNeed]fetchedKey{}
 	for {
 		q := newQueries(nil, s.keys)
@@ -90,7 +101,7 @@ func (s *Store) transact(ctx context.Context, what string, fn func(t pgx.Tx, q *
 // store of another domain that seals under them (ADR-0418). As in
 // transact, fn runs again where a key had to be fetched first, and the
 // run that needed it is rolled back whatever fn answered.
-func (s *Store) WithSpaceKeys(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.Keys) error) error {
+func (s *KeySpace) WithSpaceKeys(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.Keys) error) error {
 	return s.transact(ctx, what, func(t pgx.Tx, q *queries) error { return fn(t, spaceKeys{q}) })
 }
 
@@ -105,13 +116,13 @@ func (k spaceKeys) Version(ctx context.Context, owner seal.Owner, version int32)
 	return k.q.spaceKey(ctx, owner, version)
 }
 
-// Scoped answers the store's keys of scope alone, for a store of another
+// Scoped answers the keys of scope alone, for a store of another
 // domain that seals under them (ADR-0418).
-func (s *Store) Scoped(scope seal.Scope) *ScopedKeys { return &ScopedKeys{store: s, scope: scope} }
+func (s *KeySpace) Scoped(scope seal.Scope) *ScopedKeys { return &ScopedKeys{space: s, scope: scope} }
 
 // ScopedKeys are the space keys as one scope derives from them.
 type ScopedKeys struct {
-	store *Store
+	space *KeySpace
 	scope seal.Scope
 }
 
@@ -119,7 +130,7 @@ type ScopedKeys struct {
 // transact, fn runs again where a key had to be fetched first, and the
 // run that needed it is rolled back whatever fn answered.
 func (k *ScopedKeys) WithPages(ctx context.Context, what string, fn func(t pgx.Tx, keys seal.PageKeys) error) error {
-	return k.store.transact(ctx, what, func(t pgx.Tx, q *queries) error { return fn(t, pageKeys{q, k.scope}) })
+	return k.space.transact(ctx, what, func(t pgx.Tx, q *queries) error { return fn(t, pageKeys{q, k.scope}) })
 }
 
 // pageKeys are a transaction's keys of one scope.
@@ -146,7 +157,7 @@ func (k pageKeys) Version(ctx context.Context, owner seal.Owner, version int32, 
 
 // attempt is one run of fn, which is committed where it needs no key it
 // did not have.
-func (s *Store) attempt(ctx context.Context, what string, q *queries, fn func(t pgx.Tx, q *queries) error) error {
+func (s *KeySpace) attempt(ctx context.Context, what string, q *queries, fn func(t pgx.Tx, q *queries) error) error {
 	t, err := s.pool.Begin(ctx)
 	if err != nil {
 		return pgxerr.Classify(err, "begin "+what, nil, nil)

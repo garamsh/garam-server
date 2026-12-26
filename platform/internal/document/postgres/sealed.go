@@ -7,7 +7,6 @@ import (
 	"errors"
 	"strconv"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -80,8 +79,6 @@ var (
 	errMissing = errorx.New(errorx.KindDataLoss, "cowork: a sealed value is missing")
 	// errNoKey is a row sealed under a version its owner no longer has.
 	errNoKey = errorx.New(errorx.KindDataLoss, "cowork: the space key a value is sealed under is gone")
-	// errText is text the database would not have kept as text.
-	errText = errorx.New(errorx.KindInvalidArgument, "cowork: text holds a character that is not kept")
 )
 
 // queries are the store's statements, with the keys that seal and open
@@ -292,15 +289,6 @@ func (q *queries) openText(ctx context.Context, owner seal.Owner, id string, ver
 	return string(out[0]), nil
 }
 
-// sealText seals text, refusing what a text column would refuse, since
-// going back writes it to one.
-func sealText(p *seal.Page, at seal.Place, s string) ([]byte, error) {
-	if !utf8.ValidString(s) || bytes.IndexByte([]byte(s), 0) >= 0 {
-		return nil, errText
-	}
-	return p.Seal(at, []byte(s))
-}
-
 // sealJSON seals JSON, refusing the escaped NUL a jsonb column would.
 func sealJSON(p *seal.Page, at seal.Place, raw []byte) ([]byte, error) {
 	for i := 0; i < len(raw); i++ {
@@ -308,7 +296,7 @@ func sealJSON(p *seal.Page, at seal.Place, raw []byte) ([]byte, error) {
 			continue
 		}
 		if bytes.HasPrefix(raw[i+1:], []byte("u0000")) {
-			return nil, errText
+			return nil, seal.ErrText
 		}
 		i++
 	}
@@ -348,10 +336,10 @@ func (q *queries) sealNode(ctx context.Context, org grn.GRN, id pgtype.UUID, n d
 		title, body, props, sheet, row = colVersionTitle, colVersionBody, colVersionProperties, colVersionSheet, strconv.Itoa(n.Version)
 	}
 	out := nodeContent{version: page.Version()}
-	if out.title, err = sealText(page, seal.Place{Column: title, Row: row}, n.Title); err != nil {
+	if out.title, err = page.SealText(seal.Place{Column: title, Row: row}, n.Title); err != nil {
 		return nodeContent{}, err
 	}
-	if out.body, err = sealText(page, seal.Place{Column: body, Row: row}, n.Body); err != nil {
+	if out.body, err = page.SealText(seal.Place{Column: body, Row: row}, n.Body); err != nil {
 		return nodeContent{}, err
 	}
 	if out.properties, err = sealJSON(page, seal.Place{Column: props, Row: row}, cols.props); err != nil {
@@ -462,12 +450,12 @@ func (q *queries) sealBlob(ctx context.Context, org grn.GRN, id, page pgtype.UUI
 		return 0, nil, nil, nil, err
 	}
 	if v.name != "" {
-		if name, err = sealText(p, seal.Place{Column: colBlobName, Row: row}, v.name); err != nil {
+		if name, err = p.SealText(seal.Place{Column: colBlobName, Row: row}, v.name); err != nil {
 			return 0, nil, nil, nil, err
 		}
 	}
 	if v.media != "" {
-		media, err = sealText(p, seal.Place{Column: colBlobType, Row: row}, v.media)
+		media, err = p.SealText(seal.Place{Column: colBlobType, Row: row}, v.media)
 	}
 	return p.Version(), key, name, media, err
 }
@@ -796,7 +784,7 @@ func (q *queries) insertRun(ctx context.Context, org grn.GRN, id pgtype.UUID, r 
 		return err
 	}
 	rid := newID()
-	note, err := sealText(page, seal.Place{Column: colRunNote, Row: uuidString(rid)}, r.Note)
+	note, err := page.SealText(seal.Place{Column: colRunNote, Row: uuidString(rid)}, r.Note)
 	if err != nil {
 		return err
 	}
@@ -829,7 +817,7 @@ func (q *queries) insertWake(ctx context.Context, org grn.GRN, id pgtype.UUID, w
 		return err
 	}
 	wid := newID()
-	sealed, err := sealText(page, seal.Place{Column: colWakeWho, Row: uuidString(wid)}, who)
+	sealed, err := page.SealText(seal.Place{Column: colWakeWho, Row: uuidString(wid)}, who)
 	if err != nil {
 		return err
 	}
@@ -978,7 +966,7 @@ func (q *queries) insertRoomMessage(ctx context.Context, org grn.GRN, room pgtyp
 		return db.InsertRoomMessageRow{}, err
 	}
 	id := newID()
-	sealed, err := sealText(page, seal.Place{Column: colMessage, Row: uuidString(id)}, body)
+	sealed, err := page.SealText(seal.Place{Column: colMessage, Row: uuidString(id)}, body)
 	if err != nil {
 		return db.InsertRoomMessageRow{}, err
 	}
@@ -1014,7 +1002,7 @@ func (q *queries) sealComment(ctx context.Context, owner seal.Owner, on, id pgty
 		return sealedComment{}, err
 	}
 	out := sealedComment{version: page.Version()}
-	if out.body, err = sealText(page, seal.Place{Column: colComment, Row: uuidString(id)}, body); err != nil || place == nil {
+	if out.body, err = page.SealText(seal.Place{Column: colComment, Row: uuidString(id)}, body); err != nil || place == nil {
 		return out, err
 	}
 	raw, err := encode(place)
@@ -1070,10 +1058,10 @@ func (q *queries) sealCopy(ctx context.Context, owner string, id pgtype.UUID, na
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	if sealedName, err = sealText(page, seal.Place{Column: colCopyName}, name); err != nil {
+	if sealedName, err = page.SealText(seal.Place{Column: colCopyName}, name); err != nil {
 		return 0, nil, nil, err
 	}
-	sealedBody, err = sealText(page, seal.Place{Column: colCopyBody}, body)
+	sealedBody, err = page.SealText(seal.Place{Column: colCopyBody}, body)
 	return page.Version(), sealedName, sealedBody, err
 }
 

@@ -276,7 +276,7 @@ func TestGroupGrants_RemovingAMemberTakesTheGrantAway(t *testing.T) {
 func TestGroupGrants_DeletingATeamTakesItsGrantsAndMarksThem(t *testing.T) {
 	p := pool(t)
 	seedWithFeedOn(t, p)
-	s := orgpg.New(p)
+	s := orgpg.New(p).WithKeys(keySpace(t, p))
 	ctx := t.Context()
 	require.NoError(t, s.PutGroupGrant(ctx, grantOf(t, outboxTeam, outboxOrg, org.RoleAdmin)))
 	require.NoError(t, s.PutGroupGrant(ctx, grantOf(t, outboxTeam, outboxProject, org.RoleMember)))

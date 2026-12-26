@@ -29,6 +29,7 @@ import {
   accessDecisions,
   readAccess,
 } from "../../../../../_components/your-access";
+import { appDescription } from "../../_components/app-description";
 import { INSTANCES_LABEL, VISIBILITY_LABEL } from "../_components/app-labels";
 import { BotHostingControl } from "./_components/bot-hosting-control";
 import { CreateInstanceDialog } from "./_components/create-instance-dialog";
@@ -192,7 +193,7 @@ export default async function InstallationPage({
       items={[
         {
           term: t("apps.page.description"),
-          description: a.description || (
+          description: appDescription(t, a) || (
             <span className="text-muted-foreground">{t("apps.none")}</span>
           ),
         },

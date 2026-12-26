@@ -124,6 +124,7 @@ func newProofStackDeciding(t *testing.T, p *pgxpool.Pool, decisions policydecisi
 	logs := &syncBuffer{}
 	presented := loopbackCertificate(t)
 	srv, err := cli.NewMachineServer(p, cli.MachineConfig{
+		SpaceKeys:   keySpace(t, p),
 		Sealer:      sealer,
 		Issuer:      testIssuer,
 		Certificate: presented,
