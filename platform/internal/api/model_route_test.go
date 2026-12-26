@@ -126,5 +126,5 @@ func TestListModelRoutes_AnswersEachInstancesReportedModelRoutesUntilItsRegistra
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	rec = f.do(t, "GET", "/orgs/"+slug+"/model-routes", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"routes":[]}`, rec.Body.String(), "the deleted registration's routes are gone")
+	assert.JSONEq(t, `{"routes":[],"defaultEngine":"claude-code"}`, rec.Body.String(), "the deleted registration's routes are gone")
 }

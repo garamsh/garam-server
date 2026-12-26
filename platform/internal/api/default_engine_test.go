@@ -57,7 +57,7 @@ func TestDeclaration_ANewBotThatNamesNoEngineIsMadeWithTheServers(t *testing.T) 
 	assert.Equal(t, "another-engine", declaredEngine(t, f, path, owner))
 
 	rec = f.do(t, "PUT", path+"/reviewer", botNaming(agent), owner)
-	assert.Equal(t, http.StatusBadRequest, rec.Code, "an existing bot is given no engine: %s", rec.Body.String())
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, "an existing bot is given no engine: %s", rec.Body.String())
 	assert.Equal(t, "another-engine", declaredEngine(t, f, path, owner))
 
 	rec = f.do(t, "PUT", path+"/reviewer",
