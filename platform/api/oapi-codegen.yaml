@@ -18,5 +18,3 @@ output-options:
     - listPublicSkills
     - addPublicSkill
     - getCurrentOrgSkill
-    # Other people's places on a cowork page.
-    - putCoworkCursor

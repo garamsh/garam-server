@@ -60,6 +60,13 @@ func (f feedStub) Follow(context.Context, string) (<-chan document.LiveEvent, fu
 	return f.events, func() {}
 }
 
+// AnnounceCaret hands the place back to the one follower, as the feed of
+// a single process would.
+func (f feedStub) AnnounceCaret(_ context.Context, _ string, c document.Caret) error {
+	f.events <- document.LiveEvent{Caret: &c}
+	return nil
+}
+
 // liveID is the page the live routes are asked of.
 const liveID = "0e5f6a10-0000-4000-8000-0000000000a1"
 

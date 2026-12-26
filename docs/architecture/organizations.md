@@ -692,6 +692,13 @@ page nothing narrows, and that what a page says is sealed
   editor reads the revisions and catches up. Only a page or a canvas is
   edited live (`cowork.not_live`), and an update that does not apply is
   refused (`cowork.live_update`).
+- A person who may edit a page or a canvas sends their place on it,
+  and the stream gives it, with the name and colour the server reads of
+  them, to people who may read the node. It is announced between the
+  processes sealed, on the update's channel, kept nowhere, bounded per
+  connection and per person, and dropped by a screen 30 seconds after
+  the last of it
+  ([ADR-0428](./adr/0428-a-persons-place-on-a-page-goes-to-its-readers-over-the-live-stream-and-is-kept-nowhere.md)).
 - Search matches names and bodies under a path, leaving out the trash
   unless the path is in it.
 - A file node keeps one file, 500 MiB at most, and an organization's
