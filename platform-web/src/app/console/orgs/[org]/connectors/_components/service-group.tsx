@@ -163,9 +163,7 @@ export async function ServiceGroup({
           unfolded={ended === "connected" ? connection : undefined}
         />
       ) : (
-        complete && (
-          <SettingsEmpty>{t("connections.empty")}</SettingsEmpty>
-        )
+        complete && <SettingsEmpty>{t("connections.empty")}</SettingsEmpty>
       )}
     </SettingsSection>
   );

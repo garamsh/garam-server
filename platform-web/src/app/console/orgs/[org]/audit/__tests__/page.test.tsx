@@ -144,7 +144,11 @@ describe("the access log", () => {
         const token = new URL(request.url).searchParams.get("pageToken");
         return HttpResponse.json(
           token === "next-1"
-            ? { records: [{ ...collapsedDenial, lastAt: "2026-04-01T00:00:00Z" }] }
+            ? {
+                records: [
+                  { ...collapsedDenial, lastAt: "2026-04-01T00:00:00Z" },
+                ],
+              }
             : { records: [guardrailCreated], nextPageToken: "next-1" },
         );
       }),

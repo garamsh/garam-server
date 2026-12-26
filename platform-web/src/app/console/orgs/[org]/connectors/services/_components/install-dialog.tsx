@@ -1,6 +1,5 @@
 "use client";
 
-import { Plus } from "lucide-react";
 import { useActionState, useState } from "react";
 
 import { Refusal } from "@garam/design/components/refusal";

@@ -90,96 +90,100 @@ export default async function ProductsPage({ params }: Params) {
         count={products.status === "ok" ? products.data.length : undefined}
         action={!none && make}
       >
-      {limits.status === "ok" && !none && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-col gap-1">
-            <p
-              className={
-                ordersFull
-                  ? "text-sm font-medium text-destructive"
-                  : "text-sm text-muted-foreground"
-              }
-            >
-              {limits.data.ordersPerMonth === undefined
-                ? t("products.limits.usage", {
-                    received: limits.data.received,
-                  })
-                : t("products.limits.usageOf", {
-                    received: limits.data.received,
-                    limit: limits.data.ordersPerMonth,
-                  })}
-              {ordersFull && ` ${t("products.limits.full")}`}
-            </p>
-            {(limits.data.botHoursPerMonth !== undefined ||
-              limits.data.botMinutes > 0) && (
+        {limits.status === "ok" && !none && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-1">
               <p
                 className={
-                  botFull
+                  ordersFull
                     ? "text-sm font-medium text-destructive"
                     : "text-sm text-muted-foreground"
                 }
               >
-                {limits.data.botHoursPerMonth === undefined
-                  ? t("products.limits.bot", {
-                      hours: Math.floor(limits.data.botMinutes / 60),
-                      minutes: limits.data.botMinutes % 60,
+                {limits.data.ordersPerMonth === undefined
+                  ? t("products.limits.usage", {
+                      received: limits.data.received,
                     })
-                  : t("products.limits.botOf", {
-                      hours: Math.floor(limits.data.botMinutes / 60),
-                      minutes: limits.data.botMinutes % 60,
-                      limit: limits.data.botHoursPerMonth,
+                  : t("products.limits.usageOf", {
+                      received: limits.data.received,
+                      limit: limits.data.ordersPerMonth,
                     })}
-                {botFull && ` ${t("products.limits.botFull")}`}
+                {ordersFull && ` ${t("products.limits.full")}`}
               </p>
-            )}
-            {limits.data.ordersPerPersonPerDay !== undefined && (
-              <p className="text-sm text-muted-foreground">
-                {t("products.limits.perPerson", {
-                  limit: limits.data.ordersPerPersonPerDay,
-                })}
-              </p>
+              {(limits.data.botHoursPerMonth !== undefined ||
+                limits.data.botMinutes > 0) && (
+                <p
+                  className={
+                    botFull
+                      ? "text-sm font-medium text-destructive"
+                      : "text-sm text-muted-foreground"
+                  }
+                >
+                  {limits.data.botHoursPerMonth === undefined
+                    ? t("products.limits.bot", {
+                        hours: Math.floor(limits.data.botMinutes / 60),
+                        minutes: limits.data.botMinutes % 60,
+                      })
+                    : t("products.limits.botOf", {
+                        hours: Math.floor(limits.data.botMinutes / 60),
+                        minutes: limits.data.botMinutes % 60,
+                        limit: limits.data.botHoursPerMonth,
+                      })}
+                  {botFull && ` ${t("products.limits.botFull")}`}
+                </p>
+              )}
+              {limits.data.ordersPerPersonPerDay !== undefined && (
+                <p className="text-sm text-muted-foreground">
+                  {t("products.limits.perPerson", {
+                    limit: limits.data.ordersPerPersonPerDay,
+                  })}
+                </p>
+              )}
+            </div>
+            {permissions.get("make") !== "denied" && (
+              <OrderLimits
+                org={org}
+                locale={locale}
+                perMonth={limits.data.ordersPerMonth}
+                perPersonPerDay={limits.data.ordersPerPersonPerDay}
+                botHoursPerMonth={limits.data.botHoursPerMonth}
+              />
             )}
           </div>
-          {permissions.get("make") !== "denied" && (
-            <OrderLimits
-              org={org}
-              locale={locale}
-              perMonth={limits.data.ordersPerMonth}
-              perPersonPerDay={limits.data.ordersPerPersonPerDay}
-              botHoursPerMonth={limits.data.botHoursPerMonth}
-            />
-          )}
-        </div>
-      )}
-      {products.status === "forbidden" ? (
-        <RefusedRead subject={t("products.subject")} />
-      ) : products.data.length === 0 ? (
-        <EmptyState icon={Package} title={t("products.empty")} action={make} />
-      ) : (
-        <SettingsGroup label={t("products.title")}>
-          {products.data.map((product) => (
-            <SettingsRow
-              key={product.id}
-              title={
-                <Link
-                  href={`/console/orgs/${org}/products/${product.id}`}
-                  className="underline-offset-4 outline-none hover:underline focus-visible:underline"
-                >
-                  {product.name}
-                </Link>
-              }
-              detail={t("products.open", { count: product.openItems })}
-              wrap
-            >
-              <Badge variant={product.published ? "default" : "secondary"}>
-                {product.published
-                  ? t("products.inStore")
-                  : t("products.notInStore")}
-              </Badge>
-            </SettingsRow>
-          ))}
-        </SettingsGroup>
-      )}
+        )}
+        {products.status === "forbidden" ? (
+          <RefusedRead subject={t("products.subject")} />
+        ) : products.data.length === 0 ? (
+          <EmptyState
+            icon={Package}
+            title={t("products.empty")}
+            action={make}
+          />
+        ) : (
+          <SettingsGroup label={t("products.title")}>
+            {products.data.map((product) => (
+              <SettingsRow
+                key={product.id}
+                title={
+                  <Link
+                    href={`/console/orgs/${org}/products/${product.id}`}
+                    className="underline-offset-4 outline-none hover:underline focus-visible:underline"
+                  >
+                    {product.name}
+                  </Link>
+                }
+                detail={t("products.open", { count: product.openItems })}
+                wrap
+              >
+                <Badge variant={product.published ? "default" : "secondary"}>
+                  {product.published
+                    ? t("products.inStore")
+                    : t("products.notInStore")}
+                </Badge>
+              </SettingsRow>
+            ))}
+          </SettingsGroup>
+        )}
       </SettingsPage>
     </SettingsScreen>
   );

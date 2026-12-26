@@ -448,9 +448,12 @@ test.describe("operators", () => {
     // Its control service still names it, so that record is what the
     // list keeps: under its own name, linked to its own page and not
     // connected (ADR-0124).
-    const left = page.locator("#bot-clusters").getByRole("listitem").filter({
-      has: page.getByRole("link", { name: "new-control", exact: true }),
-    });
+    const left = page
+      .locator("#bot-clusters")
+      .getByRole("listitem")
+      .filter({
+        has: page.getByRole("link", { name: "new-control", exact: true }),
+      });
     await expect(
       left.getByText("Not connected", { exact: true }),
     ).toBeVisible();
@@ -507,7 +510,9 @@ test.describe("operators", () => {
     // Connected; when that was is on the cluster's page (ADR-0405).
     await expect(seeded.getByText("Connected", { exact: true })).toBeVisible();
     // The control service's own identity is no controller to report.
-    const hosted = list.getByRole("listitem").filter({ hasText: "Hosted control" });
+    const hosted = list
+      .getByRole("listitem")
+      .filter({ hasText: "Hosted control" });
     await expect(
       hosted.getByText("Control service", { exact: true }),
     ).toBeVisible();

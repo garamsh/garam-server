@@ -44,7 +44,8 @@ export const navigationEn = {
   "palette.hint.close": "to close",
   "palette.terms.members": "invite people person role member remove",
   "palette.terms.teams": "team group lead",
-  "palette.terms.permissions": "roles role policy permission access guardrail cedar project resource",
+  "palette.terms.permissions":
+    "roles role policy permission access guardrail cedar project resource",
   "palette.terms.audit": "log history who denied",
   "palette.terms.connectors":
     "connector service connection install cluster kubernetes register model",

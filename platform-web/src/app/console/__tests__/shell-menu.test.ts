@@ -23,10 +23,7 @@ describe("the organization's menu", () => {
       "bots",
       "documents",
     ]);
-    expect(ORG_MENU.map((entry) => entry.id)).toEqual([
-      "teams",
-      "cowork",
-    ]);
+    expect(ORG_MENU.map((entry) => entry.id)).toEqual(["teams", "cowork"]);
   });
 
   it("opens My bots and My documents on pages of no organization", () => {

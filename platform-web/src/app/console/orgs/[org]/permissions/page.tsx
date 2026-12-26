@@ -128,7 +128,10 @@ export default async function PermissionsPage({ params }: Params) {
                   key={project.grn}
                   title={
                     <Link
-                      href={orgHref(org, `projects/${slugFromGrn(project.grn)}`)}
+                      href={orgHref(
+                        org,
+                        `projects/${slugFromGrn(project.grn)}`,
+                      )}
                       className={NAME}
                     >
                       {project.name}

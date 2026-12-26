@@ -154,7 +154,9 @@ function Row({
   return (
     <li>
       <SettingsRow
-        leading={<SettingsTile>{letter.slice(0, 1).toUpperCase()}</SettingsTile>}
+        leading={
+          <SettingsTile>{letter.slice(0, 1).toUpperCase()}</SettingsTile>
+        }
         title={name}
         detail={line}
         wrap

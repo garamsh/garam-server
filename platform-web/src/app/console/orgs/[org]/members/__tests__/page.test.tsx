@@ -111,12 +111,8 @@ describe("members", () => {
     // The organization also holds agents; they are Teams' to list.
     expect(names()).toEqual(["Alice"]);
     await user.click(screen.getByRole("button", { name: "Menu of Alice" }));
-    await user.click(
-      await screen.findByRole("menuitem", { name: "Open" }),
-    );
-    expect(route.push).toHaveBeenCalledWith(
-      "/console/orgs/acme/people/alice",
-    );
+    await user.click(await screen.findByRole("menuitem", { name: "Open" }));
+    expect(route.push).toHaveBeenCalledWith("/console/orgs/acme/people/alice");
   });
 
   it("offers to mail everyone only where there is someone else", async () => {
@@ -132,9 +128,7 @@ describe("members", () => {
     const user = userEvent.setup();
     await renderPeople();
 
-    await user.click(
-      screen.getByRole("button", { name: "More for members" }),
-    );
+    await user.click(screen.getByRole("button", { name: "More for members" }));
     await user.click(
       await screen.findByRole("menuitem", { name: "Mail everyone" }),
     );
@@ -331,9 +325,7 @@ describe("members", () => {
       await renderPeople();
 
       expect(read).toBe(false);
-      expect(
-        screen.queryByText("Waiting invitations"),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Waiting invitations")).not.toBeInTheDocument();
     });
 
     it("says a list garam never answered, rather than leaving it out", async () => {

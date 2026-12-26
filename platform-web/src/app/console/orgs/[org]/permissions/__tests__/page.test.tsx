@@ -209,9 +209,7 @@ describe("permissions page", () => {
   });
 
   it("says the organization has no project rather than showing an empty box", async () => {
-    server.use(
-      http.get(PROJECTS, () => HttpResponse.json({ projects: [] })),
-    );
+    server.use(http.get(PROJECTS, () => HttpResponse.json({ projects: [] })));
 
     await renderPolicies();
 
@@ -246,9 +244,7 @@ describe("permissions page", () => {
     expect(
       screen.queryByRole("button", { name: "Create project" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("group", { name: "Projects" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Projects" })).toBeInTheDocument();
   });
 
   it("says a refused list of projects is not shown, and keeps the rules", async () => {
@@ -260,6 +256,8 @@ describe("permissions page", () => {
       screen.getByText("You can't view this organization's projects"),
     ).toBeInTheDocument();
     expect(screen.queryByText("No project yet.")).not.toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Permission rules" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "Permission rules" }),
+    ).toBeInTheDocument();
   });
 });
