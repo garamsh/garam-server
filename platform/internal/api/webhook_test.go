@@ -360,6 +360,8 @@ func TestWebhooks_ThePCIsToldThatARequestWaitsAndTakesIt(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, []apigen.WebhookRequest{{Id: id, Automation: "A", ReceivedAt: time.Unix(5, 0).UTC(), Body: "b", Cut: true}},
 		decodeBody[apigen.WebhookRequestList](t, rec).Items)
+	// A body a service sent is not kept by anything on the way.
+	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	assert.Equal(t, http.StatusNoContent, f.do(t, "DELETE", "/me/webhook-requests/"+id.String(), "", f.member).Code)
 	assert.Equal(t, []string{id.String()}, hooks.taken)
 }
