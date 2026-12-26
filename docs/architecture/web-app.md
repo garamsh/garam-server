@@ -275,7 +275,11 @@ reads go out side by side: the names, Cowork's, teams', seats' and the
 menu's among them, are listed in
 `features/orgs/api/cowork-read-table.ts`, and each runs for the session
 cookie. Parts of a screen that ask for one read while it is under way
-share its answer. Writes stay Server Actions, which a browser sends one
+share its answer. A read that needs nothing from another's answer is not
+sent after it: the Teams screen asks how members stand beside its own
+read and their lines as soon as that read names them, and the Inbox asks
+how the shown organization's members stand beside its lists.
+Writes stay Server Actions, which a browser sends one
 at a time; a read asked for while a write is out is sent after it, for
 sixteen seconds at most, except the report that a person is here, which
 holds nothing back. Search stays a Server Action too, so that its words

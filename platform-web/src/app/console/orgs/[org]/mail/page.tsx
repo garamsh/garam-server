@@ -71,6 +71,7 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
     // The mail is not waited for: the Inbox shows its own lists first.
     return (
       <Inbox
+        org={org}
         download={siteUrl("/download")}
         // What one person was read is dropped with them.
         key={session.user.grn}

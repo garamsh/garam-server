@@ -54,6 +54,11 @@ function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
     { ok: true }
   >["data"];
   let screen: Promise<Screen>;
+  // Started with the screen's read, so that neither waits for the other.
+  let standing: ReturnType<typeof readStatuses>;
+  // The members' lines, asked as soon as the screen's read says who
+  // they are, without waiting for how they stand.
+  let lines: { of: string; found: Promise<Record<string, string>> };
   const read = async (org: string) => {
     const found = await readTeamsScreen(org).catch(() => {
       throw new Error(translate("teams.w.why.unreachable"));
@@ -61,11 +66,20 @@ function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
     if (!found.ok) throw new Error(found.message);
     bots.clear();
     for (const bot of found.data.bots ?? []) bots.set(bot.id, bot);
+    const ids = [...(found.data.members ?? []), ...(found.data.bots ?? [])].map(
+      ({ id }) => id,
+    );
+    lines = { of: ids.join(), found: aboutsOf(org, ids) };
+    // The screen says nothing of a line it could not read.
+    lines.found.catch(() => {});
     return found.data;
   };
+  const aboutsOf = async (org: string, ids: string[]) =>
+    ids.length ? taken(readAbouts(org, ids)) : {};
   const port: TeamsPort = {
     teams: async (org) => {
       screen = read(org);
+      standing = readStatuses(org).catch(() => null);
       return (await screen).teams;
     },
     teamMembers: async (_org, team) => {
@@ -75,19 +89,23 @@ function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
     },
     members: async () => (await screen).members ?? undefined,
     abouts: async (org, ids) =>
-      new Map(Object.entries(await taken(readAbouts(org, ids)))),
+      new Map(
+        Object.entries(
+          await (ids.join() === lines.of ? lines.found : aboutsOf(org, ids)),
+        ),
+      ),
     teamBots: async () => {
       const found = (await screen).bots;
       if (!found) throw new Error(translate("teams.w.why.unreachable"));
       return found;
     },
     botsPartly: async () => (await screen).botsPartly,
-    presence: async (org) => {
+    presence: async () => {
       const { presence, bots } = await screen;
       // A cluster's bot always has a mark, offline where not read.
       const cluster = (bots ?? []).filter((bot) => isClusterBot(bot.id));
       if (cluster.length === 0) return presence;
-      const read = await readStatuses(org).catch(() => null);
+      const read = await standing;
       return [
         ...presence.filter((one) => !isClusterBot(one.who)),
         ...cluster.map(({ id }) => ({
