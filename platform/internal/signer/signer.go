@@ -10,7 +10,9 @@ package signer
 
 import (
 	"crypto"
+	"crypto/hkdf"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -107,6 +109,16 @@ type payload struct {
 // actor is the `act` claim (RFC 8693 §4.1).
 type actor struct {
 	Subject string `json:"sub"`
+}
+
+// Derive answers a 32-byte secret for purpose, the same in every process
+// that holds this key and telling nothing of it.
+func (k *Key) Derive(purpose string) ([]byte, error) {
+	secret, err := hkdf.Key(sha256.New, x509.MarshalPKCS1PrivateKey(k.private), nil, purpose, 32)
+	if err != nil {
+		return nil, errorx.Wrap(err, "signer: derive", errorx.KindInternal)
+	}
+	return secret, nil
 }
 
 // LoadKey reads the PEM key file at path, which only its owner may

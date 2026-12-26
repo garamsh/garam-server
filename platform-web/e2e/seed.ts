@@ -257,6 +257,33 @@ export async function userGrnNamed(username: string): Promise<string> {
   }
 }
 
+/**
+ * Registers a bot of the seeded user's own in the seeded organization,
+ * one the user may write to, and answers its GRN.
+ */
+export async function seedOwnBot(seed: Seed): Promise<string> {
+  const grn = formatGrn(
+    seed.orgSlug,
+    "iam",
+    "bot",
+    `e2e-${randomBytes(6).toString("hex")}`,
+  );
+  const client = new Client({ connectionString: DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO registered_bots
+         (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
+       VALUES ($1, $2, $3, 'e2e-bot', 'active', 'on_this_pc', 'soul', 1)`,
+      [grn, `grn:root/iam/org/${seed.orgSlug}`, seed.userGrn],
+    );
+    await awaitDelivery(client, seed.orgSlug);
+  } finally {
+    await client.end();
+  }
+  return grn;
+}
+
 /** The hosted operator `seedHostedOperator` wrote, and its grant. */
 export type HostedSeed = {
   identifier: string;

@@ -1,6 +1,9 @@
 /** The orgs feature's Server Actions: what a client module may call. */
 import { ordering } from "./api/cowork-order";
+import * as taskReads from "./api/cowork-tasks-reads";
 import * as coworkWrites from "./api/cowork-writes";
+import * as seatWrites from "./api/seat-port";
+import * as teamWrites from "./api/team-port";
 
 export {
   acceptInvitation,
@@ -30,7 +33,6 @@ export {
 } from "./api/bot-plugin-writes";
 export {
   closeBotWorkspacePort,
-  listBotWorkspacePorts,
   openBotWorkspacePort,
   openBotWorkspacePortPreview,
   type BotWorkspacePort,
@@ -48,7 +50,6 @@ export {
   type SuspendOrgMemberState,
 } from "./api/suspend-org-member";
 export { declareBot, type DeclareBotState } from "./api/declare-bot";
-export { offersNewDrawer } from "./api/offers-new-drawer";
 export { editBot, type EditBotState } from "./api/edit-bot";
 export {
   deleteConnection,
@@ -161,7 +162,6 @@ export {
   type FoundObject,
   type ObjectSearch,
 } from "./api/search-org-objects";
-export { listMyCoworkAgenda } from "./api/my-cowork-agenda";
 export {
   updateOperator,
   type UpdateOperatorState,
@@ -227,9 +227,25 @@ export {
   listMyNotices,
   listMyTasks,
   readSharedPage,
+  mayKeepSeats,
+  readSeatLetters,
+  readSeatApplications,
+  readOlderApplication,
+  readSeatMembers,
+  readSeatRights,
+  readSeats,
+  readSeatTeams,
+  readSeatTerms,
+  offersNewDrawer,
+  listBotWorkspacePorts,
+  listMyCoworkAgenda,
+  newestMessage,
+  readAbouts,
+  readTeamsScreen,
+  readNotifications,
 } from "./api/cowork-reads";
+export { type Newest } from "./api/newest-message";
 export {
-  markNoticesRead,
   tasksServed,
   type NoticeList,
   type TaskList,
@@ -265,37 +281,27 @@ export {
   type WirePage,
   type WireSheet,
 } from "./api/cowork-model";
+export { type Answer, type ScreenBot } from "./api/team-port";
 export {
-  changeTeam,
-  endTeam,
-  joinTeam,
-  leaveTeam,
-  mailTeam,
-  readAbouts,
-  makeTeam,
-  readTeamsScreen,
-  type Answer,
-  type ScreenBot,
-} from "./api/team-port";
-export {
+  type SeatApplicationLetter,
+  type SeatAnswer,
+  type SeatLetter,
+} from "./api/seat-port";
+
+// The seats' and the teams' writes, and the mark of notices: each holds
+// back the reads asked for after it, which are GETs.
+export const { markNoticesRead } = ordering(taskReads);
+export const { changeTeam, endTeam, joinTeam, leaveTeam, mailTeam, makeTeam } =
+  ordering(teamWrites);
+export const {
   approveSeatApplication,
   askForSeatBot,
   changeSeatTerms,
   endSeat,
   mailSeatBot,
   makeSeat,
-  mayKeepSeats,
-  readSeatLetters,
-  readSeatApplications,
   declineSeat,
   declineSeatTerms,
-  type SeatApplicationLetter,
-  readOlderApplication,
-  readSeatMembers,
-  readSeatRights,
-  readSeats,
-  readSeatTeams,
-  readSeatTerms,
   refuseSeatApplication,
   removeSeatBot,
   showSeatInstructions,
@@ -303,6 +309,4 @@ export {
   withdrawSeatApplication,
   applyForSeat,
   setSeatTeams,
-  type SeatAnswer,
-  type SeatLetter,
-} from "./api/seat-port";
+} = ordering(seatWrites);

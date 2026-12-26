@@ -1,20 +1,25 @@
 package integration_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
+	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
+	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -348,4 +353,148 @@ func TestChatStore_ADeletionAndTheEndOfATurnLockInOneOrder(t *testing.T) {
 			assert.NotContains(t, got, helper)
 		})
 	}
+}
+
+// TestChatStore_SuggestionsAreOnUntilThePersonStopsThem holds ADR-0423:
+// the person's own setting says whether their turn asks and whether an
+// answer's suggestion is passed on, and one passed on reaches another
+// process with no row.
+func TestChatStore_SuggestionsAreOnUntilThePersonStopsThem(t *testing.T) {
+	ctx := context.Background()
+	c := newChatBots(t, "chatsuggest")
+	helper := c.helper.String()
+	off, on := false, true
+
+	c.say(t, c.ada, helper, "one")
+	c.say(t, c.bob, helper, "two")
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.bob, helper, chat.Settings{Suggest: &off}))
+
+	asked := map[string]bool{}
+	answered := map[string]*chat.Dialogue{}
+	for range 2 {
+		turn, err := c.store.ClaimTurn(ctx, c.helper, "holder")
+		require.NoError(t, err)
+		asked[turn.Sender] = turn.Suggest
+		reply, _, err := c.store.ReplyTurn(ctx, c.helper, turn.ID, "", "answer")
+		require.NoError(t, err)
+		answered[turn.Sender] = reply.Suggests
+		require.NoError(t, c.store.CompleteTurn(ctx, c.helper, turn.Cursor))
+	}
+	assert.Equal(t, map[string]bool{c.ada: true, c.bob: false}, asked)
+	assert.Equal(t, &chat.Dialogue{Org: c.world.org.String(), Person: c.ada, Bot: helper}, answered[c.ada])
+	assert.Nil(t, answered[c.bob])
+
+	// A field left out stays.
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.bob, helper, set("Release", false)))
+	still, err := c.store.Suggests(ctx, c.world.org, c.bob, helper)
+	require.NoError(t, err)
+	assert.False(t, still)
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.bob, helper, chat.Settings{Suggest: &on}))
+	again, err := c.store.Suggests(ctx, c.world.org, c.bob, helper)
+	require.NoError(t, err)
+	assert.True(t, again)
+}
+
+func TestChatSuggestions_ReachAListeningProcess(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pool := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
+	sealer, err := ca.NewAESGCMSealer(bytes.Repeat([]byte{7}, ca.KeySize))
+	require.NoError(t, err)
+	relay := chatpg.NewSuggestions(pool, sealer)
+	wire, err := pool.Acquire(ctx)
+	require.NoError(t, err)
+	defer wire.Release()
+	_, err = wire.Exec(ctx, "LISTEN "+chatpg.SuggestionChannel)
+	require.NoError(t, err)
+	heard := make(chan chat.Suggestion, 16)
+	go func() {
+		_ = pglisten.Listen(ctx, pool, relay.Listening(func(s chat.Suggestion) { heard <- s }))
+	}()
+	said := chat.Suggestion{
+		Dialogue: chat.Dialogue{Org: "grn:a/iam/org/a", Person: "person", Bot: "bot"}, After: uuid.NewString(), Text: "로그도 보여 줘",
+	}
+
+	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+		require.NoError(collect, relay.Announce(ctx, said))
+		select {
+		case got := <-heard:
+			assert.Equal(collect, said, got)
+		case <-time.After(100 * time.Millisecond):
+			collect.Errorf("nothing heard yet")
+		}
+	}, 10*time.Second, 100*time.Millisecond)
+
+	// What the database carries says nothing of who or what.
+	carried, err := wire.Conn().WaitForNotification(ctx)
+	require.NoError(t, err)
+	opened, err := base64.StdEncoding.DecodeString(carried.Payload)
+	require.NoError(t, err)
+	assert.NotContains(t, string(opened), said.Text)
+	assert.NotContains(t, string(opened), said.Person)
+}
+
+// TestChatStore_StoppedSuggestionsOutliveTheChat holds that a person
+// stops them before the first message, and that deleting the chat leaves
+// them stopped and nothing else of its settings.
+func TestChatStore_StoppedSuggestionsOutliveTheChat(t *testing.T) {
+	ctx := context.Background()
+	c := newChatBots(t, "chatstopped")
+	helper := c.helper.String()
+	off := false
+
+	require.ErrorIs(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, set("Release", false)), chat.ErrNoChat)
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, chat.Settings{Suggest: &off}))
+	c.say(t, c.ada, helper, "one")
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, set("Release", true)))
+	require.NoError(t, c.store.Delete(ctx, c.world.org, c.ada, helper))
+
+	on, err := c.store.Suggests(ctx, c.world.org, c.ada, helper)
+	require.NoError(t, err)
+	assert.False(t, on)
+	var name string
+	var archived bool
+	require.NoError(t, c.world.pool.QueryRow(ctx,
+		`SELECT name, archived FROM org_chat_settings WHERE org_grn = $1 AND owner_grn = $2 AND conversation = $3`,
+		c.world.org.String(), c.ada, helper).Scan(&name, &archived))
+	assert.Empty(t, name)
+	assert.False(t, archived)
+}
+
+// TestChatSettings_StayWhenTheBotGoes holds that whichever way a bot
+// goes, the name and the archiving a person set on their chat with it
+// stay, and that they still set them anew.
+func TestChatSettings_StayWhenTheBotGoes(t *testing.T) {
+	ctx := context.Background()
+	c := newChatBots(t, "chatbotgone")
+	org, pool := c.world.org.String(), c.world.pool
+	helper := c.helper.String()
+	registered := grn.New(c.world.org.Identifier, "bot", "registered-gone").String()
+	personal := "grn:root/iam/bot/personal-gone"
+	execSQL(t, pool, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version)
+		VALUES ($1, $2, $3, 'Reviewer', 'active', 'on_this_pc', 'Reads.', 1)`, registered, org, c.ada)
+	execSQL(t, pool, `INSERT INTO personal_bots (grn, owner_grn, name) VALUES ($1, $2, 'Mine')`, personal, c.ada)
+	c.say(t, c.ada, helper, "one")
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, set("Release", true)))
+	for _, bot := range []string{registered, personal} {
+		execSQL(t, pool, `INSERT INTO org_chat_settings (org_grn, owner_grn, conversation, name, archived)
+			VALUES ($1, $2, $3, 'Release', true)`, org, c.ada, bot)
+	}
+
+	c.removeHelp()
+	execSQL(t, pool, `DELETE FROM registered_bots WHERE grn = $1`, registered)
+	execSQL(t, pool, `DELETE FROM personal_bots WHERE grn = $1`, personal)
+
+	for _, bot := range []string{helper, registered, personal} {
+		assert.Equal(t, 1, countRows(t, pool,
+			`SELECT count(*) FROM org_chat_settings WHERE conversation = $1 AND name = 'Release' AND archived`, bot), bot)
+	}
+	got, _ := c.of(t, c.ada)
+	assert.Equal(t, "Release", got[helper].Name)
+	assert.True(t, got[helper].Archived)
+
+	require.NoError(t, c.store.SetSettings(ctx, c.world.org, c.ada, helper, set("Old release", false)))
+	got, _ = c.of(t, c.ada)
+	assert.Equal(t, "Old release", got[helper].Name)
+	assert.False(t, got[helper].Archived)
 }

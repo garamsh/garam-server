@@ -80,12 +80,19 @@ type Turn struct {
 	// Continued whether the bot answered a turn of it before.
 	Context   string
 	Continued bool
+	// Suggest asks the bot's process for what the sender might say next
+	// (ADR-0423).
+	Suggest bool
 }
 
 // Reply is the chat message a bot's answer to a turn is.
 type Reply struct {
 	ID     string
 	SentAt time.Time
+	// Suggests is the conversation a suggestion that came with the
+	// answer is shown in, nil where none is to be: the person turned it
+	// off, or the turn was answered before.
+	Suggests *Dialogue
 }
 
 // Turns is a bot's side of the chat turns: what it is handed and how it

@@ -69,6 +69,8 @@ export const sharedEn = {
   "shared.makeRole": "Make {role}",
   "shared.admitsAs": "Admits one member as {role}, once.",
   "shared.somethingWrong": "Something went wrong",
+  "shared.newVersion": "A new version is out",
+  "shared.reload": "Reload",
   "shared.tryAgain": "Try again",
   "shared.and": " and ",
   "shared.unknownTime": "Unknown time",

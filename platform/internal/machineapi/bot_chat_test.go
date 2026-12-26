@@ -41,6 +41,22 @@ type chatTurns struct {
 	// page of them answers.
 	forgets []string
 	next    *string
+	// suggests is the conversation a kept answer's suggestion is shown
+	// in, nil where the person turned them off.
+	suggests *chat.Dialogue
+}
+
+// toldSuggestions is what the server told the other processes.
+type toldSuggestions struct {
+	mu   sync.Mutex
+	said []chat.Suggestion
+}
+
+func (a *toldSuggestions) Announce(_ context.Context, s chat.Suggestion) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.said = append(a.said, s)
+	return nil
 }
 
 func (c *chatTurns) Forgets(_ context.Context, b grn.GRN, _ listfilter.Page) ([]string, *string, error) {
@@ -118,7 +134,11 @@ func (c *chatTurns) ReplyTurn(_ context.Context, b grn.GRN, turn, _, body string
 	if !before {
 		c.replies[turn] = body
 	}
-	return chat.Reply{ID: "reply-of-" + turn, SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)}, !before, nil
+	reply := chat.Reply{ID: "reply-of-" + turn, SentAt: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)}
+	if !before {
+		reply.Suggests = c.suggests
+	}
+	return reply, !before, nil
 }
 
 // chatServed is the bot's chat served with botValue live for one bot,
@@ -128,6 +148,7 @@ type chatServed struct {
 	client *http.Client
 	bots   *connectionClusters
 	turns  *chatTurns
+	told   *toldSuggestions
 	key    *dpoptest.Key
 }
 
@@ -139,11 +160,12 @@ func serveChat(t *testing.T, g grn.GRN, decisions *decider) chatServed {
 	}}
 	turns := &chatTurns{handed: map[string]bool{}, claimed: map[string]chat.Turn{}, replies: map[string]string{}}
 	proofs := dpop.NewVerifier(dpoptest.NewStore(nil), nil)
+	told := &toldSuggestions{}
 	base, client := serveTLS(t, machineapi.NewServer(&botService{}, nil, &messageService{}, unwatched(t),
 		nil, nil, nil, nil, nil, stubKeyring{}).
 		WithInstances(nil, bots, proofs, operator.TokenEndpoint{}, mailboxOrigin).
-		WithChatTurns(turns).WithSendPolicy(decisions, nil), connectedGRN)
-	return chatServed{base: base, client: client, bots: bots, turns: turns, key: key}
+		WithChatTurns(turns).WithSuggestions(told).WithSendPolicy(decisions, nil), connectedGRN)
+	return chatServed{base: base, client: client, bots: bots, turns: turns, told: told, key: key}
 }
 
 // chatOf is the path of g's chat, and route below it.
@@ -310,6 +332,28 @@ func TestReplyBotChat_KeepsOneAnswerPerTurnAndRefusesAnyOther(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, status, "an empty answer")
 	status, _ = c.call(t, chatOf(g, "/turns/turn-9/reply"), "", `{"body":"pong"}`)
 	assert.Equal(t, http.StatusNotFound, status, "a turn the bot was not handed")
+}
+
+func TestReplyBotChat_PassesOnAShowableSuggestionOfAnAnswerWhosePersonSeesThem(t *testing.T) {
+	g := bot.BotGRN("acme", "decl-a")
+	ada := grn.New("acme", "user", "ada")
+	c := serveChat(t, g, allowing([2]grn.GRN{ada, g}))
+	mine := chat.Dialogue{Org: "acme", Person: ada.String(), Bot: g.String()}
+	turn := func(id string, suggests *chat.Dialogue, body string) {
+		c.turns.suggests = suggests
+		c.turns.ready = []chat.Turn{{ID: id, Cursor: "cursor-" + id, Attempt: 1, Sender: ada.String(), Suggest: suggests != nil}}
+		status, delivery := c.call(t, chatOf(g, ""), "", "")
+		require.Equal(t, http.StatusOK, status)
+		assert.Equal(t, suggests != nil, strings.Contains(string(delivery), `"suggest":true`), "what the turn asks")
+		status, answer := c.call(t, chatOf(g, "/turns/"+id+"/reply"), "", body)
+		require.Equal(t, http.StatusCreated, status, string(answer))
+	}
+
+	turn("turn-1", &mine, `{"body":"pong","suggestion":"and the logs?"}`)
+	turn("turn-2", nil, `{"body":"pong","suggestion":"off for this person"}`)
+	turn("turn-3", &mine, `{"body":"pong","suggestion":"two\nlines"}`)
+
+	assert.Equal(t, []chat.Suggestion{{Dialogue: mine, After: "reply-of-turn-1", Text: "and the logs?"}}, c.told.said)
 }
 
 // TestBotChatForgets_NamesTheTokensBotsOwnAndTakesAnAcknowledgedOneOff
