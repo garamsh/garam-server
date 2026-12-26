@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -49,6 +50,16 @@ func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *test
 	assert.True(t, set.Members[1].Bot)
 	assert.Equal(t, "Reviewer", set.Members[1].Name)
 	assert.Len(t, set.Joinable, 3, "two members and the bot may join")
+
+	amber := botlook.Look{Color: "amber", Face: "glasses"}
+	told, err := w.store.SetLook(ctx, bot.GRN, amber)
+	require.NoError(t, err)
+	assert.Equal(t, amber, told.Look)
+	drawn, err := store.Room(ctx, w.org, room.ID)
+	require.NoError(t, err)
+	assert.Zero(t, drawn.Members[0].Look, "a person has none")
+	assert.Equal(t, amber, drawn.Members[1].Look)
+	assert.Contains(t, drawn.Joinable, document.RoomMember{ID: reviewer, Name: "Reviewer", Bot: true, Look: amber})
 
 	in, err := store.InRoom(ctx, w.org, room.ID, reviewer)
 	require.NoError(t, err)

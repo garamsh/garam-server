@@ -830,11 +830,11 @@ WHERE b.org_grn = @org_grn AND b.state = 'active' AND b.grn = ANY(@ids::text[]);
 -- name: JoinableParticipants :many
 -- Every member and active registered bot of the organization, the
 -- people first, by name.
-SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
-    SELECT u.grn AS id, u.nickname AS name, false AS bot
+SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot, p.look FROM (
+    SELECT u.grn AS id, u.nickname AS name, false AS bot, NULL::jsonb AS look
     FROM org_members m JOIN users u ON u.grn = m.user_grn WHERE m.org_grn = @org_grn
     UNION ALL
-    SELECT b.grn, b.name, true FROM registered_bots b WHERE b.org_grn = @org_grn AND b.state = 'active'
+    SELECT b.grn, b.name, true, b.look FROM registered_bots b WHERE b.org_grn = @org_grn AND b.state = 'active'
 ) p
 ORDER BY p.bot, p.name, p.id
 LIMIT @max;
@@ -842,7 +842,7 @@ LIMIT @max;
 -- name: ListRoomMembers :many
 -- Who is in a room, the first added first. One who has left the
 -- organization since keeps their place and the name they had.
-SELECT r.member_grn::text AS id, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot
+SELECT r.member_grn::text AS id, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot, b.look
 FROM cowork_room_members r
 LEFT JOIN users u ON u.grn = r.member_grn
 LEFT JOIN registered_bots b ON b.grn = r.member_grn

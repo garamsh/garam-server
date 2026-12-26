@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -387,6 +388,44 @@ func (s *Server) SetBotAI(w http.ResponseWriter, r *http.Request, orgSlug apigen
 	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
 }
 
+// SetBotLook records how the owner's desktop draws the bot, for a
+// holder of iam:bot.pc-host on the bot.
+func (s *Server) SetBotLook(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, bot apigen.RegisteredBotSlug) {
+	c, err := s.registrationCall(r, orgSlug)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var req apigen.BotLook
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	look, err := lookFromAPI(&req)
+	if err == nil {
+		err = look.Check()
+	}
+	// A body with no colour is no look, and none cannot be told.
+	if err == nil && look.IsZero() {
+		err = botlook.ErrInvalid
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	b, err := s.registrationOn(r, c, bot, org.ActionBotPcHost)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	updated, err := s.registrations.SetLook(r.Context(), b.GRN, look)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, registeredBotToAPI(updated, true))
+}
+
 // aiOf reads which AI a PC says runs a bot. A member sent empty is
 // refused as the interface's minimum length asks; one omitted is not
 // known.
@@ -462,6 +501,7 @@ func registeredBotToAPI(b registration.Bot, withSoul bool) apigen.RegisteredBot 
 	out.Owner.Grn, out.Owner.Name = b.Owner.String(), b.OwnerName
 	notice := memberPCNotice
 	out.Notice = &notice
+	out.Look = lookToAPI(b.Look)
 	if b.Seat != "" {
 		out.Seat = &b.Seat
 	}

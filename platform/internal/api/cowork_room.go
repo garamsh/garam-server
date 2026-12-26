@@ -23,7 +23,7 @@ import (
 func roomMembersToAPI(ms []document.RoomMember) []apigen.CoworkRoomMember {
 	out := make([]apigen.CoworkRoomMember, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, apigen.CoworkRoomMember{Id: m.ID, Name: m.Name, Bot: m.Bot})
+		out = append(out, apigen.CoworkRoomMember{Id: m.ID, Name: m.Name, Bot: m.Bot, Look: lookToAPI(m.Look)})
 	}
 	return out
 }
