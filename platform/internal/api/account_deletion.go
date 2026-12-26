@@ -22,12 +22,21 @@ const revocationsWithin = 5 * time.Second
 var (
 	errAccountsUnconfigured = errorx.New(errorx.KindUnavailable, "deleting an account is not configured")
 	errDeletionByBrowser    = errorx.New(errorx.KindPermissionDenied, "an account is deleted from a browser session")
+	errDeletionOff          = errorx.New(errorx.KindPermissionDenied, "this deployment takes no request to delete an account")
 )
 
 // WithAccounts gives the server the store that asks for the deletion of
 // accounts (garam ADR-0420). Without it no account is deleted.
 func (s *Server) WithAccounts(store account.Store) *Server {
 	s.accounts = store
+	return s
+}
+
+// WithAccountDeletion says whether the deletion of an account may be
+// asked for. One that was is read, taken back and carried out either
+// way.
+func (s *Server) WithAccountDeletion(on bool) *Server {
+	s.accountDeletion = on
 	return s
 }
 
@@ -76,6 +85,10 @@ func (s *Server) RequestMyDeletion(w http.ResponseWriter, r *http.Request) {
 	current, err := s.deletingSession(r)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if !s.accountDeletion {
+		writeError(w, errDeletionOff)
 		return
 	}
 	if time.Since(current.session.SignedInAt) > user.FreshSignIn {

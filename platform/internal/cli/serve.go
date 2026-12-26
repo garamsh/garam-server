@@ -266,6 +266,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	accountDeletion, err := envBool(envAccountDeletion, "false")
+	if err != nil {
+		return err
+	}
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool),
@@ -316,6 +320,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithPlugins(plugins).
 		WithConnections(connections).
 		WithAccounts(accountpg.New(pool)).
+		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool)).

@@ -156,6 +156,11 @@ api:
   # is sent, and how much, before turning it on
   # (docs/architecture/deployment-needs.md).
   emailSignUp: false
+  # Asking for one's account to be deleted (garam ADR-0420), in the api
+  # and the console. Turn it on once the privacy policy that says so is
+  # published. A deletion that was asked for is carried out, or taken
+  # back, either way.
+  accountDeletion: false
   # Set all of these or none of them. Setting any one makes the rest
   # required: garam refuses to start holding one half of the credential,
   # so the render refuses first rather than installing a release whose

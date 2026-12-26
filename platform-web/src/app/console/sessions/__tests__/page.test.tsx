@@ -1,8 +1,9 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { env } from "@/env";
 import SessionsPage from "@/app/console/sessions/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
@@ -176,6 +177,13 @@ describe("changing the password", () => {
 });
 
 describe("deleting the account", () => {
+  beforeEach(() => {
+    env.GARAM_ACCOUNT_DELETION = true;
+  });
+  afterEach(() => {
+    env.GARAM_ACCOUNT_DELETION = false;
+  });
+
   const SIGN_IN = `/auth/sign-in?${new URLSearchParams({
     next: "/console/sessions?delete=1",
     again: "1",
@@ -208,6 +216,21 @@ describe("deleting the account", () => {
       ),
     );
   }
+
+  it("offers nothing where it is off, and says so to who came for it", async () => {
+    env.GARAM_ACCOUNT_DELETION = false;
+    signedIn(1);
+    const line = "Account deletion is not available yet.";
+    const page = await renderSessions();
+    expect(screen.queryByRole("link", { name: "Delete account" })).toBeNull();
+    expect(screen.queryByText(line)).toBeNull();
+    page.unmount();
+
+    await renderSessions({ delete: "1" });
+    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Delete account" })).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
 
   it("leads to signing in again, and opens nothing by itself", async () => {
     signedIn(1);
