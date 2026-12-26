@@ -485,6 +485,88 @@ func respaceTied(ctx context.Context, q *queries, org grn.GRN, parent, afterID, 
 
 // Children implements document.NodeStore.
 func (s *Store) Children(ctx context.Context, org grn.GRN, parent string, without document.Without, after document.Cursor, limit int) ([]document.Node, error) {
+	return untemplated(after, limit,
+		func(n document.Node) document.Cursor { return document.Cursor{Position: n.Position, ID: n.ID} },
+		func(after document.Cursor) ([]document.Node, error) {
+			return s.children(ctx, org, parent, without, after, limit)
+		})
+}
+
+// Templates implements document.NodeStore. A template is at the top,
+// and which page is one is told by its sheet, so the answer opens every
+// page there.
+func (s *Store) Templates(ctx context.Context, org grn.GRN) ([]document.Node, error) {
+	out := []document.Node{}
+	var after document.Cursor
+	for {
+		batch, err := s.children(ctx, org, "", document.Without{}, after, document.ChildrenPerPage)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range batch {
+			if n.IsTemplate() {
+				out = append(out, n)
+			}
+		}
+		if len(batch) < document.ChildrenPerPage {
+			return out, nil
+		}
+		last := batch[len(batch)-1]
+		after = document.Cursor{Position: last.Position, ID: last.ID}
+	}
+}
+
+// listed is nodes without the templates, which no list of pages holds
+// (garam ADR-0436).
+func listed(nodes []document.Node) []document.Node {
+	return slices.DeleteFunc(nodes, document.Node.IsTemplate)
+}
+
+// listedUpTo is the first most pages that are no template. read answers
+// the first pages of one order, at most as many as it is asked for; it
+// is asked again for as many more as were templates.
+func listedUpTo(most int, read func(most int) ([]document.Node, error)) ([]document.Node, error) {
+	for asked := most; ; {
+		rows, err := read(asked)
+		if err != nil {
+			return nil, err
+		}
+		full, got := len(rows) == asked, len(rows)
+		out := listed(rows)
+		if !full || len(out) >= most {
+			return out[:min(len(out), most)], nil
+		}
+		asked += got - len(out)
+	}
+}
+
+// untemplated reads with next until limit pages that are no template
+// are read or none is left, so that a reader that takes a short answer
+// for the last one is not misled.
+func untemplated(after document.Cursor, limit int, cursor func(document.Node) document.Cursor,
+	next func(after document.Cursor) ([]document.Node, error)) ([]document.Node, error) {
+	var out []document.Node
+	for {
+		batch, err := next(after)
+		if err != nil {
+			return nil, err
+		}
+		more := limit > 0 && len(batch) == limit
+		if more {
+			after = cursor(batch[len(batch)-1])
+		}
+		if out == nil {
+			out = listed(batch)
+		} else {
+			out = append(out, listed(batch)...)
+		}
+		if !more || len(out) >= limit {
+			return out[:min(len(out), max(limit, 0))], nil
+		}
+	}
+}
+
+func (s *Store) children(ctx context.Context, org grn.GRN, parent string, without document.Without, after document.Cursor, limit int) ([]document.Node, error) {
 	var out []document.Node
 	err := s.tx(ctx, org, "list pages", func(q *queries) error {
 		pid, err := parentID(parent, document.ErrUnknownNode)
@@ -557,13 +639,21 @@ func (s *Store) Recent(ctx context.Context, org grn.GRN, drawers []string, after
 		left = append(left, did)
 	}
 	q := s.reads()
-	rows, err := q.ListRecentPages(ctx, db.ListRecentPagesParams{
-		OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Drawers: left, Max: int32(limit),
+	return untemplated(after, limit, byChange, func(after document.Cursor) ([]document.Node, error) {
+		if after.ID != "" {
+			var err error
+			if afterID, err = nodeID(after.ID); err != nil {
+				return nil, err
+			}
+		}
+		rows, err := q.ListRecentPages(ctx, db.ListRecentPagesParams{
+			OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Drawers: left, Max: int32(limit),
+		})
+		if err != nil {
+			return nil, pgxerr.Classify(err, "list the latest pages", nil, nil)
+		}
+		return openNodes(ctx, q, org, rows, func(r db.ListRecentPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
 	})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "list the latest pages", nil, nil)
-	}
-	return openNodes(ctx, q, org, rows, func(r db.ListRecentPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
 }
 
 // Files implements document.NodeStore.
@@ -650,10 +740,35 @@ func (s *Store) CreateNode(ctx context.Context, org grn.GRN, author string, d do
 			return err
 		}
 		var err error
-		made, err = s.create(ctx, q, org, author, d, "", nil)
-		return err
+		drafted, err := draftFrom(ctx, q, org, d)
+		if err != nil {
+			return err
+		}
+		if made, err = s.create(ctx, q, org, author, drafted, "", nil); err != nil || d.TemplateOf == "" {
+			return err
+		}
+		// A template starts as its maker's, who shares it with whoever is
+		// to use it (garam ADR-0436 decision 3).
+		return list(ctx, q, org, author, made.ID, []document.ShareDraft{{Recipient: author, Role: document.RoleManage}})
 	})
 	return made, err
+}
+
+// draftFrom is d, drafted from the page it names where it saves a
+// template or starts from one.
+func draftFrom(ctx context.Context, q *queries, org grn.GRN, d document.NodeDraft) (document.NodeDraft, error) {
+	source := cmp.Or(d.TemplateOf, d.FromTemplate)
+	if source == "" {
+		return d, nil
+	}
+	src, err := lock(ctx, q, org, source, "")
+	if err != nil {
+		return d, err
+	}
+	if d.TemplateOf != "" {
+		return document.SaveAsTemplate(src)
+	}
+	return document.StartFrom(src, d.Parent, d.After)
 }
 
 // create makes a page in the transaction of q, in the bots' memory
@@ -697,7 +812,9 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 		ID: uuidString(id), Parent: d.Parent, Position: position, Title: d.Title, Kind: d.Kind, Body: *d.Body, File: file,
 		Properties: d.Properties, Sheet: d.Sheet, Links: document.Links(*d.Body), Author: author, Editor: author, Version: 1,
 	}
-	made.OwnSheet = d.Sheet != nil && !d.Drawer && cowork.MadeForOwn(false, nil, *d.Sheet)
+	// A template's definitions never make it a drawer to the node
+	// operations.
+	made.OwnSheet = d.Sheet != nil && !d.Drawer && (d.Sheet.AsTemplate || cowork.MadeForOwn(false, nil, *d.Sheet))
 	var task *document.TaskWrite
 	if start != nil {
 		made, task, err = start(made)
@@ -722,7 +839,7 @@ func (s *Store) createAs(ctx context.Context, q *queries, org grn.GRN, id pgtype
 	if made.Size, err = refreshSize(ctx, q, id); err != nil {
 		return document.Node{}, err
 	}
-	if err := s.record(ctx, q, org, nil, made, write{kind: kindCreate}, unrevised); err != nil {
+	if err := s.record(ctx, q, org, nil, made, write{kind: kindCreate, quiet: d.Quiet}, unrevised); err != nil {
 		return document.Node{}, err
 	}
 	if err := recordTask(ctx, q, org, made, task); err != nil {
@@ -811,7 +928,7 @@ func planWakes(ctx context.Context, q *queries, org grn.GRN, n document.Node, in
 		return pgxerr.Classify(err, "forget a meeting's wakes", nil, nil)
 	}
 	at, ok := document.Starts(n)
-	if !ok || !at.After(time.Now()) || inMemory {
+	if !ok || n.IsTemplate() || !at.After(time.Now()) || inMemory {
 		return nil
 	}
 	for _, who := range document.CalledOn(n) {
@@ -1291,6 +1408,11 @@ func (s *Store) move(ctx context.Context, q *queries, org grn.GRN, editor, id st
 	if err != nil {
 		return none, err
 	}
+	// A template is moved under no page, and no page under one (garam
+	// ADR-0436).
+	if m.Parent != "" && (cur.IsTemplate() || in.IsTemplate()) {
+		return none, cowork.ErrTemplate
+	}
 	if err := fileable(in, cur.Kind); err != nil {
 		return none, err
 	}
@@ -1583,7 +1705,7 @@ func (s *Store) PurgeNode(ctx context.Context, org grn.GRN, editor, id string, p
 }
 
 // Scan implements document.NodeStore.
-func (s *Store) Scan(ctx context.Context, org grn.GRN, after document.Cursor, max int) ([]document.Node, error) {
+func (s *Store) Scan(ctx context.Context, org grn.GRN, after document.Cursor, most int) ([]document.Node, error) {
 	afterID := zeroID
 	if after.ID != "" {
 		var err error
@@ -1592,13 +1714,26 @@ func (s *Store) Scan(ctx context.Context, org grn.GRN, after document.Cursor, ma
 		}
 	}
 	q := s.reads()
-	rows, err := q.ScanPages(ctx, db.ScanPagesParams{
-		OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Max: int32(max),
+	return untemplated(after, most, byChange, func(after document.Cursor) ([]document.Node, error) {
+		if after.ID != "" {
+			var err error
+			if afterID, err = nodeID(after.ID); err != nil {
+				return nil, err
+			}
+		}
+		rows, err := q.ScanPages(ctx, db.ScanPagesParams{
+			OrgGrn: org.String(), AfterID: afterID, AfterAt: pgtype.Timestamptz{Time: after.At, Valid: true}, Max: int32(most),
+		})
+		if err != nil {
+			return nil, pgxerr.Classify(err, "scan pages", nil, nil)
+		}
+		return openNodes(ctx, q, org, rows, func(r db.ScanPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
 	})
-	if err != nil {
-		return nil, pgxerr.Classify(err, "scan pages", nil, nil)
-	}
-	return openNodes(ctx, q, org, rows, func(r db.ScanPagesRow) db.GetNodeRow { return db.GetNodeRow(r) })
+}
+
+// byChange is the cursor of a list by when its pages last changed.
+func byChange(n document.Node) document.Cursor {
+	return document.Cursor{At: n.ChangedAt, ID: n.ID}
 }
 
 // Usage implements document.NodeStore.
@@ -1611,13 +1746,16 @@ func (s *Store) Usage(ctx context.Context, org grn.GRN) (int64, error) {
 func (s *Store) Tree(ctx context.Context, org grn.GRN, without document.Without) ([]document.Node, error) {
 	var out []document.Node
 	err := s.tx(ctx, org, "read page tree", func(q *queries) error {
-		rows, err := q.ListPageTree(ctx, db.ListPageTreeParams{
-			OrgGrn: org.String(), WithoutTasks: without.Tasks, WithoutFiles: without.Files, Max: document.TreeNodes,
+		var err error
+		out, err = listedUpTo(document.TreeNodes, func(most int) ([]document.Node, error) {
+			rows, err := q.ListPageTree(ctx, db.ListPageTreeParams{
+				OrgGrn: org.String(), WithoutTasks: without.Tasks, WithoutFiles: without.Files, Max: int32(most),
+			})
+			if err != nil {
+				return nil, pgxerr.Classify(err, "read page tree", nil, nil)
+			}
+			return openNodes(ctx, q, org, rows, func(r db.ListPageTreeRow) db.GetNodeRow { return db.GetNodeRow(r) })
 		})
-		if err != nil {
-			return pgxerr.Classify(err, "read page tree", nil, nil)
-		}
-		out, err = openNodes(ctx, q, org, rows, func(r db.ListPageTreeRow) db.GetNodeRow { return db.GetNodeRow(r) })
 		return err
 	})
 	return out, err
@@ -1651,7 +1789,8 @@ func (s *Store) Pins(ctx context.Context, org grn.GRN) ([]document.Node, error) 
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read pins", nil, nil)
 	}
-	return openNodes(ctx, q, org, rows, func(r db.ListNodePinsRow) db.GetNodeRow { return db.GetNodeRow(r) })
+	pinned, err := openNodes(ctx, q, org, rows, func(r db.ListNodePinsRow) db.GetNodeRow { return db.GetNodeRow(r) })
+	return listed(pinned), err
 }
 
 // Pin implements document.NodeStore.

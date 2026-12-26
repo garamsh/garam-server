@@ -481,7 +481,12 @@ func (s *Server) CreateCoworkPage(w http.ResponseWriter, r *http.Request, orgSlu
 		return
 	}
 	body.Body = asWritten(c.user, body.Body)
-	d, err := pageDraftFromAPI(body)
+	var d document.NodeDraft
+	if body.TemplateOf != nil || body.FromTemplate != nil {
+		d, err = s.templateDraft(r, c, body)
+	} else {
+		d, err = pageDraftFromAPI(body)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

@@ -214,6 +214,8 @@ func readUnder(ctx context.Context, q *queries, org grn.GRN, id string) error {
 		return document.ErrTrashed
 	case n.Reserved != "":
 		return document.ErrReserved
+	case n.IsTemplate():
+		return cowork.ErrTemplate
 	}
 	return nil
 }
