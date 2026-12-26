@@ -337,10 +337,10 @@ function Screen({
     publicLink: Boolean(sharing?.publication),
   };
 
-  // A drawer shows what it holds, though that be nothing.
+  // A folder shows what it holds, though that be nothing.
   const holds =
     current !== null &&
-    (current.drawer ||
+    (current.folder ||
       current.collection ||
       wires.some((w) => w.parent === id));
   // The tree leaves out files and what is under them, so only its list
@@ -353,13 +353,13 @@ function Screen({
     id,
     hydrated ? sorts : undefined,
   );
-  // An order is picked for a drawer (ADR-0388 decision 7): a page that
+  // An order is picked for a folder (ADR-0388 decision 7): a page that
   // is one no more is in its pages' own order.
-  const drawer = Boolean(current?.drawer);
+  const folder = Boolean(current?.folder);
   const sort = useMemo<ViewSort>(
     () =>
-      drawer ? { by: order.by, desc: order.desc } : { by: "order" as const },
-    [drawer, order.by, order.desc],
+      folder ? { by: order.by, desc: order.desc } : { by: "order" as const },
+    [folder, order.by, order.desc],
   );
   // How many answers of a long list are drawn: one until the person
   // asks for more, and one again of another list.
@@ -375,7 +375,7 @@ function Screen({
   const unreadable = useEffectEvent((error: unknown) => {
     const last = read.current;
     if (
-      drawer &&
+      folder &&
       last &&
       (last.sort.by !== sort.by || last.sort.desc !== sort.desc)
     ) {
@@ -993,7 +993,7 @@ function Screen({
             readOnly={readOnly}
             actions={{
               go,
-              // A file kept in the drawer is a page of it.
+              // A file kept in the folder is a page of it.
               kept: reload,
               find: () => setFinding(id),
               sortBy,

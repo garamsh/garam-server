@@ -426,7 +426,7 @@ func TakeBackFields(now Fields, changes []Change, principal string, in *Node) (F
 		(tasked(out.Properties) || !now.drawer() && tasked(now.Properties)) {
 		unmarked := *out.Sheet
 		if marking {
-			unmarked.Drawer = nil
+			unmarked.SetMark(nil)
 		}
 		switch {
 		case now.drawer():
@@ -510,10 +510,11 @@ func (f Fields) putSheet(fields []field, back map[field]held) (Fields, error) {
 				err = json.Unmarshal(h.raw, &sheet.Template)
 			}
 		case fieldDrawer:
-			sheet.Drawer = nil
+			var mark *bool
 			if string(h.raw) != string(null) {
-				err = json.Unmarshal(h.raw, &sheet.Drawer)
+				err = json.Unmarshal(h.raw, &mark)
 			}
+			sheet.SetMark(mark)
 		}
 		if err != nil {
 			return f, errorx.Wrap(err, "take a sheet's entry back", errorx.KindInternal)

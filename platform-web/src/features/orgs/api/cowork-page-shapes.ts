@@ -76,7 +76,7 @@ export const PageShape = z.object({
     ownProperties: z.array(Definition).optional(),
     views: z.array(View),
     template: z.string().optional(),
-    drawer: z.boolean().optional(),
+    folder: z.boolean().optional(),
   }),
   access: z.object({
     role: z.enum(["view", "comment", "edit", "manage"]),
@@ -106,7 +106,7 @@ export const PageListParser = parserFor<Schemas["CoworkPageList"]>()(
   z.object({
     pages: z.array(PageShape),
     nextPageToken: z.string().optional(),
-    drawers: z.boolean().optional(),
+    folders: z.boolean().optional(),
     partial: z.boolean().optional(),
   }),
 );

@@ -82,9 +82,9 @@ const SCREENS: [string, string[], () => Promise<unknown>[]][] = [
     () => [actions.newestMessage("acme", "grn:user")],
   ],
   [
-    "cowork, its drawer and its agenda",
-    ["offersNewDrawer", "listMyCoworkAgenda"],
-    () => [actions.offersNewDrawer("acme"), actions.listMyCoworkAgenda("acme")],
+    "cowork, its folder and its agenda",
+    ["offersNewFolder", "listMyCoworkAgenda"],
+    () => [actions.offersNewFolder("acme"), actions.listMyCoworkAgenda("acme")],
   ],
 ];
 

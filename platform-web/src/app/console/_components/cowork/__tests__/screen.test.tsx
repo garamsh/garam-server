@@ -553,25 +553,25 @@ describe("saving a page as its parent's template", () => {
   });
 });
 
-describe("a drawer's long list", () => {
-  const drawer = coworkPage({
-    id: "p-drawer",
+describe("a folder's long list", () => {
+  const folder = coworkPage({
+    id: "p-folder",
     title: "Scans",
     body: "",
     sheet: {
       properties: [],
-      drawer: true,
+      folder: true,
       views: [{ id: "list", name: "List", layout: "list", ...unsorted }],
     },
   });
   const file = (id: string, title: string) =>
-    coworkPage({ id, title, kind: "file", parent: "p-drawer" });
+    coworkPage({ id, title, kind: "file", parent: "p-folder" });
 
   it("draws the next answer as it is asked for, and in the order picked", async () => {
     const asked: unknown[] = [];
-    await open("p-drawer", [drawer, file("p-one", "One")]);
+    await open("p-folder", [folder, file("p-one", "One")]);
     server.use(
-      http.post(`${BASE}/pages/p-drawer/views/list/query`, async (sent) => {
+      http.post(`${BASE}/pages/p-folder/views/list/query`, async (sent) => {
         const body = (await sent.request.json()) as { pageToken?: string };
         asked.push(body);
         return HttpResponse.json(
@@ -584,11 +584,11 @@ describe("a drawer's long list", () => {
     const user = userEvent.setup();
     const sortName = async () => {
       await user.click(
-        screen.getByRole("button", { name: en["cowork.w.drawer.sort.order"] }),
+        screen.getByRole("button", { name: en["cowork.w.folder.sort.order"] }),
       );
       await user.click(
         screen.getByRole("menuitem", {
-          name: en["cowork.w.drawer.sort.title"],
+          name: en["cowork.w.folder.sort.title"],
         }),
       );
     };
@@ -596,7 +596,7 @@ describe("a drawer's long list", () => {
     await sortName();
     await user.click(
       await screen.findByRole("button", {
-        name: en["cowork.w.drawer.showMore"],
+        name: en["cowork.w.folder.showMore"],
       }),
     );
 
@@ -607,12 +607,12 @@ describe("a drawer's long list", () => {
       sort: [{ property: "title", direction: "ascending" }],
     });
     expect(
-      screen.queryByRole("button", { name: en["cowork.w.drawer.showMore"] }),
+      screen.queryByRole("button", { name: en["cowork.w.folder.showMore"] }),
     ).toBeNull();
   });
 });
 
-describe("the files of a page that is no drawer", () => {
+describe("the files of a page that is no folder", () => {
   const file = coworkPage({
     id: "p-file",
     title: "Invoice",
@@ -664,7 +664,7 @@ describe("what is under a file", () => {
   });
 });
 
-describe("a page that is a drawer no more", () => {
+describe("a page that is a folder no more", () => {
   it("is listed in its pages' own order, whatever was picked before", async () => {
     localStorage.setItem(
       "garam-cowork-sort:acme:p-top",
@@ -683,13 +683,13 @@ describe("a page that is a drawer no more", () => {
 });
 
 describe("a board of a list read in part", () => {
-  const drawer = coworkPage({
-    id: "p-drawer",
+  const folder = coworkPage({
+    id: "p-folder",
     title: "Scans",
     body: "",
     sheet: {
       properties: [],
-      drawer: true,
+      folder: true,
       views: [
         {
           id: "board",
@@ -701,11 +701,11 @@ describe("a board of a list read in part", () => {
       ],
     },
   });
-  const card = coworkPage({ id: "p-card", title: "Card", parent: "p-drawer" });
+  const card = coworkPage({ id: "p-card", title: "Card", parent: "p-folder" });
 
   it("keeps its counts as more is on its way, and asks for it once", async () => {
     const asked: unknown[] = [];
-    await open("p-drawer", [drawer, card], [], (body) => {
+    await open("p-folder", [folder, card], [], (body) => {
       if (body.pageToken === undefined) {
         return HttpResponse.json({ pages: [card], nextPageToken: "more" });
       }
@@ -714,7 +714,7 @@ describe("a board of a list read in part", () => {
     });
     const user = userEvent.setup();
     const more = await screen.findByRole("button", {
-      name: en["cowork.w.drawer.showMore"],
+      name: en["cowork.w.folder.showMore"],
     });
     expect(screen.getByText("1+")).toBeInTheDocument();
 
@@ -728,27 +728,27 @@ describe("a board of a list read in part", () => {
   });
 });
 
-describe("the order of a drawer's list", () => {
-  const drawer = coworkPage({
-    id: "p-drawer",
+describe("the order of a folder's list", () => {
+  const folder = coworkPage({
+    id: "p-folder",
     title: "Scans",
     body: "",
     sheet: {
       properties: [],
-      drawer: true,
+      folder: true,
       views: [{ id: "list", name: "List", layout: "list", ...unsorted }],
     },
   });
   const file = (id: string, title: string) =>
-    coworkPage({ id, title, kind: "file", parent: "p-drawer" });
+    coworkPage({ id, title, kind: "file", parent: "p-folder" });
   type Asked = { pageToken?: string; sort?: unknown };
   const answer = async (
     answer: (asked: Asked) => Response | Promise<Response>,
   ) => {
     const asked: Asked[] = [];
-    await open("p-drawer", [drawer, file("p-one", "One")]);
+    await open("p-folder", [folder, file("p-one", "One")]);
     server.use(
-      http.post(`${BASE}/pages/p-drawer/views/list/query`, async (sent) => {
+      http.post(`${BASE}/pages/p-folder/views/list/query`, async (sent) => {
         const body = (await sent.request.json()) as Asked;
         asked.push(body);
         return answer(body);
@@ -762,14 +762,14 @@ describe("the order of a drawer's list", () => {
       ...(next && { nextPageToken: next }),
     });
   const button = (name: string) => screen.queryByRole("button", { name });
-  const more = () => button(en["cowork.w.drawer.showMore"]);
+  const more = () => button(en["cowork.w.folder.showMore"]);
   const pick = async (from: RegExp, to: string) => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: from }));
     await user.click(screen.getByRole("menuitem", { name: to }));
   };
   const byName = () =>
-    pick(/^Order$/, en["cowork.w.drawer.sort.title"] as string);
+    pick(/^Order$/, en["cowork.w.folder.sort.title"] as string);
 
   it("asks for one answer again of another order", async () => {
     const asked = await answer((a) =>
@@ -778,13 +778,13 @@ describe("the order of a drawer's list", () => {
     await byName();
     await userEvent.click(
       await screen.findByRole("button", {
-        name: en["cowork.w.drawer.showMore"],
+        name: en["cowork.w.folder.showMore"],
       }),
     );
     await screen.findByText("Two");
     const before = asked.length;
 
-    await pick(/^Name/, en["cowork.w.drawer.sort.size"] as string);
+    await pick(/^Name/, en["cowork.w.folder.sort.size"] as string);
     await waitFor(() => expect(more()).toBeInTheDocument());
 
     expect(asked.slice(before)).toHaveLength(1);
@@ -802,7 +802,7 @@ describe("the order of a drawer's list", () => {
     await byName();
     await waitFor(() => expect(more()).toBeInTheDocument());
 
-    await pick(/^Name/, en["cowork.w.drawer.sort.size"] as string);
+    await pick(/^Name/, en["cowork.w.folder.sort.size"] as string);
 
     expect(more()).toBeNull();
     release();
@@ -822,7 +822,7 @@ describe("the order of a drawer's list", () => {
       return listed("Fresh");
     });
     await byName();
-    await pick(/^Name/, en["cowork.w.drawer.sort.size"] as string);
+    await pick(/^Name/, en["cowork.w.folder.sort.size"] as string);
     await screen.findByText("Fresh");
 
     release();
@@ -841,7 +841,7 @@ describe("the order of a drawer's list", () => {
     await byName();
     await screen.findByText("One");
 
-    await pick(/^Name/, en["cowork.w.drawer.sort.size"] as string);
+    await pick(/^Name/, en["cowork.w.folder.sort.size"] as string);
 
     expect(
       await screen.findByText(en["cowork.sortFailed"]),
@@ -854,7 +854,7 @@ describe("the order of a drawer's list", () => {
     await byName();
     cleanup();
 
-    await open("p-drawer", [drawer, file("p-one", "One")]);
+    await open("p-folder", [folder, file("p-one", "One")]);
 
     expect(
       await screen.findByRole("button", { name: /^Name/ }),
@@ -862,14 +862,14 @@ describe("the order of a drawer's list", () => {
   });
 });
 
-describe("a card moved on a drawer's board", () => {
-  const drawer = coworkPage({
-    id: "p-drawer",
+describe("a card moved on a folder's board", () => {
+  const folder = coworkPage({
+    id: "p-folder",
     title: "Scans",
     body: "",
     sheet: {
       properties: [],
-      drawer: true,
+      folder: true,
       views: [
         {
           id: "board",
@@ -881,18 +881,18 @@ describe("a card moved on a drawer's board", () => {
       ],
     },
   });
-  const card = coworkPage({ id: "p-card", title: "Card", parent: "p-drawer" });
+  const card = coworkPage({ id: "p-card", title: "Card", parent: "p-folder" });
 
   /** Drops the card on the done column, and tells what was written. */
   const drop = async (by: "order" | "title") => {
     localStorage.setItem(
-      "garam-cowork-sort:acme:p-drawer",
+      "garam-cowork-sort:acme:p-folder",
       JSON.stringify({ by }),
     );
     const written: string[] = [];
-    await open("p-drawer", [drawer, card]);
+    await open("p-folder", [folder, card]);
     server.use(
-      http.post(`${BASE}/pages/p-drawer/views/board/query`, () =>
+      http.post(`${BASE}/pages/p-folder/views/board/query`, () =>
         HttpResponse.json({ pages: [card] }),
       ),
       http.all(`${BASE}/pages/p-card*`, ({ request }) => {
@@ -995,7 +995,7 @@ describe("who a page is shared with", () => {
   });
 });
 
-describe("files let go on a drawer's page", () => {
+describe("files let go on a folder's page", () => {
   it("are sent to it as they are", async () => {
     const asked: unknown[] = [];
     server.use(
@@ -1021,12 +1021,12 @@ describe("files let go on a drawer's page", () => {
         );
       }),
     );
-    const drawer = page({
+    const folder = page({
       id: "p-scans",
       title: "Scans",
-      sheet: { ...untouched, drawer: true },
+      sheet: { ...untouched, folder: true },
     });
-    const title = await open("p-scans", [drawer]);
+    const title = await open("p-scans", [folder]);
     const dataTransfer = {
       types: ["Files"],
       files: [new File(["abc"], "a.txt")],
@@ -1041,16 +1041,16 @@ describe("files let go on a drawer's page", () => {
   });
 });
 
-describe("finding in a drawer", () => {
+describe("finding in a folder", () => {
   it("lists the pages below it that hold the words, and no other", async () => {
     let asked = "";
-    const drawer = page({
+    const folder = page({
       id: "p-scans",
       title: "Scans",
-      sheet: { ...untouched, drawer: true },
+      sheet: { ...untouched, folder: true },
     });
     const inside = page({ id: "p-march", title: "March", parent: "p-scans" });
-    await open("p-scans", [drawer, inside]);
+    await open("p-scans", [folder, inside]);
     server.use(
       http.get(`${BASE}/page-search`, ({ request }) => {
         asked = new URL(request.url).search;
@@ -1070,7 +1070,7 @@ describe("finding in a drawer", () => {
     const user = userEvent.setup();
 
     await user.click(
-      screen.getByRole("button", { name: en["cowork.w.drawer.find"] }),
+      screen.getByRole("button", { name: en["cowork.w.folder.find"] }),
     );
     await user.keyboard("rec");
 

@@ -7,11 +7,11 @@ import { checkPermissions } from "@/lib/permission-check";
 import { lookupCoworkPageTree } from "./cowork";
 
 /**
- * Whether the sidebar's Cowork row offers a new drawer: the server keeps
- * drawers and does not refuse the caller the write. Asked when the menu
+ * Whether the sidebar's Cowork row offers a new folder: the server keeps
+ * folders and does not refuse the caller the write. Asked when the menu
  * opens, outside Cowork, where its layout has reported neither.
  */
-export async function offersNewDrawer(org: string): Promise<boolean> {
+export async function offersNewFolder(org: string): Promise<boolean> {
   const slug = z.string().min(1).parse(org);
   const [tree, permissions] = await Promise.all([
     lookupCoworkPageTree(slug, { withoutTasks: true }),
@@ -19,7 +19,7 @@ export async function offersNewDrawer(org: string): Promise<boolean> {
   ]);
   return (
     tree.status === "ok" &&
-    tree.data.drawers === true &&
+    tree.data.folders === true &&
     permissions.get("write") !== "denied"
   );
 }

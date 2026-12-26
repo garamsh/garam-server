@@ -1,7 +1,7 @@
 "use client";
 
 import { CoworkMenu } from "@garam/design/cowork/menu/cowork-menu.tsx";
-import { Archive, Plus } from "lucide-react";
+import { Folder, Plus } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
@@ -88,7 +88,7 @@ export function CoworkEntered({
       }}
       favorites={(shell?.pins ?? []).map((pin) => ({
         id: pin.id,
-        icon: pin.sheet?.drawer ? Archive : TYPE_ICON[pin.kind],
+        icon: pin.sheet?.folder ? Folder : TYPE_ICON[pin.kind],
         title: pin.title,
         href: coworkHref(org, pin.id),
         current: pin.id === current,

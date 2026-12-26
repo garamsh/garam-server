@@ -6389,8 +6389,12 @@ type CoworkPageDraft struct {
 	After *string `json:"after,omitempty"`
 	Body  *string `json:"body,omitempty"`
 
-	// Drawer Makes the page a drawer: its sheet is marked and has a list as its first view. Refused with 400 `cowork.drawer` under a `parent` or with a `kind` other than `page` (ADR-0388).
+	// Drawer The name `folder` had before ADR-0439, read where `folder` is absent; its refusal is `cowork.drawer`. A draft whose two differ is refused with 400 `cowork.folder`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *bool `json:"drawer,omitempty"`
+
+	// Folder Makes the page a folder: its sheet is marked and has a list as its first view. Refused with 400 `cowork.folder` under a `parent` or with a `kind` other than `page` (ADR-0388).
+	Folder *bool `json:"folder,omitempty"`
 
 	// Kind What a page's body is. Any kind holds children, values and a sheet (ADR-0356).
 	Kind *CoworkPageKind `json:"kind,omitempty"`
@@ -6444,8 +6448,12 @@ type CoworkPageKind string
 
 // CoworkPageList defines model for CoworkPageList.
 type CoworkPageList struct {
-	// Drawers Sent `true` by a server that knows drawers (ADR-0388). Absent means it is not known whether the server does.
+	// Drawers The name `folders` had before ADR-0439, sent with its value.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawers *bool `json:"drawers,omitempty"`
+
+	// Folders Sent `true` by a server that knows folders (ADR-0388). Absent, with `drawers` absent too, means it is not known whether the server does.
+	Folders *bool `json:"folders,omitempty"`
 
 	// NextPageToken Reads the next page; absent at the end.
 	NextPageToken *string      `json:"nextPageToken,omitempty"`
@@ -6998,8 +7006,12 @@ type CoworkSharing struct {
 
 // CoworkSheet What a page says of its children (ADR-0356 decision 2), and the properties it has of its own (ADR-0409).
 type CoworkSheet struct {
-	// Drawer Marks the page a drawer, which a page at the top is drawn as (ADR-0388). A sheet written without the field leaves the mark as it is; `false` clears it.
+	// Drawer The name `folder` had before ADR-0439. Answered with the value of `folder` and read where `folder` is absent; a sheet whose two differ is refused with 400 `cowork.folder`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Drawer *bool `json:"drawer,omitempty"`
+
+	// Folder Marks the page a folder, which a page at the top is drawn as (ADR-0388). A sheet written without the mark, under this name or `drawer`, leaves it as it is; `false` clears it.
+	Folder *bool `json:"folder,omitempty"`
 
 	// OwnProperties The properties this page alone has, which its children do not. A sheet written without the field keeps them; an empty list takes them away. A page's sheet is always answered with the list, empty where it has none, and a screen offers a page at the top a property only where the answer carries it (ADR-0409).
 	OwnProperties *[]CoworkPropertyDefinition `json:"ownProperties,omitempty"`
@@ -11678,7 +11690,7 @@ type ListCoworkPagesParams struct {
 	// Trashed List the trash rather than a page's children.
 	Trashed *bool `form:"trashed,omitempty" json:"trashed,omitempty"`
 
-	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no drawer, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent`, `trashed` or `files`.
+	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no folder, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent`, `trashed` or `files`.
 	Recent *bool `form:"recent,omitempty" json:"recent,omitempty"`
 
 	// Files List the organization's pages that keep a file, wherever they lie, rather than a page's children: the latest changed first and those changed at one time by id, with no page in the trash and none of a bot's memory, and `parentTitle` where the caller may read the page above. Read on with `nextPageToken` until it is absent: a page the caller may not read is left out, so an answer may hold fewer than `pageSize`, even none, and still carry a token. A file changed while the list is read on moves ahead of where it is, and is met by reading from the start again. Not with `parent`, `trashed`, `recent` or `withoutFiles`.

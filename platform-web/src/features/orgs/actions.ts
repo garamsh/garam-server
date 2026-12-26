@@ -237,7 +237,7 @@ export {
   readSeats,
   readSeatTeams,
   readSeatTerms,
-  offersNewDrawer,
+  offersNewFolder,
   listBotWorkspacePorts,
   listMyCoworkAgenda,
   newestMessage,

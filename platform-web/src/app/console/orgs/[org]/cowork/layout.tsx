@@ -8,8 +8,8 @@ import {
 import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
 
-import { AskedDrawer } from "../../../_components/cowork/asked-drawer";
-import { DrawerActions } from "../../../_components/cowork/drawer-actions";
+import { AskedFolder } from "../../../_components/cowork/asked-folder";
+import { FolderActions } from "../../../_components/cowork/folder-actions";
 import { KindActions } from "../../../_components/cowork/kind-actions";
 import { ReportShellCowork } from "../../../_components/cowork/report";
 
@@ -60,7 +60,7 @@ export default async function CoworkLayout({
         <ReportShellCowork
           org={org}
           tree={tree.data.pages}
-          drawers={tree.data.drawers === true}
+          folders={tree.data.folders === true}
           pins={pins.status === "ok" ? pins.data.pages : []}
           memory={memory}
           people={people}
@@ -70,12 +70,12 @@ export default async function CoworkLayout({
         />
       )}
       {children}
-      <AskedDrawer org={org} read={tree.status === "ok"} />
+      <AskedFolder org={org} read={tree.status === "ok"} />
       {roots.status === "ok" && mayWrite && (
         <KindActions org={org} user={user} after={after} />
       )}
-      {tree.status === "ok" && tree.data.drawers === true && (
-        <DrawerActions
+      {tree.status === "ok" && tree.data.folders === true && (
+        <FolderActions
           org={org}
           user={user}
           tree={tree.data.pages}

@@ -34,7 +34,7 @@ import {
 } from "./cowork-tasks-reads";
 import { listMyCoworkAgenda } from "./my-cowork-agenda";
 import { newestMessage } from "./newest-message";
-import { offersNewDrawer } from "./offers-new-drawer";
+import { offersNewFolder } from "./offers-new-folder";
 import {
   mayKeepSeats,
   readOlderApplication,
@@ -158,7 +158,7 @@ const READS = {
   ),
   readSeatLetters: read(none, readSeatLetters),
   readSeatApplications: read(none, readSeatApplications),
-  offersNewDrawer: read(org, offersNewDrawer),
+  offersNewFolder: read(org, offersNewFolder),
   listMyCoworkAgenda: read(org, listMyCoworkAgenda),
   listBotWorkspacePorts: read(z.tuple([Id, Id, Id]), listBotWorkspacePorts),
   newestMessage: read(page, newestMessage),

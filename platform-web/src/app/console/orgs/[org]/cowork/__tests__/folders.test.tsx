@@ -17,21 +17,21 @@ async function reported() {
     params: Promise.resolve({ org: "acme" }),
   });
   const [report] = (drawn.props as { children: unknown[] }).children;
-  return (report as { props: { drawers: boolean } }).props;
+  return (report as { props: { folders: boolean } }).props;
 }
 
 describe("the Cowork layout", () => {
   it.each([true, undefined])(
-    "offers drawers only where the tree says %s",
-    async (drawers) => {
+    "offers folders only where the tree says %s",
+    async (folders) => {
       answerCowork([coworkPage({ id: "p-plan", title: "Plan" })]);
       server.use(
         http.get(`${BASE}/page-tree`, () =>
-          HttpResponse.json({ pages: [], drawers }),
+          HttpResponse.json({ pages: [], folders }),
         ),
       );
 
-      expect((await reported()).drawers).toBe(drawers === true);
+      expect((await reported()).folders).toBe(folders === true);
     },
   );
 

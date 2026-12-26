@@ -572,7 +572,7 @@ func (s *Store) Drawers(ctx context.Context, org grn.GRN) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if cowork.IsDrawer(cowork.PageKindPage, "", sheet) {
+		if cowork.IsFolder(cowork.PageKindPage, "", sheet) {
 			out = append(out, uuidString(r.ID))
 		}
 	}

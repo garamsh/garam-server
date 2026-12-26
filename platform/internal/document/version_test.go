@@ -61,7 +61,7 @@ func status(s string) func(*document.Fields) {
 // made a drawer, or a page again, in each way there is.
 func TestTakeBackFields_WhatAPageIs(t *testing.T) {
 	unmarked := false
-	marked, plain, views := cowork.NewDrawer(), cowork.NewSheet(), cowork.NewSheet()
+	marked, plain, views := cowork.NewFolder(), cowork.NewSheet(), cowork.NewSheet()
 	plain.Drawer = &unmarked
 	field := cowork.NewSheet()
 	field.Properties = []cowork.Definition{{ID: "pfee", Name: "Fee", Kind: cowork.KindText}}
@@ -166,8 +166,8 @@ func TestTakeBackFields_NeverMakesAToDoADrawer(t *testing.T) {
 	drawer := func(f document.Fields) bool { return f.Sheet != nil && !f.OwnSheet }
 	todo := func(f document.Fields) bool { return f.Properties["status"] != nil }
 
-	views, marked := cowork.NewSheet(), cowork.NewDrawer()
-	fielded := cowork.NewDrawer()
+	views, marked := cowork.NewSheet(), cowork.NewFolder()
+	fielded := cowork.NewFolder()
 	fielded.Properties = fee
 	starts := []document.Fields{{}, {Sheet: &views, OwnSheet: true}, {Sheet: &marked}, {Sheet: &fielded}}
 

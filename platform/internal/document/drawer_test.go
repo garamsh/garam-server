@@ -12,7 +12,7 @@ import (
 )
 
 func TestApplySheet_TheDrawerMarkIsKeptUnlessTheSheetSaysOtherwise(t *testing.T) {
-	marked := cowork.NewDrawer()
+	marked := cowork.NewFolder()
 	cur := document.Node{Kind: document.NodePage, Version: 1, Sheet: &marked, Parent: "under"}
 
 	kept, err := document.ApplySheet(cur, nil, "ada", cowork.NewSheet(), 1)
@@ -35,7 +35,7 @@ func TestApplySheet_TheDrawerMarkIsKeptUnlessTheSheetSaysOtherwise(t *testing.T)
 		"the memory":    {Kind: document.NodePage, Version: 1, Reserved: document.ReservedMemory},
 	} {
 		_, err := document.ApplySheet(page, nil, "ada", sheet, 1)
-		assert.ErrorIs(t, err, cowork.ErrDrawer, what)
+		assert.ErrorIs(t, err, cowork.ErrFolder, what)
 	}
 }
 
