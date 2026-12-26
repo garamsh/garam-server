@@ -227,6 +227,7 @@ export type ConsoleLocation =
   | { kind: "settings"; page: MyScreen }
   | { kind: "bots" }
   | { kind: "documents" }
+  | { kind: "skills" }
   | { kind: "store"; page: "browse" | "product" | "orders" | "order" }
   | { kind: "unknown" };
 
@@ -239,6 +240,7 @@ export const MY_CHAT = "/console/chat";
 export const MY_INBOX = "/console/inbox";
 export const MY_BOTS = "/console/bots";
 export const MY_DOCUMENTS = "/console/documents";
+export const MY_SKILLS = "/console/skills";
 
 /**
  * The settings of the signed-in person the console draws, each at
@@ -301,6 +303,7 @@ export function parseConsolePath(
         : { kind: "unknown" };
     }
     if (first === "bots" && below.length === 0) return { kind: "bots" };
+    if (first === "skills" && below.length === 0) return { kind: "skills" };
     if ((first === "documents" || first === "shared") && below.length <= 1) {
       return { kind: "documents" };
     }

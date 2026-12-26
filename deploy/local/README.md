@@ -116,6 +116,9 @@ moves that one server rather than standing up a second.
   `APP` names: `platform-web` or `site-web`; context is
   the repository root, kept to the web packages by
   `Dockerfile.web.dockerignore`.
+- `skill-catalog.sh`, `skill-catalog/` — the list of public skills the
+  stack's api reads, served over a throwaway certificate of its own, so
+  no suite reads a list from outside.
 - `.env.example` — every variable the stack reads.
 
 ## Up and down

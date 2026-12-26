@@ -269,6 +269,7 @@ describe("command palette", () => {
       "Inbox",
       "My bots",
       "My documents",
+      "Skills",
       "Teams",
       "Cowork",
       // The organization's settings, by the names their menu has.
@@ -296,6 +297,7 @@ describe("command palette", () => {
       "Inbox",
       "My bots",
       "My documents",
+      "Skills",
       "Teams",
       "Cowork",
       "Products",

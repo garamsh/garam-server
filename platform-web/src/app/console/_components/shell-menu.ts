@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Bot,
   FileText,
   Inbox,
@@ -10,7 +11,7 @@ import {
 
 import type { MessageKey } from "@/lib/messages";
 
-import { MY_BOTS, MY_DOCUMENTS, orgHref } from "./navigation";
+import { MY_BOTS, MY_DOCUMENTS, MY_SKILLS, orgHref } from "./navigation";
 import type { OrgRole } from "./org-role";
 
 /** One list of a menu entry: where it leads and what it is called. */
@@ -29,7 +30,7 @@ export type ShellItem = {
 
 /** An entry of the menu (ADR-0399). */
 export type ShellEntry = {
-  id: "chat" | "inbox" | "bots" | "documents" | "teams" | "cowork";
+  id: "chat" | "inbox" | "bots" | "documents" | "skills" | "teams" | "cowork";
   label: MessageKey;
   icon: LucideIcon;
   /** The page of an entry that lists no organization's section. */
@@ -71,6 +72,13 @@ export const MY_MENU: readonly ShellEntry[] = [
     label: "shell.menu.documents",
     icon: FileText,
     href: MY_DOCUMENTS,
+    items: [],
+  },
+  {
+    id: "skills",
+    label: "skills.title",
+    icon: BookOpen,
+    href: MY_SKILLS,
     items: [],
   },
 ];

@@ -378,8 +378,6 @@ export const coworkEn = {
   "cowork.w.untitledFolder": "Untitled folder",
   "cowork.w.moved.access": "Moved. Access now follows “{place}”",
   "cowork.w.moved.manager": "A manager can move it back",
-  "cowork.w.moved.nested":
-    "Shown as a page here. It is a folder again at the top",
   "cowork.w.folder.empty": "Empty folder",
   "cowork.w.folder.cards": "Cards",
   "cowork.w.folder.list": "List",
