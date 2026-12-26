@@ -915,7 +915,7 @@ cluster bots go).
 
 ## Releasing the declarations of interface 1 release 0.18.0
 
-`000237_bot_declarations_018.up.sql` rewrites every live declaration to
+`000238_bot_declarations_018.up.sql` rewrites every live declaration to
 a shape an earlier connector cannot read
 ([clusters.md](./clusters.md)).
 
@@ -928,7 +928,7 @@ a shape an earlier connector cannot read
   deleted, and a live service with no `scope`. The earlier server knows
   no `scope`, so take such a service out of the declaration rather than
   give it one.
-- **A stop leaves the database dirty.** Force the version to 236, then
+- **A stop leaves the database dirty.** Force the version to 237, then
   run the job again (§The migrate job).
 - **While the job has run and earlier pods still serve,** their reads of
   a declaration answer 500, and go on doing so while the new pods fail

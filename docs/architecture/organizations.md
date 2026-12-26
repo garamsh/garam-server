@@ -1056,7 +1056,7 @@ internet or the hosts it lists alone
   holds at most 64 DNS names. Both are read with the organization and
   set on it under `iam:org.update`. Each change is kept in
   `audit_bot_reach_changes` with who made it
-  (`000236_org_bot_reach.up.sql`). The console has no screen for them
+  (`000237_org_bot_reach.up.sql`). The console has no screen for them
   yet.
 - The setting is laid over a declaration as it is handed to a
   connector, never over what is stored, so the hosts a bot's own
