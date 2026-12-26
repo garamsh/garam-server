@@ -1294,9 +1294,6 @@ func (s *Store) move(ctx context.Context, q *queries, org grn.GRN, editor, id st
 	if err := fileable(in, cur.Kind); err != nil {
 		return none, err
 	}
-	if err := holdsNoFolder(in, cur); err != nil {
-		return none, err
-	}
 	pid, _ := nodeID(cur.ID)
 	parent, err := parentID(m.Parent, document.ErrUnknownParent)
 	if err != nil {
@@ -1324,6 +1321,10 @@ func (s *Store) move(ctx context.Context, q *queries, org grn.GRN, editor, id st
 		}
 	}
 	if m.Parent != cur.Parent {
+		// A folder already under such a place still moves among its siblings.
+		if err := holdsNoFolder(in, cur); err != nil {
+			return none, err
+		}
 		if !m.Manages {
 			if err := raisesNobody(ctx, q, org, pid, parent); err != nil {
 				return none, err
