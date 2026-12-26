@@ -24,10 +24,12 @@ policy service does for it.
    that kind asks, read current.
 2. **It runs the write's own checks**, the size and nesting bounds
    first, through the function that builds what a write stores, and
-   turns each refusal into a problem. A parse or schema error carries the
+   turns each refusal into a problem with the write's own words. A
+   refusal for another organization's entity is decided from the GRN
+   alone, so it does not say whether the entity exists. A parse or schema error carries the
    line and column of its source span.
 3. **There is one written form of choices.** One `who` or `where` is in
-   the scope. Several are in one `when` block as alternatives, and each
+   the scope, `is T in` where the item is a kind inside an entity. Several are in one `when` block as alternatives, and each
    list is its own condition. Several actions are a list in the scope.
    Each `when` entry compares one context key with one value. A permit's
    scope always names a resource of the organization or its `Org`.
@@ -40,8 +42,29 @@ policy service does for it.
 5. **Text from choices goes through the same comparison**: the reading
    of what was written must equal the choices given.
 6. **Layout is Cedar's own formatter**, which keeps comments.
-7. **The platform bounds the rate** of checks for each person, and
-   relays refusals as it relays a write's.
+7. **The platform bounds the rate** of checks to 60 a minute for each
+   person, and relays refusals as it relays a write's.
+8. **These are read as choices**, each held by a test:
+   - a kind of principal inside an entity, several actions and a
+     resource in the organization, as in
+     `permit (principal is Iam::User in Iam::OrgMembers::"…",
+     action in […], resource in Iam::Org::"…");`;
+   - a scope left open, or naming one entity, all in one, or a kind;
+   - one action or a list of them;
+   - `context.tool`, `context.site` or `context.secret` equal to a
+     string;
+   - the role grants an app's installation writes
+     (`principal in` or `==`, one action, one resource).
+9. **These are text alone**, each because the four lists cannot say it:
+   - an `unless` block, such as the one a document's closed pages are
+     written with, since choices have no exception;
+   - a condition comparing two things, `principal.org ==
+     resource.org`;
+   - a pattern, `context.path like "docs/*"`.
+
+   The console's form for a new policy starts with no text, so it has no
+   starting text to keep readable; the form for a next version starts
+   with the current one, which the two lists above cover.
 
 ## Consequences
 
