@@ -336,7 +336,9 @@ instance, first met here.
   mutual TLS (ADR-0337), and answers 503 `bot_not_connected` where no
   replica holds the bot's record. A port preview is served on its own
   host, with a session of one hour started by a one-time code and
-  rechecked against `iam:bot.read` each minute. Both are off unless the
+  rechecked against `iam:bot.read` each minute. Its writes and
+  WebSocket upgrades are taken from the preview host itself
+  ([ADR-0435](./adr/0435-a-write-a-session-cookie-authenticates-is-taken-from-its-own-origin-alone.md)). Both are off unless the
   relay and SPIFFE settings are set. The Ports tab of an organization
   bot's page in the console (`/console/orgs/{org}/agents/{agent}`)
   lists a workspace's open ports, opens and closes one, and opens a
@@ -355,7 +357,7 @@ instance, first met here.
   [organizations.md](./organizations.md) §How far an organization's
   cluster bots go says.
 - **Declarations are held in the shape of interface 1 release 0.18.0**
-  (ADR-0431 decisions 1, 2 and 6). `000237_bot_declarations_018.up.sql`
+  (ADR-0431 decisions 1, 2 and 6). `000238_bot_declarations_018.up.sql`
   rewrote the ones held before, and a constraint refuses the old shape.
   Declaring, changing, starting or restarting a Bot, or setting its
   plugins, on an instance whose latest report names a release below

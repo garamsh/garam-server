@@ -205,6 +205,11 @@ export async function listPages(
   });
 }
 
+/** The organization's templates the person may read (ADR-0436). */
+export async function listTemplates(org: string) {
+  return reply(() => everyPage(`${cowork(org)}/templates`));
+}
+
 /** One answer of the list of files, read on from `pageToken`. */
 export async function listFilePages(org: string, pageToken: string) {
   return reply(() => {

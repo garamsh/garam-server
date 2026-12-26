@@ -34,6 +34,11 @@ export interface EditorNames {
   teams: readonly Named[];
   bots: readonly Named[];
   projects: readonly Named[];
+  /** Installed connectors, by the name of the app installed. */
+  installations: readonly Named[];
+  operators: readonly Named[];
+  /** The clusters of the installed connectors. */
+  clusters: readonly Named[];
   /** The catalogue's action names, as `iam:org.read`. */
   actions: readonly string[];
   /** Each of those actions with who may do it and to what. */
@@ -179,6 +184,66 @@ export function whereOptions(names: EditorNames): Option[] {
       target: { entity: { type: "Iam::Bot", grn: one.grn } },
     })),
   ];
+}
+
+/** The headings actions are listed under, in the order listed. */
+export const ACTION_GROUPS = [
+  "document",
+  "bot",
+  "team",
+  "org",
+  "policy",
+  "repo",
+  "project",
+  "message",
+  "connector",
+  "cluster",
+  "operator",
+  "work",
+  "record",
+  "sandbox",
+  "other",
+] as const;
+
+export type ActionGroup = (typeof ACTION_GROUPS)[number];
+
+const GROUP_OF: Record<string, ActionGroup> = {
+  document: "document",
+  bot: "bot",
+  "bot-template": "bot",
+  "execution-profile": "bot",
+  group: "team",
+  org: "org",
+  policy: "policy",
+  permit: "policy",
+  project: "project",
+  chat: "message",
+  message: "message",
+  mail: "message",
+  app: "connector",
+  installation: "connector",
+  instance: "cluster",
+  operator: "operator",
+  work: "work",
+  product: "work",
+  audit: "record",
+  event: "record",
+  presence: "record",
+};
+
+export function actionGroup(action: string): ActionGroup {
+  const [service, rest = ""] = action.split(":");
+  if (service === "codehub") return "repo";
+  if (service === "sandbox") return "sandbox";
+  return GROUP_OF[rest.split(".")[0]] ?? "other";
+}
+
+/** By heading, and under one heading what deletes comes last. */
+export function orderActions(actions: readonly string[]): string[] {
+  const rank = (action: string) =>
+    ACTION_GROUPS.indexOf(actionGroup(action)) * 2 +
+    (action.endsWith(".delete") ? 1 : 0);
+  return [...actions].sort((a, b) => rank(a) - rank(b));
 }
 
 /** The context keys an action's question carries, which `when` compares. */

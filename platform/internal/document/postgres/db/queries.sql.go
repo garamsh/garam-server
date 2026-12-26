@@ -1599,11 +1599,11 @@ func (q *Queries) InsertSpaceKey(ctx context.Context, arg InsertSpaceKeyParams) 
 }
 
 const joinableParticipants = `-- name: JoinableParticipants :many
-SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot FROM (
-    SELECT u.grn AS id, u.nickname AS name, false AS bot
+SELECT p.id::text AS id, p.name::text AS name, p.bot::boolean AS bot, p.look FROM (
+    SELECT u.grn AS id, u.nickname AS name, false AS bot, NULL::jsonb AS look
     FROM org_members m JOIN users u ON u.grn = m.user_grn WHERE m.org_grn = $1
     UNION ALL
-    SELECT b.grn, b.name, true FROM registered_bots b WHERE b.org_grn = $1 AND b.state = 'active'
+    SELECT b.grn, b.name, true, b.look FROM registered_bots b WHERE b.org_grn = $1 AND b.state = 'active'
 ) p
 ORDER BY p.bot, p.name, p.id
 LIMIT $2
@@ -1618,6 +1618,7 @@ type JoinableParticipantsRow struct {
 	ID   string
 	Name string
 	Bot  bool
+	Look []byte
 }
 
 // Every member and active registered bot of the organization, the
@@ -1631,7 +1632,12 @@ func (q *Queries) JoinableParticipants(ctx context.Context, arg JoinableParticip
 	var items []JoinableParticipantsRow
 	for rows.Next() {
 		var i JoinableParticipantsRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Bot); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Bot,
+			&i.Look,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2981,7 +2987,7 @@ func (q *Queries) ListRecentPages(ctx context.Context, arg ListRecentPagesParams
 }
 
 const listRoomMembers = `-- name: ListRoomMembers :many
-SELECT r.member_grn::text AS id, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot
+SELECT r.member_grn::text AS id, coalesce(u.nickname, b.name, '')::text AS name, (b.grn IS NOT NULL)::boolean AS bot, b.look
 FROM cowork_room_members r
 LEFT JOIN users u ON u.grn = r.member_grn
 LEFT JOIN registered_bots b ON b.grn = r.member_grn
@@ -2993,6 +2999,7 @@ type ListRoomMembersRow struct {
 	ID   string
 	Name string
 	Bot  bool
+	Look []byte
 }
 
 // Who is in a room, the first added first. One who has left the
@@ -3006,7 +3013,12 @@ func (q *Queries) ListRoomMembers(ctx context.Context, roomID pgtype.UUID) ([]Li
 	var items []ListRoomMembersRow
 	for rows.Next() {
 		var i ListRoomMembersRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Bot); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Bot,
+			&i.Look,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

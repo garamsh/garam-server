@@ -77,12 +77,15 @@ export function InviteDialog({
   org,
   defaultOpen = false,
   mails = false,
+  admins = false,
 }: {
   org: string;
   /** Opens it on arrival: `?invite` on the members page asks for that. */
   defaultOpen?: boolean;
   /** Whether this garam mails an invitation. */
   mails?: boolean;
+  /** Whether the caller's own role lets them invite an admin. */
+  admins?: boolean;
 }) {
   const t = useTranslator();
   const [view, setView] = useState<"form" | "link" | "sent" | null>(
@@ -142,6 +145,7 @@ export function InviteDialog({
             <InviteForm
               org={org}
               mails={mails}
+              admins={admins}
               onIssued={(link) => {
                 setIssued(link);
                 setView("link");
@@ -232,8 +236,9 @@ function SentView({ mailed, onDone }: { mailed: Mailed; onDone: () => void }) {
  * The dialog's form, mounted only while the form is open, so a refusal
  * goes when it closes and an issued link is handed up once.
  *
- * The role is Member, what most invitations carry, until another is
- * chosen, and is sent from a hidden input in the form. The select
+ * Only an admin or an owner is offered a role (ADR-0436); anyone else
+ * invites a member. The role is Member, what most invitations carry,
+ * until another is chosen, and is sent from a hidden input in the form. The select
  * starts empty and shows Member as its placeholder: React resets the
  * form after its action, the select answers a reset with the value it
  * started with, and an empty one is no choice and is ignored, so a
@@ -242,11 +247,13 @@ function SentView({ mailed, onDone }: { mailed: Mailed; onDone: () => void }) {
 function InviteForm({
   org,
   mails,
+  admins,
   onIssued,
   onMailed,
 }: {
   org: string;
   mails: boolean;
+  admins: boolean;
   onIssued: (issued: Issued) => void;
   onMailed: (mailed: Mailed) => void;
 }) {
@@ -308,30 +315,34 @@ function InviteForm({
           )}
         </FormField>
       )}
-      <FormField
-        label={t("admin.members.role")}
-        error={state.status === "error" && !mails ? state.message : undefined}
-      >
-        {(control) => (
-          <Select
-            value={chosen}
-            onValueChange={(value) => {
-              // The form's reset answers with the empty default; no
-              // option is empty, so that is not a choice.
-              if (value !== "member" && value !== "admin") return;
-              setChosen(value);
-            }}
-          >
-            <SelectTrigger {...control} className="w-40">
-              <SelectValue placeholder={roleLabel(t, "member")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="member">{roleLabel(t, "member")}</SelectItem>
-              <SelectItem value="admin">{roleLabel(t, "admin")}</SelectItem>
-            </SelectContent>
-          </Select>
-        )}
-      </FormField>
+      {admins ? (
+        <FormField
+          label={t("admin.members.role")}
+          error={state.status === "error" && !mails ? state.message : undefined}
+        >
+          {(control) => (
+            <Select
+              value={chosen}
+              onValueChange={(value) => {
+                // The form's reset answers with the empty default; no
+                // option is empty, so that is not a choice.
+                if (value !== "member" && value !== "admin") return;
+                setChosen(value);
+              }}
+            >
+              <SelectTrigger {...control} className="w-40">
+                <SelectValue placeholder={roleLabel(t, "member")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="member">{roleLabel(t, "member")}</SelectItem>
+                <SelectItem value="admin">{roleLabel(t, "admin")}</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        </FormField>
+      ) : (
+        state.status === "error" && !mails && <Refusal>{state.message}</Refusal>
+      )}
       {mails ? (
         <div className="flex items-center gap-2">
           <Button type="submit" disabled={pending}>

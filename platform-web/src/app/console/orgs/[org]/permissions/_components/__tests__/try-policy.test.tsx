@@ -5,7 +5,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { THROUGH_A_BOT, type EditorNames } from "../editor/model";
+import { THROUGH_A_BOT, type Choices, type EditorNames } from "../editor/model";
 import { TryPolicy, type TrialOutcome } from "../try-policy";
 
 const ORG = "grn:acme/iam/org/acme";
@@ -18,6 +18,9 @@ const NAMES: EditorNames = {
   teams: [],
   bots: [{ grn: HELPER, name: "Helper" }],
   projects: [],
+  installations: [],
+  operators: [],
+  clusters: [],
   actions: [],
   catalogue: [
     {
@@ -46,7 +49,7 @@ const decided: TrialOutcome = {
   applied: "deny",
 };
 
-function open(outcome: TrialOutcome, replaces = false) {
+function open(outcome: TrialOutcome, replaces = false, initial?: Choices) {
   const ask = vi.fn(async () => outcome);
   const user = userEvent.setup();
   render(
@@ -55,6 +58,7 @@ function open(outcome: TrialOutcome, replaces = false) {
       text="forbid (principal, action, resource);"
       names={NAMES}
       replaces={replaces}
+      initial={initial}
       ask={ask}
     />,
   );
@@ -157,6 +161,85 @@ describe("trying a policy", () => {
   });
 });
 
+describe("what a trial starts from", () => {
+  it("is who, what and where the policy says", async () => {
+    const { ask, user } = open(decided, false, {
+      who: [{ entity: { type: "Iam::Bot", grn: HELPER } }],
+      actions: ["iam:bot.tool-call"],
+      where: [{ entity: { type: "Iam::Bot", grn: HELPER } }],
+      when: [{ key: "tool", value: "search" }],
+    });
+    await user.click(button("Try it"));
+    await user.click(button("See the answers"));
+
+    expect(ask).toHaveBeenCalledWith({
+      subject: { type: "Iam::Bot", grn: HELPER },
+      action: "iam:bot.tool-call",
+      resource: { type: "Iam::Bot", grn: HELPER },
+      context: { tool: "search" },
+    });
+  });
+
+  it("starts from the action that can be asked of where", async () => {
+    const { user } = open(decided, false, {
+      who: [{ entity: { type: "Iam::Bot", grn: HELPER } }],
+      actions: ["iam:bot.tool-call", "iam:org.read"],
+      where: [{ within: { type: "Iam::Org", grn: ORG } }],
+      when: [],
+    });
+    await user.click(button("Try it"));
+
+    expect(select("Action")).toHaveValue("iam:org.read");
+    expect(select("Target")).toHaveValue(ORG);
+  });
+
+  it("takes the one named over the first that may do it", async () => {
+    const { user } = open(decided, false, {
+      who: [{ entity: { type: "Iam::Bot", grn: HELPER } }],
+      actions: ["iam:org.read"],
+      where: [],
+      when: [],
+    });
+    await user.click(button("Try it"));
+
+    expect(select("Person or bot")).toHaveValue(HELPER);
+  });
+
+  it("takes a bot where the policy names every bot", async () => {
+    const { user } = open(decided, false, {
+      who: [
+        { kind: "Iam::Bot", within: { type: "Iam::OrgMembers", grn: ORG } },
+      ],
+      actions: [],
+      where: [],
+      when: [],
+    });
+    await user.click(button("Try it"));
+
+    expect(select("Person or bot")).toHaveValue(HELPER);
+    expect(screen.queryByText(/cannot be asked of who/)).toBeNull();
+  });
+
+  it("says where the policy names one a trial is not asked of", async () => {
+    const { user } = open(decided, false, {
+      who: [
+        {
+          entity: {
+            type: "Iam::Installation",
+            grn: "grn:acme/iam/installation/mailer",
+          },
+        },
+      ],
+      actions: [],
+      where: [],
+      when: [],
+    });
+    await user.click(button("Try it"));
+
+    expect(screen.getByText(/cannot be asked of who/)).toBeInTheDocument();
+  });
+});
+
 describe("what a person does only through a bot", () => {
   it("is what the system policy says", () => {
     const policy = readFileSync(
@@ -184,6 +267,40 @@ describe("what a person does only through a bot", () => {
     expect(offered()).not.toContain("iam:bot.tool-call");
     await user.selectOptions(select("Person or bot"), HELPER);
     expect(offered()).toContain("iam:bot.tool-call");
+  });
+});
+
+describe("what a trial is asked of", () => {
+  const MAILER = "grn:acme/iam/installation/mailer";
+
+  it("offers an installation, and puts what deletes last", async () => {
+    const user = userEvent.setup();
+    const host = (name: string) => ({
+      name,
+      principals: ["Iam::User"],
+      resources: ["Iam::Installation"],
+    });
+    render(
+      <TryPolicy
+        kind="guardrail"
+        text="forbid (principal, action, resource);"
+        names={{
+          ...NAMES,
+          installations: [{ grn: MAILER, name: "Mailer" }],
+          catalogue: [host("iam:bot.delete"), host("iam:bot.host")],
+        }}
+        replaces={false}
+        ask={async () => decided}
+      />,
+    );
+    await user.click(button("Try it"));
+
+    expect(select("Target")).toHaveValue(MAILER);
+    expect(
+      within(select("Action"))
+        .getAllByRole<HTMLOptionElement>("option")
+        .map((option) => option.value),
+    ).toEqual(["iam:bot.host", "iam:bot.delete"]);
   });
 });
 

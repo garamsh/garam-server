@@ -8,9 +8,3 @@ export function answer(body: unknown, status = 200): Response {
     },
   });
 }
-
-/** Whether another site started the request. */
-export function fromElsewhere(request: Request): boolean {
-  const from = request.headers.get("sec-fetch-site");
-  return from !== null && from !== "same-origin" && from !== "none";
-}

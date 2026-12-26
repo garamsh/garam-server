@@ -15,6 +15,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/audit"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
@@ -125,6 +126,18 @@ func (m *memoryRegistrations) SetAI(_ context.Context, g grn.GRN, a registration
 		return registration.Bot{}, registration.ErrWrongState
 	}
 	b.AI = &registration.ToldAI{AI: a, At: time.Unix(2, 0).UTC()}
+	return *b, nil
+}
+
+func (m *memoryRegistrations) SetLook(_ context.Context, g grn.GRN, look botlook.Look) (registration.Bot, error) {
+	b, err := m.held(g)
+	if err != nil {
+		return registration.Bot{}, err
+	}
+	if b.State != registration.StateRequested && b.State != registration.StateActive {
+		return registration.Bot{}, registration.ErrWrongState
+	}
+	b.Look = look
 	return *b, nil
 }
 
@@ -407,6 +420,7 @@ func (m *memoryRegistrations) Replies(_ context.Context, person grn.GRN, _ listf
 type registrationFixture struct {
 	*fixture
 	store          *memoryRegistrations
+	switches       *memoryBotRecords
 	allowed        map[permission]bool
 	slug           string
 	admin, member  *http.Cookie
@@ -427,7 +441,8 @@ func newRegistrationFixture(t *testing.T) *registrationFixture {
 	t.Helper()
 	f := newFixture(t)
 	store := &memoryRegistrations{}
-	f.server.WithRegistrations(store)
+	switches := &memoryBotRecords{}
+	f.server.WithRegistrations(store).WithBotRecords(switches, nil)
 	admin := f.sessionCookieFor(t, "admin-sub", "Admin")
 	slug := createOrg(t, f, admin, "acme")
 	for _, sub := range []string{"member-sub", "reader-sub"} {
@@ -438,7 +453,7 @@ func newRegistrationFixture(t *testing.T) *registrationFixture {
 		{userGRNOf("member-sub"), org.ActionBotRead}: true, {userGRNOf("reader-sub"), org.ActionBotRead}: true,
 	}
 	r := &registrationFixture{
-		fixture: f, store: store, allowed: allowed, slug: slug, admin: admin,
+		fixture: f, store: store, switches: switches, allowed: allowed, slug: slug, admin: admin,
 		member: f.sessionCookieFor(t, "member-sub", "Member"),
 		reader: f.sessionCookieFor(t, "reader-sub", "Reader"),
 		nobody: f.sessionCookieFor(t, "nobody-sub", "Nobody"),
@@ -736,6 +751,37 @@ func TestRegistration_AIIsShownAsThePCsWord(t *testing.T) {
 
 	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", f.botPath(bot, ""), "", f.member).Code)
 	assert.Equal(t, http.StatusConflict, f.do(t, "PUT", f.botPath(bot, "/ai"), `{"engine":"codex"}`, f.member).Code,
+		"an ended registration takes no change")
+}
+
+// TestRegistration_ALookIsShownWithTheBot holds that the owner's PC
+// tells how a bot is drawn, that those who read the bot see it, and that
+// one who is not of the organization cannot set it.
+func TestRegistration_ALookIsShownWithTheBot(t *testing.T) {
+	f := newRegistrationFixture(t)
+	bot := f.request(t, offerBody)
+	got := decodeBody[apigen.RegisteredBot](t, f.do(t, "GET", f.botPath(bot, ""), "", f.admin))
+	assert.Nil(t, got.Look, "nothing was told yet")
+
+	rec := f.do(t, "PUT", f.botPath(bot, "/look"), `{"color":"amber","face":"glasses"}`, f.member)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got = decodeBody[apigen.RegisteredBot](t, f.do(t, "GET", f.botPath(bot, ""), "", f.admin))
+	face := "glasses"
+	assert.Equal(t, &apigen.BotLook{Color: "amber", Face: &face}, got.Look)
+
+	for name, body := range map[string]string{
+		"no color":        `{}`,
+		"an empty part":   `{"color":"amber","head":""}`,
+		"a part not one":  `{"color":"Amber Red"}`,
+		"a long part":     `{"color":"` + strings.Repeat("a", 33) + `"}`,
+		"a NUL character": `{"color":"a\u0000b"}`,
+	} {
+		assert.Equal(t, http.StatusBadRequest, f.do(t, "PUT", f.botPath(bot, "/look"), body, f.member).Code, name)
+	}
+	assert.Equal(t, http.StatusNotFound, f.do(t, "PUT", f.botPath(bot, "/look"), `{"color":"teal"}`, f.reader).Code)
+
+	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", f.botPath(bot, ""), "", f.member).Code)
+	assert.Equal(t, http.StatusConflict, f.do(t, "PUT", f.botPath(bot, "/look"), `{"color":"teal"}`, f.member).Code,
 		"an ended registration takes no change")
 }
 

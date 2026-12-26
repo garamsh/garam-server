@@ -240,6 +240,11 @@ func changesOf(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID, af
 // announcePage tells the streams open on a page, and on the pages it is
 // and was under, that its fields or its place changed.
 func announcePage(ctx context.Context, q *queries, before *document.Node, next document.Node, was document.Was) error {
+	// A template is in no tree a change of it could be shown in (garam
+	// ADR-0436).
+	if next.IsTemplate() {
+		return nil
+	}
 	if before != nil && was.Empty() && before.Parent == next.Parent && before.Position == next.Position &&
 		(before.TrashedAt == nil) == (next.TrashedAt == nil) && sameFile(before.File, next.File) {
 		return nil
@@ -267,7 +272,7 @@ func sameFile(a, b *document.FileInfo) bool {
 // the bots' memory calls on nobody.
 func tell(ctx context.Context, q *queries, org grn.GRN, before *document.Node, next document.Node) error {
 	tells := document.Tells(before, next)
-	if len(tells) == 0 {
+	if len(tells) == 0 || next.IsTemplate() {
 		return nil
 	}
 	pid := mustID(next.ID)

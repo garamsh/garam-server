@@ -70,10 +70,11 @@ export function NewVersionForm({
             ? state.message
             : undefined
         }
-        header={({ text, sentence, ...save }) => (
+        header={({ text, sentence, choices, ...save }) => (
           <>
             <div className="pb-2">
               <PageHeader
+                actionsStay
                 title={t("permissions.newVersion.heading", { name })}
                 description={
                   sentence && (
@@ -89,6 +90,7 @@ export function NewVersionForm({
                   // one, which is not tried.
                   text={save.savable ? text : ""}
                   names={names}
+                  initial={choices}
                 />
                 <SaveButton pending={pending} {...save} />
               </PageHeader>

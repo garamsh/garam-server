@@ -18,8 +18,9 @@ import (
 // defaultInvitationTTL applies when the request omits expiresInHours.
 const defaultInvitationTTL = 7 * 24 * time.Hour
 
-// CreateInvitation issues a single-use invitation token. Requires the
-// admin role in the org.
+// CreateInvitation issues a single-use invitation token. Requires
+// iam:org.invite, and an administrator's evidence for a role above
+// member.
 func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	u, err := s.currentUser(r)
 	if err != nil {
@@ -44,6 +45,12 @@ func (s *Server) CreateInvitation(w http.ResponseWriter, r *http.Request, orgSlu
 	if role == org.RoleOwner {
 		writeError(w, errorx.New(errorx.KindInvalidArgument, "owner is not assignable by invitation"))
 		return
+	}
+	if role != org.RoleMember {
+		if err := s.authorizeOverMember(r, g, u); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	// An address is read before anything is written, so a refused one
 	// leaves no invitation behind (ADR-0359).

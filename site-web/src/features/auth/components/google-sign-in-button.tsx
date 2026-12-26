@@ -49,7 +49,7 @@ function GoogleMark() {
  * light theme, on #131314 with a #8E918F border on the dark one, and
  * the approved title in Roboto Medium, in the visitor's language. It is the form's full
  * width and 40px high, as tall as Apple's and the password button, so
- * the ways in stack as one column.
+ * the ways in stack as one column; large text that wraps makes it taller.
  *
  * A form posted straight to the backend rather than a fetch: it answers
  * with a 302 to Google and sets the PKCE cookies on this origin.
@@ -79,7 +79,7 @@ export function GoogleSignInButton({
       <button
         type="submit"
         style={{ fontFamily: `${roboto.style.fontFamily}, var(--font-sans)` }}
-        className="flex h-10 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-[#747775] bg-white px-3 text-sm font-medium text-[#1F1F1F] transition-colors hover:bg-[#F7F8F8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:h-11 dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3] dark:hover:bg-[#1C1C1D]"
+        className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-[#747775] bg-white px-3 py-1.5 text-center text-sm font-medium text-[#1F1F1F] transition-colors hover:bg-[#F7F8F8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring pointer-coarse:min-h-11 dark:border-[#8E918F] dark:bg-[#131314] dark:text-[#E3E3E3] dark:hover:bg-[#1C1C1D]"
       >
         <GoogleMark />
         {AUTH_WORDS[locale].google}
