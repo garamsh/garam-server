@@ -56,7 +56,7 @@ describe("new version page", () => {
     // The control: nothing is said before the version is stored.
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Store version" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Stored as v3. It is not the default yet",
@@ -77,7 +77,7 @@ describe("new version page", () => {
     await user.type(text, "not cedar");
     expect(text).not.toHaveAttribute("aria-invalid", "true");
 
-    await user.click(screen.getByRole("button", { name: "Store version" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(text).toHaveAttribute("aria-invalid", "true"));
     expect(text).toHaveAccessibleDescription(
@@ -89,7 +89,7 @@ describe("new version page", () => {
     // The control: Cedar the service parses is stored.
     await user.clear(text);
     await user.type(text, "forbid (principal, action, resource);");
-    await user.click(screen.getByRole("button", { name: "Store version" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Stored as v3");
   });
 

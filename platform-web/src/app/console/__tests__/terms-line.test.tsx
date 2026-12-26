@@ -52,7 +52,7 @@ describe("the line about new terms", () => {
     render(await draw());
 
     expect(
-      screen.getByText("약관과 개인정보 처리방침이 2027년 1월 3일에 바뀝니다", {
+      screen.getByText("약관과 개인정보 처리방침이 2027년 1월 4일에 바뀝니다", {
         exact: false,
       }),
     ).toBeInTheDocument();
@@ -75,7 +75,7 @@ describe("the line about new terms", () => {
 
     expect(
       screen.getByText(
-        "The terms and the privacy policy change on January 3, 2027",
+        "The terms and the privacy policy change on January 4, 2027",
         { exact: false },
       ),
     ).toBeInTheDocument();
@@ -105,12 +105,12 @@ describe("the line about new terms", () => {
   });
 
   it("is there until the day begins in Korea and not from then", async () => {
-    vi.setSystemTime(new Date("2027-01-02T23:59:59+09:00"));
+    vi.setSystemTime(new Date("2027-01-03T23:59:59+09:00"));
     const { unmount } = render(await draw());
     expect(screen.getByRole("link", { name: "새 약관" })).toBeInTheDocument();
     unmount();
 
-    vi.setSystemTime(new Date("2027-01-03T00:00:00+09:00"));
+    vi.setSystemTime(new Date("2027-01-04T00:00:00+09:00"));
     render(await draw());
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });

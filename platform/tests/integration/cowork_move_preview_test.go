@@ -82,3 +82,24 @@ func TestCoworkAccess_AFolderGoesUnderNeitherAFileNorTheSkills(t *testing.T) {
 	_, err = f.store.MoveNode(ctx, f.org, f.owner, folder.ID, document.NodeMove{Parent: plain.ID})
 	require.NoError(t, err)
 }
+
+// TestCoworkAccess_AFolderAlreadyUnderAFileStillReorders holds that the
+// refusal is of a move into such a place, not of one among its siblings.
+func TestCoworkAccess_AFolderAlreadyUnderAFileStillReorders(t *testing.T) {
+	ctx := context.Background()
+	f := newAccessFeed(t)
+	sheet := cowork.NewFolder()
+	folder, err := f.store.CreateNode(ctx, f.org, f.owner, document.NodeDraft{Title: "Folder", Kind: document.NodePage, Sheet: &sheet})
+	require.NoError(t, err)
+	host := f.page("Host", "")
+	sibling := f.page("Sibling", host.ID)
+	_, err = f.store.MoveNode(ctx, f.org, f.owner, folder.ID, document.NodeMove{Parent: host.ID, Manages: true})
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `UPDATE cowork_nodes SET kind = 'file' WHERE id = $1`, host.ID)
+	require.NoError(t, err)
+
+	moved, err := f.store.MoveNode(ctx, f.org, f.owner, folder.ID, document.NodeMove{Parent: host.ID, After: sibling.ID})
+
+	require.NoError(t, err)
+	assert.Equal(t, host.ID, moved.Parent)
+}

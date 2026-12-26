@@ -26,6 +26,9 @@ const MESSAGE_SEND: &str = "iam:message.send";
 /// question is: a principal reaches only its own organization.
 const TENANT_ISOLATION: &str = "tenant-isolation";
 
+/// The system policy that denies a person who names no bot.
+const USER_ACTS_THROUGH_A_BOT: &str = "user-acts-through-a-bot";
+
 /// An entity as a caller names it.
 #[derive(Debug, Clone, Copy)]
 pub struct EntityRef<'a> {
@@ -103,6 +106,33 @@ impl Engine {
     /// The vocabulary a decision can name.
     pub fn schema(&self) -> &Schema {
         &self.schema
+    }
+
+    /// Whether a person takes `action` only as the owner a bot acts
+    /// for: whether the system tier denies a person who names none,
+    /// whatever roles and permits say.
+    pub fn only_through_a_bot(&self, action: &str) -> bool {
+        let some = |entity_type| {
+            entity_uid(EntityRef {
+                entity_type,
+                id: "any",
+            })
+        };
+        let (Ok(user), Ok(bot), Ok(action)) = (
+            some("Iam::User"),
+            some("Iam::Bot"),
+            self.manifests.action(action),
+        ) else {
+            return false;
+        };
+        let Ok(request) = Request::new(user, action, bot, Context::empty(), None) else {
+            return false;
+        };
+        Authorizer::new()
+            .is_authorized(&request, &self.system_tier, &Entities::empty())
+            .diagnostics()
+            .reason()
+            .any(|policy| AsRef::<str>::as_ref(policy) == USER_ACTS_THROUGH_A_BOT)
     }
 
     /// Parses a question, refusing what the schema does not name.

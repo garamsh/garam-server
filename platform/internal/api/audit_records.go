@@ -57,5 +57,10 @@ func auditRecordToAPI(r policyrelay.AuditRecord) apigen.AuditRecord {
 	if !r.Day.IsZero() {
 		out.Day = &r.Day
 	}
+	if t := r.Trial; t != nil {
+		out.Trial = &apigen.AuditTrial{
+			By: t.By, Now: apigen.IamPolicyTrialDecision(t.Now), Applied: apigen.IamPolicyTrialDecision(t.Applied),
+		}
+	}
 	return out
 }

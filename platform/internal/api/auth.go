@@ -502,6 +502,9 @@ func (s *Server) menuPatch(ctx context.Context, u *user.User, named map[string]a
 	out := make(map[string]user.CoworkMenu, len(named))
 	for slug, m := range named {
 		g := orgGRN(slug)
+		if err := g.Validate(); err != nil {
+			return nil, err
+		}
 		if _, err := s.orgs.GetMember(ctx, g, u.GRN); err != nil {
 			return nil, err
 		}
