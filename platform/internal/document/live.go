@@ -112,13 +112,15 @@ type LiveStore interface {
 }
 
 // LiveEvent is one thing that happened to a node: an update kept at
-// Revision, or, where one of them is set, the blocks a bot is writing
-// or a page whose fields or place changed, the node itself or a child.
+// Revision, or, where one of them is set, the blocks a bot is writing,
+// a page whose fields or place changed, the node itself or a child, or
+// where a person is in it.
 type LiveEvent struct {
 	Update   []byte
 	Revision int64
 	Writing  *WritingMark
 	Page     *PageChange
+	Caret    *Caret
 }
 
 // PageChange is a page a write other than to its body alone moved on to
@@ -129,11 +131,13 @@ type PageChange struct {
 }
 
 // LiveFeed delivers the updates kept for a node to whoever follows it,
-// whichever process kept them. It is best effort and keeps nothing: it
-// begins when a follower does, and one that falls behind loses events,
+// whichever process kept them, and the places announced to it. It is
+// best effort and keeps nothing: it begins when a follower does, and
+// one that falls behind loses events,
 // which its revisions show, so it reads what it missed through
 // LiveStore.LiveSince.
 type LiveFeed interface {
+	CaretAnnouncer
 	// Follow delivers the node's updates on the channel until stop is
 	// called or ctx is done.
 	Follow(ctx context.Context, node string) (events <-chan LiveEvent, stop func())

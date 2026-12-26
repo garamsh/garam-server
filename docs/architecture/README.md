@@ -3245,4 +3245,4 @@ ADRs:
   with it; supersedes 0021 in part; accepted, built
 - [0428](./adr/0428-a-persons-place-on-a-page-goes-to-its-readers-over-the-live-stream-and-is-kept-nowhere.md)
   — a person's place on a page goes to its readers over the live
-  stream, named by the server, and is kept nowhere; accepted, not built
+  stream, named by the server, and is kept nowhere; accepted, built

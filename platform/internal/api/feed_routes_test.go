@@ -155,6 +155,7 @@ var feedClassification = map[string]string{
 	"putCoworkFile":                    "writes the cowork tables, which no trigger watches (ADR-0287)",
 	"pushCoworkLive":                   "writes the cowork tables, which no trigger watches (ADR-0338)",
 	"catchUpCoworkLive":                "is a POST that reads: it sends the state vector in a body and writes nothing (ADR-0338)",
+	"putCoworkCursor":                  "writes nothing: a place is passed to the open streams and kept nowhere (ADR-0428)",
 	"pinCoworkNode":                    "writes the cowork tables, which no trigger watches (ADR-0288)",
 	"unpinCoworkNode":                  "writes the cowork tables, which no trigger watches (ADR-0288)",
 	"rememberCowork":                   "writes the cowork tables, which no trigger watches (ADR-0295)",
