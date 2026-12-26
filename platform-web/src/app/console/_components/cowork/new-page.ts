@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 import { readTree } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
@@ -63,4 +65,36 @@ export function takeNewFolder(org: string): boolean {
 /** Forgets a request no Cowork screen could be read to answer. */
 export function dropNewFolder(): void {
   folderAsked = null;
+}
+
+// The page whose title is to take the focus: one just made a folder, or
+// one to be renamed.
+let titleAsked: string | null = null;
+const titleListeners = new Set<() => void>();
+
+/** Asks the page's screen to take the focus to its title. */
+export function askTitle(id: string): void {
+  titleAsked = id;
+  for (const listener of titleListeners) listener();
+}
+
+/** Answers that request for the page on screen. */
+export function useAskedTitle(id: string, focus: () => void): void {
+  const latest = useRef(focus);
+  useEffect(() => {
+    latest.current = focus;
+  });
+  useEffect(() => {
+    const take = () => {
+      if (titleAsked !== id) return;
+      titleAsked = null;
+      // After the menu that asked has given the focus back.
+      setTimeout(() => latest.current());
+    };
+    take();
+    titleListeners.add(take);
+    return () => {
+      titleListeners.delete(take);
+    };
+  }, [id]);
 }

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { readValues, writeValue } from "@/features/orgs/api/cowork-model";
+import {
+  readTree,
+  readValues,
+  writeValue,
+} from "@/features/orgs/api/cowork-model";
+import { coworkPage } from "@/testing/mocks/cowork";
 
 describe("a date value in the reader's zone", () => {
   // 14:00 to 15:00 in Seoul, which is 05:00 to 06:00 UTC.
@@ -36,5 +41,20 @@ describe("a date value in the reader's zone", () => {
     expect(
       writeValue({ start: "2026-03-09T12:00" }, "America/New_York"),
     ).toEqual({ start: "2026-03-09T16:00:00Z" });
+  });
+});
+
+describe("a folder", () => {
+  it("is one under another page as it is at the top", () => {
+    const sheet = { folder: true, properties: [], views: [] };
+    const tree = readTree(
+      [
+        coworkPage({ id: "p-top", title: "Product", sheet }),
+        coworkPage({ id: "p-in", title: "Design", parent: "p-top", sheet }),
+      ],
+      "UTC",
+    );
+
+    expect([tree["p-top"].folder, tree["p-in"].folder]).toEqual([true, true]);
   });
 });
