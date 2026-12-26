@@ -197,11 +197,34 @@ func (i *Issuer) RegisteredOwner(ctx context.Context, bot grn.GRN) (grn.GRN, err
 	if i.botOwners == nil {
 		return grn.GRN{}, errNoBotOwners
 	}
-	owner, err := i.registeredOwner(ctx, bot)
+	return i.botOwners.registeredAndOn(ctx, bot)
+}
+
+// Standing is [Issuer.RegisteredOwner]'s judgement for a caller that
+// issues nothing, so it holds where no issuer is configured.
+type Standing struct{ owners botOwners }
+
+// NewStanding answers a [Standing] reading the records
+// [WithBotOwners] takes.
+func NewStanding(registrations Registrations, members Members, records BotRecords) *Standing {
+	return &Standing{botOwners{registrations: registrations, members: members, records: records}}
+}
+
+// RegisteredOwner answers as [Issuer.RegisteredOwner] does.
+func (s *Standing) RegisteredOwner(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
+	if !isGRNOf(bot, "bot") {
+		return grn.GRN{}, ErrNotDelegable
+	}
+	return s.owners.registeredAndOn(ctx, bot)
+}
+
+// registeredAndOn is the person who owns bot, where it is switched on.
+func (o *botOwners) registeredAndOn(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
+	owner, err := o.registeredOwner(ctx, bot)
 	if err != nil {
 		return grn.GRN{}, err
 	}
-	if err := i.refuseSwitchedOff(ctx, bot); err != nil {
+	if err := o.refuseSwitchedOff(ctx, bot); err != nil {
 		return grn.GRN{}, err
 	}
 	return owner, nil
@@ -241,15 +264,15 @@ func (i *Issuer) declared(ctx context.Context, bot grn.GRN) (owner, place grn.GR
 	if err != nil {
 		return grn.GRN{}, grn.GRN{}, err
 	}
-	if err := i.refuseSwitchedOff(ctx, bot); err != nil {
+	if err := i.botOwners.refuseSwitchedOff(ctx, bot); err != nil {
 		return grn.GRN{}, grn.GRN{}, err
 	}
 	return grn.Org(bot.Organization), place, nil
 }
 
 // refuseSwitchedOff answers [ErrBotSwitchedOff] for a bot switched off.
-func (i *Issuer) refuseSwitchedOff(ctx context.Context, bot grn.GRN) error {
-	off, err := i.botOwners.records.SwitchedOff(ctx, grn.Org(bot.Organization), bot)
+func (o *botOwners) refuseSwitchedOff(ctx context.Context, bot grn.GRN) error {
+	off, err := o.records.SwitchedOff(ctx, grn.Org(bot.Organization), bot)
 	if err != nil {
 		return err
 	}
@@ -261,9 +284,9 @@ func (i *Issuer) refuseSwitchedOff(ctx context.Context, bot grn.GRN) error {
 
 // registeredOwner reads bot's owner from its record, as
 // [Issuer.RegisteredOwner] says.
-func (i *Issuer) registeredOwner(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
+func (o *botOwners) registeredOwner(ctx context.Context, bot grn.GRN) (grn.GRN, error) {
 	if bot.Organization == grn.RootOwner {
-		personal, err := i.botOwners.records.GetPersonal(ctx, bot)
+		personal, err := o.records.GetPersonal(ctx, bot)
 		switch {
 		case errors.Is(err, botrecord.ErrBotNotFound):
 			return grn.GRN{}, ErrNotDelegable
@@ -273,7 +296,7 @@ func (i *Issuer) registeredOwner(ctx context.Context, bot grn.GRN) (grn.GRN, err
 		return personal.Owner, nil
 	}
 	organization := grn.Org(bot.Organization)
-	registered, err := i.botOwners.registrations.Get(ctx, bot)
+	registered, err := o.registrations.Get(ctx, bot)
 	switch {
 	case errors.Is(err, registration.ErrBotNotFound):
 		return grn.GRN{}, ErrNotDelegable
@@ -283,7 +306,7 @@ func (i *Issuer) registeredOwner(ctx context.Context, bot grn.GRN) (grn.GRN, err
 		!isGRNOf(registered.Owner, "user"):
 		return grn.GRN{}, ErrNotDelegable
 	}
-	member, err := i.botOwners.members.GetMember(ctx, organization, registered.Owner)
+	member, err := o.members.GetMember(ctx, organization, registered.Owner)
 	switch {
 	case errors.Is(err, org.ErrMemberNotFound):
 		return grn.GRN{}, ErrNotDelegable

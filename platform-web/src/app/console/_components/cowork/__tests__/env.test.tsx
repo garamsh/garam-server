@@ -6,9 +6,11 @@ import { useCoworkEnv } from "@/app/console/_components/cowork/env";
 import type { CoworkPerson } from "@/features/orgs";
 import { coworkEn as en } from "@/lib/messages/cowork.en";
 import { LocaleProvider } from "@/lib/messages/locale-context";
+import { peopleEn as people } from "@/lib/messages/people.en";
 
 const BOB = "grn:root/iam/user/bob";
 const LEFT = "grn:root/iam/user/u-left";
+const BOT = "grn:root/iam/bot/decl-1";
 const NONE: never[] = [];
 const MEMBERS: CoworkPerson[] = [
   { id: BOB, name: "Bob", bot: false, you: true, owner: false },
@@ -47,6 +49,23 @@ describe("the names on a page of Cowork", () => {
     draw({ id: LEFT, people: MEMBERS });
     expect(screen.getByText(en["cowork.w.formerMember"])).toBeInTheDocument();
     expect(screen.queryByText(LEFT)).toBeNull();
+  });
+
+  it("names a bot that is named and never offered", () => {
+    const bot = { id: BOT, name: "Loa", bot: true, you: false, owner: false };
+    draw({ id: BOT, people: [...MEMBERS, { ...bot, unlisted: true }] });
+    expect(screen.getByText("Loa")).toBeInTheDocument();
+  });
+
+  it("says a bot no list holds as removed", () => {
+    draw({ id: BOT, people: MEMBERS });
+    expect(screen.getByText(people["people.removedBot"])).toBeInTheDocument();
+    expect(screen.queryByText(BOT)).toBeNull();
+  });
+
+  it("never says a member with no nickname as their GRN", () => {
+    draw({ id: BOB, people: [{ ...MEMBERS[0]!, name: "" }] });
+    expect(screen.getByText(people["people.noName"])).toBeInTheDocument();
   });
 
   it("says nobody left where the members were not read", () => {

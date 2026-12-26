@@ -60,7 +60,6 @@ export function DeleteOrgDialog({
     <ActionDialog
       trigger={
         <SettingsButton
-          className="text-danger"
           aria-label={t("settings.delete.button")}
           disabled={!hydrated}
         >

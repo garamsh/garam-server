@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -78,7 +80,7 @@ func (s *Server) botWithCredential(r *http.Request, orgSlug apigen.Org, slug api
 	if !found || !strings.EqualFold(scheme, "Bearer") || !strings.HasPrefix(token, registration.CredentialPrefix) {
 		return grn.GRN{}, registration.ErrCredentialInvalid
 	}
-	held, err := s.registrations.Authenticate(r.Context(), registration.HashCredential(token))
+	held, err := s.credentialBot(r.Context(), token)
 	if err != nil {
 		return grn.GRN{}, err
 	}
@@ -306,7 +308,29 @@ func (s *Server) actingBot(r *http.Request) (grn.GRN, error) {
 		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
 	}
 	_, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	return s.registrations.Authenticate(r.Context(), registration.HashCredential(token))
+	return s.credentialBot(r.Context(), token)
+}
+
+// credentialBot is the bot whose credential token is, held to what a
+// bot's token is (ADR-0362 decision 9): a bot whose owner may not act,
+// or that is switched off, is refused as a credential that is not
+// valid.
+func (s *Server) credentialBot(ctx context.Context, token string) (grn.GRN, error) {
+	bot, err := s.registrations.Authenticate(ctx, registration.HashCredential(token))
+	if err != nil {
+		return grn.GRN{}, err
+	}
+	if s.orgs == nil || s.botRecords == nil {
+		return grn.GRN{}, errorx.New(errorx.KindUnavailable, "registered bots are not configured")
+	}
+	_, err = identity.NewStanding(s.registrations, s.orgs, s.botRecords).RegisteredOwner(ctx, bot)
+	switch {
+	case errors.Is(err, identity.ErrNotDelegable), errors.Is(err, identity.ErrBotSwitchedOff):
+		return grn.GRN{}, registration.ErrCredentialInvalid
+	case err != nil:
+		return grn.GRN{}, err
+	}
+	return bot, nil
 }
 
 // actor is who a route the board and the Store share acts for: the

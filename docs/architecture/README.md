@@ -3278,6 +3278,9 @@ ADRs:
   the one person whose chat turns it holds, who may make a page, and is
   refused with none or with two; supersedes 0381 decision 6 in part;
   accepted, built
+- [0435](./adr/0435-a-write-a-session-cookie-authenticates-is-taken-from-its-own-origin-alone.md)
+  — a write the session cookie authenticates is taken from its own origin
+  alone, checked once around the listener; accepted, built
 - [0436](./adr/0436-a-role-above-member-is-granted-and-touched-on-a-roles-own-authority-never-on-a-permits.md)
   — inviting to, giving or touching a role above member asks
   `iam:org.update` with the organization's permits left out, so a permit
