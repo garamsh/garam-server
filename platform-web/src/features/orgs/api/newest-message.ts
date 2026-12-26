@@ -1,12 +1,10 @@
-"use server";
-
 // Next.js exports no public test for the throws of `redirect()` and
 // `notFound()`; these are the modules they build them from.
 import { isHTTPAccessFallbackError } from "next/dist/client/components/http-access-fallback/http-access-fallback";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { z } from "zod";
 
-import { lookupChatMessages } from "@/features/orgs";
+import { lookupChatMessages } from "./chat";
 import { logReadFailure } from "@/lib/log-read-failure";
 
 const Conversation = z.object({
@@ -14,10 +12,7 @@ const Conversation = z.object({
   withGrn: z.string().min(1),
 });
 
-/**
- * How long the platform has to answer. Next.js runs Server Actions one
- * after another, so a send waits behind this one.
- */
+/** How long the platform has to answer. */
 const PATIENCE_MS = 5_000;
 
 /**

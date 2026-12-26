@@ -430,10 +430,10 @@ type TaskStep struct {
 	Over string
 	// From holds whom the open task must still be given to, nil for
 	// anybody.
-	From  []string
-	To    string
-	Note  string
-	Ask   *cowork.Question
+	From []string
+	To   string
+	Note string
+	Ask  *cowork.Question
 	// Question is the ID to give the question Ask asks, drawn by the
 	// store where it is empty.
 	Question string

@@ -326,7 +326,7 @@ func (s *Store) EraseOf(ctx context.Context, who grn.GRN) error {
 			return err
 		}
 	}
-	return nil
+	return pgxerr.Classify(s.q.DeleteCardsOf(ctx, who.String()), "delete a person's cards", nil, nil)
 }
 
 // deleteChat deletes the chat of me and bot, with what is kept of it. With

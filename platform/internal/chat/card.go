@@ -34,7 +34,7 @@ var (
 		"this turn already asked with a card", nil)
 	ErrCardRate = errorx.NewWithCode(errorx.KindResourceExhausted, "chat.card_rate",
 		"a bot asks at most 10 cards a minute", nil)
-	ErrNoCard = errorx.NewWithCode(errorx.KindNotFound, "chat.card_not_found", "card not found", nil)
+	ErrNoCard   = errorx.NewWithCode(errorx.KindNotFound, "chat.card_not_found", "card not found", nil)
 	ErrCardTask = errorx.NewWithCode(errorx.KindInvalidArgument, "chat.card_task",
 		"this asks about a task and is answered on the task", nil)
 	ErrCardAnswered = errorx.NewWithCode(errorx.KindFailedPrecondition, "chat.answered",

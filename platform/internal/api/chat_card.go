@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -231,7 +232,8 @@ func (s *Server) askOnTask(r *http.Request, c *caller, person string, body apige
 	}
 	question := &cowork.Question{Text: body.Message}
 	for _, one := range *body.Choices {
-		question.Buttons = append(question.Buttons, cowork.Button{Label: one.Label, Note: chatQuery(one.Note)})
+		question.Buttons = append(question.Buttons,
+			cowork.Button{Label: one.Label, Kind: cowork.ButtonDefault, Note: chatQuery(one.Note)})
 	}
 	step := document.TaskStep{
 		Move: cowork.MoveAsk, Over: body.Task.Over, To: person, Ask: question, Question: uuid.NewString(),
@@ -362,7 +364,7 @@ func (s *Server) ListMyChatCards(w http.ResponseWriter, r *http.Request, params 
 
 // listedCard is one of the caller's cards with its names.
 type listedCard struct {
-	card            chat.Card
+	card             chat.Card
 	orgName, botName string
 }
 
@@ -497,7 +499,7 @@ func (s *Server) answerCard(r *http.Request, orgSlug apigen.Org, id string) (cha
 		Org: c.org, Person: me, ID: id, Revision: body.Revision, GoesOn: true,
 		Answer: card.Answer{
 			Action: card.Action(body.Action), Pick: chatQuery(body.Pick), Words: chatQuery(body.Words),
-			By: me, At: s.now().UTC(),
+			By: me, At: time.Now().UTC(),
 		},
 	}
 	if err := s.mayChatWith(r, c, kept.Bot); err != nil {

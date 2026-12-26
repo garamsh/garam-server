@@ -95,6 +95,9 @@ type Server struct {
 	// turns are the chat turns of the bots placed on clusters
 	// (ADR-0360); nil answers those routes unavailable.
 	turns chat.Turns
+	// cards says what was pressed on the card a turn's message answers
+	// (ADR-0432); nil says nothing.
+	cards chat.Cards
 	// works keeps what the bots tell of their turns' work, and
 	// turnWakes wakes the requests held for a turn (ADR-0418); nil
 	// works answers those routes unavailable.

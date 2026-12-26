@@ -754,3 +754,8 @@ WHERE id = @id;
 SELECT k.id, k.bot_grn FROM bot_chat_cards k
 WHERE k.org_grn = @org_grn AND k.question_id = @question_id AND k.person_grn = @person_grn AND k.state = 'open'
 FOR UPDATE;
+
+-- The cards asked of a person who is erased go with their chats' turns;
+-- this takes what no turn of theirs holds.
+-- name: DeleteCardsOf :exec
+DELETE FROM bot_chat_cards WHERE person_grn = @person_grn;

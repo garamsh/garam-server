@@ -198,10 +198,23 @@ var sealedTables = []table{
 		columns: []column{{"name", chat.ColumnWorkName, asGiven}}, scope: &seal.Conversations,
 	},
 	{
+		name: "bot_chat_cards", from: "bot_chat_cards t" + ofConversation, lock: "t", stays: true,
+		owner: "c.org_grn", page: "x.id", key: "t.id", sub: "0", row: "t.id::text",
+		columns: []column{{"sealed", chat.ColumnCard, asGiven}}, scope: &seal.Conversations,
+	},
+	{
 		name: "bot_chat_steps", from: "bot_chat_steps t" + ofConversation, lock: "t", stays: true,
 		owner: "c.org_grn", page: "x.id", key: "t.turn_id", sub: "t.seq", row: "t.turn_id::text || '/' || t.step_id",
 		columns: []column{{"words", chat.ColumnStepWords, asGiven}, {"output", chat.ColumnStepOutput, asGiven}},
 		scope:   &seal.Conversations,
+	},
+	// What an organization applied of its skills, which was never in
+	// plaintext. A row names its organization, so it is reached when
+	// its page is gone.
+	{
+		name: "org_skill_versions", from: "org_skill_versions t", lock: "t", stays: true,
+		owner: "t.org_grn", page: "t.page_id", key: "t.page_id", sub: "t.version", row: "t.version::text",
+		columns: []column{{"name", colSkillName, asGiven}, {"summary", colSkillSummary, asGiven}, {"body", colSkillBody, asGiven}},
 	},
 	// A person's webhooks and the requests that wait at them, which were
 	// never in plaintext.

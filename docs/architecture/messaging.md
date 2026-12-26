@@ -441,6 +441,37 @@ conversation and no other
 - garam's `api/machine.yaml` §pollBotChat and §replyBotChat are
   authoritative for the routes' members, statuses and challenge.
 
+## A bot's cards
+
+A bot on a cluster asks the person of a chat with a card instead of in
+words (garam ADR-0432). The routes are garam's `api/openapi.yaml`
+§askInBotChat, §listChatCards, §listMyChatCards and §answerChatCard,
+served by `platform/internal/api/chat_card.go`; the rules of a card are
+garam's `lib/card`.
+
+- **The turn is found, not named.** A card goes to the one turn the bot
+  holds a claim of, asked of who wrote it. With none, or two or more, the
+  ask is refused. A turn makes one card, a bot ten in a minute, and a new
+  card takes back the one that waits in the conversation.
+- **Everything a card says is sealed**, in one column of
+  `bot_chat_cards` under the conversation's key: its question, buttons,
+  facts and answer. Without the key no card is made. The row goes with
+  its turn, so with its chat, and the resealing knows it.
+- **A contact card's facts are garam's**, looked up with the bot's own
+  permissions by `listContacts`' rule, and looked up again as the card
+  is accepted. A fact that changed gives the card a new revision and
+  refuses the press. A pick grants nothing: what a bot may send is still
+  the policy's to say.
+- **An answer is one step.** The answer, the person's message and the
+  turn that hands it to the bot are one transaction. A person who may no
+  longer chat with the bot may still close the card, which says nothing.
+  The poll adds garam's line to the turn's body, what was pressed or
+  that a card still waits, so a bot of any version reads it.
+- **A card about a task draws the task's question**, which is the record:
+  it is answered on the task, and `TaskAnswered`
+  (`platform/internal/chat/postgres/cards.go`) says the answer in the
+  chat in that transaction.
+
 ## Enrollment does not confer message trust
 
 **Unbuilt: common enrollment.**

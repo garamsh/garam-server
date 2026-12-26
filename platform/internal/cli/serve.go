@@ -209,7 +209,7 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	documents := documentpg.New(pool, yjsEngine, keys).WithFiles(documentpg.Files{
 		Store: files.Store, FileLimit: files.FileLimit, FilesLimit: files.FilesLimit, Keep: files.Keep,
-	})
+	}).OnAnswered(chatpg.TaskAnswered)
 	issuer, err := identityIssuer(sessions, obs.logger,
 		append(clients, identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool), botrecordpg.New(pool)),
 			identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)),
@@ -334,6 +334,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
+		WithChatCards(chatpg.NewCards(workKeys(pool, keys))).
 		WithSuggestions(suggested, suggestions).
 		WithChatWorks(chatpg.NewWorks(workKeys(pool, keys), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
 		WithWorkNames(names).
@@ -522,7 +523,6 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		mux.Handle(sns.Route, mailEvents)
 	}
 	health.Register(mux, deps...)
-	api.NotBuilt(mux)
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  mux,
 		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},

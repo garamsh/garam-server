@@ -468,6 +468,17 @@ func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMess
 	return items, nil
 }
 
+const deleteCardsOf = `-- name: DeleteCardsOf :exec
+DELETE FROM bot_chat_cards WHERE person_grn = $1
+`
+
+// The cards asked of a person who is erased go with their chats' turns;
+// this takes what no turn of theirs holds.
+func (q *Queries) DeleteCardsOf(ctx context.Context, personGrn string) error {
+	_, err := q.db.Exec(ctx, deleteCardsOf, personGrn)
+	return err
+}
+
 const deleteChatForget = `-- name: DeleteChatForget :exec
 DELETE FROM bot_chat_forgets WHERE bot_grn = $1 AND context_id = $2
 `

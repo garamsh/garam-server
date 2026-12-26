@@ -27,6 +27,12 @@ func (s *Server) WithChatTurns(turns chat.Turns) *Server {
 	return s
 }
 
+// WithChatCards tells a bot's turn about the cards of its chat.
+func (s *Server) WithChatCards(cards chat.Cards) *Server {
+	s.cards = cards
+	return s
+}
+
 // WithSuggestions gives the server what tells the processes that
 // answer reads of a suggestion (ADR-0423). A server without it drops
 // them.
@@ -85,11 +91,31 @@ func (s *Server) PollBotChat(w http.ResponseWriter, r *http.Request, botGRN mach
 	if t.Traceparent != "" {
 		turn.Traceparent = &t.Traceparent
 	}
+	turn.Body = s.withCardNote(r.Context(), grn.Org(bot.Organization), t)
 	writeJSON(w, http.StatusOK, machinegen.BotChatDelivery{
 		// The cursor is the hand-out's claim, which the report, the held
 		// request and the reply name apart from acknowledging.
 		Cursor: t.Cursor, ClaimId: &t.Cursor, Attempt: t.Attempt, Turn: turn,
 	})
+}
+
+// withCardNote is t's body with garam's line about a card: what was
+// pressed on the one the message answers, or that one still waits
+// (ADR-0432). A bot of any version reads it. A card that cannot be read
+// holds no turn back.
+func (s *Server) withCardNote(ctx context.Context, orgGRN grn.GRN, t chat.Turn) string {
+	if s.cards == nil {
+		return t.Body
+	}
+	note, err := s.cards.Note(ctx, orgGRN, t.Message)
+	if err != nil {
+		slog.WarnContext(ctx, "read the card of a chat turn", "turn", t.ID, "error", err)
+		return t.Body
+	}
+	if note == "" {
+		return t.Body
+	}
+	return t.Body + "\n\n[garam] " + note
 }
 
 // mayStillChat asks the policy service, as each turn is handed out,

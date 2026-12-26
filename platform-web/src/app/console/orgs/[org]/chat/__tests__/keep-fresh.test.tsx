@@ -10,7 +10,7 @@ import {
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 const read = vi.hoisted(() => ({ newestMessage: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("@/app/console/orgs/[org]/chat/_components/newest-message", () => read);
+vi.mock("@/features/orgs/actions", () => read);
 
 const ok = (id: string) => ({ status: "ok", id });
 

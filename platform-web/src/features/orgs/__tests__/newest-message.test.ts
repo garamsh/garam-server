@@ -1,7 +1,7 @@
 import { delay, HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { newestMessage } from "@/app/console/orgs/[org]/chat/_components/newest-message";
+import { newestMessage } from "@/features/orgs/api/newest-message";
 import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
