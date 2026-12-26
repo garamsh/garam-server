@@ -142,7 +142,9 @@ decides it. The platform's database holds none of it, and
   in `audit_trials` and not `audit_records`: who asked, what about and
   both decisions, without the text. It is no denial and counts as none.
   Identical trials of an hour collapse, an organization holds at most
-  10,000, and they go after 90 days or with the organization.
+  10,000, a new one past that taking the place of the oldest, and they
+  go after 90 days or with the organization. A platform leaves out a
+  record of a kind it does not know.
 - **Recording a denial does not decide it.** The answer stands when
   the record cannot be written, and the failure is logged and counted.
 - **A caller denying in a loop is bounded.** Identical denials in an
