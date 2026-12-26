@@ -303,8 +303,8 @@ at once and a screen's loading skeleton
 shows after 300 ms.
 Admin is shown only once the caller's role reads owner or admin. The
 org-scoped sections are declared in one place,
-`platform-web/src/app/console/_components/navigation.ts`, which the
-command palette reads, and `CONSOLE_SECTIONS` names the
+`platform-web/src/app/console/_components/navigation.ts`, where
+`CONSOLE_SECTIONS` names the
 actions each section's lists are read under; adding a section is an entry
 there, a place in `shell-menu.ts` and a route folder. Chat,
 Products and the Store are not entries: the platform has no API for them
@@ -394,8 +394,9 @@ The rest of the shell, and where each part is decided:
   Action that asks garam's `searchOrg` then and answers five of each
   kind with a link to the list for the rest
   (`platform-web/src/features/orgs/api/search-org-objects.ts`); no page
-  load reads them for it. It also reaches the sections the caller may
-  read, the page's actions, the caller's organizations and the theme.
+  load reads them for it. It also reaches the rows the menu holds for
+  the caller, read from `shell-menu.ts`, the page's actions, the
+  caller's organizations and the theme.
   `.` opens it on the page's actions alone, each with its consequence in
   one line: a confirmation dialog given a `command` lists itself while
   its page is mounted, and choosing it opens that dialog.

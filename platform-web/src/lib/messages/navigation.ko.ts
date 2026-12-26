@@ -48,11 +48,9 @@ export const navigationKo: Record<keyof typeof navigationEn, string> = {
   "palette.terms.members": "초대 사람 구성원 역할 내보내기",
   "palette.terms.teams": "팀 그룹 리더",
   "palette.terms.permissions": "역할 정책 권한 접근 규칙",
-  "palette.terms.projects": "프로젝트 자원",
   "palette.terms.audit": "기록 로그 이력 거절",
   "palette.terms.connectors":
     "커넥터 서비스 연결 설치 클러스터 쿠버네티스 등록 모델",
   "palette.terms.settings": "일반 이름 삭제 식별자 조직",
   "palette.terms.overview": "시작 요약 이벤트 메일",
-  "palette.terms.registered-bots": "등록 봇 신청 승인",
 };

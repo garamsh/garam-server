@@ -56,6 +56,7 @@ function HoldersLine({ holders }: { holders: Holders }) {
             <li key={holder.grn} className="flex items-center gap-1.5">
               <MemberMark
                 kind={holder.type === "user" ? "person" : "agent"}
+                grn={holder.grn}
                 name={name}
                 size={20}
               />
