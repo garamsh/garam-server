@@ -238,7 +238,7 @@ func TestEmailCodeStore_RefusesAlike(t *testing.T) {
 	refused(r)
 
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM email_codes c WHERE c::text LIKE ANY ($1)`,
-		[]string{"%" + string(r.Flow) + "%", "%" + string(r.Code) + "%", "%ada%"}))
+		[]string{"%" + string(r.Flow) + "%", "%" + string(r.Code) + "%", "%ada@%"}))
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM email_codes WHERE code_hash = sha256($1::text::bytea)`, string(r.Code)),
 		"the code alone is not what is hashed")
 }

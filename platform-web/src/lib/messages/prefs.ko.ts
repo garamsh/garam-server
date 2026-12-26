@@ -79,6 +79,7 @@ export const prefsKo: Record<keyof typeof prefsEn, string> = {
   "prefs.signIn": "로그인",
   "prefs.signInFirst": "로그인하면 알림을 고를 수 있습니다",
   "prefs.signOut": "로그아웃",
+  "prefs.skills": "스킬",
   "prefs.team": "팀",
   "prefs.theme": "테마",
   "prefs.themeDark": "다크",
@@ -88,4 +89,5 @@ export const prefsKo: Record<keyof typeof prefsEn, string> = {
   "prefs.updates": "업데이트",
   "prefs.workspace": "작업 공간",
   "prefs.you": "나",
+  "prefs.managedRules": "문서와 폴더 공유가 만든 규칙",
 };

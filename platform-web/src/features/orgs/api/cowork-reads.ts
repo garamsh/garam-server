@@ -19,6 +19,7 @@ import type * as agenda from "./my-cowork-agenda";
 import type * as newest from "./newest-message";
 import type * as drawer from "./offers-new-drawer";
 import type * as seats from "./seat-port";
+import type * as skills from "./skill-port";
 import type * as teams from "./team-port";
 
 // The browser is sent to sign in once for each time the session ends:
@@ -45,6 +46,11 @@ const SAYS_IT: ReadonlySet<CoworkReadName> = new Set<CoworkReadName>([
   "listMyNotices",
   "readComments",
   "readSharedPage",
+  "readSkills",
+  "readSkill",
+  "readSkillVersion",
+  "readSkillTeams",
+  "readSkillMembers",
 ]);
 
 function signedOut(name: CoworkReadName) {
@@ -136,6 +142,15 @@ export const listBotWorkspacePorts = over<typeof ports.listBotWorkspacePorts>(
 export const newestMessage = over<typeof newest.newestMessage>("newestMessage");
 export const readNotifications =
   over<typeof auth.readNotifications>("readNotifications");
+
+export const readSkills = over<typeof skills.readSkills>("readSkills");
+export const readSkill = over<typeof skills.readSkill>("readSkill");
+export const readSkillVersion =
+  over<typeof skills.readSkillVersion>("readSkillVersion");
+export const readSkillTeams =
+  over<typeof skills.readSkillTeams>("readSkillTeams");
+export const readSkillMembers =
+  over<typeof skills.readSkillMembers>("readSkillMembers");
 
 // The server's limit of one read, asked for in parts and put together.
 const ABOUTS_AT_ONCE = 50;

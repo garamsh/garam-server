@@ -284,6 +284,7 @@ describe("the menu", () => {
       "Members",
       "Permissions",
       "Access log",
+      "Skills",
     ]) {
       expect(screen.getByRole("link", { name })).toBeVisible();
     }

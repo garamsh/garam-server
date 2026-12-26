@@ -238,12 +238,12 @@ describe("the column's tree", () => {
           tree={[
             PLAN,
             coworkPage({
-              id: "p-skills",
-              title: "Skills",
+              id: "p-later",
+              title: "Later",
               // A word this console's API types do not name yet.
-              reserved: "skills" as "memory",
+              reserved: "later" as "memory",
             }),
-            coworkPage({ id: "p-skill", title: "Refunds", parent: "p-skills" }),
+            coworkPage({ id: "p-skill", title: "Refunds", parent: "p-later" }),
           ]}
           pins={[]}
           people={[]}
@@ -258,8 +258,37 @@ describe("the column's tree", () => {
     expect(
       await screen.findByRole("treeitem", { name: /Plan/ }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("treeitem", { name: /Skills/ })).toBeNull();
+    expect(screen.queryByRole("treeitem", { name: /Later/ })).toBeNull();
     expect(screen.queryByRole("treeitem", { name: /Refunds/ })).toBeNull();
+  });
+
+  it("draws the skills page", async () => {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[
+            PLAN,
+            coworkPage({
+              id: "p-skills",
+              title: "Skills",
+              reserved: "skills",
+            }),
+            coworkPage({ id: "p-skill", title: "Refunds", parent: "p-skills" }),
+          ]}
+          pins={[]}
+          people={[]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+      </LocaleProvider>,
+    );
+
+    expect(
+      await screen.findByRole("treeitem", { name: /Skills/ }),
+    ).toBeInTheDocument();
   });
 
   it("draws no row for the bots' memory", async () => {

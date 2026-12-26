@@ -643,6 +643,87 @@ func (e ChatBotAvailabilityStatus) Valid() bool {
 	}
 }
 
+// Defines values for ChatCardState.
+const (
+	ChatCardStateAnswered  ChatCardState = "answered"
+	ChatCardStateOpen      ChatCardState = "open"
+	ChatCardStateWithdrawn ChatCardState = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the ChatCardState enum.
+func (e ChatCardState) Valid() bool {
+	switch e {
+	case ChatCardStateAnswered:
+		return true
+	case ChatCardStateOpen:
+		return true
+	case ChatCardStateWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatCardAnswerAction.
+const (
+	ChatCardAnswerActionAccept  ChatCardAnswerAction = "accept"
+	ChatCardAnswerActionCancel  ChatCardAnswerAction = "cancel"
+	ChatCardAnswerActionDecline ChatCardAnswerAction = "decline"
+)
+
+// Valid indicates whether the value is a known member of the ChatCardAnswerAction enum.
+func (e ChatCardAnswerAction) Valid() bool {
+	switch e {
+	case ChatCardAnswerActionAccept:
+		return true
+	case ChatCardAnswerActionCancel:
+		return true
+	case ChatCardAnswerActionDecline:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatCardAnswerDraftAction.
+const (
+	ChatCardAnswerDraftActionAccept  ChatCardAnswerDraftAction = "accept"
+	ChatCardAnswerDraftActionCancel  ChatCardAnswerDraftAction = "cancel"
+	ChatCardAnswerDraftActionDecline ChatCardAnswerDraftAction = "decline"
+)
+
+// Valid indicates whether the value is a known member of the ChatCardAnswerDraftAction enum.
+func (e ChatCardAnswerDraftAction) Valid() bool {
+	switch e {
+	case ChatCardAnswerDraftActionAccept:
+		return true
+	case ChatCardAnswerDraftActionCancel:
+		return true
+	case ChatCardAnswerDraftActionDecline:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatCardDraftKind.
+const (
+	ChatCardDraftKindChoose  ChatCardDraftKind = "choose"
+	ChatCardDraftKindContact ChatCardDraftKind = "contact"
+)
+
+// Valid indicates whether the value is a known member of the ChatCardDraftKind enum.
+func (e ChatCardDraftKind) Valid() bool {
+	switch e {
+	case ChatCardDraftKindChoose:
+		return true
+	case ChatCardDraftKindContact:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChatMessageKind.
 const (
 	ChatMessageKindChat ChatMessageKind = "chat"
@@ -3058,6 +3139,24 @@ func (e ProductKind) Valid() bool {
 	}
 }
 
+// Defines values for PublicSkillAdditionLanguage.
+const (
+	PublicSkillEnglish PublicSkillAdditionLanguage = "en"
+	PublicSkillKorean  PublicSkillAdditionLanguage = "ko"
+)
+
+// Valid indicates whether the value is a known member of the PublicSkillAdditionLanguage enum.
+func (e PublicSkillAdditionLanguage) Valid() bool {
+	switch e {
+	case PublicSkillEnglish:
+		return true
+	case PublicSkillKorean:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RegisteredBotState.
 const (
 	RegisteredBotStateActive    RegisteredBotState = "active"
@@ -4614,6 +4713,195 @@ type ChatBotList struct {
 	Bots []ChatBot `json:"bots"`
 }
 
+// ChatCard One question a bot put to a person in their chat (ADR-0432). The bot's words are `message` and the choices' `title` and `note`. What garam says of a choice's target is in `facts`, and a screen keeps the two apart.
+type ChatCard struct {
+	// Answer Present where `state` is `answered`.
+	Answer  *ChatCardAnswer `json:"answer,omitempty"`
+	AskedAt time.Time       `json:"askedAt"`
+
+	// Bot The GRN of the bot that asked.
+	Bot string `json:"bot"`
+
+	// BotName The bot's name in that organization, which `listMyChatCards` alone gives; absent where there is none to show.
+	BotName *string          `json:"botName,omitempty"`
+	Choices []ChatCardChoice `json:"choices"`
+	Facts   []ChatCardFact   `json:"facts"`
+	Id      string           `json:"id"`
+
+	// Kind `choose`, `contact`, `skill`, `connector` or `send`. It is no closed list: a screen that does not know a `kind` or a `state` shows `message`, says a newer version is needed and draws no button.
+	Kind    string `json:"kind"`
+	Message string `json:"message"`
+
+	// Org The organization's identifier.
+	Org string `json:"org"`
+
+	// OrgName The organization's name, which `listMyChatCards` alone gives.
+	OrgName *string `json:"orgName,omitempty"`
+
+	// Revision The digest of what the card does and shows, which an answer names.
+	Revision string `json:"revision"`
+
+	// State `withdrawn` is one the bot took back by asking again.
+	State ChatCardState `json:"state"`
+
+	// Task The task's question this card draws; absent where it draws none.
+	Task *struct {
+		Id       string `json:"id"`
+		Question string `json:"question"`
+	} `json:"task,omitempty"`
+
+	// Turn The identifier of the message whose turn asked, under which the card is drawn.
+	Turn string `json:"turn"`
+}
+
+// ChatCardState `withdrawn` is one the bot took back by asking again.
+type ChatCardState string
+
+// ChatCardAnswer Present where `state` is `answered`.
+type ChatCardAnswer struct {
+	Action ChatCardAnswerAction `json:"action"`
+	At     time.Time            `json:"at"`
+
+	// By The GRN of the member who answered.
+	By string `json:"by"`
+
+	// Pick The `const` of the choice taken.
+	Pick *string `json:"pick,omitempty"`
+
+	// Words The person's own words.
+	Words *string `json:"words,omitempty"`
+}
+
+// ChatCardAnswerAction defines model for ChatCardAnswer.Action.
+type ChatCardAnswerAction string
+
+// ChatCardAnswerDraft defines model for ChatCardAnswerDraft.
+type ChatCardAnswerDraft struct {
+	Action   ChatCardAnswerDraftAction `json:"action"`
+	Pick     *string                   `json:"pick,omitempty"`
+	Revision string                    `json:"revision"`
+	Words    *string                   `json:"words,omitempty"`
+}
+
+// ChatCardAnswerDraftAction defines model for ChatCardAnswerDraft.Action.
+type ChatCardAnswerDraftAction string
+
+// ChatCardAnswered defines model for ChatCardAnswered.
+type ChatCardAnswered struct {
+	// Card One question a bot put to a person in their chat (ADR-0432). The bot's words are `message` and the choices' `title` and `note`. What garam says of a choice's target is in `facts`, and a screen keeps the two apart.
+	Card    ChatCard     `json:"card"`
+	Message *ChatMessage `json:"message,omitempty"`
+}
+
+// ChatCardChoice defines model for ChatCardChoice.
+type ChatCardChoice struct {
+	// Const The choice's place in the card, which `pick` names.
+	Const string  `json:"const"`
+	Note  *string `json:"note,omitempty"`
+
+	// Title The bot's label, empty where only facts name the choice.
+	Title string `json:"title"`
+}
+
+// ChatCardDraft defines model for ChatCardDraft.
+type ChatCardDraft struct {
+	// Choices Of `choose`, which needs it. No two have one label.
+	Choices *[]struct {
+		Label string  `json:"label"`
+		Note  *string `json:"note,omitempty"`
+	} `json:"choices,omitempty"`
+
+	// Contacts Of `contact`, which needs it. The IDs of the bot's contacts to choose between.
+	Contacts *[]string         `json:"contacts,omitempty"`
+	Kind     ChatCardDraftKind `json:"kind"`
+
+	// Message What the bot asks.
+	Message string `json:"message"`
+
+	// Task Of `choose`, where the question is about a task the bot has in hand: it is asked on that task.
+	Task *struct {
+		Id string `json:"id"`
+
+		// Over The task's `over` as the bot last read it.
+		Over string `json:"over"`
+	} `json:"task,omitempty"`
+
+	// Turn The identifier of the message whose turn asks. Where it is given and is not the turn in hand, the call is 409.
+	Turn *string `json:"turn,omitempty"`
+}
+
+// ChatCardDraftKind defines model for ChatCardDraft.Kind.
+type ChatCardDraftKind string
+
+// ChatCardFact defines model for ChatCardFact.
+type ChatCardFact struct {
+	// Name Which fact it is. `name` is what the target is called, `affiliation` where it belongs and `source` where it comes from. Where two choices have one `name`, each has an `affiliation` or a `source` that tells them apart. A screen draws none of a name it does not know.
+	Name string `json:"name"`
+
+	// Of The `const` of the choice it is of; absent for the card as a whole.
+	Of    *string `json:"of,omitempty"`
+	Value string  `json:"value"`
+}
+
+// ChatCardList defines model for ChatCardList.
+type ChatCardList struct {
+	Cards []ChatCard `json:"cards"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// ChatCardRefusal A refusal of an answer, with the card as it now is.
+type ChatCardRefusal struct {
+	// Card One question a bot put to a person in their chat (ADR-0432). The bot's words are `message` and the choices' `title` and `note`. What garam says of a choice's target is in `facts`, and a screen keeps the two apart.
+	Card *ChatCard `json:"card,omitempty"`
+
+	// Detail What went wrong, in English, for a person to read. A client shows it and never branches on it: it may be reworded at any release. A 5xx reads `internal error`.
+	Detail *string `json:"detail,omitempty"`
+
+	// Instance The path of the request this answers.
+	Instance *string `json:"instance,omitempty"`
+
+	// Kind errorx kind, e.g. `not_found`, `permission_denied`.
+	Kind string `json:"kind"`
+
+	// Left The bytes the organization's files still have room for. Present with `cowork.files_full`.
+	Left *int64 `json:"left,omitempty"`
+
+	// Limit The most bytes one file holds. Present with `cowork.file_size`.
+	Limit *int64 `json:"limit,omitempty"`
+
+	// Line The line of the text, counted from 1. Present with `skill.text` where a character is what is refused.
+	Line *int `json:"line,omitempty"`
+
+	// Organizations The organizations that stand in the way of deleting an account. Present with `last_owner` from `requestMyDeletion`.
+	Organizations *[]OwnedOrganization `json:"organizations,omitempty"`
+
+	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
+	Path *string `json:"path,omitempty"`
+
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	Reason *string `json:"reason,omitempty"`
+
+	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
+	Resource *string `json:"resource,omitempty"`
+
+	// Returning The bytes of deleted files that are still counted. Present with `cowork.files_full`.
+	Returning *int64 `json:"returning,omitempty"`
+
+	// ReturnsAt When the first of `returning` comes back. Present with `cowork.files_full` where `returning` is not 0.
+	ReturnsAt *time.Time `json:"returnsAt,omitempty"`
+
+	// Status The HTTP status code of this answer.
+	Status int `json:"status"`
+
+	// Title The status's reason phrase, e.g. `Not Found`.
+	Title string `json:"title"`
+
+	// Type `about:blank`: the problem is the status itself, and `kind` and `reason` say which refusal it was.
+	Type string `json:"type"`
+}
+
 // ChatDraft defines model for ChatDraft.
 type ChatDraft struct {
 	Body string `json:"body"`
@@ -4641,7 +4929,10 @@ type ChatList struct {
 
 // ChatMessage defines model for ChatMessage.
 type ChatMessage struct {
-	Body string          `json:"body"`
+	Body string `json:"body"`
+
+	// Card The identifier of the card this message answers, where it was made by `answerChatCard`.
+	Card *string         `json:"card,omitempty"`
 	Id   string          `json:"id"`
 	Kind ChatMessageKind `json:"kind"`
 
@@ -5992,7 +6283,7 @@ type CoworkPage struct {
 	// Parent The ID of the page it is under; absent at the top.
 	Parent *string `json:"parent,omitempty"`
 
-	// ParentTitle The title of the page above, in a `recent` list alone, and only where the caller may read that page.
+	// ParentTitle The title of the page above, in a `recent` or `files` list alone, and only where the caller may read that page.
 	ParentTitle *string `json:"parentTitle,omitempty"`
 
 	// Position Orders it among its siblings, compared as text.
@@ -6453,7 +6744,7 @@ type CoworkQuestionConflict struct {
 	// Question A question sent with a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
 	Question *CoworkQuestion `json:"question,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -7450,7 +7741,7 @@ type Error struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -7668,7 +7959,10 @@ type IamPolicy struct {
 	DefaultVersion int32         `json:"defaultVersion"`
 	Id             string        `json:"id"`
 	Kind           IamPolicyKind `json:"kind"`
-	Name           string        `json:"name"`
+
+	// ManagedBy What the platform wrote this policy for. `documents` is one written by the sharing of a document or a folder. Absent on a policy a person made. A client treats a value it does not know as a policy the platform made. For display only: it changes nothing about what the policy decides or who may change or delete it.
+	ManagedBy *string `json:"managedBy,omitempty"`
+	Name      string  `json:"name"`
 
 	// Status A policy's lifecycle state. Only an `active` policy contributes its default version to decisions.
 	Status PolicyStatus `json:"status"`
@@ -8273,6 +8567,17 @@ type MyChat struct {
 
 	// Works To the person of a conversation with a bot: the work in hand, those that wait, which have no name, and those that ended within the last hour. None holds a step. Absent where there is none, and from a garam of before.
 	Works *[]ChatWork `json:"works,omitempty"`
+}
+
+// MyChatCardList defines model for MyChatCardList.
+type MyChatCardList struct {
+	Cards []ChatCard `json:"cards"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+
+	// Orgs One entry for each organization the caller is an active member of, or for the one `org` named, by name. Absent where a route of one organization answers, and from a garam that reads them all as one.
+	Orgs *OrgReads `json:"orgs,omitempty"`
 }
 
 // MyChatList defines model for MyChatList.
@@ -8896,6 +9201,9 @@ type OrgSkill struct {
 	// Page `trash` is a page in the trash and `gone` one deleted for good. Neither takes anything from a bot.
 	Page OrgSkillPage `json:"page"`
 
+	// Source Where the version in use is from; absent unless the skill was made from a public one.
+	Source *OrgSkillSource `json:"source,omitempty"`
+
 	// Summary The first paragraph, of the version in use, or of the page where the skill was never applied; empty where there is none. Cut at its 200th character.
 	Summary string `json:"summary"`
 
@@ -8953,6 +9261,19 @@ type OrgSkillCreate struct {
 	Title string `json:"title"`
 }
 
+// OrgSkillCurrent defines model for OrgSkillCurrent.
+type OrgSkillCurrent struct {
+	Body string `json:"body"`
+
+	// Latest The version in use.
+	Latest  int    `json:"latest"`
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+
+	// Version The version answered.
+	Version int `json:"version"`
+}
+
 // OrgSkillDraft What the bots would be given if the page were applied now.
 type OrgSkillDraft struct {
 	// Body The bare text, character for character.
@@ -8982,6 +9303,28 @@ type OrgSkillList struct {
 	NextPageToken *string `json:"nextPageToken,omitempty"`
 }
 
+// OrgSkillSource The public skill a skill was made from. A later version applied from the page carries it too, so `sha256` is that of the list's text and not of an edited one.
+type OrgSkillSource struct {
+	Author string `json:"author"`
+	Commit string `json:"commit"`
+
+	// License The licence's SPDX identifier.
+	License string `json:"license"`
+
+	// LicenseText The licence in full. Absent from `listOrgSkills`; present where one skill or a version of it is read.
+	LicenseText *string `json:"licenseText,omitempty"`
+	Repository  string  `json:"repository"`
+
+	// Sha256 The SHA-256 of the list's text.
+	Sha256 string `json:"sha256"`
+
+	// Skill The public skill's ID in the list.
+	Skill string `json:"skill"`
+
+	// Version The list's number for the text.
+	Version int `json:"version"`
+}
+
 // OrgSkillTarget Who gets a skill: every bot of the organization, or the bots that are members of the teams named, not of those beneath them. A body sends `all: true` or `teams`, and one that sends both or neither is 400.
 type OrgSkillTarget struct {
 	// All Every bot of the organization.
@@ -9002,8 +9345,11 @@ type OrgSkillVersion struct {
 	AppliedBy string `json:"appliedBy"`
 	Body      string `json:"body"`
 	Name      string `json:"name"`
-	Summary   string `json:"summary"`
-	Version   int    `json:"version"`
+
+	// Source Absent unless the skill was made from a public one.
+	Source  *OrgSkillSource `json:"source,omitempty"`
+	Summary string          `json:"summary"`
+	Version int             `json:"version"`
 }
 
 // Organization defines model for Organization.
@@ -9640,6 +9986,79 @@ type ProjectPatch struct {
 	Roles *ScopedRoles `json:"roles,omitempty"`
 }
 
+// PublicSkill A skill of garam's public list (ADR-0431 decision 6).
+type PublicSkill struct {
+	// Body The text a bot reads, as its author wrote it.
+	Body string `json:"body"`
+
+	// Categories Known values are `docs`, `mail`, `calendar`, `research`, `support`, `development` and `design`. A later list may hold another.
+	Categories []string `json:"categories"`
+	Id         string   `json:"id"`
+
+	// Left The files of the source's folder that are not taken.
+	Left    int                `json:"left"`
+	License PublicSkillLicense `json:"license"`
+	Name    PublicSkillWords   `json:"name"`
+
+	// Sha256 The SHA-256 of `body`.
+	Sha256  string            `json:"sha256"`
+	Source  PublicSkillOrigin `json:"source"`
+	Summary PublicSkillWords  `json:"summary"`
+
+	// Version The list's number for the text.
+	Version int `json:"version"`
+}
+
+// PublicSkillAddition defines model for PublicSkillAddition.
+type PublicSkillAddition struct {
+	// Language The language of the skill's name and line.
+	Language PublicSkillAdditionLanguage `json:"language"`
+
+	// Sha256 The SHA-256 of the text the caller was shown.
+	Sha256 string `json:"sha256"`
+
+	// Skill The public skill's ID in the list.
+	Skill string `json:"skill"`
+
+	// Target Who gets a skill: every bot of the organization, or the bots that are members of the teams named, not of those beneath them. A body sends `all: true` or `teams`, and one that sends both or neither is 400.
+	Target OrgSkillTarget `json:"target"`
+
+	// Version The list's number the caller was shown.
+	Version int `json:"version"`
+}
+
+// PublicSkillAdditionLanguage The language of the skill's name and line.
+type PublicSkillAdditionLanguage string
+
+// PublicSkillLicense defines model for PublicSkillLicense.
+type PublicSkillLicense struct {
+	Spdx string `json:"spdx"`
+
+	// Text The licence in full.
+	Text string `json:"text"`
+}
+
+// PublicSkillList defines model for PublicSkillList.
+type PublicSkillList struct {
+	// AsOf When garam read the list.
+	AsOf  time.Time     `json:"asOf"`
+	Items []PublicSkill `json:"items"`
+}
+
+// PublicSkillOrigin defines model for PublicSkillOrigin.
+type PublicSkillOrigin struct {
+	Author     string `json:"author"`
+	Commit     string `json:"commit"`
+	Path       string `json:"path"`
+	Repository string `json:"repository"`
+}
+
+// PublicSkillWords defines model for PublicSkillWords.
+type PublicSkillWords struct {
+	En string `json:"en"`
+	Ko string `json:"ko"`
+}
+
 // RegisteredBot defines model for RegisteredBot.
 type RegisteredBot struct {
 	// Ai Which AI runs a bot. It is shown, and nothing is decided by it. A bot whose AI garam was not told carries none.
@@ -9725,7 +10144,7 @@ type RegistrationGone struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does.
 	Reason *string `json:"reason,omitempty"`
 
 	// RegistrationState The registration ended. Absent where the caller is not told there is one.
@@ -10246,7 +10665,7 @@ type TokenExchangeResponse struct {
 	ExpiresIn       int                                  `json:"expires_in"`
 	IssuedTokenType TokenExchangeResponseIssuedTokenType `json:"issued_token_type"`
 
-	// TokenType Always `Bearer`.
+	// TokenType `DPoP` for a token bound to a key by `cnf.jkt`, which a desktop's exchange for a bot answers (RFC 9449 §5), and `Bearer` for any other.
 	TokenType string `json:"token_type"`
 }
 
@@ -11194,8 +11613,11 @@ type ListCoworkPagesParams struct {
 	// Trashed List the trash rather than a page's children.
 	Trashed *bool `form:"trashed,omitempty" json:"trashed,omitempty"`
 
-	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no drawer, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent` or `trashed`.
+	// Recent List the organization's pages that changed last, the latest first, rather than a page's children: no drawer, task, file under a page or page in the trash, and `parentTitle` where the caller may read the page above. Answered in one page of at most `pageSize` (20 where absent, at most 50) with no token; a caller who may read few of the latest is answered fewer, marked `partial` (ADR-0415). Not with `parent`, `trashed` or `files`.
 	Recent *bool `form:"recent,omitempty" json:"recent,omitempty"`
+
+	// Files List the organization's pages that keep a file, wherever they lie, rather than a page's children: the latest changed first and those changed at one time by id, with no page in the trash and none of a bot's memory, and `parentTitle` where the caller may read the page above. Read on with `nextPageToken` until it is absent: a page the caller may not read is left out, so an answer may hold fewer than `pageSize`, even none, and still carry a token. A file changed while the list is read on moves ahead of where it is, and is met by reading from the start again. Not with `parent`, `trashed`, `recent` or `withoutFiles`.
+	Files *bool `form:"files,omitempty" json:"files,omitempty"`
 
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
@@ -20959,6 +21381,19 @@ func (siw *ServerInterfaceWrapper) ListCoworkPages(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "recent"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "recent", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "files" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "files", r.URL.Query(), &params.Files, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "files"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "files", Err: err})
 		}
 		return
 	}

@@ -46,6 +46,13 @@ import {
   readSeatTeams,
   readSeatTerms,
 } from "./seat-port";
+import {
+  readSkill,
+  readSkillMembers,
+  readSkills,
+  readSkillTeams,
+  readSkillVersion,
+} from "./skill-port";
 import { readAbouts, readTeamsScreen } from "./team-port";
 
 /** The most members' lines one read of them names. */
@@ -156,6 +163,11 @@ const READS = {
   listBotWorkspacePorts: read(z.tuple([Id, Id, Id]), listBotWorkspacePorts),
   newestMessage: read(page, newestMessage),
   readNotifications: read(none, readNotifications),
+  readSkills: read(org, readSkills),
+  readSkill: read(page, readSkill),
+  readSkillVersion: read(z.tuple([Id, Id, z.number().int()]), readSkillVersion),
+  readSkillTeams: read(org, readSkillTeams),
+  readSkillMembers: read(org, readSkillMembers),
 };
 
 export type CoworkReadName = keyof typeof READS;

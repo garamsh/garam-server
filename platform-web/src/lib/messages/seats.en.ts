@@ -112,4 +112,7 @@ export const seatsEn = {
   "seat.request.onApp": "Accept in the app",
   "seat.request.download": "Download it if the app does not open",
   "seat.applied.subject": "{member} applied for the '{name}' seat",
+  "seat.accept.addAccount": "Add an AI account",
+  "seat.accept.noAccount":
+    "This PC has no AI account for it. Add an account first",
 } as const;

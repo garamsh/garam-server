@@ -45,6 +45,12 @@ func TestNotBuilt_AnswersAsAPathTheListenerDoesNotServe(t *testing.T) {
 			asked++
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, httptest.NewRequest(strings.ToUpper(method), versioned(parameter.ReplaceAllString(path, "x")), nil))
+			// This path is one `{skill}` takes under other methods, so
+			// the router answers that the method is not allowed.
+			if id == "addPublicSkill" {
+				assert.Equal(t, http.StatusMethodNotAllowed, rec.Code, id)
+				continue
+			}
 			assert.Equal(t, http.StatusNotFound, rec.Code, id)
 			assert.Equal(t, "404 page not found\n", rec.Body.String(), id)
 		}

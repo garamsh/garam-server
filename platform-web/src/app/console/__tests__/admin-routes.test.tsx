@@ -8,6 +8,7 @@ import ConnectorsPage from "@/app/console/orgs/[org]/connectors/page";
 import AuditPage from "@/app/console/orgs/[org]/audit/page";
 import PermissionsPage from "@/app/console/orgs/[org]/permissions/page";
 import OrgSettingsPage from "@/app/console/orgs/[org]/settings/page";
+import { SkillsScreen } from "@/app/console/orgs/[org]/skills/skills-screen";
 import { settingsHref } from "@/app/console/_components/settings/nav";
 import { ORGANIZATION } from "@garam/design/settings/sections.ts";
 import { UndoToasts } from "@/app/console/_components/undo-toast";
@@ -35,6 +36,7 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
+  unstable_rethrow: () => {},
 }));
 
 // The settings' menu shows a member the products alone, but hiding a row
@@ -81,6 +83,7 @@ const ROUTES = [
     "this organization's policies",
   ],
   ["audit", () => AuditPage(withSearch), "this organization's audit records"],
+  ["skills", () => SkillsScreen({ org: "acme" }), "the organization's skills"],
 ] as const;
 
 describe("the organization's screens, opened by a member", () => {

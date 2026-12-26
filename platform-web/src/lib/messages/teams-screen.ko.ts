@@ -90,4 +90,5 @@ export const teamsScreenKo: typeof teamsScreenEn = {
   "teams.w.why.mailSelf": "이 팀의 메시지를 받는 사람이 나뿐입니다",
   "teams.w.why.unreachable": "서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요",
   "teams.w.title": "권한",
+  "teams.w.team.skills": "스킬",
 };

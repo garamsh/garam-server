@@ -10,6 +10,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { readTree } from "@/features/orgs/actions";
+import { useSkills } from "../skills/skills-port";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { parseConsolePath } from "../navigation";
@@ -68,6 +69,8 @@ function Rows({
   const current = location.kind === "org" ? (location.item ?? null) : null;
   const port = usePort(shell.people.find((p) => p.you)?.id ?? "", org);
   const env = useEnv();
+  // Answered by a server with skills alone.
+  const skills = useSkills(org);
   const { people, teams } = env;
   // A page with access of its own takes none from those above, which the
   // tree says: no share list is read to draw it. A row is marked where the
@@ -75,11 +78,15 @@ function Rows({
   const pages = useMemo(() => {
     const read = readTree(shell.tree, timeZone);
     const wire = new Map(shell.tree.map((p) => [p.id, p]));
-    // A reserved page is no row, nor is a page under it (ADR-0390).
+    // A reserved page is no row, nor is a page under it (ADR-0390),
+    // but the skills' page (garam ADR-0429).
     const reserved = (id: string): boolean => {
       const page = wire.get(id);
       if (!page) return false;
-      return !!page.reserved || (!!page.parent && reserved(page.parent));
+      return (
+        (!!page.reserved && page.reserved !== "skills") ||
+        (!!page.parent && reserved(page.parent))
+      );
     };
     for (const { id, access } of shell.tree) {
       if (reserved(id)) delete read[id];
@@ -182,7 +189,13 @@ function Rows({
   return (
     <PageTree
       pages={drawn}
-      current={current}
+      current={current === "skills" ? null : current}
+      skills={
+        skills.data && {
+          current: current === "skills",
+          onOpen: () => open("skills"),
+        }
+      }
       roleOn={(page) => roles.get(page.id) ?? "view"}
       rules={rules}
       iconOf={(page) => TYPE_ICON[wires.get(page.id)?.kind ?? "page"]}
