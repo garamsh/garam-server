@@ -206,6 +206,7 @@ func TestAddGroupMember_AsksPolicyAttachWhereTheTeamHoldsAGrant(t *testing.T) {
 		permission{ownerGRN, org.ActionGroupCreate},
 		permission{ownerGRN, org.ActionGroupMemberAdd},
 		permission{ownerGRN, org.ActionPolicyAttach},
+		permission{ownerGRN, org.ActionOrgUpdate},
 		permission{writerGRN, org.ActionGroupMemberAdd},
 	)
 	writer := f.sessionCookieFor(t, "writer-sub", "Writer")
@@ -224,7 +225,7 @@ func TestAddGroupMember_AsksPolicyAttachWhereTheTeamHoldsAGrant(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, add(plain, targetGRN, writer), "control: a team with no grant asks the first action alone")
 	assert.Equal(t, http.StatusForbidden, add(granted, targetGRN, writer), "a person added to a team that holds a grant")
 	assert.Equal(t, http.StatusForbidden, add(granted, writerGRN, writer), "the caller adding themself")
-	assert.Equal(t, http.StatusNoContent, add(granted, targetGRN, owner), "with policy.attach as well")
+	assert.Equal(t, http.StatusNoContent, add(granted, targetGRN, owner), "an administrator's permissions")
 }
 
 // TestMemberAccess_LeavesOutWhatTheCallerMayNotRead reads a member's

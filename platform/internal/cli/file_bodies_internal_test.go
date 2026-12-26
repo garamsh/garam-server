@@ -77,8 +77,8 @@ func (*keptFiles) HoldPiece(document.Way, grn.GRN, string, string) (func(), erro
 	return func() {}, nil
 }
 
-func (*keptFiles) Trail(context.Context, grn.GRN, string) ([]string, error) {
-	return []string{"report.pdf"}, nil
+func (*keptFiles) Trail(context.Context, grn.GRN, string) ([]document.Crumb, error) {
+	return []document.Crumb{{Title: "report.pdf"}}, nil
 }
 
 func (*keptFiles) ParentSheets(context.Context, grn.GRN, []string) (map[string]*cowork.Sheet, error) {

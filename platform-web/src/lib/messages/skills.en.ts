@@ -113,6 +113,8 @@ export const skillsEn = {
   "library.org.skill": "A skill of your organization",
   "library.gone": "Your organization no longer uses it",
   "library.unreadNow": "It cannot be read now",
+  "library.denied": "You do not have permission to read it",
+  "library.raises": "Bots that already receive it move to this version too.",
   "library.noMatch": "No skill matches",
   "library.none": "There are no skills",
   "library.old": "The list must be read again before adding",

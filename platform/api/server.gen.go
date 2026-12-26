@@ -3276,10 +3276,8 @@ func (e ReportConnectorTrustPolicyAccess) Valid() bool {
 
 // Defines values for ReportedObjectKind.
 const (
-	ReportedObjectKindBot            ReportedObjectKind = "Bot"
-	ReportedObjectKindBotPool        ReportedObjectKind = "BotPool"
-	ReportedObjectKindWorkspace      ReportedObjectKind = "Workspace"
-	ReportedObjectKindWorkspaceClass ReportedObjectKind = "WorkspaceClass"
+	ReportedObjectKindBot       ReportedObjectKind = "Bot"
+	ReportedObjectKindWorkspace ReportedObjectKind = "Workspace"
 )
 
 // Valid indicates whether the value is a known member of the ReportedObjectKind enum.
@@ -3287,11 +3285,7 @@ func (e ReportedObjectKind) Valid() bool {
 	switch e {
 	case ReportedObjectKindBot:
 		return true
-	case ReportedObjectKindBotPool:
-		return true
 	case ReportedObjectKindWorkspace:
-		return true
-	case ReportedObjectKindWorkspaceClass:
 		return true
 	default:
 		return false
@@ -3441,12 +3435,15 @@ func (e TokenExchangeRequestGrantType) Valid() bool {
 
 // Defines values for TokenExchangeRequestRequestedTokenType.
 const (
-	TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
+	TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeAccessToken TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:access_token"
+	TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt         TokenExchangeRequestRequestedTokenType = "urn:ietf:params:oauth:token-type:jwt"
 )
 
 // Valid indicates whether the value is a known member of the TokenExchangeRequestRequestedTokenType enum.
 func (e TokenExchangeRequestRequestedTokenType) Valid() bool {
 	switch e {
+	case TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeAccessToken:
+		return true
 	case TokenExchangeRequestRequestedTokenTypeUrnIetfParamsOauthTokenTypeJwt:
 		return true
 	default:
@@ -6954,6 +6951,9 @@ type CoworkRoomMember struct {
 	// Id The member's or the bot's GRN.
 	Id string `json:"id"`
 
+	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
+	Look *BotLook `json:"look,omitempty"`
+
 	// Name Their nickname or the bot's name, empty where neither is kept.
 	Name string `json:"name"`
 }
@@ -10343,8 +10343,11 @@ type RegisteredBot struct {
 	Isolation *BotIsolation `json:"isolation,omitempty"`
 
 	// Job What its seat is for. Absent where nobody wrote it.
-	Job  *string `json:"job,omitempty"`
-	Name string  `json:"name"`
+	Job *string `json:"job,omitempty"`
+
+	// Look How a bot is drawn (ADR-0403): the names of a body colour and of what it wears on its head, on its face and holds, each absent where it has none. A screen takes a part it does not know from the bot's default look. garam drops a member it does not know, and answers without it. Nothing is found, matched or decided by it.
+	Look *BotLook `json:"look,omitempty"`
+	Name string   `json:"name"`
 
 	// Notice That the bot runs on its owner's PC, where the owner and their personal bot can open it.
 	Notice *string `json:"notice,omitempty"`
@@ -10906,7 +10909,7 @@ type TokenExchangeRequest struct {
 	Errand    *openapi_types.UUID           `json:"errand,omitempty"`
 	GrantType TokenExchangeRequestGrantType `json:"grant_type"`
 
-	// RequestedTokenType Absent is the same.
+	// RequestedTokenType The token issued, a JWT that is the access token, by either name. Absent is the same.
 	RequestedTokenType *TokenExchangeRequestRequestedTokenType `json:"requested_token_type,omitempty"`
 
 	// Scope The action names asked for, separated by spaces: at least one, required with an `actor_token` and refused without one.
@@ -10923,7 +10926,7 @@ type TokenExchangeRequestActorTokenType string
 // TokenExchangeRequestGrantType defines model for TokenExchangeRequest.GrantType.
 type TokenExchangeRequestGrantType string
 
-// TokenExchangeRequestRequestedTokenType Absent is the same.
+// TokenExchangeRequestRequestedTokenType The token issued, a JWT that is the access token, by either name. Absent is the same.
 type TokenExchangeRequestRequestedTokenType string
 
 // TokenExchangeRequestSubjectTokenType defines model for TokenExchangeRequest.SubjectTokenType.
@@ -12784,6 +12787,9 @@ type ChangeBotCoworkSharedPageCommentJSONRequestBody = CoworkCommentChange
 // SetBotIsolationJSONRequestBody defines body for SetBotIsolation for application/json ContentType.
 type SetBotIsolationJSONRequestBody = BotIsolationBody
 
+// SetBotLookJSONRequestBody defines body for SetBotLook for application/json ContentType.
+type SetBotLookJSONRequestBody = BotLook
+
 // SendRegisteredBotMailJSONRequestBody defines body for SendRegisteredBotMail for application/json ContentType.
 type SendRegisteredBotMailJSONRequestBody = BotMailBody
 
@@ -14274,6 +14280,9 @@ type ServerInterface interface {
 	// SetBotIsolation Set the isolation a registered bot runs with. Requires being its owner.
 	// (PUT /v1/orgs/{org}/registered-bots/{bot}/isolation)
 	SetBotIsolation(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
+	// SetBotLook Set how a registered bot is drawn. Requires being its owner.
+	// (PUT /v1/orgs/{org}/registered-bots/{bot}/look)
+	SetBotLook(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug)
 	// ListRegisteredBotMail Read the mail waiting for the registered bot. Presents the bot's credential.
 	// (GET /v1/orgs/{org}/registered-bots/{bot}/mail)
 	ListRegisteredBotMail(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListRegisteredBotMailParams)
@@ -29566,6 +29575,41 @@ func (siw *ServerInterfaceWrapper) SetBotIsolation(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// SetBotLook operation middleware
+func (siw *ServerInterfaceWrapper) SetBotLook(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "bot" -------------
+	var registeredBotSlug RegisteredBotSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &registeredBotSlug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetBotLook(w, r, org, registeredBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRegisteredBotMail operation middleware
 func (siw *ServerInterfaceWrapper) ListRegisteredBotMail(w http.ResponseWriter, r *http.Request) {
 
@@ -32414,6 +32458,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/approval", wrapper.ApproveBotRegistration)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/isolation", wrapper.SetBotIsolation)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/ai", wrapper.SetBotAI)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/look", wrapper.SetBotLook)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail", wrapper.ListRegisteredBotMail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/mail", wrapper.SendRegisteredBotMail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/registered-bots/{bot}/chat", wrapper.ListBotChats)

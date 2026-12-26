@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam/lib/errorx"
@@ -151,6 +152,8 @@ type Bot struct {
 	PlaceChangedAt time.Time
 	// AI is nil until the owner's PC tells it.
 	AI *ToldAI
+	// Look is how the owner's PC draws the bot, zero until it tells it.
+	Look botlook.Look
 	// Seat is the address of the seat the bot is in, or was in last, and
 	// Job what that is for.
 	Seat string
@@ -213,6 +216,9 @@ type Store interface {
 	// SetAI records which AI runs the bot, in place of what was told
 	// before. An ended registration is ErrWrongState.
 	SetAI(ctx context.Context, bot grn.GRN, ai AI) (Bot, error)
+	// SetLook records how the bot is drawn, in place of what was told
+	// before. An ended registration is ErrWrongState.
+	SetLook(ctx context.Context, bot grn.GRN, look botlook.Look) (Bot, error)
 	// End ends the registration, whatever its state, and revokes its
 	// credential; ending one that is ended changes nothing. The record,
 	// its mail and its access record stay.

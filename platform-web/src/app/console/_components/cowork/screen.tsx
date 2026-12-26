@@ -3,10 +3,7 @@
 import { FilePage } from "@garam/design/cowork/files/file-page.tsx";
 import { Blocks } from "@garam/design/cowork/blocks/blocks.tsx";
 import { Collection } from "@garam/design/cowork/collection/collection.tsx";
-import {
-  fromMarkdown,
-  toMarkdown,
-} from "@garam/design/cowork/editor/markdown.ts";
+import { fromMarkdown } from "@garam/design/cowork/editor/markdown.ts";
 import { CoworkProvider } from "@garam/design/cowork/env/env.tsx";
 import { useShownView } from "@garam/design/cowork/collection/use-shown-view.ts";
 import { History } from "@garam/design/cowork/history/history.tsx";
@@ -31,7 +28,7 @@ import type {
 } from "@garam/design/cowork/port/model.ts";
 import type { Days } from "@garam/design/cowork/port/port.ts";
 import { useShownSort } from "@garam/design/cowork/collection/use-shown-sort.ts";
-import { canEdit } from "@garam/design/cowork/tree/tree.ts";
+import { canEdit, holdsFolder } from "@garam/design/cowork/tree/tree.ts";
 import { Refusal } from "@garam/design/components/refusal";
 import { SkillsProvider } from "@garam/design/skills/env.tsx";
 import { SkillPageLine } from "@garam/design/skills/page-line.tsx";
@@ -83,6 +80,9 @@ import { useFiles, usePort } from "./ports";
 import { RoomMessages } from "./room-messages";
 import { ViewActions } from "./view-actions";
 import { trashPage } from "./trash-page";
+import { mayBeFolder } from "./folders";
+import { nothingIn } from "./nothing-in";
+import { useSavedTemplates } from "./use-saved-templates";
 import { sortStore } from "./sort-store";
 import { wideStore } from "./wide-store";
 import { layoutStore } from "./layout-store";
@@ -252,6 +252,7 @@ function Screen({
   timeZone,
   mayWrite,
   sharing,
+  commentsServed,
   messages,
   backlinks,
   pinned,
@@ -339,6 +340,23 @@ function Screen({
     (wires.find((w) => w.id === live.page?.parent)?.reserved === "skills" ||
       skills.data.items.some((one) => one.id === id));
   const { view, picked, showView } = useShownView(live.page);
+  // A saved template is offered on a blank page where the page made of it
+  // can be: under the parent it has, or at the top. A template offers
+  // none, since it would take the new template's place.
+  const above = live.page?.parent ? byId.get(live.page.parent) : undefined;
+  const shownWire = port.wire(id) ?? opened;
+  const saved = useSavedTemplates(
+    port,
+    !!live.page &&
+      (live.page.parent ? !!above && canEdit(above.access.role) : mayWrite) &&
+      canEdit(shownWire.access.role) &&
+      shownWire.kind === "page" &&
+      !shownWire.sheet.asTemplate &&
+      !live.page.trashed &&
+      live.page.blocks.every(
+        (b) => b.type === "hidden" || (b.type === "p" && b.text === ""),
+      ),
+  );
   const current: Page | null = live.page && {
     ...live.page,
     collection: live.page.collection || picked,
@@ -705,23 +723,68 @@ function Screen({
       go(made.id);
     });
 
-  const saveTemplate = () => {
-    if (!parent) return;
-    const template = toMarkdown(current.blocks, titleOf);
-    void onSheet(parent, (s) => ({ ...s, template })).then((kept) => {
-      if (kept) notify(t("cowork.template.saved"));
+  // What was typed is kept before the server copies the page.
+  const saveTemplate = () =>
+    void run(() =>
+      unsaved(async () => {
+        await live.afterSaves(async () => {
+          await port.saveTemplate(id);
+          return port.getPage(id);
+        });
+        notify(t("cowork.template.saved"));
+      }),
+    );
+  const newTemplate = () =>
+    void run(async () => {
+      const made = await port.saveTemplate(id);
+      go(made.id);
     });
-  };
+  // A page of its own is made from the template, in one write that tells
+  // nobody it names. The blank one it was picked on goes where nothing at
+  // all is in it; the new one opens whether or not it did.
+  const startFrom = (of: string) =>
+    void run(async () => {
+      const made = await port.startTemplate(of, parent, id);
+      const narrowed = !sharing || sharing.listedOnly || sharing.publication;
+      if (
+        !narrowed &&
+        !current.title.trim() &&
+        (await nothingIn(port, id, commentsServed))
+      ) {
+        await port.trashPage(id).catch(() => undefined);
+        reload();
+      }
+      go(made.id);
+    });
 
   const template = parentWire?.sheet.template;
-  // A top page has no sheet above it to keep a template.
-  const maySaveTemplate = !!parentWire && canEdit(parentWire.access.role);
+  // Saving copies the page into a template of its own, so whoever may
+  // make a top page may save any page they read, but for the server's own
+  // pages and the trash (ADR-0436).
+  const copies =
+    mayWrite &&
+    ownWire.kind === "page" &&
+    !ownWire.reserved &&
+    !current.trashed;
 
-  // What a template that gathers the pages inside asks of this one: a
-  // table put first, and what puts the views back, which leaves views
+  /** Says what was typed is not kept in the screens' own words. */
+  const unsaved = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+    } catch (error) {
+      if (!(error instanceof NotSaved)) throw error;
+      throw new Error(t("cowork.w.templateUnsaved"));
+    }
+  };
+
+  // What a template that gathers the pages inside asks of this one: its
+  // layout put first, and what puts the views back, which leaves views
   // changed again since alone. Both wait for what was typed to be kept,
   // since a view is written over the page's version too.
-  const gather: NonNullable<PageActions["starts"]>["gather"] = async (make) => {
+  const gather: NonNullable<PageActions["starts"]>["gather"] = async (
+    make,
+    layout,
+  ) => {
     let before: WireSheet["views"] = [];
     let wrote = "";
     const changeViews = (
@@ -736,25 +799,43 @@ function Screen({
       }, follow);
     await changeViews((s) => {
       before = s.views;
-      return withView(s, "table", t("cowork.w.view.table"));
+      return withView(s, layout, t(`cowork.w.view.${layout}`));
     }, make);
     const made = wrote;
-    const putBack = async () => {
-      try {
-        // Compared with the sheet as it is read to be written over.
-        await changeViews((s) => {
-          if (JSON.stringify(s) !== made) throw new ViewsChanged();
-          return { ...s, views: before };
-        });
-      } catch (error) {
-        if (error instanceof ViewsChanged) return;
-        if (error instanceof NotSaved) {
-          throw new Error(t("cowork.w.templateUnsaved"));
+    const putBack = () =>
+      unsaved(async () => {
+        try {
+          // Compared with the sheet as it is read to be written over.
+          await changeViews((s) => {
+            if (JSON.stringify(s) !== made) throw new ViewsChanged();
+            return { ...s, views: before };
+          });
+        } catch (error) {
+          if (!(error instanceof ViewsChanged)) throw error;
         }
+      });
+    return () => void run(putBack);
+  };
+
+  // A page that is a folder shows what it holds (ADR-0439), so this is
+  // gathering with the sheet's mark in place of a view.
+  const toFolder: NonNullable<PageActions["starts"]>["folder"] = async (
+    make,
+  ) => {
+    const mark = (on: boolean) => async () => {
+      const next = await port.setFolder!(id, on);
+      reload();
+      return next;
+    };
+    try {
+      await live.afterSaves(mark(true), make);
+    } catch (error) {
+      if ((error as { code?: string }).code !== "cowork.folder_unknown") {
         throw error;
       }
-    };
-    return () => void run(putBack);
+      throw new Error(t("cowork.noFolders"));
+    }
+    return () => void run(() => unsaved(() => live.afterSaves(mark(false))));
   };
 
   // A canvas, a file and a chat room are not written in lines, and only
@@ -923,18 +1004,20 @@ function Screen({
           setHistory(true);
         }}
         closePreview={() => setPreview(null)}
-        templates={
-          parentWire && template
+        templates={[
+          ...(parentWire && template && lined
             ? [
                 {
                   id: parentWire.id,
                   name: t("cowork.template.of", {
                     name: titleOf(parentWire.id),
                   }),
+                  lines: fromMarkdown(template, viewer).map((b) => b.type),
                 },
               ]
-            : []
-        }
+            : []),
+          ...saved,
+        ]}
         titleRef={titleRef}
         moreExtra={more}
         shareExtra={sent}
@@ -946,7 +1029,15 @@ function Screen({
           setTitle: live.setTitle,
           // Only a page takes lines, so no template starts another kind.
           ...(lined && {
-            starts: { write: live.write, gather },
+            starts: {
+              write: live.write,
+              gather,
+              // What may be made a folder is what the tree's menu
+              // offers it for.
+              ...(port.setFolder &&
+                mayBeFolder(ownWire) &&
+                holdsFolder(pages, current.parent) && { folder: toFolder }),
+            },
           }),
           // Another kind has no lines: writing any would replace what it
           // holds.
@@ -985,8 +1076,15 @@ function Screen({
           trash,
           // A file page is not duplicated (ADR-0388).
           ...(ownWire.kind !== "file" && { duplicate }),
-          ...(ownWire.kind === "page" && maySaveTemplate && { saveTemplate }),
-          applyTemplate: () => {
+          ...(copies && {
+            copiesTemplate: true,
+            saveTemplate,
+            // A template is written from nothing on a blank page, and
+            // not from one that is a template already.
+            ...(!ownWire.sheet.asTemplate && { newTemplate }),
+          }),
+          applyTemplate: (of) => {
+            if (of !== parentWire?.id) return startFrom(of);
             if (template) live.setBlocks(fromMarkdown(template, viewer));
           },
           setShare: (grants, restricted) => {

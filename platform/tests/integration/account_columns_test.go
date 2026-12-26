@@ -52,7 +52,7 @@ project_members: member_grn
 registered_bot_access_traces: bot_grn actor target
 registered_bot_credentials: bot_grn token_hash
 registered_bot_mail: person_grn from_bot_grn bot_grn body body_sealed
-registered_bots: owner_grn grn name soul engine company model job
+registered_bots: owner_grn grn name soul engine company model job look
 sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
 sign_in_addresses: user_grn address_hash
 team_mail: writer_grn for_grn holder_grn via_contact

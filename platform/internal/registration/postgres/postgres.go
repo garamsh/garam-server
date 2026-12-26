@@ -17,6 +17,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/audit"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -150,6 +151,19 @@ func (s *Store) SetAI(ctx context.Context, bot grn.GRN, ai registration.AI) (reg
 	})
 	if err != nil {
 		return registration.Bot{}, s.refused(ctx, err, bot, "set AI")
+	}
+	return s.read(ctx, bot)
+}
+
+// SetLook records how the bot is drawn, in place of what was told
+// before.
+func (s *Store) SetLook(ctx context.Context, bot grn.GRN, look botlook.Look) (registration.Bot, error) {
+	column, err := look.Column()
+	if err != nil {
+		return registration.Bot{}, err
+	}
+	if _, err := s.q.SetRegisteredBotLook(ctx, db.SetRegisteredBotLookParams{Look: column, Grn: bot.String()}); err != nil {
+		return registration.Bot{}, s.refused(ctx, err, bot, "set look")
 	}
 	return s.read(ctx, bot)
 }
@@ -621,8 +635,12 @@ func bot(r db.RegisteredBot, ownerName string) (registration.Bot, error) {
 			At: r.AiToldAt.Time.UTC(),
 		}
 	}
+	look, err := botlook.FromColumn(r.Look)
+	if err != nil {
+		return registration.Bot{}, err
+	}
 	return registration.Bot{
-		AI: told, GRN: bg, Organization: og, Owner: ug, OwnerName: ownerName, Name: r.Name,
+		Look: look, AI: told, GRN: bg, Organization: og, Owner: ug, OwnerName: ownerName, Name: r.Name,
 		State: registration.State(r.State), Isolation: registration.Isolation(r.Isolation.String),
 		Soul: r.Soul.String, SoulVersion: int(r.SoulVersion.Int32),
 		CreatedAt: r.CreatedAt.Time.UTC(), DecidedAt: r.DecidedAt.Time.UTC(), EndedAt: r.EndedAt.Time.UTC(),

@@ -112,6 +112,8 @@ export const skillsKo: Record<keyof typeof skillsEn, string> = {
   "library.org.skill": "조직의 스킬",
   "library.gone": "조직에서 더 쓰지 않습니다",
   "library.unreadNow": "지금 읽을 수 없습니다",
+  "library.denied": "읽을 권한이 없습니다",
+  "library.raises": "이미 받고 있는 봇도 이 버전으로 바뀝니다.",
   "library.noMatch": "찾는 스킬이 없습니다",
   "library.none": "스킬이 없습니다",
   "library.old": "목록을 다시 읽어야 추가할 수 있습니다",

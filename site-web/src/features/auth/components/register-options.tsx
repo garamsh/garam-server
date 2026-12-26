@@ -6,6 +6,7 @@ import type { Locale } from "@/lib/locale";
 
 import { AgeBox } from "./age-box";
 import { AppleSignInButton } from "./apple-sign-in-button";
+import { ConsentLine } from "./consent-line";
 import { EmailCodeForm } from "./email-code-form";
 import { GoogleSignInButton } from "./google-sign-in-button";
 import { PasswordRegisterForm } from "./password-register-form";
@@ -20,7 +21,8 @@ import { PasswordRegisterForm } from "./password-register-form";
  * An address makes the account where this garam mails codes, and a
  * username where it does not (garam ADR-0421 decision 17). `next` is where
  * a provider's sign-in and an address's land, an invitation among them;
- * `invitationToken` and `continueTo` are the username form's.
+ * `invitationToken` and `continueTo` are the username form's. One line
+ * under all of them says what making an account agrees to.
  */
 export function RegisterOptions({
   providers,
@@ -90,6 +92,7 @@ export function RegisterOptions({
           locale={locale}
         />
       )}
+      <ConsentLine locale={locale} />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
@@ -50,6 +51,16 @@ func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *test
 	assert.Equal(t, "Reviewer", set.Members[1].Name)
 	assert.Len(t, set.Joinable, 3, "two members and the bot may join")
 
+	amber := botlook.Look{Color: "amber", Face: "glasses"}
+	told, err := w.store.SetLook(ctx, bot.GRN, amber)
+	require.NoError(t, err)
+	assert.Equal(t, amber, told.Look)
+	drawn, err := store.Room(ctx, w.org, room.ID)
+	require.NoError(t, err)
+	assert.Zero(t, drawn.Members[0].Look, "a person has none")
+	assert.Equal(t, amber, drawn.Members[1].Look)
+	assert.Contains(t, drawn.Joinable, document.RoomMember{ID: reviewer, Name: "Reviewer", Bot: true, Look: amber})
+
 	in, err := store.InRoom(ctx, w.org, room.ID, reviewer)
 	require.NoError(t, err)
 	assert.True(t, in)
@@ -90,7 +101,7 @@ func TestCoworkRoom_PeopleBotsMeetingsAndActionItemsHoldAgainstTheSchema(t *test
 	require.NoError(t, err)
 	trail, err := store.Trail(ctx, w.org, m.Page)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"Meetings", "Weekly sync"}, trail)
+	assert.Equal(t, []document.Crumb{{ID: meetings.ID, Title: "Meetings"}, {ID: m.Page, Title: "Weekly sync"}}, trail)
 	_, err = store.StartMeeting(ctx, w.org, ada, room.ID, document.MeetingDraft{Page: document.NodeDraft{Title: "Second"}})
 	assert.ErrorIs(t, err, document.ErrMeetingLive, "a room holds one meeting at a time")
 	live, err := store.Room(ctx, w.org, room.ID)

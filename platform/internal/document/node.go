@@ -305,6 +305,12 @@ type Without struct {
 	Tasks, Files bool
 }
 
+// Crumb is one page on the way from the top down to a page.
+type Crumb struct {
+	ID    string
+	Title string
+}
+
 // NodeStore keeps the organizations' Cowork pages. Every method is
 // scoped to one organization, and a page of another answers as unknown.
 type NodeStore interface {
@@ -403,9 +409,10 @@ type NodeStore interface {
 	// Descendants answers the IDs of every page under the page id that
 	// is outside the trash.
 	Descendants(ctx context.Context, org grn.GRN, id string) ([]string, error)
-	// Trail answers the titles of the pages from the top down to the
-	// page id, itself last.
-	Trail(ctx context.Context, org grn.GRN, id string) ([]string, error)
+	// Trail answers the pages from the top down to the page id, itself
+	// last. It asks nothing of who reads: a caller names a page above
+	// only to one who may read it.
+	Trail(ctx context.Context, org grn.GRN, id string) ([]Crumb, error)
 	// Pins answers the pinned pages outside the trash, first pinned first.
 	Pins(ctx context.Context, org grn.GRN) ([]Node, error)
 	// Pin pins a page, or unpins it with on false; neither is a version.
