@@ -142,3 +142,36 @@ func TestDeviceToken_IsNotBoundAsAStartIs(t *testing.T) {
 		require.Empty(t, rec.Header().Get("Retry-After"))
 	}
 }
+
+// A request a browser sends for something other than a page is refused
+// and counts nothing.
+func TestLogin_IsStartedByOpeningItAlone(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		t.Run(method, func(t *testing.T) {
+			f := newFixture(t)
+			start := func(dest string) *httptest.ResponseRecorder {
+				req := httptest.NewRequest(method, versioned("/auth/login/google"), nil)
+				if method == http.MethodPost {
+					req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				}
+				if dest != "" {
+					req.Header.Set("Sec-Fetch-Dest", dest)
+				}
+				rec := httptest.NewRecorder()
+				f.handler.ServeHTTP(rec, req)
+				return rec
+			}
+			for _, dest := range []string{"image", "iframe", "script", "empty"} {
+				for range wantStartsPerClient {
+					require.Equal(t, http.StatusForbidden, start(dest).Code, dest)
+				}
+			}
+			assert.Empty(t, f.states.expiryOf)
+			for i := range wantStartsPerClient {
+				rec := start([]string{"document", ""}[i%2])
+				require.Equal(t, http.StatusFound, rec.Code)
+				require.Empty(t, rec.Header().Get("Retry-After"))
+			}
+		})
+	}
+}

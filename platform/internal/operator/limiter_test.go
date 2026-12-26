@@ -67,3 +67,14 @@ func TestLimiter_FullCountsNothing(t *testing.T) {
 	var exceeded *operator.Exceeded
 	require.ErrorAs(t, l.Full("a"), &exceeded)
 }
+
+// RefusedFull counts the keys turned away for want of room, and not a
+// key past its own bound.
+func TestLimiter_CountsWhatAFullTableRefuses(t *testing.T) {
+	l := operator.NewLimiter(operator.LimiterConfig{Limit: 1, Window: time.Minute, MaxKeys: 1})
+	require.NoError(t, l.Check("a"))
+	require.Error(t, l.Check("a"))
+	assert.Zero(t, l.RefusedFull())
+	require.Error(t, l.Check("b"))
+	assert.Equal(t, uint64(1), l.RefusedFull())
+}
