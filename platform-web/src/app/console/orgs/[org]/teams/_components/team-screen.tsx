@@ -37,8 +37,8 @@ async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
   throw new Error(found.message);
 }
 
-// The screen reads the teams again where this changes, so it is one
-// function for good.
+// The screen reads the teams again where this changes, so it is
+// one function for good.
 const why = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
