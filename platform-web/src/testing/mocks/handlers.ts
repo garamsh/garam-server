@@ -588,6 +588,12 @@ const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
   },
   { path: "/orgs/acme/iam-policies", guarded: true, body: acmePolicies },
   { path: "/orgs/acme/audit-records", guarded: true, body: acmeAuditPage },
+  { path: "/orgs/acme/events", guarded: true, body: { events: [] } },
+  {
+    path: "/orgs/acme/registered-bot-access",
+    guarded: true,
+    body: { entries: [] },
+  },
   ...[denyDeletes, engineeringAdmins].map((detail) => ({
     path: `/orgs/acme/iam-policies/${detail.policy.id}`,
     guarded: true,

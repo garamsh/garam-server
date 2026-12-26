@@ -3,16 +3,11 @@
 import type { permissionsEn } from "./permissions.en";
 
 export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
-  "permissions.title": "권한",
   "permissions.pageTitle": "권한 — garam",
   "permissions.subject": "이 조직의 정책",
   "permissions.create": "정책 만들기",
-  "permissions.table": "정책",
-  "permissions.search": "정책 검색",
   "permissions.empty": "정책이 없습니다",
-  "permissions.col.policy": "정책",
   "permissions.col.kind": "종류",
-  "permissions.col.status": "상태",
   "permissions.col.defaultVersion": "기본 버전",
   "permissions.kind.role-link": "역할 연결",
   "permissions.kind.guardrail": "가드레일",

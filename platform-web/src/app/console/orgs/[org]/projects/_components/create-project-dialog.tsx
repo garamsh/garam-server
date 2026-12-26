@@ -1,10 +1,10 @@
 "use client";
 
-import { Plus } from "lucide-react";
 import { useActionState, useState } from "react";
 
 import { CopyId } from "@/components/copy-id";
 import { FormField } from "@garam/design/components/form-field";
+import { SettingsButton } from "@garam/design/settings/frame.tsx";
 import { Button } from "@garam/design/ui/button";
 import {
   Dialog,
@@ -69,10 +69,7 @@ export function CreateProjectDialog({ org }: { org: string }) {
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
-          <Button>
-            <Plus aria-hidden />
-            {t("projects.create")}
-          </Button>
+          <SettingsButton>{t("projects.create")}</SettingsButton>
         </DialogTrigger>
         <DialogContent>
           <form action={formAction} className="flex flex-col gap-4">

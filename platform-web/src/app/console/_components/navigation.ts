@@ -3,7 +3,6 @@ import {
   FolderGit2,
   House,
   Mail,
-  LayoutDashboard,
   NotebookText,
   MessagesSquare,
   Package,
@@ -28,6 +27,8 @@ export type ConsoleSection = {
   /** The catalogue key of the section's name. */
   label: MessageKey;
   icon: LucideIcon;
+  /** Present on a section with no screen of its own to go to. */
+  unlisted?: true;
   /**
    * The actions reading what the section lists. The sidebar's menu leaves the
    * section out where the server denies every one; Home has none and is
@@ -68,13 +69,9 @@ export const NEW_ITEM = "new";
 export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
   { segment: "", label: "nav.home", icon: House },
   {
-    segment: "overview",
-    label: "nav.overview",
-    icon: LayoutDashboard,
-    reads: ["iam:org.read"],
-  },
-  {
+    // The list is the permissions screen's; a project keeps its page.
     segment: "projects",
+    unlisted: true,
     label: "nav.projects",
     icon: FolderGit2,
     reads: ["iam:project.read"],
@@ -217,7 +214,7 @@ export type ConsoleLocation =
     }
   | { kind: "invitation" }
   | { kind: "device" }
-  | { kind: "sessions" }
+  | { kind: "settings"; page: MyScreen }
   | { kind: "bots" }
   | { kind: "documents" }
   | { kind: "store"; page: "browse" | "product" | "orders" | "order" }
@@ -232,6 +229,13 @@ export const MY_CHAT = "/console/chat";
 export const MY_INBOX = "/console/inbox";
 export const MY_BOTS = "/console/bots";
 export const MY_DOCUMENTS = "/console/documents";
+
+/**
+ * The settings of the signed-in person the console draws, each at
+ * `/console/settings/<screen>`: those of the app's that need no PC.
+ */
+export const MY_SCREENS = ["profile", "notifications", "look"] as const;
+export type MyScreen = (typeof MY_SCREENS)[number];
 
 /** The sections whose address is one of the upper group's. */
 const UPPER_SECTIONS: Record<string, string> = {
@@ -301,8 +305,9 @@ export function parseConsolePath(
   if (segments.length === 2 && segments[1] === "device") {
     return { kind: "device" };
   }
-  if (segments.length === 2 && segments[1] === "sessions") {
-    return { kind: "sessions" };
+  if (segments.length === 3 && segments[1] === "settings") {
+    const page = MY_SCREENS.find((screen) => screen === segments[2]);
+    return page ? { kind: "settings", page } : { kind: "unknown" };
   }
   if (segments[1] !== "orgs") return { kind: "unknown" };
   if (segments.length === 2) return { kind: "orgs" };

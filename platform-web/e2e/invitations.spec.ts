@@ -87,10 +87,11 @@ test.describe("organization mutations", () => {
 
     // People now lists both.
     await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
-    // Substring on purpose: a row's accessible name is all of its
-    // cells, and the assertion asks which role one of them shows.
     await expect(
-      page.getByRole("row", { name: invitee.nickname }),
+      page
+        .getByRole("group", { name: "Members" })
+        .locator('[data-slot="settings-row"]')
+        .filter({ hasText: invitee.nickname }),
     ).toContainText("Member");
 
     await inviteeContext.close();

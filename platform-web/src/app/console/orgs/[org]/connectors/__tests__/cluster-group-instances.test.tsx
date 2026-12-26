@@ -44,7 +44,7 @@ describe("the bot clusters group's instances", () => {
   it("lists an app cluster with one state, and no PC", async () => {
     await renderPlaces();
 
-    const places = screen.getByRole("table", { name: "Clusters" });
+    const places = screen.getByRole("list", { name: "Clusters" });
     // The connector program's cluster has no page of its own.
     expect(within(places).getByText(fieldBot.name)).toBeInTheDocument();
     expect(
