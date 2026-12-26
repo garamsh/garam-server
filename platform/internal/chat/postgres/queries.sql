@@ -209,7 +209,7 @@ RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_
 -- The bot's turns that spent their attempts, their last hand-out lapsed
 -- and none acknowledged: no poll hands them out again.
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = @bot_grn AND completed_at IS NULL
+WHERE bot_grn = @bot_grn AND completed_at IS NULL AND stopped_at IS NULL
   AND attempts >= @max_attempts AND claim_expires_at <= now()
 ORDER BY message_seq;
 
@@ -604,7 +604,10 @@ JOIN org_messages m ON m.id = c.message_id
 WHERE c.message_id = @message_id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn;
 
 -- name: StampSteps :many
+-- The stamps of the steps of the turn's present hand-out.
 SELECT s.step_id, md5(s::text) AS stamp FROM bot_chat_steps s
+JOIN bot_chat_works w ON w.turn_id = s.turn_id
+JOIN bot_chat_turns c ON c.id = w.turn_id AND c.claim_id = w.claim_id
 WHERE s.turn_id = @turn_id AND NOT s.dropped ORDER BY s.seq;
 
 -- name: WatchChatTurn :exec
@@ -630,5 +633,11 @@ WHERE id = @id;
 -- name: EndStoppedChatTurns :exec
 -- Ends the stopped turns whose time for a last report is past, with no
 -- notice: the work says they were stopped.
-UPDATE bot_chat_turns SET completed_at = now()
-WHERE completed_at IS NULL AND stopped_at <= now() - @grace::interval;
+-- A row another transaction holds is left to the next pass: two passes,
+-- or a pass and a deletion, lock no rows in opposite orders.
+UPDATE bot_chat_turns SET completed_at = now() WHERE id IN (
+    SELECT s.id FROM bot_chat_turns s
+    WHERE s.completed_at IS NULL AND s.stopped_at <= now() - @grace::interval
+    ORDER BY s.message_seq
+    FOR UPDATE SKIP LOCKED
+);

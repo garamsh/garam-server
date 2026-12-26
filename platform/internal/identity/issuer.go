@@ -45,6 +45,8 @@ const (
 	// response's issued_token_type says (ADR-0141 item 3).
 	TokenTypeAccessToken = "urn:ietf:params:oauth:token-type:access_token"
 	TokenTypeJWT         = "urn:ietf:params:oauth:token-type:jwt"
+	// TokenTypeBearer is the token_type of a token bound to no key.
+	TokenTypeBearer = "Bearer"
 )
 
 // Paths the issuer's operations are served at, beneath the issuer.
@@ -302,6 +304,10 @@ type ExchangeRequest struct {
 // Exchanged is the exchange's answer.
 type Exchanged struct {
 	Token string
+	// Type is the token_type the token is answered with: dpop.TokenType
+	// for one bound to a key by cnf.jkt (RFC 9449 §5), and
+	// [TokenTypeBearer] for any other.
+	Type string
 	// ExpiresIn is the token's lifetime in whole seconds.
 	ExpiresIn int
 }
@@ -369,7 +375,7 @@ func (i *Issuer) Exchange(ctx context.Context, req ExchangeRequest) (Exchanged, 
 	if err != nil {
 		return Exchanged{}, err
 	}
-	return Exchanged{Token: token, ExpiresIn: int(lifetime / time.Second)}, nil
+	return Exchanged{Token: token, Type: TokenTypeBearer, ExpiresIn: int(lifetime / time.Second)}, nil
 }
 
 // IssueFor answers a token for the installation subject to present to
@@ -398,7 +404,7 @@ func (i *Issuer) IssueFor(subject grn.GRN, audience string) (Exchanged, error) {
 	if err != nil {
 		return Exchanged{}, err
 	}
-	return Exchanged{Token: token, ExpiresIn: int(signer.MaxLifetime / time.Second)}, nil
+	return Exchanged{Token: token, Type: TokenTypeBearer, ExpiresIn: int(signer.MaxLifetime / time.Second)}, nil
 }
 
 // IssueDelegated answers a token of subject for audience that actor
