@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/chat"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/grn"
@@ -99,20 +100,66 @@ func TestBotTaskAsker_ManagesThePageAndAskedForTheTask(t *testing.T) {
 	assert.Equal(t, w.bot.String(), author, "the bot made it")
 }
 
+// lapse puts the lease of every claim in the past.
+const lapse = `UPDATE bot_chat_turns SET claim_expires_at = now() - interval '1 hour'`
+
+func TestBotChatTurn_PastItsLeaseStillAsksWithACardAndMakesATask(t *testing.T) {
+	w := newAskerWorld(t, "outlived")
+	execSQL(t, w.pool, lapse)
+
+	status, reason := w.put(chooseDraft())
+	assert.Equal(t, http.StatusNoContent, status, reason)
+	status, reason, _ = w.makeTask()
+	assert.Equal(t, http.StatusCreated, status, reason)
+}
+
+func TestBotChatTurn_HandedOutAgainIsOneTurn(t *testing.T) {
+	w := newAskerWorld(t, "again")
+	execSQL(t, w.pool, lapse)
+	again, err := chat.PollTurn(context.Background(), w.chats, w.bot, "key-2", "", time.Second, 10*time.Millisecond, admitAll)
+	require.NoError(t, err)
+	require.Equal(t, w.turn.ID, again.ID)
+
+	status, reason := w.put(chooseDraft())
+	assert.Equal(t, http.StatusNoContent, status, reason)
+	status, reason, _ = w.makeTask()
+	assert.Equal(t, http.StatusCreated, status, reason)
+}
+
 func TestBotTaskAsker_WithNoChatTurnInHandNobodyIsTaken(t *testing.T) {
 	for name, gone := range map[string]string{
-		"ended":   `UPDATE bot_chat_turns SET completed_at = now()`,
-		"stopped": `UPDATE bot_chat_turns SET stopped_at = now()`,
-		"lapsed":  `UPDATE bot_chat_turns SET claim_expires_at = now() - interval '1 second'`,
-		// A message that waits in the mailbox is no turn the bot holds.
+		"ended":    `UPDATE bot_chat_turns SET completed_at = now()`,
+		"answered": `UPDATE bot_chat_turns SET reply_id = message_id`,
+		"stopped":  `UPDATE bot_chat_turns SET stopped_at = now()`,
+		// A message that waits to be taken is no turn the bot holds.
 		"unclaimed": `UPDATE bot_chat_turns SET claim_id = NULL, claim_holder = NULL, claim_expires_at = NULL`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newAskerWorld(t, "gone"+name)
+			execSQL(t, w.pool, lapse)
 			execSQL(t, w.pool, gone)
 			w.noTask("cowork.no_manager")
+			status, reason := w.put(chooseDraft())
+			assert.Equal(t, http.StatusConflict, status)
+			assert.Equal(t, "chat.no_turn", reason)
 		})
 	}
+}
+
+// The person may be suspended between being read and the write.
+func TestBotTaskAsker_TheWriteAsksWhetherThePersonIsActiveStill(t *testing.T) {
+	w := newAskerWorld(t, "atwrite")
+	execSQL(t, w.pool, `UPDATE org_members SET suspended_at = now() WHERE user_grn = $1`, w.owner.String())
+	body := ""
+	_, err := w.docs.MakeTask(context.Background(), w.org, w.bot.String(), document.TaskDraft{
+		Page:     document.NodeDraft{Title: "Late", Kind: document.NodePage, Body: &body, Properties: document.Properties{}},
+		Assignee: w.bot.String(), RequestedBy: w.owner.String(), Asker: w.owner.String(),
+		Listed: []document.ShareDraft{
+			{Recipient: w.owner.String(), Role: document.RoleManage},
+			{Recipient: w.bot.String(), Role: document.RoleEdit},
+		},
+	})
+	assert.ErrorIs(t, err, document.ErrAsker)
 }
 
 func TestBotTaskAsker_ATurnOfAnotherOrganizationIsNotCounted(t *testing.T) {

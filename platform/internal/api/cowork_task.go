@@ -388,7 +388,7 @@ func (s *Server) CreateCoworkTask(w http.ResponseWriter, r *http.Request, orgSlu
 			return
 		}
 		if asked {
-			d.RequestedBy = manager.String()
+			d.RequestedBy, d.Asker = manager.String(), manager.String()
 		}
 	}
 	ctx, raised := s.recording(r.Context())

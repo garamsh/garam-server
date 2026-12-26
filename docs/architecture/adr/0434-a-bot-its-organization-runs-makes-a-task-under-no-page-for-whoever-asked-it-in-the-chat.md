@@ -24,15 +24,20 @@ no turn, and a name it carried would be the caller's word.
    decision 6 has it. Nobody else reaches it. The bot is its author, and
    `requested_by` is the person.
 2. **The person is read from the turns and never from the request.** A
-   turn counts while its claim holds and it is neither answered, ended
-   nor stopped. A message that waits to be taken is no turn.
+   turn counts once it is handed out, while it is neither answered, ended
+   nor stopped. A message that waits to be taken is no turn. The lease of
+   the hand-out is not asked, as no report or reply asks it: nothing
+   renews it while the bot works. A card's turn is found by the same
+   rule. A turn a dead process left counts until the bot polls, which
+   hands it out again, one turn still, or ends it.
 3. **Exactly one person.** With no such turn the request is refused with
    `cowork.no_manager`, as before. With turns of two people or more
    nobody is chosen and it is refused with `cowork.many_askers`.
 4. **Both are asked for.** The bot needs what it needed to make a task.
    The person is an active member who holds `document.write` on the
    organization, which making the page themselves would ask, and is
-   refused with `cowork.asker` otherwise.
+   refused with `cowork.asker` otherwise. That they are active is read
+   again where the page is written.
 
 ## Rejected alternatives
 
