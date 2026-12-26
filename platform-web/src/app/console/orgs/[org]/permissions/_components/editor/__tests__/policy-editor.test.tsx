@@ -73,6 +73,26 @@ const save = () => screen.getByRole("button", { name: "Save" });
 const row = (name: string) => screen.getByRole("group", { name });
 
 describe("the policy editor's choices", () => {
+  it("hands the choices shown to what is drawn above it", async () => {
+    render(
+      <PolicyEditor
+        kind="permit"
+        initialText="permit (read);"
+        names={NAMES}
+        check={service(ONE_PERSON)}
+        header={({ choices }) => (
+          <p data-testid="actions">{choices?.actions.join()}</p>
+        )}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("actions")).toHaveTextContent(
+        "iam:document.read",
+      ),
+    );
+  });
+
   it("never turns a list the person emptied into everyone", async () => {
     const user = userEvent.setup();
     const check = service(ONE_PERSON);

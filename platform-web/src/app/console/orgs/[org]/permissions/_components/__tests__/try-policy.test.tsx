@@ -193,6 +193,18 @@ describe("what a trial starts from", () => {
     expect(select("Target")).toHaveValue(ORG);
   });
 
+  it("takes the one named over the first that may do it", async () => {
+    const { user } = open(decided, false, {
+      who: [{ entity: { type: "Iam::Bot", grn: HELPER } }],
+      actions: ["iam:org.read"],
+      where: [],
+      when: [],
+    });
+    await user.click(button("Try it"));
+
+    expect(select("Person or bot")).toHaveValue(HELPER);
+  });
+
   it("takes a bot where the policy names every bot", async () => {
     const { user } = open(decided, false, {
       who: [
@@ -255,6 +267,40 @@ describe("what a person does only through a bot", () => {
     expect(offered()).not.toContain("iam:bot.tool-call");
     await user.selectOptions(select("Person or bot"), HELPER);
     expect(offered()).toContain("iam:bot.tool-call");
+  });
+});
+
+describe("what a trial is asked of", () => {
+  const MAILER = "grn:acme/iam/installation/mailer";
+
+  it("offers an installation, and puts what deletes last", async () => {
+    const user = userEvent.setup();
+    const host = (name: string) => ({
+      name,
+      principals: ["Iam::User"],
+      resources: ["Iam::Installation"],
+    });
+    render(
+      <TryPolicy
+        kind="guardrail"
+        text="forbid (principal, action, resource);"
+        names={{
+          ...NAMES,
+          installations: [{ grn: MAILER, name: "Mailer" }],
+          catalogue: [host("iam:bot.delete"), host("iam:bot.host")],
+        }}
+        replaces={false}
+        ask={async () => decided}
+      />,
+    );
+    await user.click(button("Try it"));
+
+    expect(select("Target")).toHaveValue(MAILER);
+    expect(
+      within(select("Action"))
+        .getAllByRole<HTMLOptionElement>("option")
+        .map((option) => option.value),
+    ).toEqual(["iam:bot.host", "iam:bot.delete"]);
   });
 });
 
