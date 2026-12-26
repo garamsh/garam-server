@@ -14,81 +14,18 @@ import type {
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import {
-  GaramApiError,
-  GaramUnreachableError,
   garamFetchAuthenticated,
   garamFetchEveryPage,
   parserFor,
 } from "@/lib/garam";
 import { slugFromGrn } from "@/lib/grn";
-import { readLocale } from "@/lib/locale-server";
-import { translator, type MessageKey } from "@/lib/messages";
 
 import { lookupGroups, lookupOrgMembers, orgPath } from "./orgs";
+import { answer, json, type SkillAnswer } from "./skill-answer";
 
-/**
- * The console's reads and writes of an organization's skills (garam
- * ADR-0429). A refusal is answered as words, since a thrown error
- * reaches the browser with its message removed. Nothing here logs what a
- * skill says.
- */
-export type SkillAnswer<T> =
-  | { ok: true; data: T }
-  // Stale where the page or the version in use changed since it was
-  // read.
-  | { ok: false; message: string; stale?: boolean };
+export type { SkillAnswer };
 
 type Schemas = components["schemas"];
-
-const WHY: Record<string, MessageKey> = {
-  "skill.changed": "skills.why.changed",
-  "skill.too_many": "skills.why.tooMany",
-  "skill.page_exists": "skills.why.pageExists",
-  "skill.text": "skills.why.text",
-};
-
-async function answer<T>(made: () => Promise<T>): Promise<SkillAnswer<T>> {
-  try {
-    return { ok: true, data: await made() };
-  } catch (error) {
-    const t = translator(await readLocale());
-    if (error instanceof GaramUnreachableError) {
-      return { ok: false, message: t("skills.why.unreachable") };
-    }
-    if (error instanceof GaramApiError) {
-      const code = error.reason?.code ?? "";
-      const line = error.reason?.line;
-      if (code === "skill.text" && line !== undefined) {
-        return {
-          ok: false,
-          message: t("skills.why.textLine", { line }),
-          stale: false,
-        };
-      }
-      const said = WHY[code];
-      if (said) {
-        return { ok: false, message: t(said), stale: code === "skill.changed" };
-      }
-      if (error.status === 403) {
-        return { ok: false, message: t("skills.why.forbidden") };
-      }
-      // A server without skills, or a skill that is gone.
-      if (error.status === 404) {
-        return { ok: false, message: t("skills.why.gone") };
-      }
-    }
-    // What garam said of it is for the log; a redirect goes on.
-    unstable_rethrow(error);
-    console.error(error);
-    return { ok: false, message: t("skills.why.failed") };
-  }
-}
-
-const json = (method: string, body: unknown) => ({
-  method,
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify(body),
-});
 
 const TargetParser = z.object({
   all: z.boolean().optional(),
@@ -104,6 +41,7 @@ const SkillShape = {
   on: z.boolean(),
   target: TargetParser.optional(),
   version: z.number().int().optional(),
+  source: z.object({ skill: z.string() }).optional(),
   changed: z.boolean().optional(),
   changedBy: z.string().optional(),
   changedAt: z.string().optional(),

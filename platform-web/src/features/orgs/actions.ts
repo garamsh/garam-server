@@ -3,6 +3,7 @@ import { ordering } from "./api/cowork-order";
 import * as taskReads from "./api/cowork-tasks-reads";
 import * as coworkWrites from "./api/cowork-writes";
 import * as seatWrites from "./api/seat-port";
+import * as libraryWrites from "./api/skill-library";
 import * as skillWrites from "./api/skill-port";
 import * as teamWrites from "./api/team-port";
 
@@ -297,6 +298,12 @@ export {
   type SeatAnswer,
   type SeatLetter,
 } from "./api/seat-port";
+export {
+  readBotSkills,
+  readLibraryOrgs,
+  readSkillLibrary,
+  readSkillText,
+} from "./api/skill-library";
 export { type SkillAnswer } from "./api/skill-port";
 
 // The seats' and the teams' writes, and the mark of notices: each holds
@@ -323,3 +330,4 @@ export const {
 } = ordering(seatWrites);
 export const { applySkill, changeSkill, createSkill, removeSkill } =
   ordering(skillWrites);
+export const { addPublicSkill, writeSkill } = ordering(libraryWrites);
