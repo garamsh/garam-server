@@ -65,7 +65,7 @@ export async function createProject(
     return refusal(error);
   }
 
-  revalidatePath(`/console/orgs/${org}/projects`);
+  revalidatePath(`/console/orgs/${org}/permissions`);
   return {
     status: "created",
     name: created.name,

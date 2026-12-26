@@ -312,9 +312,9 @@ func TestMigrationOrgSkillAcceptances_GoesDownAndUp(t *testing.T) {
 	id := w.written()
 	w.apply(id)
 	require.NoError(t, w.accept(id, 1))
-	down, err := os.ReadFile(migrationsDir(t) + "/000229_org_skill_acceptances.down.sql")
+	down, err := os.ReadFile(migrationsDir(t) + "/000231_org_skill_acceptances.down.sql")
 	require.NoError(t, err)
-	up, err := os.ReadFile(migrationsDir(t) + "/000229_org_skill_acceptances.up.sql")
+	up, err := os.ReadFile(migrationsDir(t) + "/000231_org_skill_acceptances.up.sql")
 	require.NoError(t, err)
 
 	execSQL(t, w.pool, string(down))

@@ -1538,6 +1538,15 @@ type ListBotChatForgetsParams struct {
 	PageToken *string `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// WatchBotChatTurnParams defines parameters for WatchBotChatTurn.
+type WatchBotChatTurnParams struct {
+	// ClaimId The `claim_id` the turn was handed out with.
+	ClaimId string `form:"claim_id" json:"claim_id"`
+
+	// Watched What the process last heard; absent is false.
+	Watched *bool `form:"watched,omitempty" json:"watched,omitempty"`
+}
+
 // RecoverBotCredentialParams defines parameters for RecoverBotCredential.
 type RecoverBotCredentialParams struct {
 	// ExecutionContractVersion `execution-fence.v2` (ADR-0100, ADR-0118); any other value is refused with 400 naming it.
@@ -1610,6 +1619,9 @@ type ActivateBotJSONRequestBody = ActivationRequest
 // ReplyBotChatJSONRequestBody defines body for ReplyBotChat for application/json ContentType.
 type ReplyBotChatJSONRequestBody = BotChatReplySubmission
 
+// ReportBotChatWorkJSONRequestBody defines body for ReportBotChatWork for application/json ContentType.
+type ReportBotChatWorkJSONRequestBody = BotChatWorkReport
+
 // RecoverBotCredentialJSONRequestBody defines body for RecoverBotCredential for application/json ContentType.
 type RecoverBotCredentialJSONRequestBody = CredentialRecoveryRequest
 
@@ -1681,6 +1693,12 @@ type ServerInterface interface {
 	// ReplyBotChat Answer a chat turn in the conversation it came from.
 	// (POST /bots/{bot}/chat/turns/{turn}/reply)
 	ReplyBotChat(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string)
+	// WatchBotChatTurn Wait until a running chat turn is watched, unwatched or to be stopped.
+	// (GET /bots/{bot}/chat/turns/{turn}/watch)
+	WatchBotChatTurn(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string, params WatchBotChatTurnParams)
+	// ReportBotChatWork Tell what the bot is doing for a chat turn.
+	// (PUT /bots/{bot}/chat/turns/{turn}/work)
+	ReportBotChatWork(w http.ResponseWriter, r *http.Request, botGrn BotGrn, turn string)
 	// ClaimMessage Claim the next message addressed to a bot.
 	// (POST /bots/{bot}/claims)
 	ClaimMessage(w http.ResponseWriter, r *http.Request, botGrn BotGrn)
@@ -2177,6 +2195,105 @@ func (siw *ServerInterfaceWrapper) ReplyBotChat(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReplyBotChat(w, r, botGrn, turn)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WatchBotChatTurn operation middleware
+func (siw *ServerInterfaceWrapper) WatchBotChatTurn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "turn" -------------
+	var turn string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "turn", r.PathValue("turn"), &turn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "turn", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params WatchBotChatTurnParams
+
+	// ------------- Required query parameter "claim_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "claim_id", r.URL.Query(), &params.ClaimId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "claim_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "claim_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "watched" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "watched", r.URL.Query(), &params.Watched, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "watched"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "watched", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WatchBotChatTurn(w, r, botGrn, turn, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportBotChatWork operation middleware
+func (siw *ServerInterfaceWrapper) ReportBotChatWork(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "bot" -------------
+	var botGrn BotGrn
+
+	err = runtime.BindStyledParameterWithOptions("simple", "bot", r.PathValue("bot"), &botGrn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bot", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "turn" -------------
+	var turn string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "turn", r.PathValue("turn"), &turn, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "turn", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportBotChatWork(w, r, botGrn, turn)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3120,6 +3237,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat", wrapper.PollBotChat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/forgets", wrapper.ListBotChatForgets)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/bots/{bot}/chat/forgets/{conversation}", wrapper.AckBotChatForget)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/work", wrapper.ReportBotChatWork)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/watch", wrapper.WatchBotChatTurn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/bots/{bot}/chat/turns/{turn}/reply", wrapper.ReplyBotChat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bots/{bot}/availability", wrapper.GetBotAvailability)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/operation-authorities/introspection", wrapper.IntrospectOperationAuthority)

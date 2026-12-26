@@ -27,6 +27,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import type { MessageKey } from "@/lib/messages";
 import { refuseUnsent } from "@/lib/unsent-action";
 
+import { SettingsButton } from "../../../../../../_components/settings/frame";
 import { RegistrationToken } from "../../_components/registration-token";
 
 const initialState: CreateInstanceState = { status: "idle" };
@@ -48,6 +49,7 @@ const create = refuseUnsent(createInstance, "shared.unsentInstance");
  * what is being registered, where the name alone does not. `openedBy`
  * is the query parameter of the address that opens the dialog on
  * arrival; it is then taken out of the address, so a reload does not.
+ * `atHeading` draws the button as a settings group's heading has it.
  */
 export function CreateInstanceDialog({
   org,
@@ -56,6 +58,7 @@ export function CreateInstanceDialog({
   lead,
   nameOnly = false,
   openedBy,
+  atHeading = false,
 }: {
   org: string;
   installation: string;
@@ -63,6 +66,7 @@ export function CreateInstanceDialog({
   lead?: MessageKey;
   nameOnly?: boolean;
   openedBy?: string;
+  atHeading?: boolean;
 }) {
   const [open, setOpen] = useState(openedBy !== undefined);
   const hydrated = useHydrated();
@@ -77,10 +81,14 @@ export function CreateInstanceDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button disabled={!hydrated}>
-          <Plus />
-          {t(label)}
-        </Button>
+        {atHeading ? (
+          <SettingsButton disabled={!hydrated}>{t(label)}</SettingsButton>
+        ) : (
+          <Button disabled={!hydrated}>
+            <Plus />
+            {t(label)}
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <CreateForm

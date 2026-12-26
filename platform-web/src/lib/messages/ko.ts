@@ -1,3 +1,4 @@
+import { prefsKo } from "./prefs.ko";
 import { agentPageKo } from "./agent-page.ko";
 import { settingsKo } from "./settings.ko";
 import { placesKo } from "./places.ko";
@@ -44,6 +45,7 @@ export const ko: Record<MessageKey, string> = {
   ...registeredBotsKo,
   ...seatsKo,
   ...sharedKo,
+  ...prefsKo,
   ...botProfileKo,
   ...chatKo,
   ...coworkKo,

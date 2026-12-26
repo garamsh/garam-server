@@ -278,7 +278,7 @@ connector is `garamsh/garam-bot-operator`'s interface
   PLUG-3, garam#3002). `internal/botplugin` lists garam's defaults
   (`lib/pluginregistry`'s `defaults.json`, under the registry
   `GARAM_PLUGIN_REGISTRY_PREFIX` names, by default
-  `registry.garam.sh/mvmd/plugins` where mvmd publishes them, mvmd ADR
+  `registry.garam.sh/mica/plugins` where mica publishes them, mica ADR
   0182) and the repositories an
   organization adds (`putPluginReferences`, migration 000145), and
   reads a repository's versions from its registry through a

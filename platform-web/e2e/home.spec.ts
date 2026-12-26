@@ -65,31 +65,34 @@ test.describe("Home", () => {
 
     const menu = page.getByRole("list", { name: "Organization" });
     // What the member role reads is listed: Teams opens the Teams
-    // screen, and Admin the products alone.
+    // screen, and the menu holds no Admin.
     await expect(
       menu.getByRole("link", { name: "Teams", exact: true }),
     ).toHaveAttribute("href", `/console/orgs/${signedIn.orgSlug}/teams`);
     await expect(
       menu.getByRole("link", { name: "Admin", exact: true }),
-    ).toHaveAttribute("href", `/console/orgs/${signedIn.orgSlug}/products`);
-
-    // A member has one section of Admin, so the page of another draws
-    // no list of them.
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/connectors`);
-    await expect(
-      page.getByRole("list", { name: "Admin", exact: true }),
     ).toHaveCount(0);
+
+    // Of the organization's settings a member has the products alone.
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/products`);
+    await expect(
+      page
+        .getByRole("list", { name: "Organization settings" })
+        .getByRole("link"),
+    ).toHaveText(["Products"]);
   });
 
-  test("lists the owner's sections in full", async ({ page, signedIn }) => {
-    // The control for the member above: the same page, an owner.
+  test("lists the owner's settings in full", async ({ page, signedIn }) => {
+    // The control for the member above: the same list, an owner.
     await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
-    const admin = page.getByRole("list", { name: "Admin", exact: true });
+    const settings = page.getByRole("list", { name: "Organization settings" });
 
     await expect(
-      admin.getByRole("link", { name: "Permissions" }),
+      settings.getByRole("link", { name: "Permissions" }),
     ).toBeVisible();
-    await expect(admin.getByRole("link", { name: "Access log" })).toBeVisible();
+    await expect(
+      settings.getByRole("link", { name: "Access log" }),
+    ).toBeVisible();
   });
 
   for (const theme of ["light", "dark"] as const) {

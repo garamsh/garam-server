@@ -179,3 +179,13 @@ type Keys interface {
 	// Version answers a version of owner's key.
 	Version(ctx context.Context, owner Owner, version int32) (SpaceKey, error)
 }
+
+// PageKeys answers the keys of one scope's pages, for a caller that is
+// to derive no other key from a space's.
+type PageKeys interface {
+	// Write answers the key of id that owner's writes seal under, as
+	// [Keys.Write] has it.
+	Write(ctx context.Context, owner Owner, id string) (*Page, error)
+	// Version answers the key of id under a version of owner's key.
+	Version(ctx context.Context, owner Owner, version int32, id string) (*Page, error)
+}

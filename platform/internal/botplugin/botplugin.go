@@ -73,8 +73,8 @@ type Registry interface {
 // Config tunes a Service.
 type Config struct {
 	// DefaultPrefix is the registry and path garam's defaults are
-	// published under, such as registry.garam.sh/mvmd/plugins, where
-	// every mvmd release publishes them (mvmd ADR 0182). Empty lists no
+	// published under, such as registry.garam.sh/mica/plugins, where
+	// every mica release publishes them (mica ADR 0182). Empty lists no
 	// default.
 	DefaultPrefix string
 	// CacheTTL is how long a repository's versions are answered from the

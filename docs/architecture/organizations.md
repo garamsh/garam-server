@@ -901,13 +901,13 @@ text, and a bot is served the applied text alone (garam ADR-0429).
   page.
 - The skills page is a top page reserved as `skills`, titled `Skills`,
   made with the organization's first skill at the end of the top, one an
-  organization (`000227_org_skills_page.up.sql`). Members make and move
+  organization (`000228_org_skills_page.up.sql`). Members make and move
   pages under it, nothing of another kind, read the list under it, pin
   and share it. Its name, body, values, sheet, place, live editing,
   files and the trash are refused as `cowork.reserved`. Search,
   backlinks and the agenda do not answer it. Pages under it are
   ordinary pages.
-- Going back below `000227` leaves the skills page an ordinary top page
+- Going back below `000228` leaves the skills page an ordinary top page
   and deletes nothing.
 
 - Applying is a person's, on `iam:bot.configure` of the organization,
@@ -938,7 +938,7 @@ text, and a bot is served the applied text alone (garam ADR-0429).
   (`skill.page_exists`).
 - A version's name, first paragraph and body are sealed under the
   organization's space key and resealed with the pages'
-  (`000228_org_skills.up.sql`). Going back below `000228` deletes what
+  (`000230_org_skills.up.sql`). Going back below `000230` deletes what
   was applied and keeps the pages.
 - A version that does not open leaves its skill in the list with no
   name and no first paragraph, which no version otherwise has, and the
@@ -963,7 +963,7 @@ members alone.
 - An acceptance is of one bot in its seat. Taking up an earlier version
   deletes, in the same transaction, the acceptances of the newer ones,
   and the bot leaving the seat deletes all of its
-  (`000229_org_skill_acceptances.up.sql`). Going back below `000229`
+  (`000231_org_skill_acceptances.up.sql`). Going back below `000231`
   drops what was accepted.
 - A version that does not open is left out of what is listed.
 

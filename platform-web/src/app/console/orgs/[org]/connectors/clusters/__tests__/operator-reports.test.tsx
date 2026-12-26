@@ -172,17 +172,14 @@ function fact(term: string) {
   return dt.nextElementSibling as HTMLElement;
 }
 
-/** The status cell of the clusters row naming `operator`. */
+/** The state of the clusters row naming `operator`. */
 function status(operator: string) {
-  const table = screen.getByRole("table", { name: "Clusters" });
-  const headers = within(table)
-    .getAllByRole("columnheader")
-    .map((header) => header.textContent);
-  const row = within(table)
-    .getAllByRole("row")
+  const list = screen.getByRole("list", { name: "Clusters" });
+  const row = within(list)
+    .getAllByRole("listitem")
     .find((r) => within(r).queryByRole("link", { name: operator }));
   if (row === undefined) throw new Error(`no row for ${operator}`);
-  return within(row).getAllByRole("cell")[headers.indexOf("Status")]!;
+  return row.querySelector<HTMLElement>('[data-slot="place-state"]')!;
 }
 
 describe("an operator's page: its reported images and last contact", () => {

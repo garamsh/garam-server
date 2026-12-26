@@ -1,7 +1,6 @@
 import { initials } from "@/lib/initials";
+import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { cn } from "@garam/design/lib/utils";
-
-import { BotLookAvatar } from "./bot-look-avatar";
 
 /** What a mark stands for; each kind has a shape of its own. */
 export type MarkKind = "person" | "agent" | "team";
@@ -21,17 +20,20 @@ const SIZE = {
 /**
  * A member's mark: a bot's character, or a person's or a team's initials
  * in its kind's shape. It is decoration; the name is always beside it.
+ * A bot's character is the one its GRN picks, so renaming it keeps it.
  */
 export function MemberMark({
   kind,
+  grn,
   name,
   size = 24,
 }: {
   kind: MarkKind;
+  grn: string;
   name: string;
   size?: keyof typeof SIZE;
 }) {
-  if (kind === "agent") return <BotLookAvatar name={name} size={size} />;
+  if (kind === "agent") return <BotAvatar botId={grn} size={size} />;
   return (
     <span
       aria-hidden

@@ -39,6 +39,9 @@ var (
 	// ErrNoTurn is a poll that waited its time and found no turn, and a
 	// reply to a turn the bot was never handed.
 	ErrNoTurn = errorx.New(errorx.KindNotFound, "chat turn not found")
+	// ErrStopped is a report or a reply of a turn the person stopped,
+	// after the time it is given to end.
+	ErrStopped = errorx.New(errorx.KindFailedPrecondition, "chat turn was stopped")
 )
 
 // The notices garam leaves in a turn's conversation, in the bot's name,
@@ -113,8 +116,11 @@ type Turns interface {
 	// turn in its conversation, and answers it and true; a turn the bot
 	// answered before keeps its answer, answered with false. A turn
 	// garam answered with a notice takes the bot's answer after it. A
-	// turn the bot was not handed is ErrNoTurn.
-	ReplyTurn(ctx context.Context, bot grn.GRN, turn, body string) (Reply, bool, error)
+	// turn the bot was not handed is ErrNoTurn. claim, where not empty,
+	// is the hand-out the reply is of, and another than the turn's is
+	// ErrStaleTurn. Once the time a stopped turn is given has passed it
+	// is ErrStopped.
+	ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body string) (Reply, bool, error)
 	// Forgets answers a page of the names of the bot's deleted
 	// conversations it has not acknowledged, the oldest first, and the
 	// token of the next page, nil on the last (ADR-0413). p's cursor is

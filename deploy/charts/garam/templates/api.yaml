@@ -218,6 +218,10 @@ spec:
             - name: GARAM_EMAIL_SIGN_UP
               value: "true"
             {{- end }}
+            {{- if .Values.api.accountDeletion }}
+            - name: GARAM_ACCOUNT_DELETION
+              value: "true"
+            {{- end }}
             # The policy feed is delivered here (ADR-0140), to the
             # policy service this chart deploys unless a value names
             # another.

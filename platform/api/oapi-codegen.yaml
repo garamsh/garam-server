@@ -9,9 +9,5 @@ output-options:
   # Not built: the server leaves each out, so it answers 404 with no
   # problem body, as a server of before the route does.
   exclude-operation-ids:
-    - listMyWorkNames
     - reportMyWorkNames
-    - followChatWork
-    - listChatWorks
-    - getChatWork
-    - stopChatWork
+    - listMyWorkNames

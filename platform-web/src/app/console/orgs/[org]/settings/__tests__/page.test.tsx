@@ -1,4 +1,5 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
@@ -6,11 +7,14 @@ import OrgSettingsPage from "@/app/console/orgs/[org]/settings/page";
 import { renderServerComponent } from "@/testing/render";
 import {
   API_URL,
+  acme,
   answerPermissionChecks,
   signedOut,
 } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
+import { enter } from "@/testing/enter";
+import { REFUSAL_COPY } from "@garam/platform-sdk-ts/refusal-copy";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -20,7 +24,11 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   useRouter: () => ({ refresh: () => {} }),
+  usePathname: () => "/console/orgs/acme/settings",
+  useSearchParams: () => new URLSearchParams(),
 }));
+// `revalidatePath` needs a request scope the test does not run in.
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
 function params(org: string) {
   return { params: Promise.resolve({ org }) };
@@ -28,35 +36,141 @@ function params(org: string) {
 
 const refused = (status: number) => problem(status, "permission_denied", "no");
 
+const ORG = `${API_URL}/v1/orgs/acme`;
+
+const changeName = () => screen.queryByRole("button", { name: "Change" });
+
+const deleteButton = () =>
+  screen.queryByRole("button", { name: "Delete organization" });
+
+/** Records every change sent, and answers as garam does. */
+function recordChanges() {
+  const sent: unknown[] = [];
+  server.use(
+    http.patch(ORG, async ({ request }) => {
+      const body = (await request.json()) as object;
+      sent.push(body);
+      return HttpResponse.json({ ...acme, ...body });
+    }),
+  );
+  return sent;
+}
+
+/** Opens the name row and saves `to` as the organization's name. */
+async function rename(to: string) {
+  const user = userEvent.setup();
+  await renderServerComponent(OrgSettingsPage(params("acme")));
+  await user.click(screen.getByRole("button", { name: "Change" }));
+  const field = screen.getByRole("textbox", { name: "Name" });
+  await user.clear(field);
+  await enter(user, field, to);
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  return { user, field };
+}
+
 describe("organization settings", () => {
-  it("offers the name to edit, the identifier beside it, and the danger zone", async () => {
+  it("shows the name and the address, and the way to delete", async () => {
     const { container } = await renderServerComponent(
       OrgSettingsPage(params("acme")),
     );
 
     expect(
-      screen.getByRole("heading", { level: 1, name: "Settings" }),
+      screen.getByRole("heading", { level: 1, name: "General" }),
     ).toBeInTheDocument();
-    const general = screen.getByRole("region", { name: "General" });
-    expect(within(general).getByLabelText("Name")).toHaveValue("Acme");
+    const facts = screen.getByRole("region", { name: "Organization" });
+    expect(within(facts).getByText("Acme")).toBeInTheDocument();
+    expect(within(facts).getByText("garam.sh/acme")).toBeInTheDocument();
+    const closing = screen.getByRole("region", {
+      name: "Delete organization",
+    });
     expect(
-      within(general).getByRole("button", {
-        name: "Copy the identifier of Acme: acme",
-      }),
-    ).toBeInTheDocument();
-    expect(container.querySelector("details")).toBeNull();
-    // The clusters' own settings are on the Clusters page, not here.
-    expect(
-      screen.queryByRole("region", { name: "Model routes" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("region", { name: "Plugin registries" }),
-    ).not.toBeInTheDocument();
-    const danger = screen.getByRole("region", { name: "Danger zone" });
-    expect(
-      within(danger).getByRole("button", { name: "Delete organization" }),
+      within(closing).getByRole("button", { name: "Delete organization" }),
     ).toBeInTheDocument();
     expect(container.textContent).not.toContain("grn:");
+  });
+
+  it("copies the address", async () => {
+    const user = userEvent.setup();
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+
+    expect(await navigator.clipboard.readText()).toBe("garam.sh/acme");
+  });
+
+  it("sends only the name", async () => {
+    const sent = recordChanges();
+
+    await rename("  Acme Corp ");
+
+    await vi.waitFor(() => expect(sent).toEqual([{ name: "Acme Corp" }]));
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull(),
+    );
+  });
+
+  it("says a refused rename in its row and keeps what was typed", async () => {
+    server.use(
+      http.patch(ORG, () => problem(403, "permission_denied", "org: denied")),
+    );
+
+    const { field } = await rename("Acme Corp");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      REFUSAL_COPY.permissionDenied,
+    );
+    expect(field).toHaveValue("Acme Corp");
+    expect(screen.queryByText("org: denied")).toBeNull();
+  });
+
+  it("offers no Save for an empty name", async () => {
+    const user = userEvent.setup();
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+    await user.click(screen.getByRole("button", { name: "Change" }));
+
+    await user.clear(screen.getByRole("textbox", { name: "Name" }));
+
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("saves the errands switch as it is pressed", async () => {
+    server.use(
+      http.get(ORG, () => HttpResponse.json({ ...acme, errands: false })),
+    );
+    const sent = recordChanges();
+    const user = userEvent.setup();
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+
+    await user.click(
+      screen.getByRole("switch", { name: "Give my bot organization tasks" }),
+    );
+
+    await vi.waitFor(() => expect(sent).toEqual([{ errands: true }]));
+  });
+
+  it("puts the errands switch back and says why when the save is refused", async () => {
+    server.use(
+      http.get(ORG, () => HttpResponse.json({ ...acme, errands: false })),
+      http.patch(ORG, () => refused(403)),
+    );
+    const user = userEvent.setup();
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+    const errands = screen.getByRole("switch", {
+      name: "Give my bot organization tasks",
+    });
+
+    await user.click(errands);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      REFUSAL_COPY.permissionDenied,
+    );
+    expect(errands).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("draws no errands switch where garam says nothing about errands", async () => {
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+
+    expect(screen.queryByRole("switch")).toBeNull();
   });
 
   it("asks the server about renaming and deleting in one check", async () => {
@@ -88,10 +202,8 @@ describe("organization settings", () => {
 
       await renderServerComponent(OrgSettingsPage(params("acme")));
 
-      expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: "Delete organization" }),
-      ).toBeInTheDocument();
+      expect(changeName()).toBeInTheDocument();
+      expect(deleteButton()).toBeInTheDocument();
     },
   );
 
@@ -104,17 +216,14 @@ describe("organization settings", () => {
 
     await renderServerComponent(OrgSettingsPage(params("acme")));
 
-    const general = screen.getByRole("region", { name: "General" });
-    expect(within(general).queryByRole("button", { name: "Save" })).toBeNull();
-    expect(within(general).getByText("Acme")).toBeInTheDocument();
+    expect(changeName()).toBeNull();
+    expect(screen.getByText("Acme")).toBeInTheDocument();
     // The control: the delete, which the server allowed, is still
     // offered.
-    expect(
-      screen.getByRole("button", { name: "Delete organization" }),
-    ).toBeInTheDocument();
+    expect(deleteButton()).toBeInTheDocument();
   });
 
-  it("leaves the danger zone out when only the delete is denied", async () => {
+  it("leaves deleting out when only the delete is denied", async () => {
     server.use(
       answerPermissionChecks((action) =>
         action === "iam:org.delete" ? "deny" : "allow",
@@ -123,13 +232,13 @@ describe("organization settings", () => {
 
     await renderServerComponent(OrgSettingsPage(params("acme")));
 
-    expect(screen.queryByRole("region", { name: "Danger zone" })).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Delete organization" }),
+      screen.queryByRole("region", { name: "Delete organization" }),
     ).toBeNull();
+    expect(deleteButton()).toBeNull();
     // The control: the rename, which the server allowed, is still
     // offered.
-    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(changeName()).toBeInTheDocument();
   });
 
   it("keeps the delete control when only the preview is refused", async () => {
@@ -161,10 +270,8 @@ describe("organization settings", () => {
     await renderServerComponent(OrgSettingsPage(params("acme")));
 
     expect(screen.getByText("Cannot reach the API")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Delete organization" }),
-    ).toBeNull();
+    expect(changeName()).toBeNull();
+    expect(deleteButton()).toBeNull();
   });
 
   it("sends a rejected session to the login page", async () => {

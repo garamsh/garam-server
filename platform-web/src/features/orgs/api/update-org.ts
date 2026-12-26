@@ -61,3 +61,36 @@ export async function updateOrg(
   revalidatePath("/console", "layout");
   return { status: "saved", name: saved };
 }
+
+export type SetErrandsState =
+  { status: "saved" } | { status: "error"; message: string };
+
+/**
+ * Turns on or off whether members may give their own bots the tasks
+ * assigned to them (ADR-0398 decision 17).
+ */
+export async function setOrgErrands(
+  org: string,
+  on: boolean,
+): Promise<SetErrandsState> {
+  if (typeof org !== "string" || !org || typeof on !== "boolean") {
+    return { status: "error", message: "Say on or off." };
+  }
+  try {
+    await garamFetchAuthenticated(
+      `/orgs/${encodeURIComponent(org)}`,
+      OrganizationParser,
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          errands: on,
+        } satisfies components["schemas"]["OrganizationPatch"]),
+      },
+    );
+  } catch (error) {
+    return refusal(error);
+  }
+  revalidatePath(`/console/orgs/${org}`, "layout");
+  return { status: "saved" };
+}

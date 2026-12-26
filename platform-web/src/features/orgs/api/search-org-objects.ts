@@ -23,7 +23,11 @@ export type FoundKind = Exclude<
 >;
 
 /** One thing found: what it is, its name, and the identifier it is at. */
-export type FoundObject = { name: string; identifier: string };
+export type FoundObject = {
+  grn: string;
+  name: string;
+  identifier: string;
+};
 
 /** One Cowork page found: its title, its kind and the id it opens at. */
 export type FoundPage = {
@@ -135,6 +139,7 @@ export async function searchOrgObjects(
       found: answer.found.filter(isListed).map(({ kind, objects, more }) => ({
         kind,
         objects: objects.map((object) => ({
+          grn: object.grn,
           // An agent the organization calls nothing is shown by its
           // identifier (ADR-0119).
           name:
