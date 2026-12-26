@@ -245,7 +245,9 @@ describe("the paths the web asks the platform for", () => {
     );
   };
 
-  it("are all in the contract", () => {
+  // The checker types the whole program on its first questions, which
+  // takes a slow runner longer than a test is given by default.
+  it("are all in the contract", { timeout: 60_000 }, () => {
     const all = asked();
     // Guards the reading itself: one that finds nothing passes anything.
     expect(known.length).toBeGreaterThan(200);
