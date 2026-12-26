@@ -29,6 +29,8 @@ import { seatsEnv, seatsPort } from "../../../../_components/seats/seats-port";
 import { SeatListProvider } from "../../../../_components/seats/seat-list";
 import { orgHref } from "../../../../_components/navigation";
 import { OpenMenu } from "../../../../_components/tasks/open-menu";
+import { useSkills } from "../../../../_components/skills/skills-port";
+import { ConsoleTeamSkills } from "../../../../_components/skills/team";
 import {
   isClusterBot,
   readStatuses,
@@ -154,9 +156,15 @@ const QUERIES: Record<TeamsPart, string> = {
 export function TeamScreen({
   org,
   assignees,
+  orgName,
+  opensSkills = false,
   children,
 }: {
   org: string;
+  // As the organization is called; its slug where that was not read.
+  orgName?: string;
+  // Whether a skill's own page is the person's to open.
+  opensSkills?: boolean;
   // Whom a task may be written for; absent where none may be made.
   assignees?: CoworkPerson[];
   // The list of the people or of the bots, where one is shown.
@@ -196,6 +204,8 @@ export function TeamScreen({
     org,
     write,
   );
+  // A server without skills has no tab for them.
+  const hasSkills = !!useSkills(org).data;
   const env = useMemo<TeamsEnv>(
     () => ({
       t: (word: Word, values) => translate(`teams.w.${word}`, values),
@@ -204,10 +214,32 @@ export function TeamScreen({
       menu: <OpenMenu />,
       giveTask,
       seats,
+      skills: hasSkills
+        ? (team, counted) => (
+            <ConsoleTeamSkills
+              key={team.grn}
+              org={org}
+              orgName={orgName ?? org}
+              team={{ id: team.grn, name: team.name }}
+              opens={opensSkills}
+              counted={counted}
+            />
+          )
+        : undefined,
       access: (to) =>
         router.push(`${base}/${encodeURIComponent(to.id)}/access`),
     }),
-    [translate, router, base, giveTask, seats],
+    [
+      translate,
+      router,
+      base,
+      giveTask,
+      seats,
+      hasSkills,
+      org,
+      orgName,
+      opensSkills,
+    ],
   );
   // A team's permissions are a page of the console's own under this
   // layout.

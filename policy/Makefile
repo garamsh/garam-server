@@ -101,7 +101,7 @@ stack-up:
 POLICY_TEST_SERVER_URL ?= $(if $(DB_HOST_ADDR),postgres://garam:garam@$(DB_HOST_ADDR)/postgres)
 
 # The solver Cedar's analysis asks (crates/decision/tests/analysis.rs,
-# ADR-0130 §5): the release cedar-policy-symcc 0.8.0's README names, a
+# ADR-0130 §5): the release cedar-policy-symcc 0.10.0's README names, a
 # single static binary, pinned by the SHA-256 of the archive the cvc5
 # project publishes for each architecture. Nothing parses these lines
 # for a pin, so no bot proposes a bump and no scheduled review is

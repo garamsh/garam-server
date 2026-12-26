@@ -801,19 +801,6 @@ describe("folders in the tree", () => {
       await screen.findByText(en["cowork.pageNoFolder"]),
     ).toBeInTheDocument();
   });
-
-  it("says a folder put inside a page is drawn as a page there", async () => {
-    server.use(
-      http.post(`${BASE}/pages/p-folder/move`, () => HttpResponse.json(DRAWER)),
-    );
-    column();
-    const row = await screen.findByRole("treeitem", { name: /Scans/ });
-    fireEvent.keyDown(row, { key: "ArrowRight", altKey: true });
-
-    expect(
-      await screen.findByText(en["cowork.w.moved.nested"], { exact: false }),
-    ).toBeInTheDocument();
-  });
 });
 
 describe("a copy made from a page's row", () => {

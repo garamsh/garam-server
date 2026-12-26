@@ -3262,6 +3262,10 @@ ADRs:
   most releases raise L; only the highest is latest; no development
   build takes a `-dev.*` or `-rc.*` tag of any number; supersedes 0397;
   accepted
+- [0433](./adr/0433-the-exchange-of-a-session-takes-a-requested-token-type-that-names-the-token-it-issues-as-an-access-token-too.md)
+  — the exchange of a session takes a `requested_token_type` that names
+  the access token as well as the JWT type; supersedes 0141 in part;
+  accepted, built
 - [0434](./adr/0434-a-bot-its-organization-runs-makes-a-task-under-no-page-for-whoever-asked-it-in-the-chat.md)
   — a task under no page by a bot its organization runs is managed by
   the one person whose chat turns it holds, who may make a page, and is
