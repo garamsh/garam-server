@@ -52,7 +52,7 @@ func ownClusterOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, instance
 // `auth: apiKey`, and where the cluster reported no model route the bot
 // is not made, answered 409 `no_model_route` so a
 // screen can say to register a route and its key first. A subscription
-// named is made as it is.
+// named is refused 400 `cluster_subscription`.
 func TestOwnClusterInstance_ANewBotReachesItsModelByARouteItsClusterReported(t *testing.T) {
 	f := newFixture(t)
 	owner, slug, path := ownClusterOrg(t, f)
@@ -89,7 +89,8 @@ func TestOwnClusterInstance_ANewBotReachesItsModelByARouteItsClusterReported(t *
 
 	rec = f.do(t, "PUT", path+"/declarations/signed-in",
 		botWith("signed-in", `{"harness":"claude-code","auth":"subscription"}`), owner)
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	require.NoError(t, json.Unmarshal(decodeBody[apigen.Declaration](t, rec).Object, &made))
-	assert.Equal(t, "subscription", made.Spec.Agent.Auth)
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	problem = decodeBody[apigen.Error](t, rec)
+	require.NotNil(t, problem.Reason)
+	assert.Equal(t, bot.ReasonClusterSubscription, *problem.Reason)
 }

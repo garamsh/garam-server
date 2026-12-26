@@ -32,8 +32,8 @@ const DEFAULT_CLASS = "standard";
 
 /**
  * Declares a Bot of the organization on one of its places (garam-bot
- * ADR 0097 decision 4). Its engine reaches its model with an API key
- * unless the person picks a subscription, through a model route of the
+ * ADR 0097 decision 4). Its engine reaches its model with an API key,
+ * through a model route of the
  * chosen cluster named in `agent.accounts` (garam ADR-0341). Where the cluster
  * reported none for the engine the form says to register one on the
  * cluster first and does not submit; garam refuses the same with

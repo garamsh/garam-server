@@ -274,7 +274,6 @@ describe("editing a declared bot's settings", () => {
       "href",
       `/console/orgs/acme/agents/${BOT}?tab=settings`,
     );
-    expect(form.getByRole("radio", { name: /API key/ })).toBeChecked();
     expect(sent).toEqual([]);
   });
 
@@ -315,7 +314,7 @@ describe("the settings tab of a bot's page", () => {
       .setup()
       .click(screen.getByRole("tab", { name: "Edit settings" }));
 
-    expect(screen.getByRole("radio", { name: /Subscription/ })).toBeChecked();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain("hidden-secret");
   });
 
