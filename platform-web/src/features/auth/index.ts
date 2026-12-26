@@ -15,3 +15,4 @@ export {
   type Session,
   type SessionsRead,
 } from "./api/sessions";
+export { readNotifications } from "./api/notification-preferences";

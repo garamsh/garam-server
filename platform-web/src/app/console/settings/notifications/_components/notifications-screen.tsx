@@ -4,11 +4,11 @@ import { useEffect, useState } from "react";
 
 import { NotificationSettings } from "@garam/design/settings/notifications.tsx";
 import {
-  readNotifications,
   setNotification,
   type NotificationKind,
   type NotificationsState,
 } from "@/features/auth/actions";
+import { readNotifications } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 const KINDS = [
@@ -30,9 +30,14 @@ export function NotificationsScreen() {
 
   useEffect(() => {
     let current = true;
-    void readNotifications().then((read) => {
-      if (current) setState(read);
-    });
+    void readNotifications().then(
+      (read) => {
+        if (current) setState(read);
+      },
+      () => {
+        if (current) setState({ status: "unavailable" });
+      },
+    );
     return () => {
       current = false;
     };
