@@ -5,8 +5,8 @@
 use std::time::{Duration, Instant};
 
 use audit::{
-    Denial, FAULT, Kind, MAX_FIELD_BYTES, MAX_LIVE_DENIALS, MAX_LIVE_TRIALS, Noted, Origin, Outcome, Recorded,
-    Recorder, Trial, Tried, Write, Written, record_write,
+    Denial, FAULT, Kind, MAX_FIELD_BYTES, MAX_LIVE_DENIALS, MAX_LIVE_TRIALS, Noted, Origin,
+    Outcome, Recorded, Recorder, Trial, Tried, Write, Written, record_write,
 };
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;

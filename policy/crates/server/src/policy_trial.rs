@@ -6,8 +6,8 @@
 use audit::Tried;
 use cedar_policy::{Effect, Policy};
 use decision::{
-    BatchSource, Cause, Decision, EntityRef, Evaluation, OnePass, OrgGrn,
-    OrgPolicies, Outcome, PolicySource, Reason, entity_uid,
+    BatchSource, Cause, Decision, EntityRef, Evaluation, OnePass, OrgGrn, OrgPolicies, Outcome,
+    PolicySource, Reason, entity_uid,
 };
 use grant::{BodyKind, Checked, Draft, PermitRight, Step, action_for, check, compiled};
 
@@ -213,6 +213,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         let bot = (subject.r#type == BOT).then(|| proto::Actor {
             r#type: "bot".to_owned(),
             id: subject.id.clone(),
+            iss: String::new(),
         });
         let asking = match &bot {
             Some(bot) => {

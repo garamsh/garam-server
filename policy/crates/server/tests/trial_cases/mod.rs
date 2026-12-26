@@ -130,7 +130,10 @@ async fn a_new_policy_is_decided_in_force_stores_nothing_and_is_recorded_as_a_tr
     );
     assert!(trial.policy_ids.is_empty());
     let by = trial.trial.as_ref().expect("who tried");
-    assert_eq!((by.by.as_str(), by.now(), by.applied()), (OWEN.1, Deny, Allow));
+    assert_eq!(
+        (by.by.as_str(), by.now(), by.applied()),
+        (OWEN.1, Deny, Allow)
+    );
     let denials = listed
         .iter()
         .filter(|record| record.kind() == pb::AuditRecordKind::Denial)
@@ -200,19 +203,81 @@ async fn what_the_asker_cannot_see_is_answered_as_what_is_not_there(pool: PgPool
         // Unreadable, absent, another organization's, and unreadable
         // kinds of resource.
         (ADA, guard()),
-        (ADA, Trying { resource: NO_BOT, ..guard() }),
-        (OWEN, Trying { resource: NO_BOT, ..guard() }),
-        (OWEN, Trying { resource: GLOBEX_ORG, ..guard() }),
-        (OWEN, Trying { resource: LEE, ..guard() }),
+        (
+            ADA,
+            Trying {
+                resource: NO_BOT,
+                ..guard()
+            },
+        ),
+        (
+            OWEN,
+            Trying {
+                resource: NO_BOT,
+                ..guard()
+            },
+        ),
+        (
+            OWEN,
+            Trying {
+                resource: GLOBEX_ORG,
+                ..guard()
+            },
+        ),
+        (
+            OWEN,
+            Trying {
+                resource: LEE,
+                ..guard()
+            },
+        ),
         // A subject of another organization, and none.
-        (OWEN, Trying { subject: GIL, ..guard() }),
-        (OWEN, Trying { subject: NOBODY, ..guard() }),
-        (OWEN, Trying { subject: NO_BOT, ..guard() }),
-        (ADA, Trying { subject: BOT, resource: ORG, action: "iam:org.read", ..guard() }),
+        (
+            OWEN,
+            Trying {
+                subject: GIL,
+                ..guard()
+            },
+        ),
+        (
+            OWEN,
+            Trying {
+                subject: NOBODY,
+                ..guard()
+            },
+        ),
+        (
+            OWEN,
+            Trying {
+                subject: NO_BOT,
+                ..guard()
+            },
+        ),
+        (
+            ADA,
+            Trying {
+                subject: BOT,
+                resource: ORG,
+                action: "iam:org.read",
+                ..guard()
+            },
+        ),
         // A policy of no organization of this one, and one of another
         // kind.
-        (OWEN, Trying { policy: policy_of("none"), ..guard() }),
-        (OWEN, Trying { policy: policy_of("lee"), ..guard() }),
+        (
+            OWEN,
+            Trying {
+                policy: policy_of("none"),
+                ..guard()
+            },
+        ),
+        (
+            OWEN,
+            Trying {
+                policy: policy_of("lee"),
+                ..guard()
+            },
+        ),
     ];
     let mut messages = Vec::new();
     for (writer, trying) in cases {
@@ -225,7 +290,10 @@ async fn what_the_asker_cannot_see_is_answered_as_what_is_not_there(pool: PgPool
 
     // Who may not write a policy of the kind is refused as a check is.
     refused(service.attempt(LEE, guard()).await, Code::PermissionDenied);
-    refused(service.attempt(ADA, watching()).await, Code::PermissionDenied);
+    refused(
+        service.attempt(ADA, watching()).await,
+        Code::PermissionDenied,
+    );
     refused(
         as_caller(pool.clone(), CODEHUB)
             .await
