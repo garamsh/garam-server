@@ -306,8 +306,8 @@ on hosted runners.
   suite and no `ci (…)` job is started for them, so their result waits
   for the images. Each checks every one of its images and names
   those that failed (`make images-check`).
-  The platform's `integration` and the console's browser suite run in
-  shards that divide their tests by name, and `ci-ok` fails
+  The platform's `integration` and `policy-service` and the console's
+  browser suite run in shards that divide their tests by name, and `ci-ok` fails
   unless each suite's shards ran every test it declares once
   (`tooling/ci/shards-ran.sh`), so a count of shards can change with
   nothing else to edit. The counts are set by the plan's 20 hosted
