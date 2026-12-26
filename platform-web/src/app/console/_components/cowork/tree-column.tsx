@@ -208,7 +208,9 @@ function Rows({
         // Only who manages the page is sure to be let back.
         const back = !changesAccess || port.wire(id)?.access.role === "manage";
         notify(
-          t("cowork.movedTo", words),
+          [t("cowork.movedTo", words), !back && t("cowork.w.moved.manager")]
+            .filter(Boolean)
+            .join(" "),
           back
             ? {
                 label: t("cowork.moveBack"),

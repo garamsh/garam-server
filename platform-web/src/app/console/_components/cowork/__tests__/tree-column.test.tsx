@@ -140,7 +140,9 @@ describe("moving a page in the tree", () => {
       await screen.findByRole("button", { name: en["cowork.moveYes"] }),
     );
 
-    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(
+      await screen.findByText(`${said} ${en["cowork.w.moved.manager"]}`),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: en["cowork.moveBack"] }),
     ).toBeNull();
