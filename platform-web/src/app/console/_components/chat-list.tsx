@@ -9,6 +9,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { UnreadLine } from "./unread-line";
 import { chatKind, chatTitle, onOwnPc } from "./chat-kind";
+import { useChatStars } from "./chat-stars";
 import { ChatFace, ChatPreviewRow, ChatSecondLine, When } from "./chat-rows";
 import { IntentLink } from "./intent-link";
 import { moreChats } from "./load-more-chats";
@@ -25,16 +26,19 @@ import { useStatuses } from "./use-statuses";
  * through a new read of the first page, whose rows lead: a chat both
  * hold is shown once, as the newer read has it. A row's menu names,
  * archives and deletes the chat, and the archived ones are listed in
- * their place while asked for (ADR-0413).
+ * their place while asked for (ADR-0413). The starred are listed first.
  */
 export function ChatList({
   org,
+  me,
   chats,
   preview = false,
   onNavigate,
 }: {
   /** The organization on screen. */
   org: string;
+  /** Whose stars these are; with none read, no chat is starred. */
+  me: string | null;
   chats: ShellChats | null | undefined;
   /** Draws the page's list. */
   preview?: boolean;
@@ -54,6 +58,7 @@ export function ChatList({
     missed: ShellChats["missed"];
   } | null>(null);
   const router = useRouter();
+  const stars = useChatStars(me ?? "");
   const [pending, start] = useTransition();
   const [failed, setFailed] = useState(false);
   const list = useRef<HTMLElement>(null);
@@ -198,27 +203,46 @@ export function ChatList({
     return { left, reason };
   };
 
-  const listed = rows.map((chat) => {
-    const title = chatTitle(chat, t);
-    const status = statusOf(chat.org, chat.with);
-    return {
-      chat,
-      id: keyOf(chat),
-      name: title,
-      face: <ChatFace grn={chat.with} name={title} size={28} status={status} />,
-      when: chat.at && <When at={chat.at} read={chats.read} />,
-      unread: chat.unread,
-      org: { id: chat.org, name: chat.orgName },
-      under: () => <ChatSecondLine chat={chat} />,
-      off: status === "offline",
-      archived: !!chat.archived,
-      // Only a chat with a bot is deleted: one between members is the
-      // other's too.
-      deletable: chatKind(chat.with) === "agent",
-      named: chat.named,
-      own: chatTitle({ ...chat, named: undefined }, t),
-    };
-  });
+  // The first starred first, then the others as they stand.
+  const rank = (chat: ShellChat) => {
+    const at = me ? stars.all.indexOf(chat.with) : -1;
+    return at < 0 ? stars.all.length : at;
+  };
+  const listed = [...rows]
+    .sort((x, y) => rank(x) - rank(y))
+    .map((chat) => {
+      const title = chatTitle(chat, t);
+      const status = statusOf(chat.org, chat.with);
+      return {
+        chat,
+        id: keyOf(chat),
+        name: title,
+        face: (
+          <ChatFace grn={chat.with} name={title} size={28} status={status} />
+        ),
+        when: chat.at && <When at={chat.at} read={chats.read} />,
+        unread: chat.unread,
+        org: { id: chat.org, name: chat.orgName },
+        under: () => <ChatSecondLine chat={chat} />,
+        off: status === "offline",
+        archived: !!chat.archived,
+        // Only a chat with a bot is deleted: one between members is the
+        // other's too.
+        deletable: chatKind(chat.with) === "agent",
+        named: chat.named,
+        own: chatTitle({ ...chat, named: undefined }, t),
+        favorite: !!me && stars.all.includes(chat.with),
+        star: me
+          ? {
+              on: stars.all.includes(chat.with),
+              label: t(
+                stars.all.includes(chat.with) ? "chat.unstar" : "chat.star",
+              ),
+              toggle: () => stars.toggle(chat.with),
+            }
+          : undefined,
+      };
+    });
 
   return (
     <SharedChatList
@@ -315,6 +339,8 @@ export function ChatList({
         list: t("chat.list"),
         chats: t("chat.chats"),
         archived: t("chat.archived"),
+        favorites: t("chat.favorites"),
+        starred: t("chat.starred"),
         unread: (count) => t("chat.unread", { count }),
         more: (name) => t("chat.manage", { name }),
         rename: t("chat.rename"),

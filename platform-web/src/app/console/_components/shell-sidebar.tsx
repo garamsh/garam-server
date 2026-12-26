@@ -293,7 +293,12 @@ function useRows(org: string | null, onNavigate?: () => void) {
                 )}
               >
                 {sublist === "chat" ? (
-                  <ChatList org={org} chats={chats} onNavigate={onNavigate} />
+                  <ChatList
+                    org={org}
+                    me={shell?.user?.grn ?? null}
+                    chats={chats}
+                    onNavigate={onNavigate}
+                  />
                 ) : (
                   <ul aria-label={label} className="flex flex-col gap-px">
                     {sublist

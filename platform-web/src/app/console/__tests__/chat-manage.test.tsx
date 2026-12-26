@@ -4,10 +4,11 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatList } from "@/app/console/_components/chat-list";
 import type {
@@ -43,6 +44,8 @@ const chat = (over: Partial<ShellChat> = {}): ShellChat => ({
   ...over,
 });
 
+let me: string | null = "grn:root/iam/user/alice";
+
 function draw(...rows: ShellChat[]) {
   drawPage(null, ...rows);
 }
@@ -57,7 +60,7 @@ function drawPage(next: string | null, ...rows: ShellChat[]) {
     orgs: [],
     denied: [],
   };
-  render(<ChatList org="acme" chats={chats} />);
+  render(<ChatList org="acme" me={me} chats={chats} />);
 }
 
 /** The requests made of one chat operation, each with its body. */
@@ -306,5 +309,60 @@ describe("managing a chat from the list", () => {
     // Said once a row: as the second line of the one that kept its name,
     // and as the title of the one that did not.
     expect(screen.getAllByText(en["chat.gone"])).toHaveLength(2);
+  });
+});
+
+describe("starred chats in the list", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    me = "grn:root/iam/user/alice";
+  });
+
+  it("are listed first once starred from their row, under the person's account", async () => {
+    draw(chat(), chat({ with: MEMBER, name: "Bob" }));
+
+    await menu("Bob");
+    await item(en["chat.star"]);
+
+    const favorites = screen.getByRole("list", {
+      name: en["chat.favorites"],
+    });
+    expect(favorites).toHaveTextContent("Bob");
+    expect(favorites).not.toHaveTextContent("Helper");
+    expect(localStorage.getItem(`garam-chat-stars:${me}`)).toBe(
+      JSON.stringify([MEMBER]),
+    );
+
+    await menu("Bob");
+    await item(en["chat.unstar"]);
+    expect(
+      screen.queryByRole("list", { name: en["chat.favorites"] }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("are listed with the first starred first", () => {
+    localStorage.setItem(
+      `garam-chat-stars:${me}`,
+      JSON.stringify([MEMBER, BOT]),
+    );
+    draw(chat(), chat({ with: MEMBER, name: "Bob" }));
+
+    const rows = within(
+      screen.getByRole("list", { name: en["chat.favorites"] }),
+    ).getAllByRole("link");
+    expect(rows.map((row) => row.getAttribute("href"))).toEqual([
+      expect.stringContaining("bob"),
+      expect.stringContaining("helper"),
+    ]);
+  });
+
+  it("are not offered while who is signed in is not read", async () => {
+    me = null;
+    draw(chat());
+
+    await menu("Helper");
+    expect(
+      screen.queryByRole("menuitem", { name: en["chat.star"] }),
+    ).not.toBeInTheDocument();
   });
 });
