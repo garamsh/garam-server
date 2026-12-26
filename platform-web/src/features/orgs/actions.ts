@@ -167,7 +167,12 @@ export {
   type UpdateOperatorState,
 } from "./api/update-operator";
 export { updateProject, type UpdateProjectState } from "./api/update-project";
-export { updateOrg, type UpdateOrgState } from "./api/update-org";
+export {
+  setOrgErrands,
+  updateOrg,
+  type SetErrandsState,
+  type UpdateOrgState,
+} from "./api/update-org";
 export {
   approveBotRegistration,
   endBotRegistration,

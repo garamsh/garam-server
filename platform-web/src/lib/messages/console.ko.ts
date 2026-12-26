@@ -2,11 +2,6 @@
 import type { consoleEn } from "./console.en";
 
 export const consoleKo: Record<keyof typeof consoleEn, string> = {
-  "locale.label": "언어",
-  "locale.system": "브라우저 언어",
-  "locale.en": "English",
-  "locale.ko": "한국어",
-
   // The console's error boundary (error.tsx).
   "console.error.title": "이 페이지를 불러오지 못했습니다",
   "console.error.body":
@@ -20,7 +15,6 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.device.you": "사용자",
 
   // The sessions page (sessions/page.tsx).
-  "console.sessions.pageTitle": "세션 — garam",
   "console.sessions.subject": "내 세션",
 
   // The password form on that page.
@@ -142,7 +136,6 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   // The member list (_components/member-list.tsx): the people and the
   // agents tables, their filters and the add-to-a-group dialog.
   "console.memberList.columnName": "이름",
-  "console.memberList.columnRole": "역할",
   "console.memberList.columnStatus": "상태",
   "console.memberList.columnRunsOn": "실행 위치",
   "console.memberList.columnLastReport": "마지막 보고",
@@ -151,13 +144,11 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.memberList.actionsFor": "{name}에 대한 동작",
   "console.memberList.open": "열기",
   "console.memberList.addToGroupItem": "팀에 추가…",
-  "console.memberList.countPeople": "구성원 {count}명",
   "console.memberList.countBots": "봇 {count}개",
   "console.memberList.chooseA": "{name} 선택",
   "console.memberList.aMember": "구성원",
   "console.memberList.noGroupToAdd": "추가할 수 있는 팀이 없습니다.",
   "console.memberList.addToGroup": "팀에 추가",
-  "console.memberList.tablePeople": "구성원",
   "console.memberList.tableBots": "봇",
   "console.memberList.group": "팀",
   "console.memberList.search": "이름 또는 식별자로 필터",
@@ -270,13 +261,5 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.memberList.suspendedChip": "정지됨",
   "undo.cancelling": "초대를 취소합니다.",
   "undo.cancelled": "초대를 취소했습니다.",
-  "console.memberList.botTag": "봇",
   "console.memberList.removeItem": "조직에서 내보내기",
-  "console.memberList.roleOf": "{name}의 역할",
-  "console.memberList.columnRoleStatus": "역할",
-  "console.memberList.columnLastActive": "마지막 활동",
-  "console.memberList.columnTeams": "팀",
-  "console.memberList.columnSource": "출처",
-  "console.memberList.invitedTag": "초대됨",
-  "console.memberList.madeBy": "{name}이(가) 만듦",
 };

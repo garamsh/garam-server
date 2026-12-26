@@ -65,6 +65,6 @@ export async function sendOrgMail(
   } catch (error) {
     return refusal(error);
   }
-  revalidatePath(`/console/orgs/${org}/overview`);
+  revalidatePath(`/console/orgs/${org}/members`);
   return { status: "done", recipients: sent.recipients };
 }
