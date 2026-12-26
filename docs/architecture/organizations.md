@@ -938,8 +938,11 @@ text, and a bot is served the applied text alone (garam ADR-0429).
   (`skill.page_exists`).
 - A version's name, first paragraph and body are sealed under the
   organization's space key and resealed with the pages'
-  (`000226_org_skills.up.sql`). Going back below `000226` deletes what
+  (`000228_org_skills.up.sql`). Going back below `000228` deletes what
   was applied and keeps the pages.
+- A version that does not open leaves its skill in the list with no
+  name and no first paragraph, which no version otherwise has, and the
+  other skills as they are. Applying the page anew replaces it.
 
 Not built: what a bot is served and a person's own acceptance of a
 skill. Those routes answer 404 with no problem body.

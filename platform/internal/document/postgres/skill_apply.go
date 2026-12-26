@@ -105,8 +105,10 @@ func readSkill(ctx context.Context, q *queries, org grn.GRN, under, id string) (
 		return skill.Entry{}, false, pgxerr.Classify(err, "read the skill", nil, nil)
 	}
 	if applied {
+		// A version that does not open leaves this skill without a text,
+		// and the others that are read with it as they are.
 		current, err := q.skillVersion(ctx, org, pid, row.Version)
-		if err != nil {
+		if err != nil && !current.Unopened {
 			return skill.Entry{}, false, err
 		}
 		e.Current, e.On = &current, row.SwitchedOn
@@ -145,14 +147,16 @@ func (q *queries) skillVersion(ctx context.Context, org grn.GRN, page pgtype.UUI
 		value{at: seal.Place{Column: colSkillName, Row: at}, sealed: row.Name},
 		value{at: seal.Place{Column: colSkillSummary, Row: at}, sealed: row.Summary},
 		value{at: seal.Place{Column: colSkillBody, Row: at}, sealed: row.Body})
-	if err != nil {
-		return skill.Version{}, err
-	}
-	return skill.Version{
+	v := skill.Version{
 		Number: int(row.Version), PageVersion: int(row.PageVersion),
-		Name: string(held[0]), Summary: string(held[1]), Body: string(held[2]),
 		By: row.AppliedBy, At: row.AppliedAt.Time,
-	}, nil
+	}
+	if err != nil {
+		v.Unopened = errorx.IsKind(err, errorx.KindDataLoss)
+		return v, err
+	}
+	v.Name, v.Summary, v.Body = string(held[0]), string(held[1]), string(held[2])
+	return v, nil
 }
 
 // SkillVersions implements skill.Store.

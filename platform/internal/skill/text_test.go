@@ -34,6 +34,15 @@ func TestTextOf(t *testing.T) {
 			wantLeft:    3,
 		},
 		{name: "a file line is no paragraph", body: "[report.pdf](file:1)\n\nText", wantSummary: "Text", wantBody: "report.pdf\n\nText", wantLeft: 1},
+		{name: "a block of code opened by more marks ends at as many", body: "````\n```\n[a](file:1)\n```\n````\n\n[b](file:2)", wantBody: "````\n```\n[a](file:1)\n```\n````\n\nb", wantLeft: 1},
+		{name: "a line with words after its marks ends no block", body: "```\n``` go\n[a](file:1)\n```", sameAsGivenBody: true},
+		{
+			name:        "a name that holds brackets",
+			body:        "See [the [old] form](node:abc).\n\n[report [v2].pdf](file:1)\n[a\\].txt](file:2)",
+			wantSummary: "See the [old] form.",
+			wantBody:    "See the [old] form.\n\nreport [v2].pdf\na\\].txt",
+			wantLeft:    2,
+		},
 		{name: "emoji", body: "Smile 👩‍💻 ❤️", wantSummary: "Smile 👩‍💻 ❤️", sameAsGivenBody: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

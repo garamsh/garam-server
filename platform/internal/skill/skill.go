@@ -126,6 +126,9 @@ type Version struct {
 	Name, Summary, Body string
 	By                  string
 	At                  time.Time
+	// Unopened is a version whose sealed texts do not open; they are
+	// empty then.
+	Unopened bool
 }
 
 // Entry is what is held of one skill.
@@ -143,8 +146,12 @@ type Entry struct {
 }
 
 // Changed says whether the page's title or body differs from the
-// version in use.
+// version in use. It is taken to where that version does not open, so
+// that the page is offered to be applied anew.
 func (e Entry) Changed() bool {
+	if e.Current != nil && e.Current.Unopened {
+		return e.Page != nil
+	}
 	return e.Page != nil && e.Current != nil && e.Page.Version != e.Current.PageVersion &&
 		(e.Page.Text.Name != e.Current.Name || e.Page.Text.Body != e.Current.Body)
 }

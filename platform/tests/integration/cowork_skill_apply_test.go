@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -618,6 +619,10 @@ func TestOrgSkills_AVersionIsReadUnderTheKeyThatSealedItAndTheNext(t *testing.T)
 	require.NoError(t, tx.Rollback(ctx))
 	require.NoError(t, <-applied)
 
+	_, err = p.Exec(ctx, `DELETE FROM cowork_space_keys WHERE org_grn = $1`, h.acme.String())
+	var refused *pgconn.PgError
+	require.ErrorAs(t, err, &refused, "a version a skill is sealed under is not deleted")
+
 	_, err = h.store.TrashNode(ctx, h.acme, adaGRN, id, nil)
 	require.NoError(t, err)
 	require.NoError(t, h.store.PurgeNode(ctx, h.acme, adaGRN, id, true, nil))
@@ -637,7 +642,7 @@ func TestOrgSkills_AVersionIsReadUnderTheKeyThatSealedItAndTheNext(t *testing.T)
 }
 
 // orgSkillsTablesMigration is the migration that keeps what is applied.
-const orgSkillsTablesMigration = 226
+const orgSkillsTablesMigration = 228
 
 // Going down drops what was applied and keeps the pages, and going up
 // again starts with nothing applied.
@@ -665,4 +670,45 @@ func TestMigrationOrgSkills_GoesDownKeepingThePages(t *testing.T) {
 
 	require.NoError(t, m.Steps(1), "and up again")
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM org_skills`))
+}
+
+// An organization goes with its skills and the keys they are sealed
+// under, in one deletion.
+func TestOrgSkills_AnOrganizationIsDeletedWithItsSkills(t *testing.T) {
+	h := newCoworkHTTP(t)
+	id, at := h.written("Refunds", "Ask first.\n")
+	status, out := h.apply("ada", id, at, 0, skillsAll)
+	require.Equal(t, http.StatusCreated, status, out)
+	p := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
+
+	execSQL(t, p, deleteOrgSQL(h.acme.String()))
+
+	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM org_skill_versions`))
+}
+
+// A version that does not open leaves its skill without a text in the
+// list, and every other skill as it is. The skill is applied anew over it.
+func TestOrgSkills_AVersionThatDoesNotOpenLeavesTheOthers(t *testing.T) {
+	h := newCoworkHTTP(t)
+	p := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
+	broken, brokenAt := h.written("Refunds", "Ask first.\n")
+	status, out := h.apply("ada", broken, brokenAt, 0, skillsAll)
+	require.Equal(t, http.StatusCreated, status, out)
+	whole, at := h.written("Returns", "Ask twice.\n")
+	status, out = h.apply("ada", whole, at, 0, skillsAll)
+	require.Equal(t, http.StatusCreated, status, out)
+	execSQL(t, p, `UPDATE org_skill_versions SET body = set_byte(body, length(body) - 1, get_byte(body, length(body) - 1) # 1)
+		WHERE page_id = $1`, broken)
+
+	items, _ := h.listed("ada")
+
+	assert.Equal(t, "Returns", items[whole]["name"])
+	require.Contains(t, items, broken)
+	assert.Empty(t, items[broken]["name"])
+	assert.Empty(t, items[broken]["summary"])
+	assert.EqualValues(t, 1, items[broken]["version"])
+	assert.Equal(t, true, items[broken]["on"])
+	status, out = h.apply("ada", broken, brokenAt, 1, nil)
+	require.Equal(t, http.StatusCreated, status, out)
+	assert.Equal(t, "Refunds", out["name"])
 }

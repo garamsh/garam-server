@@ -29,19 +29,30 @@ type Text struct {
 // (garam ADR-0429 decision 2): a file or a picture, which are counted,
 // and a page or a view of one.
 var (
+	// label is the name between a link's brackets, which may hold an
+	// escaped bracket or a pair of brackets of its own.
+	label = `(?:\\.|[^\[\]\\\n]|\[(?:\\.|[^\[\]\\\n])*\])*`
 	// A file line is `[name](file:<id>)`, or `file:pc:<id>` for one
 	// that a PC holds; a picture is also markdown's own.
-	fileLink = regexp.MustCompile(`!?\[([^\[\]\n]*)\]\(file:[^()\s]+\)|!\[([^\[\]\n]*)\]\([^()\s]*\)`)
-	pageLink = regexp.MustCompile(`\[([^\[\]\n]*)\]\((?:node|view):[^()\s]+\)`)
+	fileLink = regexp.MustCompile(`!?\[(` + label + `)\]\(file:[^()\s]+\)|!\[(` + label + `)\]\([^()\s]*\)`)
+	pageLink = regexp.MustCompile(`\[(` + label + `)\]\((?:node|view):[^()\s]+\)`)
 )
 
-// fence is the line that opens or closes a block of code.
-var fence = regexp.MustCompile("^ {0,3}(```|~~~)")
+// fence is the line that opens or closes a block of code: its marks,
+// and what follows them.
+var fence = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})(.*)$")
+
+// closes says whether a line of the marks mark, followed by rest, ends
+// the block that open began: as many of the same or more, and nothing
+// after them.
+func closes(open, mark, rest string) bool {
+	return mark[0] == open[0] && len(mark) >= len(open) && strings.TrimSpace(rest) == ""
+}
 
 // blockLine is a line that is no line of a paragraph: a heading, a
 // list's, a quote's, a table's, a divider, a comment or markup, or a
 // line that is a link to a file, a page or a question alone.
-var blockLine = regexp.MustCompile(`^\s*(#{1,6}(\s|$)|[-*+](\s|$)|\d+[.)](\s|$)|>|\||(-{3,}|\*{3,}|_{3,})\s*$|<|!?\[[^\[\]\n]*\]\((file|node|view|question):[^()\s]+\)\s*$)`)
+var blockLine = regexp.MustCompile(`^\s*(#{1,6}(\s|$)|[-*+](\s|$)|\d+[.)](\s|$)|>|\||(-{3,}|\*{3,}|_{3,})\s*$|<|!?\[` + label + `\]\((file|node|view|question):[^()\s]+\)\s*$)`)
 
 // TextOf answers what bots are given of the page titled title whose
 // stored body is body. A block of code is left as it stands, and so is
@@ -58,7 +69,7 @@ func TextOf(title, body string) Text {
 		switch {
 		case fenced == "" && mark != nil:
 			fenced = mark[1]
-		case mark != nil && mark[1] == fenced:
+		case mark != nil && closes(fenced, mark[1], mark[2]):
 			fenced = ""
 		}
 		plain := !inCode && strings.TrimSpace(line) != "" && !blockLine.MatchString(line)

@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -26,6 +28,33 @@ func (m *madeSkills) SkillsPage(context.Context, grn.GRN) (string, error) {
 func (m *madeSkills) CreateSkill(_ context.Context, _ grn.GRN, _, title string) (skill.Skill, error) {
 	m.made++
 	return skill.Skill{ID: "3f0c1a52-9d1e-4a7b-8f37-2c1e5b6a9d10", Name: title}, nil
+}
+
+func (m *madeSkills) SkillRefs(context.Context, grn.GRN) ([]skill.Ref, error) {
+	return nil, nil
+}
+
+func (m *madeSkills) ReadSkills(context.Context, grn.GRN, ...string) ([]skill.Entry, error) {
+	return nil, nil
+}
+
+// A member who holds iam:bot.configure on one bot alone applies no
+// skill and is told so: skills ask it on the organization.
+func TestOrgSkills_AGrantOnOneBotIsNoRightToApply(t *testing.T) {
+	f, _, bot, _ := newBotCoworkFixture(t)
+	f.server.WithSkills(&madeSkills{})
+	one := mustGRN(t, bot.Grn)
+	f.grants = func(q policydecision.Question) bool {
+		return q.Action == org.ActionBotConfigure && q.Resource == one
+	}
+	skillPath := f.path("/skills/3f0c1a52-9d1e-4a7b-8f37-2c1e5b6a9d10")
+
+	applied := f.do(t, http.MethodPost, skillPath+"/versions", `{"pageVersion":1,"seen":0,"target":{"all":true}}`, f.member)
+	listed := f.do(t, http.MethodGet, f.path("/skills"), "", f.member)
+
+	assert.Equal(t, http.StatusForbidden, applied.Code, applied.Body.String())
+	require.Equal(t, http.StatusOK, listed.Code, listed.Body.String())
+	assert.False(t, decodeBody[apigen.OrgSkillList](t, listed).MayApply)
 }
 
 // A bot makes no skill, whatever its token's scope and the policy
