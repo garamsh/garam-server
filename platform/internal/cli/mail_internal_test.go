@@ -17,9 +17,16 @@ import (
 
 func setMailEnv(t *testing.T, values map[envName]string) {
 	t.Helper()
-	for _, e := range append([]envName{envMailSMTPHost}, mailEnv...) {
+	for _, e := range append([]envName{envMailSMTPHost, envMailConsoleURL}, mailEnv...) {
 		t.Setenv(string(e), values[e])
 	}
+}
+
+func mailSetupFromEnv(t *testing.T) (*api.InvitationMail, http.Handler, error) {
+	t.Helper()
+	console, err := consoleURL()
+	require.NoError(t, err)
+	return mailSetup(nil, console)
 }
 
 // whole is a configuration mailSetup takes; each refusal below is one
@@ -37,26 +44,41 @@ func whole() map[envName]string {
 
 func TestMailSetup_IsOffWithoutAHostAndRefusesASettingWithoutOne(t *testing.T) {
 	setMailEnv(t, nil)
-	m, events, err := mailSetup(nil)
+	m, events, err := mailSetupFromEnv(t)
 	require.NoError(t, err)
 	assert.Nil(t, m, "no sender where no host is named")
 	assert.Nil(t, events, "no event endpoint either")
 
 	setMailEnv(t, map[envName]string{envMailEventTopics: "arn:aws:sns:ap-northeast-2:1:garam-mail"})
-	_, _, err = mailSetup(nil)
+	_, _, err = mailSetupFromEnv(t)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(envMailEventTopics))
+}
+
+func TestConsoleURL_StandsWithoutMailAndIsAnOrigin(t *testing.T) {
+	setMailEnv(t, map[envName]string{envMailConsoleURL: "https://console.example.net"})
+	console, err := consoleURL()
+	require.NoError(t, err)
+	assert.Equal(t, "https://console.example.net", console.String())
+	m, _, err := mailSetupFromEnv(t)
+	require.NoError(t, err)
+	assert.Nil(t, m, "no mail is sent for it")
+
+	setMailEnv(t, map[envName]string{envMailConsoleURL: "console.example.net"})
+	_, err = consoleURL()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), string(envMailConsoleURL))
 }
 
 func TestMailSetup_RefusesAHostWithoutAConsole(t *testing.T) {
 	c := whole()
 	setMailEnv(t, c)
-	_, _, err := mailSetup(nil)
+	_, _, err := mailSetupFromEnv(t)
 	require.NoError(t, err)
 
 	c[envMailConsoleURL] = ""
 	setMailEnv(t, c)
-	_, _, err = mailSetup(nil)
+	_, _, err = mailSetupFromEnv(t)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), string(envMailConsoleURL))
 }
@@ -64,12 +86,12 @@ func TestMailSetup_RefusesAHostWithoutAConsole(t *testing.T) {
 func TestMailSetup_RefusesBothAPasswordAndItsFile(t *testing.T) {
 	c := whole()
 	setMailEnv(t, c)
-	_, _, err := mailSetup(nil)
+	_, _, err := mailSetupFromEnv(t)
 	require.NoError(t, err)
 
 	c[envMailSMTPPasswordFile] = t.TempDir() + "/password"
 	setMailEnv(t, c)
-	_, _, err = mailSetup(nil)
+	_, _, err = mailSetupFromEnv(t)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not both set")
 }
@@ -79,7 +101,7 @@ func TestMailSetup_TakesAWholeConfiguration(t *testing.T) {
 	c := whole()
 	setMailEnv(t, c)
 
-	m, events, err := mailSetup(nil)
+	m, events, err := mailSetupFromEnv(t)
 
 	require.NoError(t, err)
 	require.NotNil(t, m)
@@ -89,7 +111,7 @@ func TestMailSetup_TakesAWholeConfiguration(t *testing.T) {
 	c[envMailEventTopics] = " arn:aws:sns:ap-northeast-2:1:garam-mail , "
 	setMailEnv(t, c)
 
-	_, events, err = mailSetup(nil)
+	_, events, err = mailSetupFromEnv(t)
 
 	require.NoError(t, err)
 	assert.NotNil(t, events)

@@ -20,7 +20,11 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/dpop"
+	"github.com/garamsh/garam-server/platform/internal/dpop/dpoptest"
 	"github.com/garamsh/garam-server/platform/internal/identity"
+	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/signer"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -43,15 +47,16 @@ func TestIssuer_IsOffWithoutAnIssuer(t *testing.T) {
 	}
 }
 
-// liveSessions answers one live CLI session, token "cli-access".
-type liveSessions struct{}
+// liveSessions answers one live CLI session, token "cli-access", bound
+// to the key of the thumbprint given.
+type liveSessions struct{ key string }
 
-func (liveSessions) Get(_ context.Context, token string) (*authn.Session, error) {
+func (s liveSessions) Get(_ context.Context, token string) (*authn.Session, error) {
 	if token != "cli-access" {
 		return nil, authn.ErrSessionNotFound
 	}
-	return &authn.Session{User: grn.New(grn.RootOwner, "user", "ada"), ID: "sid", Kind: authn.SessionCLI,
-		ExpiresAt: time.Now().Add(time.Hour)}, nil
+	return &authn.Session{User: grn.New(grn.RootOwner, "user", "ada"), ID: "sid", Name: "desktop", Kind: authn.SessionCLI,
+		Key: s.key, ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
 func (liveSessions) GetByID(context.Context, string) (*authn.Session, error) {
@@ -60,13 +65,18 @@ func (liveSessions) GetByID(context.Context, string) (*authn.Session, error) {
 
 func issuerHandler(t *testing.T) http.Handler {
 	t.Helper()
+	return issuerHandlerOver(t, liveSessions{})
+}
+
+func issuerHandlerOver(t *testing.T, sessions liveSessions, opts ...identity.Option) http.Handler {
+	t.Helper()
 	private, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 	der, err := x509.MarshalPKCS8PrivateKey(private)
 	require.NoError(t, err)
 	key, err := signer.ParseKey(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	require.NoError(t, err)
-	issuer, err := identity.NewIssuer("https://garam.test/api", key, liveSessions{}, nil)
+	issuer, err := identity.NewIssuer("https://garam.test/api", key, sessions, nil, opts...)
 	require.NoError(t, err)
 	srv := api.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{}).WithIdentity(issuer)
 	return apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError})
@@ -104,6 +114,45 @@ func TestExchangeSessionToken_AnswersTheTokenResponse(t *testing.T) {
 	assert.Equal(t, "Bearer", got.TokenType)
 	assert.EqualValues(t, identity.TokenTypeAccessToken, got.IssuedTokenType)
 	assert.Equal(t, 300, got.ExpiresIn)
+}
+
+// adasBot is the records of a registered bot of ada's, which is on.
+type adasBot struct{ identity.BotRecords }
+
+func (adasBot) Get(_ context.Context, bot grn.GRN) (*registration.Bot, error) {
+	return &registration.Bot{GRN: bot, Organization: grn.Org(bot.Organization), Owner: grn.New(grn.RootOwner, "user", "ada"), State: registration.StateActive}, nil
+}
+
+func (adasBot) GetMember(_ context.Context, in, user grn.GRN) (*org.Membership, error) {
+	return org.NewMembership(in, user, org.RoleMember), nil
+}
+
+func (adasBot) SwitchedOff(context.Context, grn.GRN, grn.GRN) (bool, error) { return false, nil }
+
+// TestExchangeSessionToken_ATokenBoundToAKeyIsOfTheDPoPType holds
+// RFC 9449 section 5: a bot's token carries cnf.jkt, so its answer
+// names the scheme it is presented under.
+func TestExchangeSessionToken_ATokenBoundToAKeyIsOfTheDPoPType(t *testing.T) {
+	desktop, bound := dpoptest.NewKey(t), dpoptest.NewKey(t)
+	h := issuerHandlerOver(t, liveSessions{key: desktop.Thumbprint(t)},
+		identity.WithDPoP(dpop.NewVerifier(dpoptest.NewStore(nil), nil)),
+		identity.WithBotOwners(adasBot{}, adasBot{}, adasBot{}))
+	header := desktop.Header(t)
+	header["typ"] = identity.AssertionType
+	now := time.Now()
+	assertion := desktop.Sign(t, header, map[string]any{
+		"sub": registration.NewBotGRN(grn.New(grn.RootOwner, "org", "acme"), "reviewer").String(), "aud": "https://garam.test/api" + identity.TokenPath, "jti": "one",
+		"iat": now.Unix(), "exp": now.Add(time.Minute).Unix(), "cnf": map[string]any{"jwk": bound.PublicJWK(t)},
+	})
+
+	rec := post(h, exchangeForm(url.Values{"audience": {"codehub"}, "scope": {"codehub:repo.read"},
+		"actor_token": {assertion}, "actor_token_type": {identity.TokenTypeJWT}}))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var got apigen.TokenExchangeResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	assert.Equal(t, "DPoP", got.TokenType)
+	assert.EqualValues(t, identity.TokenTypeAccessToken, got.IssuedTokenType)
 }
 
 func TestExchangeSessionToken_RefusesWithTheCodeEachDefectEarns(t *testing.T) {

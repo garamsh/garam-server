@@ -137,8 +137,11 @@ alone. A webhook is an address outside garam that is to start one
   `personal_bots`, whose owner is the webhook's, and goes with it, so
   with the person. A person has 10, and an automation one, which may
   change its bot.
-- **An address holds 128 random bits**, the row's `id` in hex. No log
-  or error holds it.
+- **An address holds 128 random bits**, the row's `id` in hex, under
+  the console's `/api`. No log, trace or error holds it: a trace of any
+  path that may hold one names the route instead (`nameWebhookPaths`).
+  The console, which hands the request on, logs the route alone too
+  (`platform-web/src/lib/proxy-log.ts`).
 - **The secret and what a request says are sealed** under the person's
   own space key, with the information string `seal.Webhooks`, bound to
   the person, the webhook, the column, the row and the key's version.
@@ -153,8 +156,25 @@ alone. A webhook is an address outside garam that is to start one
   out of the day's 100 as well, which the person alone can bring about.
 - **A request that does not open is emptied** when its PC asks for it,
   and the next one is answered. Where the key cannot be had it stays.
-- **Decided and not built:** no route takes a request or answers a
-  webhook, and nothing deletes what is 7 days old yet.
+- **A request is taken on its signature alone**, `X-Hub-Signature-256`
+  over the bytes of the body, under the secret as the person was given
+  it. One client, an IPv6 /64 being one, sends 3,000 a minute, and 120
+  to one webhook, and an IPv6 /48 sends 30,000, counted by each process
+  before anything is read. A request past one of them is counted under
+  none, so one loud webhook spends nothing of an address many people's
+  are sent from; a body has at most 256 KiB,
+  of which the first 32 KiB are kept as text. No such webhook, no right
+  signature, a bot that is switched off, an account whose deletion was
+  asked for and a secret that does not open have one answer, 404, the
+  same to the letter; the last is counted by
+  `garam_webhook_secrets_unopened_total`. A signed `ping` is answered
+  and not kept.
+- **Only the person's own session reaches the rest**
+  (`platform/internal/api/webhook.go`), and a secret is in the answer
+  that made it alone. The lists choose by the PC in the bot's record. The
+  report a PC sends of its bots is answered with whether a request waits
+  for one of them; garam opens no connection to the PC and wakes no bot.
+- `serve api` forgets each hour what is 7 days old.
 
 ## Memberships, names and settings
 
