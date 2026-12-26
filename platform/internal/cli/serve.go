@@ -307,6 +307,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithBotRecords(botrecordpg.New(pool), bots).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
+		WithChatWorks(chatpg.NewWorks(workKeys(pool, keys), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
 		WithOrgEvents(orgeventpg.New(pool)).
 		WithPresence(presences).
 		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{

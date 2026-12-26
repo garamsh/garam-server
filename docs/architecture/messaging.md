@@ -416,9 +416,22 @@ conversation and no other
   whether the turn is gone. A turn stopped more than 30 seconds ago
   takes no report and no reply, and is not handed out again. A report
   of an acknowledged turn changes nothing. `serve machine` derives the
-  keys of conversations from a space's and no other. **Decided and not
-  built:** nothing sets a turn as watched or stopped, and no route shows
-  a work.
+  keys of conversations from a space's and no other.
+- **The person reads the works of their own conversations** and nobody
+  else does: `listChatWorks`, `getChatWork`, `followChatWork` and the
+  lists of conversations, under `iam:chat.read`
+  (`platform/internal/api/chat_work.go`). A step and an output ask
+  `iam:bot.chat` on the bot too. A list holds the current works, those
+  open or ended within an hour, and no step.
+- **A stream follows a conversation's current works.** It reads them
+  every gather, sends the steps whose rows changed and a work whole as it
+  ends, and counts the turn in hand watched for 15 seconds more. It asks
+  again for the session and both rights at each recheck. A person holds 8
+  of them in an organization and 64 in all, on each replica.
+- **The person stops a work** with `stopChatWork`, which does not ask
+  `iam:bot.chat`. A waiting turn ends there. One in hand is marked, its
+  process hears it on `watchBotChatTurn`, and the sweep of orphaned turns
+  ends it after 30 seconds. A stopped turn gets no notice.
 - A turn is not signed: it reaches the bot only over its binding's
   origin, in answer to its own token.
 - garam's `api/machine.yaml` §pollBotChat and §replyBotChat are

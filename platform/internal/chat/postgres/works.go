@@ -362,26 +362,7 @@ func (w *Works) Work(ctx context.Context, org, person grn.GRN, turn string) (cha
 			return pgxerr.Classify(err, "read a work's steps", nil, nil)
 		}
 		s := sealing{q: q, keys: keys, owner: seal.Owner{GRN: org.String()}, conversation: uuidString(row.Conversation)}
-		pages := map[int32]*seal.Page{}
-		open := func(v pgtype.Int4, at seal.Place, sealed []byte) []byte {
-			if sealed == nil {
-				return nil
-			}
-			page := pages[v.Int32]
-			if page == nil {
-				if page, err = s.reading(ctx, v.Int32); err != nil {
-					unread, missing = err, missing+1
-					return nil
-				}
-				pages[v.Int32] = page
-			}
-			plain, err := page.Open(at, sealed)
-			if err != nil {
-				unread, missing = err, missing+1
-				return nil
-			}
-			return plain
-		}
+		open := s.opening(ctx, &unread, &missing)
 		out = chat.Work{
 			Name:      string(open(row.KeyVersion, seal.Place{Column: chat.ColumnWorkName, Row: id.String()}, row.Name)),
 			StartedAt: row.StartedAt.Time, EndedAt: timeOf(row.CompletedAt), NewsAt: timeOf(row.NewsAt),
@@ -390,30 +371,8 @@ func (w *Works) Work(ctx context.Context, org, person grn.GRN, turn string) (cha
 		if row.Done.Valid && row.Total.Valid {
 			out.Progress = &chat.Progress{Done: int(row.Done.Int32), Count: int(row.Total.Int32)}
 		}
-		for _, r := range steps {
-			step := chat.Step{
-				ID: r.StepID, Parent: r.ParentID.String, State: chat.StepState(r.State),
-				StartedAt: r.StartedAt.Time, EndedAt: timeOf(r.EndedAt), Withheld: r.Withheld,
-			}
-			if words := open(r.KeyVersion, place(chat.ColumnStepWords, turnID, r.StepID), r.Words); words != nil {
-				if err := json.Unmarshal(words, &step.Words); err != nil {
-					return errorx.Wrap(err, "chat: decode a step's words", errorx.KindDataLoss)
-				}
-			}
-			if output := open(r.KeyVersion, place(chat.ColumnStepOutput, turnID, r.StepID), r.Output); output != nil {
-				text := string(output)
-				step.Output = &text
-			}
-			if r.CutBytes.Valid {
-				step.Cut = &chat.OutputCut{At: int(r.CutAt.Int32), Bytes: r.CutBytes.Int64}
-			}
-			if r.ExitCode.Valid {
-				code := int(r.ExitCode.Int32)
-				step.ExitCode = &code
-			}
-			out.Steps = append(out.Steps, step)
-		}
-		return nil
+		out.Steps, err = readSteps(turnID, steps, nil, open)
+		return err
 	})
 	if err != nil {
 		return chat.Work{}, err
@@ -421,6 +380,69 @@ func (w *Works) Work(ctx context.Context, org, person grn.GRN, turn string) (cha
 	if unread != nil {
 		w.log.WarnContext(ctx, "words of a chat work could not be opened",
 			"turn", id.String(), "values", missing, "error", unread)
+	}
+	return out, nil
+}
+
+// opener opens a sealed value of a work, and answers nothing for one
+// that does not open.
+type opener func(version pgtype.Int4, at seal.Place, sealed []byte) []byte
+
+// opening is an opener that keeps each version's key, and counts in
+// missing what it could not open, with the last reason in unread.
+func (s *sealing) opening(ctx context.Context, unread *error, missing *int) opener {
+	pages := map[int32]*seal.Page{}
+	return func(v pgtype.Int4, at seal.Place, sealed []byte) []byte {
+		if sealed == nil {
+			return nil
+		}
+		page := pages[v.Int32]
+		if page == nil {
+			var err error
+			if page, err = s.reading(ctx, v.Int32); err != nil {
+				*unread, *missing = err, *missing+1
+				return nil
+			}
+			pages[v.Int32] = page
+		}
+		plain, err := page.Open(at, sealed)
+		if err != nil {
+			*unread, *missing = err, *missing+1
+			return nil
+		}
+		return plain
+	}
+}
+
+// readSteps opens the rows of a work's steps, of those only names where
+// it is not nil.
+func readSteps(turnID pgtype.UUID, rows []db.ReadStepsRow, only map[string]bool, open opener) ([]chat.Step, error) {
+	var out []chat.Step
+	for _, r := range rows {
+		if only != nil && !only[r.StepID] {
+			continue
+		}
+		step := chat.Step{
+			ID: r.StepID, Parent: r.ParentID.String, State: chat.StepState(r.State),
+			StartedAt: r.StartedAt.Time, EndedAt: timeOf(r.EndedAt), Withheld: r.Withheld,
+		}
+		if words := open(r.KeyVersion, place(chat.ColumnStepWords, turnID, r.StepID), r.Words); words != nil {
+			if err := json.Unmarshal(words, &step.Words); err != nil {
+				return nil, errorx.Wrap(err, "chat: decode a step's words", errorx.KindDataLoss)
+			}
+		}
+		if output := open(r.KeyVersion, place(chat.ColumnStepOutput, turnID, r.StepID), r.Output); output != nil {
+			text := string(output)
+			step.Output = &text
+		}
+		if r.CutBytes.Valid {
+			step.Cut = &chat.OutputCut{At: int(r.CutAt.Int32), Bytes: r.CutBytes.Int64}
+		}
+		if r.ExitCode.Valid {
+			code := int(r.ExitCode.Int32)
+			step.ExitCode = &code
+		}
+		out = append(out, step)
 	}
 	return out, nil
 }

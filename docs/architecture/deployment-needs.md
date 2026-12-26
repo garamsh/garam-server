@@ -1025,7 +1025,8 @@ plaintext. In this order:
 
 `serve machine` seals the words of a bot's work under the
 organizations' space keys and opens the ones it keeps (ADR-0418). It
-does that where `machine.transit.coworkKey` names this key, and keeps a
+does that where `machine.transit.coworkKey` names this key, which the
+chart holds to the name `api.transit.coworkKey` has, and keeps a
 work's state and times alone where it is empty. Its role then holds a
 policy, beside the signing one where Transit signs, of exactly:
 

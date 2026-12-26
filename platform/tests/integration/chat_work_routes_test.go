@@ -70,7 +70,7 @@ func (s workServed) replica(keys *seal.Keyring) string {
 	srv, err := cli.NewMachineServer(s.pool, cli.MachineConfig{
 		Sealer: sealer, Issuer: testIssuer, Certificate: presented, ServerRoot: certificatePEM(presented),
 		Delivery: briefDelivery(), Decisions: newCurrentDecisions(s.pool), TokenURL: testTokenURL,
-		Logger: slog.New(slog.DiscardHandler), TurnWakes: wakes, CoworkKeys: keys,
+		Logger: slog.New(slog.NewJSONHandler(s.log, nil)), TurnWakes: wakes, CoworkKeys: keys,
 	})
 	require.NoError(t, err)
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -446,4 +446,66 @@ func TestChatWork_DirectionControlsAreShownAsMarks(t *testing.T) {
 	assert.Equal(t, "rm� x\ny", step.Words.Command)
 	assert.Equal(t, "ab c", step.Words.Label)
 	assert.Equal(t, "x  y", step.Words.Subject)
+}
+
+// A report's words are in no answer and no line of the request log,
+// whatever the report is answered.
+func TestChatWorkRoutes_AReportsWordsAreInNoAnswerAndNoLog(t *testing.T) {
+	s := newWorkServed(t, "routewords", spaceKeys(t))
+	status, _ := s.handOut("")
+	require.Equal(t, http.StatusOK, status)
+	encoded := func(change func(*machinegen.BotChatWorkReport)) []byte {
+		r := s.wire(0)
+		change(&r)
+		raw, err := json.Marshal(r)
+		require.NoError(t, err)
+		return raw
+	}
+	unchanged := func(*machinegen.BotChatWorkReport) {}
+	sent := s.wire(0).SentAt.Format(time.RFC3339Nano)
+
+	for _, c := range []struct {
+		status int
+		body   []byte
+	}{
+		{http.StatusOK, encoded(unchanged)},
+		{http.StatusBadRequest, encoded(func(r *machinegen.BotChatWorkReport) { (*r.Steps)[0].State = "asleep" })},
+		// A time that holds a word is a decoder's to quote.
+		{http.StatusBadRequest, []byte(`{"claim_id":"` + s.turn.Cursor + `","sentAt":"` + secret + ` name"}`)},
+		{http.StatusBadRequest, []byte(`{"claim_id":"` + s.turn.Cursor + `","sentAt":"` + sent + `","newsAt":"` + secret + ` name"}`)},
+		{http.StatusConflict, encoded(func(r *machinegen.BotChatWorkReport) { r.ClaimId = "00000000-0000-0000-0000-000000000000" })},
+		{http.StatusRequestEntityTooLarge, encoded(func(r *machinegen.BotChatWorkReport) {
+			long := strings.Repeat(secret+" name ", 1<<17)
+			r.Name = &long
+		})},
+	} {
+		a := s.send(http.MethodPut, s.route("/work"), "", c.body)
+
+		assert.Equal(t, c.status, a.status, string(a.body))
+		assert.NotContains(t, string(a.body), secret)
+	}
+
+	assert.Contains(t, s.log.String(), `"status":413`, "the log holds the requests")
+	assert.NotContains(t, s.log.String(), secret)
+}
+
+// A moved time keeps a year an answer can write.
+func TestChatWorkRoutes_AMovedTimeStaysWritable(t *testing.T) {
+	s := newWorkServed(t, "routetimes", spaceKeys(t))
+	status, _ := s.handOut("")
+	require.Equal(t, http.StatusOK, status)
+
+	for _, c := range []struct{ sentAt, startedAt time.Time }{
+		{time.Now().Add(time.Hour), time.Date(0, time.January, 1, 0, 0, 0, 0, time.UTC)},
+		{time.Date(2, time.January, 1, 0, 0, 0, 0, time.UTC), time.Date(9999, time.December, 31, 0, 0, 0, 0, time.UTC)},
+	} {
+		r := s.wire(0)
+		r.SentAt, (*r.Steps)[0].StartedAt = c.sentAt.UTC(), c.startedAt
+		require.Equal(t, http.StatusOK, s.report(r).status)
+
+		work := s.read()
+		require.Len(t, work.Steps, 1)
+		_, err := json.Marshal(work.Steps[0].StartedAt.UTC())
+		assert.NoError(t, err, c.startedAt.String())
+	}
 }

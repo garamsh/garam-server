@@ -35,6 +35,16 @@ var (
 // errReportBody is a report past the bound on a request's body.
 var errReportBody = errorx.New(errorx.KindInvalidArgument, "the report is larger than 1 MiB")
 
+// errReportUnread is a report that is not one the contract describes.
+var errReportUnread = errorx.New(errorx.KindInvalidArgument, "the report could not be read")
+
+// The times a moved time is held between: a year outside them has no
+// form in an answer.
+var (
+	firstTime = time.Unix(0, 0).UTC()
+	lastTime  = time.Date(9999, time.December, 1, 0, 0, 0, 0, time.UTC)
+)
+
 // ReportBotChatWork keeps what a bot's process tells of the work of a
 // chat turn it was handed, and answers the turn's state (ADR-0418
 // decision 3). It authenticates as PollBotChat does, on a bound of its
@@ -51,7 +61,9 @@ func (s *Server) ReportBotChatWork(w http.ResponseWriter, r *http.Request, botGR
 			writeErrorStatus(w, http.StatusRequestEntityTooLarge, errReportBody)
 			return
 		}
-		writeError(w, errorx.Wrap(err, "report", errorx.KindInvalidArgument))
+		// A decoder's error quotes the value it could not read, which
+		// would reach the request log: a report's words never do.
+		writeError(w, errReportUnread)
 		return
 	}
 	report, err := workReport(submitted, time.Now())
@@ -136,7 +148,16 @@ func workReport(submitted machinegen.BotChatWorkReport, now time.Time) (chat.Wor
 		return invalid("sentAt is required")
 	}
 	ahead := now.Sub(submitted.SentAt)
-	ours := func(t time.Time) time.Time { return t.Add(ahead) }
+	ours := func(t time.Time) time.Time {
+		moved := t.Add(ahead)
+		switch {
+		case moved.Before(firstTime):
+			return firstTime
+		case moved.After(lastTime):
+			return lastTime
+		}
+		return moved
+	}
 	out := chat.WorkReport{Claim: submitted.ClaimId, Name: submitted.Name, Failed: submitted.Failed}
 	if submitted.NewsAt != nil {
 		at := ours(*submitted.NewsAt)
