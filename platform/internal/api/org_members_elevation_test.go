@@ -10,17 +10,23 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
+	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // inviterFixture is memberFixture where the plain member also holds a
 // permit of iam:org.invite and one of iam:org.update, which the
 // administrator holds by role: a question asked without the
 // permits is allowed the administrator and refused the member.
-func inviterFixture(t *testing.T) *memberFixture {
+func inviterFixture(t *testing.T, roles ...permission) *memberFixture {
 	t.Helper()
 	m := newMemberFixture(t)
+	m.permitMore(roles...)
 	byRole := slices.Clone(m.perms)
-	byPermit := []permission{{m.memberG, org.ActionOrgInvite}, {m.memberG, org.ActionOrgUpdate}}
+	byPermit := []permission{
+		{m.memberG, org.ActionOrgInvite}, {m.memberG, org.ActionOrgUpdate},
+		{m.memberG, org.ActionGroupMemberAdd}, {m.memberG, org.ActionPolicyAttach},
+	}
 	m.decisions.ExpectedCalls = nil
 	m.answers(func(q policydecision.Question) (bool, error) {
 		asked := permission{q.Subject, q.Action}
@@ -61,4 +67,27 @@ func TestMembers_AnAdministratorReachesAdministrators(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	rec = m.do(t, "DELETE", m.path(m.memberG), "", m.admin)
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+}
+
+func TestAddGroupMember_APermitDoesNotReachAnAdministratorsTeam(t *testing.T) {
+	owner, admin := grn.New("root", user.ServiceType, "owner-sub"), grn.New("root", user.ServiceType, "admin-sub")
+	var roles []permission
+	for _, who := range []grn.GRN{owner, admin} {
+		for _, action := range []string{org.ActionGroupCreate, org.ActionGroupMemberAdd, org.ActionPolicyAttach} {
+			roles = append(roles, permission{who, action})
+		}
+	}
+	m := inviterFixture(t, roles...)
+	orgGRN := grn.Org(m.slug)
+	add := func(name, role string, cookie *http.Cookie) int {
+		team := createGroup(t, m.fixture, m.owner, m.slug, name)
+		rec := m.do(t, "PUT", "/orgs/"+m.slug+"/groups/"+team+"/grants",
+			`{"resourceGrn":"`+orgGRN.String()+`","role":"`+role+`"}`, m.owner)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return m.do(t, "POST", "/orgs/"+m.slug+"/groups/"+team+"/members",
+			`{"memberGrn":"`+m.memberG.String()+`"}`, cookie).Code
+	}
+	assert.Equal(t, http.StatusForbidden, add("leads", "admin", m.member), "a permit, to a team that is an administrator")
+	assert.Equal(t, http.StatusNoContent, add("crew", "member", m.member), "control: the permit adds to a member's team")
+	assert.Equal(t, http.StatusNoContent, add("heads", "admin", m.admin))
 }

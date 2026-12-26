@@ -20,8 +20,9 @@
    organization's permits left out** (ADR-0175), of the caller and of a
    bot's owner. So it is asked by inviting to such a role, by giving one
    through `updateOrgMember`, oneself included, and by changing,
-   suspending, resuming or removing whoever holds one. A delegated token
-   must carry the action too.
+   suspending, resuming or removing whoever holds one, and of adding a
+   member to a team that holds an `admin` grant. A delegated token must
+   carry the action too.
 2. **A member stays as it was.** Inviting to the member role asks
    `iam:org.invite` alone, and so does suspending or removing a member.
 3. **What asks `iam:org.delete` stands.** Granting ownership, touching

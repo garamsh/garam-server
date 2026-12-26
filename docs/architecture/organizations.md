@@ -196,8 +196,8 @@ membership alone to leave. A role above member is granted or touched on
 `iam:org.update` besides, asked with the organization's permits left out
 ([ADR-0436](./adr/0436-a-role-above-member-is-granted-and-touched-on-a-roles-own-authority-never-on-a-permits.md)):
 inviting to one, giving one, and changing, suspending, resuming or
-removing whoever holds one. So a permit of `iam:org.invite` reaches
-members alone. An invitation is asked about when it is made and not when
+removing whoever holds one, and adding a member to a team that holds an
+`admin` grant. So a permit of `iam:org.invite` reaches members alone. An invitation is asked about when it is made and not when
 it is accepted. Removal takes the member's group and project
 rows of the org with the membership, in one transaction. The store locks
 the org row before it counts owners, so the last owner cannot be
