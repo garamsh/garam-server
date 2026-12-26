@@ -45,13 +45,15 @@ func (q *Queries) CountWaiting(ctx context.Context, arg CountWaitingParams) (Cou
 }
 
 const getAnswer = `-- name: GetAnswer :one
-SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id = $1 AND m.direction = 'out'
 `
 
 type GetAnswerRow struct {
 	TeamMailRead TeamMailRead
 	Body         string
+	BodySealed   []byte
+	KeyVersion   int32
 }
 
 func (q *Queries) GetAnswer(ctx context.Context, id string) (GetAnswerRow, error) {
@@ -86,12 +88,14 @@ func (q *Queries) GetAnswer(ctx context.Context, id string) (GetAnswerRow, error
 		&i.TeamMailRead.ViaBot,
 		&i.TeamMailRead.HolderBot,
 		&i.Body,
+		&i.BodySealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
 
 const getPiece = `-- name: GetPiece :one
-SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id = $1 AND m.org_grn = $2 AND m.direction = 'in'
 `
 
@@ -103,6 +107,8 @@ type GetPieceParams struct {
 type GetPieceRow struct {
 	TeamMailRead TeamMailRead
 	Body         string
+	BodySealed   []byte
+	KeyVersion   int32
 }
 
 func (q *Queries) GetPiece(ctx context.Context, arg GetPieceParams) (GetPieceRow, error) {
@@ -137,6 +143,8 @@ func (q *Queries) GetPiece(ctx context.Context, arg GetPieceParams) (GetPieceRow
 		&i.TeamMailRead.ViaBot,
 		&i.TeamMailRead.HolderBot,
 		&i.Body,
+		&i.BodySealed,
+		&i.KeyVersion,
 	)
 	return i, err
 }
@@ -158,37 +166,50 @@ func (q *Queries) HoldPiece(ctx context.Context, arg HoldPieceParams) error {
 }
 
 const insertAnswer = `-- name: InsertAnswer :one
-INSERT INTO team_mail (org_grn, team_grn, team_name, direction, writer_grn, for_grn, body, in_reply_to)
-SELECT m.org_grn, m.team_grn, coalesce(g.name, m.team_name), 'out', $1::text, m.writer_grn, $2, m.id
+INSERT INTO team_mail (id, org_grn, team_grn, team_name, direction, writer_grn, for_grn, body, body_sealed, key_version, in_reply_to)
+SELECT $1::text, m.org_grn, m.team_grn, coalesce(g.name, m.team_name), 'out', $2::text, m.writer_grn, $3, $4, $5, m.id
 FROM team_mail m LEFT JOIN groups g ON g.grn = m.team_grn
-WHERE m.id = $3
+WHERE m.id = $6
 RETURNING id
 `
 
 type InsertAnswerParams struct {
-	WriterGrn string
-	Body      string
-	ID        string
+	ID         string
+	WriterGrn  string
+	Body       string
+	BodySealed []byte
+	KeyVersion int32
+	Piece      string
 }
 
 func (q *Queries) InsertAnswer(ctx context.Context, arg InsertAnswerParams) (string, error) {
-	row := q.db.QueryRow(ctx, insertAnswer, arg.WriterGrn, arg.Body, arg.ID)
+	row := q.db.QueryRow(ctx, insertAnswer,
+		arg.ID,
+		arg.WriterGrn,
+		arg.Body,
+		arg.BodySealed,
+		arg.KeyVersion,
+		arg.Piece,
+	)
 	var id string
 	err := row.Scan(&id)
 	return id, err
 }
 
 const insertPiece = `-- name: InsertPiece :one
-INSERT INTO team_mail (org_grn, team_grn, team_name, direction, writer_grn, body, in_reply_to, received, via_grn, via_contact)
-SELECT g.org_grn, g.grn, g.name, 'in', $1::text, $2, $3, $4::text,
-       $5, $6
-FROM groups g WHERE g.grn = $7 AND g.org_grn = $8
+INSERT INTO team_mail (id, org_grn, team_grn, team_name, direction, writer_grn, body, body_sealed, key_version, in_reply_to, received, via_grn, via_contact)
+SELECT $1::text, g.org_grn, g.grn, g.name, 'in', $2::text, $3, $4, $5, $6, $7::text,
+       $8, $9
+FROM groups g WHERE g.grn = $10 AND g.org_grn = $11
 RETURNING id
 `
 
 type InsertPieceParams struct {
+	ID         string
 	WriterGrn  string
 	Body       string
+	BodySealed []byte
+	KeyVersion int32
 	InReplyTo  pgtype.Text
 	Received   string
 	ViaGrn     pgtype.Text
@@ -199,8 +220,11 @@ type InsertPieceParams struct {
 
 func (q *Queries) InsertPiece(ctx context.Context, arg InsertPieceParams) (string, error) {
 	row := q.db.QueryRow(ctx, insertPiece,
+		arg.ID,
 		arg.WriterGrn,
 		arg.Body,
+		arg.BodySealed,
+		arg.KeyVersion,
 		arg.InReplyTo,
 		arg.Received,
 		arg.ViaGrn,
@@ -266,7 +290,7 @@ func (q *Queries) ListAdmins(ctx context.Context, orgGrn string) ([]string, erro
 }
 
 const listAnswersWaiting = `-- name: ListAnswersWaiting :many
-SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = $1::text AND o.direction = 'out' AND o.org_grn = $2 AND o.taken_at IS NULL
@@ -287,6 +311,8 @@ type ListAnswersWaitingParams struct {
 type ListAnswersWaitingRow struct {
 	TeamMailRead TeamMailRead
 	Body         string
+	BodySealed   []byte
+	KeyVersion   int32
 }
 
 func (q *Queries) ListAnswersWaiting(ctx context.Context, arg ListAnswersWaitingParams) ([]ListAnswersWaitingRow, error) {
@@ -333,6 +359,8 @@ func (q *Queries) ListAnswersWaiting(ctx context.Context, arg ListAnswersWaiting
 			&i.TeamMailRead.ViaBot,
 			&i.TeamMailRead.HolderBot,
 			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -345,7 +373,7 @@ func (q *Queries) ListAnswersWaiting(ctx context.Context, arg ListAnswersWaiting
 }
 
 const listBodies = `-- name: ListBodies :many
-SELECT id, body FROM team_mail WHERE org_grn = $1 AND id = ANY($2::text[])
+SELECT id, body, body_sealed, key_version FROM team_mail WHERE org_grn = $1 AND id = ANY($2::text[])
 `
 
 type ListBodiesParams struct {
@@ -354,8 +382,10 @@ type ListBodiesParams struct {
 }
 
 type ListBodiesRow struct {
-	ID   string
-	Body string
+	ID         string
+	Body       string
+	BodySealed []byte
+	KeyVersion int32
 }
 
 func (q *Queries) ListBodies(ctx context.Context, arg ListBodiesParams) ([]ListBodiesRow, error) {
@@ -367,7 +397,12 @@ func (q *Queries) ListBodies(ctx context.Context, arg ListBodiesParams) ([]ListB
 	var items []ListBodiesRow
 	for rows.Next() {
 		var i ListBodiesRow
-		if err := rows.Scan(&i.ID, &i.Body); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -428,7 +463,7 @@ func (q *Queries) ListPlaces(ctx context.Context, orgGrn string) ([]ListPlacesRo
 }
 
 const listReplies = `-- name: ListReplies :many
-SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body FROM team_mail_read m JOIN team_mail b ON b.id = m.id
+SELECT m.id, m.org_grn, m.team_grn, m.team_name, m.direction, m.writer_grn, m.writer_person_name, m.writer_bot_name, m.writer_owner, m.by_garam, m.for_grn, m.in_reply_to, m.created_at, m.received, m.via_grn, m.via_contact, m.via_receives, m.via_owner, m.holder_grn, m.holder_person_name, m.holder_bot_name, m.held_at, m.answered_at, m.taken_at, m.writer_seat, m.via_bot, m.holder_bot, b.body, b.body_sealed, b.key_version FROM team_mail_read m JOIN team_mail b ON b.id = m.id
 WHERE m.id IN (
     SELECT o.id FROM team_mail o
     WHERE o.for_grn = $1::text AND o.direction = 'out'
@@ -449,6 +484,8 @@ type ListRepliesParams struct {
 type ListRepliesRow struct {
 	TeamMailRead TeamMailRead
 	Body         string
+	BodySealed   []byte
+	KeyVersion   int32
 }
 
 func (q *Queries) ListReplies(ctx context.Context, arg ListRepliesParams) ([]ListRepliesRow, error) {
@@ -494,6 +531,8 @@ func (q *Queries) ListReplies(ctx context.Context, arg ListRepliesParams) ([]Lis
 			&i.TeamMailRead.ViaBot,
 			&i.TeamMailRead.HolderBot,
 			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
 		); err != nil {
 			return nil, err
 		}

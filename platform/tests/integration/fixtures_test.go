@@ -670,6 +670,7 @@ func machineListenerDeciding(t *testing.T, p *pgxpool.Pool, sealer ca.Sealer, si
 	t.Helper()
 	presented := loopbackCertificate(t)
 	srv, err := cli.NewMachineServer(p, cli.MachineConfig{
+		SpaceKeys:        keySpace(t, p),
 		Sealer:           sealer,
 		SigningCustodian: signing,
 		Issuer:           testIssuer,

@@ -275,13 +275,13 @@ func TestBotSeatAPI_AStopMovesNoTaskTwice(t *testing.T) {
 		}
 		return n
 	}
-	w.srv.WithSeats(&stopping{Store: seatpg.New(w.pool)})
+	w.srv.WithSeats(&stopping{Store: seatpg.New(w.pool, keySpace(t, w.pool))})
 	stop := w.moving()
 	require.Eventually(t, func() bool { return given() == 2 }, 20*time.Second, 20*time.Millisecond)
 	stop()
 	assert.Equal(t, 2, given(), "it is held for whoever goes on")
 
-	w.srv.WithSeats(seatpg.New(w.pool))
+	w.srv.WithSeats(seatpg.New(w.pool, keySpace(t, w.pool)))
 	w.moving()
 	// The stop may have cut off a take that the database still makes, and
 	// that holds the seat anew, so it is made due until it is moved.
@@ -405,7 +405,7 @@ func TestBotSeatAPI_AStopKeepsNobodyFromBeingTold(t *testing.T) {
 	id := w.ok(http.StatusCreated, "dee", http.MethodPost, tasks, map[string]any{"title": "Plan", "assignee": address, "parent": w.page("Board", "page")["id"]})["page"].(string)
 	w.listOnly(id)
 	w.ok(http.StatusNoContent, "max", http.MethodDelete, seat+"?version=1", nil)
-	w.srv.WithSeats(&stopping{Store: seatpg.New(w.pool), past: 1})
+	w.srv.WithSeats(&stopping{Store: seatpg.New(w.pool, keySpace(t, w.pool)), past: 1})
 	stop := w.moving()
 	nobody := func() bool {
 		return w.ok(http.StatusOK, "ada", http.MethodGet, pages+"/"+id, nil)["properties"].(map[string]any)["assignee"] == nil
@@ -414,7 +414,7 @@ func TestBotSeatAPI_AStopKeepsNobodyFromBeingTold(t *testing.T) {
 	stop()
 	assert.Empty(t, w.told("dee", address))
 
-	w.srv.WithSeats(seatpg.New(w.pool))
+	w.srv.WithSeats(seatpg.New(w.pool, keySpace(t, w.pool)))
 	w.moving()
 	soon := func() bool {
 		execSQL(t, w.pool, `UPDATE bot_seat_task_moves SET due_at = now()`)
@@ -481,7 +481,7 @@ func TestBotSeatAPI_ARightThatIsGoneSharesNoMorePages(t *testing.T) {
 	ids := []string{w.given("One", "", address), w.given("Two", "", address), w.given("Three", "", address)}
 	slices.Sort(ids)
 	bot := w.accept("bob", w.ask("oli", address, "bob"))
-	w.srv.WithSeats(&revoking{Store: seatpg.New(w.pool), revoke: func() {
+	w.srv.WithSeats(&revoking{Store: seatpg.New(w.pool, keySpace(t, w.pool)), revoke: func() {
 		w.ok(http.StatusOK, "ada", http.MethodPatch, acmeAPI+"/members/"+url.PathEscape(w.user("oli").String()), map[string]any{"role": "member"})
 	}})
 	w.moving()

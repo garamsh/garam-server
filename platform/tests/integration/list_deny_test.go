@@ -87,7 +87,7 @@ func newListStack(t *testing.T) *listStack {
 	srv := api.NewServer(users, orgs, s.bots, nil, nil,
 		authnpg.NewSessionStore(p), nil, nil, nil, nil, decisions, cli.NewAuthorityService(p, decisions),
 		api.Config{SessionTTL: time.Hour}).WithPolicyRelay(s.relay).
-		WithTeamMail(teammail.NewService(teammailpg.New(p)))
+		WithTeamMail(teammail.NewService(teammailpg.New(p, keySpace(t, p))))
 	browser := httptest.NewServer(apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError}))
 	t.Cleanup(browser.Close)
 	s.url = browser.URL

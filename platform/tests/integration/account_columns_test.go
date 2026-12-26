@@ -14,7 +14,7 @@ bot_chat_works: name
 bot_work_names: entry_id owner_grn bot_grn state name_sealed
 bot_work_pcs: owner_grn
 bot_memory_owners: owner_grn bot_grn
-bot_seat_mail: person_grn from_bot_grn body
+bot_seat_mail: person_grn from_bot_grn body body_sealed
 bot_seats: pc_id pc_name bot_grn
 bot_switch_offs: bot_grn
 connection_flows: user_grn state_hash sealed_verifier
@@ -37,7 +37,7 @@ known_browsers: token_hash kind value_hash
 oauth_authorization_codes: code_hash client_id redirect_uri
     code_challenge nonce scope
 org_chat_reads: reader_grn
-org_chat_settings: owner_grn name
+org_chat_settings: owner_grn name name_sealed
 org_mail_recipients: user_grn
 org_skill_acceptances: bot_grn accepted_by
 org_members: user_grn role
@@ -50,7 +50,7 @@ preview_sessions: user_grn token_hash code_hash
 project_members: member_grn
 registered_bot_access_traces: bot_grn actor target
 registered_bot_credentials: bot_grn token_hash
-registered_bot_mail: person_grn from_bot_grn bot_grn body
+registered_bot_mail: person_grn from_bot_grn bot_grn body body_sealed
 registered_bots: owner_grn grn name soul engine company model job
 sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
 sign_in_addresses: user_grn address_hash
@@ -121,7 +121,7 @@ installations: created_by
 instances: created_by
 invitations: created_by accepted_by email_hash
 mail_suppressions: address_hash
-messages: sender_grn recipient_grn body
+messages: sender_grn recipient_grn body body_sealed
 operation_authorities: actor_grn
 operator_delegation_controllers: controller_grn
 operator_delegations: granted_by
@@ -130,8 +130,8 @@ operators: registered_by
 org_chat_reads: conversation
 org_chat_settings: conversation
 org_deletions: member_grns
-org_mail: sender_grn subject body
-org_messages: sender_grn recipient_grn body
+org_mail: sender_grn subject body subject_sealed body_sealed
+org_messages: sender_grn recipient_grn body body_sealed
 org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
 policy_outbox: entity_id
@@ -145,7 +145,7 @@ org_skills: changed_by
 store_files: owner_grn name data
 store_order_messages: author_grn body
 store_orders: placed_by_grn for_grn title request result
-team_mail: team_name body
+team_mail: team_name body body_sealed
 `
 
 // columnsOfNobody say nothing of a person: they name an organization, a

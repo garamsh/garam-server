@@ -24,7 +24,7 @@ import (
 func TestOrgEventStore_EventsAndMailHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "orgevent")
-	store := orgeventpg.New(w.pool)
+	store := orgeventpg.New(w.pool, keySpace(t, w.pool))
 
 	b, err := w.store.Request(ctx, w.org, w.owner, offer)
 	require.NoError(t, err)

@@ -100,16 +100,17 @@ SELECT COALESCE(bot_mail_org(@bot::text), '')::text AS org_grn;
 -- name: SendRegisteredBotMail :one
 -- Mail from a member, or from another bot of the same organization,
 -- which answers the mail in_reply_to names where it names one.
-INSERT INTO registered_bot_mail (bot_grn, person_grn, from_bot_grn, direction, body, in_reply_to)
-SELECT @bot_grn::text, sqlc.narg('person_grn')::text, sqlc.narg('from_bot_grn')::text, 'in', @body::text, sqlc.narg('in_reply_to')::text
+INSERT INTO registered_bot_mail (id, bot_grn, person_grn, from_bot_grn, direction, body, body_sealed, key_version, in_reply_to)
+SELECT @id::text, @bot_grn::text, sqlc.narg('person_grn')::text, sqlc.narg('from_bot_grn')::text, 'in',
+    @body::text, @body_sealed::bytea, @key_version::integer, sqlc.narg('in_reply_to')::text
 WHERE bot_mail_org(@bot_grn) IS NOT NULL
   AND (sqlc.narg('from_bot_grn')::text IS NULL OR bot_mail_org(sqlc.narg('from_bot_grn')) = bot_mail_org(@bot_grn))
   AND (SELECT count(*) FROM registered_bot_mail w
        WHERE w.bot_grn = @bot_grn AND w.direction = 'in' AND w.taken_at IS NULL) < @max_waiting::bigint
-RETURNING id, bot_grn, COALESCE(person_grn, from_bot_grn)::text AS writer_grn, direction, body, in_reply_to, created_at;
+RETURNING created_at;
 
 -- name: ListWaitingMailOfBot :many
-SELECT m.id, m.bot_grn, COALESCE(m.person_grn, m.from_bot_grn)::text AS writer_grn, m.direction, m.body, m.in_reply_to, m.created_at
+SELECT m.*
 FROM registered_bot_mail m
 WHERE m.bot_grn = @bot_grn AND m.direction = 'in' AND m.taken_at IS NULL
   AND (EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn)
@@ -126,7 +127,7 @@ RETURNING m.id;
 -- name: GetMailOfBot :one
 -- One piece of mail the bot holds, taken or not, whose writer is still
 -- of its organization.
-SELECT m.id, m.bot_grn, COALESCE(m.person_grn, m.from_bot_grn)::text AS writer_grn, m.direction, m.body, m.in_reply_to, m.created_at
+SELECT m.*
 FROM registered_bot_mail m
 WHERE m.id = @id AND m.bot_grn = @bot_grn AND m.direction = 'in'
   AND (EXISTS (SELECT 1 FROM org_members s WHERE s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn)
@@ -135,15 +136,15 @@ WHERE m.id = @id AND m.bot_grn = @bot_grn AND m.direction = 'in'
 -- name: ReplyRegisteredBotMail :one
 -- The bot's answer to a member. An answer to a bot is mail for it,
 -- which SendRegisteredBotMail stores.
-INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body, in_reply_to)
-SELECT m.bot_grn, m.person_grn, 'out', @body, m.id
+INSERT INTO registered_bot_mail (id, bot_grn, person_grn, direction, body, body_sealed, key_version, in_reply_to)
+SELECT @id::text, m.bot_grn, m.person_grn, 'out', @body::text, @body_sealed::bytea, @key_version::integer, m.id
 FROM registered_bot_mail m
 JOIN org_members s ON s.org_grn = bot_mail_org(m.bot_grn) AND s.user_grn = m.person_grn
-WHERE m.id = @id AND m.direction = 'in' AND m.bot_grn = @bot_grn
-RETURNING id, bot_grn, COALESCE(person_grn, from_bot_grn)::text AS writer_grn, direction, body, in_reply_to, created_at;
+WHERE m.id = @in_reply_to AND m.direction = 'in' AND m.bot_grn = @bot_grn
+RETURNING created_at;
 
 -- name: ListRegisteredBotReplies :many
-SELECT id, bot_grn, COALESCE(person_grn, from_bot_grn)::text AS writer_grn, direction, body, in_reply_to, created_at
+SELECT m.*
 FROM registered_bot_mail m
 WHERE m.person_grn = @person_grn::text AND m.direction = 'out'
   AND (m.created_at < @before OR (m.created_at = @before AND m.id > @after_id::text))

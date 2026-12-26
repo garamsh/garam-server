@@ -215,9 +215,8 @@ func (s *Store) over(ctx context.Context, org grn.GRN, what seat.Step, by, membe
 			return err
 		}
 		if what == seat.Decline {
-			err := t.q.TellDeclined(ctx, db.TellDeclinedParams{SeatGrn: held.Grn, MemberGrn: q.MemberGrn})
-			if err != nil {
-				return pgxerr.Classify(err, "tell who answers for the seat", nil, nil)
+			if err := t.tellDeclined(ctx, held.Grn, q.MemberGrn); err != nil {
+				return err
 			}
 		}
 		if err := t.leave(ctx, held.Grn, to); err != nil {
@@ -225,6 +224,24 @@ func (s *Store) over(ctx context.Context, org grn.GRN, what seat.Step, by, membe
 		}
 		return t.endRegistration(ctx, q.BotGrn)
 	})
+}
+
+// tellDeclined tells who answers for a seat that member declined it.
+func (t step) tellDeclined(ctx context.Context, address, member string) error {
+	seatGRN, err := parse(address)
+	if err != nil {
+		return err
+	}
+	told, err := t.q.DeclinedToTell(ctx, db.DeclinedToTellParams{SeatGrn: address, MemberGrn: member})
+	if err != nil {
+		return pgxerr.Classify(err, "read who answers for the seat", nil, nil)
+	}
+	for _, who := range told {
+		if err := tell(ctx, t.q, t.keys, seatGRN, who.UserGrn, seat.Declined(who.Nickname, who.Seat)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Accept implements seat.Store.

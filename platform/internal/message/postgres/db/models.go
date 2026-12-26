@@ -23,6 +23,8 @@ type Message struct {
 	Author         string
 	ClaimHolder    pgtype.Text
 	Traceparent    pgtype.Text
+	BodySealed     []byte
+	KeyVersion     int32
 }
 
 type MessageSigningKey struct {
