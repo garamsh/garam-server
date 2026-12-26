@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
+import { newestMessage, type Newest } from "@/features/orgs/actions";
+
 import { useConnection } from "./keep-thread";
-import { newestMessage, type Newest } from "./newest-message";
 
 /** How often a conversation is asked after in the minute after a send. */
 export const JUST_SENT_MS = 2_000;
