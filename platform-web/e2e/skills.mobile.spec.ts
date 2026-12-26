@@ -9,7 +9,10 @@ test("the skill library's title row is the one bar on a phone", async ({
   await page.goto("/console/skills");
   await expectHydrated(page);
 
-  await expect(page.getByText("Skills", { exact: true })).toHaveCount(1);
+  // Hidden words stay in the document, so only what is drawn counts.
+  await expect(
+    page.getByText("Skills", { exact: true }).filter({ visible: true }),
+  ).toHaveCount(1);
   await page
     .locator("header[data-own-bar]")
     .getByRole("button")
