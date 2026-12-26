@@ -6,7 +6,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ChoiceCard } from "./choice-card";
 import { CodePanel } from "./code-panel";
-import type { CheckOutcome, EditorNames, PolicyDraft } from "./model";
+import type { Choices, CheckOutcome, EditorNames, PolicyDraft } from "./model";
 import { useDraft } from "./use-draft";
 import { describe } from "./words";
 
@@ -18,6 +18,8 @@ type EditorState = {
   callOut: () => void;
   text: string;
   sentence?: string;
+  /** The choices shown, where the text can be shown as choices. */
+  choices?: Choices;
 };
 
 /**
@@ -64,6 +66,7 @@ export function PolicyEditor({
     callOut: () => setAsked(true),
     text,
     sentence,
+    choices: shown?.choices,
   };
 
   return (
