@@ -676,7 +676,10 @@ page nothing narrows, and that what a page says is sealed
   - Giving a task shares its page alone with an assignee who may not
     write it, and needs `document.manage` for that, in a revert and a
     take-back too ([authz.md](./authz.md)). A task under no page is shared with its
-    maker and its assignee alone.
+    maker and its assignee alone. For a bot its organization runs, the
+    person whose chat turns it holds stands in for the maker's owner
+    and is its `requested_by`, where that is one person who may make a
+    page ([ADR-0434](./adr/0434-a-bot-its-organization-runs-makes-a-task-under-no-page-for-whoever-asked-it-in-the-chat.md)).
   - The tasks that name a person in all their organizations are one
     list, and their notices another. Both leave out a page they may not
     read, and count without it. No change of a page wakes a bot, which

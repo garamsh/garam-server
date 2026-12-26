@@ -384,6 +384,10 @@ type TaskDraft struct {
 	// Listed is who the page is shared with where it stands at the top,
 	// reached by them alone.
 	Listed []ShareDraft
+	// Asker is the person Listed gives the page to manage for having
+	// asked in the chat (ADR-0434), empty where its maker or the maker's
+	// owner manages it. The write holds them to being active still.
+	Asker string
 }
 
 // Start is the new page n as the task d says, given by its maker.
