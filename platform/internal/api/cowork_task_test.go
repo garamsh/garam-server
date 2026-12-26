@@ -218,7 +218,9 @@ func (s *botCowork) DeferTask(_ context.Context, _ grn.GRN, _, id string, until 
 func (s *botCowork) Tasks(_ context.Context, org grn.GRN, _ string, ids []string) ([]document.TaskPage, error) {
 	out := []document.TaskPage{}
 	for _, id := range ids {
+		s.logs.Lock()
 		s.opened = append(s.opened, id)
+		s.logs.Unlock()
 		n, ok := s.nodes[id]
 		if !ok || !document.TaskOf(n).Is() || n.TrashedAt != nil {
 			continue
