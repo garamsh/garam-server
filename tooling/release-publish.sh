@@ -71,8 +71,10 @@ case $status in
 esac
 
 # A versioned file never changes, so it is cached for a year; the index
-# changes in place, so it is cached for a minute.
+# changes in place, so it is cached for a minute. The storage takes only
+# so many requests at once.
 aws configure set default.s3.addressing_style path
+aws configure set default.s3.max_concurrent_requests 4
 for file in "$dist"/*; do
 	aws --endpoint-url "$RELEASES_ENDPOINT" s3 cp "$file" "s3://$RELEASES_BUCKET/garam/$version/${file##*/}" \
 		--cache-control 'public, max-age=31536000, immutable'
