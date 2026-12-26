@@ -109,7 +109,7 @@ export default async function RegisteredBotPage({ params }: Params) {
         </Link>
       </PageHeader>
       <p>
-        {t("registeredBots.colOwner")}: {registered.owner.name} ·{" "}
+        {t("registeredBots.colOwner")}: {registered.owner.name},{" "}
         {t("registeredBots.colState")}:{" "}
         {t(`registeredBots.state.${registered.state}`)}
       </p>

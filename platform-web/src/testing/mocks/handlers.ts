@@ -823,7 +823,7 @@ export const handlers = [
   http.get(`${API_URL}/v1/orgs/:org/chat/cards`, () =>
     HttpResponse.json({ cards: [] }),
   ),
-  http.get(`${API_URL}/v1/me/chat/cards`, () =>
+  http.get(`${API_URL}/v1/me/chat-cards`, () =>
     HttpResponse.json({ cards: [] }),
   ),
   // A server that holds no tasks, until a test says one does.

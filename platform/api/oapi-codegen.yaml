@@ -6,8 +6,3 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
-  # Routes that no handler serves yet: each leaves this list as it is
-  # implemented.
-  exclude-operation-ids:
-    # Trying a permit or guardrail without storing it.
-    - tryIamPolicy

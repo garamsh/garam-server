@@ -137,7 +137,7 @@ export default async function HomePage({ params }: Params) {
     <div className="flex max-w-3xl flex-col gap-8">
       <PageHeader
         title={org.data.name}
-        description={counts.length > 0 ? counts.join(" · ") : undefined}
+        description={counts.length > 0 ? counts.join(", ") : undefined}
       />
       {rows.length > 0 && (
         <ul aria-label={t("home.today")} className="flex flex-col gap-2">

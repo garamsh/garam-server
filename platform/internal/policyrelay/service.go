@@ -176,6 +176,10 @@ type Service interface {
 	// choices, storing nothing. The service decides whether the writer
 	// may write the kind.
 	Check(ctx context.Context, writer, org grn.GRN, kind Kind, draft Draft) (Report, error)
+	// Try says what a draft that is not stored would decide for one
+	// subject, now and with it in force. The service decides what the
+	// writer may ask about, and records the trial.
+	Try(ctx context.Context, writer, org grn.GRN, trial Trial) (TrialResult, error)
 	// Activate makes the default version the policy's decision.
 	Activate(ctx context.Context, w Write) error
 	// RollBack makes an earlier version the default.

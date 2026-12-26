@@ -26,7 +26,7 @@ describe("TypedConfirm", () => {
       </LocaleProvider>,
     );
     expect(screen.getByText(/확인하려면/)).toHaveTextContent(
-      "확인하려면 acme를 입력하세요",
+      "확인하려면 이름을 입력하세요: acme",
     );
   });
 
