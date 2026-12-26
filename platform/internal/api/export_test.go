@@ -45,7 +45,7 @@ func (s *Server) AuthorizedCaller(r *http.Request, org, target grn.GRN, u *user.
 
 // HoldPresenceStream takes one of who's streams of org.
 func (s *Server) HoldPresenceStream(who, org grn.GRN) (func(), bool) {
-	return s.presenceStream.hold(who, org)
+	return s.presenceStream.streams.hold(who, org)
 }
 
 // SetOrgReadWithin sets the time one organization of a list has to

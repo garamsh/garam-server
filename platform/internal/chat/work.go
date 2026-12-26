@@ -214,6 +214,13 @@ func (r WorkReport) Sized() WorkReport {
 			out, cut := cutOutput(*s.Output, s.Cut)
 			s.Output, s.Cut = &out, &cut
 		}
+		// A reader cuts the output at the cut's place, which must lie
+		// within it.
+		if s.Output != nil && s.Cut != nil {
+			cut := *s.Cut
+			cut.At = len(cutBytes(*s.Output, max(cut.At, 0)))
+			s.Cut = &cut
+		}
 		steps[i] = s
 	}
 	r.Steps = steps

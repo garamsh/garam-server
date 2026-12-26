@@ -257,7 +257,7 @@ func (s *Server) exchangeSessionToken(w http.ResponseWriter, r *http.Request, fo
 	writeJSON(w, http.StatusOK, apigen.TokenExchangeResponse{
 		AccessToken:     exchanged.Token,
 		IssuedTokenType: apigen.TokenExchangeResponseIssuedTokenType(identity.TokenTypeAccessToken),
-		TokenType:       "Bearer",
+		TokenType:       exchanged.Type,
 		ExpiresIn:       exchanged.ExpiresIn,
 	})
 }

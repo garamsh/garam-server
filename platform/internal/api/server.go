@@ -137,7 +137,9 @@ type Server struct {
 	// presenceStream is what streamPresence follows, nil where the
 	// server follows none.
 	presenceStream *presenceStream
-	cowork         document.NodeStore
+	// works are the works of chat turns, nil where the server keeps none.
+	works  *workViews
+	cowork document.NodeStore
 	// titles holds the pages' titles a status names.
 	titles pageTitles
 	// orgReadWithin is the time one organization of a list has, zero for

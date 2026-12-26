@@ -191,7 +191,7 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL)::boolean AS unanswered;
+RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
 
 -- name: EndChatTurn :one
 -- Completes the turn id of the bot now, whatever holds it, answering
@@ -203,13 +203,13 @@ WITH target AS (
 )
 UPDATE bot_chat_turns t SET completed_at = coalesce(t.completed_at, now())
 FROM target WHERE t.id = target.id
-RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL)::boolean AS unanswered;
+RETURNING t.id, t.org_grn, (target.opening AND t.reply_id IS NULL AND t.stopped_at IS NULL)::boolean AS unanswered;
 
 -- name: SpentChatTurns :many
 -- The bot's turns that spent their attempts, their last hand-out lapsed
 -- and none acknowledged: no poll hands them out again.
 SELECT id FROM bot_chat_turns
-WHERE bot_grn = @bot_grn AND completed_at IS NULL
+WHERE bot_grn = @bot_grn AND completed_at IS NULL AND stopped_at IS NULL
   AND attempts >= @max_attempts AND claim_expires_at <= now()
 ORDER BY message_seq;
 
@@ -581,3 +581,79 @@ SELECT true FROM bot_chat_gone_turns WHERE turn_id = @turn_id AND bot_grn = @bot
 
 -- name: ForgetGoneTurns :exec
 DELETE FROM bot_chat_gone_turns WHERE gone_at < now() - @kept::interval;
+
+-- name: ViewWorks :many
+-- The works of the turns a person gave the bots, the latest first: the
+-- open ones, and of those that ended the ones a report or a stop left
+-- something of. A work is that of the turn's present hand-out.
+SELECT c.id AS turn_id, c.message_id, c.message_seq, c.bot_grn, m.sent_at,
+    (CASE
+        WHEN c.stopped_at IS NOT NULL THEN 'stopped'
+        WHEN c.completed_at IS NULL AND c.claim_id IS NULL THEN 'waiting'
+        WHEN c.completed_at IS NULL THEN 'running'
+        WHEN w.failed OR c.reply_is_notice OR c.reply_id IS NULL THEN 'failed'
+        ELSE 'done'
+    END)::text AS state,
+    (CASE WHEN c.reply_is_notice THEN NULL ELSE c.reply_id END)::uuid AS answer_id,
+    (CASE WHEN c.stopped_at IS NOT NULL THEN c.stopped_at ELSE c.completed_at END)::timestamptz AS ended_at,
+    w.key_version, w.name, w.started_at, w.news_at, w.done, w.total,
+    COALESCE(w.failed, false)::boolean AS failed, COALESCE(w.step_count, 0)::integer AS step_count,
+    x.id AS conversation,
+    md5(concat_ws(' ', c.claim_id, c.stopped_at, c.completed_at, c.reply_id, w::text)) AS stamp
+FROM bot_chat_turns c
+JOIN org_messages m ON m.id = c.message_id
+LEFT JOIN bot_chat_works w ON w.turn_id = c.id AND w.claim_id = c.claim_id
+LEFT JOIN bot_chat_contexts x ON x.org_grn = c.org_grn AND x.bot_grn = c.bot_grn AND x.person_grn = m.sender_grn
+WHERE c.org_grn = @org_grn AND m.org_grn = c.org_grn AND m.sender_grn = @person_grn
+  AND c.bot_grn = ANY(@bot_grns::text[])
+  AND (c.completed_at IS NULL OR w.turn_id IS NOT NULL OR c.stopped_at IS NOT NULL)
+  AND (NOT @recent::boolean OR c.completed_at IS NULL OR c.completed_at > now() - @recent_for::interval)
+  AND c.message_seq < @before
+  AND (sqlc.narg('message_id')::uuid IS NULL OR c.message_id = sqlc.narg('message_id')::uuid)
+ORDER BY c.message_seq DESC
+LIMIT @max;
+
+-- name: ViewedTurn :one
+-- The turn of a message the person wrote, with the bot that has it.
+SELECT c.id, c.bot_grn FROM bot_chat_turns c
+JOIN org_messages m ON m.id = c.message_id
+WHERE c.message_id = @message_id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn;
+
+-- name: StampSteps :many
+-- The stamps of the steps of the turn's present hand-out.
+SELECT s.step_id, md5(s::text) AS stamp FROM bot_chat_steps s
+JOIN bot_chat_works w ON w.turn_id = s.turn_id
+JOIN bot_chat_turns c ON c.id = w.turn_id AND c.claim_id = w.claim_id
+WHERE s.turn_id = @turn_id AND NOT s.dropped ORDER BY s.seq;
+
+-- name: WatchChatTurn :exec
+UPDATE bot_chat_turns c SET watched_until = now() + @watched::interval
+FROM org_messages m
+WHERE m.id = c.message_id AND c.message_id = @message_id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn
+  AND c.completed_at IS NULL AND c.stopped_at IS NULL;
+
+-- name: LockStopTurn :one
+SELECT c.id, (c.completed_at IS NOT NULL)::boolean AS completed, (c.claim_id IS NULL)::boolean AS waiting
+FROM bot_chat_turns c
+JOIN org_messages m ON m.id = c.message_id
+WHERE c.message_id = @message_id AND c.org_grn = @org_grn AND m.sender_grn = @person_grn
+FOR NO KEY UPDATE OF c;
+
+-- name: StopChatTurn :exec
+-- Marks the turn stopped, and ends one that waits.
+UPDATE bot_chat_turns SET
+    stopped_at = coalesce(stopped_at, now()),
+    completed_at = CASE WHEN @waiting::boolean THEN now() ELSE completed_at END
+WHERE id = @id;
+
+-- name: EndStoppedChatTurns :exec
+-- Ends the stopped turns whose time for a last report is past, with no
+-- notice: the work says they were stopped.
+-- A row another transaction holds is left to the next pass: two passes,
+-- or a pass and a deletion, lock no rows in opposite orders.
+UPDATE bot_chat_turns SET completed_at = now() WHERE id IN (
+    SELECT s.id FROM bot_chat_turns s
+    WHERE s.completed_at IS NULL AND s.stopped_at <= now() - @grace::interval
+    ORDER BY s.message_seq
+    FOR UPDATE SKIP LOCKED
+);

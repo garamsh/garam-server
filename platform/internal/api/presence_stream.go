@@ -38,11 +38,20 @@ type presenceStream struct {
 	beat    time.Duration
 	recheck time.Duration
 
+	streams streamLimit
+}
+
+// streamLimit counts the streams one kind of route holds open.
+type streamLimit struct {
 	mu sync.Mutex
 	// open counts the streams of each caller, and in those of each
 	// organization.
 	open  map[grn.GRN]int
 	inOrg map[streamOf]int
+}
+
+func newStreamLimit() streamLimit {
+	return streamLimit{open: map[grn.GRN]int{}, inOrg: map[streamOf]int{}}
 }
 
 type streamOf struct {
@@ -51,7 +60,7 @@ type streamOf struct {
 
 // hold takes one of who's streams of org and answers what gives it back,
 // false where they hold as many as they may, of it or of all.
-func (p *presenceStream) hold(who, org grn.GRN) (func(), bool) {
+func (p *streamLimit) hold(who, org grn.GRN) (func(), bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	of := streamOf{who: who, org: org}
@@ -75,7 +84,7 @@ func (p *presenceStream) hold(who, org grn.GRN) (func(), bool) {
 // WithPresenceStream gives the server what streamPresence follows. A
 // server without it answers that route unavailable.
 func (s *Server) WithPresenceStream(board *presence.Board, beat, recheck time.Duration) *Server {
-	s.presenceStream = &presenceStream{board: board, beat: beat, recheck: recheck, open: map[grn.GRN]int{}, inOrg: map[streamOf]int{}}
+	s.presenceStream = &presenceStream{board: board, beat: beat, recheck: recheck, streams: newStreamLimit()}
 	return s
 }
 
@@ -112,7 +121,7 @@ func (s *Server) StreamPresence(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, errorx.New(errorx.KindInternal, "response cannot stream"))
 		return
 	}
-	release, ok := s.presenceStream.hold(c.user.GRN, c.org)
+	release, ok := s.presenceStream.streams.hold(c.user.GRN, c.org)
 	if !ok {
 		writeError(w, errTooManyStreams)
 		return
