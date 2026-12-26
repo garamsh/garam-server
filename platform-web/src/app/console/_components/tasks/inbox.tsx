@@ -439,7 +439,7 @@ export function Inbox({
     >
       {/* Below the sidebar's width the page's one bar is the list's
           heading, or the head of what is opened. */}
-      <div data-fill data-own-bar className="flex h-dvh min-h-0">
+      <div data-fill data-own-bar data-pinned className="flex h-dvh min-h-0">
         <div
           ref={list}
           className={`flex shrink-0 flex-col overflow-y-auto px-2 ${

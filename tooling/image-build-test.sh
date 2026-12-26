@@ -92,17 +92,17 @@ done
 refused 'is a release version' --names --registry "$reg" --tag 1.2.3
 refused 'is a release version' --registry "$reg" --tag 1.2.3
 refused 'is a release version' --registry "$reg" --tag v1.2.3
-accepted ". $reg/garam/server:1.2.3-rc.1" --names --registry "$reg" --tag 1.2.3-rc.1
+accepted ". $reg/garam/server:1.2.3-wip.1" --names --registry "$reg" --tag 1.2.3-wip.1
 
-# The pre-releases a release takes (ADR-0397) are prereleases
+# The pre-releases a release takes (ADR-0432) are prereleases
 # too, so what keeps a development build off them is the refusal. Each
 # is read beside the neighbouring prerelease of another line, which the
 # same mechanism accepts.
-for tag in 0.1.0-dev.16 0.1.0-rc.1 0.1.0-dev.0 0.1.0-dev.1.2 0.1.0-rc.x 0.1.1-dev.1 0.1.12-rc.3; do
+for tag in 0.1.0-dev.16 0.1.0-rc.1 0.1.0-dev.0 0.1.0-dev.1.2 0.1.0-rc.x 0.1.1-dev.1 0.1.12-rc.3 0.2.0-dev.1 0.2.0-rc.1 1.0.0-dev.1; do
 	refused 'is a release tag form' --names --registry "$reg" --tag "$tag"
 	refused 'is a release tag form' --registry "$reg" --tag "$tag"
 done
-for tag in 0.1.0-wip.1 0.1.0-devx.1 0.1.1-wip.1 0.2.0-rc.1 1.0.0-dev.1; do
+for tag in 0.1.0-wip.1 0.1.0-devx.1 0.1.1-wip.1 0.2.0-wip.1 1.0.0-devx.1; do
 	accepted ". $reg/garam/server:$tag" --names --registry "$reg" --tag "$tag"
 done
 refused 'is a release version' --names --registry "$reg" --tag 0.1.0
@@ -122,26 +122,26 @@ for tag in latest ci dev 1.2.3-01 1.2.3+build 1.2.3- v1.2.3-rc.1 1.2 \
 done
 
 # A tag needs the registry it is for; a registry is a host alone.
-refused 'names the registry it is for' --names --tag 1.2.3-rc.1
+refused 'names the registry it is for' --names --tag 1.2.3-wip.1
 refused 'is not a host[:port]' --names --registry "$reg/garam"
-accepted ". $reg:5000/garam/server:1.2.3-rc.1" --names --registry "$reg:5000" --tag 1.2.3-rc.1
+accepted ". $reg:5000/garam/server:1.2.3-wip.1" --names --registry "$reg:5000" --tag 1.2.3-wip.1
 
 # The build itself: labels name HEAD and the tag, and a tree that is
 # not HEAD is refused before docker is called.
 cases=$((cases + 1))
-if ! run --registry "$reg" --tag 1.2.3-rc.1; then
+if ! run --registry "$reg" --tag 1.2.3-wip.1; then
 	fail 'refused a clean development build'
-elif ! grep -Fq -- "build -t $reg/garam/server:1.2.3-rc.1 -f deploy/local/Dockerfile " "$log" \
-	|| ! grep -Fq -- "build -t $reg/garam/console:1.2.3-rc.1 -f deploy/local/Dockerfile.web --build-arg APP=platform-web " "$log" \
-	|| ! grep -Fq -- "build -t $reg/garam/site:1.2.3-rc.1 -f deploy/local/Dockerfile.web --build-arg APP=site-web " "$log" \
-	|| ! grep -Fq -- "build -t $reg/garam/policy:1.2.3-rc.1 -f deploy/local/Dockerfile.policy --build-arg IMAGE_REVISION=$head " "$log" \
-	|| ! grep -Fq -- "--build-arg IMAGE_REVISION=$head --build-arg IMAGE_VERSION=1.2.3-rc.1 " "$log"; then
+elif ! grep -Fq -- "build -t $reg/garam/server:1.2.3-wip.1 -f deploy/local/Dockerfile " "$log" \
+	|| ! grep -Fq -- "build -t $reg/garam/console:1.2.3-wip.1 -f deploy/local/Dockerfile.web --build-arg APP=platform-web " "$log" \
+	|| ! grep -Fq -- "build -t $reg/garam/site:1.2.3-wip.1 -f deploy/local/Dockerfile.web --build-arg APP=site-web " "$log" \
+	|| ! grep -Fq -- "build -t $reg/garam/policy:1.2.3-wip.1 -f deploy/local/Dockerfile.policy --build-arg IMAGE_REVISION=$head " "$log" \
+	|| ! grep -Fq -- "--build-arg IMAGE_REVISION=$head --build-arg IMAGE_VERSION=1.2.3-wip.1 " "$log"; then
 	fail "built with other arguments: $(cat "$log")"
 elif [ "$(grep -c '^build ' "$log")" != 4 ]; then
 	fail "built other than the four images a release publishes: $(cat "$log")"
 fi
 touch "$repo/untracked"
-refused 'differs from HEAD' --registry "$reg" --tag 1.2.3-rc.1
+refused 'differs from HEAD' --registry "$reg" --tag 1.2.3-wip.1
 rm "$repo/untracked"
 
 # A `git` whose status fails and prints nothing, every other command
@@ -156,10 +156,10 @@ EOF
 chmod +x "$scratch/bin/git"
 GIT_STATUS_FAILS=1
 export GIT_STATUS_FAILS
-refused 'git status failed' --registry "$reg" --tag 1.2.3-rc.1
+refused 'git status failed' --registry "$reg" --tag 1.2.3-wip.1
 unset GIT_STATUS_FAILS
 cases=$((cases + 1))
-if ! run --registry "$reg" --tag 1.2.3-rc.1 || ! grep -q '^build ' "$log"; then
+if ! run --registry "$reg" --tag 1.2.3-wip.1 || ! grep -q '^build ' "$log"; then
 	fail 'refused a clean build through the git wrapper'
 fi
 rm "$scratch/bin/git"
