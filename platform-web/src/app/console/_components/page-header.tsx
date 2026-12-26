@@ -7,6 +7,7 @@ export function PageHeader({
   title,
   description,
   count,
+  actionsStay,
   children,
 }: {
   title: string;
@@ -16,11 +17,18 @@ export function PageHeader({
    * shown at zero: the page's empty state says it once.
    */
   count?: number;
+  /**
+   * Keeps the actions at the top right past a phone's width, wrapping
+   * a long description in the width left.
+   */
+  actionsStay?: boolean;
   children?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-      <div className="flex min-w-0 flex-col gap-1">
+      <div
+        className={`flex min-w-0 flex-col gap-1${actionsStay ? " sm:flex-1" : ""}`}
+      >
         <h1 className="flex items-baseline gap-2 screen-title">
           {title}
           {count !== undefined && count > 0 && (

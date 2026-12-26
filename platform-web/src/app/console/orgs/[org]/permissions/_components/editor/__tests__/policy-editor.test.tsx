@@ -19,6 +19,9 @@ const NAMES: EditorNames = {
   teams: [],
   bots: [],
   projects: [],
+  installations: [],
+  operators: [],
+  clusters: [],
   actions: ["iam:document.read", "iam:bot.tool-call"],
   catalogue: [],
 };
@@ -87,9 +90,63 @@ describe("the policy editor's choices", () => {
 
     // The control: an item back in the list is checked and may be saved.
     await user.click(screen.getByRole("button", { name: "Add to Who" }));
-    await user.click(screen.getByRole("menuitem", { name: "Alice" }));
+    await user.click(screen.getByRole("option", { name: "Alice" }));
     await waitFor(() => expect(save()).toBeEnabled());
     expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it("searches what is picked from and stays open while picking", async () => {
+    const user = userEvent.setup();
+    renderEditor(service(ONE_PERSON));
+    await screen.findByRole("button", { name: "Remove Alice" });
+    await user.click(screen.getByRole("button", { name: "Add to Can do" }));
+    const offered = () =>
+      screen.getAllByRole("option").map((option) => option.textContent);
+
+    // Documents lead, and what is chosen is said to be.
+    expect(offered()).toEqual(["Read documentschosen", "Call tools"]);
+    await user.type(screen.getByRole("combobox", { name: "Search" }), "tool");
+    expect(offered()).toEqual(["Call tools"]);
+    await user.click(screen.getByRole("option", { name: "Call tools" }));
+
+    expect(
+      await screen.findByRole("button", { name: "Remove Call tools" }),
+    ).toBeInTheDocument();
+    // Picked again, it is taken away, and the list is still there.
+    await user.click(screen.getByRole("option", { name: /Call tools/ }));
+    expect(
+      screen.queryByRole("button", { name: "Remove Call tools" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names a connector, and shortens what no list names", async () => {
+    const connector = "grn:acme/iam/installation/mailer";
+    const unknown = "grn:acme/iam/document/01JABCDEFGHJKMNPQRSTVWXYZ0";
+    render(
+      <PolicyEditor
+        kind="permit"
+        initialText="permit (read);"
+        names={{
+          ...NAMES,
+          installations: [{ grn: connector, name: "Mailer" }],
+        }}
+        check={service({
+          who: [{ entity: { type: "Iam::Installation", grn: connector } }],
+          actions: [],
+          where: [{ entity: { type: "Iam::Document", grn: unknown } }],
+          when: [],
+        })}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Remove Mailer" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Remove 01JABCDEFGHJKMNPQRSTVWX…",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("says anyone only of a list open in the text", async () => {
@@ -116,7 +173,7 @@ describe("the policy editor's choices", () => {
     check.mockImplementation(() => new Promise((done) => (answer = done)));
 
     await user.click(screen.getByRole("button", { name: "Add to Can do" }));
-    await user.click(screen.getByRole("menuitem", { name: /tool/i }));
+    await user.click(screen.getByRole("option", { name: /tool/i }));
 
     expect(save()).toBeDisabled();
     await waitFor(() => expect(check).toHaveBeenCalledTimes(2));
