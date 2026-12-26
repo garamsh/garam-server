@@ -27,10 +27,10 @@ const idle: EditBotState = { status: "idle" };
 
 /**
  * Changes how a declared bot's engine signs in, which model account it
- * uses, and the size of its computer. Only these are sent: the server action writes them over the
- * declaration as it reads it then, and refuses where its generation is
- * no longer the one shown here. The form submits by hand, so a refused
- * save keeps what was chosen.
+ * uses, and the size of its computer. Only these are sent: the server
+ * action writes them over the declaration as it reads it then, and
+ * refuses where its generation is no longer the one shown here. The
+ * form submits by hand, so a refused save keeps what was chosen.
  */
 export function BotSettings({
   org,
@@ -143,7 +143,7 @@ const SIZE = [
   ["disk", "orgBots.sizeDisk", "orgBots.sizeDiskHint"],
 ] as const;
 
-/** The computer's size, folded: an empty field takes the cluster's own. */
+/** The computer's size, folded: empty takes the cluster's own. */
 function SizeFields({ size }: { size: WorkspaceSize }) {
   const t = useTranslator();
   return (

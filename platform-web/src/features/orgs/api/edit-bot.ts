@@ -60,9 +60,9 @@ const Members = z.record(z.string(), z.unknown());
  * so one landing between this read and it is not seen.
  *
  * A size member left empty is taken off, so the cluster's default
- * applies. An API key may be a paid one (garam-bot ADR 0097 decision 4). A bot
- * turned from a key to a subscription drops the model routes and the
- * paid keys that went with the key.
+ * applies. An API key may be a paid one (garam-bot ADR 0097 decision
+ * 4). A bot turned from a key to a subscription drops the model routes
+ * and the paid keys that went with the key.
  */
 export async function editBot(
   _state: EditBotState,
