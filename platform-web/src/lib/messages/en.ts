@@ -1,3 +1,4 @@
+import { prefsEn } from "./prefs.en";
 import { agentPageEn } from "./agent-page.en";
 import { settingsEn } from "./settings.en";
 import { placesEn } from "./places.en";
@@ -43,6 +44,7 @@ export const en = {
   ...registeredBotsEn,
   ...seatsEn,
   ...sharedEn,
+  ...prefsEn,
   ...botProfileEn,
   ...chatEn,
   ...coworkEn,

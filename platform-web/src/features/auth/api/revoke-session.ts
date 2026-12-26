@@ -35,6 +35,6 @@ export async function revokeSession(
   } catch (error) {
     return refusal(error, "revokeSession");
   }
-  revalidatePath("/console/sessions");
+  revalidatePath("/console/settings/profile");
   return { status: "revoked" };
 }

@@ -212,3 +212,21 @@ test("an address that names a bot opens its profile", () => {
   render(<MyBots bots={twins} open="pb-2" />);
   expect(screen.getByRole("complementary").textContent).toContain("desk");
 });
+
+test("a bot is drawn in the look its owner chose", () => {
+  const bot = { grn: "grn:root/iam/bot/1", name: "loa", createdAt };
+  const pictures = (look?: { color: "rose"; head: "cap" }) => {
+    const { container, unmount } = render(<MyBots bots={[{ ...bot, look }]} />);
+    const drawn = Array.from(container.querySelectorAll("tbody img"), (img) =>
+      img.getAttribute("src"),
+    );
+    unmount();
+    return drawn;
+  };
+  const chosen = pictures({ color: "rose", head: "cap" });
+  expect(chosen).toEqual([
+    expect.stringContaining("rose"),
+    expect.stringContaining("cap"),
+  ]);
+  expect(pictures()).not.toEqual(chosen);
+});

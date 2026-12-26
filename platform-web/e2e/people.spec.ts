@@ -26,15 +26,14 @@ test.describe("people", () => {
   }) => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
 
-    // Substring on purpose: a row's accessible name is all of its
-    // cells, and the assertion asks what one of them shows.
+    const members = page.getByRole("group", { name: "Members" });
     await expect(
-      page.getByRole("row", { name: signedIn.nickname }),
+      members
+        .locator('[data-slot="settings-row"]')
+        .filter({ hasText: signedIn.nickname }),
     ).toContainText("Owner");
     // The seeded agent is Agents' to list (ADR-0116).
-    await expect(
-      page.getByRole("row", { name: signedIn.agentIdentifier }),
-    ).toHaveCount(0);
+    await expect(members.getByText(signedIn.agentIdentifier)).toHaveCount(0);
 
     const reveal = await inviteMember(page);
     await expect(reveal).toHaveAccessibleDescription(
@@ -81,20 +80,15 @@ test.describe("people", () => {
     ).toContainText("Your organization role owner");
   });
 
-  test("adds two people to a team at once", async ({ page, signedIn }) => {
+  test("adds a person to a team from their row", async ({ page, signedIn }) => {
     const member = await seedMember(signedIn);
     await page.goto(`/console/orgs/${signedIn.orgSlug}/members`);
     await expectHydrated(page);
 
     await page
-      .getByRole("checkbox", { name: `Select ${signedIn.nickname}` })
-      .check();
-    await page
-      .getByRole("checkbox", { name: `Select ${member.nickname}` })
-      .check();
-    await page
-      .getByRole("button", { name: "Add to team", exact: true })
+      .getByRole("button", { name: `Menu of ${member.nickname}` })
       .click();
+    await page.getByRole("menuitem", { name: "Add to a team…" }).click();
     const dialog = page.getByRole("alertdialog");
     expect(await axeViolations(page, ['[role="alertdialog"]'])).toEqual([]);
     await dialog.getByRole("combobox", { name: "Team" }).click();
@@ -104,12 +98,12 @@ test.describe("people", () => {
     await dialog
       .getByRole("button", { name: "Add to team", exact: true })
       .click();
-    await expect(page.getByText("Added 2 members")).toBeVisible();
+    await expect(page.getByText("Added 1 member")).toBeVisible();
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}/teams/engineering`);
-    const members = page.getByRole("list", { name: "Members" });
-    await expect(members).toContainText(signedIn.nickname);
-    await expect(members).toContainText(member.nickname);
+    await expect(page.getByRole("list", { name: "Members" })).toContainText(
+      member.nickname,
+    );
   });
 
   test("refuses a member the Members page, and offers it no invitation", async ({

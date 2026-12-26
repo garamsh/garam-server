@@ -642,7 +642,7 @@ func TestOrgSkills_AVersionIsReadUnderTheKeyThatSealedItAndTheNext(t *testing.T)
 }
 
 // orgSkillsTablesMigration is the migration that keeps what is applied.
-const orgSkillsTablesMigration = 228
+const orgSkillsTablesMigration = 230
 
 // Going down drops what was applied and keeps the pages, and going up
 // again starts with nothing applied.

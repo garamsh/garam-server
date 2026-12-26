@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { BotLookAvatar } from "@/components/bot-look-avatar";
+import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { Markdown } from "@/components/markdown";
 import { readCoworkPage } from "@/features/orgs/actions";
 import { useTimeZone } from "@/hooks/use-time-zone";
@@ -88,6 +88,7 @@ export function ChatPanel({
           <MadePage
             key={view.id}
             org={org}
+            grn={grn}
             name={name}
             page={view}
             close={close}
@@ -138,7 +139,7 @@ export function ChatPanel({
             }
             bot={
               openSettings && {
-                face: <BotLookAvatar name={name} size={28} />,
+                face: <BotAvatar botId={grn} size={28} />,
                 open: openSettings,
               }
             }
@@ -228,6 +229,7 @@ type Read = Awaited<ReturnType<typeof readCoworkPage>>;
 
 function MadePage({
   org,
+  grn,
   name,
   page,
   time,
@@ -235,6 +237,7 @@ function MadePage({
 }: {
   org: string;
   /** The bot that made it. */
+  grn: string;
   name: string;
   page: Page;
   /** When it was linked, as the panel says a time. */
@@ -264,7 +267,7 @@ function MadePage({
   return (
     <PanelPage
       title={found?.title || page.name}
-      face={<BotLookAvatar name={name} size={16} />}
+      face={<BotAvatar botId={grn} size={16} />}
       author={name}
       time={<time dateTime={page.at}>{time}</time>}
       close={close}

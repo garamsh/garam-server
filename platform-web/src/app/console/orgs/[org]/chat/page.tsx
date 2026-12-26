@@ -27,6 +27,7 @@ import { logReadFailure } from "@/lib/log-read-failure";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
+import { BotsEmpty } from "@garam/design/bots/empty.tsx";
 import { Button } from "@garam/design/ui/button";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
@@ -39,6 +40,7 @@ import { EmptyState } from "../../../_components/empty-state";
 import { chatHref, orgHref } from "../../../_components/navigation";
 import { readable, settle, shellChats } from "../../../_components/read-chats";
 import { RefusedRead } from "../../../_components/refused-read";
+import { ScreenPage } from "../../../_components/screen-page";
 import { SearchButton } from "../../../_components/search-button";
 import { ChatTasks } from "../../../_components/tasks/chat-tasks";
 import { ANSWER_MS } from "./_components/answer-wait";
@@ -209,19 +211,18 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
       // Nothing to open and nobody to start one with: one line, and
       // where a bot is made.
       return whole(
-        <Pane title={t("chat.title")}>
-          <EmptyState
-            icon={MessagesSquare}
-            title={t("chat.nobody")}
+        <ScreenPage title={t("chat.title")}>
+          <BotsEmpty
+            line={t("chat.nobody")}
             action={
-              <Button asChild>
+              <Button asChild variant="outline">
                 <Link href={orgHref(org, "agents/new")}>
                   {t("agentPage.list.newBot")}
                 </Link>
               </Button>
             }
           />
-        </Pane>,
+        </ScreenPage>,
       );
     }
     const dialog = query.new !== undefined && (

@@ -16,7 +16,7 @@ test.describe("console navigation prefetch", () => {
     });
 
     await page.goto(`${base}/settings`);
-    const sections = page.getByRole("list", { name: "Admin", exact: true });
+    const sections = page.getByRole("list", { name: "Organization settings" });
     await expect(
       sections.getByRole("link", { name: "Permissions", exact: true }),
     ).toBeVisible();

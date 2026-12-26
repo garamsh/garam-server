@@ -4,6 +4,12 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 
+import {
+  SettingsList,
+  SettingsRow,
+  SettingsTile,
+} from "@garam/design/settings/frame.tsx";
+
 import { StatusDot } from "@/components/status-dot";
 import type { Bot, Connection, ConnectionProvider } from "@/features/orgs";
 import type { Locale } from "@/lib/locale";
@@ -73,7 +79,7 @@ export function ServiceList({
       )
     : [];
   return (
-    <ul aria-label={t("connections.list")} className="flex flex-col divide-y">
+    <SettingsList label={t("connections.list")}>
       {connections?.map((connection) => (
         <ConnectionRow
           key={`connection ${connection.name}`}
@@ -90,6 +96,7 @@ export function ServiceList({
       {unconnected.map((provider) => (
         <Row
           key={`provider ${provider.id}`}
+          letter={provider.displayName}
           name={provider.displayName}
           line={t("connections.offered")}
           end={
@@ -104,6 +111,7 @@ export function ServiceList({
       {apps.map((app) => (
         <Row
           key={`app ${app.slug}`}
+          letter={app.name}
           name={
             app.installed ? (
               <Link href={`${appsHref}/${app.slug}`} className={LINK}>
@@ -125,33 +133,37 @@ export function ServiceList({
           }
         />
       ))}
-    </ul>
+    </SettingsList>
   );
 }
 
 function Row({
+  letter,
   name,
   line,
   end,
   children,
 }: {
+  /** What the row's tile takes its letter from. */
+  letter: string;
   name: React.ReactNode;
   line: React.ReactNode;
   end: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
-    <li className="flex flex-col gap-3 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-medium wrap-anywhere">{name}</span>
-          <span className="text-xs text-muted-foreground wrap-anywhere">
-            {line}
-          </span>
-        </div>
+    <li>
+      <SettingsRow
+        leading={
+          <SettingsTile>{letter.slice(0, 1).toUpperCase()}</SettingsTile>
+        }
+        title={name}
+        detail={line}
+        wrap
+      >
         <div className="shrink-0">{end}</div>
-      </div>
-      {children}
+      </SettingsRow>
+      {children && <div className="px-4.5 pb-4">{children}</div>}
     </li>
   );
 }
@@ -194,6 +206,7 @@ function ConnectionRow({
       : t("connections.allowedSome", { count: String(chosen.length) });
   return (
     <Row
+      letter={service}
       name={
         <button
           type="button"
@@ -237,7 +250,7 @@ function ConnectionRow({
         )
       }
     >
-      {open && (
+      {open ? (
         <ConnectionDetails
           org={org}
           locale={locale}
@@ -247,7 +260,7 @@ function ConnectionRow({
           bots={bots}
           canWrite={canWrite}
         />
-      )}
+      ) : null}
     </Row>
   );
 }

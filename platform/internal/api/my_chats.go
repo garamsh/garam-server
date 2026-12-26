@@ -138,6 +138,10 @@ func (s *Server) chatsAfter(r *http.Request, u *user.User, o ownOrg, from listfi
 	if err != nil {
 		return out, err
 	}
+	works, err := s.currentWorks(r.Context(), o.grn, u.GRN, with)
+	if err != nil {
+		return out, err
+	}
 	for _, v := range page.Conversations {
 		party := parties[v.With]
 		item := apigen.MyChat{
@@ -159,6 +163,9 @@ func (s *Server) chatsAfter(r *http.Request, u *user.User, o ownOrg, from listfi
 			default:
 				item.MoreTeams++
 			}
+		}
+		if of := works[v.With]; len(of) > 0 {
+			item.Works = &of
 		}
 		listed := listedChat{at: v.Place, entry: item}
 		if v.Last != nil {

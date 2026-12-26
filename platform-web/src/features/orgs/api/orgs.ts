@@ -100,6 +100,7 @@ export const OrganizationParser = parserFor<Organization>()(
   z.object({
     grn: GrnParser,
     name: z.string(),
+    errands: z.boolean().optional(),
     createdAt: z.string(),
   }),
 );

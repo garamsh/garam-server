@@ -136,11 +136,22 @@ const nextConfig: NextConfig = {
         "connectors#bot-clusters",
       ],
       ["/console/orgs/:org/connections", "connectors"],
-    ].map(([source, destination]) => ({
-      source,
-      destination: `/console/orgs/:org/${destination}`,
-      permanent: false,
-    }));
+      // Admin's overview is gone; the settings took its menu (ADR-0423).
+      ["/console/orgs/:org/overview", "products"],
+      // The list of projects is part of the permissions screen; a
+      // project keeps its own page.
+      ["/console/orgs/:org/projects", "permissions"],
+    ]
+      .map(([source, destination]) => ({
+        source,
+        destination: `/console/orgs/:org/${destination}`,
+        permanent: false,
+      }))
+      .concat({
+        source: "/console/sessions",
+        destination: "/console/settings/profile",
+        permanent: false,
+      });
   },
 };
 

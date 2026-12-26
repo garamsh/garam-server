@@ -108,14 +108,14 @@ func TestChatTurns_APersonsMessageToAClusterBotIsOneTurnAndItsReplyReturnsToTheC
 	_, err = chat.PollTurn(ctx, store, grnOf("bot", "decl-other"), "key-1", "", 0, time.Millisecond, admitAll)
 	assert.ErrorIs(t, err, chat.ErrNoTurn, "a bot is handed no other bot's turn")
 
-	reply, created, err := store.ReplyTurn(ctx, bot, turn.ID, "pong")
+	reply, created, err := store.ReplyTurn(ctx, bot, turn.ID, "", "pong")
 	require.NoError(t, err)
 	assert.True(t, created)
-	again, created, err := store.ReplyTurn(ctx, bot, turn.ID, "pong")
+	again, created, err := store.ReplyTurn(ctx, bot, turn.ID, "", "pong")
 	require.NoError(t, err)
 	assert.False(t, created, "a turn keeps one answer")
 	assert.Equal(t, reply.ID, again.ID)
-	_, _, err = store.ReplyTurn(ctx, grnOf("bot", "decl-other"), turn.ID, "pong")
+	_, _, err = store.ReplyTurn(ctx, grnOf("bot", "decl-other"), turn.ID, "", "pong")
 	assert.ErrorIs(t, err, chat.ErrNoTurn, "a bot answers no other bot's turn")
 
 	page, err := store.Messages(ctx, w.org, ada, bot.String(), false, chatPageAt(t, nil))
@@ -231,10 +231,10 @@ func TestChatTurns_ATurnLeftUnansweredIsAnsweredWithANotice(t *testing.T) {
 	assert.Equal(t, chat.NoticeUnanswered, said[1].Body)
 	assert.Equal(t, bot.String(), said[1].Sender)
 	assert.Equal(t, acked.ID, said[1].RepliedTo)
-	_, sent, err := store.ReplyTurn(ctx, bot, turn.ID, "late")
+	_, sent, err := store.ReplyTurn(ctx, bot, turn.ID, "", "late")
 	require.NoError(t, err)
 	assert.True(t, sent, "an answer after the notice is kept")
-	_, sent, err = store.ReplyTurn(ctx, bot, turn.ID, "later")
+	_, sent, err = store.ReplyTurn(ctx, bot, turn.ID, "", "later")
 	require.NoError(t, err)
 	assert.False(t, sent, "the bot's answer, once kept, is the turn's one answer")
 	said = conversation(t, w, store, ada, bot.String())
@@ -326,7 +326,7 @@ func TestChatTurns_NoTurnCrossesOrganizationsOrReachesABotWhoseDeclarationWent(t
 	require.NoError(t, err)
 	var id string
 	require.NoError(t, w.pool.QueryRow(ctx, `SELECT id::text FROM bot_chat_turns WHERE bot_grn = $1`, bot.String()).Scan(&id))
-	_, _, err = store.ReplyTurn(ctx, bot, id, "pong")
+	_, _, err = store.ReplyTurn(ctx, bot, id, "", "pong")
 	assert.ErrorIs(t, err, chat.ErrNoTurn, "a turn not handed out takes no reply")
 
 	_, err = w.pool.Exec(ctx, `UPDATE bot_declarations SET tombstoned = true, object = NULL WHERE id = $1`, bot.Identifier)
@@ -421,7 +421,7 @@ func TestChatTurns_APersonAndABotHaveOneNamedConversationThatNoOtherShares(t *te
 		require.NoError(t, err)
 		cursors[to.String()] = turn.Cursor
 		if answer {
-			_, _, err = store.ReplyTurn(ctx, to, turn.ID, "pong")
+			_, _, err = store.ReplyTurn(ctx, to, turn.ID, "", "pong")
 			require.NoError(t, err)
 		}
 		return turn

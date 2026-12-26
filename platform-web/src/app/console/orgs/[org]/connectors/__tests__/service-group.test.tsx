@@ -111,9 +111,9 @@ describe("the services group's connectors", () => {
 
     await renderPage();
 
-    expect(screen.getByRole("note")).toHaveTextContent(
-      "There is no service to connect or install yet.",
-    );
+    expect(
+      screen.getByText("There is no service to connect or install yet."),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 
