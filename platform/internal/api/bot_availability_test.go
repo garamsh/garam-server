@@ -2,6 +2,8 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -20,11 +23,53 @@ import (
 type fakeAvailability struct {
 	bot.AvailabilityStore
 	kept map[string]bot.Availability
+	// unread holds the places whose report does not decode.
+	unread map[grn.GRN]bool
+	// reads counts the reads and judgements asked of the store.
+	reads int
 }
 
 func (s *fakeAvailability) set(a bot.Availability) { s.kept[a.Bot.String()] = a }
 
+// BotPlaces and ReportArrivals answer, as a report would say it, what
+// each bot was set with.
+func (s *fakeAvailability) BotPlaces(_ context.Context, bots []grn.GRN) (map[grn.GRN]grn.GRN, time.Time, error) {
+	s.reads++
+	places := map[grn.GRN]grn.GRN{}
+	for _, g := range bots {
+		if a, ok := s.kept[g.String()]; ok {
+			places[g] = a.Place
+		}
+	}
+	return places, time.Now(), nil
+}
+
+func (s *fakeAvailability) ReportArrivals(_ context.Context, places []grn.GRN) (map[grn.GRN]bot.ReportArrival, error) {
+	s.reads++
+	arrivals := map[grn.GRN]bot.ReportArrival{}
+	for _, place := range places {
+		if s.unread[place] {
+			arrivals[place] = bot.ReportArrival{Err: errorx.New(errorx.KindDataLoss, "decode report")}
+			continue
+		}
+		report := &bot.Report{}
+		for _, a := range s.kept {
+			if a.Place != place {
+				continue
+			}
+			report.Objects = append(report.Objects, bot.ReportedObject{
+				Kind: "Bot", Owner: bot.OwnerGaram, DeclarationID: a.Bot.Identifier,
+				Status: json.RawMessage(fmt.Sprintf(`{"conditions":[{"type":"Available","status":%q,"reason":%q}]}`,
+					a.Verdict.Status, a.Verdict.Reason)),
+			})
+		}
+		arrivals[place] = bot.ReportArrival{Report: report, ReceivedAt: time.Now()}
+	}
+	return arrivals, nil
+}
+
 func (s *fakeAvailability) BotPlace(_ context.Context, g grn.GRN) (grn.GRN, error) {
+	s.reads++
 	a, ok := s.kept[g.String()]
 	if !ok {
 		return grn.GRN{}, bot.ErrBotNotFound
@@ -33,10 +78,12 @@ func (s *fakeAvailability) BotPlace(_ context.Context, g grn.GRN) (grn.GRN, erro
 }
 
 func (s *fakeAvailability) EvaluateAvailability(context.Context, grn.GRN, *time.Time) error {
+	s.reads++
 	return nil
 }
 
 func (s *fakeAvailability) Availability(_ context.Context, g grn.GRN) (bot.Availability, error) {
+	s.reads++
 	a, ok := s.kept[g.String()]
 	if !ok {
 		return bot.Availability{}, bot.ErrBotNotFound

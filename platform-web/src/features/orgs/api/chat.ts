@@ -150,6 +150,12 @@ const ChatBotListParser = parserFor<components["schemas"]["ChatBotList"]>()(
             reportedBy: z.enum(["pc", "declaration"]),
           })
           .optional(),
+        availability: z
+          .object({
+            status: z.enum(["True", "False", "Unknown"]),
+            reason: z.string(),
+          })
+          .optional(),
       }),
     ),
   }),
@@ -162,11 +168,13 @@ const ChatBotListParser = parserFor<components["schemas"]["ChatBotList"]>()(
  */
 export async function lookupChatBots(
   org: string,
+  signal?: AbortSignal,
 ): Promise<RefusableRead<ChatBot[]>> {
   const read = await refusableRead(
     garamFetchAuthenticated(
       `/orgs/${orgPath(org)}/chat/bots`,
       ChatBotListParser,
+      { signal },
     ),
   );
   return read.status === "ok" ? { status: "ok", data: read.data.bots } : read;

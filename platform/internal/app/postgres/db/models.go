@@ -64,3 +64,8 @@ type Instance struct {
 	InstallationGrn string
 	Kind            string
 }
+
+type InstanceContact struct {
+	InstanceGrn   string
+	LastContactAt pgtype.Timestamptz
+}

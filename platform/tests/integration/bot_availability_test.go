@@ -97,6 +97,47 @@ func TestBotAvailability_IsJudgedFromTheKeptReportAndOnlyAChangeMovesItsVersion(
 	assert.False(t, unreachable.Since.Before(available.Since))
 }
 
+// TestBotAvailability_ManyBotsAreJudgedAtOnceAsOneIsRead holds that a
+// list's judgement is the one a read answers, of the named bots alone,
+// and that it keeps nothing.
+func TestBotAvailability_ManyBotsAreJudgedAtOnceAsOneIsRead(t *testing.T) {
+	ctx := context.Background()
+	f := newAvailabilityFixture(t)
+	require.NoError(t, f.store.KeepReport(ctx, f.place, availableReport(time.Now(), "rev", "True", "Available")))
+	contacted := time.Now()
+	_, err := f.pool.Exec(ctx, `INSERT INTO instance_contacts (instance_grn, last_contact_at) VALUES ($1, $2)
+		ON CONFLICT (instance_grn) DO UPDATE SET last_contact_at = EXCLUDED.last_contact_at`,
+		f.place.String(), contacted)
+	require.NoError(t, err)
+	judged := func() map[grn.GRN]bot.Verdict {
+		got, err := f.svc.Judged(ctx, []grn.GRN{
+			f.bot, bot.BotGRN("other", "rev"), bot.BotGRN(f.place.Organization, "nobody"),
+		}, func(g grn.GRN, err error) { t.Errorf("%s: %v", g, err) })
+		require.NoError(t, err)
+		return got
+	}
+
+	kept, err := f.store.Availability(ctx, f.bot)
+	if err == nil {
+		require.NotEqual(t, bot.AvailabilityTrue, kept.Verdict.Status, "control: nothing judged the report yet")
+	}
+	got := judged()
+	require.Len(t, got, 1)
+	after, afterErr := f.store.Availability(ctx, f.bot)
+	assert.Equal(t, err == nil, afterErr == nil)
+	assert.Equal(t, kept.Version, after.Version, "nothing is kept")
+
+	read, err := f.svc.Read(ctx, f.bot)
+	require.NoError(t, err)
+	assert.Equal(t, read.Verdict.Status, got[f.bot].Status)
+	assert.Equal(t, read.Verdict.Reason, got[f.bot].Reason)
+
+	_, err = f.pool.Exec(ctx, `UPDATE instance_contacts SET last_contact_at = now() - interval '10 minutes'
+		WHERE instance_grn = $1`, f.place.String())
+	require.NoError(t, err)
+	assert.Equal(t, bot.ReasonPlaceUnreachable, judged()[f.bot].Reason)
+}
+
 // TestBotAvailability_AWatcherIsAnsweredAChangeAndAStaleCursorAtOnce
 // holds ADR-0197 decision 5: a watcher naming the current version holds
 // until a change wakes it, or until its wait ends with the current

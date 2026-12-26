@@ -29,6 +29,10 @@ import { seatsEnv, seatsPort } from "../../../../_components/seats/seats-port";
 import { SeatListProvider } from "../../../../_components/seats/seat-list";
 import { orgHref } from "../../../../_components/navigation";
 import { OpenMenu } from "../../../../_components/tasks/open-menu";
+import {
+  isClusterBot,
+  readStatuses,
+} from "../../../../_components/use-statuses";
 import { giveTaskFrom } from "./give-task";
 
 async function taken<T>(answer: Promise<Answer<T>>): Promise<T> {
@@ -78,7 +82,22 @@ function teamsPort(translate: Translate, bots: Map<string, ScreenBot>) {
       return found;
     },
     botsPartly: async () => (await screen).botsPartly,
-    presence: async () => (await screen).presence,
+    presence: async (org) => {
+      const { presence, bots } = await screen;
+      // A cluster's bot always has a mark, offline where not read.
+      const cluster = (bots ?? []).filter((bot) => isClusterBot(bot.id));
+      if (cluster.length === 0) return presence;
+      const read = await readStatuses(org).catch(() => null);
+      return [
+        ...presence.filter((one) => !isClusterBot(one.who)),
+        ...cluster.map(({ id }) => ({
+          who: id,
+          status: read?.who[id] ?? "offline",
+          label: read?.why[id] ?? translate("console.agentStatus.notChecked"),
+          doing: presence.find((one) => one.who === id)?.doing,
+        })),
+      ];
+    },
     doing: async () =>
       new Map(
         (await screen).presence.flatMap(({ who, doing }) =>
