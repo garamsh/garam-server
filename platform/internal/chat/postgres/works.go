@@ -234,6 +234,12 @@ func (s *sealing) keepStep(ctx context.Context, turn pgtype.UUID, step chat.Step
 	if kept.Dropped {
 		return false, nil
 	}
+	// What an ended step printed does not change, so output removed from
+	// one is not taken again: a report that repeats it would start its
+	// OutputKept anew.
+	if kept.EndedAt.Valid && kept.Output == nil && kept.CutBytes.Valid && !kept.CutAt.Valid {
+		step.Output = nil
+	}
 	put := db.PutStepParams{
 		TurnID: turn, StepID: step.ID, State: string(step.State), Withheld: step.Withheld,
 		ParentID:  pgtype.Text{String: step.Parent, Valid: step.Parent != ""},
@@ -255,6 +261,9 @@ func (s *sealing) keepStep(ctx context.Context, turn pgtype.UUID, step chat.Step
 	if s.page != nil {
 		if err := s.sealStep(&put, turn, step); err != nil {
 			return false, err
+		}
+		if s.repeats(ctx, turn, step, kept) {
+			put.OutputAt = kept.OutputAt
 		}
 		movable, err := s.moveOutput(ctx, &put, turn, step, kept)
 		if err != nil {
@@ -304,6 +313,21 @@ func (s *sealing) sealStep(put *db.PutStepParams, turn pgtype.UUID, step chat.St
 		put.CutBytes = pgtype.Int8{Int64: step.Cut.Bytes, Valid: true}
 	}
 	return nil
+}
+
+// repeats says whether the report names the output the step already
+// keeps, which stays as old as it was. One whose kept output cannot be
+// opened is not known to.
+func (s *sealing) repeats(ctx context.Context, turn pgtype.UUID, step chat.Step, kept db.LockStepRow) bool {
+	if step.Output == nil || step.Withheld || kept.Output == nil {
+		return false
+	}
+	page, err := s.reading(ctx, kept.KeyVersion.Int32)
+	if err != nil {
+		return false
+	}
+	plain, err := page.Open(place(chat.ColumnStepOutput, turn, step.ID), kept.Output)
+	return err == nil && string(plain) == *step.Output
 }
 
 // moveOutput seals the output a report did not name again, where it

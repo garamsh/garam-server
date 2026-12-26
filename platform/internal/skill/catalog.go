@@ -17,7 +17,8 @@ import (
 )
 
 // garam's list of public skills (ADR-0431 decision 6), as this process
-// last read it. It is held in memory alone.
+// last read it. It is held in memory alone, so a list published before
+// the one held is refused until the process ends.
 
 const (
 	// CatalogEvery is how often the list is read again.
@@ -48,6 +49,7 @@ var (
 	ErrNotListed = errorx.New(errorx.KindNotFound, "the skill is not in the list of public skills")
 
 	errCatalog = errorx.New(errorx.KindUnavailable, "the list of public skills was not read")
+	errBehind  = errorx.New(errorx.KindUnavailable, "the list of public skills that was read is older than the one held")
 )
 
 // Words is a line of an entry in both languages of the apps.
@@ -92,9 +94,11 @@ type Catalog struct {
 	client  *http.Client
 	now     func() time.Time
 
-	mu     sync.Mutex
-	items  []PublicSkill
-	readAt time.Time
+	mu    sync.Mutex
+	items []PublicSkill
+	// sequence is the held list's, and zero where it names none.
+	sequence int64
+	readAt   time.Time
 }
 
 // NewCatalog returns the list at address, not read yet. now is the
@@ -154,8 +158,8 @@ func (c *Catalog) Addable(id string) (PublicSkill, error) {
 	return items[i], nil
 }
 
-// Read reads the list again. A read that fails leaves the last one in
-// place.
+// Read reads the list again. A read that fails, and one that answers a
+// list published before the one held, leaves the last one in place.
 func (c *Catalog) Read(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, catalogWait)
 	defer cancel()
@@ -178,34 +182,41 @@ func (c *Catalog) Read(ctx context.Context) error {
 	if len(raw) > maxCatalogBytes {
 		return errorx.Wrap(errCatalog, "it is too long")
 	}
-	items, err := parseCatalog(raw)
+	items, sequence, err := parseCatalog(raw)
 	if err != nil {
 		return err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.items, c.readAt = items, c.now()
+	// Else what was taken off the list could be put back by serving an
+	// earlier file again.
+	if sequence < c.sequence {
+		return errBehind
+	}
+	c.items, c.sequence, c.readAt = items, sequence, c.now()
 	return nil
 }
 
-// parseCatalog answers the entries of a list that are as the list says.
-// No error and no log of it holds an entry's words.
-func parseCatalog(raw []byte) ([]PublicSkill, error) {
+// parseCatalog answers the entries of a list that are as the list says,
+// and the list's sequence, zero where it names none. No error and no log
+// of it holds an entry's words.
+func parseCatalog(raw []byte) ([]PublicSkill, int64, error) {
 	var form struct {
 		Format int `json:"format"`
 	}
 	if err := json.Unmarshal(raw, &form); err != nil {
-		return nil, errorx.Wrap(errCatalog, "it is not JSON")
+		return nil, 0, errorx.Wrap(errCatalog, "it is not JSON")
 	}
 	// Before the entries: a later format may hold them otherwise.
 	if form.Format != catalogFormat {
-		return nil, errorx.Wrap(errCatalog, "it is of another format")
+		return nil, 0, errorx.Wrap(errCatalog, "it is of another format")
 	}
 	var list struct {
-		Items []json.RawMessage `json:"items"`
+		Sequence int64             `json:"sequence"`
+		Items    []json.RawMessage `json:"items"`
 	}
 	if err := json.Unmarshal(raw, &list); err != nil {
-		return nil, errorx.Wrap(errCatalog, "it is not a list")
+		return nil, 0, errorx.Wrap(errCatalog, "it is not a list")
 	}
 	items := []PublicSkill{}
 	seen := map[string]bool{}
@@ -222,7 +233,7 @@ func parseCatalog(raw []byte) ([]PublicSkill, error) {
 		seen[item.ID] = true
 		items = append(items, item)
 	}
-	return items, nil
+	return items, list.Sequence, nil
 }
 
 // holds says whether the entry is as it says and as a skill is to be.
