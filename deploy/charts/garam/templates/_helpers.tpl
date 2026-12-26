@@ -492,8 +492,8 @@ schedulable Node sets one; zero is refused, since a Deployment that runs
 no pod is not one this chart describes. `RollingUpdate` with
 `maxUnavailable: 0` and `maxSurge: 1` brings a new pod up before an old
 one goes, so an upgrade is a handover and not a gap, at the price of the
-version-skew rule the ADR states. `recreate`, which the api alone
-passes, stops every old pod before a new one starts, for a release whose
+version-skew rule the ADR states. `recreate`, which the api and the
+machine listener pass, stops every old pod before a new one starts, for a release whose
 pods cannot run beside the ones before it (ADR-0379). Indented for a
 Deployment spec.
 */}}
@@ -675,8 +675,8 @@ directory (`dest`) too.
 
 {{/*
 How a workload reaches OpenBao's Transit (ADR-0104, ADR-0379): the
-settings both workloads share, the caller adding the variable that names
-its own key. The caller passes the values' map and its name.
+settings both workloads share, the caller adding the variables that name
+its keys. The caller passes the values' map and its name.
 
 The token arrives one of two ways and never both. With identityFile the
 pod's service account token is projected there and garam logs in with
@@ -715,6 +715,20 @@ the token file, so the render refuses each first, naming the value.
               value: {{ required (printf "%s.authMount is required beside %s.identityFile: it names the auth method garam logs in to" .value .value) $t.authMount | quote }}
             - name: GARAM_TRANSIT_AUTH_ROLE
               value: {{ required (printf "%s.authRole is required beside %s.identityFile: it names the OpenBao role garam logs in as" .value .value) $t.authRole | quote }}
+{{- end }}
+{{- end }}
+
+{{/*
+Each workload opens what the other sealed, so both name one Transit key
+at one OpenBao (ADR-0379). How each logs in is its own.
+*/}}
+{{- define "garam.transitAgrees" }}
+{{- range $setting := list "address" "namespace" "mount" "coworkKey" }}
+{{- $api := get $.Values.api.transit $setting }}
+{{- $machine := get $.Values.machine.transit $setting }}
+{{- if ne (toString $machine) (toString $api) }}
+{{- fail (printf "machine.transit.%s %q differs from api.transit.%s %q: each opens what the other sealed, so both name one Transit key" $setting $machine $setting $api) }}
+{{- end }}
 {{- end }}
 {{- end }}
 

@@ -1,0 +1,7 @@
+# No Transit key for the space keys. The render must refuse and name
+# machine.transit.coworkKey: garam refuses to start holding part of the
+# setting (ADR-0379), so the render refuses first.
+# expects: is required
+machine:
+  transit:
+    coworkKey: ""

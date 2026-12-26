@@ -15,7 +15,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/org"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/registration"
-	registrationpg "github.com/garamsh/garam-server/platform/internal/registration/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/grn"
@@ -162,7 +161,7 @@ func TestMigration000189_MailOfMembersStaysBothWays(t *testing.T) {
 	p, err := pgxpool.New(ctx, databaseURL)
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
-	users, orgs, store := userpg.New(p), orgpg.New(p), registrationpg.New(p)
+	users, orgs := userpg.New(p), orgpg.New(p)
 	space, ada := grn.Org("mig189"), grnOf("user", "ada")
 	require.NoError(t, users.Create(ctx, user.New(ada, "Ada")))
 	require.NoError(t, orgs.CreateOrg(ctx, org.NewOrganization(space, "mig189")))
@@ -191,8 +190,7 @@ func TestMigration000189_MailOfMembersStaysBothWays(t *testing.T) {
 
 	require.NoError(t, m.Migrate(189))
 	assert.Equal(t, []string{"kept"}, bodies())
-	_, err = store.Send(ctx, bots[0], bots[1], "between bots")
-	require.NoError(t, err)
+	execSQL(t, p, `INSERT INTO registered_bot_mail (bot_grn, from_bot_grn, direction, body) VALUES ($1, $2, 'in', 'between bots')`, bots[0].String(), bots[1].String())
 	assert.Equal(t, []string{"between bots", "kept"}, bodies())
 	require.NoError(t, m.Migrate(188))
 	assert.Equal(t, []string{"kept"}, bodies())

@@ -1,0 +1,5 @@
+# Another mount than the api's. The render must refuse and name
+# machine.transit.mount: the two open what each other sealed (ADR-0379).
+machine:
+  transit:
+    mount: other

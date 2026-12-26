@@ -250,6 +250,9 @@ spec:
 {{- include "garam.transitEnv" (dict "transit" $transit "value" "api.transit") }}
             - name: GARAM_TRANSIT_COWORK_KEY
               value: {{ required "api.transit.coworkKey is required: it names the Transit key the Cowork's space keys are wrapped under" $transit.coworkKey | quote }}
+{{- /* Here and not in machine.yaml, which renders first, so that a value
+either leaves out is refused as missing. */}}
+{{- include "garam.transitAgrees" . }}
             - name: GARAM_COWORK_SEALING
               value: {{ .Values.api.coworkSealing | quote }}
           ports:

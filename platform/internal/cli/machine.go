@@ -118,6 +118,12 @@ func serveMachine(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	// What people and bots write is sealed under a root key garam does
+	// not hold, so a process that names none does not start.
+	keyring, err := coworkKeys()
+	if err != nil {
+		return err
+	}
 	tokenURL, err := operator.ParseTokenEndpoint(envOr(envMachineTokenURL, ""))
 	if err != nil {
 		return errorx.Wrap(err, string(envMachineTokenURL))
@@ -137,7 +143,7 @@ func serveMachine(cmd *cobra.Command) error {
 	}
 
 	idIssuer, err := identityIssuer(authnpg.NewSessionStore(pool), obs.logger,
-		identity.WithBotOwners(registrationpg.New(pool), orgpg.New(pool), botrecordpg.New(pool)),
+		identity.WithBotOwners(registrationpg.New(pool, nil), orgpg.New(pool), botrecordpg.New(pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(pool), nil)), identity.WithDevices(apppg.New(pool)),
 		identity.WithPlacedBots(botpg.New(pool)))
 	if err != nil {
@@ -168,10 +174,7 @@ func serveMachine(cmd *cobra.Command) error {
 	availability := bot.NewAvailabilityService(botpg.New(pool), apppg.New(pool),
 		bot.AvailabilityConfig{Wakes: availabilityWakes})
 	// A chat turn stopped, watched or deleted by any process wakes the
-	// request this one holds on it (ADR-0418). The works' words are sealed
-	// under the space keys `serve api` reads them with, and a deployment
-	// that gives this process no root key keeps their states and times
-	// alone.
+	// request this one holds on it (ADR-0418).
 	turnWakes := chat.NewTurnWakes()
 	// All are heard over one connection outside the pool.
 	go func() {
@@ -187,14 +190,11 @@ func serveMachine(cmd *cobra.Command) error {
 		obs.logger.Warn("availability sweep failed", slog.String("error", err.Error()))
 	})
 
-	cowork, err := machineCoworkKeys(obs.logger)
-	if err != nil {
-		return err
-	}
+	spaceKeys := documentpg.NewKeySpace(pool, keyring)
 
 	// A bot whose declaration went polls its chat no more, so its open
 	// turns are ended with a notice by a sweep instead (ADR-0364).
-	go chat.SweepOrphanedTurns(ctx, chatpg.New(pool), chat.OrphanSweep, func(err error) {
+	go chat.SweepOrphanedTurns(ctx, chatpg.New(pool, spaceKeys), chat.OrphanSweep, func(err error) {
 		obs.logger.Warn("orphaned chat turn sweep failed", slog.String("error", err.Error()))
 	})
 
@@ -235,7 +235,6 @@ func serveMachine(cmd *cobra.Command) error {
 		InstanceRegistrationLimit: registrationLimit,
 		DeclarationWakes:          wakes,
 		TurnWakes:                 turnWakes,
-		CoworkKeys:                cowork,
 		TokenURL:                  tokenURL,
 		Identity:                  idIssuer,
 		Deployments:               deployments,
@@ -244,6 +243,7 @@ func serveMachine(cmd *cobra.Command) error {
 		Feed:                      policyfeed.NewObservingGate(policyfeedpg.NewStore(pool), policyfeed.Bound),
 		Suggestions:               suggestions,
 		Connections:               connections,
+		SpaceKeys:                 spaceKeys,
 		Logger:                    obs.logger,
 		Metrics:                   obs.registry,
 	})
@@ -306,6 +306,9 @@ type MachineConfig struct {
 	ServerRoot []byte
 	// Delivery governs the message queue (ADR-0018).
 	Delivery message.Config
+	// SpaceKeys are the organizations' keys, which seal and open what
+	// people and bots write to bots. It is required.
+	SpaceKeys *documentpg.KeySpace
 	// Decisions is the policy service, which decides every message
 	// the listener accepts inside an organization (ADR-0321), and, read
 	// current, the operations a hosted operator reads back and the
@@ -325,9 +328,6 @@ type MachineConfig struct {
 	// TurnWakes is where a request held on a chat turn waits for the turn
 	// to be written. Nil holds each until its wait ends.
 	TurnWakes *chat.TurnWakes
-	// CoworkKeys opens the space keys a bot's work is sealed under
-	// (ADR-0418). Nil keeps no word of a work.
-	CoworkKeys *seal.Keyring
 	// DeclarationWakes is where a held declarations poll waits for a
 	// write to its record. Nil holds each poll until its recheck.
 	DeclarationWakes *bot.Wakes
@@ -403,7 +403,8 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	if err != nil {
 		return nil, err
 	}
-	messages, err := message.NewService(messagepg.New(pool), cfg.Delivery)
+	messageStore := messagepg.New(pool, cfg.SpaceKeys)
+	messages, err := message.NewService(messageStore, cfg.Delivery)
 	if err != nil {
 		return nil, err
 	}
@@ -415,9 +416,9 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	sealed := message.NewFileCustodian(cfg.Sealer)
 	var keyring message.Keyring
 	if cfg.SigningCustodian == nil {
-		keyring, err = message.NewKeyring(messagepg.New(pool), cfg.Issuer, cfg.Delivery, sealed)
+		keyring, err = message.NewKeyring(messageStore, cfg.Issuer, cfg.Delivery, sealed)
 	} else {
-		keyring, err = message.NewKeyring(messagepg.New(pool), cfg.Issuer, cfg.Delivery, cfg.SigningCustodian, sealed)
+		keyring, err = message.NewKeyring(messageStore, cfg.Issuer, cfg.Delivery, cfg.SigningCustodian, sealed)
 	}
 	if err != nil {
 		return nil, err
@@ -496,9 +497,9 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 		WithCredentialAudit(auditpg.NewCredentialStore(pool)).
 		WithSendPolicy(cfg.Decisions, recordStore).
 		WithBotAvailability(cfg.Availability).
-		WithChatTurns(chatpg.New(pool)).
+		WithChatTurns(chatpg.New(pool, cfg.SpaceKeys)).
 		WithSuggestions(cfg.Suggestions).
-		WithChatWorks(chatpg.NewWorks(workKeys(pool, cfg.CoworkKeys), obs.logger), cfg.TurnWakes).
+		WithChatWorks(chatpg.NewWorks(cfg.SpaceKeys.Scoped(seal.Conversations), obs.logger), cfg.TurnWakes).
 		WithFeed(cfg.Feed).
 		WithIdentity(cfg.Identity, principals).
 		WithInstances(instances, bots, dpop.NewVerifier(dpoppg.New(pool), cfg.Now), endpoint,
@@ -534,27 +535,6 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	}
 	handler := http.Handler(mux)
 	return obs.machineServer(identityTokens{operators: operatorStore, bots: recordStore, instances: appStore}, evidence, cfg.Certificate, handler), nil
-}
-
-// machineCoworkKeys is coworkKeys where the deployment names a root
-// key for this process, and nil where it names none.
-func machineCoworkKeys(logger *slog.Logger) (*seal.Keyring, error) {
-	if envOr(envTransitCoworkKey, "") == "" && envOr(envCoworkDevKeyFile, "") == "" {
-		logger.Warn("no root key is configured: the words of a bot's work are not kept",
-			slog.String("set", string(envTransitCoworkKey)))
-		return nil, nil
-	}
-	return coworkKeys()
-}
-
-// workKeys is the transactions a work is kept in under keys.
-func workKeys(pool *pgxpool.Pool, keys *seal.Keyring) chatpg.KeySpace {
-	if keys == nil {
-		return chatpg.Keyless(pool)
-	}
-	// The store seals for another domain here and holds no page, so it
-	// takes no engine.
-	return documentpg.New(pool, nil, keys).Scoped(seal.Conversations)
 }
 
 // workNameKeys seals the names PC bots gave their works, or refuses
@@ -692,12 +672,11 @@ func machineKeyMaterial(certFile, keyFile, caKeyFile, serverRootFile string) (ma
 }
 
 // transitCustodian reads the Transit provider's configuration, and
-// answers nil where the deployment sets none of it (ADR-0104). Setting
-// part of it is refused, so a deployment never runs believing its keys
-// are in Transit while garam seals them under the key-encryption key.
+// answers nil where the deployment sets none of it (ADR-0104), or names
+// a key for the space keys and none for signing. Setting part of what
+// reaches Transit is refused, so a deployment never runs believing its
+// keys are there while garam seals them under the key-encryption key.
 func transitCustodian() (message.Custodian, error) {
-	// A deployment may name Transit for the root key of the bots' work
-	// alone, and keep its signing keys under the key file.
 	if envOr(envTransitSigningKey, "") == "" && envOr(envTransitCoworkKey, "") != "" {
 		return nil, nil
 	}

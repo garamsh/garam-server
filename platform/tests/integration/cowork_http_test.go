@@ -83,7 +83,7 @@ func newCoworkHTTPOver(t *testing.T, keys *seal.Keyring) *coworkHTTP {
 		WithPolicyRelay(&listedPolicies{}).
 		WithCowork(h.store).
 		WithSkills(h.store).
-		WithSeats(seatpg.New(p))
+		WithSeats(seatpg.New(p, keySpace(t, p)))
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
 		Middlewares:      []apigen.MiddlewareFunc{api.Deprecations},

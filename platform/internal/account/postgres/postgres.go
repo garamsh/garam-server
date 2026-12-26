@@ -40,7 +40,7 @@ var (
 
 // New constructs a Postgres-backed account.Store.
 func New(pool *pgxpool.Pool) *Store {
-	return &Store{pool: pool, orgs: orgpg.New(pool), chats: chatpg.New(pool)}
+	return &Store{pool: pool, orgs: orgpg.New(pool), chats: chatpg.New(pool, nil)}
 }
 
 // Standing implements account.Store.

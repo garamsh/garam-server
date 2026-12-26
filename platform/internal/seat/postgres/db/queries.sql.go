@@ -209,6 +209,53 @@ func (q *Queries) DeclineTerms(ctx context.Context, grn string) error {
 	return err
 }
 
+const declinedToTell = `-- name: DeclinedToTell :many
+SELECT m.user_grn, u.nickname, t.name AS seat
+FROM bot_seats s
+    JOIN bot_seat_terms t ON t.seat_grn = s.grn AND t.version = s.version
+    JOIN users u ON u.grn = $1
+    JOIN org_members m ON m.org_grn = s.org_grn
+        AND CASE WHEN EXISTS (SELECT 1 FROM org_members k WHERE k.org_grn = s.org_grn AND k.user_grn = s.keeper_grn
+                          AND k.role IN ('owner', 'admin') AND k.suspended_at IS NULL)
+                 THEN m.user_grn = s.keeper_grn ELSE m.role = 'owner' END
+WHERE s.grn = $2 AND m.user_grn <> u.grn
+`
+
+type DeclinedToTellParams struct {
+	MemberGrn string
+	SeatGrn   string
+}
+
+type DeclinedToTellRow struct {
+	UserGrn  string
+	Nickname string
+	Seat     string
+}
+
+// Who answers for a seat, its keeper or, where they administer the
+// organization no more, its owners, with the names of the member who
+// declined and of the seat. A member who declines what they asked
+// themself is told nothing.
+func (q *Queries) DeclinedToTell(ctx context.Context, arg DeclinedToTellParams) ([]DeclinedToTellRow, error) {
+	rows, err := q.db.Query(ctx, declinedToTell, arg.MemberGrn, arg.SeatGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeclinedToTellRow
+	for rows.Next() {
+		var i DeclinedToTellRow
+		if err := rows.Scan(&i.UserGrn, &i.Nickname, &i.Seat); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteIntro = `-- name: DeleteIntro :exec
 DELETE FROM contact_intros WHERE org_grn = $1 AND entry_grn = $2
 `
@@ -246,6 +293,15 @@ type DropConfirmedParams struct {
 // that waits either.
 func (q *Queries) DropConfirmed(ctx context.Context, arg DropConfirmedParams) error {
 	_, err := q.db.Exec(ctx, dropConfirmed, arg.SeatGrn, arg.RightID)
+	return err
+}
+
+const dropMail = `-- name: DropMail :exec
+DELETE FROM bot_seat_mail WHERE seat_grn = $1
+`
+
+func (q *Queries) DropMail(ctx context.Context, seatGrn string) error {
+	_, err := q.db.Exec(ctx, dropMail, seatGrn)
 	return err
 }
 
@@ -678,7 +734,7 @@ func (q *Queries) MailGiven(ctx context.Context, arg MailGivenParams) (bool, err
 }
 
 const mailOf = `-- name: MailOf :many
-SELECT m.id, m.seat_grn, m.body, m.created_at FROM bot_seat_mail m JOIN bot_seats s ON s.grn = m.seat_grn
+SELECT m.id, m.seat_grn, m.body, m.body_sealed, m.key_version, m.created_at FROM bot_seat_mail m JOIN bot_seats s ON s.grn = m.seat_grn
 WHERE s.org_grn = $1
   AND (m.person_grn = $2::text OR m.from_bot_grn = $2)
   AND ($3::timestamptz IS NULL OR (m.created_at, m.id) > ($3::timestamptz, $4::text))
@@ -695,10 +751,12 @@ type MailOfParams struct {
 }
 
 type MailOfRow struct {
-	ID        string
-	SeatGrn   string
-	Body      string
-	CreatedAt pgtype.Timestamptz
+	ID         string
+	SeatGrn    string
+	Body       string
+	BodySealed []byte
+	KeyVersion int32
+	CreatedAt  pgtype.Timestamptz
 }
 
 // What a person or a bot wrote that waits at an organization's seats.
@@ -721,6 +779,8 @@ func (q *Queries) MailOf(ctx context.Context, arg MailOfParams) ([]MailOfRow, er
 			&i.ID,
 			&i.SeatGrn,
 			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -980,33 +1040,34 @@ func (q *Queries) PutIntro(ctx context.Context, arg PutIntroParams) error {
 }
 
 const putMail = `-- name: PutMail :one
-INSERT INTO bot_seat_mail (seat_grn, person_grn, from_bot_grn, body)
-VALUES ($1, $2, $3, $4)
-RETURNING id, created_at
+INSERT INTO bot_seat_mail (id, seat_grn, person_grn, from_bot_grn, body, body_sealed, key_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING created_at
 `
 
 type PutMailParams struct {
+	ID         string
 	SeatGrn    string
 	PersonGrn  pgtype.Text
 	FromBotGrn pgtype.Text
 	Body       string
+	BodySealed []byte
+	KeyVersion int32
 }
 
-type PutMailRow struct {
-	ID        string
-	CreatedAt pgtype.Timestamptz
-}
-
-func (q *Queries) PutMail(ctx context.Context, arg PutMailParams) (PutMailRow, error) {
+func (q *Queries) PutMail(ctx context.Context, arg PutMailParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, putMail,
+		arg.ID,
 		arg.SeatGrn,
 		arg.PersonGrn,
 		arg.FromBotGrn,
 		arg.Body,
+		arg.BodySealed,
+		arg.KeyVersion,
 	)
-	var i PutMailRow
-	err := row.Scan(&i.ID, &i.CreatedAt)
-	return i, err
+	var created_at pgtype.Timestamptz
+	err := row.Scan(&created_at)
+	return created_at, err
 }
 
 const putRight = `-- name: PutRight :one
@@ -1711,45 +1772,30 @@ func (q *Queries) TeamsOfSeats(ctx context.Context, seats []string) ([]TeamsOfSe
 	return items, nil
 }
 
-const tellDeclined = `-- name: TellDeclined :exec
-INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body)
-SELECT s.grn, m.user_grn, 'out', u.nickname || ' declined to put a bot in the seat "' || t.name || '". The seat is open again.'
-FROM bot_seats s
-    JOIN bot_seat_terms t ON t.seat_grn = s.grn AND t.version = s.version
-    JOIN users u ON u.grn = $1
-    JOIN org_members m ON m.org_grn = s.org_grn
-        AND CASE WHEN EXISTS (SELECT 1 FROM org_members k WHERE k.org_grn = s.org_grn AND k.user_grn = s.keeper_grn
-                          AND k.role IN ('owner', 'admin') AND k.suspended_at IS NULL)
-                 THEN m.user_grn = s.keeper_grn ELSE m.role = 'owner' END
-WHERE s.grn = $2 AND m.user_grn <> u.grn
-`
-
-type TellDeclinedParams struct {
-	MemberGrn string
-	SeatGrn   string
-}
-
-// A message from the seat to who answers for it, its keeper or, where
-// they administer the organization no more, its owners. A member who
-// declines what they asked themself is told nothing.
-func (q *Queries) TellDeclined(ctx context.Context, arg TellDeclinedParams) error {
-	_, err := q.db.Exec(ctx, tellDeclined, arg.MemberGrn, arg.SeatGrn)
-	return err
-}
-
 const tellMember = `-- name: TellMember :exec
-INSERT INTO registered_bot_mail (bot_grn, person_grn, direction, body) VALUES ($1, $2, 'out', $3)
+INSERT INTO registered_bot_mail (id, bot_grn, person_grn, direction, body, body_sealed, key_version)
+VALUES ($1, $2, $3, 'out', $4, $5, $6)
 `
 
 type TellMemberParams struct {
-	SeatGrn string
-	Who     pgtype.Text
-	Body    string
+	ID         string
+	SeatGrn    string
+	Who        pgtype.Text
+	Body       string
+	BodySealed []byte
+	KeyVersion int32
 }
 
 // Mail to a member from the address of a seat, one that is deleted too.
 func (q *Queries) TellMember(ctx context.Context, arg TellMemberParams) error {
-	_, err := q.db.Exec(ctx, tellMember, arg.SeatGrn, arg.Who, arg.Body)
+	_, err := q.db.Exec(ctx, tellMember,
+		arg.ID,
+		arg.SeatGrn,
+		arg.Who,
+		arg.Body,
+		arg.BodySealed,
+		arg.KeyVersion,
+	)
 	return err
 }
 
@@ -1776,6 +1822,60 @@ func (q *Queries) Terms(ctx context.Context, arg TermsParams) (BotSeatTerm, erro
 		&i.WrittenAt,
 	)
 	return i, err
+}
+
+const undelivered = `-- name: Undelivered :many
+SELECT m.id, m.body, m.body_sealed, m.key_version, coalesce(m.person_grn, o.user_grn)::text AS who, coalesce(b.name, '')::text AS bot
+FROM bot_seat_mail m
+    LEFT JOIN registered_bots b ON b.grn = m.from_bot_grn AND b.org_grn = $1
+    LEFT JOIN org_members o ON o.org_grn = b.org_grn AND o.user_grn = b.owner_grn AND o.suspended_at IS NULL
+WHERE m.seat_grn = $2 AND (m.person_grn IS NOT NULL OR o.user_grn IS NOT NULL)
+ORDER BY m.created_at
+`
+
+type UndeliveredParams struct {
+	OrgGrn  string
+	SeatGrn string
+}
+
+type UndeliveredRow struct {
+	ID         string
+	Body       string
+	BodySealed []byte
+	KeyVersion int32
+	Who        string
+	Bot        string
+}
+
+// What waits at a seat with whom to tell that it came to nobody: who
+// wrote it, and for a member's bot, which is named, its owner while they
+// are a member and not suspended. For a bot the organization runs nobody
+// is, as no bot has mail from a seat's address.
+func (q *Queries) Undelivered(ctx context.Context, arg UndeliveredParams) ([]UndeliveredRow, error) {
+	rows, err := q.db.Query(ctx, undelivered, arg.OrgGrn, arg.SeatGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UndeliveredRow
+	for rows.Next() {
+		var i UndeliveredRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Body,
+			&i.BodySealed,
+			&i.KeyVersion,
+			&i.Who,
+			&i.Bot,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unreadBot = `-- name: UnreadBot :one

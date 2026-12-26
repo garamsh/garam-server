@@ -1,0 +1,6 @@
+# Another OpenBao than the api's. The render must refuse and name
+# machine.transit.address: the two open what each other sealed (ADR-0379).
+# expects: differs from api.transit.address
+machine:
+  transit:
+    address: https://other.garam.example:8200

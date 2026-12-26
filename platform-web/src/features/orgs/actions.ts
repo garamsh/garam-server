@@ -240,6 +240,7 @@ export {
   readSeatTerms,
   offersNewDrawer,
   listBotWorkspacePorts,
+  listFilePages,
   listMyCoworkAgenda,
   newestMessage,
   readAbouts,

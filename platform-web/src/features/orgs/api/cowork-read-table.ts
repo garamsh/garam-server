@@ -19,6 +19,7 @@ import {
   getManagers,
   getSharing,
   listChildren,
+  listFilePages,
   listPageBlocks,
   listPages,
   listVersions,
@@ -89,6 +90,7 @@ const READS = {
     z.tuple([Id, Id.nullable(), z.boolean(), z.boolean().optional()]),
     listPages,
   ),
+  listFilePages: read(z.tuple([Id, Token]), listFilePages),
   listChildren: read(
     z.union([z.tuple([Id, Id]), z.tuple([Id, Id, Token])]),
     listChildren,

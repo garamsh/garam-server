@@ -15,6 +15,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/garamsh/garam/lib/errorx"
 )
@@ -54,11 +56,17 @@ var (
 	// WorkNames are the names the bots of a person's PC gave their works
 	// (ADR-0418 decision 11).
 	WorkNames = Scope{Info: "garam bot work name 1", Value: "garam bot work name value 1"}
+	// Messages are what people and bots write to one another, each row
+	// under a key of its own.
+	Messages = Scope{Info: "garam message 1", Value: "garam message value 1"}
 )
 
 // ErrSealed is a value that does not open where it stands: it was
 // changed, moved from another place, or sealed under another key.
 var ErrSealed = errorx.New(errorx.KindDataLoss, "cowork: a sealed value does not open where it stands")
+
+// ErrText is text a text column would refuse.
+var ErrText = errorx.New(errorx.KindInvalidArgument, "cowork: text holds a character that is not kept")
 
 // Owner is whose space key seals a page: an organization, or a person
 // for the copies of the personal pages they share.
@@ -140,6 +148,15 @@ func (p *Page) Seal(at Place, plaintext []byte) ([]byte, error) {
 		return nil, errorx.Wrap(err, "cowork: nonce", errorx.KindInternal)
 	}
 	return p.aead.Seal(out, nonce, plaintext, p.binding(at)), nil
+}
+
+// SealText is Seal for text. It refuses with ErrText what a text column
+// would, since a release gone back to reads the plaintext from one.
+func (p *Page) SealText(at Place, s string) ([]byte, error) {
+	if !utf8.ValidString(s) || strings.IndexByte(s, 0) >= 0 {
+		return nil, ErrText
+	}
+	return p.Seal(at, []byte(s))
 }
 
 // Open answers what sealed holds, ErrSealed where it was not sealed for

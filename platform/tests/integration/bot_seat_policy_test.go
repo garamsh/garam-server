@@ -229,7 +229,7 @@ func TestBotSeatAPI_ARoleOfABotThatLeftWhileItWasLinkedIsGone(t *testing.T) {
 		acme.String(), bot.String(), w.user("ada").String(), role)
 
 	linked := make(chan []string, 1)
-	srv := new(api.Server).WithSeats(seatpg.New(w.pool)).WithPolicyRelay(leavingAs{relay, func() {
+	srv := new(api.Server).WithSeats(seatpg.New(w.pool, keySpace(t, w.pool))).WithPolicyRelay(leavingAs{relay, func() {
 		had := w.linked(bot)
 		w.ok(http.StatusNoContent, "ada", http.MethodDelete, seat+"/bot?bot="+url.QueryEscape(bot.String()), nil)
 		linked <- had

@@ -190,14 +190,15 @@ func TestClusterBot_TheTokenItsConnectorExchangesOpensGaramsOwnRoutes(t *testing
 	require.NoError(t, err)
 	// The options `serve machine` gives its issuer.
 	issuer, err := identity.NewIssuer(issuerURL, signing, authnpg.NewSessionStore(w.pool), nil,
-		identity.WithBotOwners(registrationpg.New(w.pool), orgpg.New(w.pool), botrecordpg.New(w.pool)),
+		identity.WithBotOwners(registrationpg.New(w.pool, nil), orgpg.New(w.pool), botrecordpg.New(w.pool)),
 		identity.WithDPoP(dpop.NewVerifier(dpoppg.New(w.pool), nil)), identity.WithDevices(apppg.New(w.pool)),
 		identity.WithPlacedBots(botpg.New(w.pool)))
 	require.NoError(t, err)
 	_, sealer := keyEncryptionKey(t)
 	presented := loopbackCertificate(t)
 	srv, err := cli.NewMachineServer(w.pool, cli.MachineConfig{
-		Sealer: sealer, Issuer: testIssuer, Certificate: presented, ServerRoot: certificatePEM(presented),
+		SpaceKeys: keySpace(t, w.pool),
+		Sealer:    sealer, Issuer: testIssuer, Certificate: presented, ServerRoot: certificatePEM(presented),
 		Delivery: briefDelivery(), Decisions: newCurrentDecisions(w.pool),
 		Logger:   slog.New(slog.NewJSONHandler(io.Discard, nil)),
 		TokenURL: testTokenURL, Identity: issuer,
@@ -228,7 +229,7 @@ func TestClusterBot_TheTokenItsConnectorExchangesOpensGaramsOwnRoutes(t *testing
 	assert.Equal(t, 1, attempts, "the mail was handed out")
 	assert.NotEmpty(t, delivery.Cursor)
 
-	_, err = chatpg.New(w.pool).Post(ctx, w.org, w.owner.String(), false, chat.Draft{To: placed.String(), Body: "ping"})
+	_, err = chatpg.New(w.pool, keySpace(t, w.pool)).Post(ctx, w.org, w.owner.String(), false, chat.Draft{To: placed.String(), Body: "ping"})
 	require.NoError(t, err)
 	status, turn := pollChat(t, base, placed, key, token)
 	require.Equal(t, http.StatusOK, status)

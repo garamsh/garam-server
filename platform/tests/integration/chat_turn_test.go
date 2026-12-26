@@ -85,7 +85,7 @@ func turnCount(t *testing.T, w registrationWorld) int {
 func TestChatTurns_APersonsMessageToAClusterBotIsOneTurnAndItsReplyReturnsToTheConversation(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatturns")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	bot := placeClusterBot(t, w, "decl-chatturns-pong")
 	ada := w.owner.String()
 	registered := grnOf("bot", "reviewer").String()
@@ -140,7 +140,7 @@ func TestChatTurns_APersonsMessageToAClusterBotIsOneTurnAndItsReplyReturnsToTheC
 func TestChatTurns_AReplyQuotesWhatItRepliesToUnlessItSaysTheSameWords(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatquotes")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	bot := placeClusterBot(t, w, "decl-chatquotes-pong")
 	ada := w.owner.String()
 	long := strings.Repeat("가", 201)
@@ -188,7 +188,7 @@ func TestChatTurns_AReplyQuotesWhatItRepliesToUnlessItSaysTheSameWords(t *testin
 func TestChatTurns_ATurnNotAcknowledgedIsHandedOutAgainAndAStaleCursorIsRefused(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatagain")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	bot := placeClusterBot(t, w, "decl-chatagain-pong")
 	_, err := store.Post(ctx, w.org, w.owner.String(), false, chat.Draft{To: bot.String(), Body: "ping"})
 	require.NoError(t, err)
@@ -216,7 +216,7 @@ func TestChatTurns_ATurnNotAcknowledgedIsHandedOutAgainAndAStaleCursorIsRefused(
 func TestChatTurns_ATurnLeftUnansweredIsAnsweredWithANotice(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatnotice")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	bot := placeClusterBot(t, w, "decl-chatnotice-pong")
 	ada := w.owner.String()
 
@@ -264,7 +264,7 @@ func TestChatTurns_ATurnLeftUnansweredIsAnsweredWithANotice(t *testing.T) {
 func TestChatTurns_ARefusedSenderIsToldAndTheBotIsGivenTheNextTurn(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatrefuse")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	bot := placeClusterBot(t, w, "decl-chatrefuse-pong")
 	ada, bob := w.owner.String(), w.sender.String()
 	_, err := store.Post(ctx, w.org, bob, false, chat.Draft{To: bot.String(), Body: "from bob"})
@@ -286,7 +286,7 @@ func TestChatTurns_ARefusedSenderIsToldAndTheBotIsGivenTheNextTurn(t *testing.T)
 func TestChatTurns_TurnsAreHandedOutInTheOrderTheirMessagesCommitted(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatorder")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	bot := placeClusterBot(t, w, "decl-chatorder-pong")
 	ada := w.owner.String()
 	for _, body := range []string{"one", "two"} {
@@ -312,7 +312,7 @@ func TestChatTurns_NoTurnCrossesOrganizationsOrReachesABotWhoseDeclarationWent(t
 	other := w
 	other.org = grnOf("org", "chatcrossother")
 	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(other.org, "chatcrossother")))
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	bot := placeClusterBot(t, w, "decl-chatcross-pong")
 	theirs := placeClusterBot(t, other, "decl-chatcrossother-pong")
 	ada := w.owner.String()
@@ -343,7 +343,7 @@ func TestChatTurns_NoTurnCrossesOrganizationsOrReachesABotWhoseDeclarationWent(t
 func TestChatTurns_ATurnOfABotWhoseDeclarationOrClusterWentIsEndedWithANotice(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatorphan")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	clusters := instancesOf(t, w.pool, installConnector(t, w), 2)
 	tombstoned := declareClusterBot(t, w, clusters[0], "decl-chatorphan-gone")
 	placed := declareClusterBot(t, w, clusters[0], "decl-chatorphan-placed")
@@ -388,7 +388,7 @@ func TestChatTurns_ATurnOfABotWhoseDeclarationOrClusterWentIsEndedWithANotice(t 
 func TestChatTurns_ATurnWhoseSenderCouldNotBeCheckedIsGivenBackWithItsAttempt(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatunclaim")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	bot := placeClusterBot(t, w, "decl-chatunclaim-pong")
 	asked, err := store.Post(ctx, w.org, w.owner.String(), false, chat.Draft{To: bot.String(), Body: "ping"})
 	require.NoError(t, err)
@@ -407,7 +407,7 @@ func TestChatTurns_ATurnWhoseSenderCouldNotBeCheckedIsGivenBackWithItsAttempt(t 
 func TestChatTurns_APersonAndABotHaveOneNamedConversationThatNoOtherShares(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatcontexts")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	instance := instancesOf(t, w.pool, installConnector(t, w), 1)[0]
 	bot := declareClusterBot(t, w, instance, "decl-chatcontexts-one")
 	other := declareClusterBot(t, w, instance, "decl-chatcontexts-two")

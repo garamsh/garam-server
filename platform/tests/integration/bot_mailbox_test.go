@@ -139,7 +139,7 @@ func sendTo(t *testing.T, p *pgxpool.Pool, recipient grn.GRN, key, body string) 
 	t.Helper()
 	m, err := message.New(recipient, grnOf("bot", "sender"), key, body)
 	require.NoError(t, err)
-	stored, err := messagepg.New(p).Enqueue(context.Background(), m, nil)
+	stored, err := messagepg.New(p, keySpace(t, p)).Enqueue(context.Background(), m, nil)
 	require.NoError(t, err)
 	return stored
 }
@@ -224,7 +224,7 @@ func TestBotMailbox_HandsOutTheTraceTheMessageWasStoredUnder(t *testing.T) {
 	}))
 	m, err := message.New(b.g, grnOf("bot", "sender"), "key-traced", "traced")
 	require.NoError(t, err)
-	_, err = messagepg.New(p).Enqueue(posting, m, nil)
+	_, err = messagepg.New(p, keySpace(t, p)).Enqueue(posting, m, nil)
 	require.NoError(t, err)
 	sendTo(t, p, b.g, "key-untraced", "untraced")
 
@@ -440,7 +440,7 @@ func TestBotMailbox_APollReleasesOnlyItsOwnBotsClaims(t *testing.T) {
 	b, other := bots[0], bots[1]
 	_, sealer := keyEncryptionKey(t)
 	base := machineListener(t, p, sealer)
-	store := messagepg.New(p)
+	store := messagepg.New(p, keySpace(t, p))
 	holder := b.key.Thumbprint(t)
 	worker := grnOf("bot", "worker")
 

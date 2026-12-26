@@ -40,7 +40,7 @@ func groupPost(t *testing.T, w registrationWorld, sender, group, body string) {
 func TestChatStore_ConversationsAndUnreadHoldAgainstTheSchema(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatflow")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	ada, bob := w.owner.String(), w.sender.String()
 	helper := grnOf("bot", "helper").String()
 	stranger := grnOf("user", "stranger").String()
@@ -170,7 +170,7 @@ func TestChatStore_ConversationsAndUnreadHoldAgainstTheSchema(t *testing.T) {
 func TestChatStore_PartiesAreNamedAsTheOrganizationNamesThem(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatparties")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	bot, group, stranger := grnOf("bot", "reviewer").String(), grnOf("group", "release").String(), grnOf("user", "stranger").String()
 
 	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Reviewer', 'active', 'on_this_pc', 'Reads.', 1)`, bot, w.org.String(), w.owner.String())
@@ -201,7 +201,7 @@ func TestChatStore_PartiesAreNamedAsTheOrganizationNamesThem(t *testing.T) {
 func TestChatStore_AConversationOutlivesTheParticipantWhoLeft(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatleft")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	ada := w.owner.String()
 	bot := grnOf("bot", "gone").String()
 	_, err := w.pool.Exec(ctx, `INSERT INTO registered_bots (grn, org_grn, owner_grn, name, state, isolation, soul, soul_version) VALUES ($1, $2, $3, 'Gone', 'active', 'on_this_pc', 'Reads.', 1)`, bot, w.org.String(), ada)
@@ -236,7 +236,7 @@ func TestChatStore_AConversationOutlivesTheParticipantWhoLeft(t *testing.T) {
 func TestChatStore_AGroupsUnreadStartsWhenTheMemberJoined(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatjoin")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	ada, bob := w.owner.String(), w.sender.String()
 	group := grnOf("group", "late").String()
 	_, err := w.pool.Exec(ctx, `INSERT INTO groups (grn, org_grn, name, created_at, updated_at) VALUES ($1, $2, 'late', now(), now())`, group, w.org.String())
@@ -273,7 +273,7 @@ func TestChatStore_AGroupsUnreadStartsWhenTheMemberJoined(t *testing.T) {
 func TestChatStore_PagesFollowTheirCursorsWithoutGapOrRepeat(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatpage")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	ada, bob := w.owner.String(), grnOf("bot", "bob").String()
 	total := chat.PageSize*2 + 7
 	for i := 0; i < total; i++ {
@@ -342,7 +342,7 @@ func TestChatStore_PagesFollowTheirCursorsWithoutGapOrRepeat(t *testing.T) {
 func TestChatStore_APlaceWithoutWhomItIsWithFollowsTheSameOrder(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatplace")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	ada := w.owner.String()
 	for _, name := range []string{"quiet-a", "quiet-b"} {
 		group := grnOf("group", name).String()
@@ -396,7 +396,7 @@ func chatPageAt(t *testing.T, token *string) listfilter.Page {
 func TestChatStore_AReadMarkStopsAtTheMessageGiven(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatmark")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	ada, bob := w.owner.String(), grnOf("bot", "bob").String()
 	one, err := store.Post(ctx, w.org, bob, false, chat.Draft{To: ada, Body: "one"})
 	require.NoError(t, err)
@@ -430,7 +430,7 @@ func TestChatStore_AReadMarkStopsAtTheMessageGiven(t *testing.T) {
 func TestChatStore_APostWaitsForTheOrganizationsChatLock(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatlock")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	ada, bob := w.owner.String(), grnOf("bot", "bob").String()
 
 	tx, err := w.pool.Begin(ctx)
@@ -466,7 +466,7 @@ func TestChatStore_APostWaitsForTheOrganizationsChatLock(t *testing.T) {
 func TestChatStore_ClusterBotsAreTheLiveBotsOfTheOrganizationsInstances(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "chatbots")
-	store := chatpg.New(w.pool)
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
 	slug := w.org.Identifier
 
 	// The cluster the organization registered, an instance of its

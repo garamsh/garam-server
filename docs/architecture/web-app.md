@@ -214,7 +214,12 @@ The Cowork home and the pages shared with a person are the shared home
 list by day of the pages that changed last, each with the page above and
 who changed it; a list that stopped before reading all says so and offers to
 find a page. The caller's schedules and to-dos open from the command
-palette, under their group's name.
+palette, under their group's name. The menu's files row opens every page
+of the organization that keeps a file, drawn as the same list
+(`_components/cowork/cowork-files.tsx`): the screen reads one answer of
+`files` and reads on, over `/reads/cowork/listFilePages`, only where it is
+asked to, so an answer that holds no readable file but carries a token is
+offered to read on and not said to be empty.
 Cowork's screens are the ones `lib/design/src/cowork` draws for every
 app (garam ADR-0370), over a port the console implements on the server's
 page family

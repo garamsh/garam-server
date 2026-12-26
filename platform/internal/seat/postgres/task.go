@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam-server/platform/internal/seat/postgres/db"
@@ -137,7 +138,8 @@ func (s *Store) TasksMoved(ctx context.Context, t *seat.Tasks) error {
 	if err := id.Scan(t.ID); err != nil {
 		return errorx.Wrap(err, "parse a seat's tasks", errorx.KindInternal)
 	}
-	return s.inTx(ctx, func(q *db.Queries) error {
+	return s.keys.WithSpaceKeys(ctx, "end a seat's tasks", func(tx pgx.Tx, keys seal.Keys) error {
+		q := s.q.WithTx(tx)
 		address, err := q.HoldTaskMoves(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -150,8 +152,8 @@ func (s *Store) TasksMoved(ctx context.Context, t *seat.Tasks) error {
 			return pgxerr.Classify(err, "read who gave a seat's tasks", nil, nil)
 		}
 		for _, who := range told {
-			if err := q.TellMember(ctx, db.TellMemberParams{SeatGrn: address, Who: pgtype.Text{String: who.UserGrn, Valid: true}, Body: t.Told(who.Pages)}); err != nil {
-				return pgxerr.Classify(err, "tell who gave a task", nil, nil)
+			if err := tell(ctx, q, keys, t.Seat, who.UserGrn, t.Told(who.Pages)); err != nil {
+				return err
 			}
 		}
 		if err := q.TasksTold(ctx, address); err != nil {
