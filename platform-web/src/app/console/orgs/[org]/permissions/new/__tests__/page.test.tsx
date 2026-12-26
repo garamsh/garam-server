@@ -21,6 +21,19 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/console/orgs/acme/permissions/new",
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock(
+  "@/app/console/orgs/[org]/permissions/_components/editor/code-mirror",
+  () => import("@/testing/mocks/code-mirror"),
+);
+
+const NAMES = {
+  org: { grn: "grn:acme/iam/org/acme", name: "Acme" },
+  members: [],
+  teams: [],
+  bots: [],
+  projects: [],
+  actions: [],
+};
 
 const CEDAR = "forbid (principal, action, resource);";
 const OPENED = `/console/orgs/acme/permissions/${CREATED_POLICY_ID}`;
@@ -56,7 +69,11 @@ function renderNewPolicy() {
 function renderForm() {
   return render(
     <Router>
-      <CreatePolicyForm org="acme" offered={["guardrail", "permit"]} />
+      <CreatePolicyForm
+        org="acme"
+        offered={["guardrail", "permit"]}
+        names={NAMES}
+      />
     </Router>,
   );
 }
@@ -156,7 +173,7 @@ describe("create policy form, the Cedar editor", () => {
     const user = userEvent.setup();
     renderForm();
     await user.type(screen.getByLabelText("Name"), "Broken");
-    const text = screen.getByLabelText("Cedar text");
+    const text = await screen.findByLabelText("Cedar text");
     await user.type(text, "not cedar");
 
     await user.click(screen.getByRole("button", { name: "Create policy" }));
@@ -178,7 +195,7 @@ describe("create policy form, the Cedar editor", () => {
   it("names the missing name at the name field, and opens the policy once it is named", async () => {
     const user = userEvent.setup();
     renderForm();
-    await user.type(screen.getByLabelText("Cedar text"), CEDAR);
+    await user.type(await screen.findByLabelText("Cedar text"), CEDAR);
     const name = screen.getByLabelText("Name");
     await user.type(name, "   ");
 
