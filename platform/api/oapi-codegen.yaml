@@ -9,9 +9,6 @@ output-options:
   # Routes that no handler serves yet: each leaves this list as it is
   # implemented.
   exclude-operation-ids:
-    # The names of a bot's work (ADR-0418).
-    - reportMyWorkNames
-    - listMyWorkNames
     # An organization's skills (ADR-0429).
     - listOrgSkills
     - createOrgSkill

@@ -196,6 +196,7 @@ var feedClassification = map[string]string{
 	"deleteChat":                       "writes the chat tables, which no trigger watches (ADR-0413)",
 	"reportPresence":                   "writes the presence table, which no trigger watches (ADR-0278)",
 	"reportMyRunner":                   "writes the presence tables, which no trigger watches (ADR-0395)",
+	"reportMyWorkNames":                "writes the work name tables, which no trigger watches (ADR-0418)",
 	"giveWork":                         "writes the work item table, which no trigger watches (ADR-0278)",
 	"changeWorkItem":                   "writes the work item table, which no trigger watches (ADR-0278)",
 	"postBotChatMessage":               "writes the chat tables, which no trigger watches (ADR-0276)",
