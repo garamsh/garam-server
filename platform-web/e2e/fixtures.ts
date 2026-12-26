@@ -5,6 +5,8 @@ import {
   type Page,
 } from "@playwright/test";
 
+import { expectStreamed } from "./axe";
+import { loadWhole } from "./load";
 import { seedSignedInOrg, type Seed } from "./seed";
 
 /** Where the site is served, beside the console this suite drives. */
@@ -56,23 +58,19 @@ export async function expectSignInContinuing(
 }
 
 export const test = base.extend<{ signedIn: Seed }>({
-  // A page the server streams arrives with its suspended parts in a
-  // hidden `<div id="S:n">` at the end of the body, and a script moves
-  // each into place once it has run. `goto` resolves before that: for
-  // a moment the text on screen is in the document twice, which a
-  // strict locator reports as two elements, and for another moment
-  // only the hidden copy holds it. A navigation is finished when no
-  // part is left holding text, so `goto` waits for that. A part with
-  // no text stays in the body, as it does on a page not found.
+  // `goto` and `reload` answer once the page is whole: every script
+  // fetched and every streamed part in its place.
   page: async ({ page }, provide) => {
     const goto = page.goto.bind(page);
+    const reload = page.reload.bind(page);
     page.goto = async (url, options) => {
-      const response = await goto(url, options);
-      await page.waitForFunction(() =>
-        Array.from(document.querySelectorAll('div[hidden][id^="S:"]')).every(
-          (part) => (part.textContent ?? "").trim() === "",
-        ),
-      );
+      const response = await loadWhole(page, () => goto(url, options));
+      await expectStreamed(page);
+      return response;
+    };
+    page.reload = async (options) => {
+      const response = await loadWhole(page, () => reload(options));
+      await expectStreamed(page);
       return response;
     };
     await provide(page);

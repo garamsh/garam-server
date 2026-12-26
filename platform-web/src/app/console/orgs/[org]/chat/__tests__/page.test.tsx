@@ -24,6 +24,7 @@ import {
 import { askedBeside } from "@/testing/beside";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
+import { chatCard } from "@/testing/mocks/chat-cards";
 import { answerTasks } from "@/testing/mocks/cowork-tasks";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
 
@@ -1830,5 +1831,116 @@ describe("the reads of an open chat", () => {
     await render(BOT);
 
     expect(beside()).toBe(true);
+  });
+});
+
+describe("a card a bot asks with", () => {
+  const asked = message("1", ALICE, CLUSTER_BOT, "Plan the release");
+  const replied = {
+    ...message("2", CLUSTER_BOT, ALICE, "Asked below."),
+    repliedTo: "1",
+  };
+
+  function answerCards(...cards: JsonBodyType[]) {
+    language.value = "en";
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [asked, replied], canPost: true },
+    );
+    answerClusterBots([clusterBot]);
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/cards`, () =>
+        HttpResponse.json({ cards }),
+      ),
+    );
+  }
+
+  /** The bodies of the presses, each answered with what `reply` gives. */
+  function presses(reply: () => HttpResponse<JsonBodyType>) {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(
+        `${API_URL}/v1/orgs/acme/chat/cards/card-1/answer`,
+        async ({ request }) => {
+          bodies.push(await request.json());
+          return reply();
+        },
+      ),
+    );
+    return bodies;
+  }
+
+  const card = () => screen.getByRole("region", { name: "Researcher asks" });
+
+  it("is drawn under the answer of the turn that asked, and a press answers it", async () => {
+    answerCards(chatCard(CLUSTER_BOT, "1"));
+    const bodies = presses(() => HttpResponse.json({}));
+    await render(CLUSTER_BOT);
+
+    expect(within(card()).getByText("Which day?")).toBeVisible();
+    const reply = screen.getByText("Asked below.");
+    expect(
+      reply.compareDocumentPosition(card()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await userEvent.click(
+      within(card()).getByRole("button", { name: "Friday" }),
+    );
+
+    await vi.waitFor(() =>
+      expect(bodies).toEqual([
+        { revision: "rev-1", action: "accept", pick: "1" },
+      ]),
+    );
+    expect(within(card()).queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["chat.answered", "This was already answered."],
+    ["chat.card_changed", "The question changed. Check it again."],
+    ["chat.card_withdrawn", "The bot took this question back."],
+  ])("says why a press was refused with %s", async (code, words) => {
+    answerCards(chatCard(CLUSTER_BOT, "1"));
+    presses(() => problem(409, "conflict", "refused", { reason: code }));
+    await render(CLUSTER_BOT);
+
+    await userEvent.click(
+      within(card()).getByRole("button", { name: "Friday" }),
+    );
+
+    expect(await within(card()).findByRole("alert")).toHaveTextContent(words);
+  });
+
+  it("is said to be unread, not absent, where the cards did not load", async () => {
+    answerCards();
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/cards`, () =>
+        problem(503, "unavailable", "down"),
+      ),
+    );
+    await render(CLUSTER_BOT);
+
+    expect(
+      screen.getByText("Couldn’t load the bot’s questions."),
+    ).toBeVisible();
+  });
+
+  // The card of a turn with no answer yet stands under the person's own
+  // message, and is still the bot's.
+  it("is the bot's even under the person's own message", async () => {
+    language.value = "en";
+    answer(
+      { conversations: [], unread: 0 },
+      { messages: [asked], canPost: true },
+    );
+    answerClusterBots([clusterBot]);
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/chat/cards`, () =>
+        HttpResponse.json({ cards: [chatCard(CLUSTER_BOT, "1")] }),
+      ),
+    );
+    await render(CLUSTER_BOT);
+
+    expect(card()).toBeVisible();
   });
 });

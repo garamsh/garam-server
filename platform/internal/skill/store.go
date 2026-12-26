@@ -17,6 +17,11 @@ type Store interface {
 	// skill is applied to no bot.
 	CreateSkill(ctx context.Context, org grn.GRN, author, title string) (Skill, error)
 
+	// AddPublicSkill makes the page of a public skill and applies it as
+	// the first version, switched on, in one step: ErrExists where org
+	// has the public skill already.
+	AddPublicSkill(ctx context.Context, org grn.GRN, a Addition) (string, error)
+
 	// SkillRefs answers every skill of org, the page made first first: the
 	// pages under the skills' page and whatever was applied.
 	SkillRefs(ctx context.Context, org grn.GRN) ([]Ref, error)

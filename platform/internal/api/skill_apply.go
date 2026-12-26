@@ -165,6 +165,7 @@ func skillView(e skill.Entry, readable bool, teams skillTeams) apigen.OrgSkill {
 	if v := e.Current; v != nil {
 		out.Name, out.Summary, out.On, out.Version = v.Name, v.Summary, e.On, &v.Number
 		out.Target = teams.view(e.Target)
+		out.Source = sourceView(v.Source)
 	} else if readable && e.Page != nil {
 		out.Name, out.Summary = e.Page.Text.Name, e.Page.Text.Summary
 	}
@@ -176,6 +177,18 @@ func skillView(e skill.Entry, readable bool, teams skillTeams) apigen.OrgSkill {
 		}
 	}
 	return out
+}
+
+// sourceView answers the public skill a version is from, nil where it
+// is from none.
+func sourceView(s *skill.Source) *apigen.OrgSkillSource {
+	if s == nil {
+		return nil
+	}
+	return &apigen.OrgSkillSource{
+		Skill: s.Skill, Version: s.Version, Sha256: s.SHA256, Author: s.Author,
+		Repository: s.Repository, Commit: s.Commit, License: s.License, LicenseText: &s.LicenseText,
+	}
 }
 
 // ListOrgSkills lists the organization's skills, the page made first
@@ -231,7 +244,12 @@ func (s *Server) listSkills(r *http.Request, orgSlug apigen.Org, params apigen.L
 	out := apigen.OrgSkillList{MayApply: mayApply, NextPageToken: next, Items: []apigen.OrgSkill{}}
 	for _, e := range entries {
 		if readable[e.ID] || mayApply && e.Current != nil {
-			out.Items = append(out.Items, skillView(e, readable[e.ID], teams))
+			one := skillView(e, readable[e.ID], teams)
+			// A list carries no licence in full.
+			if one.Source != nil {
+				one.Source.LicenseText = nil
+			}
+			out.Items = append(out.Items, one)
 		}
 	}
 	home, err := s.skills.SkillsPage(r.Context(), c.org)
@@ -462,6 +480,6 @@ func (s *Server) GetOrgSkillVersion(w http.ResponseWriter, r *http.Request, orgS
 		return
 	}
 	writeJSON(w, http.StatusOK, apigen.OrgSkillVersion{
-		Version: v.Number, Name: v.Name, Summary: v.Summary, Body: v.Body, AppliedBy: v.By, AppliedAt: v.At,
+		Source: sourceView(v.Source), Version: v.Number, Name: v.Name, Summary: v.Summary, Body: v.Body, AppliedBy: v.By, AppliedAt: v.At,
 	})
 }

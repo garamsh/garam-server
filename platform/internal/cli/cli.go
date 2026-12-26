@@ -330,6 +330,7 @@ const (
 	envPluginRegistryKeyFile     envName = "GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE"
 	envConnectionProvidersFile   envName = "GARAM_CONNECTION_PROVIDERS_FILE"
 	envConnectionKeyFile         envName = "GARAM_CONNECTION_KEY_FILE"
+	envSkillCatalogURL           envName = "GARAM_SKILL_CATALOG_URL"
 	envMailSMTPHost              envName = "GARAM_MAIL_SMTP_HOST"
 	envMailSMTPPort              envName = "GARAM_MAIL_SMTP_PORT"
 	envMailSMTPUsername          envName = "GARAM_MAIL_SMTP_USERNAME"

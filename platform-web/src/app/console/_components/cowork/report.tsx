@@ -14,8 +14,8 @@ export type ShellCowork = {
   /** Every page of the tree, without bodies. */
   tree: WirePage[];
   pins: WirePage[];
-  /** Whether the server keeps drawers, as it said with the tree. */
-  drawers?: boolean;
+  /** Whether the server keeps folders, as it said with the tree. */
+  folders?: boolean;
   /** The bots' memory page, where the caller may read it. */
   memory?: string;
   people: CoworkPerson[];

@@ -10,6 +10,7 @@ import { unsentCopy } from "@/lib/unsent-action";
 import type * as auth from "@/features/auth/actions";
 
 import type * as ports from "./bot-workspace-ports";
+import type * as cards from "./chat-cards";
 import type * as comments from "./cowork-comment-actions";
 import { afterWrites, shared } from "./cowork-order";
 import type * as pages from "./cowork-pages";
@@ -17,7 +18,7 @@ import type { CoworkReadName } from "./cowork-read-table";
 import type * as tasks from "./cowork-tasks-reads";
 import type * as agenda from "./my-cowork-agenda";
 import type * as newest from "./newest-message";
-import type * as drawer from "./offers-new-drawer";
+import type * as folder from "./offers-new-folder";
 import type * as seats from "./seat-port";
 import type * as skills from "./skill-port";
 import type * as teams from "./team-port";
@@ -45,6 +46,7 @@ const SAYS_IT: ReadonlySet<CoworkReadName> = new Set<CoworkReadName>([
   "listMyTasks",
   "listMyDoneTasks",
   "listMyNotices",
+  "listMyChatCards",
   "readComments",
   "readSharedPage",
   "readSkills",
@@ -111,6 +113,8 @@ export const listMyTasks = over<typeof tasks.listMyTasks>("listMyTasks");
 export const listMyDoneTasks =
   over<typeof tasks.listMyDoneTasks>("listMyDoneTasks");
 export const listMyNotices = over<typeof tasks.listMyNotices>("listMyNotices");
+export const listMyChatCards =
+  over<typeof cards.listMyChatCards>("listMyChatCards");
 export const readComments = over<typeof comments.readComments>("readComments");
 export const commentsServedOn =
   over<typeof comments.commentsServedOn>("commentsServedOn");
@@ -134,8 +138,8 @@ export const readSeatLetters =
 export const readSeatApplications = over<typeof seats.readSeatApplications>(
   "readSeatApplications",
 );
-export const offersNewDrawer =
-  over<typeof drawer.offersNewDrawer>("offersNewDrawer");
+export const offersNewFolder =
+  over<typeof folder.offersNewFolder>("offersNewFolder");
 export const listMyCoworkAgenda =
   over<typeof agenda.listMyCoworkAgenda>("listMyCoworkAgenda");
 export const listBotWorkspacePorts = over<typeof ports.listBotWorkspacePorts>(

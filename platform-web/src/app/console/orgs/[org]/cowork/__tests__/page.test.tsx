@@ -252,7 +252,7 @@ describe("the palette's new kinds", () => {
 async function more(name: string) {
   const menu = await screen.findByRole("button", { name: "More" });
   fireEvent.keyDown(menu, { key: "Enter" });
-  await screen.findByRole("menuitem", { name: /^Markdown/ });
+  await screen.findByRole("menuitem", { name: /^Version history/ });
   return screen.queryByRole("menuitem", { name: new RegExp(`^${name}`) });
 }
 
@@ -318,9 +318,11 @@ describe("a page on the shared screens", () => {
     await open("p-plan");
 
     expect(await screen.findByText("Ship it on Monday")).toBeInTheDocument();
-    expect(await more("(Pin|Unpin)")).toBeNull();
-    expect(screen.getByRole("menuitem", { name: /^Export/ })).toBeVisible();
+    expect(await more("(Favorite|Remove from favorites)")).toBeNull();
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: /^Share/ }));
+    expect(screen.getByRole("button", { name: "Export" })).toBeVisible();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveAttribute(
       "aria-readonly",
       "true",
@@ -355,9 +357,22 @@ describe("a page on the shared screens", () => {
         file: { mediaType: "application/pdf", bytes: 2048 },
       },
     ]);
+    const made = vi.fn();
+    server.use(
+      http.post(`${BASE}/pages`, () => {
+        made();
+        return HttpResponse.json(PLAN);
+      }),
+    );
     await open("p-plan");
 
-    expect(await more("Duplicate")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Title" }), {
+      code: "KeyD",
+      ctrlKey: true,
+      altKey: true,
+    });
+    await new Promise((done) => setTimeout(done, 100));
+    expect(made).not.toHaveBeenCalled();
   });
 
   it("marks a backlink with the kind of the page that links", async () => {
@@ -515,7 +530,7 @@ describe("a canvas page", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "More" }));
 
     expect(
-      await screen.findByRole("menuitem", { name: /Duplicate/ }),
+      await screen.findByRole("menuitem", { name: /Version history/ }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("menuitem", { name: /Save as template/ }),

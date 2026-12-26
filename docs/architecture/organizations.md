@@ -567,14 +567,19 @@ page nothing narrows, and that what a page says is sealed
 - Every node is a page under a parent, any depth, named by its ID; a
   parent defines its children's properties beside the built-in ones,
   and shows them as a table, a board, a calendar or a list.
-- A drawer is a top page marked on its sealed sheet
+- A folder is a top page marked on its sealed sheet
   ([ADR-0401](./adr/0401-a-cowork-drawer-is-a-page-at-the-top-whose-sealed-sheet-is-marked-and-the-mark-changes-nothing-of-who-may-do-what.md)):
   its views may sort by last change, size or type, the list of pages
-  and the tree answer `drawers: true` and may leave out files under
+  and the tree answer `folders: true` and may leave out files under
   pages, and who may do what is as for any page.
-  A sheet's views make no page a drawer, a drawer the node operations
-  make stays one with no field, and a to-do or a schedule is not marked
-  (garam ADR-0410).
+  A sheet's views make no page a folder, a drawer the node operations
+  make stays a folder with no field, and a to-do or a schedule is not
+  marked (garam ADR-0410).
+- The mark was named `drawer`, which is still taken and answered beside
+  `folder` (garam ADR-0439). A request that says both and differs is
+  refused with `cowork.folder`; one that says `drawer` alone is refused
+  as `cowork.drawer`. The sealed sheet holds both, so a server put back
+  to the version before reads and writes it.
 - Everything a page stores is sealed under a key derived from its
   organization's space key, which the Transit key `cowork-root`
   wraps; the PC's personal Cowork seals under a key in the OS
@@ -977,6 +982,39 @@ members alone.
   (`000231_org_skill_acceptances.up.sql`). Going back below `000231`
   drops what was accepted.
 - A version that does not open is left out of what is listed.
+
+An organization also takes a skill from garam's public list, and a
+member reads an applied skill's text for a bot of their own (garam
+ADR-0431).
+
+- The list is read from the one address the deployment names, at start
+  and hourly: over https, no redirect followed, at most 4 MiB and 20
+  seconds. It is held in memory alone, so no address and no entry is a
+  caller's. A read that fails leaves the last list.
+- An entry is taken only where its text has the hash it says and passes
+  what an applied skill does (`lib/skilltext`); any other is left out
+  and only its ID is logged.
+- `listPublicSkills` answers any signed-in person, 503 where no list
+  was ever read or none is configured.
+- `addPublicSkill` asks what making a skill and applying it ask, and
+  reading the skills page. The caller names the entry, its version and
+  hash, the language of the name and first paragraph, and whom it is
+  given to, and sends no text. The page, the text in it and the applied
+  version are made in one transaction, and what is applied is the
+  list's text as it is. An entry of another version or hash is refused
+  as `skill.changed`, one the organization has a skill of as
+  `skill.exists`, and nothing is added from a list read more than 24
+  hours ago.
+- A version of such a skill carries where the text came from: the
+  entry, its version and hash, author, repository, commit and licence,
+  unsealed (`000235_public_skill_source.up.sql`). A version applied
+  from the edited page carries it on, the hash staying the list's. An
+  entry taken off the list changes nothing already added. Going back
+  below `000235` drops it.
+- `getCurrentOrgSkill` answers a person who reads the page of a skill
+  that is on: the version in use, or the accepted one they name, and
+  none past the one in use. Anything else is not found, and a bot and a
+  delegated token are refused.
 
 ### A person's lists of every organization
 

@@ -5,7 +5,7 @@ import {
   PageTree,
   type TreeMove,
 } from "@garam/design/cowork/tree/page-tree.tsx";
-import { sendToDrawer } from "@garam/design/cowork/files/drawer-uploads.ts";
+import { sendToFolder } from "@garam/design/cowork/files/folder-uploads.ts";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo } from "react";
 
@@ -15,7 +15,8 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { parseConsolePath } from "../navigation";
 import { moveReaches } from "./access";
-import { drawerWrite, mayBeDrawer } from "./drawers";
+import { afterKept } from "./open-page";
+import { folderWrite, mayBeFolder } from "./folders";
 import { useCoworkEnv } from "./env";
 import { coworkHref, TYPE_ICON } from "./links";
 import { useFiles, usePort } from "./ports";
@@ -94,7 +95,7 @@ function Rows({
     }
     return read;
   }, [shell.tree, timeZone]);
-  // A drawer's files are its own to list, not rows of the tree.
+  // A folder's files are its own to list, not rows of the tree.
   const drawn = useMemo(() => withoutFiles(pages), [pages]);
   const roles = useMemo(
     () => new Map(shell.tree.map((p) => [p.id, p.access.role])),
@@ -141,15 +142,28 @@ function Rows({
       open: at ? (current ?? undefined) : undefined,
     });
   };
-  // A server that knows no drawers leaves the page a page, and is said so.
-  const drawer = (work: () => Promise<unknown>) =>
-    run(() => drawerWrite(work, () => notifyFailure(t("cowork.noDrawers"))));
+  // The open page's words are kept first, so the copy has them.
+  const duplicate = (id: string) =>
+    afterKept(id, () => {
+      void run(async () => {
+        const from = await port.getPage(id);
+        const made = await port.duplicatePage(
+          id,
+          t("cowork.copyOf", { name: from.title || t("cowork.w.untitled") }),
+          from.blocks,
+        );
+        open(made.id);
+      });
+    });
+  // A server that knows no folders leaves the page a page, and is said so.
+  const folderRun = (work: () => Promise<unknown>) =>
+    run(() => folderWrite(work, () => notifyFailure(t("cowork.noFolders"))));
   const rules = {
     owner: shell.people.find((p) => p.owner)?.id ?? "",
     orgDefault: "edit" as const,
   };
 
-  const move = ({ id, parent, before, drawerNested }: TreeMove) =>
+  const move = ({ id, parent, before, folderNested }: TreeMove) =>
     run(async () => {
       const was = pages[id]?.parent ?? null;
       const siblings = childrenOf(was);
@@ -171,7 +185,7 @@ function Rows({
       // Said after the move, with the way back.
       const said = [
         reaches && t("cowork.w.moveChangesAccess"),
-        drawerNested && t("cowork.w.moved.nested"),
+        folderNested && t("cowork.w.moved.nested"),
       ].filter(Boolean);
       if (said.length > 0) {
         notify(
@@ -203,18 +217,21 @@ function Rows({
       onNewPage={(parent) => void create(parent)}
       onMove={(to) => void move(to)}
       onTrash={trash}
-      onFiles={(id, dropped, folder) => {
-        if (folder) notifyFailure(env.t("drawer.noFolders"));
-        sendToDrawer(env, id, dropped);
+      onDuplicate={duplicate}
+      // A copy would hold none of a file's bytes (ADR-0388).
+      mayDuplicate={(page) => wires.get(page.id)?.kind !== "file"}
+      onFiles={(id, dropped, directory) => {
+        if (directory) notifyFailure(env.t("folder.noDirectories"));
+        sendToFolder(env, id, dropped);
       }}
-      onDrawer={
-        shell.drawers
-          ? (id, on) => void drawer(() => port.setDrawer!(id, on))
+      onFolder={
+        shell.folders
+          ? (id, on) => void folderRun(() => port.setFolder!(id, on))
           : undefined
       }
-      mayBeDrawer={(page) => {
+      mayBeFolder={(page) => {
         const wire = wires.get(page.id);
-        return !!wire && mayBeDrawer(wire);
+        return !!wire && mayBeFolder(wire);
       }}
     />
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChatCard } from "@/features/orgs";
 import type { SeatTerms } from "@garam/design/seats/model.ts";
 import type { Seat } from "@garam/design/seats/port.ts";
 import { createContext, useContext, useEffect } from "react";
@@ -29,6 +30,8 @@ export type Letter = {
   skills?: { bot: string; count: number };
   // A member's application for a seat the person keeps.
   application?: Seat;
+  // A bot's question that waits for the person.
+  card?: ChatCard;
 };
 
 /** What the Inbox tells what is drawn under its lists, and hears back. */

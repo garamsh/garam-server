@@ -209,6 +209,11 @@ var sealedTables = []table{
 		columns: []column{{"name", chat.ColumnWorkName, asGiven}}, scope: &seal.Conversations,
 	},
 	{
+		name: "bot_chat_cards", from: "bot_chat_cards t" + ofConversation, lock: "t", stays: true,
+		owner: "c.org_grn", page: "x.id", key: "t.id", sub: "0", row: "t.id::text",
+		columns: []column{{"sealed", chat.ColumnCard, asGiven}}, scope: &seal.Conversations,
+	},
+	{
 		name: "bot_chat_steps", from: "bot_chat_steps t" + ofConversation, lock: "t", stays: true,
 		owner: "c.org_grn", page: "x.id", key: "t.turn_id", sub: "t.seq", row: "t.turn_id::text || '/' || t.step_id",
 		columns: []column{{"words", chat.ColumnStepWords, asGiven}, {"output", chat.ColumnStepOutput, asGiven}},

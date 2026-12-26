@@ -118,6 +118,7 @@ func (w erasingWorld) pass(t *testing.T, who grn.GRN) {
 var seededWith = map[string]map[string]string{
 	"audit_credential_events":     {"credential": "'bot_delegation'", "outcome": "'issued'", "subject_grn": "'grn:acme/iam/bot/helper'"},
 	"audit_send_events":           {"decision": "'refused'"},
+	"bot_chat_cards":              {"sealed": sealedAtOne, "key_version": "1"},
 	"bot_chat_contexts":           {"bot_grn": "'grn:acme/iam/bot/UUID'"},
 	"bot_seats":                   {"grn": "'grn:acme/iam/seat/' || gen_random_uuid()"},
 	"cowork_blobs":                {"file_key": sealedAtOne, "key_version": "1"},
@@ -572,6 +573,10 @@ func TestAccountErasing_TakesTheWorksOfThePersonsTurns(t *testing.T) {
 		SELECT id, gen_random_uuid(), 1, '\x00' FROM bot_chat_turns`)
 	execSQL(t, w.p, `INSERT INTO bot_chat_steps (turn_id, step_id, state, started_at, key_version, words, output)
 		SELECT turn_id, 's1', 'done', now(), 1, '\x00', '\x00' FROM bot_chat_works`)
+	execSQL(t, w.p, `INSERT INTO bot_chat_cards (id, org_grn, bot_grn, person_grn, turn_id, kind, revision, sealed, key_version)
+		SELECT gen_random_uuid(), c.org_grn, c.bot_grn, m.sender_grn, c.id, 'choose', 'r', `+sealedAtOne+`, 1
+		FROM bot_chat_turns c JOIN org_messages m ON m.id = c.message_id`)
+	require.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM bot_chat_cards`))
 	require.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM bot_chat_steps`))
 	w.ask(t, w.ada)
 
@@ -579,4 +584,5 @@ func TestAccountErasing_TakesTheWorksOfThePersonsTurns(t *testing.T) {
 
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_works`))
 	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_steps`))
+	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM bot_chat_cards`))
 }

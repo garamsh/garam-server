@@ -9,6 +9,7 @@ import { z } from "zod";
 import { readNotifications } from "@/features/auth";
 
 import { listBotWorkspacePorts } from "./bot-workspace-ports";
+import { listMyChatCards } from "./chat-cards";
 import {
   commentsServedOn,
   readComments,
@@ -35,7 +36,7 @@ import {
 } from "./cowork-tasks-reads";
 import { listMyCoworkAgenda } from "./my-cowork-agenda";
 import { newestMessage } from "./newest-message";
-import { offersNewDrawer } from "./offers-new-drawer";
+import { offersNewFolder } from "./offers-new-folder";
 import {
   mayKeepSeats,
   readOlderApplication,
@@ -130,6 +131,7 @@ const READS = {
   listMyTasks: read(listed, listMyTasks),
   listMyDoneTasks: read(listed, listMyDoneTasks),
   listMyNotices: read(listed, listMyNotices),
+  listMyChatCards: read(listed, listMyChatCards),
   readComments: read(
     z.tuple([
       z.union([z.object({ org: Id }), z.object({ share: Id })]),
@@ -160,7 +162,7 @@ const READS = {
   ),
   readSeatLetters: read(none, readSeatLetters),
   readSeatApplications: read(none, readSeatApplications),
-  offersNewDrawer: read(org, offersNewDrawer),
+  offersNewFolder: read(org, offersNewFolder),
   listMyCoworkAgenda: read(org, listMyCoworkAgenda),
   listBotWorkspacePorts: read(z.tuple([Id, Id, Id]), listBotWorkspacePorts),
   newestMessage: read(page, newestMessage),

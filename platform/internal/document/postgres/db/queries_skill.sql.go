@@ -105,8 +105,48 @@ func (q *Queries) GetSkill(ctx context.Context, arg GetSkillParams) (GetSkillRow
 	return i, err
 }
 
+const getSkillSource = `-- name: GetSkillSource :one
+SELECT source_skill, source_version, source_sha256, source_author, source_repository, source_commit,
+    source_license, source_license_text
+FROM org_skill_versions
+WHERE page_id = $1 AND source_skill IS NOT NULL
+ORDER BY version DESC
+LIMIT 1
+`
+
+type GetSkillSourceRow struct {
+	SourceSkill       pgtype.Text
+	SourceVersion     pgtype.Int4
+	SourceSha256      pgtype.Text
+	SourceAuthor      pgtype.Text
+	SourceRepository  pgtype.Text
+	SourceCommit      pgtype.Text
+	SourceLicense     pgtype.Text
+	SourceLicenseText pgtype.Text
+}
+
+// The public skill a skill was made from, which every version of it
+// carries; no row where it was made from none.
+func (q *Queries) GetSkillSource(ctx context.Context, pageID pgtype.UUID) (GetSkillSourceRow, error) {
+	row := q.db.QueryRow(ctx, getSkillSource, pageID)
+	var i GetSkillSourceRow
+	err := row.Scan(
+		&i.SourceSkill,
+		&i.SourceVersion,
+		&i.SourceSha256,
+		&i.SourceAuthor,
+		&i.SourceRepository,
+		&i.SourceCommit,
+		&i.SourceLicense,
+		&i.SourceLicenseText,
+	)
+	return i, err
+}
+
 const getSkillVersion = `-- name: GetSkillVersion :one
-SELECT version, page_version, applied_by, applied_at, key_version, name, summary, body
+SELECT version, page_version, applied_by, applied_at, key_version, name, summary, body,
+    source_skill, source_version, source_sha256, source_author, source_repository, source_commit,
+    source_license, source_license_text
 FROM org_skill_versions
 WHERE org_grn = $1 AND page_id = $2 AND version = $3
 `
@@ -118,14 +158,22 @@ type GetSkillVersionParams struct {
 }
 
 type GetSkillVersionRow struct {
-	Version     int32
-	PageVersion int32
-	AppliedBy   string
-	AppliedAt   pgtype.Timestamptz
-	KeyVersion  int32
-	Name        []byte
-	Summary     []byte
-	Body        []byte
+	Version           int32
+	PageVersion       int32
+	AppliedBy         string
+	AppliedAt         pgtype.Timestamptz
+	KeyVersion        int32
+	Name              []byte
+	Summary           []byte
+	Body              []byte
+	SourceSkill       pgtype.Text
+	SourceVersion     pgtype.Int4
+	SourceSha256      pgtype.Text
+	SourceAuthor      pgtype.Text
+	SourceRepository  pgtype.Text
+	SourceCommit      pgtype.Text
+	SourceLicense     pgtype.Text
+	SourceLicenseText pgtype.Text
 }
 
 func (q *Queries) GetSkillVersion(ctx context.Context, arg GetSkillVersionParams) (GetSkillVersionRow, error) {
@@ -140,8 +188,37 @@ func (q *Queries) GetSkillVersion(ctx context.Context, arg GetSkillVersionParams
 		&i.Name,
 		&i.Summary,
 		&i.Body,
+		&i.SourceSkill,
+		&i.SourceVersion,
+		&i.SourceSha256,
+		&i.SourceAuthor,
+		&i.SourceRepository,
+		&i.SourceCommit,
+		&i.SourceLicense,
+		&i.SourceLicenseText,
 	)
 	return i, err
+}
+
+const hasPublicSkill = `-- name: HasPublicSkill :one
+SELECT EXISTS (
+    SELECT 1 FROM org_skill_versions
+    WHERE org_grn = $1 AND source_skill = $2::text
+)::boolean
+`
+
+type HasPublicSkillParams struct {
+	OrgGrn      string
+	SourceSkill string
+}
+
+// Whether a skill of the organization is made from the public one. The
+// caller holds the organization's row.
+func (q *Queries) HasPublicSkill(ctx context.Context, arg HasPublicSkillParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasPublicSkill, arg.OrgGrn, arg.SourceSkill)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const holdSeatBot = `-- name: HoldSeatBot :one
@@ -209,20 +286,32 @@ func (q *Queries) InsertSkillEvent(ctx context.Context, arg InsertSkillEventPara
 }
 
 const insertSkillVersion = `-- name: InsertSkillVersion :exec
-INSERT INTO org_skill_versions (page_id, version, org_grn, page_version, applied_by, key_version, name, summary, body)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO org_skill_versions (page_id, version, org_grn, page_version, applied_by, key_version, name, summary, body,
+    source_skill, source_version, source_sha256, source_author, source_repository, source_commit,
+    source_license, source_license_text)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11, $12, $13, $14, $15,
+    $16, $17)
 `
 
 type InsertSkillVersionParams struct {
-	PageID      pgtype.UUID
-	Version     int32
-	OrgGrn      string
-	PageVersion int32
-	AppliedBy   string
-	KeyVersion  int32
-	Name        []byte
-	Summary     []byte
-	Body        []byte
+	PageID            pgtype.UUID
+	Version           int32
+	OrgGrn            string
+	PageVersion       int32
+	AppliedBy         string
+	KeyVersion        int32
+	Name              []byte
+	Summary           []byte
+	Body              []byte
+	SourceSkill       pgtype.Text
+	SourceVersion     pgtype.Int4
+	SourceSha256      pgtype.Text
+	SourceAuthor      pgtype.Text
+	SourceRepository  pgtype.Text
+	SourceCommit      pgtype.Text
+	SourceLicense     pgtype.Text
+	SourceLicenseText pgtype.Text
 }
 
 func (q *Queries) InsertSkillVersion(ctx context.Context, arg InsertSkillVersionParams) error {
@@ -236,6 +325,14 @@ func (q *Queries) InsertSkillVersion(ctx context.Context, arg InsertSkillVersion
 		arg.Name,
 		arg.Summary,
 		arg.Body,
+		arg.SourceSkill,
+		arg.SourceVersion,
+		arg.SourceSha256,
+		arg.SourceAuthor,
+		arg.SourceRepository,
+		arg.SourceCommit,
+		arg.SourceLicense,
+		arg.SourceLicenseText,
 	)
 	return err
 }

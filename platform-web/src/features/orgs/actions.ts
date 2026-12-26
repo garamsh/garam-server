@@ -217,6 +217,7 @@ export {
 } from "./api/store-writes";
 // The shared Cowork screens' port is a client module over the page
 // actions, so it is reached from here as they are (ADR-0370).
+export { answerChatCard, type CardPressed } from "./api/chat-card-writes";
 export {
   answered,
   createTaskPort,
@@ -228,6 +229,7 @@ export {
   commentsServedOn,
   listMyDoneTasks,
   listMyNotices,
+  listMyChatCards,
   listMyTasks,
   readSharedPage,
   mayKeepSeats,
@@ -239,7 +241,7 @@ export {
   readSeats,
   readSeatTeams,
   readSeatTerms,
-  offersNewDrawer,
+  offersNewFolder,
   listBotWorkspacePorts,
   listFilePages,
   listMyCoworkAgenda,

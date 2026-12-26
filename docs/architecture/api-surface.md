@@ -480,6 +480,11 @@ and not in the same place on every surface.
   `listOrgRegisteredBotAccess` (`GET /v1/orgs/{org}/registered-bot-access`,
   `iam:bot.register`) answers every registered bot's access log in one
   call ([ADR-0282](./adr/0282-an-organization-lists-what-happened-in-it-beyond-the-audit-an-administrator-mails-every-member-and-reads-every-registered-bots-access-log-in-one-call.md)).
+- **The public skills and a current skill are a person's alone.**
+  `listPublicSkills` asks no action, `addPublicSkill` and
+  `getCurrentOrgSkill` ask theirs on the organization and its pages, and
+  a bot and a delegated token are refused all three
+  ([organizations.md](./organizations.md) §Organization skills).
 - **A Cowork write answers a token that may not read only what it
   sent.** A bot's token without `iam:document.read` is answered those
   values, the ID and the version
@@ -724,6 +729,10 @@ With none, none is registered and nothing else changes.
   browser-facing routes a registered bot calls; the connection
   token's answer names `kind` and `user_agent_comment`
   ([ADR-0374](./adr/0374-garams-own-routes-accept-a-bots-delegated-token-beside-a-proof-of-its-key-read-the-three-switches-on-every-request-and-ask-the-policy-service-with-the-owner-and-the-bot.md)).
+- **A bot on a cluster asks with a card** on the browser-facing
+  listener, `askInBotChat`, by its delegated token with
+  `iam:message.send` alone; the person reads and answers cards by their
+  session ([messaging.md](./messaging.md) §A bot's cards).
 - **An installation's token** is asked of the machine listener's
   `/oauth/token` with its GRN as `client_id` and `audience` `policy`,
   and answered the issuer's JWT for the policy service

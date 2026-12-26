@@ -69,3 +69,57 @@ func (q *queries) insertSkillsPage(ctx context.Context, org grn.GRN) error {
 		KeyVersion: c.version, TitleSealed: c.title, BodySealed: c.body, PropertiesSealed: c.properties, SheetSealed: c.sheet, LinksSealed: c.links,
 	}), "make the skills' page", nil, nil)
 }
+
+// AddPublicSkill implements skill.Store.
+func (s *Store) AddPublicSkill(ctx context.Context, org grn.GRN, a skill.Addition) (string, error) {
+	var id string
+	err := s.tx(ctx, org, "add public skill", func(q *queries) error {
+		if _, err := q.LockSkillsOf(ctx, org.String()); err != nil {
+			return pgxerr.Classify(err, "lock the organization", nil, nil)
+		}
+		has, err := q.HasPublicSkill(ctx, db.HasPublicSkillParams{OrgGrn: org.String(), SourceSkill: a.Source.Skill})
+		if err != nil {
+			return pgxerr.Classify(err, "read the organization's public skills", nil, nil)
+		}
+		if has {
+			return skill.ErrExists
+		}
+		if err := roomToSwitchOn(ctx, q, org); err != nil {
+			return err
+		}
+		target, err := retarget(ctx, q, org, []string{}, a.Target)
+		if err != nil {
+			return err
+		}
+		under, err := skillsPage(ctx, q, org)
+		if err != nil {
+			return err
+		}
+		// The page and the version both say the list's text, never one
+		// read back off the page.
+		node, err := s.create(ctx, q, org, a.By, document.NodeDraft{Parent: uuidString(under), Title: a.Name, Body: &a.Body}, "", nil)
+		if err != nil {
+			return err
+		}
+		id = node.ID
+		put := db.PutSkillParams{
+			PageID: mustID(node.ID), OrgGrn: org.String(), SwitchedOn: true, Version: 1,
+			ToAll: target.All, Teams: target.Teams, ChangedBy: a.By,
+		}
+		from := a.Source
+		return keepSkillVersion(ctx, q, org, put, db.InsertSkillVersionParams{
+			PageVersion: int32(node.Version), AppliedBy: a.By,
+			SourceSkill: textOf(from.Skill), SourceVersion: pgtype.Int4{Int32: int32(from.Version), Valid: true},
+			SourceSha256: textOf(from.SHA256), SourceAuthor: textOf(from.Author),
+			SourceRepository: textOf(from.Repository), SourceCommit: textOf(from.Commit),
+			SourceLicense: textOf(from.License), SourceLicenseText: textOf(from.LicenseText),
+		}, skill.Text{Name: a.Name, Summary: a.Summary, Body: a.Body})
+	})
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// textOf is s as a column that may hold nothing.
+func textOf(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }

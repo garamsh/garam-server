@@ -46,8 +46,8 @@ async function printPdf(href: string) {
 }
 
 /**
- * A page's export to Markdown, PDF or HTML, from its ⋯ menu. `href` is
- * the export route, which takes `?format=`.
+ * A page's export to Markdown, PDF or HTML, from its Share dialog.
+ * `href` is the export route, which takes `?format=`.
  */
 export function ExportDialog({
   href,

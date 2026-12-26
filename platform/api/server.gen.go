@@ -11347,6 +11347,18 @@ type DeletePersonalBotParams struct {
 	Pc *PersonalBotPC `form:"pc,omitempty" json:"pc,omitempty"`
 }
 
+// ListMyChatCardsParams defines parameters for ListMyChatCards.
+type ListMyChatCardsParams struct {
+	// OnlyOrg Reads this organization alone, by its identifier. One the caller is not an active member of is 404, as one that is not there. A garam that does not read it answers for every organization, and its answer has no `orgs`.
+	OnlyOrg *OnlyOrg `form:"org,omitempty" json:"org,omitempty"`
+
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
 // ListMyChatsParams defines parameters for ListMyChats.
 type ListMyChatsParams struct {
 	// OnlyOrg Reads this organization alone, by its identifier. One the caller is not an active member of is 404, as one that is not there. A garam that does not read it answers for every organization, and its answer has no `orgs`.
@@ -11568,6 +11580,18 @@ type DeleteChatParams struct {
 
 // ListChatsParams defines parameters for ListChats.
 type ListChatsParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListChatCardsParams defines parameters for ListChatCards.
+type ListChatCardsParams struct {
+	// With The GRN of the other member or bot, or of the group.
+	With ChatWith `form:"with" json:"with"`
+
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
 
@@ -12156,6 +12180,12 @@ type ListOrgSkillsParams struct {
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
 }
 
+// GetCurrentOrgSkillParams defines parameters for GetCurrentOrgSkill.
+type GetCurrentOrgSkillParams struct {
+	// Accepted The number of the version the member accepted.
+	Accepted *int `form:"accepted,omitempty" json:"accepted,omitempty"`
+}
+
 // ListWorkItemsParams defines parameters for ListWorkItems.
 type ListWorkItemsParams struct {
 	// Assignee The GRN of the member or bot.
@@ -12300,6 +12330,9 @@ type UpdateAppJSONRequestBody = AppChange
 // AddAppKeyJSONRequestBody defines body for AddAppKey for application/json ContentType.
 type AddAppKeyJSONRequestBody = AppKeyCreation
 
+// AskInBotChatJSONRequestBody defines body for AskInBotChat for application/json ContentType.
+type AskInBotChatJSONRequestBody = ChatCardDraft
+
 // RenameBotJSONRequestBody defines body for RenameBot for application/json ContentType.
 type RenameBotJSONRequestBody = BotPatch
 
@@ -12311,6 +12344,9 @@ type CheckBotPermissionsJSONRequestBody = BotPermissionCheckRequest
 
 // PutBotPluginsJSONRequestBody defines body for PutBotPlugins for application/json ContentType.
 type PutBotPluginsJSONRequestBody = BotPluginsWrite
+
+// AnswerChatCardJSONRequestBody defines body for AnswerChatCard for application/json ContentType.
+type AnswerChatCardJSONRequestBody = ChatCardAnswerDraft
 
 // PostChatMessageJSONRequestBody defines body for PostChatMessage for application/json ContentType.
 type PostChatMessageJSONRequestBody = ChatDraft
@@ -12702,6 +12738,9 @@ type DeclineBotSeatTermsJSONRequestBody = BotSeatTermsAnswer
 // CreateOrgSkillJSONRequestBody defines body for CreateOrgSkill for application/json ContentType.
 type CreateOrgSkillJSONRequestBody = OrgSkillCreate
 
+// AddPublicSkillJSONRequestBody defines body for AddPublicSkill for application/json ContentType.
+type AddPublicSkillJSONRequestBody = PublicSkillAddition
+
 // ChangeOrgSkillJSONRequestBody defines body for ChangeOrgSkill for application/json ContentType.
 type ChangeOrgSkillJSONRequestBody = OrgSkillChange
 
@@ -12983,6 +13022,9 @@ type ServerInterface interface {
 	// SwitchOffPersonalBot Switch one of the signed-in person's personal bots off.
 	// (PUT /v1/me/bots/{bot}/switch-off)
 	SwitchOffPersonalBot(w http.ResponseWriter, r *http.Request, personalBotSlug PersonalBotSlug)
+	// ListMyChatCards List the cards that wait for the caller, in every organization.
+	// (GET /v1/me/chat-cards)
+	ListMyChatCards(w http.ResponseWriter, r *http.Request, params ListMyChatCardsParams)
 	// ListMyChats List the caller's conversations in every organization.
 	// (GET /v1/me/chats)
 	ListMyChats(w http.ResponseWriter, r *http.Request, params ListMyChatsParams)
@@ -13181,6 +13223,9 @@ type ServerInterface interface {
 	// ListAuditRecords Read an organization's audit records, newest first.
 	// (GET /v1/orgs/{org}/audit-records)
 	ListAuditRecords(w http.ResponseWriter, r *http.Request, org Org, params ListAuditRecordsParams)
+	// AskInBotChat Ask the person of the chat turn the bot is working on with a card. Is a bot on a cluster.
+	// (POST /v1/orgs/{org}/bot-cards)
+	AskInBotChat(w http.ResponseWriter, r *http.Request, org Org)
 	// GetBotModelUsage Read the model usage of the organization's bots this month. Requires the `member` role.
 	// (GET /v1/orgs/{org}/bot-model-usage)
 	GetBotModelUsage(w http.ResponseWriter, r *http.Request, org Org)
@@ -13267,6 +13312,12 @@ type ServerInterface interface {
 	// ListChatBots List the organization's cluster bots the caller may chat with. Requires `iam:chat.read`.
 	// (GET /v1/orgs/{org}/chat/bots)
 	ListChatBots(w http.ResponseWriter, r *http.Request, org Org)
+	// ListChatCards List the cards of one conversation. Requires `iam:chat.read`.
+	// (GET /v1/orgs/{org}/chat/cards)
+	ListChatCards(w http.ResponseWriter, r *http.Request, org Org, params ListChatCardsParams)
+	// AnswerChatCard Answer a card of the caller's chat. Requires `iam:chat.post` and `iam:bot.chat`.
+	// (POST /v1/orgs/{org}/chat/cards/{card}/answer)
+	AnswerChatCard(w http.ResponseWriter, r *http.Request, org Org, card string)
 	// ListChatMessages Read one conversation. Requires `iam:chat.read`.
 	// (GET /v1/orgs/{org}/chat/messages)
 	ListChatMessages(w http.ResponseWriter, r *http.Request, org Org, params ListChatMessagesParams)
@@ -14222,6 +14273,9 @@ type ServerInterface interface {
 	// CreateOrgSkill Make a skill's page. Requires `iam:document.write`; takes a person's session alone.
 	// (POST /v1/orgs/{org}/skills)
 	CreateOrgSkill(w http.ResponseWriter, r *http.Request, org Org)
+	// AddPublicSkill Apply a public skill to the organization. Requires `iam:document.write` and `iam:bot.configure` on the organization; takes a person's session alone.
+	// (POST /v1/orgs/{org}/skills/public)
+	AddPublicSkill(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteOrgSkill Delete a skill with its versions. Requires `iam:bot.configure` on the organization; takes a person's session alone.
 	// (DELETE /v1/orgs/{org}/skills/{skill})
 	DeleteOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
@@ -14231,6 +14285,9 @@ type ServerInterface interface {
 	// ChangeOrgSkill Switch a skill, choose who gets it or take up an earlier version. Requires `iam:bot.configure` on the organization; takes a person's session alone.
 	// (PATCH /v1/orgs/{org}/skills/{skill})
 	ChangeOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
+	// GetCurrentOrgSkill Read the applied text of a skill for a personal bot. Requires being a member and `iam:document.read` on the page; takes a person's session alone.
+	// (GET /v1/orgs/{org}/skills/{skill}/current)
+	GetCurrentOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID, params GetCurrentOrgSkillParams)
 	// ApplyOrgSkill Apply the page's text as a new version. Requires `iam:bot.configure` on the organization and `iam:document.read` on the page; takes a person's session alone.
 	// (POST /v1/orgs/{org}/skills/{skill}/versions)
 	ApplyOrgSkill(w http.ResponseWriter, r *http.Request, org Org, skillID SkillID)
@@ -14264,6 +14321,9 @@ type ServerInterface interface {
 	// ChangeWorkItem Move a work item. Requires `iam:work.update`.
 	// (PATCH /v1/orgs/{org}/work-items/{item})
 	ChangeWorkItem(w http.ResponseWriter, r *http.Request, org Org, item string)
+	// ListPublicSkills List garam's public skills. Takes a person's session alone.
+	// (GET /v1/public-skills)
+	ListPublicSkills(w http.ResponseWriter, r *http.Request)
 	// GetPublishedCoworkPage Read a published page.
 	// (GET /v1/published/{token})
 	GetPublishedCoworkPage(w http.ResponseWriter, r *http.Request, token string)
@@ -15242,6 +15302,65 @@ func (siw *ServerInterfaceWrapper) SwitchOffPersonalBot(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SwitchOffPersonalBot(w, r, personalBotSlug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyChatCards operation middleware
+func (siw *ServerInterfaceWrapper) ListMyChatCards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyChatCardsParams
+
+	// ------------- Optional query parameter "org" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "org", r.URL.Query(), &params.OnlyOrg, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "org"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyChatCards(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17386,6 +17505,32 @@ func (siw *ServerInterfaceWrapper) ListAuditRecords(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// AskInBotChat operation middleware
+func (siw *ServerInterfaceWrapper) AskInBotChat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AskInBotChat(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetBotModelUsage operation middleware
 func (siw *ServerInterfaceWrapper) GetBotModelUsage(w http.ResponseWriter, r *http.Request) {
 
@@ -18500,6 +18645,109 @@ func (siw *ServerInterfaceWrapper) ListChatBots(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListChatBots(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListChatCards operation middleware
+func (siw *ServerInterfaceWrapper) ListChatCards(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListChatCardsParams
+
+	// ------------- Required query parameter "with" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "with", r.URL.Query(), &params.With, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "with"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "with", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListChatCards(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerChatCard operation middleware
+func (siw *ServerInterfaceWrapper) AnswerChatCard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "card" -------------
+	var card string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "card", r.PathValue("card"), &card, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "card", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerChatCard(w, r, org, card)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -30657,6 +30905,32 @@ func (siw *ServerInterfaceWrapper) CreateOrgSkill(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// AddPublicSkill operation middleware
+func (siw *ServerInterfaceWrapper) AddPublicSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddPublicSkill(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteOrgSkill operation middleware
 func (siw *ServerInterfaceWrapper) DeleteOrgSkill(w http.ResponseWriter, r *http.Request) {
 
@@ -30753,6 +31027,57 @@ func (siw *ServerInterfaceWrapper) ChangeOrgSkill(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeOrgSkill(w, r, org, skillID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCurrentOrgSkill operation middleware
+func (siw *ServerInterfaceWrapper) GetCurrentOrgSkill(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "skill" -------------
+	var skillID SkillID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "skill", r.PathValue("skill"), &skillID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "skill", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCurrentOrgSkillParams
+
+	// ------------- Optional query parameter "accepted" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "accepted", r.URL.Query(), &params.Accepted, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "accepted"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accepted", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCurrentOrgSkill(w, r, org, skillID, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31109,6 +31434,20 @@ func (siw *ServerInterfaceWrapper) ChangeWorkItem(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeWorkItem(w, r, org, item)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPublicSkills operation middleware
+func (siw *ServerInterfaceWrapper) ListPublicSkills(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPublicSkills(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31762,11 +32101,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights", wrapper.ListBotSeatRights)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights", wrapper.AddBotSeatRight)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/rights/{right}", wrapper.RemoveBotSeatRight)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/public-skills", wrapper.ListPublicSkills)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/skills/public", wrapper.AddPublicSkill)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills", wrapper.ListOrgSkills)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/skills", wrapper.CreateOrgSkill)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}", wrapper.DeleteOrgSkill)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}", wrapper.GetOrgSkill)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}", wrapper.ChangeOrgSkill)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}/current", wrapper.GetCurrentOrgSkill)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}/versions", wrapper.ApplyOrgSkill)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/skills/{skill}/versions/{version}", wrapper.GetOrgSkillVersion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/seats/{seat}/skills", wrapper.ListSeatSkills)
@@ -31855,6 +32197,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/work-names", wrapper.ListMyWorkNames)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/work-names", wrapper.ReportMyWorkNames)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/chats", wrapper.ListMyChats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/chat-cards", wrapper.ListMyChatCards)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/team-mail", wrapper.ListMyTeamMail)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/team-replies", wrapper.ListMyTeamReplies)
@@ -31959,6 +32302,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat/works/{message}", wrapper.GetChatWork)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/chat/works/{message}/stop", wrapper.StopChatWork)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat/work-stream", wrapper.FollowChatWork)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/bot-cards", wrapper.AskInBotChat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/chat/cards", wrapper.ListChatCards)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/chat/cards/{card}/answer", wrapper.AnswerChatCard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes", wrapper.ListCoworkNodes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes", wrapper.CreateCoworkNode)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/cowork/nodes/{node}", wrapper.TrashCoworkNode)

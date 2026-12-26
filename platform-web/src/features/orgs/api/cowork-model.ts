@@ -158,8 +158,8 @@ export function readPage(
     group: view?.groupBy,
     dateProp: view?.dateBy,
     order,
-    // A drawer is a page at the top whose sheet is marked (ADR-0388).
-    drawer: wire.kind === "page" && !wire.parent && wire.sheet.drawer === true,
+    // A folder is a page at the top whose sheet is marked (ADR-0388).
+    folder: wire.kind === "page" && !wire.parent && wire.sheet.folder === true,
     ...(wire.file && {
       file: { type: wire.file.mediaType, size: wire.file.bytes },
     }),
