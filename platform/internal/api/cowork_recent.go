@@ -50,15 +50,7 @@ func (s *Server) listRecentPages(w http.ResponseWriter, r *http.Request, c *call
 	}
 	out := pageList(nodes, a, nil)
 	out.Partial = &partial
-	// A page whose access was withdrawn while it was read is not in out,
-	// so its row is found by its id.
-	for i := range out.Pages {
-		if parent := out.Pages[i].Parent; parent != nil {
-			if title, ok := titles[*parent]; ok {
-				out.Pages[i].ParentTitle = &title
-			}
-		}
-	}
+	setParentTitles(out.Pages, titles)
 	writeJSON(w, http.StatusOK, out)
 }
 

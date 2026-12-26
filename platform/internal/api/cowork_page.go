@@ -383,7 +383,7 @@ func (s *Server) pageLister(r *http.Request, orgSlug apigen.Org, params apigen.L
 	if c.user.Errand == nil {
 		return c, s.authorize(r, c.org, c.user, org.ActionDocumentRead)
 	}
-	if chatQuery(params.Parent) == "" || params.Trashed != nil && *params.Trashed || params.Recent != nil && *params.Recent {
+	if chatQuery(params.Parent) == "" || params.Trashed != nil && *params.Trashed || params.Recent != nil && *params.Recent || params.Files != nil && *params.Files {
 		return nil, identity.ErrInsufficientScope
 	}
 	return c, nil
@@ -394,6 +394,10 @@ func (s *Server) ListCoworkPages(w http.ResponseWriter, r *http.Request, orgSlug
 	c, err := s.pageLister(r, orgSlug, params)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if params.Files != nil && *params.Files {
+		s.listFilePages(w, r, c, params)
 		return
 	}
 	if params.Recent != nil && *params.Recent {

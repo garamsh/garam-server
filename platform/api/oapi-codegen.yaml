@@ -19,3 +19,10 @@ output-options:
     - acceptSeatSkills
     - listBotSkills
     - getBotSkill
+    - addPublicSkill
+    - listPublicSkills
+    - getCurrentOrgSkill
+    - listChatCards
+    - listMyChatCards
+    - answerChatCard
+    - askInBotChat
