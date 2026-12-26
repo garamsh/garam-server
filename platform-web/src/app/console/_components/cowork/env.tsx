@@ -49,10 +49,11 @@ export function useCoworkEnv(
         translate(`cowork.w.${word}`, vars),
       lang,
       viewer: people.find((p) => p.you)?.id ?? "",
-      people: people.map(({ id, name, bot }) => ({
+      people: people.map(({ id, name, bot, look }) => ({
         id,
         name: name || id,
         bot,
+        look,
       })),
       // The members were read where the person is among them.
       everyMember: extra?.everyMember ?? people.some((p) => p.you),

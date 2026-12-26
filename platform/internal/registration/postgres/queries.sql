@@ -88,6 +88,11 @@ SET engine = @engine, company = sqlc.narg('company'), model = sqlc.narg('model')
 WHERE grn = @grn AND state IN ('requested', 'active')
 RETURNING grn;
 
+-- name: SetRegisteredBotLook :one
+UPDATE registered_bots SET look = sqlc.narg('look')
+WHERE grn = @grn AND state IN ('requested', 'active')
+RETURNING grn;
+
 -- name: EndRegisteredBot :exec
 UPDATE registered_bots SET state = 'ended', ended_at = now()
 WHERE grn = @grn AND state <> 'ended';

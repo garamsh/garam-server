@@ -1501,7 +1501,7 @@ func (q *Queries) LockOrgChat(ctx context.Context, orgGrn string) error {
 }
 
 const lockStep = `-- name: LockStep :one
-SELECT key_version, words, output, output_size, output_at, cut_at, cut_bytes, dropped
+SELECT key_version, words, output, output_size, output_at, cut_at, cut_bytes, dropped, ended_at
 FROM bot_chat_steps WHERE turn_id = $1 AND step_id = $2
 FOR NO KEY UPDATE
 `
@@ -1520,6 +1520,7 @@ type LockStepRow struct {
 	CutAt      pgtype.Int4
 	CutBytes   pgtype.Int8
 	Dropped    bool
+	EndedAt    pgtype.Timestamptz
 }
 
 func (q *Queries) LockStep(ctx context.Context, arg LockStepParams) (LockStepRow, error) {
@@ -1534,6 +1535,7 @@ func (q *Queries) LockStep(ctx context.Context, arg LockStepParams) (LockStepRow
 		&i.CutAt,
 		&i.CutBytes,
 		&i.Dropped,
+		&i.EndedAt,
 	)
 	return i, err
 }

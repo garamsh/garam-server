@@ -6,6 +6,7 @@ import { getSession } from "@/features/auth";
 import {
   agentDisplayName,
   directoryAgents,
+  type DirectoryAgent,
   getOrg,
   lookupAgents,
   lookupChatBots,
@@ -50,6 +51,7 @@ type Entry = {
   you: boolean;
   /** The owner's name, for a registered bot (ADR-0309). */
   owner: string | null;
+  look?: DirectoryAgent["look"];
 };
 
 /**
@@ -135,6 +137,7 @@ export default async function PeoplePage({ params, searchParams }: Params) {
         : `${orgHref(org, "agents")}?bot=${agent.identifier}`,
     you: false,
     owner: agent.owner,
+    look: agent.look,
   }));
   // The bots on the organization's clusters are people's neighbours too.
   const bots: Entry[] = [
@@ -232,7 +235,12 @@ export default async function PeoplePage({ params, searchParams }: Params) {
         <ul className="flex flex-col divide-y rounded-xl border">
           {shown.map((entry) => (
             <li key={entry.key} className="flex items-center gap-3 px-4 py-2.5">
-              <MemberMark kind={entry.kind} grn={entry.key} name={entry.name} />
+              <MemberMark
+                kind={entry.kind}
+                grn={entry.key}
+                name={entry.name}
+                look={entry.look}
+              />
               <Link
                 href={entry.href}
                 className="min-w-0 truncate font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
