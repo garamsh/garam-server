@@ -279,7 +279,7 @@ func (s *Store) SetSettings(ctx context.Context, org grn.GRN, me, with string, s
 				return pgxerr.Classify(err, "read group membership", nil, nil)
 			}
 		}
-		if !had {
+		if !had && !chat.SuggestOnly(with, set) {
 			return chat.ErrNoChat
 		}
 		params := db.SetChatSettingsParams{OrgGrn: org.String(), OwnerGrn: me, Conversation: with}
@@ -288,6 +288,9 @@ func (s *Store) SetSettings(ctx context.Context, org grn.GRN, me, with string, s
 		}
 		if set.Archived != nil {
 			params.Archived = pgtype.Bool{Bool: *set.Archived, Valid: true}
+		}
+		if set.Suggest != nil {
+			params.SuggestOff = pgtype.Bool{Bool: !*set.Suggest, Valid: true}
 		}
 		if err := q.SetChatSettings(ctx, params); err != nil {
 			return pgxerr.Classify(err, "keep chat settings", nil, nil)
@@ -366,6 +369,10 @@ func (s *Store) deleteOnce(ctx context.Context, org, me, bot string, wanted bool
 		}
 		if err := q.DeleteChatSettings(ctx, db.DeleteChatSettingsParams{OrgGrn: org, OwnerGrn: me, Conversation: bot}); err != nil {
 			return pgxerr.Classify(err, "delete chat settings", nil, nil)
+		}
+		// Suggestions stopped stay stopped: the row is kept for that alone.
+		if err := q.ResetChatSettings(ctx, db.ResetChatSettingsParams{OrgGrn: org, OwnerGrn: me, Conversation: bot}); err != nil {
+			return pgxerr.Classify(err, "reset chat settings", nil, nil)
 		}
 		if err := q.ForgetChatContext(ctx, db.ForgetChatContextParams{OrgGrn: org, BotGrn: bot, PersonGrn: me}); err != nil {
 			return pgxerr.Classify(err, "keep the conversation to forget", nil, nil)
@@ -619,6 +626,10 @@ func (s *Store) ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (chat
 	if err != nil {
 		return chat.Turn{}, pgxerr.Classify(err, "name the turn's conversation", nil, nil)
 	}
+	suggest, err := suggests(ctx, q, row.OrgGrn, row.SenderGrn, bot.String())
+	if err != nil {
+		return chat.Turn{}, err
+	}
 	quoted := turnQuote(row.QuotedSender, row.QuotedBody)
 	if row.QuotedAgain {
 		said, err := repeatedQuotes(ctx, q, row.OrgGrn, []pgtype.UUID{row.MessageID}, math.MaxInt32)
@@ -638,8 +649,22 @@ func (s *Store) ClaimTurn(ctx context.Context, bot grn.GRN, holder string) (chat
 		ID: uuid.UUID(row.ID.Bytes).String(), Cursor: claim.String(), Attempt: int(row.Attempts),
 		Sender: row.SenderGrn, Message: uuid.UUID(row.MessageID.Bytes).String(), Body: row.Body,
 		SentAt: row.SentAt.Time, Traceparent: row.Traceparent.String,
-		Quoted: quoted,
+		Quoted:  quoted,
+		Suggest: suggest,
 	}, nil
+}
+
+// Suggests implements chat.Store.
+func (s *Store) Suggests(ctx context.Context, org grn.GRN, me, bot string) (bool, error) {
+	return suggests(ctx, s.q, org.String(), me, bot)
+}
+
+func suggests(ctx context.Context, q *db.Queries, org, person, bot string) (bool, error) {
+	on, err := q.ChatSuggests(ctx, db.ChatSuggestsParams{OrgGrn: org, OwnerGrn: person, Conversation: bot})
+	if err != nil {
+		return false, pgxerr.Classify(err, "read whether the chat suggests", nil, nil)
+	}
+	return on, nil
 }
 
 // quote is the message a reply names, nil where the row names none.
@@ -718,10 +743,18 @@ func (s *Store) ReplyTurn(ctx context.Context, bot grn.GRN, turn, claim, body st
 	if err := q.SetChatTurnReply(ctx, db.SetChatTurnReplyParams{ReplyID: row.ID, ID: pgtype.UUID{Bytes: id, Valid: true}}); err != nil {
 		return chat.Reply{}, false, pgxerr.Classify(err, "keep chat reply", nil, nil)
 	}
+	suggest, err := suggests(ctx, q, t.OrgGrn, t.SenderGrn, bot.String())
+	if err != nil {
+		return chat.Reply{}, false, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return chat.Reply{}, false, pgxerr.Classify(err, "commit chat reply", nil, nil)
 	}
-	return chat.Reply{ID: uuid.UUID(row.ID.Bytes).String(), SentAt: row.SentAt.Time}, true, nil
+	reply := chat.Reply{ID: uuid.UUID(row.ID.Bytes).String(), SentAt: row.SentAt.Time}
+	if suggest {
+		reply.Suggests = &chat.Dialogue{Org: t.OrgGrn, Person: t.SenderGrn, Bot: bot.String()}
+	}
+	return reply, true, nil
 }
 
 // unarchive takes the chat of sender and recipient out of the archive,

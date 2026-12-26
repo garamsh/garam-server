@@ -106,14 +106,27 @@ func readiness(t *testing.T, handler http.Handler) (int, string) {
 	return resp.StatusCode, string(body)
 }
 
-// TestAPIHandler_AnswersAPanicOnARouteTheGeneratedSliceDoesNotReach is
-// `serve api`'s wiring. The composition root puts /metrics and the two
-// probes on the mux it hands the generated router as BaseRouter, and
-// oapi-codegen applies the middleware slice inside each operation's own
-// wrapper rather than around the router — so a route registered beside
-// the spec operations carries none of it, however the slice is written.
+// The mail service's events are a route of `serve api` beside the spec
+// operations, which carries none of the generated router's middleware.
+func TestAPIHandler_AnswersAPanicOnARouteTheGeneratedSliceDoesNotReach(t *testing.T) {
+	// Internal: serve api mounts no events handler a test can make panic.
+	var out lines
+	srv := api.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{})
+	handler := recordingObservability(&out).apiHandler(srv,
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("events defect") }))
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/mail/sns", nil))
+
+	require.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.Equal(t, "internal error\n", rec.Body.String(), "no internals reach the body")
+	assert.Contains(t, decodeLine(t, &out)["error"], "panic: events defect")
+}
+
+// /metrics and the two probes are on a mux of their own, on their own
+// port.
 //
-// Without the server-level middleware apiHandler puts outermost, the
+// Without the server-level middleware apiOpsHandler puts outermost, the
 // client's own Get fails and the require below never reaches a status.
 // The body is what says which middleware answered: the surface's writes
 // the specification's Error as JSON, and this one writes plain text
@@ -123,16 +136,14 @@ func readiness(t *testing.T, handler http.Handler) (int, string) {
 // matches, so the pattern the mux writes reaches nothing outside it —
 // which is what this middleware is. That is the wiring's behaviour and
 // not this test's subject, so it is left unasserted.
-func TestAPIHandler_AnswersAPanicOnARouteTheGeneratedSliceDoesNotReach(t *testing.T) {
+func TestAPIOpsHandler_AnswersAPanicInAProbe(t *testing.T) {
 	// Internal: serve api mounts no probe a test can make panic.
-	srv := api.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{})
-
 	var served lines
-	status, _ := readiness(t, recordingObservability(&served).apiHandler(srv, nil, presentProbe{}))
+	status, _ := readiness(t, recordingObservability(&served).apiOpsHandler(presentProbe{}))
 	require.Equal(t, http.StatusOK, status, "the probe this handler mounts is reachable")
 
 	var out lines
-	status, body := readiness(t, recordingObservability(&out).apiHandler(srv, nil, panickingProbe{}))
+	status, body := readiness(t, recordingObservability(&out).apiOpsHandler(panickingProbe{}))
 
 	require.Equal(t, http.StatusInternalServerError, status)
 	assert.Equal(t, "internal error\n", body, "no internals reach the body")

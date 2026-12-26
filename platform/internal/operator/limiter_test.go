@@ -57,3 +57,24 @@ func TestExceeded_RoundsRetryAfterUpToAWholeSecond(t *testing.T) {
 	assert.Equal(t, 2, (&operator.Exceeded{RetryAfter: 1001 * time.Millisecond}).RetryAfterSeconds())
 	assert.Equal(t, 1, (&operator.Exceeded{}).RetryAfterSeconds(), "never zero, which would ask for an immediate retry")
 }
+
+// Full answers as Check would and counts nothing.
+func TestLimiter_FullCountsNothing(t *testing.T) {
+	l := operator.NewLimiter(operator.LimiterConfig{Limit: 1, Window: time.Minute, MaxKeys: 1})
+	require.NoError(t, l.Full("a"))
+	require.NoError(t, l.Full("b"), "asking tracks no key")
+	require.NoError(t, l.Check("a"))
+	var exceeded *operator.Exceeded
+	require.ErrorAs(t, l.Full("a"), &exceeded)
+}
+
+// RefusedFull counts the keys turned away for want of room, and not a
+// key past its own bound.
+func TestLimiter_CountsWhatAFullTableRefuses(t *testing.T) {
+	l := operator.NewLimiter(operator.LimiterConfig{Limit: 1, Window: time.Minute, MaxKeys: 1})
+	require.NoError(t, l.Check("a"))
+	require.Error(t, l.Check("a"))
+	assert.Zero(t, l.RefusedFull())
+	require.Error(t, l.Check("b"))
+	assert.Equal(t, uint64(1), l.RefusedFull())
+}

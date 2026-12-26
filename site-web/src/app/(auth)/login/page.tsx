@@ -66,6 +66,8 @@ const WORDS = {
       oauth_failed:
         "The provider did not complete the sign-in. Try again, or use another way in.",
       account_erasing: "This account is being deleted.",
+      too_many_sign_ins:
+        "Too many sign-ins were started from your network. Wait a few minutes, then try again.",
     },
   },
   ko: {
@@ -80,6 +82,8 @@ const WORDS = {
       oauth_failed:
         "로그인이 끝나지 않았습니다. 다시 시도하거나 다른 방법을 쓰세요.",
       account_erasing: "이 계정은 삭제되고 있습니다.",
+      too_many_sign_ins:
+        "이 네트워크에서 로그인을 너무 많이 시작했습니다. 몇 분 뒤에 다시 시도하세요.",
     },
   },
 } satisfies Record<Locale, unknown>;

@@ -243,8 +243,16 @@ func serveAPI(cmd *cobra.Command) error {
 	// its own, outside the pool (ADR-0395 decision 4). Losing it leaves
 	// the live views and the streams without the others' news and every
 	// durable path untouched (ADR-0022, ADR-0338).
+	// What a bot suggests its person says next is held here alone, told
+	// by the process that took the bot's answer (ADR-0423).
+	suggested := &chat.Suggestions{}
+	suggestions, err := suggestionCarrier(pool)
+	if err != nil {
+		return err
+	}
 	go func() {
 		err := pglisten.Listen(ctx, pool,
+			suggestions.Listening(suggested.Hold),
 			turnRelay.Listening(watches.Deliver),
 			botpg.AvailabilityListening(availabilityWakes),
 			liveFeed.Listening(),
@@ -326,6 +334,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithWebhooks(api.Webhooks{Store: hooks, Rates: webhook.NewRates(time.Now), Console: console, Unopened: unopened.Inc}).
 		WithProducts(productpg.New(pool)).
 		WithChat(chatpg.New(pool)).
+		WithSuggestions(suggested, suggestions).
 		WithChatWorks(chatpg.NewWorks(workKeys(pool, keys), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
 		WithWorkNames(names).
 		WithOrgEvents(orgeventpg.New(pool)).
@@ -380,6 +389,9 @@ func serveAPI(cmd *cobra.Command) error {
 	}
 	defer stopDelivery()
 	srv.WithFeed(gate)
+	if err := countStartsRefusedFull(obs.registry, srv); err != nil {
+		return err
+	}
 	// A role a bot was given with its seat, that the request that gave it
 	// did not tell the policy service of (ADR-0393).
 	go srv.TellSeatRoles(ctx, seatRolesToldEvery)
@@ -393,8 +405,14 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	stopOps, err := obs.listenOps(envOr(envMetricsAddr, defaultMetricsAddr), obs.apiOpsHandler(health.Database(pool)))
+	if err != nil {
+		return err
+	}
+	// Closed after the drain below, so the probes answer through it.
+	defer stopOps()
 	addr := envOr(envHTTPAddr, ":8080")
-	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, mailEvents, health.Database(pool)), obs))
+	httpSrv := apiServer(addr, live.wire(srv, obs.apiHandler(srv, mailEvents), obs))
 	obs.logger.Info("serving api", slog.String("addr", addr))
 	return obs.serveHTTP(ctx, shutdownGrace, httpSrv, httpSrv.ListenAndServe)
 }
@@ -495,9 +513,22 @@ func apiServer(addr string, handler http.Handler) *http.Server {
 	return srv
 }
 
-// apiHandler is everything `serve api` answers on its one port: the
-// spec operations, and /metrics and the two probes beside them, and
-// the mail service's events where mailEvents is set (ADR-0359).
+// countStartsRefusedFull reports on /metrics the sign-in starts srv
+// refused because a table of clients was full.
+func countStartsRefusedFull(registry prometheus.Registerer, srv *api.Server) error {
+	err := registry.Register(prometheus.NewCounterFunc(prometheus.CounterOpts{
+		Name: "garam_sign_in_starts_table_full_total",
+		Help: "Sign-in starts refused because the table of clients counted was full.",
+	}, func() float64 { return float64(srv.StartsRefusedFull()) }))
+	if err != nil {
+		return errorx.Wrap(err, "register the sign-in starts counter", errorx.KindInternal)
+	}
+	return nil
+}
+
+// apiHandler is everything `serve api` answers on the port requests
+// come to: the spec operations, and the mail service's events where
+// mailEvents is set (ADR-0359).
 //
 // The generated router matches before the middleware runs, so the log
 // line can name the route rather than the path. The last middleware
@@ -506,14 +537,11 @@ func apiServer(addr string, handler http.Handler) *http.Server {
 // all, so every route the mux carries is answered rather than dropped,
 // and the body bound sits under it for the same reason: one wrapping
 // covers every route rather than each decoder in turn.
-func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.Handler, deps ...health.Dependency) http.Handler {
+func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.Handler) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("GET /metrics", o.metricsHandler())
 	if mailEvents != nil {
 		mux.Handle(sns.Route, mailEvents)
 	}
-	health.Register(mux, deps...)
-	api.NotBuilt(mux)
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  mux,
 		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},
@@ -523,6 +551,15 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		ErrorHandlerFunc: api.BindingError,
 	})
 	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(handler), serviceAPI)))
+}
+
+// apiOpsHandler is what `serve api` answers on its second port, which
+// requests are not sent to: the two probes and /metrics (ADR-0426).
+func (o *observability) apiOpsHandler(deps ...health.Dependency) http.Handler {
+	mux := http.NewServeMux()
+	health.Register(mux, deps...)
+	mux.Handle("GET /metrics", o.metricsHandler())
+	return o.recoverPanics(mux)
 }
 
 // boundedAPIBodies bounds each request's body before a decoder

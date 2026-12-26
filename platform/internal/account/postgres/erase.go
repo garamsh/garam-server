@@ -148,7 +148,7 @@ func (s *Store) finish(ctx context.Context, who grn.GRN) error {
 		if _, err := takeConnections(ctx, tx, who); err != nil {
 			return err
 		}
-		if err := each(ctx, g, q.EndConnectionFlowsOf, q.EndPresenceOf, q.EraseSeatMail, q.EraseChatMarksOf,
+		if err := each(ctx, g, q.EndConnectionFlowsOf, q.EndPresenceOf, q.EraseSeatMail, q.EraseSkillAcceptances, q.EraseChatMarksOf,
 			q.EraseChatSettingsOf, q.EraseRoomPlaces, q.EraseBotRunners, q.ErasePresenceStates, q.ErasePresence, q.EraseSharesWith, q.EraseIntro,
 			q.EraseStagedFiles, q.EraseErrandPages, q.UnnameErrandBots, q.EraseAccountEvents, q.EraseUser); err != nil {
 			return err
