@@ -116,6 +116,12 @@ export interface WebCoworkPort
   duplicatePage: (id: string, title: string, blocks: Block[]) => Promise<Page>;
   /** An empty page of a kind the screens' "new page" does not make. */
   createOfKind: (kind: "canvas" | "chat_room", after?: string) => Promise<Page>;
+  /** What a move would change, asked before it is made. */
+  previewMove: (
+    id: string,
+    parent: string | null,
+    after?: string,
+  ) => Promise<Schemas["CoworkPageMovePreview"]>;
   /** The page as the server has it, kind and file included. */
   wire: (id: string) => WirePage | undefined;
 }
@@ -445,13 +451,22 @@ export function createCoworkPort(
     async restorePage(id) {
       keep(taken(await writes.restorePage(org, id)));
     },
-    async movePage(id, parent, after) {
+    async previewMove(id, parent, after) {
+      return taken(
+        await writes.previewMove(org, id, {
+          ...(parent !== null && { parent }),
+          ...(after !== undefined && { after }),
+        }),
+      );
+    },
+    async movePage(id, parent, after, confirmed) {
       shared.clear();
       keep(
         taken(
           await writes.movePage(org, id, {
             ...(parent !== null && { parent }),
             ...(after !== undefined && { after }),
+            ...(confirmed !== undefined && { confirmed }),
           }),
         ),
       );

@@ -1,3 +1,4 @@
+import { MenuProvider } from "@garam/design/menu/env.tsx";
 import { openMore } from "@garam/design/teams/context-menu.ts";
 import {
   fireEvent,
@@ -12,7 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { CommandPalette } from "@/app/console/_components/command-palette";
 import { AskedFolder } from "@/app/console/_components/cowork/asked-folder";
-import { CoworkNewPage } from "@/app/console/_components/cowork/entered";
+import { CoworkEntered } from "@/app/console/_components/cowork/entered";
 import { holdOpenPage } from "@/app/console/_components/cowork/open-page";
 import { CoworkRowMore } from "@/app/console/_components/cowork/row-actions";
 import { ReportShellCowork } from "@/app/console/_components/cowork/report";
@@ -61,21 +62,7 @@ const PLAN = coworkPage({
 });
 
 describe("moving a page in the tree", () => {
-  it("says who reaches it changes under a restricted page, with the way back", async () => {
-    const moves: unknown[] = [];
-    server.use(
-      http.get(`${BASE}/nodes/p-private/sharing`, () =>
-        HttpResponse.json({
-          shares: [],
-          recipients: [],
-          listedOnly: true,
-        }),
-      ),
-      http.post(`${BASE}/pages/p-plan/move`, async ({ request }) => {
-        moves.push(await request.json());
-        return HttpResponse.json(PLAN);
-      }),
-    );
+  const tree = () =>
     render(
       <LocaleProvider locale="en">
         <ReportShellCowork
@@ -93,89 +80,128 @@ describe("moving a page in the tree", () => {
         <Toasts />
       </LocaleProvider>,
     );
+  /** What the server says a move would change, and what was sent. */
+  const answers = (changesAccess: boolean) => {
+    const moves: unknown[] = [];
+    let asked = 0;
+    server.use(
+      http.post(`${BASE}/pages/p-plan/move/preview`, () =>
+        HttpResponse.json({ changesAccess, stamp: `s${++asked}` }),
+      ),
+      http.post(`${BASE}/pages/p-plan/move`, async ({ request }) => {
+        moves.push(await request.json());
+        return HttpResponse.json(PLAN);
+      }),
+    );
+    return { moves, asked: () => asked };
+  };
+  const indent = async () =>
+    fireEvent.keyDown(await screen.findByRole("treeitem", { name: /Plan/ }), {
+      key: "ArrowRight",
+      altKey: true,
+    });
+  const said = en["cowork.movedTo"]
+    .replace("{name}", "Plan")
+    .replace("{place}", "Private");
+
+  it("asks first where who reaches it changes, and takes it back", async () => {
+    const { moves } = answers(true);
+    tree();
     const user = userEvent.setup();
-    const row = await screen.findByRole("treeitem", { name: /Plan/ });
-    fireEvent.keyDown(row, { key: "ArrowRight", altKey: true });
-    expect(
-      await screen.findByText(en["cowork.w.moveChangesAccess"]),
-    ).toBeInTheDocument();
+    await indent();
+
+    await screen.findByRole("alertdialog", { name: en["cowork.moveAsk"] });
+    expect(moves).toEqual([]);
+    await user.click(
+      screen.getByRole("button", { name: en["cowork.moveYes"] }),
+    );
+    expect(await screen.findByText(said)).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: en["cowork.moveBack"] }),
     );
 
     await vi.waitFor(() => expect(moves).toHaveLength(2));
-    expect(moves[0]).toMatchObject({ parent: "p-private" });
+    expect(moves[0]).toEqual({ parent: "p-private", confirmed: "s1" });
+    expect(moves[1]).toMatchObject({ confirmed: "s2" });
     expect(moves[1]).not.toHaveProperty("parent");
   });
-});
 
-describe("moving a page that keeps access of its own", () => {
-  it.each([
-    ["takes it from above", false],
-    ["narrows itself too", true],
-  ])(
-    "says who reaches a page that %s changes once out from under a restricted one",
-    async (_, listedOnly) => {
-      // Once moved, nothing above narrows it, and the reads answer late.
-      let moved = false;
-      server.use(
-        // The page above is not the mover's to read.
-        http.get(`${BASE}/nodes/p-private/sharing`, () =>
-          HttpResponse.json({}, { status: 403 }),
-        ),
-        http.get(`${BASE}/nodes/p-plan/sharing`, async () => {
-          await delay(50);
-          return HttpResponse.json({
-            shares: [],
-            recipients: [],
-            listedOnly,
-            ...(!moved && { listedAbove: "p-private" }),
-          });
-        }),
-        http.post(`${BASE}/pages/p-plan/move`, () => {
-          moved = true;
-          return HttpResponse.json(PLAN);
-        }),
-      );
-      render(
-        <LocaleProvider locale="en">
-          <ReportShellCowork
-            org="acme"
-            tree={[
-              PRIVATE,
-              {
-                ...PLAN,
-                parent: "p-private",
-                access: { role: "manage", own: true },
-              },
-            ]}
-            pins={[]}
-            people={[
-              { id: BOB, name: "Bob", bot: false, you: true, owner: false },
-            ]}
-            teams={[]}
-            timeZone="Asia/Seoul"
-            mayWrite
-          />
-          <CoworkColumn />
-          <Toasts />
-        </LocaleProvider>,
-      );
-      fireEvent.keyDown(
-        await screen.findByRole("treeitem", { name: /Private/ }),
-        { key: "ArrowRight" },
-      );
+  it("offers no way back to who may no longer manage it", async () => {
+    answers(true);
+    server.use(
+      http.post(`${BASE}/pages/p-plan/move`, () =>
+        HttpResponse.json({ ...PLAN, access: { role: "edit", own: false } }),
+      ),
+    );
+    tree();
+    await indent();
 
-      fireEvent.keyDown(await screen.findByRole("treeitem", { name: /Plan/ }), {
-        key: "ArrowLeft",
-        altKey: true,
-      });
+    await userEvent.click(
+      await screen.findByRole("button", { name: en["cowork.moveYes"] }),
+    );
 
-      expect(
-        await screen.findByText(en["cowork.w.moveChangesAccess"]),
-      ).toBeInTheDocument();
-    },
-  );
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: en["cowork.moveBack"] }),
+    ).toBeNull();
+  });
+
+  it("makes none where the person does not go on", async () => {
+    const { moves } = answers(true);
+    tree();
+    await indent();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: en["cowork.cancel"] }),
+    );
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(moves).toEqual([]);
+  });
+
+  it("moves at once where access stays", async () => {
+    const { moves } = answers(false);
+    tree();
+    await indent();
+
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(moves).toEqual([{ parent: "p-private" }]);
+  });
+
+  it("asks nothing of a page put elsewhere among its siblings", async () => {
+    const { moves, asked } = answers(true);
+    tree();
+
+    fireEvent.keyDown(await screen.findByRole("treeitem", { name: /Plan/ }), {
+      key: "ArrowUp",
+      altKey: true,
+      shiftKey: true,
+    });
+
+    await vi.waitFor(() => expect(moves).toHaveLength(1));
+    expect(asked()).toBe(0);
+  });
+
+  it("moves it to the page chosen from its row's menu", async () => {
+    stubLocalStorage();
+    const { moves } = answers(false);
+    tree();
+    const user = userEvent.setup();
+    fireEvent.keyDown(await screen.findByRole("treeitem", { name: /Plan/ }), {
+      key: "F10",
+      shiftKey: true,
+    });
+
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: new RegExp(`^${en["cowork.w.row.move"]}`),
+      }),
+    );
+    await user.click(await screen.findByRole("option", { name: /Private/ }));
+
+    await vi.waitFor(() => expect(moves).toEqual([{ parent: "p-private" }]));
+  });
 });
 
 describe("a row of the tree", () => {
@@ -475,26 +501,138 @@ describe("the Cowork row", () => {
   });
 });
 
-describe("the entered menu's new page", () => {
-  const plus = (mayWrite: boolean) =>
+describe("the person's menu", () => {
+  const FOLDER = coworkPage({
+    id: "p-folder",
+    title: "Scans",
+    position: "c",
+    access: { role: "manage", own: false },
+    sheet: { properties: [], views: [], folder: true },
+  });
+  const entered = () =>
     render(
       <LocaleProvider locale="en">
         <ReportShellCowork
           org="acme"
-          tree={[PLAN]}
-          pins={[]}
+          tree={[PRIVATE, PLAN, FOLDER]}
+          pins={[PRIVATE]}
           people={[
             { id: BOB, name: "Bob", bot: false, you: true, owner: false },
           ]}
           teams={[]}
           timeZone="Asia/Seoul"
-          mayWrite={mayWrite}
+          folders
+          mayWrite
         />
-        <CoworkNewPage org="acme" />
+        <MenuProvider env={{ t: (word) => word }}>
+          <CoworkEntered org="acme" />
+        </MenuProvider>
+        <Toasts />
       </LocaleProvider>,
     );
+  const prefers = (menu: object) =>
+    server.use(
+      http.get(`${API_URL}/v1/me/preferences`, () =>
+        HttpResponse.json({ cowork: { acme: menu } }),
+      ),
+    );
+  const favorites = () =>
+    screen
+      .queryAllByRole("list", { name: en["cowork.favorites"] })
+      .flatMap((list) => within(list).getAllByRole("button"))
+      .map((row) => row.textContent);
 
-  it("makes one at the end of the top pages and opens it", async () => {
+  it("shows their own favorites over the organization's pins", async () => {
+    prefers({ favorites: ["p-plan", "p-gone"] });
+    entered();
+
+    await vi.waitFor(() => expect(favorites()).toEqual(["Plan"]));
+  });
+
+  it("shows the pins until they have favorites of their own", async () => {
+    prefers({});
+    entered();
+
+    await new Promise((done) => setTimeout(done, 100));
+
+    expect(favorites()).toEqual(["Private"]);
+  });
+
+  it("keeps a folder put away in their preferences", async () => {
+    const kept: unknown[] = [];
+    prefers({ order: ["p-folder"] });
+    server.use(
+      http.patch(`${API_URL}/v1/me/preferences`, async ({ request }) => {
+        kept.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+    entered();
+    const head = await screen.findByRole("treeitem", { name: /Scans/ });
+    // A change before the menu is read is not made.
+    await new Promise((done) => setTimeout(done, 100));
+
+    fireEvent.keyDown(head, { key: "F10", shiftKey: true });
+    await userEvent.click(
+      await screen.findByRole("menuitem", {
+        name: en["cowork.w.section.hide"],
+      }),
+    );
+
+    await vi.waitFor(() =>
+      expect(kept).toEqual([{ cowork: { acme: { hidden: ["p-folder"] } } }]),
+    );
+    expect(screen.queryByRole("treeitem", { name: /Scans/ })).toBeNull();
+  });
+
+  it("is read again where a change was not kept", async () => {
+    prefers({});
+    server.use(
+      http.patch(`${API_URL}/v1/me/preferences`, () =>
+        HttpResponse.json({ detail: "no" }, { status: 400 }),
+      ),
+    );
+    entered();
+    const head = await screen.findByRole("treeitem", { name: /Scans/ });
+    await new Promise((done) => setTimeout(done, 100));
+
+    fireEvent.keyDown(head, { key: "F10", shiftKey: true });
+    await userEvent.click(
+      await screen.findByRole("menuitem", {
+        name: en["cowork.w.section.hide"],
+      }),
+    );
+
+    expect(
+      await screen.findByRole("treeitem", { name: /Scans/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("makes a folder at the end of the top ones from its foot", async () => {
+    const made: unknown[] = [];
+    server.use(
+      http.post(`${BASE}/pages`, async ({ request }) => {
+        made.push(await request.json());
+        return HttpResponse.json({
+          ...PLAN,
+          id: "p-new",
+          sheet: { properties: [], views: [], folder: true },
+        });
+      }),
+    );
+    entered();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: en["cowork.w.newFolder"] }),
+    );
+
+    await vi.waitFor(() =>
+      expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/p-new"),
+    );
+    expect(made).toEqual([{ after: "p-folder", folder: true }]);
+  });
+
+  it("makes a new page at the end of the top ones and opens it", async () => {
     const made: unknown[] = [];
     server.use(
       http.post(`${BASE}/pages`, async ({ request }) => {
@@ -502,22 +640,18 @@ describe("the entered menu's new page", () => {
         return HttpResponse.json({ ...PLAN, id: "p-new" });
       }),
     );
-    plus(true);
+    entered();
 
     await userEvent.click(
-      screen.getByRole("button", { name: en["cowork.w.newPage"] }),
+      await screen.findByRole("button", {
+        name: en["cowork.w.section.newPage"],
+      }),
     );
 
     await vi.waitFor(() =>
       expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/p-new"),
     );
-    expect(made).toEqual([{ after: "p-plan" }]);
-  });
-
-  it("is not offered to a caller who may not write", () => {
-    plus(false);
-
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(made).toEqual([{ after: "p-folder" }]);
   });
 });
 
@@ -799,19 +933,6 @@ describe("folders in the tree", () => {
 
     expect(
       await screen.findByText(en["cowork.pageNoFolder"]),
-    ).toBeInTheDocument();
-  });
-
-  it("says a folder put inside a page is drawn as a page there", async () => {
-    server.use(
-      http.post(`${BASE}/pages/p-folder/move`, () => HttpResponse.json(DRAWER)),
-    );
-    column();
-    const row = await screen.findByRole("treeitem", { name: /Scans/ });
-    fireEvent.keyDown(row, { key: "ArrowRight", altKey: true });
-
-    expect(
-      await screen.findByText(en["cowork.w.moved.nested"], { exact: false }),
     ).toBeInTheDocument();
   });
 });

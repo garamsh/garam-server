@@ -192,7 +192,7 @@ export {
   giveWork,
   reportPresence,
 } from "./api/presence-writes";
-export { pinCoworkNode, unpinCoworkNode } from "./api/cowork-writes";
+export { changeMenu, readMenu } from "./api/cowork-pages";
 // A read asked for after one of these is sent after it.
 export const { changeCoworkBody, purgeCoworkNode, restoreCoworkNode } =
   ordering(coworkWrites);

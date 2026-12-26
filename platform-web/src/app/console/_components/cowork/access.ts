@@ -1,8 +1,4 @@
 import type { Page } from "@garam/design/cowork/port/model.ts";
-import {
-  moveChangesAccess,
-  type Pages,
-} from "@garam/design/cowork/tree/tree.ts";
 import { useEffect, useState } from "react";
 
 import type { CoworkSharing } from "@/features/orgs";
@@ -61,55 +57,4 @@ export function useOwnAccess(
     };
   }, [port, id, wires]);
   return read;
-}
-
-/**
- * Whether moving a page under `parent` changes who may reach it: what
- * narrows it from above changes, or, for a page with no access of its
- * own, the grants it takes. Asked before the move.
- */
-export async function moveReaches(
-  port: WebCoworkPort,
-  wires: WirePage[],
-  pages: Pages,
-  id: string,
-  parent: string | null,
-  rules: Parameters<typeof moveChangesAccess>[3],
-  who: string[],
-): Promise<boolean> {
-  // What narrows it from above is read of the page itself, as who moves
-  // it may not read the page that does.
-  try {
-    // The nearest page above that would narrow it where it goes.
-    const narrowing = async (at: string | null) => {
-      if (!at) return undefined;
-      const sharing = await port.sharing(at);
-      return sharing.listedOnly ? at : sharing.listedAbove;
-    };
-    if ((await port.sharing(id)).listedAbove !== (await narrowing(parent)))
-      return true;
-  } catch {
-    // What the grants say below stands.
-  }
-  if (wires.find((w) => w.id === id)?.access.own) return false;
-  const read = { ...pages };
-  await Promise.all(
-    [holderOf(wires, pages[id]?.parent), holderOf(wires, parent)].map(
-      async (of) => {
-        if (!of || !read[of]) return;
-        try {
-          const sharing = await port.sharing(of);
-          read[of] = {
-            ...read[of],
-            share: undefined,
-            ...accessOf(sharing),
-            restrictedBy: sharing.listedAbove,
-          };
-        } catch {
-          // Its row's mark stands: a page with grants nobody read.
-        }
-      },
-    ),
-  );
-  return moveChangesAccess(read, id, parent, rules, who);
 }

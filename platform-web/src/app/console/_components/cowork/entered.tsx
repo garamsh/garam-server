@@ -1,15 +1,15 @@
 "use client";
 
 import { CoworkMenu } from "@garam/design/cowork/menu/cowork-menu.tsx";
-import { Folder, Plus } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Folder } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { parseConsolePath } from "../navigation";
 import { coworkHref, TYPE_ICON } from "./links";
-import { useNewPage } from "./new-page";
+import { favoritesOf, useCoworkMenu } from "./menu";
 import { useShellCowork } from "./report";
 import { CoworkColumn } from "./tree-column";
 
@@ -32,35 +32,6 @@ export function useCameFrom(entered: boolean, org: string): string | null {
   return outside?.org === org ? outside.href : null;
 }
 
-/** A new page, at the end of the entered menu's title line. */
-export function CoworkNewPage({
-  org,
-  onNavigate,
-}: {
-  org: string;
-  onNavigate?: () => void;
-}) {
-  const t = useTranslator();
-  const router = useRouter();
-  const shell = useShellCowork();
-  const create = useNewPage(org, shell, (href) => {
-    onNavigate?.();
-    router.push(href);
-  });
-  if (!shell?.mayWrite) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => void create()}
-      aria-label={t("cowork.w.newPage")}
-      title={t("cowork.w.newPage")}
-      className="relative flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring max-md:after:absolute max-md:after:-inset-1.5"
-    >
-      <Plus aria-hidden className="size-4" />
-    </button>
-  );
-}
-
 /** What the menu holds once Cowork is entered (ADR-0423). */
 export function CoworkEntered({
   org,
@@ -73,8 +44,17 @@ export function CoworkEntered({
   const location = parseConsolePath(usePathname());
   const current = location.kind === "org" ? location.item : undefined;
   const shell = useShellCowork();
+  const { menu } = useCoworkMenu(org);
+  const known = new Map(
+    [...(shell?.pins ?? []), ...(shell?.tree ?? [])].map((p) => [p.id, p]),
+  );
+  // A favorite of a page no longer to be read draws no row.
+  const favorites = favoritesOf(menu, shell?.pins ?? []).flatMap(
+    (id) => known.get(id) ?? [],
+  );
   return (
     <CoworkMenu
+      sectioned
       words={{
         recent: t("cowork.recent"),
         favorites: t("cowork.favorites"),
@@ -92,7 +72,7 @@ export function CoworkEntered({
         current: current === "files",
         onSelect: onNavigate,
       }}
-      favorites={(shell?.pins ?? []).map((pin) => ({
+      favorites={favorites.map((pin) => ({
         id: pin.id,
         icon: pin.sheet?.folder ? Folder : TYPE_ICON[pin.kind],
         title: pin.title,
