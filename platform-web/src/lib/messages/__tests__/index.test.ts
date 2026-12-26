@@ -7,6 +7,8 @@ import { ko } from "../ko";
 // Words that read the same in both languages.
 const SAME = new Set([
   "registeredBots.soul",
+  // A product's name.
+  "card.source.github",
   "agentPage.id",
   "shared.size.kib",
   "shared.size.mib",

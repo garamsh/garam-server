@@ -10,6 +10,7 @@ import { unsentCopy } from "@/lib/unsent-action";
 import type * as auth from "@/features/auth/actions";
 
 import type * as ports from "./bot-workspace-ports";
+import type * as cards from "./chat-cards";
 import type * as comments from "./cowork-comment-actions";
 import { afterWrites, shared } from "./cowork-order";
 import type * as pages from "./cowork-pages";
@@ -44,6 +45,7 @@ const SAYS_IT: ReadonlySet<CoworkReadName> = new Set<CoworkReadName>([
   "listMyTasks",
   "listMyDoneTasks",
   "listMyNotices",
+  "listMyChatCards",
   "readComments",
   "readSharedPage",
   "readSkills",
@@ -109,6 +111,8 @@ export const listMyTasks = over<typeof tasks.listMyTasks>("listMyTasks");
 export const listMyDoneTasks =
   over<typeof tasks.listMyDoneTasks>("listMyDoneTasks");
 export const listMyNotices = over<typeof tasks.listMyNotices>("listMyNotices");
+export const listMyChatCards =
+  over<typeof cards.listMyChatCards>("listMyChatCards");
 export const readComments = over<typeof comments.readComments>("readComments");
 export const commentsServedOn =
   over<typeof comments.commentsServedOn>("commentsServedOn");

@@ -9,6 +9,7 @@ import { z } from "zod";
 import { readNotifications } from "@/features/auth";
 
 import { listBotWorkspacePorts } from "./bot-workspace-ports";
+import { listMyChatCards } from "./chat-cards";
 import {
   commentsServedOn,
   readComments,
@@ -128,6 +129,7 @@ const READS = {
   listMyTasks: read(listed, listMyTasks),
   listMyDoneTasks: read(listed, listMyDoneTasks),
   listMyNotices: read(listed, listMyNotices),
+  listMyChatCards: read(listed, listMyChatCards),
   readComments: read(
     z.tuple([
       z.union([z.object({ org: Id }), z.object({ share: Id })]),
