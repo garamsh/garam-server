@@ -153,3 +153,40 @@ func TestUserStore_ConcurrentPreferencePatchesAllStand(t *testing.T) {
 		assert.Equal(t, user.Notifications{}, got.Preferences.Notifications, "round %d", round)
 	}
 }
+
+// TestUserStore_AMenuPatchReplacesTheListsItNames holds that a patch of
+// one organization's list keeps that organization's other lists and
+// every other organization's, and that a patch knowing no menu, as a
+// released client's, keeps them all (ADR-0429).
+func TestUserStore_AMenuPatchReplacesTheListsItNames(t *testing.T) {
+	ctx := context.Background()
+	s := userpg.New(pool(t))
+	g := grnOf("user", "menu")
+	require.NoError(t, s.Create(ctx, user.New(g, "menu")))
+	list := func(ids ...string) *[]string {
+		out := append([]string{}, ids...)
+		return &out
+	}
+	patch := func(p user.PreferencesPatch) user.Preferences {
+		u, err := s.Update(ctx, g, user.Patch{Preferences: &p})
+		require.NoError(t, err)
+		return u.Preferences
+	}
+	acme, other := "grn:root/iam/organization/acme", "grn:root/iam/organization/other"
+
+	patch(user.PreferencesPatch{Cowork: map[string]user.CoworkMenu{
+		acme:  {Order: list("a", "b"), Hidden: list("c")},
+		other: {Order: list("z")},
+	}})
+	got := patch(user.PreferencesPatch{Cowork: map[string]user.CoworkMenu{acme: {Order: list("b"), Favorites: list()}}})
+	want := map[string]user.CoworkMenu{
+		acme:  {Order: list("b"), Hidden: list("c"), Favorites: &[]string{}},
+		other: {Order: list("z")},
+	}
+	assert.Equal(t, want, got.Cowork)
+
+	language, off := "ko", false
+	got = patch(user.PreferencesPatch{Language: &language, Notifications: &user.NotificationsPatch{Chats: &off}})
+	assert.Equal(t, want, got.Cowork, "a patch that knows no menu leaves it")
+	assert.False(t, got.Notifications.Chats)
+}

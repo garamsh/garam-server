@@ -75,4 +75,7 @@ func TestInstanceDeclaration_ABotDoesNotStateItsInternet(t *testing.T) {
 	rec = f.do(t, "GET", path, "", owner)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Empty(t, decodeBody[apigen.DeclarationList](t, rec).Declarations)
+
+	rec = f.do(t, "POST", path, `{"object":`+declaredBot("a")+`}`, owner)
+	assert.Equal(t, http.StatusCreated, rec.Code, "the same object without it is taken")
 }

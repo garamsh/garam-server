@@ -20,9 +20,11 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 const (
@@ -470,6 +472,59 @@ func preferencesOf(p user.Preferences) apigen.Preferences {
 	}
 }
 
+// menusOf is the menus of the organizations u is a member of, by slug:
+// what a person kept for one they left is kept and not answered.
+func (s *Server) menusOf(ctx context.Context, u *user.User) (*map[string]apigen.CoworkMenu, error) {
+	out := map[string]apigen.CoworkMenu{}
+	for key, m := range u.Preferences.Cowork {
+		g, err := grn.Parse(key)
+		if err != nil {
+			return nil, errorx.Wrap(err, "a menu's organization", errorx.KindInternal)
+		}
+		_, err = s.orgs.GetMember(ctx, g, u.GRN)
+		if errors.Is(err, org.ErrMemberNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[g.Identifier] = apigen.CoworkMenu{Order: m.Order, Collapsed: m.Collapsed, Hidden: m.Hidden, Favorites: m.Favorites}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return &out, nil
+}
+
+// menuPatch reads the menus a patch names by slug. Each is of an
+// organization u is a member of.
+func (s *Server) menuPatch(ctx context.Context, u *user.User, named map[string]apigen.CoworkMenu) (map[string]user.CoworkMenu, error) {
+	out := make(map[string]user.CoworkMenu, len(named))
+	for slug, m := range named {
+		g := orgGRN(slug)
+		if _, err := s.orgs.GetMember(ctx, g, u.GRN); err != nil {
+			return nil, err
+		}
+		menu := user.CoworkMenu{Order: m.Order, Collapsed: m.Collapsed, Hidden: m.Hidden, Favorites: m.Favorites}
+		if err := menu.Check(); err != nil {
+			return nil, err
+		}
+		out[g.String()] = menu
+	}
+	return out, nil
+}
+
+// writePreferences answers u's preferences.
+func (s *Server) writePreferences(w http.ResponseWriter, r *http.Request, u *user.User) {
+	out := preferencesOf(u.Preferences)
+	var err error
+	if out.Cowork, err = s.menusOf(r.Context(), u); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // GetMyPreferences reads the signed-in user's preferences.
 func (s *Server) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
 	u, err := s.currentUser(r)
@@ -477,7 +532,7 @@ func (s *Server) GetMyPreferences(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, preferencesOf(u.Preferences))
+	s.writePreferences(w, r, u)
 }
 
 // UpdateMyPreferences changes the signed-in user's preferences. A user
@@ -506,12 +561,18 @@ func (s *Server) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
 		}
 		patch.Language = &language
 	}
+	if body.Cowork != nil {
+		if patch.Cowork, err = s.menuPatch(r.Context(), u, *body.Cowork); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	updated, err := s.users.Update(r.Context(), u.GRN, user.Patch{Preferences: &patch})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, preferencesOf(updated.Preferences))
+	s.writePreferences(w, r, updated)
 }
 
 // accountOf returns the user the identity provider asserted signs in to,

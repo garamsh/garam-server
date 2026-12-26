@@ -199,10 +199,17 @@ UPDATE users SET
     -- A merge in the statement, not a read and a write: the row is locked
     -- while it runs, so a patch that names another field is not lost.
     preferences = CASE WHEN $3::jsonb IS NULL THEN preferences ELSE
-        (preferences || ($3::jsonb - 'notifications'))
+        (preferences || ($3::jsonb - 'notifications' - 'cowork'))
         || jsonb_build_object('notifications',
             coalesce(preferences->'notifications', '{}'::jsonb)
             || coalesce($3::jsonb->'notifications', '{}'::jsonb))
+        -- Each organization a patch names keeps the lists the patch does
+        -- not, and every other organization keeps its own (ADR-0429).
+        || CASE WHEN $3::jsonb ? 'cowork' THEN jsonb_build_object('cowork',
+            coalesce(preferences->'cowork', '{}'::jsonb)
+            || coalesce((SELECT jsonb_object_agg(o.key, coalesce(preferences->'cowork'->o.key, '{}'::jsonb) || o.value)
+                FROM jsonb_each($3::jsonb->'cowork') o), '{}'::jsonb))
+        ELSE '{}'::jsonb END
     END,
     updated_at = $4
 WHERE grn = $5

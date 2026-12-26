@@ -11,7 +11,9 @@ package user
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -91,6 +93,68 @@ type Preferences struct {
 	Notifications Notifications `json:"notifications"`
 	// Language is the language of the apps' words: one of Languages.
 	Language string `json:"language"`
+	// Cowork is the person's own Cowork menu, by organization GRN
+	// (ADR-0429).
+	Cowork map[string]CoworkMenu `json:"cowork,omitempty"`
+}
+
+// CoworkMenu is one organization's Cowork menu as one person keeps it:
+// page IDs and no name. A nil list was never chosen, which for
+// Favorites is not the same as an empty one: a client shows the
+// organization's pins until the person has favorites of their own.
+type CoworkMenu struct {
+	Order     *[]string `json:"order,omitempty"`
+	Collapsed *[]string `json:"collapsed,omitempty"`
+	Hidden    *[]string `json:"hidden,omitempty"`
+	Favorites *[]string `json:"favorites,omitempty"`
+}
+
+// The most IDs a list of a CoworkMenu holds, and the most characters one
+// has.
+const (
+	MenuMaxIDs       = 500
+	MenuMaxFavorites = 100
+	MenuMaxIDLength  = 64
+)
+
+// Check refuses a list longer than it may be and an ID that is empty or
+// too long. An ID is not checked against what the person may read
+// (ADR-0429 decision 2).
+func (m CoworkMenu) Check() error {
+	for _, list := range []struct {
+		ids  *[]string
+		most int
+	}{{m.Order, MenuMaxIDs}, {m.Collapsed, MenuMaxIDs}, {m.Hidden, MenuMaxIDs}, {m.Favorites, MenuMaxFavorites}} {
+		if list.ids == nil {
+			continue
+		}
+		if len(*list.ids) > list.most {
+			return errorx.New(errorx.KindInvalidArgument, "a list of the menu holds at most "+strconv.Itoa(list.most)+" IDs")
+		}
+		for _, id := range *list.ids {
+			if id == "" || len(id) > MenuMaxIDLength || !utf8.ValidString(id) || strings.ContainsRune(id, 0) {
+				return errorx.New(errorx.KindInvalidArgument, "an ID of the menu is 1 to "+strconv.Itoa(MenuMaxIDLength)+" characters")
+			}
+		}
+	}
+	return nil
+}
+
+// over is m with each list p names in the place of m's.
+func (m CoworkMenu) over(p CoworkMenu) CoworkMenu {
+	if p.Order != nil {
+		m.Order = p.Order
+	}
+	if p.Collapsed != nil {
+		m.Collapsed = p.Collapsed
+	}
+	if p.Hidden != nil {
+		m.Hidden = p.Hidden
+	}
+	if p.Favorites != nil {
+		m.Favorites = p.Favorites
+	}
+	return m
 }
 
 // Languages are the values a person's Language takes. "system" follows
@@ -172,6 +236,9 @@ type PreferencesPatch struct {
 	Notifications *NotificationsPatch `json:"notifications,omitempty"`
 	// Language is one of Languages.
 	Language *string `json:"language,omitempty"`
+	// Cowork replaces each list it names, for each organization it
+	// names; the rest stays.
+	Cowork map[string]CoworkMenu `json:"cowork,omitempty"`
 }
 
 // NotificationsPatch names the notification kinds to turn on or off.
@@ -200,6 +267,16 @@ func (p PreferencesPatch) Apply(base Preferences) Preferences {
 	}
 	if p.Language != nil {
 		base.Language = *p.Language
+	}
+	if len(p.Cowork) > 0 {
+		cowork := maps.Clone(base.Cowork)
+		if cowork == nil {
+			cowork = make(map[string]CoworkMenu, len(p.Cowork))
+		}
+		for org, menu := range p.Cowork {
+			cowork[org] = cowork[org].over(menu)
+		}
+		base.Cowork = cowork
 	}
 	return base
 }

@@ -12592,9 +12592,6 @@ type CreateIamPolicyJSONRequestBody = IamPolicyCreate
 // CheckIamPolicyJSONRequestBody defines body for CheckIamPolicy for application/json ContentType.
 type CheckIamPolicyJSONRequestBody = IamPolicyCheck
 
-// TryIamPolicyJSONRequestBody defines body for TryIamPolicy for application/json ContentType.
-type TryIamPolicyJSONRequestBody = IamPolicyTrial
-
 // RollbackIamPolicyJSONRequestBody defines body for RollbackIamPolicy for application/json ContentType.
 type RollbackIamPolicyJSONRequestBody = PolicyRollback
 
@@ -13841,9 +13838,6 @@ type ServerInterface interface {
 	// CheckIamPolicy Check a guardrail or a permit without saving it, and read it into choices.
 	// (POST /v1/orgs/{org}/iam-policies/check)
 	CheckIamPolicy(w http.ResponseWriter, r *http.Request, org Org)
-	// TryIamPolicy Try a guardrail or a permit without saving it, against one question.
-	// (POST /v1/orgs/{org}/iam-policies/try)
-	TryIamPolicy(w http.ResponseWriter, r *http.Request, org Org)
 	// DeleteIamPolicy Delete a role link, guardrail or permit.
 	// (DELETE /v1/orgs/{org}/iam-policies/{iamPolicy})
 	DeleteIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
@@ -24288,32 +24282,6 @@ func (siw *ServerInterfaceWrapper) CheckIamPolicy(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
-// TryIamPolicy operation middleware
-func (siw *ServerInterfaceWrapper) TryIamPolicy(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "org" -------------
-	var org Org
-
-	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.TryIamPolicy(w, r, org)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // DeleteIamPolicy operation middleware
 func (siw *ServerInterfaceWrapper) DeleteIamPolicy(w http.ResponseWriter, r *http.Request) {
 
@@ -32395,7 +32363,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies", wrapper.ListIamPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies", wrapper.CreateIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/check", wrapper.CheckIamPolicy)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/try", wrapper.TryIamPolicy)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.DeleteIamPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.GetIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}/versions", wrapper.CreateIamPolicyVersion)
