@@ -568,7 +568,8 @@ func countStartsRefusedFull(registry prometheus.Registerer, srv *api.Server) err
 // panic becomes the 500 the line reports. recoverPanics is outermost of
 // all, so every route the mux carries is answered rather than dropped,
 // and the body bound sits under it for the same reason: one wrapping
-// covers every route rather than each decoder in turn.
+// covers every route rather than each decoder in turn. So does the
+// refusal of another site's writes (ADR-0435).
 func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	if mailEvents != nil {
@@ -582,7 +583,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		// error body reaches that refusal.
 		ErrorHandlerFunc: api.BindingError,
 	})
-	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(handler), serviceAPI)))
+	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(api.RefuseOtherSites(handler)), serviceAPI)))
 }
 
 // apiOpsHandler is what `serve api` answers on its second port, which

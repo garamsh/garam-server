@@ -6,7 +6,9 @@ import { translator } from "@/lib/messages";
 
 import { clusterStandings } from "../../console/_components/bot-states";
 import { settle } from "../../console/_components/read-chats";
-import { answer, fromElsewhere } from "../answer";
+import { fromElsewhere } from "@/lib/request-origin";
+
+import { answer } from "../answer";
 
 /** How long one organization's read is waited for. */
 const DEADLINE_MS = 5_000;
