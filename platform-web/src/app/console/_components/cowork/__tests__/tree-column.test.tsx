@@ -1,5 +1,11 @@
 import { openMore } from "@garam/design/teams/context-menu.ts";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { delay, HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -7,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CommandPalette } from "@/app/console/_components/command-palette";
 import { AskedFolder } from "@/app/console/_components/cowork/asked-folder";
 import { CoworkNewPage } from "@/app/console/_components/cowork/entered";
+import { holdOpenPage } from "@/app/console/_components/cowork/open-page";
 import { CoworkRowMore } from "@/app/console/_components/cowork/row-actions";
 import { ReportShellCowork } from "@/app/console/_components/cowork/report";
 import { Toasts } from "@/app/console/_components/cowork/toasts";
@@ -806,5 +813,107 @@ describe("folders in the tree", () => {
     expect(
       await screen.findByText(en["cowork.w.moved.nested"], { exact: false }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("a copy made from a page's row", () => {
+  const FILE = coworkPage({
+    id: "p-scan",
+    title: "Scan",
+    position: "c",
+    kind: "file",
+  });
+
+  function draw() {
+    render(
+      <LocaleProvider locale="en">
+        <ReportShellCowork
+          org="acme"
+          tree={[PLAN, FILE]}
+          pins={[]}
+          people={[
+            { id: BOB, name: "Bob", bot: false, you: true, owner: false },
+          ]}
+          teams={[]}
+          timeZone="Asia/Seoul"
+          mayWrite
+        />
+        <CoworkColumn />
+        <Toasts />
+      </LocaleProvider>,
+    );
+  }
+  const copy = () =>
+    screen.queryByRole("menuitem", {
+      name: new RegExp(`^${en["cowork.w.duplicate"]}`),
+    });
+  const menu = async (title: RegExp) => {
+    const row = await screen.findByRole("treeitem", { name: title });
+    await userEvent.click(
+      within(row).getByRole("button", {
+        name: new RegExp(en["cowork.w.pageMenu"]),
+      }),
+    );
+  };
+
+  it("is made after the page, with its lines, and opened", async () => {
+    let made: unknown;
+    server.use(
+      http.get(`${BASE}/pages/p-plan`, () =>
+        HttpResponse.json({ ...PLAN, body: "Ship it" }),
+      ),
+      http.post(`${BASE}/pages`, async ({ request }) => {
+        made = await request.json();
+        return HttpResponse.json(
+          coworkPage({ id: "p-copy", title: "Plan copy" }),
+        );
+      }),
+    );
+    draw();
+
+    await menu(/Plan/);
+    await userEvent.click(copy()!);
+
+    await vi.waitFor(() =>
+      expect(pushed).toHaveBeenCalledWith("/console/orgs/acme/cowork/p-copy"),
+    );
+    expect(made).toMatchObject({
+      after: "p-plan",
+      title: en["cowork.copyOf"].replace("{name}", "Plan"),
+    });
+    expect(JSON.stringify(made)).toContain("Ship it");
+  });
+
+  it("waits for the open page's words to be kept", async () => {
+    const posted = vi.fn();
+    server.use(
+      http.get(`${BASE}/pages/p-plan`, () => HttpResponse.json(PLAN)),
+      http.post(`${BASE}/pages`, () => {
+        posted();
+        return HttpResponse.json(
+          coworkPage({ id: "p-copy", title: "Plan copy" }),
+        );
+      }),
+    );
+    let kept: (() => void) | undefined;
+    const release = holdOpenPage("p-plan", (then) => (kept = then));
+    draw();
+
+    await menu(/Plan/);
+    await userEvent.click(copy()!);
+    await delay(50);
+    expect(posted).not.toHaveBeenCalled();
+
+    kept!();
+    await vi.waitFor(() => expect(posted).toHaveBeenCalled());
+    release();
+  });
+
+  it("is not offered of a file's page", async () => {
+    draw();
+    await menu(/Scan/);
+
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(copy()).toBeNull();
   });
 });

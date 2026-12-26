@@ -83,6 +83,8 @@ import { RoomMessages } from "./room-messages";
 import { ViewActions } from "./view-actions";
 import { trashPage } from "./trash-page";
 import { sortStore } from "./sort-store";
+import { wideStore } from "./wide-store";
+import { holdOpenPage } from "./open-page";
 import { withoutFiles } from "./without-files";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
@@ -169,8 +171,8 @@ function KindIcon({ kind }: { kind: WirePage["kind"] }) {
 
 /**
  * One page of the Cowork: the shared screens over the console's port
- * (ADR-0370), with what only the web has beside them: the pin, the
- * export, the public link's address and what links it.
+ * (ADR-0370), with what only the web has beside them: the favourite,
+ * the export, the public link's address and what links it.
  */
 export function CoworkScreen(props: CoworkScreenProps) {
   const { org, timeZone, tree } = props;
@@ -361,6 +363,15 @@ function Screen({
       folder ? { by: order.by, desc: order.desc } : { by: "order" as const },
     [folder, order.by, order.desc],
   );
+  // A person the server did not name keeps no width, which the next one
+  // at this browser would otherwise read by.
+  const widths = useMemo(
+    () => (viewer ? wideStore(viewer, org) : undefined),
+    [viewer, org],
+  );
+  // The tree copies the open page only once its words are kept.
+  const { leave } = live;
+  useEffect(() => holdOpenPage(id, leave), [id, leave]);
   // How many answers of a long list are drawn: one until the person
   // asks for more, and one again of another list.
   const list = `${id} ${view} ${sort.by} ${sort.desc}`;
@@ -843,14 +854,18 @@ function Screen({
       run: pin,
     });
   }
-  if (ownWire.kind === "page") {
-    more.push({
-      id: "export",
-      label: t("cowork.export"),
-      key: "e",
-      run: () => setExporting(true),
-    });
-  }
+  // Listed in the Share dialog, or in the ⋯ of an unshared page.
+  // Only a page has lines to send out.
+  const sent: MoreItem[] = lined
+    ? [
+        {
+          id: "export",
+          label: t("cowork.export"),
+          key: "e",
+          run: () => setExporting(true),
+        },
+      ]
+    : [];
 
   return (
     // The page takes the pane to its edges, as the prototype draws it.
@@ -910,6 +925,9 @@ function Screen({
         }
         titleRef={titleRef}
         moreExtra={more}
+        shareExtra={sent}
+        textless={!lined}
+        widths={widths}
         shareable={lined}
         actions={{
           go,
