@@ -161,6 +161,7 @@ function RowFace({ face }: { face: Face }) {
           botId={face.id}
           look={face.look && lookOfAnswer(face.look, face.id)}
           size={32}
+          headOnly
         />
       </span>
     );
