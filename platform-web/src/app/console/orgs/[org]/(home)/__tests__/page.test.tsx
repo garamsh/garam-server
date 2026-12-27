@@ -210,7 +210,7 @@ describe("Home", () => {
     expect(turn[2]).toHaveTextContent("due today");
     expect(turn[3]).toHaveTextContent("Release meeting");
     expect(turn[3]).toHaveTextContent("Today 03:20, ");
-    expect(turn[3]).not.toHaveTextContent("Alice");
+    expect(turn[3]).toHaveTextContent("Alice");
     expect(turn[3]).toHaveTextContent("in 20 minutes");
     expect(container.querySelector("h2")).toHaveTextContent("Your turn4");
   });

@@ -11,6 +11,7 @@ export const homeEn = {
   "home.turn.dueOn": "due {day}",
   "home.turn.todayAt": "Today {time}",
   "home.turn.allDay": "All day today",
+  "home.turn.two": "{a} and {b}",
   "home.said": "What your bots did",
   "home.said.link": "Chat",
   "home.said.subject": "what your bots did",

@@ -77,10 +77,10 @@ export async function Section({
   return (
     <section
       aria-label={title}
-      className={`mt-6.5 min-w-0 first:mt-0 sm:mt-8.5 ${half ? "" : "sm:col-span-2"}`}
+      className={`min-w-0 ${half ? "" : "sm:col-span-2 sm:pt-2"}`}
     >
-      <div className="mb-2.5 flex min-h-8 items-center justify-between gap-3 sm:mb-3">
-        <h2 className="text-[15px] font-semibold">
+      <div className="mb-2.5 flex min-h-8 items-center justify-between gap-3 text-[15px] font-semibold sm:mb-3">
+        <h2>
           {title}
           {counted && count > 0 && (
             <span className="ml-2 text-sm font-normal text-muted-foreground tabular-nums">
@@ -90,7 +90,7 @@ export async function Section({
         </h2>
         <IntentLink
           href={link.href}
-          className="flex items-center gap-1 rounded-sm text-[13.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="flex items-center gap-1 rounded-sm text-[13.5px] font-normal text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {link.label}
           <ChevronRight aria-hidden className="size-3.5" />
@@ -117,7 +117,7 @@ export async function Section({
 
 function HomeRow({ row, compact }: { row: Row; compact?: boolean }) {
   return (
-    <li className="relative not-first:before:absolute not-first:before:inset-x-4.5 not-first:before:top-0 not-first:before:border-t">
+    <li className="relative not-first:before:absolute not-first:before:inset-x-4.5 not-first:before:top-0 not-first:before:border-t not-first:before:border-border">
       <IntentLink
         href={row.href}
         className={`flex min-h-15 items-center gap-3.5 px-3.5 py-3 outline-none transition-colors hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-4.5 sm:py-2.5 ${compact ? "" : "sm:min-h-16"}`}
@@ -156,7 +156,7 @@ const TILE = {
 function RowFace({ face }: { face: Face }) {
   if (face.kind === "bot") {
     return (
-      <span aria-hidden className="mx-0.5 shrink-0">
+      <span aria-hidden className="flex size-8 shrink-0 rounded-full sm:mx-0.5">
         <BotAvatar
           botId={face.id}
           look={face.look && lookOfAnswer(face.look, face.id)}
@@ -169,7 +169,7 @@ function RowFace({ face }: { face: Face }) {
     return (
       <span
         aria-hidden
-        className="mx-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground"
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-[13px] text-muted-foreground sm:mx-0.5"
       >
         {[...face.name][0]}
       </span>

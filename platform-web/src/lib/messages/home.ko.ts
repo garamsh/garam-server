@@ -13,6 +13,7 @@ export const homeKo: Record<keyof typeof homeEn, string> = {
   "home.turn.dueOn": "{day}까지",
   "home.turn.todayAt": "오늘 {time}",
   "home.turn.allDay": "오늘 종일",
+  "home.turn.two": "{a}과(와) {b}",
   "home.said": "봇이 한 일",
   "home.said.link": "채팅",
   "home.said.subject": "봇이 한 일",

@@ -4,7 +4,6 @@
 // never answered is said (`failed`), never taken for nothing.
 import { z } from "zod";
 
-import { getSession } from "@/features/auth";
 import {
   agentDisplayName,
   lookupAgents,
@@ -219,11 +218,7 @@ async function readTurn(ctx: Ctx): Promise<Group> {
   const shownCards = take(waiting);
   const shownTodos = take(listed);
 
-  const [bots, people, session] = await Promise.all([
-    ctx.bots,
-    ctx.people,
-    meetings.length > 0 ? getSession() : null,
-  ]);
+  const [bots, people] = await Promise.all([ctx.bots, ctx.people]);
   const inbox = (open: string) =>
     `/console/inbox?in=${encodeURIComponent(org)}&open=${encodeURIComponent(open)}`;
 
@@ -261,7 +256,7 @@ async function readTurn(ctx: Ctx): Promise<Group> {
         ]
           .filter(Boolean)
           .join(", "),
-        time: agoSaid(Date.parse(task.last.at), now, ctx.locale),
+        time: momentSaid(task.last.at, ctx),
       };
     }),
   );
@@ -292,14 +287,13 @@ async function readTurn(ctx: Ctx): Promise<Group> {
       ? people.data.map((one) => [one.userGrn, one.nickname])
       : [],
   );
-  const self = session?.status === "signed-in" ? session.user.grn : undefined;
   const meetingRows = shownMeetings.map(({ page, start, allDay }): Row => {
     const attendees = Array.isArray(page.properties.attendees)
       ? page.properties.attendees
       : [];
-    // The others, and only those the organization's reads name.
-    const others = attendees.flatMap((one) => {
-      if (typeof one !== "string" || one === self) return [];
+    // Only those the organization's reads name.
+    const named = attendees.flatMap((one) => {
+      if (typeof one !== "string") return [];
       const name = names.get(one) ?? bots.get(one)?.name;
       return name ? [name] : [];
     });
@@ -307,21 +301,16 @@ async function readTurn(ctx: Ctx): Promise<Group> {
       ? t("home.turn.allDay")
       : t("home.turn.todayAt", { time: clock(start, ctx) });
     const minutes = Math.ceil((Date.parse(start) - now) / 60000);
+    const who =
+      named.length === 2
+        ? t("home.turn.two", { a: named[0], b: named[1] })
+        : named.join(", ");
     return {
       key: `meeting-${page.id}`,
       href: coworkHref(org, page.id),
       face: { kind: "meeting" },
       title: page.title,
-      sub: [
-        at,
-        others.length > 0
-          ? new Intl.ListFormat(ctx.locale, { type: "conjunction" }).format(
-              others,
-            )
-          : null,
-      ]
-        .filter(Boolean)
-        .join(", "),
+      sub: who ? `${at}, ${who}` : at,
       time:
         !allDay && minutes > 0 && minutes <= 60
           ? agoSaid(Date.parse(start), now, ctx.locale)

@@ -48,13 +48,16 @@ export default async function HomePage({ params }: Params) {
   const reads = readHome(slug, locale, timeZone);
   return (
     <div className="mx-auto w-full max-w-220">
-      <div className="mb-6.5 flex flex-wrap items-baseline gap-x-3">
-        <h1 className="screen-title">{org.data.name}</h1>
-        <Suspense>
-          <Counts reads={reads} t={t} />
-        </Suspense>
+      {/* A phone names the organization in the bar above. */}
+      <div className="max-sm:sr-only sm:mb-6.5 sm:flex sm:min-h-11 sm:items-center">
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h1 className="screen-title leading-[1.35]">{org.data.name}</h1>
+          <Suspense>
+            <Counts reads={reads} t={t} />
+          </Suspense>
+        </div>
       </div>
-      <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-6.5 sm:grid-cols-2 sm:gap-y-8.5">
         <Suspense>
           <Section
             group={reads.turn}
