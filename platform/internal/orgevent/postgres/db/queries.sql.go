@@ -159,7 +159,7 @@ WHERE m.org_grn = $1 AND m.created_at <= $2
       WHERE i.org_grn = m.org_grn AND i.accepted_by = m.user_grn
   )
 UNION ALL
-SELECT 'invitation:' || i.token, 'invitation_accepted', i.accepted_by, u.nickname, i.role, i.accepted_at, 0, NULL, NULL, 0
+SELECT 'invitation:' || i.id::text, 'invitation_accepted', i.accepted_by, u.nickname, i.role, i.accepted_at, 0, NULL, NULL, 0
 FROM invitations i JOIN users u ON u.grn = i.accepted_by
 WHERE i.org_grn = $1 AND i.accepted_at <= $2
 UNION ALL

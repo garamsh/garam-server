@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -242,8 +243,17 @@ func TestOrgStore_InvitationLifecycle(t *testing.T) {
 	inv := org.NewInvitation("tok-1", orgGRN, org.RoleAdmin, owner, expires)
 	require.NoError(t, s.CreateInvitation(ctx, inv))
 
+	// The row keeps the token's hash and nothing that opens it (ADR-0439),
+	// so the hash itself names no invitation.
+	const kept = "SELECT count(*) FROM invitations WHERE token_hash = $1"
+	assert.Equal(t, 1, countRows(t, p, kept, app.HashSecret("tok-1")))
+	assert.Zero(t, countRows(t, p, kept, "tok-1"))
+	_, err := s.GetInvitation(ctx, app.HashSecret("tok-1"))
+	assert.True(t, errorx.IsKind(err, errorx.KindNotFound))
+
 	got, err := s.GetInvitation(ctx, "tok-1")
 	require.NoError(t, err)
+	assert.Equal(t, "tok-1", got.Token)
 	assert.False(t, got.Accepted())
 	assert.Equal(t, org.RoleAdmin, got.Role)
 	assert.True(t, expires.Equal(got.ExpiresAt))
@@ -380,12 +390,12 @@ func TestOrgStore_InvitationClaimIsReleasedOrCompletedOnlyByItsHolder(t *testing
 	_, err = s.ClaimInvitation(ctx, "tok-lapsed")
 	require.ErrorIs(t, err, org.ErrInvitationExpired, "an expired invitation is not claimed")
 	_, err = p.Exec(ctx, `UPDATE invitations SET expires_at = now() - interval '1 minute'
-		WHERE token = 'tok-crashed'`)
+		WHERE token_hash = encode(sha256(convert_to('tok-crashed', 'UTF8')), 'hex')`)
 	require.NoError(t, err)
 	require.NoError(t, s.CreateInvitation(ctx,
 		org.NewInvitation("tok-next", orgGRN, org.RoleMember, owner, time.Now().UTC().Add(time.Hour))))
-	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM invitations WHERE token = 'tok-crashed'"))
-	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM invitations WHERE token = 'tok-lapsed'"))
+	assert.Equal(t, 1, countRows(t, p, "SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to('tok-crashed', 'UTF8')), 'hex')"))
+	assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to('tok-lapsed', 'UTF8')), 'hex')"))
 }
 
 // TestOrgStore_AClaimThatLosesARaceIsRefusedAsSpent holds that a claim
@@ -423,7 +433,7 @@ func TestOrgStore_AClaimThatLosesARaceIsRefusedAsSpent(t *testing.T) {
 	holder, err := p.Begin(ctx)
 	require.NoError(t, err)
 	defer func() { _ = holder.Rollback(ctx) }()
-	_, err = holder.Exec(ctx, `UPDATE invitations SET accepted_at = now() WHERE token = 'tok-1'`)
+	_, err = holder.Exec(ctx, `UPDATE invitations SET accepted_at = now() WHERE token_hash = encode(sha256(convert_to('tok-1', 'UTF8')), 'hex')`)
 	require.NoError(t, err)
 
 	lost := make(chan error, 1)
@@ -450,7 +460,7 @@ func TestOrgStore_AClaimThatLosesARaceIsRefusedAsSpent(t *testing.T) {
 	require.Eventually(t, waiting("%name: GetInvitation%"), 10*time.Second, 10*time.Millisecond,
 		"the store's claim missed and its read waits on the table lock")
 
-	_, err = gate.Exec(ctx, `UPDATE invitations SET accepted_at = NULL WHERE token = 'tok-1'`)
+	_, err = gate.Exec(ctx, `UPDATE invitations SET accepted_at = NULL WHERE token_hash = encode(sha256(convert_to('tok-1', 'UTF8')), 'hex')`)
 	require.NoError(t, err)
 	require.NoError(t, gate.Commit(ctx))
 
@@ -494,7 +504,7 @@ func TestOrgStore_CreateInvitationPrunesExpiredPending(t *testing.T) {
 	spent := org.NewInvitation("tok-accepted", orgGRN, org.RoleMember, owner, lapsed)
 	require.NoError(t, s.CreateInvitation(ctx, spent))
 	_, err := p.Exec(ctx, `UPDATE invitations SET accepted_by = $2,
-		accepted_at = expires_at - interval '1 minute' WHERE token = $1`,
+		accepted_at = expires_at - interval '1 minute' WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`,
 		"tok-accepted", invitee.String())
 	require.NoError(t, err)
 
@@ -506,23 +516,23 @@ func TestOrgStore_CreateInvitationPrunesExpiredPending(t *testing.T) {
 	// The row survives its own create: nothing here refuses to write an
 	// invitation that is already past its expiry.
 	require.Equal(t, 1, countRows(t, p,
-		"SELECT count(*) FROM invitations WHERE token = $1", "tok-pending"))
+		"SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')", "tok-pending"))
 
 	// The next create is what removes it.
 	fresh := org.NewInvitation("tok-fresh", orgGRN, org.RoleMember, owner, ahead)
 	require.NoError(t, s.CreateInvitation(ctx, fresh))
 
 	assert.Equal(t, 0, countRows(t, p,
-		"SELECT count(*) FROM invitations WHERE token = $1", "tok-pending"),
+		"SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')", "tok-pending"),
 		"the expired pending invitation was pruned")
 	assert.Equal(t, 1, countRows(t, p,
-		"SELECT count(*) FROM invitations WHERE token = $1", "tok-accepted"),
+		"SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')", "tok-accepted"),
 		"an accepted invitation is kept, expiry or not")
 	assert.Equal(t, 1, countRows(t, p,
-		"SELECT count(*) FROM invitations WHERE token = $1", "tok-standing"),
+		"SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')", "tok-standing"),
 		"a pending invitation that is still live outlives the sweep")
 	assert.Equal(t, 1, countRows(t, p,
-		"SELECT count(*) FROM invitations WHERE token = $1", "tok-fresh"))
+		"SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')", "tok-fresh"))
 }
 
 // TestOrgStore_ListOrgsPagesEveryOrg runs ListOrgs, which is scoped by
