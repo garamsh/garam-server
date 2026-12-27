@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/spectest"
@@ -55,7 +56,7 @@ func (s *fakeAccounts) Request(ctx context.Context, who grn.GRN) (user.Deletion,
 	return u.Deletion, nil, nil
 }
 
-func (s *fakeAccounts) Cancel(ctx context.Context, who grn.GRN) error {
+func (s *fakeAccounts) Cancel(ctx context.Context, who grn.GRN, _ string) error {
 	u, err := s.f.users.Get(ctx, who)
 	if err != nil {
 		return err
@@ -228,6 +229,15 @@ func TestMyDeletion_FromThePhoneApp(t *testing.T) {
 	}
 
 	token, sess := signIn()
+	// A token the issuer signs names no session, whoever holds it.
+	bots, err := f.issuer.IssueDelegated(sess.User, userGRNOf("a-bot"), "https://garam.test/api", time.Minute)
+	require.NoError(t, err)
+	apps, err := f.issuer.IssueFor(sess.User, identity.AudienceCodehub)
+	require.NoError(t, err)
+	for name, signed := range map[string]string{"a bot's": bots, "an app's": apps.Token} {
+		assert.Equal(t, http.StatusUnauthorized, as("PUT", "/me/deletion", signed).Code, name)
+	}
+	assert.Zero(t, accounts.asked)
 	sess.SignedInAt = time.Now().Add(-11 * time.Minute)
 	stale := as("PUT", "/me/deletion", token)
 	require.Equal(t, http.StatusForbidden, stale.Code, stale.Body.String())
@@ -256,7 +266,6 @@ func TestRequestMyDeletion_OnlyThePhoneAppsDeviceSession(t *testing.T) {
 	}{
 		"the phone app's":              {"mobile", "thumbprint", http.StatusOK},
 		"a desktop's":                  {"desktop", "thumbprint", http.StatusForbidden},
-		"a web client's":               {"console", "thumbprint", http.StatusForbidden},
 		"a client nobody registered":   {"other", "thumbprint", http.StatusForbidden},
 		"a CLI's, named after the app": {"mobile", "", http.StatusForbidden},
 	} {

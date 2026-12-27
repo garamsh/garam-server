@@ -19,8 +19,9 @@ This amends decision 2 of garam ADR-0420 and nothing else in it.
 
 - `GET`, `PUT` and `DELETE /v1/me/deletion` take a browser session, or a
   device session of a client registered `inApp`: the phone app's. A
-  CLI's session, a desktop's, a web client's and every bot's and app's
-  token are refused as before.
+  CLI's session, a desktop's and every bot's and app's token are refused
+  as before. A web client's session is a browser session and is taken as
+  it was.
 - The ten minutes are counted from when the person signed in. A device
   session keeps that time, and refreshing its tokens does not move it.
   The app answers `sign_in_again` by signing the person in again where
@@ -29,11 +30,18 @@ This amends decision 2 of garam ADR-0420 and nothing else in it.
 - The request, the seven days, taking it back, the last owner's refusal
   and the record are the web's, by the same route and handler. What the
   app asked for the web takes back, and the other way about.
-- The request ends the app's session with every other. When the server
-  answers it, the app erases what it holds for that account, as signing
-  out does: the session's tokens and key, the stored conversations, the
+- The request ends the app's session with every other. Where the app
+  gets no answer to it, or is answered 401, it does not say the request
+  failed: the server may hold it already. It has the person sign in
+  again, reads the deletion and shows what stands.
+- Once the server has shown the deletion asked for, by its answer or by
+  that read, and not before, the app erases what it holds for that
+  account, as signing out does: the session's tokens and key, the stored conversations, the
   push registration and the keys of remote connection. Keeping the
-  account is a new sign-in. The token by which a phone that signed in
+  account is a new sign-in.
+- Taking the deletion back keeps the device session it is taken back
+  with, and ends every other device's as before, so the phone that keeps
+  the account stays signed in. The token by which a phone that signed in
   before is known stays: it holds nothing of the account's. The server
   erases nothing of the account in the seven days.
 

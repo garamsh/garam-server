@@ -133,7 +133,7 @@ func (s *Server) CancelMyDeletion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, raised := s.recording(r.Context())
-	if err := s.accounts.Cancel(ctx, current.user.GRN); err != nil {
+	if err := s.accounts.Cancel(ctx, current.user.GRN, current.session.ID); err != nil {
 		writeError(w, err)
 		return
 	}

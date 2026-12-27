@@ -46,9 +46,11 @@ FROM users u WHERE u.grn = $1 AND m.user_grn = u.grn AND m.suspended_at IS NULL;
 -- name: EndSessionsOf :exec
 DELETE FROM sessions WHERE user_grn = $1;
 
--- The sessions of devices. A browser's stay, the caller's among them.
+-- The sessions of devices but the one named: a browser's stay, and so
+-- does the one the deletion is taken back with.
 -- name: EndDeviceSessionsOf :exec
-DELETE FROM sessions WHERE user_grn = $1 AND kind = 'cli';
+DELETE FROM sessions WHERE user_grn = @user_grn AND kind = 'cli'
+  AND id IS DISTINCT FROM sqlc.narg('kept')::uuid;
 
 -- name: EndDeviceApprovalsOf :exec
 DELETE FROM device_authorizations WHERE user_grn = @user_grn::text;

@@ -71,7 +71,7 @@ func TestAccountLedger_CarriesTheDeletionsOverToABackup(t *testing.T) {
 	w, sol, theirs := restoredWorld(t)
 	w.backup(t)
 	ctx := t.Context()
-	require.NoError(t, w.accounts.Cancel(ctx, w.ada))
+	require.NoError(t, w.accounts.Cancel(ctx, w.ada, ""))
 	bobs, _, err := w.accounts.Request(ctx, w.bob)
 	require.NoError(t, err)
 	require.NoError(t, w.orgs.AddMember(ctx, org.NewMembership(theirs, w.ina, org.RoleOwner)))
@@ -206,7 +206,7 @@ func TestAccountLedger_WaitsForAnOwner(t *testing.T) {
 	assert.Contains(t, out, theirs.String()+": its owners since joined after the backup was made")
 	assert.Contains(t, out, "left: "+sol.String()+": alone owns "+theirs.String())
 	assert.True(t, deletionOf(t, w.p, sol).Started())
-	assert.ErrorIs(t, w.accounts.Cancel(ctx, sol), user.ErrAccountErasing)
+	assert.ErrorIs(t, w.accounts.Cancel(ctx, sol, ""), user.ErrAccountErasing)
 
 	_, err = accountDeletion(t, "restore", file, "--confirm", "--owner", w.acme.String()+"="+w.bob.String())
 	require.Error(t, err, "acme has its owner")

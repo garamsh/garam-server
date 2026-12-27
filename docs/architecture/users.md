@@ -74,10 +74,10 @@ one a person was told stands when the wait is changed.
 - **Taking it back**, `DELETE /v1/me/deletion`, ends the suspensions the
   request made, known by their mark, and none an administrator made
   before it or since. App connections and ended sign-ins do not come
-  back, and it ends the sessions and approvals of devices and the
-  credentials of the person's bots once more, so that none that was
-  under way at the request outlives it. Once erasing has begun it is
-  refused 409 `account_erasing`.
+  back, and it ends the sessions and approvals of devices, but the
+  session it is called with, and the credentials of the person's bots
+  once more, so that none that was under way at the request outlives it.
+  Once erasing has begun it is refused 409 `account_erasing`.
 - **A connection being renewed** is locked while its provider is asked,
   for 15 seconds at most. The request waits half a second for it, lets
   go of everything it holds and begins again, so the person's
