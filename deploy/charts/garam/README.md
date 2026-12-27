@@ -669,7 +669,9 @@ what comes before turning it on is in
 `docs/architecture/deployment-needs.md` §Turning on sign-up with an
 address. `api.accountDeletion` lets a person ask for their account to be
 deleted (garam ADR-0420), in the api and the console, and is off until
-the privacy policy is published. `api.defaultBotEngine` names the engine
+the privacy policy is published. `api.remoteDevices` serves the routes of
+a person's remote devices, which do not exist while it is off, as it is by
+default. `api.defaultBotEngine` names the engine
 a new bot is made with where its maker names none; empty is
 `claude-code` (ADR 0437).
 
