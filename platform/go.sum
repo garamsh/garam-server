@@ -186,6 +186,8 @@ github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608 h1:mMj
 github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608/go.mod h1:+v6fUC2HZ42skm6ZRK7IpxEkx8NOBfhPnHCwrtpzJ48=
 github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd h1:QClB3Zmh29dccKBvwxJ6zZzTbL6VLyj5qHwMS4njsD0=
 github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd/go.mod h1:eqN0J8NX4m7AwV3C2ea1bBs/xZPv8eftOoguUS67NO0=
+github.com/garamsh/garam/specs/remote-devices v0.0.0-20261227082533-ba0cc7ec2136 h1:P+1FVtJhUJ6hsguexVyEJRiqveh1plN9ACLMGetSCG0=
+github.com/garamsh/garam/specs/remote-devices v0.0.0-20261227082533-ba0cc7ec2136/go.mod h1:w1dyQ4E6nA0auaAtvCVhxZ8Lu9dnoIFxpp/Au1GA7gM=
 github.com/getkin/kin-openapi v0.152.0 h1:XRVo77lMRyOGMHf1paMu9lxX3wzuQDZeprssZJnz/x8=
 github.com/getkin/kin-openapi v0.152.0/go.mod h1:1+BHDzstro+P5CKtPy1X4PfofnFgmRe6uvMy9+r9fKY=
 github.com/go-gremlins/gremlins v0.7.0 h1:jME6atLYts0pLZ7Jb7Xs/NLi1Qg01AGibnQw96lFpK4=
