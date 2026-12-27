@@ -269,7 +269,10 @@ func (s *Server) LoginPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
+	if err := s.signBrowserIn(w, r, token); err != nil {
+		writeError(w, err)
+		return
+	}
 	s.keepBrowser(w, r, signedIn.signIn)
 	address := ""
 	if signedIn.signIn.Kind == authn.SignInEmail {
@@ -478,7 +481,9 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *user.Us
 	if err := s.sessions.Create(r.Context(), token, s.newSession(u.GRN, by)); err != nil {
 		return err
 	}
-	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
+	if err := s.signBrowserIn(w, r, token); err != nil {
+		return err
+	}
 	s.keepAddress(w, r, token, "")
 	return nil
 }

@@ -333,6 +333,12 @@ A `web` client's session records the sign-in it came from
 revoking any session of that family deletes the sign-in, which takes
 every client session opened from it with it.
 
+A browser that signs in while it holds a session cookie ends that
+cookie's sign-in the same way, whoever's it is: the cookie is written
+over, and nothing could sign it out afterwards. The sign-ins of other
+browsers, devices and apps stand. Where the end fails, no cookie is
+written.
+
 A wrong password and a username or address no credential belongs to are
 one refusal, in message and in the work done: the second verifies
 against a verifier derived from random bytes rather than returning

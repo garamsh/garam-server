@@ -144,6 +144,8 @@ type fakeSessionStore struct {
 	closing func(grn.GRN) bool
 	// closingReads counts what GetClosing was asked.
 	closingReads int
+	// deleteErr is what Delete answers where it is set.
+	deleteErr error
 }
 
 func newFakeSessionStore() *fakeSessionStore {
@@ -231,6 +233,9 @@ func (s *fakeSessionStore) read(token string) (*authn.Session, error) {
 func (s *fakeSessionStore) Delete(_ context.Context, token string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.deleteErr != nil {
+		return s.deleteErr
+	}
 	delete(s.byID, token)
 	return nil
 }

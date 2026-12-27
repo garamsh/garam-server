@@ -224,7 +224,10 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 	s.keepGrant(r, token, identity)
 	s.keepAddress(w, r, token, identity.VerifiedEmail)
 	s.expireLoginCookies(w)
-	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
+	if err := s.signBrowserIn(w, r, token); err != nil {
+		writeError(w, err)
+		return
+	}
 	// `/` is the public landing page; a signed-in visitor belongs on
 	// the console page or the authorization request the login was
 	// started for. It was checked before it was stored, and is checked
@@ -835,6 +838,21 @@ func (s *Server) setCookie(w http.ResponseWriter, name, value string, ttl time.D
 		Secure:   s.cfg.CookieSecure,
 		SameSite: http.SameSiteLaxMode,
 	})
+}
+
+// signBrowserIn writes the cookie of the sign-in just made and ends
+// the one whose cookie r came with: that cookie is written over, after
+// which no sign-out could end it. Sign-ins of other browsers, devices
+// and apps stand. Where the end fails no cookie is written, and the
+// browser keeps the one it has.
+func (s *Server) signBrowserIn(w http.ResponseWriter, r *http.Request, token string) error {
+	if previous, err := r.Cookie(sessionCookie); err == nil {
+		if err := s.sessions.Delete(r.Context(), previous.Value); err != nil {
+			return err
+		}
+	}
+	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
+	return nil
 }
 
 // expireCookie clears a cookie.

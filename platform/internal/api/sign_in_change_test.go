@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -275,9 +276,12 @@ func TestLoginToAdd_ProvesAWayForTheSignInItWasStartedOn(t *testing.T) {
 	refusedAs(t, b.do("POST", "/auth/held/account", `{"ageConfirmed":true}`), http.StatusNotFound, "")
 
 	mine := b.jar["garam_session"]
-	require.Equal(t, http.StatusOK, b.do("POST", "/auth/password/login", loginBody("eve@example.com", registeredPassword)).Code)
-	refusedAs(t, b.do("POST", "/me/sign-ins", `{"held":true}`), http.StatusNotFound, "")
-	b.jar["garam_session"] = mine
+	// Another sign-in of the same account, holding what this one proved.
+	other := newBrowser(f.fixture)
+	maps.Copy(other.jar, b.jar)
+	delete(other.jar, "garam_session")
+	require.Equal(t, http.StatusOK, other.do("POST", "/auth/password/login", loginBody("eve@example.com", registeredPassword)).Code)
+	refusedAs(t, other.do("POST", "/me/sign-ins", `{"held":true}`), http.StatusNotFound, "")
 	rec := b.do("POST", "/me/sign-ins", `{"held":true}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	assert.Equal(t, apigen.SignInKind("google"), decodeBody[apigen.SignInWay](t, rec).Kind)

@@ -165,7 +165,10 @@ func (s *Server) VerifyEmailCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identify(r, u)
-	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
+	if err := s.signBrowserIn(w, r, token); err != nil {
+		writeError(w, err)
+		return
+	}
 	s.keepBrowser(w, r, authn.EmailSignIn(v.address))
 	s.keepAddress(w, r, token, v.address.Mailbox())
 	status := http.StatusCreated
