@@ -487,7 +487,7 @@ func connectionService(pool *pgxpool.Pool, logger *slog.Logger) (*appconn.Servic
 	if err != nil {
 		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
-	cfg := appconn.Config{Providers: providers, Logger: logger}
+	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool)}
 	if key := envOr(envConnectionKeyFile, ""); key != "" {
 		sealer, err := ca.NewSealerFromKeyFile(key)
 		if err != nil {

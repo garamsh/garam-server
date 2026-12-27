@@ -49,6 +49,10 @@ type Config struct {
 	// ServiceTokens signs a bot's token for an app's deployment; nil
 	// refuses every such exchange as unavailable.
 	ServiceTokens ServiceTokenIssuer
+	// Switches says whether a bot is switched off (ADR-0368), which no
+	// token is minted for; nil refuses every such exchange as
+	// unavailable.
+	Switches Switches
 	// Delegations signs a bot's token for its owner (ADR-0362); nil
 	// refuses every cluster exchange for one as unavailable.
 	Delegations DelegationIssuer
@@ -63,6 +67,12 @@ type Config struct {
 	// which every declarations answer carries (DECL-17); nil carries
 	// none.
 	TrustPolicies TrustPolicyStore
+}
+
+// Switches reads bots' switches.
+type Switches interface {
+	// SwitchedOff reports whether bot is switched off.
+	SwitchedOff(ctx context.Context, organization, bot grn.GRN) (bool, error)
 }
 
 // Service is how a connector reads what is declared for its instance
@@ -86,11 +96,13 @@ type Service interface {
 	// names, to the record whose token is its actor, where a live
 	// declaration places the bot on that record (ADR-0189 decision 2,
 	// AUTH-5) and the record's installation hosts bots (ADR-0192
-	// decision 10). Past BotTokensPerInstance it answers
+	// decision 10). A bot switched off is identity.ErrBotSwitchedOff
+	// (ADR-0368). Past BotTokensPerInstance it answers
 	// *operator.Exceeded.
 	MintBotToken(ctx context.Context, exchange BotExchange) (*BotToken, error)
 	// MintServiceToken answers a token of a deployment's audience for
-	// the bot whose token the exchange presents (ADR-0209). Past
+	// the bot whose token the exchange presents (ADR-0209). A bot
+	// switched off is identity.ErrBotSwitchedOff (ADR-0368). Past
 	// ServiceTokensPerBot it answers *operator.Exceeded.
 	MintServiceToken(ctx context.Context, exchange ServiceExchange) (*ServiceToken, error)
 	// MintDelegation answers a bot's token for its owner to the cluster

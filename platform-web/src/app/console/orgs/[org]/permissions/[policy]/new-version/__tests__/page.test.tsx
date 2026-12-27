@@ -10,6 +10,7 @@ import {
   ENGINEERING_ADMINS_ID,
   answerPermissionChecks,
 } from "@/testing/mocks/handlers";
+import { answerLayout, laidOut } from "@/testing/mocks/policy-layout";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
@@ -45,6 +46,18 @@ describe("new version page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: /^Edit / }),
     ).toBeInTheDocument();
+  });
+
+  it("starts from the text laid out, which the save button takes as is", async () => {
+    server.use(answerLayout());
+    await renderNewVersion();
+
+    expect(await screen.findByLabelText("Cedar text")).toHaveValue(
+      laidOut(
+        'forbid (principal, action == Action::"iam:project.delete", resource);',
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
   it("stores the text and says it is not the default yet", async () => {

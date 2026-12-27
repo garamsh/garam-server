@@ -644,14 +644,15 @@ describe("the person's menu", () => {
     );
     entered();
 
-    const loose = await screen.findByRole("treeitem", {
-      name: new RegExp(`^${en["cowork.w.pages"]}`),
+    // The + over the loose pages stands after each folder's own.
+    const pluses = await screen.findAllByRole("button", {
+      name: en["cowork.w.make"],
     });
+    await userEvent.click(pluses.at(-1)!);
     await userEvent.click(
-      within(loose).getByRole("button", { name: en["cowork.w.make"] }),
-    );
-    await userEvent.click(
-      screen.getByRole("menuitem", { name: en["cowork.w.section.newPage"] }),
+      await screen.findByRole("menuitem", {
+        name: en["cowork.w.section.newPage"],
+      }),
     );
 
     await vi.waitFor(() =>

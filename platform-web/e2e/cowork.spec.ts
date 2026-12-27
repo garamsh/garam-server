@@ -20,8 +20,11 @@ for (const theme of ["light", "dark"] as const) {
       );
       // A wide screen makes a page from the entered menu (ADR-0423).
       await page
-        .getByRole("button", { name: "New page", exact: true })
+        .getByRole("button", { name: "Make", exact: true })
         .first()
+        .click();
+      await page
+        .getByRole("menuitem", { name: "New page", exact: true })
         .click();
       await expect(page).toHaveURL(
         new RegExp(`/console/orgs/${signedIn.orgSlug}/cowork/.+`),
