@@ -297,7 +297,9 @@ for path in .github/workflows/x.yml app/build.mk platform/api/openapi.yaml deplo
 	app/internal/store/a.go app/migrations/1.up policy/crates/a.rs app/internal/org/a.go \
 	app/internal/Login/a.go web/src/session.ts app/token.go app/internal/seal/a.go \
 	app/internal/permission/a.go web/src/Approve.tsx app/internal/sandbox/a.go \
-	app/internal/egress/a.go app/internal/workload/a.go app/internal/device/a.go; do
+	app/internal/egress/a.go app/internal/workload/a.go app/internal/device/a.go \
+	app/issuer.go app/introspect.go platform/internal/machine/listener.go \
+	platform/internal/api/org.go platform/internal/api/password.go; do
 	cases=$((cases + 1))
 	mkdir -p "$repo/$(dirname "$path")"
 	rm -f "$scratch/github-output"

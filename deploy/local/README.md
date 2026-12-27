@@ -25,7 +25,6 @@ no second compose file.
 - policy
 - machine
 - mail
-- codehub-e2e
 - Probes
 - Metrics
 - Configuration
@@ -110,8 +109,6 @@ moves that one server rather than standing up a second.
   suite on the host (`ca.pem`, `signing.pem`); see policy below.
 - `machine-material.sh` — the machine listener's certificate and
   private key and its key-encryption key, made once.
-- `docker-compose.codehub-e2e.yml`, `codehub-e2e-keys.sh` — what `make
-  codehub-e2e` adds to the stack; see codehub-e2e below.
 - `Dockerfile.web` — multi-stage Next.js standalone build of the app
   `APP` names: `platform-web` or `site-web`; context is
   the repository root, kept to the web packages by
@@ -238,8 +235,7 @@ certificate `policy-tls` made, signing each call with the key
 (`GARAM_POLICY_ADDR`, `GARAM_POLICY_CA_FILE`,
 `GARAM_POLICY_SIGNING_KEY_FILE`, `GARAM_POLICY_TOKEN_ISSUER`). It
 refuses to start without `GARAM_POLICY_ADDR` and waits for a healthy
-`policy`, as the api does. The run file that swaps its keys
-(`codehub-e2e`) leaves the address and the certificate as they are.
+`policy`, as the api does.
 
 `machine-material.sh` runs on first start and generates what it holds:
 an EC P-256 certificate and key and 32 random bytes in hex. Each
@@ -271,51 +267,6 @@ make -C site-web e2e-email
 ```
 
 `mailbox` keeps mail in memory, so it goes with the container.
-
-## codehub-e2e
-
-```sh
-make codehub-e2e
-```
-
-Runs garam's side of codehub taking garam as its issuer and decision
-point, against a stack of its own, and exits non-zero when any answer
-differs from the one `tooling/codehub-e2e.sh` names. A stand-in plays
-codehub's token client, adapter and outbox. The run prints each
-request and the answer's status and body, with a token cut to its
-header, its claims and the first 12 characters of its signature.
-
-`docker-compose.codehub-e2e.yml` is the override, never used by the
-default stack: it points the api and the `machine` service at keys the
-script made for the run and the policy service at the issuer's own keys,
-and publishes the api, the machine listener and the policy service each
-on a free host port. The keys are made by the script under a temporary
-directory and carried into the stack by `codehub-e2e-keys.sh`; the
-project, its volumes and the keys are removed at every exit.
-`CODEHUB_E2E_PROJECT` names the compose project (default
-`garam-codehub-e2e`); the script refuses `garam-local`, the dev
-stack's.
-
-The images are built from the checkout. Nothing is pulled from a registry.
-
-What the platform's feed writes. `garam policy-feed start` delivers
-entities (the organization, its members, its teams, projects, users,
-bots and operators) and, from the memberships, each member's role
-link on the organization (ADR-0146 item 4). It delivers no other
-policy. The run writes no link itself: the owner's and the member's
-are the platform's, written when the organization was created and the
-invitation accepted, and the run reads the policy service's database
-to say so. Every allow in the output rests on them. A stranger who is
-no member is denied, though tenant isolation would deny them with or
-without a link; the line that shows a link gone is the read of the
-active policies after the run removes the member by SQL (no route
-removes one). The run also writes the owner's user and session row by
-SQL, as `platform-web/e2e/seed.ts` does, because the stack has no
-sign-in that needs no browser; the member registers through an
-invitation. The run says each of these where it does it.
-
-A person's token for the audience `codehub` comes from the device
-grant the garam CLI uses, approved with the owner's session.
 
 ## Startup order
 
