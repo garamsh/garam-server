@@ -6,7 +6,7 @@ import { useId } from "react";
 import { Button } from "@garam/design/ui/button";
 import { useCopy } from "@/hooks/use-copy";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 /**
  * An identifier shown in mono with a control that copies it: an

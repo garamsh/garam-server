@@ -9,7 +9,7 @@ import { clockOf, dayName, dayOf } from "@/lib/chat-time";
 import { StatusFace } from "@garam/design/components/status-mark";
 import { UnreadDot } from "@garam/design/components/unread-dot";
 import { ChatWhose as SharedChatWhose } from "@garam/design/chat/list.tsx";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { chatKind, chatTitle } from "./chat-kind";

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@garam/design/ui/button";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 

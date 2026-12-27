@@ -7,7 +7,7 @@ import { formatDuration } from "@/lib/format-time";
 import { withSlot } from "@/lib/messages/slot";
 import type { Agent, lookupStatuses } from "@/features/orgs";
 import type { Translate } from "@/lib/messages";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import { Button } from "@garam/design/ui/button";
 
 import {

@@ -2,7 +2,7 @@
 
 import { diffLines, diffStat } from "@/lib/line-diff";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 const MARK = { same: " ", added: "+", removed: "−" } as const;
 const SPOKEN = {

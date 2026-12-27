@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 type CopyState = "idle" | "copied" | "failed";
 

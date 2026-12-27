@@ -25,6 +25,13 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.notifications.saveFailed": "변경 사항이 저장되지 않았습니다.",
   "shell.sessions": "세션",
   "shell.signOut": "로그아웃",
+  "shell.unsaved.title": "저장하지 못한 글이 있습니다",
+  "shell.unsaved.signOutAbout":
+    "로그아웃하면 Cowork에 쓴 글 가운데 저장하지 못한 것이 사라집니다.",
+  "shell.unsaved.stay": "머무르기",
+  "shell.unsaved.copy": "복사",
+  "shell.unsaved.discard": "이 글 버리기",
+  "shell.unsaved.signOut": "그래도 로그아웃",
   "shell.group.mine": "내 공간",
   "shell.group.org": "조직",
   "shell.menu.mybots": "내 봇",
