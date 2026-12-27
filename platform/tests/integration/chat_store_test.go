@@ -423,6 +423,69 @@ func TestChatStore_AReadMarkStopsAtTheMessageGiven(t *testing.T) {
 	assert.ErrorIs(t, store.Read(ctx, w.org, ada, bob, false, "00000000-0000-0000-0000-000000000000"), chat.ErrReadUpTo)
 }
 
+// TestChatStore_ASendMadeAgainUnderItsRequestIDIsKeptOnce holds the
+// request id against the schema and the sealed body: it names one
+// message of one sender to one recipient, for as long as that message
+// is kept.
+func TestChatStore_ASendMadeAgainUnderItsRequestIDIsKeptOnce(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatrequest")
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
+	ada, bob := w.owner.String(), w.sender.String()
+	ops, qa := grnOf("bot", "ops").String(), grnOf("bot", "qa").String()
+
+	post := func(from string, d chat.Draft) (chat.Message, error) { return store.Post(ctx, w.org, from, false, d) }
+	draft := chat.Draft{To: ops, Body: "hello", RequestID: "one"}
+	first, err := post(ada, draft)
+	require.NoError(t, err)
+	again, err := post(ada, draft)
+	require.NoError(t, err)
+	assert.Equal(t, first.ID, again.ID)
+	assert.True(t, first.SentAt.Equal(again.SentAt))
+
+	_, err = post(ada, chat.Draft{To: ops, Body: "other words", RequestID: "one"})
+	assert.ErrorIs(t, err, chat.ErrRequestReused, "another body")
+	_, err = post(ada, chat.Draft{To: ops, Body: "hello", RepliedTo: first.ID, RequestID: "one"})
+	assert.ErrorIs(t, err, chat.ErrRequestReused, "another message answered")
+
+	answer, err := post(ada, chat.Draft{To: ops, Body: "and", RepliedTo: first.ID, RequestID: "two"})
+	require.NoError(t, err)
+	repeated, err := post(ada, chat.Draft{To: ops, Body: "and", RepliedTo: first.ID, RequestID: "two"})
+	require.NoError(t, err)
+	assert.Equal(t, answer.ID, repeated.ID, "a reply made again")
+
+	// The name is the sender's for that recipient and no other's.
+	for _, other := range []struct{ from, to string }{{ada, qa}, {bob, ops}} {
+		m, err := post(other.from, chat.Draft{To: other.to, Body: "hello", RequestID: "one"})
+		require.NoError(t, err)
+		assert.NotEqual(t, first.ID, m.ID)
+	}
+	// Without a name every send is a message.
+	a, err := post(ada, chat.Draft{To: ops, Body: "plain"})
+	require.NoError(t, err)
+	b, err := post(ada, chat.Draft{To: ops, Body: "plain"})
+	require.NoError(t, err)
+	assert.NotEqual(t, a.ID, b.ID)
+
+	seen := func(reader, peer string) map[string]string {
+		page, err := store.Messages(ctx, w.org, reader, peer, false, firstChatPage)
+		require.NoError(t, err)
+		out := map[string]string{}
+		for _, m := range page.Messages {
+			out[m.ID] = m.RequestID
+		}
+		return out
+	}
+	assert.Len(t, seen(ada, ops), 4, "each kept once")
+	assert.Equal(t, "one", seen(ada, ops)[first.ID])
+	assert.Empty(t, seen(ops, ada)[first.ID], "the name is told to its sender alone")
+
+	require.NoError(t, store.Delete(ctx, w.org, ada, ops))
+	afresh, err := post(ada, draft)
+	require.NoError(t, err)
+	assert.NotEqual(t, first.ID, afresh.ID, "the name went with its message")
+}
+
 // TestChatStore_APostWaitsForTheOrganizationsChatLock holds what keeps a
 // read mark from passing a message that commits late: a post takes the
 // organization's lock before it takes its sequence number, so numbers

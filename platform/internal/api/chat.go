@@ -135,6 +135,9 @@ func chatMessageToAPI(m chat.Message) apigen.ChatMessage {
 	if m.Card != "" {
 		out.Card = &m.Card
 	}
+	if m.RequestID != "" {
+		out.RequestId = &m.RequestID
+	}
 	if q := m.Quoted; q != nil {
 		out.Quoted = &apigen.ChatQuote{Sender: q.Sender, Body: q.Body, Again: q.Again}
 		if said := q.Quoted; said != nil {
@@ -575,6 +578,12 @@ func (s *Server) postChatMessage(w http.ResponseWriter, r *http.Request, who cha
 		}
 	}
 	d := chat.Draft{To: body.To, Body: text}
+	if body.RequestId != nil {
+		if d.RequestID, err = chat.RequestID(*body.RequestId); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	if body.RepliedTo != nil {
 		d.RepliedTo = *body.RepliedTo
 	}

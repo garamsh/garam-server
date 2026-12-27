@@ -23,7 +23,7 @@ import { Button } from "@garam/design/ui/button";
 import { RotateCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 
-import { arrived, type Sent } from "./arrived";
+import { arrived, newRequestId, type Sent } from "./arrived";
 import { useReplying } from "./reply";
 
 const initialState: RegistrationState = { status: "idle" };
@@ -36,7 +36,8 @@ type Unsure = Sent & { repliedTo: string | null };
  * kept, and a refusal is said over it with what was written left in
  * place. A message whose sending was never answered is looked for in the
  * conversation, and where it is not found it stands over the box until
- * it is, or the reader sends it again.
+ * it is, or the reader sends it again, under the name it was first sent
+ * with, so that the server keeps it once.
  */
 export function Composer({
   org,
@@ -44,7 +45,6 @@ export function Composer({
   to,
   placeholder,
   suggestion,
-  after = "",
 }: {
   org: string;
   /** Who writes; null where the session was not read. */
@@ -53,8 +53,6 @@ export function Composer({
   placeholder: string;
   /** What the bot's engine suggests the caller says after message `of`. */
   suggestion?: { of: string; text: string };
-  /** When the newest message on screen was sent. */
-  after?: string;
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
@@ -128,12 +126,14 @@ export function Composer({
     async (was: RegistrationState, data: FormData) => {
       const body = String(data.get("body"));
       const repliedTo = data.get("repliedTo") as string | null;
+      const requestId = newRequestId();
+      data.set("requestId", requestId);
       const answer = await post(was, data);
       if (answer) {
         if (answer.status === "done") settled(body, repliedTo);
         return answer;
       }
-      const one = { to, body, me, after, repliedTo };
+      const one = { to, body, requestId, repliedTo };
       setUnsure((held) => [...held, one]);
       setDraft((now) => (now === body ? "" : now));
       await look(one);
@@ -141,15 +141,15 @@ export function Composer({
     },
     initialState,
   );
-  // Never sends by itself: it reads first, and sends only what is not
-  // there.
+  // Never sends by itself: a press does, and the server keeps a message
+  // that had arrived after all only once.
   const [again, sendAgain, sendingAgain] = useActionState(
     async (_: RegistrationState, one: Unsure) => {
-      if ((await look(one)) !== false) return initialState;
       const data = new FormData();
       data.set("org", org);
       data.set("to", one.to);
       data.set("body", one.body);
+      data.set("requestId", one.requestId);
       if (one.repliedTo) data.set("repliedTo", one.repliedTo);
       const answer = await post(initialState, data);
       if (!answer) {
@@ -194,9 +194,9 @@ export function Composer({
             </p>
           ),
       )}
-      {unsure.map((one, index) => (
+      {unsure.map((one) => (
         <div
-          key={index}
+          key={one.requestId}
           role="status"
           className="flex flex-col items-end gap-1 text-right"
         >

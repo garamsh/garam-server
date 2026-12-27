@@ -17,6 +17,7 @@ const Draft = z.object({
   to: z.string().min(1),
   body: z.string().trim().min(1).max(32768),
   repliedTo: z.string().optional(),
+  requestId: z.string().optional(),
 });
 
 /** Says something to a member, a bot or a group. */
@@ -31,7 +32,7 @@ export async function postChatMessage(
       message: translator(await readLocale())("chat.refused"),
     };
   }
-  const { org, to, body, repliedTo } = parsed.data;
+  const { org, to, body, repliedTo, requestId } = parsed.data;
   try {
     await garamFetchAuthenticated(
       `/orgs/${encodeURIComponent(org)}/chat/messages`,
@@ -43,6 +44,7 @@ export async function postChatMessage(
           to,
           body,
           ...(repliedTo ? { repliedTo } : {}),
+          ...(requestId ? { requestId } : {}),
         } satisfies Schemas["ChatDraft"]),
       },
     );

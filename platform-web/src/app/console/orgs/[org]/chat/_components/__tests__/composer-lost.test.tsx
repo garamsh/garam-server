@@ -23,22 +23,14 @@ vi.mock("@/features/orgs/actions", () => ({
 vi.mock("../earlier-messages", () => ({ earlierMessages: server.read }));
 
 const lost = () => Promise.reject(new TypeError("network error"));
-const holding = (...said: { sender: string; text: string; sentAt: string }[]) =>
+const holding = (...said: { text: string; requestId?: string }[]) =>
   Promise.resolve({ status: "ok", said, next: "" });
-const mine = (sentAt: string) => ({ sender: "grn:me", text: "hello", sentAt });
-const SEEN = "2026-12-27T10:00:00Z";
-const LATER = "2026-12-27T10:00:05Z";
+const nameSent = (call = 0) =>
+  String(server.post.mock.calls[call]![1].get("requestId"));
+const mine = () => ({ text: "hello", requestId: nameSent() });
 
 async function send() {
-  render(
-    <Composer
-      org="acme"
-      me="grn:me"
-      to="grn:bot"
-      placeholder="Write"
-      after={SEEN}
-    />,
-  );
+  render(<Composer org="acme" me="grn:me" to="grn:bot" placeholder="Write" />);
   const box = screen.getByRole("textbox");
   fireEvent.change(box, { target: { value: "hello" } });
   fireEvent.keyDown(box, { key: "Enter" });
@@ -57,7 +49,7 @@ beforeEach(() => {
 
 describe("a message whose sending was never answered", () => {
   it("counts as sent where the conversation holds it", async () => {
-    server.read.mockImplementation(() => holding(mine(LATER)));
+    server.read.mockImplementation(() => holding(mine()));
 
     const box = await send();
 
@@ -67,9 +59,9 @@ describe("a message whose sending was never answered", () => {
   });
 
   it("stands over the box, and is not sent again by itself", async () => {
-    // The same words sent before are not this message.
+    // The same words under another name are not this message.
     server.read.mockImplementation(() =>
-      holding(mine(SEEN), { sender: "grn:bot", text: "hello", sentAt: LATER }),
+      holding({ text: "hello" }, { text: "hello", requestId: "another" }),
     );
 
     await send();
@@ -79,7 +71,7 @@ describe("a message whose sending was never answered", () => {
     expect(server.post).toHaveBeenCalledTimes(1);
   });
 
-  it("is sent again at a press, where it is still not there", async () => {
+  it("is sent again at a press, under the name it was first sent with", async () => {
     server.read.mockImplementation(() => holding());
     await send();
     await unconfirmed();
@@ -88,43 +80,31 @@ describe("a message whose sending was never answered", () => {
     sendAgain();
 
     await waitFor(() => expect(server.post).toHaveBeenCalledTimes(2));
-    expect(server.post.mock.calls[1][1].get("body")).toBe("hello");
+    expect(server.post.mock.calls[1]![1].get("body")).toBe("hello");
+    expect(nameSent(0)).toMatch(/^[0-9a-f]{32}$/);
+    expect(nameSent(1)).toBe(nameSent(0));
     await waitFor(() =>
       expect(screen.queryByText("Not confirmed as sent")).toBeNull(),
     );
   });
 
-  it("is not sent at a press where it has arrived since", async () => {
-    server.read.mockImplementation(() => holding());
-    await send();
-    await unconfirmed();
-    server.read.mockImplementation(() => holding(mine(LATER)));
-
-    sendAgain();
-
-    await waitFor(() =>
-      expect(screen.queryByText("Not confirmed as sent")).toBeNull(),
-    );
-    expect(server.post).toHaveBeenCalledTimes(1);
-  });
-
-  it("is not sent at a press where the conversation cannot be read", async () => {
+  it("is sent again at a press where the conversation cannot be read", async () => {
     server.read.mockImplementation(lost);
     await send();
     await unconfirmed();
+    server.post.mockResolvedValue({ status: "done" });
 
     sendAgain();
 
-    await waitFor(() => expect(server.read).toHaveBeenCalledTimes(2));
-    expect(server.post).toHaveBeenCalledTimes(1);
-    expect(await unconfirmed()).toBeVisible();
+    await waitFor(() => expect(server.post).toHaveBeenCalledTimes(2));
+    expect(nameSent(1)).toBe(nameSent(0));
   });
 
   it("is looked for again as the connection returns", async () => {
     server.read.mockImplementation(lost);
     await send();
     await unconfirmed();
-    server.read.mockImplementation(() => holding(mine(LATER)));
+    server.read.mockImplementation(() => holding(mine()));
 
     window.dispatchEvent(new Event("online"));
 

@@ -20,7 +20,7 @@
     "@codemirror/view": "6.44.5",
     "@excalidraw/excalidraw": "0.18.1",
     "@garam/design": "github:garamsh/garam#2fc9f231e0847b8483a66a4a6e9fe7d3f549afe1&path:/lib/design",
-    "@garam/platform-sdk-ts": "github:garamsh/garam#2fc9f231e0847b8483a66a4a6e9fe7d3f549afe1&path:/lib/platform-sdk-ts",
+    "@garam/platform-sdk-ts": "github:garamsh/garam#973c008fc6d38a3fb46e1e52c67d688076e1db24&path:/lib/platform-sdk-ts",
     "@lezer/highlight": "1.2.5",
     "@novnc/novnc": "1.7.0",
     "@tanstack/react-table": "8.21.3",

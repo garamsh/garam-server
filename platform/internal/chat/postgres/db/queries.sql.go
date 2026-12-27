@@ -420,25 +420,26 @@ func (q *Queries) ConversationID(ctx context.Context, arg ConversationIDParams) 
 
 const conversationMessages = `-- name: ConversationMessages :many
 SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.body_sealed, m.key_version, m.replied_to, m.sent_at,
+       CASE WHEN m.sender_grn = $1 THEN COALESCE(m.request_id, '') ELSE '' END::text AS request_id,
        COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
        COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version,
        COALESCE((SELECT k.id::text FROM bot_chat_cards k WHERE k.answer_message_id = m.id), '')::text AS card_id
 FROM org_messages m
 LEFT JOIN org_messages q ON q.id = m.replied_to AND q.org_grn = m.org_grn
-WHERE m.org_grn = $1 AND ($2::bigint = 0 OR m.seq < $2) AND (
-        ($3::boolean AND m.to_group AND m.recipient_grn = $4)
-     OR (NOT $3::boolean AND NOT m.to_group
-         AND ((m.sender_grn = $5 AND m.recipient_grn = $4) OR (m.sender_grn = $4 AND m.recipient_grn = $5)))
+WHERE m.org_grn = $2 AND ($3::bigint = 0 OR m.seq < $3) AND (
+        ($4::boolean AND m.to_group AND m.recipient_grn = $5)
+     OR (NOT $4::boolean AND NOT m.to_group
+         AND ((m.sender_grn = $1 AND m.recipient_grn = $5) OR (m.sender_grn = $5 AND m.recipient_grn = $1)))
     )
 ORDER BY m.seq DESC LIMIT $6
 `
 
 type ConversationMessagesParams struct {
+	Me      string
 	OrgGrn  string
 	Before  int64
 	IsGroup bool
 	Peer    string
-	Me      string
 	Max     int32
 }
 
@@ -453,6 +454,7 @@ type ConversationMessagesRow struct {
 	KeyVersion      int32
 	RepliedTo       pgtype.UUID
 	SentAt          pgtype.Timestamptz
+	RequestID       string
 	QuotedSender    string
 	QuotedRecipient string
 	QuotedBody      string
@@ -466,11 +468,11 @@ type ConversationMessagesRow struct {
 // quoted_sender is empty where a message replies to none that is kept.
 func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMessagesParams) ([]ConversationMessagesRow, error) {
 	rows, err := q.db.Query(ctx, conversationMessages,
+		arg.Me,
 		arg.OrgGrn,
 		arg.Before,
 		arg.IsGroup,
 		arg.Peer,
-		arg.Me,
 		arg.Max,
 	)
 	if err != nil {
@@ -491,6 +493,7 @@ func (q *Queries) ConversationMessages(ctx context.Context, arg ConversationMess
 			&i.KeyVersion,
 			&i.RepliedTo,
 			&i.SentAt,
+			&i.RequestID,
 			&i.QuotedSender,
 			&i.QuotedRecipient,
 			&i.QuotedBody,
@@ -959,8 +962,8 @@ func (q *Queries) InsertChatTurn(ctx context.Context, arg InsertChatTurnParams) 
 }
 
 const insertMessage = `-- name: InsertMessage :one
-INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to, request_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING seq, sent_at
 `
 
@@ -974,6 +977,7 @@ type InsertMessageParams struct {
 	BodySealed   []byte
 	KeyVersion   int32
 	RepliedTo    pgtype.UUID
+	RequestID    pgtype.Text
 }
 
 type InsertMessageRow struct {
@@ -992,6 +996,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (I
 		arg.BodySealed,
 		arg.KeyVersion,
 		arg.RepliedTo,
+		arg.RequestID,
 	)
 	var i InsertMessageRow
 	err := row.Scan(&i.Seq, &i.SentAt)
@@ -2146,6 +2151,50 @@ type ReleaseChatTurnsParams struct {
 func (q *Queries) ReleaseChatTurns(ctx context.Context, arg ReleaseChatTurnsParams) error {
 	_, err := q.db.Exec(ctx, releaseChatTurns, arg.BotGrn, arg.Holder)
 	return err
+}
+
+const requestedMessage = `-- name: RequestedMessage :one
+SELECT id, body, body_sealed, key_version, replied_to, sent_at FROM org_messages
+WHERE org_grn = $1 AND sender_grn = $2 AND recipient_grn = $3
+  AND to_group = $4 AND request_id = $5::text
+`
+
+type RequestedMessageParams struct {
+	OrgGrn       string
+	SenderGrn    string
+	RecipientGrn string
+	ToGroup      bool
+	RequestID    string
+}
+
+type RequestedMessageRow struct {
+	ID         pgtype.UUID
+	Body       string
+	BodySealed []byte
+	KeyVersion int32
+	RepliedTo  pgtype.UUID
+	SentAt     pgtype.Timestamptz
+}
+
+// The message the sender has already sent the recipient under the name.
+func (q *Queries) RequestedMessage(ctx context.Context, arg RequestedMessageParams) (RequestedMessageRow, error) {
+	row := q.db.QueryRow(ctx, requestedMessage,
+		arg.OrgGrn,
+		arg.SenderGrn,
+		arg.RecipientGrn,
+		arg.ToGroup,
+		arg.RequestID,
+	)
+	var i RequestedMessageRow
+	err := row.Scan(
+		&i.ID,
+		&i.Body,
+		&i.BodySealed,
+		&i.KeyVersion,
+		&i.RepliedTo,
+		&i.SentAt,
+	)
+	return i, err
 }
 
 const resetChatSettings = `-- name: ResetChatSettings :exec
