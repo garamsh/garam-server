@@ -205,6 +205,37 @@ func TestCoworkLive_AStreamIsClosedWhenTheReaderLosesThePage(t *testing.T) {
 	assert.NoError(t, ctx.Err(), "and it did so before the test's own deadline")
 }
 
+// TestCoworkLive_ALostPageEndsItsStreamBeforeTheNextKeepAlive holds that
+// a stream does not wait for its keep-alive to find that the page was
+// taken from its reader.
+func TestCoworkLive_ALostPageEndsItsStreamBeforeTheNextKeepAlive(t *testing.T) {
+	f, _, _ := newLiveFixture(t)
+	var lost atomic.Bool
+	f.grants = func(q policydecision.Question) bool {
+		return !lost.Load() && q.Subject == userGRNOf("member-sub") && q.Action == org.ActionDocumentRead
+	}
+	delete(f.allowed, permission{userGRNOf("member-sub"), org.ActionDocumentRead})
+	keepAlive := api.SetLiveKeepAlive(time.Hour)
+	recheck := api.SetLiveRecheck(20 * time.Millisecond)
+	t.Cleanup(func() { api.SetLiveKeepAlive(keepAlive); api.SetLiveRecheck(recheck) })
+	srv := httptest.NewServer(f.handler)
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", srv.URL+versioned(f.path("/cowork/nodes/"+liveID+"/live/stream")), nil)
+	require.NoError(t, err)
+	req.AddCookie(f.member)
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+
+	lost.Store(true)
+	_, err = io.Copy(io.Discard, res.Body)
+	assert.NoError(t, err, "the server ends the stream; the reader did not give up")
+	assert.NoError(t, ctx.Err(), "and it did so before the test's own deadline")
+}
+
 // switchedBots is noPersonalBots where off switches every bot off.
 type switchedBots struct {
 	noPersonalBots
