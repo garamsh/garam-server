@@ -25,7 +25,7 @@ modules-with = $(strip $(foreach m,$(MODULES),$(if $(shell grep -q '^$(1):' $(m)
 VERBS := ci install format lint test build gen check-gen stack-up suites integration shards-check
 
 .PHONY: $(VERBS) affected e2e web-e2e db-up db-down db-prune backend-up
-.PHONY: image-build web-image-e2e site-image-e2e policy-image-e2e codehub-e2e test-image test-image-e2e
+.PHONY: image-build web-image-e2e site-image-e2e policy-image-e2e test-image test-image-e2e
 .PHONY: image-check image-save image-load
 
 $(VERBS):
@@ -98,11 +98,6 @@ site-image-e2e: $(if $(GARAM_WEB_IMAGE),,image-build)
 # to check instead, and then nothing is built here.
 policy-image-e2e: $(if $(POLICY_IMAGE),,image-build)
 	POLICY_IMAGE='$(or $(POLICY_IMAGE),$(call image_ref,policy))' tooling/$@.sh
-
-# codehub-e2e: what its script states. It builds the stack's images
-# itself, from this checkout, under a compose project of its own.
-codehub-e2e:
-	tooling/$@.sh
 
 # test-image builds the test image another repository's CI copies
 # garam, testprincipal and the migrations out of (ADR-0092), tagged

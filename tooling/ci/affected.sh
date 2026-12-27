@@ -224,6 +224,11 @@ sensitive() {
 	 *crypt* | *seal* | *cert* | *redact*) return 0 ;;
 	*permission* | *access* | *approv* | *grant* | *policy* | *rbac* | *invitation*) return 0 ;;
 	*/internal/device/*) return 0 ;;
+	# Where a token is issued, introspected or accepted and where
+	# membership changes, in files the names above do not reach.
+	*/issuer.go | */introspect.go | platform/internal/machine/listener.go) return 0 ;;
+	platform/internal/api/org*.go | platform/internal/api/every_org.go | platform/internal/api/feed.go | \
+	platform/internal/api/password.go | platform/internal/api/device.go) return 0 ;;
 	# Isolation.
 	*sandbox* | *isolat* | *egress* | *capab* | *dockerfile* | *dockerignore* | */workload/* | */operator/*) return 0 ;;
 	esac
