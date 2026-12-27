@@ -139,96 +139,34 @@ jobs:
           docker run --detach --rm --name stage --publish 127.0.0.1:5000:5000
           mirror.gcr.io/library/registry:3@sha256:5899cc96578f6bebce9d7cf8a910ced5f15b42ca5914544d2552ba8e89cfb92a
 
-      # `load: true` is what leaves anything to push: the builder
-      # docker/setup-buildx-action selects takes the `docker-container`
-      # driver, whose result stays in a build cache `docker push` cannot
-      # reach, and `load` writes each image into the runner's image
-      # store. `push: false` defers every push to the step below, which
-      # pushes no image unless all four were built (ADR-0039
-      # §Consequences, tooling/image-push.sh).
-      - id: server
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      # The four images, as docker-bake.hcl names them for a release,
+      # a pull request and a local build alike. `load: true` is what
+      # leaves anything to push: the builder docker/setup-buildx-action
+      # selects takes the `docker-container` driver, whose result stays
+      # in a build cache `docker push` cannot reach, and `load` writes
+      # each image into the runner's image store. Every push is deferred
+      # to the step below, which pushes no image unless all four were
+      # built (ADR-0039 §Consequences, tooling/image-push.sh). `source: .`
+      # builds the checked-out tree rather than a fetch of the ref.
+      - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        env:
+          IMAGE_RELEASE: "true"
+          IMAGE_REGISTRY: ${{ steps.registry.outputs.registry }}
+          IMAGE_TAG: ${{ steps.version.outputs.version }}
+          IMAGE_VERSION: ${{ steps.version.outputs.version }}
+          IMAGE_REVISION: ${{ steps.revision.outputs.revision }}
         with:
-          context: .
-          file: deploy/local/Dockerfile
-          platforms: linux/amd64
+          source: .
+          load: true
           provenance: mode=max
           sbom: true
-          push: false
-          load: true
-          # IMAGE_REVISION and IMAGE_VERSION reach
-          # org.opencontainers.image.revision and …version through
-          # the ARG/LABEL pair each Dockerfile ends with, so a build
-          # of the same file outside this workflow records them the
-          # same way. What a label carries is what the build claimed
-          # rather than a property of the bytes — nothing derives it
-          # from the layers. Both values are resolved per run, which
-          # is why tooling/image-build.sh names them and passes
-          # neither (#1020).
-          build-args: |
-            IMAGE_REVISION=${{ steps.revision.outputs.revision }}
-            IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.registry.outputs.registry }}/garam/server:${{ steps.version.outputs.version }}
-
-      - id: console
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/local/Dockerfile.web
-          platforms: linux/amd64
-          provenance: mode=max
-          sbom: true
-          push: false
-          load: true
-          # No address is passed: the `/api/*` target is read from
-          # `GARAM_API_URL` when the container starts, so a published
-          # image is bound to no release name.
-          build-args: |
-            APP=platform-web
-            IMAGE_REVISION=${{ steps.revision.outputs.revision }}
-            IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.registry.outputs.registry }}/garam/console:${{ steps.version.outputs.version }}
-
-      - id: site
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/local/Dockerfile.web
-          platforms: linux/amd64
-          provenance: mode=max
-          sbom: true
-          push: false
-          load: true
-          # The site reaches `/api/*` as the console does, from
-          # `GARAM_API_URL` at start.
-          build-args: |
-            APP=site-web
-            IMAGE_REVISION=${{ steps.revision.outputs.revision }}
-            IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.registry.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
-
-      - id: policy
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/local/Dockerfile.policy
-          platforms: linux/amd64
-          provenance: mode=max
-          sbom: true
-          push: false
-          load: true
-          build-args: |
-            IMAGE_REVISION=${{ steps.revision.outputs.revision }}
-            IMAGE_VERSION=${{ steps.version.outputs.version }}
-          tags: ${{ steps.registry.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
+          set: "*.platform=linux/amd64"
 
       # All four images are in the runner's image store and no
       # repository has been written to yet. Each reference is named
-      # again here rather than read off the step that built it: the
-      # `tags:` above are also what tooling/image-build.sh parses to
-      # build the same four on a pull request (#870), so they stay
-      # written out, and a rename reaching one site and not the other
-      # fails this step before it pushes anything.
+      # again here rather than read off the build: a rename in
+      # docker-bake.hcl that does not reach this step fails it before it
+      # pushes anything.
       - id: push
         env:
           SERVER: ${{ steps.registry.outputs.registry }}/garam/server:${{ steps.version.outputs.version }}

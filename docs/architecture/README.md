@@ -1509,7 +1509,7 @@ ADRs:
   `v0.1.0`, N a positive integer without a leading zero, and
   `tooling/release-version.sh` refuses every other tag; the
   `0.1.0-dev.*` and `0.1.0-rc.*` image tags are reserved to releases,
-  so `tooling/image-build.sh` refuses them for a development build;
+  so `docker-bake.hcl` refuses them for a development build;
   from `v0.1.0` the form is `vX.Y.Z` again; accepted, built in
   `release.yml`; supersedes in part 0039's `vX.Y.Z`, 0071's bare
   `X.Y.Z` and 0134's §Decision 3; superseded in part by 0397, and
@@ -1522,7 +1522,7 @@ ADRs:
   garamsh/garam-agent-operator holds it at a commit passing its own
   checks, and CI builds and tests the module until then;
   `deploy/charts/garam-gaon` stays; accepted, built in `release.yml`
-  and `tooling/image-build.sh`; supersedes 0156 in full and 0151 in
+  and `docker-bake.hcl`; supersedes 0156 in full and 0151 in
   part; superseded in part by ADR-0170 (item 3's handover condition
   and item 4, which kept the chart)
 - [0159](./adr/0159-role-links-follow-the-entities-in-one-pass-the-platforms-tables-win-a-failed-write-and-a-request-finishes-its-work-before-it-waits.md)
