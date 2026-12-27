@@ -66,12 +66,14 @@ describe("PolicyBody", () => {
     expect(screen.queryByText("Organization")).not.toBeInTheDocument();
   });
 
-  it("shows Cedar text read-only, in a region a keyboard can scroll", () => {
+  it("shows Cedar text in the editor's panel, read-only", async () => {
     render(<PolicyBody body={{ kind: "permit", text: "permit (a);" }} />);
 
-    const text = screen.getByLabelText("Cedar text");
+    const text = await screen.findByRole("textbox", { name: "Cedar text" });
     expect(text).toHaveTextContent("permit (a);");
-    expect(text).toHaveAttribute("tabindex", "0");
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(text).toHaveAttribute("aria-readonly", "true");
+    expect(
+      screen.getByRole("button", { name: "Copy code" }),
+    ).toBeInTheDocument();
   });
 });

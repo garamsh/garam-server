@@ -13,20 +13,26 @@ import type { Problem } from "./model";
 // The editor is loaded on this screen alone, after it is drawn.
 const CodeMirror = dynamic(() => import("./code-mirror"), { ssr: false });
 
-/** The text of the policy, what the check found and the two actions. */
+const NONE: readonly Problem[] = [];
+
+/**
+ * The text of the policy, what the check found and the two actions.
+ * With no `onChange` the text is read: it takes no edit and offers the
+ * copy alone.
+ */
 export function CodePanel({
   text,
   onChange,
   onFormat,
-  problems,
-  state,
+  problems = NONE,
+  state = "idle",
   error,
 }: {
   text: string;
-  onChange: (text: string) => void;
-  onFormat: () => void;
-  problems: readonly Problem[];
-  state: "checking" | "fine" | "faulty" | "unchecked" | "idle";
+  onChange?: (text: string) => void;
+  onFormat?: () => void;
+  problems?: readonly Problem[];
+  state?: "checking" | "fine" | "faulty" | "unchecked" | "idle";
   /** What a save was refused with. */
   error?: string;
 }) {
@@ -66,14 +72,16 @@ export function CodePanel({
           {state === "checking" && t("permissions.editor.checking")}
           {state === "unchecked" && t("permissions.editor.unchecked")}
         </p>
-        <Button
-          type="button"
-          variant="outline"
-          className="font-normal text-foreground"
-          onClick={onFormat}
-        >
-          {t("permissions.editor.format")}
-        </Button>
+        {onFormat && (
+          <Button
+            type="button"
+            variant="outline"
+            className="font-normal text-foreground"
+            onClick={onFormat}
+          >
+            {t("permissions.editor.format")}
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -97,7 +105,12 @@ export function CodePanel({
           faultLines={faultLines}
           invalid={error !== undefined || problems.length > 0}
           describedBy={problems.length > 0 || error ? faults : undefined}
-          label={t("permissions.cedar.label")}
+          readOnly={onChange === undefined}
+          label={t(
+            onChange === undefined
+              ? "permissions.versions.cedarAria"
+              : "permissions.cedar.label",
+          )}
         />
       </div>
       {(problems.length > 0 || error) && (

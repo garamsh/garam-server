@@ -95,6 +95,8 @@ export async function editBot(
     if (current.generation !== generation) return { status: "conflict" };
     const spec = Members.parse(current.object.spec);
     const agent = { ...Members.parse(spec.agent ?? {}) };
+    // The workers' model is named in the engine's own words.
+    if ((agent.harness ?? "claude-code") !== harness) delete agent.workerModel;
     agent.harness = harness;
     agent.auth = "apiKey";
     if (model === "") delete agent.model;

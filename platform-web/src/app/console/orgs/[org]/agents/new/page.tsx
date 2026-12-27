@@ -113,6 +113,7 @@ export default async function NewAgentPage({ params }: Params) {
           places={places.data}
           canManage={permissions.get("manage") !== "denied"}
           routes={routes.status === "ok" ? routes.data : null}
+          defaultEngine={routes.defaultEngine}
           namespaces={Object.fromEntries(
             answered.map((r) => [r.key, r.namespaces]),
           )}

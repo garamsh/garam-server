@@ -117,6 +117,7 @@ describe("make default dialog", () => {
   const props = {
     org: "acme",
     policy: DENY_DELETES_ID,
+    kind: "guardrail" as const,
     currentText: V2,
     targetText: V1,
   };
@@ -141,7 +142,7 @@ describe("make default dialog", () => {
       "v1 decides for this organization from now on.",
     );
     // The diff says what the rollback removes and adds.
-    const diff = within(dialog).getByRole("figure");
+    const diff = await within(dialog).findByRole("figure");
     expect(diff).toHaveTextContent("iam:project.update");
     expect(diff).toHaveTextContent("iam:project.delete");
 

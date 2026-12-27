@@ -113,6 +113,12 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 	}
 	object := body.Object
 	if creating {
+		// A new bot that names no engine is made with the server's, and
+		// the declaration says so from then on (garam-server ADR-0437).
+		if object, err = bot.WithDefaultHarness(object, s.defaultEngine()); err != nil {
+			writeError(w, err)
+			return
+		}
 		// An organization's new bot reaches its model by a key unless
 		// it names a subscription (garam-bot ADR 0097 decision 4).
 		if object, err = bot.WithDefaultAgentAuth(g, object); err != nil {
