@@ -16,8 +16,8 @@ test("Back from a skill comes to the library where it was", async ({
 
   const card = page.getByRole("button", { name: SKILL, exact: true });
   await card.scrollIntoViewIfNeeded();
-  const scrolled = () =>
-    card.evaluate((el) => el.closest(".overflow-y-auto")!.scrollTop);
+  // The page grows with the list, so it is the window that scrolls.
+  const scrolled = () => page.evaluate(() => window.scrollY);
   const before = await scrolled();
   expect(before).toBeGreaterThan(0);
 

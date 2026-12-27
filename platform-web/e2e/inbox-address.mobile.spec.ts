@@ -16,8 +16,10 @@ test("Back from a task comes to the list where it was, on that task's row", asyn
   }
   await context.clearCookies();
   await holdSession(context, baseURL, member.sessionToken);
-  const address = `/console/orgs/${signedIn.orgSlug}/mail`;
-  await page.goto(address);
+  // The organization's mail address moves on to the inbox's, in place
+  // (ADR-0399), so back does not stop on it.
+  const address = `/console/inbox?org=${signedIn.orgSlug}`;
+  await page.goto(`/console/orgs/${signedIn.orgSlug}/mail`);
   await expectHydrated(page);
 
   // The oldest, which the list ends with.
@@ -42,7 +44,8 @@ test("Back from a task comes to the list where it was, on that task's row", asyn
   ).toBeVisible();
 
   await page.goBack();
-  await expect(page).toHaveURL(new RegExp(`${address}$`));
+  await expect(page).toHaveURL(address);
+  await expectHydrated(page);
   await expect(row).toBeVisible();
 
   // And again without the reload, which the scroll does not outlive.

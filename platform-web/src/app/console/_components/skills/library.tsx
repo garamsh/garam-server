@@ -58,21 +58,29 @@ function useLibraryAddress(): { at: LibraryAt; go: (next: LibraryAt) => void } {
 }
 
 /**
- * Brings a list back to where it was scrolled: the library draws a
- * skill in the place of its list, in the same box.
+ * Brings the list back to where it was scrolled. The page grows with
+ * what it holds, so the window scrolls, and the library draws a skill
+ * in the place of its list.
  */
 function useListScroll(at: LibraryAt) {
-  const scrolled = useRef<Partial<Record<LibraryAt["tab"], number>>>({});
-  const box = useRef<Element | null>(null);
   const view = at.view ? JSON.stringify(at.view) : "";
+  const left = useRef(0);
+  const shown = useRef(view);
   useLayoutEffect(() => {
-    if (box.current)
-      box.current.scrollTop = view ? 0 : (scrolled.current[at.tab] ?? 0);
-  }, [at.tab, view]);
-  return (event: React.UIEvent) => {
-    box.current = event.target as Element;
-    if (!view) scrolled.current[at.tab] = box.current.scrollTop;
-  };
+    const was = shown.current;
+    shown.current = view;
+    if (view) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (was) window.scrollTo(0, left.current);
+    const keep = () => {
+      left.current = window.scrollY;
+    };
+    keep();
+    window.addEventListener("scroll", keep);
+    return () => window.removeEventListener("scroll", keep);
+  }, [view]);
 }
 
 /**
@@ -98,13 +106,11 @@ export function ConsoleSkillLibrary({ org }: { org?: string }) {
     [org, router],
   );
   const { at, go } = useLibraryAddress();
-  const keepScroll = useListScroll(at);
+  useListScroll(at);
   return (
     <SkillsProvider env={env}>
-      <div className="contents" onScrollCapture={keepScroll}>
-        {/* On a narrow screen the library's title row is the one bar. */}
-        <SkillLibrary port={port} lead={<OpenMenu />} at={at} go={go} />
-      </div>
+      {/* On a narrow screen the library's title row is the one bar. */}
+      <SkillLibrary port={port} lead={<OpenMenu />} at={at} go={go} />
     </SkillsProvider>
   );
 }
