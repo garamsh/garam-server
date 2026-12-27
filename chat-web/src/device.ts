@@ -111,8 +111,8 @@ export function keep(
 
 /**
  * Takes the list as garam gives it now. A browser it removed forgets
- * its keys (spec 5.4) and answers "removed". A list that does not hold the
- * last entry taken is refused with `older` and changes nothing.
+ * its keys (spec 5.4) and answers "removed". A list that does not hold
+ * the last entry taken is refused with `older` and changes nothing.
  */
 export function follow(
   account: string,
