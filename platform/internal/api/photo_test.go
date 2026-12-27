@@ -71,6 +71,10 @@ func TestMyPhoto_IsSetCarriedAndRemovedForTheSignedInUser(t *testing.T) {
 		assert.Equal(t, "/v1/photos/drawn", *me.Photo)
 	}
 
+	me := decodeBody[apigen.User](t, f.do(t, "GET", "/me", "", owner))
+	require.NotNil(t, me.PhotoUploads)
+	assert.True(t, *me.PhotoUploads)
+
 	require.Equal(t, http.StatusNoContent, f.do(t, "DELETE", "/me/photo", "", owner).Code)
 
 	assert.Equal(t, []grn.GRN{ownerGRN}, photos.removed)
@@ -151,6 +155,9 @@ func TestSetMyPhoto_IsRefusedWhereUploadsAreOff(t *testing.T) {
 	f.server.WithPhotos(photos)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 
+	me := decodeBody[apigen.User](t, f.do(t, "GET", "/me", "", owner))
+	require.NotNil(t, me.PhotoUploads)
+	assert.False(t, *me.PhotoUploads)
 	assert.Equal(t, http.StatusForbidden, f.do(t, "PUT", "/me/photo", "bytes", owner).Code)
 	assert.Empty(t, photos.uploads)
 	assert.Equal(t, http.StatusNoContent, f.do(t, "DELETE", "/me/photo", "", owner).Code)

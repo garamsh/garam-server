@@ -10,6 +10,7 @@ import { ConsoleToaster } from "./_components/console-toaster";
 import { HeldConsole } from "./_components/held-account";
 import { Toasts } from "./_components/cowork/toasts";
 import { ShellSidebarFallback } from "./_components/shell-sidebar";
+import { SignInLine } from "./_components/sign-in-line";
 import { SkipLink } from "./_components/skip-link";
 import { TermsLine } from "./_components/terms-line";
 import { UndoToasts } from "./_components/undo-toast";
@@ -24,8 +25,9 @@ import { UndoToasts } from "./_components/undo-toast";
  * no route's `loading.tsx` could stream (stack-nextjs.md §App Router
  * file conventions). A page that marks itself `data-fill` takes the
  * whole pane, with no margin and no widest line. The line about new
- * terms stands above the page; a page that marks itself `data-pinned`
- * takes one screen's height, so the line and it share that screen.
+ * terms and the one about a changed way to sign in stand above the page;
+ * a page that marks itself `data-pinned` takes one screen's height, so
+ * the lines and it share that screen.
  */
 export default function ConsoleLayout({
   children,
@@ -35,7 +37,7 @@ export default function ConsoleLayout({
       <HeldConsole>
         <ConsoleToaster>
           <UndoToasts>
-            <div className="group/console flex min-h-svh flex-col has-[[data-pinned]]:has-[[data-terms-line]]:h-dvh md:flex-row">
+            <div className="group/console flex min-h-svh flex-col has-[[data-pinned]]:has-[[data-top-line]]:h-dvh md:flex-row">
               <SkipLink />
               <Suspense fallback={<ShellSidebarFallback />}>
                 <ConsoleShell />
@@ -47,10 +49,13 @@ export default function ConsoleLayout({
                 <Suspense fallback={null}>
                   <TermsLine place="top" />
                 </Suspense>
+                <Suspense fallback={null}>
+                  <SignInLine />
+                </Suspense>
                 <main
                   id="main"
                   tabIndex={-1}
-                  className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 has-[[data-fill]]:max-w-none has-[[data-fill]]:p-0 group-has-[[data-terms-line]]/console:has-[[data-pinned]]:min-h-0 focus:outline-none"
+                  className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 has-[[data-fill]]:max-w-none has-[[data-fill]]:p-0 has-[[data-wide]]:max-w-none group-has-[[data-top-line]]/console:has-[[data-pinned]]:min-h-0 focus:outline-none"
                 >
                   {children}
                 </main>

@@ -21,7 +21,7 @@ const APP = fileURLToPath(new URL("..", import.meta.url));
 const PUBLIC = fileURLToPath(new URL("../../../public", import.meta.url));
 
 /** Every page of the tree with its address, read apart from the build's. */
-const PAGES = readdirSync(APP, { recursive: true, encoding: "utf8" })
+const EVERY_PAGE = readdirSync(APP, { recursive: true, encoding: "utf8" })
   .filter((file) => path.basename(file) === "page.tsx")
   .map((file) => ({
     file: path.join(APP, file),
@@ -33,6 +33,10 @@ const PAGES = readdirSync(APP, { recursive: true, encoding: "utf8" })
         .filter((segment) => !segment.startsWith("("))
         .join("/"),
   }));
+
+// The pages of one browser's sign-in, which are nobody else's to find.
+const OWN = ["/register/finish", "/sign-in-methods"];
+const PAGES = EVERY_PAGE.filter(({ route }) => !OWN.includes(route));
 
 async function metadataOf(file: string): Promise<Metadata> {
   const page = (await import(/* @vite-ignore */ file)) as {
@@ -110,6 +114,18 @@ describe("the head of a public page", () => {
       images: [{ url: "/og-ko.png" }],
     });
   });
+});
+
+describe("the head of a page of one browser's sign-in", () => {
+  it.each(EVERY_PAGE.filter(({ route }) => OWN.includes(route)))(
+    "$route asks to be left out of a search",
+    async ({ file }) => {
+      const metadata = await metadataOf(file);
+
+      expect(metadata.title).toBeTruthy();
+      expect(metadata.robots).toEqual({ index: false });
+    },
+  );
 });
 
 describe("hreflang", () => {

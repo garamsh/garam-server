@@ -167,7 +167,8 @@ func (s *fakeSessionStore) Create(_ context.Context, token string, sess *authn.S
 // CreateDevice holds the device session by its access token.
 func (s *fakeSessionStore) CreateDevice(ctx context.Context, user grn.GRN, d authn.DeviceOpening) error {
 	return s.Create(ctx, d.Tokens.Access, &authn.Session{User: user, Kind: authn.SessionCLI, Key: d.Key, Name: d.Client, SignedInBy: d.SignedInBy,
-		CreatedAt: time.Now(), ExpiresAt: d.Tokens.AccessExpiresAt})
+		SignedInAt: time.Now(),
+		CreatedAt:  time.Now(), ExpiresAt: d.Tokens.AccessExpiresAt})
 }
 
 // CreateDeviceByPassword creates the session as CreateByPassword does.
@@ -354,6 +355,8 @@ type fakeSignInStore struct {
 	addresses map[string]*authn.VerifiedAddress
 	changes   []fakeSignInChange
 	added     map[string]time.Time
+	// ended is what a notice ended, and until when.
+	ended []string
 	// finds counts the times an account was looked for.
 	finds int
 }

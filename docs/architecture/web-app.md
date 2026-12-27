@@ -120,6 +120,8 @@ probes and the `/api/*` proxy rewrite.
 | `/`                         | the public landing page, in the browser's language: the one sentence and Download, the desktop app's work in four steps drawn in HTML, where everything is kept, and Download again ([ADR-0454](./adr/0454-the-landing-shows-the-desktops-work-in-steps-and-says-where-everything-is-kept.md))                                                                                                                     | site      | anyone                              |
 | `/login`                    | sign in — a button per provider the backend answers with, Apple's above Google's, the password form behind a link under them (shown directly where it answers none), and the way to register under all; signing in lands on the console path the visitor was sent here from, and a visitor already holding a session is sent on to it, or, where the account is being deleted, keeps the account or signs out here | site      | anyone                              |
 | `/register`                 | create a password account, open to anyone ([ADR-0353](./adr/0353-anyone-registers-a-password-account-and-joining-an-organization-stays-by-invitation.md)); from an invitation link it carries the token and lands in the organization joined, says a spent one instead of the form, and without one joins nothing                                                                                                  | site      | anyone                              |
+| `/register/finish`          | what a person decides whose sign-in at a provider has no account: to make one, by saying they are 14 or older, or, where their address has one already, to sign in to that and connect this way; `/login` says so where nothing is held                                                                                                                                                                            | site      | whoever proved the sign-in          |
+| `/sign-in-methods`          | the ways the account is signed in to by, connected and disconnected one at a time ([sign-in.md](./sign-in.md) §Adding and taking off a way); `?add=` and `?remove=` open it on a question and change nothing, and a sign-in too old to change them signs in again first                                                                                                                                            | site      | signed in                           |
 | `/abuse`                    | where to report phishing, malware or other abuse on `garam.run`, the domain serving what users and bots make; it names `security@garam.sh` and the answer time                                                                                                                                                                                                                                                     | site      | anyone                              |
 | `/privacy`, `/privacy/ko`   | what garam keeps about a person and an organization, why, and how it is deleted, read from what the server stores; English and Korean, linked from the landing's and the sign-in pages' footers                                                                                                                                                                                                                    | site      | anyone                              |
 | `/terms`, `/terms/ko`       | what garam is and how its accounts and organizations work, the same way, with no legal wording garam has not settled (#128)                                                                                                                                                                                                                                                                                        | site      | anyone                              |
@@ -158,7 +160,8 @@ registers none, and a read that fails, yields no names, so the password
 form stays the way in. Which ADR holds that decision is open
 (§Not established).
 
-The landing, `/download`, `/login` and `/register` are in the
+The landing, `/download`, `/login`, `/sign-in-methods` and what is
+under `/register` are in the
 browser's language, Korean or English, and the privacy page and the
 terms in their address's. The landing and `/download` are served at
 `/en` and `/ko` before them as well, in the language named, and every
@@ -924,6 +927,13 @@ it is under Roster.
   that day; a change on another day shows again. The day is site-web's
   `EFFECTIVE_DATE`, and platform-web's copy is held equal to it by a
   test (`platform-web/src/lib/terms-change.ts`).
+- **A change of the ways to sign in.** Every console page starts with one
+  line about the newest way connected or disconnected in the last thirty
+  days, on whichever sign-in it was done, which names the way and the day
+  and leads to `/sign-in-methods`. Closing it keeps that change closed in
+  that browser, and the one before it shows next
+  (`platform-web/src/lib/sign-in-changes.ts`). It stands under the line
+  about the terms.
 - **Notices.** What a page does not keep where it happened (a change
   that can be taken back, and what Cowork says was done) stands in one
   stack at the bottom right, the design package's `Toaster`, which the

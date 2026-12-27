@@ -225,6 +225,28 @@ kind at most.
   its person signed in with for ten minutes in `garam_sign_in_address`,
   bound to the session's token, so it is read on that sign-in alone.
 
+## What Apple tells garam
+
+Apple sends a signed notice to `POST /v1/auth/apple/notifications` when a
+person takes their consent back, deletes their Apple Account, or turns
+the forwarding of its address off or on (garam ADR-0462 decisions 21 to
+23; `platform/internal/api/apple_notification.go`). The route is there
+only where garam signs in with Apple.
+
+- **`authn.AppleNotices` takes a notice** with Apple's signature and
+  issuer, with one audience that is garam's on the web or in the app,
+  and with a time of issue and a time of the event that are at most a
+  minute ahead. Any other is refused 401, is logged and changes nothing.
+  A body is bounded at 9 KiB. A notice does not expire: an old one ends
+  only what is older than it.
+- **Consent taken back, or the Apple Account deleted**, ends the
+  sign-ins that came by Apple up to the notice's time, those that name
+  no way, and what was opened from them (`SignInStore.EndSignIns`). A
+  later sign-in stays, and so do the account and its ways. The same
+  notice again ends nothing more.
+- **Any other notice** is logged and answered 200.
+- The answer does not say whether garam knows the person.
+
 ## An account being deleted
 
 One place refuses an account whose deletion was asked for (garam
@@ -241,7 +263,9 @@ erasing begins: then each way to sign in answers `account_erasing`, and
 only to who gave the right password, the right code or the provider's
 word. An authorization request on such a session is sent to `/login`,
 as one with no session is, and there the site reads the deletion and
-offers to take it back.
+offers to take it back. The phone app does so with the session it signed
+in itself, which is not refreshed meanwhile
+([ADR-0461](./adr/0461-the-phone-apps-session-asks-for-the-deletion-of-its-account.md)).
 
 ## Passwords
 

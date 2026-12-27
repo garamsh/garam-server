@@ -105,6 +105,45 @@ describe("the profile screen", () => {
   });
 });
 
+describe("how the person signs in", () => {
+  it("lists the ways, one it does not know in general terms, and leads to changing them", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/me/sign-ins`, () =>
+        HttpResponse.json({
+          ways: ["apple", "email", "passkey"].map((kind) => ({
+            kind,
+            addedAt: "2026-01-02T03:04:05Z",
+            current: false,
+          })),
+        }),
+      ),
+    );
+    await renderProfile();
+
+    const list = screen.getByRole("list", { name: "Sign-in methods" });
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((row) => row.textContent),
+    ).toEqual(["Apple", "Email", "Another way"]);
+    expect(
+      screen.getByRole("link", { name: "Change sign-in methods" }),
+    ).toHaveAttribute("href", "http://garam.localhost:3001/sign-in-methods");
+  });
+
+  it("leaves them out where garam does not tell them, and keeps the rest", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/me/sign-ins`, () =>
+        problem(404, "not_found", "no such route"),
+      ),
+    );
+    await renderProfile();
+
+    expect(screen.queryByText("Sign-in methods")).toBeNull();
+    expect(screen.getByRole("list", { name: "Sessions" })).toBeInTheDocument();
+  });
+});
+
 describe("changing the password", () => {
   const me = (hasPassword: boolean) =>
     http.get(`${API_URL}/v1/me`, () =>
@@ -276,6 +315,19 @@ describe("deleting the account", () => {
       screen.getByRole("link", { name: "Delete account" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("says how to end garam's access at Apple where garam cannot", async () => {
+    const line =
+      "Remove garam under “Sign in with Apple” in your Apple Account settings.";
+    signedIn(1, { appleByHand: true });
+    const { unmount } = await renderProfile({ delete: "1" });
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(line);
+    unmount();
+
+    signedIn(1);
+    await renderProfile({ delete: "1" });
+    expect(screen.getByRole("alertdialog")).not.toHaveTextContent(line);
   });
 
   it("says what it does, with the focus on Cancel", async () => {

@@ -77,7 +77,7 @@ development build a person made and pushed carries a commit-derived or
 prerelease tag outside `X.Y.Z-dev.*` and `X.Y.Z-rc.*`
 ([ADR-0071](./adr/0071-a-development-image-shares-the-release-repository-and-its-tag-says-it-is-not-a-release.md)),
 so a deployment running one sets the tag alone.
-`tooling/image-build.sh` is authoritative for which development
+`docker-bake.hcl` is authoritative for which development
 references this repository produces, and refuses every other tag
 before it builds; `README.md` §Development images is the procedure.
 The test image is none of these: it is for another repository's CI,

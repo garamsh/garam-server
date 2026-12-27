@@ -486,6 +486,7 @@ func (s *Server) Me(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, apigen.User{
 		Grn: u.GRN.String(), Nickname: u.Nickname, HasPassword: &hasPassword, SignInChanges: changes, Photo: picture,
+		PhotoUploads: &s.photoUploads,
 	})
 }
 

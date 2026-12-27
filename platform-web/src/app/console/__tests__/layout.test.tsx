@@ -27,6 +27,10 @@ vi.mock("@/app/console/_components/terms-line", () => ({
   TermsLine: () => <p>Terms are changing</p>,
 }));
 
+vi.mock("@/app/console/_components/sign-in-line", () => ({
+  SignInLine: () => <p>A way to sign in changed</p>,
+}));
+
 vi.mock("@/app/console/_components/console-command", () => ({
   ConsoleCommand: () => {
     if (shell.pending) throw shell.pending;
@@ -113,14 +117,17 @@ describe("console layout", () => {
 
   // The layout reads no organization for it, so a person in none has it
   // on the page that asks them to make one.
-  it("stands the line about new terms above every page", () => {
+  it.each([
+    ["new terms", "Terms are changing"],
+    ["a changed way to sign in", "A way to sign in changed"],
+  ])("stands the line about %s above every page", (_, text) => {
     render(
       <ConsoleLayout>
         <p>No organization yet</p>
       </ConsoleLayout>,
     );
 
-    const line = screen.getByText("Terms are changing");
+    const line = screen.getByText(text);
     expect(screen.getByRole("main")).not.toContainElement(line);
     expect(line.compareDocumentPosition(screen.getByRole("main"))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,

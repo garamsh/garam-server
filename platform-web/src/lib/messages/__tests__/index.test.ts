@@ -7,8 +7,10 @@ import { ko } from "../ko";
 // Words that read the same in both languages.
 const SAME = new Set([
   "registeredBots.soul",
-  // A product's name.
+  // The names of products.
   "card.source.github",
+  "shell.ways.google",
+  "shell.ways.apple",
   "agentPage.id",
   "shared.size.kib",
   "shared.size.mib",
@@ -25,8 +27,9 @@ const SAME = new Set([
   "shell.menu.cowork",
   "shell.cowork.cowork",
   "nav.cowork",
-  // A version number reads the same in both.
-  "permissions.default.target",
+  // Numbers, a name and the marks between them.
+  "permissions.rules.range",
+  "permissions.rules.view.currentValue",
   "audit.versionTo",
   // Only the two slots and the mark between them.
   "audit.action",

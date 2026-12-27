@@ -33,12 +33,27 @@ async function seedPolicy(request: APIRequestContext, signedIn: Seed) {
 const routes: {
   name: string;
   path: (area: Awaited<ReturnType<typeof seedPolicy>>) => string;
+  shows: string;
 }[] = [
-  { name: "the policy list", path: (a) => a.base },
-  { name: "a policy", path: (a) => `${a.base}/${a.policy}` },
   {
-    name: "a policy's editor",
+    name: "the rule list",
+    path: (a) => a.base,
+    shows: "Deny project deletion",
+  },
+  {
+    name: "a rule",
+    path: (a) => `${a.base}/${a.policy}`,
+    shows: "Deny project deletion",
+  },
+  {
+    name: "a rule's editor",
     path: (a) => `${a.base}/${a.policy}/new-version`,
+    shows: "No problems",
+  },
+  {
+    name: "the permission test",
+    path: (a) => `${a.base}/try`,
+    shows: "Draft to apply",
   },
 ];
 
@@ -52,6 +67,8 @@ test.describe("permissions on a phone", () => {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await expectHydrated(page);
+      // What was read is on the screen before it is measured.
+      await expect(page.getByText(route.shows).first()).toBeVisible();
 
       const overflow = await page.evaluate(
         () =>

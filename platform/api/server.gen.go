@@ -3908,6 +3908,9 @@ type AccountDeletion struct {
 	//
 	// Example: Ada
 	Nickname string `json:"nickname"`
+
+	// Offered Whether this deployment takes a request for deletion. Where it does not, `requestMyDeletion` is refused; a deletion already asked for is still read and taken back. A client reads an absent value as false.
+	Offered bool `json:"offered"`
 }
 
 // AccountDeletionDue defines model for AccountDeletionDue.
@@ -4029,7 +4032,7 @@ type AppSession struct {
 	// Known Where garam remembers the sign-in's place, what to send as `known` next time.
 	Known *string `json:"known,omitempty"`
 
-	// RefreshToken Spent once for the next pair at `/oauth/token`, with a proof by the same key. It lapses 90 days after the session's last use.
+	// RefreshToken Spent for the next pair at `/oauth/token`, with a proof by the same key, and taken once more within a minute where that answer was lost. It lapses 90 days after the session's last use.
 	RefreshToken string `json:"refresh_token"`
 
 	// TokenType Always `Bearer`.
@@ -4122,6 +4125,12 @@ type AuditRecord struct {
 
 	// LastAt When a denial last occurred; a write's `firstAt`.
 	LastAt time.Time `json:"lastAt"`
+
+	// NameFrom The name a `renamed` record moved from, cut at 100 characters; absent on other records and on one that holds no names.
+	NameFrom *string `json:"nameFrom,omitempty"`
+
+	// NameTo The name a `renamed` record moved to; absent where `nameFrom` is.
+	NameTo *string `json:"nameTo,omitempty"`
 
 	// Outcome `deny`, or `created`, `version-added`, `activated`, `deactivated`, `renamed`, `rolled-back` or `removed`; `tried` on a trial, which decided nothing.
 	Outcome string `json:"outcome"`
@@ -5415,6 +5424,19 @@ type ChatSettings struct {
 	Suggest *bool `json:"suggest,omitempty"`
 }
 
+// ChatSignOut defines model for ChatSignOut.
+type ChatSignOut struct {
+	// Address Where the browser goes once it signed out: the sign-out of the chat's origin, with the value in it.
+	Address string `json:"address"`
+}
+
+// ChatSignOutSpend defines model for ChatSignOutSpend.
+type ChatSignOutSpend struct {
+	// Token The token of the chat's session, as its cookie holds it.
+	Token string `json:"token"`
+	Value string `json:"value"`
+}
+
 // ChatStep One tool call of a work.
 type ChatStep struct {
 	// Command A command's own words, in `subject`'s place.
@@ -5552,7 +5574,7 @@ type ClientTokenResponse struct {
 	// IdToken The RS256 JWT, answered to an authorization code and not to a refresh.
 	IdToken *string `json:"id_token,omitempty"`
 
-	// RefreshToken A native client's alone. Spent once for the next pair; garam stores only its hash.
+	// RefreshToken A native client's alone, spent for the next pair; garam stores only its hash. The one the last refresh spent is taken once more within a minute, by the same key and while the next one is unspent, for a client whose answer was lost.
 	RefreshToken *string `json:"refresh_token,omitempty"`
 
 	// Scope The scope granted, space-separated.
@@ -8107,6 +8129,9 @@ type EmailAddition struct {
 type EmailCodeRequest struct {
 	// Email Example: alice@example.com
 	Email string `json:"email"`
+
+	// Known For the app, which keeps no cookie: the `known` an earlier sign-in answered, counted as the `garam_known` cookie is.
+	Known *string `json:"known,omitempty"`
 }
 
 // EmailCodeSent defines model for EmailCodeSent.
@@ -8591,13 +8616,13 @@ type IamPermissionTestResult struct {
 
 // IamPolicy defines model for IamPolicy.
 type IamPolicy struct {
-	// Body What the default version says. `listIamPolicies` answers it.
+	// Body What the default version says. `listIamPolicies` answers it, except for a document's or a folder's access policy and past the 3 MiB a list holds; `getIamPolicy` answers one left out.
 	Body           *IamPolicyBody `json:"body,omitempty"`
 	DefaultVersion int32          `json:"defaultVersion"`
 	Id             string         `json:"id"`
 	Kind           IamPolicyKind  `json:"kind"`
 
-	// ManagedBy What the platform wrote this policy for. `documents` is one written by the sharing of a document or a folder, `members` the role of a member, a group or a project or a team's grant, `bots` a bot's role or the owner role on a bot, and `clusters` a permit an installed connector was given. Absent on a policy a person made. A client treats a value it does not know as a policy the platform made. It changes nothing about what the policy decides. A policy that carries it is refused a rename and a deactivation.
+	// ManagedBy What the platform wrote this policy for. `documents` is one written by the sharing of a document or a folder, `members` the role of a member, a group or a project or a team's grant, `bots` a bot's role or the owner role on a bot, and `clusters` a permit an installed connector was given. Absent on a policy a person made. A client treats a value it does not know as a policy the platform made. It changes nothing about what the policy decides. A policy that carries it is refused every change a person asks for: a new version, an activation, a deactivation, a rollback, a rename and a deletion.
 	ManagedBy *string `json:"managedBy,omitempty"`
 	Name      string  `json:"name"`
 
@@ -8659,7 +8684,9 @@ type IamPolicyCondition struct {
 type IamPolicyCreate struct {
 	// Body What one version says: `text` for a guardrail (one Cedar `forbid`) or a permit (one Cedar `permit`), `roleLink` for a role link. The service validates the Cedar text; the platform refuses only the role links it derives from a membership.
 	Body IamPolicyBody `json:"body"`
-	Name string        `json:"name"`
+
+	// Name 1 to 100 characters once trimmed, none of them a control character.
+	Name string `json:"name"`
 }
 
 // IamPolicyDetail defines model for IamPolicyDetail.
@@ -8694,6 +8721,7 @@ type IamPolicyProblem struct {
 
 // IamPolicyRename defines model for IamPolicyRename.
 type IamPolicyRename struct {
+	// Name 1 to 100 characters once trimmed, none of them a control character.
 	Name string `json:"name"`
 }
 
@@ -11822,6 +11850,9 @@ type User struct {
 	// Example: /v1/photos/3q2-7wEXAMPLE
 	Photo *string `json:"photo,omitempty"`
 
+	// PhotoUploads Whether this deployment takes a new photo (`setMyPhoto`). A screen offers no upload where it is false or absent. Answered by `GET /v1/me` alone.
+	PhotoUploads *bool `json:"photoUploads,omitempty"`
+
 	// SignInChanges Every way to sign in added to the account or taken off it within the last thirty days, the newest first, on whichever sign-in it was done, this one too. A screen shows each until the person closes it there. Answered by `GET /v1/me` alone, and absent where there is none.
 	SignInChanges *[]SignInChange `json:"signInChanges,omitempty"`
 }
@@ -13213,6 +13244,9 @@ type RequestIssuerTokenFormdataRequestBody RequestIssuerTokenFormdataBody
 // CreateAppSessionJSONRequestBody defines body for CreateAppSession for application/json ContentType.
 type CreateAppSessionJSONRequestBody = AppSessionRequest
 
+// ReceiveAppleNotificationJSONRequestBody defines body for ReceiveAppleNotification for application/json ContentType.
+type ReceiveAppleNotificationJSONRequestBody = AppleNotification
+
 // OauthFormCallbackFormdataRequestBody defines body for OauthFormCallback for application/x-www-form-urlencoded ContentType.
 type OauthFormCallbackFormdataRequestBody = OAuthFormCallback
 
@@ -13986,6 +14020,9 @@ type ServerInterface interface {
 	// CreateAppSession Sign in inside garam's own app and open a device session.
 	// (POST /v1/auth/app/session)
 	CreateAppSession(w http.ResponseWriter, r *http.Request, params CreateAppSessionParams)
+	// ReceiveAppleNotification Take what Apple tells of a person's Apple Account.
+	// (POST /v1/auth/apple/notifications)
+	ReceiveAppleNotification(w http.ResponseWriter, r *http.Request)
 	// OauthCallback Complete the OAuth authorization code flow.
 	// (GET /v1/auth/callback/{provider})
 	OauthCallback(w http.ResponseWriter, r *http.Request, provider Provider, params OauthCallbackParams)
@@ -15797,6 +15834,20 @@ func (siw *ServerInterfaceWrapper) CreateAppSession(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateAppSession(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReceiveAppleNotification operation middleware
+func (siw *ServerInterfaceWrapper) ReceiveAppleNotification(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReceiveAppleNotification(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -34123,6 +34174,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/login/{provider}", wrapper.LoginWithReturnPath)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthCallback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthFormCallback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/apple/notifications", wrapper.ReceiveAppleNotification)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/providers", wrapper.ListProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/register", wrapper.RegisterPassword)

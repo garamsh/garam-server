@@ -38,6 +38,9 @@ vi.mock("@/app/console/_components/shell-sidebar", () => ({
 vi.mock("@/app/console/_components/terms-line", () => ({
   TermsLine: () => null,
 }));
+vi.mock("@/app/console/_components/sign-in-line", () => ({
+  SignInLine: () => null,
+}));
 vi.mock("@/app/console/_components/console-command", () => ({
   ConsoleCommand: () => null,
 }));

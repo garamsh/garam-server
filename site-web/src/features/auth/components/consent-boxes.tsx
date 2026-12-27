@@ -47,7 +47,7 @@ export function ConsentBoxes({
   const words = AUTH_WORDS[locale];
   return (
     <div className="flex flex-col gap-2.5 pt-1 pointer-coarse:gap-0">
-      <Box
+      <ConsentBox
         name={AGE_CONFIRMED}
         checked={consent.age}
         onChange={consent.setAge}
@@ -56,8 +56,8 @@ export function ConsentBoxes({
         }
       >
         {words.ageConfirmed}
-      </Box>
-      <Box
+      </ConsentBox>
+      <ConsentBox
         name={TERMS_AGREED}
         checked={consent.terms}
         onChange={consent.setTerms}
@@ -75,12 +75,13 @@ export function ConsentBoxes({
           {words.terms}
         </Link>
         {words.termsAfter}
-      </Box>
+      </ConsentBox>
     </div>
   );
 }
 
-function Box({
+/** One box, and why it has to be checked once somebody left it. */
+export function ConsentBox({
   name,
   checked,
   onChange,

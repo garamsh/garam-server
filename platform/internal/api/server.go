@@ -91,7 +91,10 @@ type Server struct {
 	// appTokens verifies a provider's ID token at the app's sign-in, by
 	// provider name.
 	appTokens map[string]*authn.AppTokens
-	accounts  account.Store
+	// appleNotices reads what Apple tells of a person's Apple Account, nil
+	// where garam does not sign in with Apple.
+	appleNotices *authn.AppleNotices
+	accounts     account.Store
 	// photos is nil where the server keeps none.
 	photos photo.Service
 	// photoUploads takes new photos; false refuses one.
