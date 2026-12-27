@@ -101,19 +101,24 @@ func TestIdentitySecondKey_ReadsTheKeyAndItsTime(t *testing.T) {
 // TestConsoleOrigin: the console's origin is that of its registered
 // redirect URI, written as a browser writes Origin.
 func TestConsoleOrigin(t *testing.T) {
-	for redirect, origin := range map[string]string{
-		"https://Console.garam.example/auth/callback":       "https://console.garam.example",
-		"https://console.garam.example:443/auth/callback":   "https://console.garam.example",
-		"http://console.garam.localhost:3000/auth/callback": "http://console.garam.localhost:3000",
-	} {
-		t.Setenv(string(envIdentityClients), `[{"id":"console","kind":"web","redirectUris":["`+redirect+`"]}]`)
-		got, err := consoleOrigin()
-		require.NoError(t, err)
-		assert.Equal(t, origin, got, redirect)
+	tests := []struct{ name, redirect, origin string }{
+		{"a host in capitals", "https://Console.garam.example/auth/callback", "https://console.garam.example"},
+		{"the scheme's own port", "https://console.garam.example:443/auth/callback", "https://console.garam.example"},
+		{"another port", "http://console.garam.localhost:3000/auth/callback", "http://console.garam.localhost:3000"},
+		{"no client registered", "", ""},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clients := ""
+			if tt.redirect != "" {
+				clients = `[{"id":"console","kind":"web","redirectUris":["` + tt.redirect + `"]}]`
+			}
+			t.Setenv(string(envIdentityClients), clients)
 
-	t.Setenv(string(envIdentityClients), "")
-	got, err := consoleOrigin()
-	require.NoError(t, err)
-	assert.Empty(t, got)
+			got, err := consoleOrigin()
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.origin, got)
+		})
+	}
 }
