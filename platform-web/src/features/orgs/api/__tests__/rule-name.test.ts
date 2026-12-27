@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { translator } from "@/lib/messages";
 
 import type { IamPolicy } from "../policies";
-import { ruleName, ruleTerms, type Named } from "../rule-name";
+import { ruleName, ruleSays, type Named } from "../rule-name";
 
 const ORG = "grn:root/iam/org/acme";
 const BOT = `${ORG}/bot/jin`;
@@ -20,6 +20,18 @@ const named = (locale: "en" | "ko"): Named => ({
       ? translator(locale)("permissions.link.name.clusterProgram")
       : "Notes",
   title: (grn) => ({ [DOC]: "Plan", [BLANK]: "" })[grn],
+  names: {
+    org: { grn: ORG, name: "Acme" },
+    members: [],
+    teams: [],
+    bots: [],
+    projects: [],
+    installations: [],
+    operators: [],
+    clusters: [],
+    actions: [],
+    catalogue: [],
+  },
 });
 
 const policy = (of: Partial<IamPolicy>): IamPolicy => ({
@@ -112,18 +124,41 @@ describe("the name of a rule the platform wrote", () => {
   });
 });
 
-describe("what a rule is searched by", () => {
-  it("is who, over what and the role of a role link", () => {
-    expect(
-      ruleTerms(policy({ body: link(USER, ORG, "admin") }), named("en")),
-    ).toEqual(["Ada", "Acme", "Admin"]);
+describe("what a rule says in the list", () => {
+  const said = (of: Partial<IamPolicy>) => ruleSays(policy(of), named("ko"));
+
+  it("is who, the role and over what of a role link", () => {
+    expect(said({ body: link(USER, ORG, "admin") })).toEqual({
+      kind: "role",
+      subject: "Ada",
+      role: "관리자",
+      over: "Acme 전체",
+    });
   });
 
-  it("is the things and actions a rule's text names", () => {
+  it("calls the owner of a bot the bot's owner", () => {
+    expect(said({ body: link(USER, BOT, "owner") })).toMatchObject({
+      role: "봇 소유자",
+      over: "jin 봇",
+    });
+  });
+
+  it("is the choices where the list reads them", () => {
+    const choices = { who: [], actions: [], where: [], when: [] };
+
+    expect(said({ choices })).toEqual({ kind: "choices", choices });
+  });
+
+  it("is code where a text has no choices, searched by what it names", () => {
     const text = `permit (principal == Iam::Bot::"${BOT}", action in [Iam::Action::"bot.host"], resource in Iam::Org::"${ORG}");`;
 
-    expect(
-      ruleTerms(policy({ body: { kind: "permit", text } }), named("en")),
-    ).toEqual(["jin", "Acme", "Host bots"]);
+    expect(said({ body: { kind: "permit", text } })).toEqual({
+      kind: "code",
+      terms: ["jin", "Acme", "봇 호스팅"],
+    });
+  });
+
+  it("is nothing where the list says neither", () => {
+    expect(said({})).toBeUndefined();
   });
 });

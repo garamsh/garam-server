@@ -1,3 +1,6 @@
+import type { EditorNames, Target } from "@garam/design/permissions/model.ts";
+import type { RuleSays } from "@garam/design/permissions/port.ts";
+
 import { slugFromGrn, parseGrn } from "@/lib/grn";
 import type { MessageKey, Translate } from "@/lib/messages";
 
@@ -8,9 +11,15 @@ import {
   lookupCoworkPageTree,
   lookupCoworkRootPages,
 } from "./cowork";
-import { getOrg, lookupGroups, lookupOrgMembers, lookupProjects } from "./orgs";
+import {
+  getOrg,
+  lookupGroups,
+  lookupOperators,
+  lookupOrgMembers,
+  lookupProjects,
+} from "./orgs";
 import type { IamPolicy } from "./policies";
-import { orgBots } from "./policy-names";
+import { connectors, orgBots } from "./policy-names";
 
 // The app that runs an organization's bots on its clusters.
 const CLUSTER_PROGRAM = "garam-bot-connector";
@@ -67,6 +76,8 @@ export interface Named {
   app: (slug: string) => string;
   /** A document's title, where the caller may read the document. */
   title: (grn: string) => string | undefined;
+  /** What a rule's choices are said in: what the rules name, no more. */
+  names: EditorNames | undefined;
   t: Translate;
 }
 
@@ -146,22 +157,35 @@ export function ruleName(policy: IamPolicy, named: Named): string {
   return t("permissions.link.name.automatic");
 }
 
-/** Who a rule is about, what they may do and over what. */
-export function ruleTerms(policy: IamPolicy, named: Named): string[] {
-  const link = linkOf(policy);
-  if (link) {
-    return [
-      nameOf(link.principal, named),
-      nameOf(link.resource, named),
-      Object.hasOwn(ROLE_WORDS, link.role)
-        ? named.t(ROLE_WORDS[link.role])
-        : link.role,
-    ];
-  }
-  const text = textOf(policy);
-  const document = documentOf(policy);
+function roleSays(
+  link: NonNullable<ReturnType<typeof linkOf>>,
+  named: Named,
+): RuleSays {
+  const { t, names } = named;
+  const owned = link.role === "owner" && isBot(link.resource);
+  const resource = nameOf(link.resource, named);
+  const word = owned
+    ? t("permissions.link.role.botOwner")
+    : Object.hasOwn(ROLE_WORDS, link.role)
+      ? t(ROLE_WORDS[link.role])
+      : link.role;
+  return {
+    kind: "role",
+    subject: nameOf(link.principal, named),
+    role: word,
+    over:
+      link.resource === names?.org.grn
+        ? t("permissions.rules.whole", { name: resource })
+        : isBot(link.resource) && !/(봇|bot)$/i.test(resource)
+          ? t("permissions.rules.botNamed", { name: resource })
+          : resource,
+  };
+}
+
+/** What a rule's text names, for a text the choices cannot say. */
+function textTerms(text: string, resource: string[], named: Named): string[] {
   const things = [
-    ...(document ? [named.title(document)] : []),
+    ...resource.map(named.title),
     ...[...text.matchAll(TEXT_GRN)].map(([, grn]) =>
       isPerson(grn) ? named.person(grn) : named.thing(grn),
     ),
@@ -174,6 +198,29 @@ export function ruleTerms(policy: IamPolicy, named: Named): string[] {
   );
 }
 
+/**
+ * Who a rule is about, what they may do and over what; nothing where the
+ * list does not say (ADR-0427).
+ */
+export function ruleSays(
+  policy: IamPolicy,
+  named: Named,
+): RuleSays | undefined {
+  const link = linkOf(policy);
+  if (link) return roleSays(link, named);
+  if (policy.choices) return { kind: "choices", choices: policy.choices };
+  const text = textOf(policy);
+  if (!text) return undefined;
+  const document = documentOf(policy);
+  return {
+    kind: "code",
+    terms: textTerms(text, document ? [document] : [], named),
+  };
+}
+
+const targetsOf = ({ choices }: IamPolicy): Target[] =>
+  choices ? [...choices.who, ...choices.where] : [];
+
 /** The names `policies` call for; each list is read only where one does. */
 export async function namedIn(
   t: Translate,
@@ -183,21 +230,32 @@ export async function namedIn(
 ): Promise<Named> {
   const held = policies.flatMap((policy) => {
     const link = linkOf(policy);
-    return link
-      ? [link.principal, link.resource]
-      : [...textOf(policy).matchAll(TEXT_GRN)].map(([, grn]) => grn);
+    return [
+      ...(link
+        ? [link.principal, link.resource]
+        : [...textOf(policy).matchAll(TEXT_GRN)].map(([, grn]) => grn)),
+      ...targetsOf(policy).flatMap(
+        (target) => target.entity?.grn ?? target.within?.grn ?? [],
+      ),
+    ];
   });
   const types = new Set(held.map((grn) => parseGrn(grn)?.serviceType));
   const documents =
     held.some(isDocument) || policies.some((policy) => documentOf(policy));
   const granted = policies.some((policy) => policy.managedBy === "clusters");
-  const [organization, bots, teams, projects, apps] = await Promise.all([
-    types.has("org") ? getOrg(org) : undefined,
-    types.has("bot") ? orgBots(org) : undefined,
-    types.has("group") ? lookupGroups(org) : undefined,
-    types.has("project") ? lookupProjects(org) : undefined,
-    granted || types.has("installation") ? lookupApps(org) : undefined,
-  ]);
+  const [organization, bots, teams, projects, apps, operators, clusters] =
+    await Promise.all([
+      // Choices name the organization the whole of which they are over.
+      types.has("org") || policies.some((policy) => policy.choices)
+        ? getOrg(org)
+        : undefined,
+      types.has("bot") ? orgBots(org) : undefined,
+      types.has("group") ? lookupGroups(org) : undefined,
+      types.has("project") ? lookupProjects(org) : undefined,
+      granted || types.has("installation") ? lookupApps(org) : undefined,
+      types.has("operator") ? lookupOperators(org) : undefined,
+      types.has("instance") ? connectors(org) : undefined,
+    ]);
   const listed = <T>(found: { status: string; data?: T[] } | undefined) =>
     found?.status === "ok" ? (found.data ?? []) : [];
   // The pages of the tree, those at the top with the bots' memory, and
@@ -231,19 +289,48 @@ export async function namedIn(
     slug === CLUSTER_PROGRAM
       ? t("permissions.link.name.clusterProgram")
       : (appNames.get(slug) ?? t("permissions.link.name.anApp"));
-  return {
-    t,
-    app,
-    person: personNames(t, members),
-    title: (grn) => {
-      const parsed = parseGrn(grn);
-      return parsed ? titles.get(parsed.identifier) : undefined;
-    },
-    thing: (grn) => {
-      const parsed = parseGrn(grn);
-      return parsed?.serviceType === "installation"
-        ? app(parsed.identifier)
-        : things.get(grn);
-    },
+  const person = personNames(t, members);
+  const title = (grn: string) => {
+    const parsed = parseGrn(grn);
+    return parsed ? titles.get(parsed.identifier) : undefined;
   };
+  const thing = (grn: string) => {
+    const parsed = parseGrn(grn);
+    return parsed?.serviceType === "installation"
+      ? app(parsed.identifier)
+      : things.get(grn);
+  };
+  // Each held thing of a kind once, by the name it is said by.
+  const each = (type: string, name: (grn: string) => string | undefined) =>
+    [...new Set(held)].flatMap((grn) => {
+      if (parseGrn(grn)?.serviceType !== type) return [];
+      const said = name(grn);
+      return said === undefined ? [] : [{ grn, name: said }];
+    });
+  const names =
+    organization?.status === "ok"
+      ? {
+          org: {
+            grn: organization.data.grn,
+            name: organization.data.name,
+          },
+          members: each("user", person),
+          teams: each("group", thing),
+          bots: each("bot", thing),
+          projects: each("project", thing),
+          installations: each("installation", thing),
+          operators: listed(operators),
+          clusters: clusters?.clusters ?? [],
+          documents: each("document", (grn) => {
+            const known = title(grn);
+            if (known === undefined) {
+              return t("permissions.link.name.unreadable");
+            }
+            return known === "" ? t("permissions.link.name.untitled") : known;
+          }),
+          actions: [],
+          catalogue: [],
+        }
+      : undefined;
+  return { t, app, person, title, thing, names };
 }

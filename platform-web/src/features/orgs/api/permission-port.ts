@@ -40,7 +40,7 @@ import {
   namedIn,
   ROLE_WORDS,
   ruleName,
-  ruleTerms,
+  ruleSays,
   type Named,
 } from "./rule-name";
 
@@ -93,7 +93,7 @@ function ruleOf(
   return {
     id: policy.id,
     name: ruleName(policy, named),
-    terms: ruleTerms(policy, named),
+    says: ruleSays(policy, named),
     changed: policy.updatedAt
       ? {
           at: policy.updatedAt,
@@ -116,9 +116,13 @@ async function organization(org: string) {
   return found.data;
 }
 
-export async function readRules(
-  org: string,
-): Promise<PermissionAnswer<{ items: Rule[]; mayCreate: boolean }>> {
+export async function readRules(org: string): Promise<
+  PermissionAnswer<{
+    items: Rule[];
+    mayCreate: boolean;
+    names?: EditorNames;
+  }>
+> {
   return answer(async () => {
     const t = translator(await readLocale());
     const [read, may, creatable, members] = await Promise.all([
@@ -133,6 +137,7 @@ export async function readRules(
     return {
       items: read.data.map((policy) => ruleOf(policy, may, named)),
       mayCreate: creatable.length > 0,
+      names: named.names,
     };
   });
 }
