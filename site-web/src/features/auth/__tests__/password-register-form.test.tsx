@@ -4,6 +4,7 @@ import { http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 
 import { PasswordRegisterForm } from "@/features/auth/components/password-register-form";
+import { useConsent } from "@/features/auth/components/consent-boxes";
 import { PASSWORD_MIN_LENGTH } from "@garam/platform-sdk-ts/password-credentials";
 import { enter } from "@/testing/enter";
 import { API_URL } from "@/testing/mocks/handlers";
@@ -18,6 +19,25 @@ const PASSWORD = "correct-horse-battery-staple";
 
 const TOKEN = "invitation-token-nobody-guesses";
 
+/** The form with the consent its card holds. */
+function Form({ invitationToken }: { invitationToken?: string | null }) {
+  return (
+    <PasswordRegisterForm
+      consent={useConsent()}
+      locale="en"
+      invitationToken={invitationToken}
+    />
+  );
+}
+
+/** Checks the two boxes an account asks for. */
+async function agree(
+  user: ReturnType<typeof userEvent.setup>,
+  form: ReturnType<typeof within>,
+) {
+  for (const box of form.getAllByRole("checkbox")) await user.click(box);
+}
+
 /**
  * Registers through the form and answers with what it then shows, and
  * with queries scoped to this render rather than to the document.
@@ -28,12 +48,9 @@ async function register(
   password: string,
 ) {
   const user = userEvent.setup();
-  const form = within(
-    render(
-      <PasswordRegisterForm ageConfirmed locale="en" invitationToken={token} />,
-    ).container,
-  );
+  const form = within(render(<Form invitationToken={token} />).container);
 
+  await agree(user, form);
   await enter(user, form.getByLabelText("Username"), username);
   await enter(user, form.getByLabelText("Password"), password);
   await user.click(form.getByRole("button", { name: "Create account" }));
@@ -91,7 +108,7 @@ describe("password register form", () => {
   });
 
   it("asks for no invitation token", () => {
-    render(<PasswordRegisterForm ageConfirmed locale="en" />);
+    render(<Form />);
 
     expect(screen.queryByLabelText("Invitation token")).toBeNull();
   });
@@ -126,15 +143,8 @@ describe("password register form", () => {
       ),
     );
     const user = userEvent.setup();
-    const form = within(
-      render(
-        <PasswordRegisterForm
-          ageConfirmed
-          locale="en"
-          invitationToken={TOKEN}
-        />,
-      ).container,
-    );
+    const form = within(render(<Form invitationToken={TOKEN} />).container);
+    await agree(user, form);
     expect(form.queryByLabelText("Invitation token")).toBeNull();
     await enter(user, form.getByLabelText("Username"), "alice");
     await enter(user, form.getByLabelText("Password"), PASSWORD);
@@ -161,21 +171,60 @@ describe("password register form", () => {
     expect(form.getByLabelText("Username")).toHaveValue("alice");
   });
 
-  it("states the bounds the action holds, so they are read before a submission", () => {
-    render(<PasswordRegisterForm ageConfirmed locale="en" />);
+  it("says a field's rule once the field is pressed", async () => {
+    const user = userEvent.setup();
+    render(<Form />);
+    const username = "Lowercase letters, digits, hyphens. Cannot be changed.";
+    const password = `At least ${PASSWORD_MIN_LENGTH} characters.`;
+    expect(screen.queryByText(username)).toBeNull();
+    expect(screen.queryByText(password)).toBeNull();
 
-    expect(
-      screen.getByText(
-        "Lowercase letters, digits, hyphens. Cannot be changed.",
+    await user.click(screen.getByLabelText("Username"));
+    expect(screen.getByText(username)).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Password"));
+    expect(screen.getByText(password)).toBeInTheDocument();
+  });
+
+  it("refuses all it can tell at once and moves to the first of it", async () => {
+    let requests = 0;
+    server.use(
+      http.post(`${API_URL}/v1/auth/password/register`, () => {
+        requests += 1;
+        return problem(409, "already_exists", "user: already exists");
+      }),
+    );
+    const user = userEvent.setup();
+    render(<Form />);
+    await enter(user, screen.getByLabelText("Password"), "short");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(screen.getByLabelText("Username")).toHaveFocus();
+    expect(screen.getByLabelText("Username")).toBeInvalid();
+    expect(screen.getByLabelText("Password")).toBeInvalid();
+    for (const box of screen.getAllByRole("checkbox")) {
+      expect(box).toBeInvalid();
+    }
+    expect(screen.getByLabelText("Password")).toHaveValue("short");
+    expect(requests).toBe(0);
+  });
+
+  it("drops the password and nothing else when the API refuses", async () => {
+    server.use(
+      http.post(`${API_URL}/v1/auth/password/register`, () =>
+        problem(409, "already_exists", "user: already exists"),
       ),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(`At least ${PASSWORD_MIN_LENGTH} characters.`),
-    ).toBeInTheDocument();
+    );
+
+    const { form } = await register(null, "alice", PASSWORD);
+
+    expect(form.getByLabelText("Password")).toHaveValue("");
+    for (const box of form.getAllByRole("checkbox")) {
+      expect(box).toBeChecked();
+    }
   });
 
   it("names every field with a label and never with a placeholder", () => {
-    render(<PasswordRegisterForm ageConfirmed locale="en" />);
+    render(<Form />);
 
     for (const name of ["Username", "Password"]) {
       expect(screen.getByLabelText(name)).not.toHaveAttribute("placeholder");

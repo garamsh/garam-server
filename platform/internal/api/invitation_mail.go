@@ -35,14 +35,6 @@ func (s *Server) WithMail(m InvitationMail) *Server {
 	return s
 }
 
-// WithSignInAddresses keeps the address each user's provider verified
-// at sign-in, which an invitation mailed to another address is refused
-// against (ADR-0359).
-func (s *Server) WithSignInAddresses(store mail.SignInAddressStore) *Server {
-	s.signInAddresses = store
-	return s
-}
-
 // invitationMailTimeout bounds the mail service's part of the request
 // that creates the invitation.
 const invitationMailTimeout = 20 * time.Second

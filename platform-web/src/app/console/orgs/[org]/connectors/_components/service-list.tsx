@@ -126,7 +126,7 @@ export function ServiceList({
           line={appDescription(t, app) || t("apps.noDescription")}
           end={
             app.installed === undefined ? null : app.installed ? (
-              <StatusDot tone="ok" label={t("apps.installed")} />
+              <StatusDot tone="ok" label={t("connections.connected")} />
             ) : canInstall ? (
               <InstallDialog org={org} app={app} projects={projects} />
             ) : (

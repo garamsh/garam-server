@@ -53,26 +53,8 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if s.signIns == nil {
-		writeError(w, errSignInsUnconfigured)
-		return
-	}
-	if s.emailSignUp != nil {
-		writeError(w, authn.ErrEmailRequired)
-		return
-	}
-	if body.AgeConfirmed == nil || !*body.AgeConfirmed {
-		writeError(w, authn.ErrAgeUnconfirmed)
-		return
-	}
-	signIn, err := authn.UsernameSignIn(body.Username)
+	signIn, err := s.checkRegistration(body)
 	if err != nil {
-		writeError(w, err)
-		return
-	}
-	// Refused before the claim, so a password that cannot register
-	// never holds the invitation a valid request could have spent.
-	if err := authn.CheckNewPassword(authn.Password(body.Password)); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -94,7 +76,7 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identify(r, u)
-	if err := s.startSession(w, r, u); err != nil {
+	if err := s.startSession(w, r, u, signIn.Kind); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -120,6 +102,28 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// checkRegistration is what a registration says by itself, refused
+// before the claim, so a request that cannot register never holds the
+// invitation a valid one could have spent. It answers the way the account
+// is to sign in.
+func (s *Server) checkRegistration(body apigen.PasswordRegistration) (authn.SignIn, error) {
+	var none authn.SignIn
+	if s.signIns == nil {
+		return none, errSignInsUnconfigured
+	}
+	if s.emailSignUp != nil {
+		return none, authn.ErrEmailRequired
+	}
+	if body.AgeConfirmed == nil || !*body.AgeConfirmed {
+		return none, authn.ErrAgeUnconfirmed
+	}
+	signIn, err := authn.UsernameSignIn(body.Username)
+	if err != nil {
+		return none, err
+	}
+	return signIn, authn.CheckNewPassword(authn.Password(body.Password))
+}
+
 // registerOpen creates an account no invitation admits, signs it in and
 // answers it with no membership (ADR-0353). Nothing gates the request,
 // so it records a sign-up from the client's address before the verifier
@@ -129,21 +133,7 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 // (ADR-0030's shape), in a table of the sign-ups' own so filling it
 // sheds no password sign-in.
 func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, signIn authn.SignIn, body apigen.PasswordRegistration) {
-	ctx := r.Context()
-	if s.signUps == nil {
-		writeError(w, errSignUpUnconfigured)
-		return
-	}
-	attempt, err := randomHex(16)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := s.signUps.Record(ctx, attempt, s.cfg.Proxies.clientOf(r)); err != nil {
-		writeError(w, err)
-		return
-	}
-	u, err := s.createPasswordAccount(ctx, signIn, body)
+	u, err := s.signUpOpen(r, signIn, body)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -151,7 +141,7 @@ func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, signIn aut
 	identify(r, u)
 	// Like a provider's first sign-in, an account in no organization
 	// waits for no mark: no decision here reads it until it joins one.
-	if err := s.startSession(w, r, u); err != nil {
+	if err := s.startSession(w, r, u, signIn.Kind); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -159,6 +149,23 @@ func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, signIn aut
 	writeJSON(w, http.StatusCreated, apigen.PasswordRegistrationResult{
 		User: apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname},
 	})
+}
+
+// signUpOpen records a sign-up from r's client in the sign-ups' own
+// bounds and then makes the account.
+func (s *Server) signUpOpen(r *http.Request, signIn authn.SignIn, body apigen.PasswordRegistration) (*user.User, error) {
+	ctx := r.Context()
+	if s.signUps == nil {
+		return nil, errSignUpUnconfigured
+	}
+	attempt, err := randomHex(16)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.signUps.Record(ctx, attempt, s.cfg.Proxies.clientOf(r)); err != nil {
+		return nil, err
+	}
+	return s.createPasswordAccount(ctx, signIn, body)
 }
 
 // createPasswordAccount makes the account signIn is to lead to, with its
@@ -246,7 +253,7 @@ func (s *Server) LoginPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	signedIn, err := s.verifyPassword(r, body.Username, authn.Password(body.Password))
+	signedIn, err := s.verifyPassword(r, browserToken(r), body.Username, authn.Password(body.Password))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -258,12 +265,17 @@ func (s *Server) LoginPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := s.sessions.CreateByPassword(r.Context(), token, authn.NewSession(u.GRN, s.cfg.SessionTTL), signedIn.held); err != nil {
+	if err := s.sessions.CreateByPassword(r.Context(), token, s.newSession(u.GRN, signedIn.signIn.Kind), signedIn.held); err != nil {
 		writeError(w, err)
 		return
 	}
 	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
 	s.keepBrowser(w, r, signedIn.signIn)
+	address := ""
+	if signedIn.signIn.Kind == authn.SignInEmail {
+		address = body.Username
+	}
+	s.keepAddress(w, r, token, address)
 	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname})
 }
 
@@ -354,7 +366,7 @@ type verified struct {
 // credential belongs to leave by the same return with the same error:
 // they are one answer, because telling them apart publishes the
 // account list (ADR-0041).
-func (s *Server) verifyPassword(r *http.Request, typed string, p authn.Password) (*verified, error) {
+func (s *Server) verifyPassword(r *http.Request, held, typed string, p authn.Password) (*verified, error) {
 	if s.signIns == nil {
 		return nil, errSignInsUnconfigured
 	}
@@ -374,7 +386,7 @@ func (s *Server) verifyPassword(r *http.Request, typed string, p authn.Password)
 	// whether the computation happens at all (ADR-0041). An absent
 	// account is counted as one that is there.
 	counted := authn.NewSignInAttempt(attempt, s.cfg.Proxies.clientOf(r), name)
-	if browser, known := s.knownBrowser(r, signIn); known {
+	if browser, known := s.knownToken(r.Context(), held, signIn); known {
 		counted = authn.NewKnownAttempt(attempt, browser, name)
 	}
 	if err := s.attempts.Record(r.Context(), counted); err != nil {
@@ -454,19 +466,20 @@ func (s *Server) upgradeVerifier(r *http.Request, g grn.GRN, held authn.Verifier
 	return fresh, nil
 }
 
-// startSession issues a session for u and sets the session cookie. It
-// is what a password sign-in shares with the OAuth callback: a
-// password authenticates and does not become a session mechanism of
-// its own (ADR-0005).
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *user.User) error {
+// startSession issues a session for u, who signed in by by, and sets the
+// session cookie. It is what a password sign-in shares with the OAuth
+// callback: a password authenticates and does not become a session
+// mechanism of its own (ADR-0005).
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *user.User, by authn.SignInKind) error {
 	token, err := authn.NewToken()
 	if err != nil {
 		return err
 	}
-	if err := s.sessions.Create(r.Context(), token, authn.NewSession(u.GRN, s.cfg.SessionTTL)); err != nil {
+	if err := s.sessions.Create(r.Context(), token, s.newSession(u.GRN, by)); err != nil {
 		return err
 	}
 	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
+	s.keepAddress(w, r, token, "")
 	return nil
 }
 

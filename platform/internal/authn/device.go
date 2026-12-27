@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/lib/grn"
 )
 
 // The device grant's bounds (RFC 8628, ADR-0120).
@@ -119,8 +118,9 @@ type DeviceStore interface {
 	// it is not empty, is what the CLI said it runs on.
 	Issue(ctx context.Context, grant DeviceGrant, clientName string) error
 	// Decide approves or denies the live, undecided authorization
-	// userCode names, as user, or returns ErrDeviceCodeNotPending.
-	Decide(ctx context.Context, userCode string, user grn.GRN, approve bool) error
+	// userCode names, as the person of on, or returns
+	// ErrDeviceCodeNotPending. The session it opens came by the way on did.
+	Decide(ctx context.Context, userCode string, on *Session, approve bool) error
 	// Poll reads the authorization deviceCode names, and for an
 	// approved one opens its CLI session under tokens and spends the
 	// authorization in the same transaction, so a code is redeemed

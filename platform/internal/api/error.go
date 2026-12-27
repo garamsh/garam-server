@@ -245,6 +245,11 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 		owned := ownedToAPI(alone.Organizations)
 		body.Organizations = &owned
 	}
+	var elsewhere *authn.ErrAccountElsewhere
+	if errors.As(err, &elsewhere) {
+		accounts := kindsToAPI(elsewhere.Kinds)
+		body.Accounts = &accounts
+	}
 	var full *document.FilesFullError
 	if errors.As(err, &full) {
 		left := full.Usage.Left()

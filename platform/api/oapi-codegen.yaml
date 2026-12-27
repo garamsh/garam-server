@@ -9,10 +9,4 @@ output-options:
   # Operations of the pinned API that no handler serves yet. The pull
   # request that serves one takes its line away.
   exclude-operation-ids:
-    - createAppSession
-    - getHeldSignIn
-    - createAccountOfHeldSignIn
-    - listMySignIns
-    - addMySignIn
-    - removeMySignIn
     - receiveAppleNotification

@@ -118,8 +118,10 @@ decides it. The platform's database holds none of it, and
 - **Kept by the policy service, in its own database,** because every
   decision passes it.
 - **Every write of a policy** (created, version added, activated,
-  rolled back, removed) is recorded in the transaction of the write and
-  kept as long as its organization exists.
+  rolled back, renamed, deactivated, removed) is recorded in the
+  transaction of the write and kept as long as its organization
+  exists. The read takes the writes of one policy alone where asked
+  ([ADR-0456](./adr/0456-the-policy-service-renames-and-stops-a-stored-policy-and-answers-several-actions-at-once.md)).
 - **Every denial** is recorded and removed 90 days after its last
   occurrence. An allowed decision is not recorded, and neither is a
   denied probe: a question a caller states it asked to decide what to
@@ -144,7 +146,9 @@ decides it. The platform's database holds none of it, and
   Identical trials of an hour collapse, an organization holds at most
   10,000, a new one past that taking the place of the oldest, and they
   go after 90 days or with the organization. A platform leaves out a
-  record of a kind it does not know.
+  record of a kind it does not know. Each action `TestPermissions`
+  answers is one such record, both decisions today's where it was asked
+  with no draft (ADR-0456).
 - **Recording a denial does not decide it.** The answer stands when
   the record cannot be written, and the failure is logged and counted.
 - **A caller denying in a loop is bounded.** Identical denials in an
@@ -174,13 +178,16 @@ A password change is a row of `audit_account_events`: `password_changed`
 where the person gave the current one, and `password_reset` where a
 mailed code replaced it (garam ADR-0421). So are asking for the
 account's deletion, `deletion_requested`, and taking it back,
-`deletion_cancelled` (garam ADR-0420). Erasing the account deletes these
-rows and leaves one, `deleted`, by which an account is erased again
-where a backup brings it back
+`deletion_cancelled` (garam ADR-0420), and adding a way to sign in and
+taking one off, `sign_in_added` and `sign_in_removed`, with the kind of
+the way (garam ADR-0462). Erasing the
+account deletes these rows and leaves one, `deleted`, by which an
+account is erased again where a backup brings it back
 ([deployment-needs.md](./deployment-needs.md) §Restoring a backup). A
 row is written in the transaction of the change: the account and what
-changed, never a password or a verifier. It names no organization and no
-route reads it yet
+changed, never a password or a verifier. It names no organization.
+`GET /v1/me` tells the account's sign-ins of the last two for thirty
+days, and no route reads the rest yet
 ([ADR-0378](./adr/0378-a-person-changes-their-own-password-from-a-browser-session-and-every-other-sign-in-ends.md)).
 
 ## Rationale

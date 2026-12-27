@@ -20,7 +20,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
-	mailpg "github.com/garamsh/garam-server/platform/internal/mail/postgres"
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
@@ -64,13 +63,12 @@ func TestSignInStore_WritesAnAccountWholeOrNotAtAll(t *testing.T) {
 	a := accountToMake(t, signIn)
 	a.Verifier, err = authn.NewVerifier("correct horse battery")
 	require.NoError(t, err)
-	address := addressHash(t, "ada@example.com")
-	a.Address = &address
+	a.Address = &authn.VerifiedAddress{Hash: addressHash(t, "ada@example.com")}
 	require.NoError(t, s.CreateAccount(ctx, a))
 	found, err := s.Find(ctx, signIn)
 	require.NoError(t, err)
 	assert.Equal(t, a.User.GRN, found)
-	for _, table := range []string{"password_credentials", "sign_in_addresses", "user_sign_ins"} {
+	for _, table := range []string{"password_credentials", "user_sign_ins"} {
 		assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM `+table+` WHERE user_grn = $1`, found.String()), table)
 	}
 
@@ -81,7 +79,7 @@ func TestSignInStore_WritesAnAccountWholeOrNotAtAll(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM password_credentials`))
 
 	require.NoError(t, userpg.New(p).Delete(ctx, found))
-	for _, table := range []string{"password_credentials", "sign_in_addresses", "user_sign_ins"} {
+	for _, table := range []string{"password_credentials", "user_sign_ins"} {
 		assert.Zero(t, countRows(t, p, `SELECT count(*) FROM `+table), table)
 	}
 	_, err = s.Find(ctx, signIn)
@@ -133,11 +131,11 @@ type googleStub struct{ stubProvider }
 func (googleStub) Name() string { return "google" }
 
 func (googleStub) Exchange(_ context.Context, code, _ string) (*authn.Identity, error) {
-	return &authn.Identity{Subject: code, VerifiedEmail: "ada@example.com"}, nil
+	return &authn.Identity{Subject: code, VerifiedEmail: "ada@example.com", EmailVouched: true}, nil
 }
 
 // TestOauthCallback_AgainstPostgres: a first sign-in without the age
-// confirmed writes nothing; of several at once with it, one account is
+// confirmed holds it and writes nothing else; of several at once with it, one account is
 // made and all sign in to it; and once its user is deleted the same
 // person gets another identifier.
 func TestOauthCallback_AgainstPostgres(t *testing.T) {
@@ -147,7 +145,7 @@ func TestOauthCallback_AgainstPostgres(t *testing.T) {
 		authnpg.NewSessionStore(p), authnpg.NewOAuthStateStore(p), authnpg.NewPasswordCredentialStore(p),
 		authnpg.NewPasswordAttemptStore(p), []authn.Provider{googleStub{}}, nil, nil, api.Config{SessionTTL: time.Hour}).
 		WithSignIns(authnpg.NewSignInStore(p)).
-		WithSignInAddresses(mailpg.New(p)))
+		WithHeldSignIns(authnpg.NewHeldSignInStore(p)))
 	callback := func(form string) *http.Request {
 		login := httptest.NewRequest(http.MethodPost, "/v1/auth/login/google", strings.NewReader(form))
 		login.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -170,8 +168,8 @@ func TestOauthCallback_AgainstPostgres(t *testing.T) {
 
 	rec := answer(callback("next=%2Fconsole%2Finvitations%2Ftok-1"))
 	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
-	assert.Equal(t, "/register?age=required&next=%2Fconsole%2Finvitations%2Ftok-1", rec.Header().Get("Location"))
-	for _, table := range []string{"users", "user_sign_ins", "sessions", "sign_in_addresses", "oauth_states"} {
+	assert.Equal(t, "/register/finish", rec.Header().Get("Location"))
+	for _, table := range []string{"users", "user_sign_ins", "sessions", "oauth_states"} {
 		assert.Zero(t, countRows(t, p, `SELECT count(*) FROM `+table), table)
 	}
 
@@ -191,7 +189,7 @@ func TestOauthCallback_AgainstPostgres(t *testing.T) {
 	all.Wait()
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM users`))
 	assert.Equal(t, together, countRows(t, p, `SELECT count(*) FROM sessions s JOIN user_sign_ins w USING (user_grn)`))
-	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM sign_in_addresses`))
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM user_sign_ins WHERE address_hash IS NOT NULL`))
 	first := accountOf(t, p, "User")
 	assert.NotContains(t, first, subject)
 
@@ -256,7 +254,9 @@ func TestMigration000218_KeepsWhoSignsInHow(t *testing.T) {
 	require.NoError(t, m.Migrate(218), "and up again")
 	check()
 
-	require.NoError(t, authnpg.NewSignInStore(p).CreateAccount(ctx, accountToMake(t, googleSignIn(t, "7"))))
+	since := accountToMake(t, googleSignIn(t, "7"))
+	execSQL(t, p, `INSERT INTO users (grn, nickname, created_at, updated_at) VALUES ($1, 'Ada', now(), now())`, since.User.GRN.String())
+	execSQL(t, p, `INSERT INTO user_sign_ins (kind, value_hash, user_grn, created_at) VALUES ('google', $1, $2, now())`, since.SignIn.Hash[:], since.User.GRN.String())
 	require.ErrorContains(t, m.Migrate(217), "000218 cannot be undone")
 	assert.Equal(t, len(ways)+1, countRows(t, p, `SELECT count(*) FROM user_sign_ins`))
 }

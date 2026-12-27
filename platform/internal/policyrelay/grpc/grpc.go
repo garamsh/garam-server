@@ -11,7 +11,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
-	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/app"
 	feedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/wire"
@@ -396,14 +396,17 @@ func protoBody(b policyrelay.Body) (*policyv1.PolicyBody, error) {
 	return nil, errorx.New(errorx.KindInvalidArgument, "policy kind is not role-link, guardrail or permit")
 }
 
-func protoRole(r org.Role) (policyv1.Role, error) {
+func protoRole(r policyrelay.Role) (policyv1.Role, error) {
+	// The worker role and the bot scope have no arm: the platform's own
+	// bot links are the feed's to write, not the relay's.
 	switch r {
-	case org.RoleOwner:
+	case policyrelay.RoleOwner:
 		return policyv1.Role_ROLE_OWNER, nil
-	case org.RoleAdmin:
+	case policyrelay.RoleAdmin:
 		return policyv1.Role_ROLE_ADMIN, nil
-	case org.RoleMember:
+	case policyrelay.RoleMember:
 		return policyv1.Role_ROLE_MEMBER, nil
+	case policyrelay.RoleWorker:
 	}
 	return 0, errorx.New(errorx.KindInvalidArgument, "org: unknown role")
 }
@@ -414,6 +417,7 @@ func protoScope(s policyrelay.Scope) (policyv1.RoleScope, error) {
 		return policyv1.RoleScope_ROLE_SCOPE_ORGANIZATION, nil
 	case policyrelay.ScopeTeamOrProject:
 		return policyv1.RoleScope_ROLE_SCOPE_TEAM_OR_PROJECT, nil
+	case policyrelay.ScopeBot:
 	}
 	return 0, errorx.New(errorx.KindInvalidArgument, "role link scope is not organization or team-or-project")
 }
@@ -456,14 +460,16 @@ func bodyOf(pb *policyv1.PolicyBody) (policyrelay.Body, error) {
 // exhaustively: a value the platform does not know, or one left
 // unspecified, is the service's fault and never a value the spec's
 // enums forbid.
-func roleOf(r policyv1.Role) (org.Role, error) {
+func roleOf(r policyv1.Role) (policyrelay.Role, error) {
 	switch r {
 	case policyv1.Role_ROLE_OWNER:
-		return org.RoleOwner, nil
+		return policyrelay.RoleOwner, nil
 	case policyv1.Role_ROLE_ADMIN:
-		return org.RoleAdmin, nil
+		return policyrelay.RoleAdmin, nil
 	case policyv1.Role_ROLE_MEMBER:
-		return org.RoleMember, nil
+		return policyrelay.RoleMember, nil
+	case policyv1.Role_ROLE_WORKER:
+		return policyrelay.RoleWorker, nil
 	case policyv1.Role_ROLE_UNSPECIFIED:
 	}
 	return "", errorx.New(errorx.KindInternal, "policy service answered a role link of no role")
@@ -475,6 +481,8 @@ func scopeOf(s policyv1.RoleScope) (policyrelay.Scope, error) {
 		return policyrelay.ScopeOrganization, nil
 	case policyv1.RoleScope_ROLE_SCOPE_TEAM_OR_PROJECT:
 		return policyrelay.ScopeTeamOrProject, nil
+	case policyv1.RoleScope_ROLE_SCOPE_BOT:
+		return policyrelay.ScopeBot, nil
 	case policyv1.RoleScope_ROLE_SCOPE_UNSPECIFIED:
 	}
 	return "", errorx.New(errorx.KindInternal, "policy service answered a role link of no scope")
@@ -517,14 +525,37 @@ func policyOf(p *policyv1.PolicySummary) (policyrelay.Policy, error) {
 	if err != nil {
 		return policyrelay.Policy{}, err
 	}
-	var managedBy policyrelay.ManagedBy
-	// The service takes this prefix from the platform alone, so no
-	// person's policy carries it.
-	if strings.HasPrefix(id, feedgrpc.SharePrefix) {
-		managedBy = policyrelay.ManagedByDocuments
-	}
 	return policyrelay.Policy{
 		ID: id, Name: p.GetName(), Kind: kind, Status: status,
-		DefaultVersion: p.GetDefaultVersion(), ManagedBy: managedBy,
+		DefaultVersion: p.GetDefaultVersion(), ManagedBy: managedBy(id),
 	}, nil
+}
+
+// managedPrefixes is what each identifier the platform derives begins
+// with, by who writes it. A policy a person writes is named by
+// policyrelay.NewID, `p-`, so none begins with any of them.
+var managedPrefixes = []struct {
+	prefix string
+	by     policyrelay.ManagedBy
+}{
+	{feedgrpc.SharePrefix, policyrelay.ManagedByDocuments},
+	{"link-owner-", policyrelay.ManagedByMembers},
+	{"link-admin-", policyrelay.ManagedByMembers},
+	{"link-member-", policyrelay.ManagedByMembers},
+	{"link-scoped-", policyrelay.ManagedByMembers},
+	{"link-team-", policyrelay.ManagedByMembers},
+	{"link-worker-", policyrelay.ManagedByBots},
+	{"link-bot-owner-", policyrelay.ManagedByBots},
+	{app.GrantPrefix, policyrelay.ManagedByClusters},
+}
+
+// managedBy reads from a policy's identifier what the platform wrote it
+// for, so a policy stored before is read as one written now.
+func managedBy(id string) policyrelay.ManagedBy {
+	for _, m := range managedPrefixes {
+		if strings.HasPrefix(id, m.prefix) {
+			return m.by
+		}
+	}
+	return ""
 }

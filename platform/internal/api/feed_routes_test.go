@@ -98,6 +98,7 @@ var feedClassification = map[string]string{
 	"updateProject":    waitsForDelivery + " when the body writes roles",
 	"registerPassword": waitsForDelivery, "acceptInvitation": waitsForDelivery,
 	"oauthCallback":    waitsForDelivery + " when it created the user",
+	"createAppSession": waitsForDelivery + " when a provider's ID token created the user",
 	"registerOperator": waitsForDelivery, "deleteOperator": waitsForDelivery,
 	"writeOperatorDelegation": waitsForDelivery, "endOperatorDelegation": waitsForDelivery,
 
@@ -120,6 +121,9 @@ var feedClassification = map[string]string{
 	"switchOffBot":                     "writes bot_switch_offs, which no trigger watches",
 	"switchOnBot":                      "writes bot_switch_offs, which no trigger watches",
 	"updateMyPreferences":              "writes users.preferences, which no trigger watches",
+	"addMySignIn":                      "writes user_sign_ins, password_credentials, held_sign_ins and audit_account_events, which no trigger watches",
+	"removeMySignIn":                   "writes user_sign_ins, password_credentials, sessions, device_authorizations and audit_account_events, which no trigger watches",
+	"createAccountOfHeldSignIn":        waitsForDelivery + " when it created the user",
 	"changeMyPassword":                 "writes password_credentials, sessions, device_authorizations and audit_account_events, which no trigger watches",
 	"requestBotRegistration":           "writes registered_bots, which no trigger watches (ADR-0251)",
 	"reviseBotSoul":                    "writes registered_bots, which no trigger watches (ADR-0251)",

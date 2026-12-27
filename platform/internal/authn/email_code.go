@@ -151,15 +151,19 @@ type EmailCodeStore interface {
 	Try(ctx context.Context, flow EmailFlow, address mail.Address, code EmailCode) error
 	// GiveBack returns the try of a right code that changed nothing.
 	GiveBack(ctx context.Context, flow EmailFlow) error
-	// SignUp makes a, whose way to sign in is address, and the session s of
-	// token, and spends every code of address, all or nothing. It answers
+	// SignUp makes a, whose way to sign in is address, and the session of
+	// open, and spends every code of address, all or nothing. It answers
 	// ErrCodeRejected where flow's code was spent meanwhile and
 	// ErrSignInTaken where address has an account.
-	SignUp(ctx context.Context, flow EmailFlow, address mail.Address, a Account, token string, s *Session) error
-	// Reset writes fresh as the password of the user of s, ends every
-	// sign-in of theirs, forgets the browsers known for it, makes s for token, spends every code of address and
+	SignUp(ctx context.Context, flow EmailFlow, address mail.Address, a Account, open Opening) error
+	// Reset writes fresh as the password of the user of open, ends every
+	// sign-in of theirs, forgets the browsers known for it, makes open's session, spends every code of address and
 	// records the change, all or nothing. It answers ErrCodeRejected where
-	// flow's code was spent meanwhile and ErrAccountAbsent where the user is
-	// gone.
-	Reset(ctx context.Context, flow EmailFlow, address mail.Address, fresh Verifier, token string, s *Session) error
+	// flow's code was spent meanwhile, ErrAccountAbsent where the user is
+	// gone and what CheckReset does, and has changed nothing then.
+	Reset(ctx context.Context, flow EmailFlow, address mail.Address, fresh Verifier, open Opening) error
+	// Add is SignInStore.Add for a, whose way is address, and spends every
+	// code of address with it. It answers ErrCodeRejected where flow's code
+	// was spent meanwhile.
+	Add(ctx context.Context, flow EmailFlow, address mail.Address, on *Session, a SignInAddition) error
 }

@@ -165,7 +165,9 @@ describe("the access log", () => {
 
     expect(screen.queryByText("Bot: host")).not.toBeInTheDocument();
     await user.click(
-      screen.getByRole("button", { name: "Show 1 checks made by connectors" }),
+      screen.getByRole("button", {
+        name: "Show checks made by connectors (1)",
+      }),
     );
     expect(screen.getByText("Bot: host")).toBeInTheDocument();
   });

@@ -16,6 +16,7 @@ const SAME = new Set([
   "skills.version",
   // Mockup 14 keeps these names in English in the Korean screens.
   "cowork.title",
+  "home.documents.link",
   "cowork.pageTitle",
   "cowork.cards",
   "cowork.table",
@@ -61,12 +62,14 @@ describe("the message catalogue", () => {
       "agentPage.new.download",
       "console.deletion.pc",
       "shell.mybots.howto",
+      "shell.mybots.download",
       "shell.mybots.deleteLine",
       "seat.request.onDesktop",
       "seat.request.onApp",
       "seat.request.download",
       "seat.approve.older",
       "library.mine.desktop",
+      "library.mine.download",
     ]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)

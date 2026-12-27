@@ -7,6 +7,7 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.subject": "이 조직의 정책",
   "permissions.create": "정책 만들기",
   "permissions.empty": "정책이 없습니다",
+  "permissions.managedNote": "공유, 구성원, 봇, 커넥터가 만든 규칙입니다",
   "permissions.col.kind": "종류",
   "permissions.col.defaultVersion": "기본 버전",
   "permissions.kind.role-link": "역할 연결",

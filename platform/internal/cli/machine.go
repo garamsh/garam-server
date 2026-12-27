@@ -200,7 +200,11 @@ func serveMachine(cmd *cobra.Command) error {
 
 	// A connector asks this listener for an app connection's token, so
 	// it reads the connections as `serve api` does (garam ADR-0344).
-	connections, err := connectionService(pool, obs.logger)
+	connectionKey, err := connectionSealer()
+	if err != nil {
+		return err
+	}
+	connections, err := connectionService(pool, connectionKey, obs.logger)
 	if err != nil {
 		return err
 	}

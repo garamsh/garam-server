@@ -26,12 +26,16 @@ vi.mock("next/headers", async () => {
   };
 });
 
+const path = vi.hoisted(() => ({ current: "/console/orgs" }));
+vi.mock("next/navigation", () => ({ usePathname: () => path.current }));
+
 /** What the server draws for a request made now. */
-async function draw() {
-  return (await TermsLine()) ?? <></>;
+async function draw(place: "menu" | "top" = "top") {
+  return (await TermsLine({ place })) ?? <></>;
 }
 
 beforeEach(() => {
+  path.current = "/console/orgs";
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-26T12:00:00+09:00"));
   requestHeaders.set("accept-language", "ko");
@@ -113,6 +117,28 @@ describe("the line about new terms", () => {
     vi.setSystemTime(new Date("2027-01-04T00:00:00+09:00"));
     render(await draw());
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it.each(["/console/orgs/acme", "/console/orgs/acme/chat", "/console/chat"])(
+    "stands on top of the first screen %s",
+    async (at) => {
+      path.current = at;
+
+      render(await draw());
+
+      expect(screen.getByRole("link", { name: "새 약관" })).toBeInTheDocument();
+    },
+  );
+
+  it("stands on no other screen's top, and in the menu on every one", async () => {
+    path.current = "/console/orgs/acme/permissions";
+
+    const top = render(await draw());
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    top.unmount();
+
+    render(await draw("menu"));
+    expect(screen.getByRole("link", { name: "새 약관" })).toBeInTheDocument();
   });
 
   it("is drawn the same by the server and the browser's first render", async () => {

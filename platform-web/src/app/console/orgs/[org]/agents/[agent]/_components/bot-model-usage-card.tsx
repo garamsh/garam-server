@@ -3,7 +3,7 @@ import type { BotModelUsageMonth, RefusableRead } from "@/features/orgs";
 import type { Locale } from "@/lib/locale";
 import type { Translate } from "@/lib/messages";
 
-import { Section } from "../../../../../_components/section";
+import { OverviewRow } from "./overview-row";
 
 /**
  * An org bot's model usage this month, by model and route, as its
@@ -82,12 +82,8 @@ export function BotModelUsageCard({
     );
   };
   return (
-    <Section
-      region
-      className="rounded-xl border bg-card p-4"
-      title={t("botModelUsage.title")}
-    >
+    <OverviewRow title={t("botModelUsage.title")}>
       <div className="flex flex-col gap-3">{body()}</div>
-    </Section>
+    </OverviewRow>
   );
 }

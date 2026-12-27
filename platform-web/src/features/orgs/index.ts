@@ -190,7 +190,11 @@ export {
   type OrgMailList,
 } from "./api/org-mail";
 export type { ListHow } from "./api/every-org";
-export { lookupChatCards, type ChatCard } from "./api/chat-cards";
+export {
+  listMyChatCards as lookupMyChatCards,
+  lookupChatCards,
+  type ChatCard,
+} from "./api/chat-cards";
 export { lookupBotAccess, type BotAccess } from "./api/bot-access";
 export {
   lookupOrgEvents,
@@ -243,7 +247,11 @@ export {
   type CoworkRoomMessage,
   type CoworkTeam,
 } from "./api/cowork";
-export { tasksServed } from "./api/cowork-tasks-reads";
+export {
+  listMyTasks as lookupMyTasks,
+  listQuestions as lookupQuestions,
+  tasksServed,
+} from "./api/cowork-tasks-reads";
 export {
   getPublishedPage,
   lookupCoworkSharing,

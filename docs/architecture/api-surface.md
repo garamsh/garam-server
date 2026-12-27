@@ -380,6 +380,11 @@ credential, so the answer is served where none is needed
 names the dependency and nothing more, because an error's own text
 would otherwise reach a caller that proved nothing.
 
+**The chat's origin.** Decided and not built: `garam chat` forwards to
+this listener the routes of a person's devices with a bearer made of its
+own cookie, for a session of kind `chat` that no other route reads
+([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
+
 ## What decides the rest
 
 Admission says who is calling. What they may do is decided after it,
@@ -853,8 +858,9 @@ password sign-in (`platform/internal/api/return_path.go`,
 bytes and is tested on both sides against one table, garam's
 `api/return-path-vectors.json`, which the platform reads at the pinned
 garam version. What is kept
-is held on the login's `oauth_states` row: the console path, and whether
-the person confirmed their age (`ageConfirmed`). It is spent
+is held on the login's `oauth_states` row: the console path, whether
+the person confirmed their age (`ageConfirmed`), and the sign-in a login
+that adds a way was started on (`add`, garam ADR-0462). It is spent
 with the state by the callback that completes and expires with it. The
 callback redirects to it, checked again, or to `/console`, and no answer
 repeats it. A cross-site form can start such a login, and the most it

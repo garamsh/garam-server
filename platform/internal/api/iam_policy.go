@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
-	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -208,7 +207,7 @@ func relayBody(in apigen.IamPolicyBody) (policyrelay.Body, error) {
 			return policyrelay.Body{}, errorx.Wrap(err, "role link resource is not a GRN", errorx.KindInvalidArgument)
 		}
 		body.Link = &policyrelay.RoleLink{
-			Role: org.Role(l.Role), Scope: policyrelay.Scope(l.Scope),
+			Role: policyrelay.Role(l.Role), Scope: policyrelay.Scope(l.Scope),
 			Principal: principal, Resource: resource,
 		}
 	}

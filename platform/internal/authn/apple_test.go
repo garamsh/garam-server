@@ -314,19 +314,20 @@ func TestAppleProvider_FormNickname(t *testing.T) {
 }
 
 // TestAppleProvider_ExchangeVerifiedEmail: Apple sends email_verified
-// as a boolean or a string, and a private relay address verifies
-// nothing an invitation is mailed to.
+// as a boolean or a string, and a private relay address is told
+// apart: nobody mails an invitation to it.
 func TestAppleProvider_ExchangeVerifiedEmail(t *testing.T) {
 	cases := []struct {
 		email    string
 		verified any
 		want     string
+		relayed  bool
 	}{
-		{"ada@example.com", true, "ada@example.com"},
-		{"ada@example.com", "true", "ada@example.com"},
-		{"ada@example.com", "false", ""},
-		{"ada@example.com", nil, ""},
-		{"x7k2p9q4mz@privaterelay.appleid.com", true, ""},
+		{"ada@example.com", true, "ada@example.com", false},
+		{"ada@example.com", "true", "ada@example.com", false},
+		{"ada@example.com", "false", "", false},
+		{"ada@example.com", nil, "", false},
+		{"x7k2p9q4mz@privaterelay.appleid.com", true, "x7k2p9q4mz@privaterelay.appleid.com", true},
 	}
 	for _, c := range cases {
 		issuer := newFakeIssuer(t)
@@ -341,5 +342,7 @@ func TestAppleProvider_ExchangeVerifiedEmail(t *testing.T) {
 		identity, err := p.Exchange(context.Background(), "code", appleTestVerifier)
 		require.NoError(t, err)
 		assert.Equal(t, c.want, identity.VerifiedEmail, "%s %v", c.email, c.verified)
+		assert.Equal(t, c.relayed, identity.EmailRelayed, "%s %v", c.email, c.verified)
+		assert.Equal(t, c.want != "", identity.EmailVouched, "%s %v", c.email, c.verified)
 	}
 }

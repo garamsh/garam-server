@@ -60,10 +60,10 @@ func (c *codes) OpenOfSignIn(_ context.Context, signIn, _ string) (*authn.Sessio
 }
 
 func (c *codes) OpenDevice(_ context.Context, u grn.GRN, client, key, deviceName string, signedIn time.Time,
-	tokens authn.CLITokens) (*authn.Session, error) {
+	signedInBy authn.SignInKind, tokens authn.CLITokens) (*authn.Session, error) {
 	opened := &authn.Session{ID: "native-session", User: u, Kind: authn.SessionCLI, Name: client,
 		CreatedAt: noon, ExpiresAt: tokens.AccessExpiresAt, RefreshExpiresAt: tokens.RefreshExpiresAt,
-		Key: key, DeviceName: deviceName}
+		Key: key, DeviceName: deviceName, SignedInBy: signedInBy}
 	c.opened = append(c.opened, opened)
 	c.signedIn = append(c.signedIn, signedIn)
 	return opened, nil

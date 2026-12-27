@@ -1,24 +1,16 @@
 #!/bin/sh
-# affected prints the modules a change can affect, each with the reason
-# it was chosen (ci.md §One entry point per task, #1661): the modules
-# whose files the change touches, every module depending on one of
-# those, and every module when the change touches a file the root owns
-# or one it cannot place. A file under docs/ selects the gate of a
-# module that reads it. The modules and the edges no workspace file
-# declares are tooling/ci/modules; the rest are read from go.work's
-# go.mod files and from pnpm `workspace:` dependencies.
+# affected prints what CI runs for a change (ci.md §One entry point per
+# task, ADR-0459): the fast gate of every module, and the suites the
+# changed paths reach. The modules, and the paths outside its own folder
+# that reach a module's suites, are tooling/ci/modules'. A change to
+# documents alone runs the gates of the modules that read one of them.
 #
-# A change to test files alone reaches no dependent, since no other
-# module builds them: a unit test selects its module's gate, and a file
-# of a suite (<module>/tests/**/*_test.go, <module>/e2e/**) selects its
-# module. A `reads` line of the table narrows an edge further. What
-# cannot be placed as one of these takes every edge.
+# A change to test files alone reaches no other module's suites, since
+# none builds them: a unit test reaches none, and a file of a suite
+# (<module>/tests/**/*_test.go, <module>/e2e/**) its module's.
 #
-# pnpm-lock.yaml is a root file, so it selects every module; but no Go
-# build reads it, so it runs no suite of a module with a go.mod. Such a
-# module's suites run where something else in the change selects it.
-# What a module's gate builds from the lockfile, as the platform's
-# check-gen does the Yjs bundle, the gate still checks.
+# pnpm-lock.yaml is a root file, but no Go build reads it, so it runs no
+# suite of a module with a go.mod.
 #
 # Usage: tooling/ci/affected.sh <base>, from the repository root. The
 # change is everything between the merge base of <base> and HEAD and the
@@ -28,13 +20,13 @@
 # a push to dev, a run by hand and a promotion into the branch releases
 # are cut from check everything.
 #
-# AFFECTED_FULL, when set, keeps the selection to what the change reaches
-# and has its slow checks run with it: the `full-ci` label. A changed
-# file that `sensitive` names does the same: it reaches a login, a
-# permission, a secret, the removal or move of data, something hard to
-# take back once shipped, an isolation boundary or the pipeline itself,
-# and such a change passes every check it reaches, the slow ones
-# included, before it merges (ci.md §What runs before and after a merge).
+# AFFECTED_FULL, when set, has the slow checks the change reaches run
+# with it: the `full-ci` label. A changed file that `sensitive` names
+# does the same: it reaches a login, a permission, a secret, the removal
+# or move of data, something hard to take back once shipped, an
+# isolation boundary or the pipeline itself, and such a change passes
+# every check it reaches, the slow ones included, before it merges
+# (ci.md §What runs before and after a merge).
 # AFFECTED_DEFER, when set, names the modules whose suites are slow: where
 # the slow checks do not run, theirs and every suite on this repository's
 # images are left out, to run on `dev` after the merge (ci.md §What runs
@@ -58,7 +50,7 @@
 #                 is built from either: .dockerignore and the two beside
 #                 the Dockerfiles leave docs/ out, and `go build` and
 #                 `next build` the tests)
-#   sharded       the modules whose suites run in shards
+#   sharded       the modules whose shards shards-check reads
 # and `full`, true or false: whether the slow checks run, with which
 # ci.yml runs the slow jobs on a pull request too.
 
@@ -95,11 +87,8 @@ fail() { echo "affected: $*" >&2; exit 1; }
 all_images="$(sed -n 's/^IMAGE_CHECK_\([a-z]*\) :=.*/\1/p' Makefile)"
 test -n "$all_images" || fail "the root Makefile names no IMAGE_CHECK_<image>"
 
-# The table, comments dropped: one "module dep dep" line each.
-lines="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$table" | grep -v '^$' || true)"
-rows="$(printf '%s\n' "$lines" | grep -v '^reads ' || true)"
-# "module dep path..." of each `reads` line.
-reads="$(printf '%s\n' "$lines" | sed -n 's/^reads //p')"
+# The table, comments dropped: one "module path ..." line each.
+rows="$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$table" | grep -v '^$' || true)"
 test -n "$rows" || fail "$table lists no module"
 modules="$(printf '%s\n' "$rows" | awk '{print $1}')"
 count="$(printf '%s\n' "$modules" | wc -l | tr -d ' ')"
@@ -118,8 +107,8 @@ for m in $own_job; do
 	listed "$m" || fail "AFFECTED_OWN_JOB names $m, and $table lists no such module"
 done
 listed "$joined" || fail "AFFECTED_JOINED names $joined, and $table lists no such module"
-for dep in $(printf '%s\n' "$rows" | awk '{for (i = 2; i <= NF; i++) print $i}'); do
-	listed "$dep" || fail "$table names $dep as a dependency, and lists no such module"
+for path in $(printf '%s\n' "$rows" | awk '{for (i = 2; i <= NF; i++) print $i}'); do
+	test -e "$path" || fail "$table names $path, which does not exist"
 done
 
 # Every module a workspace file names is in the table.
@@ -128,53 +117,6 @@ $(sed -n 's|^[[:space:]]*-[[:space:]]*\([^[:space:]#]*\).*|\1|p' pnpm-workspace.
 for w in $workspace; do
 	listed "$w" || fail "$w is a workspace module and $table does not list it"
 done
-
-# The edges: the table's, then go.mod requires between Go modules, then
-# pnpm workspace: dependencies between packages. One "module dep" line
-# each.
-edges="$(printf '%s\n' "$rows" | awk '{for (i = 2; i <= NF; i++) print $1, $i}')"
-for m in $modules; do
-	if test -f "$m/go.mod"; then
-		path="$(sed -n 's/^module[[:space:]]*//p' "$m/go.mod")"
-		for n in $modules; do
-			test "$n" != "$m" && test -f "$n/go.mod" || continue
-			if grep -Eq "^([[:space:]]|require[[:space:]]+)$path[[:space:]]+v" "$n/go.mod"; then
-				edges="$edges
-$n $m"
-			fi
-		done
-	fi
-	if test -f "$m/package.json"; then
-		name="$(sed -n 's/^  "name": "\(.*\)",$/\1/p' "$m/package.json")"
-		for n in $modules; do
-			test "$n" != "$m" && test -f "$n/package.json" || continue
-			if grep -Fq "\"$name\": \"workspace:" "$n/package.json"; then
-				edges="$edges
-$n $m"
-			fi
-		done
-	fi
-done
-
-# Each `reads` line narrows an edge that exists, and names every path of
-# the dependency that the module's files reach for.
-while read -r reader dep paths; do
-	test -n "$reader" || continue
-	printf '%s\n' "$edges" | grep -qxF "$reader $dep" \
-		|| fail "$table narrows $reader $dep, which is no edge"
-	for named in $(git grep -ohE "(\.\./)+$dep/[A-Za-z0-9_./-]+" -- "$reader" 2>/dev/null | sed 's|^\(\.\./\)*||' | sort -u); do
-		covered=''
-		for p in $paths; do
-			case $p in
-			*/) case $named in "$p"*) covered=1 ;; esac ;;
-			*) test "$named" = "$p" && covered=1 ;;
-			esac
-		done
-		test -n "$covered" || fail "$reader reads $named, which its 'reads' line in $table does not name"
-	done
-done <<READS
-$reads
-READS
 
 # The module a path falls in: the longest module folder holding it.
 module_of() {
@@ -210,7 +152,7 @@ sensitive() {
 	platform-web/src/*.tsx | platform-web/src/*.css | platform-web/src/*messages.* | platform-web/src/lib/messages/*) return 1 ;;
 	site-web/src/*.tsx | site-web/src/*.css | site-web/src/*messages.* | */panel-keys.ts) return 1 ;;
 	# The pipeline, the releases and what runs them.
-	.github/* | tooling/* | makefile | */makefile | *.mk | go.work | */tooling/*) return 0 ;;
+	.github/* | tooling/* | makefile | */makefile | *.mk | go.work | */tooling/* | docker-bake.hcl) return 0 ;;
 	# Shipped shapes: the APIs, the protocols, stored formats and charts.
 	platform/api/* | lib/policy-sdk-go/* | *.proto | *.sql | *schema* | deploy/charts/*) return 0 ;;
 	# Data removed or moved.
@@ -224,6 +166,11 @@ sensitive() {
 	 *crypt* | *seal* | *cert* | *redact*) return 0 ;;
 	*permission* | *access* | *approv* | *grant* | *policy* | *rbac* | *invitation*) return 0 ;;
 	*/internal/device/*) return 0 ;;
+	# Where a token is issued, introspected or accepted and where
+	# membership changes, in files the names above do not reach.
+	*/issuer.go | */introspect.go | platform/internal/machine/listener.go) return 0 ;;
+	platform/internal/api/org*.go | platform/internal/api/every_org.go | platform/internal/api/feed.go | \
+	platform/internal/api/password.go | platform/internal/api/device.go) return 0 ;;
 	# Isolation.
 	*sandbox* | *isolat* | *egress* | *capab* | *dockerfile* | *dockerignore* | */workload/* | */operator/*) return 0 ;;
 	esac
@@ -264,29 +211,26 @@ test_kind() {
 	esac
 }
 
-# Selects the gate of each module whose `reads` line names the path.
-select_reading() {
-	while read -r reader dep paths; do
-		test -n "$reader" || continue
+# Selects the suites of every module whose line in the table holds the
+# path.
+select_reached() {
+	while read -r m paths; do
 		for p in $paths; do
 			case $p in
-			*/) case $1 in "$p"*) select_gate "$reader" "reads $1" ;; esac ;;
-			*) test "$1" = "$p" && select_gate "$reader" "reads $1" ;;
+			*/) case $1 in "$p"*) select_module "$m" "$1 reaches it" ;; esac ;;
+			*) test "$1" = "$p" && select_module "$m" "$1 reaches it" ;;
 			esac
 		done
-	done <<READS
-$reads
-READS
+	done <<ROWS
+$rows
+ROWS
 	return 0
 }
 
-# spread holds the modules whose change reaches their dependents, and
-# loose those of them with a file that is not Go, which no `reads` line
-# narrows.
-spread='' loose=''
-# locked is set where pnpm-lock.yaml changed, and unlocked then holds
-# the modules selected without it.
-locked='' unlocked=''
+# changed is set once a file outside docs/ changed, which runs every
+# fast gate. locked is set where pnpm-lock.yaml changed, and unlocked
+# then holds the modules selected without it.
+changed='' locked='' unlocked=''
 
 every=${AFFECTED_EVERY:-}
 full=${every:-${AFFECTED_FULL:-}}
@@ -300,54 +244,31 @@ if test -z "$every"; then
 		if test -z "$full" && sensitive "$f"; then full="sensitive path ($f)"; fi
 		case $f in
 		docs/*) outside="$outside $f"; select_readers "$f"; continue ;;
-		pnpm-lock.yaml) locked=1; continue ;;
 		esac
-		if root_file "$f"; then
-			built=1
-			for m in $modules; do select_module "$m" "root file $f"; spread="$spread $m" loose="$loose $m"; done
-			continue
-		fi
+		changed=1
 		m="$(module_of "$f")"
-		if test -z "$m"; then
-			built=1
-			for m in $modules; do select_module "$m" "$f, which is in no module"; spread="$spread $m" loose="$loose $m"; done
-			continue
-		fi
-		select_reading "$f"
-		case $(test_kind "$f" "$m") in
-		unit) select_gate "$m" "unit test changed ($f)" ;;
-		suite) select_module "$m" "suite file changed ($f)" ;;
-		*)
-			built=1
+		if test -n "$m" && test "$(test_kind "$f" "$m")" = unit; then continue; fi
+		test -n "$m" && test "$(test_kind "$f" "$m")" = suite || built=1
+		if test "$f" = pnpm-lock.yaml; then
+			locked=1
+		elif root_file "$f"; then
+			for n in $modules; do select_module "$n" "root file $f"; done
+		elif test -z "$m"; then
+			for n in $modules; do select_module "$n" "$f, which is in no module"; done
+		elif test "$(test_kind "$f" "$m")" = suite; then
+			select_module "$m" "suite file changed ($f)"
+		else
 			select_module "$m" "changed ($f)"
-			spread="$spread $m"
-			case $f in *.go) ;; *) loose="$loose $m" ;; esac
-			;;
-		esac
+			select_reached "$f"
+		fi
 	done
-	test -z "$outside" || echo "affected: in no module or image, so selecting only the gates that read them:$outside"
+	test -z "$outside" || echo "affected: in no module or image, so read only by the gates naming them:$outside"
 
-	# Every module depending on one whose change spreads, until none is
-	# added. A narrowed edge is taken for a file that is not Go alone:
-	# the paths it names selected the gate above.
-	while :; do
-		added=''
-		for m in $spread; do
-			for n in $(printf '%s\n' "$edges" | awk -v m="$m" '$2 == m {print $1}'); do
-				case " $spread " in *" $n "*) continue ;; esac
-				if printf '%s\n' "$reads" | grep -q "^$n $m "; then
-					case " $loose " in *" $m "*) loose="$loose $n" ;; *) continue ;; esac
-				fi
-				select_module "$n" "depends on $m"
-				spread="$spread $n"
-				added=1
-			done
-		done
-		test -n "$added" || break
-	done
+	if test -n "$changed"; then
+		for m in $modules; do select_gate "$m" 'every fast gate runs'; done
+	fi
 
 	if test -n "$locked"; then
-		built=1
 		unlocked="$selected"
 		for m in $modules; do select_module "$m" "root file pnpm-lock.yaml"; done
 	fi
@@ -405,7 +326,7 @@ for m in $modules; do
 		*' backend-up '*) stack_suites="$stack_suites,$job" ;;
 		*) suites="$suites,$job" ;;
 		esac
-		case $target in *-[0-9]*of[0-9]*) case $sharded in *"\"$m\""*) ;; *) sharded="$sharded,\"$m\"" ;; esac ;; esac
+		case $target in *-[0-9]*of[0-9]*) grep -q '^shards-check:' "$m/Makefile" && case $sharded in *"\"$m\""*) ;; *) sharded="$sharded,\"$m\"" ;; esac ;; esac
 	done <<PARTS
 $parts
 PARTS
