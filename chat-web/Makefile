@@ -1,7 +1,7 @@
-# chat-web — the pages of the chat's origin (ADR-0460), static files that
-# `garam chat` serves. It installs from the workspace's lockfile at the
-# root. Its verbs are every module's (#1661); `make -C chat-web ci` is
-# its fast gate, and it has no suite that needs Docker.
+# chat-web — the pages of the chat's origin (ADR-0460), static files
+# that `garam chat` serves. It installs from the workspace's lockfile at
+# the root. Its verbs are every module's (#1661); `make -C chat-web ci`
+# is its fast gate, and it has no suite that needs Docker.
 
 .PHONY: ci install format lint test build
 
