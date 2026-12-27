@@ -54,6 +54,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^30.0.1",
     "msw": "2.15.0",
     "openapi-typescript": "7.13.0",
