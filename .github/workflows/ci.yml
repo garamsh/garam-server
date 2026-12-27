@@ -138,9 +138,8 @@ jobs:
   # irreversible case (ADR-0039 §Consequences). The suites below run
   # these same images, so none of them builds one.
   #
-  # Neither toolchain is reached except through a Dockerfile, so the
-  # runner's own Docker and make are all this needs, with the python3
-  # platform/tests/image/web.sh reserves a host port through.
+  # No toolchain builds but through a Dockerfile. The web images' checks
+  # are Playwright's (platform-web/e2e-image), so their job sets up pnpm.
   image:
     needs: changes
     if: needs.changes.outputs.images != '[]'
@@ -158,6 +157,10 @@ jobs:
       # action hands the build the cache's URL and token, which a `run:`
       # step is not given.
       - run: tooling/enable-containerd-image-store.sh
+      - if: contains(matrix.images, 'console') || contains(matrix.images, 'site')
+        uses: ./.github/actions/setup
+        with:
+          module: platform-web
       - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
       - env:
           IMAGES: ${{ matrix.images }}

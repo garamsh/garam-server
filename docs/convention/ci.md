@@ -221,7 +221,7 @@ is the whole set over both toolchains. The rest:
   the names they had before each module had its own `Makefile`.
 - `image-build` builds the images a release publishes, each from what
   the release workflow says it is built from, and `web-image-e2e` runs
-  `platform/tests/image/`'s checks against the web one rather than
+  `platform-web/e2e-image/`'s checks against the web one rather than
   against the app.
 
 Locally the suites are `make db-up integration e2e`,
