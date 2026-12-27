@@ -1,7 +1,7 @@
 "use client";
 
 import { useHeldLook } from "@/hooks/use-held-look";
-import { initials } from "@/lib/initials";
+import { personInitials } from "@garam/design/lib/person-initials";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { lookOfAnswer, type AnsweredLook } from "@garam/design/lib/bot-look";
 import { cn } from "@garam/design/lib/class-names";
@@ -62,7 +62,7 @@ export function MemberMark({
         SIZE[size],
       )}
     >
-      {initials(name)}
+      {personInitials(name)}
     </span>
   );
 }

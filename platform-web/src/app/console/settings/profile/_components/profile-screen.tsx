@@ -3,6 +3,7 @@
 import { ProfileSettings } from "@garam/design/settings/profile.tsx";
 import { renameMe } from "@/features/auth/actions";
 import type { Session, SignInWay } from "@/features/auth";
+import { leaveFromProfile } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
@@ -35,7 +36,11 @@ export function ProfileScreen({
   closing,
 }: {
   name?: string;
-  organizations?: { id: string; name: string }[];
+  organizations?: {
+    id: string;
+    name: string;
+    role?: "owner" | "admin" | "member";
+  }[];
   /** How the person signs in; null where garam did not say. */
   ways: SignInWay[] | null;
   providers: string[];
@@ -57,7 +62,19 @@ export function ProfileScreen({
         signedIn: true,
         name,
         rename: name === undefined ? undefined : rename,
-        organizations,
+        organizations: organizations?.map(({ id, name, role }) => ({
+          id,
+          name,
+          role: role && t(`shared.role.${role}`),
+          // The owner hands it on before leaving.
+          leave:
+            role && role !== "owner"
+              ? async () => {
+                  const refused = await leaveFromProfile(id);
+                  if (refused) throw new Error(refused.message);
+                }
+              : undefined,
+        })),
         signOut,
         photo: photoPort,
       }}

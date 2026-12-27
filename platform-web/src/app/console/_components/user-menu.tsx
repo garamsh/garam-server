@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
 import { logOut } from "@/features/auth/actions";
-import { initials } from "@/lib/initials";
+import { personInitials } from "@garam/design/lib/person-initials";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { IntentLink } from "./intent-link";
@@ -50,7 +50,11 @@ export function UserMenu({
           <Avatar className={withName ? "size-6" : "size-8"}>
             {photo && <AvatarImage alt="" src={photo} />}
             <AvatarFallback className="overflow-hidden text-caption leading-none whitespace-nowrap">
-              {nickname ? initials(nickname) : <UserRound className="size-4" />}
+              {nickname ? (
+                personInitials(nickname)
+              ) : (
+                <UserRound className="size-4" />
+              )}
             </AvatarFallback>
           </Avatar>
           {withName && nickname && (

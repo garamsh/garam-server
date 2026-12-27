@@ -93,7 +93,11 @@ export {
   createInvitation,
   type CreateInvitationState,
 } from "./api/create-invitation";
-export { leaveOrg, type LeaveOrgState } from "./api/leave-org";
+export {
+  leaveFromProfile,
+  leaveOrg,
+  type LeaveOrgState,
+} from "./api/leave-org";
 export {
   removeOrgMember,
   type RemoveOrgMemberState,

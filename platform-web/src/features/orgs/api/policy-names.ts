@@ -64,7 +64,7 @@ const failed = (...found: RefusableRead<unknown>[]) =>
  * clusters. A source that does not answer offers none of its own, and
  * leaves the list unread.
  */
-async function bots(org: string) {
+export async function orgBots(org: string) {
   const [agents, registered, cluster] = await Promise.all([
     lookupAgents(org),
     lookupRegisteredBots(org),
@@ -124,7 +124,7 @@ export async function readPolicyNames(org: string, organization: Organization) {
     await Promise.all([
       lookupOrgMembers(org),
       lookupGroups(org),
-      bots(org),
+      orgBots(org),
       lookupProjects(org),
       lookupOperators(org),
       connectors(org),

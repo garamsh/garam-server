@@ -15,7 +15,9 @@ import { orgPath, refusableRead, type RefusableRead } from "./orgs";
  * through garam's relay (ADR-0169). Only an `active` one decides, and
  * then its `defaultVersion` alone.
  */
-export type IamPolicy = components["schemas"]["IamPolicy"];
+export type IamPolicy = Omit<components["schemas"]["IamPolicy"], "body"> & {
+  body?: IamPolicyBody;
+};
 /** What a policy is: a role link, a guardrail or a permit. */
 export type IamPolicyKind = components["schemas"]["IamPolicyKind"];
 /** A policy's lifecycle state. */
@@ -41,8 +43,9 @@ export type IamPolicyBody =
 /** A policy with every version it holds, oldest first. */
 export type IamPolicyDetail = Omit<
   components["schemas"]["IamPolicyDetail"],
-  "versions"
+  "policy" | "versions"
 > & {
+  policy: IamPolicy;
   versions: (Omit<
     components["schemas"]["IamPolicyDetail"]["versions"][number],
     "body"
@@ -53,18 +56,6 @@ const KindParser = parserFor<IamPolicyKind>()(
   z.enum(["role-link", "guardrail", "permit"]),
 );
 const StatusParser = parserFor<PolicyStatus>()(z.enum(["draft", "active"]));
-
-/** Parses a policy as `platform/api/openapi.yaml` describes one. */
-const IamPolicyParser = parserFor<IamPolicy>()(
-  z.object({
-    id: z.string().min(1),
-    name: z.string(),
-    kind: KindParser,
-    status: StatusParser,
-    defaultVersion: z.number().int().min(1),
-    managedBy: z.string().optional(),
-  }),
-);
 
 const IamRoleLinkParser: z.ZodType<IamRoleLink> = z.object({
   role: z.string().min(1),
@@ -81,6 +72,22 @@ const IamPolicyBodyParser: z.ZodType<IamPolicyBody> = z.discriminatedUnion(
     z.object({ kind: z.literal("role-link"), roleLink: IamRoleLinkParser }),
     z.object({ kind: z.enum(["guardrail", "permit"]), text: z.string() }),
   ],
+);
+
+/** Parses a policy as `platform/api/openapi.yaml` describes one. */
+const IamPolicyParser = parserFor<IamPolicy>()(
+  z.object({
+    id: z.string().min(1),
+    name: z.string(),
+    kind: KindParser,
+    status: StatusParser,
+    defaultVersion: z.number().int().min(1),
+    managedBy: z.string().optional(),
+    updatedAt: z.string().optional(),
+    updatedBy: z.string().optional(),
+    // `listIamPolicies` leaves it out for a page's access policy.
+    body: IamPolicyBodyParser.optional(),
+  }),
 );
 
 const IamPolicyDetailParser: z.ZodType<IamPolicyDetail> = z.object({

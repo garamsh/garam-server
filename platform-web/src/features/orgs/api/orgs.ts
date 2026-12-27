@@ -100,6 +100,8 @@ export const OrganizationParser = parserFor<Organization>()(
   z.object({
     grn: GrnParser,
     name: z.string(),
+    // `listOrgs` answers the caller's own.
+    role: RoleParser.optional(),
     errands: z.boolean().optional(),
     botInternet: z.enum(["open", "listed"]).optional(),
     botHosts: z.array(z.string()).optional(),

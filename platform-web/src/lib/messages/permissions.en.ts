@@ -10,6 +10,8 @@ export const permissionsEn = {
   "permissions.link.role.admin": "Admin",
   "permissions.link.role.member": "Member",
   "permissions.link.role.worker": "Bot",
+  "permissions.link.name.role": "{name}'s role",
+  "permissions.link.name.owner": "{name}'s owner",
   "permissions.why.forbidden": "You do not have permission to do this.",
   "permissions.why.gone": "This rule no longer exists.",
   "permissions.why.moved":
@@ -46,6 +48,8 @@ export const permissionsEn = {
   "permissions.rules.col.name": "Name",
   "permissions.rules.col.effect": "Effect",
   "permissions.rules.col.origin": "Source",
+  "permissions.rules.col.changed": "Updated",
+  "permissions.rules.changed.now": "just now",
   "permissions.rules.allow": "Allow",
   "permissions.rules.block": "Block",
   "permissions.rules.draft": "Draft",

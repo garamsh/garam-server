@@ -42,3 +42,23 @@ export async function leaveOrg(
   revalidatePath("/console", "layout");
   redirect("/console/orgs");
 }
+
+/**
+ * The same from the person's own profile, which stays where it is: the
+ * organization goes from its list. Says why where garam refused.
+ */
+export async function leaveFromProfile(
+  org: string,
+): Promise<{ message: string } | null> {
+  try {
+    await garamFetchAuthenticated(
+      `/orgs/${encodeURIComponent(org)}/leave`,
+      z.unknown(),
+      { method: "POST" },
+    );
+  } catch (error) {
+    return { message: refusal(error).message };
+  }
+  revalidatePath("/console", "layout");
+  return null;
+}
