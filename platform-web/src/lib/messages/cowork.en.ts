@@ -411,6 +411,7 @@ export const coworkEn = {
   "cowork.w.folder.upload": "Upload",
   "cowork.w.folder.dropHere": "Drop files here",
   "cowork.w.folder.pdfPages": "PDF, {n} pages",
+  "cowork.w.folder.holds": "Folder, {n} inside",
   "cowork.w.folder.kind.all": "All",
   "cowork.w.folder.kind.page": "Page",
   "cowork.w.folder.kind.folder": "Folder",
