@@ -30,6 +30,9 @@ garam-server holds.
 - An approval's parts are only carried. `internal/device` writes each
   once, keeps the order an approval by numbers has, and takes none after
   the approval ended. An open one begun again keeps its parts.
+- An approval holds the kind of device the listed one says it adds, and
+  the relay decides nothing by it. A page takes part by itself only in one
+  that adds a browser, and in one that says no kind once the person asks.
 - A browser's leaving is handed to the other devices only once it is
   released, which also deletes what waits for the browser and what it
   sent. It stays released. One handed in without a session has its
@@ -53,7 +56,8 @@ garam-server holds.
   `lib/remote` reads. A session claims one device and no other. The
   newest claim holds, and every session that claimed a device is kept
   (`remote_claims`), so that a removal ends each. A device that left
-  claims none.
+  claims none. A session is told the device it claimed, so that a page
+  without that device's keys says to sign out before it is approved again.
 - Erasing an account removes all of it.
 - A device has one stream, the newest it opened, whichever process holds
   it. A change to a person's devices is announced by triggers on their

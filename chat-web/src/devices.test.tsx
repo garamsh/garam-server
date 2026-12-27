@@ -467,6 +467,67 @@ test("a removed browser's one button signs out", async () => {
   expect(signOut).toHaveBeenCalledOnce();
 });
 
+test.each(["phone", "pc"])(
+  "an approval that adds a %s is left to it",
+  async (kind) => {
+    const { garam } = await drawn();
+    await screen.findByText(words.waitTitle, {}, soon);
+    garam.begin("numbers", 120_000, kind);
+    const asked = () =>
+      garam.calls.filter((call) => call.endsWith("/approvals")).length;
+    const before = asked();
+    await vi.waitFor(() => expect(asked()).toBeGreaterThan(before + 1), soon);
+    expect(garam.calls.some((call) => call.includes("/parts/"))).toBe(false);
+    expect(screen.queryByRole("button", { name: words.addThis })).toBeNull();
+  },
+);
+
+test("an approval that says no kind is joined once the person asks", async () => {
+  const { garam } = await drawn();
+  await screen.findByText(words.waitTitle, {}, soon);
+  garam.begin("numbers", 120_000, null);
+  const press = await screen.findByRole(
+    "button",
+    { name: words.addThis },
+    soon,
+  );
+  expect(garam.calls.some((call) => call.includes("/parts/"))).toBe(false);
+  await userEvent.click(press);
+  await screen.findByLabelText(words.typeHere, {}, soon);
+});
+
+test("the next approval that says no kind is asked about again", async () => {
+  const { garam } = await drawn();
+  garam.begin("numbers", 120_000, null);
+  await screen.findByRole("button", { name: words.addThis }, soon);
+  // Pressed as that one gives way to another.
+  await userEvent.click(screen.getByRole("button", { name: words.addThis }));
+  garam.begin("numbers", 120_000, null);
+  const asked = () =>
+    garam.calls.filter((call) => call.endsWith("/approvals")).length;
+  const before = asked();
+  await vi.waitFor(() => expect(asked()).toBeGreaterThan(before + 1), soon);
+  expect(garam.calls.some((call) => call.includes("/parts/"))).toBe(false);
+});
+
+test("a session whose keys are gone signs out before an approval", async () => {
+  const garam = await approvedBrowser();
+  globalThis.indexedDB = new IDBFactory();
+  garam.begin();
+  const view = render(<Devices {...shown} />);
+  await screen.findByText(words.claimedTitle, {}, soon);
+  expect(garam.calls.some((call) => call.includes("approvals"))).toBe(false);
+  signOut.mockClear();
+  await userEvent.click(screen.getByRole("button", { name: words.signOut }));
+  expect(signOut).toHaveBeenCalledOnce();
+  view.unmount();
+
+  // Signed in again it is approved as any other.
+  garam.signIn({ session: "session-2" });
+  render(<Devices {...shown} />);
+  await screen.findByLabelText(words.typeHere, {}, soon);
+});
+
 test("a name is followed by the particle its sound takes", () => {
   const ko = wordsFor("ko-KR");
   expect(ko.connectTo("샘의 PC")).toBe("샘의 PC와 연결할까요?");
@@ -497,11 +558,13 @@ const draw = () => render(<Devices {...shown} />);
 const put = (record: Kept) =>
   run("browsers", "readwrite", (on) => on.put(record));
 
-// An approved browser's record, taken off the disk again.
+// An approved browser's record, taken off the disk again, in a sign-in
+// that has claimed no device yet.
 async function setAside() {
   const garam = await approvedBrowser();
   const record = (await kept(ACCOUNT))!;
   await forgetAll();
+  garam.signIn({ session: "session-2" });
   return { garam, record };
 }
 
@@ -668,7 +731,10 @@ test("signing out after a new list lets this browser be approved", async () => {
   await garam.beginAnew();
   between(garam, (call) => {
     if (call === "GET /v1/me") return Response.json({ nickname: "Ada" });
-    return call === "POST /v1/auth/logout" ? answer(204) : undefined;
+    if (call !== "POST /v1/auth/logout") return undefined;
+    // The sign-in after it is another session.
+    garam.signIn({ session: "session-2" });
+    return answer(204);
   });
   const view = render(<App words={words} />);
   await screen.findByText(words.newListTitle, {}, soon);

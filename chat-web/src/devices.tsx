@@ -26,7 +26,7 @@ import type { Words } from "./words";
 type Shown =
   | { at: "checking" }
   | { at: "off" }
-  | { at: "waiting" }
+  | { at: "waiting"; accept?: () => void }
   | { at: "code"; code: string; ends: number }
   | { at: "number"; first: string; answer: (second: string) => void }
   | { at: "confirm"; by: Listed; yes: () => void }
@@ -34,6 +34,7 @@ type Shown =
   | { at: "approved" }
   | { at: "stranded" }
   | { at: "removed" }
+  | { at: "claimed" }
   | { at: "newList" }
   | { at: "unreachable" }
   | { at: "failed"; reason: string };
@@ -91,12 +92,13 @@ export function Devices({
       // A removed browser's session stays claimed by the device it was.
       if (stands === "removed") return show({ at: "removed" });
       if (stands === "newList") return show({ at: "newList" });
+      if (stands === "claimed") return show({ at: "claimed" });
       if (stands === "new") {
         await join(
           state,
           browserName(navigator.userAgent),
           {
-            waiting: () => show({ at: "waiting" }),
+            waiting: (accept) => show({ at: "waiting", accept }),
             code: (code, ends) => show({ at: "code", code, ends }),
             number: (first) =>
               new Promise((answer) => show({ at: "number", first, answer })),
@@ -223,6 +225,14 @@ export function Devices({
         <Title>{view === "qr" ? words.scanTitle : words.waitTitle}</Title>
         <Text>{view === "qr" ? words.scan : words.wait}</Text>
         <Waiting>{words.waiting}</Waiting>
+        {shown.accept && (
+          <div role="status">
+            <Text>{words.unsaid}</Text>
+            <Button className={BIG} onClick={shown.accept}>
+              {words.addThis}
+            </Button>
+          </div>
+        )}
         {keeps}
         {links}
       </>
@@ -301,11 +311,15 @@ export function Devices({
         </Button>
       </>
     );
-  } else if (shown.at === "removed") {
+  } else if (shown.at === "removed" || shown.at === "claimed") {
+    const [title, text] =
+      shown.at === "removed"
+        ? [words.removedTitle, words.removed]
+        : [words.claimedTitle, words.claimed];
     card = (
       <div role="alert">
-        <Title>{words.removedTitle}</Title>
-        <Text>{words.removed}</Text>
+        <Title>{title}</Title>
+        <Text>{text}</Text>
         <Button className={BIG} onClick={signOut}>
           {words.signOut}
         </Button>
@@ -369,7 +383,7 @@ export function Devices({
       {card && <Card>{card}</Card>}
       <p className="mt-3.5 flex min-h-11 items-center gap-1 text-[14px] text-muted-foreground">
         <span>{words.account(nickname)}</span>
-        {shown.at !== "removed" && (
+        {shown.at !== "removed" && shown.at !== "claimed" && (
           <button
             type="button"
             className="min-h-11 px-2 text-foreground underline underline-offset-4"

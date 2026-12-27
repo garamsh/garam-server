@@ -111,10 +111,13 @@ export async function relay() {
   let taken: Signed | undefined;
   let account = ACCOUNT;
   let session = "session-1";
+  // The device each session claimed.
+  const claims = new Map<string, string>();
   let open:
     | {
         approval: string;
         way: "qr" | "numbers";
+        adds?: string;
         endsAt: string;
         commitment?: string;
         listedOffer?: Signed;
@@ -171,6 +174,7 @@ export async function relay() {
       return Response.json({
         account,
         session,
+        device: claims.get(session),
         now: new Date(Date.now() - behind).toISOString(),
         list: {
           id: await hashed(entries[0]),
@@ -182,7 +186,9 @@ export async function relay() {
     if (route === "/approvals") {
       return open ? Response.json(open) : new Response(null, { status: 404 });
     }
-    if (route.endsWith("/parts/commitment")) {
+    if (route.endsWith("/session")) {
+      claims.set(session, route.split("/")[2]);
+    } else if (route.endsWith("/parts/commitment")) {
       open!.commitment = body.value;
       open!.listedOffer = await offer(open!.approval, "numbers");
     } else if (route.endsWith("/parts/new-offer")) {
@@ -210,9 +216,14 @@ export async function relay() {
     skew(by: number) {
       behind = -by;
     },
-    begin(way: "qr" | "numbers" = "numbers", lasts = 120_000) {
+    /** `adds` null is a listed device that says no kind. */
+    begin(
+      way: "qr" | "numbers" = "numbers",
+      lasts = 120_000,
+      adds: string | null = "browser",
+    ) {
       const endsAt = new Date(Date.now() - behind + lasts).toISOString();
-      open = { approval: random(16), way, endsAt };
+      open = { approval: random(16), way, endsAt, ...(adds && { adds }) };
     },
     numbers,
     /** The phone scans the code, and gives its offer and its proof. */

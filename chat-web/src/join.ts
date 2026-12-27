@@ -51,8 +51,11 @@ export type Listed = Sponsor["device"];
 
 /** What an approval shows the person and asks of them. */
 export type Screen = {
-  /** No approval this browser can take is open yet. */
-  waiting(): void;
+  /**
+   * No approval this browser takes by itself is open. `accept` is given
+   * where one is that does not say what it adds.
+   */
+  waiting(accept?: () => void): void;
   /** Shows the code, which the other device scans before `ends`. */
   code(text: string, ends: number): void;
   /** Shows the first number and answers the second one, as typed. */
@@ -152,16 +155,18 @@ async function present(record: Kept, session: string): Promise<void> {
 
 /**
  * Where this browser stands at a sign-in's start: kept and listed, in
- * which case garam is told so, removed, not approved, or kept for a
- * list that another took the place of. Another account's keys are
+ * which case garam is told so, removed, not approved, kept for a list
+ * that another took the place of, or without the keys of the device the
+ * session claimed, which no approval can give it (spec 11). Another account's keys are
  * given up first.
  */
 export async function standing(
   state: RemoteState,
-): Promise<"approved" | "removed" | "new" | "newList"> {
+): Promise<"approved" | "removed" | "new" | "newList" | "claimed"> {
   await leaveOthers(state.account, leave);
   const held = await kept(state.account);
-  if (!held) return "new";
+  const none = state.device ? "claimed" : "new";
+  if (!held) return none;
   if (!state.list) return refuse("older");
   // Nothing of it is deleted on garam's word of a new list (spec 5.8).
   if (state.list.id !== held.list) return "newList";
@@ -172,14 +177,16 @@ export async function standing(
     await leavings().catch(() => []),
   );
   if (record === "removed") return "removed";
-  if (!record) return "new";
+  if (!record) return none;
   await present(record, state.session);
   return "approved";
 }
 
 /**
- * Takes part in the next approval until this browser is kept. A refusal ends the approval and keeps nothing. Where another
- * tab was approved meanwhile it stops with `held`, and ends nothing.
+ * Takes part in the next approval that adds a browser until this one is
+ * kept, and in one that does not say what it adds once the person asks.
+ * A refusal ends the approval and keeps nothing. Where another tab was
+ * approved meanwhile it stops with `held`, and ends nothing.
  */
 export async function join(
   state: RemoteState,
@@ -187,6 +194,7 @@ export async function join(
   screen: Screen,
   signal: AbortSignal,
 ): Promise<void> {
+  let asked: string | undefined;
   const open = await until(signal, async () => {
     await unheld(state.account);
     const found = await openApproval();
@@ -196,8 +204,14 @@ export async function join(
       found?.way === "qr"
         ? found.newOffer || found.listedOffer
         : found?.commitment;
-    if (found && !taken) return found;
-    screen.waiting();
+    if (!found || taken || (found.adds && found.adds !== "browser")) {
+      screen.waiting();
+      return undefined;
+    }
+    if (found.adds === "browser" || asked === found.approval) return found;
+    screen.waiting(() => {
+      asked = found.approval;
+    });
     return undefined;
   });
   try {
