@@ -11,6 +11,7 @@ export const prefsKo: Record<keyof typeof prefsEn, string> = {
   "prefs.allTeams": "모든 팀",
   "prefs.auditLog": "감사 기록",
   "prefs.automations": "자동화",
+  "prefs.stopSwitch": "저절로 시작하는 일 멈추기",
   "prefs.bots": "봇",
   "prefs.cancel": "취소",
   "prefs.change": "바꾸기",

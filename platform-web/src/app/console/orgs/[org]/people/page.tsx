@@ -18,7 +18,7 @@ import {
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import { Banner } from "@garam/design/components/banner";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";

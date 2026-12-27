@@ -4,6 +4,7 @@ import { redirectToSignIn } from "@/lib/sign-in-redirect";
 import { chooseOrg } from "./chosen-org";
 import { listConsoleOrgs } from "./console-orgs";
 import { CoworkKeeper } from "./cowork/ports";
+import { SignOutAsking } from "./sign-out-asking";
 import { ShellSidebar, ShellTopBar } from "./shell-sidebar";
 import { settle } from "./read-chats";
 import { RefreshBehind } from "./refresh-behind";
@@ -42,6 +43,7 @@ export async function ConsoleShell() {
       <CoworkKeeper
         user={session?.status === "signed-in" ? session.user.grn : null}
       />
+      <SignOutAsking />
     </>
   );
 }

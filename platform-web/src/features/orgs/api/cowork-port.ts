@@ -32,6 +32,7 @@ import {
 import { ordering } from "./cowork-order";
 import * as actions from "./cowork-pages";
 import * as reads from "./cowork-reads";
+import { followPage } from "./cowork-stream";
 import { createTaskPort } from "./cowork-tasks";
 import { inTime } from "./cowork-wait";
 
@@ -62,6 +63,8 @@ const SHARING_KEPT_MS = 60_000;
 
 /** How often an open page is read again for what others wrote. */
 export const LIVE_MS = 5000;
+// How many of those turns pass between two reads of a followed page.
+const COMMENTS_TURNS = 3;
 
 // The facts of a page a folder's list is ordered by, as the server names
 // them. Its own order is no sort.
@@ -569,16 +572,32 @@ export function createCoworkPort(
     openLive(id, onChange, onLost) {
       let closed = false;
       let reading = false;
+      // A write was told of while the page was being read.
+      let again = false;
+      let streaming = false;
+      let unread = 0;
       // A hidden tab has nobody to show the page to, and reads again as
       // soon as it is shown.
       const turn = async () => {
-        if (document.hidden || reading) return;
+        if (closed || document.hidden) return;
+        if (reading) {
+          again = true;
+          return;
+        }
         reading = true;
+        unread = 0;
         const reply = await inTime(reads.getPage(org, id)).catch(
           () => undefined,
         );
         reading = false;
-        if (closed || !reply) return;
+        if (closed) return;
+        if (reply) heard(reply);
+        if (again) {
+          again = false;
+          void turn();
+        }
+      };
+      const heard = (reply: actions.Reply<WirePage>) => {
         if (!reply.ok) {
           // A read that only failed is read again at the next turn.
           if (!gone(reply.status)) return;
@@ -593,15 +612,34 @@ export function createCoworkPort(
         if (markOf(wire) === given.get(id)) return;
         onChange(told(whole(wire)));
       };
-      const timer = setInterval(turn, LIVE_MS);
-      document.addEventListener("visibilitychange", turn);
+      // Without the stream the page is read on every turn. With it, only
+      // for what the stream does not tell of, a comment among them.
+      const timer = setInterval(() => {
+        if (streaming && ++unread < COMMENTS_TURNS) return;
+        void turn();
+      }, LIVE_MS);
+      const shown = () => void turn();
+      document.addEventListener("visibilitychange", shown);
       const close = () => {
         closed = true;
         clearInterval(timer);
-        document.removeEventListener("visibilitychange", turn);
+        document.removeEventListener("visibilitychange", shown);
+        stream.close();
       };
       // An opening answered from what was held is read at once.
       if (behind.delete(id)) void turn();
+      const stream = followPage(org, id, {
+        opened: () => {
+          streaming = true;
+          void turn();
+        },
+        wrote: () => void turn(),
+        // What ended it may be that the page is no longer theirs.
+        ended: () => {
+          streaming = false;
+          void turn();
+        },
+      });
       return { close };
     },
 

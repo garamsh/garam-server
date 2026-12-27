@@ -1,6 +1,6 @@
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import type { PresenceStatus } from "@/features/orgs";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 const TONE: Record<PresenceStatus, StatusTone> = {
   online: "ok",
