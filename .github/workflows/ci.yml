@@ -87,7 +87,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
-      - run: tooling/record-runner-image.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: platform/go.mod
@@ -120,7 +119,6 @@ jobs:
         modules: ${{ fromJSON(needs.changes.outputs.ci) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: tooling/record-runner-image.sh
       - uses: ./.github/actions/setup
         with:
           module: ${{ matrix.modules }}
@@ -152,7 +150,6 @@ jobs:
         images: ${{ fromJSON(needs.changes.outputs.images) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: tooling/record-runner-image.sh
       # Read the layers from the GitHub Actions cache (#1519), which the
       # run on `dev` writes for every pull request to read. The runtime
       # action hands the build the cache's URL and token, which a `run:`
@@ -191,7 +188,6 @@ jobs:
         suite: ${{ fromJSON(needs.changes.outputs.suites) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: tooling/record-runner-image.sh
       - uses: ./.github/actions/setup
         with:
           module: ${{ matrix.suite.module }}
@@ -232,7 +228,6 @@ jobs:
       STACK_PREBUILT: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: tooling/record-runner-image.sh
       - uses: ./.github/actions/setup
         with:
           module: ${{ matrix.suite.gates || matrix.suite.module }}
@@ -300,8 +295,6 @@ jobs:
           jobs: ${{ toJSON(needs) }}
       - if: needs.changes.outputs.sharded != '[]'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: needs.changes.outputs.sharded != '[]'
-        run: tooling/record-runner-image.sh
       - if: needs.changes.outputs.sharded != '[]'
         uses: ./.github/actions/setup
         with:
