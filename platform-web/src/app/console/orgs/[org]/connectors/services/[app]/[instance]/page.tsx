@@ -41,7 +41,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string; app: string; instance: string }>;
-  searchParams: Promise<{ tab?: string }>;
 };
 
 /** What the page says where garam did not show the instance. */
@@ -71,11 +70,8 @@ function Unavailable({
  * so the page asks the server once about it and leaves out only what it
  * is told is denied (ADR-0103).
  */
-export default async function InstancePage({ params, searchParams }: Params) {
-  const [{ org, app, instance }, { tab }] = await Promise.all([
-    params,
-    searchParams,
-  ]);
+export default async function InstancePage({ params }: Params) {
+  const { org, app, instance } = await params;
   const t = translator(await readLocale());
   const installationResource = { type: "installation", id: app } as const;
   // Started before the page's own reads, so it runs beside them.
@@ -262,7 +258,6 @@ export default async function InstancePage({ params, searchParams }: Params) {
         name={r.name}
         idLabel={t("apps.page.id")}
         id={instance}
-        defaultTab={tab}
         tabs={[
           {
             value: "overview",

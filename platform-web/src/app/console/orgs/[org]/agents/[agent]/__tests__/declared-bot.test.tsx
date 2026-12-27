@@ -16,7 +16,7 @@ import { server } from "@/testing/setup";
 
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -24,6 +24,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   usePathname: () => "/console/orgs/acme/agents/decl-0123456789abcdef",
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 const BOT = "decl-0123456789abcdef";
@@ -118,10 +119,10 @@ function serveOutcome(outcome: string, generation = 1) {
 }
 
 function renderAgent(tab?: string, agent = BOT) {
+  window.history.replaceState(null, "", tab ? `?tab=${tab}` : "?");
   return renderServerComponent(
     AgentPage({
       params: Promise.resolve({ org: "acme", agent }),
-      searchParams: Promise.resolve({ tab }),
     }),
     { wrapper: TooltipProvider },
   );

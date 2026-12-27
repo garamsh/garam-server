@@ -48,7 +48,9 @@ export const InboxContext = createContext<{
   /** The mail read beside the list, by its ID. */
   opened?: string;
   open: (letter: Letter, byPointer: boolean) => void;
-}>({ mailFrom: () => {}, open: () => {} });
+  /** Hands over the mail the address names, once it is listed. */
+  found: (letter: Letter) => void;
+}>({ mailFrom: () => {}, open: () => {}, found: () => {} });
 
 const slug = (org: string) => org.split("/").pop();
 

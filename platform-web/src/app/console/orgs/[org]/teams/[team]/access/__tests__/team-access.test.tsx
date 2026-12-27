@@ -17,7 +17,7 @@ import {
 import { server } from "@/testing/setup";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -25,6 +25,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   usePathname: () => "/console/orgs/acme/teams/eng/access",
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 const GROUP = `${API_URL}/v1/orgs/acme/groups/eng`;

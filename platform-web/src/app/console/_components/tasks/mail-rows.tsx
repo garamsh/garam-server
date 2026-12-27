@@ -3,7 +3,7 @@
 import { InboxInitial } from "@garam/design/components/inbox";
 import { NoticeList } from "@garam/design/inbox/notice-list.tsx";
 import { InboxListRow } from "@garam/design/inbox/row.tsx";
-import { useContext } from "react";
+import { useContext, useEffect } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 
@@ -16,7 +16,11 @@ import { When } from "./when";
  */
 export function MailRows({ mail }: { mail: readonly Letter[] }) {
   const t = useTranslator();
-  const { only, noticed, opened, open } = useContext(InboxContext);
+  const { only, noticed, opened, open, found } = useContext(InboxContext);
+  useEffect(() => {
+    const named = mail.find((one) => one.id === opened);
+    if (named) found(named);
+  }, [mail, opened, found]);
   return (
     <NoticeList
       label={t("orgMail.title")}

@@ -1,10 +1,11 @@
 "use client";
 
 import { EllipsisIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import type { PersonalBot } from "@/features/orgs";
+import { useAddressItem } from "@/hooks/use-address";
 import { slugFromGrn } from "@/lib/grn";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { BotsEmpty } from "@garam/design/bots/empty.tsx";
@@ -64,29 +65,19 @@ function Face({ bot, size }: { bot: PersonalBot; size: number }) {
  * row's name opens its profile, which the address names by the bot's
  * identifier; a bot of a PC that is gone is deleted from either.
  */
-export function MyBots({
-  bots: first,
-  open,
-}: {
-  bots: PersonalBot[];
-  // The identifier of the bot whose profile the address opens.
-  open?: string;
-}) {
+export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
   const t = useTranslator();
   const read = useMyBots(first);
   // Deleted here, and gone before the list is read again.
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const bots = read.filter((bot) => !gone.has(bot.grn));
-  const panel = useBotProfile(open ? `${PERSONAL}${open}` : null);
+  const address = useAddressItem("bot");
+  const panel = useBotProfile({
+    grn: address.value ? `${PERSONAL}${address.value}` : null,
+    show: (grn) => address.open(slugFromGrn(grn)),
+    hide: address.close,
+  });
   const [deleting, setDeleting] = useState<PersonalBot>();
-  useEffect(() => {
-    const path = window.location.pathname;
-    window.history.replaceState(
-      null,
-      "",
-      panel.grn ? `${path}?bot=${slugFromGrn(panel.grn)}` : path,
-    );
-  }, [panel.grn]);
   const stateOf = (bot: PersonalBot) =>
     bot.switchedOffAt
       ? ({ tone: "neutral", word: "shell.mybots.off" } as const)

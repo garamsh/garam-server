@@ -17,7 +17,7 @@ import { problem } from "@/testing/mocks/problem";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -26,6 +26,7 @@ vi.mock("next/navigation", () => ({
   },
   usePathname: () => "/console/orgs/acme/people/alice",
   useRouter: () => ({ push: () => {}, refresh: () => {} }),
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 /** The undo time, short enough for a test to wait it out. */

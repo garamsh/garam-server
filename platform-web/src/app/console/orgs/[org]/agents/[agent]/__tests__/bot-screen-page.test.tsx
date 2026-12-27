@@ -11,7 +11,7 @@ import { server } from "@/testing/setup";
 let language = "en";
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => language }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   usePathname: () => "/console/orgs/acme/agents/1c3d5e7f90a2b4c6",
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 const digest = `sha256:${"a".repeat(64)}`;

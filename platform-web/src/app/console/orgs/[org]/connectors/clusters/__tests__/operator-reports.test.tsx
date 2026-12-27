@@ -17,7 +17,7 @@ import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -26,6 +26,7 @@ vi.mock("next/navigation", () => ({
   },
   usePathname: () => "/console/orgs/acme/connectors/clusters/field-one",
   useRouter: () => ({ refresh: () => {} }),
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 // The authority is minted by a Server Action; what the pages do with
@@ -145,7 +146,6 @@ function renderOperator() {
   return renderServerComponent(
     OperatorPage({
       params: Promise.resolve({ org: "acme", operator: "field-one" }),
-      searchParams: Promise.resolve({}),
     }),
     { wrapper: TooltipProvider },
   );

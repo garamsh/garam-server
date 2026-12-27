@@ -37,7 +37,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ team?: string; invite?: string; role?: string }>;
+  searchParams: Promise<{ invite?: string }>;
 };
 
 /**
@@ -200,8 +200,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
         invitationsFailure={invitationsFailure(pending, t)}
         failure={teamsOf.unread ? t("settings.members.teamsUnread") : undefined}
         // Teams that were not all read would hide people the filter owes.
-        initialTeam={teamsOf.unread ? undefined : query.team}
-        initialRole={query.role}
+        teamsUnread={!!teamsOf.unread}
       />
     </SettingsScreen>
   );

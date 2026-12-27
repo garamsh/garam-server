@@ -19,7 +19,7 @@ import { server } from "@/testing/setup";
 import type { IamPolicyDetail } from "@/features/orgs";
 import { problem } from "@/testing/mocks/problem";
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -27,6 +27,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   usePathname: () => `/console/orgs/acme/permissions/${DENY_DELETES_ID}`,
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock(

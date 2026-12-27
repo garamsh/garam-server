@@ -37,6 +37,7 @@ import { orgHref } from "../../../../_components/navigation";
 import type { ShellChat } from "../../../../_components/org-shell";
 import { useStatuses } from "../../../../_components/use-statuses";
 import { ChatPanel, type PanelView } from "./chat-panel";
+import { useAddressPanel, writeAddress } from "@/hooks/use-address";
 import { ChatStar } from "./chat-star";
 import { SuggestionSetting } from "./suggestion-setting";
 
@@ -55,9 +56,6 @@ export function KeepPanel({ children }: { children: ReactNode }) {
   const [held] = useState(heldPanel);
   return <PanelHeld value={held}>{children}</PanelHeld>;
 }
-
-// The width a phone is, as `max-md` reads it.
-const PHONE = "(max-width: 767px)";
 
 /**
  * The open conversation: one line on who it is with, what was said, which
@@ -109,55 +107,47 @@ export function ThreadFrame({
   children: React.ReactNode;
 }) {
   const t = useTranslator();
-  const panel = useBotProfile();
-  const shown = profile !== null && panel.grn === profile.grn;
+  // `?panel=` says what stands beside the chat: its overview `chat`, a
+  // page made in it `page-<id>`, or the bot's profile, `bot` from the
+  // chat's head and `settings` from the overview.
+  const address = useAddressPanel("panel");
+  const value = address.value;
+  const view: PanelView | undefined =
+    said === undefined || value === null
+      ? undefined
+      : value === "chat"
+        ? { view: "chat" }
+        : value.startsWith("page-")
+          ? { view: "page", id: value.slice("page-".length) }
+          : undefined;
+  const asked = value === "bot" || (value === "settings" && !!said);
+  const panel = useBotProfile({
+    grn: asked && profile ? profile.grn : null,
+    show: () => address.show("bot"),
+    hide: () => address.close(),
+  });
+  const shown = panel.grn !== null;
   const statusOf = useStatuses([org]);
   const held = useContext(PanelHeld);
-  // Another chat finds an open panel at its first view.
-  const [view, setView] = useState<PanelView | undefined>(() =>
-    held?.open() && said ? { view: "chat" } : undefined,
-  );
   const open = shown || view !== undefined;
+  // Another chat finds an open panel at its first view. Before the next
+  // effect, which keeps what this chat then has.
+  const inChat = said !== undefined;
+  useEffect(() => {
+    if (!inChat || !held?.open()) return;
+    if (new URL(window.location.href).searchParams.has("panel")) return;
+    writeAddress({ panel: "chat" }, "replace");
+    // As the chat is arrived at; later the address is what was chosen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (said) held?.keep(open);
   });
   const toggle = useRef<HTMLButtonElement>(null);
-  // A phone's panel is the whole screen, and the way back leaves it
-  // before it leaves the chat: opening it adds a step to go back from.
-  const stepped = useRef(false);
-  const step = () => {
-    if (stepped.current || !window.matchMedia?.(PHONE).matches) return;
-    window.history.pushState({ panel: true }, "");
-    stepped.current = true;
-  };
-  // Back from a page the panel led to lands on the step opening it added:
-  // the panel stands again, so the next way back closes it rather than
-  // doing nothing.
-  const inChat = said !== undefined;
-  useEffect(() => {
-    if (!inChat || !window.history.state?.panel) return;
-    stepped.current = true;
-    queueMicrotask(() => setView({ view: "chat" }));
-  }, [inChat]);
   const closeAll = () => {
-    setView(undefined);
-    if (shown) panel.close();
-    else toggle.current?.focus();
-    if (stepped.current) {
-      stepped.current = false;
-      window.history.back();
-    }
+    address.close();
+    if (!shown) toggle.current?.focus();
   };
-  useEffect(() => {
-    const back = () => {
-      if (!stepped.current) return;
-      stepped.current = false;
-      setView(undefined);
-      panel.close();
-    };
-    window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
-  });
   const title = later ? (
     <Suspense fallback={name}>
       <LaterName later={later} name={name} />
@@ -194,8 +184,7 @@ export function ThreadFrame({
                   data-bot-opener={profile.grn}
                   aria-expanded={shown}
                   onClick={(event) => {
-                    if (shown) return view ? panel.close() : closeAll();
-                    step();
+                    if (shown) return closeAll();
                     panel.open(profile.grn, event.currentTarget);
                   }}
                   // The whole block opens it, the state's line included.
@@ -232,8 +221,7 @@ export function ThreadFrame({
                 open={open}
                 onClick={() => {
                   if (open) return closeAll();
-                  step();
-                  setView({ view: "chat" });
+                  address.show("chat");
                 }}
               />
             )}
@@ -242,11 +230,16 @@ export function ThreadFrame({
         {children}
         {foot && <div className={chatFoot}>{foot}</div>}
       </div>
-      {shown ? (
+      {shown && profile ? (
         // Opened from the panel, the settings have a way back to it.
         <PanelBack.Provider
           value={
-            view && { label: t("chatPanel.back"), back: () => panel.close() }
+            value === "settings"
+              ? {
+                  label: t("chatPanel.back"),
+                  back: () => address.back("chat"),
+                }
+              : undefined
           }
         >
           <BotProfilePanel
@@ -269,19 +262,14 @@ export function ThreadFrame({
             grn={grn}
             name={name}
             view={view}
-            show={setView}
+            show={(next) => {
+              if (next.view === "page") address.show(`page-${next.id}`);
+              else address.back("chat");
+            }}
             close={closeAll}
             said={said}
             read={read}
-            openSettings={
-              profile
-                ? () => {
-                    if (toggle.current) {
-                      panel.open(profile.grn, toggle.current);
-                    }
-                  }
-                : undefined
-            }
+            openSettings={profile ? () => address.show("settings") : undefined}
           />
         )
       )}

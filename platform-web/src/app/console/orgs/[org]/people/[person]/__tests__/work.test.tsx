@@ -20,7 +20,7 @@ vi.mock("@/lib/locale-server", () => ({
   readLocale: async () => language.value,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -28,6 +28,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   usePathname: () => "/console/orgs/acme/people/alice",
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 const item = (id: string, title: string, state: string, context?: string) => ({

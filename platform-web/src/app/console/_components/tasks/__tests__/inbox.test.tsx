@@ -31,9 +31,10 @@ vi.mock("next/link", () => import("@/testing/next-link"));
 
 // One router for every render, as Next gives.
 const router = vi.hoisted(() => ({ push: () => {}, refresh: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   useRouter: () => router,
   usePathname: () => "/console/orgs/acme/mail",
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 // Which of the two layouts the window is wide enough for.

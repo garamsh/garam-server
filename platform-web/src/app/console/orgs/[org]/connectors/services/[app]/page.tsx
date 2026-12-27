@@ -43,7 +43,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string; app: string }>;
-  searchParams: Promise<{ tab?: string }>;
 };
 
 /** What the page says where garam did not show the installation. */
@@ -76,11 +75,8 @@ function Unavailable({
  * shows whether the installation holds that grant, with the owner's
  * control to grant or withdraw it.
  */
-export default async function InstallationPage({
-  params,
-  searchParams,
-}: Params) {
-  const [{ org, app }, { tab }] = await Promise.all([params, searchParams]);
+export default async function InstallationPage({ params }: Params) {
+  const { org, app } = await params;
   const t = translator(await readLocale());
   // Started before the page's own reads, so it runs beside them.
   const access = readAccess(org, [
@@ -322,7 +318,6 @@ export default async function InstallationPage({
         name={a.name}
         idLabel={t("apps.page.id")}
         id={app}
-        defaultTab={tab}
         tabs={[
           {
             value: "overview",

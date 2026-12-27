@@ -28,7 +28,7 @@ vi.mock("@/features/orgs/actions", async (importOriginal) => ({
     return { status: "ok", authority: "test-authority" };
   },
 }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -36,6 +36,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   usePathname: () => "/console/orgs/acme/agents/1c3d5e7f90a2b4c6",
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 function renderAgent(agent = "1c3d5e7f90a2b4c6") {
