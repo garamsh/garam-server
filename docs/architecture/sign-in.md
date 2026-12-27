@@ -457,10 +457,13 @@ a PKCE verifier held in a cookie of its origin, and keeps the session's
 token in the cookie `__Host-garam_chat`
 (`platform/internal/chatweb`). While the API takes that token,
 `/auth/sign-in` starts nothing and sends the browser to `/`, so that no
-navigation from another site adds a session. `GET /auth/sign-out?value=…` spends the
-value for that cookie's token, and only where the API takes it answers
-`Clear-Site-Data: "storage"` and expires the cookie. Either way it then
-sends the browser to the configured sign-in address.
+navigation from another site adds a session.
+`GET /auth/sign-out?value=…` spends the value for that cookie's token,
+and only where the API takes it answers `Clear-Site-Data: "storage"` and
+expires the cookie. Either way it then sends the browser to the
+configured sign-in address. A `POST /v1/auth/logout` of the chat's own
+page that the API answers `204` or `401` leaves the browser the same
+way.
 
 ## Signing in from the app's own screens
 
