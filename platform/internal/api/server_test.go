@@ -910,6 +910,8 @@ func TestListOrgs_OnlyMine(t *testing.T) {
 	orgs := decodeBody[apigen.OrganizationPage](t, rec).Organizations
 	require.Len(t, orgs, 1)
 	assert.Equal(t, "alice-org", orgs[0].Name)
+	require.NotNil(t, orgs[0].Role)
+	assert.Equal(t, apigen.Role("owner"), *orgs[0].Role)
 }
 
 // TestCreateOrg_RequiresAuth reads the same body under a session

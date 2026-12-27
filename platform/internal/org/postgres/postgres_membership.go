@@ -121,6 +121,31 @@ func (s *Store) ListOrgsByMember(ctx context.Context, userGRN grn.GRN, f listfil
 	return orgs, nil
 }
 
+// RolesByMember implements org.Store.
+func (s *Store) RolesByMember(ctx context.Context, userGRN grn.GRN, orgGRNs []grn.GRN) (map[grn.GRN]org.Role, error) {
+	names := make([]string, len(orgGRNs))
+	for i, g := range orgGRNs {
+		names[i] = g.String()
+	}
+	rows, err := s.q.ListRolesByMember(ctx, db.ListRolesByMemberParams{UserGrn: userGRN.String(), OrgGrns: names})
+	if err != nil {
+		return nil, pgxerr.Classify(err, "list member roles", nil, nil)
+	}
+	out := make(map[grn.GRN]org.Role, len(rows))
+	for _, row := range rows {
+		g, err := grn.Parse(row.OrgGrn)
+		if err != nil {
+			return nil, errorx.Wrap(err, "org_members row org_grn", errorx.KindInternal)
+		}
+		role, err := org.ParseRole(row.Role)
+		if err != nil {
+			return nil, errorx.Wrap(err, "org_members row role", errorx.KindInternal)
+		}
+		out[g] = role
+	}
+	return out, nil
+}
+
 // ListActiveOrgsByMember implements org.Store.
 func (s *Store) ListActiveOrgsByMember(ctx context.Context, userGRN grn.GRN) ([]*org.Organization, error) {
 	rows, err := s.q.ListActiveOrgsByMember(ctx, userGRN.String())

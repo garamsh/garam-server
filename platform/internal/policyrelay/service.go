@@ -9,6 +9,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"strconv"
+	"time"
+	"unicode/utf8"
 
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -145,9 +148,28 @@ type Policy struct {
 	Kind           Kind
 	Status         Status
 	DefaultVersion int32
-	// ManagedBy is for display: it changes nothing about what the
-	// policy decides or who may change it.
+	// ManagedBy changes nothing about what the policy decides. A
+	// policy that carries it is refused a rename and a deactivation.
 	ManagedBy ManagedBy
+	// Body is what the default version says, UpdatedAt when the policy
+	// last changed and UpdatedBy the GRN of who wrote that version,
+	// empty for a write with no writer. ListWithBodies alone sets them,
+	// and leaves them unset where the answer has none for the policy.
+	Body      *Body
+	UpdatedAt time.Time
+	UpdatedBy string
+}
+
+// NameMax is the most characters a policy's name may hold.
+const NameMax = 100
+
+// ValidateName refuses a name a person may not give a policy.
+func ValidateName(name string) error {
+	if name == "" || utf8.RuneCountInString(name) > NameMax {
+		return errorx.New(errorx.KindInvalidArgument,
+			"a policy's name is 1 to "+strconv.Itoa(NameMax)+" characters")
+	}
+	return nil
 }
 
 // Version is one stored version.
@@ -212,6 +234,17 @@ type Service interface {
 	RollBack(ctx context.Context, w Write, version int32) error
 	// Delete removes the policy.
 	Delete(ctx context.Context, w Write) error
+	// Rename gives the policy another name. One the platform wrote is
+	// refused as a failed precondition.
+	Rename(ctx context.Context, w Write, name string) error
+	// Deactivate takes the policy out of what decides, and keeps its
+	// versions. One the platform wrote is refused as a failed
+	// precondition.
+	Deactivate(ctx context.Context, w Write) error
+	// Test says what one subject is allowed on one resource, action by
+	// action. The service decides what the writer may ask about and
+	// whether it may be told the policies an answer rests on.
+	Test(ctx context.Context, writer, org grn.GRN, test PermissionTest) (PermissionResult, error)
 	// Purge removes, as the platform, every policy of the purge's
 	// organization naming one of its entities, whoever wrote it, and
 	// returns the identifiers removed (ADR-0192 decision 4). It
@@ -221,6 +254,9 @@ type Service interface {
 	Get(ctx context.Context, w Write) (Detail, error)
 	// List reads the organization's policies.
 	List(ctx context.Context, reader grn.GRN, org grn.GRN) ([]Policy, error)
+	// ListWithBodies is List with each policy's Body, UpdatedAt and
+	// UpdatedBy.
+	ListWithBodies(ctx context.Context, reader grn.GRN, org grn.GRN) ([]Policy, error)
 	// WroteAny reports whether a permit or a guardrail that is not a
 	// page's share decides in the organization. It is garam's own
 	// question and tells its answer to no caller.
@@ -233,9 +269,10 @@ type Service interface {
 	// ListAudit reads a page of the organization's audit records,
 	// newest first, for a reader the service lets read them
 	// (`iam:audit.read`). An empty token reads the first page and a
-	// size of 0 the service's bound.
+	// size of 0 the service's bound. A policy, a GRN, keeps the page to
+	// the records of that one.
 	ListAudit(
-		ctx context.Context, reader, org grn.GRN, pageSize int32, pageToken string,
+		ctx context.Context, reader, org grn.GRN, policy string, pageSize int32, pageToken string,
 	) (AuditPage, error)
 }
 

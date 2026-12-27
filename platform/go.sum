@@ -162,6 +162,10 @@ github.com/fxamacker/cbor/v2 v2.9.1 h1:2rWm8B193Ll4VdjsJY28jxs70IdDsHRWgQYAI80+r
 github.com/fxamacker/cbor/v2 v2.9.1/go.mod h1:vM4b+DJCtHn+zz7h3FFp/hDAI9WNWCsZj23V5ytsSxQ=
 github.com/garamsh/garam/api v0.0.0-20261227135526-b91bf739f927 h1:dQTqyElpW6KuTHtfsYLN6v6PJKIwD/K1n7nAvpJ92dg=
 github.com/garamsh/garam/api v0.0.0-20261227135526-b91bf739f927/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
+github.com/garamsh/garam/api v0.0.0-20261227154652-615b161e69d9 h1:6IP0uAG3aPaI0HKfr9A6Dbpv3BnTP+xBzpxez7YsA4U=
+github.com/garamsh/garam/api v0.0.0-20261227154652-615b161e69d9/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
+github.com/garamsh/garam/api v0.0.0-20261227161453-a0a1ee88e2c7 h1:zLLg/Nb+IyrqXBClVkhd3zRQDduFnEJ1qeUgpVSGSfE=
+github.com/garamsh/garam/api v0.0.0-20261227161453-a0a1ee88e2c7/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261227021900-d3d7c2b309a5 h1:Vi3LkWijof5+3ih6i3o1tnaFX2xesZ5yDjfux95TzZ0=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261227021900-d3d7c2b309a5/go.mod h1:R4TxuSdpgKOJlr/4i7gOWkhEJmKSSNWipA52q2fSnbI=
 github.com/garamsh/garam/garam-cli v0.0.0-20261225155511-1c641a97ef41 h1:eqWLWRlPMwHSS/TSqtQWejF9CSWTwRAF+CFlssc0ywE=
@@ -178,6 +182,10 @@ github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b h1:YfeCRoGI9
 github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b/go.mod h1:aQncIeFt4maobRqPdLwsUfnl3xVxV66r1IvtEztntDs=
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227135526-b91bf739f927 h1:ohUjE2hiV8gDqoJVqbQuZIW9ewabHOO5YSbMe9dR+Vk=
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227135526-b91bf739f927/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
+github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227154652-615b161e69d9 h1:HmrR4k1GTt4At2RRKO8/tV4On+2HF6GhDknJBJTZ68U=
+github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227154652-615b161e69d9/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
+github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227161453-a0a1ee88e2c7 h1:QtN62Y6kqExzH4L/OTzHZhx5lQpSb1PGx2g55RY16b4=
+github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227161453-a0a1ee88e2c7/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd h1:8rTLecSHL64LbyT5pNMoxN8v3ny/4iMob4NE6fqTdvU=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd/go.mod h1:8azwnQey4rikV/I6wqJTVRyVNcPMj3O0Bb8wSk6B9YM=
 github.com/garamsh/garam/lib/remote v0.0.0-20261227081048-70c11c3cc140 h1:fu/h+F+83DHXLIK9FwExAiprW38ziq9rXd7tbm33LVg=
