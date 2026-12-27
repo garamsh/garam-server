@@ -443,8 +443,24 @@ with the value; where it has none, it answers no address. The value is
 spent once, for the token of the session it was made for, and a spend
 signs nobody in. A `chat` session has five values live at most.
 
-Decided and not built: the console and the site asking for the value,
-and the chat server serving `/auth/sign-out`.
+The console and the site ask for the value as they sign out, and send the
+browser to the address once the sign-out has succeeded. Any failure to get
+a value, within three seconds, leaves the sign-out going where it goes
+without a chat. A sign-out form posted before the page's script runs asks
+for none: the pages' `form-action` does not let its redirect leave for the
+chat's origin. A browser's session of an account being deleted is given a
+value too, since the site's closing screen is where such an account signs
+out.
+
+`garam chat` signs a browser in as its client, with a state, a nonce and
+a PKCE verifier held in a cookie of its origin, and keeps the session's
+token in the cookie `__Host-garam_chat`
+(`platform/internal/chatweb`). While the API takes that token,
+`/auth/sign-in` starts nothing and sends the browser to `/`, so that no
+navigation from another site adds a session. `GET /auth/sign-out?value=…` spends the
+value for that cookie's token, and only where the API takes it answers
+`Clear-Site-Data: "storage"` and expires the cookie. Either way it then
+sends the browser to the configured sign-in address.
 
 ## Signing in from the app's own screens
 

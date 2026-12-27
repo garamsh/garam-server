@@ -122,8 +122,8 @@ garam-server holds.
   Apple and Google are each off until the deployment configures them
   ([ADR-0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)).
 - An approved browser reaches these routes by a session of kind `chat`
-  ([sign-in.md](./sign-in.md)). Decided and not built: the origin apart
-  from the console's that `garam chat` serves
+  ([sign-in.md](./sign-in.md)), from the origin apart from the console's
+  that `garam chat` serves. Decided and not built: the pages it serves
   ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
 
 ## Rationale

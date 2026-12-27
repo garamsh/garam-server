@@ -380,9 +380,11 @@ credential, so the answer is served where none is needed
 names the dependency and nothing more, because an error's own text
 would otherwise reach a caller that proved nothing.
 
-**The chat's origin.** Decided and not built: `garam chat` forwards to
-this listener the routes of a person's devices with a bearer made of its
-own cookie, for a session of kind `chat` that no other route reads
+**The chat's origin.** `garam chat` forwards to this listener the routes
+of a person's devices and of the leavings, `GET /v1/me` and the
+sign-out, with a bearer made of its own cookie
+(`platform/internal/chatweb/forward.go`), for a session of kind `chat`
+that no other route reads
 ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
 
 ## What decides the rest

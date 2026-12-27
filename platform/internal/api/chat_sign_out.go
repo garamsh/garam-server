@@ -1,11 +1,13 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -18,12 +20,15 @@ const (
 // BeginChatSignOut makes the value a sign-out reaches the chat's origin
 // with, where the sign-in has a session there (ADR-0460 decision 6).
 func (s *Server) BeginChatSignOut(w http.ResponseWriter, r *http.Request) {
+	// An account being deleted signs out too, and nothing else of its
+	// session is read: a value is made for a browser's session alone.
 	current, err := s.currentSession(r)
-	if err != nil {
+	switch {
+	case errors.Is(err, user.ErrAccountClosing):
+	case err != nil:
 		writeError(w, err)
 		return
-	}
-	if current.session.Kind != authn.SessionBrowser {
+	case current.session.Kind != authn.SessionBrowser:
 		writeError(w, errorx.New(errorx.KindPermissionDenied, "only a screen on garam's web does this"))
 		return
 	}

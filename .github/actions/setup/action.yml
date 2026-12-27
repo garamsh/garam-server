@@ -25,7 +25,7 @@ runs:
       run: |
         for m in $MODULES; do
           case $m in
-            platform-web | site-web) ;;
+            chat-web | platform-web | site-web) ;;
             *) echo 'go=1' >>"$GITHUB_OUTPUT"; break ;;
           esac
         done

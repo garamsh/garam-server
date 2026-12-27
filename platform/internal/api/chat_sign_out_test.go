@@ -13,6 +13,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 const chatSignOutAt = "https://chat.garam.test/auth/sign-out"
@@ -77,4 +78,11 @@ func TestSpendChatSignOut_RefusesWhatIsNoTokenAndValue(t *testing.T) {
 	} {
 		assert.Equal(t, http.StatusBadRequest, f.do(t, http.MethodPost, "/auth/chat-sign-out/spend", body).Code, name)
 	}
+}
+
+func TestBeginChatSignOut_AnswersAnAccountBeingDeleted(t *testing.T) {
+	f, cookie := signOutFixture(t, chatSignOutAt)
+	f.sessions.closing = func(grn.GRN) bool { return true }
+	rec := f.do(t, http.MethodPost, "/auth/chat-sign-out", "", cookie)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }

@@ -149,3 +149,77 @@ describe("signOutOfClosing", () => {
     ).rejects.toThrow(/NEXT_REDIRECT:\/login$/);
   });
 });
+
+describe("signOutOfClosing where the sign-in has a chat", () => {
+  const CHAT = "https://chat.garam.test/auth/sign-out?value=v";
+  // What the backend was asked, in the order it was.
+  let asked: string[];
+
+  function serve(value: () => Response, ended = 204) {
+    server.use(
+      http.post(`${API_URL}/v1/auth/chat-sign-out`, () => {
+        asked.push("value");
+        return value();
+      }),
+      http.post(`${API_URL}/v1/auth/logout`, () => {
+        asked.push("logout");
+        return ended === 204
+          ? new HttpResponse(null, { status: 204 })
+          : problem(ended, "internal", "boom");
+      }),
+    );
+  }
+
+  function form(scripted: boolean) {
+    const data = new FormData();
+    if (scripted) data.set("scripted", "1");
+    return data;
+  }
+
+  beforeEach(() => {
+    asked = [];
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("goes to the chat's origin once the session has ended", async () => {
+    serve(() => HttpResponse.json({ address: CHAT }));
+
+    await expect(signOutOfClosing(form(true))).rejects.toThrow(
+      `NEXT_REDIRECT:${CHAT}`,
+    );
+    expect(asked).toEqual(["value", "logout"]);
+  });
+
+  it("shows the ways in where the asking fails", async () => {
+    serve(() => problem(500, "internal", "boom"));
+
+    await expect(signOutOfClosing(form(true))).rejects.toThrow(
+      /NEXT_REDIRECT:\/login$/,
+    );
+    expect(asked).toEqual(["value", "logout"]);
+  });
+
+  it("goes nowhere near the chat where the sign-out failed", async () => {
+    serve(() => HttpResponse.json({ address: CHAT }), 500);
+
+    await expect(signOutOfClosing(form(true))).rejects.toThrow("boom");
+  });
+
+  it("asks for nothing on a form posted without the page's script", async () => {
+    serve(() => HttpResponse.json({ address: CHAT }));
+
+    await expect(signOutOfClosing(form(false))).rejects.toThrow(
+      /NEXT_REDIRECT:\/login$/,
+    );
+    expect(asked).toEqual(["logout"]);
+  });
+
+  it("is marked as scripted by the screen once it runs", () => {
+    show();
+
+    const button = screen.getByRole("button", { name: "Sign out" });
+    expect(button.closest("form")).toContainElement(
+      document.querySelector('input[name="scripted"]'),
+    );
+  });
+});

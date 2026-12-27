@@ -20,6 +20,8 @@ deploy/charts
 # The stack has no gate of its own; the suites of the modules naming it
 # check it.
 deploy/local
+# The pages of the chat's origin have a gate and no suite on a stack.
+chat-web
 # The console's browser suite drives the platform's api, and starts the
 # site it sends a signed-out visitor to.
 platform-web platform/ deploy/local/ policy/ lib/policy-sdk-go/ site-web/
