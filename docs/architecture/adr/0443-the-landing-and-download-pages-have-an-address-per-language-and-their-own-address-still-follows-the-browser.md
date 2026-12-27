@@ -40,8 +40,8 @@ in how the landing and download pages are addressed (decision 2).
    language, and links within the public pages keep the language the
    address names.** It loads the page anew, since a navigation inside
    the app keeps the header and `<html lang>` it leaves.
-5. **Sign-in, registration and `/abuse` keep one address.** `sitemap.xml`
-   lists every address with its `hreflang` set.
+5. **Sign-in, registration and `/abuse` keep one address.**
+   `sitemap.xml` lists every address with its `hreflang` set.
 
 ## Consequences
 
