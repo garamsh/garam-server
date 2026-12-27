@@ -79,7 +79,7 @@ export async function buildInto(into) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Garam</title>
+<title>garam</title>
 <link rel="stylesheet" href="${css.path}" integrity="${css.integrity}">
 <script type="module" src="${js.path}" integrity="${js.integrity}"></script>
 </head>

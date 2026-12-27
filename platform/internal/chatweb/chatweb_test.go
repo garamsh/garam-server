@@ -333,10 +333,36 @@ func TestForward_TakesTheAPIsCookiesAndPoliciesOffItsAnswer(t *testing.T) {
 	assert.NotContains(t, rec.Header().Get("Content-Security-Policy"), "*")
 	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 
-	status = http.StatusUnauthorized
-	assert.Empty(t, serve(h, ofPage("POST", "/v1/auth/logout", "", held("t"))).Result().Cookies())
-	status = http.StatusNoContent
-	assert.Empty(t, serve(h, ofPage("POST", "/v1/me/remote/approvals", "", held("t"))).Result().Cookies())
+}
+
+// TestForward_ThePagesSignOutLeavesAsOneFromElsewhere holds the chat's
+// button to what /auth/sign-out does to the browser.
+func TestForward_ThePagesSignOutLeavesAsOneFromElsewhere(t *testing.T) {
+	h, api := newChat(t)
+	var status int
+	api.answer = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }
+	call := func(path string, answered int) *httptest.ResponseRecorder {
+		status = answered
+		rec := serve(h, ofPage("POST", path, "", held("t")))
+		require.Equal(t, answered, rec.Code)
+		return rec
+	}
+
+	for _, answered := range []int{http.StatusNoContent, http.StatusUnauthorized} {
+		rec := call("/v1/auth/logout", answered)
+		assert.Equal(t, `"storage"`, rec.Header().Get("Clear-Site-Data"), answered)
+		gone := setCookie(rec, "__Host-garam_chat")
+		require.NotNil(t, gone, answered)
+		assert.Negative(t, gone.MaxAge)
+	}
+	for _, kept := range []*httptest.ResponseRecorder{
+		call("/v1/auth/logout", http.StatusBadGateway),
+		call("/v1/me/remote/approvals", http.StatusNoContent),
+		call("/v1/me/remote/approvals", http.StatusUnauthorized),
+	} {
+		assert.Empty(t, kept.Header().Get("Clear-Site-Data"))
+		assert.Empty(t, kept.Result().Cookies())
+	}
 }
 
 // started is a sign-in in flight: what /auth/sign-in sent the browser

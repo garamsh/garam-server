@@ -16,12 +16,19 @@ import (
 func (s *server) signOut(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if s.spent(r) {
-		// Not "cookies", which would clear those of the whole
-		// registrable domain.
-		w.Header().Set("Clear-Site-Data", `"storage"`)
-		http.SetCookie(w, expired(sessionCookie))
+		signOutBrowser(w.Header())
 	}
 	http.Redirect(w, r, s.cfg.SignInURL.String(), http.StatusSeeOther)
+}
+
+// signOutBrowser has the answer of h delete what this browser holds of
+// the chat: its storage, where the keys and the copy are, and the
+// session's cookie (ADR-0460).
+func signOutBrowser(h http.Header) {
+	// Not "cookies", which would clear those of the whole registrable
+	// domain.
+	h.Set("Clear-Site-Data", `"storage"`)
+	h.Add("Set-Cookie", expired(sessionCookie).String())
 }
 
 // spent spends the value of r for the session of r's cookie.
