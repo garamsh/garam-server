@@ -369,8 +369,7 @@ list below is today's tree
   database (`make db-up`), kept separate from the stack's own.
   `deploy/local/README.md` §Databases is authoritative for which
   databases that one server holds, which of them a suite truncates or
-  migrates, and what collects the ones a removed worktree leaves
-  behind.
+  migrates, and how each worktree's stack is kept and removed.
 - `deploy/local/minikube/` — the same processes on a Kubernetes cluster
   on this machine, in the `garam-local` namespace
   (`make -C deploy/local minikube-up`); a development artefact rather
