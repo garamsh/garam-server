@@ -919,10 +919,12 @@ the machine loses power. Decided and not built
 - The browser keeps, in IndexedDB, only that difference of the title and
   lines, sealed under a key the server gives that member alone and the
   tab never stores.
-- It is deleted once saved, at sign-out, for another account, where
-  access or the edit role is lost, and seven days after the last change.
-- It is put back when the page is opened again. What cannot be placed
-  without guessing is shown to copy or discard.
+- It is deleted once saved, at sign-out, for another account, once a
+  loss of access or of the edit role is confirmed, and seven days after
+  the last change.
+- It is put back when the page is opened again, the body whole where
+  every changed run has one place and shown to copy or discard where
+  not.
 
 ## A tab of an older build
 

@@ -40,54 +40,77 @@ a reload has to be made from the page as read then.
 
 1. **Only what the server has not taken**: of a page's title and body,
    the difference between the page as last read and the page as the
-   person has it. It holds the new title with a digest of the old one,
-   and for each changed run of lines the new lines, and digests of the
-   lines they replace and of the line on each side. It holds no saved
-   line, no whole page, and nothing of a page with no unsaved change.
-2. **A line is known by what it says**, never by its ID: the digest
-   leaves out the ID and who wrote or is writing the line.
-3. **It is written within a second of a change** and at once when the
-   tab is hidden, in a transaction of `strict`
+   person has it. While a conflict is open, the page as read is the one
+   the conflict was found over and the person's side is theirs, under
+   that page's version. The record holds no saved line as text, no whole
+   page, and nothing of a page with no unsaved change.
+2. **A line is the Markdown one line of the editor is written as**, as
+   the body is sent, so one read as it was, a file's and a hidden one
+   keep what they say. Two lines are compared without the number of a
+   numbered list and the title a link to a page shows, never by ID.
+3. **The difference is runs of lines.** A run is the new lines; digests
+   of the line before it, of the lines it replaces and of the line
+   after it, the page's start and end counting as lines; and where it
+   stood. While a write is out, the record also digests what the run
+   replaces on the page as that write would leave it, and the lines
+   before and after are ones neither the write nor the person changed.
+   A new title goes with digests of the title read and of the one sent.
+4. **It is written within a second of a change**, when a write goes out
+   and at once when the tab is hidden, in a transaction of `strict`
    [durability](https://developer.mozilla.org/en-US/docs/Web/API/IDBDatabase/transaction),
    and deleted as soon as the server holds everything it names.
-4. **It is kept in IndexedDB**, one record for each person,
-   organization, page and writing tab. In the clear are those four, the
-   page's version, the time of the last change, the size and the format
-   of the record. The title, the lines and the digests are sealed.
+5. **It is kept in IndexedDB**, one record under a random ID. In the
+   clear are the ID, the person, the organization, the page, the page's
+   version, the time of the last change, the size and the format of the
+   record. The title, the lines and the digests are sealed.
 
 ### The key
 
-5. **The server holds one draft key for each person in each
+6. **The server holds one draft key for each person in each
    organization**: 32 random bytes, made at first asking and sealed
    under the organization's space key as a row is
    ([ADR-0425](./0425-what-people-and-bots-write-to-one-another-is-sealed-under-the-space-key-of-the-organization-it-belongs-to.md)).
-   `POST /api/orgs/{org}/cowork/draft-key` answers it, `no-store`, to
-   the signed-in session of that member alone: no bot and no API key.
-   The row goes when the membership, the account or the organization
-   goes, which leaves every record still in any browser unreadable.
-6. **The browser holds the key in memory alone**, as a
+   The pair is unique, so two first askings are answered the same key.
+   The table is sealed again by a rotation and opened row by row by
+   `garam cowork check`, as the other sealed tables are.
+7. **`POST /api/orgs/{org}/cowork/draft-key` answers it**, `no-store`,
+   to the signed-in session of that member alone: no bot, no API key and
+   no suspended member. The row goes when the membership, the account or
+   the organization goes.
+8. **The browser holds the key in memory alone**, as a
    [non-extractable](https://www.w3.org/TR/WebCryptoAPI/) key, fetched
    when a page of the organization is first opened and dropped at
    sign-out, at another account's sign-in and with the tab. Each write
-   seals with AES-256-GCM under a fresh 96-bit IV, bound to the person,
-   organization, page, tab and format.
-7. **Nothing is ever stored in the clear.** Where the key or the store
+   seals with AES-256-GCM under a fresh 96-bit IV, bound to the record's
+   ID, the person, organization, page and format.
+9. **Nothing is ever stored in the clear.** Where the key or the store
    cannot be had, the writing stays in memory and the page says it is
    not kept on this computer.
 
 ### When it goes
 
-8. **It is deleted** when the server has the writing; at sign-out, which
-   waits for the deletion before it leaves; when the console loads for
-   another account, for every record of another account; and when a
-   page or its organization answers 403 or 404, or the person's role on
-   the page is below edit. In the last case the words are read into
-   memory first and shown once, to copy or discard, as writing on a
-   lost page is now. A 401 or a 503 deletes nothing: the session
-   lapsed or the server is unwell, and the writing is what this is for.
-9. **It is kept seven days** from the last change. Every load of the
-   console deletes what is older.
-10. **A record holds 1 MiB at most and an origin's records 10 MiB.**
+10. **It is deleted** when the server has the writing or the person
+    discards it; at sign-out; and when the console loads for another
+    account, for every record of another account. Sign-out tells every
+    tab, which drops its key and writes no more; a record is written
+    under a shared lock that sign-out takes alone before it deletes, and
+    it leaves once the deletion is done.
+11. **Lost access deletes it once it is confirmed.** A refusal can pass:
+    a page the policy feed has not carried yet is refused
+    ([ADR-0373](./0373-a-page-is-an-iam-document-the-platform-feeds-and-its-shares-listed-only-home-and-default-role-are-policies-the-platform-writes-and-every-page-route-asks-on-the-page.md)).
+    A record goes when its page, its organization or the draft key
+    answers 403 or 404, or the role on the page is below edit, twice at
+    least a minute apart. Between the two it is neither sent nor shown
+    from the store. Writing on a page open when it is lost is shown once
+    from memory, to copy or discard, as now. A suspended member is
+    refused, so their records go the same way. A 401 or a 503 deletes
+    nothing: the session lapsed or the server is unwell, and the writing
+    is what this is for.
+12. **It is kept seven days** from the last change. Every load of the
+    console deletes what is older. A record of a format the build does
+    not know is left until then; one of a known format that does not
+    open under the key answered is deleted.
+13. **A record holds 1 MiB at most and an origin's records 10 MiB.**
     Past either, or past the browser's quota, the change is not kept
     and no other record is deleted for it. The page's save state says
     "Too large to keep on this computer", and the warning before the
@@ -96,33 +119,37 @@ a reload has to be made from the page as read then.
 
 ### Sending it again
 
-11. **A tab holds a [web lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API)
-    named for itself while it lives.** A record whose tab's lock is
-    free is left over. One tab takes it over, under a lock on the
-    record, and in one transaction writes it as its own and deletes the
-    old one. Two tabs on one page write two records and never restore
-    each other's.
-12. **It is put back when the page is opened again**, onto the page as
+14. **A record is never copied.** The tab that made it holds a
+    [web lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API)
+    named by its ID while it lives. A record whose lock is free is left
+    over: the tab that opens its page takes the lock and writes on in
+    that record. Several of one page are put back oldest first, the next
+    after the server has taken the one before.
+15. **It is put back when the page is opened again**, onto the page as
     read then, and sent by the path a live change takes. Cowork also
     lists the pages that hold unsaved writing, to open or discard, and
     sends nothing for a page that is not opened.
-13. **Where the page's version is the record's**, every run goes back
-    where it was. Otherwise a run is placed only where the lines it
-    replaces stand once, or, for an insertion, where the line before it
-    stands once; a moved line is placed whole or not at all. A title
-    goes back where the page's title is still the one it replaced.
-14. **What already stands is not sent.** A run whose new lines are
-    where they belong is dropped, which covers a write the server took
-    and whose answer never arrived. A write the server answers
-    `document.no_change` counts as kept.
-15. **What cannot be placed is never guessed at.** It is shown with its
-    page to copy or discard, and nothing overwrites another writer's
-    line. A page in the trash and a page lost to the person are
-    answered the same way. A moved page keeps its ID and needs nothing.
+16. **One rule places a run.** Where the page's version is the record's,
+    the run goes where it stood. Otherwise it goes where the line before
+    it, what it replaces (as read, or as the write then out would have
+    left it) and the line after it stand next to one another exactly
+    once. A run whose new lines already stand between those two lines,
+    once, is done and is not sent, which covers a write the server took
+    and whose answer never arrived. A title goes back where the page's
+    is the one read or the one sent.
+17. **The body goes back whole or not at all.** Where one run has no
+    place, none is put in, so a moved line is never doubled or lost.
+    Nothing is guessed at and nothing writes over a line that changed.
+18. **What has no place is shown with its page**, to copy or discard,
+    and its record stays until then; what is typed afterwards goes in a
+    record of its own. A record is deleted only when its title and its
+    body are each saved or discarded. A page in the trash is answered
+    the same way. A moved page keeps its ID and needs nothing. A write
+    the server answers `document.no_change` counts as saved.
 
 ### The desktop
 
-16. **The desktop app has the same gap and takes the same record and
+19. **The desktop app has the same gap and takes the same record and
     rules, with another store.** Its core already seals what a person
     has written and not sent, under a key from the OS keychain, apart
     for each account, the organizations' forgotten at sign-out. Drafts
@@ -142,6 +169,9 @@ a reload has to be made from the page as read then.
 - **Keeping the whole page, or the page as last read, to merge with.**
   A simpler merge, and the saved text of the organization at rest in
   every browser that edited it.
+- **Placing insertions, replacements and moves by rules of their own,
+  as a live merge does.** Without line IDs each rule has a case that
+  doubles a line or writes over one; showing the writing has none.
 - **The server's merge of an old version's body.** It needs the whole
   body sent, so the whole body kept.
 - **An idempotency key on the write.** A new contract for every writer,
@@ -163,6 +193,9 @@ Protected:
 - A sign-out that never ran its deletion, a member removed and an
   account deleted leave records nothing can open, or none once the
   console loads.
+
+A backup holds the key's row, wrapped, as long as it is kept: deleting
+the row does not reach it, and a restore brings the key back.
 
 Not protected:
 
@@ -204,20 +237,27 @@ the console's Cowork screens that is under way.
 
 Tests, each seen to fail with its safeguard removed:
 
-- The record holds no unchanged line, and none once the write is taken.
+- The record holds no unchanged line's text, and is gone once the write
+  is taken; one made during a conflict holds the person's side.
 - Stored bytes contain neither the title nor a line; a record moved to
-  another person, page or organization does not open.
-- The key is refused to another member, a bot, an API key and a person
-  removed, and is gone with the membership, account and organization.
-- Sign-out, another account, 403, 404 and a view role each leave no
-  record; 401 and 503 leave it.
-- A record of eight days and one past a size limit are deleted and not
-  kept, and the page says so.
-- Restored over the same version, over lines added by another, over the
-  line another changed, over a write already taken, over a trashed and
-  a moved page: the result is what decisions 13 to 15 say, and no line
-  appears twice.
-- Two tabs restoring one left record send it once.
+  another ID, person, page or organization does not open.
+- The key is refused to another member, a bot, an API key, a suspended
+  and a removed person; two first askings answer one key; it is gone
+  with the membership, account and organization, and a rotation and
+  `garam cowork check` reach it.
+- Sign-out with a second tab typing leaves no record; another account
+  leaves none; one 403 leaves it and two a minute apart delete it, as
+  for 404 and a view role; 401 and 503 leave it.
+- A record past seven days is deleted, one past a size limit is not
+  kept and the page says so; an unknown format stays.
+- A write taken whose answer was lost, with more typed after: the line
+  stands once. A page with two lines alike, the first removed by
+  another: nothing is written over. A moved line whose insertion has no
+  place: nothing moves. A numbered list renumbered, a file's line and a
+  hidden line come back as they were.
+- Two tabs' records of one page, both taken over by one tab, are both
+  kept until each is saved or discarded; a record with no place stays
+  while the person types on.
 
 ## Consequences
 
