@@ -120,12 +120,13 @@ export default async function OrgsPage() {
     <SettingsPage
       title={t("orgs.title")}
       action={
-        <>
+        // Its two buttons wrap on a phone rather than run off it.
+        <div className="flex flex-wrap justify-end gap-2">
           <JoinDialog />
           <SettingsButton asChild>
             <Link href="/console/orgs/new">{t("orgs.new")}</Link>
           </SettingsButton>
-        </>
+        </div>
       }
     >
       <SettingsGroup label={t("orgs.title")}>
