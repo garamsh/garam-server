@@ -204,6 +204,8 @@ type Version struct {
 	Number    int32
 	Body      Body
 	CreatedBy string
+	// CreatedAt is when it was stored, zero where the service says not.
+	CreatedAt time.Time
 }
 
 // Named is a policy and what decides of it, its default version.

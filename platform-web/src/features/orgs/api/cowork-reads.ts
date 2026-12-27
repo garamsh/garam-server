@@ -55,6 +55,7 @@ const SAYS_IT: ReadonlySet<CoworkReadName> = new Set<CoworkReadName>([
   "readRules",
   "readRule",
   "readRuleNames",
+  "readRuleHistory",
   "readSkills",
   "readSkill",
   "readSkillVersion",
@@ -162,6 +163,8 @@ export const readNotifications =
 
 export const readRules = over<typeof rules.readRules>("readRules");
 export const readRule = over<typeof rules.readRule>("readRule");
+export const readRuleHistory =
+  over<typeof rules.readRuleHistory>("readRuleHistory");
 export const readRuleNames = over<typeof rules.readRuleNames>("readRuleNames");
 export const readSkills = over<typeof skills.readSkills>("readSkills");
 export const readSkill = over<typeof skills.readSkill>("readSkill");

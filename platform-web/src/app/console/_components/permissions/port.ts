@@ -10,13 +10,14 @@ import {
   createRule,
   makeRuleVersionCurrent,
   readRule,
+  readRuleHistory,
   readRuleNames,
   readRules,
   removeRule,
   renameRule,
   saveRuleVersion,
   stopRule,
-  tryPolicy,
+  testPermissions,
   type PermissionAnswer,
 } from "@/features/orgs/actions";
 import type { MessageKey } from "@/lib/messages";
@@ -43,6 +44,7 @@ export const permissionsPort: PermissionsPort = {
   rules: (org) => taken(readRules(org)),
   rule: (org, rule) => taken(readRule(org, rule)),
   names: (org) => taken(readRuleNames(org)),
+  history: (org, rule, page) => taken(readRuleHistory(org, rule, page ?? "")),
   remove: async (org, rule) => {
     await taken(removeRule(org, rule));
   },
@@ -56,11 +58,13 @@ export const permissionsPort: PermissionsPort = {
     await taken(makeRuleVersionCurrent(org, rule, version));
   },
   ask: (org, of, question) =>
-    tryPolicy(org, {
-      kind: of.effect === "block" ? "guardrail" : "permit",
-      text: of.text,
-      policy: of.rule,
+    testPermissions(org, {
       ...question,
+      draft: {
+        kind: of.effect === "block" ? "guardrail" : "permit",
+        text: of.text,
+        policy: of.rule,
+      },
     }),
 };
 

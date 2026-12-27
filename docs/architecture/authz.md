@@ -1216,6 +1216,9 @@ It and `GetPolicy` also
 answer a guardrail or a permit as choices, a document's included, and
 the one resource its head names, read once per process for each text
 ([ADR-0462](./adr/0462-a-list-answers-a-documents-rule-as-choices-and-names-the-resource-a-rule-is-on.md)).
+`GetPolicy` answers
+when each version was written, which `getIamPolicy` relays as
+`createdAt`.
 `RenamePolicy` and
 `DeactivatePolicy` ask what the kind's writes ask and refuse the
 platform's own; a deactivated policy is a draft with its versions. A

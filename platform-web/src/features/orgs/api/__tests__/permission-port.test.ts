@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
   checkPermissions: vi.fn(),
   creatableKinds: vi.fn(),
+  listAuditRecords: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
@@ -29,6 +30,10 @@ vi.mock("../policies", async (original) => ({
   listIamPolicies: mocks.listIamPolicies,
   getIamPolicy: mocks.getIamPolicy,
 }));
+vi.mock("../audit", async (original) => ({
+  ...(await original<typeof import("../audit")>()),
+  listAuditRecords: mocks.listAuditRecords,
+}));
 vi.mock("../orgs", async (original) => ({
   ...(await original<typeof import("../orgs")>()),
   getOrg: async () => ({ status: "ok", data: {} }),
@@ -47,8 +52,14 @@ vi.mock("../policy-names", () => ({
   }),
 }));
 
-const { readRules, readRule, removeRule, renameRule, stopRule } =
-  await import("../permission-port");
+const {
+  readRules,
+  readRule,
+  readRuleHistory,
+  removeRule,
+  renameRule,
+  stopRule,
+} = await import("../permission-port");
 
 const policy = (managedBy?: string) => ({
   id: "p-1",
@@ -98,6 +109,58 @@ describe("the permissions port", () => {
     const removed = await removeRule("acme", "p-1");
     expect(removed.ok).toBe(false);
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("what was done to a rule", () => {
+  const record = (id: number, outcome: string, rest = {}) => ({
+    id,
+    kind: "write",
+    outcome,
+    firstAt: "2026-12-01T00:00:00Z",
+    subject: "",
+    versionFrom: 0,
+    versionTo: 0,
+    nameFrom: "",
+    nameTo: "",
+    ...rest,
+  });
+
+  it("says nothing, not an empty history, to who may not read the audit", async () => {
+    mocks.listAuditRecords.mockResolvedValue({ status: "forbidden" });
+    expect(await readRuleHistory("acme", "p-1", "")).toEqual({
+      ok: true,
+      data: null,
+    });
+    expect(mocks.listAuditRecords).toHaveBeenCalledWith(
+      "acme",
+      undefined,
+      "p-1",
+    );
+  });
+
+  it("keeps the writes, with the version each moved between", async () => {
+    mocks.listAuditRecords.mockResolvedValue({
+      status: "ok",
+      data: {
+        records: [
+          record(3, "rolled-back", { versionFrom: 3, versionTo: 2 }),
+          record(2, "allowed", { kind: "decision" }),
+          record(1, "created"),
+        ],
+        nextPageToken: "next",
+      },
+    });
+    expect(await readRuleHistory("acme", "p-1", "")).toMatchObject({
+      ok: true,
+      data: {
+        items: [
+          { id: "3", by: "garam", did: { kind: "used", version: 2, from: 3 } },
+          { id: "1", did: { kind: "created" } },
+        ],
+        next: "next",
+      },
+    });
   });
 });
 

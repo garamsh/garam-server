@@ -34,6 +34,8 @@ const AuditRecordParser = parserFor<AuditRecord>()(
     policyIds: z.array(z.string()),
     versionFrom: z.number().int(),
     versionTo: z.number().int(),
+    nameFrom: z.string().optional(),
+    nameTo: z.string().optional(),
     day: z.string().optional(),
     trial: z
       .object({
@@ -57,13 +59,19 @@ const AuditRecordPageParser = parserFor<AuditRecordPage>()(
  * Reading them is the policy service's decision on `iam:audit.read`, so
  * a refusal is a state of its own, and a page reading this also reads
  * the organization, whose refusal stays not-found (ADR-0011).
- * `pageToken` is the previous page's `nextPageToken`.
+ * `pageToken` is the previous page's `nextPageToken`. With `policy`,
+ * only the writes of that policy are read.
  */
 export function listAuditRecords(
   org: string,
   pageToken?: string,
+  policy?: string,
 ): Promise<RefusableRead<AuditRecordPage>> {
-  const query = pageToken ? `?pageToken=${encodeURIComponent(pageToken)}` : "";
+  const asked = new URLSearchParams({
+    ...(pageToken && { pageToken }),
+    ...(policy && { policy }),
+  }).toString();
+  const query = asked && `?${asked}`;
   return refusableRead(
     viaPolicyService(
       garamFetchAuthenticated(

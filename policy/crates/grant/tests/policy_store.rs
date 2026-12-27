@@ -229,6 +229,7 @@ async fn a_stored_version_cannot_be_rewritten_or_removed(pool: PgPool) {
     let versions = store.versions(&org, GRANT).await.unwrap();
     assert_eq!(versions.len(), 1);
     assert_eq!(versions[0].created_by, "grn:acme/iam/user/kim");
+    assert!(versions[0].created_at > 0, "{}", versions[0].created_at);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

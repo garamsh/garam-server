@@ -401,6 +401,8 @@ message PolicyVersion {
   // created_by is the writer's GRN, or the calling service's subject
   // (`platform`) for a write with none.
   string created_by = 3;
+  // created_at is when the version was stored.
+  google.protobuf.Timestamp created_at = 4;
 }
 
 // PolicySummary is a policy without its versions.

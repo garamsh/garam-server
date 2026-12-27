@@ -139,6 +139,9 @@ func (s *Server) GetIamPolicy(
 			Version: v.Number,
 			Body:    iamBodyToAPI(v.Body), CreatedBy: v.CreatedBy,
 		}
+		if !v.CreatedAt.IsZero() {
+			out.Versions[i].CreatedAt = &v.CreatedAt
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
