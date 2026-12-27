@@ -317,9 +317,10 @@ on hosted runners.
   runners at once, which every repository of the account shares.
   `ci-ok` needs all of them and fails
   when one failed, was cancelled, or was skipped while something was
-  selected for it. A draft runs none of these jobs: `ci-ok` alone runs
-  on it and fails, and marking it ready for review runs the checks on
-  the same head. A promotion into `main` selects every module, and
+  selected for it. A draft runs none of these jobs, `ci-ok` included, and
+  marking it ready for review runs the checks on the same head. The
+  gate's name is an expression over the event, which a skipped job leaves unevaluated, so no
+  `ci-ok` check is on a head before a run has read it. A promotion into `main` selects every module, and
   so does a push to `dev`, so what a pull request skipped runs once
   after it lands. Merges that land during that run share the next one.
   A push to `dev` that changes `docs/` alone runs the gates that read
@@ -520,6 +521,8 @@ Responsibility documents:
   listener a machine identity authenticates on, what a bot
   presents to the browser-facing one, and how a first-party service
   acts in an organization
+- [remote-devices.md](./remote-devices.md) — what garam holds of a
+  person's own devices and of what they seal for each other
 - [messaging.md](./messaging.md) — the durable queue a message reaches
   a bot through, the mark of where its sender stands and
   the public contact that lets one cross an organization boundary, and
@@ -3316,3 +3319,7 @@ ADRs:
   — a `listed` organization's bot keeps the unlisted tools and services
   its declaration already held, and only a new or changed one is
   refused; supersedes 0431 in part; accepted, built
+- [0447](./adr/0447-garam-server-keeps-a-persons-remote-devices-in-tables-of-their-own-and-orders-every-write-by-the-lists-head.md)
+  — a person's device list, key documents, approval, envelopes and
+  leavings are kept in `remote_*` tables, documents as the signed bytes,
+  and every write of a list locks its head row; accepted, not built

@@ -25,7 +25,7 @@ modules-with = $(strip $(foreach m,$(MODULES),$(if $(shell grep -q '^$(1):' $(m)
 VERBS := ci install format lint test build gen check-gen stack-up suites integration shards-check
 
 .PHONY: $(VERBS) affected e2e web-e2e db-up db-down db-prune backend-up
-.PHONY: template-diff search image-build web-image-e2e site-image-e2e policy-image-e2e codehub-e2e test-image test-image-e2e
+.PHONY: template-diff image-build web-image-e2e site-image-e2e policy-image-e2e codehub-e2e test-image test-image-e2e
 .PHONY: image-check image-save image-load
 
 $(VERBS):
@@ -67,13 +67,6 @@ TEMPLATE_SYNCED := 3d0c87aaf8d363fc304df45a588928febc97097a
 
 template-diff:
 	@TEMPLATE_SYNCED='$(TEMPLATE_SYNCED)' tooling/template-diff.sh
-
-# Q reaches awk through the environment and never through the command
-# text, so a phrase holding a quote is searched for rather than run.
-export SEARCH_Q = $(Q)
-
-search:
-	@tooling/search.sh
 
 # image-build builds the four images a release publishes, each from
 # what .github/workflows/release.yml says it is built from; nothing else

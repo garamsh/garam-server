@@ -1,6 +1,6 @@
 // The shared components' and the console shell's words, in Korean.
 // Merged into `ko` in ko.ts.
-export const sharedKo = {
+export const componentsKo = {
   "shared.size.bytes": "{n} 바이트",
   "shared.size.kib": "{n} KiB",
   "shared.size.mib": "{n} MiB",
