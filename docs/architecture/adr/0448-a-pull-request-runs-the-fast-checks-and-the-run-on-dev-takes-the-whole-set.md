@@ -23,12 +23,16 @@ suspects. Some changes cannot afford that.
   checks included: the platform's `integration` and `policy-service`
   suites and every suite that runs this repository's images. One run
   proceeds and at most one waits, so merges close together share a run.
-- **The whole set runs before the merge** for a change to logins,
-  permissions, secrets or sealing, one that removes or moves data, one
-  hard to take back once shipped, one to isolation, and one to the CI or
-  release workflows. `tooling/ci/affected.sh` selects these by path, the
+- **A sensitive change passes the slow checks before the merge**, those
+  of the parts it reaches and no other: a change to logins, permissions,
+  secrets or sealing, one that removes or moves data, one hard to take
+  back once shipped, one to isolation, and one to the CI or release
+  workflows. `tooling/ci/affected.sh` selects these by path, the
   `full-ci` label selects what no path catches, and a doubtful path is
-  counted in. A promotion into `main` runs the whole set too.
+  counted in. Screen code is out unless it draws what came from
+  elsewhere.
+- **Every part is checked** on a push to `dev`, on a run by hand and on
+  a promotion into `main`, and nowhere else.
 - **A release and a tag come only from a commit the whole set passed
   on.** A release publishes no image unless `ci.yml` passed the tagged
   commit in a push to `dev` or a run by hand.

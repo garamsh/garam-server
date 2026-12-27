@@ -318,22 +318,22 @@ on hosted runners.
   selected for it. The slow suites wait for `dev`: the platform's
   `integration` and `policy-service` and every suite on this
   repository's images (`AFFECTED_DEFER` in `ci.yml`, and the
-  `backend-up` stack). A pull request runs them too when it carries the
-  `full-ci` label or changes a path `affected.sh` names as sensitive:
-  logins, permissions, secrets, data removed or moved, shapes hard to
-  take back, isolation, and the pipeline itself. A draft runs none of
-  these jobs, `ci-ok` included, and marking it ready for review runs the
-  checks on the same head. The gate's name is an expression over the
-  event, which a skipped job leaves unevaluated, so no `ci-ok` check is
-  on a head before a run has read it. A promotion into `main` runs the
-  whole set, and so do a push to `dev` and a run by hand, so what a pull
-  request skipped runs once after it lands. Merges that land during that
-  run share the next one. A push to `dev` that changes `docs/` alone
-  runs the gates that read what it changed (`docs.yml`), each push its
-  own. Neither `main` nor `dev` has branch protection or a ruleset,
-  measured on 2026-10-28, so no required check names a job; requiring
-  `ci-ok` is the owner's setting.
-  The split between the two runs is
+  `backend-up` stack). A pull request runs those it reaches when it
+  carries the `full-ci` label or changes a path `affected.sh` names as
+  sensitive: logins, permissions, secrets, data removed or moved, shapes
+  hard to take back, isolation, and the pipeline itself. A draft runs
+  none of these jobs, `ci-ok` included, and marking it ready for review
+  runs the checks on the same head. The gate's name is an expression
+  over the event, which a skipped job leaves unevaluated, so no `ci-ok`
+  check is on a head before a run has read it. A promotion into `main`
+  runs every module, and so do a push to `dev` and a run by hand, so
+  what a pull request skipped runs once after it lands. Merges that land
+  during that run share the next one. A push to `dev` that changes
+  `docs/` alone runs the gates that read what it changed (`docs.yml`),
+  each push its own. Neither `main` nor `dev` has branch protection or a
+  ruleset, measured on 2026-10-28, so no required check names a job;
+  requiring `ci-ok` is the owner's setting. The split between the two
+  runs is
   [ADR-0448](./adr/0448-a-pull-request-runs-the-fast-checks-and-the-run-on-dev-takes-the-whole-set.md).
 - **A superseded run is cancelled; a release run is not.** `ci.yml`
   declares a concurrency group keyed on
@@ -440,11 +440,14 @@ on hosted runners.
   trigger ran on `ci.yml` until #811. Both triggers read the merge
   result, so what that one alone covered is a `main` that moved between
   the pull request's run and the merge.
-- **Nothing mechanical covers that gap; the role that merges does.** The
-  obligation is stated once, in `AGENTS.md` §Roles; this bullet records
-  that the gap is covered and is not that statement. The mechanical
+- **The run on `dev` reads that gap; before the merge, the role that
+  merges does.** An ordinary pull request merges with no conflict and
+  green checks, and `dev`'s run reads it with what moved since. A change
+  that passes every check before it merges is brought up to date first;
+  that obligation is stated once, in `AGENTS.md` §Roles. The mechanical
   replacement is a required status check with *branches must be up to
-  date*, which is a repository setting and so the account owner's.
+  date*, which is a repository setting and so the account owner's, and
+  would hold ordinary changes to it too.
 - **Mutation testing runs in no workflow, and that is the decision
   rather than an omission.** `make -C platform mutation` rewrites one
   operator at a time under `platform/internal/` and reports the mutants

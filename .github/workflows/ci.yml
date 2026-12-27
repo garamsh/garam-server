@@ -6,14 +6,14 @@ name: ci
 # appended to one leaves it naming a version the SHA is not.
 
 # A pull request runs the fast checks over what its change can affect
-# (`changes` below), and the whole set where it must pass before the merge:
-# a sensitive path (tooling/ci/affected.sh), the `full-ci` label, or a
-# promotion into `main`. A run by hand runs the whole set on any ref, a
-# release tag among them. A push to `dev` that changes more than docs/ runs everything on what
-# landed, two pull requests verified apart included; docs.yml has the
-# push that changes docs/ alone. A push to `main` starts nothing: it
-# moves `main` to a commit of `dev` the promotion's run read (git.md
-# §Promotion).
+# (`changes` below), and the slow ones of those parts where they must
+# pass before the merge: a sensitive path (tooling/ci/affected.sh), the
+# `full-ci` label, or a promotion into `main`. A run by hand runs every
+# module on any ref, a release tag among them. A push to `dev` that
+# changes more than docs/ runs everything on what landed, two pull
+# requests verified apart included; docs.yml has the push that changes
+# docs/ alone. A push to `main` starts nothing: it moves `main` to a
+# commit of `dev` the promotion's run read (git.md §Promotion).
 
 # `dev` is the default branch and every pull request but the
 # promotion pull request targets it (`docs/convention/git.md`
@@ -99,8 +99,8 @@ jobs:
           AFFECTED_EVERY: >-
             ${{ github.event_name != 'pull_request' && 'a run on dev runs every module'
             || github.base_ref == 'main' && 'a promotion into main runs every module'
-            || contains(github.event.pull_request.labels.*.name, 'full-ci') && 'the full-ci label'
             || '' }}
+          AFFECTED_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') && 'the full-ci label' || '' }}
           AFFECTED_DEFER: platform
         run: AFFECTED_OUTPUT="$GITHUB_OUTPUT" make affected BASE="$BASE"
 

@@ -25,16 +25,18 @@
 # working tree, so a local run counts what is not committed yet.
 #
 # AFFECTED_EVERY, when set, selects every module with it as the reason:
-# a push to dev, a promotion into the branch releases are cut from and
-# the `full-ci` label run them all.
+# a push to dev, a run by hand and a promotion into the branch releases
+# are cut from check everything.
 #
-# A changed file that `sensitive` names does the same: it reaches a
-# login, a permission, a secret, the removal or move of data, something
-# hard to take back once shipped, an isolation boundary or the pipeline
-# itself, and such a change passes every check before it merges (ci.md
-# §What runs before and after a merge).
+# AFFECTED_FULL, when set, keeps the selection to what the change reaches
+# and has its slow checks run with it: the `full-ci` label. A changed
+# file that `sensitive` names does the same: it reaches a login, a
+# permission, a secret, the removal or move of data, something hard to
+# take back once shipped, an isolation boundary or the pipeline itself,
+# and such a change passes every check it reaches, the slow ones
+# included, before it merges (ci.md §What runs before and after a merge).
 # AFFECTED_DEFER, when set, names the modules whose suites are slow: where
-# the whole set does not run, theirs and every suite on this repository's
+# the slow checks do not run, theirs and every suite on this repository's
 # images are left out, to run on `dev` after the merge (ci.md §What runs
 # before and after a merge).
 # AFFECTED_OUTPUT, when set, names a file the selection is appended to
@@ -57,7 +59,7 @@
 #                 the Dockerfiles leave docs/ out, and `go build` and
 #                 `next build` the tests)
 #   sharded       the modules whose suites run in shards
-# and `full`, true or false: whether the whole set runs, with which
+# and `full`, true or false: whether the slow checks run, with which
 # ci.yml runs the slow jobs on a pull request too.
 
 # A module AFFECTED_OWN_JOB names has a job of its own for its gate, and
@@ -193,7 +195,7 @@ root_file() {
 	return 1
 }
 
-# The paths whose change runs the whole set, matched on the lowercased
+# The paths whose change runs the slow checks, matched on the lowercased
 # path, `*` crossing folders. A doubtful path is in. Documents, tests
 # and test data are out: they change nothing that ships, and the ones
 # changed run as the fast checks of their part.
@@ -202,6 +204,11 @@ sensitive() {
 	case $lower in
 	*.md | docs/* | */docs/*) return 1 ;;
 	*_test.go | *-test.sh | *.test.* | testdata/* | */testdata/*) return 1 ;;
+	# Screen code guards nothing, save where it draws what came from
+	# elsewhere. Keyboard keys are not secrets.
+	platform-web/src/components/markdown.tsx | platform-web/src/app/p/*) return 0 ;;
+	platform-web/src/*.tsx | platform-web/src/*.css | platform-web/src/*messages.* | platform-web/src/lib/messages/*) return 1 ;;
+	site-web/src/*.tsx | site-web/src/*.css | site-web/src/*messages.* | */panel-keys.ts) return 1 ;;
 	# The pipeline, the releases and what runs them.
 	.github/* | tooling/* | makefile | */makefile | *.mk | go.work | */tooling/*) return 0 ;;
 	# Shipped shapes: the APIs, the protocols, stored formats and charts.
@@ -212,7 +219,9 @@ sensitive() {
 	# permissions, all of it.
 	policy/* | */org/* | *role* | *registration* | */ca/* | *signer* | *dpop* | *spiffe*) return 0 ;;
 	*auth* | *login* | *logout* | *signin* | *signature* | *session* | *account* | *identity*) return 0 ;;
-	*token* | *secret* | *credential* | *keyring* | *key* | *crypt* | *seal* | *cert* | *redact*) return 0 ;;
+	*token* | *secret* | *credential* | *[/_.-]key[/_.-]* | *[/_.-]keys[/_.-]* | key[/_.-]* | keys[/_.-]* | *keyring* | *keystore* | *keypin* | *keyless* | *keyfile* | *keycalls* | \
+	*draftkey* | *appkey* | *orgkey* | *runtimekey* | *apikey* | *privatekey* | *signingkey* | *servicekey* | *operatorkey* | \
+	 *crypt* | *seal* | *cert* | *redact*) return 0 ;;
 	*permission* | *access* | *approv* | *grant* | *policy* | *rbac* | *invitation*) return 0 ;;
 	# Isolation.
 	*sandbox* | *isolat* | *egress* | *capab* | *dockerfile* | *dockerignore* | */workload/* | */operator/*) return 0 ;;
@@ -278,8 +287,9 @@ spread='' loose=''
 # the modules selected without it.
 locked='' unlocked=''
 
-full=${AFFECTED_EVERY:-}
-if test -z "$full"; then
+every=${AFFECTED_EVERY:-}
+full=${every:-${AFFECTED_FULL:-}}
+if test -z "$every"; then
 	mergebase="$(git merge-base "$base" HEAD)" || fail "git found no merge base of $base and HEAD"
 	files="$(git diff --no-renames --name-only "$mergebase" --)"
 	nfiles="$(printf '%s' "$files" | grep -c '' || true)"
@@ -342,13 +352,12 @@ if test -z "$full"; then
 	fi
 fi
 
-# The whole set: a module already chosen keeps its own reason, and no
-# suite is left out for what changed.
-if test -n "$full"; then
-	for m in $modules; do select_module "$m" "$full"; done
-	echo "affected: the whole set — $full"
+if test -n "$every"; then
+	for m in $modules; do select_module "$m" "$every"; done
+	echo "affected: every module — $every"
 	locked=''
 fi
+test -z "$full" || echo "affected: the slow checks run — $full"
 
 # A module selected whole needs no line for its gate.
 for m in $modules; do
@@ -417,7 +426,7 @@ esac
 test -z "$shared" || ci="$ci,\"$shared\""
 
 images=''
-if test -n "$full$built$stack_suites"; then
+if test -n "$every$built$stack_suites"; then
 	grouped='' rest=''
 	for image in $all_images; do
 		case " $image_group " in

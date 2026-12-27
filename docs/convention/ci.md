@@ -236,7 +236,7 @@ and the image builds the change reaches. The slow checks run after it,
 on `dev`: the platform's `integration` and `policy-service` suites and
 every suite that runs this repository's images. A pull request on a path
 `tooling/ci/affected.sh` names as sensitive, or carrying the `full-ci`
-label, runs them before it merges.
+label, runs those it reaches before it merges.
 
 The PM, the repository's lead, watches the runs on `dev`. A failure
 there is fixed, or what caused it reverted, before new work on the part
