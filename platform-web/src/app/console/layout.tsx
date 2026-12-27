@@ -43,7 +43,7 @@ export default function ConsoleLayout({
                 <ConsoleCommand />
               </Suspense>
               <Suspense fallback={null}>
-                <TermsLine />
+                <TermsLine place="top" />
               </Suspense>
               <main
                 id="main"
