@@ -259,60 +259,65 @@ body:has(.tour) {
           scale(var(--z));
         transition: transform 0.7s cubic-bezier(0.3, 0.1, 0.1, 1);
       }
+      /* Named under the lens, to stand over the app's own
+         values further down. */
       .win {
         width: 1440px;
         height: 820px;
         border-radius: 0;
         outline: 0;
         box-shadow: none;
-      }
-      /* The panel's room is held from the start, and until it opens the
+
+        /* The panel's room is held from the start, and until it opens the
          chat stands in the middle of the whole width by a transform: a
          change of width or height would move the page's layout under a
          reader who is only scrolling. */
-      .panel {
-        position: relative;
-        width: 420px;
-
-        > div {
-          width: 420px;
-          opacity: 0;
-          transform: translateX(24px);
-        }
-        &.v > div {
-          opacity: 1;
-          transform: translateX(0);
-        }
-        /* The header's line runs on over the empty room. */
-        &::before {
-          content: "";
-          position: absolute;
-          inset: 0 0 auto;
-          height: 65px;
-          border-bottom: 1px solid var(--border);
-        }
-      }
-      .log {
-        width: calc(100% + 420px);
-
-        > div {
+        .panel,
+        .panel.v {
           position: relative;
-          width: 760px;
-          margin: 0 0 0 6px;
+          width: 420px;
         }
-      }
-      .composer {
-        width: 704px;
-        margin-inline: 34px 0;
-      }
-      .main:has(+ .panel:not(.v)) {
-        .log > div,
+        .panel {
+          > div {
+            width: 420px;
+            opacity: 0;
+            transform: translateX(24px);
+          }
+          &.v > div {
+            opacity: 1;
+            transform: translateX(0);
+          }
+          /* The header's line runs on over the empty room. */
+          &::before {
+            content: "";
+            position: absolute;
+            inset: 0 0 auto;
+            height: 65px;
+            border-bottom: 1px solid var(--border);
+          }
+        }
+        .log {
+          width: calc(100% + 420px);
+
+          > div {
+            position: relative;
+            width: 760px;
+            margin: 0 0 0 6px;
+          }
+        }
         .composer {
-          transform: translateX(210px);
+          width: 704px;
+          margin-inline: 34px 0;
         }
-      }
-      .grow {
-        grid-template-rows: 1fr;
+        .main:has(+ .panel:not(.v)) {
+          .log > div,
+          .composer {
+            transform: translateX(210px);
+          }
+        }
+        .grow {
+          grid-template-rows: 1fr;
+        }
       }
     }
   }
