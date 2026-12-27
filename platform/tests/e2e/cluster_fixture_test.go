@@ -242,6 +242,11 @@ func startFixtureStack(t *testing.T, extra ...string) (string, []string, *connec
 	return bin, env, newConnector(t, "https://"+machineAddr, rootFile), tokenURL, slug
 }
 
+// modelRoute is the model route a fixture's report carries.
+const modelRoute = `{"name":"claude","hosts":["api.anthropic.com"],
+	"llm":{"provider":"anthropic","allowedModels":["claude-sonnet-4-5"]},
+	"ready":{"status":"False","reason":"KeyMissing","message":"no Secret"}}`
+
 // keptRelease keeps a report of record naming the release of interface
 // 1 a Bot is declared under (ADR-0431 decision 2) and a model route it
 // may use with a key (ADR-0341), as its connector's first report would.
@@ -251,10 +256,9 @@ func keptRelease(t *testing.T, databaseURL, record string) {
 	require.NoError(t, err)
 	defer func() { _ = pg.Close(context.WithoutCancel(t.Context())) }()
 	_, err = pg.Exec(t.Context(), `INSERT INTO bot_reports (instance_grn, observed_at, received_at, report)
-		VALUES ($1, now(), now(), '{"observedAt":"2026-01-01T00:00:00Z","connector":{"version":"e2e","mode":"apply",
-			"namespaces":[],"definitions":{"release":"0.18.0"}},"declarations":[],"objects":[],"routes":[{"name":"claude",
-			"hosts":["api.anthropic.com"],"llm":{"provider":"anthropic","allowedModels":["claude-sonnet-4-5"]},
-			"ready":{"status":"False","reason":"KeyMissing","message":"no Secret"}}]}')`, record)
+		VALUES ($1, now(), now(), $2)`, record, `{"observedAt":"2026-01-01T00:00:00Z","connector":{"version":"e2e",
+			"mode":"apply","namespaces":[],"definitions":{"release":"0.18.0"}},"declarations":[],"objects":[],
+			"routes":[`+modelRoute+`]}`)
 	require.NoError(t, err)
 }
 
@@ -267,9 +271,7 @@ func (c *connector) reportModelRoute(token string) {
 	status, answered := c.send(http.MethodPost, "/cluster-connection/v1alpha1/clusters/self/reports", token,
 		[]byte(`{"observedAt":"2026-11-24T11:00:00Z","connector":{"version":"0.13.0","mode":"apply","namespaces":["team-a"],
 			"definitions":{"release":"0.18.0"}},
-			"declarations":[],"objects":[],"routes":[{"name":"claude","hosts":["api.anthropic.com"],
-			"llm":{"provider":"anthropic","allowedModels":["claude-sonnet-4-5"]},
-			"ready":{"status":"False","reason":"KeyMissing","message":"no Secret"}}]}`))
+			"declarations":[],"objects":[],"routes":[`+modelRoute+`]}`))
 	require.Equal(c.t, http.StatusNoContent, status, "%v", answered)
 }
 
@@ -437,7 +439,7 @@ func TestClusterFixture_ReportsReachLatestReport(t *testing.T) {
 			"definitions":{"release":"0.18.0"}},
 			"declarations":[{"id":"e2e-ours","generation":1,"outcome":"applied"},
 				{"id":"e2e-theirs","generation":1,"outcome":"applied"}],
-			"objects":[` + objects + `]}`)
+			"objects":[` + objects + `],"routes":[` + modelRoute + `]}`)
 	}
 	sent := report("2026-11-24T12:00:00Z", strings.Join([]string{
 		object("garam", "reviewer", `,"cluster":"`+record+`","declarationId":"e2e-ours","orphaned":false`),
