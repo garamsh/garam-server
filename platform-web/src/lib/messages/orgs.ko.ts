@@ -29,6 +29,7 @@ export const orgsKo: Record<keyof typeof orgsEn, string> = {
   "invitation.role.owner": "소유자",
   "invitation.role.admin": "관리자",
   "invitation.role.member": "구성원",
+  "invitation.accept": "수락",
   "invitation.joining": "참여하는 중…",
   "invitation.notNow": "나중에",
   "invitation.notFound.title": "유효하지 않은 초대 링크입니다",

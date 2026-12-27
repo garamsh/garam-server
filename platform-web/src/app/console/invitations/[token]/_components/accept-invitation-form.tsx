@@ -16,13 +16,7 @@ import { refuseUnsent } from "@/lib/unsent-action";
 const initialState: AcceptInvitationState = { status: "idle" };
 
 /** Carries the token out of the URL and into the accept action. */
-export function AcceptInvitationForm({
-  token,
-  orgName,
-}: {
-  token: string;
-  orgName: string;
-}) {
+export function AcceptInvitationForm({ token }: { token: string }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
     refuseUnsent(acceptInvitation),
@@ -35,9 +29,7 @@ export function AcceptInvitationForm({
       {state.status === "error" && <Refusal>{state.message}</Refusal>}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={pending}>
-          {pending
-            ? t("invitation.joining")
-            : t("invitation.joinTitle", { org: orgName })}
+          {pending ? t("invitation.joining") : t("invitation.accept")}
         </Button>
         <Button asChild variant="ghost">
           <Link href="/console/orgs">{t("invitation.notNow")}</Link>
