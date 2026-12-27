@@ -195,6 +195,10 @@ export async function relay() {
       open = { approval: random(16), way };
     },
     numbers,
+    /** The other device ends the approval. */
+    cancel() {
+      open = undefined;
+    },
     signIn(as: { account?: string; session: string }) {
       account = as.account ?? account;
       session = as.session;

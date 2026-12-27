@@ -10,6 +10,7 @@ import {
   candidate,
   counting,
   follow,
+  forget,
   keep,
   kept,
   leaveOthers,
@@ -17,6 +18,7 @@ import {
   type Kept,
 } from "./device";
 import {
+  Answered,
   claimDevice,
   endApproval,
   giveLeaving,
@@ -25,6 +27,7 @@ import {
   leavings,
   listEntries,
   openApproval,
+  passes,
   remoteState,
   type OpenApproval,
   type RemoteState,
@@ -32,6 +35,9 @@ import {
 
 /** How often the relay is asked while the person acts elsewhere. */
 export const POLL = 1000;
+const LONGEST_PAUSE = 30 * 1000;
+/** How long an approval is open (spec 6.1). */
+const LASTS = 2 * 60 * 1000;
 /** An approval's two minutes, and the time its entry takes to show. */
 const WAIT = 150 * 1000;
 
@@ -45,7 +51,7 @@ export type Screen = {
   confirm(): void;
 };
 
-function pause(signal: AbortSignal): Promise<void> {
+function pause(signal: AbortSignal, time: number): Promise<void> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const stop = () => {
@@ -55,21 +61,33 @@ function pause(signal: AbortSignal): Promise<void> {
     const timer = setTimeout(() => {
       signal.removeEventListener("abort", stop);
       resolve();
-    }, POLL);
+    }, time);
     signal.addEventListener("abort", stop, { once: true });
   });
 }
 
-/** Asks each POLL until there is an answer. */
+/**
+ * Asks each POLL until there is an answer. A failure that may pass is
+ * asked again, after a pause that grows.
+ */
 async function until<T>(
   signal: AbortSignal,
   ask: () => Promise<T | undefined>,
 ): Promise<T> {
+  let time = POLL;
   for (;;) {
-    const answer = await ask();
-    signal.throwIfAborted();
-    if (answer !== undefined) return answer;
-    await pause(signal);
+    let next = POLL;
+    try {
+      const answer = await ask();
+      signal.throwIfAborted();
+      if (answer !== undefined) return answer;
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!passes(error)) throw error;
+      next = Math.min(time * 2, LONGEST_PAUSE);
+    }
+    time = next;
+    await pause(signal, time);
   }
 }
 
@@ -106,7 +124,8 @@ export async function standing(
   const record = await follow(
     state.account,
     await listEntries(held.list),
-    await leavings(),
+    // A removal the entries hold is taken without them.
+    await leavings().catch(() => []),
   );
   if (record === "removed") return "removed";
   if (!record) return "new";
@@ -116,7 +135,8 @@ export async function standing(
 
 /**
  * Takes part in the next approval by numbers until this browser is
- * kept. A refusal ends the approval and keeps nothing.
+ * kept. A refusal ends the approval and keeps nothing. Where another
+ * tab was approved meanwhile it stops with `held`, and ends nothing.
  */
 export async function join(
   state: RemoteState,
@@ -125,6 +145,7 @@ export async function join(
   signal: AbortSignal,
 ): Promise<void> {
   const open = await until(signal, async () => {
+    await unheld(state.account);
     const found = await openApproval();
     // One that has a commitment was taken by another tab or page.
     if (found?.way === "numbers" && !found.commitment) return found;
@@ -135,11 +156,17 @@ export async function join(
     await take(state, name, open, screen, signal);
   } catch (error) {
     // The relay may have ended it already, which says nothing new.
-    if (error instanceof Refusal || error instanceof NotTaken) {
+    const held = error instanceof NotTaken && error.reason === "held";
+    if (error instanceof Refusal || (error instanceof NotTaken && !held)) {
       await endApproval(open.approval).catch(() => {});
     }
     throw error;
   }
+}
+
+/** Another tab's keys are not asked beside: its approval stands. */
+async function unheld(account: string): Promise<void> {
+  if (await kept(account)) throw new NotTaken("held");
 }
 
 async function take(
@@ -153,17 +180,45 @@ async function take(
   const asked = await candidate(state.account, name, began);
   const tries = await counting((t) => structuredClone(t));
   const begun = await beginNumbers(asked, open.approval, began, tries);
+  const inTime = () => {
+    if (Date.now() - began >= LASTS) refuse("ended");
+  };
+  const stillOpen = async () =>
+    (await openApproval())?.approval === open.approval;
+  // The same bytes given again are taken as given once.
+  const give = (...part: Parameters<typeof givePart>) =>
+    until(signal, async () => {
+      inTime();
+      await givePart(...part);
+      return true;
+    });
+
+  await unheld(state.account);
   signal.throwIfAborted();
-  await givePart(open.approval, "commitment", { value: begun.commitment });
+  await give(open.approval, "commitment", { value: begun.commitment });
 
   const listed = await until(signal, async () => {
+    inTime();
     const now = await openApproval();
     if (now?.approval !== open.approval) return refuse("ended");
     return now.listedOffer;
   });
   const offer = await begun.offer(listed, Date.now());
-  await givePart(open.approval, "new-offer", { document: offer.own });
-  const second = await screen.number(offer.first);
+  await give(open.approval, "new-offer", { document: offer.own });
+
+  // The approval may end while the person has yet to type.
+  const typing = new AbortController();
+  const stop = () => typing.abort(signal.reason);
+  signal.addEventListener("abort", stop, { once: true });
+  const ended = until<never>(typing.signal, async () => {
+    inTime();
+    if (!(await stillOpen())) refuse("ended");
+    return undefined;
+  });
+  const second = await Promise.race([
+    screen.number(offer.first),
+    ended,
+  ]).finally(() => typing.abort());
   signal.throwIfAborted();
   // Asked as the person answers, so that the browser does not drop the
   // keys where it runs short of space (ADR-0457). It may say no.
@@ -179,8 +234,8 @@ async function take(
     }
     return now;
   };
-  const record = await until(signal, async () => {
-    if (Date.now() - began > WAIT) return refuse("ended");
+  // The keys, once the list holds the entry that adds this browser.
+  const added = async () => {
     const { list } = await same();
     if (!list) return refuse("older");
     if (list.id !== sponsor.list.id) throw new NotTaken("new_list");
@@ -191,13 +246,48 @@ async function take(
       await listEntries(list.id),
     );
     // Another device may have been added in the meantime.
-    const added = taken.devices.some(
+    const mine = taken.devices.some(
       (id) => taken.device(id)!.identityKey === asked.device.identityKey,
     );
-    if (!added) return undefined;
-    await same();
+    if (!mine) return undefined;
     signal.throwIfAborted();
     return keep(asked, taken, sponsor);
+  };
+  const record = await until(signal, async () => {
+    // Read before the list, so that an approval ended once the entry
+    // was written is not read as one that added nothing.
+    const over = Date.now() - began > WAIT || !(await stillOpen());
+    const kept = await added();
+    if (!kept && over) refuse("ended");
+    return kept;
   });
+  await settle(record, began, same);
   await present(record, state.session);
+}
+
+/**
+ * Looks at the sign-in once more after the keys were written: one that
+ * ended meanwhile cleared the store before they were in it. It goes on
+ * where the page was left, and leaves the keys where garam gives no
+ * answer in time.
+ */
+async function settle(
+  record: Kept,
+  began: number,
+  same: () => Promise<unknown>,
+): Promise<void> {
+  try {
+    await until(new AbortController().signal, async () => {
+      if (Date.now() - began <= WAIT) await same();
+      return true;
+    });
+  } catch (error) {
+    if (
+      error instanceof Refusal ||
+      (error instanceof Answered && error.status === 401)
+    ) {
+      await forget(record);
+    }
+    throw error;
+  }
 }

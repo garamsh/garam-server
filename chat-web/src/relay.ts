@@ -18,6 +18,31 @@ export type OpenApproval = {
   listedOffer?: Signed;
 };
 
+/** How long garam is given to answer one call. */
+const ANSWER = 30 * 1000;
+
+/** An answer that is not the one the call is for. */
+export class Answered extends Error {
+  constructor(
+    readonly status: number,
+    call: string,
+  ) {
+    super(`${call}: ${status}`);
+  }
+}
+
+/** Whether a failed call may go through when asked again. */
+export function passes(error: unknown): boolean {
+  if (error instanceof Answered) {
+    return error.status >= 500 || error.status === 429;
+  }
+  // fetch's own failures: no network, and no answer in time.
+  return (
+    error instanceof TypeError ||
+    (error instanceof DOMException && error.name === "TimeoutError")
+  );
+}
+
 async function call(
   method: string,
   path: string,
@@ -26,6 +51,7 @@ async function call(
   return fetch(path, {
     method,
     cache: "no-store",
+    signal: AbortSignal.timeout(ANSWER),
     ...(body !== undefined && {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -40,7 +66,7 @@ async function done(
 ): Promise<Response> {
   const response = await call(method, path, body);
   if (!response.ok) {
-    throw new Error(`${method} ${path}: ${response.status}`);
+    throw new Answered(response.status, `${method} ${path}`);
   }
   return response;
 }
@@ -49,7 +75,7 @@ async function done(
 async function found<T>(path: string): Promise<T | null> {
   const response = await call("GET", path);
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`GET ${path}: ${response.status}`);
+  if (!response.ok) throw new Answered(response.status, `GET ${path}`);
   return (await response.json()) as T;
 }
 

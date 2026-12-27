@@ -10,7 +10,7 @@ import { Refusal } from "@garam/remote-ts/refusal";
 
 import { NotTaken } from "./device";
 import { join, standing } from "./join";
-import { remoteState } from "./relay";
+import { Answered, remoteState } from "./relay";
 import type { Words } from "./words";
 
 type Shown =
@@ -22,6 +22,7 @@ type Shown =
   | { at: "approved" }
   | { at: "stale" }
   | { at: "newList" }
+  | { at: "unreachable" }
   | { at: "failed"; reason: string };
 
 /** A name to tell this browser by on the other devices. */
@@ -44,7 +45,13 @@ export function browserName(agent: string): string {
   return [browser ?? "Browser", system].filter(Boolean).join(", ");
 }
 
-export function Devices({ words }: { words: Words }) {
+export function Devices({
+  words,
+  onSignedOut,
+}: {
+  words: Words;
+  onSignedOut: () => void;
+}) {
   const [shown, setShown] = useState<Shown>({ at: "checking" });
   const [attempt, setAttempt] = useState(0);
 
@@ -76,17 +83,26 @@ export function Devices({ words }: { words: Words }) {
       show({ at: "approved" });
     };
     run().catch((error: unknown) => {
-      const reason =
-        error instanceof Refusal || error instanceof NotTaken
-          ? error.reason
-          : "";
+      if (leaving.signal.aborted) return;
+      if (error instanceof Answered && error.status === 401) {
+        return onSignedOut();
+      }
+      // Another tab was approved: this one looks at where it stands.
+      if (error instanceof NotTaken && error.reason === "held") {
+        return setAttempt((n) => n + 1);
+      }
+      if (!(error instanceof Refusal || error instanceof NotTaken)) {
+        return show({ at: "unreachable" });
+      }
       // A new list is told of with nothing to press (spec 5.8).
       show(
-        reason === "new_list" ? { at: "newList" } : { at: "failed", reason },
+        error.reason === "new_list"
+          ? { at: "newList" }
+          : { at: "failed", reason: error.reason },
       );
     });
     return () => leaving.abort();
-  }, [attempt]);
+  }, [attempt, onSignedOut]);
 
   const again = useCallback(() => {
     setShown({ at: "checking" });
@@ -112,6 +128,14 @@ export function Devices({ words }: { words: Words }) {
       {shown.at === "approved" && <p>{words.approved}</p>}
       {shown.at === "stale" && <p role="alert">{words.stale}</p>}
       {shown.at === "newList" && <p role="alert">{words.newList}</p>}
+      {shown.at === "unreachable" && (
+        <>
+          <p role="alert">{words.unreachable}</p>
+          <Button variant="outline" onClick={again}>
+            {words.retry}
+          </Button>
+        </>
+      )}
       {shown.at === "failed" && (
         <>
           <p role="alert">
@@ -121,7 +145,9 @@ export function Devices({ words }: { words: Words }) {
                 ? words.tooMany
                 : shown.reason === "older"
                   ? words.olderList
-                  : words.notApproved}
+                  : shown.reason === "ended"
+                    ? words.ended
+                    : words.notApproved}
           </p>
           <Button variant="outline" onClick={again}>
             {words.retry}

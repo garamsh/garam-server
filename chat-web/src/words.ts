@@ -25,6 +25,8 @@ const en = {
     "This browser is no longer on your list. Sign out, then sign in again.",
   newList:
     "A new list of devices was begun, and this browser is not on it. Sign out, then sign in again.",
+  ended: "The approval is over. Start again on the other device.",
+  forgetFailed: "Could not delete this browser's keys. Press sign out again.",
   olderList:
     "garam gave an older list of devices than this browser has, so it was not taken.",
 };
@@ -52,6 +54,9 @@ const ko: typeof en = {
   stale: "이 브라우저는 기기 목록에 없습니다. 로그아웃한 뒤 다시 로그인하세요.",
   newList:
     "기기 목록을 새로 시작해서 이 브라우저는 그 목록에 없습니다. 로그아웃한 뒤 다시 로그인하세요.",
+  ended: "승인이 끝났습니다. 다른 기기에서 다시 시작하세요.",
+  forgetFailed:
+    "이 브라우저의 키를 지우지 못했습니다. 로그아웃을 다시 눌러 주세요.",
   olderList:
     "garam이 이 브라우저가 가진 것보다 예전 기기 목록을 보내서 받지 않았습니다.",
 };

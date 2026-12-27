@@ -1,10 +1,25 @@
 // @vitest-environment jsdom
+import "fake-indexeddb/auto";
+
+import { locks } from "node:worker_threads";
+
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test, vi } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { App } from "./app";
+import { run } from "./store";
 import { wordsFor } from "./words";
+
+beforeEach(() => {
+  globalThis.indexedDB = new IDBFactory();
+  // jsdom's navigator has no Web Locks, which every browser does.
+  Object.defineProperty(navigator, "locks", {
+    value: locks,
+    configurable: true,
+  });
+});
 
 afterEach(() => {
   cleanup();
@@ -47,6 +62,37 @@ test("signing out calls the server and then shows the sign-in", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
   await screen.findByRole("link", { name: "Sign in" });
   expect(calls).toEqual(["GET /v1/me", "POST /v1/auth/logout"]);
+});
+
+const keys = () => run("browsers", "readonly", (on) => on.getAll());
+
+test.each([204, 401])(
+  "a sign-out answered %i deletes the browser's keys",
+  async (status) => {
+    await run("browsers", "readwrite", (on) => on.put({ account: "a" }));
+    answering({ nickname: "Ada" }, status);
+    draw();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Sign out" }),
+    );
+    await screen.findByRole("link", { name: "Sign in" });
+    expect(await keys()).toEqual([]);
+  },
+);
+
+test("keys that are not deleted are not called signed out", async () => {
+  answering({ nickname: "Ada" }, 204);
+  draw();
+  const button = await screen.findByRole("button", { name: "Sign out" });
+  Object.defineProperty(navigator, "locks", {
+    value: { request: () => Promise.reject(new Error("no lock")) },
+    configurable: true,
+  });
+  await userEvent.click(button);
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Could not delete",
+  );
+  expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
 });
 
 test("a sign-out that fails says so and stays signed in", async () => {

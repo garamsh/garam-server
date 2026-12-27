@@ -17,13 +17,13 @@ import {
   publicKey,
   type DeviceKeys,
 } from "@garam/remote-ts/keys";
-import { refuse } from "@garam/remote-ts/refusal";
+import { Refusal, refuse } from "@garam/remote-ts/refusal";
 
 import { locked, run } from "./store";
 
 /** Why the page takes no list, beyond the specification's refusals. */
 export class NotTaken extends Error {
-  constructor(readonly reason: "listed" | "new_list") {
+  constructor(readonly reason: "held" | "listed" | "new_list") {
     super(reason);
   }
 }
@@ -92,6 +92,29 @@ export function kept(account: string): Promise<Kept | undefined> {
 }
 
 /**
+ * Forgets the keys of every account. A sign-out from this page does it
+ * itself, whatever the browser makes of the header that asks it to.
+ */
+export function forgetAll(): Promise<void> {
+  return locked(async () => {
+    await run("browsers", "readwrite", (on) => on.clear());
+  });
+}
+
+/** Forgets what was kept, unless another device took its place. */
+export function forget({ account, id }: Kept): Promise<void> {
+  return locked(async () => {
+    await run("browsers", "readwrite", (on) => {
+      const again = on.get(account);
+      again.onsuccess = () => {
+        if ((again.result as Kept | undefined)?.id === id) on.delete(account);
+      };
+      return again;
+    });
+  });
+}
+
+/**
  * Keeps a candidate that the list joins as its approval says, with the
  * leaving it signs for that entry. A list that does not is refused and
  * nothing is kept. So is one on which the browser that is kept here is
@@ -128,7 +151,8 @@ export function keep(
  * Takes the list and the leavings as garam gives them now. A browser
  * the list removed, or that left, forgets its keys (spec 5.4) and
  * answers "removed". A list that does not hold the last entry taken is
- * refused with `older` and changes nothing.
+ * refused with `older` and changes nothing. A leaving the list does
+ * not take is passed over, as the phone passes it over.
  */
 export function follow(
   account: string,
@@ -138,7 +162,14 @@ export function follow(
   return locked(async () => {
     const held = await kept(account);
     if (!held) return undefined;
-    const list = await DeviceList.read(account, entries, leavings);
+    let list = await DeviceList.read(account, entries);
+    for (const one of leavings) {
+      try {
+        list = await list.leave(one);
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+      }
+    }
     list.goesOnFrom(held.newest);
     const gone = !list.device(held.id) || list.left(held.id);
     const record = { ...held, entries: list.entries, newest: list.newest.hash };
