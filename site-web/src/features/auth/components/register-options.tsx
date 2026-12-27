@@ -13,7 +13,7 @@ import { offersProvider, ProviderButtons } from "./provider-buttons";
  * The register card: the providers' buttons, then the fields, the two
  * boxes every account asks for (garam ADR-0421), the button and the way
  * to sign in instead. A provider's button is not held back by the boxes:
- * a first sign-in that confirmed no age comes back to ask.
+ * a first sign-in without both comes back to ask.
  *
  * An address makes the account where this garam mails codes, and a
  * username where it does not (garam ADR-0421 decision 17). `next` is where
@@ -53,7 +53,9 @@ export function RegisterOptions({
             <ProviderButtons
               providers={providers}
               next={next}
-              ageConfirmed={consent.age}
+              // The provider makes the account, so the age goes with it only
+              // once the terms are agreed to as well.
+              ageConfirmed={consent.age && consent.terms}
               intent="continue"
               locale={locale}
             />

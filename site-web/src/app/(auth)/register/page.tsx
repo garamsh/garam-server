@@ -34,7 +34,7 @@ const WORDS = {
     registered: "Already have an account?",
     signIn: "Sign in",
     ageRequired:
-      "New here? Confirm you are 14 or older, then choose the button again.",
+      "New here? Confirm you are 14 or older and agree to the Terms of Service, then choose the button again.",
     unreachable: { en: "the registration form", ko: "가입 양식" },
   },
   ko: {
@@ -43,7 +43,8 @@ const WORDS = {
     join: (org: string) => `계정을 만들고 ${org}에 참여하기`,
     registered: "이미 계정이 있나요?",
     signIn: "로그인",
-    ageRequired: "처음이시면 만 14세 이상인지 확인한 뒤 다시 눌러 주세요.",
+    ageRequired:
+      "처음이시면 만 14세 이상인지 확인하고 이용약관에 동의한 뒤 다시 눌러 주세요.",
     unreachable: { en: "the registration form", ko: "가입 양식" },
   },
 } satisfies Record<Locale, unknown>;

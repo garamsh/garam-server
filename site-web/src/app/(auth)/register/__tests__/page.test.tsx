@@ -87,7 +87,7 @@ describe("register page", () => {
 
   it("says why a first sign-in came back, and only then", async () => {
     const notice =
-      "New here? Confirm you are 14 or older, then choose the button again.";
+      "New here? Confirm you are 14 or older and agree to the Terms of Service, then choose the button again.";
     server.use(...signedOut());
     const back = await renderServerComponent(
       RegisterPage({ searchParams: Promise.resolve({ age: "required" }) }),

@@ -63,7 +63,7 @@ describe("register options", () => {
     ]);
   });
 
-  it("says the age with a provider's sign-in once it is confirmed", async () => {
+  it("says the age with a provider's sign-in once both boxes are checked", async () => {
     const user = userEvent.setup();
     options(["google"]);
 
@@ -71,11 +71,36 @@ describe("register options", () => {
       screen.getByRole("checkbox", { name: "I am 14 or older" }),
     );
     await user.click(
+      screen.getByRole("checkbox", {
+        name: "I agree to the Terms of Service",
+      }),
+    );
+    await user.click(
       screen.getByRole("button", { name: "Continue with Google" }),
     );
 
     expect(sent[0]).toMatchObject({ ageConfirmed: "true" });
   });
+
+  it.each(["I am 14 or older", "I agree to the Terms of Service"])(
+    "says no age while only %s is checked",
+    async (box) => {
+      const user = userEvent.setup();
+      options(["google"]);
+
+      await user.click(screen.getByRole("checkbox", { name: box }));
+      await user.click(
+        screen.getByRole("button", { name: "Continue with Google" }),
+      );
+
+      expect(sent).toEqual([
+        {
+          to: "/api/v1/auth/login/google",
+          next: "/console/invitations/tok-1",
+        },
+      ]);
+    },
+  );
 
   it("puts Apple above Google, and Apple only where it is registered", () => {
     const page = options(["google", "apple"]);
