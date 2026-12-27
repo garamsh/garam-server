@@ -698,10 +698,16 @@ func (s *Server) asks(r *http.Request, c *caller, target grn.GRN, action string)
 
 // asksIn is asks of a question that carries a context.
 func (s *Server) asksIn(r *http.Request, c *caller, target grn.GRN, action string, context map[string]string) (policydecision.Decision, error) {
+	return s.evaluate(r, questionOf(r, c, target, action, context))
+}
+
+// questionOf is the question enforcement puts about c's action on
+// target.
+func questionOf(r *http.Request, c *caller, target grn.GRN, action string, context map[string]string) policydecision.Question {
 	q := partiesOf(c.user)
 	q.Action, q.Resource, q.Probe, q.Context = action, askedOn(target), policydecision.IsProbe(r.Context()), context
 	q.WithoutPermits = actionRules[action].withoutPermits
-	return s.evaluate(r, q)
+	return q
 }
 
 // partiesOf is who a question about u is asked of: u itself, or, for a

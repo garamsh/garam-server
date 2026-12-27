@@ -213,8 +213,7 @@ func TestCheckPermissions_AnswersUnknownWhereCheckIsNotTheDecision(t *testing.T)
 	f := newFixture(t)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	slug := createOrg(t, f, owner, "acme")
-	f.decisions.EXPECT().Evaluate(mock.Anything, mock.Anything).
-		Return(policydecision.Decision{Allowed: true}, nil).Maybe()
+	f.answers(func(policydecision.Question) (bool, error) { return true, nil })
 	f.authority.EXPECT().AuthorizeOperation(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil).Once()
 
@@ -329,6 +328,75 @@ func TestCheckPermissions_FailsWholeWhenAMintCheckCannotDecide(t *testing.T) {
 
 	rec = f.do(t, "POST", path, body, owner)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+// TestCheckPermissions_AsksWhatCheckDecidesInOneBatch holds that the
+// pairs Check alone decides reach the service together, each the
+// question it would be alone, and that the answers stay with their
+// pairs. The member asks what an owner's permit, a block and an action
+// nobody holds each answer.
+func TestCheckPermissions_AsksWhatCheckDecidesInOneBatch(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	var asked []policydecision.Question
+	f.answers(func(q policydecision.Question) (bool, error) {
+		asked = append(asked, q)
+		return q.Action != org.ActionOrgDelete, nil
+	})
+	before := f.batches.Load()
+
+	rec := f.do(t, "POST", "/orgs/"+slug+"/permission-checks", checksBody(t,
+		apigen.PermissionCheck{Action: org.ActionOrgDelete},
+		apigen.PermissionCheck{Action: "iam:org.frobnicate"},
+		apigen.PermissionCheck{Action: org.ActionPermitWrite},
+		apigen.PermissionCheck{Action: org.ActionGroupUpdate,
+			Resource: &apigen.PermissionResource{Type: apigen.PermissionResourceTypeGroup, Id: "eng"}},
+	), owner)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var decisions []apigen.PermissionDecision
+	for _, r := range decodeBody[apigen.PermissionCheckAnswer](t, rec).Results {
+		decisions = append(decisions, r.Decision)
+	}
+	assert.Equal(t, []apigen.PermissionDecision{
+		apigen.DecisionDeny, apigen.DecisionDeny, apigen.DecisionAllow, apigen.DecisionAllow,
+	}, decisions)
+	assert.Equal(t, int64(1), int64(f.batches.Load()-before), "one batch")
+	subject := userGRNOf("owner-sub")
+	assert.Equal(t, []policydecision.Question{
+		{Subject: subject, Action: org.ActionOrgDelete, Resource: orgGRNOf(slug), Probe: true},
+		{Subject: subject, Action: org.ActionPermitWrite, Resource: orgGRNOf(slug), Probe: true, WithoutPermits: true},
+		{Subject: subject, Action: org.ActionGroupUpdate, Resource: grn.New(slug, org.ServiceTypeGroup, "eng"), Probe: true},
+	}, asked)
+}
+
+// TestCheckPermissions_AsksBotConfigureOnTheOrganizationByCheck holds
+// that iam:bot.configure on the organization, which applying a skill to
+// it enforces by Check alone, is answered as Check decides it, with no
+// grant read, and does not fail the pairs beside it.
+func TestCheckPermissions_AsksBotConfigureOnTheOrganizationByCheck(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	allowed := true
+	f.answers(func(q policydecision.Question) (bool, error) {
+		return allowed || q.Action == org.ActionOrgRead, nil
+	})
+	ask := func() []apigen.PermissionCheckResult {
+		rec := f.do(t, "POST", "/orgs/"+slug+"/permission-checks", checksBody(t,
+			apigen.PermissionCheck{Action: org.ActionBotConfigure},
+			apigen.PermissionCheck{Action: org.ActionOrgRead},
+		), owner)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return decodeBody[apigen.PermissionCheckAnswer](t, rec).Results
+	}
+
+	assert.Equal(t, apigen.DecisionAllow, ask()[0].Decision)
+	allowed = false
+	got := ask()
+	assert.Equal(t, apigen.DecisionDeny, got[0].Decision)
+	assert.Equal(t, apigen.DecisionAllow, got[1].Decision)
 }
 
 // TestCheckPermissions_RefusesAPairNoOperationChecks refuses an action

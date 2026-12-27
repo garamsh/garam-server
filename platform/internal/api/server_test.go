@@ -166,7 +166,7 @@ func (f *fixture) answers(decide func(policydecision.Question) (bool, error)) {
 				return policydecision.Decision{}, err
 			}
 			return policydecision.Decision{Allowed: allowed}, nil
-		})
+		}).Maybe()
 	f.decisions.EXPECT().Evaluations(mock.Anything, mock.Anything).
 		RunAndReturn(func(_ context.Context, qs []policydecision.Question) ([]policydecision.Decision, error) {
 			f.batches.Add(1)

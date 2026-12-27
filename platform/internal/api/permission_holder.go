@@ -60,7 +60,7 @@ func (s *Server) ListPermissionHolders(w http.ResponseWriter, r *http.Request, o
 		writeError(w, errorx.New(errorx.KindPermissionDenied, "insufficient role"))
 		return
 	}
-	if org.IsAction(check.Action) && actionRules[check.Action].decidedBy != decidedByCheck {
+	if org.IsAction(check.Action) && !byCheckAlone(check.Action, check.Resource) {
 		writeError(w, errorx.New(errorx.KindInvalidArgument, check.Action+" is decided at its operation, not by the engine alone"))
 		return
 	}

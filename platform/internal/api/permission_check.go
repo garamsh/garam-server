@@ -56,6 +56,10 @@ const (
 type actionRule struct {
 	on        []apigen.PermissionResourceType
 	decidedBy decidedBy
+	// checkedOnOrg says the pair on the organization is decided by
+	// Check alone, whatever decidedBy says of the pairs on resources:
+	// an operation on the organization enforces the action by itself.
+	checkedOnOrg bool
 	// withoutPermits asks the service as a write of the action decides
 	// it, leaving the organization's permits out (ADR-0175).
 	withoutPermits bool
@@ -146,12 +150,14 @@ var actionRules = map[string]actionRule{
 	org.ActionDocumentManage:     {on: []apigen.PermissionResourceType{onOrg}},
 	org.ActionDocumentErrand:     {on: []apigen.PermissionResourceType{onOrg}},
 
-	org.ActionBotRead:              {on: []apigen.PermissionResourceType{onOrg, kindBot}},
-	org.ActionBotWatch:             {on: []apigen.PermissionResourceType{kindBot}},
-	org.ActionBotPcHost:            {on: []apigen.PermissionResourceType{kindBot}},
-	org.ActionBotRename:            {on: []apigen.PermissionResourceType{kindBot}},
-	org.ActionBotCreate:            {on: []apigen.PermissionResourceType{onOrg}, decidedBy: decidedByGrant},
-	org.ActionBotConfigure:         {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
+	org.ActionBotRead:   {on: []apigen.PermissionResourceType{onOrg, kindBot}},
+	org.ActionBotWatch:  {on: []apigen.PermissionResourceType{kindBot}},
+	org.ActionBotPcHost: {on: []apigen.PermissionResourceType{kindBot}},
+	org.ActionBotRename: {on: []apigen.PermissionResourceType{kindBot}},
+	org.ActionBotCreate: {on: []apigen.PermissionResourceType{onOrg}, decidedBy: decidedByGrant},
+	// Applying a skill to the organization is decided on the organization
+	// by Check alone; configuring one bot also takes a grant.
+	org.ActionBotConfigure:         {on: []apigen.PermissionResourceType{onOrg, kindBot}, decidedBy: decidedByGrant, checkedOnOrg: true},
 	org.ActionBotRecover:           {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
 	org.ActionBotReplace:           {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
 	org.ActionBotExecutionRead:     {on: []apigen.PermissionResourceType{kindBot}, decidedBy: decidedByGrant},
@@ -198,21 +204,68 @@ func (s *Server) CheckPermissions(w http.ResponseWriter, r *http.Request, orgSlu
 	// A pair is a question nobody acts on, so each is asked as a probe
 	// (ADR-0148 item 2).
 	r = r.WithContext(policydecision.AsProbe(r.Context()))
-	results := make([]apigen.PermissionCheckResult, len(body.Checks))
-	for i, check := range body.Checks {
-		decision, err := s.decide(r, c, targets[i], check.Action)
-		// One pair the policy service cannot decide fails the request: a
-		// partial answer would read its missing pairs as decided.
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		results[i] = apigen.PermissionCheckResult{Action: check.Action, Resource: check.Resource, Decision: decision}
+	results, err := s.decideAll(r, c, body.Checks, targets)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, apigen.PermissionCheckAnswer{Results: results})
 }
 
-// decide answers one pair whose target permissionTarget accepted.
+// byCheckAlone reports whether the policy service's Check is all that
+// decides action on the pair's resource, the organization where nil.
+func byCheckAlone(action string, resource *apigen.PermissionResource) bool {
+	rule := actionRules[action]
+	return rule.decidedBy == decidedByCheck || rule.checkedOnOrg && resource == nil
+}
+
+// decideAll answers the pairs in order. Those Check alone decides are
+// asked in one batch, so the service reads the caller once for them
+// all; each is still its own question, as `decide` would put it. One
+// pair that cannot be decided fails the whole: a partial answer would
+// read its missing pairs as decided.
+func (s *Server) decideAll(
+	r *http.Request, c *caller, checks []apigen.PermissionCheck, targets []grn.GRN,
+) ([]apigen.PermissionCheckResult, error) {
+	results := make([]apigen.PermissionCheckResult, len(checks))
+	var batched []int
+	var questions []policydecision.Question
+	for i, check := range checks {
+		results[i] = apigen.PermissionCheckResult{Action: check.Action, Resource: check.Resource}
+		if org.IsAction(check.Action) && byCheckAlone(check.Action, check.Resource) {
+			batched = append(batched, i)
+			questions = append(questions, questionOf(r, c, targets[i], check.Action, nil))
+			continue
+		}
+		decision, err := s.decide(r, c, targets[i], check.Action)
+		if err != nil {
+			return nil, err
+		}
+		results[i].Decision = decision
+	}
+	if len(questions) == 0 {
+		return results, nil
+	}
+	decisions, err := s.decisions.Evaluations(r.Context(), questions)
+	if err != nil {
+		return nil, s.issuer.Undecided(r.Context(), questions[0], err)
+	}
+	for j, d := range decisions {
+		// A batch denies a refused actor's entry alone; a single question
+		// fails on it, and so does this.
+		if d.ActorRefused {
+			return nil, s.issuer.Undecided(r.Context(), questions[j], policydecision.ErrActorNotSubjects)
+		}
+		results[batched[j]].Decision = apigen.DecisionDeny
+		if d.Allowed {
+			results[batched[j]].Decision = apigen.DecisionAllow
+		}
+	}
+	return results, nil
+}
+
+// decide answers one pair whose target permissionTarget accepted and
+// Check does not decide alone, or that names no action garam defines.
 func (s *Server) decide(r *http.Request, c *caller, target grn.GRN, action string) (apigen.PermissionDecision, error) {
 	if !org.IsAction(action) {
 		return apigen.DecisionDeny, nil
@@ -224,14 +277,7 @@ func (s *Server) decide(r *http.Request, c *caller, target grn.GRN, action strin
 		return s.decideAsDelegation(r, c)
 	case decidedByCheck:
 	}
-	allowed, err := s.allows(r, c, target, action)
-	if err != nil {
-		return "", err
-	}
-	if allowed {
-		return apigen.DecisionAllow, nil
-	}
-	return apigen.DecisionDeny, nil
+	return "", errorx.New(errorx.KindInternal, action+" is decided by Check alone and is asked in the batch")
 }
 
 // decideAsMint answers a grant-decided action with the check its mint
