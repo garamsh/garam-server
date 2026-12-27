@@ -125,6 +125,12 @@ garam-server holds.
   ([sign-in.md](./sign-in.md)). Decided and not built: the origin apart
   from the console's that `garam chat` serves
   ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
+- The page's code for a browser as a device (`chat-web/src/device.ts`)
+  makes its keys, none of which a script can export, and keeps what an
+  approved browser holds in IndexedDB, under a lock that its tabs share.
+  A browser the list removed forgets its keys. No page calls it yet.
+  Decided and not built: the screen that asks for an approval, the pages
+  of the chat and the renewal of receiving keys.
 
 ## Rationale
 
