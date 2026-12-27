@@ -41,6 +41,7 @@ export type Asking = {
   kind: ProviderKind;
   /** The name the provider gave. */
   person?: string;
+  expiresAt: string;
   /** Where its login was going, where that was not this page. */
   landing: string | null;
 };
@@ -54,14 +55,15 @@ export type MethodsView =
   // Why nothing can be done now.
   | { name: "other"; kind: SignInKind }
   | { name: "recent" }
+  | { name: "mismatch"; kind: OfferedKind }
   | { name: "elsewhere"; kind: SignInKind };
 
 /**
  * The ways somebody signs in, added and taken off one at a time (garam
  * ADR-0462 decision 5). `opened` is what the page's address opens it on;
  * nothing is changed without a press here, whatever the address says.
- * `changeableUntil` is when this sign-in gets too old to change them, past
- * which a press leads to signing in again.
+ * `changeableFor` is how many milliseconds this sign-in may still change
+ * them, past which a press leads to signing in again.
  */
 export function SignInMethods({
   account,
@@ -69,17 +71,17 @@ export function SignInMethods({
   address,
   hasPassword,
   providers,
-  changeableUntil,
+  changeableFor,
   opened,
   locale,
 }: {
-  account: string;
+  account: { grn: string; nickname: string };
   ways: SignInWay[];
   address?: string;
   hasPassword: boolean;
   /** The ways this garam has turned on. */
   providers: readonly string[];
-  changeableUntil: number;
+  changeableFor: number;
   opened: MethodsView;
   locale: Locale;
 }) {
@@ -91,6 +93,12 @@ export function SignInMethods({
   const [leaving, setLeaving] = useState(false);
   const [pending, startTransition] = useTransition();
   const busy = pending || leaving;
+
+  // Counted from when the time left was read, by a clock nobody sets.
+  const readAt = useRef(0);
+  useEffect(() => {
+    readAt.current = performance.now();
+  }, [changeableFor]);
 
   // The control that led to a screen is gone, so the screen takes its
   // focus; the address form has a field that does.
@@ -131,7 +139,7 @@ export function SignInMethods({
 
   /** Whether this sign-in may still change the ways; if not, renews it. */
   function changeable(query?: string): boolean {
-    if (Date.now() < changeableUntil) return true;
+    if (performance.now() - readAt.current < changeableFor) return true;
     signInAgain(query);
     return false;
   }
@@ -139,7 +147,10 @@ export function SignInMethods({
   function add(asking: Asking) {
     setRefusal(null);
     startTransition(async () => {
-      const outcome = await addHeldSignIn();
+      const outcome = await addHeldSignIn(account.grn, {
+        kind: asking.kind,
+        expiresAt: asking.expiresAt,
+      });
       if (outcome.status === "done" && asking.landing !== null) {
         leave(asking.landing);
       } else {
@@ -162,6 +173,10 @@ export function SignInMethods({
         return signInAgain(query);
       case "way_elsewhere":
         return show({ name: "elsewhere", kind });
+      case "account_changed":
+        return router.refresh();
+      case "not_this_account":
+        return show({ name: "mismatch", kind });
       case "gone":
         return list({ outcome: LAPSED });
       case "error":
@@ -174,12 +189,14 @@ export function SignInMethods({
   function remove(kind: SignInKind) {
     setRefusal(null);
     startTransition(async () => {
-      const outcome = await removeSignIn(kind);
+      const outcome = await removeSignIn(account.grn, kind);
       switch (outcome.status) {
         case "done":
           return list({ said: words.removed(named(kind)) });
         case "sign_in_again":
           return signInAgain(`?remove=${kind}`);
+        case "account_changed":
+          return router.refresh();
         case "sign_in_other_way":
           return show({ name: "other", kind });
         case "way_added_recently":
@@ -227,7 +244,9 @@ export function SignInMethods({
         const { kind, person, landing } = view;
         return (
           <>
-            <AuthTitle>{words.askAdd({ ...named(kind), account })}</AuthTitle>
+            <AuthTitle>
+              {words.askAdd({ ...named(kind), account: account.nickname })}
+            </AuthTitle>
             <p className="mt-2 text-muted-foreground wrap-anywhere break-keep">
               {person === undefined
                 ? words.askNameless(named(kind))
@@ -249,6 +268,7 @@ export function SignInMethods({
       case "email":
         return (
           <EmailAddForm
+            account={account.grn}
             address={address ?? ""}
             hasPassword={hasPassword}
             onOutcome={(outcome) => added(outcome, "email", "?add=email")}
@@ -292,6 +312,26 @@ export function SignInMethods({
               type="button"
               disabled={busy}
               onClick={() => signInAgain(`?remove=${kind}`)}
+              className={`mt-5 ${ACTION}`}
+            >
+              {words.signInAgain}
+            </Button>
+            {cancel(() => list())}
+          </>
+        );
+      }
+      case "mismatch": {
+        const { kind } = view;
+        return (
+          <>
+            <AuthTitle>{words.notThisAccount}</AuthTitle>
+            <p className="mt-2 text-muted-foreground break-keep">
+              {words.sameEmailAccount}
+            </p>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => signInAgain(`?add=${kind}`)}
               className={`mt-5 ${ACTION}`}
             >
               {words.signInAgain}
@@ -346,7 +386,7 @@ export function SignInMethods({
       <>
         <AuthTitle>{words.ways}</AuthTitle>
         <p className="mt-2 text-muted-foreground wrap-anywhere">
-          {words.account(account)}
+          {words.account(account.nickname)}
         </p>
         <div className="mt-3.5 empty:hidden">
           {said !== undefined && <p role="status">{said}</p>}

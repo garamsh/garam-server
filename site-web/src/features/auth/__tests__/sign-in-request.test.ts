@@ -172,9 +172,19 @@ describe("a call made as the person signed in", () => {
     jar.set("garam_session", "mine");
     jar.set("garam_held_sign_in", "held-one");
     let sent: string | null = null;
+    const asked = { kind: "google", expiresAt: "soon" } as const;
     const fetched = vi
       .spyOn(globalThis, "fetch")
-      .mockImplementation((_url, init) => {
+      .mockImplementation((url, init) => {
+        const { pathname } = new URL(String(url));
+        if (pathname === "/v1/me") {
+          return Promise.resolve(HttpResponse.json(alice));
+        }
+        if (pathname === "/v1/auth/held") {
+          return Promise.resolve(
+            HttpResponse.json({ ...asked, add: true, accounts: [], next: "/" }),
+          );
+        }
         sent = new Headers(init?.headers).get("cookie");
         return Promise.resolve(
           HttpResponse.json(
@@ -187,7 +197,7 @@ describe("a call made as the person signed in", () => {
         );
       });
 
-    expect(await addHeldSignIn()).toEqual({ status: "done" });
+    expect(await addHeldSignIn(alice.grn, asked)).toEqual({ status: "done" });
 
     expect(sent).toBe("garam_session=mine; garam_held_sign_in=held-one");
     expect(planted).toMatchObject([{ name: "garam_held_sign_in", maxAge: 0 }]);
@@ -201,7 +211,7 @@ it("asks garam for no way whose kind is not one of its own", async () => {
     // An action takes whatever a browser sends it.
     const kind = "../deletion" as "email";
 
-    expect(await removeSignIn(kind)).toEqual({ status: "gone" });
+    expect(await removeSignIn(alice.grn, kind)).toEqual({ status: "gone" });
     expect(fetched).not.toHaveBeenCalled();
   } finally {
     fetched.mockRestore();

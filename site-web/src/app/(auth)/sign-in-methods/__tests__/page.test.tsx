@@ -38,7 +38,11 @@ type Given = {
   /** Minutes since the person signed in. */
   age?: number;
   held?: Record<string, unknown>;
+  /** Who the browser is signed in as. */
+  user?: { grn: string; nickname: string };
 };
+
+const bob = { grn: "grn:root/iam/user/bob", nickname: "Bob" };
 
 function garam({
   ways = ["google", "email"],
@@ -48,6 +52,7 @@ function garam({
   address,
   age = 1,
   held,
+  user = alice,
 }: Given = {}) {
   const get = (path: string, body: object) =>
     http.get(`${API_URL}/v1${path}`, () => HttpResponse.json(body));
@@ -61,7 +66,7 @@ function garam({
     return answer();
   };
   server.use(
-    get("/me", { ...alice, hasPassword }),
+    get("/me", { ...user, hasPassword }),
     get("/auth/providers", providers),
     get("/me/sign-ins", {
       ways: ways.map((kind) => ({
@@ -233,6 +238,104 @@ describe("the page of the ways to sign in", () => {
     expect(router.replace).toHaveBeenCalledWith("/sign-in-methods");
     expect(router.refresh).toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the held sign-in", ["email"], "add", "google", "Connect"],
+    ["taking one off", ["google", "email"], "remove", "email", "Disconnect"],
+  ])(
+    "changes no other account than the one it shows, and then shows that: %s",
+    async (_, ways, param, kind, press) => {
+      const given = { ways, held: {}, current: "other" };
+      garam(given);
+      const user = userEvent.setup();
+      const page = await open({ [param]: kind });
+      // Another tab signs in to another account.
+      garam({ ...given, user: bob });
+      await user.click(button(press));
+
+      await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+      expect(changed).toEqual([]);
+
+      page.rerender(
+        await SignInMethodsPage({
+          searchParams: Promise.resolve(
+            param === "add" ? { add: kind } : { remove: "" },
+          ),
+        }),
+      );
+      expect(page.container).toHaveTextContent("Bob");
+      expect(page.container).not.toHaveTextContent("Alice");
+    },
+  );
+
+  it("adds an address to no other account than the one it shows", async () => {
+    garam({ ways: ["google"] });
+    const user = userEvent.setup();
+    await open({ add: "email" });
+    await enter(user, screen.getByLabelText("Email"), ADDRESS);
+    await user.click(button("Send code"));
+    await enter(user, await screen.findByLabelText("Code"), "12345678");
+    garam({ ways: ["google"], user: bob });
+    await user.click(button("Connect an email"));
+
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(changed).toEqual([]);
+  });
+
+  it.each([
+    ["another provider's", { kind: "apple" }],
+    ["another person's", { expiresAt: "2026-12-28T00:11:00Z" }],
+  ])("adds nothing where %s sign-in is held by then", async (_, held) => {
+    garam({ ways: ["email"], held: {} });
+    const user = userEvent.setup();
+    await open({ add: "google" });
+    garam({ ways: ["email"], held });
+    await user.click(button("Connect"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The provider did not complete the sign-in.",
+    );
+    expect(changed).toEqual([]);
+  });
+
+  it("asks for the account of the same email where garam refuses this one", async () => {
+    garam({ ways: ["email"], held: { add: false, next: "/console/inbox" } });
+    answer = () => problem(404, "not_found", "x");
+    const user = userEvent.setup();
+    await open({ add: "google" });
+    await user.click(button("Connect"));
+
+    expect(
+      await screen.findByText(
+        "Sign in to the account made with the same email.",
+      ),
+    ).toBeInTheDocument();
+    expect(title()).toHaveTextContent(
+      "This cannot be connected to this account",
+    );
+    await user.click(button("Sign in again"));
+    expect(navigate).toHaveBeenCalledWith(again("?add=google"));
+  });
+
+  it("measures the time left without the browser's clock", async () => {
+    garam();
+    const user = userEvent.setup();
+    await open();
+    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60 * MINUTE);
+    const elapsed = vi.spyOn(performance, "now");
+    try {
+      await user.click(button("Disconnect Email"));
+      expect(title()).toHaveTextContent("Disconnect Email sign-in?");
+      await user.click(button("Cancel"));
+
+      elapsed.mockReturnValue(performance.now() + 9.5 * MINUTE);
+      await user.click(button("Disconnect Email"));
+      expect(navigate).toHaveBeenCalledWith(again("?remove=email"));
+    } finally {
+      now.mockRestore();
+      elapsed.mockRestore();
+    }
   });
 
   it("goes on to where a first sign-in was going, added or not", async () => {

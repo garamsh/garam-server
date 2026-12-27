@@ -72,7 +72,9 @@ export default async function SignInMethodsPage({
   return (
     <AuthCard>
       <SignInMethods
-        account={user.nickname}
+        // Read again on another account, it starts over.
+        key={user.grn}
+        account={user}
         hasPassword={user.hasPassword === true}
         {...signIns}
         providers={providers}
@@ -136,6 +138,7 @@ function openedOn(
         name: "ask",
         kind: add,
         person: held.nickname,
+        expiresAt: held.expiresAt,
         // The login of a first sign-in goes on to where it was going.
         landing: held.add || landing === DEFAULT_RETURN_PATH ? null : landing,
       };

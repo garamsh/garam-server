@@ -2,15 +2,22 @@
 
 import { z } from "zod";
 
-import { GaramApiError, garamRequest, refusal } from "@/lib/garam";
+import {
+  GaramApiError,
+  GaramUnreachableError,
+  garamRequest,
+  refusal,
+} from "@/lib/garam";
 import { readLocale } from "@/lib/locale-server";
 import type { components } from "@garam/platform-sdk-ts/api";
 import { parsePassword } from "@garam/platform-sdk-ts/password-credentials";
 
-import { isKnown, type SignInKind } from "../kinds";
+import { isKnown, type ProviderKind, type SignInKind } from "../kinds";
 import { FORM_INCOMPLETE, refusalIn } from "../refusal-words";
 import { AUTH_WORDS } from "../words";
 import type { EmailField } from "./email-code";
+import { getSession } from "./get-session";
+import { lookupHeldSignIn } from "./held-sign-in";
 import { keepBrowserCookies, signedInHeaders } from "./sign-in-request";
 
 /** The refusals of a change the page has a screen of its own for. */
@@ -27,13 +34,38 @@ const TOLD = [
 export type ChangeOutcome =
   | { status: "done" }
   | { status: (typeof TOLD)[number] }
+  // The browser is signed in to another account than the page showed.
+  | { status: "account_changed" }
   // The proof or the way is not there any longer.
   | { status: "gone" }
+  // The proof is good, and not for this account.
+  | { status: "not_this_account" }
   | { status: "error"; message: string; field?: EmailField };
 
-/** Adds the sign-in held for this browser to the signed-in account. */
-export async function addHeldSignIn(): Promise<ChangeOutcome> {
-  return change("/me/sign-ins", "POST", { held: true });
+/** The held sign-in a page asked about. */
+export type HeldAsked = { kind: ProviderKind; expiresAt: string };
+
+/**
+ * Adds the sign-in held for this browser to `account`. Each change here
+ * takes the account its page showed, by its GRN, and changes no other: the
+ * browser may have signed in to another since, in another tab. What is
+ * held may have been replaced the same way, so `asked` names it.
+ */
+export async function addHeldSignIn(
+  account: string,
+  asked: HeldAsked,
+): Promise<ChangeOutcome> {
+  return changing(account, async () => {
+    const held = await lookupHeldSignIn();
+    if (held?.kind !== asked.kind || held.expiresAt !== asked.expiresAt) {
+      return { status: "gone" };
+    }
+    const outcome = await change("/me/sign-ins", "POST", { held: true });
+    // One no account was named for goes to those that have its address.
+    return outcome.status === "gone" && !held.add
+      ? { status: "not_this_account" }
+      : outcome;
+  });
 }
 
 const Addition = z.object({
@@ -47,8 +79,9 @@ const Addition = z.object({
 /** What the second step of adding an address sends. */
 export type EmailAddition = z.infer<typeof Addition>;
 
-/** Adds an address by the code mailed to it. */
+/** Adds an address to `account` by the code mailed to it. */
 export async function addEmailSignIn(
+  account: string,
   addition: EmailAddition,
 ): Promise<ChangeOutcome> {
   const locale = await readLocale();
@@ -66,7 +99,9 @@ export async function addEmailSignIn(
     };
   }
   if (parsed.data.password === undefined) {
-    return change("/me/sign-ins", "POST", { email: { email, flow, code } });
+    return changing(account, () =>
+      change("/me/sign-ins", "POST", { email: { email, flow, code } }),
+    );
   }
   const password = parsePassword(parsed.data.password);
   if (password.status === "error") {
@@ -76,15 +111,37 @@ export async function addEmailSignIn(
       field: "password",
     };
   }
-  return change("/me/sign-ins", "POST", {
-    email: { email, flow, code, password: password.value },
-  });
+  return changing(account, () =>
+    change("/me/sign-ins", "POST", {
+      email: { email, flow, code, password: password.value },
+    }),
+  );
 }
 
-/** Takes the way of `kind` off the signed-in account. */
-export async function removeSignIn(kind: SignInKind): Promise<ChangeOutcome> {
+/** Takes the way of `kind` off `account`. */
+export async function removeSignIn(
+  account: string,
+  kind: SignInKind,
+): Promise<ChangeOutcome> {
   if (!isKnown(kind)) return { status: "gone" };
-  return change(`/me/sign-ins/${kind}`, "DELETE");
+  return changing(account, () => change(`/me/sign-ins/${kind}`, "DELETE"));
+}
+
+/** Runs `act` where the browser is signed in to `account`. */
+async function changing(
+  account: string,
+  act: () => Promise<ChangeOutcome>,
+): Promise<ChangeOutcome> {
+  try {
+    const session = await getSession();
+    if (session.status === "unreachable") throw new GaramUnreachableError();
+    if (session.status !== "signed-in") return { status: "sign_in_again" };
+    if (session.user.grn !== account) return { status: "account_changed" };
+    return await act();
+  } catch (error) {
+    const { message } = refusal(error);
+    return { status: "error", message: refusalIn(await readLocale(), message) };
+  }
 }
 
 async function change(

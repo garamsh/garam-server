@@ -35,12 +35,13 @@ const FRESH_SIGN_IN_MS = 10 * 60 * 1000;
 
 /**
  * The ways of the signed-in person, the address they signed in with where
- * the browser still holds it, and until when this sign-in may change the
- * ways. garam decides that last one by itself; the page asks for a new
- * sign-in before it sends anybody to a provider for nothing.
+ * the browser still holds it, and for how many milliseconds more this
+ * sign-in may change the ways, since the browser's own clock can be wrong.
+ * garam decides that last one by itself; the page asks for a new sign-in
+ * before it sends anybody to a provider for nothing.
  */
 export async function listMySignIns(): Promise<
-  Ways & { changeableUntil: number }
+  Ways & { changeableFor: number }
 > {
   const headers = await signedInHeaders();
   const [ways, sessions] = await Promise.all([
@@ -50,9 +51,9 @@ export async function listMySignIns(): Promise<
   const current = sessions.find((session) => session.current);
   return {
     ...ways,
-    changeableUntil:
+    changeableFor:
       current === undefined
         ? 0
-        : Date.parse(current.createdAt) + FRESH_SIGN_IN_MS,
+        : Date.parse(current.createdAt) + FRESH_SIGN_IN_MS - Date.now(),
   };
 }

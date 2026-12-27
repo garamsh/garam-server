@@ -134,6 +134,8 @@ export const AUTH_WORDS = {
     addedRecently:
       "A method can disconnect others seven days after it was connected.",
     cannotAdd: "This cannot be connected",
+    notThisAccount: "This cannot be connected to this account",
+    sameEmailAccount: "Sign in to the account made with the same email.",
     wayElsewhere: ({ name }: Named) =>
       `Another account uses this ${name} account. Accounts cannot be merged.`,
     emailElsewhere:
@@ -257,6 +259,8 @@ export const AUTH_WORDS = {
     addedRecently:
       "이 방법은 연결한 지 7일이 지나야 다른 방법의 연결을 해제할 수 있습니다.",
     cannotAdd: "연결할 수 없습니다",
+    notThisAccount: "이 계정에는 연결할 수 없습니다",
+    sameEmailAccount: "같은 이메일로 만든 계정으로 로그인해 주세요.",
     wayElsewhere: ({ name }: Named) =>
       `다른 계정에서 쓰는 ${name} 계정입니다. 계정을 합칠 수는 없습니다.`,
     emailElsewhere:

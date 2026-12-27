@@ -44,12 +44,15 @@ const SEND_AGAIN_AFTER_MS = 30_000;
  * not about a field here.
  */
 export function EmailAddForm({
+  account,
   address,
   hasPassword,
   onOutcome,
   onCancel,
   locale,
 }: {
+  /** The GRN of the account it is added to. */
+  account: string;
   address: string;
   hasPassword: boolean;
   onOutcome: (outcome: Exclude<ChangeOutcome, { status: "error" }>) => void;
@@ -98,7 +101,7 @@ export function EmailAddForm({
   function add(flow: string, typed: FormData) {
     setError(null);
     startTransition(async () => {
-      const answer = await addEmailSignIn({
+      const answer = await addEmailSignIn(account, {
         email,
         flow,
         code: String(typed.get("code")),

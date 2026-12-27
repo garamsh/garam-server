@@ -85,6 +85,20 @@ describe("register page", () => {
     ).not.toBeChecked();
   });
 
+  it("says why a first sign-in came back, and only then", async () => {
+    const notice =
+      "New here? Confirm you are 14 or older and agree to the Terms of Service, then choose the button again.";
+    server.use(...signedOut());
+    const back = await renderServerComponent(
+      RegisterPage({ searchParams: Promise.resolve({ age: "required" }) }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(notice);
+    back.unmount();
+
+    await renderServerComponent(RegisterPage(NO_PARAMS));
+    expect(screen.queryByText(notice)).toBeNull();
+  });
+
   it("sends a visitor who already holds a session to the console", async () => {
     // Registering again would mint a second account and sign this
     // browser into it; an invitation is accepted from the console

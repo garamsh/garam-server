@@ -33,6 +33,8 @@ const WORDS = {
     join: (org: string) => `Create an account to join ${org}`,
     registered: "Already have an account?",
     signIn: "Sign in",
+    ageRequired:
+      "New here? Confirm you are 14 or older and agree to the Terms of Service, then choose the button again.",
     unreachable: { en: "the registration form", ko: "가입 양식" },
   },
   ko: {
@@ -41,6 +43,8 @@ const WORDS = {
     join: (org: string) => `계정을 만들고 ${org}에 참여하기`,
     registered: "이미 계정이 있나요?",
     signIn: "로그인",
+    ageRequired:
+      "처음이시면 만 14세 이상인지 확인하고 이용약관에 동의한 뒤 다시 눌러 주세요.",
     unreachable: { en: "the registration form", ko: "가입 양식" },
   },
 } satisfies Record<Locale, unknown>;
@@ -81,7 +85,8 @@ type Props = {
  * that request carries, and the form carries the request on.
  *
  * A provider's first sign-in that confirmed no age is asked at
- * `/register/finish` (garam ADR-0462).
+ * `/register/finish` (garam ADR-0462). A garam of before that sends it
+ * here as `age=required`, which the page says.
  */
 export default async function RegisterPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -103,10 +108,19 @@ export default async function RegisterPage({ searchParams }: Props) {
   const title = invitation?.usable
     ? words.join(invitation.orgName)
     : words.title;
-  const intro = invitation !== null && (
-    <div className="mt-4">
-      <InvitationContext context={invitation} locale={locale} />
-    </div>
+  const intro = (
+    <>
+      {params.age === "required" && (
+        <p role="status" className="mt-2 text-pretty break-keep">
+          {words.ageRequired}
+        </p>
+      )}
+      {invitation !== null && (
+        <div className="mt-4">
+          <InvitationContext context={invitation} locale={locale} />
+        </div>
+      )}
+    </>
   );
   const footer = (
     <p className="mt-4 text-center text-muted-foreground">
