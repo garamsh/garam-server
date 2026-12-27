@@ -3,9 +3,12 @@
 import {
   dropAll,
   holdsAny,
+  discard,
   holdsUnkept,
+  keepAll,
   lose,
   stranded,
+  type Stranded,
 } from "@garam/design/cowork/page/use-page.ts";
 import type { FilePort } from "@garam/design/cowork/files/port.ts";
 import { useRouter } from "next/navigation";
@@ -93,6 +96,30 @@ export function strandedPort(org: string, id: string): WebCoworkPort | null {
     if (stranded(port).some((one) => one.id === id)) return port;
   }
   return null;
+}
+
+/** Writes what every port holds unkept, and says whether all of it is. */
+export async function keepPorts(): Promise<boolean> {
+  const kept = await Promise.all(
+    [...ports.values()].map(({ port }) => keepAll(port)),
+  );
+  return kept.every(Boolean);
+}
+
+/** Writing that no later try will keep, for the person to copy. */
+export interface Written extends Stranded {
+  key: string;
+  discard: () => void;
+}
+
+export function strandedPorts(): Written[] {
+  return [...ports].flatMap(([key, { port }]) =>
+    stranded(port).map((found) => ({
+      ...found,
+      key: `${key}\n${found.id}`,
+      discard: () => discard(port, found.id),
+    })),
+  );
 }
 
 /** Forgets every port but `user`'s, with what each had not kept. */

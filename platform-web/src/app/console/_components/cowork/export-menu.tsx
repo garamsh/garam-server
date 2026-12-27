@@ -1,7 +1,7 @@
 "use client";
 
 import { Download } from "lucide-react";
-import { useState } from "react";
+import { type MouseEvent, useState } from "react";
 
 import { Button } from "@garam/design/ui/button";
 import {
@@ -51,21 +51,47 @@ async function printPdf(href: string) {
  */
 export function ExportDialog({
   href,
+  before,
   open,
   close,
 }: {
   href: string;
+  // Saves what was typed, and rejects with the words for why it cannot.
+  before: () => Promise<void>;
   open: boolean;
   close: () => void;
 }) {
   const t = useTranslator();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  // Runs `give` once what was typed is saved.
+  const saved = (give: () => unknown) => {
+    setFailed(undefined);
+    before().then(
+      () =>
+        Promise.resolve(give()).then(close, () =>
+          setFailed(t("cowork.export.failed")),
+        ),
+      (error: unknown) =>
+        setFailed(
+          error instanceof Error ? error.message : t("cowork.export.failed"),
+        ),
+    );
+  };
+  const file = (format: string) => (event: MouseEvent) => {
+    event.preventDefault();
+    saved(() => {
+      const link = document.createElement("a");
+      link.href = `${href}?format=${format}`;
+      link.download = "";
+      link.click();
+    });
+  };
   return (
     <Dialog
       open={open}
       onOpenChange={(on) => {
         if (on) return;
-        setFailed(false);
+        setFailed(undefined);
         close();
       }}
     >
@@ -83,28 +109,26 @@ export function ExportDialog({
         </DialogDescription>
         <div className="flex flex-col items-start gap-1">
           <Button variant="ghost" asChild>
-            <a href={`${href}?format=markdown`} download onClick={close}>
+            <a
+              href={`${href}?format=markdown`}
+              download
+              onClick={file("markdown")}
+            >
               {t("cowork.export.markdown")}
             </a>
           </Button>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setFailed(false);
-              printPdf(href).then(close, () => setFailed(true));
-            }}
-          >
+          <Button variant="ghost" onClick={() => saved(() => printPdf(href))}>
             {t("cowork.export.pdf")}
           </Button>
           <Button variant="ghost" asChild>
-            <a href={`${href}?format=html`} download onClick={close}>
+            <a href={`${href}?format=html`} download onClick={file("html")}>
               {t("cowork.export.html")}
             </a>
           </Button>
         </div>
         {failed && (
           <p role="alert" className="text-sm text-destructive">
-            {t("cowork.export.failed")}
+            {failed}
           </p>
         )}
       </DialogContent>

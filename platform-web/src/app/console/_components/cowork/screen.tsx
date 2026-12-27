@@ -782,10 +782,19 @@ function Screen({
       }),
     );
   const newTemplate = () =>
-    void run(async () => {
-      const made = await port.saveTemplate(id);
-      go(made.id);
-    });
+    void run(() =>
+      unsaved(async () => {
+        let made = "";
+        await live.afterSaves(async () => {
+          made = (await port.saveTemplate(id)).id;
+          return port.getPage(id);
+        });
+        go(made);
+      }),
+    );
+  // An export is drawn from the server's copy of the page.
+  const beforeExport = () =>
+    unsaved(() => live.afterSaves(() => port.getPage(id)));
   // A page of its own is made from the template, in one write that tells
   // nobody it names. The blank one it was picked on goes where nothing at
   // all is in it; the new one opens whether or not it did.
@@ -1301,6 +1310,7 @@ function Screen({
       )}
       <ExportDialog
         href={`${coworkHref(org, id)}/export`}
+        before={beforeExport}
         open={exporting}
         close={() => setExporting(false)}
       />
