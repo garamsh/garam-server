@@ -20,6 +20,7 @@ import type * as agenda from "./my-cowork-agenda";
 import type * as newest from "./newest-message";
 import type * as folder from "./offers-new-folder";
 import type * as seats from "./seat-port";
+import type * as library from "./skill-library";
 import type * as skills from "./skill-port";
 import type * as teams from "./team-port";
 
@@ -55,6 +56,10 @@ const SAYS_IT: ReadonlySet<CoworkReadName> = new Set<CoworkReadName>([
   "readSkillVersion",
   "readSkillTeams",
   "readSkillMembers",
+  "readSkillLibrary",
+  "readLibraryOrgs",
+  "readBotSkills",
+  "readSkillText",
 ]);
 
 function signedOut(name: CoworkReadName) {
@@ -159,6 +164,14 @@ export const readSkillTeams =
   over<typeof skills.readSkillTeams>("readSkillTeams");
 export const readSkillMembers =
   over<typeof skills.readSkillMembers>("readSkillMembers");
+export const readSkillLibrary =
+  over<typeof library.readSkillLibrary>("readSkillLibrary");
+export const readLibraryOrgs =
+  over<typeof library.readLibraryOrgs>("readLibraryOrgs");
+export const readBotSkills =
+  over<typeof library.readBotSkills>("readBotSkills");
+export const readSkillText =
+  over<typeof library.readSkillText>("readSkillText");
 
 // The server's limit of one read, asked for in parts and put together.
 const ABOUTS_AT_ONCE = 50;
