@@ -566,3 +566,21 @@ DELETE FROM known_browsers WHERE token_hash IN (
 INSERT INTO known_browsers (token_hash, kind, value_hash, last_used_at) VALUES (@token_hash, @kind, @value_hash, now())
 ON CONFLICT (token_hash) DO UPDATE
 SET kind = EXCLUDED.kind, value_hash = EXCLUDED.value_hash, last_used_at = EXCLUDED.last_used_at;
+
+-- name: PruneChatSignOuts :exec
+DELETE FROM chat_sign_outs WHERE (value_hash, session_hash) IN (
+    SELECT lapsed.value_hash, lapsed.session_hash FROM chat_sign_outs lapsed
+    WHERE lapsed.expires_at <= now() FOR UPDATE SKIP LOCKED);
+
+-- One row for each live chat session of the sign-in the token's browser
+-- session belongs to (ADR-0460).
+-- name: MakeChatSignOut :execrows
+INSERT INTO chat_sign_outs (value_hash, session_hash, user_grn, expires_at)
+SELECT @value_hash, c.token_hash, c.user_grn, now() + make_interval(secs => @ttl_seconds::float8)
+FROM sessions s JOIN sessions c ON c.signed_in_from = coalesce(s.signed_in_from, s.id)
+WHERE s.token_hash = @token_hash AND s.expires_at > now() AND s.kind = 'browser'
+    AND c.kind = 'chat' AND c.expires_at > now();
+
+-- name: SpendChatSignOut :execrows
+DELETE FROM chat_sign_outs
+WHERE value_hash = @value_hash AND session_hash = @session_hash AND expires_at > now();

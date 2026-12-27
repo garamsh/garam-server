@@ -146,10 +146,13 @@ type fakeSessionStore struct {
 	closingReads int
 	// deleteErr is what Delete answers where it is set.
 	deleteErr error
+	// chatSignIn is the token of the chat session of a sign-in, if any.
+	chatSignIn string
+	chatValues map[string]string
 }
 
 func newFakeSessionStore() *fakeSessionStore {
-	return &fakeSessionStore{byID: map[string]*authn.Session{}}
+	return &fakeSessionStore{byID: map[string]*authn.Session{}, chatValues: map[string]string{}}
 }
 
 func (s *fakeSessionStore) Create(_ context.Context, token string, sess *authn.Session) error {
@@ -228,6 +231,28 @@ func (s *fakeSessionStore) read(token string) (*authn.Session, error) {
 		sess.SignedInAt = sess.CreatedAt
 	}
 	return sess, nil
+}
+
+// MakeChatSignOut keeps value for the chat session chatSignIn names,
+// and none where it names none.
+func (s *fakeSessionStore) MakeChatSignOut(_ context.Context, token, value string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.chatSignIn == "" {
+		return false, nil
+	}
+	s.chatValues[value] = s.chatSignIn
+	return true, nil
+}
+
+func (s *fakeSessionStore) SpendChatSignOut(_ context.Context, token, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if held, ok := s.chatValues[value]; !ok || held != token {
+		return authn.ErrChatSignOutNotLive
+	}
+	delete(s.chatValues, value)
+	return nil
 }
 
 func (s *fakeSessionStore) Delete(_ context.Context, token string) error {

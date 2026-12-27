@@ -169,6 +169,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return errorx.Wrap(err, string(envSessionTTL), errorx.KindInvalidArgument)
 	}
+	chatSignOut, err := chatSignOutAddress()
+	if err != nil {
+		return err
+	}
 	if err := checkChatSessionTTL(ttl); err != nil {
 		return err
 	}
@@ -366,12 +370,13 @@ func serveAPI(cmd *cobra.Command) error {
 		decisions,
 		NewAuthorityService(pool, decisions),
 		api.Config{
-			SessionTTL:    ttl,
-			CookieSecure:  cookieSecure,
-			TokenURL:      tokenURL,
-			OwnHosts:      own,
-			Deployments:   deployments,
-			DefaultEngine: defaultEngine,
+			SessionTTL:         ttl,
+			CookieSecure:       cookieSecure,
+			ChatSignOutAddress: chatSignOut,
+			TokenURL:           tokenURL,
+			OwnHosts:           own,
+			Deployments:        deployments,
+			DefaultEngine:      defaultEngine,
 			// The app store below, which WithApps takes too.
 			Installations: apps,
 			Connection:    connection,

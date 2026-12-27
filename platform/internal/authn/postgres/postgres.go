@@ -324,6 +324,37 @@ func (s *SessionStore) Delete(ctx context.Context, token string) error {
 	return pgxerr.Classify(err, "delete session", nil, nil)
 }
 
+// MakeChatSignOut implements authn.SessionStore.
+func (s *SessionStore) MakeChatSignOut(ctx context.Context, token, value string) (bool, error) {
+	if err := s.q.PruneChatSignOuts(ctx); err != nil {
+		return false, pgxerr.Classify(err, "prune chat sign-outs", nil, nil)
+	}
+	made, err := s.q.MakeChatSignOut(ctx, db.MakeChatSignOutParams{
+		ValueHash:  authn.HashToken(value),
+		TtlSeconds: authn.ChatSignOutTTL.Seconds(),
+		TokenHash:  authn.HashToken(token),
+	})
+	if err != nil {
+		return false, pgxerr.Classify(err, "make chat sign-out", nil, nil)
+	}
+	return made > 0, nil
+}
+
+// SpendChatSignOut implements authn.SessionStore.
+func (s *SessionStore) SpendChatSignOut(ctx context.Context, token, value string) error {
+	spent, err := s.q.SpendChatSignOut(ctx, db.SpendChatSignOutParams{
+		ValueHash:   authn.HashToken(value),
+		SessionHash: authn.HashToken(token),
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "spend chat sign-out", nil, nil)
+	}
+	if spent == 0 {
+		return authn.ErrChatSignOutNotLive
+	}
+	return nil
+}
+
 // deadlockTries is how often what ends sessions is run before a deadlock
 // is answered. Ending a session takes the rows of what its device had,
 // which another write of the person's can hold.

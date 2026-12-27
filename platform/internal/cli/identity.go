@@ -130,6 +130,35 @@ func checkChatSessionTTL(ttl time.Duration) error {
 	return nil
 }
 
+// chatSignOutPath is the sign-out of the chat's origin.
+const chatSignOutPath = "/auth/sign-out"
+
+// chatSignOutAddress is chatSignOutPath at the origin of the registered
+// chat client; empty where none is. A session does not say which client
+// opened it, so more than one is refused.
+func chatSignOutAddress() (string, error) {
+	clients, err := registeredClients()
+	if err != nil {
+		return "", err
+	}
+	address := ""
+	for _, c := range clients {
+		if c.Kind != identity.ClientChat {
+			continue
+		}
+		if address != "" {
+			return "", errorx.New(errorx.KindInvalidArgument,
+				string(envIdentityClients)+" registers more than one chat client")
+		}
+		u, err := url.Parse(c.RedirectURIs[0])
+		if err != nil {
+			return "", errorx.Wrap(err, string(envIdentityClients))
+		}
+		address = u.Scheme + "://" + u.Host + chatSignOutPath
+	}
+	return address, nil
+}
+
 // consoleClientID is the id the console is registered under, as the
 // chart and the local stack write it.
 const consoleClientID = "console"

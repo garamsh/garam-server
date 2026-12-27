@@ -643,6 +643,9 @@ web client does, and is refused at start where `SESSION_TTL` is 30 days
 or more
 ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)),
 and no chat session is opened from a sign-in that lasts that long. A
+sign-out elsewhere is sent to `/auth/sign-out` at the origin of its
+first redirect URI, and since a session does not say which client opened
+it, a second `chat` client is refused at start. A
 build from before the `chat` kind reads a chat session as a browser's,
 so register a chat client in a deployment made after every instance
 runs a build with the kind, and before going back to an earlier one run
