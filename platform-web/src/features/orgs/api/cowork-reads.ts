@@ -18,6 +18,7 @@ import type { CoworkReadName } from "./cowork-read-table";
 import type * as tasks from "./cowork-tasks-reads";
 import type * as agenda from "./my-cowork-agenda";
 import type * as newest from "./newest-message";
+import type * as rules from "./permission-port";
 import type * as folder from "./offers-new-folder";
 import type * as seats from "./seat-port";
 import type * as library from "./skill-library";
@@ -51,6 +52,9 @@ const SAYS_IT: ReadonlySet<CoworkReadName> = new Set<CoworkReadName>([
   "listMyChatCards",
   "readComments",
   "readSharedPage",
+  "readRules",
+  "readRule",
+  "readRuleNames",
   "readSkills",
   "readSkill",
   "readSkillVersion",
@@ -156,6 +160,9 @@ export const newestMessage = over<typeof newest.newestMessage>("newestMessage");
 export const readNotifications =
   over<typeof auth.readNotifications>("readNotifications");
 
+export const readRules = over<typeof rules.readRules>("readRules");
+export const readRule = over<typeof rules.readRule>("readRule");
+export const readRuleNames = over<typeof rules.readRuleNames>("readRuleNames");
 export const readSkills = over<typeof skills.readSkills>("readSkills");
 export const readSkill = over<typeof skills.readSkill>("readSkill");
 export const readSkillVersion =

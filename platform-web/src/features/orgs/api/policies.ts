@@ -20,8 +20,15 @@ export type IamPolicy = components["schemas"]["IamPolicy"];
 export type IamPolicyKind = components["schemas"]["IamPolicyKind"];
 /** A policy's lifecycle state. */
 export type PolicyStatus = components["schemas"]["PolicyStatus"];
-/** What a role link says: who holds which role over what. */
-export type IamRoleLink = components["schemas"]["IamRoleLink"];
+/**
+ * What a role link says: who holds which role over what. The role and
+ * scope are any word the policy service holds, so that one added after
+ * this build does not fail the screen that reads it.
+ */
+export type IamRoleLink = Omit<
+  components["schemas"]["IamRoleLink"],
+  "role" | "scope"
+> & { role: string; scope: string };
 /**
  * What one version holds: a role link's facts, or the Cedar text of a
  * guardrail or a permit. The specification leaves both optional beside
@@ -59,14 +66,12 @@ const IamPolicyParser = parserFor<IamPolicy>()(
   }),
 );
 
-const IamRoleLinkParser = parserFor<IamRoleLink>()(
-  z.object({
-    role: z.enum(["owner", "admin", "member"]),
-    scope: z.enum(["organization", "team-or-project"]),
-    principal: z.string(),
-    resource: z.string(),
-  }),
-);
+const IamRoleLinkParser: z.ZodType<IamRoleLink> = z.object({
+  role: z.string().min(1),
+  scope: z.string().min(1),
+  principal: z.string(),
+  resource: z.string(),
+});
 
 // Narrower than the specification on purpose (see `IamPolicyBody`), so
 // it is typed by what it produces rather than by `parserFor`.

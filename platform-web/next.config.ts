@@ -159,9 +159,9 @@ const nextConfig: NextConfig = {
       ["/console/orgs/:org/connections", "connectors"],
       // Admin's overview is gone; the settings took its menu (ADR-0423).
       ["/console/orgs/:org/overview", "products"],
-      // The list of projects is part of the permissions screen; a
-      // project keeps its own page.
-      ["/console/orgs/:org/projects", "permissions"],
+      // The list of projects is a tab of the members screen; a project
+      // keeps its own page.
+      ["/console/orgs/:org/projects", "members?tab=projects"],
     ]
       .map(([source, destination]) => ({
         source,

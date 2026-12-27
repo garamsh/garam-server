@@ -31,7 +31,7 @@ export const organizationSection = (key: OrganizationKey): string =>
 /** The sections reached from a settings screen, which mark its row. */
 const BELOW: Readonly<Record<string, OrganizationKey>> = {
   "registered-bots": "members",
-  projects: "permissions",
+  projects: "members",
 };
 
 /** The screen of the settings a location shows, where it shows one. */
