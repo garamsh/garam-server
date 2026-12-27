@@ -261,6 +261,20 @@ func TestCreateAppSession_AnIDTokenIsTakenOnlyAsItWasIssuedForThisKey(t *testing
 	assert.Zero(t, f.accountsNamed("Ada"))
 }
 
+// The web's login starts and the app's ID tokens are one count.
+func TestCreateAppSession_AnIDTokenCountsAsALoginStart(t *testing.T) {
+	f := newAppFixture(t)
+	for range 30 {
+		assert.Equal(t, http.StatusUnauthorized, f.post(t, f.googleBody("not a token", true)).Code)
+	}
+	rec := f.post(t, f.googleBody("not a token", true))
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
+
+	f.registerOnWeb(t, "ada")
+	f.session(t, f.post(t, password("ada", registeredPassword)))
+}
+
 func TestCreateAppSession_AGoogleAccountIsTheSameUserAsOnTheWeb(t *testing.T) {
 	f := newAppFixture(t)
 	token := f.google.sign(t, f.claims(t, "g-1"))

@@ -223,6 +223,10 @@ func (s *Server) appProvider(r *http.Request, in appSignIn, provider, token, nam
 	if !ok {
 		return signedInApp{}, errAppNoSuchSignIn
 	}
+	// Counted with the web's login starts, before anything is verified.
+	if err := s.loginStarts.take(s.cfg.Proxies.clientOf(r)); err != nil {
+		return signedInApp{}, err
+	}
 	who, err := verifier.Verify(r.Context(), token, authn.AppNonce(provider, in.device.Key))
 	if err != nil {
 		return signedInApp{}, err
