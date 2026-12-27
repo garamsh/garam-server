@@ -23,6 +23,7 @@ require (
 	github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608
 	github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd
+	github.com/garamsh/garam/specs/remote-devices v0.0.0-20261227082533-ba0cc7ec2136
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/google/uuid v1.6.0
