@@ -7,6 +7,7 @@ package postgres
 
 import (
 	"context"
+	"math/rand/v2"
 	"time"
 
 	"github.com/google/uuid"
@@ -217,7 +218,7 @@ func (s *SessionStore) Revoke(ctx context.Context, user grn.GRN, id string) erro
 		return authn.ErrSessionNotFound
 	}
 	var deleted int64
-	err = again(func() (err error) {
+	err = again(ctx, func() (err error) {
 		deleted, err = s.q.RevokeUserSession(ctx, db.RevokeUserSessionParams{
 			UserGrn: user.String(), ID: pgtype.UUID{Bytes: parsed, Valid: true},
 		})
@@ -235,7 +236,7 @@ func (s *SessionStore) Revoke(ctx context.Context, user grn.GRN, id string) erro
 // Delete ends the sign-in the raw token's session belongs to. Deleting
 // an unknown token is not an error so logout is idempotent.
 func (s *SessionStore) Delete(ctx context.Context, token string) error {
-	err := again(func() error { return s.q.DeleteSession(ctx, authn.HashToken(token)) })
+	err := again(ctx, func() error { return s.q.DeleteSession(ctx, authn.HashToken(token)) })
 	return pgxerr.Classify(err, "delete session", nil, nil)
 }
 
@@ -244,11 +245,24 @@ func (s *SessionStore) Delete(ctx context.Context, token string) error {
 // which another write of the person's can hold.
 const deadlockTries = 3
 
+// A run waits at least retryAfter and less than retryBy before the next,
+// so that the write it deadlocked with takes its rows first. Run at once,
+// it takes the session's row again before that write is awake.
+const (
+	retryAfter = 20 * time.Millisecond
+	retryBy    = 50 * time.Millisecond
+)
+
 // again runs fn, one statement or one transaction, until it is not the
-// one postgres ended to break a deadlock.
-func again(fn func() error) error {
+// one postgres ended to break a deadlock, or ctx ends.
+func again(ctx context.Context, fn func() error) error {
 	err := fn()
 	for try := 1; try < deadlockTries && pgxerr.IsDeadlock(err); try++ {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retryAfter + rand.N(retryBy-retryAfter)):
+		}
 		err = fn()
 	}
 	return err
@@ -376,7 +390,7 @@ func (s *PasswordCredentialStore) Change(ctx context.Context, userGRN grn.GRN, h
 	if err != nil {
 		return authn.ErrSessionNotFound
 	}
-	err = again(func() error { return s.change(ctx, userGRN, id, held, fresh) })
+	err = again(ctx, func() error { return s.change(ctx, userGRN, id, held, fresh) })
 	return pgxerr.Classify(err, "change password", nil, nil)
 }
 
