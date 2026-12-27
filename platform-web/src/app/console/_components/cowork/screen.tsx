@@ -97,6 +97,7 @@ import { holdOpenPage } from "./open-page";
 import { withoutFiles } from "./without-files";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
+import { CoworkPageSkeleton } from "../page-skeletons";
 import { coworkHref, TYPE_ICON } from "./links";
 import { skillsPort, useSkills, useSkillsEnv } from "../skills/skills-port";
 import { notify, notifyFailure } from "./toasts";
@@ -530,11 +531,7 @@ function Screen({
     );
   }
   if (!current) {
-    return (
-      <p role="status" className="p-6 text-sm text-muted-foreground">
-        {t("console.loading")}
-      </p>
-    );
+    return <CoworkPageSkeleton />;
   }
 
   const pages: Record<string, Page> = { ...tree };
