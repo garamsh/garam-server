@@ -780,7 +780,7 @@ packages:
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
   '@garam/design@https://codeload.github.com/garamsh/garam/tar.gz/7efe6131bbcf247c2ba25c7f2142388485faf276#path:/lib/design':
-    resolution: {gitHosted: true, integrity: sha512-hQDPrn5waU8iumj0hyGgNSMKH970aNIbVZzFf+DeMiSXysw9pqaPtlntk0ty0aKh49pJvvmt7Q57R8MAQGjeRw==, path: /lib/design, tarball: https://codeload.github.com/garamsh/garam/tar.gz/7efe6131bbcf247c2ba25c7f2142388485faf276}
+    resolution: {gitHosted: true, path: /lib/design, tarball: https://codeload.github.com/garamsh/garam/tar.gz/7efe6131bbcf247c2ba25c7f2142388485faf276}
     version: 0.0.0
     peerDependencies:
       next: '*'
