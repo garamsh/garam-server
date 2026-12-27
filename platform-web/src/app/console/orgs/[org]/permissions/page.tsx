@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -13,6 +14,8 @@ import {
   getOrg,
   type IamPolicy,
   listIamPolicies,
+  lookupGroups,
+  lookupOrgMembers,
   lookupProjects,
   slugFromGrn,
 } from "@/features/orgs";
@@ -26,7 +29,10 @@ import { RefusedRead } from "../../../_components/refused-read";
 import { roleLabel } from "../../../_components/role-label";
 import { SettingsScreen } from "../../../_components/settings/screen";
 import { CreateProjectDialog } from "../projects/_components/create-project-dialog";
-import { ManagedRules } from "./_components/managed-rules";
+import {
+  type ManagedGroup,
+  ManagedRuleGroup,
+} from "./_components/managed-rules";
 import { creatableKinds } from "./_components/policy-actions";
 import { POLICY_KIND_LABEL } from "./_components/policy-kind";
 import { PolicyStatus } from "./_components/policy-status";
@@ -38,6 +44,16 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = { params: Promise<{ org: string }> };
 
+// What writes a rule, in the order the groups stand; any other value
+// falls in the last one. A group without rows only says what it is.
+const GROUPS = [
+  { key: "members", rows: true, links: true },
+  { key: "bots", rows: false, links: false },
+  { key: "documents", rows: true, links: false },
+  { key: "clusters", rows: false, links: false },
+  { key: "other", rows: true, links: true },
+] as const;
+
 // A row's name as a link, as tall as the smallest target (24px).
 const NAME =
   "inline-flex min-h-6 items-center underline-offset-4 outline-none hover:underline focus-visible:underline";
@@ -45,7 +61,8 @@ const NAME =
 /**
  * The organization's permissions: the rules it is decided by (its role
  * links, guardrails and permits, ADR-0169) and the projects that grant
- * roles of their own, each row opening its own page. A refused list is
+ * roles of their own. A rule a person wrote is a row that opens its own
+ * page; the platform's are folded by what wrote them. A refused list is
  * said, never shown as empty. The organization is read for itself, so
  * one the caller cannot read answers 404 (ADR-0011). Creating is offered
  * unless the server denies it (ADR-0103, ADR-0173).
@@ -54,14 +71,23 @@ export default async function PermissionsPage({ params }: Params) {
   const t = translator(await readLocale());
   const { org } = await params;
   const base = orgHref(org, "permissions");
-  const [organization, policies, creatable, projects, permissions] =
-    await Promise.all([
-      getOrg(org),
-      listIamPolicies(org),
-      creatableKinds(org),
-      lookupProjects(org),
-      checkPermissions(org, { project: { action: "iam:project.create" } }),
-    ]);
+  const [
+    organization,
+    policies,
+    creatable,
+    projects,
+    permissions,
+    members,
+    teams,
+  ] = await Promise.all([
+    getOrg(org),
+    listIamPolicies(org),
+    creatableKinds(org),
+    lookupProjects(org),
+    checkPermissions(org, { project: { action: "iam:project.create" } }),
+    lookupOrgMembers(org),
+    lookupGroups(org),
+  ]);
   const unreachable = organization.status === "unreachable";
   // Any value says the platform wrote the rule, one not known here too.
   const written =
@@ -72,6 +98,37 @@ export default async function PermissionsPage({ params }: Params) {
     policies.status === "ok"
       ? policies.data.filter((policy) => policy.managedBy !== undefined)
       : [];
+  const groups: ManagedGroup[] = GROUPS.flatMap(({ key, rows, links }) => {
+    const rules = managed.filter((policy) =>
+      key === "other"
+        ? !GROUPS.some((group) => group.key === policy.managedBy)
+        : policy.managedBy === key,
+    );
+    if (rules.length === 0) return [];
+    return [
+      {
+        key,
+        title: t(`permissions.group.${key}`),
+        about: t(`permissions.group.${key}.about`),
+        count: rules.length,
+        links,
+        rules: rows
+          ? rules.map(({ id, name }) => ({ id, name, href: `${base}/${id}` }))
+          : undefined,
+      },
+    ];
+  });
+  // A rule is said as a sentence only where every name in it is known.
+  const names: Record<string, string> = {};
+  if (members.status === "ok") {
+    for (const { userGrn, nickname } of members.data) {
+      if (nickname) names[userGrn] = nickname;
+    }
+  }
+  for (const read of [teams, projects]) {
+    if (read.status !== "ok") continue;
+    for (const { grn, name } of read.data) names[grn] = name;
+  }
   const row = (policy: IamPolicy) => (
     <SettingsRow
       key={policy.id}
@@ -80,10 +137,11 @@ export default async function PermissionsPage({ params }: Params) {
           {policy.name}
         </Link>
       }
-      detail={`${t(POLICY_KIND_LABEL[policy.kind])}, v${policy.defaultVersion}`}
+      detail={t(POLICY_KIND_LABEL[policy.kind])}
       wrap
     >
-      <PolicyStatus status={policy.status} />
+      {policy.status === "draft" && <PolicyStatus status={policy.status} />}
+      <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
     </SettingsRow>
   );
 
@@ -103,7 +161,7 @@ export default async function PermissionsPage({ params }: Params) {
       >
         <SettingsSection
           id="rules"
-          title={t("prefs.rules")}
+          title={t("permissions.written")}
           count={policies.status === "ok" ? written.length : undefined}
         >
           {unreachable || policies.status === "unreachable" ? (
@@ -112,17 +170,28 @@ export default async function PermissionsPage({ params }: Params) {
             <RefusedRead subject={t("permissions.subject")} />
           ) : policies.data.length === 0 ? (
             <SettingsEmpty>{t("permissions.empty")}</SettingsEmpty>
+          ) : written.length === 0 ? (
+            <SettingsEmpty>{t("permissions.written.empty")}</SettingsEmpty>
           ) : (
-            <SettingsGroup label={t("prefs.rules")}>
+            <SettingsGroup label={t("permissions.written")}>
               {written.map(row)}
-              {managed.length > 0 && (
-                <ManagedRules count={managed.length}>
-                  {managed.map(row)}
-                </ManagedRules>
-              )}
             </SettingsGroup>
           )}
         </SettingsSection>
+        {!unreachable && groups.length > 0 && (
+          <SettingsSection title={t("permissions.managed")}>
+            <SettingsGroup label={t("permissions.managed")}>
+              {groups.map((group) => (
+                <ManagedRuleGroup
+                  key={group.key}
+                  org={org}
+                  group={group}
+                  names={names}
+                />
+              ))}
+            </SettingsGroup>
+          </SettingsSection>
+        )}
         <SettingsSection
           title={t("projects.title")}
           count={projects.status === "ok" ? projects.data.length : undefined}

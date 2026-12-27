@@ -309,4 +309,29 @@ export const permissionsEn = {
   "permissions.try.busy": "Too many tries. Try again shortly.",
   "permissions.try.failed": "Could not ask. Try again.",
   "permissions.try.noChoice": "There is nothing here to ask about.",
+  "permissions.written": "Rules made here",
+  "permissions.written.empty":
+    "No rules made yet. For now only the roles below apply.",
+  "permissions.managed": "Made automatically",
+  "permissions.group.members": "Member roles",
+  "permissions.group.members.about":
+    "They change when roles change on the Members screen",
+  "permissions.group.bots": "Bot roles",
+  "permissions.group.bots.about":
+    "They change when bots are created or deleted",
+  "permissions.group.documents": "Document and folder sharing",
+  "permissions.group.documents.about": "They change when sharing changes",
+  "permissions.group.clusters": "Connectors and clusters",
+  "permissions.group.clusters.about":
+    "What installed connectors were allowed, running bots on a cluster included",
+  "permissions.group.other": "Others",
+  "permissions.group.other.about": "Rules garam made",
+  "permissions.sentence.member": "{name}: {role} of the organization",
+  "permissions.sentence.teamInOrg": "Team {name}: {role} of the organization",
+  "permissions.sentence.teamInProject":
+    "Team {name}: {role} of project {project}",
+  "permissions.sentence.ownTeam": "Team {name} has the {role} role in the team",
+  "permissions.sentence.ownProject":
+    "Project {name} has the {role} role in the project",
+  "permissions.more": "Show more",
 } as const;

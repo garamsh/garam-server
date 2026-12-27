@@ -52,15 +52,15 @@ function refuse() {
 }
 
 describe("permissions page", () => {
-  it("lists each policy by name with its kind, state and default version", async () => {
+  it("lists each rule a person wrote by name and kind, marking only a draft", async () => {
     const { container } = await renderPolicies();
 
-    const rules = screen.getByRole("group", { name: "Permission rules" });
+    const rules = screen.getByRole("group", { name: "Rules made here" });
     const guardrail = rowOf(rules, "Deny project deletion");
-    expect(guardrail).toHaveTextContent("Guardrail, v1");
-    expect(within(guardrail).getByText("Active")).toBeInTheDocument();
+    expect(guardrail).toHaveTextContent("Guardrail");
+    expect(guardrail).not.toHaveTextContent("v1");
+    expect(within(guardrail).queryByText("Active")).toBeNull();
     const roleLink = rowOf(rules, "Engineering admins");
-    expect(roleLink).toHaveTextContent("Role link");
     expect(within(roleLink).getByText("Draft")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Deny project deletion" }),
@@ -77,33 +77,46 @@ describe("permissions page", () => {
     expect(container.textContent).not.toContain("grn:");
   });
 
-  it("folds the rules the platform wrote and counts a person's alone", async () => {
+  it("folds the platform's rules by what wrote them, under no internal name", async () => {
     const rule = { kind: "permit", status: "active", defaultVersion: 1 };
     server.use(
       http.get(POLICIES, () =>
         HttpResponse.json([
-          { ...rule, id: "p1", name: "Admins" },
           { ...rule, id: "doc-1", name: "Shared", managedBy: "documents" },
+          { ...rule, id: "w1", name: "bot worker link", managedBy: "bots" },
+          {
+            ...rule,
+            id: "i1",
+            name: "connector iam:bot.host",
+            managedBy: "clusters",
+          },
           // A value this build does not know is the platform's too.
           { ...rule, id: "x1", name: "Later", managedBy: "something" },
         ]),
       ),
     );
 
-    await renderPolicies();
+    const { container } = await renderPolicies();
 
-    const rules = screen.getByRole("group", { name: "Permission rules" });
-    const fold = within(rules).getByRole("button", {
-      name: /Rules made by sharing/,
-    });
-    expect(fold).toHaveTextContent("2");
-    expect(screen.getByRole("link", { name: "Admins" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Shared" })).toBeNull();
-    expect(
-      screen.getByRole("heading", { name: /Permission rules/ }),
-    ).toHaveTextContent(/1$/);
-    await userEvent.click(fold);
-    expect(screen.getByRole("link", { name: "Shared" })).toBeInTheDocument();
+    expect(screen.getByText(/No rules made yet/)).toBeInTheDocument();
+    for (const name of ["Shared", "bot worker link", "Later"]) {
+      expect(container.textContent).not.toContain(name);
+    }
+    // A group whose rules have nothing to say or open is not unfolded.
+    for (const title of ["Bot roles", "Connectors and clusters"]) {
+      expect(screen.getByText(title)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: new RegExp(title) }),
+      ).toBeNull();
+    }
+    await userEvent.click(
+      screen.getByRole("button", { name: /Document and folder sharing/ }),
+    );
+    expect(screen.getByRole("link", { name: "Shared" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/permissions/doc-1",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Others/ }));
     expect(screen.getByRole("link", { name: "Later" })).toBeInTheDocument();
   });
 
@@ -140,7 +153,7 @@ describe("permissions page", () => {
 
     expect(screen.getByText("No policies")).toBeInTheDocument();
     expect(
-      screen.queryByRole("group", { name: "Permission rules" }),
+      screen.queryByRole("group", { name: "Rules made here" }),
     ).not.toBeInTheDocument();
   });
 
@@ -288,7 +301,7 @@ describe("permissions page", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("No project yet.")).not.toBeInTheDocument();
     expect(
-      screen.getByRole("group", { name: "Permission rules" }),
+      screen.getByRole("group", { name: "Rules made here" }),
     ).toBeInTheDocument();
   });
 });
