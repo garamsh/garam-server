@@ -4,6 +4,7 @@ export const agentPageEn = {
   "agentPage.accessRename": "Rename it",
   "agentPage.subject": "this bot",
   "agentPage.overview": "Overview",
+  "agentPage.message": "Message",
   "agentPage.execution": "Execution",
   "agentPage.renameDenied": "No policy lets you rename this bot.",
   "agentPage.details": "Details",

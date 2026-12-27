@@ -2,9 +2,9 @@
 // as the desktop's Secrets screen words a bot's model usage (ADR-0304).
 // Merged into `en` in en.ts.
 export const botModelUsageEn = {
-  "botModelUsage.title": "Model usage",
+  "botModelUsage.title": "Model usage this month",
   "botModelUsage.period": "This month, since {since}",
-  "botModelUsage.none": "This bot has used no model this month.",
+  "botModelUsage.none": "None yet",
   "botModelUsage.refused": "Model usage is not shown to you.",
   "botModelUsage.unread": "garam could not read this bot's model usage.",
   "botModelUsage.model": "{model} through {route}",
