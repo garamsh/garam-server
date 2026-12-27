@@ -12955,6 +12955,9 @@ type PutMyRemoteKeyDocumentJSONRequestBody = RemoteSignedDocument
 // PutMyRemoteLeavingJSONRequestBody defines body for PutMyRemoteLeaving for application/json ContentType.
 type PutMyRemoteLeavingJSONRequestBody = RemoteSignedDocument
 
+// PutMyRemotePushTokenJSONRequestBody defines body for PutMyRemotePushToken for application/json ContentType.
+type PutMyRemotePushTokenJSONRequestBody = RemotePushToken
+
 // ClaimMyRemoteDeviceJSONRequestBody defines body for ClaimMyRemoteDevice for application/json ContentType.
 type ClaimMyRemoteDeviceJSONRequestBody = RemoteSignedDocument
 
@@ -13845,6 +13848,12 @@ type ServerInterface interface {
 	// PutMyRemoteLeaving Leave a browser's leaving with garam.
 	// (PUT /v1/me/remote/devices/{device}/leaving)
 	PutMyRemoteLeaving(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
+	// DeleteMyRemotePushToken Have garam wake a phone no more.
+	// (DELETE /v1/me/remote/devices/{device}/push-token)
+	DeleteMyRemotePushToken(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
+	// PutMyRemotePushToken Say where a phone is woken.
+	// (PUT /v1/me/remote/devices/{device}/push-token)
+	PutMyRemotePushToken(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
 	// ClaimMyRemoteDevice Say with a signature that the caller's session is this device.
 	// (PUT /v1/me/remote/devices/{device}/session)
 	ClaimMyRemoteDevice(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
@@ -17628,6 +17637,58 @@ func (siw *ServerInterfaceWrapper) PutMyRemoteLeaving(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutMyRemoteLeaving(w, r, remoteDeviceIdPath)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyRemotePushToken operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyRemotePushToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "device" -------------
+	var remoteDeviceIdPath RemoteDeviceIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device", r.PathValue("device"), &remoteDeviceIdPath, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyRemotePushToken(w, r, remoteDeviceIdPath)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyRemotePushToken operation middleware
+func (siw *ServerInterfaceWrapper) PutMyRemotePushToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "device" -------------
+	var remoteDeviceIdPath RemoteDeviceIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device", r.PathValue("device"), &remoteDeviceIdPath, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyRemotePushToken(w, r, remoteDeviceIdPath)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33593,6 +33654,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/remote/devices", wrapper.ListMyRemoteDevices)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/key-document", wrapper.PutMyRemoteKeyDocument)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/session", wrapper.ClaimMyRemoteDevice)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/remote/devices/{device}/push-token", wrapper.DeleteMyRemotePushToken)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/push-token", wrapper.PutMyRemotePushToken)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/leaving", wrapper.PutMyRemoteLeaving)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/remote/leavings", wrapper.LeaveRemote)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/remote/devices/{device}/stream", wrapper.StreamMyRemoteDevice)

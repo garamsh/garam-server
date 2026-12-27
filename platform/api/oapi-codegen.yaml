@@ -6,7 +6,3 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
-  # The phone's push token is not built yet.
-  exclude-operation-ids:
-    - putMyRemotePushToken
-    - deleteMyRemotePushToken

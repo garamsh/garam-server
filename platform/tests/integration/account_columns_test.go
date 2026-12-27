@@ -63,6 +63,7 @@ remote_envelopes: owner_grn recipient_id sender_id head signature
 remote_kept_numbers: owner_grn recipient_id sender_id
 remote_key_documents: owner_grn device_id document signature
 remote_leavings: owner_grn device_id document signature
+remote_push_tokens: owner_grn device_id token token_hash
 remote_list_entries: owner_grn hash document signature
 remote_lists: owner_grn list_id hash
 remote_streams: owner_grn device_id
@@ -157,6 +158,7 @@ products: manager_grn promotion_title promotion_summary promotion_intro
 remote_approvals: way
 remote_devices: kind role
 remote_envelopes: class
+remote_push_tokens: platform language
 sign_up_attempts: client network
 org_skill_versions: applied_by name summary body
 org_skills: changed_by
