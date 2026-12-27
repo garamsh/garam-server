@@ -40,11 +40,20 @@ type Sender interface {
 	Send(ctx context.Context, record string, req *http.Request) (*http.Response, error)
 }
 
+// The guest port and path the console draws a bot's screen from, the
+// display plugin's websockify (ADR-0435 Errata).
+const (
+	screenPort = 6080
+	screenPath = "/websockify"
+)
+
 // Host serves the preview hosts below one host setting: a request in a
 // session is passed to the guest port its host names, over the live
 // channel, and any other is refused.
 type Host struct {
-	host     string
+	host string
+	// console is the console's origin, empty where there is none.
+	console  string
 	sessions *Sessions
 	check    Checker
 	calls    Sender
@@ -63,12 +72,14 @@ type checked struct {
 	at     time.Time
 }
 
-// NewHost serves the preview hosts below host.
-func NewHost(host string, sessions *Sessions, check Checker, calls Sender, log *slog.Logger) *Host {
+// NewHost serves the preview hosts below host, and a bot's screen to
+// the pages of console, the console's origin, empty where there is
+// none.
+func NewHost(host, console string, sessions *Sessions, check Checker, calls Sender, log *slog.Logger) *Host {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Host{host: host, sessions: sessions, check: check, calls: calls, log: log, now: time.Now,
+	return &Host{host: host, console: console, sessions: sessions, check: check, calls: calls, log: log, now: time.Now,
 		recheckEvery: RecheckEvery, checked: map[string]checked{}}
 }
 
@@ -89,7 +100,7 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.redeem(w, r, t)
 		return
 	}
-	if fromOtherSite(r) {
+	if fromOtherSite(r) && !h.isScreen(r, t) {
 		refuse(w, http.StatusForbidden, "The request came from another site.")
 		return
 	}
@@ -118,7 +129,7 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // fromOtherSite reports whether a page of another origin made r, where
 // r writes or opens a WebSocket: the preview's cookie is taken from its
 // own origin alone, another preview host's pages among the refused
-// (ADR-0435). A WebSocket opens with a GET and writes all the same, so
+// (ADR-0435), but for the screen [Host.isScreen] names. A WebSocket opens with a GET and writes all the same, so
 // it is judged as a POST is.
 func fromOtherSite(r *http.Request) bool {
 	if isWebSocket(r) {
@@ -127,6 +138,13 @@ func fromOtherSite(r *http.Request) bool {
 		r = judged
 	}
 	return http.NewCrossOriginProtection().Check(r) != nil
+}
+
+// isScreen reports whether r is the console's page opening the screen's
+// WebSocket at t: the one request of another origin a preview takes.
+func (h *Host) isScreen(r *http.Request, t Target) bool {
+	return h.console != "" && r.Header.Get("Origin") == h.console &&
+		t.Port == screenPort && r.URL.Path == screenPath && isWebSocket(r)
 }
 
 // redeem takes the code of r at t, sets the session's cookie and sends

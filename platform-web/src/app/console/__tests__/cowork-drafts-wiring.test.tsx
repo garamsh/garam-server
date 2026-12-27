@@ -79,7 +79,8 @@ afterEach(() => {
 
 describe("unsaved writing kept by the browser", () => {
   it("is one person's store on each port, and none for nobody", () => {
-    expect(portFor("alice", "acme").drafts).toBe(drafts.store);
+    void portFor("alice", "acme").drafts?.pages();
+    expect(drafts.store.pages).toHaveBeenCalled();
     expect(drafts.createDraftStore).toHaveBeenCalledWith("alice", "acme");
     expect(portFor("", "acme").drafts).toBeUndefined();
   });

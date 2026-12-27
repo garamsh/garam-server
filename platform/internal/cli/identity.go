@@ -109,6 +109,35 @@ func registeredClients() ([]identity.Client, error) {
 	return clients, nil
 }
 
+// consoleClientID is the id the console is registered under, as the
+// chart and the local stack write it.
+const consoleClientID = "console"
+
+// consoleOrigin is the origin of the registered console, as a browser
+// writes it in Origin; empty where no console is registered.
+func consoleOrigin() (string, error) {
+	clients, err := registeredClients()
+	if err != nil {
+		return "", err
+	}
+	for _, c := range clients {
+		if c.ID != consoleClientID || len(c.RedirectURIs) == 0 {
+			continue
+		}
+		u, err := url.Parse(c.RedirectURIs[0])
+		if err != nil {
+			return "", errorx.Wrap(err, string(envIdentityClients))
+		}
+		host := strings.ToLower(u.Host)
+		// A browser leaves a scheme's own port out.
+		if port := u.Port(); u.Scheme == "https" && port == "443" || u.Scheme == "http" && port == "80" {
+			host = strings.TrimSuffix(host, ":"+port)
+		}
+		return u.Scheme + "://" + host, nil
+	}
+	return "", nil
+}
+
 // nativeClientIDs is the ids of the registered native clients: the
 // names a session of the CLI's device grant never carries as its own
 // (ADR-0370).

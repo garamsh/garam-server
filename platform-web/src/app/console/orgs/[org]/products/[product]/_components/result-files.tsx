@@ -12,6 +12,7 @@ import type { OrderFile } from "@/features/orgs";
 import { sizeText } from "@/lib/file-size";
 import { uploadFile, uploadWords } from "@/lib/upload-client";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 import { Button } from "@garam/design/ui/button";
 
 const initialState: RegistrationState = { status: "idle" };
@@ -27,7 +28,7 @@ function RemoveResult({
 }) {
   const t = useTranslator();
   const [state, remove, removing] = useActionState(
-    removeOrderResult,
+    refuseUnsent(removeOrderResult),
     initialState,
   );
   return (

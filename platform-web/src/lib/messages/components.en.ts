@@ -70,6 +70,8 @@ export const componentsEn = {
   "shared.admitsAs": "Admits one member as {role}, once.",
   "shared.somethingWrong": "Something went wrong",
   "shared.newVersion": "A new version is out",
+  "shared.newVersionUnsaved":
+    "A new version is out. This writing is not saved yet",
   "shared.reload": "Reload",
   "shared.tryAgain": "Try again",
   "shared.and": " and ",

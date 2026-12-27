@@ -28,6 +28,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { withSlot, withSlots } from "@/lib/messages/slot";
 import type { Translate } from "@/lib/messages";
+import { orRefusal } from "@/lib/unsent-action";
 
 import { ActionDialog } from "../../../../../../../_components/action-dialog";
 import { RefusedRead } from "../../../../../../../_components/refused-read";
@@ -181,7 +182,7 @@ export function ConnectWizard({
   const [pending, startTransition] = useTransition();
   const formAction = (formData: FormData) =>
     startTransition(async () => {
-      const next = await issueOperatorKey(state, formData);
+      const next = await orRefusal(issueOperatorKey(state, formData));
       // State set after an await is its own transition (React 19).
       startTransition(() => setState(next));
     });

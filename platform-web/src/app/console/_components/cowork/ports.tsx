@@ -22,6 +22,8 @@ import {
   watchAccount,
   type WebCoworkPort,
 } from "@/features/orgs/actions";
+import { watchDrafts } from "@/lib/kept-drafts";
+import { keepsWriting } from "@/lib/stale-tab";
 import { browserTimeZone, DEFAULT_TIME_ZONE } from "@/lib/time-zone";
 
 import { useConsoleLocation } from "../org-shell";
@@ -38,7 +40,10 @@ import { forgetScreens, watchLoss } from "../remembered";
  * for each would open the page a second time a moment after it is shown,
  * and what was typed or opened in between would be gone.
  */
-const ports = new Map<string, { user: string; port: WebCoworkPort }>();
+const ports = new Map<
+  string,
+  { user: string; port: WebCoworkPort; forget: () => void }
+>();
 let signedIn: string | null = null;
 let shownOrg: string | null = null;
 
@@ -62,8 +67,18 @@ export function portFor(user: string, org: string): WebCoworkPort {
   if (found) return found.port;
   const port = createCoworkPort(org, { timeZone: browserTimeZone() });
   // Unsaved writing is one person's: it is kept where the server says who.
-  if (user) port.drafts = createDraftStore(user, org);
-  ports.set(key, { user, port });
+  const watched = user ? watchDrafts(createDraftStore(user, org)) : null;
+  if (watched) port.drafts = watched.drafts;
+  const holds = () => holdsAny(port) || stranded(port).length > 0;
+  // What a load of a newer version would lose of this port's writing.
+  const forget = keepsWriting({
+    held: async () => {
+      if (!holds()) return "nothing";
+      return (await watched?.allKept()) ? "kept" : "unkept";
+    },
+    words: () => (holds() ? (watched?.words() ?? "") : ""),
+  });
+  ports.set(key, { user, port, forget });
   return port;
 }
 
@@ -128,6 +143,7 @@ export function dropPorts(user?: string) {
   for (const [key, held] of ports) {
     if (held.user === user) continue;
     dropAll(held.port);
+    held.forget();
     ports.delete(key);
   }
 }

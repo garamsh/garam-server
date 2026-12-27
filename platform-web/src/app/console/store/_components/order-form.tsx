@@ -7,6 +7,7 @@ import { placeOrder, type RegistrationState } from "@/features/orgs/actions";
 import type { OrderingName } from "@/features/orgs";
 import { uploadFile, uploadWords } from "@/lib/upload-client";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 import { cn } from "@garam/design/lib/class-names";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
@@ -29,7 +30,10 @@ export function OrderForm({
 }) {
   const t = useTranslator();
   const [as, setAs] = useState("me");
-  const [state, place, placing] = useActionState(placeOrder, initialState);
+  const [state, place, placing] = useActionState(
+    refuseUnsent(placeOrder),
+    initialState,
+  );
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   // Each chosen file goes to the Store's upload route as its own bytes,
