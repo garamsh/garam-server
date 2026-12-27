@@ -161,7 +161,10 @@ func (s *Server) CreateAccountOfHeldSignIn(w http.ResponseWriter, r *http.Reques
 	}
 	identify(r, u)
 	s.expireCookie(w, s.heldCookie())
-	s.setCookie(w, sessionCookie, session, s.cfg.SessionTTL)
+	if err := s.signBrowserIn(w, r, session); err != nil {
+		writeError(w, err)
+		return
+	}
 	proven := ""
 	if address, ok := addressAtHand(r, token); ok {
 		proven = address.Mailbox()
