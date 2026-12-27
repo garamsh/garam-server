@@ -55,7 +55,6 @@ export const seatsKo: Record<keyof typeof seatsEn, string> = {
   "seat.mail.send": "보내기",
   "seat.mail.title": "{name}에게 메시지 쓰기",
   "seat.more": "{name} 더 보기",
-  "seat.none": "아직 자리가 없습니다",
   "seat.refuse": "신청 거절",
   "seat.refuse.title": "{member}님의 신청을 거절할까요",
   "seat.remove": "봇 빼기",

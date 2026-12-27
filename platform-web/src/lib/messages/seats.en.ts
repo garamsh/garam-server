@@ -54,7 +54,6 @@ export const seatsEn = {
   "seat.mail.send": "Send",
   "seat.mail.title": "Write to {name}",
   "seat.more": "More for {name}",
-  "seat.none": "No seats yet",
   "seat.refuse": "Refuse application",
   "seat.refuse.title": "Refuse {member}'s application?",
   "seat.remove": "Remove bot",

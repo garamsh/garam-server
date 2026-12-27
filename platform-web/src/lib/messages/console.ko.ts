@@ -138,7 +138,7 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   // The member list (_components/member-list.tsx): the people and the
   // agents tables, their filters and the add-to-a-group dialog.
   "console.memberList.columnName": "이름",
-  "console.memberList.columnStatus": "상태",
+  "console.memberList.columnStatus": "하는 일",
   "console.memberList.columnRunsOn": "실행 위치",
   "console.memberList.columnLastReport": "마지막 보고",
   "console.memberList.never": "없음",

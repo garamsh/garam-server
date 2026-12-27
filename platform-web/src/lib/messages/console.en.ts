@@ -138,7 +138,7 @@ export const consoleEn = {
   // The member list (_components/member-list.tsx): the people and the
   // agents tables, their filters and the add-to-a-group dialog.
   "console.memberList.columnName": "Name",
-  "console.memberList.columnStatus": "Status",
+  "console.memberList.columnStatus": "Doing",
   "console.memberList.columnRunsOn": "Runs on",
   "console.memberList.columnLastReport": "Last report",
   "console.memberList.never": "Never",

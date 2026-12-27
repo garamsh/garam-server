@@ -6,6 +6,7 @@ export const agentPageKo: Record<keyof typeof agentPageEn, string> = {
   "agentPage.accessRename": "이름 바꾸기",
   "agentPage.subject": "이 봇",
   "agentPage.overview": "개요",
+  "agentPage.message": "메시지",
   "agentPage.execution": "실행",
   "agentPage.renameDenied": "이 봇의 이름을 바꿀 수 있게 하는 정책이 없습니다.",
   "agentPage.details": "상세",
