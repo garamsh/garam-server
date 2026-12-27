@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 
 import type { LibraryAt } from "@garam/design/skills/library.tsx";
 
@@ -41,8 +42,10 @@ afterEach(() => vi.restoreAllMocks());
 it("comes back from a skill to where the window was scrolled", async () => {
   let at = 0;
   vi.spyOn(window, "scrollY", "get").mockImplementation(() => at);
-  vi.spyOn(window, "scrollTo").mockImplementation(((_x: number, y: number) => {
-    at = y;
+  vi.spyOn(window, "scrollTo").mockImplementation(((
+    ...to: [number, number]
+  ) => {
+    at = to[1];
   }) as typeof window.scrollTo);
   render(<ConsoleSkillLibrary />);
 
