@@ -38,7 +38,10 @@ garam-server holds.
   apart. `internal/device` is authoritative for the numbers. What ended
   is dropped, then counted and kept, in one transaction under the list's
   lock.
-- The heads of ended kept envelopes, held for 30 days, have no bound.
+- The heads of ended kept envelopes are held for 30 days. Past a bound
+  on their bytes in an account no kept one is taken, so that none is
+  deleted early.
+- `serve api` deletes what has ended, in every process.
 - A session is one device's by a claim the device signed, which
   `lib/remote` reads. The newest claim holds, a removal ends it, and a
   device that left claims none.
@@ -54,10 +57,8 @@ person's devices are few.
 
 ## Open questions
 
-- Which session may begin an approval, the release of a leaving by a
-  sign-out, and what runs the deletion of what ended: with the routes.
-- How many heads of ended kept envelopes an account may hold: a bound
-  would delete one within the 30 days the specification keeps it.
+- Which session may begin an approval, and the release of a leaving by
+  a sign-out: with the routes.
 - How an envelope reaches a stream another process holds, and how a
   removal or a released leaving ends the session that claimed the
   device: with the routes.

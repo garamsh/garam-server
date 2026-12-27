@@ -36,6 +36,8 @@ import (
 	appconnpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	contactpg "github.com/garamsh/garam-server/platform/internal/contact/postgres"
+	"github.com/garamsh/garam-server/platform/internal/device"
+	devicepg "github.com/garamsh/garam-server/platform/internal/device/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
@@ -416,6 +418,11 @@ func serveAPI(cmd *cobra.Command) error {
 	// A PC's work names are kept an hour past their end (ADR-0418).
 	go botwork.SweepNames(ctx, names, botwork.Sweep, func(err error) {
 		obs.logger.Warn("old work names were not removed", slog.String("error", err.Error()))
+	})
+	// What ended of a person's remote devices is deleted (ADR-0447).
+	devices := device.NewService(devicepg.New(pool), time.Now)
+	go devices.SweepEvery(ctx, device.Swept, func(err error) {
+		obs.logger.Warn("what ended of the remote devices was not removed", slog.String("error", err.Error()))
 	})
 	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
 	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)

@@ -224,6 +224,51 @@ func TestDeviceEnvelope_NoMoreWaitsThanTheLimits(t *testing.T) {
 	assert.ErrorIs(t, toPC(remote.ClassLive, 1), device.ErrBoxFull)
 }
 
+// endedHeads puts count heads of ended kept envelopes, size bytes each,
+// into what owner holds of sender's to recipient, numbered from first.
+func (w talk) endedHeads(
+	t *testing.T, owner grn.GRN, recipient, sender remote.Hash, first, count, size int,
+) {
+	t.Helper()
+	execSQL(t, w.pool, `INSERT INTO remote_envelopes
+		(owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature)
+		SELECT $1, $2, $3, 'kept', n, now() - interval '1 minute', decode(repeat('01', $6), 'hex'),
+			decode(repeat('01', 64), 'hex') FROM generate_series($4::int, $4::int + $5 - 1) n`,
+		owner.String(), recipient[:], sender[:], first, count, size)
+}
+
+// The heads of ended kept ones are held for 30 days, so their bytes are
+// bounded by what is refused.
+func TestDeviceEnvelope_NoKeptOneIsTakenPastTheEndedHeads(t *testing.T) {
+	w := newTalk(t)
+	pc, phone := w.pc.object.ID(), w.phone.object.ID()
+	ended := func(h *remote.Head) { h.Until = h.At - 1; h.At -= 2 }
+	// 8,192 heads of 16 KiB are 128 MiB.
+	w.endedHeads(t, w.ada, pc, phone, 1001, 8192, 16384)
+	// Another account's heads are not counted here.
+	other := newRemoteDevice(t, w.bob, remote.KindPC, remote.RoleBoth)
+	_, first := beganBy(t, other)
+	require.NoError(t, w.service.BeginList(t.Context(), w.bob, first, nil))
+	w.endedHeads(t, w.bob, other.object.ID(), other.object.ID(), 1001, 1, 1)
+	// The head of one that still waits is not an ended one.
+	for _, number := range []int64{4, 1} {
+		require.NoError(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassKept, number)), "at the bound")
+	}
+
+	w.endedHeads(t, w.ada, phone, pc, 1001, 1, 1)
+	kept := w.seal(t, w.phone, w.pc, remote.ClassKept, 2)
+	assert.ErrorIs(t, w.send(t, w.phone, kept), device.ErrBoxFull)
+	assert.ErrorIs(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassKept, 3, ended)),
+		device.ErrBoxFull, "one that ended already leaves a head too")
+	require.NoError(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassLive, 1)))
+	require.NoError(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassLatest, 1)))
+
+	// The sweep's deletion makes room again.
+	execSQL(t, w.pool, `UPDATE remote_envelopes SET ends_at = now() - interval '31 days' WHERE number = 1001`)
+	require.NoError(t, w.service.Sweep(t.Context()))
+	require.NoError(t, w.send(t, w.phone, kept))
+}
+
 // Two that send at once are counted one after the other. The table is
 // held so that neither can put its envelope in before both have begun.
 func TestDeviceEnvelope_TwoAtOnceDoNotPassALimit(t *testing.T) {

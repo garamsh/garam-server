@@ -23,6 +23,9 @@ const (
 	// for an account.
 	maxLivePerPair = 256
 	maxLiveBytes   = 32 << 20
+	// The heads of kept ones that ended are held for 30 days: so many
+	// bytes of them in an account, past which no kept one is taken.
+	maxEndedHeadBytes = 128 << 20
 )
 
 // ErrBoxFull refuses a kept envelope for which there is no room. It
@@ -78,6 +81,9 @@ type Box struct {
 	// Bytes is the ciphertext of its class that waits in the account, of
 	// a kept one for the hosts or for the viewers as its recipient is.
 	Bytes int64
+	// EndedHeads is the bytes of the heads held in the account of kept
+	// envelopes that ended. It is read for a kept one alone.
+	EndedHeads int64
 }
 
 // room is ErrBoxFull where an envelope of that class and size does not
@@ -131,6 +137,10 @@ func (s *Service) Send(ctx context.Context, owner grn.GRN, from remote.Hash, env
 		sender := remote.Device{IdentityKey: box.Sender.IdentityKey}
 		if err := envelope.CheckSignature(sender); err != nil {
 			return err
+		}
+		// An ended one leaves its head too, so this is asked first.
+		if sealed.Class == remote.ClassKept && box.EndedHeads > maxEndedHeadBytes {
+			return ErrBoxFull
 		}
 		// No ciphertext of an ended one is kept, so it takes no room.
 		if sealed.Ended {

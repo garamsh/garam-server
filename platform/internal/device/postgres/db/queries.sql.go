@@ -238,6 +238,18 @@ func (q *Queries) EndApproval(ctx context.Context, arg EndApprovalParams) error 
 	return err
 }
 
+const endedHeadBytes = `-- name: EndedHeadBytes :one
+SELECT COALESCE(sum(octet_length(head)), 0)::bigint FROM remote_envelopes
+WHERE owner_grn = $1 AND class = 'kept' AND ends_at <= now()
+`
+
+func (q *Queries) EndedHeadBytes(ctx context.Context, ownerGrn string) (int64, error) {
+	row := q.db.QueryRow(ctx, endedHeadBytes, ownerGrn)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getDevice = `-- name: GetDevice :one
 SELECT d.device_id, d.kind, d.role, d.identity_key, d.approval_key, k.sequence, k.document, k.signature
 FROM remote_devices d

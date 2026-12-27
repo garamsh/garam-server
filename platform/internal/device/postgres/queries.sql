@@ -120,6 +120,10 @@ WHERE e.owner_grn = @owner_grn AND e.class = @class AND e.ciphertext IS NOT NULL
     AND (@class::text = 'live' OR (d.role <> 'viewer') = @host::boolean)
     AND NOT (e.recipient_id = @recipient_id AND e.sender_id = @sender_id AND e.number = @number);
 
+-- name: EndedHeadBytes :one
+SELECT COALESCE(sum(octet_length(head)), 0)::bigint FROM remote_envelopes
+WHERE owner_grn = $1 AND class = 'kept' AND ends_at <= now();
+
 -- name: LatestNumber :one
 SELECT number FROM remote_envelopes
 WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = 'latest';

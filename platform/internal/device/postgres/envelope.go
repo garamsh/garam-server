@@ -48,6 +48,11 @@ func (s *Store) PutEnvelope(
 			return pgxerr.Classify(err, op, nil, nil)
 		}
 		box.Count, box.Bytes = held.InBox, held.AccountBytes
+		if sealed.Class == remote.ClassKept {
+			if box.EndedHeads, err = q.EndedHeadBytes(ctx, who); err != nil {
+				return pgxerr.Classify(err, op, nil, nil)
+			}
+		}
 		if err := judge(box); err != nil {
 			return err
 		}
