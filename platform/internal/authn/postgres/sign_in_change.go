@@ -55,7 +55,7 @@ func (s *SignInStore) Add(ctx context.Context, on *authn.Session, a authn.SignIn
 // Remove implements authn.SignInStore.
 func (s *SignInStore) Remove(ctx context.Context, on *authn.Session, kind authn.SignInKind) error {
 	// Ending sessions takes what their devices had, as again says.
-	return again(func() error {
+	return again(ctx, func() error {
 		return inTx(ctx, s.pool, "remove sign-in", func(_ pgx.Tx, q *db.Queries) error {
 			return removeSignIn(ctx, q, on, kind)
 		})
@@ -102,7 +102,7 @@ func endOfWay(ctx context.Context, q *db.Queries, who string, way authn.SignInKi
 
 // EndSignIns implements authn.SignInStore.
 func (s *SignInStore) EndSignIns(ctx context.Context, signIn authn.SignIn, until time.Time) error {
-	return again(func() error {
+	return again(ctx, func() error {
 		return inTx(ctx, s.pool, "end sign-ins", func(_ pgx.Tx, q *db.Queries) error {
 			before, kind := pgxtype.Timestamptz(until), string(signIn.Kind)
 			who, err := q.SignInOwner(ctx, db.SignInOwnerParams{Kind: kind, ValueHash: signIn.Hash[:]})

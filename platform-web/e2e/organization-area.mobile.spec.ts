@@ -1,5 +1,6 @@
 import { axeViolations, expectHydrated, useTheme } from "./axe";
 import { expect, test } from "./fixtures";
+import { makePage } from "./cowork";
 
 // Home, Permissions and a project's page, Teams, People and
 // agents and a person's page, and Places at 390px, in both themes.
@@ -24,6 +25,14 @@ test.describe("organization area on a phone", () => {
         page,
         signedIn,
       }) => {
+        // An organization with nothing on its Home opens on Chat, so
+        // Home is given a to-do to be drawn with.
+        if (route.segment === "") {
+          await makePage(signedIn, {
+            title: "Ship",
+            properties: { assignee: signedIn.userGrn },
+          });
+        }
         await useTheme(page, theme);
         await page.goto(
           `/console/orgs/${signedIn.orgSlug}${route.segment.replace("SELF", signedIn.userSlug)}`,

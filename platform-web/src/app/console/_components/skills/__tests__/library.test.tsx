@@ -47,7 +47,7 @@ it("comes back from a skill to where the window was scrolled", async () => {
   ) => {
     at = to[1];
   }) as typeof window.scrollTo);
-  render(<ConsoleSkillLibrary />);
+  render(<ConsoleSkillLibrary download="http://garam.test/download" />);
 
   at = 120;
   fireEvent.scroll(window);

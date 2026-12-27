@@ -471,8 +471,8 @@ list and a pod's volumes list respectively.
             defaultMode: 0440
             sources:
 {{- range .sources }}
-              - secret:
-                  name: {{ .secretName }}
+              - {{ if .configMapName }}configMap{{ else }}secret{{ end }}:
+                  name: {{ default .secretName .configMapName }}
                   items:
                     - key: {{ .key }}
                       path: {{ .key }}

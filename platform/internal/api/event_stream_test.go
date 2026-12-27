@@ -97,5 +97,6 @@ func TestEventStreams_BeatWellWithinWhatTheProxyAllows(t *testing.T) {
 
 	assert.LessOrEqual(t, presence.Beat, within, "presence and the chat's work")
 	assert.LessOrEqual(t, live, within, "the live page")
+	assert.LessOrEqual(t, api.RemoteBeat, within, "a remote device's stream")
 	assert.LessOrEqual(t, watch.DefaultLease/3, within, "the bot watch")
 }

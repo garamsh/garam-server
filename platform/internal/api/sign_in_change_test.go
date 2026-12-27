@@ -333,7 +333,7 @@ func TestAddMySignIn_AddsAnAddressWithItsCode(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	told := f.sender.sent[len(f.sender.sent)-1]
 	assert.Equal(t, "ada@example.com", told.To.Mailbox())
-	assert.Equal(t, "[garam] 로그인 방법을 더했습니다 · A way to sign in was added", told.Subject)
+	assert.Equal(t, "[garam] 로그인 방법을 연결했습니다 · A way to sign in was connected", told.Subject)
 	assert.NotContains(t, told.Text, "http")
 
 	by := newBrowser(f.fixture)
@@ -433,7 +433,7 @@ func TestRemoveMySignIn_IsForWhoSignedInByAnotherWay(t *testing.T) {
 
 	f.age()
 	require.Equal(t, http.StatusNoContent, g.do("DELETE", "/me/sign-ins/email", "").Code)
-	assert.Equal(t, "[garam] 로그인 방법을 뺐습니다 · A way to sign in was removed", f.sender.sent[len(f.sender.sent)-1].Subject)
+	assert.Equal(t, "[garam] 로그인 방법의 연결을 해제했습니다 · A way to sign in was disconnected", f.sender.sent[len(f.sender.sent)-1].Subject)
 	assert.Equal(t, []apigen.SignInKind{"google"}, g.ways(t))
 
 	// Every change is told, on the sign-in that made it as well.

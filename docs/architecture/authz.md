@@ -1159,6 +1159,15 @@ before asking a role link it derives from a membership, a user in
 organization scope or a team or project linked to itself, so a user's
 organization role stays the membership's.
 
+**A policy the platform wrote says what it wrote it for.** A read of a
+policy answers `managedBy`: `documents` for a page's share, `members`
+for the role of a member, a group or a project and for a team's grant,
+`bots` for a bot's worker and owner links, `clusters` for a `permit` an
+installed connector was given. It is read off the identifier, whose
+prefixes the platform alone writes, so nothing is stored for it, and a
+policy a person wrote, named `p-`, has none. It is for display: nothing
+reads it to decide.
+
 **A check stores nothing.** The policy service's `CheckPolicy` takes a
 permit's or guardrail's text, or choices, asks the right a write asks,
 runs the write's checks and answers the problems by place, the text
@@ -1176,6 +1185,19 @@ read, one refusal covering everything else, and records the trial
 before it answers. The platform relays it from `tryIamPolicy` within
 the check's bound
 ([ADR-0430](./adr/0430-the-policy-service-tries-an-unstored-policy-with-its-own-decision-path-and-records-the-trial-apart-from-denials.md)).
+
+**A stored policy is renamed and stopped, and several actions are asked
+at once.** `ListPolicies` asked for bodies carries each default
+version's body, when the policy changed and who wrote the version, to a
+reader of `iam:policy.read`, within the size a gRPC client takes, a
+document's access policy without its body. `RenamePolicy` and `DeactivatePolicy` ask what the
+kind's writes ask and refuse the platform's own; a deactivated policy is
+a draft with its versions. `TestPermissions` answers up to 20 actions
+for one person or bot on one resource by the stored policies, with a
+draft also as if it were in force, held and recorded as a trial is, and
+names the policies behind a decision to a reader of `iam:policy.read`.
+The platform relays none of the three yet
+([ADR-0456](./adr/0456-the-policy-service-renames-and-stops-a-stored-policy-and-answers-several-actions-at-once.md)).
 
 **The earlier engine's policy endpoints are removed.**
 `/v1/orgs/{org}/policies` and its versions, activation, rollback and

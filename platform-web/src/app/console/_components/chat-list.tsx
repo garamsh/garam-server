@@ -142,6 +142,8 @@ export function ChatList({
       ? () => readPage(alone[0].token, alone[0].org)
       : null;
 
+  // Every organization the person has is read or was denied.
+  const sole = chats.orgs.length + chats.denied.length === 1;
   const orgs = new Map([
     ...chats.orgs.map((one) => [one.org, one.name] as const),
     ...rows.map((c) => [c.org, c.orgName] as const),
@@ -224,7 +226,7 @@ export function ChatList({
         when: chat.at && <When at={chat.at} read={chats.read} />,
         unread: chat.unread,
         org: { id: chat.org, name: chat.orgName },
-        under: () => <ChatSecondLine chat={chat} />,
+        under: () => <ChatSecondLine chat={chat} sole={sole} />,
         off: status === "offline",
         archived: !!chat.archived,
         // Only a chat with a bot is deleted: one between members is the
@@ -260,6 +262,7 @@ export function ChatList({
                 chat={row.chat}
                 status={statusOf(row.chat.org, row.chat.with)}
                 read={chats.read}
+                sole={sole}
               />
             )
           : undefined

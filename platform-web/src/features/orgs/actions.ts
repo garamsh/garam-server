@@ -192,6 +192,7 @@ export {
   markChatRead,
   postChatMessage,
   setChatSettings,
+  type ChatPostState,
 } from "./api/chat-writes";
 export { sendOrgMail, type OrgMailState } from "./api/org-mail-writes";
 export {
@@ -260,6 +261,10 @@ export {
   readSkills,
   readSkillTeams,
   readSkillVersion,
+  readSkillLibrary,
+  readLibraryOrgs,
+  readBotSkills,
+  readSkillText,
 } from "./api/cowork-reads";
 export { type Newest } from "./api/newest-message";
 export {
@@ -310,12 +315,6 @@ export {
   type SeatAnswer,
   type SeatLetter,
 } from "./api/seat-port";
-export {
-  readBotSkills,
-  readLibraryOrgs,
-  readSkillLibrary,
-  readSkillText,
-} from "./api/skill-library";
 export { type SkillAnswer } from "./api/skill-port";
 
 // The seats' and the teams' writes, and the mark of notices: each holds

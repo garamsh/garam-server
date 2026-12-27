@@ -48,13 +48,42 @@ type remoteDevices struct {
 	// leavings bounds how often one address takes a browser out without
 	// a session.
 	leavings startBounds
+	streams  RemoteStreams
+	open     openStreams
+	// wakes is nil where no phone is woken.
+	wakes RemoteWakes
+}
+
+// RemoteStreams is what a device's stream is served from.
+type RemoteStreams struct {
+	Changes device.Changes
+	// Beat is how often a stream writes a line with nothing in it and
+	// reads what an announcement may have missed.
+	Beat time.Duration
+	// Stopping ends every stream once closed, so that none holds up the
+	// process's end.
+	Stopping <-chan struct{}
 }
 
 // WithRemoteDevices serves the routes of the remote tag (garam
 // ADR-0447). A server without it has none of them.
-func (s *Server) WithRemoteDevices(service *device.Service) *Server {
-	s.remote = &remoteDevices{service: service, leavings: boundsPerClient(
-		LeavingsAMinute, LeavingsAMinuteANetwork, time.Minute, leavingAddressesKept, time.Now)}
+func (s *Server) WithRemoteDevices(service *device.Service, streams RemoteStreams) *Server {
+	s.remote = &remoteDevices{service: service, streams: streams, open: openStreams{of: map[grn.GRN]int{}},
+		leavings: boundsPerClient(
+			LeavingsAMinute, LeavingsAMinuteANetwork, time.Minute, leavingAddressesKept, time.Now)}
+	return s
+}
+
+// RemoteWakes takes a host's ask that a phone be woken, and waits for no
+// push.
+type RemoteWakes interface {
+	Ask(owner grn.GRN, from, to remote.Hash)
+}
+
+// WithRemoteWakes wakes phones. It follows WithRemoteDevices, without
+// which there is nothing to wake.
+func (s *Server) WithRemoteWakes(wakes RemoteWakes) *Server {
+	s.remote.wakes = wakes
 	return s
 }
 

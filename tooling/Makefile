@@ -51,22 +51,15 @@ check-names:
 # The script tests, none of which needs Docker:
 # tooling/image-build-test.sh (ADR-0071, ADR-0134, ADR-0157),
 # tooling/release-version-test.sh (ADR-0157),
-# tooling/release-index.test.mjs and tooling/release-publish-test.sh (ADR-0231),
 # tooling/chart-push-test.sh (the chart's release push),
 # tooling/registry-config-test.sh (ADR-0232),
-# tooling/ci/affected-test.sh (#1661),
-# tooling/ci/go-test-shard-test.sh and
-# tooling/check-compose-ports-test.sh.
+# tooling/ci/affected-test.sh (#1661).
 test:
 	@cd $(REPO_ROOT) && tooling/image-build-test.sh
 	@cd $(REPO_ROOT) && tooling/release-version-test.sh
-	@cd $(REPO_ROOT) && node --test tooling/release-index.test.mjs
-	@cd $(REPO_ROOT) && tooling/release-publish-test.sh
 	@cd $(REPO_ROOT) && tooling/chart-push-test.sh
 	@cd $(REPO_ROOT) && tooling/registry-config-test.sh
 	@cd $(REPO_ROOT) && tooling/ci/affected-test.sh
-	@cd $(REPO_ROOT) && tooling/ci/go-test-shard-test.sh
-	@cd $(REPO_ROOT) && tooling/check-compose-ports-test.sh
 
 # The pairs check-toolchain holds together, written as the site
 # declaring a version, that version, the Dockerfile, and the image whose

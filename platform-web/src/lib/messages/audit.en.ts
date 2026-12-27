@@ -44,7 +44,7 @@ export const auditEn = {
   "device.saving": "Saving…",
   "device.approve": "Approve",
   "device.deny": "Deny",
-  "audit.showApps": "Show {count} checks made by connectors",
+  "audit.showApps": "Show checks made by connectors ({count})",
   "audit.hideApps": "Hide checks made by connectors",
   "audit.can.update": "Change the organization",
   "audit.can.invite": "Invite people",

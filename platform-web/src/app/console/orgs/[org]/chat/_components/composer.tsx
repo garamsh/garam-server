@@ -23,7 +23,7 @@ import { Button } from "@garam/design/ui/button";
 import { RotateCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 
-import { arrived, type Sent } from "./arrived";
+import { arrived, newRequestId, type Sent } from "./arrived";
 import { useReplying } from "./reply";
 
 const initialState: RegistrationState = { status: "idle" };
@@ -36,7 +36,10 @@ type Unsure = Sent & { repliedTo: string | null };
  * kept, and a refusal is said over it with what was written left in
  * place. A message whose sending was never answered is looked for in the
  * conversation, and where it is not found it stands over the box until
- * it is, or the reader sends it again.
+ * it is, or the reader sends it again, under the name it was first sent
+ * with, so that the server keeps it once. The name is kept beside the
+ * draft, so the same words sent after a reload or a change of chat go
+ * under it too, until the words are edited.
  */
 export function Composer({
   org,
@@ -44,7 +47,6 @@ export function Composer({
   to,
   placeholder,
   suggestion,
-  after = "",
 }: {
   org: string;
   /** Who writes; null where the session was not read. */
@@ -53,8 +55,6 @@ export function Composer({
   placeholder: string;
   /** What the bot's engine suggests the caller says after message `of`. */
   suggestion?: { of: string; text: string };
-  /** When the newest message on screen was sent. */
-  after?: string;
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
@@ -82,6 +82,22 @@ export function Composer({
       current = false;
     };
   }, [key]);
+  // The name of the send whose words the browser may still hold.
+  const sentKey = key && `${key} request`;
+  const dropName = () => {
+    if (sentKey) replyStore.dropReply(sentKey).catch(() => {});
+  };
+  const nameOf = async (body: string, repliedTo: string | null) => {
+    if (!sentKey) return null;
+    try {
+      const held = JSON.parse(await replyStore.readReply(sentKey)) as Unsure;
+      return held.body === body && held.repliedTo === repliedTo
+        ? held.requestId
+        : null;
+    } catch {
+      return null;
+    }
+  };
   const keep = (text: string) => {
     if (!key) return;
     const done = text
@@ -92,10 +108,11 @@ export function Composer({
   };
   const router = useRouter();
   const [unsure, setUnsure] = useState<Unsure[]>([]);
-  const forget = (one: Unsure) =>
-    setUnsure((held) => held.filter((other) => other !== one));
+  const forget = (requestId: string) =>
+    setUnsure((held) => held.filter((one) => one.requestId !== requestId));
   // What is done once the conversation holds `body`.
   const settled = (body: string, repliedTo: string | null) => {
+    dropName();
     // What was typed meanwhile stays.
     setDraft((now) => (now === body ? "" : now));
     quote((now) => (now?.id === repliedTo ? undefined : now));
@@ -109,7 +126,7 @@ export function Composer({
   const look = async (one: Unsure) => {
     const found = await arrived(org, one);
     if (found) {
-      forget(one);
+      forget(one.requestId);
       settled(one.body, one.repliedTo);
       router.refresh();
     }
@@ -118,7 +135,8 @@ export function Composer({
   // Whether the sending was answered.
   const post = async (was: RegistrationState, data: FormData) => {
     try {
-      return await postChatMessage(was, data);
+      const answer = await postChatMessage(was, data);
+      return answer.status === "unanswered" ? null : answer;
     } catch (error) {
       if (!isUnsent(error)) throw error;
       return null;
@@ -128,12 +146,26 @@ export function Composer({
     async (was: RegistrationState, data: FormData) => {
       const body = String(data.get("body"));
       const repliedTo = data.get("repliedTo") as string | null;
+      const requestId =
+        unsure.find((one) => one.body === body && one.repliedTo === repliedTo)
+          ?.requestId ??
+        (await nameOf(body, repliedTo)) ??
+        newRequestId();
+      data.set("requestId", requestId);
+      const one = { to, body, requestId, repliedTo };
+      // Kept before the send, which a reload may cut short.
+      if (sentKey) {
+        replyStore.keepReply(sentKey, JSON.stringify(one)).catch(() => {});
+      }
       const answer = await post(was, data);
       if (answer) {
-        if (answer.status === "done") settled(body, repliedTo);
+        if (answer.status === "done") {
+          forget(requestId);
+          settled(body, repliedTo);
+        }
         return answer;
       }
-      const one = { to, body, me, after, repliedTo };
+      forget(requestId);
       setUnsure((held) => [...held, one]);
       setDraft((now) => (now === body ? "" : now));
       await look(one);
@@ -141,15 +173,15 @@ export function Composer({
     },
     initialState,
   );
-  // Never sends by itself: it reads first, and sends only what is not
-  // there.
+  // Never sends by itself: a press does, and the server keeps a message
+  // that had arrived after all only once.
   const [again, sendAgain, sendingAgain] = useActionState(
     async (_: RegistrationState, one: Unsure) => {
-      if ((await look(one)) !== false) return initialState;
       const data = new FormData();
       data.set("org", org);
       data.set("to", one.to);
       data.set("body", one.body);
+      data.set("requestId", one.requestId);
       if (one.repliedTo) data.set("repliedTo", one.repliedTo);
       const answer = await post(initialState, data);
       if (!answer) {
@@ -157,7 +189,7 @@ export function Composer({
         return initialState;
       }
       if (answer.status === "done") {
-        forget(one);
+        forget(one.requestId);
         settled(one.body, one.repliedTo);
       }
       return answer;
@@ -194,9 +226,9 @@ export function Composer({
             </p>
           ),
       )}
-      {unsure.map((one, index) => (
+      {unsure.map((one) => (
         <div
-          key={index}
+          key={one.requestId}
           role="status"
           className="flex flex-col items-end gap-1 text-right"
         >
@@ -239,6 +271,7 @@ export function Composer({
         onChange={(event) => {
           setDraft(event.target.value);
           keep(event.target.value);
+          dropName();
         }}
         aria-label={placeholder}
         placeholder={placeholder}
@@ -248,6 +281,7 @@ export function Composer({
         take={(text) => {
           setDraft(text);
           keep(text);
+          dropName();
         }}
         send={{
           label: pending ? t("chat.sending") : t("chat.send"),

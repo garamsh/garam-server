@@ -72,6 +72,19 @@ const SCREENS: [string, string[], () => Promise<unknown>[]][] = [
     ],
   ],
   [
+    "the skill library",
+    ["readSkillLibrary", "readLibraryOrgs"],
+    () => [actions.readSkillLibrary(), actions.readLibraryOrgs()],
+  ],
+  [
+    "a bot's skills",
+    ["readBotSkills", "readSkillText"],
+    () => [
+      actions.readBotSkills("acme", "bot"),
+      actions.readSkillText("acme", "page"),
+    ],
+  ],
+  [
     "notification settings",
     ["readNotifications"],
     () => [actions.readNotifications()],

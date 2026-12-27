@@ -1,0 +1,865 @@
+/*
+ * The landing page's own values (and the two the public shell shares
+ * with it), and what utilities cannot say: the
+ * pinned screen's states and the app drawn in HTML (ADR-0454). Colours
+ * are the design package's tokens; the two grounds are this page's alone.
+ */
+:root {
+  --site-head-height: 68px;
+  --site-wrap: min(1640px, 100% - 2 * clamp(20px, 4vw, 72px));
+  --landing-ground: oklch(0.925 0.022 228);
+  --landing-deep: oklch(0.27 0.042 238);
+  --landing-on-deep: oklch(0.97 0.008 228);
+  --landing-on-deep-muted: oklch(0.85 0.02 228);
+}
+.dark {
+  --landing-ground: oklch(0.235 0.026 232);
+  --landing-deep: oklch(0.2 0.034 236);
+}
+/* The header takes the first screen's ground on this page only. */
+body:has(.tour) {
+  --site-head: var(--landing-ground);
+}
+
+.tour {
+  --quiet: color-mix(in oklch, var(--foreground) 74%, var(--landing-ground));
+  position: relative;
+  background: var(--landing-ground);
+  word-break: keep-all;
+
+  .track {
+    display: none;
+  }
+  .stage {
+    display: none;
+  }
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+  h1 {
+    font-size: clamp(34px, 9.6vw, 64px);
+    line-height: 1.16;
+    font-weight: 680;
+    letter-spacing: -0.035em;
+  }
+  .captions {
+    width: var(--site-wrap);
+    margin-inline: auto;
+    padding-bottom: 8px;
+  }
+  .hero {
+    padding: 44px 0 56px;
+  }
+  .sub {
+    margin: 18px 0 28px;
+    font-size: 18px;
+    color: var(--quiet);
+  }
+  .go {
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    font-size: 14.5px;
+    color: var(--quiet);
+  }
+  .step {
+    padding-bottom: 64px;
+
+    h2 {
+      font-size: 30px;
+      line-height: 1.25;
+      font-weight: 660;
+      letter-spacing: -0.028em;
+    }
+    > p {
+      margin: 8px 0 22px;
+      color: var(--quiet);
+    }
+  }
+
+  @media (min-width: 1000px) {
+    .go {
+      justify-items: start;
+    }
+    .still {
+      container-type: inline-size;
+    }
+    .still .box {
+      --k: min(1.25, tan(atan2(100cqw, 1200px)));
+      width: calc(1200px * var(--k));
+      height: calc(780px * var(--k));
+    }
+    .still .win {
+      transform: scale(var(--k));
+      transform-origin: 0 0;
+    }
+  }
+}
+
+/* The pinned form: a wide window, motion welcome and scripts on. */
+@media (min-width: 1000px) and (min-height: 560px) and (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .tour {
+    height: 640vh;
+    margin-top: calc(-1 * var(--site-head-height));
+
+    .track {
+      display: block;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+
+      > div {
+        position: absolute;
+        width: 1px;
+        left: 0;
+        top: calc((100% - 100vh) * var(--from));
+        height: calc((100% - 100vh) * (var(--to) - var(--from)));
+      }
+      > div:last-child {
+        height: auto;
+        bottom: 0;
+      }
+    }
+    .pinned {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      padding-top: calc(var(--site-head-height) + clamp(12px, 3vh, 36px));
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .captions {
+      position: relative;
+      flex: none;
+      height: clamp(150px, 20vh, 216px);
+      padding: 0;
+    }
+    .sub,
+    .still {
+      display: none;
+    }
+    /* One sentence at a time, and each change in its own time, not the
+       scroll's: the old one is gone before the next comes. A hidden one
+       stays readable to a screen reader. */
+    .hero,
+    .step {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 20px 64px;
+      align-items: center;
+      padding: 0;
+      opacity: 0;
+      pointer-events: none;
+      user-select: none;
+      transition: opacity 0.14s linear;
+
+      &.on {
+        opacity: 1;
+        pointer-events: auto;
+        user-select: auto;
+        transition: opacity 0.2s linear 0.16s;
+      }
+    }
+    .step {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 27%);
+
+      > p {
+        margin: 0;
+        font-size: clamp(17px, 1.15vw, 21px);
+        max-width: 24em;
+      }
+    }
+    .hero:not(.on) .go {
+      visibility: hidden;
+    }
+    .go {
+      justify-items: center;
+    }
+    h1,
+    .step h2 {
+      font-size: clamp(34px, 3.5vw, 64px);
+      line-height: 1.16;
+      font-weight: 680;
+      letter-spacing: -0.035em;
+      max-width: 15em;
+    }
+    .stage {
+      display: block;
+      flex: 1;
+      min-height: 0;
+      width: var(--site-wrap);
+      margin: clamp(12px, 2.5vh, 28px) auto 0;
+      /* The part of the 1440 by 820 app each step looks at. */
+      --fx: 720;
+      --fy: 0;
+      --fz: 1;
+
+      &[data-view="0"] {
+        --fx: 850;
+        --fy: 620;
+        --fz: 1.45;
+      }
+      &[data-view="1"] {
+        --fx: 844;
+        --fy: 200;
+        --fz: 1.208;
+      }
+      &[data-view="2"] {
+        --fx: 605;
+        --fy: 250;
+        --fz: 1.19;
+      }
+      &[data-view="3"] {
+        --fx: 844;
+        --fy: 390;
+        --fz: 1.4;
+      }
+      &[data-view="4"] {
+        --fx: 844;
+        --fy: 338;
+        --fz: 1.208;
+      }
+    }
+    .lens {
+      height: 100%;
+      overflow: hidden;
+      border-radius: 18px 18px 0 0;
+      background: var(--background);
+      box-shadow:
+        0 -1px 0 0 var(--border),
+        0 30px 80px -20px rgb(10 30 50 / 0.3);
+      position: relative;
+      container-type: size;
+
+      .box {
+        --z: calc(var(--fz) * tan(atan2(100cqw, 1440px)));
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1440px;
+        height: 820px;
+        transform-origin: 0 0;
+        transform: translate(
+            min(
+              0px,
+              max(
+                100cqw - 1440px * var(--z),
+                50cqw - var(--fx) * 1px * var(--z)
+              )
+            ),
+            min(
+              0px,
+              max(100cqh - 820px * var(--z), 50cqh - var(--fy) * 1px * var(--z))
+            )
+          )
+          scale(var(--z));
+        transition: transform 0.7s cubic-bezier(0.3, 0.1, 0.1, 1);
+      }
+      /* Named under the lens, to stand over the app's own
+         values further down. */
+      .win {
+        width: 1440px;
+        height: 820px;
+        border-radius: 0;
+        outline: 0;
+        box-shadow: none;
+
+        /* The panel's room is held from the start, and until it opens the
+         chat stands in the middle of the whole width by a transform: a
+         change of width or height would move the page's layout under a
+         reader who is only scrolling. */
+        .panel,
+        .panel.v {
+          position: relative;
+          width: 420px;
+        }
+        .panel {
+          > div {
+            width: 420px;
+            opacity: 0;
+            transform: translateX(24px);
+          }
+          &.v > div {
+            opacity: 1;
+            transform: translateX(0);
+          }
+          /* The header's line runs on over the empty room. */
+          &::before {
+            content: "";
+            position: absolute;
+            inset: 0 0 auto;
+            height: 65px;
+            border-bottom: 1px solid var(--border);
+          }
+        }
+        .log {
+          width: calc(100% + 420px);
+
+          > div {
+            position: relative;
+            width: 760px;
+            margin: 0 0 0 6px;
+          }
+        }
+        .composer {
+          width: 704px;
+          margin-inline: 34px 0;
+        }
+        .main:has(+ .panel:not(.v)) {
+          .log > div,
+          .composer {
+            transform: translateX(210px);
+          }
+        }
+        .grow {
+          grid-template-rows: 1fr;
+        }
+      }
+    }
+  }
+}
+
+/* The app, the values of the desktop's own screen. */
+.tour .win {
+  --m: var(--muted-foreground);
+  width: 1200px;
+  height: 780px;
+  display: flex;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: 0;
+  text-align: left;
+  word-break: keep-all;
+  border-radius: 14px;
+  outline: 1px solid var(--border);
+  box-shadow: 0 30px 70px -30px rgb(10 20 40 / 0.35);
+
+  svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    stroke-width: 1.7;
+  }
+  .side {
+    width: 248px;
+    flex: none;
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+    padding: 16px 8px 12px;
+    display: flex;
+    flex-direction: column;
+    color: var(--sidebar-foreground);
+  }
+  .org {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 0 8px 14px;
+    font-weight: 600;
+    color: var(--foreground);
+
+    i {
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-lg);
+      background: var(--brand);
+      color: var(--brand-foreground);
+      display: grid;
+      place-items: center;
+      font-style: normal;
+      font-weight: 500;
+      font-size: 13px;
+    }
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+  .find {
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    color: var(--m);
+    margin-bottom: 12px;
+  }
+  .heading {
+    font-size: 12px;
+    color: var(--m);
+    padding: 4px 12px 6px;
+  }
+  .nav {
+    height: 34px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+
+    &.current {
+      color: var(--foreground);
+      font-weight: 600;
+    }
+  }
+  .bot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 50px;
+    padding: 0 10px 0 20px;
+    border-radius: var(--radius-row);
+    color: var(--foreground);
+
+    &.on {
+      background: var(--sidebar-accent);
+
+      .face i {
+        background: var(--sidebar-accent);
+      }
+    }
+    b {
+      display: block;
+      font-weight: 550;
+    }
+    small {
+      display: block;
+      font-size: 12.5px;
+      color: var(--m);
+    }
+  }
+  .face {
+    position: relative;
+    flex: none;
+    width: 28px;
+    height: 28px;
+
+    img {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: #fff;
+    }
+    i {
+      position: absolute;
+      right: -3px;
+      bottom: -3px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--sidebar);
+      display: grid;
+      place-items: center;
+
+      &::before {
+        content: "";
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--ok);
+      }
+    }
+  }
+  .rule-line {
+    height: 1px;
+    background: var(--border);
+    margin: 12px 12px 8px;
+  }
+  .me {
+    margin-top: auto;
+    border-top: 1px solid var(--border);
+    margin-inline: -8px;
+    padding: 12px 18px 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    i {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--background);
+      display: grid;
+      place-items: center;
+      font-style: normal;
+      font-size: 11px;
+      color: var(--m);
+    }
+  }
+  .main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .top {
+    height: 66px;
+    flex: none;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 28px;
+
+    .face {
+      width: 36px;
+      height: 36px;
+
+      i {
+        background: var(--background);
+      }
+    }
+    b {
+      display: block;
+      font-weight: 600;
+    }
+    small {
+      font-size: 13px;
+      color: var(--m);
+    }
+  }
+  .log {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column-reverse;
+
+    > div {
+      min-height: 100%;
+      flex: none;
+      width: 660px;
+      max-width: 100%;
+      margin: 0 auto;
+      padding: 26px 28px 6px;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+  }
+  .turn {
+    padding-bottom: 18px;
+  }
+  .mine {
+    display: flex;
+    justify-content: flex-end;
+
+    > div {
+      background: var(--muted);
+      border-radius: var(--radius-composer);
+      padding: 11px 17px;
+      max-width: 530px;
+    }
+  }
+  .tasks {
+    display: grid;
+    gap: 8px;
+  }
+  .task {
+    display: grid;
+    gap: 7px;
+    max-width: 470px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 11px 18px;
+
+    > div {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    > div:first-child svg {
+      color: var(--m);
+      width: 15px;
+      height: 15px;
+    }
+    b {
+      font-weight: 600;
+    }
+    small {
+      margin-left: auto;
+      font-size: 13px;
+      color: var(--m);
+    }
+    > div:last-child {
+      font-size: 13px;
+      color: var(--m);
+    }
+    .face {
+      width: 20px;
+      height: 20px;
+    }
+  }
+  .ask {
+    border: 1px solid color-mix(in oklch, var(--foreground) 22%, transparent);
+    border-radius: 12px;
+    padding: 16px 18px 18px;
+    font-size: 14px;
+
+    b {
+      display: block;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    > div {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    span {
+      border: 1px solid color-mix(in oklch, var(--foreground) 18%, transparent);
+      border-radius: var(--radius-row);
+      padding: 7px 16px;
+      font-weight: 550;
+    }
+    .picked {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: transparent;
+    }
+  }
+  .composer {
+    margin: 0 auto 20px;
+    width: 604px;
+    max-width: calc(100% - 56px);
+    flex: none;
+    border: 1px solid var(--input);
+    border-radius: var(--radius-composer);
+    padding: 10px 12px 10px 16px;
+
+    .line {
+      position: relative;
+      min-height: 26px;
+      font-size: 15px;
+    }
+    .ph {
+      position: absolute;
+      inset: 0;
+      color: var(--m);
+    }
+    .bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 34px;
+      color: var(--m);
+
+      > svg {
+        width: 18px;
+        height: 18px;
+      }
+      > span {
+        width: 32px;
+        height: 32px;
+        border-radius: var(--radius-send);
+        background: var(--primary);
+        color: var(--primary-foreground);
+        display: grid;
+        place-items: center;
+      }
+    }
+  }
+  .panel {
+    width: 0;
+    flex: none;
+    overflow: hidden;
+
+    &.v {
+      width: 350px;
+    }
+    > div {
+      width: 350px;
+      height: 100%;
+      border-left: 1px solid var(--border);
+    }
+  }
+  .panel-head {
+    height: 66px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 20px;
+    font-weight: 600;
+
+    > svg {
+      color: var(--m);
+    }
+    .title {
+      flex: 1;
+    }
+    .button {
+      border: 1px solid var(--edge);
+      border-radius: var(--radius-row);
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 550;
+      white-space: nowrap;
+    }
+  }
+  .title {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .made {
+    > small {
+      display: block;
+      margin: 22px 20px 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--m);
+    }
+    > div {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      height: 40px;
+      margin: 0 12px;
+      padding: 0 8px;
+      border-radius: var(--radius-row);
+      background: var(--muted);
+    }
+    svg {
+      color: var(--m);
+    }
+  }
+  .page {
+    padding: 28px 24px;
+    font-size: 15px;
+    line-height: 1.7;
+
+    h4 {
+      font-size: 23px;
+      line-height: 1.35;
+      font-weight: 700;
+      margin: 0 0 6px;
+      letter-spacing: -0.01em;
+    }
+    > small {
+      color: var(--m);
+      font-size: 13px;
+    }
+    p {
+      margin: 18px 0 16px;
+    }
+    dl div {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding: 9px 0;
+      font-size: 14px;
+    }
+    dd {
+      color: var(--m);
+    }
+  }
+  /* What comes in its time opens with its height. */
+  .grow {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+
+    > div {
+      min-height: 0;
+      overflow: hidden;
+    }
+    &.v {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+  }
+  .fade {
+    opacity: 0;
+
+    &.v {
+      opacity: 1;
+    }
+  }
+}
+.dark .tour .win .face img {
+  background: var(--background);
+}
+/* Only the pinned app moves; a still is a picture of one moment. */
+@media (prefers-reduced-motion: no-preference) {
+  .tour .lens .win {
+    .grow {
+      transition: opacity 0.25s;
+    }
+    .fade {
+      transition: opacity 0.2s;
+    }
+    .log > div,
+    .composer,
+    .panel > div {
+      transition:
+        transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1),
+        translate 0.35s cubic-bezier(0.2, 0.7, 0.2, 1),
+        opacity 0.25s;
+    }
+  }
+}
+
+/* A phone's stacked picture of a step: the chat or the document alone.
+   Last in the file, to stand over the app's own values. */
+.tour {
+  @media (max-width: 999px) {
+    .still {
+      .side,
+      .composer {
+        display: none;
+      }
+      &:not(.s4) .panel {
+        display: none;
+      }
+      &.s4 .main {
+        display: none;
+      }
+      .panel.v,
+      .panel > div {
+        width: 100%;
+        border: 0;
+      }
+      .win {
+        width: 100%;
+        height: auto;
+      }
+      .log {
+        display: block;
+
+        > div {
+          padding: 18px 16px 2px;
+          width: auto;
+          min-height: 0;
+        }
+      }
+      .top {
+        padding: 0 16px;
+        height: 58px;
+      }
+      .old {
+        display: none;
+      }
+      .panel-head {
+        height: 56px;
+      }
+      .page {
+        padding: 22px 18px 26px;
+      }
+      .mine > div {
+        max-width: 88%;
+      }
+    }
+  }
+}
