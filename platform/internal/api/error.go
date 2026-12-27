@@ -289,14 +289,11 @@ var errBodyTooLarge = errorx.New(errorx.KindInvalidArgument, "the request body i
 // answered 415 rather than its kind's 400.
 var errNotJSON = errorx.New(errorx.KindInvalidArgument, "the request body must be application/json")
 
-// errOtherSite refuses a request a page of another site made.
-var errOtherSite = errorx.New(errorx.KindPermissionDenied, "the request came from another site")
-
 // decodeCredentials is decodeJSON for a request that signs in or makes
 // an account without a session: one a page of another site made, and one
 // that is not JSON, which a form of such a page can send, are refused.
 func decodeCredentials(r *http.Request, v any) error {
-	if http.NewCrossOriginProtection().Check(r) != nil {
+	if fromOtherSite(r) {
 		return errOtherSite
 	}
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {

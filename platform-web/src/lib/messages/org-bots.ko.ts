@@ -29,20 +29,12 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.modelNone": "찾는 모델이 없습니다.",
   "orgBots.modelRecommended": "추천",
   "orgBots.modelOther": "기타",
-  "orgBots.modelEngine": "엔진의 기본 모델",
   "orgBots.modelGone":
     "{model} 모델은 이제 쓸 수 없습니다. 다른 모델을 골라 저장하세요.",
   "orgBots.modelHintAny": "비우면 엔진의 기본 모델입니다.",
   "orgBots.route": "모델 경로",
   "orgBots.routeHint":
     "봇이 이 클러스터에서 키로 모델에 닿을 경로입니다. garam은 경로를 이름으로만 알고 키는 모릅니다.",
-  "orgBots.auth": "엔진 로그인",
-  "orgBots.authApiKey": "API 키",
-  "orgBots.authApiKeyHint":
-    "엔진이 모델 경로의 키로 모델에 닿습니다. 기본값입니다.",
-  "orgBots.authSubscription": "구독",
-  "orgBots.authSubscriptionHint":
-    "작업 공간 터미널에서 사람이 엔진에 직접 로그인할 때만 고릅니다.",
   "orgBots.submit": "봇 만들기",
   "orgBots.submitting": "만드는 중…",
   "orgBots.invalid":

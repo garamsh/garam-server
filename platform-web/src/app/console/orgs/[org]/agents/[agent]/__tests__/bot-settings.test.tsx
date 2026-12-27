@@ -135,10 +135,8 @@ function renderForm(
   return within(container);
 }
 
-async function saveWithApiKey(form: ReturnType<typeof renderForm>) {
-  const user = userEvent.setup();
-  await user.click(form.getByRole("radio", { name: /API key/ }));
-  await user.click(form.getByRole("button", { name: "Save" }));
+async function save(form: ReturnType<typeof renderForm>) {
+  await userEvent.setup().click(form.getByRole("button", { name: "Save" }));
 }
 
 describe("editing a declared bot's settings", () => {
@@ -146,7 +144,7 @@ describe("editing a declared bot's settings", () => {
     const sent = serveDeclaration();
     const form = renderForm();
 
-    await saveWithApiKey(form);
+    await save(form);
 
     expect(await form.findByRole("status")).toHaveTextContent("Saved.");
     expect(sent).toEqual([
@@ -210,7 +208,7 @@ describe("editing a declared bot's settings", () => {
     );
     const form = renderForm();
 
-    await saveWithApiKey(form);
+    await save(form);
 
     expect(await form.findByRole("status")).toHaveTextContent("Saved.");
     expect(
@@ -282,7 +280,7 @@ describe("editing a declared bot's settings", () => {
     const sent = serveDeclaration(4);
     const form = renderForm();
 
-    await saveWithApiKey(form);
+    await save(form);
 
     expect(await form.findByRole("alert")).toHaveTextContent(
       "Someone else changed this bot.",
@@ -291,7 +289,6 @@ describe("editing a declared bot's settings", () => {
       "href",
       `/console/orgs/acme/agents/${BOT}?tab=settings`,
     );
-    expect(form.getByRole("radio", { name: /API key/ })).toBeChecked();
     expect(sent).toEqual([]);
   });
 
@@ -304,7 +301,7 @@ describe("editing a declared bot's settings", () => {
     );
     const form = renderForm();
 
-    await saveWithApiKey(form);
+    await save(form);
 
     expect(await form.findByRole("alert")).not.toBeEmptyDOMElement();
     expect(form.queryByRole("status")).not.toBeInTheDocument();
@@ -350,7 +347,7 @@ describe("the settings tab of a bot's page", () => {
       .setup()
       .click(screen.getByRole("tab", { name: "Edit settings" }));
 
-    expect(screen.getByRole("radio", { name: /Subscription/ })).toBeChecked();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain("hidden-secret");
   });
 

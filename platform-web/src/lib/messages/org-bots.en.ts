@@ -31,20 +31,12 @@ export const orgBotsEn = {
   "orgBots.modelNone": "No model found.",
   "orgBots.modelRecommended": "Recommended",
   "orgBots.modelOther": "Other",
-  "orgBots.modelEngine": "The engine's own default",
   "orgBots.modelGone":
     "{model} can no longer be used. Choose another and save.",
   "orgBots.modelHintAny": "Empty is the engine's own default.",
   "orgBots.route": "Model route",
   "orgBots.routeHint":
     "The route of this cluster whose key the bot reaches its model with. garam knows it by name, never its key.",
-  "orgBots.auth": "Engine sign-in",
-  "orgBots.authApiKey": "API key",
-  "orgBots.authApiKeyHint":
-    "The engine reaches its model with the key of the model route. This is the default.",
-  "orgBots.authSubscription": "Subscription",
-  "orgBots.authSubscriptionHint":
-    "Only when a person signs in to the engine from the workspace's terminal.",
   "orgBots.submit": "Create bot",
   "orgBots.submitting": "Creating…",
   "orgBots.invalid":

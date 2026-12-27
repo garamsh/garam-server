@@ -119,7 +119,6 @@ describe("declaring an organization's bot", () => {
     const form = within(container);
 
     expect(form.getByText(NO_ROUTE)).toBeInTheDocument();
-    expect(form.getByRole("radio", { name: /API key/ })).toBeChecked();
     const submit = form.getByRole("button", { name: "Create bot" });
     expect(submit).toBeDisabled();
     await enter(user, form.getByLabelText("Namespace"), "org-acme");
@@ -189,39 +188,12 @@ describe("declaring an organization's bot", () => {
     expect(form.getByRole("button", { name: "Create bot" })).toBeDisabled();
   });
 
-  it("declares a subscription bot with no route, only when the person picks it", async () => {
-    const sent = recordDeclarations();
-    const user = userEvent.setup();
+  it("offers no sign-in to choose", () => {
     const { container } = render(
       <DeclareBotForm org="acme" places={[home]} canManage routes={[]} />,
     );
-    const form = within(container);
-    await user.click(form.getByRole("radio", { name: /Subscription/ }));
 
-    expect(form.queryByText(NO_ROUTE)).not.toBeInTheDocument();
-    await enter(user, form.getByLabelText("Namespace"), "org-acme");
-    await enter(user, form.getByLabelText("Name"), "pairing");
-    await enter(user, form.getByLabelText("Role"), "Pairs with a person");
-    await user.click(form.getByRole("button", { name: "Create bot" }));
-
-    await form.findByRole("status");
-    expect(sent).toEqual([
-      {
-        object: expect.objectContaining({
-          spec: {
-            persona: { role: "Pairs with a person" },
-            agent: { harness: "claude-code", auth: "subscription" },
-            permissions: { tools: [{ name: "hub" }] },
-            workspaces: [
-              {
-                name: "main",
-                template: { lifetime: "Bot" },
-              },
-            ],
-          },
-        }),
-      },
-    ]);
+    expect(within(container).queryByRole("radio")).not.toBeInTheDocument();
   });
 
   it("says garam's no_model_route refusal with the same sentence", async () => {

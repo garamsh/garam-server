@@ -1,16 +1,9 @@
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 
 import { coworkRead } from "@/features/orgs";
+import { fromElsewhere } from "@/lib/request-origin";
 
-function answer(body: unknown, status = 200): Response {
-  return Response.json(body, {
-    status,
-    headers: {
-      "cache-control": "no-store, private",
-      "x-content-type-options": "nosniff",
-    },
-  });
-}
+import { answer } from "../../answer";
 
 const refused = (status: number) => answer({ ok: false, status }, status);
 
@@ -25,10 +18,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ name: string }> },
 ): Promise<Response> {
-  const from = request.headers.get("sec-fetch-site");
-  if (from !== null && from !== "same-origin" && from !== "none") {
-    return refused(403);
-  }
+  if (fromElsewhere(request)) return refused(403);
   const { name } = await params;
   let given: unknown;
   try {

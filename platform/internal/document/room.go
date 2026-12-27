@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -53,6 +54,8 @@ type RoomMember struct {
 	ID   string
 	Name string
 	Bot  bool
+	// Look is how a bot's owner draws it, zero for none.
+	Look botlook.Look
 }
 
 // RoomMessage is one thing said in a room.

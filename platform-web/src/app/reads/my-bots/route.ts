@@ -2,7 +2,9 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 
 import { lookupPersonalBots } from "@/features/orgs";
 
-import { answer, fromElsewhere } from "../answer";
+import { fromElsewhere } from "@/lib/request-origin";
+
+import { answer } from "../answer";
 
 /**
  * The person's own bots as they stand now; null where they were not

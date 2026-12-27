@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
@@ -68,7 +69,11 @@ func readRoom(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) (do
 		Joinable: []document.RoomMember{},
 	}
 	for _, m := range members {
-		out.Members = append(out.Members, document.RoomMember{ID: m.ID, Name: m.Name, Bot: m.Bot})
+		look, err := botlook.FromColumn(m.Look)
+		if err != nil {
+			return document.Room{}, err
+		}
+		out.Members = append(out.Members, document.RoomMember{ID: m.ID, Name: m.Name, Bot: m.Bot, Look: look})
 	}
 	meetings, err := q.ListMeetings(ctx, db.ListMeetingsParams{RoomID: pid, Max: document.RoomMeetings})
 	if err != nil {
@@ -90,7 +95,11 @@ func readRoom(ctx context.Context, q *queries, org grn.GRN, pid pgtype.UUID) (do
 		return document.Room{}, pgxerr.Classify(err, "read who may join the room", nil, nil)
 	}
 	for _, j := range joinable {
-		out.Joinable = append(out.Joinable, document.RoomMember{ID: j.ID, Name: j.Name, Bot: j.Bot})
+		look, err := botlook.FromColumn(j.Look)
+		if err != nil {
+			return document.Room{}, err
+		}
+		out.Joinable = append(out.Joinable, document.RoomMember{ID: j.ID, Name: j.Name, Bot: j.Bot, Look: look})
 	}
 	return out, nil
 }

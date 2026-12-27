@@ -113,13 +113,25 @@ export default async function PersonPage({ params }: Params) {
   const isSelf =
     session.status === "signed-in" && session.user.grn === member.userGrn;
   const mayInvite = may.get("invite") !== "denied";
-  const mayOwn = may.get("owner") !== "denied";
+  // What is above a member is a role's to give and touch, never a
+  // permit's (ADR-0436), so it is read off the caller's own role.
+  const administers =
+    session.status === "signed-in" &&
+    members.data.some(
+      (other) => other.userGrn === session.user.grn && other.role !== "member",
+    );
+  const mayOwn = administers && may.get("owner") !== "denied";
   // Who may touch an owner, or make one, is an owner's alone
   // (ADR-0241); an admin changes members and admins.
-  const mayChange = member.role === "owner" ? mayOwn : mayInvite;
+  const mayChange =
+    member.role === "owner"
+      ? mayOwn
+      : mayInvite && (member.role === "member" || administers);
   const roles = (["member", "admin", "owner"] as const).filter(
     (candidate) =>
-      candidate !== member.role && (candidate === "owner" ? mayOwn : mayChange),
+      candidate !== member.role &&
+      (candidate === "owner" ? mayOwn : mayChange) &&
+      (candidate !== "admin" || administers),
   );
   const changeRole = !isSelf && (
     <>

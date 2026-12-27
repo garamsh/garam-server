@@ -46,6 +46,14 @@ function continuing(next?: string) {
 }
 
 describe("login page", () => {
+  it("says nothing of agreeing, which making an account does", async () => {
+    server.use(...signedOutWith(["google", "email"]));
+    await renderServerComponent(LoginPage(NO_PARAMS));
+
+    expect(screen.getByRole("button", { name: /Google/u })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Terms of Service" })).toBeNull();
+  });
+
   it("says why a sign-in refused for how often it was started did not start", async () => {
     server.use(...signedOutWith(["google"]));
     await renderServerComponent(

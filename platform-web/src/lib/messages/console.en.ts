@@ -233,6 +233,8 @@ export const consoleEn = {
     "This garam doesn't issue operator keys: its machine token URL isn't set. Whoever runs garam sets it.",
   "console.refusal.reason.last_owner":
     "An organization keeps at least one owner. Make another member an owner first, or delete the organization.",
+  "console.refusal.reason.cluster_subscription":
+    "A bot that runs on a cluster reaches its model with an API key. Set it to sign in with an API key.",
   "console.refusal.reason.no_model_route":
     "Register a model route and its key on the cluster first. The bot reaches its model through them, so it isn't made without one.",
   "console.refusal.reason.cluster_update_needed":

@@ -15,6 +15,39 @@ import (
 // model by a key (interface 1's AUTH-1, release 0.10.0).
 const AgentAuthAPIKey = "apiKey"
 
+// agentAuthSubscription is the spec.agent.auth of a Bot that reaches
+// its model by a person's subscription (AUTH-1).
+const agentAuthSubscription = "subscription"
+
+// ReasonClusterSubscription is the reason of ErrClusterSubscription.
+const ReasonClusterSubscription = "cluster_subscription"
+
+// ErrClusterSubscription refuses writing a Bot of an organization, which
+// runs on a cluster, whose spec.agent.auth is subscription.
+var ErrClusterSubscription = errorx.NewWithReason(errorx.KindInvalidArgument,
+	errorx.Reason{Code: ReasonClusterSubscription},
+	"a bot that runs on a cluster reaches its model with an API key")
+
+// checkClusterAuth refuses object, about to be written on g, where it
+// is a cluster's Bot that names a subscription.
+func checkClusterAuth(g grn.GRN, object json.RawMessage) error {
+	if strings.HasPrefix(g.Organization, personalOwnerPrefix) {
+		return nil
+	}
+	var bot struct {
+		Kind string `json:"kind"`
+		Spec struct {
+			Agent struct {
+				Auth string `json:"auth"`
+			} `json:"agent"`
+		} `json:"spec"`
+	}
+	if json.Unmarshal(object, &bot) != nil || bot.Kind != BotKind || bot.Spec.Agent.Auth != agentAuthSubscription {
+		return nil
+	}
+	return ErrClusterSubscription
+}
+
 // IsNewDeclaration reports whether a write under id on g makes a
 // declaration rather than the next generation of one: id is empty, so
 // one is drawn, or g holds none under it.
@@ -32,9 +65,8 @@ func IsNewDeclaration(ctx context.Context, declarations DeclarationStore, g grn.
 // WithDefaultAgentAuth answers raw, the object of a declaration about
 // to be made on g, with spec.agent.auth apiKey where it is a Bot of an
 // organization whose agent names none: an organization's bot reaches
-// its model through the route and key its cluster holds, and a
-// subscription is had only by naming it, for a person who signs in from
-// the workspace's terminal (garam-bot ADR 0097 decision 4). A person's
+// its model through the route and key its cluster holds (garam-bot ADR
+// 0097 decision 4). A person's
 // bot, a Bot that names an auth or no agent, and any other object are
 // answered as they are; the parser says what is wrong with one it
 // refuses.

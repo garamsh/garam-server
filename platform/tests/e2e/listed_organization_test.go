@@ -58,6 +58,6 @@ func declareBot(t *testing.T, bin string, env []string, record, id, field string
 	file := filepath.Join(t.TempDir(), "declaration.json")
 	require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+record+`","id":"`+id+`","object":{"apiVersion":"bot.garam.sh/v1alpha1",
 		"kind":"Bot","metadata":{"namespace":"team-a","name":"`+id+`"},"spec":{"persona":{"role":"Reviewer"},
-		"agent":{"harness":"claude-code","auth":"subscription"},`+field+`}}}`), 0o600))
+		"agent":{"harness":"claude-code","auth":"apiKey"},`+field+`}}}`), 0o600))
 	return clusterFixture(t, bin, env, "declare", file)
 }

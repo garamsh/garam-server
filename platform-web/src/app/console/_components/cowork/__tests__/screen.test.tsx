@@ -23,9 +23,10 @@ import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
 
+const pushed = vi.hoisted(() => vi.fn());
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  useRouter: () => ({ refresh: () => {}, push: pushed }),
   usePathname: () => "/console/orgs/acme/cowork/p-new",
 }));
 
@@ -74,6 +75,7 @@ function open(
   }) => Response | Promise<Response>,
   // Who the page is shared with, as the server drew it.
   sharing: CoworkSharing | null = null,
+  mayWrite = true,
 ) {
   answerCowork([...pages, ...beside]);
   server.use(
@@ -97,7 +99,7 @@ function open(
         people={[{ id: BOB, name: "Bob", bot: false, you: true, owner: false }]}
         teams={[]}
         timeZone={timeZone}
-        mayWrite
+        mayWrite={mayWrite}
         commentsServed={false}
         sharing={sharing}
         messages={null}
@@ -498,11 +500,12 @@ describe("an empty page started from a built-in template", () => {
   }
   const goals = () => screen.queryByText(en["cowork.w.template.project.goals"]);
 
-  it("takes the lines and the table, and Ctrl+Z takes both back", async () => {
+  it("takes the lines and the board first, and Ctrl+Z takes both back", async () => {
     const at = await empty("p-first");
     at.release();
     await waitFor(() => expect(tab()).toBeInTheDocument());
     await waitFor(() => expect(goals()).toBeInTheDocument());
+    expect(at.kept().sheet.views[0]).toMatchObject({ layout: "board" });
 
     (document.activeElement as HTMLElement | null)?.blur();
     await at.user.keyboard("{Control>}z{/Control}");
@@ -551,36 +554,43 @@ describe("an empty page started from a built-in template", () => {
   });
 });
 
-describe("saving a page as its parent's template", () => {
+describe("saving a page as a template", () => {
   const save = () =>
     screen.queryByRole("menuitem", {
       name: new RegExp(en["cowork.w.saveTemplate"]),
     });
 
-  /** Opens a page under one the person has `role` on, and its ⋯ menu. */
+  /** Opens a page with words of its own under another, and its ⋯ menu. */
   async function menu(
-    role: "view" | "edit",
-    template?: string,
-    over: { parent?: undefined; trashedAt?: string } = {},
+    over: {
+      trashedAt?: string;
+      reserved?: "skills";
+      mayWrite?: boolean;
+    } = {},
   ) {
+    const { mayWrite = true, ...given } = over;
     const parent = page({
       id: "p-top",
       title: "Plans",
-      access: { role, own: false },
-      sheet: { ...untouched, ...(template && { template }) },
+      sheet: { ...untouched, template: "Old lines" },
     });
     const child = page({
       id: "p-child",
       title: "March",
       parent: "p-top",
       body: "Agenda",
-      ...over,
+      ...given,
     });
-    await open("p-child", [parent, child]);
+    await open("p-child", [parent, child], [], undefined, undefined, mayWrite);
+    const made = vi.fn();
     const written = vi.fn();
     server.use(
-      http.put(`${BASE}/pages/p-top/sheet`, async ({ request }) => {
-        written(await request.json());
+      http.post(`${BASE}/pages`, async ({ request }) => {
+        made(await request.json());
+        return HttpResponse.json(page({ id: "p-saved", title: "March" }));
+      }),
+      http.put(`${BASE}/pages/:id/sheet`, () => {
+        written();
         return HttpResponse.json(parent);
       }),
     );
@@ -589,38 +599,285 @@ describe("saving a page as its parent's template", () => {
     await screen.findByRole("menuitem", {
       name: new RegExp(en["cowork.w.history"]),
     });
-    return { user, written };
+    return { user, made, written };
   }
 
-  it("is not offered under a page the person may not change", async () => {
-    await menu("view");
-    expect(save()).toBeNull();
-  });
-
-  it("is offered under a page the person may change", async () => {
-    await menu("edit");
-    expect(save()).toBeInTheDocument();
-  });
-
-  it("is not offered on a top page", async () => {
-    await menu("edit", undefined, { parent: undefined });
-    expect(save()).toBeNull();
-  });
-
-  it("is not offered on a page in the trash", async () => {
-    await menu("edit", undefined, { trashedAt: "2026-01-03T00:00:00Z" });
-    expect(save()).toBeNull();
-  });
-
-  it("asks before it replaces the parent's template", async () => {
-    const at = await menu("edit", "Old lines");
+  it("makes a template of the page, and writes over none", async () => {
+    const at = await menu();
     await at.user.click(save()!);
-    await at.user.click(
-      await screen.findByRole("button", {
-        name: en["cowork.w.template.keep"],
+    expect(
+      await screen.findByText(en["cowork.template.saved"]),
+    ).toBeInTheDocument();
+    expect(at.made).toHaveBeenCalledWith({ templateOf: "p-child" });
+    expect(at.written).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["in the trash", { trashedAt: "2026-01-03T00:00:00Z" }],
+    ["the server keeps for itself", { reserved: "skills" as const }],
+    ["where no top page may be made", { mayWrite: false }],
+  ])("is not offered on a page %s", async (_, over) => {
+    await menu(over);
+    expect(save()).toBeNull();
+  });
+});
+
+describe("an empty page and the saved templates", () => {
+  const MINE = coworkPage({
+    id: "p-mine",
+    title: "Standup",
+    body: "## Yesterday",
+    sheet: { ...untouched, asTemplate: true },
+  });
+  const card = () => screen.findByRole("button", { name: "Standup" });
+  const SHARE = {
+    id: "s-1",
+    recipient: BOB,
+    name: "Bob",
+    bot: false,
+    role: "view" as const,
+    by: BOB,
+    at: "2026-01-02T03:04:05Z",
+  };
+  const about = () =>
+    within(screen.getByRole("region", { name: en["cowork.w.ownTemplates"] }))
+      .getByRole("button", { name: "Standup" })
+      .getAttribute("aria-describedby");
+
+  const sharing = {
+    shares: [],
+    recipients: [],
+    listedOnly: false,
+  } satisfies CoworkSharing;
+
+  async function blank(
+    over: {
+      title?: string;
+      sheet?: ReturnType<typeof coworkPage>["sheet"];
+      shares?: CoworkSharing["shares"];
+      inside?: boolean;
+      templates?: () => Response;
+      trash?: () => Response;
+    } = {},
+  ) {
+    pushed.mockClear();
+    const empty = page({
+      id: "p-new",
+      title: over.title ?? "",
+      ...(over.sheet && { sheet: over.sheet }),
+    });
+    const made = vi.fn();
+    const trashed = vi.fn();
+    server.use(
+      http.get(
+        `${BASE}/templates`,
+        over.templates ??
+          (() => HttpResponse.json({ pages: [{ ...MINE, body: undefined }] })),
+      ),
+    );
+    await open("p-new", [empty], [MINE], undefined, sharing);
+    server.use(
+      http.get(`${BASE}/nodes/:id/sharing`, () =>
+        HttpResponse.json({
+          shares: over.shares ?? [],
+          recipients: [],
+          listedOnly: false,
+        }),
+      ),
+      http.post(`${BASE}/pages`, async ({ request }) => {
+        made(await request.json());
+        return HttpResponse.json(page({ id: "p-made", title: "Standup" }));
+      }),
+      http.delete(`${BASE}/pages/p-new`, () => {
+        trashed();
+        return over.trash?.() ?? HttpResponse.json(empty);
       }),
     );
-    expect(at.written).not.toHaveBeenCalled();
+    return { made, trashed, user: userEvent.setup() };
+  }
+  it("draws a saved template's card, saying who uses it", async () => {
+    await blank();
+    expect(await card()).toBeInTheDocument();
+    expect(document.getElementById(about()!)).toHaveTextContent(
+      en["cowork.templateMine"],
+    );
+  });
+
+  it("says a list it could not read", async () => {
+    await blank({ templates: () => problem(500, "internal", "broken") });
+    expect(
+      await screen.findByText(/The saved templates could not be read/),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no saved template on a template", async () => {
+    const asked = vi.fn();
+    await blank({
+      sheet: { ...untouched, asTemplate: true },
+      templates: () => {
+        asked();
+        return HttpResponse.json({ pages: [] });
+      },
+    });
+    await screen.findByRole("region", {
+      name: en["cowork.w.builtinTemplates"],
+    });
+    expect(asked).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: en["cowork.w.newTemplate"] }),
+    ).toBeNull();
+  });
+
+  it("makes a new template from the blank page", async () => {
+    const at = await blank();
+    await at.user.click(
+      await screen.findByRole("button", { name: en["cowork.w.newTemplate"] }),
+    );
+    await waitFor(() => expect(pushed).toHaveBeenCalled());
+    expect(at.made).toHaveBeenCalledWith({ templateOf: "p-new" });
+    expect(at.trashed).not.toHaveBeenCalled();
+  });
+
+  async function pick(over: Parameters<typeof blank>[0] = {}) {
+    const at = await blank(over);
+    const found = await card();
+    // A page that holds one offers no template, so it gains it after.
+    if (over.inside) {
+      server.use(
+        http.get(`${BASE}/pages`, () =>
+          HttpResponse.json({
+            pages: [page({ id: "p-in", title: "Kept", parent: "p-new" })],
+          }),
+        ),
+      );
+    }
+    await at.user.click(found);
+    await waitFor(() => expect(pushed).toHaveBeenCalled());
+    expect(at.made).toHaveBeenCalledWith({
+      fromTemplate: "p-mine",
+      after: "p-new",
+    });
+    return at;
+  }
+
+  it("makes the page and puts the blank one in the trash", async () => {
+    const at = await pick();
+    expect(at.trashed).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a title", { title: "Mine" }],
+    ["a page inside", { inside: true }],
+    ["a share", { shares: [SHARE] }],
+  ])("keeps a blank page that has %s", async (_, over) => {
+    const at = await pick(over);
+    expect(at.trashed).not.toHaveBeenCalled();
+  });
+
+  it("opens the new page though the trash refuses", async () => {
+    const at = await pick({
+      trash: () => problem(500, "internal", "broken"),
+    });
+    expect(at.trashed).toHaveBeenCalled();
+    expect(pushed).toHaveBeenCalledWith(expect.stringContaining("p-made"));
+  });
+
+  it("keeps a blank page whose title is not kept yet", async () => {
+    const at = await blank();
+    const found = await card();
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    server.use(
+      http.patch(`${BASE}/pages/p-new`, async () => {
+        await held;
+        return problem(500, "internal", "broken");
+      }),
+    );
+    const title = screen.getByRole("textbox", { name: en["cowork.w.title"] });
+    title.textContent = "Mine";
+    fireEvent.input(title);
+    await at.user.click(found);
+    await waitFor(() => expect(at.made).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done, 200));
+    expect(at.trashed).not.toHaveBeenCalled();
+    // A write left under way would hold every later test's reads.
+    release();
+  });
+
+  /** A blank page under one the person has `role` on. */
+  async function under(role: "view" | "edit") {
+    const parent = page({
+      id: "p-top",
+      title: "Plans",
+      access: { role, own: false },
+    });
+    const child = page({ id: "p-new", title: "", parent: "p-top" });
+    const asked = vi.fn();
+    const made = vi.fn();
+    server.use(
+      http.get(`${BASE}/templates`, () => {
+        asked();
+        return HttpResponse.json({ pages: [{ ...MINE, body: undefined }] });
+      }),
+    );
+    await open("p-new", [parent, child], [MINE], undefined, sharing);
+    server.use(
+      http.post(`${BASE}/pages`, async ({ request }) => {
+        made(await request.json());
+        return HttpResponse.json(page({ id: "p-made", title: "Standup" }));
+      }),
+      http.delete(`${BASE}/pages/p-new`, () => HttpResponse.json(child)),
+    );
+    return { asked, made };
+  }
+
+  it("makes the page under the parent the blank one has", async () => {
+    const at = await under("edit");
+    await userEvent.setup().click(await card());
+    await waitFor(() => expect(at.made).toHaveBeenCalled());
+    expect(at.made).toHaveBeenCalledWith({
+      fromTemplate: "p-mine",
+      parent: "p-top",
+      after: "p-new",
+    });
+  });
+
+  it("offers no saved template where no page can be made", async () => {
+    const at = await under("view");
+    await screen.findByRole("region", {
+      name: en["cowork.w.builtinTemplates"],
+    });
+    expect(at.asked).not.toHaveBeenCalled();
+  });
+
+  it("makes the page a folder from the folder card", async () => {
+    await blank();
+    const marked = vi.fn();
+    server.use(
+      http.put(`${BASE}/pages/p-new/sheet`, async ({ request }) => {
+        const { sheet } = (await request.json()) as {
+          sheet: { folder?: boolean };
+        };
+        marked(sheet.folder);
+        return HttpResponse.json(
+          page({
+            id: "p-new",
+            title: "",
+            sheet: { ...untouched, folder: true },
+            version: 2,
+          }),
+        );
+      }),
+      http.patch(`${BASE}/pages/p-new`, () =>
+        HttpResponse.json(page({ id: "p-new", title: "x", version: 3 })),
+      ),
+    );
+    await userEvent
+      .setup()
+      .click(
+        screen.getByRole("button", { name: en["cowork.w.template.folder"] }),
+      );
+    await waitFor(() => expect(marked).toHaveBeenCalledWith(true));
   });
 });
 

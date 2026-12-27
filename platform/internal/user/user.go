@@ -26,6 +26,10 @@ import (
 // ServiceType is the canonical GRN service-type for users.
 const ServiceType = "user"
 
+// ErrMenusTooLarge refuses a patch that would have the menus of all of a
+// person's organizations hold more than the account keeps.
+var ErrMenusTooLarge = errorx.New(errorx.KindInvalidArgument, "the menus of your organizations hold more than is kept: shorten one")
+
 // ErrUserNotFound is returned when a user lookup misses.
 var ErrUserNotFound = errorx.New(errorx.KindNotFound, "user not found")
 

@@ -100,6 +100,9 @@ type Step struct {
 	// Withheld is that the process does not send the output.
 	Withheld bool
 	ExitCode *int
+	// Unopened is that a sealed value of the step did not open for this
+	// reading, as where its key cannot be had.
+	Unopened bool
 }
 
 // Progress is how many are done of how many.
