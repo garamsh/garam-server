@@ -35,11 +35,11 @@ export type BotDeclaration = {
   size?: WorkspaceSize;
   /** The tools its permissions name. */
   tools?: DeclaredTool[];
-  /** The Secret keys it may use, by name; garam holds no value of one. */
+  /** The Secret keys it may use, by name; garam holds no value. */
   secrets?: string[];
 };
 
-/** A tool a Bot declares: its MCP server, and the Secret key it takes. */
+/** A declared tool: its MCP server and the Secret key it takes. */
 export type DeclaredTool = {
   name: string;
   server?: string;
@@ -105,7 +105,10 @@ const Edited = z.object({
   }),
 });
 
-/** Read apart from the edited members, so a shape unknown here hides only these. */
+/**
+ * Read apart from the edited members, so that a shape unknown here
+ * hides only these.
+ */
 const Reached = z.object({
   tools: z
     .array(

@@ -16,8 +16,8 @@ const idle: RemoveBotToolState = { status: "idle" };
 /**
  * The outside servers and Secret keys a declared bot reaches: each tool
  * its permissions name, with its server's host and the Secret it takes,
- * and the Secrets no tool takes. A tool can be removed here; garam's own
- * cannot. Nothing where the bot declares neither.
+ * and the Secrets no tool takes. A tool can be removed here; garam's
+ * own cannot. Nothing where the bot declares neither.
  */
 export function BotTools({
   org,

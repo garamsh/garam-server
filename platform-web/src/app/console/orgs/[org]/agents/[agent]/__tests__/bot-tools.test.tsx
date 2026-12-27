@@ -118,10 +118,11 @@ describe("removing a declared bot's tool", () => {
   });
 
   it("does not remove garam's own tool", async () => {
-    const sent = serve({ tools: [{ name: "hub" }] });
+    const sent = serve({ tools: [{ name: "hub" }, search] });
 
     expect(await remove("hub")).toEqual({ status: "invalid" });
     expect(sent).toEqual([]);
+    expect(await remove("search")).toEqual({ status: "removed" });
   });
 
   it("writes nothing over a change made since it was read", async () => {
@@ -129,6 +130,7 @@ describe("removing a declared bot's tool", () => {
 
     expect(await remove("search", 2)).toEqual({ status: "conflict" });
     expect(sent).toEqual([]);
+    expect(await remove("search", 3)).toEqual({ status: "removed" });
   });
 });
 
