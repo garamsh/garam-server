@@ -187,6 +187,7 @@ bot_events: bot_grn kind state previous
 bot_executions: bot_grn token_hash
 bot_identifier_conflicts: grn claimed_as instance_grn
 bot_identifiers: kind
+bot_looks: org_grn grn look
 bot_managed_creations: bot_grn audience_grn request_id operation_ref
     name
 bot_memory_owners: org_grn

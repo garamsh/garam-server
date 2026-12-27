@@ -53,6 +53,7 @@ export {
 } from "./api/suspend-org-member";
 export { declareBot, type DeclareBotState } from "./api/declare-bot";
 export { editBot, type EditBotState } from "./api/edit-bot";
+export { setBotLook, type SetBotLookState } from "./api/declared-bot-look";
 export {
   deleteConnection,
   putConnectionAllowList,

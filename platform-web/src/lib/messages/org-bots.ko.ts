@@ -48,6 +48,10 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.editSave": "저장",
   "orgBots.editSaving": "저장 중…",
   "orgBots.editSaved": "저장했습니다.",
+  "orgBots.look": "모습",
+  "orgBots.lookChange": "모습 바꾸기",
+  "orgBots.lookSave": "모습 저장",
+  "orgBots.lookCancel": "취소",
   "orgBots.editInvalid": "모델과 모델 경로를 확인하세요.",
   "orgBots.editConflict":
     "다른 사람이 이 봇을 고쳤습니다. 저장하지 않았습니다. 다시 읽고 고치세요.",

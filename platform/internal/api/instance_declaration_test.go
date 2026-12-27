@@ -385,22 +385,33 @@ func TestInstanceDeclaration_AnInstanceWhoseInstallationHostsNoBotsIsNoTarget(t 
 // generation: the refused and the invalid keep nothing.
 func TestSetDeclaredBotLook_AsksWhatPlacingTheBotAsks(t *testing.T) {
 	f := newFixture(t)
-	owner, slug, instanceGRN, path := declaringOrg(t, f)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	mayPlace := false
+	f.answers(func(q policydecision.Question) (bool, error) {
+		if q.Action == org.ActionBotPlace {
+			return mayPlace, nil
+		}
+		return q.Subject == userGRNOf("owner-sub") || q.Action == bot.ActionHost, nil
+	})
+	installConnector(t, f, slug, owner)
+	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
+	require.Equal(t, http.StatusCreated, rec.Code)
+	instanceGRN := decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
 	f.declare(t, instanceGRN, "writer", "writer")
+	path := connectorPath(slug) + "/instances/" + instanceGRN[len(instanceGRN)-16:] + "/declarations"
 	look := "/v1/orgs/" + slug + "/bots/writer/look"
 	kept := grn.New(slug, bot.ServiceType, "writer").String()
-	f.permit(permission{userGRNOf("owner-sub"), org.ActionBotRead})
 
-	rec := f.do(t, "PUT", look, `{}`, owner)
+	rec = f.do(t, "PUT", look, `{}`, owner)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, "a look names a color")
 	rec = f.do(t, "PUT", "/v1/orgs/"+slug+"/bots/nobody/look", `{"color":"mint"}`, owner)
 	assert.Equal(t, http.StatusNotFound, rec.Code, "no such declared bot")
-	f.allowed[permission{userGRNOf("owner-sub"), org.ActionBotPlace}] = false
 	rec = f.do(t, "PUT", look, `{"color":"mint"}`, owner)
 	assert.Equal(t, http.StatusForbidden, rec.Code, "placing the bot is what it takes")
 	assert.Empty(t, f.declared.looks)
 
-	f.allowed[permission{userGRNOf("owner-sub"), org.ActionBotPlace}] = true
+	mayPlace = true
 	rec = f.do(t, "PUT", look, `{"color":"mint","head":"cap"}`, owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, botlook.Look{Color: "mint", Head: "cap"}, f.declared.looks[kept])

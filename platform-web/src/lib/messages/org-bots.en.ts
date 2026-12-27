@@ -50,6 +50,10 @@ export const orgBotsEn = {
   "orgBots.editSave": "Save",
   "orgBots.editSaving": "Saving…",
   "orgBots.editSaved": "Saved.",
+  "orgBots.look": "Look",
+  "orgBots.lookChange": "Change look",
+  "orgBots.lookSave": "Save look",
+  "orgBots.lookCancel": "Cancel",
   "orgBots.editInvalid": "Check the model and the model route.",
   "orgBots.editConflict":
     "Someone else changed this bot. Nothing was saved. Reload and try again.",

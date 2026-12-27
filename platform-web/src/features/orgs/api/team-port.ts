@@ -181,7 +181,12 @@ async function teamBots(org: string) {
   }));
   const declared = (cluster.status === "ok" ? cluster.data : [])
     .filter((bot) => !listed.some((one) => one.id === bot.grn))
-    .map((bot) => ({ id: bot.grn, name: bot.name, listed: true }));
+    .map((bot) => ({
+      id: bot.grn,
+      name: bot.name,
+      listed: true,
+      look: bot.look,
+    }));
   return {
     bots: sources.every((one) => one.status !== "ok")
       ? null
