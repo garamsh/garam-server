@@ -5,7 +5,7 @@
 
 include ../../tooling/make/stack.mk
 
-.PHONY: db-up db-down db-prune backend-up mailing-up
+.PHONY: db-up db-down stack-delete backend-up mailing-up
 .PHONY: minikube-up minikube-down minikube-start minikube-images minikube-db
 .PHONY: minikube-secret minikube-migrate minikube-apps minikube-rebuild minikube-forward minikube-context
 
@@ -29,12 +29,12 @@ db-up:
 db-down:
 	$(COMPOSE_LOCAL) rm -sf postgres openbao rustfs rustfs-bucket
 
-# db-prune drops the per-worktree databases db-up created for worktrees
-# that are gone. It is in no whole-set name and no workflow: a runner
-# starts empty, and the target is destructive on a developer machine.
-# The script holds the keep set and the controls it rests on (#943).
-db-prune:
-	@../../tooling/db-prune.sh
+# stack-delete removes this worktree's compose project, its volumes (so
+# every database it made) and the images built for it. Run it before removing the worktree. It is
+# refused in the main checkout, whose project holds the data you created.
+stack-delete:
+	@test -n '$(WORKTREE)' || { echo 'stack-delete: not a linked worktree — the main checkout'"'"'s stack is removed by hand (docker compose down -v)' >&2; exit 1; }
+	$(COMPOSE_LOCAL) --profile '*' down -v --rmi local --remove-orphans
 
 # backend-up starts what the browser suites drive — postgres, the
 # one-shot migration, the policy service with its feed, and

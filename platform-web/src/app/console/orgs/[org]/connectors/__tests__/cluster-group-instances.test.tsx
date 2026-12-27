@@ -117,7 +117,50 @@ describe("the bot clusters group's instances", () => {
 
     await renderPlaces();
 
-    expect(screen.getByText("No bot cluster yet")).toBeInTheDocument();
+    expect(screen.getByText("No cluster registered")).toBeInTheDocument();
+  });
+
+  // The first registration moves the button from the box to the heading,
+  // and the token is shown once.
+  it("keeps the token on screen when the first cluster arrives in the list", async () => {
+    const instances = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances`;
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/operators`, () =>
+        HttpResponse.json([]),
+      ),
+      http.get(instances, () => HttpResponse.json([])),
+      http.post(instances, () =>
+        HttpResponse.json(
+          {
+            instance: fieldBot,
+            registration: {
+              registrationToken: "reg-token-once",
+              expiresAt: "2026-11-03T09:00:00Z",
+            },
+          },
+          { status: 201 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    const { rerender } = await renderPlaces();
+
+    // One button, in the box.
+    await user.click(
+      screen.getByRole("button", { name: "Register a bot cluster" }),
+    );
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Field");
+    await user.click(screen.getByRole("button", { name: "Create cluster" }));
+    await screen.findByRole("alertdialog", { name: "Registration token" });
+
+    server.use(http.get(instances, () => HttpResponse.json([fieldBot])));
+    // As the page reads again after the action.
+    rerender(await ClusterGroup({ org: "acme", connect: undefined }));
+
+    expect(screen.queryByText("No cluster registered")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("alertdialog", { name: "Registration token" }),
+    ).toHaveTextContent("reg-token-once");
   });
 
   it("says nothing of a missing cluster where one is registered", async () => {
@@ -129,7 +172,7 @@ describe("the bot clusters group's instances", () => {
 
     await renderPlaces();
 
-    expect(screen.queryByText("No bot cluster yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No cluster registered")).not.toBeInTheDocument();
   });
 
   it("says nothing of a missing cluster where the list was not read", async () => {
@@ -145,7 +188,7 @@ describe("the bot clusters group's instances", () => {
 
     await renderPlaces();
 
-    expect(screen.queryByText("No bot cluster yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No cluster registered")).not.toBeInTheDocument();
   });
 
   it("opens registering when the address asks for it, as after the install", async () => {

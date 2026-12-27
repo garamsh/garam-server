@@ -23,7 +23,7 @@ export const connectionsEn = {
   "connections.allowed": "Bots given its token",
   "connections.allowedAll": "Every bot of the organization",
   "connections.allowedNone": "No bot yet",
-  "connections.allowedSome": "{count} chosen bots",
+  "connections.allowedSome": "Chosen bots: {count}",
   "connections.allowListTitle": "Which bots may use it",
   "connections.allowAll": "Every bot of the organization",
   "connections.allowChosen": "Only the bots chosen here",
