@@ -54,6 +54,15 @@ registered_bot_access_traces: bot_grn actor target
 registered_bot_credentials: bot_grn token_hash
 registered_bot_mail: person_grn from_bot_grn bot_grn body body_sealed
 registered_bots: owner_grn grn name soul engine company model job look
+remote_approvals: owner_grn approval_id listed_offer listed_signature
+    new_commitment new_offer new_signature proof
+remote_devices: owner_grn device_id identity_key approval_key
+remote_envelopes: owner_grn recipient_id sender_id head signature
+    ciphertext
+remote_key_documents: owner_grn device_id document signature
+remote_leavings: owner_grn device_id document signature
+remote_list_entries: owner_grn hash document signature
+remote_lists: owner_grn list_id hash
 sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
 sign_in_addresses: user_grn address_hash
 team_mail: writer_grn for_grn holder_grn via_contact
@@ -142,6 +151,9 @@ product_items: title content
 product_moves: actor_grn
 product_processes: owner_grn
 products: manager_grn promotion_title promotion_summary promotion_intro
+remote_approvals: way
+remote_devices: kind role
+remote_envelopes: class
 sign_up_attempts: client network
 org_skill_versions: applied_by name summary body
 org_skills: changed_by
