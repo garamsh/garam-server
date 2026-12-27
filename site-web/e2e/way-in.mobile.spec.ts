@@ -30,7 +30,8 @@ test.describe("the way in, on a phone", () => {
     await expect(
       page
         .getByRole("main")
-        .getByRole("link", { name: "Download", exact: true }),
+        .getByRole("link", { name: "Download", exact: true })
+        .first(),
     ).toBeInViewport();
   });
 });
