@@ -28,6 +28,7 @@ import { UnlessUnwritten } from "../../../../_components/cowork/closed-page";
 import { CoworkScreen } from "../../../../_components/cowork/screen";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
+import { Remembered } from "../../../../_components/remembered";
 
 /**
  * A read the page only adds to what it draws: one that fails leaves
@@ -56,6 +57,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: translator(await readLocale())("cowork.pageTitle") };
 }
 
+/** How long the browser may draw the screen again from memory. */
+export const unstable_dynamicStaleTime = 1800;
+
 /**
  * One page of the organization's Cowork on the shared screens
  * (ADR-0370): its lines, its properties, the pages inside it, who it is
@@ -69,33 +73,45 @@ export default async function CoworkNodePage({
   params: Promise<{ org: string; node: string }>;
   searchParams: Promise<{ comment?: string | string[] }>;
 }) {
-  const { org, node: id } = await params;
+  const { org, node } = await params;
   const { comment } = await searchParams;
+  async function again() {
+    "use server";
+    return view(org, node, comment);
+  }
+  return (
+    <Remembered stamp={crypto.randomUUID()} again={again}>
+      {await view(org, node, comment)}
+    </Remembered>
+  );
+}
+
+async function view(
+  org: string,
+  id: string,
+  comment: string | string[] | undefined,
+) {
   const t = translator(await readLocale());
-  // Only what rests on the page's kind waits for the page.
-  const [
-    found,
-    tree,
-    permissions,
-    people,
-    timeZone,
-    tasks,
-    comments,
-    backlinks,
-    pins,
-    teams,
-  ] = await Promise.all([
-    lookupCoworkPage(org, id),
-    lookupCoworkPageTree(org),
-    checkPermissions(org, { write: { action: "iam:document.write" } }),
-    beside(lookupCoworkPeople(org), []),
-    readTimeZone(),
-    tasksServed(),
-    beside(servesPageComments(org, id), false),
-    beside(lookupCoworkPageBacklinks(org, id), UNREAD),
-    beside(lookupCoworkPinnedPages(org), UNREAD),
-    beside(lookupCoworkTeams(org), []),
-  ]);
+  // The reads that only stand beside the page are not waited for: the
+  // screen draws the page first.
+  const backlinks = beside(lookupCoworkPageBacklinks(org, id), UNREAD).then(
+    (read) => (read.status === "ok" ? read.data.pages : []),
+  );
+  const pinned = beside(lookupCoworkPinnedPages(org), UNREAD).then(
+    (read) =>
+      read.status === "ok" && read.data.pages.some((pin) => pin.id === id),
+  );
+  const teams = beside(lookupCoworkTeams(org), []);
+  const [found, tree, permissions, people, timeZone, tasks, comments] =
+    await Promise.all([
+      lookupCoworkPage(org, id),
+      lookupCoworkPageTree(org),
+      checkPermissions(org, { write: { action: "iam:document.write" } }),
+      beside(lookupCoworkPeople(org), []),
+      readTimeZone(),
+      tasksServed(),
+      beside(servesPageComments(org, id), false),
+    ]);
   const said = (body: React.ReactNode) => (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("cowork.title")} />
@@ -115,14 +131,18 @@ export default async function CoworkNodePage({
   if (found.status !== "ok") notFound();
 
   const { kind } = found.data;
-  const [sharing, messages] = await Promise.all([
-    // Only a page is shared (ADR-0299): the server refuses the read for
-    // any other kind.
-    kind === "page" ? beside(lookupCoworkSharing(org, id), UNREAD) : null,
+  // Only a page is shared (ADR-0299): the server refuses the read for
+  // any other kind.
+  const sharing =
+    kind === "page"
+      ? beside(lookupCoworkSharing(org, id), UNREAD).then((read) =>
+          read.status === "ok" ? read.data : null,
+        )
+      : null;
+  const messages =
     kind === "chat_room"
-      ? beside(lookupCoworkRoomMessages(org, id), UNREAD)
-      : null,
-  ]);
+      ? await beside(lookupCoworkRoomMessages(org, id), UNREAD)
+      : null;
   return (
     <CoworkScreen
       key={id}
@@ -136,12 +156,10 @@ export default async function CoworkNodePage({
       mayWrite={permissions.get("write") !== "denied"}
       commentsServed={comments}
       comment={typeof comment === "string" ? comment : undefined}
-      sharing={sharing?.status === "ok" ? sharing.data : null}
+      sharing={sharing}
       messages={messages?.status === "ok" ? messages.data : null}
-      backlinks={backlinks.status === "ok" ? backlinks.data.pages : []}
-      pinned={
-        pins.status === "ok" && pins.data.pages.some((pin) => pin.id === id)
-      }
+      backlinks={backlinks}
+      pinned={pinned}
     />
   );
 }

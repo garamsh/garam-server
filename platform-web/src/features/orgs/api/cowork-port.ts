@@ -136,6 +136,19 @@ export interface WebCoworkPort
   ) => Promise<Schemas["CoworkPageMovePreview"]>;
   /** The page as the server has it, kind and file included. */
   wire: (id: string) => WirePage | undefined;
+  /**
+   * Takes the page a screen is about to open, so that the opening is
+   * answered from what this tab holds, without asking the server, which
+   * is asked right after. A page this tab was refused is not taken.
+   */
+  recall: (opened: WirePage) => void;
+  /** Takes who the page is shared with, as the screen was given it. */
+  seedSharing: (id: string, sharing: Schemas["CoworkSharing"]) => void;
+  /**
+   * Drops what was read through the port, save of the pages `writing`
+   * names, whose lines an unkept write is put onto.
+   */
+  forgetReads: (writing: (id: string) => boolean) => void;
 }
 
 /**
@@ -174,6 +187,13 @@ export function createCoworkPort(
   >();
 
   const titleOf = (id: string) => pages.get(id)?.title ?? "";
+  // The pages the next opening of which is answered from what is held,
+  // and those of them the server is yet to be asked of.
+  const instant = new Set<string>();
+  const behind = new Set<string>();
+  // The pages this tab was refused. A screen drawn earlier still holds
+  // their lines, and is not taken up.
+  const refused = new Set<string>();
 
   // Reads can be answered out of order: an older version than the one
   // held says nothing new. It is taken only for a body where none is
@@ -215,6 +235,12 @@ export function createCoworkPort(
     shared.delete(id);
     given.delete(id);
     typed.delete(id);
+    instant.delete(id);
+    behind.delete(id);
+  };
+  const lost = (id: string) => {
+    forget(id);
+    refused.add(id);
   };
   // What a read answers for a page that is not the person's to read, or
   // is not there. Any other failure may pass.
@@ -222,13 +248,16 @@ export function createCoworkPort(
 
   // One page read whole: a body it leaves out is an empty one, and not
   // one a list left out.
-  const whole = (wire: WirePage) => keep({ ...wire, body: wire.body ?? "" });
+  const whole = (wire: WirePage) => {
+    refused.delete(wire.id);
+    return keep({ ...wire, body: wire.body ?? "" });
+  };
 
   const read = (id: string) => {
     const found = reads
       .getPage(org, id)
       .then((reply) => {
-        if (!reply.ok && gone(reply.status)) forget(id);
+        if (!reply.ok && gone(reply.status)) lost(id);
         return whole(taken(reply));
       })
       .finally(() => reading.delete(id));
@@ -328,6 +357,21 @@ export function createCoworkPort(
     ...createTaskPort(org),
     ...commentMethods({ org }),
     wire: (id) => pages.get(id),
+    recall(opened) {
+      const { id } = opened;
+      if (refused.has(id)) return;
+      if (!bodies.has(id) || opened.version >= pages.get(id)!.version) {
+        whole(opened);
+      }
+      instant.add(id);
+    },
+    seedSharing(id, sharing) {
+      shared.set(id, { at: Date.now(), found: Promise.resolve(sharing) });
+    },
+    forgetReads(writing) {
+      for (const id of [...pages.keys()]) if (!writing(id)) forget(id);
+      shared.clear();
+    },
 
     async listPages(parent, options) {
       return keepList(
@@ -341,7 +385,13 @@ export function createCoworkPort(
         ),
       );
     },
-    getPage: async (id) => told(await read(id)),
+    async getPage(id) {
+      if (!instant.delete(id) || !pages.has(id) || !bodies.has(id)) {
+        return told(await read(id));
+      }
+      behind.add(id);
+      return told(readPage(pages.get(id)!, bodies.get(id), 0, timeZone));
+    },
     async createPage(parent, after, options) {
       const made = keep(
         taken(
@@ -523,7 +573,7 @@ export function createCoworkPort(
           // A read that only failed is read again at the next turn.
           if (!gone(reply.status)) return;
           close();
-          forget(id);
+          lost(id);
           onLost?.(new CoworkError(reply.message, reply.status));
           return;
         }
@@ -540,6 +590,8 @@ export function createCoworkPort(
         clearInterval(timer);
         document.removeEventListener("visibilitychange", turn);
       };
+      // An opening answered from what was held is read at once.
+      if (behind.delete(id)) void turn();
       return { close };
     },
 
@@ -623,6 +675,11 @@ export function createCoworkPort(
       return (await current(id)).access.role;
     },
     async listShares(id) {
+      // An opening that waits for nothing does not wait for this: the
+      // screen reads the grants once they are here.
+      if (instant.has(id) && !shared.has(id)) {
+        throw new CoworkError("The sharing is not read yet.", 0);
+      }
       const { shares } = await sharingOf(id);
       return shares.map((s) => ({ who: s.recipient, role: s.role }));
     },

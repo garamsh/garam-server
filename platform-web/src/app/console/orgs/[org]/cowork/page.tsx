@@ -13,11 +13,15 @@ import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { OrgCoworkHome } from "../../../_components/cowork/cowork-home";
 import { RefusedRead } from "../../../_components/refused-read";
 import { ScreenPage } from "../../../_components/screen-page";
+import { Remembered } from "../../../_components/remembered";
 
 /** Head metadata for the Cowork route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translator(await readLocale())("cowork.pageTitle") };
 }
+
+/** How long the browser may draw the screen again from memory. */
+export const unstable_dynamicStaleTime = 1800;
 
 /**
  * The organization's Cowork home: the pages that changed last. A read
@@ -30,6 +34,18 @@ export default async function CoworkHome({
   params: Promise<{ org: string }>;
 }) {
   const { org } = await params;
+  async function again() {
+    "use server";
+    return view(org);
+  }
+  return (
+    <Remembered stamp={crypto.randomUUID()} again={again}>
+      {await view(org)}
+    </Remembered>
+  );
+}
+
+async function view(org: string) {
   const [locale, timeZone] = await Promise.all([readLocale(), readTimeZone()]);
   const t = translator(locale);
   const [found, recent, people] = await Promise.all([

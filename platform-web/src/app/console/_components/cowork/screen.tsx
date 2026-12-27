@@ -14,7 +14,11 @@ import {
   type PageActions,
   PageView,
 } from "@garam/design/cowork/page/page-view.tsx";
-import { NotSaved, usePage } from "@garam/design/cowork/page/use-page.ts";
+import {
+  holdsUnkept,
+  NotSaved,
+  usePage,
+} from "@garam/design/cowork/page/use-page.ts";
 import { Palette } from "@garam/design/cowork/palette/palette.tsx";
 import type {
   Block,
@@ -67,6 +71,8 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { favoritesOf, useCoworkMenu } from "./menu";
 import { useAskedTitle } from "./new-page";
+import { forgetScreens } from "../remembered";
+import { useLater } from "../use-later";
 import { useShellCowork } from "./report";
 import { accessOf, holderOf, type OwnAccess, useOwnAccess } from "./access";
 import { CanvasSection } from "./canvas-editor";
@@ -103,18 +109,19 @@ export interface CoworkScreenProps {
   /** Every page of the tree, without bodies. */
   tree: WirePage[];
   people: CoworkPerson[];
-  teams: CoworkTeam[];
+  teams: CoworkTeam[] | Promise<CoworkTeam[]>;
   timeZone: string;
   mayWrite: boolean;
   /** Whether the server serves conversations (ADR-0379). */
   commentsServed: boolean;
   /** A comment the address names, to open the page at. */
   comment?: string;
-  sharing: CoworkSharing | null;
+  /** The reads beside the page may still be on their way. */
+  sharing: CoworkSharing | null | Promise<CoworkSharing | null>;
   /** A chat room's messages; null where they could not be read. */
   messages: CoworkRoomMessage[] | null;
-  backlinks: WirePage[];
-  pinned: boolean;
+  backlinks: WirePage[] | Promise<WirePage[]>;
+  pinned: boolean | Promise<boolean>;
   /** Whether the server holds tasks (ADR-0377). */
   tasks: boolean;
 }
@@ -163,6 +170,9 @@ function withView(
 
 // The server keeps the ID a sheet's property and option are sent with.
 const newId = () => crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+
+const NO_TEAMS: CoworkTeam[] = [];
+const NO_PAGES: WirePage[] = [];
 
 const said = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -236,7 +246,8 @@ export function CoworkScreen(props: CoworkScreenProps) {
     }),
     [tasks, marks, comments, person, org, files],
   );
-  const env = useCoworkEnv(props.people, props.teams, page, extra);
+  const [teams] = useLater(props.teams, NO_TEAMS);
+  const env = useCoworkEnv(props.people, teams, page, extra);
   return (
     <CoworkProvider env={env}>
       <Screen {...props} port={port} viewer={env.viewer} openAt={openAt} />
@@ -251,11 +262,11 @@ function Screen({
   people,
   timeZone,
   mayWrite,
-  sharing,
+  sharing: sharingRead,
   commentsServed,
   messages,
-  backlinks,
-  pinned,
+  backlinks: backlinksRead,
+  pinned: pinnedRead,
   tasks,
   port,
   viewer,
@@ -270,7 +281,35 @@ function Screen({
   const hydrated = useHydrated();
   const id = opened.id;
   const writes = useMemo(() => createItemWrites(port), [port]);
+  const [sharing, sharingPending] = useLater(sharingRead, null);
+  const [backlinks] = useLater(backlinksRead, NO_PAGES);
+  const [pinned] = useLater(pinnedRead, false);
+  // Before the page is opened: the opening is answered from what the
+  // server drew, or from what this tab read since. A page with writing
+  // that is not kept is read anew, to put that writing onto.
+  useState(() => {
+    if (holdsUnkept(port, id)) return;
+    port.recall(opened);
+    if (sharing) port.seedSharing(id, sharing);
+  });
   const live = usePage(port, id);
+  const readShares = useEffectEvent(
+    () => void live.readShares().catch(() => {}),
+  );
+  const paged = live.page !== null;
+  useEffect(() => {
+    if (!sharing || !paged) return;
+    port.seedSharing(id, sharing);
+    readShares();
+  }, [port, id, sharing, paged]);
+  // A page this tab may no longer read is remembered by no screen.
+  const refusedAt = (live.fault as (Error & { status?: number }) | null)
+    ?.status;
+  useEffect(() => {
+    if (refusedAt !== 403 && refusedAt !== 404) return;
+    forgetScreens();
+    router.refresh();
+  }, [refusedAt, router]);
   const tree = useMemo(() => readTree(wires, timeZone), [wires, timeZone]);
   const byId = useMemo(() => new Map(wires.map((w) => [w.id, w])), [wires]);
 
@@ -325,7 +364,7 @@ function Screen({
     !sharingWrites.access.share && !sharingWrites.access.restricted;
   const own = useOwnAccess(
     port,
-    inherits
+    inherits && !sharingPending
       ? holderOf(wires, live.page ? live.page.parent : opened.parent)
       : undefined,
     wires,

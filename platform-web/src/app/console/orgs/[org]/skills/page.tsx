@@ -4,11 +4,15 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
 import { SkillsScreen } from "./skills-screen";
+import { Remembered } from "../../../_components/remembered";
 
 /** Head metadata for the skills route; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translator(await readLocale())("skills.title") };
 }
+
+/** How long the browser may draw the screen again from memory. */
+export const unstable_dynamicStaleTime = 1800;
 
 /** The organization's skills (garam ADR-0429). */
 export default async function SkillsPage({
@@ -17,5 +21,17 @@ export default async function SkillsPage({
   params: Promise<{ org: string }>;
 }) {
   const { org } = await params;
+  async function again() {
+    "use server";
+    return view(org);
+  }
+  return (
+    <Remembered stamp={crypto.randomUUID()} again={again}>
+      {await view(org)}
+    </Remembered>
+  );
+}
+
+async function view(org: string) {
   return <SkillsScreen org={org} />;
 }

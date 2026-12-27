@@ -3,10 +3,12 @@
 import {
   dropAll,
   holdsAny,
+  holdsUnkept,
   lose,
   stranded,
 } from "@garam/design/cowork/page/use-page.ts";
 import type { FilePort } from "@garam/design/cowork/files/port.ts";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo } from "react";
 
 import {
@@ -15,6 +17,8 @@ import {
   type WebCoworkPort,
 } from "@/features/orgs/actions";
 import { browserTimeZone, DEFAULT_TIME_ZONE } from "@/lib/time-zone";
+
+import { forgetScreens } from "../remembered";
 
 /**
  * One port for each person and organization for as long as the tab
@@ -29,6 +33,16 @@ import { browserTimeZone, DEFAULT_TIME_ZONE } from "@/lib/time-zone";
  */
 const ports = new Map<string, { user: string; port: WebCoworkPort }>();
 let signedIn: string | null = null;
+let shownOrg: string | null = null;
+
+/** Drops what was read of every organization but `org`. */
+function forgetOthers(org: string) {
+  for (const [key, { port }] of ports) {
+    const [, of] = JSON.parse(key) as [string, string];
+    if (of !== org) port.forgetReads((id) => holdsUnkept(port, id));
+  }
+  forgetScreens();
+}
 
 /** The person's port for the organization. */
 export function portFor(user: string, org: string): WebCoworkPort {
@@ -78,6 +92,7 @@ export function strandedPort(org: string, id: string): WebCoworkPort | null {
 
 /** Forgets every port but `user`'s, with what each had not kept. */
 export function dropPorts(user?: string) {
+  forgetScreens();
   for (const [key, held] of ports) {
     if (held.user === user) continue;
     dropAll(held.port);
@@ -87,14 +102,29 @@ export function dropPorts(user?: string) {
 
 /**
  * Stands with the console's shell: warns before the tab goes while
- * anything is not kept, and drops what another person wrote here.
- * Renders nothing.
+ * anything is not kept, drops what another person wrote here, and drops
+ * what was read where the person or the organization changes. Renders
+ * nothing.
  */
 export function CoworkKeeper({ user }: { user: string | null }) {
+  const router = useRouter();
+  const org = usePathname()?.match(/^\/console\/orgs\/([^/]+)/)?.[1];
+  useEffect(() => {
+    if (org === undefined) return;
+    if (shownOrg !== null && shownOrg !== org) {
+      forgetOthers(org);
+      // Drops every screen the browser remembers.
+      router.refresh();
+    }
+    shownOrg = org;
+  }, [org, router]);
   useEffect(() => {
     // Null where the server did not say who is signed in.
     if (user !== null) {
-      if (signedIn !== null && signedIn !== user) dropPorts(user);
+      if (signedIn !== null && signedIn !== user) {
+        dropPorts(user);
+        router.refresh();
+      }
       signedIn = user;
     }
     const warn = (event: BeforeUnloadEvent) => {
@@ -104,6 +134,6 @@ export function CoworkKeeper({ user }: { user: string | null }) {
     };
     addEventListener("beforeunload", warn);
     return () => removeEventListener("beforeunload", warn);
-  }, [user]);
+  }, [user, router]);
   return null;
 }

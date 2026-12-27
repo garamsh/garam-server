@@ -63,6 +63,7 @@ import { ThreadScroll } from "./_components/thread-scroll";
 import { ReplyKeeper } from "./_components/reply";
 import { Transcript } from "./_components/transcript";
 import { Unanswered } from "./_components/unanswered";
+import { Remembered } from "../../../_components/remembered";
 
 /** Head metadata for the chat route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -81,6 +82,9 @@ type Drawing = { page: React.ReactElement; drawn: Drawn; latest: string };
 
 type Translate = ReturnType<typeof translator>;
 
+/** How long the browser may draw the screen again from memory. */
+export const unstable_dynamicStaleTime = 1800;
+
 /**
  * The organization's chat (ADR-0274): the conversation the menu's list
  * opened, with its messages and where to write, over the whole pane. A
@@ -96,6 +100,18 @@ type Translate = ReturnType<typeof translator>;
  */
 export default async function ChatPage({ params, searchParams }: Params) {
   const [{ org }, query] = await Promise.all([params, searchParams]);
+  async function again() {
+    "use server";
+    return view(org, query);
+  }
+  return (
+    <Remembered stamp={crypto.randomUUID()} again={again}>
+      {await view(org, query)}
+    </Remembered>
+  );
+}
+
+async function view(org: string, query: Query) {
   if (query.with === undefined) return (await drawChat(org, query)).page;
   const { page, ...read } = await drawChat(org, query);
   return (
