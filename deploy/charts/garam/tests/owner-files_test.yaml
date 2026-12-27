@@ -1,0 +1,159 @@
+# A process refuses a key file it does not own or that any group or other
+# bit is set on (ADR-0015), and says so at the pod's start. Each copy is
+# held to the mode it installs, to the pod's account owning the file (no
+# runAsUser of its own), to memory, and to a read-only mount where the
+# process reads it. The OpenBao identity (ADR-0379) is a projected token
+# the kubelet opens to the pod's fsGroup.
+suite: owner-only key files
+templates: ["*.yaml"]
+tests:
+  - it: names a non-root account and a group for each pod holding a copy
+    values: [../ci/full-values.yaml]
+    documentSelector: {path: kind, value: Deployment, matchMany: true, skipEmptyTemplates: true}
+    asserts:
+      - isType: {path: spec.template.spec.securityContext.fsGroup, type: int}
+        template: api.yaml
+      - isType: {path: spec.template.spec.securityContext.fsGroup, type: int}
+        template: machine.yaml
+      - isType: {path: spec.template.spec.securityContext.fsGroup, type: int}
+        template: policy.yaml
+      - notEqual: {path: spec.template.spec.securityContext.runAsUser, value: 0}
+        template: api.yaml
+      - notEqual: {path: spec.template.spec.securityContext.runAsUser, value: 0}
+        template: machine.yaml
+      - notEqual: {path: spec.template.spec.securityContext.runAsUser, value: 0}
+        template: policy.yaml
+  - it: copies machine's key-material files 0600, owned by its account
+    values: [../ci/full-values.yaml]
+    template: machine.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"key-material\")].args[0]", pattern: 'install -m 0600 "[^"]*/\$f" "/run/garam/key-material/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"key-material\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"key-material\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: key-material, mountPath: /run/garam/key-material, readOnly: true}}
+  - it: copies policy's tls files 0600, owned by its account
+    values: [../ci/full-values.yaml]
+    template: policy.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"tls\")].args[0]", pattern: 'install -m 0600 "[^"]*/\$f" "/run/garam/policy-tls/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"tls\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"tls\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: tls, mountPath: /run/garam/policy-tls, readOnly: true}}
+  - it: copies api's policy-signing files 0400, owned by its account
+    values: [../ci/full-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"policy-signing\")].args[0]", pattern: 'install -m 0400 "[^"]*/\$f" "/run/garam/policy-signing/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"policy-signing\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"policy-signing\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: policy-signing, mountPath: /run/garam/policy-signing, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_POLICY_SIGNING_KEY_FILE, value: /run/garam/policy-signing/signing.pem}}
+  - it: copies machine's policy-signing files 0400, owned by its account
+    values: [../ci/full-values.yaml]
+    template: machine.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"policy-signing\")].args[0]", pattern: 'install -m 0400 "[^"]*/\$f" "/run/garam/policy-signing/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"policy-signing\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"policy-signing\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: policy-signing, mountPath: /run/garam/policy-signing, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_POLICY_SIGNING_KEY_FILE, value: /run/garam/policy-signing/signing.pem}}
+  - it: copies api's apple-signin files 0400, owned by its account
+    values: [../ci/full-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"apple-signin\")].args[0]", pattern: 'install -m 0400 "[^"]*/\$f" "/run/garam/apple-signin/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"apple-signin\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"apple-signin\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: apple-signin, mountPath: /run/garam/apple-signin, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: APPLE_PRIVATE_KEY_FILE, value: /run/garam/apple-signin/AuthKey.p8}}
+  - it: copies api's plugin-registry-key files 0400, owned by its account
+    values: [../ci/full-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"plugin-registry-key\")].args[0]", pattern: 'install -m 0400 "[^"]*/\$f" "/run/garam/plugin-registry-key/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"plugin-registry-key\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"plugin-registry-key\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: plugin-registry-key, mountPath: /run/garam/plugin-registry-key, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_PLUGIN_REGISTRY_CREDENTIAL_KEY_FILE, value: /run/garam/plugin-registry-key/plugin-registry-kek.hex}}
+  - it: copies api's cowork-files files 0400, owned by its account
+    values: [../ci/full-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"cowork-files\")].args[0]", pattern: 'install -m 0400 "[^"]*/\$f" "/run/garam/cowork-files/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"cowork-files\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"cowork-files\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: cowork-files, mountPath: /run/garam/cowork-files, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_COWORK_S3_SECRET_KEY_FILE, value: /run/garam/cowork-files/secret-key}}
+  - it: copies api's connections files 0400, owned by its account
+    values: [../ci/full-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"connections\")].args[0]", pattern: 'install -m 0400 "[^"]*/\$f" "/run/garam/connections/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"connections\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"connections\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: connections, mountPath: /run/garam/connections, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_CONNECTION_KEY_FILE, value: /run/garam/connections/connection-kek.hex}}
+  - it: copies machine's connections files 0400, owned by its account
+    values: [../ci/full-values.yaml]
+    template: machine.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"connections\")].args[0]", pattern: 'install -m 0400 "[^"]*/\$f" "/run/garam/connections/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"connections\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"connections\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: connections, mountPath: /run/garam/connections, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_CONNECTION_KEY_FILE, value: /run/garam/connections/connection-kek.hex}}
+  - it: copies api's spiffe-svid files 0400, owned by its account
+    values: [../ci/full-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"spiffe-svid\")].args[0]", pattern: 'install -m 0400 "[^"]*/\$f" "/run/garam/spiffe-svid/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"spiffe-svid\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"spiffe-svid\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: spiffe-svid, mountPath: /run/garam/spiffe-svid, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_SPIFFE_KEY_FILE, value: /run/garam/spiffe-svid/tls.key}}
+  - it: copies machine's spiffe-svid files 0400, owned by its account
+    values: [../ci/full-values.yaml]
+    template: machine.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex: {path: "spec.template.spec.initContainers[?(@.name==\"spiffe-svid\")].args[0]", pattern: 'install -m 0400 "[^"]*/\$f" "/run/garam/spiffe-svid/\$f"'}
+      - notExists: {path: "spec.template.spec.initContainers[?(@.name==\"spiffe-svid\")].securityContext.runAsUser"}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"spiffe-svid\")].emptyDir.medium", value: Memory}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: spiffe-svid, mountPath: /run/garam/spiffe-svid, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_SPIFFE_KEY_FILE, value: /run/garam/spiffe-svid/tls.key}}
+  - it: projects api's OpenBao identity to the group its containers run in
+    values: [../ci/minimal-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - equal: {path: spec.template.spec.securityContext.fsGroup, value: 10001}
+      - equal: {path: spec.template.spec.securityContext.runAsGroup, value: 10001}
+      - matchRegex: {path: "spec.template.spec.volumes[?(@.name==\"transit-identity\")].projected.sources[0].serviceAccountToken.audience", pattern: ".+"}
+      - isType: {path: "spec.template.spec.volumes[?(@.name==\"transit-identity\")].projected.sources[0].serviceAccountToken.expirationSeconds", type: int}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"transit-identity\")].projected.sources[0].serviceAccountToken.path", value: token}
+      - notExists: {path: "spec.template.spec.volumes[?(@.name==\"transit-identity\")].projected.defaultMode"}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: transit-identity, mountPath: /run/garam/openbao, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_TRANSIT_IDENTITY_FILE, value: /run/garam/openbao/token}}
+  - it: projects machine's OpenBao identity to the group its containers run in
+    values: [../ci/full-values.yaml]
+    template: machine.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - equal: {path: spec.template.spec.securityContext.fsGroup, value: 10001}
+      - equal: {path: spec.template.spec.securityContext.runAsGroup, value: 10001}
+      - matchRegex: {path: "spec.template.spec.volumes[?(@.name==\"transit-identity\")].projected.sources[0].serviceAccountToken.audience", pattern: ".+"}
+      - isType: {path: "spec.template.spec.volumes[?(@.name==\"transit-identity\")].projected.sources[0].serviceAccountToken.expirationSeconds", type: int}
+      - equal: {path: "spec.template.spec.volumes[?(@.name==\"transit-identity\")].projected.sources[0].serviceAccountToken.path", value: token}
+      - notExists: {path: "spec.template.spec.volumes[?(@.name==\"transit-identity\")].projected.defaultMode"}
+      - contains: {path: "spec.template.spec.containers[0].volumeMounts", content: {name: transit-identity, mountPath: /run/garam/openbao, readOnly: true}}
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GARAM_TRANSIT_IDENTITY_FILE, value: /run/garam/openbao/token}}
