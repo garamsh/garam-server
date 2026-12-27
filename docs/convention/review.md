@@ -110,7 +110,7 @@ Decision: approve / request changes / reject
 | Conventions | Anything the pull request carries breaks a rule in a file that governs it: a changed line, the title, the body, the branch name, a commit message. |
 | Architecture | A decision or a domain changed without the documents that describe it, or a changed line contradicts what a responsibility document in `docs/architecture/` states. |
 | Documentation | A change to structure, workflow, or conventions left an affected document stale. |
-| Verification | The PR claims a check the reviewer cannot confirm ran. |
+| Verification | The PR claims a check the reviewer cannot confirm ran, or the run it rests on covers less than the change owed before merging. |
 | Depth | The change obeys every rule and is still the wrong thing to keep. |
 
 **Scope** is measured against the task the pull request states — its
