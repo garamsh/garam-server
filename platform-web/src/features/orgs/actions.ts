@@ -118,6 +118,7 @@ export {
 } from "./api/delete-operator";
 export { deletePolicy, type DeletePolicyState } from "./api/delete-policy";
 export { checkPolicy } from "./api/check-policy";
+export { layOutPolicies } from "./api/lay-out-policies";
 export { tryPolicy } from "./api/try-policy";
 export { createPolicy, type CreatePolicyState } from "./api/create-policy";
 export {
@@ -172,8 +173,10 @@ export {
 } from "./api/update-operator";
 export { updateProject, type UpdateProjectState } from "./api/update-project";
 export {
+  setOrgBotReach,
   setOrgErrands,
   updateOrg,
+  type SetBotReachState,
   type SetErrandsState,
   type UpdateOrgState,
 } from "./api/update-org";

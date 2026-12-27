@@ -102,6 +102,23 @@ const openai: ModelRoute = {
   allowedModels: ["gpt-5"],
 };
 
+/** The object with a workspace of its own template, sized. */
+const sizedObject = {
+  ...object,
+  spec: {
+    ...object.spec,
+    workspaces: [
+      {
+        name: "main",
+        template: {
+          lifetime: "Bot",
+          resources: { memory: "4Gi", disk: "20Gi" },
+        },
+      },
+    ],
+  },
+};
+
 function renderForm(
   declaration = declared,
   routes: ModelRoute[] | null = [route],
@@ -235,6 +252,49 @@ describe("editing a declared bot's settings", () => {
     ]);
   });
 
+  it("drops the workers' model where the engine changes, and keeps it where it does not", async () => {
+    const sent = serveDeclaration();
+    const user = userEvent.setup();
+    const form = renderForm(declared, [route, openai]);
+
+    await user.click(form.getByRole("button", { name: "Save" }));
+    await form.findByRole("status");
+    await user.selectOptions(form.getByLabelText("Engine"), "codex");
+    await user.click(form.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    const [kept, changed] = sent as { object: typeof object }[];
+    expect(kept.object.spec.agent.workerModel).toBe("claude-sonnet-4-5");
+    expect(changed.object.spec.agent).not.toHaveProperty("workerModel");
+  });
+
+  it("saves a bot of an engine the console does not know without changing it", async () => {
+    const sent = serveDeclaration(3, {
+      ...object,
+      spec: {
+        ...object.spec,
+        agent: { ...object.spec.agent, harness: "another-engine" },
+      },
+    });
+    const form = renderForm({ ...declared, harness: "another-engine" });
+
+    await userEvent.setup().click(form.getByRole("button", { name: "Save" }));
+
+    await form.findByRole("status");
+    expect(sent).toMatchObject([
+      {
+        object: {
+          spec: {
+            agent: {
+              harness: "another-engine",
+              workerModel: "claude-sonnet-4-5",
+            },
+          },
+        },
+      },
+    ]);
+  });
+
   it("drops the other accounts where the engine changes and the routes are unknown", async () => {
     const sent = serveDeclaration();
     const user = userEvent.setup();
@@ -304,6 +364,24 @@ describe("the settings tab of a bot's page", () => {
     );
   }
 
+  it("shows the size of the bot's own workspace, folded", async () => {
+    serveDeclaration(3, sizedObject);
+    await renderPage();
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "Edit settings" }));
+
+    const memory = screen.getByLabelText("Memory");
+    expect(memory).toHaveValue("4Gi");
+    expect(memory.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByLabelText("CPU")).toHaveValue("");
+    expect(screen.getByLabelText("CPU")).toHaveAttribute(
+      "placeholder",
+      "The cluster's default",
+    );
+  });
+
   it("shows the current settings and nothing else the declaration holds", async () => {
     serveDeclaration();
     await renderPage();
@@ -342,5 +420,63 @@ describe("the settings tab of a bot's page", () => {
     expect(
       screen.queryByRole("tab", { name: "Edit settings" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("a declared bot's computer size", () => {
+  const sized = { ...declared, size: { memory: "4Gi", disk: "20Gi" } };
+
+  function written(sent: unknown[]) {
+    return (sent[0] as { object: typeof sizedObject }).object.spec.workspaces;
+  }
+
+  async function save(values: Record<string, string>) {
+    const sent = serveDeclaration(3, sizedObject);
+    const form = renderForm(sized);
+    const user = userEvent.setup();
+    for (const [label, value] of Object.entries(values)) {
+      const field = form.getByLabelText(label);
+      await user.clear(field);
+      if (value !== "") await user.type(field, value);
+    }
+    await user.click(form.getByRole("button", { name: "Save" }));
+    return { sent, form };
+  }
+
+  it("writes what is filled and takes an emptied one off", async () => {
+    const { sent, form } = await save({ CPU: "500m", Memory: "" });
+
+    await form.findByRole("status");
+    expect(written(sent)).toEqual([
+      {
+        name: "main",
+        template: {
+          lifetime: "Bot",
+          resources: { cpu: "500m", disk: "20Gi" },
+        },
+      },
+    ]);
+  });
+
+  it("leaves no resources where all are emptied", async () => {
+    const { sent, form } = await save({ Memory: "", Storage: "" });
+
+    await form.findByRole("status");
+    expect(written(sent)).toEqual([
+      { name: "main", template: { lifetime: "Bot" } },
+    ]);
+  });
+
+  it.each(["0", "4 GB", "-1"])("writes nothing for %j", async (value) => {
+    const { sent, form } = await save({ Memory: value });
+
+    expect(await form.findByRole("alert")).toHaveTextContent("the size");
+    expect(sent).toEqual([]);
+  });
+
+  it("offers none where the workspace has no template of its own", () => {
+    const form = renderForm();
+
+    expect(form.queryByLabelText("Memory")).toBeNull();
   });
 });

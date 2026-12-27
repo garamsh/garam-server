@@ -214,7 +214,7 @@ type Report struct {
 		// ContactInterval Seconds. The client makes an authenticated request at least this often while it runs (REP-11).
 		ContactInterval *int `json:"contactInterval,omitempty"`
 
-		// Definitions The cluster's definitions of interface 1 (REP-12, release 0.10.0). Absent where the client could not read the release of all four declared kinds; a server then does not know the cluster's release.
+		// Definitions The cluster's definitions of interface 1 (REP-12, release 0.10.0). Absent where the client could not read the release of both declared kinds; a server then does not know the cluster's release.
 		Definitions *struct {
 			// Release The lowest release of interface 1's v1alpha1 that the CustomResourceDefinitions of the declared kinds carry, under bot.garam.sh/spec-release.v1alpha1 (interface 1 VER-1).
 			Release string `json:"release"`
@@ -243,7 +243,7 @@ type Report struct {
 	// ObservedAt When the client observed the view
 	ObservedAt time.Time `json:"observedAt"`
 
-	// Routes Every model or API route of the client's cluster, its EgressRoute, by name and never its key (REP-15, release 0.13.0). Absent where the client could not list them; a server then does not know the cluster's routes. Empty where the cluster has none.
+	// Routes Every model route of the client's cluster, its ModelProvider, by name and never its key (REP-15, release 0.13.0). Absent where the client could not list them; a server then does not know the cluster's routes. Empty where the cluster has none.
 	Routes *[]Route `json:"routes,omitempty"`
 
 	// Usage The egress gateway's events the client took and no accepted report carried, oldest first (REP-14, release 0.12.0). The one member of a report that is not the whole view. A server keeps an event once by its source and id.
@@ -290,15 +290,15 @@ type Route struct {
 		Provider string `json:"provider"`
 	} `json:"llm,omitempty"`
 
-	// Name The EgressRoute's name, unique in the report.
+	// Name The ModelProvider's name, unique in the report.
 	Name string `json:"name"`
 
-	// Ready The EgressRoute's Ready condition.
+	// Ready The ModelProvider's Ready condition.
 	Ready struct {
 		// Message The cause, never a key or a part of one. Display data (REP-9).
 		Message *string `json:"message,omitempty"`
 
-		// Reason Accepted, KeyMissing or Rejected as the cluster's EgressRoute reports them. Display data (REP-9).
+		// Reason Accepted, KeyMissing or Rejected as the cluster's ModelProvider reports them. Display data (REP-9).
 		Reason *string `json:"reason,omitempty"`
 
 		// Status Unknown where no node agent wrote it yet.

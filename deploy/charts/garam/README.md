@@ -667,7 +667,9 @@ what comes before turning it on is in
 `docs/architecture/deployment-needs.md` §Turning on sign-up with an
 address. `api.accountDeletion` lets a person ask for their account to be
 deleted (garam ADR-0420), in the api and the console, and is off until
-the privacy policy is published.
+the privacy policy is published. `api.defaultBotEngine` names the engine
+a new bot is made with where its maker names none; empty is
+`claude-code` (ADR 0437).
 
 `cluster/key-material.sh <new-directory>`, beside this chart, produces
 the five rows it is named for as files, and nothing else. It needs
@@ -1020,12 +1022,24 @@ until it is named states what each requires.
   that file authenticates are answered a token only where the issuer is
   on too, so a deployment sets both.
 - **`identity.appDeployments`** renders `GARAM_APP_DEPLOYMENTS` on
-  `serve machine` as JSON: by app slug, each deployment's `server` and
-  `audience`
+  `serve machine` and `serve api` as JSON: by app slug, each
+  deployment's `server`, `audience`, `level` and `scope`
   ([ADR-0207](../../../docs/architecture/adr/0207-where-an-app-runs-is-the-platforms-configuration-read-through-each-installation.md)).
   Empty renders nothing. The binary refuses at start a server that is
   not an https URL, an audience garam's own tokens are accepted for,
-  such as `policy`, and one audience on two apps.
+  such as `policy`, and one audience on two apps, and a `scope` that
+  is not 1 to 32 of the app's actions, each once, a `scope` holding
+  `codehub:repo.secrets`, which no bot's token carries, and a `scope`
+  at level 0 or 1, which no token for an organization's bot is signed
+  at. A bot's service is filled from `scope`, so a deployment with none
+  is no bot's service, and a cluster bot's delegated exchange for it is
+  refused; a bot's own service token is as before. For codehub the
+  scope is `codehub:repo.read`, `codehub:repo.write` and
+  `codehub:repo.propose`, at level 2
+  ([ADR-0431](../../../docs/architecture/adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md)
+  decision 5). An image from before `scope` refuses the unknown member
+  at start: add `scope` together with the new image, and take both back
+  together on a rollback.
 
 **The file is read from a Secret, though it holds no secret.** The
 chart reads every file it mounts from a Secret, the public ones too

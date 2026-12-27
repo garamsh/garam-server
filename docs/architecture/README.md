@@ -287,7 +287,10 @@ on hosted runners.
   one, or a root file or one in no module changed
   (`tooling/ci/affected.sh`, over the table `tooling/ci/modules`). A
   file under `docs/` selects only the gate of a module with a string
-  naming it or its folder. A change to test files alone reaches no
+  naming it or its folder. `pnpm-lock.yaml` selects every module but
+  runs no suite of a module with a `go.mod`, since no Go build reads
+  it: those suites run where something else in the change selects the
+  module. A change to test files alone reaches no
   dependent: a unit test selects its module's gate, and a suite's file
   its module. A `reads` line of the table narrows an edge to the paths
   one module reads of another, for a change to the latter's Go files
@@ -3258,6 +3261,12 @@ ADRs:
   — a person's Cowork menu order, folding, hiding and favorites are their
   preferences, and a page move can be asked what it would change before
   it is made; accepted, the server built and no screen yet
+- [0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md)
+  — garam holds a cluster bot's size, where its organization lets it go
+  and the service it reaches, and rewrites the declarations it holds
+  once; supersedes 0207 in part; accepted, built in part: the rewrite,
+  the release gate, the report and the organization's setting and its
+  hand-out (decisions 1, 2, 3, 4 and 6) without the console's screens
 - [0432](./adr/0432-a-release-is-vh-m-l-most-releases-raise-l-and-only-the-highest-is-latest.md)
   — a release is `vH.M.L`, before it `vH.M.L-dev.N` or `vH.M.L-rc.N`;
   most releases raise L; only the highest is latest; no development
@@ -3280,3 +3289,11 @@ ADRs:
   `iam:org.update` with the organization's permits left out, so a permit
   of `iam:org.invite` reaches members alone; supersedes 0241 in part;
   accepted, built
+- [0437](./adr/0437-the-engine-a-new-bot-is-made-with-is-the-servers-setting-and-is-written-into-its-declaration.md)
+  — the engine a new bot is made with is one server setting, written into
+  a declaration that names none and answered beside the model routes;
+  accepted, built
+- [0440](./adr/0440-the-browser-keeps-only-a-persons-unsaved-writing-on-a-cowork-page-sealed-under-a-key-the-server-gives-that-person-alone.md)
+  — a browser keeps only a person's unsaved writing on a page, sealed
+  under a key the server gives that person alone, for seven days at
+  most; accepted, not built

@@ -77,6 +77,7 @@ api:
       - arn:aws:sns:ap-northeast-2:000000000000:garam-mail
   emailSignUp: true
   accountDeletion: true
+  defaultBotEngine: codex
   google:
     clientId: "0000000000-ci.apps.googleusercontent.com"
     redirectUrl: https://garam.example/v1/auth/callback/google
@@ -155,6 +156,8 @@ identity:
     codehub:
       server: https://codehub.example
       audience: codehub
+      level: 2
+      scope: ["codehub:repo.read", "codehub:repo.write", "codehub:repo.propose"]
   serviceJwksUrls:
     codehub: https://codehub.example/.well-known/jwks.json
 policy:

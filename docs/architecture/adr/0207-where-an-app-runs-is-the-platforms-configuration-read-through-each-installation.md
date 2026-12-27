@@ -1,6 +1,8 @@
 # ADR 0207: Where an app runs is the platform's configuration, read through each installation
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0431](./0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md),
+> where a deployment is its server and audience alone
 > Date: 2026-12-05
 
 Append-only: once merged, the body below is not rewritten. A fact later

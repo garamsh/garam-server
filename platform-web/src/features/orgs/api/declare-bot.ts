@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { GaramApiError, garamFetchAuthenticated, refusal } from "@/lib/garam";
+import { GaramApiError, garamFetchAuthenticated } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { connectorServesHub } from "./apps";
+import { botRefusal } from "./bot-refusal";
 import { orgPath } from "./orgs";
 import { withTaskTool } from "./task-tool";
 
@@ -41,9 +42,10 @@ const Schema = z.object({
   namespace: z.string().trim().max(63).regex(LABEL),
   name: z.string().trim().max(63).regex(LABEL),
   role: z.string().trim().min(1).max(256),
-  harness: z.enum(["claude-code", "codex"]),
+  // Interface 1 lists no engine names, and garam's default may be one
+  // this build does not know.
+  harness: z.string().max(63).regex(LABEL),
   model: z.union([z.literal(""), z.string().trim().max(128).regex(MODEL)]),
-  workspaceClass: z.string().trim().max(63).regex(LABEL),
   accounts: z.array(z.string().max(63).regex(LABEL)).max(16),
 });
 
@@ -56,8 +58,8 @@ const Schema = z.object({
  * organization's cluster has
  * no model route, garam refuses with `no_model_route`, said apart so
  * the form can say what to register first. The Bot has one workspace,
- * `main`, living as long as the bot, of the WorkspaceClass the form
- * names.
+ * `main`, living as long as the bot. It names no size: the cluster's
+ * default is taken, and the bot's settings change it.
  */
 export async function declareBot(
   _state: DeclareBotState,
@@ -72,7 +74,6 @@ export async function declareBot(
     role: formData.get("role"),
     harness: formData.get("harness"),
     model: formData.get("model") ?? "",
-    workspaceClass: formData.get("workspaceClass") ?? "standard",
     accounts: formData
       .getAll("account")
       .flatMap((value) => String(value).split(/[\s,]+/))
@@ -80,7 +81,7 @@ export async function declareBot(
   });
   if (!parsed.success) return { status: "invalid" };
   const { org, installation, instance, namespace, name, role } = parsed.data;
-  const { harness, model, accounts, workspaceClass } = parsed.data;
+  const { harness, model, accounts } = parsed.data;
   const served = await connectorServesHub(org, installation, instance);
   const object = {
     apiVersion: "bot.garam.sh/v1alpha1",
@@ -101,7 +102,7 @@ export async function declareBot(
       workspaces: [
         {
           name: "main",
-          template: { class: workspaceClass, lifetime: "Bot" },
+          template: { lifetime: "Bot" },
         },
       ],
     },
@@ -125,7 +126,7 @@ export async function declareBot(
     ) {
       return { status: "noModelRoute" };
     }
-    return refusal(error);
+    return botRefusal(error);
   }
   // The clusters' list counts each cluster's bots.
   revalidatePath(`/console/orgs/${org}/connectors`, "layout");

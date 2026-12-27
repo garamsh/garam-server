@@ -68,9 +68,10 @@ type IssueEvent struct {
 
 // Issue answers the access token iss asks for, deciding from garam's
 // own records in this order: a live declaration places iss.Bot on
-// iss.Cluster, iss.Principal is that bot's GRN, the cluster's
+// iss.Cluster, that bot is switched on (ADR-0368), iss.Principal is
+// that bot's GRN, the cluster's
 // organization holds the connection, its allow list names the bot, and
-// its token is usable or renewed. The first two refuse ErrNotAllowed,
+// its token is usable or renewed. The first three refuse ErrNotAllowed,
 // and the rest refuse as AccessTokenFor does. Each answer, issued or
 // refused, is recorded first, and one that cannot be recorded is not
 // given (CTOK-3 to CTOK-5). Past IssuesPerCluster it answers
@@ -84,7 +85,7 @@ func (s *Service) Issue(ctx context.Context, iss Issuance) (Token, error) {
 	if err != nil {
 		return Token{}, err
 	}
-	t, outcome, err := s.issue(ctx, iss, org, placed)
+	t, outcome, err := s.issueToCluster(ctx, iss, org, placed)
 	if recordErr := s.store.RecordIssue(ctx, IssueEvent{Issuance: iss, Org: org, Outcome: outcome}); recordErr != nil {
 		return Token{}, recordErr
 	}
@@ -110,6 +111,25 @@ func (s *Service) IssueRegistered(ctx context.Context, org, bot grn.GRN, connect
 		return Token{}, recordErr
 	}
 	return t, err
+}
+
+// issueToCluster is issue for a cluster, which is handed no token for a
+// bot switched off. A registered bot's own credential is held to its
+// switch where it authenticates.
+func (s *Service) issueToCluster(ctx context.Context, iss Issuance, org grn.GRN, placed bool) (Token, Outcome, error) {
+	if placed {
+		if s.switches == nil {
+			return Token{}, OutcomeUnavailable, ErrNotConfigured
+		}
+		off, err := s.switches.SwitchedOff(ctx, org, iss.Bot)
+		if err != nil {
+			return Token{}, OutcomeUnavailable, err
+		}
+		if off {
+			return Token{}, OutcomeNotAllowed, ErrNotAllowed
+		}
+	}
+	return s.issue(ctx, iss, org, placed)
 }
 
 // issue decides iss for org, the cluster's organization, and names

@@ -40,8 +40,10 @@ func StartsWorkspace(reason string) bool {
 // start the workspace it stopped on its own once (START-1). The time is
 // whole seconds, as the cluster keeps it, cut down so a stop in the same
 // second is never taken for one before the word.
-func StartWorkspace(ctx context.Context, declarations DeclarationStore, g grn.GRN, id string, at time.Time) (Declaration, error) {
-	return writeWord(ctx, declarations, g, id, workspaceStartField, at)
+func StartWorkspace(ctx context.Context, declarations DeclarationStore, releases DefinitionsReleases, g grn.GRN,
+	id string, at time.Time,
+) (Declaration, error) {
+	return writeWord(ctx, declarations, releases, g, id, workspaceStartField, at)
 }
 
 // words are the Bot's spec fields that carry someone's word for its
@@ -51,13 +53,18 @@ var words = []string{workspaceStartField, workspaceRestartField}
 
 // writeWord writes at, in whole seconds, as the Bot's spec field of the
 // live declaration id on g, its next generation.
-func writeWord(ctx context.Context, declarations DeclarationStore, g grn.GRN, id, field string, at time.Time) (Declaration, error) {
+func writeWord(ctx context.Context, declarations DeclarationStore, releases DefinitionsReleases, g grn.GRN,
+	id, field string, at time.Time,
+) (Declaration, error) {
 	held, err := declarations.GetDeclaration(ctx, g, id)
 	if err != nil {
 		return Declaration{}, err
 	}
 	if held.Object.Kind() != BotKind {
 		return Declaration{}, ErrDeclarationNotFound
+	}
+	if err := requireDeclarationsRelease(ctx, releases, g); err != nil {
+		return Declaration{}, err
 	}
 	value, err := json.Marshal(at.UTC().Truncate(time.Second).Format(time.RFC3339))
 	if err != nil {

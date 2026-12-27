@@ -26,7 +26,16 @@ export type BotDeclaration = {
   accounts?: string[];
   /** Whether it may use a paid key, as a model route's is. */
   paidKeys?: boolean;
+  /**
+   * The size of the workspace its engine runs in, a member left out
+   * taking the cluster's default. Absent where the bot's workspace is
+   * not of its own template, which names no size to change.
+   */
+  size?: WorkspaceSize;
 };
+
+/** A workspace's requests, as Kubernetes quantities (`bot/api`). */
+export type WorkspaceSize = { cpu?: string; memory?: string; disk?: string };
 
 type Declaration = components["schemas"]["Declaration"];
 
@@ -61,6 +70,23 @@ const Edited = z.object({
         accounts: z.array(z.string()).optional(),
         paidKeys: z.boolean().optional(),
       })
+      .optional(),
+    workspaces: z
+      .array(
+        z.object({
+          template: z
+            .object({
+              resources: z
+                .object({
+                  cpu: z.string().optional(),
+                  memory: z.string().optional(),
+                  disk: z.string().optional(),
+                })
+                .optional(),
+            })
+            .optional(),
+        }),
+      )
       .optional(),
   }),
 });
@@ -138,7 +164,17 @@ function editable(
 ): BotDeclaration | null {
   const edited = Edited.safeParse(object);
   if (!edited.success) return null;
-  return { installation, instance, generation, ...edited.data.spec.agent };
+  const { agent, workspaces } = edited.data.spec;
+  // The first workspace with a template of its own is the engine's
+  // where the console declared the bot.
+  const template = workspaces?.find((w) => w.template)?.template;
+  return {
+    installation,
+    instance,
+    generation,
+    ...agent,
+    ...(template ? { size: template.resources ?? {} } : {}),
+  };
 }
 
 /**

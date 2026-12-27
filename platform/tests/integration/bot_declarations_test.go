@@ -305,14 +305,14 @@ func TestBotDeclarations_ListAnswersTheLiveOnesInWriteOrder(t *testing.T) {
 	assert.ErrorIs(t, err, app.ErrInstanceNotFound)
 
 	// jsonb keeps a number as numeric, so it reads back as written.
-	big, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"BotPool",
-		"metadata":{"namespace":"team-a","name":"big"},"spec":{"maxBotsPerPod":50}}`))
+	big, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Workspace",
+		"metadata":{"namespace":"team-a","name":"big"},"spec":{"resources":{"cpu":50}}}`))
 	require.NoError(t, err)
 	_, _, err = s.Declare(ctx, g, "big", big)
 	require.NoError(t, err)
 	got, err = s.GetDeclaration(ctx, g, "big")
 	require.NoError(t, err)
-	assert.Contains(t, string(got.Object.JSON()), `"maxBotsPerPod":50`)
+	assert.Contains(t, string(got.Object.JSON()), `"cpu":50`)
 }
 
 // TestBotDeclarations_AnswerTheTraceOfTheRequestThatWroteEachRevision

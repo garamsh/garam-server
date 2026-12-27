@@ -132,7 +132,7 @@ func TestRestartWorkspaces_WritesTheWordAndLaterSavesKeepIt(t *testing.T) {
 	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", []byte(aBot))
 	require.NoError(t, err)
 
-	d, err := bot.RestartWorkspaces(t.Context(), store, g, "reviewer", time.Date(2026, 12, 17, 3, 4, 5, 9, time.UTC))
+	d, err := bot.RestartWorkspaces(t.Context(), store, current(g), g, "reviewer", time.Date(2026, 12, 17, 3, 4, 5, 9, time.UTC))
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), d.Generation)
 	restart := func(d bot.Declaration) string {
@@ -150,13 +150,13 @@ func TestRestartWorkspaces_WritesTheWordAndLaterSavesKeepIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "2026-12-17T03:04:05Z", restart(d), "a write that does not name it keeps it")
 
-	d, err = bot.SetPlugins(t.Context(), store, &tagResolver{}, g, "reviewer",
+	d, err = bot.SetPlugins(t.Context(), store, current(g), &tagResolver{}, g, "reviewer",
 		[]bot.PluginWrite{{Reference: "ghcr.io/garamsh/plugins/node:1", Enabled: true}})
 	require.NoError(t, err)
 	assert.Equal(t, "2026-12-17T03:04:05Z", restart(d), "setting the plugins keeps it")
 	assert.Len(t, declaredPlugins(t, d), 1)
 
-	d, err = bot.SetPlugins(t.Context(), store, nil, g, "reviewer", nil)
+	d, err = bot.SetPlugins(t.Context(), store, current(g), nil, g, "reviewer", nil)
 	require.NoError(t, err)
 	assert.NotContains(t, string(d.Object.JSON()), `"plugins"`, "no plugin leaves the field out")
 }
@@ -198,7 +198,7 @@ func TestReadPlugins_JoinsTheDeclarationWithTheReportedStates(t *testing.T) {
 	assert.Equal(t, "NeedsGPU", p.Plugins[0].States[0].Reason)
 	assert.True(t, p.RestartRequired())
 
-	_, err = bot.RestartWorkspaces(t.Context(), store, g, "reviewer", time.Date(2026, 12, 17, 2, 0, 0, 0, time.UTC))
+	_, err = bot.RestartWorkspaces(t.Context(), store, current(g), g, "reviewer", time.Date(2026, 12, 17, 2, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 	p, err = bot.ReadPlugins(t.Context(), store, heldReport{report: report}, g, "reviewer")
 	require.NoError(t, err)

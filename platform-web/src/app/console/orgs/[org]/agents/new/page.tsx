@@ -45,8 +45,7 @@ type Params = { params: Promise<{ org: string }> };
  *
  * - where a cluster of it hosts bots, the bot is declared there
  *   (garam-bot ADR 0097 decision 4), on the model routes that cluster
- *   reported (garam ADR-0341), with a workspace of a WorkspaceClass
- *   that cluster reported;
+ *   reported (garam ADR-0341);
  * - else, where it registered an operator, a control service creates
  *   it from a published template (#1170), and the wizard says why one
  *   cannot where none can;
@@ -114,7 +113,7 @@ export default async function NewAgentPage({ params }: Params) {
           places={places.data}
           canManage={permissions.get("manage") !== "denied"}
           routes={routes.status === "ok" ? routes.data : null}
-          classes={Object.fromEntries(answered.map((r) => [r.key, r.classes]))}
+          defaultEngine={routes.defaultEngine}
           namespaces={Object.fromEntries(
             answered.map((r) => [r.key, r.namespaces]),
           )}

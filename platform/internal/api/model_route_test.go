@@ -21,8 +21,9 @@ import (
 func reportsRoute(t *testing.T, f *fixture, instance grn.GRN, name, provider, model string) {
 	t.Helper()
 	f.reports.kept[instance.String()] = bot.KeptReport{Instance: instance, Report: &bot.Report{
-		ObservedAt:   time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC),
-		Connector:    bot.ReportConnector{Version: "0.13.0", Mode: "apply", Namespaces: []string{}},
+		ObservedAt: time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC),
+		Connector: bot.ReportConnector{Version: "0.13.0", Mode: "apply", Namespaces: []string{},
+			Definitions: &bot.ReportDefinitions{Release: bot.DeclarationsRelease}},
 		Declarations: []bot.DeclarationOutcome{}, Objects: []bot.ReportedObject{},
 		Routes: []connection.Route{
 			{Name: "github", Hosts: []string{"api.github.com"},
@@ -101,7 +102,7 @@ func TestListModelRoutes_AnswersEachInstancesReportedModelRoutesUntilItsRegistra
 
 	rec := f.do(t, "GET", "/orgs/"+slug+"/model-routes", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"routes":[]}`, rec.Body.String(), "no report, no route")
+	assert.JSONEq(t, `{"routes":[],"defaultEngine":"claude-code"}`, rec.Body.String(), "no report, no route")
 
 	reportsRoute(t, f, instance, "claude", "anthropic", "claude-sonnet-4-5")
 	rec = f.do(t, "GET", "/orgs/"+slug+"/model-routes", "", owner)
@@ -125,5 +126,5 @@ func TestListModelRoutes_AnswersEachInstancesReportedModelRoutesUntilItsRegistra
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	rec = f.do(t, "GET", "/orgs/"+slug+"/model-routes", "", owner)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, `{"routes":[]}`, rec.Body.String(), "the deleted registration's routes are gone")
+	assert.JSONEq(t, `{"routes":[],"defaultEngine":"claude-code"}`, rec.Body.String(), "the deleted registration's routes are gone")
 }

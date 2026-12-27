@@ -16,6 +16,7 @@ import (
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectiondb "github.com/garamsh/garam-server/platform/internal/connection/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/operator"
@@ -130,6 +131,16 @@ func TestConnection_IssuesOnlyForABotPlacedOnTheAskingRecordAndRecordsEachAnswer
 	assert.Equal(t, connection.Header{Name: "Authorization", Scheme: "Bearer"}, token.Header)
 	assert.True(t, token.ExpiresAt.After(s.now), "the provider's expiry is answered")
 
+	switches := botrecordpg.New(s.pool)
+	_, err = switches.SetSwitch(ctx, s.acme, allowed, true)
+	require.NoError(t, err)
+	_, err = s.service.Issue(ctx, ask(cluster, allowed, allowed.String(), "tracker"))
+	assert.ErrorIs(t, err, connection.ErrNotAllowed, "a bot switched off is issued nothing")
+	_, err = switches.SetSwitch(ctx, s.acme, allowed, false)
+	require.NoError(t, err)
+	_, err = s.service.Issue(ctx, ask(cluster, allowed, allowed.String(), "tracker"))
+	require.NoError(t, err, "switched on again, it is issued")
+
 	_, err = s.service.Issue(ctx, ask(cluster, elsewhere, elsewhere.String(), "tracker"))
 	assert.ErrorIs(t, err, connection.ErrNotAllowed, "a bot placed on another record is not this record's to ask for")
 	_, err = s.service.Issue(ctx, ask(other, elsewhere, elsewhere.String(), "tracker"))
@@ -162,6 +173,8 @@ func TestConnection_IssuesOnlyForABotPlacedOnTheAskingRecordAndRecordsEachAnswer
 		return issued{record.String(), b.String(), sandbox.Namespace, sandbox.Name, sandbox.UID, name, outcome}
 	}
 	assert.Equal(t, []issued{
+		row(cluster, allowed, "tracker", "issued"),
+		row(cluster, allowed, "tracker", "not_allowed"),
 		row(cluster, allowed, "tracker", "issued"),
 		row(cluster, elsewhere, "tracker", "not_placed"),
 		row(other, elsewhere, "tracker", "issued"),

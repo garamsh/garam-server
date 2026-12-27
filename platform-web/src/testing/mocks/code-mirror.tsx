@@ -7,12 +7,14 @@ export default function CodeMirror({
   invalid,
   describedBy,
   label,
+  readOnly,
 }: {
   value: string;
-  onChange: (text: string) => void;
+  onChange?: (text: string) => void;
   invalid: boolean;
   describedBy?: string;
   label: string;
+  readOnly?: boolean;
 }) {
   return (
     <textarea
@@ -20,7 +22,8 @@ export default function CodeMirror({
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
       value={value}
-      onChange={(event) => onChange(event.target.value)}
+      readOnly={readOnly}
+      onChange={(event) => onChange?.(event.target.value)}
     />
   );
 }

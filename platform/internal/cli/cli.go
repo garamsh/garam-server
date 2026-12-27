@@ -213,8 +213,10 @@
 //	                       two each, re-read on every authentication
 //	                       (serve machine)
 //	GARAM_APP_DEPLOYMENTS  where the platform's apps run, JSON, by
-//	                       app slug, each a server URL and the
-//	                       audience of its tokens (serve machine)
+//	                       app slug, each a server URL, the audience of
+//	                       its tokens, its level and the scope a bot's
+//	                       service is filled with (serve api and serve
+//	                       machine)
 //	GARAM_IDENTITY_SERVICE_JWKS_URLS  where each platform app publishes
 //	                       its public keys, a JSON object from its slug
 //	                       to an https URL; a slug named here is read
@@ -342,6 +344,7 @@ const (
 	envMailEventTopics           envName = "GARAM_MAIL_EVENT_TOPICS"
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
+	envDefaultBotEngine          envName = "GARAM_DEFAULT_BOT_ENGINE"
 	envLiveRelayAddr             envName = "GARAM_LIVE_RELAY_ADDR"
 	envLiveRelayPeer             envName = "GARAM_LIVE_RELAY_PEER"
 	envPodIP                     envName = "GARAM_POD_IP"

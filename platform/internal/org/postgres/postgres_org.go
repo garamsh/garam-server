@@ -2,11 +2,14 @@ package postgres
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/bot"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/org/postgres/db"
@@ -81,17 +84,64 @@ func flag(v *bool) pgtype.Bool {
 
 // UpdateOrg applies a Patch and returns the updated Organization.
 func (s *Store) UpdateOrg(ctx context.Context, g grn.GRN, p org.Patch) (*org.Organization, error) {
-	row, err := s.q.UpdateOrg(ctx, db.UpdateOrgParams{
+	params := db.UpdateOrgParams{
 		Grn:               g.String(),
 		Name:              text(p.Name),
 		CoworkDefaultRole: text(p.CoworkDefaultRole),
 		Errands:           flag(p.Errands),
+		BotInternet:       text(p.BotInternet),
 		UpdatedAt:         pgxtype.Timestamptz(time.Now().UTC()),
-	})
+	}
+	if p.BotHosts != nil {
+		// Not nil, which would leave the hosts as they are.
+		params.BotHosts = append([]string{}, *p.BotHosts...)
+	}
+	if p.BotInternet != nil || p.BotHosts != nil {
+		return s.updateBotReach(ctx, g, p.By, params)
+	}
+	row, err := s.q.UpdateOrg(ctx, params)
 	if err != nil {
 		return nil, pgxerr.Classify(err, "update org", org.ErrOrgNotFound, nil)
 	}
 	return rowToOrg(row)
+}
+
+// updateBotReach is UpdateOrg where the Patch says how far the bots
+// reach: the change, its record and the declarations it changes commit
+// together (ADR-0431 decisions 3 and 4).
+func (s *Store) updateBotReach(ctx context.Context, g grn.GRN, by grn.GRN, params db.UpdateOrgParams) (*org.Organization, error) {
+	var out *org.Organization
+	err := s.inTx(ctx, "update org", func(tx pgx.Tx) error {
+		places, err := botpg.HoldPlaces(ctx, tx, g)
+		if err != nil {
+			return err
+		}
+		q := db.New(tx)
+		was, err := q.GetOrgBotReachForWrite(ctx, g.String())
+		if err != nil {
+			return pgxerr.Classify(err, "get org bot reach", org.ErrOrgNotFound, nil)
+		}
+		row, err := q.UpdateOrg(ctx, params)
+		if err != nil {
+			return pgxerr.Classify(err, "update org", org.ErrOrgNotFound, nil)
+		}
+		if out, err = rowToOrg(row); err != nil {
+			return err
+		}
+		if was.BotInternet == row.BotInternet && slices.Equal(was.BotHosts, row.BotHosts) {
+			return nil
+		}
+		if err := q.RecordBotReachChange(ctx, db.RecordBotReachChangeParams{OrgGrn: g.String(),
+			ActorGrn: by.String(), BotInternet: row.BotInternet, BotHosts: row.BotHosts}); err != nil {
+			return pgxerr.Classify(err, "record bot reach", nil, nil)
+		}
+		return places.Rehand(ctx, reachOf(was.BotInternet, was.BotHosts), reachOf(row.BotInternet, row.BotHosts))
+	})
+	return out, err
+}
+
+func reachOf(internet string, hosts []string) bot.Reach {
+	return bot.Reach{Listed: internet == org.BotInternetListed, Hosts: hosts}
 }
 
 // DeleteOrg removes the Organization and, via foreign keys, its
@@ -228,5 +278,6 @@ func rowToOrg(row db.Org) (*org.Organization, error) {
 	return &org.Organization{
 		GRN: g, Name: row.Name, CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
 		CoworkDefaultRole: row.CoworkDefaultRole, Errands: row.Errands,
+		BotInternet: row.BotInternet, BotHosts: row.BotHosts,
 	}, nil
 }

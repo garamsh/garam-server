@@ -644,8 +644,13 @@ describe("the person's menu", () => {
     );
     entered();
 
+    // The + over the loose pages stands after each folder's own.
+    const pluses = await screen.findAllByRole("button", {
+      name: en["cowork.w.make"],
+    });
+    await userEvent.click(pluses.at(-1)!);
     await userEvent.click(
-      await screen.findByRole("button", {
+      await screen.findByRole("menuitem", {
         name: en["cowork.w.section.newPage"],
       }),
     );

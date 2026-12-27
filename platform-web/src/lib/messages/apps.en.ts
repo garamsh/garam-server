@@ -189,6 +189,7 @@ export const appsEn = {
   "apps.declared.diskFull": "Stopped on {place}: it filled its disk.",
   "apps.declared.queued": "Waiting in {place}'s queue for a machine.",
   "apps.declared.starting": "{place} is starting it.",
+  "apps.declared.notFromGaram": "garam did not make this bot. It does not run.",
   "apps.declared.cannotTake": "It cannot take a message.",
   "apps.declared.offline": "{place} has stopped contacting garam.",
   "apps.declared.notReported": "{place} has not reported on it.",

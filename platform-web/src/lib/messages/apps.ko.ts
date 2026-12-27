@@ -187,6 +187,8 @@ export const appsKo: Record<keyof typeof appsEn, string> = {
   "apps.declared.diskFull": "{place}에서 멈췄습니다. 디스크가 가득 찼습니다.",
   "apps.declared.queued": "{place}의 대기열에서 머신을 기다리는 중입니다.",
   "apps.declared.starting": "{place}에서 시작하는 중입니다.",
+  "apps.declared.notFromGaram":
+    "garam에서 만들지 않은 봇입니다. 돌지 않습니다.",
   "apps.declared.cannotTake": "메시지를 받을 수 없습니다.",
   "apps.declared.offline": "{place}가 garam에 연락하지 않습니다.",
   "apps.declared.notReported": "{place}가 이 봇을 아직 보고하지 않았습니다.",

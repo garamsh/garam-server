@@ -80,9 +80,14 @@ connector is `garamsh/garam-bot-operator`'s interface
   a person's own at `/v1/me/bots/{bot}/switch-off`, an organization's
   at `/v1/orgs/{org}/bots/{bot}/switch-off` under `iam:bot.register`
   on it, kept in `bot_switch_offs` (`platform/internal/botrecord`).
-  The exchange refuses a bot switched off; garam's own routes do not
-  read the switch yet. A tombstone and an ended registration stay
-  final. The token and its exchange are
+  The exchange refuses a bot switched off, and so does every other mint
+  of a declared bot's token: its bot token, its service token and the
+  connection token its cluster asks for
+  ([ADR-0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)).
+  Switching it on answers the next request. garam's own routes do not
+  read the switch yet, so a bot token drawn before the switch is
+  accepted on them until it lapses, an hour at most. A tombstone and an
+  ended registration stay final. The token and its exchange are
   [machine-identity.md](./machine-identity.md) §A bot's delegated
   token, and the decision [authz.md](./authz.md) §A decision for a bot.
 - **Decided, not built: a bot manages the organization's other bots by
@@ -112,6 +117,12 @@ connector is `garamsh/garam-bot-operator`'s interface
   model route. It is shown and decides nothing. A declared bot's
   carries no time, being read as it stands. A bot record carries none,
   since no declaration is of its identifier.
+- **A new bot's engine is the server's setting, written into its
+  declaration**
+  ([ADR-0437](./adr/0437-the-engine-a-new-bot-is-made-with-is-the-servers-setting-and-is-written-into-its-declaration.md)):
+  one that names none is stored with `GARAM_DEFAULT_BOT_ENGINE`,
+  `claude-code` where unset, and the model routes answer the same as
+  `defaultEngine`. No bot that exists is given one.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   garam counts no bot hours, keeps no limit and no plan, and flags no
