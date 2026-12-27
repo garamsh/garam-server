@@ -271,7 +271,8 @@ func TestAccountErasing_IsNotSignedInTo(t *testing.T) {
 // TestAccountClosing_ReachesNoOtherRoute calls every operation of the
 // specification with the session of an account being deleted: each that
 // takes a session refuses it as closing, but the three on the deletion and
-// signing out. What a bot alone calls finds no credential of a bot. The
+// signing out. What a bot alone calls finds no credential of a bot, and a
+// phone's notification extension no reader token. The
 // two of userinfo are the issuer's, whose tests hold them.
 func TestAccountClosing_ReachesNoOtherRoute(t *testing.T) {
 	f, _, slug := newReadCheckFixture(t)
@@ -295,7 +296,9 @@ func TestAccountClosing_ReachesNoOtherRoute(t *testing.T) {
 		rec := httptest.NewRecorder()
 		f.handler.ServeHTTP(rec, req)
 		ofBots := strings.Contains(op.Path, "/registered-bots/") || strings.Contains(op.Path, "/me/errands/")
-		if ofBots && rec.Code == http.StatusUnauthorized {
+		// A reader token is no session, and reads nothing of a closing
+		// account.
+		if (ofBots || op.ID == "listRemoteWaiting") && rec.Code == http.StatusUnauthorized {
 			continue
 		}
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"reason":"account_closing"`) {

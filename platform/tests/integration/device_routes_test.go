@@ -39,6 +39,7 @@ func remoteRoutes(id string) []string {
 		"PUT /v1/me/remote/devices/" + id + "/push-token", "DELETE /v1/me/remote/devices/" + id + "/push-token",
 		"POST /v1/me/remote/approvals", "GET /v1/me/remote/approvals",
 		"DELETE /v1/me/remote/approvals/" + id, "PUT /v1/me/remote/approvals/" + id + "/parts/proof",
+		"POST /v1/me/remote/devices/" + id + "/reader-token", "GET /v1/remote/waiting",
 		"POST /v1/remote/leavings",
 	}
 }
@@ -487,10 +488,10 @@ func TestDeviceRoutes_ASessionThatEndedMeanwhileSaysNothing(t *testing.T) {
 	id := r.browser.object.ID()
 	sealed := w.seal(t, r.browser, r.pc, remote.ClassLive, 1)
 	assert.ErrorIs(t, service.Send(ctx, r.s.adaGRN, session, r.pc.object.ID(),
-		w.seal(t, r.pc, r.browser, remote.ClassLive, 1)), device.ErrOtherDevice, "another device's session")
+		w.seal(t, r.pc, r.browser, remote.ClassLive, 1), false), device.ErrOtherDevice, "another device's session")
 
 	execSQL(t, r.s.pool, `DELETE FROM sessions WHERE id = $1`, session)
-	assert.ErrorIs(t, service.Send(ctx, r.s.adaGRN, session, id, sealed), device.ErrOtherDevice)
+	assert.ErrorIs(t, service.Send(ctx, r.s.adaGRN, session, id, sealed, false), device.ErrOtherDevice)
 	assert.ErrorIs(t, service.KeepLeaving(ctx, r.s.adaGRN, session, id, leaving), device.ErrOtherDevice)
 	assert.Zero(t, countRows(t, r.s.pool, `SELECT count(*) FROM remote_envelopes`))
 	assert.Zero(t, countRows(t, r.s.pool, `SELECT count(*) FROM remote_leavings`))

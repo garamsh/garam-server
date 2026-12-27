@@ -135,10 +135,12 @@ DELETE FROM remote_envelopes
 WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = 'latest';
 
 -- name: PutEnvelope :exec
-INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext, woken_at)
+VALUES (@owner_grn, @recipient_id, @sender_id, @class, @number, @ends_at, @head, @signature, @ciphertext,
+    CASE WHEN @wake::boolean THEN now() END)
 ON CONFLICT (owner_grn, recipient_id, sender_id, class, number) DO UPDATE SET ends_at = excluded.ends_at,
-    head = excluded.head, signature = excluded.signature, ciphertext = excluded.ciphertext;
+    head = excluded.head, signature = excluded.signature, ciphertext = excluded.ciphertext,
+    woken_at = excluded.woken_at;
 
 -- ListEnvelopes is a page of what waits for a device, from after a
 -- place on: the envelopes whose time is not over, and the heads of kept
@@ -338,3 +340,34 @@ WHERE p.owner_grn = @owner_grn AND p.device_id = @device_id
     AND (p.asked_at IS NULL OR p.asked_at <= now() - make_interval(secs => @apart_seconds::int))
     AND (p.day IS DISTINCT FROM current_date OR p.asked_that_day < @most_a_day::int)
 RETURNING p.platform, p.token, p.language, p.registration::text AS registration;
+
+-- A new token ends the one before. How often the phone was read for
+-- stays.
+-- name: PutReaderToken :one
+INSERT INTO remote_reader_tokens (owner_grn, device_id, token_hash, expires_at)
+VALUES (@owner_grn, @device_id, @token_hash, now() + make_interval(secs => @lasts_seconds::integer))
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at
+RETURNING expires_at;
+
+-- Counts one read with a token, where the token has not ended, the
+-- session of its phone can still be used and its account is not closing.
+-- The count stops one past the bound.
+-- name: CountRead :one
+UPDATE remote_reader_tokens t SET
+    window_at = CASE WHEN t.window_at > now() - interval '1 minute' THEN t.window_at ELSE now() END,
+    reads = CASE WHEN t.window_at > now() - interval '1 minute' THEN LEAST(t.reads, @most::integer) + 1 ELSE 1 END
+FROM remote_devices d
+JOIN sessions s ON s.id = d.session_id
+JOIN users u ON u.grn = d.owner_grn
+WHERE t.token_hash = @token_hash AND t.expires_at > now()
+    AND d.owner_grn = t.owner_grn AND d.device_id = t.device_id
+    AND (s.expires_at > now() OR s.refresh_expires_at > now()) AND u.deletion_requested_at IS NULL
+RETURNING t.owner_grn, t.device_id, t.reads;
+
+-- What waits for a phone that it was to be woken for, the newest first.
+-- name: ListWoken :many
+SELECT head, signature, ciphertext FROM remote_envelopes
+WHERE owner_grn = @owner_grn AND recipient_id = @device_id AND class = 'kept'
+    AND woken_at IS NOT NULL AND ciphertext IS NOT NULL AND ends_at > now()
+ORDER BY woken_at DESC, sender_id, number DESC
+LIMIT @most;

@@ -150,6 +150,7 @@ var seededWith = map[string]map[string]string{
 	"remote_key_documents":        {"device_id": bytesOf32, "signature": bytesOf64},
 	"remote_leavings":             {"device_id": bytesOf32, "signature": bytesOf64},
 	"remote_push_tokens":          {"device_id": bytesOf32},
+	"remote_reader_tokens":        {"device_id": bytesOf32},
 	"remote_list_entries":         {"signature": bytesOf64},
 	"remote_streams":              {"device_id": bytesOf32},
 	"store_files":                 {"data": "'x'", "size": "1", "order_id": "gen_random_uuid()"},
