@@ -26,8 +26,11 @@ garam-server holds.
   released.
 - An envelope is kept only from its sender, between listed devices that
   did not leave, where its form, times and signature hold. Nothing of it
-  goes into an error or a log. Kept ones are limited per waiting host and
-  in bytes per account.
+  goes into an error or a log.
+- What waits is bounded: kept ones per recipient, live ones per sender
+  and recipient, and both in bytes per account, hosts' and viewers' kept
+  apart. `internal/device` is authoritative for the numbers. Counting and
+  keeping are one transaction under the list's lock.
 - Erasing an account removes all of it.
 
 ## Rationale
@@ -42,7 +45,5 @@ person's devices are few.
 
 - Which session may begin an approval, the release of a leaving by a
   sign-out, and what runs the deletion of what ended: with the routes.
-- A bound on `live` envelopes, which only their 2 minutes limit: with the
-  routes.
 - How an envelope reaches a stream another process holds, and how a
   session is tied to its device: with the routes.

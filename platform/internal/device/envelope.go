@@ -11,11 +11,18 @@ import (
 	"github.com/garamsh/garam/lib/remote"
 )
 
-// How much may wait: kept envelopes for one host, and the bytes of an
-// account's kept envelopes.
+// How much may wait. An envelope of the class latest is one for a
+// sender and a recipient and needs no bound.
 const (
-	maxKeptForHost = 200
-	maxKeptBytes   = 32 << 20
+	// Kept ones: so many for each recipient, and so many bytes for all the
+	// hosts of an account and, apart from them, all its viewers.
+	maxKeptForHost   = 200
+	maxKeptForViewer = 1000
+	maxKeptBytes     = 32 << 20
+	// Live ones: so many for a sender and a recipient, and so many bytes
+	// for an account.
+	maxLivePerPair = 256
+	maxLiveBytes   = 32 << 20
 )
 
 // ErrBoxFull refuses a kept envelope for which there is no room. It
@@ -49,11 +56,36 @@ type Taken struct {
 }
 
 // Box is what an envelope is judged against: its two devices, and what
-// is kept waiting besides it.
+// waits besides it that its class is bounded by.
 type Box struct {
 	Sender, Recipient Device
-	KeptForRecipient  int64
-	KeptBytes         int64
+	// Count is the envelopes of its class that wait for its recipient,
+	// from its sender alone where it is a live one.
+	Count int64
+	// Bytes is the ciphertext of its class that waits in the account, of
+	// a kept one for the hosts or for the viewers as its recipient is.
+	Bytes int64
+}
+
+// room is ErrBoxFull where an envelope of that class and size does not
+// fit into b.
+func (b Box) room(class remote.Class, size int) error {
+	most, mostBytes := int64(0), int64(0)
+	switch class {
+	case remote.ClassLatest:
+		return nil
+	case remote.ClassLive:
+		most, mostBytes = maxLivePerPair, maxLiveBytes
+	default:
+		most, mostBytes = maxKeptForViewer, maxKeptBytes
+		if b.Recipient.Role.Hosts() {
+			most = maxKeptForHost
+		}
+	}
+	if b.Count >= most || b.Bytes+int64(size) > mostBytes {
+		return ErrBoxFull
+	}
+	return nil
 }
 
 // Send keeps an envelope of owner's device from until its recipient
@@ -87,14 +119,7 @@ func (s *Service) Send(ctx context.Context, owner grn.GRN, from remote.Hash, env
 		if err := envelope.CheckSignature(sender); err != nil {
 			return err
 		}
-		if sealed.Class != remote.ClassKept {
-			return nil
-		}
-		if box.Recipient.Role.Hosts() && box.KeptForRecipient >= maxKeptForHost ||
-			box.KeptBytes+int64(len(envelope.Ciphertext)) > maxKeptBytes {
-			return ErrBoxFull
-		}
-		return nil
+		return box.room(sealed.Class, len(envelope.Ciphertext))
 	})
 }
 

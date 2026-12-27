@@ -97,14 +97,20 @@ WHERE d.owner_grn = $1 AND d.device_id = $2 AND d.removed_sequence IS NULL
     AND NOT EXISTS (SELECT 1 FROM remote_leavings l
         WHERE l.owner_grn = d.owner_grn AND l.device_id = d.device_id AND l.released_at IS NOT NULL);
 
--- KeptWaiting counts the kept envelopes that still wait, but for the one
--- that the next is to take the place of.
--- name: KeptWaiting :one
-SELECT (count(*) FILTER (WHERE recipient_id = @recipient_id))::bigint AS for_recipient,
-    COALESCE(sum(octet_length(ciphertext)), 0)::bigint AS account_bytes
-FROM remote_envelopes
-WHERE owner_grn = @owner_grn AND class = 'kept' AND ciphertext IS NOT NULL AND ends_at > now()
-    AND NOT (recipient_id = @recipient_id AND sender_id = @sender_id AND number = @number);
+-- Waiting counts what an envelope of a class is bounded by, but for the
+-- one the next is to take the place of: the envelopes of its box, which
+-- is its recipient's, or of a live one its sender and recipient's, and
+-- the bytes of the account's. Kept ones for hosts and for viewers are
+-- counted apart. Only a ciphertext that still waits counts.
+-- name: CountWaiting :one
+SELECT (count(*) FILTER (WHERE e.recipient_id = @recipient_id
+        AND (@class::text <> 'live' OR e.sender_id = @sender_id)))::bigint AS in_box,
+    COALESCE(sum(octet_length(e.ciphertext)), 0)::bigint AS account_bytes
+FROM remote_envelopes e
+JOIN remote_devices d ON d.owner_grn = e.owner_grn AND d.device_id = e.recipient_id
+WHERE e.owner_grn = @owner_grn AND e.class = @class AND e.ciphertext IS NOT NULL AND e.ends_at > now()
+    AND (@class::text = 'live' OR (d.role <> 'viewer') = @host::boolean)
+    AND NOT (e.recipient_id = @recipient_id AND e.sender_id = @sender_id AND e.number = @number);
 
 -- name: LatestNumber :one
 SELECT number FROM remote_envelopes

@@ -35,12 +35,12 @@ func (s *Store) PutEnvelope(
 		if box.Recipient, err = present(ctx, q, owner, sealed.To); err != nil {
 			return err
 		}
-		kept, err := q.KeptWaiting(ctx, db.KeptWaitingParams{OwnerGrn: who,
-			RecipientID: sealed.To[:], SenderID: sealed.From[:], Number: sealed.Number})
+		held, err := q.CountWaiting(ctx, db.CountWaitingParams{OwnerGrn: who, Class: string(sealed.Class),
+			RecipientID: sealed.To[:], SenderID: sealed.From[:], Number: sealed.Number, Host: box.Recipient.Role.Hosts()})
 		if err != nil {
 			return pgxerr.Classify(err, op, nil, nil)
 		}
-		box.KeptForRecipient, box.KeptBytes = kept.ForRecipient, kept.AccountBytes
+		box.Count, box.Bytes = held.InBox, held.AccountBytes
 		if err := judge(box); err != nil {
 			return err
 		}

@@ -1,7 +1,9 @@
 package integration_test
 
 import (
+	"context"
 	"crypto/sha256"
+	"sync"
 	"testing"
 	"time"
 
@@ -152,24 +154,113 @@ func TestDeviceEnvelope_WhatEndedIsNotSentAndIsSwept(t *testing.T) {
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM remote_envelopes`))
 }
 
-func TestDeviceEnvelope_NoMoreIsKeptThanTheLimits(t *testing.T) {
+// fill leaves count waiting envelopes of class from sender for
+// recipient, each with size bytes of ciphertext.
+func (w talk) fill(t *testing.T, class remote.Class, recipient, sender remote.Hash, count, size int) {
+	t.Helper()
+	execSQL(t, w.pool, `INSERT INTO remote_envelopes
+		(owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext)
+		SELECT $1, $2, $3, $4, n, now() + interval '1 day', 'h', decode(repeat('01', 64), 'hex'),
+			decode(repeat('01', $6), 'hex') FROM generate_series(1001, 1000 + $5) n`,
+		w.ada.String(), recipient[:], sender[:], string(class), count, size)
+}
+
+func TestDeviceEnvelope_NoMoreWaitsThanTheLimits(t *testing.T) {
 	w := newTalk(t)
 	pc, phone := w.pc.object.ID(), w.phone.object.ID()
-	fill := func(recipient, sender remote.Hash, count, size int) {
-		execSQL(t, w.pool, `TRUNCATE remote_envelopes`)
-		execSQL(t, w.pool, `INSERT INTO remote_envelopes
-			(owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext)
-			SELECT $1, $2, $3, 'kept', n, now() + interval '1 day', 'h', decode(repeat('01', 64), 'hex'),
-				decode(repeat('01', $5), 'hex') FROM generate_series(1001, 1000 + $4) n`,
-			w.ada.String(), recipient[:], sender[:], count, size)
+	empty := func() { execSQL(t, w.pool, `TRUNCATE remote_envelopes`) }
+	toPC := func(class remote.Class, number int64) error {
+		return w.send(t, w.phone, w.seal(t, w.phone, w.pc, class, number))
+	}
+	toPhone := func(class remote.Class, number int64) error {
+		return w.send(t, w.pc, w.seal(t, w.pc, w.phone, class, number))
 	}
 
-	fill(pc, phone, 200, 1040)
-	assert.ErrorIs(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassKept, 1)), device.ErrBoxFull)
-	require.NoError(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassKept, 1001)), "one that takes a place")
-	require.NoError(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassLive, 1)), "kept ones alone count")
+	// Kept ones are counted for each recipient, a host's 200.
+	w.fill(t, remote.ClassKept, pc, phone, 200, 1040)
+	assert.ErrorIs(t, toPC(remote.ClassKept, 1), device.ErrBoxFull)
+	require.NoError(t, toPC(remote.ClassKept, 1001), "one that takes a place")
+	require.NoError(t, toPC(remote.ClassLive, 1), "kept ones bound no live one")
+	require.NoError(t, toPhone(remote.ClassKept, 1), "what waits for another device")
 
-	// The bytes are the account's, whoever they wait for.
-	fill(phone, pc, 512, 65552)
-	assert.ErrorIs(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassKept, 1)), device.ErrBoxFull)
+	// A viewer's are 1,000.
+	empty()
+	w.fill(t, remote.ClassKept, phone, pc, 999, 1040)
+	require.NoError(t, toPhone(remote.ClassKept, 1))
+	assert.ErrorIs(t, toPhone(remote.ClassKept, 2), device.ErrBoxFull)
+	require.NoError(t, toPC(remote.ClassKept, 1))
+
+	// The bytes of the viewers do not block the hosts, nor the other way.
+	empty()
+	w.fill(t, remote.ClassKept, phone, pc, 512, 65552)
+	assert.ErrorIs(t, toPhone(remote.ClassKept, 1), device.ErrBoxFull)
+	require.NoError(t, toPC(remote.ClassKept, 1))
+	empty()
+	w.fill(t, remote.ClassKept, pc, phone, 199, 65552)
+	execSQL(t, w.pool, `UPDATE remote_envelopes SET ciphertext = NULL`)
+	w.fill(t, remote.ClassKept, pc, pc, 512, 65552)
+	require.NoError(t, toPhone(remote.ClassKept, 1))
+
+	// A head whose body is gone counts for nothing.
+	empty()
+	w.fill(t, remote.ClassKept, pc, phone, 200, 1040)
+	execSQL(t, w.pool, `UPDATE remote_envelopes SET ciphertext = NULL`)
+	require.NoError(t, toPC(remote.ClassKept, 1))
+
+	// Live ones: 256 for a sender and a recipient, and the account's
+	// bytes.
+	empty()
+	w.fill(t, remote.ClassLive, pc, phone, 256, 1040)
+	assert.ErrorIs(t, toPC(remote.ClassLive, 1), device.ErrBoxFull)
+	require.NoError(t, toPhone(remote.ClassLive, 1), "another pair")
+	second := newRemoteDevice(t, w.ada, remote.KindPhone, remote.RoleViewer)
+	adds, err := w.list.SignAdd(second.object, 1_800_000_000_002, w.pc.object.ID(), w.pc.approval)
+	require.NoError(t, err)
+	require.NoError(t, w.service.Append(t.Context(), w.ada, w.list.ID(), adds))
+	require.NoError(t, w.list.Take(adds))
+	require.NoError(t, w.send(t, second, w.seal(t, second, w.pc, remote.ClassLive, 1)), "another sender")
+	require.NoError(t, toPC(remote.ClassKept, 1), "live ones bound no kept one")
+	empty()
+	w.fill(t, remote.ClassLive, phone, pc, 512, 65552)
+	assert.ErrorIs(t, toPC(remote.ClassLive, 1), device.ErrBoxFull)
+}
+
+// Two that send at once are counted one after the other. The table is
+// held so that neither can put its envelope in before both have begun.
+func TestDeviceEnvelope_TwoAtOnceDoNotPassALimit(t *testing.T) {
+	for _, class := range []remote.Class{remote.ClassKept, remote.ClassLive} {
+		t.Run(string(class), func(t *testing.T) {
+			w := newTalk(t)
+			ctx := t.Context()
+			most := map[remote.Class]int{remote.ClassKept: 200, remote.ClassLive: 256}[class]
+			w.fill(t, class, w.pc.object.ID(), w.phone.object.ID(), most-1, 1040)
+			envelopes := []remote.Envelope{
+				w.seal(t, w.phone, w.pc, class, 1), w.seal(t, w.phone, w.pc, class, 2),
+			}
+			holder, err := w.pool.Begin(ctx)
+			require.NoError(t, err)
+			release := sync.OnceFunc(func() { _ = holder.Rollback(context.Background()) })
+			defer release()
+			_, err = holder.Exec(ctx, `LOCK TABLE remote_envelopes IN SHARE MODE`)
+			require.NoError(t, err)
+
+			sent := make(chan error, len(envelopes))
+			for _, envelope := range envelopes {
+				go func() { sent <- w.service.Send(ctx, w.ada, w.phone.object.ID(), envelope) }()
+			}
+			require.Eventually(t, func() bool {
+				return countRows(t, w.pool, `SELECT count(*) FROM pg_stat_activity
+					WHERE datname = current_database() AND wait_event_type = 'Lock'`) == len(envelopes)
+			}, 10*time.Second, 20*time.Millisecond)
+			release()
+
+			first, second := <-sent, <-sent
+			if first == nil {
+				first, second = second, first
+			}
+			assert.ErrorIs(t, first, device.ErrBoxFull)
+			assert.NoError(t, second)
+			assert.Equal(t, most, countRows(t, w.pool, `SELECT count(*) FROM remote_envelopes`))
+		})
+	}
 }

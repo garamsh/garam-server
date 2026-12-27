@@ -46,6 +46,50 @@ func (q *Queries) BeginApproval(ctx context.Context, arg BeginApprovalParams) (R
 	return i, err
 }
 
+const countWaiting = `-- name: CountWaiting :one
+SELECT (count(*) FILTER (WHERE e.recipient_id = $1
+        AND ($2::text <> 'live' OR e.sender_id = $3)))::bigint AS in_box,
+    COALESCE(sum(octet_length(e.ciphertext)), 0)::bigint AS account_bytes
+FROM remote_envelopes e
+JOIN remote_devices d ON d.owner_grn = e.owner_grn AND d.device_id = e.recipient_id
+WHERE e.owner_grn = $4 AND e.class = $2 AND e.ciphertext IS NOT NULL AND e.ends_at > now()
+    AND ($2::text = 'live' OR (d.role <> 'viewer') = $5::boolean)
+    AND NOT (e.recipient_id = $1 AND e.sender_id = $3 AND e.number = $6)
+`
+
+type CountWaitingParams struct {
+	RecipientID []byte
+	Class       string
+	SenderID    []byte
+	OwnerGrn    string
+	Host        bool
+	Number      int64
+}
+
+type CountWaitingRow struct {
+	InBox        int64
+	AccountBytes int64
+}
+
+// Waiting counts what an envelope of a class is bounded by, but for the
+// one the next is to take the place of: the envelopes of its box, which
+// is its recipient's, or of a live one its sender and recipient's, and
+// the bytes of the account's. Kept ones for hosts and for viewers are
+// counted apart. Only a ciphertext that still waits counts.
+func (q *Queries) CountWaiting(ctx context.Context, arg CountWaitingParams) (CountWaitingRow, error) {
+	row := q.db.QueryRow(ctx, countWaiting,
+		arg.RecipientID,
+		arg.Class,
+		arg.SenderID,
+		arg.OwnerGrn,
+		arg.Host,
+		arg.Number,
+	)
+	var i CountWaitingRow
+	err := row.Scan(&i.InBox, &i.AccountBytes)
+	return i, err
+}
+
 const deleteEnvelope = `-- name: DeleteEnvelope :exec
 DELETE FROM remote_envelopes
 WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = $4 AND number = $5
@@ -348,40 +392,6 @@ type InsertListParams struct {
 func (q *Queries) InsertList(ctx context.Context, arg InsertListParams) error {
 	_, err := q.db.Exec(ctx, insertList, arg.OwnerGrn, arg.ListID)
 	return err
-}
-
-const keptWaiting = `-- name: KeptWaiting :one
-SELECT (count(*) FILTER (WHERE recipient_id = $1))::bigint AS for_recipient,
-    COALESCE(sum(octet_length(ciphertext)), 0)::bigint AS account_bytes
-FROM remote_envelopes
-WHERE owner_grn = $2 AND class = 'kept' AND ciphertext IS NOT NULL AND ends_at > now()
-    AND NOT (recipient_id = $1 AND sender_id = $3 AND number = $4)
-`
-
-type KeptWaitingParams struct {
-	RecipientID []byte
-	OwnerGrn    string
-	SenderID    []byte
-	Number      int64
-}
-
-type KeptWaitingRow struct {
-	ForRecipient int64
-	AccountBytes int64
-}
-
-// KeptWaiting counts the kept envelopes that still wait, but for the one
-// that the next is to take the place of.
-func (q *Queries) KeptWaiting(ctx context.Context, arg KeptWaitingParams) (KeptWaitingRow, error) {
-	row := q.db.QueryRow(ctx, keptWaiting,
-		arg.RecipientID,
-		arg.OwnerGrn,
-		arg.SenderID,
-		arg.Number,
-	)
-	var i KeptWaitingRow
-	err := row.Scan(&i.ForRecipient, &i.AccountBytes)
-	return i, err
 }
 
 const latestNumber = `-- name: LatestNumber :one
