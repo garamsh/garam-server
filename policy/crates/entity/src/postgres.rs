@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, PoisonError};
 
 use cedar_policy::EntityUid;
 use decision::{BatchSource, Cause, Engine, EntitySlice, EntitySource, OrgGrn};
@@ -59,6 +60,7 @@ impl EntityStore {
             engine: self.engine.clone(),
             found: HashMap::new(),
             named,
+            parsed: Mutex::default(),
         };
         if held.named.is_empty() {
             return Ok(held);
@@ -178,14 +180,27 @@ pub struct Held {
     engine: Engine,
     named: HashSet<Key>,
     found: HashMap<Key, Found>,
+    /// The slices already parsed, by principal and resource: a batch
+    /// asks several actions of one pair. They go with what was read.
+    parsed: Mutex<HashMap<(Key, Key), EntitySlice>>,
 }
 
 impl Held {
     fn take(&self, principal: &EntityUid, resource: &EntityUid) -> Result<EntitySlice, Error> {
-        let resource = key(resource);
+        let pair = (key(principal), key(resource));
+        let parsed = || self.parsed.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(slice) = parsed().get(&pair) {
+            return Ok(slice.clone());
+        }
+        let slice = self.parse(&pair.0, &pair.1)?;
+        parsed().insert(pair, slice.clone());
+        Ok(slice)
+    }
+
+    fn parse(&self, principal: &Key, resource: &Key) -> Result<EntitySlice, Error> {
         let mut documents = Vec::new();
         let mut reached = HashSet::new();
-        let mut next = vec![key(principal), resource.clone()];
+        let mut next = vec![principal.clone(), resource.clone()];
         // One that was not read is not one the store does not hold.
         if !next.iter().all(|key| self.named.contains(key)) {
             return Err(Error::NotNamed);
@@ -200,7 +215,7 @@ impl Held {
         }
         let org = self
             .found
-            .get(&resource)
+            .get(resource)
             .and_then(|found| found.document.pointer("/attrs/org/__entity/id"))
             .and_then(Value::as_str)
             .map(OrgGrn::new);
@@ -291,4 +306,53 @@ async fn write(
         .map_err(Error::Store)?;
     }
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn held(named: &[&EntityUid]) -> Held {
+        let found = named.iter().map(|uid| {
+            let (entity_type, id) = key(uid);
+            let document = serde_json::json!({
+                "uid": {"type": entity_type, "id": id},
+                "attrs": {},
+                "parents": [],
+            });
+            let found = Found {
+                document,
+                reaches: Vec::new(),
+            };
+            (key(uid), found)
+        });
+        Held {
+            engine: Engine::load().unwrap(),
+            named: named.iter().copied().map(key).collect(),
+            found: found.collect(),
+            parsed: Mutex::default(),
+        }
+    }
+
+    #[test]
+    fn one_subject_and_resource_are_parsed_once_and_answer_no_other_pair() {
+        let uid = |id: &str| -> EntityUid {
+            format!("Iam::User::\"grn:acme/iam/user/{id}\"")
+                .parse()
+                .unwrap()
+        };
+        let (lee, kim, noa) = (uid("lee"), uid("kim"), uid("noa"));
+        let held = held(&[&lee, &kim, &noa]);
+
+        let first = held.take(&lee, &noa).unwrap();
+        let again = held.take(&lee, &noa).unwrap();
+        let other = held.take(&kim, &noa).unwrap();
+
+        assert!(std::ptr::eq(
+            first.entities.get(&lee).unwrap(),
+            again.entities.get(&lee).unwrap()
+        ));
+        assert!(other.entities.get(&kim).is_some());
+        assert!(other.entities.get(&lee).is_none());
+    }
 }
