@@ -1,5 +1,5 @@
 import { expectHydrated } from "./axe";
-import { makePage, mayRead, readSharing, shareOnly } from "./cowork";
+import { makePage, readSharing, shareOnly } from "./cowork";
 import { expect, holdSession, test } from "./fixtures";
 import { seedMember } from "./seed";
 
@@ -22,14 +22,17 @@ test("a page taken from its reader closes, and what they had not kept is theirs 
   const theirs = await browser.newContext({ baseURL });
   await holdSession(theirs, baseURL, member.sessionToken);
   const reader = await theirs.newPage();
-  // The clock is the test's, so the read that finds the page gone comes
-  // after the reader has written.
+  // The clock is the test's and it stands, so the writing is not saved
+  // and nothing on the reader's page reads by the clock.
   await reader.clock.install();
   await reader.goto(address);
   await expectHydrated(reader);
   const title = reader.getByRole("textbox", { name: "Title" });
   await expect(title).not.toHaveAttribute("aria-readonly", "true");
   await reader.clock.pauseAt(Date.now() + 1000);
+  await title.click();
+  await reader.keyboard.press("End");
+  await reader.keyboard.type(" for Friday");
 
   // The owner takes the access back in their own tab.
   await page.goto(address);
@@ -48,18 +51,12 @@ test("a page taken from its reader closes, and what they had not kept is theirs 
       (await readSharing(signedIn, made.id)).shares.map((s) => s.recipient),
     )
     .not.toContain(member.userGrn);
-  // The list drops them a moment before their reads are refused, and the
-  // stopped clock lets the reader's page read once.
-  await expect.poll(() => mayRead(member, signedIn, made.id)).toBe(false);
 
-  await title.click();
-  await reader.keyboard.press("End");
-  await reader.keyboard.type(" for Friday");
-  await reader.clock.runFor(10_000);
-
+  // The server ends the reader's stream within five seconds of the access
+  // going, and the read that follows finds the page gone.
   await expect(
     reader.getByText("You can no longer read this page."),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 10_000 });
   await expect(title).toHaveCount(0);
   const kept = reader.getByRole("region", {
     name: /^What you had here was not kept/,
