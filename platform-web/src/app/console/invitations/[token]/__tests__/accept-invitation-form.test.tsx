@@ -21,7 +21,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 const ACCEPT = `${API_URL}/v1/invitations/secret-token/accept`;
 
 function renderForm() {
-  render(<AcceptInvitationForm token="secret-token" orgName="Acme" />);
+  render(<AcceptInvitationForm token="secret-token" />);
 }
 
 describe("accept invitation form", () => {
@@ -34,7 +34,7 @@ describe("accept invitation form", () => {
     const user = userEvent.setup();
     renderForm();
 
-    await user.click(screen.getByRole("button", { name: "Join Acme" }));
+    await user.click(screen.getByRole("button", { name: "Accept" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "This invitation can no longer be used: it was already accepted or it has expired. Ask an admin of the organization for a new one.",
@@ -47,7 +47,7 @@ describe("accept invitation form", () => {
     const user = userEvent.setup();
     renderForm();
 
-    await user.click(screen.getByRole("button", { name: "Join Acme" }));
+    await user.click(screen.getByRole("button", { name: "Accept" }));
 
     // No boundary covers this route, so a throw here would replace the
     // console with `global-error.tsx` — and the token is in the URL, so
@@ -55,6 +55,6 @@ describe("accept invitation form", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "garam can't be reached right now. Try again in a moment.",
     );
-    expect(screen.getByRole("button", { name: "Join Acme" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled();
   });
 });

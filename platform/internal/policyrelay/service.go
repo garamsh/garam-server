@@ -33,6 +33,22 @@ const (
 	ScopeOrganization Scope = "organization"
 	// ScopeTeamOrProject links a principal to a team or project.
 	ScopeTeamOrProject Scope = "team-or-project"
+	// ScopeBot links a principal to one bot. Only the platform writes
+	// such a link, so it is read and never accepted (Body.Validate).
+	ScopeBot Scope = "bot"
+)
+
+// Role is the role a role link gives.
+type Role string
+
+const (
+	RoleOwner  Role = "owner"
+	RoleAdmin  Role = "admin"
+	RoleMember Role = "member"
+	// RoleWorker is a bot's own role. It is no member's role (org.Role
+	// does not hold it) and only the platform writes a link of it, so it
+	// is read and never accepted (Body.Validate).
+	RoleWorker Role = "worker"
 )
 
 // Status says whether a policy decides anything.
@@ -45,7 +61,7 @@ const (
 
 // RoleLink assigns a role to a principal on a resource.
 type RoleLink struct {
-	Role      org.Role
+	Role      Role
 	Scope     Scope
 	Principal grn.GRN
 	Resource  grn.GRN
@@ -108,9 +124,19 @@ func (b Body) Validate() error {
 // person wrote.
 type ManagedBy string
 
-// ManagedByDocuments is a policy the sharing of a document or a folder
-// wrote.
-const ManagedByDocuments ManagedBy = "documents"
+const (
+	// ManagedByDocuments is a policy the sharing of a document or a
+	// folder wrote.
+	ManagedByDocuments ManagedBy = "documents"
+	// ManagedByMembers is the role of a member, a group, a project or a
+	// team grant.
+	ManagedByMembers ManagedBy = "members"
+	// ManagedByBots is a bot's worker role or the owner role on a bot.
+	ManagedByBots ManagedBy = "bots"
+	// ManagedByClusters is a `permit` an installed connector was given,
+	// hosting bots on its cluster among them.
+	ManagedByClusters ManagedBy = "clusters"
+)
 
 // Policy is a stored policy without its versions.
 type Policy struct {

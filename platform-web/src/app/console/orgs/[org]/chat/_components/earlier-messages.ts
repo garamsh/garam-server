@@ -17,7 +17,13 @@ const Asked = z.object({
 
 /** A page of a conversation, as the panel reads what was made from it. */
 export type Earlier =
-  { status: "ok"; said: Said[]; next: string } | { status: "failed" };
+  | {
+      status: "ok";
+      /** `requestId` is on a message the reader sent with one. */
+      said: (Said & { requestId?: string })[];
+      next: string;
+    }
+  | { status: "failed" };
 
 /**
  * Reads the latest page of a conversation, or with `token` the older one
@@ -40,12 +46,15 @@ export async function earlierMessages(
     if (read.status !== "ok") return { status: "failed" };
     return {
       status: "ok",
-      said: read.data.messages.map(({ id, sender, sentAt, body }) => ({
-        id,
-        sender,
-        sentAt,
-        text: body,
-      })),
+      said: read.data.messages.map(
+        ({ id, sender, sentAt, body, requestId }) => ({
+          id,
+          sender,
+          sentAt,
+          text: body,
+          ...(requestId ? { requestId } : {}),
+        }),
+      ),
       next: read.data.nextPageToken ?? "",
     };
   } catch (error) {

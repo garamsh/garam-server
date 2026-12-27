@@ -67,6 +67,11 @@ func (s *Server) readLeft(ctx context.Context, orgGRN, address, bot grn.GRN) err
 	}
 	had := make([]seat.Right, 0, len(naming))
 	for _, p := range naming {
+		// The bot's own links are written for it wherever it is, so
+		// there is nothing to write again.
+		if p.Policy.ManagedBy == policyrelay.ManagedByBots {
+			continue
+		}
 		if l := p.Body.Link; l != nil && l.Principal == bot {
 			role := seat.Right{Kind: seat.RightRole, Resource: l.Resource.String(), Role: string(l.Role)}
 			if role.Check(orgGRN) == nil {
@@ -362,7 +367,7 @@ func (s *Server) tellRole(ctx context.Context, role seat.Role) error {
 	write := policyrelay.Write{Writer: role.By, Org: role.Organization, ID: role.Policy}
 	err := s.policyRelay.Create(ctx, write, string(role.Role)+" for "+role.Bot.Identifier, policyrelay.Body{
 		Kind: policyrelay.KindRoleLink,
-		Link: &policyrelay.RoleLink{Role: role.Role, Scope: scope, Principal: role.Bot, Resource: role.Resource},
+		Link: &policyrelay.RoleLink{Role: policyrelay.Role(role.Role), Scope: scope, Principal: role.Bot, Resource: role.Resource},
 	})
 	if err == nil || errorx.IsKind(err, errorx.KindAlreadyExists) {
 		err = s.policyRelay.Activate(ctx, write)

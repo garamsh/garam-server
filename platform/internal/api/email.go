@@ -11,6 +11,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/user"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // EmailSignUp is what signing up with an address, and replacing a
@@ -151,35 +152,46 @@ func (s *Server) VerifyEmailCode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := s.emailSignUp.Codes.Try(r.Context(), v.flow, v.address, authn.ParseEmailCode(body.Code)); err != nil {
-		writeError(w, err)
-		return
-	}
 	token, err := authn.NewToken()
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	status, do := http.StatusCreated, s.signUpWithEmail
-	if v.nickname == "" {
-		status, do = http.StatusOK, s.resetPassword
-	}
-	u, err := do(r.Context(), v, token)
+	u, err := s.useCode(r, v, body.Code, func(g grn.GRN) authn.Opening {
+		return authn.OpenBrowser(token, authn.NewSession(g, s.cfg.SessionTTL))
+	})
 	if err != nil {
-		if errors.Is(err, authn.ErrAccountExists) || errors.Is(err, authn.ErrAccountAbsent) ||
-			errors.Is(err, user.ErrAccountErasing) {
-			s.giveBackTry(r, v.flow)
-		}
 		writeError(w, err)
 		return
 	}
 	identify(r, u)
 	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
 	s.keepBrowser(w, r, authn.EmailSignIn(v.address))
+	status := http.StatusCreated
 	if v.nickname == "" {
+		status = http.StatusOK
 		s.tellPasswordReset(r, v.address)
 	}
 	writeJSON(w, status, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname})
+}
+
+// useCode spends a try on code and, where it is right, makes v's account
+// or replaces its password, with the session open answers.
+func (s *Server) useCode(r *http.Request, v verification, code string,
+	open func(grn.GRN) authn.Opening) (*user.User, error) {
+	if err := s.emailSignUp.Codes.Try(r.Context(), v.flow, v.address, authn.ParseEmailCode(code)); err != nil {
+		return nil, err
+	}
+	do := s.signUpWithEmail
+	if v.nickname == "" {
+		do = s.resetPassword
+	}
+	u, err := do(r.Context(), v, open)
+	if err != nil && (errors.Is(err, authn.ErrAccountExists) || errors.Is(err, authn.ErrAccountAbsent) ||
+		errors.Is(err, user.ErrAccountErasing)) {
+		s.giveBackTry(r, v.flow)
+	}
+	return u, err
 }
 
 // verification is a request to use a code, read.
@@ -213,10 +225,11 @@ func readVerification(body apigen.EmailCodeVerification) (verification, error) {
 	return v, nil
 }
 
-// signUpWithEmail makes v's account and the session of token, or answers
+// signUpWithEmail makes v's account and the session of open, or answers
 // authn.ErrAccountExists. The address is verified, so an invitation mailed
 // to it admits the account.
-func (s *Server) signUpWithEmail(ctx context.Context, v verification, token string) (*user.User, error) {
+func (s *Server) signUpWithEmail(ctx context.Context, v verification,
+	open func(grn.GRN) authn.Opening) (*user.User, error) {
 	signIn := authn.EmailSignIn(v.address)
 	// Looked for before the verifier is derived, so an answer that changes
 	// nothing costs no hash.
@@ -236,8 +249,7 @@ func (s *Server) signUpWithEmail(ctx context.Context, v verification, token stri
 	}
 	u, verified := user.New(g, v.nickname), mail.HashOf(v.address)
 	err = s.emailSignUp.Codes.SignUp(ctx, v.flow, v.address,
-		authn.Account{User: u, SignIn: signIn, Verifier: verifier, Address: &verified},
-		token, authn.NewSession(g, s.cfg.SessionTTL))
+		authn.Account{User: u, SignIn: signIn, Verifier: verifier, Address: &verified}, open(g))
 	if errors.Is(err, authn.ErrSignInTaken) {
 		return nil, authn.ErrAccountExists
 	}
@@ -245,8 +257,9 @@ func (s *Server) signUpWithEmail(ctx context.Context, v verification, token stri
 }
 
 // resetPassword replaces the password of the account v's address has and
-// makes the session of token, or answers authn.ErrAccountAbsent.
-func (s *Server) resetPassword(ctx context.Context, v verification, token string) (*user.User, error) {
+// makes the session of open, or answers authn.ErrAccountAbsent.
+func (s *Server) resetPassword(ctx context.Context, v verification,
+	open func(grn.GRN) authn.Opening) (*user.User, error) {
 	u, err := s.accountToOpen(ctx, authn.EmailSignIn(v.address))
 	if errors.Is(err, authn.ErrSignInNotFound) {
 		return nil, authn.ErrAccountAbsent
@@ -258,7 +271,7 @@ func (s *Server) resetPassword(ctx context.Context, v verification, token string
 	if err != nil {
 		return nil, err
 	}
-	return u, s.emailSignUp.Codes.Reset(ctx, v.flow, v.address, fresh, token, authn.NewSession(u.GRN, s.cfg.SessionTTL))
+	return u, s.emailSignUp.Codes.Reset(ctx, v.flow, v.address, fresh, open(u.GRN))
 }
 
 // accountToOpen answers the account signIn leads to, or

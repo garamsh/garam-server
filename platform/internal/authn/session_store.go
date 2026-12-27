@@ -17,6 +17,12 @@ type SessionStore interface {
 	// replacement that comes at the same time ends the session or keeps it
 	// from being made.
 	CreateByPassword(ctx context.Context, token string, s *Session, held Verifier) error
+	// CreateDevice persists a device session of user signed in now, in
+	// garam's own app.
+	CreateDevice(ctx context.Context, user grn.GRN, d DeviceOpening) error
+	// CreateDeviceByPassword is CreateByPassword for a device session of
+	// user in garam's own app.
+	CreateDeviceByPassword(ctx context.Context, user grn.GRN, d DeviceOpening, held Verifier) error
 	// Get returns the live session for the raw token, ErrSessionNotFound,
 	// or user.ErrAccountClosing where its account is being deleted.
 	Get(ctx context.Context, token string) (*Session, error)

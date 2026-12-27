@@ -29,6 +29,9 @@ const (
 	PolicyService_AppendPolicyVersion_FullMethodName = "/garam.policy.v1.PolicyService/AppendPolicyVersion"
 	PolicyService_ActivatePolicy_FullMethodName      = "/garam.policy.v1.PolicyService/ActivatePolicy"
 	PolicyService_RollBackPolicy_FullMethodName      = "/garam.policy.v1.PolicyService/RollBackPolicy"
+	PolicyService_RenamePolicy_FullMethodName        = "/garam.policy.v1.PolicyService/RenamePolicy"
+	PolicyService_DeactivatePolicy_FullMethodName    = "/garam.policy.v1.PolicyService/DeactivatePolicy"
+	PolicyService_TestPermissions_FullMethodName     = "/garam.policy.v1.PolicyService/TestPermissions"
 	PolicyService_DeletePolicy_FullMethodName        = "/garam.policy.v1.PolicyService/DeletePolicy"
 	PolicyService_PurgePolicies_FullMethodName       = "/garam.policy.v1.PolicyService/PurgePolicies"
 	PolicyService_GetPolicy_FullMethodName           = "/garam.policy.v1.PolicyService/GetPolicy"
@@ -85,6 +88,16 @@ type PolicyServiceClient interface {
 	// RollBackPolicy moves the default to a stored version, older or
 	// newer.
 	RollBackPolicy(ctx context.Context, in *RollBackPolicyRequest, opts ...grpc.CallOption) (*RollBackPolicyResponse, error)
+	// RenamePolicy gives the policy another name (ADR-0456).
+	RenamePolicy(ctx context.Context, in *RenamePolicyRequest, opts ...grpc.CallOption) (*RenamePolicyResponse, error)
+	// DeactivatePolicy makes the policy a draft again, which decides
+	// nothing until it is activated, and keeps its versions (ADR-0456).
+	DeactivatePolicy(ctx context.Context, in *DeactivatePolicyRequest, opts ...grpc.CallOption) (*DeactivatePolicyResponse, error)
+	// TestPermissions says what one person or bot is allowed on one
+	// resource, for up to 20 actions, by the stored policies, and with a
+	// draft also with it in force (ADR-0456). It stores no policy, and
+	// every question it answers is recorded, or not answered.
+	TestPermissions(ctx context.Context, in *TestPermissionsRequest, opts ...grpc.CallOption) (*TestPermissionsResponse, error)
 	// DeletePolicy removes the policy with its versions.
 	DeletePolicy(ctx context.Context, in *DeletePolicyRequest, opts ...grpc.CallOption) (*DeletePolicyResponse, error)
 	// PurgePolicies removes, with their versions, every policy of the
@@ -220,6 +233,36 @@ func (c *policyServiceClient) RollBackPolicy(ctx context.Context, in *RollBackPo
 	return out, nil
 }
 
+func (c *policyServiceClient) RenamePolicy(ctx context.Context, in *RenamePolicyRequest, opts ...grpc.CallOption) (*RenamePolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RenamePolicyResponse)
+	err := c.cc.Invoke(ctx, PolicyService_RenamePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *policyServiceClient) DeactivatePolicy(ctx context.Context, in *DeactivatePolicyRequest, opts ...grpc.CallOption) (*DeactivatePolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeactivatePolicyResponse)
+	err := c.cc.Invoke(ctx, PolicyService_DeactivatePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *policyServiceClient) TestPermissions(ctx context.Context, in *TestPermissionsRequest, opts ...grpc.CallOption) (*TestPermissionsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TestPermissionsResponse)
+	err := c.cc.Invoke(ctx, PolicyService_TestPermissions_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *policyServiceClient) DeletePolicy(ctx context.Context, in *DeletePolicyRequest, opts ...grpc.CallOption) (*DeletePolicyResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeletePolicyResponse)
@@ -337,6 +380,16 @@ type PolicyServiceServer interface {
 	// RollBackPolicy moves the default to a stored version, older or
 	// newer.
 	RollBackPolicy(context.Context, *RollBackPolicyRequest) (*RollBackPolicyResponse, error)
+	// RenamePolicy gives the policy another name (ADR-0456).
+	RenamePolicy(context.Context, *RenamePolicyRequest) (*RenamePolicyResponse, error)
+	// DeactivatePolicy makes the policy a draft again, which decides
+	// nothing until it is activated, and keeps its versions (ADR-0456).
+	DeactivatePolicy(context.Context, *DeactivatePolicyRequest) (*DeactivatePolicyResponse, error)
+	// TestPermissions says what one person or bot is allowed on one
+	// resource, for up to 20 actions, by the stored policies, and with a
+	// draft also with it in force (ADR-0456). It stores no policy, and
+	// every question it answers is recorded, or not answered.
+	TestPermissions(context.Context, *TestPermissionsRequest) (*TestPermissionsResponse, error)
 	// DeletePolicy removes the policy with its versions.
 	DeletePolicy(context.Context, *DeletePolicyRequest) (*DeletePolicyResponse, error)
 	// PurgePolicies removes, with their versions, every policy of the
@@ -408,6 +461,15 @@ func (UnimplementedPolicyServiceServer) ActivatePolicy(context.Context, *Activat
 }
 func (UnimplementedPolicyServiceServer) RollBackPolicy(context.Context, *RollBackPolicyRequest) (*RollBackPolicyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RollBackPolicy not implemented")
+}
+func (UnimplementedPolicyServiceServer) RenamePolicy(context.Context, *RenamePolicyRequest) (*RenamePolicyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RenamePolicy not implemented")
+}
+func (UnimplementedPolicyServiceServer) DeactivatePolicy(context.Context, *DeactivatePolicyRequest) (*DeactivatePolicyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeactivatePolicy not implemented")
+}
+func (UnimplementedPolicyServiceServer) TestPermissions(context.Context, *TestPermissionsRequest) (*TestPermissionsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method TestPermissions not implemented")
 }
 func (UnimplementedPolicyServiceServer) DeletePolicy(context.Context, *DeletePolicyRequest) (*DeletePolicyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeletePolicy not implemented")
@@ -613,6 +675,60 @@ func _PolicyService_RollBackPolicy_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PolicyService_RenamePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RenamePolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).RenamePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_RenamePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).RenamePolicy(ctx, req.(*RenamePolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PolicyService_DeactivatePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeactivatePolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).DeactivatePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_DeactivatePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).DeactivatePolicy(ctx, req.(*DeactivatePolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PolicyService_TestPermissions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TestPermissionsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).TestPermissions(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_TestPermissions_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).TestPermissions(ctx, req.(*TestPermissionsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PolicyService_DeletePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeletePolicyRequest)
 	if err := dec(in); err != nil {
@@ -781,6 +897,18 @@ var PolicyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RollBackPolicy",
 			Handler:    _PolicyService_RollBackPolicy_Handler,
+		},
+		{
+			MethodName: "RenamePolicy",
+			Handler:    _PolicyService_RenamePolicy_Handler,
+		},
+		{
+			MethodName: "DeactivatePolicy",
+			Handler:    _PolicyService_DeactivatePolicy_Handler,
+		},
+		{
+			MethodName: "TestPermissions",
+			Handler:    _PolicyService_TestPermissions_Handler,
 		},
 		{
 			MethodName: "DeletePolicy",

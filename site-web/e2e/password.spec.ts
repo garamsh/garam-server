@@ -64,6 +64,7 @@ async function registerAccount(
   await page.getByLabel("Username").fill(credential.username);
   await page.getByLabel("Password", { exact: true }).fill(credential.password);
   await page.getByLabel("I am 14 or older").check();
+  await page.getByLabel("I agree to the Terms of Service").check();
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page).toHaveURL(
@@ -116,7 +117,11 @@ test.describe("password accounts", () => {
     // without a second sign-in: the console signed in as the issuer's
     // web client, and the issuer answered it from the site's sign-in
     // (garam ADR-0340).
-    await expect(signingIn).toHaveURL(`${CONSOLE_URL}/console/orgs`);
+    // The one organization they belong to, which has nothing on its
+    // Home yet, so it opens on Chat (ADR-0455).
+    await expect(signingIn).toHaveURL(
+      `${CONSOLE_URL}/console/chat?org=${signedIn.orgSlug}`,
+    );
     // Each host holds its own host-only cookie, and they differ: the
     // console's is the one its code opened, not the site's carried
     // across.
@@ -131,10 +136,17 @@ test.describe("password accounts", () => {
     );
     expect(new Set(held.map((cookie) => cookie.value)).size).toBe(2);
     // The membership the invitation named, held by the account the
-    // password signed in as. Substring on purpose: the card link's
-    // accessible name carries the org's slug beside its name.
+    // password signed in as: the console's shell names the organization
+    // it opened on, out of the ones the account belongs to.
     await expect(
-      signingIn.getByRole("main").getByRole("link", { name: signedIn.orgName }),
+      signingIn.getByRole("button", {
+        name: `${signedIn.orgName}, switch organization`,
+      }),
+    ).toBeVisible();
+    // A member with no bot yet: the chat screen drew, rather than the
+    // shell around nothing.
+    await expect(
+      signingIn.getByRole("main").getByRole("link", { name: "New bot" }),
     ).toBeVisible();
 
     // The password travelled in a body. No request either browser made
@@ -167,6 +179,7 @@ test.describe("password accounts", () => {
     await expect(page.getByLabel("I am 14 or older")).toBeFocused();
     await expect(page).toHaveURL("/register");
     await page.getByLabel("I am 14 or older").check();
+    await page.getByLabel("I agree to the Terms of Service").check();
     await page.getByRole("button", { name: "Create account" }).click();
 
     // Signed in, on the console, in no organization yet.

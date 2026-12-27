@@ -294,8 +294,12 @@ func nameStoredLink(ground *apigen.ExplainedGround, link *policyrelay.RoleLink) 
 	if link == nil {
 		return
 	}
-	role := apigen.Role(link.Role)
-	ground.Role = &role
+	// A bot's worker role is none of the roles a ground names, so its
+	// link is told without one.
+	if _, err := org.ParseRole(string(link.Role)); err == nil {
+		role := apigen.Role(link.Role)
+		ground.Role = &role
+	}
 	path := apigen.GroundPathOrganization
 	slug := link.Resource.Identifier
 	switch {

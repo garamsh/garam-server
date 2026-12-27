@@ -46,7 +46,7 @@ func emailAccount(t *testing.T, p *pgxpool.Pool, address, session string) grn.GR
 	require.NoError(t, err)
 	hash := mail.HashOf(asked.Address)
 	a.Verifier, a.Address = verifier, &hash
-	require.NoError(t, codes.SignUp(ctx, asked.Flow, asked.Address, a, session, authn.NewSession(a.User.GRN, time.Hour)))
+	require.NoError(t, codes.SignUp(ctx, asked.Flow, asked.Address, a, authn.OpenBrowser(session, authn.NewSession(a.User.GRN, time.Hour))))
 	return a.User.GRN
 }
 
@@ -185,7 +185,7 @@ func TestEmailCodeStore_HoldsAtOnce(t *testing.T) {
 		accounts[i] = accountToMake(t, authn.EmailSignIn(asked.Address))
 	}
 	done, refused = together(len(accounts), func(i int) error {
-		return codes.SignUp(ctx, asked.Flow, asked.Address, accounts[i], fmt.Sprint("eve-", i), authn.NewSession(accounts[i].User.GRN, time.Hour))
+		return codes.SignUp(ctx, asked.Flow, asked.Address, accounts[i], authn.OpenBrowser(fmt.Sprint("eve-", i), authn.NewSession(accounts[i].User.GRN, time.Hour)))
 	})
 	assert.Equal(t, 1, done)
 	assert.ErrorIs(t, refused, authn.ErrCodeRejected)
@@ -265,7 +265,7 @@ func TestEmailCodeStore_ResetEndsWhatWas(t *testing.T) {
 	for _, address := range []string{"ada@example.com", "eve@example.com"} {
 		require.NoError(t, browsers.Keep(ctx, address, authn.EmailSignIn(mailbox(t, address))))
 	}
-	require.NoError(t, codes.Reset(ctx, asked.Flow, asked.Address, fresh, "new", authn.NewSession(ada, time.Hour)))
+	require.NoError(t, codes.Reset(ctx, asked.Flow, asked.Address, fresh, authn.OpenBrowser("new", authn.NewSession(ada, time.Hour))))
 
 	held, err := credentials.Get(ctx, ada)
 	require.NoError(t, err)
@@ -287,9 +287,9 @@ func TestEmailCodeStore_ResetEndsWhatWas(t *testing.T) {
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM audit_account_events WHERE subject_grn = $1`, eve.String()))
 
 	// A refusal undoes the spending of the code.
-	assert.ErrorIs(t, codes.SignUp(ctx, eves.Flow, eves.Address, accountToMake(t, authn.EmailSignIn(eves.Address)), "x", authn.NewSession(eve, time.Hour)), authn.ErrSignInTaken)
+	assert.ErrorIs(t, codes.SignUp(ctx, eves.Flow, eves.Address, accountToMake(t, authn.EmailSignIn(eves.Address)), authn.OpenBrowser("x", authn.NewSession(eve, time.Hour))), authn.ErrSignInTaken)
 	assert.NoError(t, codes.Try(ctx, eves.Flow, eves.Address, eves.Code))
-	assert.ErrorIs(t, codes.Reset(ctx, eves.Flow, eves.Address, fresh, "x", authn.NewSession(grnOf("user", "nobody"), time.Hour)), authn.ErrAccountAbsent)
+	assert.ErrorIs(t, codes.Reset(ctx, eves.Flow, eves.Address, fresh, authn.OpenBrowser("x", authn.NewSession(grnOf("user", "nobody"), time.Hour))), authn.ErrAccountAbsent)
 	assert.NoError(t, codes.Try(ctx, eves.Flow, eves.Address, eves.Code))
 }
 
@@ -325,7 +325,7 @@ func TestSessionByPassword_NeverOutlivesThePassword(t *testing.T) {
 		}
 		all.Go(func() {
 			if round%2 == 0 {
-				assert.NoError(t, codes.Reset(ctx, asked.Flow, asked.Address, fresh, fmt.Sprint("new-", round), authn.NewSession(ada, time.Hour)))
+				assert.NoError(t, codes.Reset(ctx, asked.Flow, asked.Address, fresh, authn.OpenBrowser(fmt.Sprint("new-", round), authn.NewSession(ada, time.Hour))))
 				return
 			}
 			assert.NoError(t, credentials.Change(ctx, ada, old, fresh, kept.ID))

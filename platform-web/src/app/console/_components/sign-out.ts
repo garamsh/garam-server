@@ -1,5 +1,7 @@
 import { startTransition } from "react";
 
+import { forgetHeld } from "@garam/design/hooks/use-held";
+
 import { logOut } from "@/features/auth/actions";
 import { dropDrafts, dropUnsent } from "@/features/orgs/actions";
 
@@ -37,8 +39,8 @@ export const stay = () => show(null);
 
 /**
  * Signs out without what could not be saved. What the person had not
- * kept leaves with them, and the session ends once the writing kept in
- * the browser is deleted (ADR-0440).
+ * kept leaves with them, as does what the screens read, and the session
+ * ends once the writing kept in the browser is deleted (ADR-0440).
  */
 export function endSession() {
   show(null);
@@ -46,6 +48,7 @@ export function endSession() {
   dropUnsent();
   startTransition(async () => {
     await dropDrafts();
+    forgetHeld();
     await logOut();
   });
 }

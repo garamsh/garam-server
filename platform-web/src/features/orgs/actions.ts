@@ -192,6 +192,7 @@ export {
   markChatRead,
   postChatMessage,
   setChatSettings,
+  type ChatPostState,
 } from "./api/chat-writes";
 export { sendOrgMail, type OrgMailState } from "./api/org-mail-writes";
 export {

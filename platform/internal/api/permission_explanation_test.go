@@ -168,7 +168,7 @@ func TestExplainPermission_ReadsTheKindOfAStoredPolicyWhereTheCallerMayRead(t *t
 	}{
 		{"role link on the organization", true,
 			stored(policyrelay.KindRoleLink, "admins", policyrelay.Body{Link: &policyrelay.RoleLink{
-				Role: org.RoleAdmin, Scope: policyrelay.ScopeOrganization, Principal: team, Resource: grn.Org("acme")}}),
+				Role: policyrelay.RoleAdmin, Scope: policyrelay.ScopeOrganization, Principal: team, Resource: grn.Org("acme")}}),
 			func(t *testing.T, got apigen.ExplainedGround) {
 				assert.Equal(t, apigen.GroundRoleLink, got.Kind)
 				assert.Equal(t, apigen.RoleAdmin, deref(got.Role))
@@ -177,7 +177,7 @@ func TestExplainPermission_ReadsTheKindOfAStoredPolicyWhereTheCallerMayRead(t *t
 			}},
 		{"role link on a team", true,
 			stored(policyrelay.KindRoleLink, "leads", policyrelay.Body{Link: &policyrelay.RoleLink{
-				Role: org.RoleMember, Scope: policyrelay.ScopeTeamOrProject, Principal: user, Resource: team}}),
+				Role: policyrelay.RoleMember, Scope: policyrelay.ScopeTeamOrProject, Principal: user, Resource: team}}),
 			func(t *testing.T, got apigen.ExplainedGround) {
 				assert.Equal(t, apigen.GroundRoleLink, got.Kind)
 				assert.Equal(t, apigen.GroundPathTeam, deref(got.Path))
@@ -185,7 +185,7 @@ func TestExplainPermission_ReadsTheKindOfAStoredPolicyWhereTheCallerMayRead(t *t
 			}},
 		{"role link on a project", true,
 			stored(policyrelay.KindRoleLink, "builders", policyrelay.Body{Link: &policyrelay.RoleLink{
-				Role: org.RoleMember, Scope: policyrelay.ScopeTeamOrProject, Principal: user, Resource: project}}),
+				Role: policyrelay.RoleMember, Scope: policyrelay.ScopeTeamOrProject, Principal: user, Resource: project}}),
 			func(t *testing.T, got apigen.ExplainedGround) {
 				assert.Equal(t, apigen.GroundPathProject, deref(got.Path))
 				assert.Equal(t, "web", deref(got.Project))

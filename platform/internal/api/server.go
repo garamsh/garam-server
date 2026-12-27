@@ -88,7 +88,10 @@ type Server struct {
 	operators    operator.Store
 	watches      watch.Service
 	sessions     authn.SessionStore
-	accounts     account.Store
+	// appTokens verifies a provider's ID token at the app's sign-in, by
+	// provider name.
+	appTokens map[string]*authn.AppTokens
+	accounts  account.Store
 	// accountDeletion takes requests to delete an account; false refuses
 	// them, and still keeps an account whose deletion was asked for.
 	accountDeletion bool

@@ -156,7 +156,10 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 			identity.Nickname = nickname
 		}
 	}
-	u, created, err := s.accountOf(r, p.Name(), identity, state.Value)
+	u, created, err := s.accountOf(r, p.Name(), identity, func() (bool, error) {
+		asked, err := s.states.Asked(r.Context(), state.Value)
+		return asked.AgeConfirmed, err
+	})
 	if errors.Is(err, authn.ErrAgeUnconfirmed) {
 		s.askAge(w, r, state.Value)
 		return
@@ -215,20 +218,28 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 	// needs the user in the service waits on the mark again (ADR-0165
 	// item 4).
 	if created {
-		err := s.awaitMarks(r.Context(), u.GRN.String(),
-			policyfeed.Entity{Type: policyfeed.UserType, ID: u.GRN.String()})
-		switch {
-		case err == nil:
-		case errors.Is(err, policyfeed.ErrNotApplied), errors.Is(err, policyfeed.ErrLinkSetAside):
-			slog.WarnContext(r.Context(), "sign-in redirected with the user's mark pending",
-				slog.String("user_id", u.GRN.String()),
-				slog.String("error", err.Error()))
-		default:
+		if err := s.awaitNewUser(r, u); err != nil {
 			writeError(w, err)
 			return
 		}
 	}
 	http.Redirect(w, r, destination, http.StatusFound)
+}
+
+// awaitNewUser waits for the policy service to hold u, whom the request
+// made. At the bound it answers nothing: the sign-in stands, and the
+// first request that needs the user in the service waits on the mark
+// again (ADR-0165 item 4).
+func (s *Server) awaitNewUser(r *http.Request, u *user.User) error {
+	err := s.awaitMarks(r.Context(), u.GRN.String(),
+		policyfeed.Entity{Type: policyfeed.UserType, ID: u.GRN.String()})
+	if errors.Is(err, policyfeed.ErrNotApplied) || errors.Is(err, policyfeed.ErrLinkSetAside) {
+		slog.WarnContext(r.Context(), "signed in with the user's mark pending",
+			slog.String("user_id", u.GRN.String()),
+			slog.String("error", err.Error()))
+		return nil
+	}
+	return err
 }
 
 // askAge spends the login whose state is state and sends its person to
@@ -579,7 +590,8 @@ func (s *Server) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
 // and whether this sign-in made them. Making one reads whether the login
 // whose state is state confirmed the person's age, and is refused with
 // authn.ErrAgeUnconfirmed, nothing written, where it did not.
-func (s *Server) accountOf(r *http.Request, provider string, identity *authn.Identity, state string) (*user.User, bool, error) {
+func (s *Server) accountOf(r *http.Request, provider string, identity *authn.Identity,
+	ageConfirmed func() (bool, error)) (*user.User, bool, error) {
 	ctx := r.Context()
 	if s.signIns == nil {
 		return nil, false, errSignInsUnconfigured
@@ -594,7 +606,7 @@ func (s *Server) accountOf(r *http.Request, provider string, identity *authn.Ide
 	g, err := s.signIns.Find(ctx, signIn)
 	if errors.Is(err, authn.ErrSignInNotFound) {
 		var u *user.User
-		u, err = s.createProviderAccount(r, signIn, identity, state)
+		u, err = s.createProviderAccount(r, signIn, identity, ageConfirmed)
 		if err == nil {
 			return u, true, nil
 		}
@@ -612,13 +624,15 @@ func (s *Server) accountOf(r *http.Request, provider string, identity *authn.Ide
 }
 
 // createProviderAccount makes the account signIn is to lead to, for a
-// person who confirmed their age where the login was started.
-func (s *Server) createProviderAccount(r *http.Request, signIn authn.SignIn, identity *authn.Identity, state string) (*user.User, error) {
-	asked, err := s.states.Asked(r.Context(), state)
+// person who confirmed their age, which ageConfirmed answers and is
+// asked for a new account alone.
+func (s *Server) createProviderAccount(r *http.Request, signIn authn.SignIn, identity *authn.Identity,
+	ageConfirmed func() (bool, error)) (*user.User, error) {
+	confirmed, err := ageConfirmed()
 	if err != nil {
 		return nil, err
 	}
-	if !asked.AgeConfirmed {
+	if !confirmed {
 		return nil, authn.ErrAgeUnconfirmed
 	}
 	g, err := user.NewGRN()

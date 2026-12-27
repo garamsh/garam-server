@@ -21,5 +21,5 @@ pub use link_name::{
     names_link, reserved, scoped_link_policy, team_link_policy,
 };
 pub use permit_right::{PermitRight, judge_without_permits};
-pub use postgres::{NewPolicy, PolicyStore, Status, Summary, Version};
+pub use postgres::{Listed, NewPolicy, PolicyStore, Status, Summary, Version};
 pub use step::{Step, action_for};

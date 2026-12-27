@@ -2,14 +2,17 @@ package api_test
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
+	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/seat"
 	"github.com/garamsh/garam/lib/grn"
@@ -66,4 +69,53 @@ func TestTellSeatRoles_ARoleOfABotThatLeftMeanwhileIsDeleted(t *testing.T) {
 	require.NoError(t, ctx.Err())
 	assert.True(t, <-seats.told, "the policy service took it")
 	assert.Equal(t, policyrelay.Purge{Actor: role.By, Org: acme, Entities: []grn.GRN{role.Bot}, Within: role.Policy}, purged)
+}
+
+// leftSeat is a seat whose bot has left it, keeping what is put on its
+// list.
+type leftSeat struct {
+	seat.Store
+	bot grn.GRN
+	had *[]seat.Right
+}
+
+func (l leftSeat) Rights(context.Context, grn.GRN, grn.GRN) ([]seat.Right, grn.GRN, error) {
+	if *l.had != nil {
+		return nil, grn.GRN{}, nil
+	}
+	return nil, l.bot, nil
+}
+
+func (l leftSeat) ReadLeft(_ context.Context, _, _, _ grn.GRN, had []seat.Right) error {
+	*l.had = had
+	return nil
+}
+
+// naming is a policy service naming the policies it is given.
+type naming struct {
+	policyrelay.Service
+	named []policyrelay.Named
+}
+
+func (n naming) Naming(context.Context, grn.GRN, grn.GRN) ([]policyrelay.Named, error) {
+	return n.named, nil
+}
+
+func TestListBotSeatRights_LeavesABotsOwnLinksOffTheList(t *testing.T) {
+	f := newFixture(t)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+	bot := grn.New(slug, "bot", "b1")
+	had := new([]seat.Right)
+	f.server.WithSeats(leftSeat{bot: bot, had: had}).WithPolicyRelay(naming{named: []policyrelay.Named{
+		{Policy: policyrelay.Policy{Name: "bot worker link", ManagedBy: policyrelay.ManagedByBots}},
+		{Policy: policyrelay.Policy{Name: "by hand"}},
+	}})
+	f.decisions.EXPECT().Evaluate(mock.Anything, mock.Anything).
+		Return(policydecision.Decision{Allowed: true}, nil)
+
+	rec := f.do(t, "GET", "/orgs/"+slug+"/seats/reviewer/rights", "", owner)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, []seat.Right{{Kind: seat.RightPolicy, Resource: "by hand"}}, *had)
 }
