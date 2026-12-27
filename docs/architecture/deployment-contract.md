@@ -656,6 +656,24 @@ or field, or a URI its kind cannot register is refused at start.
 Unset registers none, and `/oauth/authorize` then refuses every
 request as an unknown client.
 
+**`garam chat` serves the chat's origin and opens no database**
+(`platform/internal/chatweb`). It reads these, and is refused at start
+without one it requires:
+
+| Name | What it is |
+|---|---|
+| `GARAM_CHAT_ORIGIN` | the origin browsers reach it at, https but on a loopback host; required |
+| `GARAM_CHAT_API_URL` | where it calls the API and the issuer; required |
+| `GARAM_CHAT_CLIENT_ID` | its client of `GARAM_IDENTITY_CLIENTS`, of kind `chat`; `chat` where unset |
+| `GARAM_CHAT_SIGN_IN_URL` | where a browser is sent after a sign-out, or a sign-in that did not hold; required |
+| `GARAM_CHAT_FILES` | the directory of the chat's build, which holds an `index.html`; required |
+
+It listens on `GARAM_HTTP_ADDR` and answers the probes and metrics on
+`GARAM_METRICS_ADDR`, as `serve api` does. The client's redirect URI is
+`GARAM_CHAT_ORIGIN` followed by `/auth/callback`. The API reads the
+address of a person from `X-Forwarded-For`, which the server adds to,
+so it is among the API's trusted proxies. No chart or image runs it yet.
+
 **`GARAM_IDENTITY_SERVICE_KEYS_FILE` is the keys of the platform
 apps.** It is a JSON object from an app slug (`codehub`) to
 the JSON Web Key Set holding the public keys that app signs its client
