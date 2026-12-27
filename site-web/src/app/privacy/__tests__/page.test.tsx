@@ -148,11 +148,24 @@ describe("new privacy text", () => {
     for (const name of [
       "garam_session",
       "garam_known",
+      "garam_sign_in",
+      "garam_oauth_state",
+      "garam_oauth_verifier",
+      "garam_oauth_nickname",
+      "__Host-garam_held_sign_in",
+      "garam_sign_in_address",
+      "garam_preview",
       "garam_org",
       "garam-locale",
       "garam-tz",
+      "garam-terms-closed",
+      "garam-sign-in-changes-closed",
     ]) {
-      expect(screen.getByRole("cell", { name })).toBeInTheDocument();
+      expect(
+        screen.getByRole("cell", {
+          name: new RegExp(`(^|, )${name}(,|$)`),
+        }),
+      ).toBeInTheDocument();
     }
   });
 

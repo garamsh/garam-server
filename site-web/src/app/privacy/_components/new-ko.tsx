@@ -179,7 +179,7 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           <li>
             프로필 사진: 사진을 삭제하거나 다른 사진으로 바꾸면 이전 사진은 바로
             볼 수 없게 되고 하루 안에 저장소에서 지워집니다. 계정을 삭제하면
-            함께 지웁니다. 백업 사본은 아래 백업에 적은 대로 지워집니다.
+            함께 지웁니다. 백업 사본에서는 그 뒤 최대 30일 안에 지웁니다.
           </li>
           <li>백업: 아래에 적었습니다.</li>
         </List>
@@ -266,8 +266,8 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             내용을 다룹니다.
           </li>
           <li>
-            Amazon Web Services(서울 리전): 데이터베이스와 Cowork 파일의 백업
-            사본을 두고, garam의 메일을 보냅니다.
+            Amazon Web Services(서울 리전): 데이터베이스, Cowork 파일, 프로필
+            사진의 백업 사본을 두고, garam의 메일을 보냅니다.
           </li>
           <li>Google로 로그인하기를 고르면 그 로그인은 Google이 처리합니다.</li>
         </List>
@@ -337,14 +337,30 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
               "180일",
             ],
             [
-              "garam_sign_in, garam_oauth_state, garam_oauth_verifier",
+              "garam_sign_in, garam_oauth_state, garam_oauth_verifier, garam_oauth_nickname",
               "로그인 한 번을 마침",
+              "10분",
+            ],
+            [
+              "__Host-garam_held_sign_in",
+              "확인을 마친 로그인을 잠시 두고 이어 감",
+              "10분",
+            ],
+            [
+              "garam_sign_in_address",
+              "로그인한 이메일 주소를 채워 주고 변경 알림을 그 주소로 보냄",
               "10분",
             ],
             ["garam_preview", "봇이 한 일의 미리보기를 보여 줌", "1시간"],
             ["garam_org", "마지막으로 연 조직", "1년"],
             ["garam-locale", "고른 언어", "1년"],
             ["garam-tz", "시각을 보여 줄 시간대", "1년"],
+            ["garam-terms-closed", "닫은 약관 안내를 다시 보이지 않음", "1년"],
+            [
+              "garam-sign-in-changes-closed",
+              "닫은 로그인 방법 변경 안내를 다시 보이지 않음",
+              "60일",
+            ],
           ]}
         />
         <p>

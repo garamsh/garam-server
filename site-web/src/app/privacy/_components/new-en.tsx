@@ -203,9 +203,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>
             Your profile photo: when you delete it or replace it, the earlier
-            picture can no longer be seen at once and is removed from the store
-            within a day. It is deleted with your account. Backup copies go as
-            described under backups below.
+            picture stops being shown right away and is removed from the store
+            within a day. It is deleted with your account. It is removed from
+            its backup copy up to 30 days after that.
           </li>
           <li>Backups: see below.</li>
         </List>
@@ -307,7 +307,8 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>
             Amazon Web Services, in its Seoul region, holds backup copies of the
-            database and of Cowork&rsquo;s files, and sends garam&rsquo;s mail.
+            database, of Cowork&rsquo;s files and of profile photos, and sends
+            garam&rsquo;s mail.
           </li>
           <li>
             If you choose to sign in with Google, Google handles that sign-in.
@@ -387,14 +388,34 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
               "180 days",
             ],
             [
-              "garam_sign_in, garam_oauth_state, garam_oauth_verifier",
+              "garam_sign_in, garam_oauth_state, garam_oauth_verifier, garam_oauth_nickname",
               "Finish one sign-in",
+              "10 minutes",
+            ],
+            [
+              "__Host-garam_held_sign_in",
+              "Holds a proven sign-in while you go on with it",
+              "10 minutes",
+            ],
+            [
+              "garam_sign_in_address",
+              "Fills in the email address you signed in with, and mails changes to it",
               "10 minutes",
             ],
             ["garam_preview", "Shows a preview of a bot\u2019s work", "1 hour"],
             ["garam_org", "The organization you opened last", "1 year"],
             ["garam-locale", "The language you chose", "1 year"],
             ["garam-tz", "Your time zone, to show times", "1 year"],
+            [
+              "garam-terms-closed",
+              "Keeps a terms notice you closed from showing again",
+              "1 year",
+            ],
+            [
+              "garam-sign-in-changes-closed",
+              "Keeps a sign-in change notice you closed from showing again",
+              "60 days",
+            ],
           ]}
         />
         <p>
