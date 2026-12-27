@@ -11,7 +11,7 @@ import (
 func (s *Server) RenameIamPolicy(
 	w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.IamPolicyId,
 ) {
-	pw, ok := s.relayed(w, r, orgSlug, id)
+	pw, ok := s.relayedByHand(w, r, orgSlug, id)
 	if !ok {
 		return
 	}
@@ -20,11 +20,12 @@ func (s *Server) RenameIamPolicy(
 		writeError(w, err)
 		return
 	}
-	if err := policyrelay.ValidateName(req.Name); err != nil {
+	name, err := policyrelay.CleanName(req.Name)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.policyRelay.Rename(r.Context(), pw, req.Name); err != nil {
+	if err := s.policyRelay.Rename(r.Context(), pw, name); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -35,7 +36,7 @@ func (s *Server) RenameIamPolicy(
 func (s *Server) DeactivateIamPolicy(
 	w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.IamPolicyId,
 ) {
-	pw, ok := s.relayed(w, r, orgSlug, id)
+	pw, ok := s.relayedByHand(w, r, orgSlug, id)
 	if !ok {
 		return
 	}

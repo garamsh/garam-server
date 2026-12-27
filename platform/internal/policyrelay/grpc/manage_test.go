@@ -57,26 +57,30 @@ func (s managing) ListPolicies(
 	return s.list, nil
 }
 
-func TestClient_RenameAndDeactivate_RefuseWhatThePlatformWrote(t *testing.T) {
-	var renamed []*policyv1.RenamePolicyRequest
-	var deactivated []*policyv1.DeactivatePolicyRequest
-	client := relaygrpc.New(managing{renamed: &renamed, deactivated: &deactivated})
-	writer, org := grn.New("root", "user", "ada"), grn.Org("acme")
+func TestClient_PersonWrote_RefusesWhatThePlatformWrote(t *testing.T) {
+	client := relaygrpc.New(managing{})
 
 	for _, id := range []string{
 		"doc-default-view-0a1b", "link-owner-x", "link-admin-x", "link-member-x", "link-scoped-x",
 		"link-team-x", "link-worker-x", "link-bot-owner-x", "install-0a1b",
 	} {
-		w := policyrelay.Write{Writer: writer, Org: org, ID: id}
-		assert.Equal(t, errorx.KindFailedPrecondition, errorx.KindOf(client.Rename(t.Context(), w, "n")), id)
-		assert.Equal(t, errorx.KindFailedPrecondition, errorx.KindOf(client.Deactivate(t.Context(), w)), id)
+		assert.Equal(t, errorx.KindFailedPrecondition, errorx.KindOf(client.PersonWrote(id)), id)
 	}
-	assert.Empty(t, renamed)
-	assert.Empty(t, deactivated)
+	assert.NoError(t, client.PersonWrote("p-1"))
+}
 
-	own := policyrelay.Write{Writer: writer, Org: org, ID: "p-1"}
+// The platform changes what it wrote through the same calls: an
+// install is renamed by nobody, and these still go out.
+func TestClient_RenameAndDeactivate_SendTheWriterAndThePolicysGRN(t *testing.T) {
+	var renamed []*policyv1.RenamePolicyRequest
+	var deactivated []*policyv1.DeactivatePolicyRequest
+	client := relaygrpc.New(managing{renamed: &renamed, deactivated: &deactivated})
+	writer := grn.New("root", "user", "ada")
+	own := policyrelay.Write{Writer: writer, Org: grn.Org("acme"), ID: "p-1"}
+
 	require.NoError(t, client.Rename(t.Context(), own, "n"))
 	require.NoError(t, client.Deactivate(t.Context(), own))
+
 	require.Len(t, renamed, 1)
 	require.Len(t, deactivated, 1)
 	assert.Equal(t, "grn:acme/iam/policy/p-1", renamed[0].GetPolicy())
@@ -158,4 +162,27 @@ func TestClient_ListWithBodies_AsksForThemAndNamesNoService(t *testing.T) {
 	require.Len(t, listed, 2)
 	assert.True(t, listed[0].GetBodies())
 	assert.False(t, listed[1].GetBodies())
+}
+
+func TestClient_Test_RefusesAnswersToAnythingButWhatWasAsked(t *testing.T) {
+	deny := policyv1.TrialDecision_TRIAL_DECISION_DENY
+	for name, answered := range map[string][]string{
+		"one short": {"a:one"}, "one more": {"a:one", "a:two", "a:two"},
+		"another action": {"a:one", "a:else"}, "another order": {"a:two", "a:one"},
+	} {
+		var tested []*policyv1.TestPermissionsRequest
+		answer := &policyv1.TestPermissionsResponse{}
+		for _, action := range answered {
+			answer.Answers = append(answer.Answers, &policyv1.PermissionAnswer{Action: action, Now: deny})
+		}
+		client := relaygrpc.New(managing{tested: &tested, answer: answer})
+
+		_, err := client.Test(t.Context(), grn.New("root", "user", "ada"), grn.Org("acme"), policyrelay.PermissionTest{
+			Subject:  policyrelay.Entity{Type: "Iam::User", ID: "grn:root/iam/user/ada"},
+			Resource: policyrelay.Entity{Type: "Iam::Bot", ID: "grn:acme/iam/bot/b"},
+			Actions:  []string{"a:one", "a:two"},
+		})
+
+		assert.Equal(t, errorx.KindInternal, errorx.KindOf(err), name)
+	}
 }

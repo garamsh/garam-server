@@ -10,7 +10,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -163,13 +165,15 @@ type Policy struct {
 // NameMax is the most characters a policy's name may hold.
 const NameMax = 100
 
-// ValidateName refuses a name a person may not give a policy.
-func ValidateName(name string) error {
-	if name == "" || utf8.RuneCountInString(name) > NameMax {
-		return errorx.New(errorx.KindInvalidArgument,
-			"a policy's name is 1 to "+strconv.Itoa(NameMax)+" characters")
+// CleanName is the name a person gives a policy as it is stored,
+// without the space around it, or a refusal of one that may not be.
+func CleanName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > NameMax || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", errorx.New(errorx.KindInvalidArgument,
+			"a policy's name is 1 to "+strconv.Itoa(NameMax)+" characters and holds no control character")
 	}
-	return nil
+	return name, nil
 }
 
 // Version is one stored version.
@@ -216,6 +220,9 @@ type Purge struct {
 // a writer who may not, invalid argument for a body it rejects,
 // unavailable when it cannot be reached.
 type Service interface {
+	// PersonWrote refuses the identifier of a policy the platform wrote,
+	// which a person's change does not take.
+	PersonWrote(id string) error
 	// Create stores a policy's first version, as a draft.
 	Create(ctx context.Context, w Write, name string, body Body) error
 	// AppendVersion stores a further version and returns its number.
