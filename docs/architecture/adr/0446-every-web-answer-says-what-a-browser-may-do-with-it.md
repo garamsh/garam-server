@@ -32,6 +32,8 @@ otherwise.
 - A page must be rendered per request to carry its nonce.
 - A picture pasted into a canvas by an outside address is not fetched,
   and a canvas embeds only the services the policy frames.
+- A canvas saved as SVG carries its fonts whole: cutting them down
+  evaluates a string as code, so the file is larger.
 
 ## Signs the decision was wrong
 

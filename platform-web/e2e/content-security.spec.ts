@@ -66,28 +66,68 @@ for (const { name, bytes, drawn } of [
   });
 }
 
-test("a canvas is drawn on and saved as an image", async ({
-  page,
-  signedIn,
-}) => {
-  await page.goto(`/console/orgs/${signedIn.orgSlug}/cowork`);
-  await expectHydrated(page);
-  await page.keyboard.press("Control+k");
-  await page.getByRole("option", { name: "New canvas" }).click();
-  await page.getByRole("button", { name: "Edit canvas" }).click();
-  // Text, in the editor's own fonts and in one for Korean.
-  await page.locator("canvas.interactive").click();
-  await page.keyboard.press("t");
-  await page.mouse.click(700, 400);
-  await page.keyboard.type("Hello 안녕");
-  await page.keyboard.press("Escape");
+test.describe("a canvas", () => {
+  // The image is saved with its fonts whole: cutting them down to the
+  // letters used evaluates a string as code, which the policy refuses, and
+  // the editor then carries on without it.
+  test.use({ expectedRefusal: /^Skipped glyph subsetting EvalError/ });
 
-  await page.keyboard.press("Control+Shift+E");
-  for (const name of ["Export to PNG", "Export to SVG"]) {
-    const saved = page.waitForEvent("download");
-    await page.getByRole("button", { name }).click();
-    await saved;
-  }
+  test("a canvas is drawn on and saved as an image", async ({
+    page,
+    signedIn,
+  }) => {
+    // A headless browser cannot answer the file picker, so one that keeps the
+    // name and size of what it is given stands in for it.
+    await page.addInitScript(() => {
+      const saved: { name: string; bytes: number }[] = [];
+      Object.assign(window, {
+        saved,
+        showSaveFilePicker: async ({
+          suggestedName,
+        }: {
+          suggestedName: string;
+        }) => ({
+          createWritable: async () => {
+            let bytes = 0;
+            return {
+              write: async (blob: Blob) => {
+                bytes += blob.size;
+              },
+              close: async () => {
+                saved.push({ name: suggestedName, bytes });
+              },
+            };
+          },
+        }),
+      });
+    });
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/cowork`);
+    await expectHydrated(page);
+    await page.keyboard.press("Control+k");
+    await page.getByRole("option", { name: "New canvas" }).click();
+    await page.getByRole("button", { name: "Edit canvas" }).click();
+    // Text, in the editor's own fonts and in one for Korean.
+    await page.locator("canvas.interactive").click();
+    await page.keyboard.press("t");
+    await page.mouse.click(700, 400);
+    await page.keyboard.type("Hello 안녕");
+    await page.keyboard.press("Escape");
+
+    await page.keyboard.press("Control+Shift+E");
+    for (const [at, format] of ["PNG", "SVG"].entries()) {
+      await page.getByRole("button", { name: `Export to ${format}` }).click();
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (index) => (window as unknown as { saved: unknown[] }).saved[index],
+            at,
+          ),
+        )
+        .toMatchObject({
+          name: expect.stringMatching(`.${format.toLowerCase()}$`),
+        });
+    }
+  });
 });
 
 test("chat, skills and settings draw", async ({ page, signedIn }) => {

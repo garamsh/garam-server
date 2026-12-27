@@ -58,12 +58,18 @@ export async function expectSignInContinuing(
   expect(query.get("next")).toBe(path);
 }
 
-export const test = base.extend<{ signedIn: Seed; policy: void }>({
+export const test = base.extend<{
+  signedIn: Seed;
+  policy: void;
+  expectedRefusal: RegExp | undefined;
+}>({
+  // A refusal a test brings about on purpose, set with `test.use`.
+  expectedRefusal: [undefined, { option: true }],
   // Fails any test in whose browser the Content-Security-Policy stopped
   // something.
   policy: [
-    async ({ browser, context }, provide) => {
-      const watched = watchPolicy(browser, context);
+    async ({ browser, context, expectedRefusal }, provide) => {
+      const watched = watchPolicy(browser, context, expectedRefusal);
       await provide();
       watched.done();
       expect(watched.violations).toEqual([]);

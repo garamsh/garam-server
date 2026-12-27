@@ -93,7 +93,6 @@ export const securityHeaders = (pathname: string) => ({
     : "strict-origin-when-cross-origin",
   "Permissions-Policy": [
     "accelerometer",
-    "bluetooth",
     "camera",
     "display-capture",
     "geolocation",
