@@ -60,6 +60,18 @@ type Store interface {
 	// that is named has to be that of the sender still, else it is
 	// ErrOtherDevice.
 	PutEnvelope(ctx context.Context, owner grn.GRN, session string, sealed Sealed, judge func(Box) error) error
+	// PutReader keeps hash as that of the one reader token of the phone
+	// id, which session claimed, and answers when it ends.
+	PutReader(
+		ctx context.Context, owner grn.GRN, session string, id remote.Hash, hash string, lasts time.Duration,
+	) (time.Time, error)
+	// CountRead counts one read with the token of hash and answers whose
+	// phone it is and how many reads of this minute it is, which is at
+	// most one past most. A token that reads nothing is ErrReaderOver.
+	CountRead(ctx context.Context, hash string, most int32) (Reader, error)
+	// Woken answers at most most of what waits for owner's device id
+	// that it was to be woken for, the newest first.
+	Woken(ctx context.Context, owner grn.GRN, id remote.Hash, most int32) ([]remote.Envelope, error)
 	Waiting(ctx context.Context, owner grn.GRN, id remote.Hash, after Place, most int32) ([]Waiting, error)
 	// Take deletes each named envelope waiting for id whose held head
 	// match takes for it.

@@ -45,6 +45,8 @@ type Sealed struct {
 	Ends *time.Time
 	// Ended is one whose end has passed as it is sent.
 	Ended bool
+	// Wake is that its sender asked for the recipient to be woken.
+	Wake bool
 }
 
 // Place is where an envelope stands in what waits for a device. The
@@ -89,6 +91,12 @@ type Box struct {
 	EndedHeads, SenderEndedHeads int64
 }
 
+// Wakes is that an envelope in b may ask to wake its recipient, as a
+// host's to a phone alone may.
+func (b Box) Wakes() bool {
+	return b.Sender.Role.Hosts() && b.Recipient.Kind == remote.KindPhone
+}
+
 // room is ErrBoxFull where an envelope of that class and size does not
 // fit into b.
 func (b Box) room(class remote.Class, size int) error {
@@ -111,9 +119,10 @@ func (b Box) room(class remote.Class, size int) error {
 }
 
 // Send keeps an envelope of owner's device from until its recipient
-// takes it or it ends. Nothing of an envelope is put into an error.
+// takes it or it ends. wake notes that the recipient is to be woken for
+// it. Nothing of an envelope is put into an error.
 func (s *Service) Send(
-	ctx context.Context, owner grn.GRN, session string, from remote.Hash, envelope remote.Envelope,
+	ctx context.Context, owner grn.GRN, session string, from remote.Hash, envelope remote.Envelope, wake bool,
 ) error {
 	if len(envelope.Signature) != signatureBytes {
 		return remote.ErrSize
@@ -133,7 +142,8 @@ func (s *Service) Send(
 	if err := head.CheckTimes(s.now().UnixMilli()); err != nil {
 		return err
 	}
-	sealed := Sealed{Envelope: envelope, From: head.From, To: head.To, Class: head.Class, Number: head.Number}
+	sealed := Sealed{Envelope: envelope, From: head.From, To: head.To, Class: head.Class, Number: head.Number,
+		Wake: wake}
 	if head.Until != 0 {
 		ends := time.UnixMilli(head.Until)
 		sealed.Ends, sealed.Ended = &ends, !ends.After(s.now())

@@ -3908,6 +3908,9 @@ type AccountDeletion struct {
 	//
 	// Example: Ada
 	Nickname string `json:"nickname"`
+
+	// Offered Whether this deployment takes a request for deletion. Where it does not, `requestMyDeletion` is refused; a deletion already asked for is still read and taken back. A client reads an absent value as false.
+	Offered bool `json:"offered"`
 }
 
 // AccountDeletionDue defines model for AccountDeletionDue.
@@ -5413,6 +5416,19 @@ type ChatSettings struct {
 
 	// Suggest Whether the bot's answers to the caller come with what they might say next; on until turned off (ADR-0424).
 	Suggest *bool `json:"suggest,omitempty"`
+}
+
+// ChatSignOut defines model for ChatSignOut.
+type ChatSignOut struct {
+	// Address Where the browser goes once it signed out: the sign-out of the chat's origin, with the value in it.
+	Address string `json:"address"`
+}
+
+// ChatSignOutSpend defines model for ChatSignOutSpend.
+type ChatSignOutSpend struct {
+	// Token The token of the chat's session, as its cookie holds it.
+	Token string `json:"token"`
+	Value string `json:"value"`
 }
 
 // ChatStep One tool call of a work.
@@ -14229,6 +14245,9 @@ type ServerInterface interface {
 	// PutMyRemotePushToken Say where a phone is woken.
 	// (PUT /v1/me/remote/devices/{device}/push-token)
 	PutMyRemotePushToken(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
+	// OpenMyRemoteReader Give a phone's notification extension a token of its own.
+	// (POST /v1/me/remote/devices/{device}/reader-token)
+	OpenMyRemoteReader(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
 	// ClaimMyRemoteDevice Say with a signature that the caller's session is this device.
 	// (PUT /v1/me/remote/devices/{device}/session)
 	ClaimMyRemoteDevice(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
@@ -15477,6 +15496,9 @@ type ServerInterface interface {
 	// LeaveRemote Take a browser out by its signed leaving alone.
 	// (POST /v1/remote/leavings)
 	LeaveRemote(w http.ResponseWriter, r *http.Request)
+	// ListRemoteWaiting Read what a phone was woken for.
+	// (GET /v1/remote/waiting)
+	ListRemoteWaiting(w http.ResponseWriter, r *http.Request)
 	// UploadOrderFile Upload a document to attach to an order. Requires a signed-in person.
 	// (POST /v1/store/files)
 	UploadOrderFile(w http.ResponseWriter, r *http.Request, params UploadOrderFileParams)
@@ -18124,6 +18146,32 @@ func (siw *ServerInterfaceWrapper) PutMyRemotePushToken(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutMyRemotePushToken(w, r, remoteDeviceIdPath)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OpenMyRemoteReader operation middleware
+func (siw *ServerInterfaceWrapper) OpenMyRemoteReader(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "device" -------------
+	var remoteDeviceIdPath RemoteDeviceIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device", r.PathValue("device"), &remoteDeviceIdPath, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenMyRemoteReader(w, r, remoteDeviceIdPath)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33577,6 +33625,20 @@ func (siw *ServerInterfaceWrapper) LeaveRemote(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListRemoteWaiting operation middleware
+func (siw *ServerInterfaceWrapper) ListRemoteWaiting(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRemoteWaiting(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UploadOrderFile operation middleware
 func (siw *ServerInterfaceWrapper) UploadOrderFile(w http.ResponseWriter, r *http.Request) {
 
@@ -34260,6 +34322,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/session", wrapper.ClaimMyRemoteDevice)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/remote/devices/{device}/push-token", wrapper.DeleteMyRemotePushToken)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/push-token", wrapper.PutMyRemotePushToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/remote/devices/{device}/reader-token", wrapper.OpenMyRemoteReader)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/remote/waiting", wrapper.ListRemoteWaiting)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/leaving", wrapper.PutMyRemoteLeaving)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/remote/leavings", wrapper.LeaveRemote)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/remote/devices/{device}/stream", wrapper.StreamMyRemoteDevice)

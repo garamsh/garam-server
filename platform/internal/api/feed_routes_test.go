@@ -43,6 +43,7 @@ var feedClassification = map[string]string{
 	"sendMyRemoteEnvelope":       "writes the remote_* tables, which no trigger watches (ADR-0447)",
 	"putMyRemotePushToken":       "writes the remote_* tables, which no trigger watches (ADR-0447)",
 	"deleteMyRemotePushToken":    "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"openMyRemoteReader":         "writes the remote_* tables, which no trigger watches (ADR-0447)",
 	"tookMyRemoteEnvelopes":      "writes the remote_* tables, which no trigger watches (ADR-0447)",
 	"beginMyRemoteApproval":      "writes the remote_* tables, which no trigger watches (ADR-0447)",
 	"putMyRemoteApprovalPart":    "writes the remote_* tables, which no trigger watches (ADR-0447)",
