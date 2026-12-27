@@ -39,6 +39,12 @@ with each picture, and the person and the active members of an
 organization they are in read it. An erased account leaves its row
 nobody's, and the object is cleared with it.
 
+`setMyPhoto`, `deleteMyPhoto` and `getPhoto` serve it, and its path is
+carried by `me`, `updateMe`, `setMyPhoto` and each member of an
+organization. `serve api` clears the objects of nobody's photos every
+hour. Without a file store the three routes answer 503 and nobody has a
+photo.
+
 ## Deleting an account
 
 garam ADR-0420 decides what a person's deletion of their account does.

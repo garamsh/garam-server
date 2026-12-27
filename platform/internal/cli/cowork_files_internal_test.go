@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/document"
+	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam/lib/cowork"
 
 	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
@@ -164,6 +165,8 @@ func TestBoundedAPIBodies_AFileAndAPartAreReadPastTheListenersBound(t *testing.T
 		{http.MethodPost, org + "/uploads", 2 * maxRequestBody, http.StatusRequestEntityTooLarge},
 		{http.MethodPost, org + "/pages", 2 * maxRequestBody, http.StatusRequestEntityTooLarge},
 		{http.MethodPost, org + "/pages", maxRequestBody, http.StatusOK},
+		{http.MethodPut, "/v1/me/photo", photo.MaxUploadBytes + 1, http.StatusOK},
+		{http.MethodPut, "/v1/me/photo", photo.MaxUploadBytes + 2, http.StatusRequestEntityTooLarge},
 	} {
 		rec := httptest.NewRecorder()
 		read.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, bytes.NewReader(make([]byte, c.size))))

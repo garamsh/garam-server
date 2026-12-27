@@ -26,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
@@ -91,6 +92,8 @@ type Server struct {
 	// provider name.
 	appTokens map[string]*authn.AppTokens
 	accounts  account.Store
+	// photos is nil where the server keeps none.
+	photos photo.Service
 	// accountDeletion takes requests to delete an account; false refuses
 	// them, and still keeps an account whose deletion was asked for.
 	accountDeletion bool

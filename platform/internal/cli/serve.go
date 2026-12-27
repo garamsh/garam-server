@@ -55,6 +55,8 @@ import (
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
+	"github.com/garamsh/garam-server/platform/internal/photo"
+	photopg "github.com/garamsh/garam-server/platform/internal/photo/postgres"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -441,6 +443,13 @@ func serveAPI(cmd *cobra.Command) error {
 	go botwork.SweepNames(ctx, names, botwork.Sweep, func(err error) {
 		obs.logger.Warn("old work names were not removed", slog.String("error", err.Error()))
 	})
+	// The objects of replaced, removed and erased photos are deleted
+	// (ADR-0457).
+	photos := photo.NewService(photopg.New(pool), files.Store)
+	srv.WithPhotos(photos)
+	go photo.SweepEvery(ctx, photos, photo.Cleared, func(err error) {
+		obs.logger.Warn("old photos were not removed", slog.String("error", err.Error()))
+	})
 	// What ended of a person's remote devices is deleted (ADR-0447). Their
 	// routes are served only where the switch is set.
 	devices := device.NewService(devicepg.New(pool), time.Now)
@@ -697,7 +706,9 @@ func (o *observability) apiOpsHandler(deps ...health.Dependency) http.Handler {
 // the traces would name it.
 func boundedAPIBodies(next http.Handler) http.Handler {
 	limits := map[string]int64{
-		"PUT /v1/orgs/{org}/cowork/pages/{page}/file":      document.MaxFileBytes,
+		"PUT /v1/orgs/{org}/cowork/pages/{page}/file": document.MaxFileBytes,
+		// A byte past a photo, which the route refuses in its own words.
+		"PUT /v1/me/photo": photo.MaxUploadBytes + 1,
 		"PUT /v1/orgs/{org}/cowork/nodes/{node}/file":      document.MaxFileBytes,
 		"POST /v1/store/files":                             product.MaxFileBytes,
 		"POST /v1/orgs/{org}/product-orders/{order}/files": product.MaxFileBytes,

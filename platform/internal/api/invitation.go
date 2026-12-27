@@ -239,6 +239,10 @@ func (s *Server) AcceptInvitation(w http.ResponseWriter, r *http.Request, token 
 		writeError(w, err)
 		return
 	}
-	nickname := u.Nickname
-	writeJSON(w, http.StatusOK, memberToAPI(m, &nickname))
+	out, err := s.membersToAPI(r.Context(), []*org.Membership{m})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out[0])
 }
