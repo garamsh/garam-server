@@ -98,6 +98,7 @@ describe("unsaved writing kept by the browser", () => {
     title.textContent = "Launch plan draft";
     fireEvent.input(title);
 
+    // A part of the save line, which also says why it is not saved.
     expect(
       await screen.findByText(/Kept on this computer/, {}, { timeout: 4000 }),
     ).toBeInTheDocument();
