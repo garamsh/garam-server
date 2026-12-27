@@ -7,17 +7,18 @@ use std::str::FromStr;
 
 use cedar_policy::{EntityId, EntityTypeName, EntityUid};
 use decision::{
-    Cause, EntityRef, EntitySource, Evaluation, OrgGrn, OrgPolicies, Outcome, PolicySource, Role,
-    RoleScope,
+    Cause, Engine, EntityRef, EntitySource, Evaluation, OrgGrn, OrgPolicies, Outcome, PolicySource,
+    Role, RoleScope,
 };
 use grant::{
-    Body, BodyKind, Content, Listed, NewPolicy, PermitRight, PolicyStore, Status, Step, Summary,
-    action_for, names_document_policy,
+    Body, BodyKind, Content, Listed, NewPolicy, PermitRight, PolicyStore, Readings, Status, Step,
+    Summary, action_for, names_document_policy,
 };
 use manifest::is_slug;
 use prost::Message;
 
 use crate::caller::{Caller, Principal};
+use crate::policy_check::choices_to;
 use crate::policy_service::Service;
 use crate::proto;
 use crate::status::ServiceError;
@@ -593,8 +594,20 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             .await?;
         let summary = store.get(&org, &request.policy).await?;
         let versions = store.versions(&org, &request.policy).await?;
+        let reading = versions
+            .iter()
+            .find(|version| version.version == summary.default_version)
+            .map(|version| {
+                self.readings
+                    .of(&self.engine, &org, &version.body.content())
+            })
+            .unwrap_or_default();
         Ok(proto::GetPolicyResponse {
-            policy: Some(summary_of(&summary)),
+            policy: Some(proto::PolicySummary {
+                choices: reading.choices.map(choices_to),
+                resource: reading.resource.unwrap_or_default(),
+                ..summary_of(&summary)
+            }),
             versions: versions
                 .iter()
                 .map(|version| proto::PolicyVersion {
@@ -622,7 +635,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             });
         }
         let policies = store.list_with_bodies(&org).await?;
-        Ok(listing(&org, &policies))
+        Ok(listing(&self.engine, &self.readings, &org, &policies))
     }
 
     /// An organization's records of policy writes and denials, read for
@@ -945,25 +958,49 @@ fn summary_of(summary: &Summary) -> proto::PolicySummary {
 /// 4 MiB unless told otherwise.
 const LISTING_ROOM: usize = 3 * 1024 * 1024;
 
-/// A listing with bodies. Each body is added while the answer has room,
-/// and a document's access policy, of which there are as many as pages
-/// and shares, carries none.
-fn listing(org: &OrgGrn, listed: &[Listed]) -> proto::ListPoliciesResponse {
+/// A listing with bodies. Each text is read for the resource it names,
+/// whether or not the answer holds its body. Then, while the answer has
+/// room, each policy gets its body with its choices, and after those
+/// each document's access policy, of which there are as many as pages
+/// and shares, gets its choices alone. A body is never added without
+/// the choices it has, which would say it is written as code.
+fn listing(
+    engine: &Engine,
+    readings: &Readings,
+    org: &OrgGrn,
+    listed: &[Listed],
+) -> proto::ListPoliciesResponse {
     let mut response = proto::ListPoliciesResponse {
         policies: listed.iter().map(listed_of).collect(),
     };
-    let mut size = response.encoded_len();
+    let (mut others, mut documents) = (Vec::new(), Vec::new());
     for (policy, stored) in response.policies.iter_mut().zip(listed) {
         let content = stored.body.content();
+        let reading = readings.of(engine, org, &content);
+        policy.resource = reading.resource.unwrap_or_default();
+        let choices = reading.choices.map(choices_to);
         if names_document_policy(org, &stored.summary.grn, &content) {
-            continue;
+            documents.push((policy, None, choices));
+        } else {
+            others.push((policy, Some(body_to_proto(&content)), choices));
         }
-        let body = body_to_proto(&content);
-        // The field's tag and lengths, its own and the policy's.
-        let added = body.encoded_len() + 8;
+    }
+    // What the resources and the rest of each summary take.
+    let mut size: usize = others
+        .iter()
+        .chain(&documents)
+        .map(|(policy, ..)| policy.encoded_len() + 8)
+        .sum();
+    for (policy, body, choices) in others.into_iter().chain(documents) {
+        // Each field's tag and lengths, its own and the policy's.
+        let added = body.as_ref().map_or(0, |body| body.encoded_len() + 8)
+            + choices
+                .as_ref()
+                .map_or(0, |choices| choices.encoded_len() + 8);
         if size + added <= LISTING_ROOM {
             size += added;
-            policy.body = Some(body);
+            policy.body = body;
+            policy.choices = choices;
         }
     }
     response

@@ -375,3 +375,24 @@ func TestCreate_NeverSendsABotsOwnRoleOrScope(t *testing.T) {
 		})
 	}
 }
+
+// A policy written as choices carries them, and one written as code, as
+// an older policy service answers every policy, carries none.
+func TestList_CarriesAPolicysChoicesWhereItHasThem(t *testing.T) {
+	chosen := summary(policyv1.PolicyKind_POLICY_KIND_GUARDRAIL, policyv1.PolicyStatus_POLICY_STATUS_ACTIVE)
+	chosen.Choices = &policyv1.PolicyChoices{Actions: []string{"iam:bot.watch"}}
+	chosen.Resource = "grn:acme/iam/bot/b1"
+	code := summary(policyv1.PolicyKind_POLICY_KIND_GUARDRAIL, policyv1.PolicyStatus_POLICY_STATUS_ACTIVE)
+	client := relaygrpc.New(stubClient{list: &policyv1.ListPoliciesResponse{
+		Policies: []*policyv1.PolicySummary{chosen, code},
+	}})
+
+	got, err := client.ListWithBodies(context.Background(), reader, grn.Org("acme"))
+
+	require.NoError(t, err)
+	require.NotNil(t, got[0].Choices)
+	assert.Equal(t, []string{"iam:bot.watch"}, got[0].Choices.Actions)
+	assert.Nil(t, got[1].Choices)
+	assert.Equal(t, "grn:acme/iam/bot/b1", got[0].Resource)
+	assert.Empty(t, got[1].Resource)
+}

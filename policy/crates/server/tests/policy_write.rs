@@ -1270,3 +1270,118 @@ async fn the_platform_purges_what_names_an_installation_for_the_actor(pool: PgPo
         "the control stands: {left:?}"
     );
 }
+
+/// A list and a read answer a rule's choices beside its text
+/// (ADR-0427), and none for a text which choices do not say.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_list_and_a_read_answer_a_rule_as_choices_where_it_is_written_as_them(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    service
+        .create(Some(OWEN), "plain", guardrail(NO_ONE_WATCHES_BOT))
+        .await
+        .unwrap();
+    let noted = format!("{LEE_WATCHES_BOT} // a note");
+    service
+        .create(Some(OWEN), "noted", permit(&noted))
+        .await
+        .unwrap();
+
+    let listed = service.list(Some(OWEN), ACME).await.unwrap();
+    let of = |slug: &str| {
+        listed
+            .iter()
+            .find(|policy| policy.policy == policy_of(slug))
+            .unwrap()
+            .clone()
+    };
+    let bot = BOT.1;
+    let plain = of("plain").choices.expect("choices");
+    assert_eq!(plain.actions, ["iam:bot.watch"]);
+    assert!(of("noted").body.is_some());
+    assert_eq!(of("noted").choices, None);
+    // The head's resource is named also where the text is no choices.
+    assert_eq!(of("plain").resource, bot);
+    assert_eq!(of("noted").resource, bot);
+    for policy in &listed {
+        if policy.kind == pb::PolicyKind::RoleLink as i32 {
+            assert_eq!(policy.choices, None, "{}", policy.policy);
+            assert_eq!(policy.resource, "", "{}", policy.policy);
+        }
+    }
+
+    let read = service
+        .get(Some(OWEN), ACME, &policy_of("plain"))
+        .await
+        .unwrap();
+    let read = read.policy.unwrap();
+    assert_eq!(read.choices, Some(plain));
+    assert_eq!(read.resource, bot);
+    // The default version is the one read, not the newest.
+    service
+        .append(
+            Some(OWEN),
+            "plain",
+            guardrail(&noted.replace("permit", "forbid")),
+        )
+        .await
+        .unwrap();
+    let read = service
+        .get(Some(OWEN), ACME, &policy_of("plain"))
+        .await
+        .unwrap();
+    assert!(read.policy.unwrap().choices.is_some());
+}
+
+/// A list answers a document's access policy without its body, with the
+/// choices it is and the resource it names, and neither names the
+/// organization as a resource.
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_list_answers_a_documents_rule_and_the_resource_it_names_without_its_text(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    service
+        .create(None, "doc-share-view-1", permit(LEE_READS_PLAN))
+        .await
+        .unwrap();
+    service
+        .create(None, "doc-listed-1", guardrail(PLAN_IS_LISTED))
+        .await
+        .unwrap();
+    let everywhere = format!(
+        r#"forbid (principal, action == Iam::Action::"bot.watch", resource in Iam::Org::"{ACME}");"#
+    );
+    service
+        .create(Some(OWEN), "everywhere", guardrail(&everywhere))
+        .await
+        .unwrap();
+
+    let listed = service.list(Some(OWEN), ACME).await.unwrap();
+    let of = |slug: &str| {
+        listed
+            .iter()
+            .find(|policy| policy.policy == policy_of(slug))
+            .unwrap()
+            .clone()
+    };
+    let share = of("doc-share-view-1");
+    assert_eq!(share.body, None);
+    assert_eq!(
+        share.choices.expect("choices").actions,
+        ["iam:document.read"]
+    );
+    assert!(
+        share.resource.starts_with("grn:acme/"),
+        "{}",
+        share.resource
+    );
+    // An `unless` is no choice, and the head still names the document.
+    let only = of("doc-listed-1");
+    assert_eq!(only.body, None);
+    assert_eq!(only.choices, None);
+    assert_eq!(only.resource, share.resource);
+    assert!(of("everywhere").choices.is_some());
+    assert_eq!(of("everywhere").resource, "");
+}

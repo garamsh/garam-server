@@ -420,6 +420,18 @@ message PolicySummary {
   google.protobuf.Timestamp updated_at = 7;
   // updated_by is the default version's created_by.
   string updated_by = 8;
+  // choices are the default version of a guardrail or a permit as
+  // choices, set only where writing them gives that same policy
+  // (ADR-0427). GetPolicy sets them. ListPolicies, asked for bodies,
+  // sets them beside each body, and for a document's access policy
+  // without one, while the answer has room.
+  PolicyChoices choices = 9;
+  // resource is the GRN of the one resource the default version's head
+  // names by `resource ==` or `resource in`, empty where it names none,
+  // names one by its type, or names the whole organization. GetPolicy
+  // sets it, and ListPolicies asked for bodies, whether or not there is
+  // room for the body.
+  string resource = 10;
 }
 
 message RenamePolicyRequest {

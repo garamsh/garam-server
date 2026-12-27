@@ -45,6 +45,8 @@ const ORG_TYPE: &str = "Iam::Org";
 #[derive(Debug, Clone)]
 pub struct Service<P, E> {
     pub(crate) engine: Engine,
+    /// The stored texts a list and a read have read.
+    pub(crate) readings: std::sync::Arc<grant::Readings>,
     pub(crate) policies: P,
     pub(crate) entities: E,
     pub(crate) store: Option<grant::PolicyStore>,
@@ -135,6 +137,7 @@ impl<P, E> Service<P, E> {
     pub fn new(engine: Engine, policies: P, entities: E) -> Self {
         Self {
             engine,
+            readings: std::sync::Arc::default(),
             policies,
             entities,
             store: None,

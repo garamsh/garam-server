@@ -8617,14 +8617,20 @@ type IamPermissionTestResult struct {
 // IamPolicy defines model for IamPolicy.
 type IamPolicy struct {
 	// Body What the default version says. `listIamPolicies` answers it, except for a document's or a folder's access policy and past the 3 MiB a list holds; `getIamPolicy` answers one left out.
-	Body           *IamPolicyBody `json:"body,omitempty"`
-	DefaultVersion int32          `json:"defaultVersion"`
-	Id             string         `json:"id"`
-	Kind           IamPolicyKind  `json:"kind"`
+	Body *IamPolicyBody `json:"body,omitempty"`
+
+	// Choices The default version of a guardrail or a permit as choices, where writing them again gives that same policy, as `checkIamPolicy` reads a text (garam-server ADR-0427). `listIamPolicies` and `getIamPolicy` answer it: a guardrail or a permit answered with its text, `body` in a list and the default one of `versions` from a get, and no `choices` is written as code. A list answers a document's or a folder's access policy its `choices` and no `body`, and counts both against the 3 MiB it holds: a policy past it has neither. With neither, what it says is not known from the list. A role link has none.
+	Choices        *IamPolicyChoices `json:"choices,omitempty"`
+	DefaultVersion int32             `json:"defaultVersion"`
+	Id             string            `json:"id"`
+	Kind           IamPolicyKind     `json:"kind"`
 
 	// ManagedBy What the platform wrote this policy for. `documents` is one written by the sharing of a document or a folder, `members` the role of a member, a group or a project or a team's grant, `bots` a bot's role or the owner role on a bot, and `clusters` a permit an installed connector was given. Absent on a policy a person made. A client treats a value it does not know as a policy the platform made. It changes nothing about what the policy decides. A policy that carries it is refused every change a person asks for: a new version, an activation, a deactivation, a rollback, a rename and a deletion.
 	ManagedBy *string `json:"managedBy,omitempty"`
 	Name      string  `json:"name"`
+
+	// Resource The GRN of the one resource the default version's text names in its head, by `resource ==` or `resource in`. Absent where the head names none or the whole organization, and for a role link. It says nothing of what the conditions narrow or except. `listIamPolicies` and `getIamPolicy` answer it, whether or not `body` and `choices` are answered. It is no right to read the resource.
+	Resource *string `json:"resource,omitempty"`
 
 	// Status A policy's lifecycle state. Only an `active` policy contributes its default version to decisions.
 	Status PolicyStatus `json:"status"`

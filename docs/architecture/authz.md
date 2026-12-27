@@ -1198,7 +1198,11 @@ the check's bound
 at once.** `ListPolicies` asked for bodies carries each default
 version's body, when the policy changed and who wrote the version, to a
 reader of `iam:policy.read`, within the size a gRPC client takes, a
-document's access policy without its body. `RenamePolicy` and
+document's access policy without its body. It and `GetPolicy` also
+answer a guardrail or a permit as choices, a document's included, and
+the one resource its head names, read once per process for each text
+([ADR-0462](./adr/0462-a-list-answers-a-documents-rule-as-choices-and-names-the-resource-a-rule-is-on.md)).
+`RenamePolicy` and
 `DeactivatePolicy` ask what the kind's writes ask and refuse the
 platform's own; a deactivated policy is a draft with its versions. A
 rename's record keeps the name before and the name given, which the

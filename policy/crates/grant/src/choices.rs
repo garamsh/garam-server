@@ -2,11 +2,14 @@
 //! is one written form of choices, and a text is read as choices only
 //! where writing them again gives the same syntax tree (ADR-0427).
 
-use cedar_policy::{EntityId, EntityTypeName, EntityUid, Policy, PolicyId};
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use cedar_policy::{EntityId, EntityTypeName, EntityUid, Policy, PolicyId, ResourceConstraint};
 use decision::{Engine, OrgGrn};
 use serde_json::Value;
 
-use crate::body::BodyKind;
+use crate::body::{BodyKind, Content};
 
 /// An entity as its type name and its id.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,6 +187,95 @@ pub(crate) fn read(
             .join()
             .ok()?
     })
+}
+
+/// What a stored permit or guardrail says.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reading {
+    /// The one resource the head names, by `resource ==` or `resource
+    /// in`, where it is a GRN and not the whole organization.
+    pub resource: Option<String>,
+    /// The text as choices, where writing them gives it (ADR-0427).
+    pub choices: Option<Choices>,
+}
+
+/// The readings of stored texts, kept: a list reads every rule of an
+/// organization, and reading one costs far more than looking it up. A
+/// reading is kept under the text itself, so a version written again,
+/// or a policy deleted and created again, is never answered with another
+/// text's reading.
+#[derive(Debug, Default)]
+pub struct Readings {
+    held: Mutex<Held>,
+}
+
+#[derive(Debug, Default)]
+struct Held {
+    by_text: HashMap<(String, bool, String), Reading>,
+    bytes: usize,
+}
+
+/// The most bytes of text the readings are kept for. Past it all are
+/// dropped and read again.
+const HELD_TEXT: usize = 16 * 1024 * 1024;
+
+impl Readings {
+    /// What a stored version says. A role link says neither.
+    #[must_use]
+    pub fn of(&self, engine: &Engine, org: &OrgGrn, content: &Content) -> Reading {
+        let (kind, source) = match content {
+            Content::RoleLink { .. } => return Reading::default(),
+            Content::Guardrail(source) => (BodyKind::Guardrail, source),
+            Content::Permit(source) => (BodyKind::Permit, source),
+        };
+        let key = (
+            org.as_str().to_owned(),
+            kind == BodyKind::Permit,
+            source.clone(),
+        );
+        if let Some(found) = self.held().by_text.get(&key) {
+            return found.clone();
+        }
+        // Read with the lock open: two readers of one new text read it
+        // twice and keep one.
+        let reading = reading(engine, org, kind, source);
+        let mut held = self.held();
+        if held.bytes + source.len() > HELD_TEXT {
+            *held = Held::default();
+        }
+        if held.by_text.insert(key, reading.clone()).is_none() {
+            held.bytes += source.len();
+        }
+        reading
+    }
+
+    /// The map, also after a holder panicked: nothing is kept half
+    /// written.
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn reading(engine: &Engine, org: &OrgGrn, kind: BodyKind, source: &str) -> Reading {
+    let Ok(policy) = Policy::parse(Some(PolicyId::new("stored")), source) else {
+        return Reading::default();
+    };
+    Reading {
+        resource: named_resource(org, &policy),
+        choices: read(engine, org, kind, source, &policy),
+    }
+}
+
+/// The GRN of the one resource `policy`'s head names.
+fn named_resource(org: &OrgGrn, policy: &Policy) -> Option<String> {
+    let entity = match policy.resource_constraint() {
+        ResourceConstraint::Eq(entity) | ResourceConstraint::In(entity) => entity,
+        ResourceConstraint::Any | ResourceConstraint::Is(_) | ResourceConstraint::IsIn(..) => {
+            return None;
+        }
+    };
+    let id = entity.id().unescaped();
+    (id.starts_with("grn:") && id != org.as_str()).then(|| id.to_owned())
 }
 
 /// The stack a syntax tree is read on. Cedar recurses over the tree of a

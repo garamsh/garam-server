@@ -1,6 +1,6 @@
 # ADR 0456: The policy service renames and stops a stored policy, lists what each says, and answers several actions at once
 
-> Status: accepted
+> Status: accepted; amended by ADR-0462 (decision 1)
 > Date: 2026-12-28
 
 garam's contract for the permissions screen (`renameIamPolicy`,

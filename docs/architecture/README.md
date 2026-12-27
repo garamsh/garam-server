@@ -3397,3 +3397,7 @@ ADRs:
   — `/v1/me/deletion` takes the phone app's device session beside a
   browser's, its sign-in's ten minutes not renewed by a refresh; amends
   garam ADR-0420 decision 2; accepted, built
+- [0462](./adr/0462-a-list-answers-a-documents-rule-as-choices-and-names-the-resource-a-rule-is-on.md)
+  — a list answers a document's rule its choices without its body, and
+  every guardrail and permit the resource its head names; amends 0456
+  decision 1; accepted, built
