@@ -16,7 +16,6 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.link.name.role": "{name}의 역할",
   "permissions.link.name.owner": "{name}의 소유자",
   "permissions.link.name.documentShare": "문서 공유",
-  "permissions.link.name.folderShare": "폴더 공유",
   "permissions.link.name.documentListed": "문서 목록에만 보이기",
   "permissions.link.name.documentBot": "문서 봇 전용",
   "permissions.link.name.memberDefault": "구성원 기본 권한",

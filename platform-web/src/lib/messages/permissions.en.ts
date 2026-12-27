@@ -14,7 +14,6 @@ export const permissionsEn = {
   "permissions.link.name.role": "{name}'s role",
   "permissions.link.name.owner": "{name}'s owner",
   "permissions.link.name.documentShare": "Document share",
-  "permissions.link.name.folderShare": "Folder share",
   "permissions.link.name.documentListed": "Document listed only",
   "permissions.link.name.documentBot": "Document for its bot only",
   "permissions.link.name.memberDefault": "Members' default permissions",

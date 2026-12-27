@@ -32,19 +32,15 @@ export const ROLE_WORDS: Record<string, MessageKey> = {
 };
 
 // What the platform calls the rules it writes on a document, by how each
-// begins, and what the screen calls them: of one document, and where
-// the list does not say which.
+// begins (ADR-0373), and what the screen calls them: of one document, and
+// where the list does not say which. A share of a page alone is a share.
+const SHARES = ["document share ", "document page "];
 const DOCUMENT_WORDS: [string, MessageKey, MessageKey][] = [
-  [
-    "document page ",
+  ...SHARES.map((stored): [string, MessageKey, MessageKey] => [
+    stored,
     "permissions.link.name.shareOf",
     "permissions.link.name.documentShare",
-  ],
-  [
-    "document folder ",
-    "permissions.link.name.folderOf",
-    "permissions.link.name.folderShare",
-  ],
+  ]),
   [
     "document listed only",
     "permissions.link.name.listedOf",
@@ -76,6 +72,8 @@ export interface Named {
   app: (slug: string) => string;
   /** A document's title, where the caller may read the document. */
   title: (grn: string) => string | undefined;
+  /** Whether that document is a folder (ADR-0439). */
+  folder: (grn: string) => boolean;
   /** What a rule's choices are said in: what the rules name, no more. */
   names: EditorNames | undefined;
   t: Translate;
@@ -140,9 +138,12 @@ export function ruleName(policy: IamPolicy, named: Named): string {
     if (known) {
       const [, of, any] = known;
       const document = documentOf(policy);
-      return document
-        ? t(of, { title: documentWord(document, named) })
-        : t(any);
+      if (!document) return t(any);
+      const word =
+        of === "permissions.link.name.shareOf" && named.folder(document)
+          ? "permissions.link.name.folderOf"
+          : of;
+      return t(word, { title: documentWord(document, named) });
     }
   }
   const grant =
@@ -197,23 +198,40 @@ function textTerms(text: string, resource: string[], named: Named): string[] {
 }
 
 /**
- * Who a rule is about, what they may do and over what; nothing where the
- * list does not say (ADR-0427).
+ * Who a rule is about, what they may do and over what. A rule the list
+ * gives neither choices nor a text for is said as one written as code,
+ * since blank columns would not say what kind of rule it is.
  */
-export function ruleSays(
-  policy: IamPolicy,
-  named: Named,
-): RuleSays | undefined {
+export function ruleSays(policy: IamPolicy, named: Named): RuleSays {
   const link = linkOf(policy);
   if (link) return roleSays(link, named);
-  if (policy.choices) return { kind: "choices", choices: policy.choices };
-  const text = textOf(policy);
-  if (!text) return undefined;
+  if (policy.choices) {
+    const { who, where } = policy.choices;
+    return {
+      kind: "choices",
+      choices: {
+        ...policy.choices,
+        who: who.map(byName),
+        where: where.map(byName),
+      },
+    };
+  }
   const document = documentOf(policy);
   return {
     kind: "code",
-    terms: textTerms(text, document ? [document] : [], named),
+    terms: textTerms(textOf(policy), document ? [document] : [], named),
   };
+}
+
+// A share is written over what is within a document or to what is within
+// a team; a list's cell says the document or the team by name alone.
+function byName(target: Target): Target {
+  const { within, kind } = target;
+  return within &&
+    !kind &&
+    (within.type === "Iam::Document" || within.type === "Iam::Team")
+    ? { entity: within }
+    : target;
 }
 
 const targetsOf = ({ choices }: IamPolicy): Target[] =>
@@ -265,10 +283,10 @@ export async function namedIn(
         lookupCoworkFilePages(org),
       ])
     : [];
-  const titles = new Map(
+  const read = new Map(
     pages.flatMap((found) =>
       found.status === "ok"
-        ? found.data.pages.map((page) => [page.id, page.title] as const)
+        ? found.data.pages.map((page) => [page.id, page] as const)
         : [],
     ),
   );
@@ -290,7 +308,11 @@ export async function namedIn(
   const person = personNames(t, members);
   const title = (grn: string) => {
     const parsed = parseGrn(grn);
-    return parsed ? titles.get(parsed.identifier) : undefined;
+    return parsed ? read.get(parsed.identifier)?.title : undefined;
+  };
+  const folder = (grn: string) => {
+    const parsed = parseGrn(grn);
+    return parsed ? read.get(parsed.identifier)?.sheet.folder === true : false;
   };
   const thing = (grn: string) => {
     const parsed = parseGrn(grn);
@@ -330,5 +352,5 @@ export async function namedIn(
           catalogue: [],
         }
       : undefined;
-  return { t, app, person, title, thing, names };
+  return { t, app, person, title, folder, thing, names };
 }
