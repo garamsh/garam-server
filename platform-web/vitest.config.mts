@@ -10,6 +10,7 @@ const domTs = [
   "src/features/orgs/__tests__/cowork-comments.test.ts",
   "src/features/orgs/__tests__/cowork-port.test.ts",
   "src/features/orgs/__tests__/cowork-reads.test.ts",
+  "src/features/orgs/__tests__/cowork-stream.test.ts",
   "src/hooks/__tests__/use-mobile.test.ts",
   "src/lib/__tests__/theme.test.ts",
   "src/lib/__tests__/unsent-action.test.ts",
