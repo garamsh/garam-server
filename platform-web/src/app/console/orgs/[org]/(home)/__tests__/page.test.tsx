@@ -281,6 +281,11 @@ describe("Home", () => {
       recent: [
         coworkPage({ id: "r", title: "A room", kind: "chat_room" }),
         coworkPage({
+          id: "t",
+          title: "Thrown away",
+          trashedAt: "2026-12-21T01:00:00Z",
+        }),
+        coworkPage({
           id: "f",
           title: "prices.pdf",
           kind: "file",
@@ -347,6 +352,9 @@ describe("Home", () => {
       http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
         problem(404, "not_found", "no such route"),
       ),
+      http.get(`${API_URL}/v1/me/chat-cards`, () =>
+        problem(403, "permission_denied", "no"),
+      ),
     );
     const { container, thrown } = await shown();
 
@@ -364,6 +372,15 @@ describe("Home", () => {
     expect(container.querySelector('[role="alert"]')).not.toBeNull();
     expect(rows(container, "Recent documents")).toHaveLength(1);
     expect(thrown).toEqual([]);
+  });
+
+  it("stays, saying so, where nothing is there but a read went unanswered", async () => {
+    answer();
+    server.use(http.get(`${BASE}/chat`, () => HttpResponse.error()));
+    const { container, thrown } = await shown();
+
+    expect(thrown).toEqual([]);
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
   });
 
   it("answers not found for an organization the caller cannot read", async () => {
