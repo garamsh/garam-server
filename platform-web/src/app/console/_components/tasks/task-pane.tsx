@@ -37,6 +37,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { useStatuses } from "../use-statuses";
 import { PartyFace } from "./party-face";
+import { RowsLoading } from "./rows-loading";
 
 import { useCoworkEnv } from "../cowork/env";
 import { coworkHref } from "../cowork/links";
@@ -151,8 +152,11 @@ export function TaskPane({
 }: {
   org: string;
   page: string;
-  /** The task as the list had it, until this reads it. */
-  seen: Task;
+  /**
+   * The task as the list had it, until this reads it; none where the
+   * address named a task no list holds.
+   */
+  seen?: Task;
   /** The signed-in person's GRN. */
   person: string;
   /** Whether what opened this is gone from sight, and its focus. */
@@ -231,23 +235,34 @@ export function TaskPane({
   };
 
   if (!task) {
+    const unread = stands === undefined;
     return (
       <>
         <header className="flex min-h-18 items-center border-b px-4 md:hidden">
           {back}
         </header>
-        <div className="flex flex-col items-start gap-2 px-8 py-9 max-md:px-4">
-          <p role="note" className="text-sm text-muted-foreground">
-            {t(stands === "plain" ? "tasks.notTask" : "cowork.task.task.shut")}
-          </p>
-          {stands === "plain" && (
-            <Button asChild variant="outline" size="sm">
-              <IntentLink href={coworkHref(org, page)}>
-                {t("tasks.openInCowork")}
-              </IntentLink>
-            </Button>
-          )}
-        </div>
+        {unread && !found.failure ? (
+          <RowsLoading />
+        ) : (
+          <div className="flex flex-col items-start gap-2 px-8 py-9 max-md:px-4">
+            <p role="note" className="text-sm text-muted-foreground">
+              {t(
+                unread
+                  ? "cowork.task.task.unread"
+                  : stands === "plain"
+                    ? "tasks.notTask"
+                    : "cowork.task.task.shut",
+              )}
+            </p>
+            {stands === "plain" && (
+              <Button asChild variant="outline" size="sm">
+                <IntentLink href={coworkHref(org, page)}>
+                  {t("tasks.openInCowork")}
+                </IntentLink>
+              </Button>
+            )}
+          </div>
+        )}
       </>
     );
   }

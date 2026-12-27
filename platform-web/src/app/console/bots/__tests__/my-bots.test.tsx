@@ -205,11 +205,14 @@ test("a profile is named by the address and deletes its bot", async () => {
 
   expect(sent).toEqual([{ bot: "pb-1", pc: "pc-a" }]);
   expect(screen.queryByRole("complementary")).toBeNull();
+  // Closing goes back over the step opening it added.
+  await after(10);
   expect(window.location.search).toBe("");
 });
 
 test("an address that names a bot opens its profile", () => {
-  render(<MyBots bots={twins} open="pb-2" />);
+  window.history.replaceState(null, "", "/console/bots?bot=pb-2");
+  render(<MyBots bots={twins} />);
   expect(screen.getByRole("complementary").textContent).toContain("desk");
 });
 

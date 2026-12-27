@@ -1,4 +1,4 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, screen, within, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -17,9 +17,10 @@ vi.mock("@/lib/locale-server", () => ({
 }));
 
 // The Inbox drawn around the mail opens rows through the router.
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   useRouter: () => ({ push: () => {}, refresh: () => {} }),
   usePathname: () => "/console/inbox",
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 const params = { params: Promise.resolve({ org: "acme" }) };
@@ -199,6 +200,7 @@ describe("the mail an administrator sent to every member", () => {
     answer([mail("m1", "acme", "Welcome")]);
 
     // Awaited in `act`: the mail arrives under a Suspense of its own.
+    window.history.replaceState(null, "", "?tab=notices");
     await act(async () => {
       await renderServerComponent(
         OrgMailPage({
@@ -220,6 +222,7 @@ describe("the mail an administrator sent to every member", () => {
       mail("m2", "acme", "Office closed"),
     ]);
 
+    window.history.replaceState(null, "", "?tab=notices");
     await act(async () => {
       await renderServerComponent(
         OrgMailPage({
@@ -242,6 +245,7 @@ describe("the mail an administrator sent to every member", () => {
     answerTasks([]);
     answer([mail("m1", "acme", "Welcome")]);
 
+    window.history.replaceState(null, "", "?tab=notices");
     await act(async () => {
       await renderServerComponent(
         OrgMailPage({
@@ -262,7 +266,7 @@ describe("the mail an administrator sent to every member", () => {
     await userEvent.click(
       within(pane).getByRole("button", { name: "Back to the list" }),
     );
-    expect(within(pane).queryByRole("heading")).toBeNull();
+    await waitFor(() => expect(within(pane).queryByRole("heading")).toBeNull());
   });
 
   it("closes an open mail when the lists are narrowed to another organization", async () => {
@@ -270,6 +274,7 @@ describe("the mail an administrator sent to every member", () => {
     answerTasks([coworkTask({ page: "p1", title: "Sign off" })]);
     answer([mail("m1", "globex", "Welcome")]);
 
+    window.history.replaceState(null, "", "?tab=notices");
     await act(async () => {
       await renderServerComponent(
         OrgMailPage({
@@ -295,6 +300,7 @@ describe("the mail an administrator sent to every member", () => {
       ),
     );
 
+    window.history.replaceState(null, "", "?tab=notices");
     await act(async () => {
       await renderServerComponent(
         OrgMailPage({
@@ -326,6 +332,7 @@ describe("the mail an administrator sent to every member", () => {
       ),
     );
 
+    window.history.replaceState(null, "", "?tab=notices");
     await act(async () => {
       await renderServerComponent(
         OrgMailPage({
@@ -580,6 +587,7 @@ describe("a bot's question in the Inbox", () => {
         HttpResponse.json({ cards }),
       ),
     );
+    window.history.replaceState(null, "", "?tab=notices");
     await act(async () => {
       await renderServerComponent(
         OrgMailPage({
@@ -638,6 +646,7 @@ describe("a bot's question in the Inbox", () => {
         }),
       ),
     );
+    window.history.replaceState(null, "", "?tab=notices");
     await act(async () => {
       await renderServerComponent(
         OrgMailPage({

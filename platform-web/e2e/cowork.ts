@@ -132,3 +132,11 @@ export const readComments = (seed: Seed, id: string) =>
 /** Moves a page to the trash. */
 export const trash = (seed: Seed, id: string) =>
   call<Page>(seed, "DELETE", `/pages/${id}`);
+
+/** A task of the seeded organization, waiting for `assignee`. */
+export const makeTask = (seed: Seed, title: string, assignee: string) =>
+  call<unknown>(seed, "POST", "/tasks", {
+    title,
+    forOwner: false,
+    assignee,
+  });

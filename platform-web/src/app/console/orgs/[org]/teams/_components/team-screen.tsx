@@ -4,6 +4,7 @@ import { useTeamSeats } from "@garam/design/seats/team-seats.tsx";
 import { TeamsProvider, type TeamsEnv } from "@garam/design/teams/env.tsx";
 import type { TeamsPort } from "@garam/design/teams/port.ts";
 import { TeamsScreen, type TeamsPart } from "@garam/design/teams/teams.tsx";
+import { onHandedChange, putHanded } from "@garam/design/hooks/use-handed";
 import type { Word } from "@garam/design/teams/words.ts";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo } from "react";
@@ -23,6 +24,7 @@ import {
 import type { CoworkPerson } from "@/features/orgs";
 import { slugFromGrn } from "@/lib/grn";
 import type { Translate } from "@/lib/messages";
+import { writeAddress } from "@/hooks/use-address";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { seatsEnv, seatsPort } from "../../../../_components/seats/seats-port";
@@ -149,6 +151,21 @@ const QUERIES: Record<TeamsPart, string> = {
   bots: "?view=list&kind=bot",
 };
 
+// The open team's tab, `?tab=`. The team's page holds it itself, so it
+// is put in from the address, and heard where a press changes it there.
+function useTeamTab(team: string | undefined, asked: string | null) {
+  const tab = asked === "skills" ? "skills" : "members";
+  useEffect(() => {
+    if (!team) return;
+    const name = `team.tab ${team}`;
+    putHanded(name, tab);
+    return onHandedChange((changed, value) => {
+      if (changed !== name) return;
+      writeAddress({ tab: value === "skills" ? "skills" : null }, "push");
+    });
+  }, [team, tab]);
+}
+
 /**
  * The organization's Teams screen (garam ADR-0398), the one the desktop
  * draws too. The open team and the view are kept in the address.
@@ -178,6 +195,7 @@ export function TeamScreen({
   const base = orgHref(org, "teams");
   const below = path.startsWith(`${base}/`) && path.slice(base.length + 1);
   const team = below ? decodeURIComponent(below) : undefined;
+  useTeamTab(team, query.get("tab"));
   const bots = useMemo(() => new Map<string, ScreenBot>(), []);
   const port = useMemo(() => teamsPort(translate, bots), [translate, bots]);
   const giveTask = useMemo(

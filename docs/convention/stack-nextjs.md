@@ -24,6 +24,7 @@ below that names no version holds for these.
 - 11. `proxy.ts` (v16+) / `middleware.ts`
 - 12. Testing — three layers, two locations
 - 13. Feature entry points and file naming
+- 14. The address follows the view
 
 ## 0. Folder & file naming
 
@@ -345,3 +346,23 @@ the shape of the barrel is the cause.
 - Server Action: `<verb>-<noun>.ts` with `'use server'`.
 - Test: `*.test.ts(x)` inside `__tests__/`.
 
+
+## 14. The address follows the view
+
+When the body changes to other content, the address changes with it:
+a tab, a way of viewing, an opened item, a detail beside the page, a
+settings section, search results. Back returns to what was just shown;
+reload and a shared link come to the same view, and Back restores the
+scroll position and the chosen item.
+
+- **Push** for other content. **Replace** for what changes a little at
+  a time (sort, filter, search words). A confirm dialog, a menu, a
+  fold, a notice and a form being written leave the address alone.
+- What navigates is an `<a href>` (`Link`), so it opens in a new tab.
+- A view drawn from data already read moves the address with the
+  history calls and asks the server nothing.
+- Use `hooks/use-address.ts`, and `components/address-tabs.tsx` for
+  tabs. No screen listens for `popstate` of its own.
+- No secret, content or email address goes into the address. The
+  server decides permission as before, and an unknown value shows the
+  default view.
