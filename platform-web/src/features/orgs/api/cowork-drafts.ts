@@ -28,6 +28,10 @@ export const CONFIRM_AFTER_MS = 60_000;
 const ASK_AGAIN_MS = 15_000;
 // How long sign-out waits for a write to end before it deletes anyway.
 const SIGN_OUT_WAIT_MS = 3_000;
+// How long sign-out waits for the deletion itself.
+export const SIGN_OUT_LIMIT_MS = 5_000;
+// Set while a sign-out's deletion is not known to be done.
+const UNDELETED = "garam-cowork-drafts:signed-out";
 
 // Held shared by each write and alone by sign-out.
 const ALL = "garam-cowork-drafts";
@@ -46,6 +50,30 @@ function tell(ended: Ended) {
   channel.close();
 }
 
+// Storage a browser refuses leaves the deletion unmarked.
+function undeleted(set?: boolean): boolean {
+  try {
+    if (set === true) localStorage.setItem(UNDELETED, "1");
+    if (set === false) localStorage.removeItem(UNDELETED);
+    return localStorage.getItem(UNDELETED) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Says whose sign-in another tab, or this one, last loaded the console
+ * for. The tabs of a browser share one session, so a tab that holds
+ * another person's writing has to let it go.
+ */
+export function watchAccount(saw: (account: string) => void): () => void {
+  const channel = new BroadcastChannel(CHANNEL);
+  channel.onmessage = (event: MessageEvent<Ended>) => {
+    if (event.data.account !== null) saw(event.data.account);
+  };
+  return () => channel.close();
+}
+
 /** Takes a record's lock for as long as the tab, where no tab has it. */
 function hold(id: string): Promise<(() => void) | null> {
   return new Promise((taken, failed) => {
@@ -60,7 +88,8 @@ function hold(id: string): Promise<(() => void) | null> {
 
 /**
  * A refusal of a page, or of the organization's key where `page` is "":
- * the first is noted, and one a minute or more later deletes.
+ * the first is noted, and one a minute or more later deletes. Answers
+ * whether it did.
  */
 async function refused(
   stores: Stores,
@@ -74,15 +103,16 @@ async function refused(
   );
   if (!first) {
     stores.refusals.put({ user, org, page, at: Date.now() });
-    return;
+    return false;
   }
-  if (Date.now() - first.at < CONFIRM_AFTER_MS) return;
+  if (Date.now() - first.at < CONFIRM_AFTER_MS) return false;
   for (const r of await allRecords(stores)) {
     if (r.user === user && r.org === org && (!page || r.page === page)) {
       stores.records.delete(r.id);
     }
   }
   stores.refusals.delete(at);
+  return true;
 }
 
 /** One person's unsaved writing in one organization. */
@@ -96,13 +126,12 @@ export function createDraftStore(user: string, org: string): DraftStore {
     held.get(id)?.();
     held.delete(id);
   };
+  // The same person signed in again takes the store up again.
   const end = ({ account }: Ended) => {
-    if (account === user) return;
-    ended = true;
+    ended = account !== user;
+    if (!ended) return;
     key = null;
     for (const id of held.keys()) release(id);
-    enders.delete(end);
-    channel.close();
   };
   const channel = new BroadcastChannel(CHANNEL);
   channel.onmessage = (event: MessageEvent<Ended>) => end(event.data);
@@ -215,14 +244,23 @@ export function createDraftStore(user: string, org: string): DraftStore {
           if (!lock) continue;
           held.set(r.id, lock);
         }
+        // The tab that held it may have written it, or dropped it, since
+        // it was listed.
+        const now = await inDb(({ records }) =>
+          asked(records.get(r.id) as IDBRequest<DraftRecord | undefined>),
+        );
+        if (!now) {
+          release(r.id);
+          continue;
+        }
         try {
           const draft = (await open(
             secret,
-            r,
-            r.iv,
-            r.sealed,
+            now,
+            now.iv,
+            now.sealed,
           )) as KeptWriting["draft"];
-          taken.push({ id: r.id, page, version: r.version, draft });
+          taken.push({ id: r.id, page, version: now.version, draft });
         } catch {
           await this.drop(r.id);
         }
@@ -251,33 +289,42 @@ export function createDraftStore(user: string, org: string): DraftStore {
     },
 
     async access(page, writes) {
-      await inDb(async (stores) => {
-        if (writes) stores.refusals.delete([user, org, page]);
-        else await refused(stores, user, org, page);
+      const deleted = await inDb(async (stores) => {
+        if (!writes) return refused(stores, user, org, page);
+        stores.refusals.delete([user, org, page]);
+        return false;
       });
+      // The answer is for screens that ask whether the writing went; the
+      // port's type names none yet.
+      return deleted as unknown as void;
     },
   };
 }
 
 /**
- * Every load of the console: deletes what another account left here and
- * the records and refusals past their seven days.
+ * Every load of the console: deletes what another account left here,
+ * what a sign-out could not, and the records and refusals past their
+ * seven days.
  */
 export async function sweepDrafts(user: string): Promise<void> {
   tell({ account: user });
+  const all = undeleted();
   try {
     await inDb(async (stores) => {
       stores.meta.put(user, "account");
       const since = Date.now() - KEPT_FOR_MS;
       for (const r of await allRecords(stores)) {
-        if (r.user !== user || r.at < since) stores.records.delete(r.id);
+        if (all || r.user !== user || r.at < since) {
+          stores.records.delete(r.id);
+        }
       }
       for (const r of await allRefusals(stores)) {
-        if (r.user !== user || r.at < since) {
+        if (all || r.user !== user || r.at < since) {
           stores.refusals.delete([r.user, r.org, r.page]);
         }
       }
     });
+    if (all) undeleted(false);
   } catch {
     // A browser that keeps nothing for this site has nothing to delete.
   }
@@ -285,25 +332,39 @@ export async function sweepDrafts(user: string): Promise<void> {
 
 /**
  * Sign-out: every tab drops its key and writes no more, and then all of
- * it is deleted. Answers when that is done.
+ * it is deleted. Answers when that is done, or after a while where the
+ * database does not answer: the next console load deletes it then.
  */
 export async function dropDrafts(): Promise<void> {
   tell({ account: null });
-  const clear = () =>
-    inDb(async ({ records, meta, refusals }) => {
+  undeleted(true);
+  const clear = async () => {
+    await inDb(async ({ records, meta, refusals }) => {
       records.clear();
       refusals.clear();
       meta.delete("account");
     });
-  try {
-    await navigator.locks.request(
-      ALL,
-      { signal: AbortSignal.timeout(SIGN_OUT_WAIT_MS) },
-      clear,
-    );
-  } catch {
-    // A write that does not end, or a browser without locks: delete
-    // anyway, and sign out whatever the database says.
-    await clear().catch(() => undefined);
-  }
+    undeleted(false);
+  };
+  const cleared = async () => {
+    try {
+      await navigator.locks.request(
+        ALL,
+        { signal: AbortSignal.timeout(SIGN_OUT_WAIT_MS) },
+        clear,
+      );
+    } catch {
+      // A write that does not end, or a browser without locks: delete
+      // anyway, and sign out whatever the database says.
+      await clear().catch(() => undefined);
+    }
+  };
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    cleared(),
+    new Promise<void>((done) => {
+      limit = setTimeout(done, SIGN_OUT_LIMIT_MS);
+    }),
+  ]);
+  clearTimeout(limit);
 }

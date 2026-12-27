@@ -16,6 +16,7 @@ import {
   createDraftStore,
   createFilePort,
   sweepDrafts,
+  watchAccount,
   type WebCoworkPort,
 } from "@/features/orgs/actions";
 import { browserTimeZone, DEFAULT_TIME_ZONE } from "@/lib/time-zone";
@@ -114,6 +115,20 @@ export function CoworkKeeper({ user }: { user: string | null }) {
   const router = useRouter();
   const location = useConsoleLocation();
   const org = location.kind === "org" ? location.org : undefined;
+  // Another tab's sign-in is this one's too: what was written here as
+  // someone else is not sent under it.
+  useEffect(
+    () =>
+      watchAccount((account) => {
+        const others = [...ports.values()].some(
+          (held) => held.user && held.user !== account,
+        );
+        if (!others) return;
+        dropPorts(account);
+        router.refresh();
+      }),
+    [router],
+  );
   // Drops every screen the browser remembers.
   useEffect(() => watchLoss(() => router.refresh()), [router]);
   useEffect(() => {

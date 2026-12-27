@@ -1,7 +1,9 @@
 import "fake-indexeddb/auto";
 
 import type { KeptWriting } from "@garam/design/cowork/port/port.ts";
-import { IDBFactory } from "fake-indexeddb";
+import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
+import { NextRequest } from "next/server";
+import { getRewrittenUrl } from "next/experimental/testing/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import {
@@ -16,8 +18,12 @@ import {
   dropDrafts,
   KEPT_FOR_MS,
   RECORD_LIMIT,
+  SIGN_OUT_LIMIT_MS,
   sweepDrafts,
+  watchAccount,
 } from "../api/cowork-drafts";
+
+import { proxy } from "@/proxy";
 
 const KEY = btoa("k".repeat(32));
 const MINUTE = 60_000;
@@ -33,6 +39,13 @@ const asks = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
 
 beforeEach(async () => {
   globalThis.indexedDB = new IDBFactory();
+  // Node has the global and no storage behind it.
+  const local = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => local.get(k) ?? null,
+    setItem: (k: string, v: string) => void local.set(k, v),
+    removeItem: (k: string) => void local.delete(k),
+  });
   answers = 200;
   now = Date.UTC(2026, 0, 1);
   vi.spyOn(Date, "now").mockImplementation(() => now);
@@ -99,10 +112,13 @@ async function leftOver(id: string, page = "p1", org = "acme") {
 it("asks for the key of the organization and holds it unreadable", async () => {
   const got = await fetchDraftKey("acme");
 
-  expect(asks).toHaveBeenCalledWith(
-    "/api/orgs/acme/cowork/draft-key",
-    expect.objectContaining({ method: "POST", cache: "no-store" }),
+  const [url, init] = asks.mock.calls[0]!;
+  expect(init).toMatchObject({ method: "POST", cache: "no-store" });
+  // Where the console's proxy takes that address is the server's route.
+  const to = getRewrittenUrl(
+    proxy(new NextRequest(new URL(url, "http://localhost:3000"))),
   );
+  expect(new URL(to!).pathname).toBe("/v1/orgs/acme/cowork/draft-key");
   expect(got.key?.extractable).toBe(false);
 });
 
@@ -378,4 +394,153 @@ it("lists the pages with writing, newest first, and discards one", async () => {
 
   await store.discard("p2");
   expect(await ids()).toEqual(["r1"]);
+});
+
+it("opens what a record holds once it has its lock", async () => {
+  await leftOver("r1");
+  const request = navigator.locks.request.bind(navigator.locks) as (
+    ...args: unknown[]
+  ) => Promise<unknown>;
+  const newer = createDraftStore("alice", "acme");
+  let written = false;
+  vi.spyOn(navigator.locks, "request").mockImplementation(async (...args) => {
+    // The tab that held it writes once more, and goes.
+    if (args[0] === "garam-cowork-draft:r1" && !written) {
+      written = true;
+      await newer.keep({ ...writing("r1", "p1", "later"), version: 4 });
+      await tabsGone();
+    }
+    return request(...args);
+  });
+
+  expect(await createDraftStore("alice", "acme").take("p1")).toEqual([
+    { ...writing("r1", "p1", "later"), version: 4 },
+  ]);
+});
+
+it("fails a transaction with the error it was aborted for", async () => {
+  await leftOver("r1");
+  const [record] = await stored();
+
+  await expect(
+    inDb(async ({ records }) => {
+      records.add(record);
+    }),
+  ).rejects.toMatchObject({ name: "ConstraintError" });
+});
+
+it("says full where the database has no room left", async () => {
+  const put = IDBObjectStore.prototype.put;
+  vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+    this: IDBObjectStore,
+    ...args
+  ) {
+    const request = put.apply(this, args);
+    if (this.name === "records") {
+      // As a browser ends a transaction past its quota.
+      (this.transaction as unknown as { _abort(name: string): void })._abort(
+        "QuotaExceededError",
+      );
+    }
+    return request;
+  });
+
+  expect(await createDraftStore("alice", "acme").keep(writing("r1"))).toBe(
+    "full",
+  );
+});
+
+it("keeps nothing and signs out where there are no web locks", async () => {
+  await leftOver("r1");
+  vi.spyOn(navigator, "locks", "get").mockReturnValue(
+    undefined as unknown as LockManager,
+  );
+
+  expect(await createDraftStore("alice", "acme").keep(writing("r2"))).toBe(
+    "off",
+  );
+  await dropDrafts();
+  expect(await ids()).toEqual([]);
+});
+
+it("deletes at the next load what a sign-out could not", async () => {
+  await leftOver("r1");
+  const real = globalThis.indexedDB;
+  vi.stubGlobal("indexedDB", {
+    open: () => {
+      throw new DOMException("", "UnknownError");
+    },
+  });
+
+  await dropDrafts();
+  vi.stubGlobal("indexedDB", real);
+  expect(await ids()).toEqual(["r1"]);
+
+  await sweepDrafts("alice");
+  expect(await ids()).toEqual([]);
+
+  await leftOver("r2");
+  await sweepDrafts("alice");
+  expect(await ids()).toEqual(["r2"]);
+});
+
+it("signs out though the database never answers", async () => {
+  await leftOver("r1");
+  const real = globalThis.indexedDB;
+  const hung: { onerror?: () => void; error: Error }[] = [];
+  vi.stubGlobal("indexedDB", {
+    open: () => {
+      hung.push({ error: new Error("closed") });
+      return hung.at(-1)!;
+    },
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+  let out = false;
+  const signedOut = dropDrafts().then(() => (out = true));
+  await vi.advanceTimersByTimeAsync(SIGN_OUT_LIMIT_MS);
+  vi.useRealTimers();
+  await signedOut;
+  expect(out).toBe(true);
+
+  // Lets the deletion left waiting end, with the lock it holds.
+  hung.forEach((request) => request.onerror?.());
+  vi.stubGlobal("indexedDB", real);
+  await sweepDrafts("alice");
+  expect(await ids()).toEqual([]);
+});
+
+it("is written again by the same person signed in again", async () => {
+  const store = createDraftStore("alice", "acme");
+  await store.keep(writing("r1"));
+
+  await dropDrafts();
+  expect(await store.keep(writing("r1"))).toBe("off");
+
+  // Signing out failed after the deletion, or succeeded and was undone.
+  await sweepDrafts("alice");
+  await vi.waitFor(async () =>
+    expect(await store.keep(writing("r1"))).toBe("kept"),
+  );
+});
+
+it("says which account another tab loaded for, and no sign-out", async () => {
+  const saw = vi.fn();
+  const stop = watchAccount(saw);
+
+  await dropDrafts();
+  await sweepDrafts("bora");
+
+  await vi.waitFor(() => expect(saw.mock.calls).toEqual([["bora"]]));
+  stop();
+});
+
+it("says whether a refusal deleted what it kept", async () => {
+  await leftOver("r1");
+  const store = createDraftStore("alice", "acme");
+
+  expect(await store.access("p1", false)).toBe(false);
+  now += MINUTE;
+  expect(await store.access("p1", false)).toBe(true);
+  expect(await store.access("p1", true)).toBe(false);
 });

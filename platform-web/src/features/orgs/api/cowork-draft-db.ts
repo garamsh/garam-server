@@ -67,7 +67,9 @@ export async function inDb<T>(
     });
     const done = new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
-      tx.onabort = tx.onerror = () => reject(tx.error!);
+      // An error event comes before the transaction has its error: the
+      // abort that follows has it.
+      tx.onabort = () => reject(tx.error!);
     });
     const [value] = await Promise.all([
       work({

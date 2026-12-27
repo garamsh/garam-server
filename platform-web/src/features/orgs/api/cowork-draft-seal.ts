@@ -24,7 +24,7 @@ export type DraftKey =
 export async function fetchDraftKey(org: string): Promise<DraftKey> {
   try {
     const reply = await fetch(
-      `/api/orgs/${encodeURIComponent(org)}/cowork/draft-key`,
+      `/api/v1/orgs/${encodeURIComponent(org)}/cowork/draft-key`,
       {
         method: "POST",
         credentials: "same-origin",

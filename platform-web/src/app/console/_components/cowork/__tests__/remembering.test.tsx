@@ -140,4 +140,23 @@ describe("what a tab remembers of a page", () => {
     expect(portFor("ann", "acme")).not.toBe(port);
     expect(at.refresh).toHaveBeenCalled();
   });
+
+  it("is dropped where another tab signs another person in", async () => {
+    at.path = "/console";
+    render(<CoworkKeeper user="ann" />);
+    const port = portFor("ann", "acme");
+    const tab = new BroadcastChannel("garam-cowork-drafts");
+
+    // A sign-out alone keeps what was written for the same person.
+    tab.postMessage({ account: null });
+    tab.postMessage({ account: "ann" });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(portFor("ann", "acme")).toBe(port);
+    at.refresh.mockClear();
+
+    tab.postMessage({ account: "ben" });
+    await vi.waitFor(() => expect(at.refresh).toHaveBeenCalled());
+    expect(portFor("ann", "acme")).not.toBe(port);
+    tab.close();
+  });
 });
