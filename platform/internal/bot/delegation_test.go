@@ -167,8 +167,14 @@ func newClusterFixtureAt(t *testing.T, level int) *clusterFixture {
 	id, err := workload.NewIdentity(workload.KindKubernetes, clusterIssuer, clusterAccount,
 		jwks(t, workloadKey, workloadKeyID))
 	require.NoError(t, err)
+	// Only a level-two deployment takes a scope.
+	scope := ""
+	if level == app.LevelBound {
+		scope = `,"scope":["codehub:repo.read","codehub:repo.write","codehub:repo.propose"]`
+	}
 	deployments, err := app.ParseDeployments([]byte(
-		`{"codehub":{"server":"https://codehub.example","audience":"` + codehubAudience + `","level":` + strconv.Itoa(level) + `}}`))
+		`{"codehub":{"server":"https://codehub.example","audience":"` + codehubAudience + `","level":` + strconv.Itoa(level) +
+			scope + `}}`))
 	require.NoError(t, err)
 	f := &clusterFixture{
 		store: &delegationStore{deviceKey: deviceKey, identity: &id, spent: map[string]bool{},
@@ -296,6 +302,24 @@ func TestMintDelegation_OwnedByAnOrganizationGoesOnlyToALevelTwoDeployment(t *te
 		assert.Empty(t, f.issuer.issued, "level %d signs nothing", level)
 		assert.Empty(t, f.store.spent, "level %d spends nothing", level)
 	}
+}
+
+// TestMintDelegation_ADeploymentWithNoScopeSignsNothing holds ADR-0431
+// decision 5: a deployment that says no scope gives a cluster's bot
+// none of its app's actions.
+func TestMintDelegation_ADeploymentWithNoScopeSignsNothing(t *testing.T) {
+	f := newClusterFixture(t)
+	deployments, err := app.ParseDeployments([]byte(
+		`{"codehub":{"server":"https://codehub.example","audience":"` + codehubAudience + `","level":2}}`))
+	require.NoError(t, err)
+	svc := bot.NewService(f.store, f.store, nil, nil, bot.Config{
+		TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: f.hosts,
+		Deployments: deployments, Installations: f.store, Delegations: f.issuer,
+		GaramAudience: garamAudience, Now: func() time.Time { return now },
+	})
+	_, err = svc.MintDelegation(context.Background(), f.exchange(t))
+	require.ErrorIs(t, err, bot.ErrScopeRefused)
+	assert.Empty(t, f.issuer.issued)
 }
 
 // TestMintDelegation_AcceptsAJWTSVIDWhereTheRegistrationRecordedOne is
@@ -483,6 +507,9 @@ func TestMintDelegation_Refuses(t *testing.T) {
 		{"a deployment the declaration does not name", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
 			f.store.manifest = naming("elsewhere.test")
 		}, bot.ErrServiceAudienceRefused, true},
+		{"a deployment whose app was since uninstalled", func(_ *testing.T, f *clusterFixture, _ *bot.DelegationExchange) {
+			f.store.installed = false
+		}, bot.ErrServiceAudienceRefused, true},
 		// Check 5: each scope is an action of that service.
 		{"no scope", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
 			e.Scope = " "
@@ -492,6 +519,9 @@ func TestMintDelegation_Refuses(t *testing.T) {
 		}, bot.ErrScopeRefused, true},
 		{"an action no bot may ask", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
 			e.Scope = "codehub:repo.read codehub:repo.secrets"
+		}, bot.ErrScopeRefused, true},
+		{"an action outside the deployment's scope", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
+			e.Scope = "codehub:repo.read codehub:repo.delete"
 		}, bot.ErrScopeRefused, true},
 		{"a name the catalogue does not hold", func(_ *testing.T, _ *clusterFixture, e *bot.DelegationExchange) {
 			e.Scope = "codehub:repo.everything"

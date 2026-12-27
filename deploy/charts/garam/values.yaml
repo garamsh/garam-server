@@ -354,8 +354,12 @@ identity:
     key: service-keys.json
   # Where the platform's apps run, by app slug, each a `server` (an
   # https URL) and the `audience` its tokens carry, such as
-  # {codehub: {server: https://codehub.example.com, audience: codehub}}.
-  # Read by `serve machine` (ADR-0207), and by it and `serve api` for
+  # {codehub: {server: https://codehub.example.com, audience: codehub,
+  # level: 2, scope: ["codehub:repo.read", "codehub:repo.write",
+  # "codehub:repo.propose"]}}. `scope` is what a bot's service of the
+  # app is filled with and exchanges inside; a deployment with none is
+  # no bot's service. Read by `serve machine` (ADR-0207), and by it and
+  # `serve api`, which fills a declaration's services from it and takes
   # the hosts a Listed organization's bots reach (ADR-0431). Empty
   # registers none.
   appDeployments: {}

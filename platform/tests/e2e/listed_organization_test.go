@@ -18,7 +18,8 @@ import (
 // the connector.
 func TestListedOrganization_BothServersKeepTheAppsHosts(t *testing.T) {
 	bin, env, c, tokenURL, slug := startFixtureStack(t,
-		`GARAM_APP_DEPLOYMENTS={"codehub":{"server":"https://codehub.example.com","audience":"codehub"}}`)
+		`GARAM_APP_DEPLOYMENTS={"codehub":{"server":"https://codehub.example.com","audience":"codehub",`+
+			`"level":2,"scope":["codehub:repo.read"]}}`)
 	code, minted := clusterFixture(t, bin, env, "mint-token")
 	require.Equal(t, 0, code, "%v", minted)
 	record := minted["cluster"].(string)
@@ -33,14 +34,19 @@ func TestListedOrganization_BothServersKeepTheAppsHosts(t *testing.T) {
 	status, body := api.do(http.MethodPatch, "/v1/orgs/"+slug, session, `{"botInternet":"listed","botHosts":["a.example.com"]}`)
 	require.Equal(t, http.StatusOK, status, body)
 
-	declare := func(id, host string) (int, map[string]any) {
-		return declareBot(t, bin, env, record, id, `"permissions":{"services":[{"name":"codehub","server":"https://`+host+
-			`","audience":"codehub","scope":["codehub:repo.read"]}]}`)
+	declare := func(id, permissions string) (int, map[string]any) {
+		return declareBot(t, bin, env, record, id, `"permissions":{`+permissions+`}`)
 	}
-	code, refused := declare("e2e-other", "other.example.net")
+	// A tool's server is the client's to name, so the host check is what
+	// refuses one the organization does not list.
+	code, refused := declare("e2e-tool", `"tools":[{"name":"hub","server":"https://other.example.net/mcp"}]`)
 	assert.NotEqual(t, 0, code, "%v", refused)
 	assert.Contains(t, refused["message"], "other.example.net")
-	code, placed := declare("e2e-bot", "codehub.example.com")
+	// A service's server is garam's, refused before the hosts are read.
+	code, refused = declare("e2e-other", `"services":[{"name":"codehub","server":"https://other.example.net"}]`)
+	assert.NotEqual(t, 0, code, "%v", refused)
+	assert.Contains(t, refused["message"], "garam's")
+	code, placed := declare("e2e-bot", `"services":[{"name":"codehub"}]`)
 	require.Equal(t, 0, code, "%v", placed)
 
 	status, page, _ := c.poll(actor, "", 0)
