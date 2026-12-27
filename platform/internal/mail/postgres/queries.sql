@@ -11,15 +11,6 @@ SELECT EXISTS (SELECT 1 FROM mail_suppressions WHERE address_hash = $1);
 -- name: Allow :execrows
 DELETE FROM mail_suppressions WHERE address_hash = $1;
 
--- name: RecordSignInAddress :exec
-INSERT INTO sign_in_addresses (user_grn, address_hash, recorded_at)
-VALUES ($1, $2, $3)
-ON CONFLICT (user_grn) DO UPDATE
-SET address_hash = EXCLUDED.address_hash, recorded_at = EXCLUDED.recorded_at;
-
--- name: ForgetSignInAddress :exec
-DELETE FROM sign_in_addresses WHERE user_grn = $1;
-
 -- Serializes one organization's sends, so two requests never both read
 -- a count one below the bound.
 -- name: LockOrgSends :exec

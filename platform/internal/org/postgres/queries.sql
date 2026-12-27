@@ -584,9 +584,11 @@ UPDATE invitations SET accepted_by = sqlc.arg('accepted_by')
 WHERE token_hash = sqlc.arg('token_hash') AND accepted_by IS NULL
   AND accepted_at = sqlc.arg('claimed_at');
 
--- The verified address a user signs in with, as its hash (ADR-0359).
--- name: SignInAddress :one
-SELECT address_hash FROM sign_in_addresses WHERE user_grn = $1;
+-- The addresses a user's ways to sign in verified, as hashes (ADR-0359).
+-- One Apple gave is nobody's mailbox to invite.
+-- name: SignInAddresses :many
+SELECT address_hash::bytea AS address_hash FROM user_sign_ins
+WHERE user_grn = $1 AND address_hash IS NOT NULL AND NOT address_relayed;
 
 -- Matches only the claim taken at claimed_at, so it undoes no other
 -- holder's claim and never an accepted invitation.

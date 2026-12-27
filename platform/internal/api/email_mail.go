@@ -37,12 +37,12 @@ func codeMessage(address mail.Address, code authn.EmailCode, asked time.Time) (m
 	return accountMessage(address, "[garam] 확인 코드 · Your confirmation code", accountMailView{
 		Code: digits[:4] + " " + digits[4:],
 		Ko: []string{
-			"이 코드로 계정을 만들거나 비밀번호를 바꿉니다. 아무에게도 알려 주지 마세요. garam은 코드를 묻지 않습니다.",
+			"이 코드로 계정을 만들거나 비밀번호를 바꾸거나 계정에 이 이메일을 연결합니다. 아무에게도 알려 주지 마세요. garam은 코드를 묻지 않습니다.",
 			ko + "에 요청했습니다. 10분 안에 garam 화면에 입력하세요.",
 			"요청하지 않았다면 이 메일을 무시하세요. 계정은 바뀌지 않습니다.",
 		},
 		En: []string{
-			"This code makes an account or changes its password. Give it to nobody. garam never asks for it.",
+			"This code makes an account, changes its password or connects this email to an account. Give it to nobody. garam never asks for it.",
 			"Asked for at " + en + ". Enter it on the garam page within 10 minutes.",
 			"If you did not ask for this, ignore this mail. Nothing changes.",
 		},
@@ -63,6 +63,36 @@ func passwordResetMessage(address mail.Address, changed time.Time) (mail.Message
 			"If it was not you, change it now with \"Forgot your password?\" on the sign-in page.",
 		},
 	})
+}
+
+// signInKindWords names a way to sign in in Korean and in English.
+var signInKindWords = map[authn.SignInKind][2]string{
+	authn.SignInGoogle:   {"Google", "Google"},
+	authn.SignInApple:    {"Apple", "Apple"},
+	authn.SignInUsername: {"아이디와 비밀번호", "a username and a password"},
+	authn.SignInEmail:    {"이메일과 비밀번호", "an email address and a password"},
+}
+
+// signInChangeMessage writes the mail that tells address of a way to sign
+// in added to its account, or taken off.
+func signInChangeMessage(address mail.Address, kind authn.SignInKind, added bool, at time.Time) (mail.Message, error) {
+	ko, en := mailTimes(at)
+	way := signInKindWords[kind]
+	subject := "[garam] 로그인 방법의 연결을 해제했습니다 · A way to sign in was disconnected"
+	view := accountMailView{
+		Ko: []string{ko + "에 계정에서 로그인 방법의 연결을 해제했습니다: " + way[0] + ". 그 방법으로 들어온 로그인은 끝났습니다."},
+		En: []string{"A way to sign in was disconnected from your account at " + en + ": " + way[1] + ". The sign-ins made with it were ended."},
+	}
+	if added {
+		subject = "[garam] 로그인 방법을 연결했습니다 · A way to sign in was connected"
+		view = accountMailView{
+			Ko: []string{ko + "에 계정에 로그인 방법을 연결했습니다: " + way[0] + "."},
+			En: []string{"A way to sign in was connected to your account at " + en + ": " + way[1] + "."},
+		}
+	}
+	view.Ko = append(view.Ko, "직접 한 것이 아니라면 garam에 로그인해 설정의 로그인 방법과 로그인한 기기를 확인하세요.")
+	view.En = append(view.En, "If it was not you, sign in to garam and check your ways to sign in and your devices in the settings.")
+	return accountMessage(address, subject, view)
 }
 
 func accountMessage(address mail.Address, subject string, v accountMailView) (mail.Message, error) {

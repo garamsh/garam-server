@@ -14,12 +14,16 @@ const maxReturnPath = 2048
 // (garam ADR 0340): its endpoint under /api, with a query.
 const authorizePrefix = "/api/oauth/authorize?"
 
+// methodsPage is the site's page of a person's ways to sign in, where a
+// login that proves one to add lands (garam ADR-0462).
+const methodsPage = "/sign-in-methods"
+
 // defaultReturnPath is where a sign-in lands without a return path.
 const defaultReturnPath = "/console"
 
 // safeReturnPath answers path where a sign-in may land on it: the
 // console or a path below it, or an authorization request of the
-// issuer; valid UTF-8 of at most maxReturnPath bytes, with no
+// issuer, or methodsPage; valid UTF-8 of at most maxReturnPath bytes, with no
 // backslash a browser reads as a slash, no control character a browser
 // drops, and no dot segment a browser resolves — any of which can carry
 // a path to another origin. It is the rule garam's
@@ -33,7 +37,8 @@ func safeReturnPath(path string) (string, bool) {
 		return "", false
 	}
 	if path != defaultReturnPath && !strings.HasPrefix(path, defaultReturnPath+"/") &&
-		!strings.HasPrefix(path, authorizePrefix) {
+		!strings.HasPrefix(path, authorizePrefix) &&
+		path != methodsPage && !strings.HasPrefix(path, methodsPage+"?") {
 		return "", false
 	}
 	if strings.ContainsFunc(path, func(r rune) bool {
@@ -49,10 +54,14 @@ func safeReturnPath(path string) (string, bool) {
 
 // loginDestination is where on the site a provider sign-in lands,
 // given the return path the form carried: the path where the rule
-// takes it, and the console otherwise.
-func loginDestination(next string) string {
+// takes it, and otherwise the console, or methodsPage for a login that
+// proves a way to add.
+func loginDestination(next string, add bool) string {
 	if path, ok := safeReturnPath(next); ok {
 		return path
+	}
+	if add {
+		return methodsPage
 	}
 	return defaultReturnPath
 }

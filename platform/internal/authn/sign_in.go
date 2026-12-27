@@ -126,7 +126,7 @@ type Account struct {
 	// Verifier is the password's, and empty where the way has none.
 	Verifier Verifier
 	// Address is the address the way verified, or nil.
-	Address *mail.Hash
+	Address *VerifiedAddress
 }
 
 // SignInStore persists which account each way to sign in leads to.
@@ -138,4 +138,13 @@ type SignInStore interface {
 	// CreateAccount writes the account whole, or ErrSignInTaken and
 	// nothing. Of two that come at once for one way, one is made.
 	CreateAccount(ctx context.Context, a Account) error
+	// RecordAddress keeps the address signIn verified this time in place of
+	// the last one, and a nil address forgets it.
+	RecordAddress(ctx context.Context, signIn SignIn, address *VerifiedAddress) error
+	// KindsOf answers how the accounts that have address are signed in to,
+	// each kind once.
+	KindsOf(ctx context.Context, address mail.Hash) ([]SignInKind, error)
+	// HasAddress reports whether a way of who's account has address.
+	HasAddress(ctx context.Context, who grn.GRN, address mail.Hash) (bool, error)
+	signInChanges
 }

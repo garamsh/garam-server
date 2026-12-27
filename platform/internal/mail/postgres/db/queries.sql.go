@@ -39,15 +39,6 @@ func (q *Queries) CountOrgSends(ctx context.Context, arg CountOrgSendsParams) (i
 	return count, err
 }
 
-const forgetSignInAddress = `-- name: ForgetSignInAddress :exec
-DELETE FROM sign_in_addresses WHERE user_grn = $1
-`
-
-func (q *Queries) ForgetSignInAddress(ctx context.Context, userGrn string) error {
-	_, err := q.db.Exec(ctx, forgetSignInAddress, userGrn)
-	return err
-}
-
 const lockOrgSends = `-- name: LockOrgSends :exec
 SELECT pg_advisory_xact_lock(hashtextextended('invitation_mail_sends:' || $1::text, 0))
 `
@@ -84,24 +75,6 @@ type RecordOrgSendParams struct {
 
 func (q *Queries) RecordOrgSend(ctx context.Context, arg RecordOrgSendParams) error {
 	_, err := q.db.Exec(ctx, recordOrgSend, arg.OrgGrn, arg.SentAt)
-	return err
-}
-
-const recordSignInAddress = `-- name: RecordSignInAddress :exec
-INSERT INTO sign_in_addresses (user_grn, address_hash, recorded_at)
-VALUES ($1, $2, $3)
-ON CONFLICT (user_grn) DO UPDATE
-SET address_hash = EXCLUDED.address_hash, recorded_at = EXCLUDED.recorded_at
-`
-
-type RecordSignInAddressParams struct {
-	UserGrn     string
-	AddressHash []byte
-	RecordedAt  pgtype.Timestamptz
-}
-
-func (q *Queries) RecordSignInAddress(ctx context.Context, arg RecordSignInAddressParams) error {
-	_, err := q.db.Exec(ctx, recordSignInAddress, arg.UserGrn, arg.AddressHash, arg.RecordedAt)
 	return err
 }
 

@@ -2,6 +2,7 @@ package authn
 
 import (
 	"context"
+	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
@@ -78,6 +79,7 @@ func (g *googleProvider) Exchange(ctx context.Context, code, verifier string) (*
 		Name          string `json:"name"`
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"`
+		HostedDomain  string `json:"hd"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
 		return nil, errorx.Wrap(err, "id token claims", errorx.KindUnauthenticated)
@@ -86,6 +88,15 @@ func (g *googleProvider) Exchange(ctx context.Context, code, verifier string) (*
 	identity := &Identity{Subject: idToken.Subject, Nickname: naming.OfPerson(claims.Name)}
 	if claims.EmailVerified {
 		identity.VerifiedEmail = claims.Email
+		identity.EmailVouched = googleVouches(claims.Email, claims.HostedDomain)
 	}
 	return identity, nil
+}
+
+// googleVouches reports whether Google is authoritative for a verified
+// address, as its guide "Verify the Google ID token on your server side"
+// has it: one of Gmail's, or of a domain whose accounts Google hosts. Any
+// other may have changed hands since it was verified.
+func googleVouches(email, hostedDomain string) bool {
+	return hostedDomain != "" || strings.HasSuffix(strings.ToLower(email), "@gmail.com")
 }

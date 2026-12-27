@@ -24,16 +24,9 @@ rather than copying what it was passed.
 | `Policies` | directly assigned policies |
 | `CreatedAt`, `UpdatedAt` | insert and last-update instants |
 
-A user's verified sign-in address is not a field of `User`: the mail
-domain keeps its hash alone, in `sign_in_addresses`, written where an
-account is made with an address, and at each sign-in with a provider
-from the address it verified, removed where it verified none, and read
-only when a mailed invitation is accepted
-([ADR-0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)).
-A user deleted takes the row with it.
-
-How a user signs in is not a field either: `user_sign_ins` leads from a
-way to sign in to the user, and goes with them
+How a user signs in is not a field of `User`: `user_sign_ins` leads from
+each way to sign in to the user, with the hash of the address that way
+verified, and goes with them
 ([sign-in.md](./sign-in.md) §Which account a sign-in leads to).
 
 ## Photo
@@ -73,7 +66,11 @@ one a person was told stands when the wait is changed.
   presence; removes the app connections they made; and records
   `deletion_requested` ([audit.md](./audit.md)). Once it stands, the
   apps' providers are asked to revoke, for five seconds at most, and the
-  policy service is waited for. Neither takes the request back.
+  policy service is waited for. Neither takes the request back. Apple is
+  asked in the same seconds where the person signed in with it to ask.
+  Where they signed in another way and the account has Apple's, the
+  answer of `GET` says `appleByHand`: they end garam's access in the
+  settings of their Apple Account.
 - **While it lasts** the person may sign in, and the session does three
   things: read the deletion, take it back and sign out. Everything else
   answers 403 `account_closing` ([sign-in.md](./sign-in.md) §An account

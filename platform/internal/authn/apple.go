@@ -11,6 +11,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"io"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -78,13 +80,23 @@ type FormPostProvider interface {
 	FormCancelled(form url.Values) bool
 }
 
+// RevokingProvider is a Provider that ends garam's access where it is
+// given back the Identity's Grant.
+type RevokingProvider interface {
+	Provider
+	Revoke(ctx context.Context, grant string) error
+}
+
 type appleProvider struct {
 	oauth2   oauth2.Config
 	verifier *oidc.IDTokenVerifier
 	signer   jose.Signer
 	teamID   string
 	audience string
-	now      func() time.Time
+	// revocation is where a token is revoked, empty where the issuer names
+	// none.
+	revocation string
+	now        func() time.Time
 }
 
 // NewAppleProvider constructs the Apple Provider. It parses the key
@@ -117,6 +129,12 @@ func NewAppleProvider(ctx context.Context, cfg AppleConfig) (FormPostProvider, e
 	if err != nil {
 		return nil, errorx.Wrap(err, "oidc discovery", errorx.KindUnavailable)
 	}
+	var metadata struct {
+		Revocation string `json:"revocation_endpoint"`
+	}
+	if err := p.Claims(&metadata); err != nil {
+		return nil, errorx.Wrap(err, "oidc discovery", errorx.KindUnavailable)
+	}
 	endpoint := p.Endpoint()
 	// Apple reads the client credentials from the form body.
 	endpoint.AuthStyle = oauth2.AuthStyleInParams
@@ -135,10 +153,11 @@ func NewAppleProvider(ctx context.Context, cfg AppleConfig) (FormPostProvider, e
 			Now:                  now,
 			SupportedSigningAlgs: []string{oidc.RS256},
 		}),
-		signer:   signer,
-		teamID:   cfg.TeamID,
-		audience: issuer,
-		now:      now,
+		signer:     signer,
+		teamID:     cfg.TeamID,
+		audience:   issuer,
+		revocation: metadata.Revocation,
+		now:        now,
 	}, nil
 }
 
@@ -222,12 +241,21 @@ func (a *appleProvider) Exchange(ctx context.Context, code, verifier string) (*I
 	// show (ADR-0394 decision 6): FormNickname has the name, where
 	// there is one.
 	identity := &Identity{Subject: subject}
-	// A private relay address is Apple's, not the mailbox an invitation
-	// is mailed to, so it verifies nothing an invitation can match.
-	if bool(claims.EmailVerified) && claims.Email != "" && !isPrivateRelay(claims.Email) {
-		identity.VerifiedEmail = claims.Email
+	setAppleEmail(identity, claims.Email, bool(claims.EmailVerified))
+	if a.revocation != "" {
+		identity.Grant = token.AccessToken
 	}
 	return identity, nil
+}
+
+// setAppleEmail gives identity the address Apple verified. One it gives in
+// place of the person's reaches them too, and is told apart: nobody mails
+// an invitation to it.
+func setAppleEmail(identity *Identity, email string, verified bool) {
+	if !verified || email == "" {
+		return
+	}
+	identity.VerifiedEmail, identity.EmailVouched, identity.EmailRelayed = email, true, isPrivateRelay(email)
 }
 
 // appleBool reads a claim Apple sends as a JSON boolean or as the
@@ -264,6 +292,35 @@ func (a *appleProvider) clientSecret() (string, error) {
 		return "", errorx.Wrap(err, "apple: client secret")
 	}
 	return secret, nil
+}
+
+// maxRevocationAnswer bounds what is read of Apple's answer.
+const maxRevocationAnswer = 4 << 10
+
+// Revoke asks Apple to end garam's access by a token it gave at a sign-in
+// ("Revoke tokens" of the Sign in with Apple REST API).
+func (a *appleProvider) Revoke(ctx context.Context, grant string) error {
+	secret, err := a.clientSecret()
+	if err != nil {
+		return err
+	}
+	form := url.Values{"client_id": {a.oauth2.ClientID}, "client_secret": {secret},
+		"token": {grant}, "token_type_hint": {"access_token"}}
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, a.revocation, strings.NewReader(form.Encode()))
+	if err != nil {
+		return errorx.Wrap(err, "apple: revocation")
+	}
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	answer, err := http.DefaultClient.Do(r)
+	if err != nil {
+		return errorx.Wrap(err, "apple: revocation", errorx.KindUnavailable)
+	}
+	defer func() { _ = answer.Body.Close() }()
+	_, _ = io.Copy(io.Discard, io.LimitReader(answer.Body, maxRevocationAnswer))
+	if answer.StatusCode != http.StatusOK {
+		return errorx.New(errorx.KindUnavailable, "apple: revocation answered "+answer.Status)
+	}
+	return nil
 }
 
 // appleUserCancelled is the error Apple posts when the person cancels

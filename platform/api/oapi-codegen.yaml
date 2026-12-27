@@ -10,10 +10,5 @@ output-options:
   # build yet. The change that builds one takes it off.
   exclude-operation-ids:
     - receiveAppleNotification
-    - getHeldSignIn
-    - createAccountOfHeldSignIn
-    - listMySignIns
-    - addMySignIn
-    - removeMySignIn
     - openMyRemoteReader
     - listRemoteWaiting

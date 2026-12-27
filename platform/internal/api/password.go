@@ -76,7 +76,7 @@ func (s *Server) RegisterPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identify(r, u)
-	if err := s.startSession(w, r, u); err != nil {
+	if err := s.startSession(w, r, u, signIn.Kind); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -141,7 +141,7 @@ func (s *Server) registerOpen(w http.ResponseWriter, r *http.Request, signIn aut
 	identify(r, u)
 	// Like a provider's first sign-in, an account in no organization
 	// waits for no mark: no decision here reads it until it joins one.
-	if err := s.startSession(w, r, u); err != nil {
+	if err := s.startSession(w, r, u, signIn.Kind); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -265,12 +265,17 @@ func (s *Server) LoginPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := s.sessions.CreateByPassword(r.Context(), token, authn.NewSession(u.GRN, s.cfg.SessionTTL), signedIn.held); err != nil {
+	if err := s.sessions.CreateByPassword(r.Context(), token, s.newSession(u.GRN, signedIn.signIn.Kind), signedIn.held); err != nil {
 		writeError(w, err)
 		return
 	}
 	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
 	s.keepBrowser(w, r, signedIn.signIn)
+	address := ""
+	if signedIn.signIn.Kind == authn.SignInEmail {
+		address = body.Username
+	}
+	s.keepAddress(w, r, token, address)
 	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname})
 }
 
@@ -461,19 +466,20 @@ func (s *Server) upgradeVerifier(r *http.Request, g grn.GRN, held authn.Verifier
 	return fresh, nil
 }
 
-// startSession issues a session for u and sets the session cookie. It
-// is what a password sign-in shares with the OAuth callback: a
-// password authenticates and does not become a session mechanism of
-// its own (ADR-0005).
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *user.User) error {
+// startSession issues a session for u, who signed in by by, and sets the
+// session cookie. It is what a password sign-in shares with the OAuth
+// callback: a password authenticates and does not become a session
+// mechanism of its own (ADR-0005).
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *user.User, by authn.SignInKind) error {
 	token, err := authn.NewToken()
 	if err != nil {
 		return err
 	}
-	if err := s.sessions.Create(r.Context(), token, authn.NewSession(u.GRN, s.cfg.SessionTTL)); err != nil {
+	if err := s.sessions.Create(r.Context(), token, s.newSession(u.GRN, by)); err != nil {
 		return err
 	}
 	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
+	s.keepAddress(w, r, token, "")
 	return nil
 }
 

@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	mailpg "github.com/garamsh/garam-server/platform/internal/mail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -57,11 +59,10 @@ func mailSetup(t *testing.T) (*pgxpool.Pool, *orgpg.Store, grn.GRN, func(string)
 func TestAcceptInvitation_AdmitsOnlyTheAccountVerifiedForTheAddress(t *testing.T) {
 	p, orgs, owner, newUser := mailSetup(t)
 	ctx := context.Background()
-	addresses := mailpg.New(p)
 	ada, eve := newUser("ada"), newUser("eve")
 	adaHash, eveHash := addressHash(t, "ada@example.com"), addressHash(t, "eve@example.com")
-	require.NoError(t, addresses.RecordSignInAddress(ctx, ada, &adaHash))
-	require.NoError(t, addresses.RecordSignInAddress(ctx, eve, &eveHash))
+	require.NoError(t, addWay(ctx, p, ada, googleSignIn(t, "1"), &authn.VerifiedAddress{Hash: adaHash}))
+	require.NoError(t, addWay(ctx, p, eve, googleSignIn(t, "2"), &authn.VerifiedAddress{Hash: eveHash}))
 
 	token := mailedInvitation(t, orgs, owner, "Ada@EXAMPLE.com")
 	_, err := orgs.AcceptInvitation(ctx, token, eve)
@@ -82,15 +83,33 @@ func TestAcceptInvitation_AdmitsOnlyTheAccountVerifiedForTheAddress(t *testing.T
 func TestAcceptInvitation_TakesAMailedInvitationFromAnAccountWithNoVerifiedAddress(t *testing.T) {
 	p, orgs, owner, newUser := mailSetup(t)
 	ctx := context.Background()
-	addresses := mailpg.New(p)
+	google := googleSignIn(t, "1")
 	pat := newUser("pat")
 	elsewhere := addressHash(t, "pat@elsewhere.example")
-	require.NoError(t, addresses.RecordSignInAddress(ctx, pat, &elsewhere))
+	require.NoError(t, addWay(ctx, p, pat, google, &authn.VerifiedAddress{Hash: elsewhere}))
 	_, err := orgs.AcceptInvitation(ctx, mailedInvitation(t, orgs, owner, "pat@example.com"), pat)
 	require.ErrorIs(t, err, org.ErrInvitationOtherAccount, "control: a verified address is checked")
 
-	require.NoError(t, addresses.RecordSignInAddress(ctx, pat, nil))
+	require.NoError(t, authnpg.NewSignInStore(p).RecordAddress(ctx, google, nil))
 	_, err = orgs.AcceptInvitation(ctx, mailedInvitation(t, orgs, owner, "pat@example.com"), pat)
+	require.NoError(t, err)
+}
+
+// TestAcceptInvitation_MatchesNoAddressOfApples: an address Apple gave is
+// nobody's mailbox to invite, so it refuses no invitation as the control
+// does.
+func TestAcceptInvitation_MatchesNoAddressOfApples(t *testing.T) {
+	p, orgs, owner, newUser := mailSetup(t)
+	ctx := context.Background()
+	pat, relayed := newUser("pat"), addressHash(t, "x1@privaterelay.appleid.com")
+	google := googleSignIn(t, "1")
+	require.NoError(t, addWay(ctx, p, pat, google, &authn.VerifiedAddress{Hash: relayed}))
+	token := mailedInvitation(t, orgs, owner, "pat@example.com")
+	_, err := orgs.AcceptInvitation(ctx, token, pat)
+	require.ErrorIs(t, err, org.ErrInvitationOtherAccount, "control")
+
+	require.NoError(t, authnpg.NewSignInStore(p).RecordAddress(ctx, google, &authn.VerifiedAddress{Hash: relayed, Relayed: true}))
+	_, err = orgs.AcceptInvitation(ctx, token, pat)
 	require.NoError(t, err)
 }
 

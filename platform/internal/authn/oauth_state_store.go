@@ -31,4 +31,7 @@ type LoginAsked struct {
 	// AgeConfirmed says the person confirmed they are of the age an
 	// account takes, which only the making of one asks.
 	AgeConfirmed bool
+	// AddFor is the sign-in the login proves a way to add on, and empty for
+	// one that signs in.
+	AddFor string
 }

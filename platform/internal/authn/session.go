@@ -49,6 +49,9 @@ type Session struct {
 	// SignedInAt is when that sign-in was made. A read by token or by ID
 	// answers it, and it is zero elsewhere.
 	SignedInAt time.Time
+	// SignedInBy is the way that sign-in came by, and empty for one made
+	// before ways were kept.
+	SignedInBy SignInKind
 	Kind       SessionKind
 	// Name is what a CLI said it runs on, empty where it said nothing.
 	Name string
@@ -67,7 +70,8 @@ type Session struct {
 	LastUsedAt time.Time
 }
 
-// NewSession constructs a Session that expires after ttl.
+// NewSession constructs a Session that expires after ttl. Whoever stores
+// one names the way it came by in SignedInBy.
 func NewSession(userGRN grn.GRN, ttl time.Duration) *Session {
 	now := time.Now().UTC()
 	return &Session{User: userGRN, CreatedAt: now, ExpiresAt: now.Add(ttl), Kind: SessionBrowser}

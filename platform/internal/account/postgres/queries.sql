@@ -59,6 +59,11 @@ DELETE FROM preview_sessions WHERE user_grn = $1;
 -- name: EndConnectionFlowsOf :exec
 DELETE FROM connection_flows WHERE user_grn = $1;
 
+-- What is held for a person whose account had its first identifier names
+-- them for the minutes it lasts.
+-- name: EndHeldSignInsOf :exec
+DELETE FROM held_sign_ins WHERE former_grn = $1::text;
+
 -- name: EndPresenceOf :exec
 DELETE FROM presence_runners WHERE owner_grn = $1;
 
@@ -228,5 +233,6 @@ WITH devices AS (DELETE FROM device_authorizations),
     flows AS (DELETE FROM connection_flows),
     codes AS (DELETE FROM email_codes),
     states AS (DELETE FROM oauth_states),
+    held AS (DELETE FROM held_sign_ins),
     bots AS (DELETE FROM registered_bot_credentials)
 DELETE FROM sessions;

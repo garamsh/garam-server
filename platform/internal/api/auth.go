@@ -24,6 +24,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 const (
@@ -57,15 +58,33 @@ func (s *Server) Login(w http.ResponseWriter, r *http.Request, provider apigen.P
 // console page or authorization request that login lands on. Whether the
 // person confirmed their age is held with them, and read only where the
 // login would make an account.
+//
+// With add it proves a way to add to the account of the browser's sign-in
+// (garam ADR-0462). That is bound to who is signed in here, so a page of
+// this site has to have asked for it.
 func (s *Server) LoginWithReturnPath(w http.ResponseWriter, r *http.Request, provider apigen.Provider) {
 	if err := r.ParseForm(); err != nil {
 		writeError(w, errorx.Wrap(err, "login form", errorx.KindInvalidArgument))
 		return
 	}
-	s.startLogin(w, r, provider, authn.LoginAsked{
-		ReturnPath:   loginDestination(r.PostForm.Get("next")),
+	add := r.PostForm.Get("add") == "true"
+	asked := authn.LoginAsked{
+		ReturnPath:   loginDestination(r.PostForm.Get("next"), add),
 		AgeConfirmed: r.PostForm.Get("ageConfirmed") == "true",
-	})
+	}
+	if add {
+		if !fromOwnPage(r) {
+			writeError(w, errOtherSite)
+			return
+		}
+		current, err := s.currentSession(r)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		asked.AddFor = current.session.SignIn
+	}
+	s.startLogin(w, r, provider, asked)
 }
 
 // startLogin issues the state, records it with what was asked, and sends
@@ -84,19 +103,17 @@ func (s *Server) startLogin(w http.ResponseWriter, r *http.Request, provider api
 		writeError(w, errorx.New(errorx.KindPermissionDenied, "a login is started by opening it"))
 		return
 	}
-	// A browser opens this address, so a refusal lands on the sign-in
-	// page, as a sign-in that stopped at the provider does, carrying
-	// where it was to land.
+	// A browser opens this address, so a refusal lands on the page the
+	// login was started on, as one that stopped at the provider does,
+	// carrying where it was to land.
 	if err := s.loginStarts.take(s.cfg.Proxies.clientOf(r)); err != nil {
 		var exceeded *operator.Exceeded
 		if !errors.As(err, &exceeded) {
 			writeError(w, err)
 			return
 		}
-		query := landingQuery(asked)
-		query.Set("error", loginErrorRateLimited)
 		w.Header().Set("Retry-After", strconv.Itoa(exceeded.RetryAfterSeconds()))
-		http.Redirect(w, r, "/login?"+query.Encode(), http.StatusFound)
+		http.Redirect(w, r, refusedLogin(asked, loginErrorRateLimited), http.StatusFound)
 		return
 	}
 	state, err := randomHex(stateBytes)
@@ -125,8 +142,9 @@ func (s *Server) startLogin(w http.ResponseWriter, r *http.Request, provider api
 // code, finds or makes the account, spends the state, and issues a
 // session cookie. Spending the state is what makes the callback
 // single-use. A login that would make an account for a person who did
-// not confirm their age makes nothing and lands on the register page,
-// which asks.
+// not confirm their age, or whose address other accounts have, makes
+// nothing: it is held, and lands on the page that asks. So is one that
+// proves a way to add, which signs nobody in.
 func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider apigen.Provider, params apigen.OauthCallbackParams) {
 	p, ok := s.providers[provider]
 	if !ok {
@@ -156,12 +174,29 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 			identity.Nickname = nickname
 		}
 	}
-	u, created, err := s.accountOf(r, p.Name(), identity, func() (bool, error) {
-		asked, err := s.states.Asked(r.Context(), state.Value)
-		return asked.AgeConfirmed, err
-	})
-	if errors.Is(err, authn.ErrAgeUnconfirmed) {
-		s.askAge(w, r, state.Value)
+	signIn, err := providerSignIn(p.Name(), identity)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	asked, err := s.states.Asked(r.Context(), state.Value)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if asked.AddFor != "" {
+		s.holdSignIn(w, r, state.Value, signIn, identity)
+		return
+	}
+	u, created, err := s.accountOf(r, signIn, identity, agreement{ageConfirmed: asked.AgeConfirmed})
+	var elsewhere *authn.ErrAccountElsewhere
+	if errors.Is(err, authn.ErrAgeUnconfirmed) || errors.As(err, &elsewhere) {
+		s.holdSignIn(w, r, state.Value, signIn, identity)
+		return
+	}
+	if errors.Is(err, user.ErrAccountErasing) {
+		s.expireLoginCookies(w)
+		http.Redirect(w, r, refusedLogin(authn.LoginAsked{}, loginErrorErasing), http.StatusFound)
 		return
 	}
 	if err != nil {
@@ -169,17 +204,6 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 		return
 	}
 	identify(r, u)
-	if u.Deletion.Started() {
-		s.expireLoginCookies(w)
-		http.Redirect(w, r, "/login?"+url.Values{"error": {loginErrorErasing}}.Encode(), http.StatusFound)
-		return
-	}
-	if !created {
-		if err := s.recordSignInAddress(r, u, identity); err != nil {
-			writeError(w, err)
-			return
-		}
-	}
 	token, err := authn.NewToken()
 	if err != nil {
 		writeError(w, err)
@@ -189,15 +213,16 @@ func (s *Server) OauthCallback(w http.ResponseWriter, r *http.Request, provider 
 	// state leave one session between them. Nothing that fails above
 	// reaches here, which leaves the state live for the browser that
 	// owns it — as a refused membership leaves an invitation unburned.
-	asked, err := s.states.Consume(r.Context(), state.Value)
-	if err != nil {
+	if asked, err = s.states.Consume(r.Context(), state.Value); err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.sessions.Create(r.Context(), token, authn.NewSession(u.GRN, s.cfg.SessionTTL)); err != nil {
+	if err := s.sessions.Create(r.Context(), token, s.newSession(u.GRN, signIn.Kind)); err != nil {
 		writeError(w, err)
 		return
 	}
+	s.keepGrant(r, token, identity)
+	s.keepAddress(w, r, token, identity.VerifiedEmail)
 	s.expireLoginCookies(w)
 	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
 	// `/` is the public landing page; a signed-in visitor belongs on
@@ -242,19 +267,15 @@ func (s *Server) awaitNewUser(r *http.Request, u *user.User) error {
 	return err
 }
 
-// askAge spends the login whose state is state and sends its person to
-// the register page, which asks their age and carries where the login
-// was to land, so choosing the provider again there finishes it.
-func (s *Server) askAge(w http.ResponseWriter, r *http.Request, state string) {
-	asked, err := s.states.Consume(r.Context(), state)
-	if err != nil {
-		writeError(w, err)
-		return
+// refusedLogin is the page of the site a login that was started with asked
+// and stopped for the reason code lands on: the one it was started on.
+func refusedLogin(asked authn.LoginAsked, code string) string {
+	if asked.AddFor != "" {
+		return methodsPage + "?" + url.Values{"error": {code}}.Encode()
 	}
 	query := landingQuery(asked)
-	query.Set("age", "required")
-	s.expireLoginCookies(w)
-	http.Redirect(w, r, "/register?"+query.Encode(), http.StatusFound)
+	query.Set("error", code)
+	return "/login?" + query.Encode()
 }
 
 // landingQuery carries where a login was to land to a page of the site,
@@ -311,7 +332,15 @@ func (s *Server) OauthFormCallback(w http.ResponseWriter, r *http.Request, provi
 		if formPost.FormCancelled(r.PostForm) {
 			loginError = loginErrorCancelled
 		}
-		w.Header().Set("Location", "/login?"+url.Values{"error": {loginError}}.Encode())
+		// Nothing here is the browser's word, and the state says only which
+		// page the login was started on.
+		var asked authn.LoginAsked
+		if state := r.PostForm.Get("state"); issuedStateShape(state) {
+			if held, err := s.states.Asked(r.Context(), state); err == nil {
+				asked.AddFor = held.AddFor
+			}
+		}
+		w.Header().Set("Location", refusedLogin(asked, loginError))
 		w.WriteHeader(http.StatusSeeOther)
 		return
 	}
@@ -424,25 +453,33 @@ func (s *Server) Logout(w http.ResponseWriter, r *http.Request) {
 	}
 	if !bearer {
 		s.expireCookie(w, sessionCookie)
+		s.keepAddress(w, r, "", "")
+		s.dropHeld(w, r)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Me returns the signed-in user, and whether the account has a
-// password to change (ADR-0378).
+// Me returns the signed-in user, whether the account has a password to
+// change (ADR-0378), and what changed lately of how it is signed in to.
 func (s *Server) Me(w http.ResponseWriter, r *http.Request) {
-	u, err := s.currentUser(r)
+	current, err := s.currentSession(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	u := current.user
 	_, err = s.credentials.Get(r.Context(), u.GRN)
 	if err != nil && !errorx.IsKind(err, errorx.KindNotFound) {
 		writeError(w, err)
 		return
 	}
 	hasPassword := err == nil
-	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname, HasPassword: &hasPassword})
+	changes, err := s.signInChanges(r.Context(), u.GRN)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname, HasPassword: &hasPassword, SignInChanges: changes})
 }
 
 // UpdateMe changes the signed-in user's nickname. A user is named by
@@ -586,66 +623,82 @@ func (s *Server) UpdateMyPreferences(w http.ResponseWriter, r *http.Request) {
 	s.writePreferences(w, r, updated)
 }
 
-// accountOf returns the user the identity provider asserted signs in to,
-// and whether this sign-in made them. Making one reads whether the login
-// whose state is state confirmed the person's age, and is refused with
-// authn.ErrAgeUnconfirmed, nothing written, where it did not.
-func (s *Server) accountOf(r *http.Request, provider string, identity *authn.Identity,
-	ageConfirmed func() (bool, error)) (*user.User, bool, error) {
-	ctx := r.Context()
+// agreement is what a person said of the account their sign-in makes.
+type agreement struct {
+	ageConfirmed bool
+	// separate says they want one of its own though others have its address.
+	separate bool
+}
+
+func agreedOf(ageConfirmed, separate *bool) agreement {
+	return agreement{ageConfirmed: ageConfirmed != nil && *ageConfirmed, separate: separate != nil && *separate}
+}
+
+// providerSignIn is the way to sign in of the person provider asserted.
+func providerSignIn(provider string, identity *authn.Identity) (authn.SignIn, error) {
+	if reservedSubject(provider, identity.Subject) {
+		return authn.SignIn{}, errorx.New(errorx.KindUnauthenticated, "provider subject claims a reserved identifier")
+	}
+	return authn.ProviderSignIn(provider, identity.Subject)
+}
+
+// accountOf returns the user signIn, proven by identity, signs in to, and
+// whether this sign-in made them, as newAccount does. The address the
+// provider verified this time is kept in place of the last one.
+func (s *Server) accountOf(r *http.Request, signIn authn.SignIn, identity *authn.Identity,
+	agreed agreement) (*user.User, bool, error) {
 	if s.signIns == nil {
 		return nil, false, errSignInsUnconfigured
 	}
-	if reservedSubject(provider, identity.Subject) {
-		return nil, false, errorx.New(errorx.KindUnauthenticated, "provider subject claims a reserved identifier")
-	}
-	signIn, err := authn.ProviderSignIn(provider, identity.Subject)
-	if err != nil {
-		return nil, false, err
-	}
-	g, err := s.signIns.Find(ctx, signIn)
+	address := verifiedAddress(identity)
+	u, err := s.accountToOpen(r.Context(), signIn)
 	if errors.Is(err, authn.ErrSignInNotFound) {
-		var u *user.User
-		u, err = s.createProviderAccount(r, signIn, identity, ageConfirmed)
-		if err == nil {
-			return u, true, nil
+		a, refused := s.newAccount(r, signIn, identity.Nickname, address, agreed)
+		if refused == nil {
+			refused = s.signIns.CreateAccount(r.Context(), a)
 		}
-		// Of two first sign-ins at once one makes the account, and the
-		// other signs in to it.
-		if errors.Is(err, authn.ErrSignInTaken) {
-			g, err = s.signIns.Find(ctx, signIn)
+		if refused == nil {
+			return a.User, true, nil
+		}
+		// Of two first sign-ins at once one makes the account. The other is
+		// refused, by the way or by its address, and signs in to it.
+		if u, err = s.accountToOpen(r.Context(), signIn); errors.Is(err, authn.ErrSignInNotFound) {
+			err = refused
 		}
 	}
 	if err != nil {
 		return nil, false, err
 	}
-	u, err := s.users.Get(ctx, g)
-	return u, false, err
+	return u, false, s.signIns.RecordAddress(r.Context(), signIn, address)
 }
 
-// createProviderAccount makes the account signIn is to lead to, for a
-// person who confirmed their age, which ageConfirmed answers and is
-// asked for a new account alone.
-func (s *Server) createProviderAccount(r *http.Request, signIn authn.SignIn, identity *authn.Identity,
-	ageConfirmed func() (bool, error)) (*user.User, error) {
-	confirmed, err := ageConfirmed()
-	if err != nil {
-		return nil, err
+// newAccount answers the account to make for signIn. It is refused with
+// *authn.ErrAccountElsewhere where other accounts have address and the
+// person did not ask for one of its own, and with authn.ErrAgeUnconfirmed
+// where they did not confirm their age.
+func (s *Server) newAccount(r *http.Request, signIn authn.SignIn, nickname string, address *authn.VerifiedAddress,
+	agreed agreement) (authn.Account, error) {
+	var none authn.Account
+	if !agreed.separate {
+		kinds, err := s.kindsElsewhere(r.Context(), address)
+		if err != nil {
+			return none, err
+		}
+		if len(kinds) > 0 {
+			return none, &authn.ErrAccountElsewhere{Kinds: kinds}
+		}
 	}
-	if !confirmed {
-		return nil, authn.ErrAgeUnconfirmed
+	if !agreed.ageConfirmed {
+		return none, authn.ErrAgeUnconfirmed
 	}
 	g, err := user.NewGRN()
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	nickname := identity.Nickname
 	if nickname == "" {
 		nickname = unnamed(r)
 	}
-	u := user.New(g, nickname)
-	err = s.signIns.CreateAccount(r.Context(), authn.Account{User: u, SignIn: signIn, Address: verifiedAddress(identity)})
-	return u, err
+	return authn.Account{User: user.New(g, nickname), SignIn: signIn, Address: address}, nil
 }
 
 // unnamed is the nickname of a person whose provider gave no name, in
@@ -793,23 +846,19 @@ func randomHex(n int) (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-// recordSignInAddress keeps the hash of the address the provider
-// verified at this sign-in, or forgets the one kept where it verified
-// none, so an invitation mailed to another address refuses this user
-// (ADR-0359).
-func (s *Server) recordSignInAddress(r *http.Request, u *user.User, identity *authn.Identity) error {
-	if s.signInAddresses == nil {
+// verifiedAddress is the address the provider verified, or nil. One that
+// is not a single bare address is taken as none.
+func verifiedAddress(identity *authn.Identity) *authn.VerifiedAddress {
+	address, err := mail.ParseAddress(identity.VerifiedEmail)
+	if identity.VerifiedEmail == "" || err != nil {
 		return nil
 	}
-	return s.signInAddresses.RecordSignInAddress(r.Context(), u.GRN, verifiedAddress(identity))
+	return &authn.VerifiedAddress{Hash: mail.HashOf(address), Relayed: identity.EmailRelayed, Vouched: identity.EmailVouched}
 }
 
-// verifiedAddress is the hash of the address the provider verified, or
-// nil. One that is not a single bare address is taken as none.
-func verifiedAddress(identity *authn.Identity) *mail.Hash {
-	if address, err := mail.ParseAddress(identity.VerifiedEmail); identity.VerifiedEmail != "" && err == nil {
-		sum := mail.HashOf(address)
-		return &sum
-	}
-	return nil
+// newSession is a browser's session of who, signed in by kind.
+func (s *Server) newSession(who grn.GRN, kind authn.SignInKind) *authn.Session {
+	sess := authn.NewSession(who, s.cfg.SessionTTL)
+	sess.SignedInBy = kind
+	return sess
 }

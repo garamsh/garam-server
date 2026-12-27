@@ -29,11 +29,13 @@ func ForgetLapsed(ctx context.Context, pool *pgxpool.Pool, every time.Duration) 
 	}
 }
 
-// PruneLapsed deletes the codes past the day they are counted in and the
-// attempts to sign in and to sign up that lapsed.
+// PruneLapsed deletes the codes past the day they are counted in, the
+// attempts to sign in and to sign up that lapsed, and what was held for a
+// few minutes after a sign-in.
 func PruneLapsed(ctx context.Context, pool *pgxpool.Pool) error {
 	q := db.New(pool)
-	for _, prune := range []func(context.Context) error{q.PruneEmailCodes, q.PruneSignUpAttempts, q.PrunePasswordAttempts} {
+	for _, prune := range []func(context.Context) error{q.PruneEmailCodes, q.PruneSignUpAttempts, q.PrunePasswordAttempts,
+		q.PruneHeldSignIns, q.PruneSignInGrants} {
 		if err := prune(ctx); err != nil {
 			return pgxerr.Classify(err, "delete lapsed attempts", nil, nil)
 		}
