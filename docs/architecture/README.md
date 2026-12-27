@@ -3358,6 +3358,10 @@ ADRs:
   — every module's fast gate runs on every pull request and the module
   graph is gone; a change selects suites by its paths; amends 0448;
   accepted
+- [0452](./adr/0452-the-phone-app-signs-a-person-in-from-its-own-screens.md)
+  — the phone app signs a person in from its own screens at
+  `POST /v1/auth/app/session`, only for a client registered `inApp`,
+  calling what the web's sign-in calls; accepted, built
 - [0455](./adr/0455-a-signed-in-visitor-opens-on-an-organizations-home-and-home-draws-three-groups.md)
   — `/console` opens the caller's only or last organization, and Home
   draws what waits for them, what the bots did and the documents that

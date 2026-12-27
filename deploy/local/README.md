@@ -198,7 +198,7 @@ and on the machine listener, so the identity issuer is on in both,
 signing with the same key. It is the site's origin with `/api`, where
 the browser reaches the issuer's authorization endpoint, and plain HTTP,
 which the api takes for a `localhost` or `.localhost` name alone. The
-api registers the console and the desktop app as its clients
+api registers the console, the desktop app and the phone app as its clients
 (`GARAM_IDENTITY_CLIENTS`; garam ADR-0340).
 `policy-feed` turns the feed on once `migrate` has applied the api's
 schema and the service is healthy, and backfills the outbox, so what the

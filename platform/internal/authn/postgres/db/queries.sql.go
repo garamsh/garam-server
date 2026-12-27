@@ -169,6 +169,53 @@ func (q *Queries) CreateDeviceSession(ctx context.Context, arg CreateDeviceSessi
 	return err
 }
 
+const createDeviceSessionByPassword = `-- name: CreateDeviceSessionByPassword :execrows
+WITH held AS (
+    SELECT p.user_grn FROM password_credentials p
+    WHERE p.user_grn = $9 AND p.verifier = $10 FOR SHARE
+), pruned AS (
+    DELETE FROM sessions WHERE expires_at <= now()
+        AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
+)
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name, refresh_hash, refresh_expires_at,
+                      cnf_jkt, device_name, last_used_at, authenticated_at)
+SELECT $1, held.user_grn, $2, $3, 'cli', $4, $5,
+       $6, $7, $8, $2, $2 FROM held
+`
+
+type CreateDeviceSessionByPasswordParams struct {
+	TokenHash        string
+	CreatedAt        pgtype.Timestamptz
+	ExpiresAt        pgtype.Timestamptz
+	Name             pgtype.Text
+	RefreshHash      pgtype.Text
+	RefreshExpiresAt pgtype.Timestamptz
+	CnfJkt           pgtype.Text
+	DeviceName       pgtype.Text
+	UserGrn          string
+	Held             string
+}
+
+// CreateSessionByPassword for a device session in garam's own app.
+func (q *Queries) CreateDeviceSessionByPassword(ctx context.Context, arg CreateDeviceSessionByPasswordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createDeviceSessionByPassword,
+		arg.TokenHash,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+		arg.Name,
+		arg.RefreshHash,
+		arg.RefreshExpiresAt,
+		arg.CnfJkt,
+		arg.DeviceName,
+		arg.UserGrn,
+		arg.Held,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createPasswordCredential = `-- name: CreatePasswordCredential :exec
 INSERT INTO password_credentials (user_grn, verifier, created_at, updated_at)
 VALUES ($1, $2, $3, $4)

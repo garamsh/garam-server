@@ -359,11 +359,19 @@ the render and names the one missing. garam refuses to start holding one
 half of the credential, and a release installed without the other half
 is one whose sign-in method is silently absent.
 
+`site.appleTeamId` and `site.androidCertFingerprints` name who signs the
+phone app, which the site's two association files state (ADR-0452). The
+team's ID is read from a Secret; the certificates' fingerprints are
+listed as values. Unset, the site answers 404 for the file.
+
 `api.apple` is guarded the same way: setting any one of `clientId`,
-`teamId`, `keyId`, `redirectUrl` and `privateKey.secretName` makes the
-rest required (ADR-0235). The first four are identifiers and render as
-literals, for the reason `api.google.clientId` does (§What it is not).
-The key, Apple's `.p8` file, is a Secret reference: the api pod copies
+`appClientId`, `redirectUrl` and `privateKey.secretName` makes
+`clientId`, `redirectUrl` and `privateKey.secretName` required
+(ADR-0235). The first two render as literals, for the reason
+`api.google.clientId` does (§What it is not). The one Secret holds the
+key's ID under `privateKey.keyIdKey` and the team's under
+`privateKey.teamIdKey`, which the api reads as `APPLE_KEY_ID` and
+`APPLE_TEAM_ID`, and Apple's `.p8` file: the api pod copies
 it as `apple-signin`, the way it copies the policy signing key, into
 `/run/garam/apple-signin/<privateKey.key>` installed 0400 as the pod's
 own account, and `APPLE_PRIVATE_KEY_FILE` names that copy, since garam
@@ -624,7 +632,8 @@ sign-in secret and the Transit token and CA are named by their own
 values (`api.google`, `api.transit`, `machine.transit`) and produced by
 whoever owns those systems. So is Sign in with Apple's key, a Secret
 holding the team's `.p8` file under `api.apple.privateKey.key`
-(`AuthKey.p8` by default), named by `api.apple.privateKey.secretName`
+(`AuthKey.p8` by default), beside its `key-id` and `team-id`, named by
+`api.apple.privateKey.secretName`
 and produced by whoever holds the Apple developer account.
 The Cowork file store's Secret, named by
 `api.coworkFiles.credentials.secretName`, holds the store's access key
@@ -998,9 +1007,13 @@ until it is named states what each requires.
   The binary also takes http on a localhost name, which
   `deploy/local` serves its site on; the render refuses it.
   With the issuer, `serve api` gets `GARAM_IDENTITY_CLIENTS`: the
-  console, a web client returning to `<site.consoleUrl>/auth/callback`,
-  and the desktop app, a native client returning to
-  `http://127.0.0.1/callback` on any port (garam ADR-0340).
+  console, a web client returning to `<site.consoleUrl>/auth/callback`;
+  the desktop app, a native client returning to
+  `http://127.0.0.1/callback` on any port (garam ADR-0340); and the
+  phone app, a native client that signs a person in from its own screens
+  ([ADR-0452](../../../docs/architecture/adr/0452-the-phone-app-signs-a-person-in-from-its-own-screens.md)).
+  `api.google.appClientIds` and `api.apple.appClientId` name the client
+  ids whose ID tokens it may sign in with.
 - **`identity.secondKey`** renders `GARAM_IDENTITY_SECOND_KEY_FILE`
   from `file` and, where set, `GARAM_IDENTITY_SECOND_KEY_UNTIL` from
   `until` on `serve api` and `serve machine`, beside

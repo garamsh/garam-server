@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -116,6 +117,16 @@ func serveAPI(cmd *cobra.Command) error {
 		keyID:       envOr(envAppleKeyID, ""),
 		keyFile:     envOr(envApplePrivateKeyFile, ""),
 		redirectURL: envOr(envAppleRedirectURL, ""),
+	})
+	if err != nil {
+		return err
+	}
+
+	appTokens, err := appSignInTokens(ctx, appSignInSettings{
+		googleClientID:     envOr(envGoogleClientID, ""),
+		googleAppClientIDs: envOr(envGoogleAppClientIDs, ""),
+		appleClientID:      envOr(envAppleClientID, ""),
+		appleAppClientID:   envOr(envAppleAppClientID, ""),
 	})
 	if err != nil {
 		return err
@@ -391,6 +402,9 @@ func serveAPI(cmd *cobra.Command) error {
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool)).
 		WithSignInAddresses(mailpg.New(pool))
+	for _, t := range appTokens {
+		srv.WithAppTokens(t)
+	}
 	if publicSkills != nil {
 		srv.WithPublicSkills(publicSkills)
 		go publicSkills.Run(ctx, func(err error) {
@@ -722,6 +736,57 @@ func appleProvider(ctx context.Context, cfg appleSettings) (authn.Provider, erro
 		return nil, errorx.Wrap(err, "apple provider")
 	}
 	return p, nil
+}
+
+// appSignInSettings is what the environment names of the ID tokens
+// garam's own app signs in with.
+type appSignInSettings struct {
+	googleClientID, googleAppClientIDs string
+	appleClientID, appleAppClientID    string
+}
+
+// audiences answers, by provider, the client ids whose ID tokens the app
+// may sign in with. A provider the web does not sign in with has none,
+// since the app offers what listProviders names; an app's client id set
+// for one is refused.
+func (s appSignInSettings) audiences() (map[string][]string, error) {
+	var extra []string
+	for _, id := range strings.Split(s.googleAppClientIDs, ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			extra = append(extra, id)
+		}
+	}
+	if s.googleClientID == "" && len(extra) > 0 {
+		return nil, errorx.New(errorx.KindInvalidArgument, "GOOGLE_APP_CLIENT_IDS is set only where GOOGLE_CLIENT_ID is")
+	}
+	if s.appleClientID == "" && s.appleAppClientID != "" {
+		return nil, errorx.New(errorx.KindInvalidArgument, "APPLE_APP_CLIENT_ID is set only where APPLE_CLIENT_ID is")
+	}
+	audiences := map[string][]string{}
+	if s.googleClientID != "" {
+		audiences["google"] = append([]string{s.googleClientID}, extra...)
+	}
+	if s.appleAppClientID != "" {
+		audiences["apple"] = []string{s.appleAppClientID}
+	}
+	return audiences, nil
+}
+
+// appSignInTokens verifies the providers' ID tokens for the app.
+func appSignInTokens(ctx context.Context, s appSignInSettings) ([]*authn.AppTokens, error) {
+	audiences, err := s.audiences()
+	if err != nil {
+		return nil, err
+	}
+	tokens := []*authn.AppTokens{}
+	for provider, ids := range audiences {
+		t, err := authn.NewAppTokens(ctx, provider, ids, "")
+		if err != nil {
+			return nil, errorx.Wrap(err, "app sign-in with "+provider)
+		}
+		tokens = append(tokens, t)
+	}
+	return tokens, nil
 }
 
 // googleProvider resolves the Google sign-in provider: nil unless the
