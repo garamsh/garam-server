@@ -220,6 +220,15 @@ func (s *Server) GetMyRemote(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	claimed, ok, err := s.remote.service.ClaimedDevice(r.Context(), current.user.GRN, current.session.ID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if ok {
+		id := claimed.String()
+		out.Device = &id
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

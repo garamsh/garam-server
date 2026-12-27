@@ -210,7 +210,7 @@ func (s *Server) ListMySessions(w http.ResponseWriter, r *http.Request) {
 		// The chat's is one more browser's session to its person.
 		kind := apigen.SessionKind(sess.Kind)
 		if sess.Kind == authn.SessionChat {
-			kind = apigen.Browser
+			kind = apigen.SessionKindBrowser
 		}
 		item := apigen.Session{
 			Id: sess.ID, Kind: kind, CreatedAt: sess.CreatedAt,

@@ -26,7 +26,7 @@ func TestDeviceApproval_APartIsGivenOnceAndInTheOrderOfItsWay(t *testing.T) {
 	ctx := t.Context()
 	service := device.NewService(store, time.Now)
 	id := remote.RandomID{1}
-	_, err := service.BeginApproval(ctx, ada, id, remote.WayNumbers)
+	_, err := service.BeginApproval(ctx, ada, id, remote.WayNumbers, "")
 	require.NoError(t, err)
 	give := func(part device.Part, v device.PartValue) error {
 		_, err := service.GivePart(ctx, ada, id, part, v)
@@ -55,7 +55,7 @@ func TestDeviceApproval_APartIsGivenOnceAndInTheOrderOfItsWay(t *testing.T) {
 
 	// By QR code the offers need no commitment.
 	id = remote.RandomID{2}
-	_, err = service.BeginApproval(ctx, ada, id, remote.WayQR)
+	_, err = service.BeginApproval(ctx, ada, id, remote.WayQR, "")
 	require.NoError(t, err)
 	require.NoError(t, give(device.PartNewOffer, partOffer(3)))
 }
@@ -65,7 +65,7 @@ func TestDeviceApproval_AnAccountHasOneWhichEnds(t *testing.T) {
 	ctx := t.Context()
 	service := device.NewService(store, time.Now)
 	first, second := remote.RandomID{1}, remote.RandomID{2}
-	begun, err := service.BeginApproval(ctx, ada, first, remote.WayQR)
+	begun, err := service.BeginApproval(ctx, ada, first, remote.WayQR, "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, countRows(t, p,
 		`SELECT count(*) FROM remote_approvals WHERE expires_at = now() + interval '2 minutes'
@@ -85,7 +85,7 @@ func TestDeviceApproval_AnAccountHasOneWhichEnds(t *testing.T) {
 	assert.Equal(t, first, held.ID)
 
 	// A new one ends the one before, with its parts.
-	_, err = service.BeginApproval(ctx, ada, second, remote.WayQR)
+	_, err = service.BeginApproval(ctx, ada, second, remote.WayQR, "")
 	require.NoError(t, err)
 	_, err = service.GivePart(ctx, ada, first, device.PartProof, partValue(1))
 	assert.ErrorIs(t, err, device.ErrApprovalOver)

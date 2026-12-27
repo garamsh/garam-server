@@ -59,10 +59,10 @@ WHERE d.owner_grn = $1 AND d.device_id = $2 AND d.removed_sequence IS NULL;
 -- part of it. One open under the same ID is left as it is, and nothing
 -- is returned.
 -- name: BeginApproval :one
-INSERT INTO remote_approvals (owner_grn, approval_id, way, expires_at)
-VALUES ($1, $2, $3, now() + interval '2 minutes')
+INSERT INTO remote_approvals (owner_grn, approval_id, way, adds, expires_at)
+VALUES ($1, $2, $3, sqlc.narg(adds), now() + interval '2 minutes')
 ON CONFLICT (owner_grn) DO UPDATE SET approval_id = excluded.approval_id, way = excluded.way,
-    expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
+    adds = excluded.adds, expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
     new_offer = NULL, new_signature = NULL, proof = NULL
 WHERE remote_approvals.approval_id <> excluded.approval_id OR remote_approvals.expires_at <= now()
 RETURNING *;
@@ -208,6 +208,11 @@ RETURNING device_id;
 -- name: ClaimDevice :execrows
 UPDATE remote_devices SET session_id = @session_id::uuid
 WHERE owner_grn = $1 AND device_id = $2;
+
+-- ClaimedDevice is the device a session claimed, listed still or not: a
+-- session claims no other.
+-- name: ClaimedDevice :one
+SELECT device_id FROM remote_claims WHERE owner_grn = $1 AND session_id = @session_id::uuid;
 
 -- SessionDevice is the listed device a session claimed, unless it left.
 -- name: SessionDevice :one

@@ -61,7 +61,7 @@ func TestChatSession_ReachesTheDevicesTheAccountAndTheSignOutAlone(t *testing.T)
 	for _, s := range listed {
 		shown[s.Id] = s.Kind
 	}
-	assert.Equal(t, apigen.Browser, shown[read.ID])
+	assert.Equal(t, apigen.SessionKindBrowser, shown[read.ID])
 
 	chat.do(http.StatusNoContent, "POST", "/v1/auth/logout", nil, nil)
 	chat.do(http.StatusUnauthorized, "GET", "/v1/me", nil, nil)

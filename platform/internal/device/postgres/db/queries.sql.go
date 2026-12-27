@@ -31,26 +31,32 @@ func (q *Queries) BeatStream(ctx context.Context, arg BeatStreamParams) (int64, 
 }
 
 const beginApproval = `-- name: BeginApproval :one
-INSERT INTO remote_approvals (owner_grn, approval_id, way, expires_at)
-VALUES ($1, $2, $3, now() + interval '2 minutes')
+INSERT INTO remote_approvals (owner_grn, approval_id, way, adds, expires_at)
+VALUES ($1, $2, $3, $4, now() + interval '2 minutes')
 ON CONFLICT (owner_grn) DO UPDATE SET approval_id = excluded.approval_id, way = excluded.way,
-    expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
+    adds = excluded.adds, expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
     new_offer = NULL, new_signature = NULL, proof = NULL
 WHERE remote_approvals.approval_id <> excluded.approval_id OR remote_approvals.expires_at <= now()
-RETURNING owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof
+RETURNING owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof, adds
 `
 
 type BeginApprovalParams struct {
 	OwnerGrn   string
 	ApprovalID []byte
 	Way        string
+	Adds       pgtype.Text
 }
 
 // BeginApproval takes the place of the person's one approval and every
 // part of it. One open under the same ID is left as it is, and nothing
 // is returned.
 func (q *Queries) BeginApproval(ctx context.Context, arg BeginApprovalParams) (RemoteApproval, error) {
-	row := q.db.QueryRow(ctx, beginApproval, arg.OwnerGrn, arg.ApprovalID, arg.Way)
+	row := q.db.QueryRow(ctx, beginApproval,
+		arg.OwnerGrn,
+		arg.ApprovalID,
+		arg.Way,
+		arg.Adds,
+	)
 	var i RemoteApproval
 	err := row.Scan(
 		&i.OwnerGrn,
@@ -63,6 +69,7 @@ func (q *Queries) BeginApproval(ctx context.Context, arg BeginApprovalParams) (R
 		&i.NewOffer,
 		&i.NewSignature,
 		&i.Proof,
+		&i.Adds,
 	)
 	return i, err
 }
@@ -143,6 +150,24 @@ func (q *Queries) ClaimPush(ctx context.Context, arg ClaimPushParams) (ClaimPush
 		&i.Registration,
 	)
 	return i, err
+}
+
+const claimedDevice = `-- name: ClaimedDevice :one
+SELECT device_id FROM remote_claims WHERE owner_grn = $1 AND session_id = $2::uuid
+`
+
+type ClaimedDeviceParams struct {
+	OwnerGrn  string
+	SessionID pgtype.UUID
+}
+
+// ClaimedDevice is the device a session claimed, listed still or not: a
+// session claims no other.
+func (q *Queries) ClaimedDevice(ctx context.Context, arg ClaimedDeviceParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, claimedDevice, arg.OwnerGrn, arg.SessionID)
+	var device_id []byte
+	err := row.Scan(&device_id)
+	return device_id, err
 }
 
 const closeStream = `-- name: CloseStream :exec
@@ -555,7 +580,7 @@ func (q *Queries) GetListedDevice(ctx context.Context, arg GetListedDeviceParams
 }
 
 const getOpenApproval = `-- name: GetOpenApproval :one
-SELECT owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof FROM remote_approvals WHERE owner_grn = $1 AND expires_at > now()
+SELECT owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof, adds FROM remote_approvals WHERE owner_grn = $1 AND expires_at > now()
 `
 
 func (q *Queries) GetOpenApproval(ctx context.Context, ownerGrn string) (RemoteApproval, error) {
@@ -572,6 +597,7 @@ func (q *Queries) GetOpenApproval(ctx context.Context, ownerGrn string) (RemoteA
 		&i.NewOffer,
 		&i.NewSignature,
 		&i.Proof,
+		&i.Adds,
 	)
 	return i, err
 }
@@ -1097,7 +1123,7 @@ func (q *Queries) LockHead(ctx context.Context, ownerGrn string) (LockHeadRow, e
 }
 
 const lockOpenApproval = `-- name: LockOpenApproval :one
-SELECT owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof FROM remote_approvals WHERE owner_grn = $1 AND approval_id = $2 AND expires_at > now() FOR UPDATE
+SELECT owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof, adds FROM remote_approvals WHERE owner_grn = $1 AND approval_id = $2 AND expires_at > now() FOR UPDATE
 `
 
 type LockOpenApprovalParams struct {
@@ -1119,6 +1145,7 @@ func (q *Queries) LockOpenApproval(ctx context.Context, arg LockOpenApprovalPara
 		&i.NewOffer,
 		&i.NewSignature,
 		&i.Proof,
+		&i.Adds,
 	)
 	return i, err
 }

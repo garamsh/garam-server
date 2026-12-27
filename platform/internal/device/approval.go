@@ -27,6 +27,10 @@ const (
 type Approval struct {
 	ID          remote.RandomID
 	Way         remote.Way
+	// Adds is the kind of device the listed one said it is adding, or
+	// empty where it said none. Nothing is decided by it: the proof and
+	// the signatures are what the two devices check.
+	Adds        remote.Kind
 	Ends        time.Time
 	Commitment  []byte
 	ListedOffer *remote.Signed
@@ -53,19 +57,25 @@ var (
 		errorx.Reason{Code: "remote.part_order"}, "that part is given after another")
 	ErrPartForm = errorx.New(errorx.KindInvalidArgument, "that is not a part of an approval")
 	ErrWay      = errorx.New(errorx.KindInvalidArgument, "an approval is by a QR code or by numbers")
+	ErrAdds     = errorx.New(errorx.KindInvalidArgument, "an approval adds a phone, a PC or a browser")
 )
 
 // BeginApproval opens owner's approval under id. The one that was open
 // before is over. Begun again as it is open, it is answered with its
-// parts, and by another way it is ErrPartGiven.
+// parts, and by another way or for another kind it is ErrPartGiven.
 func (s *Service) BeginApproval(
-	ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way,
+	ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way, adds remote.Kind,
 ) (Approval, error) {
 	if way != remote.WayQR && way != remote.WayNumbers {
 		return Approval{}, ErrWay
 	}
-	begun, err := s.store.BeginApproval(ctx, owner, id, way)
-	if err == nil && begun.Way != way {
+	switch adds {
+	case "", remote.KindPhone, remote.KindPC, remote.KindBrowser:
+	default:
+		return Approval{}, ErrAdds
+	}
+	begun, err := s.store.BeginApproval(ctx, owner, id, way, adds)
+	if err == nil && (begun.Way != way || begun.Adds != adds) {
 		return Approval{}, ErrPartGiven
 	}
 	return begun, err
