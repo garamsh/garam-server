@@ -160,8 +160,8 @@ github.com/fxamacker/cbor/v2 v2.9.1 h1:2rWm8B193Ll4VdjsJY28jxs70IdDsHRWgQYAI80+r
 github.com/fxamacker/cbor/v2 v2.9.1/go.mod h1:vM4b+DJCtHn+zz7h3FFp/hDAI9WNWCsZj23V5ytsSxQ=
 github.com/garamsh/garam/api v0.0.0-20261226201951-18c78e278730 h1:ncKLlRuq9tTk4EE31vXmYOHuN9pP9/3KQ5BH7PIQ15c=
 github.com/garamsh/garam/api v0.0.0-20261226201951-18c78e278730/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
-github.com/garamsh/garam/bot/api v0.24.1-0.20261225205033-02bc41f565f2 h1:B3nJ0Pc3O0mSbMzpCUySw0CjJ7PgbIxjt2NcsvHie2g=
-github.com/garamsh/garam/bot/api v0.24.1-0.20261225205033-02bc41f565f2/go.mod h1:9H3i4KgpwmV+gtfVpHf+ULHQ/G+nRDzipnHDag+U5Uw=
+github.com/garamsh/garam/bot/api v0.24.1-0.20261226201951-18c78e278730 h1:oCORGzPEYn64tZ6N1RUFs/L7GZkRphek/vHbDF9Zmwo=
+github.com/garamsh/garam/bot/api v0.24.1-0.20261226201951-18c78e278730/go.mod h1:R4TxuSdpgKOJlr/4i7gOWkhEJmKSSNWipA52q2fSnbI=
 github.com/garamsh/garam/garam-cli v0.0.0-20261225155511-1c641a97ef41 h1:eqWLWRlPMwHSS/TSqtQWejF9CSWTwRAF+CFlssc0ywE=
 github.com/garamsh/garam/garam-cli v0.0.0-20261225155511-1c641a97ef41/go.mod h1:K4EkyerL8KZJZ3EZaELEhgFpgDt2R1bEZOCCA4vz+Ok=
 github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14 h1:D2SYbX5X5K2CUBM5icsA1AWWXZ446VZ6c6rf7cLMWKI=

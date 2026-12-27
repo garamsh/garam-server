@@ -17,6 +17,8 @@ what the binary enforces about key material, and what is not known.
 - Termination
 - The PodSecurity level is the deployment's
 - Replicas, spreading and rollout
+- Turning on an organization's botInternet
+- Releasing the declarations of interface 1 release 0.18.0
 - Not established
 - Decisions this rests on
 
@@ -896,6 +898,45 @@ every connection of `openPool`.
 - **Not changed by replicas:** a lost replica's queued policy denials
   are lost and counted, a Watcher count over-reports for up to 45 s,
   and per-replica metrics are summed by the deployment.
+
+## Turning on an organization's botInternet
+
+Only `serve machine` lays the setting over what a connector is given
+([organizations.md](./organizations.md) §How far an organization's
+cluster bots go).
+
+- **Set `listed` after `serve machine` has been replaced.** A pod of an
+  earlier release hands a declaration out without the setting, and a
+  connector that read its answer keeps it until the declaration changes.
+- **After a rollback and a return, restart each connector.** The earlier
+  release handed declarations out without the setting, and a connector
+  that reads on from its cursor is not sent them again. A restarted one
+  reads the full set.
+
+## Releasing the declarations of interface 1 release 0.18.0
+
+`000238_bot_declarations_018.up.sql` rewrites every live declaration to
+a shape an earlier connector cannot read
+([clusters.md](./clusters.md)).
+
+- **Replace the connectors first, then garam-server**, once their
+  reports name release 0.18.0.
+- **The migration stops, naming what stops it:** an instance that
+  reported an earlier release within 30 days (update its connector; one
+  silent for longer, or that never reported, is rewritten), a live
+  `WorkspaceClass` or `BotPool`, a declaration of an organization being
+  deleted, and a live service with no `scope`. The earlier server knows
+  no `scope`, so take such a service out of the declaration rather than
+  give it one.
+- **A stop leaves the database dirty.** Force the version to 237, then
+  run the job again (§The migrate job).
+- **While the job has run and earlier pods still serve,** their reads of
+  a declaration answer 500, and go on doing so while the new pods fail
+  to start.
+- **To go back, run the down migration before the earlier image,** then
+  put the earlier connectors back. Sizes given since are lost, and so
+  is each service's scope: the migration stops at a live declaration
+  with such a service when it is run again.
 
 ## Not established
 

@@ -65,12 +65,12 @@ func TestStartWorkspace_WritesTheWordAsTheNextGeneration(t *testing.T) {
 	require.NoError(t, err)
 
 	at := time.Date(2026, 12, 15, 10, 4, 5, 600, time.FixedZone("KST", 9*3600))
-	d, err := bot.StartWorkspace(t.Context(), store, g, "reviewer", at)
+	d, err := bot.StartWorkspace(t.Context(), store, current(g), g, "reviewer", at)
 	require.NoError(t, err)
 
 	assert.Equal(t, int64(2), d.Generation)
 	assert.Equal(t, "2026-12-15T01:04:05Z", workspaceStartOf(t, d))
-	_, err = bot.StartWorkspace(t.Context(), store, grn.New("acme", "instance", "place-2"), "reviewer", at)
+	_, err = bot.StartWorkspace(t.Context(), store, current(g), grn.New("acme", "instance", "place-2"), "reviewer", at)
 	assert.ErrorIs(t, err, bot.ErrDeclarationNotFound, "a declaration of another record is none")
 }
 
@@ -82,7 +82,7 @@ func TestDeclare_KeepsTheWorkspaceStartAWriteDoesNotName(t *testing.T) {
 	g := grn.New("acme", "instance", "place-1")
 	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", []byte(aBot))
 	require.NoError(t, err)
-	_, err = bot.StartWorkspace(t.Context(), store, g, "reviewer", time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC))
+	_, err = bot.StartWorkspace(t.Context(), store, current(g), g, "reviewer", time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 
 	d, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", []byte(aBot))

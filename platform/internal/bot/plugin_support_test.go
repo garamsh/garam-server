@@ -71,5 +71,5 @@ func TestNamesPluginFields_IsABotNamingAPluginOrARestart(t *testing.T) {
 	assert.False(t, bot.NamesPluginFields(aBotWithPlugins(`[]`)))
 	assert.False(t, bot.NamesPluginFields(aBotWithPlugins(`null`)))
 	assert.False(t, bot.NamesPluginFields(aBotWithAgent(`{"harness":"claude-code"}`)))
-	assert.False(t, bot.NamesPluginFields([]byte(`{"kind":"WorkspaceClass","spec":{"plugins":[1]}}`)))
+	assert.False(t, bot.NamesPluginFields([]byte(`{"kind":"Workspace","spec":{"plugins":[1]}}`)))
 }

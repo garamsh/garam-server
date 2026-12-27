@@ -351,6 +351,23 @@ instance, first met here.
   Operate lets the keyboard and mouse in. The runtime and the
   workspace provider carry no screen feature.
 
+- **What a connector is handed is the stored declaration under the
+  organization's `botInternet` setting**
+  ([ADR-0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md) decision 4), as
+  [organizations.md](./organizations.md) §How far an organization's
+  cluster bots go says.
+- **Declarations are held in the shape of interface 1 release 0.18.0**
+  (ADR-0431 decisions 1, 2 and 6). `000238_bot_declarations_018.up.sql`
+  rewrote the ones held before, and a constraint refuses the old shape.
+  Declaring, changing, starting or restarting a Bot, or setting its
+  plugins, on an instance whose latest report names a release below
+  0.18.0, or none, is refused 409 `cluster_update_needed`.
+  A report's `WorkspaceClass` and `BotPool` objects are dropped, and
+  `NotFromGaram` is a reason a Bot may report.
+- **Unbuilt: the rest of ADR-0431.** A client still writes a whole
+  service (decision 5), and the console has no screen for the sizes or
+  for the organization's setting (decisions 2 and 3).
+
 ## Rationale
 
 - Why a cluster is its own machine identity and not an operator, and

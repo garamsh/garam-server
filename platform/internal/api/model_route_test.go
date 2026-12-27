@@ -21,8 +21,9 @@ import (
 func reportsRoute(t *testing.T, f *fixture, instance grn.GRN, name, provider, model string) {
 	t.Helper()
 	f.reports.kept[instance.String()] = bot.KeptReport{Instance: instance, Report: &bot.Report{
-		ObservedAt:   time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC),
-		Connector:    bot.ReportConnector{Version: "0.13.0", Mode: "apply", Namespaces: []string{}},
+		ObservedAt: time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC),
+		Connector: bot.ReportConnector{Version: "0.13.0", Mode: "apply", Namespaces: []string{},
+			Definitions: &bot.ReportDefinitions{Release: bot.DeclarationsRelease}},
 		Declarations: []bot.DeclarationOutcome{}, Objects: []bot.ReportedObject{},
 		Routes: []connection.Route{
 			{Name: "github", Hosts: []string{"api.github.com"},

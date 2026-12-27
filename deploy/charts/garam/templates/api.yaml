@@ -126,6 +126,13 @@ spec:
             - name: GARAM_MACHINE_SERVER_ROOT_FILE
               value: {{ printf "/etc/garam/machine-root/%s" (required "machine.keyMaterial.serverRootKey is required" $km.serverRootKey) | quote }}
 {{- include "garam.identityIssuerEnv" (dict "root" $ "keyFile" $keyFile "keyFileValue" "api.policy.signingKeyFile") }}
+{{- with .Values.identity.appDeployments }}
+            # What a bot's service is filled from, and the hosts a
+            # Listed organization's bots reach beside its own list
+            # (ADR-0431 decisions 4 and 5), as serve machine reads them.
+            - name: GARAM_APP_DEPLOYMENTS
+              value: {{ toJson . | quote }}
+{{- end }}
 {{- include "garam.identityClientsEnv" . }}
             {{- $google := .Values.api.google }}
             {{- if or $google.clientId $google.redirectUrl $google.clientSecret.secretName $google.clientSecret.secretKey }}

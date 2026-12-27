@@ -456,6 +456,13 @@ func (s *fakeOrgStore) UpdateOrg(_ context.Context, g grn.GRN, p org.Patch) (*or
 	if p.Errands != nil {
 		updated.Errands = *p.Errands
 	}
+	updated.BotInternet, updated.BotHosts = o.BotInternet, o.BotHosts
+	if p.BotInternet != nil {
+		updated.BotInternet = *p.BotInternet
+	}
+	if p.BotHosts != nil {
+		updated.BotHosts = *p.BotHosts
+	}
 	s.orgs[g.String()] = updated
 	return updated, nil
 }

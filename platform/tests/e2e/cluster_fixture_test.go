@@ -23,6 +23,7 @@ import (
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
@@ -241,16 +242,36 @@ func startFixtureStack(t *testing.T, extra ...string) (string, []string, *connec
 	return bin, env, newConnector(t, "https://"+machineAddr, rootFile), tokenURL, slug
 }
 
-// reportModelRoute has the connector holding token report a model route,
-// so that a bot of its record that names none may be declared with a key
+// modelRoute is the model route a fixture's report carries.
+const modelRoute = `{"name":"claude","hosts":["api.anthropic.com"],
+	"llm":{"provider":"anthropic","allowedModels":["claude-sonnet-4-5"]},
+	"ready":{"status":"False","reason":"KeyMissing","message":"no Secret"}}`
+
+// keptRelease keeps a report of record naming the release of interface
+// 1 a Bot is declared under (ADR-0431 decision 2) and a model route it
+// may use with a key (ADR-0341), as its connector's first report would.
+func keptRelease(t *testing.T, databaseURL, record string) {
+	t.Helper()
+	pg, err := pgx.Connect(t.Context(), databaseURL)
+	require.NoError(t, err)
+	defer func() { _ = pg.Close(context.WithoutCancel(t.Context())) }()
+	_, err = pg.Exec(t.Context(), `INSERT INTO bot_reports (instance_grn, observed_at, received_at, report)
+		VALUES ($1, now(), now(), $2)`, record, `{"observedAt":"2026-01-01T00:00:00Z","connector":{"version":"e2e",
+			"mode":"apply","namespaces":[],"definitions":{"release":"0.18.0"}},"declarations":[],"objects":[],
+			"routes":[`+modelRoute+`]}`)
+	require.NoError(t, err)
+}
+
+// reportModelRoute has the connector holding token report a release a
+// Bot is declared under (ADR-0431 decision 2) and a model route, so
+// that a bot of its record that names none may be declared with a key
 // (ADR-0341).
 func (c *connector) reportModelRoute(token string) {
 	c.t.Helper()
 	status, answered := c.send(http.MethodPost, "/cluster-connection/v1alpha1/clusters/self/reports", token,
-		[]byte(`{"observedAt":"2026-11-24T11:00:00Z","connector":{"version":"0.13.0","mode":"apply","namespaces":["team-a"]},
-			"declarations":[],"objects":[],"routes":[{"name":"claude","hosts":["api.anthropic.com"],
-			"llm":{"provider":"anthropic","allowedModels":["claude-sonnet-4-5"]},
-			"ready":{"status":"False","reason":"KeyMissing","message":"no Secret"}}]}`))
+		[]byte(`{"observedAt":"2026-11-24T11:00:00Z","connector":{"version":"0.13.0","mode":"apply","namespaces":["team-a"],
+			"definitions":{"release":"0.18.0"}},
+			"declarations":[],"objects":[],"routes":[`+modelRoute+`]}`))
 	require.Equal(c.t, http.StatusNoContent, status, "%v", answered)
 }
 
@@ -414,10 +435,11 @@ func TestClusterFixture_ReportsReachLatestReport(t *testing.T) {
 			`","uid":"u-` + name + `","owner":"` + owner + `","generation":1,"status":{"phase":"Ready"}` + extra + `}`
 	}
 	report := func(observedAt, objects string) []byte {
-		return []byte(`{"observedAt":"` + observedAt + `","connector":{"version":"0.1.0","mode":"apply","namespaces":["team-a"]},
+		return []byte(`{"observedAt":"` + observedAt + `","connector":{"version":"0.1.0","mode":"apply","namespaces":["team-a"],
+			"definitions":{"release":"0.18.0"}},
 			"declarations":[{"id":"e2e-ours","generation":1,"outcome":"applied"},
 				{"id":"e2e-theirs","generation":1,"outcome":"applied"}],
-			"objects":[` + objects + `]}`)
+			"objects":[` + objects + `],"routes":[` + modelRoute + `]}`)
 	}
 	sent := report("2026-11-24T12:00:00Z", strings.Join([]string{
 		object("garam", "reviewer", `,"cluster":"`+record+`","declarationId":"e2e-ours","orphaned":false`),
@@ -544,7 +566,7 @@ func (c *connector) exchangeBot(tokenURL, actor, subject, audience string) (int,
 //     garam's nonce from its first answer, use_dpop_nonce, and is
 //     answered token_type DPoP (ADR-0191);
 //   - another audience is invalid_target;
-//   - a bot never declared, an identifier a WorkspaceClass holds, and
+//   - a bot never declared, an identifier a Workspace holds, and
 //     the bot of a declaration the organization tombstoned are
 //     invalid_request (AUTH-5, RFC 8693 §2.2.2).
 func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) {
@@ -562,8 +584,8 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 	for id, object := range map[string]string{
 		"e2e-bot": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"reviewer"},
 			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code","auth":"apiKey"}}}`,
-		"e2e-class": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"WorkspaceClass","metadata":{"namespace":"team-a","name":"small"},
-			"spec":{"provider":"sandbox","resources":{"cpu":2,"memory":"4Gi","disk":"20Gi"}}}`,
+		"e2e-workspace": `{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Workspace","metadata":{"namespace":"team-a","name":"small"},
+			"spec":{}}`,
 	} {
 		file := filepath.Join(dir, id+".json")
 		require.NoError(t, os.WriteFile(file, []byte(`{"cluster":"`+record+`","id":"`+id+`","object":`+object+`}`), 0o600))
@@ -588,8 +610,8 @@ func TestClusterFixture_AConnectorExchangesForABotItsRecordPlaces(t *testing.T) 
 	assert.Equal(t, "invalid_target", other["error"], "another audience")
 
 	for name, subject := range map[string]string{
-		"a bot never declared":                 "grn:" + slug + "/iam/bot/never-declared",
-		"an identifier a WorkspaceClass holds": "grn:" + slug + "/iam/bot/e2e-class",
+		"a bot never declared":            "grn:" + slug + "/iam/bot/never-declared",
+		"an identifier a Workspace holds": "grn:" + slug + "/iam/bot/e2e-workspace",
 	} {
 		status, refused := c.exchangeBot(tokenURL, actor, subject, "")
 		assert.Equal(t, http.StatusBadRequest, status, name)

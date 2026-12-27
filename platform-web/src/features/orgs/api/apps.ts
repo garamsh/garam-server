@@ -376,12 +376,6 @@ export type PlaceReport = {
   lastContactAt: string | null;
   /** The namespaces the connector acts in, in its report's order. */
   namespaces: string[];
-  /**
-   * The names of its WorkspaceClasses, sorted and each once, whichever
-   * namespace holds one. A Bot names its workspace's class by name
-   * (garam-bot declaration v1alpha1).
-   */
-  classes: string[];
 };
 
 /** An instance's latest report, as far as declaring a bot on it needs. */
@@ -398,20 +392,12 @@ export function lookupPlaceReport(
         report: z
           .object({
             connector: z.object({ namespaces: z.array(z.string()) }),
-            objects: z.array(z.object({ kind: z.string(), name: z.string() })),
           })
           .nullable(),
       }),
     ).then(({ lastContactAt, report }) => ({
       lastContactAt,
       namespaces: report?.connector.namespaces ?? [],
-      classes: [
-        ...new Set(
-          (report?.objects ?? [])
-            .filter((o) => o.kind === "WorkspaceClass")
-            .map((o) => o.name),
-        ),
-      ].sort(),
     })),
   );
 }

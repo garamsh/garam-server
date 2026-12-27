@@ -111,6 +111,11 @@ FOR NO KEY UPDATE OF n;
 -- name: CountInstances :one
 SELECT count(*)::bigint FROM instances WHERE installation_grn = $1;
 
+-- name: LockOrgInstances :exec
+-- The bot domain's LockOrgPages, taken before a row of the
+-- organization's instances is written or held.
+SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
+
 -- name: CreateInstance :one
 INSERT INTO instances (grn, org_grn, installation_grn, created_by, created_at, name, description, kind)
 VALUES (sqlc.arg('grn'), sqlc.arg('org_grn'), sqlc.arg('installation_grn'),

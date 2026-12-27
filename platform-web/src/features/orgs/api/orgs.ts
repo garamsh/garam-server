@@ -101,6 +101,8 @@ export const OrganizationParser = parserFor<Organization>()(
     grn: GrnParser,
     name: z.string(),
     errands: z.boolean().optional(),
+    botInternet: z.enum(["open", "listed"]).optional(),
+    botHosts: z.array(z.string()).optional(),
     createdAt: z.string(),
   }),
 );

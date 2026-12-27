@@ -201,6 +201,12 @@ func (s *Store) CreateInstance(ctx context.Context, i *app.Instance) (*app.Insta
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := s.q.WithTx(tx)
+	// A change of what is handed out to all the organization's
+	// instances holds this lock, so it sees this one or the one after
+	// it sees the change (ADR-0431 decision 4).
+	if err := q.LockOrgInstances(ctx, i.Organization.String()); err != nil {
+		return nil, pgxerr.Classify(err, "lock instances", nil, nil)
+	}
 	held, err := q.HoldInstallation(ctx, i.Installation.String())
 	if err != nil {
 		return nil, pgxerr.Classify(err, "hold installation", app.ErrInstallationNotFound, nil)
