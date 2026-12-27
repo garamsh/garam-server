@@ -215,6 +215,10 @@ rather than building their own.
 - **Checks**: run `make -C <module> ci` — the target, not the commands
   inside it.
 - **Artifacts**: use the artifact action.
+- **Drafts**: a draft pull request runs no job, the gate job included,
+  so it shows no failure. A skipped required check counts as passed, so
+  the draft's gate job also takes a name no rule requires, and marking
+  the pull request ready for review starts the run.
 - **Permissions**: `permissions: read-all` at the workflow top; `write`
   granted per job.
 - **Secrets**: repo or environment secrets, OIDC for cloud deploys,
