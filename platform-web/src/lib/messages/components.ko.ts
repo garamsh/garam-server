@@ -74,7 +74,7 @@ export const componentsKo = {
   "shared.somethingWrong": "문제가 생겼습니다",
   "shared.newVersion": "새 버전이 나왔습니다",
   "shared.newVersionUnsaved":
-    "새 판이 나왔습니다. 이 글은 아직 저장되지 않았습니다",
+    "새 버전이 나왔습니다. 이 글은 아직 저장되지 않았습니다",
   "shared.reload": "새로고침",
   "shared.tryAgain": "다시 시도",
   "shared.and": " 및 ",
