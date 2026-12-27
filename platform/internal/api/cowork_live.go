@@ -22,6 +22,11 @@ import (
 // comment, so a reader can tell it from a connection that is gone.
 var liveKeepAlive = 15 * time.Second
 
+// liveRecheck is the longest a live stream of a node goes without asking
+// whether its reader may still read it. It is what closes the page on
+// the screen of a reader who lost it, which no event tells of.
+var liveRecheck = 5 * time.Second
+
 // liveAnswerHeld is how long a live stream or a cursor's sender goes on
 // an answer about what it may do.
 var liveAnswerHeld = time.Second
@@ -180,6 +185,8 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 	}
 	keepAlive := time.NewTicker(liveKeepAlive)
 	defer keepAlive.Stop()
+	recheck := time.NewTicker(liveRecheck)
+	defer recheck.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
@@ -203,6 +210,11 @@ func (s *Server) StreamCoworkLive(w http.ResponseWriter, r *http.Request, orgSlu
 				return
 			}
 			flusher.Flush()
+		case <-recheck.C:
+			asked = time.Now()
+			if !mayRead(id) || !s.stillCalls(r, c) {
+				return
+			}
 		case <-keepAlive.C:
 			// A stream that is no longer allowed is closed.
 			asked = time.Now()
