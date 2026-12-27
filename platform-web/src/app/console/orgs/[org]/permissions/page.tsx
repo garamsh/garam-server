@@ -117,6 +117,9 @@ export default async function PermissionsPage({ params }: Params) {
               {written.map(row)}
               {managed.length > 0 && (
                 <ManagedRules count={managed.length}>
+                  <p className="px-4 py-2 text-xs text-muted-foreground">
+                    {t("permissions.managedNote")}
+                  </p>
                   {managed.map(row)}
                 </ManagedRules>
               )}

@@ -91,5 +91,5 @@ export const prefsEn = {
   "prefs.updates": "Updates",
   "prefs.workspace": "Workspace",
   "prefs.you": "You",
-  "prefs.managedRules": "Rules made by sharing documents and folders",
+  "prefs.managedRules": "Rules made automatically",
 } as const;
