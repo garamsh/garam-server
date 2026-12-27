@@ -16,6 +16,7 @@ const SAME = new Set([
   "skills.version",
   // Mockup 14 keeps these names in English in the Korean screens.
   "cowork.title",
+  "home.documents.link",
   "cowork.pageTitle",
   "cowork.cards",
   "cowork.table",

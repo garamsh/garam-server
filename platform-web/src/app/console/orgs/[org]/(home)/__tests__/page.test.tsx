@@ -1,9 +1,8 @@
-import { screen, within } from "@testing-library/react";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, delay, http } from "msw";
+import { renderToReadableStream } from "react-dom/server.edge";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import HomePage from "@/app/console/orgs/[org]/(home)/page";
-import { renderServerComponent } from "@/testing/render";
 import { API_URL, alice, reportedAgent } from "@/testing/mocks/handlers";
 import { coworkPage } from "@/testing/mocks/cowork";
 import { server } from "@/testing/setup";
@@ -18,23 +17,70 @@ vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
+  useRouter: () => ({ prefetch: () => {}, push: () => {} }),
 }));
 
-function params(org: string) {
-  return { params: Promise.resolve({ org }) };
+/**
+ * The page as the server streams it: every group resolved, and what was
+ * thrown on the way.
+ */
+async function shown(org = "acme") {
+  const thrown: string[] = [];
+  const stream = await renderToReadableStream(
+    await HomePage({ params: Promise.resolve({ org }) }),
+    { onError: (error) => void thrown.push((error as Error).message) },
+  );
+  await stream.allReady;
+  const container = document.createElement("div");
+  container.innerHTML = await new Response(stream).text();
+  return { container, thrown };
 }
+
+/** The rows of one group, each as the text of its parts. */
+function rows(container: HTMLElement, group: string) {
+  return [...container.querySelectorAll(`ul[aria-label="${group}"] a`)];
+}
+
+const PRIYA = { id: "grn:root/iam/user/priya", name: "Priya", bot: false };
+const ME = { id: alice.grn, name: alice.nickname, bot: false };
+const BOT = { id: reportedAgent.grn, name: "Jin", bot: true };
+
+function task(page: string, title: string, over: object = {}) {
+  return {
+    org: "acme",
+    orgName: "Acme",
+    page,
+    title,
+    status: "planned",
+    stage: "yours",
+    assignee: ME,
+    requestedBy: PRIYA,
+    last: {
+      id: "mv",
+      move: "assign",
+      by: PRIYA,
+      at: "2026-12-21T02:00:00Z",
+      status: "planned",
+    },
+    questions: 0,
+    moves: [],
+    ...over,
+  };
+}
+
+const COUNTS = { yours: 0, delivered: 0, doing: 0, waiting: 0, done: 0 };
 
 const NOTES = coworkPage({
   id: "n-notes",
   title: "Read release notes",
-  properties: { assignee: alice.grn, status: "planned", due: "2026-12-21" },
+  properties: { due: "2026-12-21" },
 });
 const MEETING = coworkPage({
   id: "n-meeting",
   title: "Release meeting",
   properties: {
-    when: { start: "2026-12-21T05:00:00Z", end: "2026-12-21T06:00:00Z" },
-    attendees: [alice.grn],
+    when: { start: "2026-12-21T03:20:00Z", end: "2026-12-21T04:00:00Z" },
+    attendees: [alice.grn, reportedAgent.grn],
   },
 });
 
@@ -42,42 +88,52 @@ const entries = (pages: unknown[], role: string) => ({
   entries: pages.map((page) => ({ page, roles: [role] })),
 });
 
-/**
- * The caller's day: their to-dos, their schedule and their chats. The
- * server leaves out what is done or past.
- */
-function today({
+const BASE = `${API_URL}/v1/orgs/acme`;
+
+function answer({
+  tasks = [] as unknown[],
+  cards = [] as unknown[],
   todos = [] as unknown[],
   schedule = [] as unknown[],
   conversations = [] as unknown[],
+  recent = [] as unknown[],
 } = {}) {
   server.use(
-    http.get(`${API_URL}/v1/orgs/acme/cowork/agenda/assigned`, () =>
+    http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
+      HttpResponse.json({ tasks, counts: COUNTS }),
+    ),
+    http.get(`${API_URL}/v1/me/chat-cards`, () => HttpResponse.json({ cards })),
+    http.get(`${BASE}/cowork/agenda/assigned`, () =>
       HttpResponse.json(entries(todos, "assignee")),
     ),
-    http.get(`${API_URL}/v1/orgs/acme/cowork/agenda/scheduled`, () =>
+    http.get(`${BASE}/cowork/agenda/scheduled`, () =>
       HttpResponse.json(entries(schedule, "attendee")),
     ),
-    http.get(`${API_URL}/v1/orgs/acme/chat`, () =>
+    http.get(`${BASE}/chat`, () =>
       HttpResponse.json({ conversations, unread: 0 }),
+    ),
+    http.get(`${BASE}/cowork/pages`, () =>
+      HttpResponse.json({ pages: recent }),
     ),
   );
 }
 
-const botSaid = {
-  with: reportedAgent.grn,
-  group: false,
-  unread: 1,
-  last: {
-    id: "m1",
-    kind: "chat",
-    sender: reportedAgent.grn,
-    recipient: alice.grn,
-    toGroup: false,
-    body: "I wrote the release notes.",
-    sentAt: "2026-12-21T02:50:00Z",
-  },
-};
+function said(body: string, sentAt: string, withGrn = reportedAgent.grn) {
+  return {
+    with: withGrn,
+    group: false,
+    unread: 1,
+    last: {
+      id: `m-${sentAt}`,
+      kind: "chat",
+      sender: reportedAgent.grn,
+      recipient: alice.grn,
+      toGroup: false,
+      body,
+      sentAt,
+    },
+  };
+}
 
 describe("Home", () => {
   beforeEach(() => {
@@ -89,173 +145,261 @@ describe("Home", () => {
   });
 
   it("names the organization, says how many bots and people it holds, and prints no GRN", async () => {
-    today({ todos: [NOTES] });
-    const { container } = await renderServerComponent(HomePage(params("acme")));
+    answer({ todos: [NOTES] });
+    const { container } = await shown();
 
-    const title = screen.getByRole("heading", { level: 1, name: "Acme" });
-    expect(title.parentElement?.querySelector("p")).toHaveTextContent(
+    expect(container.querySelector("h1")).toHaveTextContent("Acme");
+    expect(container.querySelector("h1 ~ p")).toHaveTextContent(
       /^1 bot, 1 person$/,
     );
     expect(container.textContent).not.toContain("grn:");
   });
 
-  it("shows the caller's next to-do, next meeting and what a bot last said, each opening it", async () => {
-    today({
+  it("shows what waits for the caller: asked, given, due and met today", async () => {
+    answer({
+      tasks: [
+        task("t-ask", "Fix payment retries", {
+          assignee: ME,
+          requestedBy: ME,
+          questions: 1,
+          last: {
+            id: "mv",
+            move: "ask",
+            by: BOT,
+            at: "2026-12-21T02:00:00Z",
+            status: "waiting",
+          },
+        }),
+        task("t-given", "Check the price list", {
+          due: { start: "2026-12-21" },
+        }),
+      ],
       todos: [NOTES],
       schedule: [MEETING],
-      conversations: [botSaid],
-    });
-    await renderServerComponent(HomePage(params("acme")));
-
-    const rows = within(screen.getByRole("list", { name: "Today" }));
-    const links = rows.getAllByRole("link");
-    expect(links).toHaveLength(3);
-    expect(links[0]).toHaveTextContent("Your to-do");
-    expect(links[0]).toHaveTextContent("Read release notes");
-    expect(links[0]).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/cowork/n-notes",
-    );
-    expect(links[1]).toHaveTextContent("Next");
-    expect(links[1]).toHaveTextContent("Release meeting");
-    // Today's meeting is said by its time alone, in the reader's zone.
-    expect(links[1]).toHaveTextContent("05:00");
-    expect(links[1]).toHaveAttribute(
-      "href",
-      "/console/orgs/acme/cowork/n-meeting",
-    );
-    expect(links[2]).toHaveTextContent("Your bots did");
-    expect(links[2]).toHaveTextContent("I wrote the release notes.");
-    expect(links[2]).toHaveTextContent("10 minutes ago");
-    expect(links[2]).toHaveAttribute(
-      "href",
-      `/console/chat?org=acme&with=${encodeURIComponent(reportedAgent.grn)}`,
-    );
-  });
-
-  it("names a bot declared on a cluster in what it said, and counts it", async () => {
-    const researcher = "grn:acme/iam/bot/decl-0123456789abcdef";
-    today({
-      conversations: [
-        {
-          ...botSaid,
-          with: researcher,
-          last: { ...botSaid.last, sender: researcher, body: "Done." },
-        },
-      ],
     });
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/chat/bots`, () =>
+      http.get(`${BASE}/cowork/pages/t-ask/questions`, () =>
         HttpResponse.json({
-          bots: [
+          questions: [
             {
-              grn: researcher,
-              name: "Researcher",
-              namespace: "research",
-              instance: "grn:acme/iam/instance/5f60710a1b2c3d4e",
-              instanceName: "Lab cluster",
+              id: "q1",
+              text: "Which retry interval?",
+              buttons: [],
+              by: BOT,
+              at: "2026-12-21T02:00:00Z",
+              yours: true,
             },
           ],
         }),
       ),
     );
-    await renderServerComponent(HomePage(params("acme")));
+    const { container } = await shown();
 
-    expect(
-      within(screen.getByRole("list", { name: "Today" })).getByRole("link"),
-    ).toHaveTextContent("Researcher: Done.");
-    expect(
-      screen
-        .getByRole("heading", { level: 1, name: "Acme" })
-        .parentElement?.querySelector("p"),
-    ).toHaveTextContent(/^2 bots, 1 person$/);
+    const turn = rows(container, "Your turn");
+    expect(turn).toHaveLength(4);
+    expect(turn[0]).toHaveTextContent("Which retry interval?");
+    expect(turn[0]).toHaveTextContent("Jin, Fix payment retries");
+    expect(turn[0]).toHaveTextContent("Answer");
+    expect(turn[0]).toHaveAttribute(
+      "href",
+      "/console/inbox?in=acme&open=acme%2Ft-ask",
+    );
+    expect(turn[1]).toHaveTextContent("Check the price list");
+    expect(turn[1]).toHaveTextContent("From Priya, due today");
+    expect(turn[2]).toHaveTextContent("Read release notes");
+    expect(turn[2]).toHaveTextContent("due today");
+    expect(turn[3]).toHaveTextContent("Release meeting");
+    expect(turn[3]).toHaveTextContent("Today 03:20, ");
+    expect(turn[3]).not.toHaveTextContent("Alice");
+    expect(turn[3]).toHaveTextContent("in 20 minutes");
+    expect(container.querySelector("h2")).toHaveTextContent("Your turn4");
   });
 
-  it("asks for the meetings from now to within the span the server takes", async () => {
-    today();
-    let asked = new URLSearchParams();
+  it("leaves out what is another organization's, put off or not the caller's turn", async () => {
+    answer({
+      tasks: [
+        task("t-other", "Elsewhere", { org: "beta" }),
+        task("n-notes", "Read release notes", {
+          later: "2026-12-30T00:00:00Z",
+        }),
+        task("t-doing", "Under way", { stage: "doing" }),
+        task("t-own", "My own plan", { requestedBy: ME }),
+      ],
+      cards: [card("c1", "beta", "Elsewhere too")],
+      todos: [NOTES],
+      conversations: [said("Done.", "2026-12-21T02:50:00Z")],
+    });
+    const { container } = await shown();
+
+    expect(rows(container, "Your turn")).toHaveLength(0);
+  });
+
+  it("shows a bot's waiting question with a way to answer it", async () => {
+    answer({ cards: [card("c1", "acme", "May I send this?")] });
+    const { container } = await shown();
+
+    const [row] = rows(container, "Your turn");
+    expect(row).toHaveTextContent("May I send this?");
+    expect(row).toHaveTextContent("Answer");
+    expect(row).toHaveAttribute(
+      "href",
+      `/console/chat?org=acme&with=${encodeURIComponent(reportedAgent.grn)}`,
+    );
+  });
+
+  it("counts everything that waits while drawing five", async () => {
+    answer({
+      tasks: Array.from({ length: 7 }, (_, i) => task(`t${i}`, `Task ${i}`)),
+    });
+    const { container } = await shown();
+
+    expect(rows(container, "Your turn")).toHaveLength(5);
+    expect(container.querySelector("h2")).toHaveTextContent("Your turn7");
+  });
+
+  it("shows the three latest things bots said, in their own words", async () => {
+    answer({
+      conversations: [
+        said("one", "2026-12-20T02:00:00Z", "grn:a"),
+        said("two", "2026-12-21T02:50:00Z", "grn:b"),
+        said("three", "2026-12-21T01:00:00Z", "grn:c"),
+        said("four", "2026-12-01T01:00:00Z", "grn:d"),
+      ],
+    });
+    const { container } = await shown();
+
+    const list = rows(container, "What your bots did");
+    expect(list.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/two02:50$/),
+      expect.stringMatching(/three01:00$/),
+      expect.stringMatching(/oneyesterday$/),
+    ]);
+  });
+
+  it("shows the documents that changed last and who changed them, no chat rooms", async () => {
+    answer({
+      recent: [
+        coworkPage({ id: "r", title: "A room", kind: "chat_room" }),
+        coworkPage({
+          id: "f",
+          title: "prices.pdf",
+          kind: "file",
+          editor: alice.grn,
+          createdAt: "2026-12-21T02:00:00Z",
+          changedAt: "2026-12-21T02:00:00Z",
+        }),
+        coworkPage({
+          id: "p",
+          title: "Plan",
+          editor: "grn:root/iam/user/gone",
+          changedAt: "2026-12-20T03:00:00Z",
+        }),
+      ],
+    });
+    const { container } = await shown();
+
+    const list = rows(container, "Recent documents");
+    expect(list).toHaveLength(2);
+    expect(list[0]).toHaveTextContent("prices.pdfUploaded by Alice1 hour ago");
+    expect(list[0]).toHaveAttribute("href", "/console/orgs/acme/cowork/f");
+    expect(list[1]).toHaveTextContent("Planyesterday");
+    expect(list[1]).not.toHaveTextContent("Edited by");
+  });
+
+  it("draws what has answered while another group is still being read", async () => {
+    answer({ recent: [coworkPage({ id: "p", title: "Plan" })] });
     server.use(
-      http.get(
-        `${API_URL}/v1/orgs/acme/cowork/agenda/scheduled`,
-        ({ request }) => {
-          asked = new URL(request.url).searchParams;
-          return HttpResponse.json(entries([MEETING], "attendee"));
-        },
-      ),
+      http.get(`${BASE}/chat`, async () => {
+        await delay("infinite");
+        return HttpResponse.json({ conversations: [], unread: 0 });
+      }),
     );
 
-    await renderServerComponent(HomePage(params("acme")));
+    const stream = await renderToReadableStream(
+      await HomePage({ params: Promise.resolve({ org: "acme" }) }),
+    );
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    while (!text.includes("Plan")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+    }
+    await reader.cancel();
 
-    expect(asked.get("from")).toBe("2026-12-21T03:00:00.000Z");
-    expect(asked.get("to")).toBe("2027-03-21T03:00:00.000Z");
+    expect(text).toContain("Plan");
+    expect(text).not.toContain("What your bots did");
   });
 
-  it("leaves a row with nothing in it out", async () => {
-    today({ schedule: [MEETING] });
-    await renderServerComponent(HomePage(params("acme")));
+  it("opens on Chat rather than on an empty page when nothing is there", async () => {
+    answer();
+    const { container, thrown } = await shown();
 
-    const links = within(
-      screen.getByRole("list", { name: "Today" }),
-    ).getAllByRole("link");
-    expect(links).toHaveLength(1);
-    expect(links[0]).toHaveTextContent("Release meeting");
+    expect(thrown).toContain("NEXT_REDIRECT:/console/chat?org=acme");
+    expect(container.querySelector("h2")).toBeNull();
   });
 
-  it("opens on Chat rather than on empty rows when nothing is due", async () => {
-    today();
-
-    await expect(
-      renderServerComponent(HomePage(params("acme"))),
-    ).rejects.toThrow("NEXT_REDIRECT:/console/chat?org=acme");
-  });
-
-  it("takes a refused read for nothing of the caller's", async () => {
-    today();
+  it("takes a refused or absent read for nothing of the caller's", async () => {
+    answer();
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/chat`, () =>
-        problem(403, "permission_denied", "no"),
+      http.get(`${BASE}/chat`, () => problem(403, "permission_denied", "no")),
+      http.get(`${API_URL}/v1/me/cowork/tasks`, () =>
+        problem(404, "not_found", "no such route"),
       ),
     );
+    const { container, thrown } = await shown();
 
-    await expect(
-      renderServerComponent(HomePage(params("acme"))),
-    ).rejects.toThrow("NEXT_REDIRECT:/console/chat?org=acme");
+    expect(thrown).toContain("NEXT_REDIRECT:/console/chat?org=acme");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it("says a read garam never answered rather than opening on Chat", async () => {
-    today();
+  it("says a read garam never answered, and still draws the others", async () => {
+    answer({ recent: [coworkPage({ id: "p", title: "Plan" })] });
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme/cowork/agenda/assigned`, () =>
-        HttpResponse.error(),
-      ),
+      http.get(`${BASE}/cowork/agenda/assigned`, () => HttpResponse.error()),
     );
+    const { container, thrown } = await shown();
 
-    await renderServerComponent(HomePage(params("acme")));
-
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Today" })).toBeNull();
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(rows(container, "Recent documents")).toHaveLength(1);
+    expect(thrown).toEqual([]);
   });
 
   it("answers not found for an organization the caller cannot read", async () => {
-    today({ todos: [NOTES] });
+    answer({ todos: [NOTES] });
     server.use(
-      http.get(`${API_URL}/v1/orgs/acme`, () =>
+      http.get(BASE, () =>
         HttpResponse.json({ message: "no" }, { status: 403 }),
       ),
     );
 
-    await expect(
-      renderServerComponent(HomePage(params("acme"))),
-    ).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(shown()).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   it("says the API did not answer rather than showing an empty Home", async () => {
-    today();
-    server.use(http.get(`${API_URL}/v1/orgs/acme`, () => HttpResponse.error()));
+    answer();
+    server.use(http.get(BASE, () => HttpResponse.error()));
+    const { container } = await shown();
 
-    await renderServerComponent(HomePage(params("acme")));
-
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Today" })).toBeNull();
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(container.querySelector("ul")).toBeNull();
   });
 });
+
+function card(id: string, org: string, message: string) {
+  return {
+    id,
+    org,
+    bot: reportedAgent.grn,
+    turn: "m1",
+    kind: "choose",
+    message,
+    choices: [],
+    facts: [],
+    revision: "1",
+    state: "open",
+    askedAt: "2026-12-21T02:00:00Z",
+    botName: "Jin",
+  };
+}
