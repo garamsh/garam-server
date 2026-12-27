@@ -97,7 +97,8 @@ on are boundaries inside a service.
     `platform/`. `policy/` is the Rust one, whose binary is to sit at
     `crates/server/` (ADR-0130);
   - **an executable unit named `<service>-<surface>`**: `platform-web/`
-    (the console), `site-web/` (the site) and `garam-desktop/`
+    (the console), `site-web/` (the site), `chat-web/` (the chat's
+    pages, ADR-0460) and `garam-desktop/`
     (the desktop app, ADR-0202). The one client
     spanning services is named for the product, `garam-cli/`
     (ADR-0133);
