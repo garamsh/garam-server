@@ -6,6 +6,11 @@
 -- tables the triggers are on keep their rows as they are.
 SET LOCAL lock_timeout = '5s';
 
+-- In the order a write takes them, the head of a list first, and a
+-- sign-out the three after it.
+LOCK TABLE remote_lists, remote_leavings, remote_envelopes, remote_devices, remote_key_documents
+    IN SHARE ROW EXCLUSIVE MODE;
+
 -- The newest stream a device opened. A device is connected while it is
 -- open and was heard of lately.
 CREATE TABLE remote_streams (

@@ -30,13 +30,11 @@ type Kept struct {
 // Named is an envelope that waits, without its bytes.
 type Named struct {
 	Place
-	// Head and Body are the hashes of its head and of its ciphertext.
-	// Body is zero for a kept one that ended.
-	Head, Body remote.Hash
+	// Head is the hash of its head, which signs the ciphertext's.
+	Head remote.Hash
+	// Ended is that only the head of a kept one is left.
+	Ended bool
 }
-
-// Ended reports whether only the head is left.
-func (n Named) Ended() bool { return n.Body == remote.Hash{} }
 
 // OpenStream makes the caller's stream the one of owner's device id,
 // and answers its name. The one before is no longer it.

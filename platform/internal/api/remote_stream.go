@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -21,11 +23,16 @@ import (
 const (
 	StreamsOfAnAccount = 32
 	streamsOfAProcess  = 4096
-	RemoteBeat         = 30 * time.Second
+	// Half of the 30 seconds of silence the console's proxy allows.
+	RemoteBeat = 15 * time.Second
 )
 
 var errTooManyDeviceStreams = errorx.New(errorx.KindResourceExhausted,
 	"too many device streams are open; close one and open it again")
+
+// errStreamOver ends a stream that is its device's no longer, or whose
+// process stops.
+var errStreamOver = errors.New("the stream is over")
 
 // openStreams counts the streams a process holds open.
 type openStreams struct {
@@ -62,6 +69,10 @@ type deviceStream struct {
 	id    remote.Hash
 	// allowed refuses where the caller may no longer hear of the device.
 	allowed func() error
+	// name is what the store knows this stream by, and beaten when it
+	// last noted that the stream is heard of.
+	name   string
+	beaten time.Time
 
 	list remote.Hash
 	// sent is each waiting envelope this stream wrote, as it was.
@@ -116,7 +127,8 @@ func (s *Server) StreamMyRemoteDevice(w http.ResponseWriter, r *http.Request, pa
 		_, _, err := s.remoteAs(r, path)
 		return err
 	}
-	d := &deviceStream{s: s, out: out, owner: owner, id: id, allowed: allowed, sent: map[device.Named]bool{},
+	d := &deviceStream{s: s, out: out, owner: owner, id: id, allowed: allowed, name: name, beaten: time.Now(),
+		sent: map[device.Named]bool{},
 		keys: map[remote.Hash]string{}, leavings: map[string]bool{}, present: map[remote.Hash]bool{}}
 	if err := d.begin(r.Context()); err != nil {
 		return
@@ -145,14 +157,13 @@ func (s *Server) StreamMyRemoteDevice(w http.ResponseWriter, r *http.Request, pa
 		if allowed() != nil {
 			return
 		}
-		mine, err := s.remote.service.BeatStream(r.Context(), owner, id, name)
-		if err != nil || !mine {
-			return
-		}
 		if beaten {
-			if err := out.send(keepAliveComment); err != nil {
-				return
-			}
+			err = d.beat(r.Context())
+		} else {
+			err = d.mine(r.Context())
+		}
+		if err != nil {
+			return
 		}
 		if err := d.follow(r.Context()); err != nil {
 			return
@@ -170,15 +181,51 @@ func (d *deviceStream) say(name string, data any) error {
 	return d.out.event(name, data)
 }
 
+// mine refuses where a newer stream of the device took this one's place,
+// and notes that this one is heard of.
+func (d *deviceStream) mine(ctx context.Context) error {
+	mine, err := d.s.remote.service.BeatStream(ctx, d.owner, d.id, d.name)
+	if err != nil {
+		return err
+	}
+	if !mine {
+		return errStreamOver
+	}
+	d.beaten = time.Now()
+	return nil
+}
+
+// beat is mine with a line that keeps the response open.
+func (d *deviceStream) beat(ctx context.Context) error {
+	if err := d.mine(ctx); err != nil {
+		return err
+	}
+	return d.out.send(keepAliveComment)
+}
+
+// goOn is asked between the envelopes of a long send, which the loop of
+// the stream does not reach meanwhile.
+func (d *deviceStream) goOn(ctx context.Context) error {
+	select {
+	case <-d.s.remote.streams.Stopping:
+		return errStreamOver
+	default:
+	}
+	if time.Since(d.beaten) < d.s.remote.streams.Beat {
+		return nil
+	}
+	return d.beat(ctx)
+}
+
 // begin says the list, then all that waits, then that the device has it.
 func (d *deviceStream) begin(ctx context.Context) error {
 	head, err := d.s.remote.service.Head(ctx, d.owner)
 	if err != nil {
 		return err
 	}
-	if err := d.sayList(head); err != nil {
-		return err
-	}
+	// What a change is told against is read before the list is said: a
+	// device reads on hearing the list, and what changes after that is
+	// told.
 	listed, err := d.s.remote.service.Devices(ctx, d.owner)
 	if err != nil {
 		return err
@@ -192,6 +239,9 @@ func (d *deviceStream) begin(ctx context.Context) error {
 	}
 	for _, one := range present {
 		d.present[one.Device] = one.Connected
+	}
+	if err := d.sayList(head); err != nil {
+		return err
 	}
 	// The numbers are read before what waits: one given after them is sent
 	// later, and ready never names a word the device was not sent first.
@@ -263,6 +313,9 @@ func (d *deviceStream) sayWaiting(ctx context.Context) error {
 	now := make(map[device.Named]bool, len(waiting))
 	var once []device.Taken
 	for _, named := range waiting {
+		if err := d.goOn(ctx); err != nil {
+			return err
+		}
 		if d.sent[named] {
 			now[named] = true
 			continue
@@ -287,13 +340,22 @@ func (d *deviceStream) sayWaiting(ctx context.Context) error {
 		}
 		now[named] = true
 		if named.Class == remote.ClassLive {
+			var said remote.Head
+			if err := json.Unmarshal(envelope.Head, &said); err != nil || said.CiphertextHash == nil {
+				return errorx.New(errorx.KindInternal, "a held envelope's head does not read")
+			}
 			once = append(once, device.Taken{From: named.From, Class: named.Class, Number: named.Number,
-				CiphertextHash: named.Body})
+				CiphertextHash: *said.CiphertextHash})
 		}
 	}
 	d.sent = now
 	if len(once) == 0 {
 		return nil
+	}
+	// What a stream wrote after a newer one took its place may have
+	// reached nobody.
+	if err := d.mine(ctx); err != nil {
+		return err
 	}
 	return d.s.remote.service.Take(ctx, d.owner, d.id, once)
 }

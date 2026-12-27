@@ -694,7 +694,7 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 
 const listEnvelopeNames = `-- name: ListEnvelopeNames :many
 SELECT sender_id, class, number,
-    COALESCE(sha256(CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END), ''::bytea)::bytea AS body,
+    (ciphertext IS NULL OR coalesce(ends_at <= now(), false))::boolean AS ended,
     sha256(head)::bytea AS head_hash
 FROM remote_envelopes
 WHERE owner_grn = $1 AND recipient_id = $2
@@ -711,12 +711,12 @@ type ListEnvelopeNamesRow struct {
 	SenderID []byte
 	Class    string
 	Number   int64
-	Body     []byte
+	Ended    bool
 	HeadHash []byte
 }
 
-// What waits without its bytes. The body's hash is empty for a kept one
-// that ended.
+// What waits without its bytes. The ciphertext is not read: the head
+// signs its hash.
 func (q *Queries) ListEnvelopeNames(ctx context.Context, arg ListEnvelopeNamesParams) ([]ListEnvelopeNamesRow, error) {
 	rows, err := q.db.Query(ctx, listEnvelopeNames, arg.OwnerGrn, arg.RecipientID)
 	if err != nil {
@@ -730,7 +730,7 @@ func (q *Queries) ListEnvelopeNames(ctx context.Context, arg ListEnvelopeNamesPa
 			&i.SenderID,
 			&i.Class,
 			&i.Number,
-			&i.Body,
+			&i.Ended,
 			&i.HeadHash,
 		); err != nil {
 			return nil, err
@@ -813,6 +813,8 @@ const listKeptNumbers = `-- name: ListKeptNumbers :many
 SELECT k.sender_id, k.number FROM remote_kept_numbers k
 JOIN remote_devices d ON d.owner_grn = k.owner_grn AND d.device_id = k.sender_id AND d.removed_sequence IS NULL
 WHERE k.owner_grn = $1 AND k.recipient_id = $2
+    AND NOT EXISTS (SELECT 1 FROM remote_leavings l
+        WHERE l.owner_grn = d.owner_grn AND l.device_id = d.device_id AND l.released_at IS NOT NULL)
 ORDER BY k.sender_id
 `
 

@@ -62,8 +62,14 @@ garam-server holds.
   wakes all its streams, and a stream that opens anew is given all that
   waits, so that no announcement has to arrive.
 - A stream is ready only after it sent all that waited, a sender's in the
-  order of its numbers. The last kept numbers it names are read before
-  what waits.
+  order of its numbers. The last kept numbers it names, of senders that
+  are still there, are read before what waits, and what a change is told
+  against before the list is said.
+- A live envelope is deleted once a stream wrote it and is still its
+  device's. A long send looks between its envelopes for a newer stream
+  and the process's stop.
+- A keep-alive comes often enough that the console's proxy ends no quiet
+  stream.
 - After each read and before it writes, a stream asks again whether its
   session may still hear. It ends with the device's removal, the
   session's end or expiry, a newer stream, and the process's stop.

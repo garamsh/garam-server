@@ -77,10 +77,7 @@ func (s *Store) Names(ctx context.Context, owner grn.GRN, id remote.Hash) ([]dev
 	for i, row := range rows {
 		named[i] = device.Named{
 			Place: device.Place{From: remote.Hash(row.SenderID), Class: remote.Class(row.Class), Number: row.Number},
-			Head:  remote.Hash(row.HeadHash)}
-		if len(row.Body) > 0 {
-			named[i].Body = remote.Hash(row.Body)
-		}
+			Head:  remote.Hash(row.HeadHash), Ended: row.Ended}
 	}
 	return named, nil
 }
