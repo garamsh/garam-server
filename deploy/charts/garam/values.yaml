@@ -625,8 +625,8 @@ web:
   # a deployment must supply.
   apiUrl: ""
   # Where the site is served (ADR-0131): a visitor without a session is
-  # sent there to sign in. Read when a request arrives, not when the
-  # image was built.
+  # sent there to sign in, and the site writes its own pages' addresses
+  # under it. Read when a request arrives, not when the image was built.
   siteUrl: ""
   resources: {}
 

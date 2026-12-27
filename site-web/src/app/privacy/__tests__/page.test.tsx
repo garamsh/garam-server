@@ -82,6 +82,17 @@ describe("privacy page from the effective date", () => {
   });
 });
 
+describe("the way home", () => {
+  it.each([
+    ["English", NewPrivacy, "Back to the home page", "/en"],
+    ["Korean", NewPrivacyKo, "첫 화면으로", "/ko"],
+  ])("stays in %s", (_, Text, name, home) => {
+    render(<Text at="" />);
+
+    expect(link(name)).toHaveAttribute("href", home);
+  });
+});
+
 describe("new privacy text", () => {
   it("says what a Google sign-in keeps and that no model key is received", () => {
     render(<NewPrivacy at="" />);

@@ -6,7 +6,7 @@ type Other = { href: string; label: string; lang: "en" | "ko" };
 /**
  * A public page of plain sections: the privacy page and the terms, in
  * English at `/<page>` and Korean at `/<page>/ko`, and links to its
- * other language and the home page.
+ * other language and the home page in its own.
  *
  * The column is a fixed 40rem, not a width in `ch`: a `ch` is the
  * width of the font's zero, which changes when the web font replaces
@@ -52,7 +52,7 @@ export function LegalPage({
       </div>
       {children}
       <p>
-        <Link className="underline" href="/">
+        <Link className="underline" href={`/${lang}`}>
           {home}
         </Link>
       </p>

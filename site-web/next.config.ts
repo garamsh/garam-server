@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { NextConfig } from "next";
+
+import { LANGUAGE_PAGES, languageAddress, LOCALES } from "./src/lib/locale";
 
 /**
  * The paths of the browser API, read from the types the SDK ships:
@@ -20,15 +22,51 @@ function apiPaths(): string[] {
   return paths;
 }
 
+/**
+ * The route of every page under `src/app`, which `sitemap.xml` lists
+ * (src/app/sitemap.ts). The site has no page behind a sign-in, so a new
+ * page is listed without anyone adding it. A dynamic segment or a slot
+ * has no one address to list, and stops the build until it is decided.
+ */
+function publicPages(): string[] {
+  const app = path.join(__dirname, "src/app");
+  return readdirSync(app, { recursive: true, encoding: "utf8" })
+    .filter((file) => path.basename(file) === "page.tsx")
+    .map((file) => {
+      const segments = path.dirname(file).split(path.sep);
+      if (segments.some((segment) => /^[[@]/.test(segment))) {
+        throw new Error(`no sitemap address for ${file}`);
+      }
+      // A route group, and the root itself, add nothing to the address.
+      return `/${segments.filter((s) => s !== "." && !s.startsWith("(")).join("/")}`;
+    })
+    .sort();
+}
+
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // `/en`, `/ko` and the same below them are answered by the page
+  // without the prefix, in the language `src/proxy.ts` read off the
+  // address (ADR-0443). The rewrite is here and not in the proxy: with
+  // one the proxy made, the built server answered in the browser's
+  // language.
+  rewrites: async () =>
+    LANGUAGE_PAGES.flatMap((page) =>
+      LOCALES.map((locale) => ({
+        source: languageAddress(page, locale),
+        destination: page,
+      })),
+    ),
   // lib/design/ and lib/platform-sdk-ts/ ship TypeScript source, which
   // this app compiles.
   transpilePackages: ["@garam/design", "@garam/platform-sdk-ts"],
   // Emit a self-contained server so the container image carries only
   // the runtime it needs (deploy/local/Dockerfile.web).
   output: "standalone",
-  env: { API_PATHS: JSON.stringify(apiPaths()) },
+  env: {
+    API_PATHS: JSON.stringify(apiPaths()),
+    PUBLIC_PAGES: JSON.stringify(publicPages()),
+  },
   // The optimizer resizes only the pictures the site ships with; any
   // other address of this origin is refused.
   images: {
