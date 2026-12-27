@@ -17,11 +17,14 @@
    the declared object, writes no generation and no connector is told.
    It reads as the registered bot's look does, and nothing is decided by
    it.
-2. **`setDeclaredBotLook` asks `iam:bot.place` on the instance the bot is
-   declared on**, what writing the declaration asks. A registered bot's
-   look stays its owner's (`setBotLook`).
-3. **The answers that list the bot carry it**: `listChatBots` and
-   `listContacts`, which carry a registered bot's look too, at its seat.
+2. **`setDeclaredBotLook` asks `iam:bot.read` in the organization and
+   `iam:bot.place` on the instance the bot is declared on.** Unlike
+   writing the declaration, it does not ask whether the installation may
+   run a bot, since it runs none. A registered bot's look stays its
+   owner's (`setBotLook`).
+3. **The answers that list the bot carry it**: `listChatBots`,
+   `listContacts` and `searchContacts`; the contacts carry a
+   registered bot's look too, at its seat.
 
 ## Consequences
 
