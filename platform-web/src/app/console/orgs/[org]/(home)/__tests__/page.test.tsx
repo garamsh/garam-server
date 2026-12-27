@@ -257,6 +257,53 @@ describe("Home", () => {
     expect(container.querySelector("h2")).toHaveTextContent("Your turn7");
   });
 
+  it("keeps a question in view on a day of five meetings", async () => {
+    answer({
+      cards: [card("c1", "acme", "May I send this?")],
+      schedule: [7, 3, 4, 5, 6].map((hour) =>
+        coworkPage({
+          id: `n-${hour}`,
+          title: `Meeting at ${hour}`,
+          properties: { when: { start: `2026-12-21T0${hour}:30:00Z` } },
+        }),
+      ),
+    });
+    const { container } = await shown();
+
+    const turn = rows(container, "Your turn");
+    expect(turn.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("May I send this?"),
+      expect.stringContaining("Meeting at 3"),
+      expect.stringContaining("Meeting at 4"),
+      expect.stringContaining("Meeting at 5"),
+      expect.stringContaining("Meeting at 6"),
+    ]);
+    expect(container.querySelector("h2")).toHaveTextContent("Your turn6");
+  });
+
+  it("gives meetings two rows where enough else waits", async () => {
+    answer({
+      tasks: Array.from({ length: 4 }, (_, i) => task(`t${i}`, `Task ${i}`)),
+      schedule: [3, 4, 5].map((hour) =>
+        coworkPage({
+          id: `n-${hour}`,
+          title: `Meeting at ${hour}`,
+          properties: { when: { start: `2026-12-21T0${hour}:30:00Z` } },
+        }),
+      ),
+    });
+    const { container } = await shown();
+
+    const turn = rows(container, "Your turn");
+    expect(turn.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Task 0"),
+      expect.stringContaining("Task 1"),
+      expect.stringContaining("Task 2"),
+      expect.stringContaining("Meeting at 3"),
+      expect.stringContaining("Meeting at 4"),
+    ]);
+  });
+
   it("shows the three latest things bots said, in their own words", async () => {
     answer({
       conversations: [

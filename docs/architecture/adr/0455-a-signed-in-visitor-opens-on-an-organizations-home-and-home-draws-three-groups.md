@@ -24,7 +24,8 @@ same one. The design for both was confirmed by the owner on 2026-12-27.
    "Your turn": the tasks and questions the Inbox counts in this
    organization, the to-dos due by today and the next one, and today's
    meetings that have not ended, at most five rows under the count of
-   all. "What the bots did": the last message of up to three
+   all, of which meetings past the two earliest take only those the
+   rest leaves free. "What the bots did": the last message of up to three
    conversations a bot spoke last in, in the bot's own words.
    "Recent documents": the three pages or files that changed last. This
    replaces ADR-0358's decision 5 in what Home shows.

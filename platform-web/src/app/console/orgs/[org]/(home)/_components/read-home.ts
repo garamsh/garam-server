@@ -53,6 +53,8 @@ export type Group = {
 /** How many rows "Your turn" draws, and how many the other groups. */
 const TURNS = 5;
 const LATEST = 3;
+/** The rows meetings hold against everything else that waits. */
+const MEETINGS_KEPT = 2;
 
 type Ctx = {
   org: string;
@@ -204,10 +206,17 @@ async function readTurn(ctx: Ctx): Promise<Group> {
       : Date.parse(end ?? start) < now;
     return startsToday && !over ? [{ page, start, allDay }] : [];
   });
+  meetings.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
 
   const count =
     counted.length + waiting.length + listed.length + meetings.length;
-  const shownMeetings = meetings.slice(0, TURNS);
+  // A full day of meetings must not hide what waits for an answer:
+  // past the two earliest they take only the rows nothing else needs.
+  const others = counted.length + waiting.length + listed.length;
+  const shownMeetings = meetings.slice(
+    0,
+    Math.min(TURNS, Math.max(MEETINGS_KEPT, TURNS - others)),
+  );
   let room = TURNS - shownMeetings.length;
   const take = <T>(list: T[]) => {
     const taken = list.slice(0, room);
