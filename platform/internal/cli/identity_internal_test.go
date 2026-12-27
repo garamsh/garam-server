@@ -97,3 +97,23 @@ func TestIdentitySecondKey_ReadsTheKeyAndItsTime(t *testing.T) {
 	_, err = identitySecondKey()
 	require.Error(t, err, "a time with no key ends nothing")
 }
+
+// TestConsoleOrigin: the console's origin is that of its registered
+// redirect URI, written as a browser writes Origin.
+func TestConsoleOrigin(t *testing.T) {
+	for redirect, origin := range map[string]string{
+		"https://Console.garam.example/auth/callback":       "https://console.garam.example",
+		"https://console.garam.example:443/auth/callback":   "https://console.garam.example",
+		"http://console.garam.localhost:3000/auth/callback": "http://console.garam.localhost:3000",
+	} {
+		t.Setenv(string(envIdentityClients), `[{"id":"console","kind":"web","redirectUris":["`+redirect+`"]}]`)
+		got, err := consoleOrigin()
+		require.NoError(t, err)
+		assert.Equal(t, origin, got, redirect)
+	}
+
+	t.Setenv(string(envIdentityClients), "")
+	got, err := consoleOrigin()
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
