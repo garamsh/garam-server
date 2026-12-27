@@ -1,7 +1,10 @@
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addHeldSignIn } from "@/features/auth/api/change-sign-ins";
+import {
+  addHeldSignIn,
+  removeSignIn,
+} from "@/features/auth/api/change-sign-ins";
 import {
   requestEmailCode,
   verifyEmailCode,
@@ -190,4 +193,17 @@ describe("a call made as the person signed in", () => {
     expect(planted).toMatchObject([{ name: "garam_held_sign_in", maxAge: 0 }]);
     fetched.mockRestore();
   });
+});
+
+it("asks garam for no way whose kind is not one of its own", async () => {
+  const fetched = vi.spyOn(globalThis, "fetch");
+  try {
+    // An action takes whatever a browser sends it.
+    const kind = "../deletion" as "email";
+
+    expect(await removeSignIn(kind)).toEqual({ status: "gone" });
+    expect(fetched).not.toHaveBeenCalled();
+  } finally {
+    fetched.mockRestore();
+  }
 });
