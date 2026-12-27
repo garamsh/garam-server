@@ -45,6 +45,9 @@ export function contentSecurityPolicy(
       "https://accounts.google.com",
       "https://appleid.apple.com",
       new URL(consoleUrl).origin,
+      // The desktop app's sign-in ends on its own loopback port, and a
+      // form's redirects are held to this to their end (ADR-0446).
+      "http://127.0.0.1:*",
     ],
   });
 }

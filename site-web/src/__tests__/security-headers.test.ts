@@ -3,8 +3,13 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 
 import { NextRequest } from "next/server";
-import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import {
+  unstable_doesMiddlewareMatch,
+  unstable_getResponseFromNextConfig,
+} from "next/experimental/testing/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import nextConfig from "../../next.config";
 
 import { config, proxy } from "@/proxy";
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
@@ -72,6 +77,52 @@ describe("the headers of the site's answers", () => {
       "max-age=31536000",
     );
   });
+
+  it("writes the policy whole", () => {
+    const hash = createHash("sha256").update(THEME_SCRIPT).digest("base64");
+    const policy = answered("/login")
+      .headers.get("content-security-policy")!
+      .replace(/'nonce-[^']+'/, "'nonce-N'");
+
+    expect(policy).toBe(
+      "default-src 'self'; " +
+        `script-src 'self' 'nonce-N' 'sha256-${hash}'; ` +
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+        "font-src 'self'; connect-src 'self'; frame-src 'none'; " +
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; " +
+        "form-action 'self' https://accounts.google.com " +
+        "https://appleid.apple.com http://console.garam.localhost:3000 " +
+        "http://127.0.0.1:*",
+    );
+  });
+
+  it("names every route handler, none of which answers HTML", () => {
+    const routes = readdirSync(path.join(__dirname, "../app"), {
+      recursive: true,
+      encoding: "utf8",
+    })
+      .filter((file) => path.basename(file) === "route.ts")
+      .map((file) => path.dirname(file));
+
+    // One that answers HTML needs a policy the proxy puts on it: its
+    // matcher and this list say which.
+    expect(routes.sort()).toEqual(["healthz", "readyz", "releases"]);
+  });
+
+  it.each(["/apple/nothing", "/landing/nothing"])(
+    "lets no page frame %s, which the proxy does not run on",
+    async (address) => {
+      const response = await unstable_getResponseFromNextConfig({
+        url: `${ORIGIN}${address}`,
+        nextConfig,
+      });
+
+      expect(response.headers.get("content-security-policy")).toBe(
+        "frame-ancestors 'none'",
+      );
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    },
+  );
 
   it("tells no other page an address that carries a code", () => {
     expect(answered("/device").headers.get("referrer-policy")).toBe(

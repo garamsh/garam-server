@@ -58,6 +58,15 @@ export async function expectSignInContinuing(
   expect(query.get("next")).toBe(path);
 }
 
+/**
+ * What the policy refuses over plain HTTP as the console and the site
+ * hand a person to each other: the router's own fetch of the address it
+ * is about to load (ADR-0446). A test that signs in or out sets it with
+ * `test.use`.
+ */
+export const FETCHED_ON_THE_WAY_OUT =
+  /^(Connecting to '|Fetch API cannot load )http:\/\/(garam\.localhost:\d+\/login|console\.garam\.localhost:\d+\/auth\/callback)\?/;
+
 export const test = base.extend<{
   signedIn: Seed;
   policy: void;

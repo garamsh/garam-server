@@ -31,6 +31,20 @@ const published = written({
   "frame-ancestors": ["'none'"],
 });
 
+/**
+ * What an exported page may do where it is opened as a document: show
+ * its own inline styles and be printed. It runs and loads nothing.
+ */
+export const EXPORT_POLICY = written({
+  "default-src": ["'none'"],
+  "style-src": ["'unsafe-inline'"],
+  sandbox: ["allow-modals"],
+  "frame-ancestors": ["'none'"],
+});
+
+const EXPORT =
+  /^\/console\/(orgs\/[^/]+\/cowork\/[^/]+|shared\/[^/]+|documents\/[^/]+)\/export$/;
+
 export interface Deployment {
   // The site's address, where signing out and signing in are sent.
   siteUrl: string;
@@ -58,10 +72,12 @@ function console_(nonce: string, deployment: Deployment) {
     // view's own.
     "img-src": ["'self'", "data:", "blob:", "https:"],
     "font-src": ["'self'"],
-    // A bot's screen is read from its preview host (garam ADR-0343).
+    // A browser calls an operator's control service itself, at whatever
+    // https address an administrator registered, and a bot's preview
+    // host (garam ADR-0343), whose screen is a WebSocket.
     "connect-src": [
       "'self'",
-      !!previewHost && `https://*.preview.${previewHost}`,
+      "https:",
       !!previewHost && `wss://*.preview.${previewHost}`,
     ],
     "media-src": ["'self'"],
@@ -75,11 +91,14 @@ function console_(nonce: string, deployment: Deployment) {
   });
 }
 
-export const contentSecurityPolicy = (
+export function contentSecurityPolicy(
   pathname: string,
   nonce: string,
   deployment: Deployment,
-) => (pathname.startsWith("/p/") ? published : console_(nonce, deployment));
+) {
+  if (pathname.startsWith("/p/")) return published;
+  return EXPORT.test(pathname) ? EXPORT_POLICY : console_(nonce, deployment);
+}
 
 // An address that carries a token or a code is told to no other page.
 const SECRET_ADDRESS =
