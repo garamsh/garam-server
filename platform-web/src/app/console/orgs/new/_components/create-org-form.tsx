@@ -9,6 +9,7 @@ import { Label } from "@garam/design/ui/label";
 import { createOrg, type CreateOrgState } from "@/features/orgs/actions";
 
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 const initialState: CreateOrgState = { status: "idle" };
 
@@ -19,7 +20,10 @@ const initialState: CreateOrgState = { status: "idle" };
  */
 export function CreateOrgForm() {
   const t = useTranslator();
-  const [state, formAction, pending] = useActionState(createOrg, initialState);
+  const [state, formAction, pending] = useActionState(
+    refuseUnsent(createOrg),
+    initialState,
+  );
 
   return (
     <form

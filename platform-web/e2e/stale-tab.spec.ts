@@ -72,13 +72,19 @@ test.describe("a tab opened before a deploy", () => {
 
     await expect(page.getByText("A new version is out")).toBeVisible();
     await page.waitForTimeout(2_000);
-    expect(seen).toEqual({ sent: 2, loads: 1 });
+    // Sent no third time: a timer refused first answers this press in
+    // the tab, without a second.
+    expect(seen.loads).toBe(1);
+    expect(seen.sent).toBeLessThanOrEqual(2);
+    await expect(box).toHaveValue("still refused");
   });
 
   test("offers the load where the form's words are kept nowhere", async ({
     page,
+    context,
     signedIn,
   }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto(`/console/orgs/${signedIn.orgSlug}/settings`);
     await expectHydrated(page);
     const general = page.getByRole("region", {
@@ -95,7 +101,29 @@ test.describe("a tab opened before a deploy", () => {
     await expect(name).toHaveValue("Typed Name");
     expect(seen).toEqual({ sent: 1, loads: 0 });
 
-    await page.getByRole("button", { name: "Reload" }).click();
+    const notice = page.getByRole("region", { name: /Notifications/ });
+    await notice.getByRole("button", { name: "Copy" }).click();
+    await notice.getByRole("button", { name: "Reload" }).click();
     await expect.poll(() => seen.loads).toBe(1);
+  });
+
+  test("asks no more once a timer is refused", async ({ page, signedIn }) => {
+    let sent = 0;
+    await page.route("**/*", async (route) => {
+      const headers = route.request().headers();
+      if (!headers["next-action"]) return route.fallback();
+      sent += 1;
+      await route.fallback({
+        headers: { ...headers, "next-action": "0".repeat(42) },
+      });
+    });
+    await openChat(page, signedIn);
+
+    await expect(page.getByText("A new version is out")).toBeVisible({
+      timeout: 15_000,
+    });
+    const asked = sent;
+    await page.waitForTimeout(8_000);
+    expect(sent).toBe(asked);
   });
 });

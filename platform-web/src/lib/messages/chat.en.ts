@@ -78,6 +78,7 @@ export const chatEn = {
   "chat.noneCame": "No answer came.",
   "chat.noModel": "This bot has no model set.",
   "chat.botState": "Status: {state}.",
+  "chat.unconfirmed": "Not confirmed as sent",
   "chat.sendAgain": "Send again",
   "chat.botSettings": "Bot settings",
   "chat.readOnly": "You can read this chat, but not write to it.",
