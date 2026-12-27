@@ -100,7 +100,7 @@ func TestMyDeletion_IsAskedForAndTakenBack(t *testing.T) {
 	cookie := f.sessionCookieFor(t, "ada", "Ada")
 
 	before := decodeBody[apigen.AccountDeletion](t, f.do(t, "GET", "/me/deletion", "", cookie))
-	assert.Equal(t, apigen.AccountDeletion{Nickname: "Ada", HandOver: []apigen.OwnedOrganization{}, Connections: 2}, before)
+	assert.Equal(t, apigen.AccountDeletion{Nickname: "Ada", HandOver: []apigen.OwnedOrganization{}, Connections: 2, Offered: true}, before)
 
 	rec := f.do(t, "PUT", "/me/deletion", "", cookie)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -137,6 +137,7 @@ func TestRequestMyDeletion_WhereItIsOff(t *testing.T) {
 	}
 	assert.Zero(t, accounts.asked)
 	assert.Equal(t, http.StatusOK, f.do(t, "GET", "/me", "", cookie).Code)
+	assert.False(t, decodeBody[apigen.AccountDeletion](t, f.do(t, "GET", "/me/deletion", "", cookie)).Offered)
 
 	f.server.WithAccountDeletion(true)
 	f.sessions.byID[cookie.Value].SignedInAt = time.Now()
