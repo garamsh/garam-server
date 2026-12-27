@@ -320,6 +320,9 @@ for its identifier and bound to its place.
   key that cannot be had answers 503 and spends no attempt.
 - **A key sent again binds the body that was sent first**, compared once
   opened.
+- **The name a send was given is not sealed**
+  (`org_messages.request_id`): the sender's app makes it up for the one
+  message, and it holds none of what was written.
 - Which columns are sealed, and what each is bound to, is stated by the
   list `sealedTables`
   (`platform/internal/document/postgres/resealing.go`), which the pass

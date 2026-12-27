@@ -148,6 +148,7 @@ test.describe("organization mutations", () => {
       .getByLabel("Password", { exact: true })
       .fill(`pw-${signedIn.orgSlug}-register`);
     await visitor.getByLabel("I am 14 or older").check();
+    await visitor.getByLabel("I agree to the Terms of Service").check();
     await visitor.getByRole("button", { name: "Create account" }).click();
 
     // Nothing is the new member's today yet, so they land on Chat, and
@@ -190,6 +191,7 @@ test.describe("organization mutations", () => {
     await registerPage.getByLabel("Username").fill(username);
     await registerPage.getByLabel("Password", { exact: true }).fill(password);
     await registerPage.getByLabel("I am 14 or older").check();
+    await registerPage.getByLabel("I agree to the Terms of Service").check();
     await registerPage.getByRole("button", { name: "Create account" }).click();
     await expect(registerPage).toHaveURL(
       `/console/chat?org=${signedIn.orgSlug}`,
@@ -255,6 +257,7 @@ test.describe("organization mutations", () => {
     await registerPage.getByLabel("Username").fill(username);
     await registerPage.getByLabel("Password", { exact: true }).fill(password);
     await registerPage.getByLabel("I am 14 or older").check();
+    await registerPage.getByLabel("I agree to the Terms of Service").check();
     await registerPage.getByRole("button", { name: "Create account" }).click();
     await expect(registerPage).toHaveURL(
       `/console/chat?org=${signedIn.orgSlug}`,

@@ -108,9 +108,19 @@ func (b Body) Validate() error {
 // person wrote.
 type ManagedBy string
 
-// ManagedByDocuments is a policy the sharing of a document or a folder
-// wrote.
-const ManagedByDocuments ManagedBy = "documents"
+const (
+	// ManagedByDocuments is a policy the sharing of a document or a
+	// folder wrote.
+	ManagedByDocuments ManagedBy = "documents"
+	// ManagedByMembers is the role of a member, a group, a project or a
+	// team grant.
+	ManagedByMembers ManagedBy = "members"
+	// ManagedByBots is a bot's worker role or the owner role on a bot.
+	ManagedByBots ManagedBy = "bots"
+	// ManagedByClusters is a `permit` an installed connector was given,
+	// hosting bots on its cluster among them.
+	ManagedByClusters ManagedBy = "clusters"
+)
 
 // Policy is a stored policy without its versions.
 type Policy struct {

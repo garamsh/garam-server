@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	feedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
@@ -517,14 +518,37 @@ func policyOf(p *policyv1.PolicySummary) (policyrelay.Policy, error) {
 	if err != nil {
 		return policyrelay.Policy{}, err
 	}
-	var managedBy policyrelay.ManagedBy
-	// The service takes this prefix from the platform alone, so no
-	// person's policy carries it.
-	if strings.HasPrefix(id, feedgrpc.SharePrefix) {
-		managedBy = policyrelay.ManagedByDocuments
-	}
 	return policyrelay.Policy{
 		ID: id, Name: p.GetName(), Kind: kind, Status: status,
-		DefaultVersion: p.GetDefaultVersion(), ManagedBy: managedBy,
+		DefaultVersion: p.GetDefaultVersion(), ManagedBy: managedBy(id),
 	}, nil
+}
+
+// managedPrefixes is what each identifier the platform derives begins
+// with, by who writes it. A policy a person writes is named by
+// policyrelay.NewID, `p-`, so none begins with any of them.
+var managedPrefixes = []struct {
+	prefix string
+	by     policyrelay.ManagedBy
+}{
+	{feedgrpc.SharePrefix, policyrelay.ManagedByDocuments},
+	{"link-owner-", policyrelay.ManagedByMembers},
+	{"link-admin-", policyrelay.ManagedByMembers},
+	{"link-member-", policyrelay.ManagedByMembers},
+	{"link-scoped-", policyrelay.ManagedByMembers},
+	{"link-team-", policyrelay.ManagedByMembers},
+	{"link-worker-", policyrelay.ManagedByBots},
+	{"link-bot-owner-", policyrelay.ManagedByBots},
+	{app.GrantPrefix, policyrelay.ManagedByClusters},
+}
+
+// managedBy reads from a policy's identifier what the platform wrote it
+// for, so a policy stored before is read as one written now.
+func managedBy(id string) policyrelay.ManagedBy {
+	for _, m := range managedPrefixes {
+		if strings.HasPrefix(id, m.prefix) {
+			return m.by
+		}
+	}
+	return ""
 }
