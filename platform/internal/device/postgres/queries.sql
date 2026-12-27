@@ -221,3 +221,48 @@ DELETE FROM sessions WHERE id IN (
     SELECT coalesce(s.signed_in_from, s.id) FROM remote_claims c
     JOIN sessions s ON s.id = c.session_id
     WHERE c.owner_grn = $1 AND c.device_id = $2);
+
+-- A new stream takes the place of the one before.
+-- name: OpenStream :one
+INSERT INTO remote_streams (owner_grn, device_id, stream_id, open, heard_at)
+VALUES (@owner_grn, @device_id, gen_random_uuid(), true, now())
+ON CONFLICT (owner_grn, device_id)
+DO UPDATE SET stream_id = EXCLUDED.stream_id, open = true, heard_at = now()
+RETURNING stream_id::text;
+
+-- name: BeatStream :execrows
+UPDATE remote_streams SET heard_at = now()
+WHERE owner_grn = @owner_grn AND device_id = @device_id AND stream_id::text = @stream_id::text AND open;
+
+-- name: CloseStream :exec
+UPDATE remote_streams SET open = false, heard_at = now()
+WHERE owner_grn = @owner_grn AND device_id = @device_id AND stream_id::text = @stream_id::text;
+
+-- name: ListStreams :many
+SELECT device_id, (open AND heard_at > now() - interval '90 seconds')::boolean AS connected, heard_at
+FROM remote_streams WHERE owner_grn = @owner_grn;
+
+-- name: ListKeptNumbers :many
+SELECT k.sender_id, k.number FROM remote_kept_numbers k
+JOIN remote_devices d ON d.owner_grn = k.owner_grn AND d.device_id = k.sender_id AND d.removed_sequence IS NULL
+WHERE k.owner_grn = @owner_grn AND k.recipient_id = @recipient_id
+ORDER BY k.sender_id;
+
+-- What waits without its bytes. The body's hash is empty for a kept one
+-- that ended.
+-- name: ListEnvelopeNames :many
+SELECT sender_id, class, number,
+    COALESCE(sha256(CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END), ''::bytea)::bytea AS body,
+    sha256(head)::bytea AS head_hash
+FROM remote_envelopes
+WHERE owner_grn = @owner_grn AND recipient_id = @recipient_id
+    AND (class = 'kept' OR ends_at IS NULL OR ends_at > now())
+ORDER BY sender_id, class, number;
+
+-- name: ReadEnvelope :one
+SELECT head, signature,
+    (CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END)::bytea AS ciphertext
+FROM remote_envelopes
+WHERE owner_grn = @owner_grn AND recipient_id = @recipient_id AND sender_id = @sender_id
+    AND class = @class AND number = @number
+    AND (class = 'kept' OR ends_at IS NULL OR ends_at > now());

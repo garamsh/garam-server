@@ -1,0 +1,364 @@
+package integration_test
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/api"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	"github.com/garamsh/garam-server/platform/internal/device"
+	devicepg "github.com/garamsh/garam-server/platform/internal/device/postgres"
+	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
+	"github.com/garamsh/garam-server/platform/internal/pglisten"
+	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
+	"github.com/garamsh/garam/lib/remote"
+)
+
+// heard is a feed of this process's own that listens already.
+func heard(t *testing.T, p *pgxpool.Pool) *devicepg.Feed {
+	t.Helper()
+	feed := devicepg.NewFeed()
+	ctx, cancel := context.WithCancel(context.Background())
+	listening := make(chan struct{})
+	done := make(chan struct{})
+	channel := feed.Listening()
+	connected := channel.Connected
+	channel.Connected = func() {
+		connected()
+		close(listening)
+	}
+	go func() {
+		defer close(done)
+		_ = pglisten.Listen(ctx, p, channel)
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	select {
+	case <-listening:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the feed does not listen")
+	}
+	return feed
+}
+
+// streaming serves the stack's remote routes with streams of the test's.
+func streaming(t *testing.T, streams func(*pgxpool.Pool) api.RemoteStreams) func(*pgxpool.Pool, *api.Server) {
+	return func(p *pgxpool.Pool, srv *api.Server) {
+		srv.WithRemoteDevices(device.NewService(devicepg.New(p), time.Now), streams(p))
+	}
+}
+
+// announced are streams that only an announcement wakes.
+func announced(t *testing.T, stopping <-chan struct{}) func(*pgxpool.Pool) api.RemoteStreams {
+	return func(p *pgxpool.Pool) api.RemoteStreams {
+		return api.RemoteStreams{Changes: heard(t, p), Beat: time.Hour, Stopping: stopping}
+	}
+}
+
+// pod is another process of the API over the same database.
+func (s *deviceStack) pod(t *testing.T) *deviceStack {
+	t.Helper()
+	p := s.pool
+	srv := api.NewServer(userpg.New(p), orgpg.New(p), botpg.NewExecutionStore(p), nil, nil,
+		authnpg.NewSessionStore(p), nil, nil, nil, nil, newCurrentDecisions(p), nil,
+		api.Config{SessionTTL: time.Hour})
+	streaming(t, announced(t, nil))(p, srv)
+	server := httptest.NewServer(http.StripPrefix("/api", apigen.HandlerWithOptions(srv,
+		apigen.StdHTTPServerOptions{ErrorHandlerFunc: api.BindingError})))
+	t.Cleanup(server.Close)
+	other := *s
+	other.url = server.URL
+	return &other
+}
+
+type event struct{ name, data string }
+
+// stream is an open stream of one device.
+type stream struct {
+	t      *testing.T
+	events chan event
+}
+
+// follow opens the stream of d with p's session.
+func (p person) follow(d remoteDevice) stream {
+	p.t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	p.t.Cleanup(cancel)
+	return p.followWith(ctx, d)
+}
+
+// followWith is follow until ctx ends.
+func (p person) followWith(ctx context.Context, d remoteDevice) stream {
+	p.t.Helper()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		p.s.url+"/api/v1/me/remote/devices/"+d.object.ID().String()+"/stream", nil)
+	require.NoError(p.t, err)
+	p.present(req)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(p.t, err)
+	require.Equal(p.t, http.StatusOK, resp.StatusCode)
+	out := stream{t: p.t, events: make(chan event, 64)}
+	go func() {
+		defer close(out.events)
+		defer func() { _ = resp.Body.Close() }()
+		lines := bufio.NewScanner(resp.Body)
+		lines.Buffer(nil, 1<<20)
+		var next event
+		for lines.Scan() {
+			switch line := lines.Text(); {
+			case strings.HasPrefix(line, "event: "):
+				next.name = strings.TrimPrefix(line, "event: ")
+			case strings.HasPrefix(line, "data: "):
+				next.data = strings.TrimPrefix(line, "data: ")
+				out.events <- next
+			}
+		}
+	}()
+	return out
+}
+
+// next reads the next event, which is of this name, into out.
+func (s stream) next(name string, out any) {
+	s.t.Helper()
+	select {
+	case got, open := <-s.events:
+		require.True(s.t, open, "the stream ended before %s", name)
+		require.Equal(s.t, name, got.name, got.data)
+		if out != nil {
+			require.NoError(s.t, json.Unmarshal([]byte(got.data), out))
+		}
+	case <-time.After(10 * time.Second):
+		s.t.Fatalf("no %s event", name)
+	}
+}
+
+// ends waits for the stream to be closed, with nothing more said but
+// what names.
+func (s stream) ends(names ...string) {
+	s.t.Helper()
+	late := time.After(10 * time.Second)
+	for {
+		select {
+		case got, open := <-s.events:
+			if !open {
+				return
+			}
+			require.Contains(s.t, names, got.name, got.data)
+		case <-late:
+			s.t.Fatal("the stream stays open")
+		}
+	}
+}
+
+// quiet holds that the stream says nothing for a while.
+func (s stream) quiet() {
+	s.t.Helper()
+	select {
+	case got, open := <-s.events:
+		require.True(s.t, open, "the stream ended")
+		s.t.Fatalf("an unasked %s event: %s", got.name, got.data)
+	case <-time.After(500 * time.Millisecond):
+	}
+}
+
+// send seals a word of the PC to the browser and hands it to garam.
+func (r remoteStack) send(t *testing.T, at person, class remote.Class, number int64) apigen.RemoteEnvelope {
+	t.Helper()
+	w := talk{ada: r.s.adaGRN, list: r.list}
+	body := wireEnvelope(w.seal(t, r.pc, r.browser, class, number))
+	at.do(http.StatusCreated, "POST", "/v1/me/remote/envelopes", body, nil)
+	return body.Envelope
+}
+
+func TestDeviceStream_SaysWhatWaitsAndThenWhatComes(t *testing.T) {
+	r := newRemoteStackWith(t, streaming(t, announced(t, nil)))
+	other := r.atPC
+	other.s = r.s.pod(t)
+	kept := r.send(t, other, remote.ClassKept, 1)
+
+	web := r.atWeb.follow(r.browser)
+	var list apigen.RemoteList
+	web.next("list", &list)
+	assert.EqualValues(t, 2, list.Sequence)
+	var envelope apigen.RemoteEnvelope
+	web.next("envelope", &envelope)
+	assert.Equal(t, kept, envelope)
+	var ready apigen.RemoteReady
+	web.next("ready", &ready)
+	assert.Equal(t, []apigen.RemoteKept{{From: r.pc.object.ID().String(), Number: 1}}, ready.Kept)
+	web.quiet()
+
+	// Sent through another process than the stream's.
+	live := r.send(t, other, remote.ClassLive, 1)
+	web.next("envelope", &envelope)
+	assert.Equal(t, live, envelope)
+	held := `SELECT count(*) FROM remote_envelopes`
+	require.Eventually(t, func() bool { return countRows(t, r.s.pool, held) == 1 }, 5*time.Second, 20*time.Millisecond,
+		"a live one is sent once")
+	web.quiet()
+
+	// A kept one that ends is said as its head alone.
+	execSQL(t, r.s.pool, `UPDATE remote_envelopes SET ends_at = now() - interval '1 second'`)
+	var ended apigen.RemoteEndedEnvelope
+	web.next("ended", &ended)
+	assert.Equal(t, kept.Head, ended.Head)
+
+	// Until it is taken it comes again on each stream.
+	again := r.atWeb.follow(r.browser)
+	again.next("list", nil)
+	again.next("ended", nil)
+	again.next("ready", nil)
+	web.ends()
+}
+
+func TestDeviceStream_TellsWhatChanged(t *testing.T) {
+	r := newRemoteStackWith(t, streaming(t, announced(t, nil)))
+	r.atPC.claim(r.pc)
+	pc := r.atPC.follow(r.pc)
+	pc.next("list", nil)
+	pc.next("ready", nil)
+	var page apigen.RemoteDevicePage
+
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	web := r.atWeb.followWith(ctx, r.browser)
+	web.next("list", nil)
+	web.next("ready", nil)
+	var presence apigen.RemoteDevicePresence
+	pc.next("device", &presence)
+	assert.Equal(t, apigen.RemoteDevicePresence{Device: r.browser.object.ID().String(), Connected: true}, presence)
+	r.atPC.do(http.StatusOK, "GET", "/v1/me/remote/devices", nil, &page)
+	assert.True(t, page.Devices[1].Connected)
+
+	w := talk{ada: r.s.adaGRN, list: r.list}
+	var state apigen.RemoteEnvelopeState
+	r.atPC.do(http.StatusCreated, "POST", "/v1/me/remote/envelopes",
+		wireEnvelope(w.seal(t, r.pc, r.browser, remote.ClassLive, 1)), &state)
+	assert.Equal(t, apigen.RemoteEnvelopeStateStateSent, state.State)
+	web.next("envelope", nil)
+
+	r.atPC.do(http.StatusNoContent, "PUT", "/v1/me/remote/devices/"+r.pc.object.ID().String()+"/key-document",
+		wireDocument(r.pc.keys(t, 2)), nil)
+	var keys apigen.RemoteDeviceId
+	web.next("keys", &keys)
+	assert.Equal(t, r.pc.object.ID().String(), keys.Device)
+	pc.next("keys", nil)
+
+	leave()
+	pc.next("device", &presence)
+	assert.False(t, presence.Connected)
+	assert.NotNil(t, presence.LastConnectedAt)
+	r.atPC.do(http.StatusOK, "GET", "/v1/me/remote/devices", nil, &page)
+	assert.False(t, page.Devices[1].Connected)
+	assert.NotNil(t, page.Devices[1].LastConnectedAt)
+}
+
+// openBoth opens the streams of the PC and of the browser.
+func (r remoteStack) openBoth(t *testing.T) (pc, web stream) {
+	t.Helper()
+	r.atPC.claim(r.pc)
+	pc = r.atPC.follow(r.pc)
+	pc.next("list", nil)
+	pc.next("ready", nil)
+	web = r.atWeb.follow(r.browser)
+	web.next("list", nil)
+	web.next("ready", nil)
+	pc.next("device", nil)
+	return pc, web
+}
+
+func TestDeviceStream_EndsWithTheDevicesRemoval(t *testing.T) {
+	r := newRemoteStackWith(t, streaming(t, announced(t, nil)))
+	pc, web := r.openBoth(t)
+	removes, err := r.list.SignRemove(r.browser.object.ID(), 1_800_000_000_002, r.pc.object.ID(), r.pc.approval)
+	require.NoError(t, err)
+	r.atPC.do(http.StatusOK, "POST", r.entries(), wireDocument(removes), nil)
+	web.ends()
+	var list apigen.RemoteList
+	pc.next("list", &list)
+	assert.EqualValues(t, 3, list.Sequence)
+}
+
+func TestDeviceStream_EndsWithASignOutAndALeaving(t *testing.T) {
+	for name, out := range map[string]func(*testing.T, remoteStack){
+		"a sign-out": func(t *testing.T, r remoteStack) {
+			req := &http.Request{Header: http.Header{}}
+			r.atWeb.present(req)
+			web, err := req.Cookie("garam_session")
+			require.NoError(t, err)
+			require.NoError(t, authnpg.NewSessionStore(r.s.pool).Delete(t.Context(), web.Value))
+		},
+		"a leaving without a session": func(t *testing.T, r remoteStack) {
+			added, _ := r.list.Newest()
+			person{t: t, s: r.s}.do(http.StatusNoContent, "POST", "/v1/remote/leavings",
+				wireDocument(r.browser.leaving(t, added)), nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRemoteStackWith(t, streaming(t, announced(t, nil)))
+			added, _ := r.list.Newest()
+			r.atWeb.do(http.StatusNoContent, "PUT",
+				"/v1/me/remote/devices/"+r.browser.object.ID().String()+"/leaving",
+				wireDocument(r.browser.leaving(t, added)), nil)
+			pc, web := r.openBoth(t)
+			out(t, r)
+			web.ends()
+			var leaving apigen.RemoteSignedDocument
+			pc.next("leaving", &leaving)
+			assert.Equal(t, wireDocument(r.browser.leaving(t, added)).Document, leaving.Document)
+		})
+	}
+}
+
+func TestDeviceStream_EndsWhenItsSessionLapses(t *testing.T) {
+	r := newRemoteStackWith(t, streaming(t, announced(t, nil)))
+	execSQL(t, r.s.pool, `UPDATE sessions SET expires_at = now() + interval '3 seconds'
+		WHERE id IN (SELECT session_id FROM remote_devices WHERE kind = 'browser')`)
+	web := r.atWeb.follow(r.browser)
+	web.next("list", nil)
+	web.next("ready", nil)
+	web.ends()
+}
+
+func TestDeviceStream_EndsAsTheProcessStops(t *testing.T) {
+	stopping := make(chan struct{})
+	r := newRemoteStackWith(t, streaming(t, announced(t, stopping)))
+	web := r.atWeb.follow(r.browser)
+	web.next("list", nil)
+	web.next("ready", nil)
+	close(stopping)
+	web.ends()
+}
+
+func TestDeviceStream_ReadsAgainWhereAnAnnouncementWasLost(t *testing.T) {
+	// A feed that hears nothing, so that only the beat finds what came.
+	r := newRemoteStackWith(t, streaming(t, func(*pgxpool.Pool) api.RemoteStreams {
+		return api.RemoteStreams{Changes: devicepg.NewFeed(), Beat: 200 * time.Millisecond}
+	}))
+	web := r.atWeb.follow(r.browser)
+	web.next("list", nil)
+	web.next("ready", nil)
+	sent := r.send(t, r.atPC, remote.ClassKept, 1)
+	var envelope apigen.RemoteEnvelope
+	web.next("envelope", &envelope)
+	assert.Equal(t, sent, envelope)
+}
+
+func TestDeviceStream_IsTheClaimingSessionsAlone(t *testing.T) {
+	r := newRemoteStackWith(t, streaming(t, announced(t, nil)))
+	path := "/v1/me/remote/devices/" + r.browser.object.ID().String() + "/stream"
+	for _, who := range []person{r.atPC, r.s.another(t), r.eve} {
+		assert.Contains(t, who.do(http.StatusForbidden, "GET", path, nil, nil), "remote.other_device")
+	}
+}
