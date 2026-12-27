@@ -20,6 +20,16 @@
    link handed out before it opens the same invitation.
 3. **The organization's history names an accepted invitation by its
    id** (ADR-0136), not by anything made from its token.
+4. **A sign-in's state is the one place a token is still kept as
+   written.** A sign-in with a provider started from an invitation link
+   holds the link's path, token included, in
+   `oauth_states.return_path` so the person lands back on it (migration
+   000045). The callback deletes the row. A sign-in left unfinished
+   keeps it for 10 minutes, after which nothing reads it, but the row is
+   deleted only when the next sign-in with a provider starts or an
+   account erasure clears the states. The text of migration 000045
+   rests this on the invitations table holding the token as written,
+   which this decision ends; this item is the reason now.
 
 ## Consequences
 
@@ -35,3 +45,6 @@
 
 - **Keeping the token sealed**, so the link could be shown again: rejected,
   nothing shows it again, and a key would still open every one.
+- **Encrypting the return path**: rejected. It takes a key and a sealed
+  form of its own to protect a row that is short-lived and names a token
+  that stops working once its invitation is used.
