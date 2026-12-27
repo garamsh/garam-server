@@ -86,6 +86,65 @@ func (q *Queries) ClaimDevice(ctx context.Context, arg ClaimDeviceParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const claimPush = `-- name: ClaimPush :one
+UPDATE remote_push_tokens p SET asked_at = now(), day = current_date,
+    asked_that_day = CASE WHEN p.day = current_date THEN p.asked_that_day + 1 ELSE 1 END
+FROM remote_devices d
+JOIN sessions s ON s.id = d.session_id
+JOIN users u ON u.grn = d.owner_grn
+JOIN remote_devices h ON h.owner_grn = d.owner_grn
+WHERE p.owner_grn = $1 AND p.device_id = $2
+    AND d.owner_grn = p.owner_grn AND d.device_id = p.device_id
+    AND d.kind = 'phone' AND d.removed_sequence IS NULL
+    AND h.device_id = $3 AND h.role IN ('host', 'both') AND h.removed_sequence IS NULL
+    AND (s.expires_at > now() OR s.refresh_expires_at > now()) AND u.deletion_requested_at IS NULL
+    AND p.platform = ANY($4::text[])
+    AND NOT EXISTS (SELECT 1 FROM remote_streams r
+        WHERE r.owner_grn = p.owner_grn AND r.device_id = p.device_id AND r.open
+            AND r.heard_at > now() - interval '90 seconds')
+    AND (p.asked_at IS NULL OR p.asked_at <= now() - make_interval(secs => $5::int))
+    AND (p.day IS DISTINCT FROM current_date OR p.asked_that_day < $6::int)
+RETURNING p.platform, p.token, p.language, p.registration::text AS registration
+`
+
+type ClaimPushParams struct {
+	OwnerGrn     string
+	DeviceID     []byte
+	FromID       []byte
+	Platforms    []string
+	ApartSeconds int32
+	MostADay     int32
+}
+
+type ClaimPushRow struct {
+	Platform     string
+	Token        string
+	Language     string
+	Registration string
+}
+
+// Takes one push of a phone, where a host of its list asks, its session
+// can still be used, no stream of it is open and neither bound is met. One
+// statement, so that two processes take it once.
+func (q *Queries) ClaimPush(ctx context.Context, arg ClaimPushParams) (ClaimPushRow, error) {
+	row := q.db.QueryRow(ctx, claimPush,
+		arg.OwnerGrn,
+		arg.DeviceID,
+		arg.FromID,
+		arg.Platforms,
+		arg.ApartSeconds,
+		arg.MostADay,
+	)
+	var i ClaimPushRow
+	err := row.Scan(
+		&i.Platform,
+		&i.Token,
+		&i.Language,
+		&i.Registration,
+	)
+	return i, err
+}
+
 const closeStream = `-- name: CloseStream :exec
 UPDATE remote_streams SET open = false, heard_at = now()
 WHERE owner_grn = $1 AND device_id = $2 AND stream_id::text = $3::text
@@ -220,6 +279,20 @@ func (q *Queries) DeleteList(ctx context.Context, ownerGrn string) error {
 	return err
 }
 
+const deletePushToken = `-- name: DeletePushToken :exec
+DELETE FROM remote_push_tokens WHERE owner_grn = $1 AND device_id = $2
+`
+
+type DeletePushTokenParams struct {
+	OwnerGrn string
+	DeviceID []byte
+}
+
+func (q *Queries) DeletePushToken(ctx context.Context, arg DeletePushTokenParams) error {
+	_, err := q.db.Exec(ctx, deletePushToken, arg.OwnerGrn, arg.DeviceID)
+	return err
+}
+
 const deleteWaiting = `-- name: DeleteWaiting :exec
 DELETE FROM remote_envelopes WHERE owner_grn = $1 AND (recipient_id = $2 OR sender_id = $2)
 `
@@ -313,6 +386,22 @@ func (q *Queries) EndedHeadBytes(ctx context.Context, arg EndedHeadBytesParams) 
 	var i EndedHeadBytesRow
 	err := row.Scan(&i.AccountBytes, &i.SenderBytes)
 	return i, err
+}
+
+const forgetPushToken = `-- name: ForgetPushToken :exec
+DELETE FROM remote_push_tokens
+WHERE owner_grn = $1 AND device_id = $2 AND registration::text = $3::text
+`
+
+type ForgetPushTokenParams struct {
+	OwnerGrn     string
+	DeviceID     []byte
+	Registration string
+}
+
+func (q *Queries) ForgetPushToken(ctx context.Context, arg ForgetPushTokenParams) error {
+	_, err := q.db.Exec(ctx, forgetPushToken, arg.OwnerGrn, arg.DeviceID, arg.Registration)
+	return err
 }
 
 const getDevice = `-- name: GetDevice :one
@@ -1074,6 +1163,33 @@ func (q *Queries) PutLeaving(ctx context.Context, arg PutLeavingParams) error {
 		arg.Document,
 		arg.Signature,
 		arg.Released,
+	)
+	return err
+}
+
+const putPushToken = `-- name: PutPushToken :exec
+INSERT INTO remote_push_tokens (owner_grn, device_id, platform, token, language, registration)
+VALUES ($1, $2, $3, $4, $5, gen_random_uuid())
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET platform = excluded.platform, token = excluded.token,
+    language = excluded.language, registration = excluded.registration
+`
+
+type PutPushTokenParams struct {
+	OwnerGrn string
+	DeviceID []byte
+	Platform string
+	Token    string
+	Language string
+}
+
+// A registration keeps what was asked of the device before it.
+func (q *Queries) PutPushToken(ctx context.Context, arg PutPushTokenParams) error {
+	_, err := q.db.Exec(ctx, putPushToken,
+		arg.OwnerGrn,
+		arg.DeviceID,
+		arg.Platform,
+		arg.Token,
+		arg.Language,
 	)
 	return err
 }

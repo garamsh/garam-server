@@ -268,3 +268,40 @@ FROM remote_envelopes
 WHERE owner_grn = @owner_grn AND recipient_id = @recipient_id AND sender_id = @sender_id
     AND class = @class AND number = @number
     AND (class = 'kept' OR ends_at IS NULL OR ends_at > now());
+
+-- A registration keeps what was asked of the device before it.
+-- name: PutPushToken :exec
+INSERT INTO remote_push_tokens (owner_grn, device_id, platform, token, language, registration)
+VALUES (@owner_grn, @device_id, @platform, @token, @language, gen_random_uuid())
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET platform = excluded.platform, token = excluded.token,
+    language = excluded.language, registration = excluded.registration;
+
+-- name: DeletePushToken :exec
+DELETE FROM remote_push_tokens WHERE owner_grn = @owner_grn AND device_id = @device_id;
+
+-- name: ForgetPushToken :exec
+DELETE FROM remote_push_tokens
+WHERE owner_grn = @owner_grn AND device_id = @device_id AND registration::text = @registration::text;
+
+-- Takes one push of a phone, where a host of its list asks, its session
+-- can still be used, no stream of it is open and neither bound is met. One
+-- statement, so that two processes take it once.
+-- name: ClaimPush :one
+UPDATE remote_push_tokens p SET asked_at = now(), day = current_date,
+    asked_that_day = CASE WHEN p.day = current_date THEN p.asked_that_day + 1 ELSE 1 END
+FROM remote_devices d
+JOIN sessions s ON s.id = d.session_id
+JOIN users u ON u.grn = d.owner_grn
+JOIN remote_devices h ON h.owner_grn = d.owner_grn
+WHERE p.owner_grn = @owner_grn AND p.device_id = @device_id
+    AND d.owner_grn = p.owner_grn AND d.device_id = p.device_id
+    AND d.kind = 'phone' AND d.removed_sequence IS NULL
+    AND h.device_id = @from_id AND h.role IN ('host', 'both') AND h.removed_sequence IS NULL
+    AND (s.expires_at > now() OR s.refresh_expires_at > now()) AND u.deletion_requested_at IS NULL
+    AND p.platform = ANY(@platforms::text[])
+    AND NOT EXISTS (SELECT 1 FROM remote_streams r
+        WHERE r.owner_grn = p.owner_grn AND r.device_id = p.device_id AND r.open
+            AND r.heard_at > now() - interval '90 seconds')
+    AND (p.asked_at IS NULL OR p.asked_at <= now() - make_interval(secs => @apart_seconds::int))
+    AND (p.day IS DISTINCT FROM current_date OR p.asked_that_day < @most_a_day::int)
+RETURNING p.platform, p.token, p.language, p.registration::text AS registration;

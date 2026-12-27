@@ -38,8 +38,16 @@ func (s *Server) SendMyRemoteEnvelope(w http.ResponseWriter, r *http.Request) {
 		writeError(w, remoteRefused(err, "remote.envelope"))
 		return
 	}
-	// A push, which wake asks for, is not built.
-	state, err := s.recipientState(r.Context(), current.user.GRN, envelope.Head)
+	var said remote.Head
+	if err := json.Unmarshal(envelope.Head, &said); err != nil {
+		writeError(w, errorx.Wrap(err, "envelope head", errorx.KindInternal))
+		return
+	}
+	// Nothing of a push is waited for, and none failing shows here.
+	if body.Wake != nil && *body.Wake && s.remote.wakes != nil {
+		s.remote.wakes.Ask(current.user.GRN, said.From, said.To)
+	}
+	state, err := s.recipientState(r.Context(), current.user.GRN, said.To)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -47,21 +55,16 @@ func (s *Server) SendMyRemoteEnvelope(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, apigen.RemoteEnvelopeState{State: state})
 }
 
-// recipientState is sent where the stream of the device a taken
-// envelope's head names is open.
+// recipientState is sent where the stream of the device to is open.
 func (s *Server) recipientState(
-	ctx context.Context, owner grn.GRN, held remote.Bytes,
+	ctx context.Context, owner grn.GRN, to remote.Hash,
 ) (apigen.RemoteEnvelopeStateState, error) {
-	var head remote.Head
-	if err := json.Unmarshal(held, &head); err != nil {
-		return "", errorx.Wrap(err, "envelope head", errorx.KindInternal)
-	}
 	present, err := s.remote.service.Presences(ctx, owner)
 	if err != nil {
 		return "", err
 	}
 	for _, one := range present {
-		if one.Device == head.To && one.Connected {
+		if one.Device == to && one.Connected {
 			return apigen.RemoteEnvelopeStateStateSent, nil
 		}
 	}

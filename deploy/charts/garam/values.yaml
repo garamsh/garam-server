@@ -192,6 +192,36 @@ api:
     privateKey:
       secretName: ""
       key: AuthKey.p8
+  # Waking a phone for remote access, which is off unless the server's
+  # switch for it is set: docs/architecture/deployment-needs.md. Each
+  # service is off while its values are empty, and takes all of them.
+  remotePush:
+    apns:
+      topic: ""
+      # production or development: which of Apple's two addresses.
+      environment: production
+      # The Secret holding the team's push key, the key's ID and the
+      # team's ID, and the names of the three in it.
+      secretName: ""
+      keys:
+        privateKey: AuthKey.p8
+        keyId: key-id
+        teamId: team-id
+    fcm:
+      projectId: ""
+      # external_account or service_account: what the file is.
+      credentialsType: ""
+      # The credential file, in a ConfigMap where it holds no secret (an
+      # external_account) and in a Secret where it does.
+      credentials:
+        configMapName: ""
+        secretName: ""
+        key: credentials.json
+      # Where set, the pod's token for this audience is at
+      # /var/run/garam/remote-push-token/token. It is the provider's
+      # name after https://iam.googleapis.com/; the form that starts
+      # with //iam goes in the credential file's audience alone.
+      tokenAudience: ""
   # The registry and path garam's default workspace plugins are
   # published under (garam-bot ADR 0098): registry.garam.sh/mica/plugins,
   # where every mica release publishes them (mica ADR 0182). Empty lists

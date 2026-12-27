@@ -3334,6 +3334,7 @@ ADRs:
   leavings are kept in `remote_*` tables, documents as the signed bytes,
   and every write of a list locks its head row; accepted, not built
 - [0449](./adr/0449-garam-server-releases-a-browsers-leaving-by-a-trigger-on-the-deletion-of-a-live-session.md)
+- [0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)
   — a browser's leaving is released, and what waits for it deleted, by a
   trigger on the deletion of a session that could still be used;
   supersedes part of 0447's decision 5; accepted

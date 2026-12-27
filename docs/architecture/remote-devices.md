@@ -100,6 +100,12 @@ garam-server holds.
   ([ADR-0449](./adr/0449-garam-server-releases-a-browsers-leaving-by-a-trigger-on-the-deletion-of-a-live-session.md)).
 - A leaving handed in without a session is limited per client address,
   and per IPv6 network, in each process.
+- A phone that holds no stream is woken by a push of one fixed sentence,
+  where a host asked for it with an envelope. Its own session gives its
+  push token, which goes with its removal, its leaving and the end of
+  that session. Apple and Google are each off until the deployment
+  configures them
+  ([ADR-0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)).
 
 ## Rationale
 
@@ -111,5 +117,4 @@ person's devices are few.
 
 ## Open questions
 
-- How a device with no open stream is woken. A stream reaches only one
-  that is connected.
+- The route a phone gives its push token by waits for its description.

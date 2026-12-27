@@ -432,7 +432,16 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	if remoteOn {
-		srv.WithRemoteDevices(devices, api.RemoteStreams{Changes: deviceFeed, Beat: api.RemoteBeat, Stopping: ctx.Done()})
+		pushers, err := remotePushers()
+		if err != nil {
+			return err
+		}
+		waker := device.NewWaker(devices, pushers, func(err error) {
+			obs.logger.Warn("a phone was not woken", slog.String("error", err.Error()))
+		})
+		go waker.Run(ctx)
+		srv.WithRemoteDevices(devices, api.RemoteStreams{Changes: deviceFeed, Beat: api.RemoteBeat, Stopping: ctx.Done()}).
+			WithRemoteWakes(waker)
 	}
 	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
 	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
