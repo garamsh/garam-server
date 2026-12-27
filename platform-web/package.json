@@ -19,7 +19,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.5",
     "@excalidraw/excalidraw": "0.18.1",
-    "@garam/design": "github:garamsh/garam#4d2d83d5dba3d8b413d0545850a66409eadddd14&path:/lib/design",
+    "@garam/design": "github:garamsh/garam#5f2fc20d7427561c614e3e135c84d80ecc8c9ec3&path:/lib/design",
     "@garam/platform-sdk-ts": "github:garamsh/garam#615b161e69d9312d07d1bd5572ad6796a3a2a1bf&path:/lib/platform-sdk-ts",
     "@lezer/highlight": "1.2.5",
     "@novnc/novnc": "1.7.0",
