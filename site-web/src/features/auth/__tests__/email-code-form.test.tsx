@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EmailCodeForm } from "@/features/auth/components/email-code-form";
 import { PasswordWayIn } from "@/features/auth/components/password-way-in";
-import { RegisterOptions } from "@/features/auth";
 import { navigate } from "@/lib/navigate";
 import { enter } from "@/testing/enter";
 import { API_URL, alice } from "@/testing/mocks/handlers";
@@ -64,37 +63,18 @@ const press = (user: User, name: string) =>
   user.click(screen.getByRole("button", { name }));
 
 /** Asks for a code and types it with a password. */
-async function reachCode(user: User, name?: string) {
-  if (name !== undefined)
-    await enter(user, screen.getByLabelText("Name"), name);
+async function reachCode(user: User) {
   await enter(user, screen.getByLabelText("Email"), ADDRESS);
   await press(user, "Send code");
   const code = await screen.findByLabelText("Code");
   await waitFor(() => expect(code).toHaveFocus());
   await enter(user, code, "1234 5678");
-  await enter(
-    user,
-    screen.getByLabelText(/^(New password|Password)$/u),
-    PASSWORD,
-  );
-}
-
-function registering() {
-  return render(
-    <EmailCodeForm
-      purpose="register"
-      next={NEXT}
-      providers={["google", "email"]}
-      ageConfirmed
-      locale="en"
-    />,
-  );
+  await enter(user, screen.getByLabelText("New password"), PASSWORD);
 }
 
 function resetting() {
   return render(
     <EmailCodeForm
-      purpose="reset"
       next={null}
       providers={["apple", "google", "email"]}
       locale="en"
@@ -107,72 +87,6 @@ describe("email code form", () => {
     asked.length = 0;
     verified.length = 0;
     vi.mocked(navigate).mockClear();
-  });
-
-  it("makes an account with a name and a code, and lands where the visitor was going", async () => {
-    garam(() => signedIn(201));
-    const user = userEvent.setup();
-    registering();
-
-    await reachCode(user, "Ada");
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Code sent. Enter it within 10 minutes.If you signed up with Google, use that button.",
-    );
-    expect(screen.getByLabelText("Code")).toHaveAttribute(
-      "autocomplete",
-      "one-time-code",
-    );
-    expect(screen.getByLabelText("Password")).toHaveAttribute(
-      "autocomplete",
-      "new-password",
-    );
-    await press(user, "Create account");
-
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith(NEXT));
-    expect(asked).toEqual([{ email: ADDRESS }]);
-    expect(verified).toEqual([
-      {
-        email: ADDRESS,
-        flow: "flow-1",
-        code: "12345678",
-        password: PASSWORD,
-        nickname: "Ada",
-        ageConfirmed: true,
-      },
-    ]);
-  });
-
-  it("asks before it replaces the password of an account there is", async () => {
-    garam((named) => (named ? conflict("account_exists") : signedIn(200)));
-    const user = userEvent.setup();
-    registering();
-    await reachCode(user, "Ada");
-    await press(user, "Create account");
-
-    const cancel = await screen.findByRole("button", { name: "Cancel" });
-    expect(cancel).toHaveFocus();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "An account already uses this address. Change its password and sign in? Every other device is signed out.",
-    );
-    await user.click(cancel);
-    // Nothing was sent by it, and what was typed is still there.
-    expect(verified).toHaveLength(1);
-    expect(navigate).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Password")).toHaveValue(PASSWORD);
-
-    await press(user, "Create account");
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Change password and sign in",
-      }),
-    );
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith(NEXT));
-    expect(verified[2]).toEqual({
-      email: ADDRESS,
-      flow: "flow-1",
-      code: "12345678",
-      password: PASSWORD,
-    });
   });
 
   it("makes an account for a forgotten password's address only with a name and the age", async () => {
@@ -199,6 +113,14 @@ describe("email code form", () => {
 
     await user.click(box);
     await press(user, "Create account");
+    const terms = screen.getByRole("checkbox", {
+      name: "I agree to the Terms of Service",
+    });
+    expect(terms).toHaveFocus();
+    expect(verified).toHaveLength(1);
+
+    await user.click(terms);
+    await press(user, "Create account");
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/console"));
     expect(verified[1]).toMatchObject({
       code: "12345678",
@@ -216,7 +138,7 @@ describe("email code form", () => {
       resetting();
       await reachCode(user);
       await press(user, "Change password and sign in");
-      expect(await screen.findByRole("checkbox")).toBeInTheDocument();
+      expect(await screen.findAllByRole("checkbox")).toHaveLength(2);
 
       server.use(
         http.post(`${API_URL}/v1/auth/email/code`, () =>
@@ -258,29 +180,6 @@ describe("email code form", () => {
     expect(screen.getByLabelText("New password")).toHaveValue(PASSWORD);
   });
 
-  it("lets a name garam refuses be written again beside the code", async () => {
-    let first = true;
-    garam(() => {
-      if (!first) return signedIn(201);
-      first = false;
-      return problem(400, "invalid_argument", "x", { reason: "name.unseen" });
-    });
-    const user = userEvent.setup();
-    registering();
-    await reachCode(user, "A\u200bda");
-    await press(user, "Create account");
-
-    const name = await screen.findByLabelText("Name");
-    expect(name).toHaveAccessibleDescription(
-      "The name has a character it can't hold.",
-    );
-    await user.clear(name);
-    await enter(user, name, "Ada");
-    await press(user, "Create account");
-    await waitFor(() => expect(navigate).toHaveBeenCalled());
-    expect(verified[1]).toMatchObject({ nickname: "Ada" });
-  });
-
   it.each([
     [
       problem(409, "failed_precondition", "x", { reason: "mail_suppressed" }),
@@ -314,12 +213,7 @@ describe("email code form", () => {
       vi.mocked(readLocale).mockResolvedValue(locale);
       const user = userEvent.setup();
       const { unmount } = render(
-        <EmailCodeForm
-          purpose="reset"
-          next={null}
-          providers={["email"]}
-          locale={locale}
-        />,
+        <EmailCodeForm next={null} providers={["email"]} locale={locale} />,
       );
       await enter(
         user,
@@ -367,53 +261,20 @@ describe("email code form", () => {
 });
 
 describe("the form before its script runs", () => {
-  it.each(["register", "reset"] as const)(
-    "is a POST with its button off, so nothing typed to %s is in an address",
-    (purpose) => {
-      const page = document.createElement("div");
-      page.innerHTML = renderToString(
-        <EmailCodeForm
-          purpose={purpose}
-          next={NEXT}
-          providers={["email"]}
-          locale="en"
-        />,
-      );
+  it("is a POST with its button off, so nothing typed is in an address", () => {
+    const page = document.createElement("div");
+    page.innerHTML = renderToString(
+      <EmailCodeForm next={NEXT} providers={["email"]} locale="en" />,
+    );
 
-      const form = page.querySelector("form");
-      expect(form).toHaveAttribute("method", "post");
-      expect(form).not.toHaveAttribute("action");
-      expect(page.querySelector('button[type="submit"]')).toBeDisabled();
-    },
-  );
+    const form = page.querySelector("form");
+    expect(form).toHaveAttribute("method", "post");
+    expect(form).not.toHaveAttribute("action");
+    expect(page.querySelector('button[type="submit"]')).toBeDisabled();
+  });
 });
 
 describe("the ways in, where garam mails codes", () => {
-  it("registers with an address in the username form's place, once the age is confirmed", async () => {
-    garam(() => signedIn(201));
-    asked.length = 0;
-    const user = userEvent.setup();
-    render(
-      <RegisterOptions
-        providers={["google", "email"]}
-        next={NEXT}
-        invitationToken="tok-1"
-        continueTo={null}
-        locale="en"
-      />,
-    );
-    expect(screen.queryByLabelText("Username")).toBeNull();
-    await enter(user, screen.getByLabelText("Name"), "Ada");
-    await enter(user, screen.getByLabelText("Email"), ADDRESS);
-    await press(user, "Send code");
-    const box = screen.getByRole("checkbox");
-    expect(box).toHaveFocus();
-    expect(asked).toEqual([]);
-    await user.click(box);
-    await press(user, "Send code");
-    expect(await screen.findByLabelText("Code")).toBeInTheDocument();
-  });
-
   it("offers a forgotten password's form only there, and the way back", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<PasswordWayIn providers={[]} locale="en" />);

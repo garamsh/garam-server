@@ -30,6 +30,7 @@ function options(providers: string[], locale: Locale = "en") {
       }}
     >
       <RegisterOptions
+        title="Create an account"
         providers={providers}
         next="/console/invitations/tok-1"
         invitationToken={null}
@@ -46,40 +47,57 @@ describe("register options", () => {
   });
 
   it.each([
-    ["Sign in with Apple", "apple"],
-    ["Sign in with Google", "google"],
-  ])(
-    "sends %s only once the age is confirmed, and says so with it",
-    async (name, provider) => {
-      const user = userEvent.setup();
-      options(["apple", "google"]);
-      const box = screen.getByRole("checkbox", { name: "I am 14 or older" });
-      expect(box).not.toBeChecked();
+    ["Continue with Apple", "apple"],
+    ["Continue with Google", "google"],
+  ])("sends %s with the boxes unchecked", async (name, provider) => {
+    const user = userEvent.setup();
+    options(["apple", "google"]);
 
-      await user.click(screen.getByRole("button", { name }));
+    await user.click(screen.getByRole("button", { name }));
 
-      expect(sent).toEqual([]);
-      expect(box).toHaveFocus();
-      expect(box).toBeInvalid();
-      expect(box).toHaveAccessibleDescription(
-        "Confirm that you are 14 or older to create an account.",
-      );
+    expect(sent).toEqual([
+      {
+        to: `/api/v1/auth/login/${provider}`,
+        next: "/console/invitations/tok-1",
+      },
+    ]);
+  });
 
-      await user.click(box);
-      expect(box).not.toHaveAttribute("aria-invalid");
-      await user.click(screen.getByRole("button", { name }));
+  it("says the age with a provider's sign-in once it is confirmed", async () => {
+    const user = userEvent.setup();
+    options(["google"]);
 
-      expect(sent).toEqual([
-        {
-          to: `/api/v1/auth/login/${provider}`,
-          next: "/console/invitations/tok-1",
-          ageConfirmed: "true",
-        },
-      ]);
-    },
-  );
+    await user.click(
+      screen.getByRole("checkbox", { name: "I am 14 or older" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Continue with Google" }),
+    );
 
-  it("registers with a password only once the age is confirmed", async () => {
+    expect(sent[0]).toMatchObject({ ageConfirmed: "true" });
+  });
+
+  it("puts Apple above Google, and Apple only where it is registered", () => {
+    const page = options(["google", "apple"]);
+    expect(
+      screen
+        .getAllByRole("button", { name: /^Continue with/u })
+        .map((button) => button.textContent),
+    ).toEqual(["Continue with Apple", "Continue with Google"]);
+    page.unmount();
+
+    options(["google"]);
+    expect(screen.queryByRole("button", { name: /Apple/u })).toBeNull();
+  });
+
+  it("draws no divider where no provider is registered", () => {
+    options(["email"]);
+
+    expect(screen.queryByText("or")).toBeNull();
+    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+  });
+
+  it("registers with a username only once both boxes are checked", async () => {
     const bodies: unknown[] = [];
     server.use(
       http.post(`${API_URL}/v1/auth/password/register`, async ({ request }) => {
@@ -93,62 +111,58 @@ describe("register options", () => {
     const password = "correct-horse-battery-staple";
     await enter(user, screen.getByLabelText("사용자 이름"), "alice");
     await enter(user, screen.getByLabelText("비밀번호"), password);
+    const age = screen.getByRole("checkbox", { name: "만 14세 이상입니다" });
+    const terms = screen.getByRole("checkbox", {
+      name: "이용약관에 동의합니다",
+    });
 
     await user.click(screen.getByRole("button", { name: "계정 만들기" }));
 
-    const box = screen.getByRole("checkbox", { name: "만 14세 이상입니다" });
-    expect(box).toHaveAccessibleDescription(
+    expect(age).toHaveFocus();
+    expect(age).toHaveAccessibleDescription(
       "만 14세 이상인지 확인해야 계정을 만들 수 있습니다.",
     );
+    expect(terms).toHaveAccessibleDescription(
+      "이용약관에 동의해야 계정을 만들 수 있습니다.",
+    );
+    await user.click(age);
+    await user.click(screen.getByRole("button", { name: "계정 만들기" }));
+    expect(terms).toHaveFocus();
     expect(bodies).toEqual([]);
     // What was typed stays for the next press.
     expect(screen.getByLabelText("비밀번호")).toHaveValue(password);
 
-    await user.click(box);
+    await user.click(terms);
     await user.click(screen.getByRole("button", { name: "계정 만들기" }));
 
     await screen.findByRole("alert");
     expect(bodies).toEqual([
       { username: "alice", password, ageConfirmed: true },
     ]);
-    // A refusal does not take the confirmation back.
-    expect(box).toBeChecked();
   });
 
   it.each([
-    [
-      "en",
-      "By creating an account, you agree to the Terms of Service. Please also see the Privacy Policy.",
-      ["Terms of Service", "/terms"],
-      ["Privacy Policy", "/privacy"],
-    ],
-    [
-      "ko",
-      "계정을 만들면 이용약관에 동의하게 됩니다. 개인정보 처리방침도 확인해 주세요.",
-      ["이용약관", "/terms/ko"],
-      ["개인정보 처리방침", "/privacy/ko"],
-    ],
+    ["en", "I agree to the Terms of Service", "Terms of Service", "/terms"],
+    ["ko", "이용약관에 동의합니다", "이용약관", "/terms/ko"],
   ] as const)(
-    "says once in %s what making an account agrees to, under every way",
-    (locale, line, terms, privacy) => {
-      for (const providers of [["google", "email"], ["google"]]) {
-        const page = options(providers, locale);
+    "links the terms beside their box in %s, and asks no agreement to privacy",
+    (locale, box, link, href) => {
+      options(["google"], locale);
 
-        const said = screen.getByText(
-          (_, element) =>
-            element?.tagName === "P" && element.textContent === line,
-        );
-        // After the last control of the last way, not inside one.
-        expect(said.closest("form")).toBeNull();
-        expect(said.previousElementSibling?.tagName).toBe("FORM");
-        for (const [name, href] of [terms, privacy]) {
-          expect(screen.getByRole("link", { name })).toHaveAttribute(
-            "href",
-            href,
-          );
-        }
-        page.unmount();
-      }
+      expect(screen.getByRole("checkbox", { name: box })).toBeInTheDocument();
+      expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+      expect(screen.getByRole("link", { name: link })).toHaveAttribute(
+        "href",
+        href,
+      );
+      // Read in another tab, so what was typed stays.
+      expect(screen.getByRole("link", { name: link })).toHaveAttribute(
+        "target",
+        "_blank",
+      );
+      expect(
+        screen.queryByRole("link", { name: /Privacy|개인정보/u }),
+      ).toBeNull();
     },
   );
 });

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -45,16 +48,25 @@ describe("Google sign-in button", () => {
     expect(form?.querySelector('input[name="app"]')).toBeNull();
   });
 
-  it("draws the standard G beside the approved title, in the page's language", () => {
+  it("draws Google's G file beside the approved title, in the page's language", () => {
     const { rerender } = render(<GoogleSignInButton locale="en" />);
 
     const button = screen.getByRole("button", { name: "Sign in with Google" });
-    // The mark is the logo's four colours, and hidden from the name.
-    const fills = [...button.querySelectorAll("svg path")].map((path) =>
-      path.getAttribute("fill"),
+    const mark = button.querySelector("img");
+    expect(mark).toHaveAttribute(
+      "src",
+      expect.stringContaining("/google/g.svg"),
     );
-    expect(fills).toEqual(["#EA4335", "#4285F4", "#FBBC05", "#34A853"]);
-    expect(button.querySelector("svg")).toHaveAttribute("aria-hidden");
+    // Hidden from the name.
+    expect(mark).toHaveAttribute("alt", "");
+    expect(() =>
+      readFileSync(join(process.cwd(), "public/google/g.svg")),
+    ).not.toThrow();
+    expect(button).toHaveClass(
+      "bg-google",
+      "text-google-foreground",
+      "border-google-border",
+    );
 
     rerender(<GoogleSignInButton locale="ko" />);
     expect(
