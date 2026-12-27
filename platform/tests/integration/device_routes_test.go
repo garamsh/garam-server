@@ -336,12 +336,16 @@ func TestDeviceRoutes_ABrowsersLeavingIsGivenOutWhenItSignsOut(t *testing.T) {
 		return n
 	}
 	assert.Zero(t, leftOnes(), "the browser is signed in")
+	w := talk{ada: r.s.adaGRN, list: r.list}
+	r.atPC.do(http.StatusCreated, "POST", "/v1/me/remote/envelopes",
+		wireEnvelope(w.seal(t, r.pc, r.browser, remote.ClassLive, 1)), nil)
 	cookie := &http.Request{Header: http.Header{}}
 	r.atWeb.present(cookie)
 	web, err := cookie.Cookie("garam_session")
 	require.NoError(t, err)
 	require.NoError(t, authnpg.NewSessionStore(r.s.pool).Delete(t.Context(), web.Value))
 	assert.Equal(t, 1, leftOnes())
+	assert.Zero(t, countRows(t, r.s.pool, `SELECT count(*) FROM remote_envelopes`), "what waited for the browser")
 }
 
 func TestDeviceRoutes_AnExpiredSessionsPruningSignsNothingOut(t *testing.T) {

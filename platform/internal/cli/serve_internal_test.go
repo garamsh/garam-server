@@ -155,3 +155,22 @@ func TestAPIOpsHandler_AnswersAPanicInAProbe(t *testing.T) {
 	assert.Contains(t, line["error"], "panic: readiness defect",
 		"the line is the only record this panic leaves")
 }
+
+// What `serve api` mounts leaves out the routes of a person's devices
+// unless the server serves them.
+func TestAPIHandler_HasNoRemoteRoutesUnlessServed(t *testing.T) {
+	// Internal: the switch is read by serve, which no test starts.
+	answer := func(srv *api.Server) int {
+		var out lines
+		rec := httptest.NewRecorder()
+		recordingObservability(&out).apiHandler(srv, nil).
+			ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/me/remote", nil))
+		return rec.Code
+	}
+	server := func() *api.Server {
+		return api.NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, api.Config{})
+	}
+
+	assert.Equal(t, http.StatusNotFound, answer(server()))
+	assert.Equal(t, http.StatusUnauthorized, answer(server().WithRemoteDevices(nil, nil)))
+}

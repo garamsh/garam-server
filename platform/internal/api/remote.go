@@ -77,9 +77,7 @@ func (s *Server) remoteSession(r *http.Request) (signedIn, error) {
 	if err != nil {
 		return signedIn{}, err
 	}
-	g := current.user.GRN
-	person := current.user.InPerson() && g.Organization == grn.RootOwner && g.ServiceType == user.ServiceType
-	if !person || current.session.Kind != authn.SessionBrowser && current.session.Key == "" {
+	if current.session.Kind != authn.SessionBrowser && current.session.Key == "" {
 		return signedIn{}, errNotRemoteSession
 	}
 	return current, nil
