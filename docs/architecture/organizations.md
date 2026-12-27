@@ -204,6 +204,10 @@ the org row before it counts owners, so the last owner cannot be
 demoted, removed or leave (409 `last_owner`) even when two owners try
 together.
 
+**An invitation's token is kept as its SHA-256 alone**
+([ADR-0439](./adr/0439-an-invitations-token-is-kept-as-its-hash-alone.md)):
+it is answered or mailed once, when the invitation is made.
+
 **An invitation is spent once, by a claim taken before anything it
 admits is created** (#1381). The claim is a conditional update on the
 invitation's row, matching only one that is neither spent nor expired,

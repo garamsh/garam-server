@@ -253,7 +253,7 @@ instance_tokens: token_hash instance_grn
 instance_workload_identities: instance_grn kind issuer subject jwks
 instances: grn org_grn name description installation_grn kind
 invitation_mail_sends: org_grn
-invitations: token org_grn role
+invitations: token_hash org_grn role
 live_channels: record relay
 machine_authentication_evidence: caller_grn path org_grn
 mail_suppressions: reason

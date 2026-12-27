@@ -214,7 +214,7 @@ func TestAcceptInvitation_TwoRacingAcceptsJoinOne(t *testing.T) {
 			"SELECT count(*) FROM org_members WHERE org_grn = $1 AND user_grn = $2",
 			orgGRN.String(), people[won].String()), "round %d: the one who was answered", round)
 		assert.Equal(t, 1, countRows(t, p,
-			"SELECT count(*) FROM invitations WHERE token = $1 AND accepted_by = $2",
+			"SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex') AND accepted_by = $2",
 			token, people[won].String()), "round %d: and the invitation names them", round)
 	}
 }
@@ -250,7 +250,7 @@ func TestRegisterPassword_TwoRacingRegistrationsCreateOneAccount(t *testing.T) {
 			"SELECT count(*) FROM org_members WHERE org_grn = $1", orgGRN.String()),
 			"round %d: one member", round)
 		assert.Equal(t, 1, countRows(t, p,
-			"SELECT count(*) FROM invitations WHERE token = $1 AND accepted_by = $2",
+			"SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex') AND accepted_by = $2",
 			token, account), "round %d: the invitation names it", round)
 		assert.Equal(t, 0, countRows(t, p,
 			"SELECT count(*) FROM users WHERE nickname = $1", names[lost]),
@@ -295,7 +295,7 @@ func TestInvitation_AnAcceptRacingARegistrationAdmitsOne(t *testing.T) {
 			"SELECT count(*) FROM org_members WHERE org_grn = $1", orgGRN.String()),
 			"round %d: one member", round)
 		assert.Equal(t, 1, countRows(t, p,
-			"SELECT count(*) FROM invitations WHERE token = $1 AND accepted_by = $2", token, admitted),
+			"SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex') AND accepted_by = $2", token, admitted),
 			"round %d: the invitation names who was admitted", round)
 		if admitted == bob.String() {
 			assert.Equal(t, 0, countRows(t, p, "SELECT count(*) FROM users WHERE nickname = $1", dave),
@@ -330,12 +330,10 @@ func TestRevokeInvitation_ItsTokenAdmitsNoOneAndAnotherOrgCannotReachIt(t *testi
 	pending, err := st.orgs.ListPendingInvitations(ctx, acme, listfilter.Filter{})
 	require.NoError(t, err)
 	require.Len(t, pending, 2, "the expired invitation is not pending")
-	byToken := map[string]org.InvitationID{}
-	for _, inv := range pending {
-		byToken[inv.Token] = inv.ID
-	}
-	id := byToken[token]
-	require.NotZero(t, id)
+	made, err := st.orgs.GetInvitation(ctx, token)
+	require.NoError(t, err)
+	id := made.ID
+	require.Contains(t, []org.InvitationID{pending[0].ID, pending[1].ID}, id)
 
 	assert.ErrorIs(t, st.orgs.RevokeInvitation(ctx, globex, id), org.ErrInvitationNotFound,
 		"an id is only the organization's that issued it")
@@ -355,7 +353,9 @@ func TestRevokeInvitation_ItsTokenAdmitsNoOneAndAnotherOrgCannotReachIt(t *testi
 	pending, err = st.orgs.ListPendingInvitations(ctx, acme, listfilter.Filter{})
 	require.NoError(t, err)
 	require.Len(t, pending, 1)
-	assert.Equal(t, kept, pending[0].Token)
+	other, err := st.orgs.GetInvitation(ctx, kept)
+	require.NoError(t, err)
+	assert.Equal(t, other.ID, pending[0].ID)
 	_, err = st.orgs.AcceptInvitation(ctx, kept, bob)
 	require.NoError(t, err, "the other invitation still admits")
 	assert.ErrorIs(t, st.orgs.RevokeInvitation(ctx, acme, pending[0].ID), org.ErrInvitationAccepted)
@@ -384,8 +384,12 @@ func TestListPendingInvitations_PagesTheNewestFirst(t *testing.T) {
 	}
 	walked := pagesOf(t, 1, read, cursor)
 	require.Len(t, walked, 2)
-	assert.Equal(t, newest, walked[0].Token)
-	assert.Equal(t, oldest, walked[1].Token)
+	for i, token := range []string{newest, oldest} {
+		made, err := st.orgs.GetInvitation(ctx, token)
+		require.NoError(t, err)
+		assert.Equal(t, made.ID, walked[i].ID)
+		assert.Empty(t, walked[i].Token, "a listed invitation carries no token (ADR-0439)")
+	}
 
 	for range 3 {
 		tied, err := org.NewInvitationToken()
@@ -420,7 +424,7 @@ func TestRevokeInvitation_WaitsOnAClaimAndFindsTheInvitationSpent(t *testing.T) 
 	claim, err := st.pool.Begin(ctx)
 	require.NoError(t, err)
 	defer func() { _ = claim.Rollback(ctx) }()
-	_, err = claim.Exec(ctx, "UPDATE invitations SET accepted_at = now() WHERE token = $1", token)
+	_, err = claim.Exec(ctx, "UPDATE invitations SET accepted_at = now() WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')", token)
 	require.NoError(t, err)
 
 	revoked := make(chan error, 1)
@@ -433,5 +437,5 @@ func TestRevokeInvitation_WaitsOnAClaimAndFindsTheInvitationSpent(t *testing.T) 
 	require.NoError(t, claim.Commit(ctx))
 
 	assert.ErrorIs(t, <-revoked, org.ErrInvitationAccepted)
-	assert.Equal(t, 1, countRows(t, st.pool, "SELECT count(*) FROM invitations WHERE token = $1", token))
+	assert.Equal(t, 1, countRows(t, st.pool, "SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')", token))
 }
