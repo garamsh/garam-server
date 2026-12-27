@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import PolicyPage from "@/app/console/orgs/[org]/permissions/[policy]/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
+import { answerLayout, laidOut } from "@/testing/mocks/policy-layout";
 import {
   API_URL,
   DENY_DELETES_ID,
@@ -28,9 +29,16 @@ vi.mock("next/navigation", () => ({
   usePathname: () => `/console/orgs/acme/permissions/${DENY_DELETES_ID}`,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock(
+  "@/app/console/orgs/[org]/permissions/_components/editor/code-mirror",
+  () => import("@/testing/mocks/code-mirror"),
+);
 
 const POLICIES = `${API_URL}/v1/orgs/acme/iam-policies`;
 const DENY = `${POLICIES}/${DENY_DELETES_ID}`;
+
+const STORED =
+  'forbid (principal, action == Action::"iam:project.delete", resource);';
 
 /** The guardrail as a draft, which is where Activate is offered. */
 const draftGuardrail: IamPolicyDetail = {
@@ -95,13 +103,44 @@ describe("policy page", () => {
       DENY_DELETES_ID,
     );
     // The default version is v1, whose text names iam:project.delete.
-    expect(
-      panelOf(/^Definition/).getByLabelText("Cedar text"),
-    ).toHaveTextContent(
-      'forbid (principal, action == Action::"iam:project.delete", resource);',
-    );
+    // The check answers no text, so it is shown as stored.
+    const text = await panelOf(/^Definition/).findByLabelText("Cedar text");
+    expect(text).toHaveValue(STORED);
     // Cedar text is read, not edited.
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(text).toHaveAttribute("readonly");
+  });
+
+  it("shows the definition laid out, and copies what it shows", async () => {
+    server.use(answerLayout());
+    const user = userEvent.setup();
+    await renderPolicy();
+
+    const definition = panelOf(/^Definition/);
+    expect(await definition.findByLabelText("Cedar text")).toHaveValue(
+      laidOut(STORED),
+    );
+    expect(
+      definition.queryByRole("button", { name: "Format" }),
+    ).not.toBeInTheDocument();
+    await user.click(definition.getByRole("button", { name: "Copy code" }));
+    expect(await navigator.clipboard.readText()).toBe(laidOut(STORED));
+  });
+
+  it("compares two versions laid out, or both as stored", async () => {
+    const user = userEvent.setup();
+    const compare = async () => {
+      await renderPolicy();
+      const versions = await openTab(/^Versions/);
+      await user.click(versions.getByRole("button", { name: /^Compare ?v2$/ }));
+      return within(await screen.findByRole("dialog")).findByRole("figure");
+    };
+    server.use(answerLayout());
+    expect((await compare()).textContent).toContain("  resource)");
+    cleanup();
+
+    // v1 names a delete and v2 an update; one is answered no text.
+    server.use(answerLayout("iam:project.update"));
+    expect((await compare()).textContent).not.toContain("  resource)");
   });
 
   it("shows a role link's role, scope, principal and resource", async () => {
