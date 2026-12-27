@@ -60,7 +60,7 @@ func (w talk) seal(
 
 func (w talk) send(t *testing.T, from remoteDevice, envelope remote.Envelope) error {
 	t.Helper()
-	return w.service.Send(t.Context(), w.ada, "", from.object.ID(), envelope)
+	return w.service.Send(t.Context(), w.ada, "", from.object.ID(), envelope, false)
 }
 
 func (w talk) waiting(t *testing.T, id remote.Hash) []device.Waiting {
@@ -94,7 +94,7 @@ func TestDeviceEnvelope_IsKeptOnlyFromItsSenderToAListedDevice(t *testing.T) {
 		func(h *remote.Head) { h.Until = h.At + time.Hour.Milliseconds() })), remote.ErrClass)
 	assert.ErrorIs(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassKept, 1,
 		func(h *remote.Head) { h.Account = w.bob.String() })), remote.ErrAccount)
-	assert.ErrorIs(t, w.service.Send(t.Context(), w.bob, "", w.phone.object.ID(), good), remote.ErrAccount)
+	assert.ErrorIs(t, w.service.Send(t.Context(), w.bob, "", w.phone.object.ID(), good, false), remote.ErrAccount)
 	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM remote_envelopes`))
 
 	require.NoError(t, w.send(t, w.phone, good))
@@ -312,7 +312,7 @@ func TestDeviceEnvelope_TwoAtOnceDoNotPassALimit(t *testing.T) {
 
 			sent := make(chan error, len(envelopes))
 			for _, envelope := range envelopes {
-				go func() { sent <- w.service.Send(ctx, w.ada, "", w.phone.object.ID(), envelope) }()
+				go func() { sent <- w.service.Send(ctx, w.ada, "", w.phone.object.ID(), envelope, false) }()
 			}
 			require.Eventually(t, func() bool {
 				return countRows(t, w.pool, `SELECT count(*) FROM pg_stat_activity

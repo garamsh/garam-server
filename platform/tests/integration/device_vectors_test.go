@@ -152,7 +152,7 @@ func TestDeviceVectors_TheRelayTakesTheEnvelopesTheSpecTakes(t *testing.T) {
 			// where the head can be read.
 			var head remote.Head
 			_ = json.Unmarshal(c.Envelope.Head, &head)
-			err := service.Send(t.Context(), owner, "", head.From, c.Envelope)
+			err := service.Send(t.Context(), owner, "", head.From, c.Envelope, false)
 			kept := countRows(t, p, `SELECT count(*) FROM remote_envelopes`)
 			switch c.Refused {
 			case "":
