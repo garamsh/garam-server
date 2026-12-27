@@ -32,7 +32,10 @@ async function load(releasesUrl: string | undefined) {
   return (await import("../api/list-releases")).listReleases;
 }
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 describe("listReleases", () => {
   it("is unavailable without a storage address", async () => {
@@ -75,6 +78,46 @@ describe("listReleases", () => {
     expect(await list()).toEqual({ state: "unavailable" });
     server.use(http.get(INDEX, () => HttpResponse.error()));
     expect(await list()).toEqual({ state: "unavailable" });
+  });
+
+  it("keeps a listing it read for a minute, and no failure", async () => {
+    let reads = 0;
+    let up = false;
+    server.use(
+      http.get(INDEX, () => {
+        reads += 1;
+        return up
+          ? HttpResponse.json(index)
+          : new HttpResponse(null, { status: 500 });
+      }),
+    );
+    const list = await load("https://dl.example.test");
+    vi.useFakeTimers({ toFake: ["Date"] });
+
+    await list();
+    up = true;
+    expect(await list()).toMatchObject({ state: "ready" });
+    up = false;
+    vi.advanceTimersByTime(59_000);
+    expect(await list()).toMatchObject({ state: "ready" });
+    expect(reads).toBe(2);
+
+    vi.advanceTimersByTime(2_000);
+    expect(await list()).toEqual({ state: "unavailable" });
+    expect(reads).toBe(3);
+  });
+
+  // The server may not write under `.next/cache`, where Next's own
+  // fetch cache puts what it keeps.
+  it("hands Next's fetch cache nothing to write", async () => {
+    server.use(http.get(INDEX, () => HttpResponse.json(index)));
+    const list = await load("https://dl.example.test");
+    const asked = vi.spyOn(globalThis, "fetch");
+
+    await list();
+
+    expect(asked.mock.calls[0]?.[1]).toMatchObject({ cache: "no-store" });
+    asked.mockRestore();
   });
 });
 
