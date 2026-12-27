@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/garamsh/garam-server/platform/internal/app"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -158,6 +159,9 @@ func (s *service) MintBotToken(ctx context.Context, exchange BotExchange) (*BotT
 	if err != nil || bot != BotGRN(place.Organization, bot.Identifier) {
 		return nil, ErrBotNotPlaced
 	}
+	if err := s.refuseSwitchedOff(ctx, bot); err != nil {
+		return nil, err
+	}
 	if err := exchange.SpendProof(ctx); err != nil {
 		return nil, err
 	}
@@ -175,6 +179,23 @@ func (s *service) MintBotToken(ctx context.Context, exchange BotExchange) (*BotT
 	}
 	return &BotToken{Value: value, Bot: bot, Place: place, Scope: []string{},
 		KeyThumbprint: exchange.KeyThumbprint, ExpiresAt: expiresAt}, nil
+}
+
+// refuseSwitchedOff answers identity.ErrBotSwitchedOff for a bot
+// switched off. The switch is read at each mint, so switching the bot
+// back on answers the next one.
+func (s *service) refuseSwitchedOff(ctx context.Context, bot grn.GRN) error {
+	if s.cfg.Switches == nil {
+		return errorx.New(errorx.KindUnavailable, "bot switches are not configured")
+	}
+	off, err := s.cfg.Switches.SwitchedOff(ctx, grn.Org(bot.Organization), bot)
+	if err != nil {
+		return err
+	}
+	if off {
+		return identity.ErrBotSwitchedOff
+	}
+	return nil
 }
 
 // ResolveBotToken refuses a value no exchange could have issued before

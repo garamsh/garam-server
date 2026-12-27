@@ -490,7 +490,10 @@ from a personal bot's record, its person
 (`identity.Issuer.RegisteredOwner`). A bot switched off is refused
 `invalid_request`
 ([ADR-0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)). Those two older exchanges
-still answer, and every other bot's tokens are §A declared bot's
+still answer for a bot switched on, and refuse one switched off as they
+draw each token, as the connection token route a cluster asks does; a
+token drawn before the switch lasts to its expiry. Every other bot's
+tokens are §A declared bot's
 token's, which name the bot as `sub`. The answer's `token_type` is
 `DPoP` for every audience until an app's record says whether it checks
 proofs. An instance's registration records its workload identity, and

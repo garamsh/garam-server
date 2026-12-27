@@ -27,6 +27,10 @@ type Config struct {
 	// Providers are the apps the deployment offers and where they send
 	// the browser back.
 	Providers Providers
+	// Switches says whether a bot is switched off (ADR-0368), which a
+	// cluster is handed no token for; nil refuses every cluster's
+	// issuance as unavailable.
+	Switches Switches
 	// Sealer seals every token under the platform's connection key; nil
 	// answers every change ErrNotConfigured.
 	Sealer Sealer
@@ -37,6 +41,12 @@ type Config struct {
 	Logger *slog.Logger
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+}
+
+// Switches reads bots' switches.
+type Switches interface {
+	// SwitchedOff reports whether bot is switched off.
+	SwitchedOff(ctx context.Context, organization, bot grn.GRN) (bool, error)
 }
 
 // Service keeps an organization's app connections.
@@ -51,12 +61,13 @@ type Service struct {
 	now       func() time.Time
 	// issueLimit counts each record's issuances.
 	issueLimit *operator.Limiter
+	switches   Switches
 }
 
 // NewService makes a Service over store.
 func NewService(store Store, cfg Config) *Service {
 	s := &Service{store: store, sealer: cfg.Sealer, providers: map[string]Provider{},
-		redirect: cfg.Providers.RedirectURL, oauth: oauth{hc: cfg.HTTPClient}, logger: cfg.Logger, now: cfg.Now}
+		switches: cfg.Switches, redirect: cfg.Providers.RedirectURL, oauth: oauth{hc: cfg.HTTPClient}, logger: cfg.Logger, now: cfg.Now}
 	if s.oauth.hc == nil {
 		s.oauth.hc = &http.Client{}
 	}

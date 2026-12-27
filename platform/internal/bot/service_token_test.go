@@ -12,6 +12,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -28,6 +29,7 @@ type serviceStore struct {
 	manifest  string
 	tombstone bool
 	installed bool
+	switched  bool
 	// issued is what the issuer was asked to sign.
 	issued []issuedToken
 }
@@ -77,6 +79,10 @@ var now = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 
 // newServiceExchange is a bot holding a live token with two hours left,
 // whose declaration names codehub, installed in its organization.
+func (s *serviceStore) SwitchedOff(_ context.Context, _, held grn.GRN) (bool, error) {
+	return s.switched && held == s.held.Bot, nil
+}
+
 func newServiceExchange(t *testing.T) (bot.Service, *serviceStore) {
 	t.Helper()
 	deployments, err := app.ParseDeployments([]byte(
@@ -88,7 +94,7 @@ func newServiceExchange(t *testing.T) (bot.Service, *serviceStore) {
 		manifest: naming(codehubAudience), installed: true,
 	}
 	svc := bot.NewService(store, store, nil, store, bot.Config{
-		Deployments: deployments, Installations: store, ServiceTokens: store,
+		Deployments: deployments, Installations: store, ServiceTokens: store, Switches: store,
 		Now: func() time.Time { return now },
 	})
 	return svc, store
@@ -166,4 +172,21 @@ func TestMintServiceToken_Refuses(t *testing.T) {
 			assert.Empty(t, store.issued)
 		})
 	}
+}
+
+// TestMintServiceToken_SignsNoneForABotSwitchedOff holds ADR-0368
+// here: a bot token drawn before the switch buys nothing while the bot
+// is off, and buys again once it is on.
+func TestMintServiceToken_SignsNoneForABotSwitchedOff(t *testing.T) {
+	svc, store := newServiceExchange(t)
+
+	store.switched = true
+	_, err := svc.MintServiceToken(context.Background(), serviceExchange())
+	assert.ErrorIs(t, err, identity.ErrBotSwitchedOff)
+	assert.Empty(t, store.issued)
+
+	store.switched = false
+	_, err = svc.MintServiceToken(context.Background(), serviceExchange())
+	require.NoError(t, err)
+	assert.Len(t, store.issued, 1)
 }
