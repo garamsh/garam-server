@@ -11,7 +11,7 @@ WHERE m.org_grn = @org_grn AND (@every::boolean OR m.user_grn = ANY(@grns::text[
 -- is joined here since asking it of each of thousands takes a second.
 SELECT b.grn, coalesce(b.seat_grn, '')::text AS seat_grn, b.name, b.owner_grn, u.nickname AS owner_name, coalesce(i.about, '')::text AS intro, b.job,
        coalesce(t.by_member, true)::boolean AS by_member,
-       (m.suspended_at IS NOT NULL OR s.bot_grn IS NOT NULL)::boolean AS stopped
+       (m.suspended_at IS NOT NULL OR s.bot_grn IS NOT NULL)::boolean AS stopped, b.look
 FROM registered_bots b
     JOIN users u ON u.grn = b.owner_grn
     LEFT JOIN org_members m ON m.org_grn = b.org_grn AND m.user_grn = b.owner_grn
@@ -40,9 +40,10 @@ WHERE s.org_grn = @org_grn AND s.bot_grn IS NULL AND NOT s.provisional
 -- a declaration is stored under.
 SELECT p.grn, p.name, coalesce(d.object #>> '{spec,persona,role}', '')::text AS role,
        coalesce(i.about, '')::text AS intro,
-       EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p.grn)::boolean AS stopped
+       EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p.grn)::boolean AS stopped, l.look
 FROM placed_bots p JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
     LEFT JOIN contact_intros i ON i.org_grn = p.org_grn AND i.entry_grn = p.grn
+    LEFT JOIN bot_looks l ON l.grn = p.grn
 WHERE p.org_grn = @org_grn::text AND (@every::boolean OR p.id = ANY(@ids::text[]));
 
 -- name: ListTeams :many

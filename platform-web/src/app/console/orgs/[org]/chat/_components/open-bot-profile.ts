@@ -78,6 +78,7 @@ export async function openBot(
         place: "cluster",
         placeName: cluster.instanceName,
         owner: null,
+        look: cluster.look,
         chatHref: null,
         settingsHref: orgHref(org, `agents/${slugFromGrn(grn)}?tab=settings`),
       },

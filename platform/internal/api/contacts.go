@@ -484,6 +484,7 @@ func contactToAPI(c contact.Contact, there map[string]apigen.PresenceState, rece
 	if status, ok := there[c.GRN]; ok {
 		out.Presence = &status
 	}
+	out.Look = lookToAPI(c.Look)
 	if c.Match != "" {
 		match := apigen.ContactMatch(c.Match)
 		out.Match = &match

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { BotAvatar } from "@garam/design/components/bot-avatar";
+import { lookOfAnswer } from "@garam/design/lib/bot-look";
+import { useHeldLook } from "@/hooks/use-held-look";
 import { Markdown } from "@/components/markdown";
 import { readCoworkPage } from "@/features/orgs/actions";
 import { useTimeZone } from "@/hooks/use-time-zone";
@@ -139,7 +141,7 @@ export function ChatPanel({
             }
             bot={
               openSettings && {
-                face: <BotAvatar botId={grn} size={28} />,
+                face: <ChosenBot grn={grn} size={28} />,
                 open: openSettings,
               }
             }
@@ -267,7 +269,7 @@ function MadePage({
   return (
     <PanelPage
       title={found?.title || page.name}
-      face={<BotAvatar botId={grn} size={16} />}
+      face={<ChosenBot grn={grn} size={16} />}
       author={name}
       time={<time dateTime={page.at}>{time}</time>}
       close={close}
@@ -294,5 +296,13 @@ function MadePage({
         <p className="text-muted-foreground">{t("chatPanel.empty")}</p>
       )}
     </PanelPage>
+  );
+}
+
+// The bot's face, with the look chosen for it where one was read.
+function ChosenBot({ grn, size }: { grn: string; size: 16 | 28 }) {
+  const look = useHeldLook(grn);
+  return (
+    <BotAvatar botId={grn} look={look && lookOfAnswer(look, grn)} size={size} />
   );
 }

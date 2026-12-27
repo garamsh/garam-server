@@ -1,3 +1,6 @@
+"use client";
+
+import { useHeldLook } from "@/hooks/use-held-look";
 import { initials } from "@/lib/initials";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { lookOfAnswer, type AnsweredLook } from "@garam/design/lib/bot-look";
@@ -37,11 +40,13 @@ export function MemberMark({
   size?: keyof typeof SIZE;
   look?: AnsweredLook | null;
 }) {
+  const held = useHeldLook(grn);
+  const chosen = look ?? held;
   if (kind === "agent") {
     return (
       <BotAvatar
         botId={grn}
-        look={look ? lookOfAnswer(look, grn) : undefined}
+        look={chosen ? lookOfAnswer(chosen, grn) : undefined}
         size={size}
       />
     );
