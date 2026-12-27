@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { GaramApiError, garamFetchAuthenticated, refusal } from "@/lib/garam";
+import {
+  GaramApiError,
+  GaramUnreachableError,
+  garamFetchAuthenticated,
+  refusal,
+} from "@/lib/garam";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import type { components } from "@garam/platform-sdk-ts/api";
@@ -17,13 +22,23 @@ const Draft = z.object({
   to: z.string().min(1),
   body: z.string().trim().min(1).max(32768),
   repliedTo: z.string().optional(),
+  requestId: z.string().optional(),
 });
+
+/** A send's answer; `unanswered` where the message may have been kept. */
+export type ChatPostState = RegistrationState | { status: "unanswered" };
+
+// A dropped connection and a proxy that gave up say nothing of whether
+// garam kept the message.
+const isUnanswered = (error: unknown) =>
+  error instanceof GaramUnreachableError ||
+  (error instanceof GaramApiError && [502, 503, 504].includes(error.status));
 
 /** Says something to a member, a bot or a group. */
 export async function postChatMessage(
-  _state: RegistrationState,
+  _state: ChatPostState,
   formData: FormData,
-): Promise<RegistrationState> {
+): Promise<ChatPostState> {
   const parsed = Draft.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     return {
@@ -31,7 +46,7 @@ export async function postChatMessage(
       message: translator(await readLocale())("chat.refused"),
     };
   }
-  const { org, to, body, repliedTo } = parsed.data;
+  const { org, to, body, repliedTo, requestId } = parsed.data;
   try {
     await garamFetchAuthenticated(
       `/orgs/${encodeURIComponent(org)}/chat/messages`,
@@ -43,10 +58,12 @@ export async function postChatMessage(
           to,
           body,
           ...(repliedTo ? { repliedTo } : {}),
+          ...(requestId ? { requestId } : {}),
         } satisfies Schemas["ChatDraft"]),
       },
     );
   } catch (error) {
+    if (isUnanswered(error)) return { status: "unanswered" };
     return refusal(error);
   }
   revalidatePath(`/console/orgs/${org}/chat`, "layout");

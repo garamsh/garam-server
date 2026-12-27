@@ -146,7 +146,7 @@ org_chat_reads: conversation
 org_chat_settings: conversation
 org_deletions: member_grns
 org_mail: sender_grn subject body subject_sealed body_sealed
-org_messages: sender_grn recipient_grn body body_sealed
+org_messages: sender_grn recipient_grn body body_sealed request_id
 org_work_items: assignee_grn given_by_grn title context
 password_attempts: client network holder name
 policy_outbox: entity_id
