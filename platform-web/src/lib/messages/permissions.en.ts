@@ -72,7 +72,6 @@ export const permissionsEn = {
   "permissions.rules.filter": "Filter",
   "permissions.rules.find": "Find",
   "permissions.rules.every": "Every {kind}",
-  "permissions.rules.botNamed": "The bot {name}",
   "permissions.rules.changed.now": "just now",
   "permissions.rules.allow": "Allow",
   "permissions.rules.block": "Block",

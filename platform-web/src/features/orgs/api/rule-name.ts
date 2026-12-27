@@ -176,9 +176,7 @@ function roleSays(
     over:
       link.resource === names?.org.grn
         ? t("permissions.rules.whole", { name: resource })
-        : isBot(link.resource) && !/(봇|bot)$/i.test(resource)
-          ? t("permissions.rules.botNamed", { name: resource })
-          : resource,
+        : resource,
   };
 }
 

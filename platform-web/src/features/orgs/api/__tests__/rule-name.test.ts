@@ -139,7 +139,7 @@ describe("what a rule says in the list", () => {
   it("calls the owner of a bot the bot's owner", () => {
     expect(said({ body: link(USER, BOT, "owner") })).toMatchObject({
       role: "봇 소유자",
-      over: "jin 봇",
+      over: "jin",
     });
   });
 

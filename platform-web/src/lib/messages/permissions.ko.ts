@@ -74,7 +74,6 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.rules.filter": "거르기",
   "permissions.rules.find": "찾기",
   "permissions.rules.every": "모든 {kind}",
-  "permissions.rules.botNamed": "{name} 봇",
   "permissions.rules.changed.now": "방금",
   "permissions.rules.allow": "허용",
   "permissions.rules.block": "차단",
