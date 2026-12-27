@@ -5,6 +5,7 @@ import { translator } from "@/lib/messages";
 
 import { SkillsScreen } from "./skills-screen";
 import { Remembered } from "../../../_components/remembered";
+import { stamp } from "../../../_components/stamp";
 
 /** Head metadata for the skills route; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -26,7 +27,7 @@ export default async function SkillsPage({
     return view(org);
   }
   return (
-    <Remembered stamp={crypto.randomUUID()} again={again}>
+    <Remembered stamp={stamp()} again={again}>
       {await view(org)}
     </Remembered>
   );

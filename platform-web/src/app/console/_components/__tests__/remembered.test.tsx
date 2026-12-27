@@ -1,0 +1,131 @@
+import { act, render, screen } from "@testing-library/react";
+import { Component } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { dropPorts } from "../cowork/ports";
+import { forgetScreens, Remembered } from "../remembered";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => {} }),
+  usePathname: () => "/console",
+}));
+
+const now = () => `${Date.now()}/a`;
+const before = () => `${Date.now() - 60_000}/b`;
+
+const view = (words: string) => (
+  <>
+    <p>{words}</p>
+    <input aria-label="note" />
+  </>
+);
+
+const drawn = (stamp: string, again: () => Promise<React.ReactNode>) => (
+  <Remembered stamp={stamp} again={again}>
+    {view("as drawn")}
+  </Remembered>
+);
+
+const answers = (words: string) => vi.fn(async () => view(words));
+
+const settle = () => act(async () => {});
+
+/** A screen read again, then left. */
+async function readOnce() {
+  const stamp = before();
+  render(drawn(stamp, answers("as read since"))).unmount();
+  await settle();
+  return stamp;
+}
+
+afterEach(() => forgetScreens());
+
+describe("a screen the browser remembers", () => {
+  it("is not read twice where the server just drew it", async () => {
+    const again = answers("as read since");
+    render(drawn(now(), again));
+    await settle();
+
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it("is read again where it was on show before", async () => {
+    const stamp = now();
+    render(drawn(stamp, answers("unused"))).unmount();
+
+    render(drawn(stamp, answers("as read since")));
+
+    expect(await screen.findByText("as read since")).toBeInTheDocument();
+  });
+
+  it("is read again behind what is being written on it", async () => {
+    let answer: (view: React.ReactNode) => void = () => {};
+    render(drawn(before(), () => new Promise((done) => void (answer = done))));
+    const note = screen.getByRole<HTMLInputElement>("textbox");
+    note.value = "half a line";
+
+    await act(async () => answer(view("as read since")));
+
+    expect(screen.getByText("as read since")).toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toBe(note);
+    expect(note.value).toBe("half a line");
+  });
+
+  it.each([
+    ["on a loss of access", () => forgetScreens()],
+    ["at signing out", () => dropPorts()],
+  ])("is forgotten %s", async (_, forget) => {
+    const stamp = await readOnce();
+
+    forget();
+    render(drawn(stamp, () => new Promise(() => {})));
+
+    expect(screen.getByText("as drawn")).toBeInTheDocument();
+  });
+
+  it("keeps nothing of a read that was under way when forgotten", async () => {
+    let answer: (view: React.ReactNode) => void = () => {};
+    const stamp = before();
+    render(
+      drawn(stamp, () => new Promise((done) => void (answer = done))),
+    ).unmount();
+
+    forgetScreens();
+    await act(async () => answer(view("as read since")));
+    render(drawn(stamp, () => new Promise(() => {})));
+
+    expect(screen.getByText("as drawn")).toBeInTheDocument();
+  });
+
+  it("leaves the screen where it is not there any more", async () => {
+    class Boundary extends Component<
+      { children: React.ReactNode },
+      { failed: boolean }
+    > {
+      state = { failed: false };
+      static getDerivedStateFromError() {
+        return { failed: true };
+      }
+      render() {
+        return this.state.failed ? <p>not found</p> : this.props.children;
+      }
+    }
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    render(
+      <Boundary>
+        {drawn(before(), () =>
+          Promise.reject(
+            Object.assign(new Error("gone"), {
+              digest: "NEXT_HTTP_ERROR_FALLBACK;404",
+            }),
+          ),
+        )}
+      </Boundary>,
+    );
+
+    expect(await screen.findByText("not found")).toBeInTheDocument();
+    expect(screen.queryByText("as drawn")).toBeNull();
+    vi.restoreAllMocks();
+  });
+});

@@ -29,6 +29,7 @@ import { CoworkScreen } from "../../../../_components/cowork/screen";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { Remembered } from "../../../../_components/remembered";
+import { stamp } from "../../../../_components/stamp";
 
 /**
  * A read the page only adds to what it draws: one that fails leaves
@@ -48,6 +49,14 @@ async function beside<T>(read: Promise<T>, missing: T): Promise<T> {
     }
     throw error;
   }
+}
+
+/**
+ * A read the page does not wait for. It never fails: what it would say
+ * of the page or the session, the reads that are waited for say too.
+ */
+function later<T>(read: Promise<T>, missing: T): Promise<T> {
+  return read.catch(() => missing);
 }
 
 const UNREAD = { status: "unreachable" } as const;
@@ -80,7 +89,7 @@ export default async function CoworkNodePage({
     return view(org, node, comment);
   }
   return (
-    <Remembered stamp={crypto.randomUUID()} again={again}>
+    <Remembered stamp={stamp()} again={again}>
       {await view(org, node, comment)}
     </Remembered>
   );
@@ -94,14 +103,14 @@ async function view(
   const t = translator(await readLocale());
   // The reads that only stand beside the page are not waited for: the
   // screen draws the page first.
-  const backlinks = beside(lookupCoworkPageBacklinks(org, id), UNREAD).then(
+  const backlinks = later(lookupCoworkPageBacklinks(org, id), UNREAD).then(
     (read) => (read.status === "ok" ? read.data.pages : []),
   );
-  const pinned = beside(lookupCoworkPinnedPages(org), UNREAD).then(
+  const pinned = later(lookupCoworkPinnedPages(org), UNREAD).then(
     (read) =>
       read.status === "ok" && read.data.pages.some((pin) => pin.id === id),
   );
-  const teams = beside(lookupCoworkTeams(org), []);
+  const teams = later(lookupCoworkTeams(org), []);
   const [found, tree, permissions, people, timeZone, tasks, comments] =
     await Promise.all([
       lookupCoworkPage(org, id),
@@ -135,7 +144,7 @@ async function view(
   // any other kind.
   const sharing =
     kind === "page"
-      ? beside(lookupCoworkSharing(org, id), UNREAD).then((read) =>
+      ? later(lookupCoworkSharing(org, id), UNREAD).then((read) =>
           read.status === "ok" ? read.data : null,
         )
       : null;

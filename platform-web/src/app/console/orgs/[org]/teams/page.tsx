@@ -7,6 +7,7 @@ import { translator } from "@/lib/messages";
 import PeoplePage from "../people/page";
 import AgentsPage from "../agents/page";
 import { Remembered } from "../../../_components/remembered";
+import { stamp } from "../../../_components/stamp";
 
 /** Head metadata for the teams route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -36,7 +37,7 @@ export default async function TeamsPage({ params, searchParams }: Props) {
     return view(org, query);
   }
   return (
-    <Remembered stamp={crypto.randomUUID()} again={again}>
+    <Remembered stamp={stamp()} again={again}>
       {await view(org, query)}
     </Remembered>
   );

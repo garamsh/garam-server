@@ -23,6 +23,7 @@ import { ListPage } from "../../../_components/templates/list-page";
 import { siteUrl } from "@/lib/site-url";
 import { MailHeader } from "./_components/mail-header";
 import { Remembered } from "../../../_components/remembered";
+import { stamp } from "../../../_components/stamp";
 
 /** Head metadata for the mail route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -60,7 +61,7 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
     return view(org, query);
   }
   return (
-    <Remembered stamp={crypto.randomUUID()} again={again}>
+    <Remembered stamp={stamp()} again={again}>
       {await view(org, query)}
     </Remembered>
   );

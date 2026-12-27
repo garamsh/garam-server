@@ -371,7 +371,8 @@ describe("the share lists a page's opening reads", () => {
 
   it("is the open page's alone, with every shared row still marked", async () => {
     answer([PLAN, ...OTHERS]);
-    // The share lists the browser asked for, not the server's render.
+    // The share lists the browser asked for, not the server's render: a
+    // row's mark asks for none.
     const asked: string[] = [];
     const count = ({ request }: { request: Request }) => {
       const url = new URL(request.url);
@@ -399,7 +400,8 @@ describe("the share lists a page's opening reads", () => {
     await new Promise((done) => setTimeout(done, 100));
 
     expect(screen.getAllByTitle(en["cowork.w.shareChanged"])).toHaveLength(19);
-    expect(asked).toEqual([JSON.stringify(["acme", "p-plan"])]);
+    // The open page's came with the page.
+    expect(asked).toEqual([]);
     server.events.removeListener("request:start", count);
   });
 });

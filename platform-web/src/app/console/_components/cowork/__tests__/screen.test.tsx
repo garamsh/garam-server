@@ -136,6 +136,8 @@ describe("a page drawn again in the browser's time zone", () => {
       page({ id: "p-top", title: "Plans", body: "Ship it" }),
     ]);
     const line = screen.getByRole("textbox", { name: en["cowork.w.block.p"] });
+    // The read behind the page as it was drawn is over first.
+    await new Promise((done) => setTimeout(done, 200));
     let read = 0;
     server.use(
       http.get(`${BASE}/pages/p-top`, () => {

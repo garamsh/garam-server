@@ -64,6 +64,7 @@ import { ReplyKeeper } from "./_components/reply";
 import { Transcript } from "./_components/transcript";
 import { Unanswered } from "./_components/unanswered";
 import { Remembered } from "../../../_components/remembered";
+import { stamp } from "../../../_components/stamp";
 
 /** Head metadata for the chat route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -105,7 +106,7 @@ export default async function ChatPage({ params, searchParams }: Params) {
     return view(org, query);
   }
   return (
-    <Remembered stamp={crypto.randomUUID()} again={again}>
+    <Remembered stamp={stamp()} again={again}>
       {await view(org, query)}
     </Remembered>
   );

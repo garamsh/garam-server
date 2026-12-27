@@ -12,13 +12,14 @@ import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
+const refresh = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
-  useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  useRouter: () => ({ refresh, push: () => {} }),
   usePathname: () => "/console/orgs/acme/cowork/p-plan",
 }));
 
@@ -55,6 +56,7 @@ const takeAway = () =>
 const poll = () => act(() => vi.advanceTimersByTimeAsync(LIVE_MS));
 
 afterEach(() => {
+  refresh.mockClear();
   vi.useRealTimers();
   dropPorts();
 });
@@ -71,6 +73,8 @@ describe("a page the reader loses", () => {
     expect(
       screen.queryByText(en["cowork.closed.written"]),
     ).not.toBeInTheDocument();
+    // What the router kept of this and every screen is dropped.
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("shows what was not kept, to copy or to discard", async () => {

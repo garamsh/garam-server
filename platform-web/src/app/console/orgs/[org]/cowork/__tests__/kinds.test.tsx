@@ -188,7 +188,7 @@ describe("a read beside the page that fails", () => {
     await waitFor(() => expect(asked).toBeGreaterThan(0));
   });
 
-  it("still answers a missing page where a read beside it is a 404", async () => {
+  it("keeps the page where a read it does not wait for is a 404", async () => {
     answer("page");
     server.use(
       http.get(`${BASE}/pages/:id/backlinks`, () =>
@@ -196,6 +196,8 @@ describe("a read beside the page that fails", () => {
       ),
     );
 
-    await expect(open()).rejects.toThrow("NEXT_NOT_FOUND");
+    await open();
+
+    expect(await content.page()).toBeVisible();
   });
 });

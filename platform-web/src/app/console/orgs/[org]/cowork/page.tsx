@@ -14,6 +14,7 @@ import { OrgCoworkHome } from "../../../_components/cowork/cowork-home";
 import { RefusedRead } from "../../../_components/refused-read";
 import { ScreenPage } from "../../../_components/screen-page";
 import { Remembered } from "../../../_components/remembered";
+import { stamp } from "../../../_components/stamp";
 
 /** Head metadata for the Cowork route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -39,7 +40,7 @@ export default async function CoworkHome({
     return view(org);
   }
   return (
-    <Remembered stamp={crypto.randomUUID()} again={again}>
+    <Remembered stamp={stamp()} again={again}>
       {await view(org)}
     </Remembered>
   );

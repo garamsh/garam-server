@@ -10,18 +10,31 @@ import { useHydrated } from "@/hooks/use-hydrated";
 const read = new Map<string, React.ReactNode>();
 const drawn = new Set<string>();
 
+// How far this browser's clock stands from the server's, taken from the
+// screen a document arrived with. Clocks are taken to agree until then.
+let ahead = 0;
+
+// A screen the server drew this long ago, and not yet on show, was
+// fetched ahead of its click and may be old.
+const FRESH_MS = 10_000;
+
 /** Drops every screen read again, on a loss of access or of account. */
 export function forgetScreens() {
   read.clear();
   drawn.clear();
 }
 
+const notThere = (error: unknown) =>
+  String((error as { digest?: unknown } | null)?.digest).startsWith(
+    "NEXT_HTTP_ERROR_FALLBACK",
+  );
+
 /**
  * A screen the browser may draw again from what it remembers (a page's
- * `unstable_dynamicStaleTime`). The screen a document arrived with is as
- * the server just answered it; one put up by the router may be old, and
- * `again` reads it anew behind what is shown. A server action reads it,
- * so that no other remembered screen is dropped.
+ * `unstable_dynamicStaleTime`). One shown before, or fetched well ahead
+ * of being shown, is read anew by `again` behind what is shown. A server
+ * action reads it, so that no other remembered screen is dropped. The
+ * stamp is `stamp()`'s.
  */
 export function Remembered({
   stamp,
@@ -35,19 +48,19 @@ export function Remembered({
   // False only while the document is taken up.
   const [routed] = useState(useHydrated());
   const [shown, setShown] = useState(() => ({ stamp, view: read.get(stamp) }));
-  const up = useRef(false);
+  const [gone, setGone] = useState<{ stamp: string; error: unknown }>();
   const asked = useRef<string>(null);
   const ask = useRef(again);
   useEffect(() => {
     ask.current = again;
   }, [again]);
   useEffect(() => {
-    const first = !up.current;
-    up.current = true;
     if (asked.current === stamp) return;
     asked.current = stamp;
     // A screen already on show takes a new stamp from a new answer.
-    const old = drawn.has(stamp) || (first && routed);
+    const offset = Date.now() - Number(stamp.split("/")[0]);
+    if (!routed && !drawn.size) ahead = offset;
+    const old = drawn.has(stamp) || offset - ahead > FRESH_MS;
     drawn.add(stamp);
     if (!old) return;
     ask.current().then(
@@ -57,9 +70,16 @@ export function Remembered({
         read.set(stamp, view);
         setShown({ stamp, view });
       },
-      // What is on the screen stays until a read answers.
-      () => {},
+      (error) => {
+        // A screen that is not there any more is not left on show. After
+        // any other failure what is on it stays until a read answers.
+        if (!notThere(error)) return;
+        forgetScreens();
+        setGone({ stamp, error });
+      },
     );
   }, [stamp, routed]);
+  // Thrown here for the nearest not-found boundary.
+  if (gone?.stamp === stamp) throw gone.error;
   return (shown.stamp === stamp && (shown.view ?? read.get(stamp))) || children;
 }
