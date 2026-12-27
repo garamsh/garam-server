@@ -717,6 +717,28 @@ func (q *Queries) GetCopy(ctx context.Context, arg GetCopyParams) (GetCopyRow, e
 	return i, err
 }
 
+const getDraftKey = `-- name: GetDraftKey :one
+SELECT id, draft_key, key_version FROM cowork_draft_keys WHERE org_grn = $1 AND user_grn = $2
+`
+
+type GetDraftKeyParams struct {
+	OrgGrn  string
+	UserGrn string
+}
+
+type GetDraftKeyRow struct {
+	ID         pgtype.UUID
+	DraftKey   []byte
+	KeyVersion int32
+}
+
+func (q *Queries) GetDraftKey(ctx context.Context, arg GetDraftKeyParams) (GetDraftKeyRow, error) {
+	row := q.db.QueryRow(ctx, getDraftKey, arg.OrgGrn, arg.UserGrn)
+	var i GetDraftKeyRow
+	err := row.Scan(&i.ID, &i.DraftKey, &i.KeyVersion)
+	return i, err
+}
+
 const getNode = `-- name: GetNode :one
 SELECT n.id, n.parent_id, n.position, n.title, n.kind, n.reserved, n.body, n.properties, n.sheet,
        n.links, n.key_version, n.title_sealed, n.body_sealed, n.properties_sealed, n.sheet_sealed, n.links_sealed, true::boolean AS has_body, n.trashed_at,
@@ -1175,6 +1197,33 @@ func (q *Queries) InsertCopy(ctx context.Context, arg InsertCopyParams) error {
 		arg.KeyVersion,
 		arg.NameSealed,
 		arg.BodySealed,
+	)
+	return err
+}
+
+const insertDraftKey = `-- name: InsertDraftKey :exec
+INSERT INTO cowork_draft_keys (id, org_grn, user_grn, draft_key, key_version)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (org_grn, user_grn) DO NOTHING
+`
+
+type InsertDraftKeyParams struct {
+	ID         pgtype.UUID
+	OrgGrn     string
+	UserGrn    string
+	DraftKey   []byte
+	KeyVersion int32
+}
+
+// A second first asking finds the pair taken and leaves the key made by
+// the first.
+func (q *Queries) InsertDraftKey(ctx context.Context, arg InsertDraftKeyParams) error {
+	_, err := q.db.Exec(ctx, insertDraftKey,
+		arg.ID,
+		arg.OrgGrn,
+		arg.UserGrn,
+		arg.DraftKey,
+		arg.KeyVersion,
 	)
 	return err
 }

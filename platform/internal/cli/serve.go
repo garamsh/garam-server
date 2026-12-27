@@ -370,6 +370,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithTeamMail(teammail.NewService(teammailpg.New(pool, documents))).
 		WithPresenceStream(presenceBoard, presence.Beat, presence.Recheck).
 		WithCowork(documents).
+		WithDraftKeys(documents).
 		WithSkills(documents).
 		WithLive(documents, liveFeed).
 		WithMarket(productpg.New(pool)).

@@ -24,6 +24,7 @@ connections: connected_by sealed_client_secret sealed_access_token
     sealed_refresh_token
 contact_intros: entry_grn about
 cowork_copies: owner_grn name body name_sealed body_sealed source
+cowork_draft_keys: user_grn draft_key
 cowork_errand_pages: owner_grn
 cowork_errands: bot_name bot_look
 cowork_notices: user_grn
@@ -223,6 +224,7 @@ cowork_block_marks: block
 cowork_bot_writes: org_grn
 cowork_changes: cause
 cowork_comments: place
+cowork_draft_keys: org_grn
 cowork_errand_events: org_grn state why
 cowork_errands: org_grn state over_why run_key stopped_why
 cowork_files: media_type media_type_sealed

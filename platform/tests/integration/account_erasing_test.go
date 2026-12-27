@@ -123,6 +123,7 @@ var seededWith = map[string]map[string]string{
 	"bot_seats":                   {"grn": "'grn:acme/iam/seat/' || gen_random_uuid()"},
 	"cowork_blobs":                {"file_key": sealedAtOne, "key_version": "1"},
 	"cowork_comments":             {"node_id": "gen_random_uuid()"},
+	"cowork_draft_keys":           {"draft_key": sealedAtOne, "key_version": "1"},
 	"cowork_comments.resolved_by": {"id": "'UUID'", "thread_id": "'UUID'", "resolved_at": "now()"},
 	"cowork_notices":              {"kind": "'mentioned'", "node_id": "gen_random_uuid()", "bot_grn": "NULL"},
 	"cowork_notices.by_grn":       {"user_grn": "'somebody'"},

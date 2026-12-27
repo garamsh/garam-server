@@ -1277,3 +1277,13 @@ WHERE n.org_grn = @org_grn AND n.id = ANY(@ids::uuid[]) AND n.trashed_at IS NULL
 SELECT n.kind, (n.trashed_at IS NOT NULL)::boolean AS trashed,
        (SELECT count(*) FROM cowork_shares s WHERE s.node_id = n.id) AS shares
 FROM cowork_nodes n WHERE n.org_grn = @org_grn AND n.id = @id FOR UPDATE;
+
+-- name: GetDraftKey :one
+SELECT id, draft_key, key_version FROM cowork_draft_keys WHERE org_grn = $1 AND user_grn = $2;
+
+-- A second first asking finds the pair taken and leaves the key made by
+-- the first.
+-- name: InsertDraftKey :exec
+INSERT INTO cowork_draft_keys (id, org_grn, user_grn, draft_key, key_version)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (org_grn, user_grn) DO NOTHING;
