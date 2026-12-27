@@ -17,6 +17,7 @@ import type { DelegatedOperation, Delegation } from "@/features/orgs";
 import { DELEGATED_OPERATION_LABEL } from "@/lib/delegated-operations";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 import { ActionDialog } from "../../../../../../_components/action-dialog";
 
@@ -65,7 +66,7 @@ export function DelegationForm({
   canChange?: boolean;
 }) {
   const [granted, grantAction, granting] = useActionState(
-    grantDelegation,
+    refuseUnsent(grantDelegation),
     initialState,
   );
   const hydrated = useHydrated();

@@ -11,6 +11,7 @@ import {
 } from "@/features/orgs/actions";
 
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 import { orgHref } from "../../../../../../_components/navigation";
 import { PageHeader } from "../../../../../../_components/page-header";
@@ -47,7 +48,7 @@ export function NewVersionForm({
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
-    createPolicyVersion,
+    refuseUnsent(createPolicyVersion, "shared.unsent", { at: "form" as const }),
     initialState,
   );
   const policyHref = `${orgHref(org, "permissions")}/${policy}`;

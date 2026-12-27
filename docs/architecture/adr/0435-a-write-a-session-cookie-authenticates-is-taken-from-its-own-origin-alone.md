@@ -59,3 +59,16 @@ not that their own page asked.
 ## Signs the decision was wrong
 
 - A web app's own writes are refused behind a proxy a deployment runs.
+
+## Errata
+
+- Decision 5, "its cookie's writes and its WebSocket upgrades are taken
+  from the preview host itself", took it that every WebSocket of a
+  preview is opened by a page of that preview. It was wrong when
+  written: the console draws a bot's screen itself and opens the screen
+  port's WebSocket from the console's origin. The preview host therefore
+  takes one request of another origin: a WebSocket to `/websockify` on
+  the screen port (6080) whose `Origin` is the console's, read from the
+  console's registered redirect URI (`GARAM_IDENTITY_CLIENTS`). Writes,
+  other paths, other ports and every other origin, another preview host
+  among them, are refused as decision 5 says.

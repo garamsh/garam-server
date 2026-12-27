@@ -108,6 +108,9 @@ type livePreview struct {
 	calls    *livechannel.Calls
 	host     string
 	sessions *preview.Sessions
+	// console is the console's origin, which a bot's screen is opened
+	// from.
+	console string
 }
 
 func newLivePreview(pool *pgxpool.Pool) (livePreview, error) {
@@ -129,6 +132,9 @@ func newLivePreview(pool *pgxpool.Pool) (livePreview, error) {
 	if host != "" {
 		out.host = host
 		out.sessions = preview.NewSessions(previewpg.New(pool))
+		if out.console, err = consoleOrigin(); err != nil {
+			return livePreview{}, err
+		}
 	}
 	return out, nil
 }
@@ -146,7 +152,7 @@ func (l livePreview) wire(srv *api.Server, next http.Handler, o *observability) 
 		return next
 	}
 	srv.WithPreview(l.host, l.sessions)
-	host := preview.NewHost(l.host, l.sessions, srv.PreviewCheck, l.calls, o.logger)
+	host := preview.NewHost(l.host, l.console, l.sessions, srv.PreviewCheck, l.calls, o.logger)
 	previews := o.recoverPanics(host)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if host.Serves(r) {

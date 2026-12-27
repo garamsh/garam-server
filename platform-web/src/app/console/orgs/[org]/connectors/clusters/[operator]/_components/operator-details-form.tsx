@@ -14,6 +14,7 @@ import {
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { parseOperatorDescription, parseOperatorName } from "@/lib/operator";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 const initialState: UpdateOperatorState = { status: "idle" };
 
@@ -34,7 +35,7 @@ export function OperatorDetailsForm({
   description: string;
 }) {
   const [state, formAction, pending] = useActionState(
-    updateOperator,
+    refuseUnsent(updateOperator),
     initialState,
   );
   const hydrated = useHydrated();

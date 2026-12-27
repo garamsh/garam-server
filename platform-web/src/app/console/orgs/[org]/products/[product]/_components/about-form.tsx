@@ -9,6 +9,7 @@ import {
   type RegistrationState,
 } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 
@@ -40,8 +41,14 @@ export function AboutForm({
   kinds: readonly StoreKind[];
 }) {
   const t = useTranslator();
-  const [saved, save, saving] = useActionState(promoteProduct, initialState);
-  const [shown, show, showing] = useActionState(publishProduct, initialState);
+  const [saved, save, saving] = useActionState(
+    refuseUnsent(promoteProduct),
+    initialState,
+  );
+  const [shown, show, showing] = useActionState(
+    refuseUnsent(publishProduct),
+    initialState,
+  );
   return (
     <div className="flex flex-col gap-6">
       <form action={save} className="flex flex-col gap-3">
