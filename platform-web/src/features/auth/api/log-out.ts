@@ -6,6 +6,8 @@ import { garamRequest, isUnauthenticated } from "@/lib/garam";
 import { siteUrl } from "@/lib/site-url";
 import { clearSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
 
+import { chatSignOutAddress } from "./chat-sign-out";
+
 /**
  * Revokes the session server-side and clears the cookie. The backend
  * ends the sign-in this session was handed off from with it (ADR-0131),
@@ -15,7 +17,11 @@ import { clearSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
  * cookie goes with the attempt: the user asked to be signed out, and
  * server-side revocation is best-effort.
  */
-export async function logOut() {
+export async function logOut(posted?: FormData) {
+  // A form posted before the page's script runs may be sent on only
+  // where the page's `form-action` names, which the chat's origin is
+  // not. That origin deletes what it keeps when it is next opened.
+  const chat = posted ? undefined : await chatSignOutAddress();
   try {
     await garamRequest("/auth/logout", { method: "POST" });
   } catch (error) {
@@ -26,5 +32,5 @@ export async function logOut() {
     // so a failed revocation cannot leave the cookie behind.
     await clearSessionCookie();
   }
-  redirect(siteUrl("/login"));
+  redirect(chat ?? siteUrl("/login"));
 }
