@@ -182,11 +182,9 @@ export function ConsoleNewRule(props: React.ComponentProps<typeof NewRule>) {
 function EditRule({ org, rule }: { org: string; rule: string }) {
   const to = useAddresses(org);
   const load = useCallback(() => permissionsPort.rule(org, rule), [org, rule]);
-  const read = useRead(load, undefined, {
-    org,
-    screen: "permissions",
-    id: rule,
-  });
+  // Not held: the editor starts with the text it is given, and a save
+  // over a text read earlier would undo a version saved since.
+  const read = useRead(load);
   const check = useMemo(() => ruleWrites.check(org), [org]);
   const ask = useAsk(org, rule);
   const saving = useSaving(async (draft) => {
