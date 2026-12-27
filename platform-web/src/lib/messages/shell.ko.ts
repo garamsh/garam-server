@@ -69,4 +69,21 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.terms.terms": "새 약관",
   "shell.terms.privacy": "새 개인정보 처리방침",
   "shell.terms.close": "닫기",
+  // The ways to sign in, and the line about a changed one (garam ADR-0462).
+  "shell.ways.title": "로그인 방법",
+  "shell.ways.change": "로그인 방법 바꾸기",
+  "shell.ways.google": "Google",
+  "shell.ways.apple": "Apple",
+  "shell.ways.email": "이메일",
+  "shell.ways.username": "사용자 이름",
+  "shell.ways.other": "다른 방법",
+  "shell.ways.added":
+    "{date}에 {name} 로그인을 추가했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+  "shell.ways.removed":
+    "{date}에 {name} 로그인을 뺐습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+  "shell.ways.addedOther":
+    "{date}에 로그인 방법을 추가했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+  "shell.ways.removedOther":
+    "{date}에 로그인 방법을 뺐습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+  "shell.ways.close": "닫기",
 };

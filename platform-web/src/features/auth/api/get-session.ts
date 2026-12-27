@@ -8,6 +8,11 @@ import {
 } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
+import { SignInKindParser } from "./sign-in-ways";
+
+/** A way to sign in added to the account or taken off it (ADR-0462). */
+export type SignInChange = components["schemas"]["SignInChange"];
+
 /** The signed-in user, as the backend describes one. */
 export type User = components["schemas"]["User"];
 
@@ -21,6 +26,16 @@ const UserParser = parserFor<User>()(
     grn: z.string(),
     nickname: z.string(),
     hasPassword: z.boolean().optional(),
+    signInChanges: z
+      .array(
+        z.object({
+          id: z.string(),
+          kind: SignInKindParser,
+          change: z.enum(["added", "removed"]),
+          at: z.string(),
+        }),
+      )
+      .optional(),
   }),
 );
 

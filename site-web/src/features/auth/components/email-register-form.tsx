@@ -23,8 +23,10 @@ import { navigate } from "@/lib/navigate";
 
 import { requestEmailCode, verifyEmailCode, type EmailField } from "../actions";
 import { isAddress } from "../address";
+import type { SignInKind } from "../kinds";
 import { refusalIn } from "../refusal-words";
 import { AUTH_WORDS } from "../words";
+import { AccountElsewhere } from "./account-elsewhere";
 import { AuthTitle } from "./auth-card";
 import { ConsentBoxes, uncheckedBoxes, type Consent } from "./consent-boxes";
 import {
@@ -46,7 +48,9 @@ type Errors = Partial<Record<EmailField, string>>;
  * Makes an account with an address, by a code garam mails (garam
  * ADR-0421): the address, password and name, then the code. A right code
  * can find the address has an account already; nothing has changed then,
- * so the form asks before it replaces that account's password.
+ * so the form asks before it replaces that account's password, or, where
+ * only a provider's accounts have the address, before it makes another
+ * account (garam ADR-0462).
  *
  * The password and the name stay in this component's state until the code
  * is spent: no address, storage or cookie holds them, and loading the page
@@ -79,6 +83,8 @@ export function EmailRegisterForm({
   );
   const [mayResend, setMayResend] = useState(false);
   const [exists, setExists] = useState(false);
+  /** How the accounts signed in to by a provider alone are, once known. */
+  const [elsewhere, setElsewhere] = useState<SignInKind[] | null>(null);
   const [touched, setTouched] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -110,6 +116,7 @@ export function EmailRegisterForm({
   /** Shows a refusal at its field, on the step that holds it. */
   function refused(answer: { message: string; field?: EmailField }) {
     setExists(false);
+    setElsewhere(null);
     if (answer.field === undefined) {
       setRefusal(answer.message);
       return;
@@ -148,13 +155,17 @@ export function EmailRegisterForm({
         password,
         ...(naming ? { nickname } : {}),
         ageConfirmed: consent.age,
+        ...(elsewhere === null ? {} : { separate: true }),
         next,
       });
       if (answer.status === "redirect") {
         setLeaving(true);
         navigate(answer.to);
       } else if (answer.status === "account_exists") {
+        setElsewhere(null);
         setExists(true);
+      } else if (answer.status === "account_elsewhere") {
+        setElsewhere(answer.accounts);
       } else if (answer.status === "error") {
         refused(answer);
       }
@@ -188,6 +199,18 @@ export function EmailRegisterForm({
     const first = [...Object.keys(found), ...boxes][0];
     if (first === undefined) send();
     else setFocus({ name: first });
+  }
+
+  if (elsewhere !== null && sent !== null) {
+    return (
+      <AccountElsewhere
+        email={email}
+        accounts={elsewhere}
+        next={next}
+        another={{ make: () => verify(sent.flow, true), busy }}
+        locale={locale}
+      />
+    );
   }
 
   if (exists && sent !== null) {

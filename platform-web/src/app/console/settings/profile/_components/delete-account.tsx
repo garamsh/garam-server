@@ -28,7 +28,7 @@ const initialState: DeleteAccountState = { status: "idle" };
 /** What the dialog says of the account. */
 export type Deleting = Pick<
   AccountDeletion,
-  "nickname" | "handOver" | "connections"
+  "nickname" | "handOver" | "connections" | "appleByHand"
 > & {
   /** Whether the person is in an organization. */
   inOrg: boolean;
@@ -96,6 +96,7 @@ export function DeleteAccount({
                     )}
                   </p>
                 )}
+                {deleting.appleByHand && <p>{t("console.deletion.apple")}</p>}
                 <p>{t("console.deletion.stays")}</p>
                 {deleting.inOrg && <p>{t("console.deletion.pages")}</p>}
                 <p>{t("console.deletion.pc")}</p>

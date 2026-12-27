@@ -11,9 +11,12 @@ import {
   refusal,
 } from "@/lib/garam";
 import { readLocale } from "@/lib/locale-server";
-import { signInTargetOf, withSignInTarget } from "@/lib/sign-in-target";
 import {
-  CONTINUE_PARAM,
+  signInTargetOf,
+  targetOfLanding,
+  withSignInTarget,
+} from "@/lib/sign-in-target";
+import {
   DEFAULT_RETURN_PATH,
   RETURN_PARAM,
   safeLandingPath,
@@ -21,6 +24,7 @@ import {
 import { clearSessionCookie } from "@garam/platform-sdk-ts/session-cookie";
 
 import { refusalIn } from "../refusal-words";
+import { keepBrowserCookies, signedInHeaders } from "./sign-in-request";
 
 /** What the screen of an account being deleted has to show. */
 export type KeepAccountState =
@@ -67,7 +71,12 @@ export async function keepAccount(
  */
 export async function signOutOfClosing(formData: FormData): Promise<void> {
   try {
-    await garamRequest("/auth/logout", { method: "POST" });
+    await keepBrowserCookies(
+      await garamRequest("/auth/logout", {
+        method: "POST",
+        headers: await signedInHeaders(),
+      }),
+    );
   } catch (error) {
     if (!isUnauthenticated(error)) throw error;
   } finally {
@@ -77,11 +86,9 @@ export async function signOutOfClosing(formData: FormData): Promise<void> {
   redirect(
     withSignInTarget(
       "/login",
-      signInTargetOf(
-        typeof landing === "string"
-          ? { [CONTINUE_PARAM]: landing, [RETURN_PARAM]: landing }
-          : {},
-      ),
+      typeof landing === "string"
+        ? targetOfLanding(landing)
+        : signInTargetOf({}),
     ),
   );
 }

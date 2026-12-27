@@ -25,7 +25,7 @@ export function TermsNotice({
   if (closed) return null;
   return (
     <div
-      data-terms-line
+      data-top-line
       className="flex items-start gap-2 border-b bg-muted px-4 py-1.5 md:px-10"
     >
       <p className="min-w-0 flex-1 py-1 text-sm break-keep">
