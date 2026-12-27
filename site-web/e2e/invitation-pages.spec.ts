@@ -70,7 +70,7 @@ test.describe("invitation pages", () => {
       await expectHydrated(joining);
       expect(await axeViolations(joining)).toEqual([]);
       await joining
-        .getByRole("button", { name: `Join ${signedIn.orgName}` })
+        .getByRole("button", { name: "Accept", exact: true })
         .click();
       await expect(joining).toHaveURL(
         `${CONSOLE_URL}/console/chat?org=${signedIn.orgSlug}`,
