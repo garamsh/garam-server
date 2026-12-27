@@ -1159,6 +1159,15 @@ before asking a role link it derives from a membership, a user in
 organization scope or a team or project linked to itself, so a user's
 organization role stays the membership's.
 
+**A policy the platform wrote says what it wrote it for.** A read of a
+policy answers `managedBy`: `documents` for a page's share, `members`
+for the role of a member, a group or a project and for a team's grant,
+`bots` for a bot's worker and owner links, `clusters` for a `permit` an
+installed connector was given. It is read off the identifier, whose
+prefixes the platform alone writes, so nothing is stored for it, and a
+policy a person wrote, named `p-`, has none. It is for display: nothing
+reads it to decide.
+
 **A check stores nothing.** The policy service's `CheckPolicy` takes a
 permit's or guardrail's text, or choices, asks the right a write asks,
 runs the write's checks and answers the problems by place, the text
