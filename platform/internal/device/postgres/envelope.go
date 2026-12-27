@@ -55,9 +55,11 @@ func (s *Store) PutEnvelope(
 		}
 		box.Count, box.Bytes = held.InBox, held.AccountBytes
 		if sealed.Class == remote.ClassKept {
-			if box.EndedHeads, err = q.EndedHeadBytes(ctx, who); err != nil {
+			ended, err := q.EndedHeadBytes(ctx, db.EndedHeadBytesParams{OwnerGrn: who, SenderID: sealed.From[:]})
+			if err != nil {
 				return pgxerr.Classify(err, op, nil, nil)
 			}
+			box.EndedHeads, box.SenderEndedHeads = ended.AccountBytes, ended.SenderBytes
 		}
 		if err := judge(box); err != nil {
 			return err

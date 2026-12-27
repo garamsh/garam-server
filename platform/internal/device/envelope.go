@@ -24,8 +24,10 @@ const (
 	maxLivePerPair = 256
 	maxLiveBytes   = 32 << 20
 	// The heads of kept ones that ended are held for 30 days: so many
-	// bytes of them in an account, past which no kept one is taken.
-	maxEndedHeadBytes = 128 << 20
+	// bytes of them of one sender, and so many in an account, past either
+	// of which no kept one is taken. So one device fills no account.
+	maxEndedHeadBytesOfADevice = 32 << 20
+	maxEndedHeadBytes          = 128 << 20
 )
 
 // ErrBoxFull refuses a kept envelope for which there is no room. It
@@ -82,8 +84,9 @@ type Box struct {
 	// a kept one for the hosts or for the viewers as its recipient is.
 	Bytes int64
 	// EndedHeads is the bytes of the heads held in the account of kept
-	// envelopes that ended. It is read for a kept one alone.
-	EndedHeads int64
+	// ones that ended, and SenderEndedHeads those of them that are the
+	// sender's. They are counted for a kept one alone.
+	EndedHeads, SenderEndedHeads int64
 }
 
 // room is ErrBoxFull where an envelope of that class and size does not
@@ -141,7 +144,7 @@ func (s *Service) Send(
 			return err
 		}
 		// An ended one leaves its head too, so this is asked first.
-		if box.EndedHeads > maxEndedHeadBytes {
+		if box.SenderEndedHeads > maxEndedHeadBytesOfADevice || box.EndedHeads > maxEndedHeadBytes {
 			return ErrBoxFull
 		}
 		// No ciphertext of an ended one is kept, so it takes no room.

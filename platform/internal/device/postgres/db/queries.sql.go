@@ -257,15 +257,27 @@ func (q *Queries) EndDeviceSession(ctx context.Context, arg EndDeviceSessionPara
 }
 
 const endedHeadBytes = `-- name: EndedHeadBytes :one
-SELECT COALESCE(sum(octet_length(head)), 0)::bigint FROM remote_envelopes
+SELECT COALESCE(sum(octet_length(head)), 0)::bigint AS account_bytes,
+    COALESCE(sum(octet_length(head)) FILTER (WHERE sender_id = $2), 0)::bigint AS sender_bytes
+FROM remote_envelopes
 WHERE owner_grn = $1 AND class = 'kept' AND ends_at <= now()
 `
 
-func (q *Queries) EndedHeadBytes(ctx context.Context, ownerGrn string) (int64, error) {
-	row := q.db.QueryRow(ctx, endedHeadBytes, ownerGrn)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
+type EndedHeadBytesParams struct {
+	OwnerGrn string
+	SenderID []byte
+}
+
+type EndedHeadBytesRow struct {
+	AccountBytes int64
+	SenderBytes  int64
+}
+
+func (q *Queries) EndedHeadBytes(ctx context.Context, arg EndedHeadBytesParams) (EndedHeadBytesRow, error) {
+	row := q.db.QueryRow(ctx, endedHeadBytes, arg.OwnerGrn, arg.SenderID)
+	var i EndedHeadBytesRow
+	err := row.Scan(&i.AccountBytes, &i.SenderBytes)
+	return i, err
 }
 
 const getDevice = `-- name: GetDevice :one

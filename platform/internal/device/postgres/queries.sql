@@ -121,7 +121,9 @@ WHERE e.owner_grn = @owner_grn AND e.class = @class AND e.ciphertext IS NOT NULL
     AND NOT (e.recipient_id = @recipient_id AND e.sender_id = @sender_id AND e.number = @number);
 
 -- name: EndedHeadBytes :one
-SELECT COALESCE(sum(octet_length(head)), 0)::bigint FROM remote_envelopes
+SELECT COALESCE(sum(octet_length(head)), 0)::bigint AS account_bytes,
+    COALESCE(sum(octet_length(head)) FILTER (WHERE sender_id = $2), 0)::bigint AS sender_bytes
+FROM remote_envelopes
 WHERE owner_grn = $1 AND class = 'kept' AND ends_at <= now();
 
 -- name: LatestNumber :one

@@ -238,35 +238,57 @@ func (w talk) endedHeads(
 }
 
 // The heads of ended kept ones are held for 30 days, so their bytes are
-// bounded by what is refused.
+// bounded by what is refused: a sender's own, and an account's.
 func TestDeviceEnvelope_NoKeptOneIsTakenPastTheEndedHeads(t *testing.T) {
 	w := newTalk(t)
 	pc, phone := w.pc.object.ID(), w.phone.object.ID()
 	ended := func(h *remote.Head) { h.Until = h.At - 1; h.At -= 2 }
-	// 8,192 heads of 16 KiB are 128 MiB.
-	w.endedHeads(t, w.ada, pc, phone, 1001, 8192, 16384)
+	others := make([]remoteDevice, 4)
+	for i := range others {
+		others[i] = newRemoteDevice(t, w.ada, remote.KindPhone, remote.RoleViewer)
+		adds := addedBy(t, w.list, w.pc, others[i])
+		require.NoError(t, w.service.Append(t.Context(), w.ada, w.list.ID(), adds))
+		require.NoError(t, w.list.Take(adds))
+	}
 	// Another account's heads are not counted here.
 	other := newRemoteDevice(t, w.bob, remote.KindPC, remote.RoleBoth)
 	_, first := beganBy(t, other)
 	require.NoError(t, w.service.BeginList(t.Context(), w.bob, first, nil, ""))
 	w.endedHeads(t, w.bob, other.object.ID(), other.object.ID(), 1001, 1, 1)
-	// The head of one that still waits is not an ended one.
+
+	// 2,048 heads of 16 KiB are 32 MiB, one sender's bound. The head of
+	// one that still waits is not an ended one.
+	w.endedHeads(t, w.ada, pc, phone, 1001, 2048, 16384)
 	for _, number := range []int64{4, 1} {
 		require.NoError(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassKept, number)), "at the bound")
 	}
-
-	w.endedHeads(t, w.ada, phone, pc, 1001, 1, 1)
+	w.endedHeads(t, w.ada, pc, phone, 5001, 1, 1)
 	kept := w.seal(t, w.phone, w.pc, remote.ClassKept, 2)
 	assert.ErrorIs(t, w.send(t, w.phone, kept), device.ErrBoxFull)
 	assert.ErrorIs(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassKept, 3, ended)),
 		device.ErrBoxFull, "one that ended already leaves a head too")
 	require.NoError(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassLive, 1)))
 	require.NoError(t, w.send(t, w.phone, w.seal(t, w.phone, w.pc, remote.ClassLatest, 1)))
-
-	// The sweep's deletion makes room again.
-	execSQL(t, w.pool, `UPDATE remote_envelopes SET ends_at = now() - interval '31 days' WHERE number = 1001`)
-	require.NoError(t, w.service.Sweep(t.Context()))
+	require.NoError(t, w.send(t, w.pc, w.seal(t, w.pc, w.phone, remote.ClassKept, 1)),
+		"one sender's bound is not another's")
+	execSQL(t, w.pool, `DELETE FROM remote_envelopes WHERE number = 5001`)
 	require.NoError(t, w.send(t, w.phone, kept))
+
+	// Four senders at their own bound are the account's, 128 MiB.
+	execSQL(t, w.pool, `DELETE FROM remote_envelopes WHERE owner_grn = $1`, w.ada.String())
+	for _, d := range others {
+		w.endedHeads(t, w.ada, pc, d.object.ID(), 1001, 2048, 16384)
+	}
+	require.NoError(t, w.send(t, w.phone, kept), "at the account's bound")
+	w.endedHeads(t, w.ada, pc, others[0].object.ID(), 5001, 1, 1)
+	past := w.seal(t, w.phone, w.pc, remote.ClassKept, 5)
+	assert.ErrorIs(t, w.send(t, w.phone, past), device.ErrBoxFull)
+
+	// A removed device's heads go with it.
+	removes, err := w.list.SignRemove(others[0].object.ID(), 1_800_000_000_002, pc, w.pc.approval)
+	require.NoError(t, err)
+	require.NoError(t, w.service.Append(t.Context(), w.ada, w.list.ID(), removes))
+	require.NoError(t, w.send(t, w.phone, past))
 }
 
 // Two that send at once are counted one after the other. The table is
