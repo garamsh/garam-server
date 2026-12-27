@@ -593,7 +593,7 @@ below; this section records what each item is and how to check it.
 | The Secrets in the table under §Producing the Secrets for a cluster, filled before the first install | `kubectl -n garam get secret` lists each name |
 | Kubernetes 1.30 or later, for the preStop sleep (§What it renders) | `kubectl version` reports a server of 1.30 or later |
 | At least two schedulable Nodes, and a `max_connections` on each database that fits two replicas of every workload that uses it (§What it renders) | `kubectl get nodes` lists two `Ready` Nodes that the workloads can run on; the database's `SHOW max_connections` is read against the pools |
-| A namespace whose PodSecurity level admits `restricted` Pods, which the chart's pods meet (`chart-security`, §What keeps it true) | every Pod is admitted |
+| A namespace whose PodSecurity level admits `restricted` Pods, which the chart's pods meet (`chart-unittest`, §What keeps it true) | every Pod is admitted |
 | Where `liveChannel.trustDomain` is set (garam-server ADR-0347): cert-manager issuing each of `serve api` and `serve machine` an SVID whose one URI SAN is `spiffe://<trustDomain>/ns/<namespace>/sa/<serviceAccount.name>`, into the Secrets `liveChannel.api.svidSecretName` and `liveChannel.machine.svidSecretName` name, and trust-manager publishing the issuing authority to the ConfigMap `liveChannel.bundle.configMapName` names (ADR-0337); pod-to-pod traffic from `garam-api` to `garam-machine` pods on `liveChannel.relayPort` | `openssl x509 -noout -ext subjectAltName` on each Secret's `tls.crt` prints that one URI; a bot workspace's `GET /v1/orgs/{org}/bots/{bot}/workspaces/{workspace}/ports` answers 200 rather than 503 once the cluster's connector holds a channel |
 | Where `liveChannel.previewHost` is set (garam root ADR-0343): a wildcard DNS name and certificate for `*.preview.<previewHost>`, and an ordinary TLS-terminating route from it to `garam-api` on 8080 that keeps the `Host` header and lets a WebSocket through | `dig +short 3000-0123456789abcdef0123456789abcdef.preview.<previewHost>` answers the route's address, and `curl -si https://3000-0123456789abcdef0123456789abcdef.preview.<previewHost>/` answers 401 from garam |
 
@@ -1174,44 +1174,37 @@ covered and fails when a count is zero:
   else — is not that guard firing. `minimal-values.yaml` must still
   render, so a chart that refused everything fails here instead of
   passing every case above.
-- `chart-security` — the PodSecurity `restricted` comparison against
-  every workload §Workload identities declares. The pod spec sets
-  `runAsNonRoot: true` and a `seccompProfile` type, every container
-  refuses privilege escalation and drops `ALL`, and every container's
-  effective `runAsUser` is an integer — its own, or the pod's where it
-  sets none, which is the rule the kubelet applies and the one most
-  containers here rely on. The line it prints counts how many took the
-  pod's.
-- `chart-replicas` — the default render and `ci/full-values.yaml`,
-  whose `web.replicas` is 3, read for what ADR-0178 asks of each of the
-  five workloads: the count, a PodDisruptionBudget of `maxUnavailable:
-  1`, a spread of `maxSkew: 1` over `kubernetes.io/hostname` with
-  `DoNotSchedule` selecting the workload's own pods, a `RollingUpdate`
-  of `maxUnavailable: 0` and `maxSurge: 1` and no `Recreate`, and a
-  policy Service with `clusterIP: None`; the preStop sleep and grace
-  period ADR-0408 asks of each; a render for Kubernetes 1.30 and a
-  refused one for 1.29, by the chart's `kubeVersion`; and a render with
-  each of `api.recreate` and `machine.recreate`, for `Recreate` on that
-  workload and on nothing else.
-- `chart-owner-files` — the render of `ci/full-values.yaml`, which
-  names the signing key's Secret for api and machine alike, Sign in
-  with Apple's key, the plugin registry credential key and the Cowork
-  file store's credential for api, and the app connections' files and
-  live channel SVID for both, read for
-  how a Secret's files reach the process as files it owns, in each of
-  the eleven copies the chart makes: the machine listener's key material
-  and the policy service's pair, installed 0600, the signing key, the
-  app connections' files and the SVID of api and machine, and the Apple
-  key, the registry credential key and the file store's credential of
-  api, installed 0400. Each is made by an init container
-  that sets no `runAsUser` of its own, so the file is owned by the
-  pod's account, in a pod that names a non-root `runAsUser` and an
-  `fsGroup`, onto a memory-backed directory the process mounts
-  read-only; the process of each copy with a file also reads the path
-  the copy wrote. It also reads how the OpenBao identity reaches api, in
-  the render of `ci/minimal-values.yaml`, and machine: a token for one
-  audience with an expiry, in a pod whose `fsGroup` is the group its
-  containers run in, mounted read-only where the process reads it.
+- `chart-unittest` — the `helm-unittest` suites under `tests/`, over the
+  renders of the two value files, and `helm template` for the
+  `kubeVersion`, which the suites do not read:
+  - `security_test.yaml` — every Deployment and Job sets
+    `runAsNonRoot: true`, a `seccompProfile` type and an integer
+    `runAsUser` on the pod, and every container, init containers
+    included, refuses privilege escalation and drops `ALL`.
+  - `replicas_test.yaml` — what ADR-0178 asks of each of the five
+    workloads: two replicas, three for `web` in the full values, a
+    PodDisruptionBudget of `maxUnavailable: 1`, a spread of `maxSkew: 1`
+    over `kubernetes.io/hostname` with `DoNotSchedule` selecting the
+    workload's own pods, a `RollingUpdate` of `maxUnavailable: 0` and
+    `maxSurge: 1`, and a policy Service with `clusterIP: None`; the
+    preStop sleep and grace period ADR-0408 asks of each; and with each
+    of `api.recreate` and `machine.recreate`, `Recreate` on that workload
+    and on nothing else.
+  - `owner-files_test.yaml` — how a Secret's files reach the process as
+    files it owns, in each of the eleven copies the chart makes: the
+    machine listener's key material and the policy service's pair,
+    installed 0600, the signing key, the app connections' files and the
+    SVID of api and machine, and the Apple key, the registry credential
+    key and the file store's credential of api, installed 0400. Each is
+    made by an init container that sets no `runAsUser` of its own, so the
+    file is owned by the pod's account, in a pod that names a non-root
+    `runAsUser` and an `fsGroup`, onto a memory-backed directory the
+    process mounts read-only; the process of each copy with a file also
+    reads the path the copy wrote. It also reads how the OpenBao identity
+    reaches api, in the minimal render, and machine: a token for one
+    audience with an expiry, in a pod whose `fsGroup` is the group its
+    containers run in, mounted read-only where the process reads it.
+  - And Kubernetes 1.30 renders while 1.29 is refused.
 - `chart-key-material` — `cluster/key-material-test.sh`, which runs
   `cluster/key-material.sh` (§Producing the Secrets for a cluster)
   against a throwaway directory and holds the files it writes, their
@@ -1222,7 +1215,7 @@ covered and fails when a count is zero:
 - `chart-package` — `helm package`, then a search of the unpacked
   artifact for `cpu` and `memory` as keys. Every file not excluded
   ships, `ci/` included, so a value file reaches a consumer without
-  passing the ten above, each of which reads the source tree instead.
+  passing the eight above, each of which reads the source tree instead.
   This file ships in the artifact too, so it names the two as words
   rather than as keys.
 
@@ -1236,7 +1229,7 @@ discovered by a deployment.
 A check that fires correctly says nothing about what it never reads, so
 what each is complete over is recorded here rather than inferred.
 `chart-render`, `chart-identity`, `chart-names`,
-`chart-security`, `chart-replicas`, `chart-owner-files` and
+`chart-unittest` and
 `chart-package` each point here in the line they print.
 
 - `chart-lint` and `chart-render` are complete over **templates that
@@ -1276,30 +1269,25 @@ what each is complete over is recorded here rather than inferred.
   `minimal-values.yaml` must still render. It reads no other value — a
   value documented as guarded and given no file there passes, which is
   why a new guard lands with its file.
-- `chart-security` is complete over **the PodSecurity `restricted`
-  fields of a rendered pod spec**: `runAsNonRoot: true` and a
-  `seccompProfile` type of `RuntimeDefault` or `Localhost` on the pod,
-  and on every container, init containers included, an integer effective
-  `runAsUser`, `allowPrivilegeEscalation: false`, and `ALL` among the
-  dropped capabilities. It reads the first two on the pod spec only:
-  `restricted` admits them on a container instead, so a workload that
-  moved them there fails this check though an apiserver would admit it.
-  It
-  reads no other field of a security context and asks no apiserver. What
-  no pod spec carries stays outside it — which user an image actually
-  runs as is the image's fact, not this render's, and nothing here reads
-  it.
-- `chart-replicas` is complete over **the replica count, budget, spread,
-  rollout, preStop and the policy Service's headlessness** as the two renders
-  state them. It reads no scheduler: whether a pod is placed, or
-  whether a drain is refused, is not read, and a Node count the cluster
-  lacks passes it.
-- `chart-owner-files` is complete over **the mode, owner and directory
+- `chart-unittest`'s security suite is complete over **the PodSecurity
+  `restricted` fields of every Deployment and Job rendered**. It reads
+  `runAsNonRoot`, the `seccompProfile` type and `runAsUser` on the pod
+  spec only: `restricted` admits them on a container instead, so a
+  workload that moved them there fails though an apiserver would admit
+  it. It reads no other field of a security context and no other kind of
+  workload, and asks no apiserver. Which user an image actually runs as
+  is the image's fact, not this render's.
+- Its replicas suite is complete over **the replica count, budget,
+  spread, rollout, preStop and the policy Service's headlessness** of the
+  five workloads it names, as the two renders state them. It reads no
+  scheduler: whether a pod is placed, or whether a drain is refused, is
+  not read.
+- Its owner-files suite is complete over **the mode, owner and directory
   of the eleven copies, and the group and directory of the two OpenBao
-  identities**, as the render states them:
-  the mode is what the copy's command installs and the owner is the
-  account the copy runs as. It reads no running pod, so a runtime that
-  ignored `fsGroup` would pass it.
+  identities**, as the render states them: the mode is what the copy's
+  command installs and the owner is the account the copy runs as. It
+  reads no running pod, so a runtime that ignored `fsGroup` would pass
+  it.
 - `chart-package` is complete over **two resource names in the published
   artifact**: no file `helm package` ships sets `cpu` or `memory` as a
   key. It reads no third name, so a figure under `ephemeral-storage` or
@@ -1314,8 +1302,8 @@ the rest — a read-only root filesystem, a bound on startup — and each
 of those stays reviewed rather than checked.
 
 Nothing checks the rest of what a pod carries — volumes and mounts,
-probe paths and ports, the security-context fields `chart-security` does
-not read, the hook annotations on the migrate Job. Each is reviewed
+probe paths and ports, the security-context fields the security suite
+does not read, the hook annotations on the migrate Job. Each is reviewed
 rather than checked.
 
 Two things sit outside any of them:
