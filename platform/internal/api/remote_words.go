@@ -1,12 +1,15 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/device"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/remote"
 )
 
@@ -35,8 +38,34 @@ func (s *Server) SendMyRemoteEnvelope(w http.ResponseWriter, r *http.Request) {
 		writeError(w, remoteRefused(err, "remote.envelope"))
 		return
 	}
-	// No stream is served yet, so the recipient's is not open.
-	writeJSON(w, http.StatusCreated, apigen.RemoteEnvelopeState{State: apigen.RemoteEnvelopeStateStateWaiting})
+	// A push, which wake asks for, is not built.
+	state, err := s.recipientState(r.Context(), current.user.GRN, envelope.Head)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, apigen.RemoteEnvelopeState{State: state})
+}
+
+// recipientState is sent where the stream of the device a taken
+// envelope's head names is open.
+func (s *Server) recipientState(
+	ctx context.Context, owner grn.GRN, held remote.Bytes,
+) (apigen.RemoteEnvelopeStateState, error) {
+	var head remote.Head
+	if err := json.Unmarshal(held, &head); err != nil {
+		return "", errorx.Wrap(err, "envelope head", errorx.KindInternal)
+	}
+	present, err := s.remote.service.Presences(ctx, owner)
+	if err != nil {
+		return "", err
+	}
+	for _, one := range present {
+		if one.Device == head.To && one.Connected {
+			return apigen.RemoteEnvelopeStateStateSent, nil
+		}
+	}
+	return apigen.RemoteEnvelopeStateStateWaiting, nil
 }
 
 // envelopesTakenAtMost is how many envelopes one request names.

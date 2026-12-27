@@ -64,6 +64,7 @@ async function registerAccount(
   await page.getByLabel("Username").fill(credential.username);
   await page.getByLabel("Password", { exact: true }).fill(credential.password);
   await page.getByLabel("I am 14 or older").check();
+  await page.getByLabel("I agree to the Terms of Service").check();
   await page.getByRole("button", { name: "Create account" }).click();
 
   await expect(page).toHaveURL(
@@ -167,6 +168,7 @@ test.describe("password accounts", () => {
     await expect(page.getByLabel("I am 14 or older")).toBeFocused();
     await expect(page).toHaveURL("/register");
     await page.getByLabel("I am 14 or older").check();
+    await page.getByLabel("I agree to the Terms of Service").check();
     await page.getByRole("button", { name: "Create account" }).click();
 
     // Signed in, on the console, in no organization yet.

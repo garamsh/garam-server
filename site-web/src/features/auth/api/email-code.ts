@@ -17,6 +17,7 @@ import {
   safeLandingPath,
 } from "@garam/platform-sdk-ts/return-path";
 
+import { isAddress } from "../address";
 import { FORM_INCOMPLETE, refusalIn } from "../refusal-words";
 import { AUTH_WORDS } from "../words";
 import { keepSignIn, signInHeaders } from "./sign-in-request";
@@ -176,12 +177,4 @@ async function refusedIn(
   }
   const { message } = refusal(error, "requestEmailCode");
   return { status: "error", message: refusalIn(await readLocale(), message) };
-}
-
-/**
- * Whether `input` reads as an address garam could mail to: ASCII, with
- * something on each side of one `@`. garam holds the whole rule.
- */
-function isAddress(input: string): boolean {
-  return /^[!-?A-~]+@[!-?A-~]+$/u.test(input.trim());
 }

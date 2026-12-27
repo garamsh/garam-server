@@ -20,17 +20,31 @@ export function PasswordInput({
   control,
   autoComplete,
   words,
+  value,
+  onChange,
+  onFocus,
+  minLength,
 }: {
   control: FieldControlProps;
+  /** Held by the caller where it keeps what was typed. */
+  value?: string;
+  onChange?: (value: string) => void;
+  onFocus?: () => void;
+  minLength?: number;
   autoComplete: "current-password" | "new-password";
   words: { showPassword: string; hidePassword: string };
 }) {
   const [shown, setShown] = useState(false);
   return (
-    <InputGroup className="h-10 pointer-coarse:h-11">
+    <InputGroup className="h-10 dark:bg-transparent pointer-coarse:h-11">
       <InputGroupInput
         {...control}
         name="password"
+        value={value}
+        onChange={onChange && ((event) => onChange(event.target.value))}
+        onFocus={onFocus}
+        minLength={minLength}
+        className="px-3"
         type={shown ? "text" : "password"}
         required
         autoComplete={autoComplete}

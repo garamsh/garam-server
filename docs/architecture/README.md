@@ -2852,7 +2852,8 @@ ADRs:
   due; an empty section is centred; titles are bold and a page's
   headings sized; the landing shows the app; the desktop's side is
   garam ADR-0364; amends 0116, 0354 and 0355; accepted; how an empty section's
-  icon is drawn and how the landing is set amended by 0361
+  icon is drawn and how the landing is set amended by 0361; what Home shows
+  and where a signed-in visitor enters amended by 0455
 - [0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)
   — garam sends mail through one SMTP port with STARTTLS, chosen by
   configuration and off without it; it keeps only hashes of addresses;
@@ -3346,3 +3347,7 @@ ADRs:
   — a pull request waits for the fast checks over what it reaches and
   `dev` runs the whole set; sensitive changes run it before the merge,
   and a release needs a commit it passed on; accepted
+- [0455](./adr/0455-a-signed-in-visitor-opens-on-an-organizations-home-and-home-draws-three-groups.md)
+  — `/console` opens the caller's only or last organization, and Home
+  draws what waits for them, what the bots did and the documents that
+  changed last, each left out when empty; amends 0358; accepted
