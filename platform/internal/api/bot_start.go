@@ -43,7 +43,8 @@ func (s *Server) StartBotWorkspace(w http.ResponseWriter, r *http.Request, orgSl
 		writeError(w, errorx.New(errorx.KindUnavailable, "declarations are not configured"))
 		return
 	}
-	if _, err := bot.StartWorkspace(r.Context(), stores.declarations, a.Place, botID, time.Now()); err != nil {
+	if _, err := bot.StartWorkspace(r.Context(), stores.declarations,
+		clusterReleases{records: stores.records, reports: stores.reports}, a.Place, botID, time.Now()); err != nil {
 		writeError(w, err)
 		return
 	}
