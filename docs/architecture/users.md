@@ -36,6 +36,16 @@ How a user signs in is not a field either: `user_sign_ins` leads from a
 way to sign in to the user, and goes with them
 ([sign-in.md](./sign-in.md) §Which account a sign-in leads to).
 
+## Photo
+
+A person's photo is not a field of `User`: `platform/internal/photo`
+keeps which object of the file store is whose, in `user_photos`
+([ADR-0457](./adr/0457-a-persons-photo-is-drawn-again-by-the-server-and-read-by-those-who-share-an-organization.md)).
+The server draws every upload again at 512 pixels, the address changes
+with each picture, and the person and the active members of an
+organization they are in read it. An erased account leaves its row
+nobody's, and the object is cleared with it.
+
 ## Deleting an account
 
 garam ADR-0420 decides what a person's deletion of their account does.

@@ -3351,3 +3351,7 @@ ADRs:
   — `/console` opens the caller's only or last organization, and Home
   draws what waits for them, what the bots did and the documents that
   changed last, each left out when empty; amends 0358; accepted
+- [0457](./adr/0457-a-persons-photo-is-drawn-again-by-the-server-and-read-by-those-who-share-an-organization.md)
+  — a person's photo is one square picture drawn again by the server at
+  512 pixels, kept in the Cowork file store and read by those who share
+  an organization; accepted
