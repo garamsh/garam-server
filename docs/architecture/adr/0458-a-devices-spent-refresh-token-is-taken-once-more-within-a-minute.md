@@ -22,12 +22,17 @@ It is taken only while the next refresh token is unspent: spending that
 one moves the kept token past the older. A token so taken is not kept
 again, so one refresh token buys a pair at most twice.
 
-The CLI's refresh of a session no key is bound to is unchanged.
+It is every key-bound session of a native client, the desktop's as the
+phone's. The CLI's refresh of a session no key is bound to is unchanged.
 
 ## Consequences
 
 - Two refreshes of one token sent at once both answer, and only the later
   answer's pair lives. Both hold the device's key.
+- A first request that arrives after its retry was answered is itself a
+  retry, and kills the pair the device holds: the next refresh signs it
+  out. A client that gives up on a request aborts it, which narrows this
+  to a request already past its connection.
 - The retry is open only to who holds the device's key, which ADR-0370
   already asks of every refresh.
 - A session that last refreshed before this shipped keeps no spent token.
