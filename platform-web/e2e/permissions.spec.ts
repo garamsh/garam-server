@@ -219,6 +219,18 @@ test.describe("permissions", () => {
     await expect(
       page.getByRole("row", { name: /v2/ }).getByText("In use"),
     ).toBeVisible();
+
+    // The version in use says when it was written.
+    await expect(page.getByText(/^v2, today \d\d:\d\d, /)).toBeVisible();
+
+    // The history is the audit record kept to this one rule.
+    await openTab(page, "History");
+    await expect(
+      page.getByRole("row", { name: /Applied v2/ }).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("row", { name: /Created the draft/ }),
+    ).toBeVisible();
   });
 
   test("creates a rule in the editor, appends a version and applies it", async ({
@@ -301,13 +313,16 @@ test.describe("permissions", () => {
     await expect(page.getByText("No problems")).toBeVisible();
     await page.getByRole("button", { name: "Test permissions" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog
-      .getByRole("combobox", { name: "Permission" })
-      .selectOption("iam:org.read");
+    // The rule's own permission is picked already; add a second one.
+    const picker = dialog.getByRole("group", { name: "Permission" });
+    await picker
+      .getByRole("combobox", { name: "Add" })
+      .selectOption("iam:org.update");
     await dialog.getByRole("button", { name: "Test", exact: true }).click();
-    const answer = dialog.getByRole("table").getByRole("row").nth(1);
-    await expect(answer).toContainText("Allow");
-    await expect(answer).toContainText("Block");
+    const rows = dialog.getByRole("table").getByRole("row");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(1)).toContainText("Allow");
+    await expect(rows.nth(1)).toContainText("Block");
     expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
 
     // Nothing is stored, and the access log says it was a trial.
@@ -319,7 +334,8 @@ test.describe("permissions", () => {
       page.getByRole("row").filter({ hasText: "Draft" }),
     ).toHaveCount(0);
     await page.goto(`${org}/audit`);
-    await expect(page.getByText(/^Trial: /)).toBeVisible();
+    // Each permission asked is a trial of its own.
+    await expect(page.getByText(/^Trial: /)).toHaveCount(2);
   });
 
   test("offers the two effects when creating, and no role link", async ({

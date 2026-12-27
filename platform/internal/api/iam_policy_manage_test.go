@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/errorx"
@@ -234,6 +235,26 @@ func TestListIamPolicies_AnswersWhatEachSaysAndWhoWroteIt(t *testing.T) {
 		`{"id":"doc-1","name":"Page","kind":"permit","status":"active","defaultVersion":1,"resource":"grn:acme/iam/document/plan",`+
 		`"documentRule":{"kind":"listed-only","principals":[],"actions":["document.read"]},"updatedBy":""}]`,
 		rec.Body.String())
+}
+
+// A version says when it was written where the policy service knows.
+func TestGetIamPolicy_AnswersWhenEachVersionWasWritten(t *testing.T) {
+	f := newFixture(t)
+	detail := stored(policyrelay.KindPermit, "Mine", policyrelay.Body{Text: "permit;"})
+	detail.Versions = append(detail.Versions, detail.Versions[0])
+	detail.Versions[0].CreatedAt = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	f.server.WithPolicyRelay(&storedPolicies{held: map[string]policyrelay.Detail{"p-1": detail}})
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+	slug := createOrg(t, f, owner, "acme")
+
+	rec := f.do(t, "GET", "/orgs/"+slug+"/iam-policies/p-1", "", owner)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got := decodeBody[apigen.IamPolicyDetail](t, rec)
+	require.Len(t, got.Versions, 2)
+	require.NotNil(t, got.Versions[0].CreatedAt)
+	assert.True(t, got.Versions[0].CreatedAt.Equal(detail.Versions[0].CreatedAt))
+	assert.Nil(t, got.Versions[1].CreatedAt)
 }
 
 func TestListAuditRecords_KeepsToOnePolicyOfThePathsOrganization(t *testing.T) {

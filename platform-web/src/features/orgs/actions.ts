@@ -120,7 +120,7 @@ export {
   type DeleteOperatorState,
 } from "./api/delete-operator";
 export { checkPolicy } from "./api/check-policy";
-export { tryPolicy } from "./api/try-policy";
+export { testPermissions } from "./api/test-permissions";
 export { deleteProject, type DeleteProjectState } from "./api/delete-project";
 export {
   issueOperatorKey,
@@ -247,6 +247,7 @@ export {
   readTeamsScreen,
   readNotifications,
   readRule,
+  readRuleHistory,
   readRuleNames,
   readRules,
   readSkill,

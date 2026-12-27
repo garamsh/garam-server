@@ -164,9 +164,12 @@ func (c *Client) Get(ctx context.Context, w policyrelay.Write) (policyrelay.Deta
 		if err != nil {
 			return policyrelay.Detail{}, err
 		}
-		detail.Versions = append(detail.Versions, policyrelay.Version{
-			Number: v.GetVersion(), Body: body, CreatedBy: v.GetCreatedBy(),
-		})
+		version := policyrelay.Version{Number: v.GetVersion(), Body: body, CreatedBy: v.GetCreatedBy()}
+		// A policy service older than this process says no time.
+		if v.GetCreatedAt() != nil {
+			version.CreatedAt = v.GetCreatedAt().AsTime()
+		}
+		detail.Versions = append(detail.Versions, version)
 	}
 	return detail, nil
 }

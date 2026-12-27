@@ -55,7 +55,12 @@ import {
   readSkillLibrary,
   readSkillText,
 } from "./skill-library";
-import { readRule, readRuleNames, readRules } from "./permission-port";
+import {
+  readRule,
+  readRuleHistory,
+  readRuleNames,
+  readRules,
+} from "./permission-port";
 import {
   readSkill,
   readSkillMembers,
@@ -179,6 +184,10 @@ const READS = {
   readRules: read(org, readRules),
   readRule: read(page, readRule),
   readRuleNames: read(org, readRuleNames),
+  readRuleHistory: read(
+    z.tuple([Id, Id, z.string().max(1000)]),
+    readRuleHistory,
+  ),
   readSkills: read(org, readSkills),
   readSkill: read(page, readSkill),
   readSkillVersion: read(z.tuple([Id, Id, z.number().int()]), readSkillVersion),

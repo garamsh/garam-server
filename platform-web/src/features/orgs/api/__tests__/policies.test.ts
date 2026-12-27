@@ -26,6 +26,7 @@ describe("reading a role link", () => {
               version: 1,
               body: { kind: "role-link", roleLink },
               createdBy: "u",
+              createdAt: "2026-12-01T00:00:00Z",
             },
           ],
         }),
@@ -38,5 +39,8 @@ describe("reading a role link", () => {
       kind: "role-link",
       roleLink,
     });
+    expect(read.status === "ok" && read.data.versions[0].createdAt).toBe(
+      "2026-12-01T00:00:00Z",
+    );
   });
 });

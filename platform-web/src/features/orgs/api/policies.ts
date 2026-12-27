@@ -107,6 +107,7 @@ const IamPolicyDetailParser: z.ZodType<IamPolicyDetail> = z.object({
       version: z.number().int().min(1),
       body: IamPolicyBodyParser,
       createdBy: z.string(),
+      createdAt: z.string().optional(),
     }),
   ),
 });

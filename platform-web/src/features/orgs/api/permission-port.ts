@@ -9,6 +9,8 @@ import type {
   Rule,
   RuleBody,
   RuleDetail,
+  RuleDid,
+  RuleHistory,
 } from "@garam/design/permissions/port.ts";
 import type { components } from "@garam/platform-sdk-ts/api";
 
@@ -19,6 +21,7 @@ import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { isPerson, personNames } from "../person-name";
+import { listAuditRecords, type AuditRecord } from "./audit";
 import { checkPolicy } from "./check-policy";
 import { layOutPolicies } from "./lay-out-policies";
 import { getOrg, lookupOrgMembers, orgPath } from "./orgs";
@@ -203,7 +206,7 @@ export async function readRule(
       versions.length > 1 &&
       versions.length <= MOST_LAID_OUT
         ? await layOutPolicies(org, policy.kind, texts)
-        : texts;
+        : texts.map((text) => ({ text, choices: undefined }));
 
     const authors = personNames(t, members);
     // Only the name is shown here, which no text takes part in.
@@ -222,13 +225,14 @@ export async function readRule(
           author: isPerson(one.createdBy)
             ? authors(one.createdBy)
             : one.createdBy,
+          at: one.createdAt,
           body:
             one.body.kind === "role-link"
               ? roleBody(one.body.roleLink)
               : {
                   kind: "text",
-                  text: ok?.text ?? laid[at],
-                  choices: ok?.choices,
+                  text: ok?.text ?? laid[at].text,
+                  choices: ok ? ok.choices : laid[at].choices,
                 },
         };
       }),
@@ -236,6 +240,69 @@ export async function readRule(
       mayWrite:
         policy.managedBy === undefined &&
         may.get(WRITE_ACTION[policy.kind].write) !== "denied",
+    };
+  });
+}
+
+/** What a write record says was done, where it is one known here. */
+function didOf(record: AuditRecord): RuleDid | undefined {
+  const { outcome, versionFrom, versionTo, nameFrom, nameTo } = record;
+  switch (outcome) {
+    case "created":
+      return { kind: "created" };
+    case "version-added":
+      return { kind: "versionAdded", version: versionTo };
+    case "activated":
+    case "rolled-back":
+      return {
+        kind: "used",
+        version: versionTo,
+        from:
+          versionFrom > 0 && versionFrom !== versionTo
+            ? versionFrom
+            : undefined,
+      };
+    case "deactivated":
+      return { kind: "stopped" };
+    case "renamed":
+      return { kind: "renamed", from: nameFrom, to: nameTo };
+    case "removed":
+      return { kind: "removed" };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * What was done to one rule, a page at a time, newest first; `page` is
+ * empty for the first. Null for a caller who may not read the audit.
+ */
+export async function readRuleHistory(
+  org: string,
+  rule: string,
+  page: string,
+): Promise<PermissionAnswer<RuleHistory | null>> {
+  return answer(async () => {
+    const [read, members, locale] = await Promise.all([
+      listAuditRecords(org, page || undefined, rule),
+      lookupOrgMembers(org),
+      readLocale(),
+    ]);
+    if (read.status === "forbidden") return null;
+    if (read.status !== "ok") throw new UnreadError(read.status);
+    const people = personNames(translator(locale), members);
+    return {
+      items: read.data.records.flatMap((record) => {
+        const did = record.kind === "write" ? didOf(record) : undefined;
+        if (!did) return [];
+        const by = isPerson(record.subject)
+          ? people(record.subject)
+          : record.subject
+            ? slugFromGrn(record.subject)
+            : "garam";
+        return [{ id: String(record.id), at: record.firstAt, by, did }];
+      }),
+      next: read.data.nextPageToken,
     };
   });
 }

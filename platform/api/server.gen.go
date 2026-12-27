@@ -8804,9 +8804,12 @@ type IamPolicyTrialResult struct {
 // IamPolicyVersion defines model for IamPolicyVersion.
 type IamPolicyVersion struct {
 	// Body What one version says: `text` for a guardrail (one Cedar `forbid`) or a permit (one Cedar `permit`), `roleLink` for a role link. The service validates the Cedar text; the platform refuses only the role links it derives from a membership.
-	Body      IamPolicyBody `json:"body"`
-	CreatedBy string        `json:"createdBy"`
-	Version   int32         `json:"version"`
+	Body IamPolicyBody `json:"body"`
+
+	// CreatedAt When the version was stored. Absent where the policy service answers none.
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
+	CreatedBy string     `json:"createdBy"`
+	Version   int32      `json:"version"`
 }
 
 // IamPolicyVersionCreate defines model for IamPolicyVersionCreate.

@@ -92,6 +92,7 @@ export function ConsoleTrial({ org, rule }: { org: string; rule?: string }) {
         rule={rule}
         onTab={to.tab}
         create={to.create}
+        open={(found) => to.rule(found)}
       />
     </Frame>
   );

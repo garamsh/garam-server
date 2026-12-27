@@ -83,6 +83,8 @@ pub struct Version {
     pub body: Body,
     /// Who wrote it.
     pub created_by: String,
+    /// When it was stored, in microseconds since the Unix epoch.
+    pub created_at: i64,
 }
 
 /// A policy without its versions.
@@ -807,7 +809,9 @@ impl PolicyStore {
     pub async fn versions(&self, org: &OrgGrn, grn: &str) -> Result<Vec<Version>, Error> {
         owned(org, grn)?;
         let rows = sqlx::query(
-            "SELECT version, body, created_by FROM policy_versions
+            "SELECT version, body, created_by,
+                    (extract(epoch FROM created_at) * 1000000)::bigint AS created_at
+             FROM policy_versions
              WHERE policy_grn = $1 ORDER BY version",
         )
         .bind(grn)
@@ -821,6 +825,7 @@ impl PolicyStore {
                     version: row.try_get("version").map_err(Error::Store)?,
                     body: Body(body.0),
                     created_by: row.try_get("created_by").map_err(Error::Store)?,
+                    created_at: row.try_get("created_at").map_err(Error::Store)?,
                 })
             })
             .collect()

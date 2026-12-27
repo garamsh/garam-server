@@ -614,6 +614,7 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
                     version: version.version,
                     body: Some(body_to_proto(&version.body.content())),
                     created_by: version.created_by.clone(),
+                    created_at: Some(at(version.created_at)),
                 })
                 .collect(),
         })
