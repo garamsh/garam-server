@@ -16,6 +16,9 @@ export type OpenApproval = {
   way: "qr" | "numbers";
   commitment?: string;
   listedOffer?: Signed;
+  newOffer?: Signed;
+  /** By code, the proof of the device that scanned it. */
+  proof?: string;
 };
 
 /** How long garam is given to answer one call. */

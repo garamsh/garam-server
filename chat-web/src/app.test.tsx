@@ -58,7 +58,7 @@ test("a browser with no session is asked to sign in and shown nothing", async ()
 test("signing out calls the server and then shows the sign-in", async () => {
   const calls = answering({ nickname: "Ada" }, 204);
   draw();
-  await screen.findByText("Signed in as Ada");
+  await screen.findByText("Account: Ada");
   await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
   await screen.findByRole("link", { name: "Sign in" });
   expect(calls).toEqual(["GET /v1/me", "POST /v1/auth/logout"]);
@@ -104,7 +104,7 @@ test("a sign-out that fails says so and stays signed in", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain(
     "still signed in",
   );
-  expect(screen.getByText("Signed in as Ada")).toBeTruthy();
+  expect(screen.getByText("Account: Ada")).toBeTruthy();
 });
 
 test("a server that does not answer is not read as signed out", async () => {
@@ -113,7 +113,7 @@ test("a server that does not answer is not read as signed out", async () => {
   await screen.findByText("Could not reach garam.");
   expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await screen.findByText("Signed in as Ada");
+  await screen.findByText("Account: Ada");
 });
 
 test("the words are Korean where the browser asks for it first", () => {

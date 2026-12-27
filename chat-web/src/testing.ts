@@ -3,7 +3,7 @@
 
 import { fromBase64, toBase64 } from "@garam/remote-ts/bytes";
 import { checkDevice, deviceId, type Device } from "@garam/remote-ts/device";
-import { hashOf, sign, type Signed } from "@garam/remote-ts/document";
+import { hashOf, input, sign, type Signed } from "@garam/remote-ts/document";
 import {
   signKeyDocument,
   SUITE_AES,
@@ -114,10 +114,11 @@ export async function relay() {
         commitment?: string;
         listedOffer?: Signed;
         newOffer?: Signed;
+        proof?: string;
       }
     | undefined;
 
-  const offer = async (approval: string) =>
+  const offer = async (approval: string, way: "qr" | "numbers") =>
     sign(
       "approval-offer",
       {
@@ -133,7 +134,7 @@ export async function relay() {
         },
         random: random(32),
         v: 1,
-        way: "numbers",
+        way,
       },
       by.identity,
     );
@@ -172,11 +173,13 @@ export async function relay() {
     }
     if (route.endsWith("/parts/commitment")) {
       open!.commitment = body.value;
-      open!.listedOffer = await offer(open!.approval);
+      open!.listedOffer = await offer(open!.approval, "numbers");
     } else if (route.endsWith("/parts/new-offer")) {
       const given = body.document as Signed;
       const hash = await hashOf("approval-commit", fromBase64(given.document));
-      if (hash !== open!.commitment) return new Response(null, { status: 409 });
+      if (open!.way === "numbers" && hash !== open!.commitment) {
+        return new Response(null, { status: 409 });
+      }
       open!.newOffer = given;
     } else if (route.startsWith("/approvals/")) {
       open = undefined;
@@ -195,6 +198,28 @@ export async function relay() {
       open = { approval: random(16), way };
     },
     numbers,
+    /** The phone scans the code, and gives its offer and its proof. */
+    async scan(code: string) {
+      const bytes = fromBase64(code.slice("RD1.".length));
+      const secret = bytes.slice(17, 49);
+      const listed = await offer(open!.approval, "qr");
+      const of = async (given: Signed) =>
+        fromBase64(await hashOf("approval-offer", fromBase64(given.document)));
+      const key = await crypto.subtle.importKey(
+        "raw",
+        secret,
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"],
+      );
+      const proof = await crypto.subtle.sign(
+        "HMAC",
+        key,
+        input("approval-qr", await of(open!.newOffer!), await of(listed)),
+      );
+      open!.listedOffer = listed;
+      open!.proof = toBase64(new Uint8Array(proof));
+    },
     /** The other device ends the approval. */
     cancel() {
       open = undefined;

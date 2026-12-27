@@ -13,6 +13,8 @@
   "dependencies": {
     "@garam/design": "github:garamsh/garam#8890be242e0faa1bee7e9d4c235f07ea1f557c75&path:/lib/design",
     "@garam/remote-ts": "github:garamsh/garam#8890be242e0faa1bee7e9d4c235f07ea1f557c75&path:/lib/remote-ts",
+    "lucide-react": "1.28.0",
+    "qrcode-generator": "2.0.4",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },

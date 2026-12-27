@@ -19,9 +19,23 @@ const words = wordsFor("en-US");
 // Longer than a few polls of the relay.
 const soon = { timeout: 5000 };
 const signedOut = vi.fn();
+const signOut = vi.fn();
+const shown = {
+  words,
+  nickname: "Ada",
+  onSignOut: signOut,
+  onSignedOut: signedOut,
+};
 const bogus = {
   devices: [{ leaving: { document: "e30", signature: "AA" } }],
 };
+const shownCode: string[] = [];
+vi.mock("./qr", () => ({
+  Qr: ({ text, label }: { text: string; label: string }) => {
+    shownCode.push(text);
+    return <svg role="img" aria-label={label} />;
+  },
+}));
 const persist = vi.fn(() => Promise.resolve(true));
 
 beforeEach(() => {
@@ -48,15 +62,14 @@ afterEach(() => {
 async function drawn() {
   const garam = await relay();
   vi.stubGlobal("fetch", garam.fetch);
-  const view = render(<Devices words={words} onSignedOut={signedOut} />);
+  const view = render(<Devices {...shown} />);
   return { garam, view };
 }
 
 // Approved, and the page closed.
 async function approvedBrowser() {
   const { garam, view } = await drawn();
-  await typeSecond(garam);
-  await screen.findByText(words.confirm, {}, soon);
+  await typeAndConnect(garam);
   await garam.confirm();
   await screen.findByText(words.approved, {}, soon);
   view.unmount();
@@ -71,17 +84,29 @@ async function typeSecond(
   garam.begin();
   const field = await screen.findByLabelText(words.typeHere, {}, soon);
   const { first, second } = await garam.numbers();
-  expect(screen.getByText(first)).toBeTruthy();
-  expect(screen.queryByText(second)).toBeNull();
+  expect(screen.getByText(first.slice(0, 3))).toBeTruthy();
+  expect(screen.queryByText(second.slice(0, 3))).toBeNull();
+  // The sixth digit answers, with nothing more to press.
   await userEvent.type(field, typed ?? second);
-  await userEvent.click(screen.getByRole("button", { name: words.check }));
+}
+
+/** The person takes the device that the screen names. */
+async function connect() {
+  await userEvent.click(
+    await screen.findByRole("button", { name: words.connect }, soon),
+  );
+  await screen.findByText(words.allowThere, {}, soon);
+}
+
+async function typeAndConnect(garam: Awaited<ReturnType<typeof relay>>) {
+  await typeSecond(garam);
+  await connect();
 }
 
 test("a browser is approved by two numbers and says so to garam", async () => {
   const { garam, view } = await drawn();
-  await screen.findByText(words.approve);
-  await typeSecond(garam);
-  await screen.findByText(words.confirm, {}, soon);
+  await screen.findByText(words.waitTitle);
+  await typeAndConnect(garam);
   expect(await kept(ACCOUNT)).toBeUndefined();
 
   await garam.confirm();
@@ -99,7 +124,7 @@ test("a browser is approved by two numbers and says so to garam", async () => {
   // Opened again, it claims the new session and asks for no approval.
   view.unmount();
   garam.calls.length = 0;
-  render(<Devices words={words} onSignedOut={signedOut} />);
+  render(<Devices {...shown} />);
   await screen.findByText(words.approved, {}, soon);
   expect(claims()).toHaveLength(2);
   expect(garam.calls.some((call) => call.includes("approvals"))).toBe(false);
@@ -108,7 +133,7 @@ test("a browser is approved by two numbers and says so to garam", async () => {
 test("a wrong number ends the approval and keeps nothing", async () => {
   const { garam } = await drawn();
   await typeSecond(garam, "not it");
-  await screen.findByText(words.wrongNumber, {}, soon);
+  await screen.findByText(words.wrongTitle, {}, soon);
 
   expect(await kept(ACCOUNT)).toBeUndefined();
   expect(garam.calls.some((c) => c.startsWith("DELETE "))).toBe(true);
@@ -118,8 +143,8 @@ test("a browser the list removed forgets its keys", async () => {
   const garam = await approvedBrowser();
 
   await garam.remove();
-  render(<Devices words={words} onSignedOut={signedOut} />);
-  await screen.findByText(words.stale, {}, soon);
+  render(<Devices {...shown} />);
+  await screen.findByText(words.removedTitle, {}, soon);
   expect(await kept(ACCOUNT)).toBeUndefined();
 });
 
@@ -127,8 +152,8 @@ test("another account signing in gives up the earlier one's keys", async () => {
   const garam = await approvedBrowser();
 
   garam.signIn({ account: "account-2", session: "session-2" });
-  render(<Devices words={words} onSignedOut={signedOut} />);
-  await screen.findByText(words.approve, {}, soon);
+  render(<Devices {...shown} />);
+  await screen.findByText(words.waitTitle, {}, soon);
   expect(garam.calls).toContain("POST /v1/remote/leavings");
   expect(await kept(ACCOUNT)).toBeUndefined();
 });
@@ -137,9 +162,10 @@ test("a new list is told of, with nothing to press or delete", async () => {
   const garam = await approvedBrowser();
 
   await garam.beginAnew();
-  render(<Devices words={words} onSignedOut={signedOut} />);
-  await screen.findByText(words.newList, {}, soon);
-  expect(screen.queryByRole("button")).toBeNull();
+  render(<Devices {...shown} />);
+  await screen.findByText(words.newListTitle, {}, soon);
+  // Nothing in the card; the sign-out is under it.
+  expect(document.querySelector("section button")).toBeNull();
   expect(await kept(ACCOUNT)).toBeDefined();
 });
 
@@ -147,37 +173,122 @@ test("an older list is said to be older and changes nothing", async () => {
   const garam = await approvedBrowser();
 
   garam.rollBack();
-  render(<Devices words={words} onSignedOut={signedOut} />);
-  await screen.findByText(words.olderList, {}, soon);
+  render(<Devices {...shown} />);
+  await screen.findByText(words.failedTitle, {}, soon);
+  expect(screen.getByRole("alert").textContent).toContain(words.olderList);
   expect((await kept(ACCOUNT))!.entries).toHaveLength(2);
 });
 
 test("an approval another sign-in would finish keeps nothing", async () => {
   const { garam } = await drawn();
-  await typeSecond(garam);
-  await screen.findByText(words.confirm, {}, soon);
+  await typeAndConnect(garam);
 
   garam.signIn({ session: "session-2" });
   await garam.confirm();
-  await screen.findByText(words.ended, {}, soon);
+  await screen.findByText(words.failedTitle, {}, soon);
   expect(await kept(ACCOUNT)).toBeUndefined();
 });
 
 test("an entry that does not come ends the wait", async () => {
   const { garam } = await drawn();
-  await typeSecond(garam);
-  await screen.findByText(words.confirm, {}, soon);
+  await typeAndConnect(garam);
 
   const later = Date.now() + 151_000;
   vi.spyOn(Date, "now").mockReturnValue(later);
-  await screen.findByText(words.ended, {}, soon);
+  await screen.findByText(words.lateTitle, {}, soon);
 });
 
-test("an approval by code is not taken part in", async () => {
+test("a browser is approved by the code it shows", async () => {
   const { garam } = await drawn();
   garam.begin("qr");
-  await screen.findByText(words.chooseNumbers, {}, soon);
-  expect(garam.calls.some((c) => c.includes("/parts/"))).toBe(false);
+  await screen.findByRole("img", { name: words.codeLabel }, soon);
+  const code = shownCode.at(-1)!;
+  // Its secret goes to the screen alone.
+  expect(garam.calls.join()).not.toContain(code.slice(30, 60));
+  await garam.scan(code);
+  expect(
+    await screen.findByText(words.connectTo("Phone"), {}, soon),
+  ).toBeTruthy();
+  expect(await kept(ACCOUNT)).toBeUndefined();
+  await connect();
+  await garam.confirm();
+  await screen.findByText(words.approved, {}, soon);
+  expect(await kept(ACCOUNT)).toBeDefined();
+});
+
+test("a code the other device shows is left alone", async () => {
+  const { garam } = await drawn();
+  between(garam, (call) =>
+    call === "GET /v1/me/remote/approvals"
+      ? Response.json({ approval: "a", way: "qr", listedOffer: {} })
+      : undefined,
+  );
+  await screen.findByText(words.waitTitle, {}, soon);
+  await new Promise((done) => setTimeout(done, 1500));
+  expect(screen.queryByRole("img", { name: words.codeLabel })).toBeNull();
+  expect(parts(garam)).toEqual([]);
+});
+
+test("nothing is kept before the person takes the device", async () => {
+  const { garam } = await drawn();
+  await typeSecond(garam);
+  await screen.findByRole("button", { name: words.connect }, soon);
+  await garam.confirm();
+  await new Promise((done) => setTimeout(done, 1500));
+  expect(await kept(ACCOUNT)).toBeUndefined();
+});
+
+test.each(["number", "confirm"])(
+  "cancelling at the %s screen ends the approval",
+  async (at) => {
+    const { garam } = await drawn();
+    if (at === "number") {
+      garam.begin();
+      await screen.findByLabelText(words.typeHere, {}, soon);
+    } else {
+      await typeSecond(garam);
+      await screen.findByRole("button", { name: words.connect }, soon);
+    }
+    await userEvent.click(screen.getByRole("button", { name: words.cancel }));
+    await screen.findByText(words.waitTitle, {}, soon);
+    expect(garam.calls.some((c) => c.startsWith("DELETE "))).toBe(true);
+  },
+);
+
+test("the other device cancelling ends the question", async () => {
+  const { garam } = await drawn();
+  await typeSecond(garam);
+  await screen.findByRole("button", { name: words.connect }, soon);
+  garam.cancel();
+  await screen.findByText(words.failedTitle, {}, soon);
+});
+
+test("the person asks for the code or has none of their devices", async () => {
+  await drawn();
+  await screen.findByText(words.waitTitle, {}, soon);
+  await userEvent.click(screen.getByRole("button", { name: words.byCode }));
+  expect(screen.getByText(words.scanTitle)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: words.noDevice }));
+  expect(screen.getByText(words.lostTitle)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: words.back }));
+  expect(screen.getByText(words.waitTitle)).toBeTruthy();
+});
+
+test("a removed browser's one button signs out", async () => {
+  const garam = await approvedBrowser();
+  await garam.remove();
+  draw();
+  await screen.findByText(words.removedTitle, {}, soon);
+  signOut.mockClear();
+  await userEvent.click(screen.getByRole("button", { name: words.signOut }));
+  expect(signOut).toHaveBeenCalledOnce();
+});
+
+test("a name is followed by the particle its sound takes", () => {
+  const ko = wordsFor("ko-KR");
+  expect(ko.connectTo("샘의 PC")).toBe("샘의 PC와 연결할까요?");
+  expect(ko.connectTo("iPhone")).toBe("iPhone과 연결할까요?");
+  expect(ko.waitingFor("노트북")).toBe("노트북을 기다리는 중");
 });
 
 type Relay = Awaited<ReturnType<typeof relay>>;
@@ -199,7 +310,7 @@ function between(
 const answer = (status: number) => new Response(null, { status });
 const parts = (garam: Relay) =>
   garam.calls.filter((call) => call.includes("/parts/"));
-const draw = () => render(<Devices words={words} onSignedOut={signedOut} />);
+const draw = () => render(<Devices {...shown} />);
 const put = (record: Kept) =>
   run("browsers", "readwrite", (on) => on.put(record));
 
@@ -214,7 +325,7 @@ async function setAside() {
 test("a tab that waits gives way to the one that was approved", async () => {
   const { garam, record } = await setAside();
   draw();
-  await screen.findByText(words.approve, {}, soon);
+  await screen.findByText(words.waitTitle, {}, soon);
 
   // With no approval open, only the wait itself can see the other tab.
   await put(record);
@@ -242,9 +353,9 @@ test("an approval another tab took is left to it", async () => {
       ? Response.json({ approval: "a", way: "numbers", commitment: "c" })
       : undefined,
   );
-  await screen.findByText(words.approve, {}, soon);
+  await screen.findByText(words.waitTitle, {}, soon);
   await new Promise((done) => setTimeout(done, 1500));
-  expect(screen.getByText(words.approve)).toBeTruthy();
+  expect(screen.getByText(words.waitTitle)).toBeTruthy();
   expect(parts(garam)).toEqual([]);
 });
 
@@ -252,17 +363,18 @@ test("a fifth wrong number stops approvals by numbers", async () => {
   const { garam } = await drawn();
   for (let time = 1; time <= 5; time++) {
     await typeSecond(garam, "not it");
-    await screen.findByText(words.wrongNumber, {}, soon);
-    await userEvent.click(screen.getByRole("button", { name: words.retry }));
+    await screen.findByText(words.wrongTitle, {}, soon);
+    await userEvent.click(
+      screen.getByRole("button", { name: words.startAgain }),
+    );
   }
   garam.begin();
-  await screen.findByText(words.tooMany, {}, soon);
+  await screen.findByText(words.blockedTitle, {}, soon);
 }, 30_000);
 
 test("a lost connection while confirming keeps the keys", async () => {
   const { garam } = await drawn();
-  await typeSecond(garam);
-  await screen.findByText(words.confirm, {}, soon);
+  await typeAndConnect(garam);
   let failures = 0;
   between(garam, (call) => {
     if (call !== "GET /v1/me/remote" || failures >= 2) return undefined;
@@ -277,8 +389,7 @@ test("a lost connection while confirming keeps the keys", async () => {
 
 test("an entry found after the time is up still counts", async () => {
   const { garam } = await drawn();
-  await typeSecond(garam);
-  await screen.findByText(words.confirm, {}, soon);
+  await typeAndConnect(garam);
 
   await garam.confirm();
   const later = Date.now() + 151_000;
@@ -288,8 +399,7 @@ test("an entry found after the time is up still counts", async () => {
 
 test("keys written as the sign-in ended are deleted", async () => {
   const { garam } = await drawn();
-  await typeSecond(garam);
-  await screen.findByText(words.confirm, {}, soon);
+  await typeAndConnect(garam);
   between(garam, async (call) => {
     if (call === "GET /v1/me/remote" && (await kept(ACCOUNT))) {
       return answer(401);
@@ -306,7 +416,7 @@ test("the other device cancelling ends the number screen", async () => {
   garam.begin();
   await screen.findByLabelText(words.typeHere, {}, soon);
   garam.cancel();
-  await screen.findByText(words.ended, {}, soon);
+  await screen.findByText(words.failedTitle, {}, soon);
 });
 
 test("two minutes end the number screen", async () => {
@@ -315,15 +425,14 @@ test("two minutes end the number screen", async () => {
   await screen.findByLabelText(words.typeHere, {}, soon);
   const later = Date.now() + 120_000;
   vi.spyOn(Date, "now").mockReturnValue(later);
-  await screen.findByText(words.ended, {}, soon);
+  await screen.findByText(words.lateTitle, {}, soon);
 });
 
 test("the other device cancelling ends the confirmation", async () => {
   const { garam } = await drawn();
-  await typeSecond(garam);
-  await screen.findByText(words.confirm, {}, soon);
+  await typeAndConnect(garam);
   garam.cancel();
-  await screen.findByText(words.ended, {}, soon);
+  await screen.findByText(words.failedTitle, {}, soon);
   expect(await kept(ACCOUNT)).toBeUndefined();
 });
 
@@ -341,7 +450,7 @@ test("a server that fails is not said to refuse the browser", async () => {
   });
   draw();
   await screen.findByText(words.unreachable);
-  expect(screen.queryByText(words.notApproved)).toBeNull();
+  expect(screen.queryByText(words.failedTitle)).toBeNull();
   // No call waits for ever, holding every tab's lock.
   expect(signals[0]).toBeInstanceOf(AbortSignal);
 });
@@ -367,7 +476,7 @@ test.each([
     call === "GET /v1/me/remote/devices" ? devices() : undefined,
   );
   draw();
-  await screen.findByText(words.stale, {}, soon);
+  await screen.findByText(words.removedTitle, {}, soon);
   expect(await kept(ACCOUNT)).toBeUndefined();
 });
 
@@ -379,22 +488,24 @@ test("signing out after a new list lets this browser be approved", async () => {
     return call === "POST /v1/auth/logout" ? answer(204) : undefined;
   });
   const view = render(<App words={words} />);
-  await screen.findByText(words.newList, {}, soon);
+  await screen.findByText(words.newListTitle, {}, soon);
   await userEvent.click(screen.getByRole("button", { name: words.signOut }));
   await screen.findByText(words.signedOut, {}, soon);
   expect(await kept(ACCOUNT)).toBeUndefined();
 
   view.unmount();
   draw();
-  await screen.findByText(words.approve, {}, soon);
+  await screen.findByText(words.waitTitle, {}, soon);
 });
 
 test("a server with no remote devices shows nothing of them", async () => {
   vi.stubGlobal("fetch", () =>
     Promise.resolve(new Response(null, { status: 404 })),
   );
-  const view = render(<Devices words={words} onSignedOut={signedOut} />);
-  await vi.waitFor(() => expect(view.container.innerHTML).toBe(""));
+  const view = render(<Devices {...shown} />);
+  await vi.waitFor(() => expect(view.container.innerHTML).not.toContain("…"));
+  expect(view.container.querySelector("section")).toBeNull();
+  expect(screen.getByRole("button", { name: words.signOut })).toBeTruthy();
 });
 
 test("a browser is named by what and where it is", () => {
