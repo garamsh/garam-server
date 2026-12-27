@@ -13,7 +13,8 @@ import (
 type Store interface {
 	// Begin keeps first as a new list of owner's. replaces names the last
 	// entry of the list it takes the place of, and is nil where owner has
-	// none. Anything else is ErrListMoved.
+	// none. Anything else, the present list's own first entry included, is
+	// ErrListMoved.
 	Begin(ctx context.Context, owner grn.GRN, first Entry, replaces *remote.Hash) error
 	// Append adds to owner's list the entry judge makes of the entries
 	// the list has, the first one first.
@@ -24,7 +25,8 @@ type Store interface {
 	PutKeyDocument(ctx context.Context, owner grn.GRN, id remote.Hash,
 		judge func(entries []remote.Signed, held KeyDocument) (KeyDocument, error)) error
 	// BeginApproval opens owner's approval under id, which ends 2 minutes
-	// from now, in the place of the one before.
+	// from now, in the place of the one before. One open under the same ID
+	// is answered as it is.
 	BeginApproval(ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way) (Approval, error)
 	// OpenApproval answers owner's approval that has not ended, or
 	// ErrNoApproval.
@@ -44,12 +46,14 @@ type Store interface {
 	// owner's is remote.ErrClaim.
 	ClaimDevice(ctx context.Context, owner grn.GRN, session string,
 		judge func(entries, leavings []remote.Signed) (remote.Hash, error)) (remote.Hash, error)
+	// ListedDevice answers owner's listed device id, or ErrUnknownDevice.
+	ListedDevice(ctx context.Context, owner grn.GRN, id remote.Hash) (Device, error)
 	// Leavings answers the released leavings of owner's listed devices.
 	Leavings(ctx context.Context, owner grn.GRN) ([]remote.Signed, error)
 	// PutEnvelope keeps sealed where judge takes it. Both its devices are
 	// listed and did not leave, else it is ErrUnknownDevice.
 	PutEnvelope(ctx context.Context, owner grn.GRN, sealed Sealed, judge func(Box) error) error
-	Waiting(ctx context.Context, owner grn.GRN, id remote.Hash) ([]Waiting, error)
+	Waiting(ctx context.Context, owner grn.GRN, id remote.Hash, after Place, most int32) ([]Waiting, error)
 	// Take deletes each named envelope waiting for id whose held head
 	// match takes for it.
 	Take(ctx context.Context, owner grn.GRN, id remote.Hash, taken []Taken,

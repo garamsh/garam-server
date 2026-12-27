@@ -2,8 +2,11 @@ package device
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"encoding/json"
 	"errors"
+	"math/big"
 
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -26,13 +29,24 @@ func (s *Service) KeepLeaving(ctx context.Context, owner grn.GRN, id remote.Hash
 // over without an error, so that the answer tells nothing: taken is
 // then false.
 func (s *Service) Leave(ctx context.Context, leaving remote.Signed) (owner grn.GRN, id remote.Hash, taken bool, err error) {
-	// Read only to find the list the signature is checked against.
+	// Anyone may call this, so the signature is checked against the key
+	// the device was listed with before its list is held and read.
 	var said remote.Leaving
-	if json.Unmarshal(leaving.Document, &said) != nil {
+	if len(leaving.Document) > maxDocument || json.Unmarshal(leaving.Document, &said) != nil {
 		return grn.GRN{}, remote.Hash{}, false, nil
 	}
 	owner, err = grn.Parse(said.Account)
 	if err != nil {
+		return grn.GRN{}, remote.Hash{}, false, nil
+	}
+	listed, err := s.store.ListedDevice(ctx, owner, said.Device)
+	if errors.Is(err, ErrUnknownDevice) {
+		return grn.GRN{}, remote.Hash{}, false, nil
+	}
+	if err != nil {
+		return grn.GRN{}, remote.Hash{}, false, err
+	}
+	if !signedBy(leaving, listed.IdentityKey) {
 		return grn.GRN{}, remote.Hash{}, false, nil
 	}
 	err = s.store.PutLeaving(ctx, owner, said.Device, true, judgeLeaving(owner, said.Device, leaving))
@@ -66,4 +80,17 @@ func judgeLeaving(
 		}
 		return leaving, nil
 	}
+}
+
+// signedBy says whether leaving has the signature of key. lib/remote
+// checks it again with the whole leaving, against the whole list.
+func signedBy(leaving remote.Signed, key []byte) bool {
+	public, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), key)
+	if err != nil || len(leaving.Signature) != signatureBytes {
+		return false
+	}
+	digest := remote.PurposeLeaving.Hash(leaving.Document)
+	half := signatureBytes / 2
+	r, t := new(big.Int).SetBytes(leaving.Signature[:half]), new(big.Int).SetBytes(leaving.Signature[half:])
+	return ecdsa.Verify(public, digest[:], r, t)
 }

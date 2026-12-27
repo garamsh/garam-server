@@ -17,6 +17,7 @@ VALUES ($1, $2, $3, now() + interval '2 minutes')
 ON CONFLICT (owner_grn) DO UPDATE SET approval_id = excluded.approval_id, way = excluded.way,
     expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
     new_offer = NULL, new_signature = NULL, proof = NULL
+WHERE remote_approvals.approval_id <> excluded.approval_id OR remote_approvals.expires_at <= now()
 RETURNING owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof
 `
 
@@ -27,7 +28,8 @@ type BeginApprovalParams struct {
 }
 
 // BeginApproval takes the place of the person's one approval and every
-// part of it.
+// part of it. One open under the same ID is left as it is, and nothing
+// is returned.
 func (q *Queries) BeginApproval(ctx context.Context, arg BeginApprovalParams) (RemoteApproval, error) {
 	row := q.db.QueryRow(ctx, beginApproval, arg.OwnerGrn, arg.ApprovalID, arg.Way)
 	var i RemoteApproval
@@ -110,6 +112,17 @@ func (q *Queries) CountWaiting(ctx context.Context, arg CountWaitingParams) (Cou
 	return i, err
 }
 
+const deleteEndedOf = `-- name: DeleteEndedOf :exec
+DELETE FROM remote_envelopes WHERE owner_grn = $1 AND class <> 'kept' AND ends_at <= now()
+`
+
+// DeleteEndedOf and DropEndedBodiesOf do for one account what the sweep
+// does at its end, so that its bounds count all that it holds.
+func (q *Queries) DeleteEndedOf(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, deleteEndedOf, ownerGrn)
+	return err
+}
+
 const deleteEnvelope = `-- name: DeleteEnvelope :exec
 DELETE FROM remote_envelopes
 WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = $4 AND number = $5
@@ -174,26 +187,40 @@ func (q *Queries) DeleteList(ctx context.Context, ownerGrn string) error {
 }
 
 const deleteWaiting = `-- name: DeleteWaiting :exec
-DELETE FROM remote_envelopes WHERE owner_grn = $1 AND recipient_id = $2
+DELETE FROM remote_envelopes WHERE owner_grn = $1 AND (recipient_id = $2 OR sender_id = $2)
 `
 
 type DeleteWaitingParams struct {
-	OwnerGrn    string
-	RecipientID []byte
+	OwnerGrn string
+	DeviceID []byte
 }
 
+// DeleteWaiting deletes what waits for a device and what it sent.
 func (q *Queries) DeleteWaiting(ctx context.Context, arg DeleteWaitingParams) error {
-	_, err := q.db.Exec(ctx, deleteWaiting, arg.OwnerGrn, arg.RecipientID)
+	_, err := q.db.Exec(ctx, deleteWaiting, arg.OwnerGrn, arg.DeviceID)
 	return err
 }
 
 const dropEndedBodies = `-- name: DropEndedBodies :exec
 UPDATE remote_envelopes SET ciphertext = NULL
-WHERE class = 'kept' AND ciphertext IS NOT NULL AND ends_at <= now()
+WHERE (owner_grn, recipient_id, sender_id, class, number) IN (
+    SELECT e.owner_grn, e.recipient_id, e.sender_id, e.class, e.number FROM remote_envelopes e
+    WHERE e.class = 'kept' AND e.ciphertext IS NOT NULL AND e.ends_at <= now()
+    FOR UPDATE SKIP LOCKED)
 `
 
 func (q *Queries) DropEndedBodies(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, dropEndedBodies)
+	return err
+}
+
+const dropEndedBodiesOf = `-- name: DropEndedBodiesOf :exec
+UPDATE remote_envelopes SET ciphertext = NULL
+WHERE owner_grn = $1 AND class = 'kept' AND ciphertext IS NOT NULL AND ends_at <= now()
+`
+
+func (q *Queries) DropEndedBodiesOf(ctx context.Context, ownerGrn string) error {
+	_, err := q.db.Exec(ctx, dropEndedBodiesOf, ownerGrn)
 	return err
 }
 
@@ -290,6 +317,38 @@ func (q *Queries) GetHead(ctx context.Context, ownerGrn string) (GetHeadRow, err
 	row := q.db.QueryRow(ctx, getHead, ownerGrn)
 	var i GetHeadRow
 	err := row.Scan(&i.ListID, &i.Sequence, &i.Hash)
+	return i, err
+}
+
+const getListedDevice = `-- name: GetListedDevice :one
+SELECT device_id, kind, role, identity_key, approval_key FROM remote_devices
+WHERE owner_grn = $1 AND device_id = $2 AND removed_sequence IS NULL
+`
+
+type GetListedDeviceParams struct {
+	OwnerGrn string
+	DeviceID []byte
+}
+
+type GetListedDeviceRow struct {
+	DeviceID    []byte
+	Kind        string
+	Role        string
+	IdentityKey []byte
+	ApprovalKey []byte
+}
+
+// GetListedDevice is a listed device, whether or not it left.
+func (q *Queries) GetListedDevice(ctx context.Context, arg GetListedDeviceParams) (GetListedDeviceRow, error) {
+	row := q.db.QueryRow(ctx, getListedDevice, arg.OwnerGrn, arg.DeviceID)
+	var i GetListedDeviceRow
+	err := row.Scan(
+		&i.DeviceID,
+		&i.Kind,
+		&i.Role,
+		&i.IdentityKey,
+		&i.ApprovalKey,
+	)
 	return i, err
 }
 
@@ -517,29 +576,46 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 }
 
 const listEnvelopes = `-- name: ListEnvelopes :many
-SELECT class, head, signature,
+SELECT sender_id, class, number, head, signature,
     (CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END)::bytea AS ciphertext
 FROM remote_envelopes
-WHERE owner_grn = $1 AND recipient_id = $2 AND (class = 'kept' OR ends_at IS NULL OR ends_at > now())
+WHERE owner_grn = $1 AND recipient_id = $2
+    AND (class = 'kept' OR ends_at IS NULL OR ends_at > now())
+    AND (sender_id, class, number) > ($3::bytea, $4::text, $5::bigint)
 ORDER BY sender_id, class, number
+LIMIT $6
 `
 
 type ListEnvelopesParams struct {
 	OwnerGrn    string
 	RecipientID []byte
+	AfterSender []byte
+	AfterClass  string
+	AfterNumber int64
+	Most        int32
 }
 
 type ListEnvelopesRow struct {
+	SenderID   []byte
 	Class      string
+	Number     int64
 	Head       []byte
 	Signature  []byte
 	Ciphertext []byte
 }
 
-// ListEnvelopes is what waits for a device: the envelopes whose time is
-// not over, and the heads of kept ones that ended, without a body.
+// ListEnvelopes is a page of what waits for a device, from after a
+// place on: the envelopes whose time is not over, and the heads of kept
+// ones that ended, without a body.
 func (q *Queries) ListEnvelopes(ctx context.Context, arg ListEnvelopesParams) ([]ListEnvelopesRow, error) {
-	rows, err := q.db.Query(ctx, listEnvelopes, arg.OwnerGrn, arg.RecipientID)
+	rows, err := q.db.Query(ctx, listEnvelopes,
+		arg.OwnerGrn,
+		arg.RecipientID,
+		arg.AfterSender,
+		arg.AfterClass,
+		arg.AfterNumber,
+		arg.Most,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -548,7 +624,9 @@ func (q *Queries) ListEnvelopes(ctx context.Context, arg ListEnvelopesParams) ([
 	for rows.Next() {
 		var i ListEnvelopesRow
 		if err := rows.Scan(
+			&i.SenderID,
 			&i.Class,
+			&i.Number,
 			&i.Head,
 			&i.Signature,
 			&i.Ciphertext,
@@ -790,7 +868,8 @@ func (q *Queries) SetApprovalParts(ctx context.Context, arg SetApprovalPartsPara
 }
 
 const sweepApprovals = `-- name: SweepApprovals :exec
-DELETE FROM remote_approvals WHERE expires_at <= now()
+DELETE FROM remote_approvals WHERE owner_grn IN (
+    SELECT a.owner_grn FROM remote_approvals a WHERE a.expires_at <= now() FOR UPDATE SKIP LOCKED)
 `
 
 func (q *Queries) SweepApprovals(ctx context.Context) error {
@@ -800,9 +879,14 @@ func (q *Queries) SweepApprovals(ctx context.Context) error {
 
 const sweepEnvelopes = `-- name: SweepEnvelopes :exec
 DELETE FROM remote_envelopes
-WHERE (class <> 'kept' AND ends_at <= now()) OR (class = 'kept' AND ends_at <= now() - interval '30 days')
+WHERE (owner_grn, recipient_id, sender_id, class, number) IN (
+    SELECT e.owner_grn, e.recipient_id, e.sender_id, e.class, e.number FROM remote_envelopes e
+    WHERE (e.class <> 'kept' AND e.ends_at <= now()) OR (e.class = 'kept' AND e.ends_at <= now() - interval '30 days')
+    FOR UPDATE SKIP LOCKED)
 `
 
+// The sweep holds no list. It takes the rows it can have at once and
+// leaves those another write holds, so that it waits for none.
 func (q *Queries) SweepEnvelopes(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, sweepEnvelopes)
 	return err

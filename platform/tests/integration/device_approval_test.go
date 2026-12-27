@@ -54,6 +54,7 @@ func TestDeviceApproval_APartIsGivenOnceAndInTheOrderOfItsWay(t *testing.T) {
 	assert.Nil(t, held.Proof)
 
 	// By QR code the offers need no commitment.
+	id = remote.RandomID{2}
 	_, err = service.BeginApproval(ctx, ada, id, remote.WayQR)
 	require.NoError(t, err)
 	require.NoError(t, give(device.PartNewOffer, partOffer(3)))

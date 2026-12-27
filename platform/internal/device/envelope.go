@@ -38,14 +38,27 @@ type Sealed struct {
 	Number   int64
 	// Ends is nil for one without an end.
 	Ends *time.Time
+	// Ended is one whose end has passed as it is sent.
+	Ended bool
+}
+
+// Place is where an envelope stands in what waits for a device. The
+// zero one is before all of them.
+type Place struct {
+	From   remote.Hash
+	Class  remote.Class
+	Number int64
 }
 
 // Waiting is what waits for a device. A kept envelope that ended has no
 // ciphertext.
 type Waiting struct {
 	remote.Envelope
-	Class remote.Class
+	Place
 }
+
+// waitingPage is how many envelopes are read at once.
+const waitingPage = 200
 
 // Taken names an envelope its recipient took.
 type Taken struct {
@@ -112,20 +125,32 @@ func (s *Service) Send(ctx context.Context, owner grn.GRN, from remote.Hash, env
 	sealed := Sealed{Envelope: envelope, From: head.From, To: head.To, Class: head.Class, Number: head.Number}
 	if head.Until != 0 {
 		ends := time.UnixMilli(head.Until)
-		sealed.Ends = &ends
+		sealed.Ends, sealed.Ended = &ends, !ends.After(s.now())
 	}
 	return s.store.PutEnvelope(ctx, owner, sealed, func(box Box) error {
 		sender := remote.Device{IdentityKey: box.Sender.IdentityKey}
 		if err := envelope.CheckSignature(sender); err != nil {
 			return err
 		}
+		// No ciphertext of an ended one is kept, so it takes no room.
+		if sealed.Ended {
+			return nil
+		}
 		return box.room(sealed.Class, len(envelope.Ciphertext))
 	})
 }
 
-// Waiting answers what waits for owner's device id.
-func (s *Service) Waiting(ctx context.Context, owner grn.GRN, id remote.Hash) ([]Waiting, error) {
-	return s.store.Waiting(ctx, owner, id)
+// Waiting answers a page of what waits for owner's device id, from
+// after a place on, and the place the next one begins after, which is
+// nil where this is the last.
+func (s *Service) Waiting(
+	ctx context.Context, owner grn.GRN, id remote.Hash, after Place,
+) ([]Waiting, *Place, error) {
+	found, err := s.store.Waiting(ctx, owner, id, after, waitingPage)
+	if err != nil || len(found) < waitingPage {
+		return found, nil, err
+	}
+	return found, &found[len(found)-1].Place, nil
 }
 
 // Take deletes the envelopes owner's device id says it took. One that

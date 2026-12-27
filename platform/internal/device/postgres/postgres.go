@@ -43,7 +43,9 @@ func (s *Store) Begin(ctx context.Context, owner grn.GRN, first device.Entry, re
 		if err != nil {
 			return err
 		}
-		if found != (replaces != nil) || found && held.Last != *replaces {
+		// A list begun anew with its own first entry would lose what it
+		// removed.
+		if found != (replaces != nil) || found && (held.Last != *replaces || held.List == first.Hash) {
 			return device.ErrListMoved
 		}
 		if found {
@@ -98,7 +100,8 @@ func (s *Store) Append(
 }
 
 // keep writes the entry at sequence and what it does to the devices. A
-// removed device loses its key document and what waits for it.
+// removed device loses its key document, what waits for it and what it
+// sent.
 func keep(ctx context.Context, q *db.Queries, owner grn.GRN, sequence int64, entry device.Entry) error {
 	const op = "keep an entry of a list of devices"
 	who := owner.String()
@@ -130,7 +133,7 @@ func keep(ctx context.Context, q *db.Queries, owner grn.GRN, sequence int64, ent
 	if err := q.DeleteKeyDocument(ctx, db.DeleteKeyDocumentParams{OwnerGrn: who, DeviceID: id}); err != nil {
 		return pgxerr.Classify(err, op, nil, nil)
 	}
-	if err := q.DeleteWaiting(ctx, db.DeleteWaitingParams{OwnerGrn: who, RecipientID: id}); err != nil {
+	if err := q.DeleteWaiting(ctx, db.DeleteWaitingParams{OwnerGrn: who, DeviceID: id}); err != nil {
 		return pgxerr.Classify(err, op, nil, nil)
 	}
 	return nil

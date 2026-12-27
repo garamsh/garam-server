@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/device"
 	"github.com/garamsh/garam-server/platform/internal/device/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam/lib/grn"
@@ -14,7 +15,7 @@ import (
 // PutLeaving keeps the leaving judge makes of the list's entries as
 // that of the listed device id. It holds the list, so that the device
 // is not removed meanwhile. A released one loses what waits for the
-// device.
+// device and what it sent.
 func (s *Store) PutLeaving(
 	ctx context.Context, owner grn.GRN, id remote.Hash, released bool,
 	judge func(entries []remote.Signed) (remote.Signed, error),
@@ -40,7 +41,7 @@ func (s *Store) PutLeaving(
 		if !released {
 			return nil
 		}
-		if err := q.DeleteWaiting(ctx, db.DeleteWaitingParams{OwnerGrn: owner.String(), RecipientID: id[:]}); err != nil {
+		if err := q.DeleteWaiting(ctx, db.DeleteWaitingParams{OwnerGrn: owner.String(), DeviceID: id[:]}); err != nil {
 			return pgxerr.Classify(err, op, nil, nil)
 		}
 		return nil
@@ -63,4 +64,15 @@ func signed(rows []db.ListReleasedLeavingsRow) []remote.Signed {
 		leavings[i] = remote.Signed{Document: row.Document, Signature: row.Signature}
 	}
 	return leavings
+}
+
+// ListedDevice answers owner's listed device id, or
+// device.ErrUnknownDevice.
+func (s *Store) ListedDevice(ctx context.Context, owner grn.GRN, id remote.Hash) (device.Device, error) {
+	row, err := db.New(s.pool).GetListedDevice(ctx, db.GetListedDeviceParams{OwnerGrn: owner.String(), DeviceID: id[:]})
+	if err != nil {
+		return device.Device{}, pgxerr.Classify(err, "read a device", device.ErrUnknownDevice, nil)
+	}
+	return device.Device{ID: remote.Hash(row.DeviceID), Kind: remote.Kind(row.Kind), Role: remote.Role(row.Role),
+		IdentityKey: row.IdentityKey, ApprovalKey: row.ApprovalKey}, nil
 }

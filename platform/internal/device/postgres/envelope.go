@@ -17,7 +17,8 @@ import (
 // PutEnvelope keeps an envelope where judge takes it and both its
 // devices are listed and did not leave. It holds the list, so that
 // neither is removed and the limits are counted once. A latest one with
-// a lower number than the one held is passed over.
+// a lower number than the one held is passed over. Of one that ended
+// already, the head of a kept one alone is kept.
 func (s *Store) PutEnvelope(
 	ctx context.Context, owner grn.GRN, sealed device.Sealed, judge func(device.Box) error,
 ) error {
@@ -34,6 +35,12 @@ func (s *Store) PutEnvelope(
 		}
 		if box.Recipient, err = present(ctx, q, owner, sealed.To); err != nil {
 			return err
+		}
+		if err := q.DeleteEndedOf(ctx, who); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
+		}
+		if err := q.DropEndedBodiesOf(ctx, who); err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
 		}
 		held, err := q.CountWaiting(ctx, db.CountWaitingParams{OwnerGrn: who, Class: string(sealed.Class),
 			RecipientID: sealed.To[:], SenderID: sealed.From[:], Number: sealed.Number, Host: box.Recipient.Role.Hosts()})
@@ -57,13 +64,20 @@ func (s *Store) PutEnvelope(
 				return pgxerr.Classify(err, op, nil, nil)
 			}
 		}
+		ciphertext := []byte(sealed.Ciphertext)
+		if sealed.Ended {
+			if sealed.Class != remote.ClassKept {
+				return nil
+			}
+			ciphertext = nil
+		}
 		var ends pgtype.Timestamptz
 		if sealed.Ends != nil {
 			ends = pgtype.Timestamptz{Time: *sealed.Ends, Valid: true}
 		}
 		err = q.PutEnvelope(ctx, db.PutEnvelopeParams{OwnerGrn: who, RecipientID: sealed.To[:], SenderID: sealed.From[:],
 			Class: string(sealed.Class), Number: sealed.Number, EndsAt: ends,
-			Head: sealed.Head, Signature: sealed.Signature, Ciphertext: sealed.Ciphertext})
+			Head: sealed.Head, Signature: sealed.Signature, Ciphertext: ciphertext})
 		if err != nil {
 			return pgxerr.Classify(err, op, nil, nil)
 		}
@@ -71,15 +85,21 @@ func (s *Store) PutEnvelope(
 	})
 }
 
-// Waiting answers what waits for owner's device id.
-func (s *Store) Waiting(ctx context.Context, owner grn.GRN, id remote.Hash) ([]device.Waiting, error) {
-	rows, err := db.New(s.pool).ListEnvelopes(ctx, db.ListEnvelopesParams{OwnerGrn: owner.String(), RecipientID: id[:]})
+// Waiting answers up to most of what waits for owner's device id, from
+// after a place on.
+func (s *Store) Waiting(
+	ctx context.Context, owner grn.GRN, id remote.Hash, after device.Place, most int32,
+) ([]device.Waiting, error) {
+	rows, err := db.New(s.pool).ListEnvelopes(ctx, db.ListEnvelopesParams{OwnerGrn: owner.String(),
+		RecipientID: id[:], AfterSender: after.From[:], AfterClass: string(after.Class), AfterNumber: after.Number,
+		Most: most})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list envelopes", nil, nil)
 	}
 	waiting := make([]device.Waiting, len(rows))
 	for i, row := range rows {
-		waiting[i] = device.Waiting{Class: remote.Class(row.Class),
+		waiting[i] = device.Waiting{
+			Place:    device.Place{From: remote.Hash(row.SenderID), Class: remote.Class(row.Class), Number: row.Number},
 			Envelope: remote.Envelope{Head: row.Head, Signature: row.Signature, Ciphertext: row.Ciphertext}}
 	}
 	return waiting, nil

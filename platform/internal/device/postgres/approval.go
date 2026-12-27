@@ -2,6 +2,9 @@ package postgres
 
 import (
 	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/garamsh/garam-server/platform/internal/device"
 	"github.com/garamsh/garam-server/platform/internal/device/postgres/db"
@@ -11,12 +14,23 @@ import (
 )
 
 // BeginApproval opens owner's approval under id, which ends 2 minutes
-// from now. The one before goes with its parts.
+// from now. The one before goes with its parts. One open under the same
+// ID is answered as it is.
 func (s *Store) BeginApproval(
 	ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way,
 ) (device.Approval, error) {
-	row, err := db.New(s.pool).BeginApproval(ctx,
+	q := db.New(s.pool)
+	row, err := q.BeginApproval(ctx,
 		db.BeginApprovalParams{OwnerGrn: owner.String(), ApprovalID: id[:], Way: string(way)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		row, err = q.GetOpenApproval(ctx, owner.String())
+		if err != nil {
+			return device.Approval{}, pgxerr.Classify(err, "begin an approval", device.ErrApprovalOver, nil)
+		}
+		if remote.RandomID(row.ApprovalID) != id {
+			return device.Approval{}, device.ErrApprovalOver
+		}
+	}
 	if err != nil {
 		return device.Approval{}, pgxerr.Classify(err, "begin an approval", nil, nil)
 	}

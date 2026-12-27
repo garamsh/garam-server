@@ -65,8 +65,9 @@ func (w talk) send(t *testing.T, from remoteDevice, envelope remote.Envelope) er
 
 func (w talk) waiting(t *testing.T, id remote.Hash) []device.Waiting {
 	t.Helper()
-	found, err := w.service.Waiting(t.Context(), w.ada, id)
+	found, next, err := w.service.Waiting(t.Context(), w.ada, id, device.Place{})
 	require.NoError(t, err)
+	require.Nil(t, next)
 	return found
 }
 
@@ -100,7 +101,7 @@ func TestDeviceEnvelope_IsKeptOnlyFromItsSenderToAListedDevice(t *testing.T) {
 	waiting := w.waiting(t, w.pc.object.ID())
 	require.Len(t, waiting, 1)
 	assert.Equal(t, good, waiting[0].Envelope)
-	others, err := w.service.Waiting(t.Context(), w.bob, w.pc.object.ID())
+	others, _, err := w.service.Waiting(t.Context(), w.bob, w.pc.object.ID(), device.Place{})
 	require.NoError(t, err)
 	assert.Empty(t, others)
 }

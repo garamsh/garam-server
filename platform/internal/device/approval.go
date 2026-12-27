@@ -56,14 +56,19 @@ var (
 )
 
 // BeginApproval opens owner's approval under id. The one that was open
-// before is over.
+// before is over. Begun again as it is open, it is answered with its
+// parts, and by another way it is ErrPartGiven.
 func (s *Service) BeginApproval(
 	ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way,
 ) (Approval, error) {
 	if way != remote.WayQR && way != remote.WayNumbers {
 		return Approval{}, ErrWay
 	}
-	return s.store.BeginApproval(ctx, owner, id, way)
+	begun, err := s.store.BeginApproval(ctx, owner, id, way)
+	if err == nil && begun.Way != way {
+		return Approval{}, ErrPartGiven
+	}
+	return begun, err
 }
 
 // OpenApproval answers owner's open approval, or ErrNoApproval.
@@ -92,19 +97,23 @@ func (s *Service) GivePart(
 func (a Approval) with(part Part, value PartValue) (Approval, error) {
 	switch part {
 	case PartCommitment:
-		return a, once(&a.Commitment, value)
+		err := once(&a.Commitment, value)
+		return a, err
 	case PartProof:
-		return a, once(&a.Proof, value)
+		err := once(&a.Proof, value)
+		return a, err
 	case PartListedOffer:
 		if a.Way == remote.WayNumbers && a.Commitment == nil {
 			return a, ErrPartOrder
 		}
-		return a, onceOffer(&a.ListedOffer, value)
+		err := onceOffer(&a.ListedOffer, value)
+		return a, err
 	case PartNewOffer:
 		if a.Way == remote.WayNumbers && a.ListedOffer == nil {
 			return a, ErrPartOrder
 		}
-		return a, onceOffer(&a.NewOffer, value)
+		err := onceOffer(&a.NewOffer, value)
+		return a, err
 	}
 	return a, ErrPartForm
 }
