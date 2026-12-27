@@ -316,6 +316,12 @@ and so is whether a folder is looked at as cards or a list
 ([garam ADR-0440](https://github.com/garamsh/garam/blob/eb7b15fe954e8c199b16935c7a5f82b34d4d9a46/docs/architecture/adr/0440-a-folder-opens-as-cards-that-draw-what-is-in-them-on-the-screen-that-shows-them.md)).
 A card of a page inside shows its first words, read by the page's GET
 once the card is on screen.
+The Cowork's pages and lists, chat, the Inbox, teams and skills are
+drawn again from the tab's memory when gone back to and read anew
+behind, and that memory is dropped on a loss of access, at signing out
+and where the organization changes
+([ADR-0442](./adr/0442-a-screen-shown-before-is-drawn-again-from-the-tabs-memory-and-read-anew-behind.md)).
+A page's view and its open history are in its address.
 The top folders are the parts of the Cowork menu. Their order, which are
 folded or hidden, and the person's favorites are that person's
 preferences in the organization, read and patched at `/me/preferences`
@@ -341,7 +347,9 @@ in 120 ms, which `src/app/overlays.css` is authoritative for. A menu
 click keeps the screen on show: the organization's sections, Home and
 the store have no loading boundary, a console link prefetches its route
 whole on intent, and `_components/refresh-behind.tsx` reads each screen
-again once it opens; a detail page keeps a skeleton in its own shape. A
+again once it opens, at most once a minute on the remembered screens
+below; a detail page, a Cowork page, an open conversation and the Inbox
+keep a skeleton in their own shape. A
 screen's title is 28px at 700 (ADR-0358). Each entry's
 row opens its page, and the one entry that holds the page on screen is
 unfolded, no other

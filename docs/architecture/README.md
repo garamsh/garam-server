@@ -3302,6 +3302,10 @@ ADRs:
   — a browser keeps only a person's unsaved writing on a page, sealed
   under a key the server gives that person alone, for seven days at
   most; accepted, not built
+- [0442](./adr/0442-a-screen-shown-before-is-drawn-again-from-the-tabs-memory-and-read-anew-behind.md)
+  — a screen shown before is drawn again from the tab's memory and read
+  anew behind, and dropped at once on a loss of access or a change of
+  account or organization; amends 0358 decision 3; accepted, built
 - [0443](./adr/0443-the-landing-and-download-pages-have-an-address-per-language-and-their-own-address-still-follows-the-browser.md)
   — `/en`, `/ko` and the same before `/download` are served in the
   language they name, beside the unprefixed addresses, which follow the
