@@ -63,8 +63,8 @@ in how the desktop app is shown.
   landing drew.
 - The pinned part is reported as a page that will not scroll, or its
   sentences are passed before they are read.
-- The landing's first paint or layout shift is measured worse than the
-  screenshot's was.
+- The landing's first paint is measured later than the screenshot's
+  was, or its layout shift passes 0.1.
 
 ## Rejected alternatives
 

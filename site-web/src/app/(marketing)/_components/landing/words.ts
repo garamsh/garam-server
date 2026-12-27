@@ -130,11 +130,11 @@ export const WORDS: Record<Locale, Words> = {
       rules: [
         {
           title: "조직의 봇은 조직이 정합니다",
-          body: "조직의 봇이 접속할 사이트와 대화할 사람을 제한할 수 있습니다. 조직이 막은 것은 봇 설정보다 먼저입니다.",
+          body: "조직의 봇이 접속할 사이트와 대화할 사람을 제한할 수 있습니다. 조직이 차단한 권한은 봇 설정으로 풀 수 없습니다.",
         },
         {
-          title: "바뀐 것과 막힌 것이 남습니다",
-          body: "누가 권한 규칙을 바꿨는지, 최근 90일에 어떤 요청이 거절됐는지 조직 관리자가 볼 수 있습니다.",
+          title: "바뀐 것과 차단된 것이 남습니다",
+          body: "누가 권한 규칙을 바꿨는지, 최근 90일에 어떤 요청이 차단됐는지 조직 관리자가 볼 수 있습니다.",
         },
       ],
     },
@@ -247,11 +247,11 @@ export const WORDS: Record<Locale, Words> = {
       rules: [
         {
           title: "The organization governs its bots",
-          body: "You can limit the sites an organization’s bots reach and who can chat with them. What the organization blocks overrides a bot’s own settings.",
+          body: "You can limit the sites an organization’s bots reach and who can chat with them. A bot’s settings cannot lift what the organization blocks.",
         },
         {
-          title: "Changes and refusals are recorded",
-          body: "Administrators can see who changed permission rules, and which requests were refused in the last 90 days.",
+          title: "Changes and blocks are recorded",
+          body: "Administrators can see who changed permission rules, and which requests were blocked in the last 90 days.",
         },
       ],
     },

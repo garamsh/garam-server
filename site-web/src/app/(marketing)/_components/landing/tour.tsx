@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 
 import { DownloadButton } from "../download-button";
 import { AppWindow } from "./app-window";
@@ -47,6 +53,31 @@ function useBeat() {
   return { track, beat };
 }
 
+/**
+ * Keeps the pinned app's chat where a chat that had only what has come so
+ * far would stand: at its top while that fits, then at its end. What is
+ * still to come holds its height unseen, and the chat moves by a transform,
+ * so nothing is laid out again as the screen is scrolled.
+ */
+function useChatOffset(lens: RefObject<HTMLDivElement | null>, t: number) {
+  useLayoutEffect(() => {
+    const log = lens.current?.querySelector<HTMLElement>(".log");
+    const chat = log?.firstElementChild as HTMLElement | null | undefined;
+    if (!log || !chat) return;
+    const place = () => {
+      const next = chat.querySelector<HTMLElement>(":scope > .grow:not(.v)");
+      const padding = parseFloat(getComputedStyle(chat).paddingBottom) || 0;
+      const full = chat.offsetHeight;
+      const come = next ? next.offsetTop + padding : full;
+      const room = log.clientHeight;
+      chat.style.translate = `0 ${Math.max(0, full - room) - Math.max(0, come - room)}px`;
+    };
+    place();
+    // The height changes once more when the fonts arrive.
+    void document.fonts?.ready.then(place);
+  }, [lens, t]);
+}
+
 function DownloadAction({ words, href }: { words: Words; href: string }) {
   return (
     <div className="go">
@@ -69,9 +100,11 @@ function DownloadAction({ words, href }: { words: Words; href: string }) {
  */
 export function LandingTour({ words, href }: { words: Words; href: string }) {
   const { track, beat } = useBeat();
+  const lens = useRef<HTMLDivElement>(null);
   // Before the work begins the finished screen stands whole.
   const t = beat < 0 ? 3.95 : BEATS[beat];
   const step = beat < 0 ? -1 : Math.min(3, Math.floor(t));
+  useChatOffset(lens, t);
   const view =
     step < 0 ? "h" : t < 0.42 ? "0" : String(step === 0 ? 1 : step + 1);
   return (
@@ -113,7 +146,7 @@ export function LandingTour({ words, href }: { words: Words; href: string }) {
           ))}
         </div>
         <div className="stage" data-view={view}>
-          <div className="lens">
+          <div className="lens" ref={lens}>
             <div className="box">
               <AppWindow words={words.app} t={t} />
             </div>

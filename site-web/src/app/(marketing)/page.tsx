@@ -43,7 +43,7 @@ export default async function LandingPage() {
   const download = languageAddress("/download", address);
   const { company, last } = words;
   return (
-    <div className="break-keep">
+    <div className="text-[17px] leading-[1.6] break-keep">
       <LandingTour words={words} href={download} />
       <section className="bg-(--landing-deep) py-[clamp(80px,10vw,170px)] text-(--landing-on-deep)">
         <div className={WRAP}>
