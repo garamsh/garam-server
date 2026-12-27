@@ -50,9 +50,9 @@ const (
 	// emailCodeMailTimeout bounds the mail service's part of the request
 	// for a code.
 	emailCodeMailTimeout = 20 * time.Second
-	// passwordResetMailTimeout bounds it for the mail that tells of a
-	// change that is made already.
-	passwordResetMailTimeout = 5 * time.Second
+	// changeMailTimeout bounds it for a mail that tells of a change that is
+	// made already.
+	changeMailTimeout = 5 * time.Second
 )
 
 // RequestEmailCode mails a code to an address. It reads nothing of
@@ -158,7 +158,7 @@ func (s *Server) VerifyEmailCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.useCode(r, v, body.Code, func(g grn.GRN) authn.Opening {
-		return authn.OpenBrowser(token, authn.NewSession(g, s.cfg.SessionTTL))
+		return authn.OpenBrowser(token, s.newSession(g, authn.SignInEmail))
 	})
 	if err != nil {
 		writeError(w, err)
@@ -167,6 +167,7 @@ func (s *Server) VerifyEmailCode(w http.ResponseWriter, r *http.Request) {
 	identify(r, u)
 	s.setCookie(w, sessionCookie, token, s.cfg.SessionTTL)
 	s.keepBrowser(w, r, authn.EmailSignIn(v.address))
+	s.keepAddress(w, r, token, v.address.Mailbox())
 	status := http.StatusCreated
 	if v.nickname == "" {
 		status = http.StatusOK
@@ -187,8 +188,9 @@ func (s *Server) useCode(r *http.Request, v verification, code string,
 		do = s.resetPassword
 	}
 	u, err := do(r.Context(), v, open)
-	if err != nil && (errors.Is(err, authn.ErrAccountExists) || errors.Is(err, authn.ErrAccountAbsent) ||
-		errors.Is(err, user.ErrAccountErasing)) {
+	var elsewhere *authn.ErrAccountElsewhere
+	if err != nil && (errors.As(err, &elsewhere) || errors.Is(err, authn.ErrAccountExists) || errors.Is(err, authn.ErrAccountAbsent) ||
+		errors.Is(err, authn.ErrAddressAddedRecently) || errors.Is(err, user.ErrAccountErasing)) {
 		s.giveBackTry(r, v.flow)
 	}
 	return u, err
@@ -202,10 +204,14 @@ type verification struct {
 	// nickname names the account to make, and is empty where the password
 	// of the one there is is replaced.
 	nickname string
+	// separate says the person wants an account of its own though others
+	// have the address.
+	separate bool
 }
 
 func readVerification(body apigen.EmailCodeVerification) (verification, error) {
-	v := verification{flow: authn.EmailFlow(body.Flow), password: authn.Password(body.Password)}
+	v := verification{flow: authn.EmailFlow(body.Flow), password: authn.Password(body.Password),
+		separate: body.Separate != nil && *body.Separate}
 	var err error
 	if v.address, err = mail.ParseAddress(body.Email); err != nil {
 		return v, err
@@ -225,9 +231,20 @@ func readVerification(body apigen.EmailCodeVerification) (verification, error) {
 	return v, nil
 }
 
+// elsewhere refuses v with *authn.ErrAccountElsewhere where accounts that
+// are signed in to another way have its address. Its code was right, so
+// its person is told how.
+func (s *Server) elsewhere(ctx context.Context, v verification) error {
+	kinds, err := s.signIns.KindsOf(ctx, mail.HashOf(v.address))
+	if err != nil || len(kinds) == 0 {
+		return err
+	}
+	return &authn.ErrAccountElsewhere{Kinds: kinds}
+}
+
 // signUpWithEmail makes v's account and the session of open, or answers
-// authn.ErrAccountExists. The address is verified, so an invitation mailed
-// to it admits the account.
+// authn.ErrAccountExists, or *authn.ErrAccountElsewhere. The address is
+// verified, so an invitation mailed to it admits the account.
 func (s *Server) signUpWithEmail(ctx context.Context, v verification,
 	open func(grn.GRN) authn.Opening) (*user.User, error) {
 	signIn := authn.EmailSignIn(v.address)
@@ -239,6 +256,11 @@ func (s *Server) signUpWithEmail(ctx context.Context, v verification,
 		}
 		return nil, err
 	}
+	if !v.separate {
+		if err := s.elsewhere(ctx, v); err != nil {
+			return nil, err
+		}
+	}
 	verifier, err := authn.NewVerifier(v.password)
 	if err != nil {
 		return nil, err
@@ -247,7 +269,7 @@ func (s *Server) signUpWithEmail(ctx context.Context, v verification,
 	if err != nil {
 		return nil, err
 	}
-	u, verified := user.New(g, v.nickname), mail.HashOf(v.address)
+	u, verified := user.New(g, v.nickname), authn.VerifiedAddress{Hash: mail.HashOf(v.address), Vouched: true}
 	err = s.emailSignUp.Codes.SignUp(ctx, v.flow, v.address,
 		authn.Account{User: u, SignIn: signIn, Verifier: verifier, Address: &verified}, open(g))
 	if errors.Is(err, authn.ErrSignInTaken) {
@@ -257,14 +279,27 @@ func (s *Server) signUpWithEmail(ctx context.Context, v verification,
 }
 
 // resetPassword replaces the password of the account v's address has and
-// makes the session of open, or answers authn.ErrAccountAbsent.
+// makes the session of open, or answers authn.ErrAccountAbsent, or
+// *authn.ErrAccountElsewhere where the accounts that have the address have
+// no password for it, or authn.ErrAddressAddedRecently.
 func (s *Server) resetPassword(ctx context.Context, v verification,
 	open func(grn.GRN) authn.Opening) (*user.User, error) {
 	u, err := s.accountToOpen(ctx, authn.EmailSignIn(v.address))
 	if errors.Is(err, authn.ErrSignInNotFound) {
+		if err := s.elsewhere(ctx, v); err != nil {
+			return nil, err
+		}
 		return nil, authn.ErrAccountAbsent
 	}
 	if err != nil {
+		return nil, err
+	}
+	// Before the verifier is derived, as in signUpWithEmail. Reset decides.
+	ways, err := s.signIns.List(ctx, u.GRN)
+	if err != nil {
+		return nil, err
+	}
+	if err := authn.CheckReset(ways, time.Now()); err != nil {
 		return nil, err
 	}
 	fresh, err := authn.NewVerifier(v.password)
@@ -297,24 +332,29 @@ func (s *Server) giveBackTry(r *http.Request, flow authn.EmailFlow) {
 }
 
 // tellPasswordReset mails address that its account's password was
-// replaced. The change stands whether or not the mail goes. An address
-// that bounced is not mailed: the code that was just used reached it, so
-// it was suppressed since.
+// replaced.
 func (s *Server) tellPasswordReset(r *http.Request, address mail.Address) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), passwordResetMailTimeout)
+	s.tellByMail(r, address, func(at time.Time) (mail.Message, error) { return passwordResetMessage(address, at) })
+}
+
+// tellByMail mails address of a change that was made just now, which
+// stands whether or not the mail goes. An address nothing is sent to again
+// is not mailed.
+func (s *Server) tellByMail(r *http.Request, address mail.Address, message func(at time.Time) (mail.Message, error)) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), changeMailTimeout)
 	defer cancel()
 	err := func() error {
 		suppressed, err := s.emailSignUp.Suppressions.Suppressed(ctx, mail.HashOf(address))
 		if err != nil || suppressed {
 			return err
 		}
-		m, err := passwordResetMessage(address, time.Now().UTC())
+		m, err := message(time.Now().UTC())
 		if err != nil {
 			return err
 		}
 		return s.emailSignUp.Sender.Send(ctx, m)
 	}()
 	if err != nil {
-		slog.WarnContext(ctx, "password reset mail not sent", slog.String("error", err.Error()))
+		slog.WarnContext(ctx, "mail of an account's change not sent", slog.String("error", err.Error()))
 	}
 }

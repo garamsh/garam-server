@@ -396,7 +396,10 @@ func (i *Issuer) RedeemCode(ctx context.Context, req CodeRequest) (ClientTokens,
 		if err != nil {
 			return ClientTokens{}, err
 		}
-		session, err = i.flow.codes.OpenDevice(ctx, spent.User, client.ID, key, deviceName, spent.SignedInAt, tokens)
+		session, err = i.flow.codes.OpenDevice(ctx, spent.User, client.ID, key, deviceName, spent.SignedInAt, spent.SignedInBy, tokens)
+		if errors.Is(err, authn.ErrSignInNotFound) {
+			return ClientTokens{}, ErrInvalidGrant
+		}
 		if err != nil {
 			return ClientTokens{}, err
 		}

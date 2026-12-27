@@ -35,6 +35,8 @@ cowork_task_laters: user_grn
 device_authorizations: user_grn device_code_hash user_code_hash
     client_name decision
 group_members: member_grn
+held_sign_ins: token_hash kind value_hash former_grn nickname address_hash
+    return_path
 known_browsers: token_hash kind value_hash
 oauth_authorization_codes: code_hash client_id redirect_uri
     code_challenge nonce scope
@@ -69,8 +71,9 @@ remote_lists: owner_grn list_id hash
 remote_streams: owner_grn device_id
 sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
 sign_in_addresses: user_grn address_hash
+sign_in_grants: sealed_token
 team_mail: writer_grn for_grn holder_grn via_contact
-user_sign_ins: user_grn kind value_hash
+user_sign_ins: user_grn kind value_hash address_hash
 users: grn nickname preferences policies
 webhook_requests: signature event_sealed body_sealed
 webhooks: bot_grn secret_sealed
@@ -176,7 +179,7 @@ app_slugs: slug
 apps: grn slug org_grn name description visibility requested_actions
     instances delivery machine_operations issuer_audiences fixed_policies
     review_actions rejection_reason
-audit_account_events: change
+audit_account_events: change sign_in_kind
 audit_bot_reach_changes: org_grn bot_internet bot_hosts
 audit_change_events: org_grn change role_before role_after
 audit_connection_events: org_grn connection event
@@ -256,6 +259,7 @@ cowork_publications: org_grn token
 cowork_runs: outcome
 cowork_shares: role
 cowork_space_keys: org_grn
+device_authorizations: signed_in_by
 dpop_jtis: jkt jti
 dpop_nonces: nonce
 group_grants: group_grn resource_grn project_grn role
@@ -317,6 +321,7 @@ projects: grn org_grn name roles policies
 registered_bot_access_traces: id
 registered_bot_mail: id direction in_reply_to
 registered_bots: org_grn state isolation seat_grn
+sessions: signed_in_by
 sign_up_attempts: attempt_id
 store_files: role media_type
 store_order_messages: side kind

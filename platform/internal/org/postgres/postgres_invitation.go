@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -199,21 +200,20 @@ func (s *Store) CompleteInvitationClaim(ctx context.Context, inv *org.Invitation
 }
 
 // admitsAddress refuses ErrInvitationOtherAccount where inv was mailed
-// to an address and userGRN signs in with a verified address that is
-// another. A link invitation, and a user with no verified address,
+// to an address and userGRN signs in with verified addresses that are all
+// others. A link invitation, and a user with no verified address,
 // pass: nothing then names the mailbox the user holds.
 func admitsAddress(ctx context.Context, q *db.Queries, inv *org.Invitation, userGRN grn.GRN) error {
 	if inv.Email == nil {
 		return nil
 	}
-	held, err := q.SignInAddress(ctx, userGRN.String())
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
+	held, err := q.SignInAddresses(ctx, userGRN.String())
 	if err != nil {
-		return pgxerr.Classify(err, "read sign-in address", nil, nil)
+		return pgxerr.Classify(err, "read sign-in addresses", nil, nil)
 	}
-	if subtle.ConstantTimeCompare(held, inv.Email[:]) != 1 {
+	if len(held) > 0 && !slices.ContainsFunc(held, func(h []byte) bool {
+		return subtle.ConstantTimeCompare(h, inv.Email[:]) == 1
+	}) {
 		return org.ErrInvitationOtherAccount
 	}
 	return nil

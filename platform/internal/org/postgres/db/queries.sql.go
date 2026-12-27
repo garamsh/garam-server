@@ -2017,16 +2017,31 @@ func (q *Queries) SetOrgMemberRole(ctx context.Context, arg SetOrgMemberRolePara
 	return i, err
 }
 
-const signInAddress = `-- name: SignInAddress :one
-SELECT address_hash FROM sign_in_addresses WHERE user_grn = $1
+const signInAddresses = `-- name: SignInAddresses :many
+SELECT address_hash::bytea AS address_hash FROM user_sign_ins
+WHERE user_grn = $1 AND address_hash IS NOT NULL AND NOT address_relayed
 `
 
-// The verified address a user signs in with, as its hash (ADR-0359).
-func (q *Queries) SignInAddress(ctx context.Context, userGrn string) ([]byte, error) {
-	row := q.db.QueryRow(ctx, signInAddress, userGrn)
-	var address_hash []byte
-	err := row.Scan(&address_hash)
-	return address_hash, err
+// The addresses a user's ways to sign in verified, as hashes (ADR-0359).
+// One Apple gave is nobody's mailbox to invite.
+func (q *Queries) SignInAddresses(ctx context.Context, userGrn string) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, signInAddresses, userGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var address_hash []byte
+		if err := rows.Scan(&address_hash); err != nil {
+			return nil, err
+		}
+		items = append(items, address_hash)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const suspendOrgMember = `-- name: SuspendOrgMember :one

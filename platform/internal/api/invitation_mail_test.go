@@ -89,7 +89,7 @@ func mailFixture(t *testing.T) (*fixture, *fakeSender, fakeSuppressions, *http.C
 		Suppressions: suppressed,
 		Sends:        &fakeSends{taken: map[grn.GRN]int{}},
 		Console:      &url.URL{Scheme: "https", Host: "garam.sh"},
-	}).WithSignInAddresses(f.orgs)
+	})
 	return f, sender, suppressed, owner, slug
 }
 
@@ -276,8 +276,8 @@ func TestAcceptInvitation_AdmitsOnlyTheAccountTheAddressIsVerifiedFor(t *testing
 	ada := f.sessionCookieFor(t, "ada-sub", "Ada")
 	eve := f.sessionCookieFor(t, "eve-sub", "Eve")
 	adaHash, eveHash := addressHash(t, "ada@example.com"), addressHash(t, "eve@example.com")
-	require.NoError(t, f.orgs.RecordSignInAddress(testCtx(t), userGRNOf("ada-sub"), &adaHash))
-	require.NoError(t, f.orgs.RecordSignInAddress(testCtx(t), userGRNOf("eve-sub"), &eveHash))
+	f.orgs.setSignInAddress(userGRNOf("ada-sub"), &adaHash)
+	f.orgs.setSignInAddress(userGRNOf("eve-sub"), &eveHash)
 
 	token := invite(t, f, sender, owner, slug, "Ada@Example.com")
 	rec := f.do(t, "POST", "/invitations/"+token+"/accept", "", eve)
@@ -330,7 +330,6 @@ func TestAcceptInvitation_RefusesAnExpiredMailedLink(t *testing.T) {
 // forgets it.
 func TestOauthCallback_RecordsTheVerifiedAddress(t *testing.T) {
 	f := callbackFixture(t)
-	f.server.WithSignInAddresses(f.orgs)
 	f.provider.identity.VerifiedEmail = "Ada@Example.com"
 	require.NoError(t, f.states.Issue(testCtx(t), "state-1", time.Minute, signingUp))
 	require.Equal(t, http.StatusFound, f.callback(t, "state-1").Code)

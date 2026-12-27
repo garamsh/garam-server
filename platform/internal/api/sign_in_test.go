@@ -34,17 +34,18 @@ func signInBy(t *testing.T, f *fixture, provider string, form url.Values, langua
 
 // TestOauthCallback_AsksTheAgeOfWhoeverHasNoAccount: a first sign-in
 // whose login confirmed no age makes no user, no way to sign in and no
-// session, and lands on the register page with where it was to land. The
+// session: it is held with where it was to land, for the page that asks,
+// which finishes it. The
 // same sign-in with the age confirmed is the control, and afterwards the
 // account signs in without being asked.
 func TestOauthCallback_AsksTheAgeOfWhoeverHasNoAccount(t *testing.T) {
 	const request = "/api/oauth/authorize?client_id=desktop&state=s1&next=%2Fconsole"
 	for _, provider := range []string{"google", "apple"} {
 		for name, tc := range map[string]struct{ next, want string }{
-			"the console":              {"", "/register?age=required"},
-			"an invitation":            {"/console/invitations/tok-1", "/register?age=required&next=%2Fconsole%2Finvitations%2Ftok-1"},
-			"an authorization request": {request, "/register?age=required&continue=" + url.QueryEscape(request)},
-			"another site":             {"https://evil.example/", "/register?age=required"},
+			"the console":              {"", "/console"},
+			"an invitation":            {"/console/invitations/tok-1", "/console/invitations/tok-1"},
+			"an authorization request": {request, request},
+			"another site":             {"https://evil.example/", "/console"},
 		} {
 			t.Run(provider+" to "+name, func(t *testing.T) {
 				f, _ := newAppleFixture(t)
@@ -52,7 +53,9 @@ func TestOauthCallback_AsksTheAgeOfWhoeverHasNoAccount(t *testing.T) {
 
 				rec := signInBy(t, f, provider, url.Values{"next": {tc.next}}, "en")
 				require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
-				assert.Equal(t, tc.want, rec.Header().Get("Location"))
+				assert.Equal(t, "/register/finish", rec.Header().Get("Location"))
+				held := decodeBody[apigen.HeldSignIn](t, f.do(t, "GET", "/auth/held", "", cookieNamed(rec, "garam_held_sign_in")))
+				assert.Equal(t, tc.want, held.Next)
 				assert.Nil(t, sessionCookie(rec.Result()))
 				for _, spent := range []string{"garam_oauth_state", "garam_oauth_verifier", "garam_oauth_nickname"} {
 					if c := cookieNamed(rec, spent); assert.NotNil(t, c, spent) {
@@ -82,7 +85,7 @@ func TestLogin_StartedByGetConfirmsNoAge(t *testing.T) {
 	login := f.do(t, "GET", "/auth/login/google?ageConfirmed=true", "")
 	require.Equal(t, http.StatusFound, login.Code)
 	rec := f.callback(t, cookieNamed(login, "garam_oauth_state").Value)
-	assert.Equal(t, "/register?age=required", rec.Header().Get("Location"))
+	assert.Equal(t, "/register/finish", rec.Header().Get("Location"))
 	assert.Empty(t, f.users.byID)
 }
 

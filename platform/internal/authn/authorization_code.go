@@ -42,6 +42,8 @@ type SpentCode struct {
 	// SignedInAt is when the person signed in: the ID token's
 	// auth_time.
 	SignedInAt time.Time
+	// SignedInBy is the way they came by, as Session has it.
+	SignedInBy SignInKind
 }
 
 // AuthorizationCodeStore persists authorization codes by their hash,
@@ -64,5 +66,5 @@ type AuthorizationCodeStore interface {
 	// 8). deviceName is what the client said it runs on, empty where it
 	// said nothing.
 	OpenDevice(ctx context.Context, user grn.GRN, client, key, deviceName string, signedIn time.Time,
-		tokens CLITokens) (*Session, error)
+		signedInBy SignInKind, tokens CLITokens) (*Session, error)
 }
