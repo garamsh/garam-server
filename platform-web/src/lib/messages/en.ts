@@ -34,7 +34,7 @@ import { registeredBotsEn } from "./registered-bots.en";
 import { shellEn } from "./shell.en";
 import { seatsEn } from "./seats.en";
 import { skillsEn } from "./skills.en";
-import { sharedEn } from "./shared.en";
+import { componentsEn } from "./components.en";
 
 /** Every word of the console that is worded through the catalogue. */
 export const en = {
@@ -45,7 +45,7 @@ export const en = {
   ...registeredBotsEn,
   ...seatsEn,
   ...skillsEn,
-  ...sharedEn,
+  ...componentsEn,
   ...prefsEn,
   ...botProfileEn,
   ...chatEn,
