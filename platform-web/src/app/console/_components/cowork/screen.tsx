@@ -5,7 +5,6 @@ import { Blocks } from "@garam/design/cowork/blocks/blocks.tsx";
 import { Collection } from "@garam/design/cowork/collection/collection.tsx";
 import { fromMarkdown } from "@garam/design/cowork/editor/markdown.ts";
 import { CoworkProvider } from "@garam/design/cowork/env/env.tsx";
-import { useShownView } from "@garam/design/cowork/collection/use-shown-view.ts";
 import { History } from "@garam/design/cowork/history/history.tsx";
 import { useVersions } from "@garam/design/cowork/history/use-versions.ts";
 import { LeaveDialog } from "@garam/design/cowork/page/leave-dialog.tsx";
@@ -77,6 +76,7 @@ import { useShellCowork } from "./report";
 import { accessOf, holderOf, type OwnAccess, useOwnAccess } from "./access";
 import { CanvasSection } from "./canvas-editor";
 import { CanvasView } from "./canvas-view";
+import { useAddressedHistory, useAddressedView } from "./address";
 import { ClosedPage } from "./closed-page";
 import { useCommentEnv, useGoToComment, useOpenAt } from "./comment-env";
 import { useCoworkEnv, useFormatWords } from "./env";
@@ -320,7 +320,7 @@ function Screen({
   const [items, setItems] = useState<Page[]>([]);
   const [days, setDays] = useState<Days>();
   const [columns, setColumns] = useState<string[]>();
-  const [history, setHistory] = useState(false);
+  const history = useAddressedHistory();
   const [exporting, setExporting] = useState(false);
   const [preview, setPreview] = useState<Version | null>(null);
   // The page whose pages are being searched.
@@ -350,7 +350,7 @@ function Screen({
     [],
   );
 
-  const versions = useVersions(port, id, history, notify, live.adopt);
+  const versions = useVersions(port, id, history.open, notify, live.adopt);
 
   const sharingWrites = useSharingWrites(
     port,
@@ -379,7 +379,7 @@ function Screen({
     !!skills.data &&
     (wires.find((w) => w.id === live.page?.parent)?.reserved === "skills" ||
       skills.data.items.some((one) => one.id === id));
-  const { view, picked, showView } = useShownView(live.page);
+  const { view, picked, showView } = useAddressedView(live.page);
   // A saved template is offered on a blank page where the page made of it
   // can be: under the parent it has, or at the top. A template offers
   // none, since it would take the new template's place.
@@ -1037,7 +1037,7 @@ function Screen({
         preview={preview}
         openHistory={(restoreFocus) => {
           focusBack.current = restoreFocus;
-          setHistory(true);
+          history.show();
         }}
         closePreview={() => setPreview(null)}
         templates={[
@@ -1290,9 +1290,9 @@ function Screen({
       />
       <History
         key={id}
-        open={history}
+        open={history.open}
         close={() => {
-          setHistory(false);
+          history.close();
           setPreview(null);
         }}
         closed={() => focusBack.current()}

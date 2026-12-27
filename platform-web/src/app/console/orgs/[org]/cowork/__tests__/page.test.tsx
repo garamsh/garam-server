@@ -33,7 +33,8 @@ vi.mock("@/lib/locale-server", () => ({
 }));
 vi.mock("next/link", () => import("@/testing/next-link"));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
+  useSearchParams: (await import("@/testing/address")).useSearchParams,
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
