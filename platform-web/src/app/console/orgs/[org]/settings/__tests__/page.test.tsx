@@ -282,3 +282,98 @@ describe("organization settings", () => {
     ).rejects.toThrow("NEXT_REDIRECT:/auth/sign-in");
   });
 });
+
+describe("where the organization's bots can go", () => {
+  function serveReach(botInternet: "open" | "listed", botHosts: string[]) {
+    const sent: unknown[] = [];
+    const organization = { ...acme, botInternet, botHosts };
+    server.use(
+      http.get(ORG, () => HttpResponse.json(organization)),
+      http.patch(ORG, async ({ request }) => {
+        const body = (await request.json()) as object;
+        sent.push(body);
+        return HttpResponse.json({ ...organization, ...body });
+      }),
+    );
+    return sent;
+  }
+
+  const region = () => screen.queryByRole("region", { name: REACH });
+  const REACH = "Where bots can go";
+
+  async function open() {
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+    return within(screen.getByRole("region", { name: REACH }));
+  }
+
+  it("is left out of a garam that has no such setting", async () => {
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+
+    expect(region()).toBeNull();
+  });
+
+  it("is left out for who may not change the organization", async () => {
+    serveReach("open", []);
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:org.update" ? "deny" : "allow",
+      ),
+    );
+    await renderServerComponent(OrgSettingsPage(params("acme")));
+
+    expect(region()).toBeNull();
+  });
+
+  it("saves the typed list only when pressed", async () => {
+    const sent = serveReach("open", []);
+    const user = userEvent.setup();
+    const section = await open();
+
+    await user.click(
+      section.getByRole("radio", { name: "Listed addresses only" }),
+    );
+    await user.type(
+      section.getByRole("textbox", { name: "Addresses" }),
+      "GitHub.com{Enter}registry.npmjs.org{Enter}github.com",
+    );
+    expect(sent).toEqual([]);
+    await user.click(section.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() =>
+      expect(sent).toEqual([
+        {
+          botInternet: "listed",
+          botHosts: ["github.com", "registry.npmjs.org"],
+        },
+      ]),
+    );
+  });
+
+  it("names what is not a domain name and does not save", async () => {
+    const sent = serveReach("listed", ["github.com"]);
+    const user = userEvent.setup();
+    const section = await open();
+
+    await user.type(
+      section.getByRole("textbox", { name: "Addresses" }),
+      "{Enter}https://example.com",
+    );
+
+    expect(section.getByRole("alert")).toHaveTextContent("https://example.com");
+    expect(section.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(sent).toEqual([]);
+  });
+
+  it("opens the internet again and leaves the list kept", async () => {
+    const sent = serveReach("listed", ["github.com"]);
+    const user = userEvent.setup();
+    const section = await open();
+
+    await user.click(
+      section.getByRole("radio", { name: "The whole internet" }),
+    );
+    await user.click(section.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() => expect(sent).toEqual([{ botInternet: "open" }]));
+  });
+});

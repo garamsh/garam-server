@@ -65,7 +65,7 @@ func TestWithDefaultAgentAuth_GivesAnOrganizationsNewBotAnAPIKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, personal, raw, "a person's bot is no organization's")
 
-	class := []byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"WorkspaceClass","metadata":{"namespace":"team-a","name":"c"},"spec":{}}`)
+	class := []byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Workspace","metadata":{"namespace":"team-a","name":"c"},"spec":{}}`)
 	raw, err = bot.WithDefaultAgentAuth(org, class)
 	require.NoError(t, err)
 	assert.Equal(t, class, raw)

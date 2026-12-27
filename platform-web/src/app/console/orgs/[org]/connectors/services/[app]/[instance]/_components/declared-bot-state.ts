@@ -86,6 +86,7 @@ function runningState(
   }
   const detail = message ? `${reason}: ${message}` : reason;
   if (reason === "BotInvalid") return { ...setupFailed(place, t), detail };
+  if (reason === "NotFromGaram") return { ...notFromGaram(t), detail };
   if (reason === "Starting" || reason === "WaitingForControllerTrust") {
     return {
       ...botStatus("starting", t),
@@ -133,6 +134,7 @@ export function availabilityState(
   }
   if (status === "False") {
     if (reason === "BotInvalid") return setupFailed(place, t);
+    if (reason === "NotFromGaram") return notFromGaram(t);
     if (reason === "Stopped") {
       return {
         ...botStatus("stopped", t),
@@ -189,6 +191,15 @@ export function availabilityState(
         : t("apps.declared.unreadable", { place }),
     // A stale report says nothing of why the bot would not answer.
     answers: reason === "ReportStale",
+  };
+}
+
+/** A bot its cluster runs none of, garam not having made it (STA-2). */
+function notFromGaram(t: Translate): DeclaredBotState {
+  return {
+    ...botStatus("stopped", t),
+    sentence: t("apps.declared.notFromGaram"),
+    answers: false,
   };
 }
 

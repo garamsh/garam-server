@@ -33,9 +33,6 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
     "{model} 모델은 이제 쓸 수 없습니다. 다른 모델을 골라 저장하세요.",
   "orgBots.modelHintAny": "비우면 엔진의 기본 모델입니다.",
   "orgBots.route": "모델 경로",
-  "orgBots.workspaceClass": "워크스페이스 클래스",
-  "orgBots.workspaceClassHint":
-    "봇의 엔진이 돌아가는 워크스페이스의 클래스로, 클러스터가 부르는 이름입니다.",
   "orgBots.routeHint":
     "봇이 이 클러스터에서 키로 모델에 닿을 경로입니다. garam은 경로를 이름으로만 알고 키는 모릅니다.",
   "orgBots.submit": "봇 만들기",
@@ -48,7 +45,7 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.editSave": "저장",
   "orgBots.editSaving": "저장 중…",
   "orgBots.editSaved": "저장했습니다.",
-  "orgBots.editInvalid": "모델과 모델 경로를 확인하세요.",
+  "orgBots.editInvalid": "모델, 모델 경로, 크기를 확인하세요.",
   "orgBots.editConflict":
     "다른 사람이 이 봇을 고쳤습니다. 저장하지 않았습니다. 다시 읽고 고치세요.",
   "orgBots.editReload": "다시 읽기",
@@ -64,4 +61,13 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "bots.where": "실행 위치",
   "bots.works": "{name}의 하는 일 {count}개 펼치기",
   "bots.worksFold": "{name}의 하는 일 접기",
+  "orgBots.sizeSection": "컴퓨터 크기",
+  "orgBots.sizeCpu": "CPU 코어",
+  "orgBots.sizeCpuHint": "예: 2, 500m",
+  "orgBots.sizeMemory": "메모리",
+  "orgBots.sizeMemoryHint": "예: 4Gi",
+  "orgBots.sizeDisk": "저장 공간",
+  "orgBots.sizeDiskHint":
+    "예: 20Gi. 줄일 수 없습니다. 늘리기는 클러스터가 지원할 때만 됩니다.",
+  "orgBots.sizeDefault": "클러스터의 기본값",
 };

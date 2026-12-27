@@ -67,13 +67,12 @@ func botTokenHashes(t *testing.T, p *pgxpool.Pool) []string {
 	return out
 }
 
-// workspaceClass is an interface-1 WorkspaceClass named name, a kind
-// that places no bot.
-func workspaceClass(t *testing.T, name string) bot.DeclaredObject {
+// workspaceObject is an interface-1 Workspace named name, a kind that
+// places no bot.
+func workspaceObject(t *testing.T, name string) bot.DeclaredObject {
 	t.Helper()
-	o, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"WorkspaceClass",
-		"metadata":{"namespace":"team-a","name":"` + name + `"},
-		"spec":{"provider":"sandbox","resources":{"cpu":2,"memory":"4Gi","disk":"20Gi"}}}`))
+	o, err := bot.ParseDeclaredObject([]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Workspace",
+		"metadata":{"namespace":"team-a","name":"` + name + `"},"spec":{}}`))
 	require.NoError(t, err)
 	return o
 }
@@ -95,7 +94,7 @@ func TestBotTokens_OnlyALiveBotDeclarationOfTheRecordPlacesABot(t *testing.T) {
 		object bot.DeclaredObject
 	}{
 		{a.g, "live", object(t, "a")}, {a.g, "gone", object(t, "b")}, {other.g, "theirs", object(t, "c")},
-		{a.g, "wsclass", workspaceClass(t, "small")},
+		{a.g, "workspace", workspaceObject(t, "small")},
 	} {
 		_, _, err := s.Declare(ctx, d.on, d.id, d.object)
 		require.NoError(t, err)
@@ -113,7 +112,7 @@ func TestBotTokens_OnlyALiveBotDeclarationOfTheRecordPlacesABot(t *testing.T) {
 	assert.Equal(t, "live", kept.declaration, "the hash is kept, never the value")
 	assert.Equal(t, liveKey(t, apppg.New(p), a.g, connectorKeys(t)[0]).ID, kept.key, "under the key the actor's token rests on")
 
-	for _, id := range []string{"gone", "theirs", "never", "wsclass"} {
+	for _, id := range []string{"gone", "theirs", "never", "workspace"} {
 		assert.ErrorIs(t, a.mint(ctx, s, id, "garam_bt_"+id), bot.ErrBotNotPlaced, id)
 	}
 	assert.Equal(t, []string{app.HashSecret("garam_bt_live")}, botTokenHashes(t, p), "no refused exchange kept anything")
@@ -152,7 +151,7 @@ func TestBotTokens_ATokenGoesWithWhatRevokesIt(t *testing.T) {
 	require.NoError(t, err)
 	hashes("second", "third", "fourth")
 
-	_, _, err = s.Declare(ctx, a.g, "second", workspaceClass(t, "small"))
+	_, _, err = s.Declare(ctx, a.g, "second", workspaceObject(t, "small"))
 	require.NoError(t, err)
 	hashes("third", "fourth")
 

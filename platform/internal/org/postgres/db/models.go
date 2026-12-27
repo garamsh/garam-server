@@ -43,6 +43,8 @@ type Org struct {
 	BotHoursPerMonth   pgtype.Int4
 	CoworkDefaultRole  string
 	Errands            bool
+	BotInternet        string
+	BotHosts           []string
 }
 
 type OrgMember struct {
