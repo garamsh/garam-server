@@ -85,6 +85,7 @@ const IamPolicyParser = parserFor<IamPolicy>()(
     managedBy: z.string().optional(),
     updatedAt: z.string().optional(),
     updatedBy: z.string().optional(),
+    resource: z.string().optional(),
     // `listIamPolicies` leaves it out for a page's access policy.
     body: IamPolicyBodyParser.optional(),
   }),
