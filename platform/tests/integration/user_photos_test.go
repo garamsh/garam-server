@@ -234,11 +234,11 @@ func TestUserPhotos_AReservationIsClearedOnlyOnceItLapses(t *testing.T) {
 		require.NoError(t, store.Put(ctx, "photo-"+id, []byte("sealed")))
 	}
 
+	err := rows.Attach(ctx, w.ada, lapsed, photo.Sealing{Key: cowork.NewFileKey(), Size: 1})
+	assert.ErrorIs(t, err, photo.ErrBusy)
 	require.NoError(t, photo.NewService(rows, store).Clear(ctx))
 
 	assert.Equal(t, []string{"photo-" + live}, objectsOf(t, store))
-	err := rows.Attach(ctx, w.ada, lapsed, photo.Sealing{Key: cowork.NewFileKey(), Size: 1})
-	assert.ErrorIs(t, err, photo.ErrBusy)
 }
 
 // TestUserPhotos_AreNotReadByASuspendedMember: a membership that is
