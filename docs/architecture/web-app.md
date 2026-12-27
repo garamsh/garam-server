@@ -413,6 +413,12 @@ and reads the task each time, so it says nothing of one its reader may
 no longer open. The lists, an open task and a card in sight are read
 again while shown, and a failed read keeps what was read before.
 
+The Teams screen, the skill list and the skill library draw what they
+last read while they read it again, so one opened again is there at
+once. It is held in the tab's memory alone, under the signed-in person
+(`_components/held-account.tsx`): another person named by the shell, or
+a sign-out, leaves none of it.
+
 A list is left out of the menu and the palette where the server
 denies the caller every one of its reads. The organization's layout
 asks once for every section, in one permission check

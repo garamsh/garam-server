@@ -4,6 +4,7 @@ import { redirectToSignIn } from "@/lib/sign-in-redirect";
 import { chooseOrg } from "./chosen-org";
 import { listConsoleOrgs } from "./console-orgs";
 import { CoworkKeeper } from "./cowork/ports";
+import { HeldAccount } from "./held-account";
 import { SignOutAsking } from "./sign-out-asking";
 import { ShellSidebar, ShellTopBar } from "./shell-sidebar";
 import { settle } from "./read-chats";
@@ -41,6 +42,9 @@ export async function ConsoleShell() {
       <TimeZoneSync />
       <RefreshBehind />
       <CoworkKeeper
+        user={session?.status === "signed-in" ? session.user.grn : null}
+      />
+      <HeldAccount
         user={session?.status === "signed-in" ? session.user.grn : null}
       />
       <SignOutAsking />
