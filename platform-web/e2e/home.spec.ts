@@ -46,7 +46,7 @@ test.describe("Home", () => {
       page.getByRole("heading", { name: signedIn.orgName, exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("list", { name: "Today" })
+      .getByRole("list", { name: "Your turn" })
       .getByRole("link", { name: new RegExp(name) })
       .click();
 
@@ -100,7 +100,7 @@ test.describe("Home", () => {
       await addTodo(signedIn, `Ship ${signedIn.orgSlug}`);
       await useTheme(page, theme);
       await page.goto(`/console/orgs/${signedIn.orgSlug}`);
-      await expect(page.getByRole("list", { name: "Today" })).toBeVisible();
+      await expect(page.getByRole("list", { name: "Your turn" })).toBeVisible();
 
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);
