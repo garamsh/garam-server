@@ -2,7 +2,7 @@
 
 import { KeyRound, LogOut, Store, UserRound } from "lucide-react";
 
-import { Avatar, AvatarFallback } from "@garam/design/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@garam/design/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,9 +23,12 @@ import { signOut } from "./sign-out";
  */
 export function UserMenu({
   nickname,
+  photo,
   withName = false,
 }: {
   nickname: string | null;
+  /** Where the person's photo is read, where they have one. */
+  photo?: string;
   /** Shows the nickname beside the avatar, as the sidebar's foot does. */
   withName?: boolean;
 }) {
@@ -45,6 +48,7 @@ export function UserMenu({
           }
         >
           <Avatar className={withName ? "size-6" : "size-8"}>
+            {photo && <AvatarImage alt="" src={photo} />}
             <AvatarFallback className="overflow-hidden text-caption leading-none whitespace-nowrap">
               {nickname ? initials(nickname) : <UserRound className="size-4" />}
             </AvatarFallback>

@@ -1,4 +1,5 @@
 import { getSession } from "@/features/auth";
+import { photoAddress } from "@/lib/photo-address";
 import { redirectToSignIn } from "@/lib/sign-in-redirect";
 
 import { chooseOrg } from "./chosen-org";
@@ -35,13 +36,23 @@ export async function ConsoleShell() {
   const list = orgs?.status === "ok" ? orgs.orgs : null;
   const nickname =
     session?.status === "signed-in" ? session.user.nickname : null;
+  const photo =
+    session?.status === "signed-in"
+      ? (photoAddress(session.user.photo) ?? "")
+      : null;
   const chosen = list && (await chooseOrg(list));
   return (
     <>
-      <ShellTopBar orgs={list} nickname={nickname} chosen={chosen} />
+      <ShellTopBar
+        orgs={list}
+        nickname={nickname}
+        photo={photo}
+        chosen={chosen}
+      />
       <ShellSidebar
         orgs={list}
         nickname={nickname}
+        photo={photo}
         chosen={chosen}
         notice={<TermsLine place="menu" />}
       />
