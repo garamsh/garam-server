@@ -83,6 +83,60 @@ func (s *SessionStore) CreateByPassword(ctx context.Context, token string, sess 
 	return nil
 }
 
+// CreateDevice implements authn.SessionStore.
+func (s *SessionStore) CreateDevice(ctx context.Context, user grn.GRN, d authn.DeviceOpening) error {
+	return createOpening(ctx, s.q, authn.Opening{User: user, Device: &d})
+}
+
+// CreateDeviceByPassword implements authn.SessionStore.
+func (s *SessionStore) CreateDeviceByPassword(ctx context.Context, user grn.GRN, d authn.DeviceOpening,
+	held authn.Verifier) error {
+	made, err := s.q.CreateDeviceSessionByPassword(ctx, db.CreateDeviceSessionByPasswordParams{
+		TokenHash:        authn.HashToken(d.Tokens.Access),
+		UserGrn:          user.String(),
+		Held:             string(held),
+		CreatedAt:        pgxtype.Timestamptz(time.Now().UTC()),
+		ExpiresAt:        pgxtype.Timestamptz(d.Tokens.AccessExpiresAt),
+		RefreshHash:      pgtype.Text{String: authn.HashToken(d.Tokens.Refresh), Valid: true},
+		RefreshExpiresAt: pgxtype.Timestamptz(d.Tokens.RefreshExpiresAt),
+		Name:             pgtype.Text{String: d.Client, Valid: true},
+		CnfJkt:           pgtype.Text{String: d.Key, Valid: true},
+		DeviceName:       pgtype.Text{String: d.Name, Valid: d.Name != ""},
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "create device session by password", nil, nil)
+	}
+	if made == 0 {
+		return authn.ErrPasswordRejected
+	}
+	return nil
+}
+
+// createOpening stores the session of open with q.
+func createOpening(ctx context.Context, q *db.Queries, open authn.Opening) error {
+	if d := open.Device; d != nil {
+		return pgxerr.Classify(createDeviceSession(ctx, q, open.User, *d, time.Now().UTC()),
+			"open device session", nil, nil)
+	}
+	return createSession(ctx, q, open.Browser.Token, open.Browser.Session)
+}
+
+func createDeviceSession(ctx context.Context, q *db.Queries, user grn.GRN, d authn.DeviceOpening,
+	signedIn time.Time) error {
+	return q.CreateDeviceSession(ctx, db.CreateDeviceSessionParams{
+		TokenHash:        authn.HashToken(d.Tokens.Access),
+		UserGrn:          user.String(),
+		CreatedAt:        pgxtype.Timestamptz(time.Now().UTC()),
+		ExpiresAt:        pgxtype.Timestamptz(d.Tokens.AccessExpiresAt),
+		RefreshHash:      pgtype.Text{String: authn.HashToken(d.Tokens.Refresh), Valid: true},
+		RefreshExpiresAt: pgxtype.Timestamptz(d.Tokens.RefreshExpiresAt),
+		Name:             pgtype.Text{String: d.Client, Valid: true},
+		CnfJkt:           pgtype.Text{String: d.Key, Valid: true},
+		DeviceName:       pgtype.Text{String: d.Name, Valid: d.Name != ""},
+		AuthenticatedAt:  pgxtype.Timestamptz(signedIn),
+	})
+}
+
 // Get returns the live session for the raw token, or
 // ErrSessionNotFound.
 func (s *SessionStore) Get(ctx context.Context, token string) (*authn.Session, error) {
@@ -793,18 +847,8 @@ func (s *AuthorizationCodeStore) OpenOfSignIn(ctx context.Context, signIn, token
 // reads it back for its id.
 func (s *AuthorizationCodeStore) OpenDevice(ctx context.Context, user grn.GRN, client, key, deviceName string,
 	signedIn time.Time, tokens authn.CLITokens) (*authn.Session, error) {
-	if err := s.q.CreateDeviceSession(ctx, db.CreateDeviceSessionParams{
-		TokenHash:        authn.HashToken(tokens.Access),
-		UserGrn:          user.String(),
-		CreatedAt:        pgxtype.Timestamptz(time.Now().UTC()),
-		ExpiresAt:        pgxtype.Timestamptz(tokens.AccessExpiresAt),
-		RefreshHash:      pgtype.Text{String: authn.HashToken(tokens.Refresh), Valid: true},
-		RefreshExpiresAt: pgxtype.Timestamptz(tokens.RefreshExpiresAt),
-		Name:             pgtype.Text{String: client, Valid: true},
-		CnfJkt:           pgtype.Text{String: key, Valid: true},
-		DeviceName:       pgtype.Text{String: deviceName, Valid: deviceName != ""},
-		AuthenticatedAt:  pgxtype.Timestamptz(signedIn),
-	}); err != nil {
+	d := authn.DeviceOpening{Client: client, Key: key, Name: deviceName, Tokens: tokens}
+	if err := createDeviceSession(ctx, s.q, user, d, signedIn); err != nil {
 		return nil, pgxerr.Classify(err, "open device session", nil, nil)
 	}
 	row, err := s.q.GetSession(ctx, authn.HashToken(tokens.Access))

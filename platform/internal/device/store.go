@@ -2,6 +2,7 @@ package device
 
 import (
 	"context"
+	"time"
 
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/remote"
@@ -64,6 +65,22 @@ type Store interface {
 	// match takes for it.
 	Take(ctx context.Context, owner grn.GRN, id remote.Hash, taken []Taken,
 		match func(head remote.Bytes, named Taken) bool) error
+	// PutPush keeps to as where the listed phone id, which did not leave
+	// and which session claimed, is woken.
+	PutPush(ctx context.Context, owner grn.GRN, session string, id remote.Hash, to PushToken) error
+	// DeletePush forgets it, where session is that of id.
+	DeletePush(ctx context.Context, owner grn.GRN, session string, id remote.Hash) error
+	// ClaimPush takes one push of the phone to for the host from, false
+	// where it is not to be woken now.
+	ClaimPush(ctx context.Context, owner grn.GRN, from, to remote.Hash, platforms []Platform,
+		apart time.Duration, mostADay int32) (PushToken, bool, error)
+	// PushWait is how long until apart has passed since the last push of
+	// the phone, and nothing where it has or no token is held.
+	PushWait(ctx context.Context, owner grn.GRN, id remote.Hash, apart time.Duration) (time.Duration, error)
+	// StillWaits is whether an envelope one of from sent waits for to.
+	StillWaits(ctx context.Context, owner grn.GRN, from []remote.Hash, to remote.Hash) (bool, error)
+	// ForgetPush empties the token of that registration and no later one.
+	ForgetPush(ctx context.Context, owner grn.GRN, id remote.Hash, registration string) error
 	Sweep(ctx context.Context) error
 	// Head answers where owner's list stands, or ErrNoList.
 	Head(ctx context.Context, owner grn.GRN) (Head, error)

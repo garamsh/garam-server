@@ -910,6 +910,8 @@ func TestListOrgs_OnlyMine(t *testing.T) {
 	orgs := decodeBody[apigen.OrganizationPage](t, rec).Organizations
 	require.Len(t, orgs, 1)
 	assert.Equal(t, "alice-org", orgs[0].Name)
+	require.NotNil(t, orgs[0].Role)
+	assert.Equal(t, apigen.Role("owner"), *orgs[0].Role)
 }
 
 // TestCreateOrg_RequiresAuth reads the same body under a session
@@ -1181,16 +1183,16 @@ func TestMyLanguage_FollowsTheSystemUntilChosenAndIsKeptPerPerson(t *testing.T) 
 	bo := f.sessionCookieFor(t, "bo", "Bo")
 
 	rec := f.do(t, "GET", "/me/preferences", "", ada)
-	assert.Equal(t, apigen.System, decodeBody[apigen.Preferences](t, rec).Language)
+	assert.Equal(t, apigen.LanguageSystem, decodeBody[apigen.Preferences](t, rec).Language)
 
 	rec = f.do(t, "PATCH", "/me/preferences", `{"language":"ko"}`, ada)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, apigen.Ko, decodeBody[apigen.Preferences](t, rec).Language)
+	assert.Equal(t, apigen.LanguageKo, decodeBody[apigen.Preferences](t, rec).Language)
 
 	rec = f.do(t, "PATCH", "/me/preferences", `{"notifications":{"chats":false}}`, ada)
-	assert.Equal(t, apigen.Ko, decodeBody[apigen.Preferences](t, rec).Language, "a notification change leaves the language")
+	assert.Equal(t, apigen.LanguageKo, decodeBody[apigen.Preferences](t, rec).Language, "a notification change leaves the language")
 	rec = f.do(t, "GET", "/me/preferences", "", bo)
-	assert.Equal(t, apigen.System, decodeBody[apigen.Preferences](t, rec).Language, "another person's is untouched")
+	assert.Equal(t, apigen.LanguageSystem, decodeBody[apigen.Preferences](t, rec).Language, "another person's is untouched")
 }
 
 func TestUpdateMyPreferences_RefusesALanguageItDoesNotKnow(t *testing.T) {
@@ -1203,7 +1205,7 @@ func TestUpdateMyPreferences_RefusesALanguageItDoesNotKnow(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code, body)
 	}
 	rec := f.do(t, "GET", "/me/preferences", "", ada)
-	assert.Equal(t, apigen.System, decodeBody[apigen.Preferences](t, rec).Language)
+	assert.Equal(t, apigen.LanguageSystem, decodeBody[apigen.Preferences](t, rec).Language)
 }
 
 // TestServer_AnswersTheBrowserAPIUnderV1Alone holds the version prefix

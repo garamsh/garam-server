@@ -28,7 +28,7 @@ spec:
 {{- $keyFile := include "garam.policySigningKeyFile" (dict "policy" $policy "value" "api.policy") }}
 {{- $signing := dict "name" "policy-signing" "source" "/etc/garam/policy-signing-secret" "dest" (include "garam.policySigningDir" .) "mode" "0400" "sources" (include "garam.policySigningKeySources" (dict "policy" $policy) | fromYamlArray) }}
 {{- $apple := .Values.api.apple }}
-{{- $appleSet := or $apple.clientId $apple.teamId $apple.keyId $apple.redirectUrl $apple.privateKey.secretName }}
+{{- $appleSet := or $apple.clientId $apple.appClientId $apple.redirectUrl $apple.privateKey.secretName }}
 {{- $appleKey := dict "name" "apple-signin" "source" "/etc/garam/apple-signin-secret" "dest" "/run/garam/apple-signin" "mode" "0400" "sources" list }}
 {{- if $appleSet }}
 {{- $_ := set $appleKey "sources" (list (dict "secretName" (required "api.apple.privateKey.secretName is required once any api.apple value is set: the key is a Secret reference, never a value" $apple.privateKey.secretName) "key" (required "api.apple.privateKey.key is required once any api.apple value is set" $apple.privateKey.key))) }}
@@ -45,6 +45,24 @@ spec:
 {{- $secret := required "api.coworkFiles.credentials.secretName is required once any of the Cowork file store is set: the credential is a Secret reference, never a value" $files.credentials.secretName }}
 {{- $_ := set $filesKeys "sources" (list (dict "secretName" $secret "key" (required "api.coworkFiles.credentials.accessKeyKey is required once the Cowork file store is set" $files.credentials.accessKeyKey)) (dict "secretName" $secret "key" (required "api.coworkFiles.credentials.secretKeyKey is required once the Cowork file store is set" $files.credentials.secretKeyKey))) }}
 {{- end }}
+{{- $apns := .Values.api.remotePush.apns }}
+{{- $apnsSet := or $apns.topic $apns.secretName }}
+{{- $apnsKey := dict "name" "remote-push-apns" "source" "/etc/garam/remote-push-apns-secret" "dest" "/run/garam/remote-push-apns" "mode" "0400" "sources" list }}
+{{- if $apnsSet }}
+{{- $_ := set $apnsKey "sources" (list (dict "secretName" (required "api.remotePush.apns.secretName is required once any api.remotePush.apns value is set: the key is a Secret reference, never a value" $apns.secretName) "key" (required "api.remotePush.apns.keys.privateKey is required once any api.remotePush.apns value is set" $apns.keys.privateKey))) }}
+{{- end }}
+{{- $fcm := .Values.api.remotePush.fcm }}
+{{- $fcmSet := or $fcm.projectId $fcm.credentialsType $fcm.credentials.configMapName $fcm.credentials.secretName }}
+{{- $fcmFile := dict "name" "remote-push-fcm" "source" "/etc/garam/remote-push-fcm-source" "dest" "/run/garam/remote-push-fcm" "mode" "0400" "sources" list }}
+{{- if $fcmSet }}
+{{- if eq (empty $fcm.credentials.configMapName) (empty $fcm.credentials.secretName) }}
+{{- fail "api.remotePush.fcm.credentials takes one of configMapName and secretName once any api.remotePush.fcm value is set" }}
+{{- end }}
+{{- if and (eq $fcm.credentialsType "external_account") (not $fcm.tokenAudience) }}
+{{- fail "api.remotePush.fcm.tokenAudience is required with credentialsType external_account: the pod's token for it is what the credential reads" }}
+{{- end }}
+{{- $_ := set $fcmFile "sources" (list (dict "configMapName" $fcm.credentials.configMapName "secretName" $fcm.credentials.secretName "key" (required "api.remotePush.fcm.credentials.key is required once any api.remotePush.fcm value is set" $fcm.credentials.key))) }}
+{{- end }}
 {{- $svid := include "garam.liveChannelSVID" (dict "root" $ "component" "api") | fromYaml }}
 {{- $km := .Values.machine.keyMaterial }}
 {{- $transit := .Values.api.transit }}
@@ -54,7 +72,7 @@ spec:
 {{- include "garam.podSecurityContext" (dict "root" $ "name" "server" "fsGroup" .Values.image.server.runAsGroup) }}
       # The Sign in with Apple key, where api.apple is set, is copied
       # the same way.
-{{- if or $signing.sources $appleKey.sources $registryKey.sources $connections.sources $svid.sources $filesKeys.sources }}
+{{- if or $signing.sources $appleKey.sources $registryKey.sources $connections.sources $svid.sources $filesKeys.sources $apnsKey.sources $fcmFile.sources }}
       initContainers:
 {{- end }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $signing) }}
@@ -62,6 +80,8 @@ spec:
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $registryKey) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $connections) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $filesKeys) }}
+{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $apnsKey) }}
+{{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $fcmFile) }}
 {{- include "garam.ownerOnlyInit" (merge (dict "root" $ "resources" .Values.api.resources) $svid) }}
       containers:
         - name: api
@@ -145,18 +165,32 @@ spec:
                 secretKeyRef:
                   name: {{ required "api.google.clientSecret.secretName is required once any api.google value is set: the secret is a Secret reference, never a value" $google.clientSecret.secretName }}
                   key: {{ required "api.google.clientSecret.secretKey is required once any api.google value is set" $google.clientSecret.secretKey }}
+            {{- with $google.appClientIds }}
+            - name: GOOGLE_APP_CLIENT_IDS
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- end }}
             {{- if $appleSet }}
             - name: APPLE_CLIENT_ID
               value: {{ required "api.apple.clientId is required once any api.apple value is set: garam refuses to start holding part of the configuration, so the render refuses first" $apple.clientId | quote }}
             - name: APPLE_TEAM_ID
-              value: {{ required "api.apple.teamId is required once any api.apple value is set" $apple.teamId | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $apple.privateKey.secretName }}
+                  key: {{ required "api.apple.privateKey.teamIdKey is required once any api.apple value is set" $apple.privateKey.teamIdKey }}
             - name: APPLE_KEY_ID
-              value: {{ required "api.apple.keyId is required once any api.apple value is set" $apple.keyId | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $apple.privateKey.secretName }}
+                  key: {{ required "api.apple.privateKey.keyIdKey is required once any api.apple value is set" $apple.privateKey.keyIdKey }}
             - name: APPLE_REDIRECT_URL
               value: {{ required "api.apple.redirectUrl is required once any api.apple value is set" $apple.redirectUrl | quote }}
             - name: APPLE_PRIVATE_KEY_FILE
               value: {{ printf "%s/%s" $appleKey.dest $apple.privateKey.key | quote }}
+            {{- with $apple.appClientId }}
+            - name: APPLE_APP_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
 {{- if $filesSet }}
             # Where Cowork files are kept (ADR-0385). All of the store is
@@ -274,6 +308,32 @@ spec:
 {{- /* Here and not in machine.yaml, which renders first, so that a value
 either leaves out is refused as missing. */}}
 {{- include "garam.transitAgrees" . }}
+            {{- if $apnsSet }}
+            - name: GARAM_REMOTE_PUSH_APNS_KEY_FILE
+              value: {{ printf "%s/%s" $apnsKey.dest $apns.keys.privateKey | quote }}
+            - name: GARAM_REMOTE_PUSH_APNS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $apns.secretName | quote }}
+                  key: {{ required "api.remotePush.apns.keys.keyId is required once any api.remotePush.apns value is set" $apns.keys.keyId | quote }}
+            - name: GARAM_REMOTE_PUSH_APNS_TEAM_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $apns.secretName | quote }}
+                  key: {{ required "api.remotePush.apns.keys.teamId is required once any api.remotePush.apns value is set" $apns.keys.teamId | quote }}
+            - name: GARAM_REMOTE_PUSH_APNS_TOPIC
+              value: {{ required "api.remotePush.apns.topic is required once any api.remotePush.apns value is set" $apns.topic | quote }}
+            - name: GARAM_REMOTE_PUSH_APNS_ENVIRONMENT
+              value: {{ required "api.remotePush.apns.environment is required once any api.remotePush.apns value is set" $apns.environment | quote }}
+            {{- end }}
+            {{- if $fcmSet }}
+            - name: GARAM_REMOTE_PUSH_FCM_CREDENTIALS_FILE
+              value: {{ printf "%s/%s" $fcmFile.dest $fcm.credentials.key | quote }}
+            - name: GARAM_REMOTE_PUSH_FCM_CREDENTIALS_TYPE
+              value: {{ required "api.remotePush.fcm.credentialsType is required once any api.remotePush.fcm value is set" $fcm.credentialsType | quote }}
+            - name: GARAM_REMOTE_PUSH_FCM_PROJECT_ID
+              value: {{ required "api.remotePush.fcm.projectId is required once any api.remotePush.fcm value is set" $fcm.projectId | quote }}
+            {{- end }}
             - name: GARAM_COWORK_SEALING
               value: {{ .Values.api.coworkSealing | quote }}
           ports:
@@ -296,8 +356,15 @@ either leaves out is refused as missing. */}}
 {{- include "garam.ownerOnlyMount" $registryKey }}
 {{- include "garam.ownerOnlyMount" $connections }}
 {{- include "garam.ownerOnlyMount" $filesKeys }}
+{{- include "garam.ownerOnlyMount" $apnsKey }}
+{{- include "garam.ownerOnlyMount" $fcmFile }}
 {{- include "garam.ownerOnlyMount" $svid }}
 {{- include "garam.liveChannelBundleMount" . }}
+{{- if $fcm.tokenAudience }}
+            - name: remote-push-token
+              mountPath: /var/run/garam/remote-push-token
+              readOnly: true
+{{- end }}
             - name: policy-ca
               mountPath: /etc/garam/policy
               readOnly: true
@@ -312,8 +379,21 @@ either leaves out is refused as missing. */}}
 {{- include "garam.ownerOnlyVolumes" $registryKey }}
 {{- include "garam.ownerOnlyVolumes" $connections }}
 {{- include "garam.ownerOnlyVolumes" $filesKeys }}
+{{- include "garam.ownerOnlyVolumes" $apnsKey }}
+{{- include "garam.ownerOnlyVolumes" $fcmFile }}
 {{- include "garam.ownerOnlyVolumes" $svid }}
 {{- include "garam.liveChannelBundleVolume" . }}
+{{- with $fcm.tokenAudience }}
+        # The pod's own token for Google's workload identity federation,
+        # which an external_account credential reads as its subject.
+        - name: remote-push-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ . | quote }}
+                  expirationSeconds: 3600
+                  path: token
+{{- end }}
         # The root the policy service is verified against. It is public,
         # so it is projected as it is.
         - name: policy-ca

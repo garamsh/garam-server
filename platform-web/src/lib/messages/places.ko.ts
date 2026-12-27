@@ -10,10 +10,14 @@ export const placesKo: Record<keyof typeof placesEn, string> = {
   "places.register": "클러스터 등록",
   "places.lead":
     "조직 봇이 실행되는 쿠버네티스 클러스터입니다. PC에서 봇을 쓰면 필요 없습니다.",
-  "places.none.title": "아직 봇 클러스터가 없습니다",
+  "places.none.title": "등록한 클러스터가 없습니다",
+  "places.none.detail":
+    "조직의 봇은 직접 운영하는 쿠버네티스 클러스터에서 일합니다.",
   "places.empty": "아직 봇 클러스터가 없습니다",
-  "places.bots.count": "봇 {count}",
+  "places.bots.count": "봇 {count}개",
   "places.bots.open": "여기서 도는 봇 {count}개 보기",
+  "places.bots.countOne": "봇 1개",
+  "places.bots.openOne": "여기서 도는 봇 1개 보기",
   "places.row.actions": "{name} 동작",
   "places.row.upgrade": "업데이트",
   "places.row.disconnect": "연결 끊기",

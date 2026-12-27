@@ -2,8 +2,6 @@
 
 import { usePathname } from "next/navigation";
 
-import { Button } from "@garam/design/ui/button";
-
 import {
   LANGUAGE_PAGES,
   languageAddress,
@@ -18,7 +16,13 @@ import {
  * path without its prefix, which the server and the browser see the
  * same, though only the browser sees the prefix.
  */
-export function LanguageSwitch({ locale }: { locale: Locale }) {
+export function LanguageSwitch({
+  locale,
+  className,
+}: {
+  locale: Locale;
+  className: string;
+}) {
   const pathname = usePathname() ?? "/";
   const page =
     namedAddress(pathname)?.page ??
@@ -26,14 +30,13 @@ export function LanguageSwitch({ locale }: { locale: Locale }) {
     "/";
   const other = locale === "ko" ? "en" : "ko";
   return (
-    <Button
-      asChild
-      variant="ghost"
-      className="ml-auto h-9 px-3 text-sm max-sm:h-11 pointer-coarse:h-11"
+    <a
+      href={languageAddress(page, other)}
+      hrefLang={other}
+      lang={other}
+      className={className}
     >
-      <a href={languageAddress(page, other)} hrefLang={other} lang={other}>
-        {other === "ko" ? "한국어" : "English"}
-      </a>
-    </Button>
+      {other === "ko" ? "한국어" : "English"}
+    </a>
   );
 }

@@ -249,7 +249,7 @@ describe("the bot clusters group's clusters", () => {
     await renderPage();
 
     // The banner says it once; no empty list under it says it again.
-    expect(screen.getByText("No bot cluster yet")).toBeInTheDocument();
+    expect(screen.getByText("No cluster registered")).toBeInTheDocument();
     expect(screen.queryByText("No bot clusters yet")).not.toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });

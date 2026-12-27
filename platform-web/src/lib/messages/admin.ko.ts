@@ -15,7 +15,7 @@ export const adminKo: Record<keyof typeof adminEn, string> = {
   "admin.overview.mailSent": "구성원 {count}명에게 보냈습니다",
   "admin.members.pageTitle": "구성원 — garam",
   "admin.members.invite": "구성원 초대",
-  "admin.members.inviteReason": "구성원을 초대할 수 있는 정책이 없습니다.",
+  "admin.members.inviteReason": "구성원을 초대할 권한이 없습니다.",
   "admin.members.noName": "등록된 이름 없음",
   "admin.members.subject.members": "이 조직의 구성원",
   "admin.members.subject.pending": "이 조직의 대기 중인 초대",

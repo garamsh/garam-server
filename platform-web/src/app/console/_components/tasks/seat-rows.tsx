@@ -1,12 +1,13 @@
 "use client";
 
+import { SoleOrg } from "./sole-org";
 import { InboxCardRow } from "@garam/design/inbox/card.tsx";
 import { InboxInitial } from "@garam/design/components/inbox";
 import { NoticeList } from "@garam/design/inbox/notice-list.tsx";
 import { InboxListRow } from "@garam/design/inbox/row.tsx";
 import { SkillsProvider } from "@garam/design/skills/env.tsx";
 import { SkillsWaitingRow } from "@garam/design/skills/waiting-row.tsx";
-import { useContext } from "react";
+import { useContext, use } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 
@@ -21,6 +22,7 @@ import { When } from "./when";
  * for an answer.
  */
 export function SeatRows({ letters }: { letters: readonly Letter[] }) {
+  const sole = use(SoleOrg);
   const t = useTranslator();
   const { opened, open } = useContext(InboxContext);
   const env = useSkillsEnv();
@@ -43,7 +45,7 @@ export function SeatRows({ letters }: { letters: readonly Letter[] }) {
             card={one.card}
             bot={one.senderName}
             avatar={<InboxInitial name={one.senderName} />}
-            organization={one.orgName}
+            organization={sole ? undefined : one.orgName}
             time={<When value={one.sentAt} />}
           />
         ) : one.skills ? (
@@ -55,7 +57,7 @@ export function SeatRows({ letters }: { letters: readonly Letter[] }) {
               more={t("tasks.more.row")}
               bot={one.skills.bot}
               count={one.skills.count}
-              organization={one.orgName}
+              organization={sole ? undefined : one.orgName}
               reason={t("seat.title")}
             />
           </SkillsProvider>
@@ -69,7 +71,7 @@ export function SeatRows({ letters }: { letters: readonly Letter[] }) {
             title={one.subject}
             time={one.sentAt ? <When value={one.sentAt} /> : undefined}
             sender={one.senderName}
-            organization={one.orgName}
+            organization={sole ? undefined : one.orgName}
             reason={t("seat.title")}
           />
         ),

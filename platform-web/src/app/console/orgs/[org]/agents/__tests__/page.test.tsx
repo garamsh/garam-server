@@ -572,6 +572,17 @@ describe("agents", () => {
     expect(screen.getByRole("table")).toHaveTextContent("Stopped");
   });
 
+  it("offers the place filter only where the bots run on more than one", async () => {
+    await renderAgents();
+    expect(screen.queryByRole("combobox", { name: "Runs on" })).toBeNull();
+  });
+
+  it("offers the place filter where bots run on two places", async () => {
+    answerClusterBot("True");
+    await renderAgents();
+    expect(screen.getByRole("combobox", { name: "Runs on" })).toBeVisible();
+  });
+
   it("keeps the bots' records where a cluster's bots were refused", async () => {
     server.use(refuse("chat/bots"));
     await renderAgents();

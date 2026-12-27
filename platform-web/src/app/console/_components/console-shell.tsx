@@ -6,6 +6,7 @@ import { listConsoleOrgs } from "./console-orgs";
 import { CoworkKeeper } from "./cowork/ports";
 import { HeldAccount } from "./held-account";
 import { SignOutAsking } from "./sign-out-asking";
+import { TermsLine } from "./terms-line";
 import { ShellSidebar, ShellTopBar } from "./shell-sidebar";
 import { settle } from "./read-chats";
 import { RefreshBehind } from "./refresh-behind";
@@ -38,7 +39,12 @@ export async function ConsoleShell() {
   return (
     <>
       <ShellTopBar orgs={list} nickname={nickname} chosen={chosen} />
-      <ShellSidebar orgs={list} nickname={nickname} chosen={chosen} />
+      <ShellSidebar
+        orgs={list}
+        nickname={nickname}
+        chosen={chosen}
+        notice={<TermsLine place="menu" />}
+      />
       <TimeZoneSync />
       <RefreshBehind />
       <CoworkKeeper

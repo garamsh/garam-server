@@ -35,7 +35,9 @@ func remoteRoutes(id string) []string {
 		"GET /v1/me/remote/devices", "PUT /v1/me/remote/devices/" + id + "/key-document",
 		"PUT /v1/me/remote/devices/" + id + "/session", "PUT /v1/me/remote/devices/" + id + "/leaving",
 		"POST /v1/me/remote/devices/" + id + "/taken", "GET /v1/me/remote/devices/" + id + "/stream",
-		"POST /v1/me/remote/envelopes", "POST /v1/me/remote/approvals", "GET /v1/me/remote/approvals",
+		"POST /v1/me/remote/envelopes",
+		"PUT /v1/me/remote/devices/" + id + "/push-token", "DELETE /v1/me/remote/devices/" + id + "/push-token",
+		"POST /v1/me/remote/approvals", "GET /v1/me/remote/approvals",
 		"DELETE /v1/me/remote/approvals/" + id, "PUT /v1/me/remote/approvals/" + id + "/parts/proof",
 		"POST /v1/remote/leavings",
 	}

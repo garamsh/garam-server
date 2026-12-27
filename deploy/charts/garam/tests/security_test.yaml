@@ -1,0 +1,29 @@
+# The PodSecurity `restricted` fields of every Deployment and Job the
+# chart renders, in both value files. A path with `!@` finds a container
+# lacking the field, which a wildcard alone would pass over.
+suite: PodSecurity restricted
+templates: ["*.yaml"]
+tests:
+  - it: admits every Deployment, minimal values
+    values: [../ci/minimal-values.yaml]
+    documentSelector: {path: kind, value: Deployment, matchMany: true, skipEmptyTemplates: true}
+    asserts: &restricted
+      - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
+      - matchRegex: {path: spec.template.spec.securityContext.seccompProfile.type, pattern: "^(RuntimeDefault|Localhost)$"}
+      - isType: {path: spec.template.spec.securityContext.runAsUser, type: int}
+      - notExists: {path: "spec.template.spec['containers','initContainers'][?(!@.securityContext.allowPrivilegeEscalation)]"}
+      - equal: {path: "spec.template.spec['containers','initContainers'][*].securityContext.allowPrivilegeEscalation", value: false}
+      - notExists: {path: "spec.template.spec['containers','initContainers'][?(!@.securityContext.capabilities.drop)]"}
+      - contains: {path: "spec.template.spec['containers','initContainers'][*].securityContext.capabilities.drop", content: ALL}
+  - it: admits every Job, minimal values
+    values: [../ci/minimal-values.yaml]
+    documentSelector: {path: kind, value: Job, matchMany: true, skipEmptyTemplates: true}
+    asserts: *restricted
+  - it: admits every Deployment, full values
+    values: [../ci/full-values.yaml]
+    documentSelector: {path: kind, value: Deployment, matchMany: true, skipEmptyTemplates: true}
+    asserts: *restricted
+  - it: admits every Job, full values
+    values: [../ci/full-values.yaml]
+    documentSelector: {path: kind, value: Job, matchMany: true, skipEmptyTemplates: true}
+    asserts: *restricted

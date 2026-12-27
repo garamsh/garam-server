@@ -41,6 +41,10 @@
 //	                       provider is not registered)
 //	GOOGLE_CLIENT_SECRET   Google OAuth client secret (optional)
 //	GOOGLE_REDIRECT_URL    OAuth callback URL
+//	GOOGLE_APP_CLIENT_IDS  comma-separated client ids, beside
+//	                       GOOGLE_CLIENT_ID, whose ID tokens garam's own
+//	                       app may sign in with (ADR-0452; only where
+//	                       google is configured)
 //	APPLE_CLIENT_ID        Sign in with Apple Services ID (optional; it,
 //	                       APPLE_TEAM_ID, APPLE_KEY_ID,
 //	                       APPLE_PRIVATE_KEY_FILE and APPLE_REDIRECT_URL
@@ -52,6 +56,10 @@
 //	                       alone (ADR-0015)
 //	APPLE_REDIRECT_URL     its callback URL, registered as the Services
 //	                       ID's return URL
+//	APPLE_APP_CLIENT_ID    the iPhone app's bundle id, whose ID tokens it
+//	                       may sign in with (ADR-0452; only where apple
+//	                       is configured — unset, the app has no Sign in
+//	                       with Apple)
 //	GARAM_MACHINE_ADDR     machine listener address (default ":8443")
 //	GARAM_MACHINE_HEALTH_ADDR  serve machine's probe listen address
 //	                       (default ":8444"); the machine listener
@@ -207,7 +215,9 @@
 //	GARAM_IDENTITY_CLIENTS  the public clients the issuer signs in by
 //	                       the authorization code with PKCE, a JSON
 //	                       list of {id, kind web or native,
-//	                       redirectUris} (serve api)
+//	                       redirectUris, inApp}; inApp is native only and
+//	                       lets the client sign a person in from its own
+//	                       screens (serve api)
 //	GARAM_IDENTITY_SERVICE_KEYS_FILE  each first-party service's
 //	                       public keys, JSON, by service name, at most
 //	                       two each, re-read on every authentication
@@ -314,6 +324,8 @@ const (
 	envAppleKeyID                envName = "APPLE_KEY_ID"
 	envApplePrivateKeyFile       envName = "APPLE_PRIVATE_KEY_FILE"
 	envAppleRedirectURL          envName = "APPLE_REDIRECT_URL"
+	envAppleAppClientID          envName = "APPLE_APP_CLIENT_ID"
+	envGoogleAppClientIDs        envName = "GOOGLE_APP_CLIENT_IDS"
 	envCAKeyFile                 envName = "GARAM_CA_KEY_FILE"
 	envCoworkDevKeyFile          envName = "GARAM_COWORK_DEV_KEY_FILE"
 	envCoworkSealing             envName = "GARAM_COWORK_SEALING"

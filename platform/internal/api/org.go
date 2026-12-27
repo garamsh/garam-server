@@ -79,9 +79,24 @@ func (s *Server) ListOrgs(w http.ResponseWriter, r *http.Request, params apigen.
 		return
 	}
 	orgs, next := listfilter.Cut(orgs, p, func(o *org.Organization) listfilter.Cursor { return listfilter.Cursor{ID: o.GRN.String()} })
+	names := make([]grn.GRN, len(orgs))
+	for i, o := range orgs {
+		names[i] = o.GRN
+	}
+	roles, err := s.orgs.RolesByMember(r.Context(), u.GRN, names)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	out := apigen.OrganizationPage{Organizations: make([]apigen.Organization, 0, len(orgs)), NextPageToken: next}
 	for _, o := range orgs {
-		out.Organizations = append(out.Organizations, orgToAPI(o))
+		item := orgToAPI(o)
+		// A membership that ended between the two reads has no role.
+		if role, ok := roles[o.GRN]; ok {
+			named := apigen.Role(role)
+			item.Role = &named
+		}
+		out.Organizations = append(out.Organizations, item)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

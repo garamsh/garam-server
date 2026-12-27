@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
-	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -56,6 +55,10 @@ func (s *Server) CreateIamPolicy(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
+	if err := policyrelay.ValidateName(req.Name); err != nil {
+		writeError(w, err)
+		return
+	}
 	if pw.ID, err = policyrelay.NewID(); err != nil {
 		writeError(w, err)
 		return
@@ -77,7 +80,7 @@ func (s *Server) ListIamPolicies(w http.ResponseWriter, r *http.Request, orgSlug
 	if !ok {
 		return
 	}
-	found, err := s.policyRelay.List(r.Context(), pw.Writer, pw.Org)
+	found, err := s.policyRelay.ListWithBodies(r.Context(), pw.Writer, pw.Org)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -85,6 +88,14 @@ func (s *Server) ListIamPolicies(w http.ResponseWriter, r *http.Request, orgSlug
 	out := make([]apigen.IamPolicy, len(found))
 	for i, p := range found {
 		out[i] = iamPolicyToAPI(p)
+		if p.Body != nil {
+			body := iamBodyToAPI(*p.Body)
+			out[i].Body = &body
+		}
+		if !p.UpdatedAt.IsZero() {
+			out[i].UpdatedAt = &p.UpdatedAt
+		}
+		out[i].UpdatedBy = &p.UpdatedBy
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -208,7 +219,7 @@ func relayBody(in apigen.IamPolicyBody) (policyrelay.Body, error) {
 			return policyrelay.Body{}, errorx.Wrap(err, "role link resource is not a GRN", errorx.KindInvalidArgument)
 		}
 		body.Link = &policyrelay.RoleLink{
-			Role: org.Role(l.Role), Scope: policyrelay.Scope(l.Scope),
+			Role: policyrelay.Role(l.Role), Scope: policyrelay.Scope(l.Scope),
 			Principal: principal, Resource: resource,
 		}
 	}
@@ -222,7 +233,7 @@ func iamBodyToAPI(b policyrelay.Body) apigen.IamPolicyBody {
 	out := apigen.IamPolicyBody{Kind: apigen.IamPolicyKind(b.Kind)}
 	if b.Link != nil {
 		out.RoleLink = &apigen.IamRoleLink{
-			Role: apigen.Role(b.Link.Role), Scope: apigen.IamRoleLinkScope(b.Link.Scope),
+			Role: apigen.IamRoleLinkRole(b.Link.Role), Scope: apigen.IamRoleLinkScope(b.Link.Scope),
 			Principal: b.Link.Principal.String(), Resource: b.Link.Resource.String(),
 		}
 		return out

@@ -13,7 +13,7 @@ garam's server side: everything that runs only on our own systems.
 
 The code moved here from garamsh/garam with its history
 (garamsh/garam#3013). `make ci` runs every module's gate from a fresh
-clone; `make affected BASE=origin/dev` names the modules a change
-reaches.
+clone; `make affected BASE=origin/dev` names what CI runs for a
+change.
 
 Private. All rights reserved.

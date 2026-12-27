@@ -12,6 +12,10 @@ pub enum Step {
     Activate,
     /// The default moved to another version.
     RollBack,
+    /// A policy given another name.
+    Rename,
+    /// A policy made to decide nothing, its versions kept.
+    Deactivate,
     /// A policy and its versions removed.
     Remove,
 }
@@ -22,7 +26,7 @@ pub enum Step {
 /// `permit` is the right to write one, `iam:permit.write`.
 pub const fn action_for(kind: BodyKind, step: Step) -> &'static str {
     match (kind, step) {
-        (BodyKind::RoleLink, Step::Remove) => "iam:policy.detach",
+        (BodyKind::RoleLink, Step::Remove | Step::Deactivate) => "iam:policy.detach",
         (BodyKind::RoleLink, _) => "iam:policy.attach",
         (BodyKind::Guardrail, Step::Create) => "iam:policy.create",
         (BodyKind::Guardrail | BodyKind::Permit, Step::Remove) => "iam:policy.delete",

@@ -13,7 +13,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
-	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	relaygrpc "github.com/garamsh/garam-server/platform/internal/policyrelay/grpc"
 	"github.com/garamsh/garam/lib/errorx"
@@ -222,7 +221,7 @@ func TestGet_ReadsARoleLinkBack(t *testing.T) {
 	require.Len(t, got.Versions, 1)
 	link := got.Versions[0].Body.Link
 	require.NotNil(t, link)
-	assert.Equal(t, org.RoleAdmin, link.Role)
+	assert.Equal(t, policyrelay.RoleAdmin, link.Role)
 	assert.Equal(t, policyrelay.ScopeTeamOrProject, link.Scope)
 }
 
@@ -267,7 +266,7 @@ func TestListAudit_AsksAsTheReaderAndReadsARecordBack(t *testing.T) {
 		}},
 	}})
 
-	got, err := client.ListAudit(context.Background(), reader, grn.Org("acme"), 20, "tok")
+	got, err := client.ListAudit(context.Background(), reader, grn.Org("acme"), "", 20, "tok")
 
 	require.NoError(t, err)
 	require.Len(t, asked, 1)
@@ -295,7 +294,7 @@ func TestListAudit_AnUnspecifiedKindIsTheServicesFault(t *testing.T) {
 		Records: []*policyv1.AuditRecord{{Id: 1, Kind: policyv1.AuditRecordKind_AUDIT_RECORD_KIND_DENIAL}},
 	}})
 	// The control: the same record with a kind is read.
-	page, err := kinded.ListAudit(context.Background(), reader, grn.Org("acme"), 0, "")
+	page, err := kinded.ListAudit(context.Background(), reader, grn.Org("acme"), "", 0, "")
 	require.NoError(t, err)
 	require.Len(t, page.Records, 1)
 	assert.Equal(t, policyrelay.AuditDenial, page.Records[0].Kind)
@@ -304,7 +303,7 @@ func TestListAudit_AnUnspecifiedKindIsTheServicesFault(t *testing.T) {
 		Records: []*policyv1.AuditRecord{{Id: 1}},
 	}})
 
-	_, err = client.ListAudit(context.Background(), reader, grn.Org("acme"), 0, "")
+	_, err = client.ListAudit(context.Background(), reader, grn.Org("acme"), "", 0, "")
 
 	require.Error(t, err)
 	assert.True(t, errorx.IsKind(err, errorx.KindInternal), "got %v", err)
@@ -348,10 +347,31 @@ func TestListAudit_LeavesOutARecordOfAKindItDoesNotKnow(t *testing.T) {
 		},
 	}})
 
-	got, err := client.ListAudit(context.Background(), reader, grn.Org("acme"), 20, "")
+	got, err := client.ListAudit(context.Background(), reader, grn.Org("acme"), "", 20, "")
 
 	require.NoError(t, err)
 	require.Len(t, got.Records, 1)
 	assert.Equal(t, int64(8), got.Records[0].ID)
 	assert.Equal(t, "next", got.NextPageToken)
+}
+
+// TestCreate_NeverSendsABotsOwnRoleOrScope holds that the relay writes
+// neither the worker role nor the bot scope, whatever handed it one. The
+// stub has no CreatePolicy, so a request that was sent would panic.
+func TestCreate_NeverSendsABotsOwnRoleOrScope(t *testing.T) {
+	bot := grn.New("acme", "bot", "bot")
+	for name, link := range map[string]policyrelay.RoleLink{
+		"the worker role": {Role: policyrelay.RoleWorker, Scope: policyrelay.ScopeOrganization},
+		"the bot scope":   {Role: policyrelay.RoleOwner, Scope: policyrelay.ScopeBot},
+	} {
+		t.Run(name, func(t *testing.T) {
+			link.Principal, link.Resource = bot, grn.Org("acme")
+
+			err := relaygrpc.New(stubClient{}).Create(context.Background(), write, "n",
+				policyrelay.Body{Kind: policyrelay.KindRoleLink, Link: &link})
+
+			require.Error(t, err)
+			assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "got %v", err)
+		})
+	}
 }

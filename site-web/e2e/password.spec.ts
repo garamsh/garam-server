@@ -136,10 +136,17 @@ test.describe("password accounts", () => {
     );
     expect(new Set(held.map((cookie) => cookie.value)).size).toBe(2);
     // The membership the invitation named, held by the account the
-    // password signed in as. Substring on purpose: the card link's
-    // accessible name carries the org's slug beside its name.
+    // password signed in as: the console's shell names the organization
+    // it opened on, out of the ones the account belongs to.
     await expect(
-      signingIn.getByRole("main").getByRole("link", { name: signedIn.orgName }),
+      signingIn.getByRole("button", {
+        name: `${signedIn.orgName}, switch organization`,
+      }),
+    ).toBeVisible();
+    // A member with no bot yet: the chat screen drew, rather than the
+    // shell around nothing.
+    await expect(
+      signingIn.getByRole("main").getByRole("link", { name: "New bot" }),
     ).toBeVisible();
 
     // The password travelled in a body. No request either browser made

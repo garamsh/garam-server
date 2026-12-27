@@ -44,6 +44,7 @@ const cells = (name: string) =>
 test("a bot of one's own says how it is and which PC it is of", () => {
   render(
     <MyBots
+      download="https://garam.test/download"
       bots={[
         {
           grn: "grn:root/iam/bot/1",
@@ -76,6 +77,7 @@ test("the AI is said by its model, or as the engine's own", () => {
   });
   render(
     <MyBots
+      download="https://garam.test/download"
       bots={[
         bot("loa", { engine: "claude-code", model: "claude-opus-5-6" }),
         bot("rex", { engine: "codex" }),
@@ -98,7 +100,7 @@ const after = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 test("a state is read again while the screen is open", async () => {
   answered = [loa];
-  render(<MyBots bots={[loa]} />);
+  render(<MyBots download="https://garam.test/download" bots={[loa]} />);
   answered = [{ ...loa, status: "offline" }];
 
   await after(30_000);
@@ -107,7 +109,7 @@ test("a state is read again while the screen is open", async () => {
 });
 
 test("a state not read again for 90 seconds is no longer said", async () => {
-  render(<MyBots bots={[loa]} />);
+  render(<MyBots download="https://garam.test/download" bots={[loa]} />);
 
   await after(60_000);
   expect(cells("loa")[1]).toBe("Online");
@@ -117,7 +119,7 @@ test("a state not read again for 90 seconds is no longer said", async () => {
 
 test("the count and the empty screen follow the list read again", async () => {
   answered = [loa];
-  render(<MyBots bots={[]} />);
+  render(<MyBots download="https://garam.test/download" bots={[]} />);
   expect(screen.queryByRole("table")).toBeNull();
 
   await after(30_000);
@@ -133,7 +135,7 @@ test("a hidden tab reads nothing and comes back saying nothing old", async () =>
   const read = vi.fn(() => new Promise<Response>(() => {}));
   vi.stubGlobal("fetch", read);
   seen.mockReturnValue("hidden");
-  render(<MyBots bots={[loa]} />);
+  render(<MyBots download="https://garam.test/download" bots={[loa]} />);
 
   await after(120_000);
   expect(read).not.toHaveBeenCalled();
@@ -171,7 +173,7 @@ async function confirmDelete() {
 }
 
 test("a row's menu deletes that bot and no other", async () => {
-  render(<MyBots bots={twins} />);
+  render(<MyBots download="https://garam.test/download" bots={twins} />);
   const [, second] = screen.getAllByRole("button", { name: "Actions for loa" });
   fireEvent.keyDown(second!, { key: "Enter" });
   fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
@@ -194,7 +196,7 @@ test("a row's menu deletes that bot and no other", async () => {
 });
 
 test("a profile is named by the address and deletes its bot", async () => {
-  render(<MyBots bots={twins} />);
+  render(<MyBots download="https://garam.test/download" bots={twins} />);
   fireEvent.click(screen.getAllByRole("button", { name: "loa" })[0]!);
   await after(0);
   expect(window.location.search).toBe("?bot=pb-1");
@@ -212,14 +214,19 @@ test("a profile is named by the address and deletes its bot", async () => {
 
 test("an address that names a bot opens its profile", () => {
   window.history.replaceState(null, "", "/console/bots?bot=pb-2");
-  render(<MyBots bots={twins} />);
+  render(<MyBots download="https://garam.test/download" bots={twins} />);
   expect(screen.getByRole("complementary").textContent).toContain("desk");
 });
 
 test("a bot is drawn in the look its owner chose", () => {
   const bot = { grn: "grn:root/iam/bot/1", name: "loa", createdAt };
   const pictures = (look?: { color: "rose"; head: "cap" }) => {
-    const { container, unmount } = render(<MyBots bots={[{ ...bot, look }]} />);
+    const { container, unmount } = render(
+      <MyBots
+        download="https://garam.test/download"
+        bots={[{ ...bot, look }]}
+      />,
+    );
     const drawn = Array.from(container.querySelectorAll("tbody img"), (img) =>
       img.getAttribute("src"),
     );
@@ -232,4 +239,12 @@ test("a bot is drawn in the look its owner chose", () => {
     expect.stringContaining("cap"),
   ]);
   expect(pictures()).not.toEqual(chosen);
+});
+
+test("with no bot of one's own the screen leads to the app", () => {
+  render(<MyBots download="https://garam.test/download" bots={[]} />);
+  expect(screen.getByText("No bots of your own yet")).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Download the app" }).getAttribute("href"),
+  ).toBe("https://garam.test/download");
 });

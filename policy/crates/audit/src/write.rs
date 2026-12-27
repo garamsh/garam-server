@@ -23,6 +23,10 @@ pub enum Outcome {
     Activated,
     /// The default moved to another version.
     RolledBack,
+    /// The policy was given another name.
+    Renamed,
+    /// The policy was made to decide nothing.
+    Deactivated,
     /// The policy and its versions went.
     Removed,
 }
@@ -35,6 +39,8 @@ impl Outcome {
             Self::VersionAdded => "version-added",
             Self::Activated => "activated",
             Self::RolledBack => "rolled-back",
+            Self::Renamed => "renamed",
+            Self::Deactivated => "deactivated",
             Self::Removed => "removed",
         }
     }

@@ -12,7 +12,6 @@ import (
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
 	"github.com/garamsh/garam-server/platform/internal/app"
-	"github.com/garamsh/garam-server/platform/internal/org"
 	feedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam-server/platform/internal/wire"
@@ -174,6 +173,15 @@ func (c *Client) Get(ctx context.Context, w policyrelay.Write) (policyrelay.Deta
 
 // List reads the organization's policies.
 func (c *Client) List(ctx context.Context, reader, orgGRN grn.GRN) ([]policyrelay.Policy, error) {
+	return c.list(ctx, reader, orgGRN, false)
+}
+
+// ListWithBodies reads them with what each says.
+func (c *Client) ListWithBodies(ctx context.Context, reader, orgGRN grn.GRN) ([]policyrelay.Policy, error) {
+	return c.list(ctx, reader, orgGRN, true)
+}
+
+func (c *Client) list(ctx context.Context, reader, orgGRN grn.GRN, bodies bool) ([]policyrelay.Policy, error) {
 	who, err := subject(reader)
 	if err != nil {
 		return nil, err
@@ -181,7 +189,7 @@ func (c *Client) List(ctx context.Context, reader, orgGRN grn.GRN) ([]policyrela
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	resp, err := c.client.ListPolicies(ctx, &policyv1.ListPoliciesRequest{
-		Writer: who, Org: orgGRN.String(),
+		Writer: who, Org: orgGRN.String(), Bodies: bodies,
 	})
 	if err != nil {
 		return nil, relayed(err)
@@ -189,6 +197,9 @@ func (c *Client) List(ctx context.Context, reader, orgGRN grn.GRN) ([]policyrela
 	out := make([]policyrelay.Policy, len(resp.GetPolicies()))
 	for i, p := range resp.GetPolicies() {
 		if out[i], err = policyOf(p); err != nil {
+			return nil, err
+		}
+		if err := describe(&out[i], p); err != nil {
 			return nil, err
 		}
 	}
@@ -232,9 +243,29 @@ func (c *Client) Naming(ctx context.Context, orgGRN, entity grn.GRN) ([]policyre
 	return out, nil
 }
 
+// describe copies onto a policy what a listing with bodies says of it.
+func describe(to *policyrelay.Policy, p *policyv1.PolicySummary) error {
+	if p.GetBody() != nil {
+		body, err := bodyOf(p.GetBody())
+		if err != nil {
+			return err
+		}
+		to.Body = &body
+	}
+	if p.GetUpdatedAt() != nil {
+		to.UpdatedAt = p.GetUpdatedAt().AsTime()
+	}
+	// The service names its own write by its caller's subject, which is
+	// no GRN and names no one a reader knows.
+	if _, err := grn.Parse(p.GetUpdatedBy()); err == nil {
+		to.UpdatedBy = p.GetUpdatedBy()
+	}
+	return nil
+}
+
 // ListAudit reads a page of the organization's audit records.
 func (c *Client) ListAudit(
-	ctx context.Context, reader, orgGRN grn.GRN, pageSize int32, pageToken string,
+	ctx context.Context, reader, orgGRN grn.GRN, policy string, pageSize int32, pageToken string,
 ) (policyrelay.AuditPage, error) {
 	who, err := subject(reader)
 	if err != nil {
@@ -243,7 +274,7 @@ func (c *Client) ListAudit(
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	resp, err := c.client.ListAuditRecords(ctx, &policyv1.ListAuditRecordsRequest{
-		Writer: who, Org: orgGRN.String(), PageSize: pageSize, PageToken: pageToken,
+		Writer: who, Org: orgGRN.String(), Policy: policy, PageSize: pageSize, PageToken: pageToken,
 	})
 	if err != nil {
 		return policyrelay.AuditPage{}, relayed(err)
@@ -397,14 +428,17 @@ func protoBody(b policyrelay.Body) (*policyv1.PolicyBody, error) {
 	return nil, errorx.New(errorx.KindInvalidArgument, "policy kind is not role-link, guardrail or permit")
 }
 
-func protoRole(r org.Role) (policyv1.Role, error) {
+func protoRole(r policyrelay.Role) (policyv1.Role, error) {
+	// The worker role and the bot scope have no arm: the platform's own
+	// bot links are the feed's to write, not the relay's.
 	switch r {
-	case org.RoleOwner:
+	case policyrelay.RoleOwner:
 		return policyv1.Role_ROLE_OWNER, nil
-	case org.RoleAdmin:
+	case policyrelay.RoleAdmin:
 		return policyv1.Role_ROLE_ADMIN, nil
-	case org.RoleMember:
+	case policyrelay.RoleMember:
 		return policyv1.Role_ROLE_MEMBER, nil
+	case policyrelay.RoleWorker:
 	}
 	return 0, errorx.New(errorx.KindInvalidArgument, "org: unknown role")
 }
@@ -415,6 +449,7 @@ func protoScope(s policyrelay.Scope) (policyv1.RoleScope, error) {
 		return policyv1.RoleScope_ROLE_SCOPE_ORGANIZATION, nil
 	case policyrelay.ScopeTeamOrProject:
 		return policyv1.RoleScope_ROLE_SCOPE_TEAM_OR_PROJECT, nil
+	case policyrelay.ScopeBot:
 	}
 	return 0, errorx.New(errorx.KindInvalidArgument, "role link scope is not organization or team-or-project")
 }
@@ -457,14 +492,16 @@ func bodyOf(pb *policyv1.PolicyBody) (policyrelay.Body, error) {
 // exhaustively: a value the platform does not know, or one left
 // unspecified, is the service's fault and never a value the spec's
 // enums forbid.
-func roleOf(r policyv1.Role) (org.Role, error) {
+func roleOf(r policyv1.Role) (policyrelay.Role, error) {
 	switch r {
 	case policyv1.Role_ROLE_OWNER:
-		return org.RoleOwner, nil
+		return policyrelay.RoleOwner, nil
 	case policyv1.Role_ROLE_ADMIN:
-		return org.RoleAdmin, nil
+		return policyrelay.RoleAdmin, nil
 	case policyv1.Role_ROLE_MEMBER:
-		return org.RoleMember, nil
+		return policyrelay.RoleMember, nil
+	case policyv1.Role_ROLE_WORKER:
+		return policyrelay.RoleWorker, nil
 	case policyv1.Role_ROLE_UNSPECIFIED:
 	}
 	return "", errorx.New(errorx.KindInternal, "policy service answered a role link of no role")
@@ -476,6 +513,8 @@ func scopeOf(s policyv1.RoleScope) (policyrelay.Scope, error) {
 		return policyrelay.ScopeOrganization, nil
 	case policyv1.RoleScope_ROLE_SCOPE_TEAM_OR_PROJECT:
 		return policyrelay.ScopeTeamOrProject, nil
+	case policyv1.RoleScope_ROLE_SCOPE_BOT:
+		return policyrelay.ScopeBot, nil
 	case policyv1.RoleScope_ROLE_SCOPE_UNSPECIFIED:
 	}
 	return "", errorx.New(errorx.KindInternal, "policy service answered a role link of no scope")

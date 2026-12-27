@@ -380,6 +380,11 @@ credential, so the answer is served where none is needed
 names the dependency and nothing more, because an error's own text
 would otherwise reach a caller that proved nothing.
 
+**The chat's origin.** Decided and not built: `garam chat` forwards to
+this listener the routes of a person's devices with a bearer made of its
+own cookie, for a session of kind `chat` that no other route reads
+([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
+
 ## What decides the rest
 
 Admission says who is calling. What they may do is decided after it,
@@ -501,16 +506,22 @@ and not in the same place on every surface.
 - **An organization's role links, guardrails and permits are relayed
   to the policy service.** `/v1/orgs/{org}/iam-policies` serves
   `createIamPolicy`, `listIamPolicies`, `getIamPolicy`,
-  `deleteIamPolicy`, `createIamPolicyVersion`, `activateIamPolicy` and
-  `rollbackIamPolicy`, the kind (`role-link`, `guardrail`, `permit`)
-  in the body. The platform names the signed-in user as the writer and
-  stores none of the body, so the service's answer is the response:
+  `deleteIamPolicy`, `createIamPolicyVersion`, `activateIamPolicy`,
+  `rollbackIamPolicy`, `renameIamPolicy`, `deactivateIamPolicy`,
+  `checkIamPolicy`, `tryIamPolicy` and `testPermissions`, the kind
+  (`role-link`, `guardrail`, `permit`) in the body. The platform names
+  the signed-in user as the writer and stores none of the body, so the
+  service's answer is the response:
   403 for a writer it refuses (only an owner writes a permit), 400 for
   an invalid body, 404 and 409 as it made them, 503 when it cannot be
   reached, 504 when the call times out, and a write refused stores
   nothing. The platform answers 400 itself for a role link it
   derives from a membership. `listIamPolicies` is the service's read,
-  not filtered here. The `/v1/orgs/{org}/policies*` operations are removed
+  not filtered here, asked with each policy's body; `updatedBy` is empty
+  where the service wrote with no writer. `listAuditRecords` takes a
+  `policy` to keep to one policy's records, and `listOrgs` answers the
+  caller's `role` in each organization. The `/v1/orgs/{org}/policies*`
+  operations are removed
   ([ADR-0174](./adr/0174-the-explanation-comes-from-the-policy-service-the-old-policy-endpoints-go-and-the-parity-matrix-is-retired.md)),
   and the store and tables behind them wait for round 14 of #1796
   ([ADR-0169](./adr/0169-the-platform-relays-an-organizations-role-links-guardrails-and-permits-to-the-policy-service.md),

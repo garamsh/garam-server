@@ -82,6 +82,8 @@ func serveAPIEnv(t *testing.T, overrides map[string]string) {
 		"APPLE_KEY_ID":                  "",
 		"APPLE_PRIVATE_KEY_FILE":        "",
 		"APPLE_REDIRECT_URL":            "",
+		"APPLE_APP_CLIENT_ID":           "",
+		"GOOGLE_APP_CLIENT_IDS":         "",
 	}
 	for name, value := range overrides {
 		env[name] = value

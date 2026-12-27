@@ -9,7 +9,7 @@ export const connectionsKo: Record<keyof typeof connectionsEn, string> = {
   "connections.list": "서비스",
   "connections.subject": "이 조직이 연결한 서비스",
   "connections.empty": "연결하거나 설치할 서비스가 아직 없습니다.",
-  "connections.offered": "계정을 연결하면 봇이 씁니다.",
+  "connections.offered": "계정을 연결하면 봇이 사용합니다.",
   "connections.notConnected": "연결 안 됨",
   "connections.connectNamed": "{name} 연결",
   "connections.another": "다른 계정 연결",

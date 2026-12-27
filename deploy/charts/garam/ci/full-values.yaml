@@ -85,6 +85,8 @@ api:
     clientSecret:
       secretName: garam-google
       secretKey: client-secret
+    appClientIds:
+      - 0000000000-ios.apps.googleusercontent.com
   # Identifiers of the right shape and no real team's: the render needs
   # none of Apple's values to be real, and no key is committed.
   coworkFiles:
@@ -99,12 +101,24 @@ api:
     keep: 240h
   apple:
     clientId: sh.garam.example.signin
-    teamId: TEAM000000
-    keyId: KEY0000000
+    appClientId: sh.garam.example.app
     redirectUrl: https://garam.example/v1/auth/callback/apple
     privateKey:
       secretName: garam-apple-signin
       key: AuthKey.p8
+  # Both push services, with the pod's token for the federation.
+  remotePush:
+    apns:
+      topic: sh.garam.example
+      environment: development
+      secretName: garam-remote-push-apns
+    fcm:
+      projectId: garam-example
+      credentialsType: external_account
+      credentials:
+        configMapName: garam-remote-push-fcm
+        key: credentials.json
+      tokenAudience: https://iam.googleapis.com/projects/0/locations/global/workloadIdentityPools/example/providers/example
   # The organizations' plugin registry credentials sealed under a key
   # of their own (garam-server ADR 0335).
   pluginRegistryCredentialKey:
@@ -236,6 +250,10 @@ web:
   apiUrl: https://garam.example/api
   siteUrl: https://garam.example
 site:
+  appleTeamId:
+    secretName: garam-apple-signin
+  androidCertFingerprints:
+    - "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00"
   serviceAccount:
     name: garam-site
     create: true
