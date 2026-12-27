@@ -1,45 +1,15 @@
-import { ArrowDownToLine } from "lucide-react";
 import type { Metadata } from "next";
-import { getImageProps } from "next/image";
+import Image from "next/image";
 import Link from "next/link";
 
-import { Button } from "@garam/design/ui/button";
-
-import { languageAddress, type Locale } from "@/lib/locale";
+import { languageAddress } from "@/lib/locale";
 import { readAddressLocale, readLocale } from "@/lib/locale-server";
 import { pageMetadata } from "@/lib/page-metadata";
 import { PITCH } from "@/lib/pitch";
 
-/**
- * What the landing page says, in the visitor's language (ADR-0361): the
- * one sentence, its one action, and the app shot whose own text is in
- * the same language.
- */
-const WORDS: Record<
-  Locale,
-  {
-    pitch: string;
-    download: string;
-    shot: string;
-    shotDark: string;
-    alt: string;
-  }
-> = {
-  en: {
-    pitch: PITCH.en,
-    download: "Download",
-    shot: "/landing/desktop-chat-en.webp",
-    shotDark: "/landing/desktop-chat-en-dark.webp",
-    alt: "The garam desktop app: an organization's chats with its four bots, and a bot answering a review it was asked for.",
-  },
-  ko: {
-    pitch: PITCH.ko,
-    download: "내려받기",
-    shot: "/landing/desktop-chat-ko.webp",
-    shotDark: "/landing/desktop-chat-ko-dark.webp",
-    alt: "garam 데스크톱 앱: 한 조직의 봇 넷과 나눈 채팅, 그리고 부탁받은 리뷰에 답하는 봇.",
-  },
-};
+import { DownloadButton } from "./_components/download-button";
+import { LandingTour } from "./_components/landing/tour";
+import { WORDS } from "./_components/landing/words";
 
 /** Head metadata in the visitor's language; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -52,19 +22,17 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-/** The sentence's entrance where motion is welcome: short, and over
- *  before a reader reaches for the button, which never waits on it. */
-const RISE =
-  "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300 motion-safe:ease-out";
+const WRAP = "mx-auto w-(--site-wrap)";
+const SECTION_TITLE =
+  "font-heading leading-[1.16] tracking-[-0.035em] text-balance";
+const CARD_TITLE =
+  "text-[clamp(21px,1.5vw,27px)] font-semibold tracking-[-0.02em]";
 
 /**
- * The public front door: one sentence and one action, then the desktop
- * app itself (mockup S1-1, ADR-0358). A first-time visitor starts by
- * installing the desktop app, which is where a bot is made, so Download
- * is the only button and is there from the first frame; signing in
- * stays in the header. The surface is plain and the button is filled
- * without colour (ADR-0361), so the bots' faces in the shot are the
- * colour the page shows.
+ * The public front door (ADR-0454): the sentence and the download, the
+ * work done in the desktop app step by step, where everything is kept,
+ * and the download again. A first-time visitor starts by installing the
+ * desktop app, which is where a bot is made (ADR-0358).
  */
 export default async function LandingPage() {
   const [locale, address] = await Promise.all([
@@ -72,43 +40,94 @@ export default async function LandingPage() {
     readAddressLocale(),
   ]);
   const words = WORDS[locale];
-  // The shot in the system's light or dark, as a <picture>: the browser
-  // fetches the one source it shows, at the width the layout needs.
-  const shot = {
-    width: 3200,
-    height: 2000,
-    alt: words.alt,
-    sizes: "(min-width: 80rem) 72rem, calc(100vw - 3rem)",
-    fetchPriority: "high",
-    loading: "eager",
-  } as const;
-  const dark = getImageProps({ ...shot, src: words.shotDark }).props;
-  const { props: light } = getImageProps({ ...shot, src: words.shot });
+  const download = languageAddress("/download", address);
+  const { company, last } = words;
   return (
-    <section className="mx-auto flex w-full max-w-shell flex-col items-center gap-10 px-6 pt-18 pb-20 text-center max-sm:pt-14">
-      <h1
-        className={`max-w-[18em] font-heading text-[clamp(2.25rem,1.4rem+3.4vw,4rem)] leading-[1.08] font-semibold tracking-[-0.03em] text-balance break-keep ${RISE}`}
-      >
-        {words.pitch}
-      </h1>
-      <Button asChild size="lg" className="h-12 gap-2 px-6 text-base">
-        <Link href={languageAddress("/download", address)}>
-          <ArrowDownToLine aria-hidden className="size-5" />
-          {words.download}
-        </Link>
-      </Button>
-      <picture className="mt-2 block w-full max-w-6xl">
-        <source
-          media="(prefers-color-scheme: dark)"
-          srcSet={dark.srcSet}
-          sizes={dark.sizes}
-        />
-        <img
-          {...light}
-          alt={words.alt}
-          className="w-full rounded-xl border border-border shadow-[0_24px_48px_-16px_rgb(0_0_0/0.25)]"
-        />
-      </picture>
-    </section>
+    <div className="break-keep">
+      <LandingTour words={words} href={download} />
+      <section className="bg-(--landing-deep) py-[clamp(80px,10vw,170px)] text-(--landing-on-deep)">
+        <div className={WRAP}>
+          <div className="grid grid-cols-2 items-end gap-x-16 gap-y-6 max-[1000px]:grid-cols-1">
+            <h2
+              className={`${SECTION_TITLE} text-[clamp(32px,3.5vw,64px)] font-[670]`}
+            >
+              {company.title}
+            </h2>
+            <p className="max-w-[34em] text-(--landing-on-deep-muted)">
+              {company.lead}
+            </p>
+          </div>
+          <div className="mt-[clamp(48px,5.5vw,100px)] grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1fr)] max-[1000px]:grid-cols-1 max-[1000px]:gap-y-11">
+            {company.places.map((place) => (
+              <section
+                key={place.name}
+                className="px-[clamp(20px,3vw,56px)] first:pl-0 last:pr-0 not-first:border-l not-first:border-white/22 max-[1000px]:px-0 max-[1000px]:not-first:border-0"
+              >
+                <h3 className={`${CARD_TITLE} mb-[22px]`}>{place.name}</h3>
+                <ul>
+                  {place.items.map((item) => (
+                    <li
+                      key={item}
+                      className="border-t border-white/16 py-[13px] text-[17.5px]"
+                    >
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-5 text-base text-(--landing-on-deep-muted)">
+                  {place.note}
+                </p>
+                {place.name === "garam.sh" && (
+                  <Link
+                    href={company.details.href}
+                    className="mt-2.5 inline-block rounded-md py-1 text-base underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current"
+                  >
+                    {company.details.label}
+                  </Link>
+                )}
+              </section>
+            ))}
+          </div>
+          <div className="mt-[clamp(56px,6vw,110px)] grid grid-cols-2 gap-x-16 gap-y-8 border-t border-white/22 pt-[clamp(36px,3.5vw,60px)] max-[1000px]:grid-cols-1">
+            {company.rules.map((rule) => (
+              <div key={rule.title}>
+                <h3 className={CARD_TITLE}>{rule.title}</h3>
+                <p className="mt-2 max-w-[34em] text-(--landing-on-deep-muted)">
+                  {rule.body}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+      <section className="py-[clamp(80px,9vw,150px)] text-center">
+        <div className={WRAP}>
+          {["jin", "loa", "kai"].map((bot) => (
+            <Image
+              key={bot}
+              src={`/landing/${bot}.webp`}
+              alt=""
+              width={92}
+              height={92}
+              unoptimized
+              className="-mx-1 inline-block align-bottom"
+            />
+          ))}
+          <h2
+            className={`${SECTION_TITLE} mt-[26px] text-[clamp(34px,3.5vw,64px)] font-[680]`}
+          >
+            {last.title}
+          </h2>
+          <p className="mx-auto mt-3.5 mb-[30px] max-w-[36em] text-muted-foreground">
+            {last.body}
+          </p>
+          <DownloadButton
+            href={download}
+            label={words.download}
+            className="max-[1000px]:w-full"
+          />
+        </div>
+      </section>
+    </div>
   );
 }
