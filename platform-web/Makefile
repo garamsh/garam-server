@@ -5,7 +5,7 @@
 
 include ../tooling/make/stack.mk
 
-.PHONY: ci install format lint test build proxy-log stack-up suites suites-parts e2e shards-check
+.PHONY: ci install format lint test build proxy-log stack-up suites suites-parts e2e shards-check image-e2e
 
 ci: install format lint test build proxy-log
 
@@ -142,3 +142,9 @@ shards-check: install
 		GARAM_E2E_DATABASE_URL=postgres://listing-opens-none PLAYWRIGHT_JSON_OUTPUT_FILE="$$declared/list.json" pnpm e2e --list --reporter=json && \
 		node ../tooling/ci/playwright-tests.mjs "$$declared/list.json" > "$$declared/names" && \
 		../tooling/ci/shards-ran.sh "$$declared/names" '$(SHARDS_RAN_DIR)'
+
+# image-e2e checks a built web image (e2e-image/web.spec.ts):
+# GARAM_WEB_IMAGE names it and APP the app it holds. The repository
+# root's web-image-e2e and site-image-e2e build the image and call this.
+image-e2e: install
+	pnpm exec playwright test -c playwright.image.config.ts

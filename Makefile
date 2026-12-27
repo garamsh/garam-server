@@ -25,7 +25,7 @@ modules-with = $(strip $(foreach m,$(MODULES),$(if $(shell grep -q '^$(1):' $(m)
 VERBS := ci install format lint test build gen check-gen stack-up suites integration shards-check
 
 .PHONY: $(VERBS) affected e2e web-e2e db-up db-down stack-delete backend-up
-.PHONY: template-diff image-build web-image-e2e site-image-e2e policy-image-e2e codehub-e2e test-image test-image-e2e
+.PHONY: image-build web-image-e2e site-image-e2e policy-image-e2e test-image test-image-e2e
 .PHONY: image-check image-save image-load
 
 $(VERBS):
@@ -59,15 +59,6 @@ web-e2e:
 db-up db-down stack-delete backend-up:
 	@$(MAKE) --no-print-directory -C deploy/local $@
 
-# The template commit this repository has taken every improvement from,
-# up to. Nothing can derive it, since an adapted file differs from the
-# template by design, so the pull request that takes template content
-# moves it in a diff a reviewer reads (#775, #777).
-TEMPLATE_SYNCED := 3d0c87aaf8d363fc304df45a588928febc97097a
-
-template-diff:
-	@TEMPLATE_SYNCED='$(TEMPLATE_SYNCED)' tooling/template-diff.sh
-
 # image-build builds the four images a release publishes, each from
 # what .github/workflows/release.yml says it is built from; nothing else
 # builds one (#760, #850). IMAGE_REGISTRY makes it a development build
@@ -98,20 +89,15 @@ image_ref = $(or $(shell tooling/image-build.sh --names $(IMAGE_BUILD_ARGS) | aw
 # answers both probes and reaches `/api/*` at the address it is given
 # when it starts.
 web-image-e2e: $(if $(GARAM_WEB_IMAGE),,image-build)
-	GARAM_WEB_IMAGE='$(or $(GARAM_WEB_IMAGE),$(call image_ref,console))' platform/tests/image/web.sh
+	GARAM_WEB_IMAGE='$(or $(GARAM_WEB_IMAGE),$(call image_ref,console))' APP=platform-web $(MAKE) -C platform-web image-e2e
 
 site-image-e2e: $(if $(GARAM_WEB_IMAGE),,image-build)
-	APP=site-web GARAM_WEB_IMAGE='$(or $(GARAM_WEB_IMAGE),$(call image_ref,site))' platform/tests/image/web.sh
+	GARAM_WEB_IMAGE='$(or $(GARAM_WEB_IMAGE),$(call image_ref,site))' APP=site-web $(MAKE) -C platform-web image-e2e
 
 # policy-image-e2e: what its script states. POLICY_IMAGE names an image
 # to check instead, and then nothing is built here.
 policy-image-e2e: $(if $(POLICY_IMAGE),,image-build)
 	POLICY_IMAGE='$(or $(POLICY_IMAGE),$(call image_ref,policy))' tooling/$@.sh
-
-# codehub-e2e: what its script states. It builds the stack's images
-# itself, from this checkout, under a compose project of its own.
-codehub-e2e:
-	tooling/$@.sh
 
 # test-image builds the test image another repository's CI copies
 # garam, testprincipal and the migrations out of (ADR-0092), tagged
