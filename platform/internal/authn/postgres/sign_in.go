@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/authn/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
@@ -29,8 +31,13 @@ func NewSignInStore(pool *pgxpool.Pool) *SignInStore { return &SignInStore{pool:
 
 // Find implements authn.SignInStore.
 func (s *SignInStore) Find(ctx context.Context, signIn authn.SignIn) (grn.GRN, error) {
-	found, err := db.New(s.pool).FindSignIn(ctx, db.FindSignInParams{
-		Kind: string(signIn.Kind), ValueHash: signIn.Hash[:], Former: former(signIn)})
+	q, params := db.New(s.pool), db.FindSignInParams{
+		Kind: string(signIn.Kind), ValueHash: signIn.Hash[:], Former: former(signIn)}
+	found, err := q.FindSignIn(ctx, params)
+	if errors.Is(err, pgx.ErrNoRows) && params.Former.Valid {
+		// Another may have given the account this way meanwhile.
+		found, err = q.FindSignIn(ctx, params)
+	}
 	if err != nil {
 		return grn.GRN{}, pgxerr.Classify(err, "find sign-in", authn.ErrSignInNotFound, nil)
 	}
@@ -58,8 +65,10 @@ func InsertAccount(ctx context.Context, tx pgx.Tx, a authn.Account) error {
 		return err
 	}
 	q, g := db.New(tx), a.User.GRN.String()
+	address, relayed := addressColumns(a.Address)
 	made, err := q.CreateSignIn(ctx, db.CreateSignInParams{
-		Kind: string(a.SignIn.Kind), ValueHash: a.SignIn.Hash[:], UserGrn: g, Former: former(a.SignIn)})
+		Kind: string(a.SignIn.Kind), ValueHash: a.SignIn.Hash[:], UserGrn: g, Former: former(a.SignIn),
+		AddressHash: address, AddressRelayed: relayed})
 	if err != nil {
 		return pgxerr.Classify(err, "create sign-in", nil, nil)
 	}
@@ -74,12 +83,34 @@ func InsertAccount(ctx context.Context, tx pgx.Tx, a authn.Account) error {
 			return pgxerr.Classify(err, "create password credential", nil, nil)
 		}
 	}
-	if a.Address != nil {
-		if err := q.KeepSignInAddress(ctx, db.KeepSignInAddressParams{UserGrn: g, AddressHash: a.Address[:]}); err != nil {
-			return pgxerr.Classify(err, "keep sign-in address", nil, nil)
-		}
-	}
 	return nil
+}
+
+// RecordAddress implements authn.SignInStore.
+func (s *SignInStore) RecordAddress(ctx context.Context, signIn authn.SignIn, address *authn.VerifiedAddress) error {
+	hash, relayed := addressColumns(address)
+	return pgxerr.Classify(db.New(s.pool).RecordSignInAddress(ctx, db.RecordSignInAddressParams{
+		Kind: string(signIn.Kind), ValueHash: signIn.Hash[:], AddressHash: hash, AddressRelayed: relayed,
+	}), "record sign-in address", nil, nil)
+}
+
+// KindsOf implements authn.SignInStore.
+func (s *SignInStore) KindsOf(ctx context.Context, address mail.Hash) ([]authn.SignInKind, error) {
+	rows, err := db.New(s.pool).KindsOfAddress(ctx, address[:])
+	if err != nil {
+		return nil, pgxerr.Classify(err, "find the accounts of an address", nil, nil)
+	}
+	kinds := make([]authn.SignInKind, len(rows))
+	for i, row := range rows {
+		kinds[i] = authn.SignInKind(row)
+	}
+	return kinds, nil
+}
+
+// HasAddress implements authn.SignInStore.
+func (s *SignInStore) HasAddress(ctx context.Context, who grn.GRN, address mail.Hash) (bool, error) {
+	has, err := db.New(s.pool).HasAddress(ctx, db.HasAddressParams{UserGrn: who.String(), AddressHash: address[:]})
+	return has, pgxerr.Classify(err, "read an account's address", nil, nil)
 }
 
 func former(signIn authn.SignIn) pgtype.Text {

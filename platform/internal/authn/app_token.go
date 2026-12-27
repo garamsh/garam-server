@@ -82,6 +82,7 @@ func (a *AppTokens) Verify(ctx context.Context, raw, nonce string) (*Identity, e
 		Name          string    `json:"name"`
 		Email         string    `json:"email"`
 		EmailVerified appleBool `json:"email_verified"`
+		HostedDomain  string    `json:"hd"`
 	}
 	if err := token.Claims(&claims); err != nil {
 		return nil, ErrIDTokenRejected
@@ -91,8 +92,11 @@ func (a *AppTokens) Verify(ctx context.Context, raw, nonce string) (*Identity, e
 		identity.Subject = AppleSubject(token.Subject)
 		identity.Nickname = ""
 	}
-	if bool(claims.EmailVerified) && claims.Email != "" && !(a.provider == "apple" && isPrivateRelay(claims.Email)) {
-		identity.VerifiedEmail = claims.Email
+	switch {
+	case a.provider == "apple":
+		setAppleEmail(identity, claims.Email, bool(claims.EmailVerified))
+	case bool(claims.EmailVerified) && claims.Email != "":
+		identity.VerifiedEmail, identity.EmailVouched = claims.Email, googleVouches(claims.Email, claims.HostedDomain)
 	}
 	return identity, nil
 }

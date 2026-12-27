@@ -1,6 +1,8 @@
 # ADR 0359: garam mails an invitation through one SMTP port, keeps only hashes of addresses, and admits it only to the account whose verified sign-in address it is
 
-> Status: accepted
+> Status: accepted; superseded in part by
+> [ADR-0453](./0453-an-accounts-ways-to-sign-in-change-under-a-lock-of-its-row-and-a-session-is-made-only-while-the-way-it-came-by-is-there.md)
+> (the hash of a verified address is kept with each way to sign in)
 > Date: 2026-12-21
 
 The owner decided that garam sends its email through Amazon SES and that

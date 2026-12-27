@@ -12,6 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/account"
+	"github.com/garamsh/garam-server/platform/internal/authn"
+	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/cli"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -96,6 +98,8 @@ func TestAccountLedger_CarriesTheDeletionsOverToABackup(t *testing.T) {
 			w.acme.String(), who.Identifier, who.String())
 	}
 
+	require.NoError(t, authnpg.NewHeldSignInStore(w.p).Hold(ctx, "held", authn.HeldSignIn{SignIn: googleSignIn(t, "1"), ReturnPath: "/console"}))
+
 	out, err := accountDeletion(t, "restore", file)
 	require.NoError(t, err)
 	assert.Contains(t, out, "this database: 4 accounts, 2 organizations")
@@ -113,6 +117,7 @@ func TestAccountLedger_CarriesTheDeletionsOverToABackup(t *testing.T) {
 		assert.WithinDuration(t, bobs.DueAt.Add(24*time.Hour), deletionOf(t, w.p, w.bob).DueAt, time.Minute)
 		assert.NotNil(t, suspendedAt(t, w.orgs, w.acme, w.bob))
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM sessions`), "everybody signs in again")
+		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM held_sign_ins`), "from the start")
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM connections`), "every app is connected again")
 		assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM users WHERE grn = $1`, sol.String()))
 		assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM org_members WHERE org_grn = $1 AND user_grn = $2 AND role = 'owner'`,

@@ -49,7 +49,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam-server/platform/internal/machine"
-	mailpg "github.com/garamsh/garam-server/platform/internal/mail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/mail/sns"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
@@ -287,7 +286,11 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	connections, err := connectionService(pool, obs.logger)
+	connectionKey, err := connectionSealer()
+	if err != nil {
+		return err
+	}
+	connections, err := connectionService(pool, connectionKey, obs.logger)
 	if err != nil {
 		return err
 	}
@@ -397,9 +400,12 @@ func serveAPI(cmd *cobra.Command) error {
 		WithAccounts(accountpg.New(pool)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
+		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
-		WithSignUps(authnpg.NewSignUpAttemptStore(pool)).
-		WithSignInAddresses(mailpg.New(pool))
+		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
+	if connectionKey != nil {
+		srv.WithSignInGrants(authnpg.NewSignInGrantStore(pool, connectionKey))
+	}
 	for _, t := range appTokens {
 		srv.WithAppTokens(t)
 	}
@@ -513,7 +519,7 @@ func pluginService(pool *pgxpool.Pool) (*botplugin.Service, error) {
 // registry credentials'. Without the providers file there is no
 // service and the routes answer unavailable; without the key a
 // connection is listed and none is made or used.
-func connectionService(pool *pgxpool.Pool, logger *slog.Logger) (*appconn.Service, error) {
+func connectionService(pool *pgxpool.Pool, sealer ca.Sealer, logger *slog.Logger) (*appconn.Service, error) {
 	path := envOr(envConnectionProvidersFile, "")
 	if path == "" {
 		return nil, nil
@@ -523,14 +529,24 @@ func connectionService(pool *pgxpool.Pool, logger *slog.Logger) (*appconn.Servic
 		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
 	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool)}
-	if key := envOr(envConnectionKeyFile, ""); key != "" {
-		sealer, err := ca.NewSealerFromKeyFile(key)
-		if err != nil {
-			return nil, errorx.Wrap(err, string(envConnectionKeyFile))
-		}
+	if sealer != nil {
 		cfg.Sealer = sealer
 	}
 	return appconn.NewService(appconnpg.New(pool), cfg), nil
+}
+
+// connectionSealer seals what garam keeps to reach other services as a
+// person, under the key GARAM_CONNECTION_KEY_FILE names; nil without one.
+func connectionSealer() (ca.Sealer, error) {
+	key := envOr(envConnectionKeyFile, "")
+	if key == "" {
+		return nil, nil
+	}
+	sealer, err := ca.NewSealerFromKeyFile(key)
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envConnectionKeyFile))
+	}
+	return sealer, nil
 }
 
 // skillCatalog is garam's list of public skills at the address

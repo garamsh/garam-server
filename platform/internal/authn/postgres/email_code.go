@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam/lib/errorx"
 )
 
 // EmailCodeStore implements authn.EmailCodeStore against PostgreSQL.
@@ -122,6 +123,16 @@ func (s *EmailCodeStore) reset(ctx context.Context, flow authn.EmailFlow, addres
 		}
 		return createOpening(ctx, q, open)
 	})
+}
+
+// Add implements authn.EmailCodeStore.
+func (s *EmailCodeStore) Add(ctx context.Context, flow authn.EmailFlow, address mail.Address, on *authn.Session,
+	a authn.SignInAddition) error {
+	err := s.spend(ctx, flow, address, "add an address", func(_ pgx.Tx, q *db.Queries) error { return addSignIn(ctx, q, on, a) })
+	if errorx.KindOf(err) != errorx.KindUnknown {
+		return err
+	}
+	return pgxerr.Classify(err, "add an address", nil, nil)
 }
 
 // spend does what flow's code allows in the transaction that spends it

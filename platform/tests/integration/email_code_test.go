@@ -45,7 +45,7 @@ func emailAccount(t *testing.T, p *pgxpool.Pool, address, session string) grn.GR
 	verifier, err := authn.NewVerifier(integrationPassword)
 	require.NoError(t, err)
 	hash := mail.HashOf(asked.Address)
-	a.Verifier, a.Address = verifier, &hash
+	a.Verifier, a.Address = verifier, &authn.VerifiedAddress{Hash: hash}
 	require.NoError(t, codes.SignUp(ctx, asked.Flow, asked.Address, a, authn.OpenBrowser(session, authn.NewSession(a.User.GRN, time.Hour))))
 	return a.User.GRN
 }
@@ -253,7 +253,7 @@ func TestEmailCodeStore_ResetEndsWhatWas(t *testing.T) {
 	codes, sessions, credentials := authnpg.NewEmailCodeStore(p), authnpg.NewSessionStore(p), authnpg.NewPasswordCredentialStore(p)
 	ada, eve := emailAccount(t, p, "ada@example.com", "adas"), emailAccount(t, p, "eve@example.com", "eves")
 	hash := mail.HashOf(mailbox(t, "ada@example.com"))
-	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM sign_in_addresses WHERE user_grn = $1 AND address_hash = $2`, ada.String(), hash[:]))
+	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM user_sign_ins WHERE user_grn = $1 AND address_hash = $2`, ada.String(), hash[:]))
 
 	asked, other, eves := codeFor(t, "ada@example.com", near, false), codeFor(t, "ada@example.com", near, false), codeFor(t, "eve@example.com", near, false)
 	for _, r := range []authn.EmailCodeRequest{asked, other, eves} {

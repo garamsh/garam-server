@@ -162,4 +162,8 @@ type EmailCodeStore interface {
 	// flow's code was spent meanwhile and ErrAccountAbsent where the user is
 	// gone.
 	Reset(ctx context.Context, flow EmailFlow, address mail.Address, fresh Verifier, open Opening) error
+	// Add is SignInStore.Add for a, whose way is address, and spends every
+	// code of address with it. It answers ErrCodeRejected where flow's code
+	// was spent meanwhile.
+	Add(ctx context.Context, flow EmailFlow, address mail.Address, on *Session, a SignInAddition) error
 }

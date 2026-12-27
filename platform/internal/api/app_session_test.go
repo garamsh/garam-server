@@ -365,3 +365,56 @@ func TestCreateAppSession_LogsNoCredential(t *testing.T) {
 		assert.NotContains(t, logged.String(), secret)
 	}
 }
+
+// The app tells of the account of the address before it asks the age, and
+// makes another only for who chose to.
+func TestCreateAppSession_TellsOfTheAccountsOfTheAddress(t *testing.T) {
+	f := newAppFixture(t)
+	first := f.claims(t, "g-1")
+	first["email"], first["email_verified"] = "ada@gmail.com", true
+	f.session(t, f.post(t, f.googleBody(f.google.sign(t, first), true)))
+
+	second := f.claims(t, "g-2")
+	second["email"], second["email_verified"] = "ada@gmail.com", true
+	token := f.google.sign(t, second)
+	rec := f.post(t, f.googleBody(token, false))
+	refusedAs(t, rec, http.StatusConflict, "account_elsewhere")
+	assert.Equal(t, &[]apigen.SignInKind{"google"}, decodeBody[apigen.Error](t, rec).Accounts)
+	assert.Equal(t, 1, f.accountsNamed("Ada"))
+
+	body := f.googleBody(token, true)
+	body["google"].(map[string]any)["separate"] = true
+	f.session(t, f.post(t, body))
+	assert.Equal(t, 2, f.accountsNamed("Ada"))
+}
+
+// The app adds a way by the ID token it holds, checked for the key of its
+// session as at a sign-in, and the same one twice changes nothing.
+func TestAddMySignIn_AnAppAddsByAnIDTokenForItsKey(t *testing.T) {
+	f := newAppFixture(t)
+	f.registerOnWeb(t, "ada")
+	rec := f.post(t, password("ada", registeredPassword))
+	sess := f.session(t, rec)
+	bearer := decodeBody[apigen.AppSession](t, rec).AccessToken
+	add := func(provider, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, versioned("/me/sign-ins"),
+			strings.NewReader(jsonOf(t, map[string]any{provider: map[string]any{"idToken": token}})))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		return rec
+	}
+	stolen := f.claims(t, "g-1")
+	stolen["nonce"] = authn.AppNonce("google", dpoptest.NewKey(t).Thumbprint(t))
+	refusedAs(t, add("google", f.google.sign(t, stolen)), http.StatusUnauthorized, "id_token_rejected")
+	assert.Equal(t, http.StatusNotFound, add("apple", "x").Code, "a way this garam has not")
+	token := f.google.sign(t, f.claims(t, "g-1"))
+	sess.SignedInAt = time.Now().Add(-11 * time.Minute)
+	refusedAs(t, add("google", token), http.StatusForbidden, "sign_in_again")
+	sess.SignedInAt = time.Now()
+	require.Equal(t, http.StatusCreated, add("google", token).Code)
+	refusedAs(t, add("google", token), http.StatusConflict, "way_exists")
+	f.session(t, f.post(t, f.googleBody(token, false)))
+	assert.Equal(t, 1, f.accountsNamed("ada"))
+}

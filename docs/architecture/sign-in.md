@@ -15,6 +15,8 @@ persists through `platform/internal/authn/postgres` (ADR-0069).
 | `DeviceStore` | persists device authorizations by their codes' hashes until an approved one is redeemed once for a CLI session; issuing refuses past `MaxLiveDeviceAuthorizations` (ADR-0120) |
 | `SignIn` | one way to sign in: its kind (`google`, `apple`, `username`, `email`) and the hash of the subject, the username or the address (garam ADR-0421) |
 | `SignInStore` | answers the account a `SignIn` leads to, and writes a new `Account` whole |
+| `HeldSignInStore` | keeps a proven sign-in that waits for its person to decide, for ten minutes, and spends it with what it is used for (garam ADR-0462) |
+| `SignInGrantStore` | keeps what a provider takes to revoke garam's access, sealed, with the sign-in it came with |
 | `OAuthStateStore` | persists the state a login issued, with where it lands and whether the person confirmed their age, until the callback spends it or its lifetime runs out (ADR-0028); issuing refuses past `MaxLiveOAuthStates` live states (ADR-0030) |
 | `Password` | a password as typed; renders as a redaction marker in every form, so it cannot reach a log line, a response, or a message (ADR-0041) |
 | `Verifier` | the stored Argon2id form of a password, carrying the parameters it was computed under |
@@ -50,8 +52,9 @@ signs in to it. The user, the row, the password where there is one and
 the verified address are written in one transaction
 (`SignInStore.CreateAccount`), and all go with the user. The same person
 signing in afterwards gets another account, with another identifier.
-Two ways are never joined: an email account and a Google account of one
-address are two accounts.
+An address in common joins nothing: an email account and a Google
+account of one address are two accounts until their person adds one's
+way to the other's account (§Adding and taking off a way).
 
 - **An account from before keeps its identifier**, which was the
   provider's subject, or `local-` and the username. Migration 000218 gave
@@ -68,12 +71,18 @@ address are two accounts.
 `registerPassword` refuses with `age_unconfirmed` before it claims an
 invitation or counts a sign-up. A provider's login takes `ageConfirmed`
 in its form and holds it with the state; a callback that would make an
-account without it spends the state, writes nothing and redirects to
-`/register?age=required`, with `next` or `continue` as the login had
-them. A login started by `GET` confirms nothing. `verifyEmailCode`
+account without it spends the state, holds what was proven and redirects
+to `/register/finish`, which confirms it (§A sign-in that waits). A
+login started by `GET` confirms nothing. `verifyEmailCode`
 refuses a new account without it before it looks at the code. An account
 that is there is never asked, `garam bootstrap-owner` asks nothing, and
 the answer is not kept.
+
+**Each way keeps the hash of the address it verified**
+(`user_sign_ins.address_hash`), written anew at each sign-in by it. It
+finds the accounts of one address and admits an invitation mailed to it
+([organizations.md](./organizations.md)), and signs nobody in. Apple's
+own address is marked and admits none.
 
 **A provider's login is taken from a request that opens it.** One whose
 `Sec-Fetch-Dest` is there and is not `document`, as another page's image
@@ -107,7 +116,9 @@ ADR-0421). Elsewhere both routes answer 409 `mail_unconfigured`.
   then spends one of the flow's five tries, before it compares. With
   `nickname` it makes the account; without, it replaces the password. A
   right code for the wrong one of the two answers `account_exists` or
-  `account_absent`, gives the try back and changes nothing.
+  `account_absent`, and one for an address that only accounts of another
+  kind have answers `account_elsewhere` with the kinds. Each gives the
+  try back and changes nothing.
 - **One transaction** spends every code of the address, writes the
   account or the password, ends every other sign-in, approved device and
   preview session of the account, forgets the browsers known for it,
@@ -152,6 +163,62 @@ An account made with an address signs in by `loginPassword`, whose
 `username` is an address where it holds an `@`. While codes are mailed,
 `registerPassword` is refused 409 `email_required`, with an invitation
 as without one; accounts with a username sign in as before.
+
+## A sign-in that waits
+
+A provider's sign-in that no account can be made of at once is held:
+nobody confirmed the age, or an account has the address and the provider
+vouches for it (garam ADR-0462 decision 9). The callback spends the
+state, writes a row of `held_sign_ins`, gives the browser the cookie
+that names it and redirects to `/register/finish`
+(`platform/internal/api/held_sign_in.go`).
+
+- `GET /v1/auth/held` says what is held and, where the provider vouches
+  for the address, how the accounts that have it are signed in to.
+  Google vouches for a `@gmail.com` address and one of a hosted domain,
+  and Apple for every address it verifies.
+- `POST /v1/auth/held/account` makes the account, or signs in to the one
+  the way got meanwhile. It asks for the age, and for `separate` where
+  accounts have the address.
+- The row is deleted in the transaction that uses it, so it is good once
+  and a refusal leaves it. Signing out deletes it. A row past its ten
+  minutes is deleted as a lapsed code is.
+- The cookie is `__Host-garam_held_sign_in` where cookies are secure,
+  and has no prefix on a stack over http.
+
+## Adding and taking off a way
+
+`/v1/me/sign-ins` lists the ways of an account, adds one and takes one
+off (garam ADR-0462,
+[ADR-0453](./adr/0453-an-accounts-ways-to-sign-in-change-under-a-lock-of-its-row-and-a-session-is-made-only-while-the-way-it-came-by-is-there.md);
+`platform/internal/api/sign_in_change.go`). An account has one way of a
+kind at most.
+
+- **Who may.** A browser's session, or garam's own app's, whose person
+  signed in at most `user.FreshSignIn` ago. Any other is refused, and so
+  is an account being deleted.
+- **Adding takes one proof**: what is held for the browser, a mailed
+  code with a password where the account has none, or, from the app
+  alone, an ID token bound to its key. A login that is to add a way is
+  started by the site's own page with `add`, is tied to the sign-in it
+  was started on, and comes back held. One held by an ordinary login is
+  added only to an account that has the address it vouches for.
+- **Taking off is one rule**, `authn.CheckRemoval`: not the last way,
+  not the one this person signed in by, and none older than theirs until
+  theirs is there for `authn.WayTrusted`, seven days. The last of email
+  and username takes the password with it.
+- **Both hold the account's row** while they decide and write, so of two
+  at once the second sees what the first left.
+- **A session names the way it came by** (`sessions.signed_in_by`), and
+  an approved device too. Each is written only while the account has the
+  way. Taking it off ends them, with those that name none and every
+  preview session. Adding ends nothing.
+- **Every other sign-in is told**: `GET /v1/me` carries `signInChanges`,
+  the changes of thirty days that this sign-in did not make
+  ([audit.md](./audit.md) §A person's own account).
+- **The address at hand is mailed too.** The browser keeps the address
+  its person signed in with for ten minutes in `garam_sign_in_address`,
+  bound to the session's token, so it is read on that sign-in alone.
 
 ## An account being deleted
 

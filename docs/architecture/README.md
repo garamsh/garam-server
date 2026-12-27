@@ -2861,7 +2861,8 @@ ADRs:
   one holding none; a suppressed address, an organization past 50 an
   hour, and a mail the service refuses leave no invitation; bounces and
   complaints arrive signed by Amazon SNS at `POST /mail/sns`; where
-  mail is on, the invitation link moves under ⋯; amends 0357; accepted
+  mail is on, the invitation link moves under ⋯; amends 0357; where the
+  hash of a verified address is kept is superseded by 0453; accepted
 - [0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
   — a message a person posts to a bot placed on a cluster is that bot's
   chat turn, written with the message in a queue of its own and never
@@ -3350,3 +3351,8 @@ ADRs:
   — the phone app signs a person in from its own screens at
   `POST /v1/auth/app/session`, only for a client registered `inApp`,
   calling what the web's sign-in calls; accepted, built
+- [0453](./adr/0453-an-accounts-ways-to-sign-in-change-under-a-lock-of-its-row-and-a-session-is-made-only-while-the-way-it-came-by-is-there.md)
+  — a person's ways to sign in change under a lock of the user's row, a
+  session is written only while the way it names is there, and a proven
+  sign-in with no account is held; supersedes 0359 on where the hash of
+  a verified address is kept; accepted, built but for Apple's notices
