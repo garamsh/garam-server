@@ -1,0 +1,113 @@
+# What ADR-0178 asks of every workload, and the preStop and grace period
+# of ADR-0408.
+suite: replicas and rollout
+templates: ["*.yaml"]
+tests:
+  - it: rolls every Deployment one spread pod at a time after a preStop, minimal values
+    values: [../ci/minimal-values.yaml]
+    documentSelector: {path: kind, value: Deployment, matchMany: true, skipEmptyTemplates: true}
+    asserts: &rolls
+      - equal: {path: spec.strategy, value: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}}
+      - equal: {path: "spec.template.spec.containers[0].lifecycle.preStop", value: {sleep: {seconds: 15}}}
+      - equal: {path: spec.template.spec.terminationGracePeriodSeconds, value: 45}
+      - equal: {path: "spec.template.spec.topologySpreadConstraints[0].maxSkew", value: 1}
+      - equal: {path: "spec.template.spec.topologySpreadConstraints[0].topologyKey", value: kubernetes.io/hostname}
+      - equal: {path: "spec.template.spec.topologySpreadConstraints[0].whenUnsatisfiable", value: DoNotSchedule}
+  - it: rolls every Deployment one spread pod at a time after a preStop, full values
+    values: [../ci/full-values.yaml]
+    documentSelector: {path: kind, value: Deployment, matchMany: true, skipEmptyTemplates: true}
+    asserts: *rolls
+  - it: runs the replicas the minimal values ask for
+    values: [../ci/minimal-values.yaml]
+    documentSelector: {path: kind, value: Deployment, matchMany: true, skipEmptyTemplates: true}
+    asserts:
+      - {equal: {path: spec.replicas, value: 2}, template: api.yaml}
+      - {equal: {path: spec.replicas, value: 2}, template: machine.yaml}
+      - {equal: {path: spec.replicas, value: 2}, template: policy.yaml}
+      - {equal: {path: spec.replicas, value: 2}, template: web.yaml}
+      - {equal: {path: spec.replicas, value: 2}, template: site.yaml}
+  - it: runs the replicas the full values ask for
+    values: [../ci/full-values.yaml]
+    documentSelector: {path: kind, value: Deployment, matchMany: true, skipEmptyTemplates: true}
+    asserts:
+      - {equal: {path: spec.replicas, value: 2}, template: api.yaml}
+      - {equal: {path: spec.replicas, value: 2}, template: machine.yaml}
+      - {equal: {path: spec.replicas, value: 2}, template: policy.yaml}
+      - {equal: {path: spec.replicas, value: 3}, template: web.yaml}
+      - {equal: {path: spec.replicas, value: 2}, template: site.yaml}
+  - it: spreads and budgets api's own pods
+    values: [../ci/minimal-values.yaml]
+    template: api.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels['app.kubernetes.io/component']", value: api}
+        documentSelector: {path: kind, value: Deployment}
+      - equal: {path: spec.maxUnavailable, value: 1}
+        documentSelector: &budget {path: kind, value: PodDisruptionBudget}
+      - equal: {path: "spec.selector.matchLabels['app.kubernetes.io/component']", value: api}
+        documentSelector: *budget
+  - it: spreads and budgets machine's own pods
+    values: [../ci/minimal-values.yaml]
+    template: machine.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels['app.kubernetes.io/component']", value: machine}
+        documentSelector: {path: kind, value: Deployment}
+      - equal: {path: spec.maxUnavailable, value: 1}
+        documentSelector: &budget {path: kind, value: PodDisruptionBudget}
+      - equal: {path: "spec.selector.matchLabels['app.kubernetes.io/component']", value: machine}
+        documentSelector: *budget
+  - it: spreads and budgets policy's own pods
+    values: [../ci/minimal-values.yaml]
+    template: policy.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels['app.kubernetes.io/component']", value: policy}
+        documentSelector: {path: kind, value: Deployment}
+      - equal: {path: spec.maxUnavailable, value: 1}
+        documentSelector: &budget {path: kind, value: PodDisruptionBudget}
+      - equal: {path: "spec.selector.matchLabels['app.kubernetes.io/component']", value: policy}
+        documentSelector: *budget
+  - it: spreads and budgets web's own pods
+    values: [../ci/minimal-values.yaml]
+    template: web.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels['app.kubernetes.io/component']", value: web}
+        documentSelector: {path: kind, value: Deployment}
+      - equal: {path: spec.maxUnavailable, value: 1}
+        documentSelector: &budget {path: kind, value: PodDisruptionBudget}
+      - equal: {path: "spec.selector.matchLabels['app.kubernetes.io/component']", value: web}
+        documentSelector: *budget
+  - it: spreads and budgets site's own pods
+    values: [../ci/minimal-values.yaml]
+    template: site.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels['app.kubernetes.io/component']", value: site}
+        documentSelector: {path: kind, value: Deployment}
+      - equal: {path: spec.maxUnavailable, value: 1}
+        documentSelector: &budget {path: kind, value: PodDisruptionBudget}
+      - equal: {path: "spec.selector.matchLabels['app.kubernetes.io/component']", value: site}
+        documentSelector: *budget
+  - it: recreates api alone where api.recreate is set
+    values: [../ci/minimal-values.yaml]
+    set: {api.recreate: true}
+    documentSelector: {path: kind, value: Deployment, matchMany: true, skipEmptyTemplates: true}
+    asserts:
+      - {equal: {path: spec.strategy.type, value: Recreate}, template: api.yaml}
+      - {equal: {path: spec.strategy.type, value: RollingUpdate}, template: machine.yaml}
+      - {equal: {path: spec.strategy.type, value: RollingUpdate}, template: policy.yaml}
+      - {equal: {path: spec.strategy.type, value: RollingUpdate}, template: web.yaml}
+      - {equal: {path: spec.strategy.type, value: RollingUpdate}, template: site.yaml}
+  - it: recreates machine alone where machine.recreate is set
+    values: [../ci/minimal-values.yaml]
+    set: {machine.recreate: true}
+    documentSelector: {path: kind, value: Deployment, matchMany: true, skipEmptyTemplates: true}
+    asserts:
+      - {equal: {path: spec.strategy.type, value: RollingUpdate}, template: api.yaml}
+      - {equal: {path: spec.strategy.type, value: Recreate}, template: machine.yaml}
+      - {equal: {path: spec.strategy.type, value: RollingUpdate}, template: policy.yaml}
+      - {equal: {path: spec.strategy.type, value: RollingUpdate}, template: web.yaml}
+      - {equal: {path: spec.strategy.type, value: RollingUpdate}, template: site.yaml}
+  - it: keeps the policy Service headless
+    values: [../ci/minimal-values.yaml]
+    template: policy.yaml
+    documentSelector: {path: kind, value: Service}
+    asserts:
+      - equal: {path: spec.clusterIP, value: None}

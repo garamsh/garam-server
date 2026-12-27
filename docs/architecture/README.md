@@ -280,20 +280,20 @@ on hosted runners.
   pull request into either starts it (#1657). It named `main` alone from
   #1059 until then, on the owner's decision that verification ran on the
   promotion.
-- **A pull request runs the modules it can affect, and one check reports
-  them (#1661).** `ci.yml`'s `changes` job runs `make affected` against
-  the pull request's base, which prints each module it selects with its
-  reason: changed, depending on a changed one, or a root file or one in
-  no module changed (`tooling/ci/affected.sh`, over the table
-  `tooling/ci/modules`). A file under `docs/` selects only the gate of a
-  module with a string naming it or its folder. `pnpm-lock.yaml` selects
-  every module but runs no suite of a module with a `go.mod`, since no
-  Go build reads it: those suites run where something else in the change
-  selects the module. A change to test files alone reaches no dependent:
-  a unit test selects its module's gate, and a suite's file its module.
-  A `reads` line of the table narrows an edge to the paths one module
-  reads of another, for a change to the latter's Go files alone, and
-  `affected.sh` fails on a path the module names that the line does not.
+- **A pull request runs every fast gate and the suites it reaches, and
+  one check reports them (#1661).** `ci.yml`'s `changes` job runs
+  `make affected` against the pull request's base, which prints each
+  module it selects with its reason (`tooling/ci/affected.sh`, over the
+  table `tooling/ci/modules`). A change outside `docs/` runs every
+  module's gate. It selects a module's suites where a file of the module
+  changed, a root file or one in no module changed, or a path the table
+  lists beside the module changed
+  ([ADR-0459](./adr/0459-every-fast-gate-runs-on-every-pull-request-and-a-change-selects-suites-by-its-paths.md)).
+  A file under `docs/` selects only the gate of a module with a string
+  naming it or its folder. `pnpm-lock.yaml` selects every module but
+  runs no suite of a module with a `go.mod`, since no Go build reads it.
+  A unit test file reaches no suite, and a suite's file its own
+  module's.
   No image is built where nothing but `docs/` and test files changed and
   no suite on a stack is selected. One `ci (…)` job runs the gate of
   each of platform, policy and platform-web, and one those of the other
@@ -309,8 +309,10 @@ on hosted runners.
   for the images. Each checks every one of its images and names those
   that failed (`make images-check`). The platform's `integration` and
   `policy-service` and the console's browser suite run in shards that
-  divide their tests by name, and `ci-ok` fails unless each suite's
-  shards ran every test it declares once (`tooling/ci/shards-ran.sh`),
+  divide their tests by name. The platform's shards take every n-th name
+  `go test -list` prints (`platform/Makefile`); for the browser suite
+  `ci-ok` fails unless the shards ran every test it declares once
+  (`tooling/ci/shards-ran.sh`),
   so a count of shards can change with nothing else to edit. The counts
   are set by the plan's 20 hosted runners at once, which every
   repository of the account shares. `ci-ok` needs all of them and fails
@@ -3346,7 +3348,11 @@ ADRs:
 - [0448](./adr/0448-a-pull-request-runs-the-fast-checks-and-the-run-on-dev-takes-the-whole-set.md)
   — a pull request waits for the fast checks over what it reaches and
   `dev` runs the whole set; sensitive changes run it before the merge,
-  and a release needs a commit it passed on; accepted
+  and a release needs a commit it passed on; accepted, amended by 0459
+- [0459](./adr/0459-every-fast-gate-runs-on-every-pull-request-and-a-change-selects-suites-by-its-paths.md)
+  — every module's fast gate runs on every pull request and the module
+  graph is gone; a change selects suites by its paths; amends 0448;
+  accepted
 - [0455](./adr/0455-a-signed-in-visitor-opens-on-an-organizations-home-and-home-draws-three-groups.md)
   — `/console` opens the caller's only or last organization, and Home
   draws what waits for them, what the bots did and the documents that
