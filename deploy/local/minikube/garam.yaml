@@ -257,12 +257,13 @@ spec:
             - name: GARAM_COWORK_DEV_KEY_FILE
               value: /run/garam/throwaway/ca-kek.hex
             # The issuer's public clients (garam ADR-0340): the console
-            # at its own /auth/callback, and the desktop app on a
-            # loopback port.
+            # at its own /auth/callback, the desktop app on a
+            # loopback port, and the phone app from its own screens.
             - name: GARAM_IDENTITY_CLIENTS
               value: >-
                 [{"id":"console","kind":"web","redirectUris":["http://console.garam.localhost:3000/auth/callback"]},
-                {"id":"desktop","kind":"native","redirectUris":["http://127.0.0.1/callback"]}]
+                {"id":"desktop","kind":"native","redirectUris":["http://127.0.0.1/callback"]},
+                {"id":"mobile","kind":"native","inApp":true}]
             # Nothing here is reached over TLS, so the session cookie
             # cannot be Secure.
             - name: GARAM_COOKIE_SECURE

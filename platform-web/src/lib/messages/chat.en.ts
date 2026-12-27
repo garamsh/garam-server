@@ -107,7 +107,7 @@ export const chatEn = {
     "The name has a character nobody sees. Remove it and save again.",
   "chat.aBot": "Bot",
   "chat.deleteFailed": "Couldn’t delete everything: {reason} Try again.",
-  "chat.deleteSomeFailed": "Couldn’t delete {count} chats. Try again.",
+  "chat.deleteSomeFailed": "Some chats weren’t deleted: {count}. Try again.",
   "chat.ok": "OK",
   "chat.gone": "Deleted bot",
   "chat.chats": "Chats",

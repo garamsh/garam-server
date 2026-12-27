@@ -392,6 +392,20 @@ WITH held AS (
 INSERT INTO sessions (token_hash, user_grn, created_at, expires_at)
 SELECT @token_hash, held.user_grn, @created_at, @expires_at FROM held;
 
+-- CreateSessionByPassword for a device session in garam's own app.
+-- name: CreateDeviceSessionByPassword :execrows
+WITH held AS (
+    SELECT p.user_grn FROM password_credentials p
+    WHERE p.user_grn = @user_grn AND p.verifier = @held FOR SHARE
+), pruned AS (
+    DELETE FROM sessions WHERE expires_at <= now()
+        AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
+)
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name, refresh_hash, refresh_expires_at,
+                      cnf_jkt, device_name, last_used_at, authenticated_at)
+SELECT @token_hash, held.user_grn, @created_at, @expires_at, 'cli', sqlc.arg('name'), @refresh_hash,
+       @refresh_expires_at, sqlc.arg('cnf_jkt'), sqlc.narg('device_name'), @created_at, @created_at FROM held;
+
 -- name: IsKnownBrowser :one
 SELECT EXISTS (SELECT 1 FROM known_browsers
     WHERE token_hash = @token_hash AND kind = @kind AND value_hash = @value_hash AND last_used_at > @since);

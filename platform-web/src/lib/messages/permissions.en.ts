@@ -272,7 +272,7 @@ export const permissionsEn = {
   "permissions.editor.value": "Value",
   "permissions.editor.code": "Policy code",
   "permissions.editor.fine": "No problems",
-  "permissions.editor.faults": "{count} problems",
+  "permissions.editor.faults": "Problems: {count}",
   "permissions.editor.checking": "Checking",
   "permissions.editor.unchecked": "Could not check yet",
   "permissions.editor.format": "Format",

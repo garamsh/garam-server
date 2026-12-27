@@ -13,6 +13,7 @@ import type { Locale } from "@/lib/locale";
 import { translator } from "@/lib/messages";
 import { Banner } from "@garam/design/components/banner";
 
+import { listConsoleOrgs } from "../../../_components/console-orgs";
 import { answered } from "../../../_components/answered";
 import { orgHref } from "../../../_components/navigation";
 import { Inbox } from "../../../_components/tasks/inbox";
@@ -75,7 +76,11 @@ async function view(org: string, query: Awaited<Params["searchParams"]>) {
   const asked = [retry ?? []].flat();
   const locale = await readLocale();
   const t = translator(locale);
-  const [served, session] = await Promise.all([tasksServed(), getSession()]);
+  const [served, session, orgs] = await Promise.all([
+    tasksServed(),
+    getSession(),
+    listConsoleOrgs(),
+  ]);
   // Where the server holds tasks this is the person's Inbox, the
   // organization's mail under its notices; elsewhere it is the mail.
   const inbox = served && session.status === "signed-in";
@@ -90,6 +95,7 @@ async function view(org: string, query: Awaited<Params["searchParams"]>) {
         key={session.user.grn}
         person={session.user.grn}
         initialTab={older ? "notices" : "tasks"}
+        sole={orgs.status === "ok" && orgs.orgs.length === 1}
       >
         <Suspense fallback={<RowsLoading />}>
           {body.then((read) =>

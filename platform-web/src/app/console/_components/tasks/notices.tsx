@@ -1,7 +1,8 @@
 "use client";
 
+import { SoleOrg } from "./sole-org";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useState, use } from "react";
 import { InboxInitial } from "@garam/design/components/inbox";
 import { NoticeList as ListedNotices } from "@garam/design/inbox/notice-list.tsx";
 import { InboxListRow } from "@garam/design/inbox/row.tsx";
@@ -124,6 +125,7 @@ export function Notices({
   /** Whether mail is listed under them, so the list is not empty. */
   mailed?: boolean;
 }) {
+  const sole = use(SoleOrg);
   const t = useTranslator();
   const router = useRouter();
   const { data, failure } = notices;
@@ -196,7 +198,7 @@ export function Notices({
         mark={notice.read ? undefined : t("tasks.markUnread")}
         time={<When value={notice.at} />}
         sender={name}
-        organization={notice.orgName ?? notice.org}
+        organization={sole ? undefined : (notice.orgName ?? notice.org)}
         reason={t(`tasks.reason.${notice.kind}`)}
       />
     );

@@ -6,7 +6,7 @@
 include ../tooling/make/go.mk
 include ../tooling/make/stack.mk
 
-.PHONY: leakcheck-remote ci format lint test build gen check-gen stack-up suites suites-parts integration shards-check
+.PHONY: leakcheck-remote ci format lint test build gen check-gen stack-up suites suites-parts integration
 .PHONY: policy-service e2e rehearse-messages mutation compile-cache
 
 # A third tool directive on the terms go.mk states, and the only one no
@@ -107,21 +107,13 @@ INTEGRATION_PKGS = $(call go-test-pkgs,./tests/integration/...)
 INTEGRATION_TEST_FILES = $(call go-test-files,./tests/integration/...)
 E2E_PKGS = $(call go-test-pkgs,./tests/e2e/...)
 E2E_TEST_FILES = $(call go-test-files,./tests/e2e/...)
-# The files the policyservice tag adds, and the tests of them it runs.
-# shards-check reads every test those files declare, so one the pattern
-# does not match is reported as run in no shard.
-POLICY_SERVICE_TEST_FILES = $(filter-out $(INTEGRATION_TEST_FILES),$(call go-test-files,-tags policyservice ./tests/integration/...))
-POLICY_SERVICE_TESTS := TestDelegatedAuthorityPolicy_|TestPolicyRelay_|TestEnforcement_|TestConsentedSend_|TestDocumentAccess_|TestBotSeatAPI_|TestBotMemoryAPI_|TestDesktopBot_
-
 # integration runs the store round-trips and the services over them in
 # process, against real Postgres, the Transit custodian against the
 # dev OpenBao and the object store's port against the dev RustFS (see
 # deploy/local's db-up).
 #
-# integration-<k>of<n> runs one shard of it and leaves the names it ran
-# in SHARDS_RAN_DIR; shards-check fails unless the shards recorded
-# there ran every test the suite declares once
-# (tooling/ci/go-test-shard.sh). It needs no stack.
+# integration-<k>of<n> runs one shard of it (go-test-shard). It needs no
+# stack.
 INTEGRATION_TIMEOUT := 20m
 INTEGRATION_ENV = GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' GARAM_TEST_POSTGRES_CONTAINER='$(DB_CONTAINER)' \
 	GARAM_TEST_OPENBAO_ADDR='https://$(OPENBAO_HOST_ADDR)' \
@@ -136,30 +128,30 @@ define integration-needs
 	@test -n '$(RUSTFS_HOST_ADDR)' || { echo "integration: no rustfs published on this host — run make -C platform stack-up" >&2; exit 1; }
 endef
 
+# go-test-shard runs the k-th of n shards of a suite, given as <k>of<n>
+# with the suite's build tags and environment: every n-th of its test names, sorted, so the
+# shards hold each once between them with no list to keep. A tagged
+# suite's tests are those the tag adds. `go test -list` failing, or a
+# shard with no test, fails.
+shard-k = $(firstword $(subst of, ,$(1)))
+shard-n = $(lastword $(subst of, ,$(1)))
+define go-test-shard
+	@set -e; export $(3); all=$$(mktemp); skip=$$(mktemp); trap 'rm -f "$$all" "$$skip"' EXIT; \
+	go test $(2) -list . $(INTEGRATION_PKGS) >"$$all"; $(if $(2),go test -list . $(INTEGRATION_PKGS) >"$$skip";) \
+	run=$$(grep -E '^(Test|Fuzz|Example)' "$$all" | grep -vxF -f "$$skip" | LC_ALL=C sort | awk 'NR % $(call shard-n,$(1)) == $(call shard-k,$(1)) % $(call shard-n,$(1))' | paste -sd '|' -); \
+	test -n "$$run" || { echo 'shard $(1): no test to run' >&2; exit 1; }; \
+	echo "shard $(1): $$(echo "$$run" | tr '|' '\n' | wc -l) tests"; \
+	go test $(2) -count=1 -v -timeout $(INTEGRATION_TIMEOUT) -run "^($$run)\$$" $(INTEGRATION_PKGS)
+endef
+
 integration:
 	$(integration-needs)
 	$(INTEGRATION_ENV) go test -count=1 -timeout $(INTEGRATION_TIMEOUT) $(INTEGRATION_PKGS)
 
-# The shards split one package's tests; a second package would need a
-# split of its own, so it fails here rather than running in no shard.
-define integration-one-package
-	@test '$(words $(INTEGRATION_PKGS))' = 1 || { echo 'integration: the shards read one package, and ./tests/integration/... holds $(words $(INTEGRATION_PKGS))' >&2; exit 1; }
-endef
-
 .PHONY: $(INTEGRATION_SHARDS:%=integration-%)
 $(INTEGRATION_SHARDS:%=integration-%): integration-%:
 	$(integration-needs)
-	$(integration-one-package)
-	$(INTEGRATION_ENV) ../tooling/ci/go-test-shard.sh run $* '$(SHARDS_RAN_DIR)' $(INTEGRATION_PKGS) -timeout $(INTEGRATION_TIMEOUT)
-
-# The two suites' records stand apart: each check reads every file of
-# its folder.
-POLICY_SERVICE_RAN_DIR = $(SHARDS_RAN_DIR)-policy-service
-
-shards-check:
-	$(integration-one-package)
-	@../tooling/ci/go-test-shard.sh check '$(SHARDS_RAN_DIR)' $(addprefix tests/integration/,$(INTEGRATION_TEST_FILES))
-	@../tooling/ci/go-test-shard.sh check '$(POLICY_SERVICE_RAN_DIR)' $(addprefix tests/integration/,$(POLICY_SERVICE_TEST_FILES))
+	$(call go-test-shard,$*,,$(INTEGRATION_ENV))
 
 # policy-service runs the platform's suites that ask the stack's real
 # policy service: what it decides, what the relay writes to it and what
@@ -183,14 +175,12 @@ POLICY_SERVICE_ENV = GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' POLICY_SERVI
 
 policy-service:
 	$(policy-service-needs)
-	$(POLICY_SERVICE_ENV) go test -count=1 -timeout $(INTEGRATION_TIMEOUT) -tags policyservice -run '$(POLICY_SERVICE_TESTS)' ./tests/integration/
+	$(call go-test-shard,1of1,-tags policyservice,$(POLICY_SERVICE_ENV))
 
 .PHONY: $(POLICY_SERVICE_SHARDS:%=policy-service-%)
 $(POLICY_SERVICE_SHARDS:%=policy-service-%): policy-service-%:
 	$(policy-service-needs)
-	$(integration-one-package)
-	$(POLICY_SERVICE_ENV) GOFLAGS=-tags=policyservice GO_TEST_SHARD_MATCH='$(POLICY_SERVICE_TESTS)' \
-		../tooling/ci/go-test-shard.sh run $* '$(POLICY_SERVICE_RAN_DIR)' $(INTEGRATION_PKGS)
+	$(call go-test-shard,$*,-tags policyservice,$(POLICY_SERVICE_ENV))
 
 # e2e runs the built binary as the processes a deployment runs, against
 # the same Postgres.

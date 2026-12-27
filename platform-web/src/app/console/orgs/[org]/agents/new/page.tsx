@@ -106,7 +106,7 @@ export default async function NewAgentPage({ params }: Params) {
       read.status === "ok" ? [{ key, ...read.data }] : [],
     );
     return (
-      <div className="flex flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-220 flex-col gap-6">
         {header}
         <DeclareBotForm
           org={org}

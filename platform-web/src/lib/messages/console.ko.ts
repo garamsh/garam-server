@@ -136,7 +136,7 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   // The member list (_components/member-list.tsx): the people and the
   // agents tables, their filters and the add-to-a-group dialog.
   "console.memberList.columnName": "이름",
-  "console.memberList.columnStatus": "상태",
+  "console.memberList.columnStatus": "하는 일",
   "console.memberList.columnRunsOn": "실행 위치",
   "console.memberList.columnLastReport": "마지막 보고",
   "console.memberList.never": "없음",
@@ -154,8 +154,7 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.memberList.search": "이름 또는 식별자로 필터",
   "console.memberList.select": "{name} 선택",
   "console.memberList.addToGroupTitle": "{who}을(를) 팀에 추가할까요?",
-  "console.memberList.addToGroupBody":
-    "각각은 팀 정책에 부여된 권한을 얻습니다.",
+  "console.memberList.addToGroupBody": "팀에 주어진 권한을 함께 갖게 됩니다.",
   "console.memberList.addedOne": "구성원 1명을 추가했습니다.",
   "console.memberList.addedMany": "구성원 {count}명을 추가했습니다.",
   "console.memberList.any": "전체",

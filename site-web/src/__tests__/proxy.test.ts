@@ -156,7 +156,7 @@ describe("proxy", () => {
       "/readyz",
       "/releases",
       "/.well-known/security.txt",
-      "/landing/desktop-chat-en.webp",
+      "/landing/loa.webp",
       "/icon.svg",
     ]) {
       expect(

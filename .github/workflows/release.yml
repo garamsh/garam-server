@@ -69,7 +69,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - run: tooling/record-runner-image.sh
 
       # ADR-0432: a release is `vH.M.L`, `vH.M.L-dev.N` or
       # `vH.M.L-rc.N`, and the image tag is that tag without the `v`
@@ -275,7 +274,6 @@ jobs:
     environment: releases
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: tooling/record-runner-image.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: platform/go.mod
@@ -299,14 +297,6 @@ jobs:
       # The release is the only thing this workflow writes back.
       contents: write
     steps:
-      # Checked out only for tooling/record-runner-image.sh, so the
-      # job's write token is kept out of .git/config: nothing here
-      # needs git to hold it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: tooling/record-runner-image.sh
-
       # ADR-0039: the release records each image's digest alongside its
       # tag, so a consumer that would rather pin a digest reads one here
       # instead of discovering it.

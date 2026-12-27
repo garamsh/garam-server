@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { lookupPersonalBots } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
+import { siteUrl } from "@/lib/site-url";
 
 import { ApiUnreachable } from "../_components/api-unreachable";
 import { ScreenPage } from "../_components/screen-page";
@@ -16,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * The bots that are the signed-in person's own (ADR-0399), of no
  * organization. They are made on the person's computer, so the screen
- * lists them and offers no way to make one.
+ * lists them and, with none, leads to the app.
  */
 export default async function MyBotsPage() {
   const t = translator(await readLocale());
@@ -28,5 +29,5 @@ export default async function MyBotsPage() {
       </ScreenPage>
     );
   }
-  return <MyBots bots={read.data.bots} />;
+  return <MyBots bots={read.data.bots} download={siteUrl("/download")} />;
 }

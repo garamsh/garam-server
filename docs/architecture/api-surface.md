@@ -380,6 +380,11 @@ credential, so the answer is served where none is needed
 names the dependency and nothing more, because an error's own text
 would otherwise reach a caller that proved nothing.
 
+**The chat's origin.** Decided and not built: `garam chat` forwards to
+this listener the routes of a person's devices with a bearer made of its
+own cookie, for a session of kind `chat` that no other route reads
+([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
+
 ## What decides the rest
 
 Admission says who is calling. What they may do is decided after it,
