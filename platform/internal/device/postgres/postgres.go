@@ -31,8 +31,8 @@ func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
 // Begin keeps first as a new list of owner's. replaces names the last
 // entry of the list it takes the place of, and is nil where owner has
-// none. A list that is replaced goes with its devices and what waited for
-// them. Anything else is device.ErrListMoved.
+// none. A list that is replaced goes with its devices and what waited
+// for them. Anything else is device.ErrListMoved.
 func (s *Store) Begin(ctx context.Context, owner grn.GRN, first device.Entry, replaces *remote.Hash) error {
 	const op = "begin a list of devices"
 	if first.Adds == nil {
@@ -61,9 +61,9 @@ func (s *Store) Begin(ctx context.Context, owner grn.GRN, first device.Entry, re
 }
 
 // Append adds to owner's list the entry judge makes of the entries the
-// list has, the first one first. No other write of the list happens from
-// before judge reads them until its entry is kept. What judge refuses
-// changes nothing.
+// list has, the first one first. No other write of the list happens
+// from before judge reads them until its entry is kept. What judge
+// refuses changes nothing.
 func (s *Store) Append(
 	ctx context.Context, owner grn.GRN, list remote.Hash,
 	judge func(entries []remote.Signed) (device.Entry, error),
@@ -145,8 +145,8 @@ func (s *Store) Head(ctx context.Context, owner grn.GRN) (device.Head, error) {
 	return head(row.ListID, row.Sequence, row.Hash), nil
 }
 
-// Entries answers up to most of owner's entries after the sequence after.
-// A list that is not the present one is device.ErrOtherList.
+// Entries answers up to most of owner's entries after the sequence
+// after. A list that is not the present one is device.ErrOtherList.
 func (s *Store) Entries(
 	ctx context.Context, owner grn.GRN, list remote.Hash, after int64, most int32,
 ) ([]remote.Signed, error) {
@@ -180,7 +180,8 @@ func (s *Store) Devices(ctx context.Context, owner grn.GRN) ([]device.Listed, er
 
 // PutKeyDocument keeps the key document judge makes of the list's
 // entries and the one held of the listed device id, and nothing where
-// judge answers the held one's sequence. A device that is not listed is device.ErrUnknownDevice.
+// judge answers the held one's sequence. A device that is not listed is
+// device.ErrUnknownDevice.
 func (s *Store) PutKeyDocument(
 	ctx context.Context, owner grn.GRN, id remote.Hash,
 	judge func(entries []remote.Signed, held device.KeyDocument) (device.KeyDocument, error),
@@ -216,8 +217,8 @@ func putKeys(ctx context.Context, q *db.Queries, owner grn.GRN, id remote.Hash, 
 	return nil
 }
 
-// transact runs fn in one transaction. What fn answers is answered as it
-// is.
+// transact runs fn in one transaction. What fn answers is answered as
+// it is.
 func (s *Store) transact(ctx context.Context, op string, fn func(q *db.Queries) error) error {
 	var refused error
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -233,8 +234,8 @@ func (s *Store) transact(ctx context.Context, op string, fn func(q *db.Queries) 
 	return nil
 }
 
-// lock holds owner's head until the transaction ends, and answers whether
-// there is one.
+// lock holds owner's head until the transaction ends, and answers
+// whether there is one.
 func lock(ctx context.Context, q *db.Queries, owner grn.GRN) (device.Head, bool, error) {
 	row, err := q.LockHead(ctx, owner.String())
 	if errors.Is(err, pgx.ErrNoRows) {

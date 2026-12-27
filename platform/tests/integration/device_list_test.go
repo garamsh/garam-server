@@ -20,8 +20,9 @@ import (
 	"github.com/garamsh/garam/lib/remote"
 )
 
-// The store keeps what was judged and judges nothing, so these documents
-// are bytes of the lengths the tables ask for and say nothing.
+// The store keeps what was judged and judges nothing, so these
+// documents are bytes of the lengths the tables ask for and say
+// nothing.
 
 func signedBytes(of byte) remote.Signed {
 	return remote.Signed{Document: []byte{of}, Signature: bytes.Repeat([]byte{of}, 64)}

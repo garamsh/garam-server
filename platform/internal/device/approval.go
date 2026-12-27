@@ -1,0 +1,136 @@
+package device
+
+import (
+	"bytes"
+	"context"
+	"time"
+
+	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
+	"github.com/garamsh/garam/lib/remote"
+)
+
+// Part names one of the things the two devices of an approval give each
+// other.
+type Part string
+
+// The parts.
+const (
+	PartCommitment  Part = "commitment"
+	PartListedOffer Part = "listed-offer"
+	PartNewOffer    Part = "new-offer"
+	PartProof       Part = "proof"
+)
+
+// Approval is a person's open approval with the parts given so far. A
+// part that was not given yet is nil.
+type Approval struct {
+	ID          remote.RandomID
+	Way         remote.Way
+	Ends        time.Time
+	Commitment  []byte
+	ListedOffer *remote.Signed
+	NewOffer    *remote.Signed
+	Proof       []byte
+}
+
+// PartValue is what one part holds: an offer has Offer, and the
+// commitment and the proof have Value.
+type PartValue struct {
+	Offer *remote.Signed
+	Value []byte
+}
+
+// Refusals of an approval.
+var (
+	ErrNoApproval = errorx.NewWithReason(errorx.KindNotFound,
+		errorx.Reason{Code: "remote.no_approval"}, "no approval is open")
+	ErrApprovalOver = errorx.NewWithReason(errorx.KindAlreadyExists,
+		errorx.Reason{Code: "remote.approval_over"}, "that approval is over")
+	ErrPartGiven = errorx.NewWithReason(errorx.KindAlreadyExists,
+		errorx.Reason{Code: "remote.part_given"}, "that part was given with other bytes")
+	ErrPartOrder = errorx.NewWithReason(errorx.KindAlreadyExists,
+		errorx.Reason{Code: "remote.part_order"}, "that part is given after another")
+	ErrPartForm = errorx.New(errorx.KindInvalidArgument, "that is not a part of an approval")
+	ErrWay      = errorx.New(errorx.KindInvalidArgument, "an approval is by a QR code or by numbers")
+)
+
+// BeginApproval opens owner's approval under id. The one that was open
+// before is over.
+func (s *Service) BeginApproval(
+	ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way,
+) (Approval, error) {
+	if way != remote.WayQR && way != remote.WayNumbers {
+		return Approval{}, ErrWay
+	}
+	return s.store.BeginApproval(ctx, owner, id, way)
+}
+
+// OpenApproval answers owner's open approval, or ErrNoApproval.
+func (s *Service) OpenApproval(ctx context.Context, owner grn.GRN) (Approval, error) {
+	return s.store.OpenApproval(ctx, owner)
+}
+
+// EndApproval ends owner's approval id, which may be over already.
+func (s *Service) EndApproval(ctx context.Context, owner grn.GRN, id remote.RandomID) error {
+	return s.store.EndApproval(ctx, owner, id)
+}
+
+// GivePart keeps value as the part of owner's approval id and answers
+// the approval. What an offer says is checked by the two devices alone.
+func (s *Service) GivePart(
+	ctx context.Context, owner grn.GRN, id remote.RandomID, part Part, value PartValue,
+) (Approval, error) {
+	return s.store.GivePart(ctx, owner, id, func(held Approval) (Approval, error) {
+		return held.with(part, value)
+	})
+}
+
+// with is the approval once part was given value. A part is written
+// once: the same bytes again change nothing and others are
+// ErrPartGiven.
+func (a Approval) with(part Part, value PartValue) (Approval, error) {
+	switch part {
+	case PartCommitment:
+		return a, once(&a.Commitment, value)
+	case PartProof:
+		return a, once(&a.Proof, value)
+	case PartListedOffer:
+		if a.Way == remote.WayNumbers && a.Commitment == nil {
+			return a, ErrPartOrder
+		}
+		return a, onceOffer(&a.ListedOffer, value)
+	case PartNewOffer:
+		if a.Way == remote.WayNumbers && a.ListedOffer == nil {
+			return a, ErrPartOrder
+		}
+		return a, onceOffer(&a.NewOffer, value)
+	}
+	return a, ErrPartForm
+}
+
+func once(held *[]byte, value PartValue) error {
+	switch {
+	case value.Offer != nil || len(value.Value) != len(remote.Hash{}):
+		return ErrPartForm
+	case *held == nil:
+		*held = value.Value
+	case !bytes.Equal(*held, value.Value):
+		return ErrPartGiven
+	}
+	return nil
+}
+
+func onceOffer(held **remote.Signed, value PartValue) error {
+	offer := value.Offer
+	switch {
+	case offer == nil || value.Value != nil ||
+		len(offer.Document) == 0 || len(offer.Document) > maxDocument || len(offer.Signature) != signatureBytes:
+		return ErrPartForm
+	case *held == nil:
+		*held = offer
+	case !bytes.Equal((*held).Document, offer.Document) || !bytes.Equal((*held).Signature, offer.Signature):
+		return ErrPartGiven
+	}
+	return nil
+}

@@ -1,13 +1,19 @@
 // Package device holds what garam keeps of a person's own devices: the
 // list they sign of each other, their key documents and what they seal
-// for each other (ADR-0447). garam reads what it has to of a document and
-// keeps the bytes that were signed. The documents and the list's rules
-// are lib/remote's.
+// for each other (ADR-0447). garam reads what it has to of a document
+// and keeps the bytes that were signed. The documents and the list's
+// rules are lib/remote's.
 package device
 
 import (
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/remote"
+)
+
+// The sizes of a signed document and of its signature.
+const (
+	maxDocument    = 16384
+	signatureBytes = 64
 )
 
 // Head is where a person's list stands.
@@ -39,8 +45,8 @@ type Listed struct {
 	Keys KeyDocument
 }
 
-// Entry is an entry that was found to keep the list's rules, with what is
-// kept of it. It adds a device or removes one.
+// Entry is an entry that was found to keep the list's rules, with what
+// is kept of it. It adds a device or removes one.
 type Entry struct {
 	remote.Signed
 	Hash    remote.Hash

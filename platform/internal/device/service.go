@@ -8,8 +8,9 @@ import (
 	"github.com/garamsh/garam/lib/remote"
 )
 
-// Service takes the documents of a person's devices and keeps those that
-// keep the rules. The account a document names is the person's GRN.
+// Service takes the documents of a person's devices and keeps those
+// that keep the rules. The account a document names is the person's
+// GRN.
 type Service struct {
 	store Store
 }
@@ -17,8 +18,8 @@ type Service struct {
 // NewService constructs a Service over store.
 func NewService(store Store) *Service { return &Service{store: store} }
 
-// BeginList begins owner's list with its first entry, in the place of the
-// list whose last entry replaces names.
+// BeginList begins owner's list with its first entry, in the place of
+// the list whose last entry replaces names.
 func (s *Service) BeginList(ctx context.Context, owner grn.GRN, first remote.Signed, replaces *remote.Hash) error {
 	list, err := remote.ReadList(owner.String(), []remote.Signed{first})
 	if err != nil {
@@ -31,7 +32,8 @@ func (s *Service) BeginList(ctx context.Context, owner grn.GRN, first remote.Sig
 	return s.store.Begin(ctx, owner, entry, replaces)
 }
 
-// Append adds an entry to owner's list, which adds or removes one device.
+// Append adds an entry to owner's list, which adds or removes one
+// device.
 func (s *Service) Append(ctx context.Context, owner grn.GRN, id remote.Hash, signed remote.Signed) error {
 	return s.store.Append(ctx, owner, id, func(entries []remote.Signed) (Entry, error) {
 		list, err := remote.ReadList(owner.String(), entries)

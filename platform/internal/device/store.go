@@ -23,4 +23,22 @@ type Store interface {
 	// key document held of the listed device id.
 	PutKeyDocument(ctx context.Context, owner grn.GRN, id remote.Hash,
 		judge func(entries []remote.Signed, held KeyDocument) (KeyDocument, error)) error
+	// BeginApproval opens owner's approval under id, which ends 2 minutes
+	// from now, in the place of the one before.
+	BeginApproval(ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way) (Approval, error)
+	// OpenApproval answers owner's approval that has not ended, or
+	// ErrNoApproval.
+	OpenApproval(ctx context.Context, owner grn.GRN) (Approval, error)
+	EndApproval(ctx context.Context, owner grn.GRN, id remote.RandomID) error
+	// GivePart keeps what judge makes of owner's open approval id, with
+	// the approval held. One that is not open is ErrApprovalOver.
+	GivePart(ctx context.Context, owner grn.GRN, id remote.RandomID,
+		judge func(held Approval) (Approval, error)) (Approval, error)
+	// PutLeaving keeps the leaving judge makes of the list's entries as
+	// that of the listed device id. A released one is handed to the other
+	// devices and ends what waits for the browser, and stays released.
+	PutLeaving(ctx context.Context, owner grn.GRN, id remote.Hash, released bool,
+		judge func(entries []remote.Signed) (remote.Signed, error)) error
+	// Leavings answers the released leavings of owner's listed devices.
+	Leavings(ctx context.Context, owner grn.GRN) ([]remote.Signed, error)
 }

@@ -7,8 +7,8 @@ garam-server holds.
 
 ## Current decisions
 
-- **The tables, and the lists and key documents, are built; no route
-  serves them yet**
+- **The tables, and the lists, key documents, approvals and leavings,
+  are built; no route serves them yet**
   ([ADR-0447](./adr/0447-garam-server-keeps-a-persons-remote-devices-in-tables-of-their-own-and-orders-every-write-by-the-lists-head.md)).
   They are the `remote_*` tables of `platform/migrations/`, which is
   authoritative for their columns and bounds.
@@ -18,6 +18,12 @@ garam-server holds.
   garam's `lib/remote` takes them; that library is authoritative for the
   documents and the list's rules.
 - Every write of a list's devices locks the list's head row first.
+- An approval's parts are only carried. `internal/device` writes each
+  once, keeps the order an approval by numbers has, and takes none after
+  the approval ended.
+- A browser's leaving is handed to the other devices only once it is
+  released, which also deletes what waits for the browser. It stays
+  released.
 - Erasing an account removes all of it.
 
 ## Rationale
@@ -30,5 +36,7 @@ person's devices are few.
 
 ## Open questions
 
+- Which session may begin an approval, the release of a leaving by a
+  sign-out and the deletion of ended approvals: with the routes.
 - How an envelope reaches a stream another process holds, and how a
   session is tied to its device: with the routes.

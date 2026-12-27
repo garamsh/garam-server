@@ -11,6 +11,41 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const beginApproval = `-- name: BeginApproval :one
+INSERT INTO remote_approvals (owner_grn, approval_id, way, expires_at)
+VALUES ($1, $2, $3, now() + interval '2 minutes')
+ON CONFLICT (owner_grn) DO UPDATE SET approval_id = excluded.approval_id, way = excluded.way,
+    expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
+    new_offer = NULL, new_signature = NULL, proof = NULL
+RETURNING owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof
+`
+
+type BeginApprovalParams struct {
+	OwnerGrn   string
+	ApprovalID []byte
+	Way        string
+}
+
+// BeginApproval takes the place of the person's one approval and every
+// part of it.
+func (q *Queries) BeginApproval(ctx context.Context, arg BeginApprovalParams) (RemoteApproval, error) {
+	row := q.db.QueryRow(ctx, beginApproval, arg.OwnerGrn, arg.ApprovalID, arg.Way)
+	var i RemoteApproval
+	err := row.Scan(
+		&i.OwnerGrn,
+		&i.ApprovalID,
+		&i.Way,
+		&i.ExpiresAt,
+		&i.ListedOffer,
+		&i.ListedSignature,
+		&i.NewCommitment,
+		&i.NewOffer,
+		&i.NewSignature,
+		&i.Proof,
+	)
+	return i, err
+}
+
 const deleteKeyDocument = `-- name: DeleteKeyDocument :exec
 DELETE FROM remote_key_documents WHERE owner_grn = $1 AND device_id = $2
 `
@@ -45,6 +80,20 @@ type DeleteWaitingParams struct {
 
 func (q *Queries) DeleteWaiting(ctx context.Context, arg DeleteWaitingParams) error {
 	_, err := q.db.Exec(ctx, deleteWaiting, arg.OwnerGrn, arg.RecipientID)
+	return err
+}
+
+const endApproval = `-- name: EndApproval :exec
+DELETE FROM remote_approvals WHERE owner_grn = $1 AND approval_id = $2
+`
+
+type EndApprovalParams struct {
+	OwnerGrn   string
+	ApprovalID []byte
+}
+
+func (q *Queries) EndApproval(ctx context.Context, arg EndApprovalParams) error {
+	_, err := q.db.Exec(ctx, endApproval, arg.OwnerGrn, arg.ApprovalID)
 	return err
 }
 
@@ -101,6 +150,28 @@ func (q *Queries) GetHead(ctx context.Context, ownerGrn string) (GetHeadRow, err
 	row := q.db.QueryRow(ctx, getHead, ownerGrn)
 	var i GetHeadRow
 	err := row.Scan(&i.ListID, &i.Sequence, &i.Hash)
+	return i, err
+}
+
+const getOpenApproval = `-- name: GetOpenApproval :one
+SELECT owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof FROM remote_approvals WHERE owner_grn = $1 AND expires_at > now()
+`
+
+func (q *Queries) GetOpenApproval(ctx context.Context, ownerGrn string) (RemoteApproval, error) {
+	row := q.db.QueryRow(ctx, getOpenApproval, ownerGrn)
+	var i RemoteApproval
+	err := row.Scan(
+		&i.OwnerGrn,
+		&i.ApprovalID,
+		&i.Way,
+		&i.ExpiresAt,
+		&i.ListedOffer,
+		&i.ListedSignature,
+		&i.NewCommitment,
+		&i.NewOffer,
+		&i.NewSignature,
+		&i.Proof,
+	)
 	return i, err
 }
 
@@ -253,6 +324,38 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 	return items, nil
 }
 
+const listReleasedLeavings = `-- name: ListReleasedLeavings :many
+SELECT l.document, l.signature FROM remote_leavings l
+JOIN remote_devices d ON d.owner_grn = l.owner_grn AND d.device_id = l.device_id
+WHERE l.owner_grn = $1 AND l.released_at IS NOT NULL AND d.removed_sequence IS NULL
+ORDER BY l.released_at, l.device_id
+`
+
+type ListReleasedLeavingsRow struct {
+	Document  []byte
+	Signature []byte
+}
+
+func (q *Queries) ListReleasedLeavings(ctx context.Context, ownerGrn string) ([]ListReleasedLeavingsRow, error) {
+	rows, err := q.db.Query(ctx, listReleasedLeavings, ownerGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReleasedLeavingsRow
+	for rows.Next() {
+		var i ListReleasedLeavingsRow
+		if err := rows.Scan(&i.Document, &i.Signature); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockHead = `-- name: LockHead :one
 SELECT list_id, sequence, hash FROM remote_lists WHERE owner_grn = $1 FOR UPDATE
 `
@@ -269,6 +372,33 @@ func (q *Queries) LockHead(ctx context.Context, ownerGrn string) (LockHeadRow, e
 	row := q.db.QueryRow(ctx, lockHead, ownerGrn)
 	var i LockHeadRow
 	err := row.Scan(&i.ListID, &i.Sequence, &i.Hash)
+	return i, err
+}
+
+const lockOpenApproval = `-- name: LockOpenApproval :one
+SELECT owner_grn, approval_id, way, expires_at, listed_offer, listed_signature, new_commitment, new_offer, new_signature, proof FROM remote_approvals WHERE owner_grn = $1 AND approval_id = $2 AND expires_at > now() FOR UPDATE
+`
+
+type LockOpenApprovalParams struct {
+	OwnerGrn   string
+	ApprovalID []byte
+}
+
+func (q *Queries) LockOpenApproval(ctx context.Context, arg LockOpenApprovalParams) (RemoteApproval, error) {
+	row := q.db.QueryRow(ctx, lockOpenApproval, arg.OwnerGrn, arg.ApprovalID)
+	var i RemoteApproval
+	err := row.Scan(
+		&i.OwnerGrn,
+		&i.ApprovalID,
+		&i.Way,
+		&i.ExpiresAt,
+		&i.ListedOffer,
+		&i.ListedSignature,
+		&i.NewCommitment,
+		&i.NewOffer,
+		&i.NewSignature,
+		&i.Proof,
+	)
 	return i, err
 }
 
@@ -312,6 +442,32 @@ func (q *Queries) PutKeyDocument(ctx context.Context, arg PutKeyDocumentParams) 
 	return err
 }
 
+const putLeaving = `-- name: PutLeaving :exec
+INSERT INTO remote_leavings (owner_grn, device_id, document, signature, released_at)
+VALUES ($1, $2, $3, $4, CASE WHEN $5::boolean THEN now() END)
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET document = excluded.document, signature = excluded.signature,
+    released_at = COALESCE(remote_leavings.released_at, excluded.released_at)
+`
+
+type PutLeavingParams struct {
+	OwnerGrn  string
+	DeviceID  []byte
+	Document  []byte
+	Signature []byte
+	Released  bool
+}
+
+func (q *Queries) PutLeaving(ctx context.Context, arg PutLeavingParams) error {
+	_, err := q.db.Exec(ctx, putLeaving,
+		arg.OwnerGrn,
+		arg.DeviceID,
+		arg.Document,
+		arg.Signature,
+		arg.Released,
+	)
+	return err
+}
+
 const removeDevice = `-- name: RemoveDevice :execrows
 UPDATE remote_devices SET removed_sequence = $3::bigint
 WHERE owner_grn = $1 AND device_id = $2 AND removed_sequence IS NULL
@@ -329,4 +485,33 @@ func (q *Queries) RemoveDevice(ctx context.Context, arg RemoveDeviceParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setApprovalParts = `-- name: SetApprovalParts :exec
+UPDATE remote_approvals SET new_commitment = $2, listed_offer = $3, listed_signature = $4, new_offer = $5,
+    new_signature = $6, proof = $7
+WHERE owner_grn = $1
+`
+
+type SetApprovalPartsParams struct {
+	OwnerGrn        string
+	NewCommitment   []byte
+	ListedOffer     []byte
+	ListedSignature []byte
+	NewOffer        []byte
+	NewSignature    []byte
+	Proof           []byte
+}
+
+func (q *Queries) SetApprovalParts(ctx context.Context, arg SetApprovalPartsParams) error {
+	_, err := q.db.Exec(ctx, setApprovalParts,
+		arg.OwnerGrn,
+		arg.NewCommitment,
+		arg.ListedOffer,
+		arg.ListedSignature,
+		arg.NewOffer,
+		arg.NewSignature,
+		arg.Proof,
+	)
+	return err
 }

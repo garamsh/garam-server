@@ -53,3 +53,39 @@ SELECT d.device_id, d.kind, d.role, d.identity_key, d.approval_key, k.sequence, 
 FROM remote_devices d
 JOIN remote_key_documents k ON k.owner_grn = d.owner_grn AND k.device_id = d.device_id
 WHERE d.owner_grn = $1 AND d.device_id = $2 AND d.removed_sequence IS NULL;
+
+-- BeginApproval takes the place of the person's one approval and every
+-- part of it.
+-- name: BeginApproval :one
+INSERT INTO remote_approvals (owner_grn, approval_id, way, expires_at)
+VALUES ($1, $2, $3, now() + interval '2 minutes')
+ON CONFLICT (owner_grn) DO UPDATE SET approval_id = excluded.approval_id, way = excluded.way,
+    expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
+    new_offer = NULL, new_signature = NULL, proof = NULL
+RETURNING *;
+
+-- name: GetOpenApproval :one
+SELECT * FROM remote_approvals WHERE owner_grn = $1 AND expires_at > now();
+
+-- name: LockOpenApproval :one
+SELECT * FROM remote_approvals WHERE owner_grn = $1 AND approval_id = $2 AND expires_at > now() FOR UPDATE;
+
+-- name: SetApprovalParts :exec
+UPDATE remote_approvals SET new_commitment = $2, listed_offer = $3, listed_signature = $4, new_offer = $5,
+    new_signature = $6, proof = $7
+WHERE owner_grn = $1;
+
+-- name: EndApproval :exec
+DELETE FROM remote_approvals WHERE owner_grn = $1 AND approval_id = $2;
+
+-- name: PutLeaving :exec
+INSERT INTO remote_leavings (owner_grn, device_id, document, signature, released_at)
+VALUES ($1, $2, $3, $4, CASE WHEN @released::boolean THEN now() END)
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET document = excluded.document, signature = excluded.signature,
+    released_at = COALESCE(remote_leavings.released_at, excluded.released_at);
+
+-- name: ListReleasedLeavings :many
+SELECT l.document, l.signature FROM remote_leavings l
+JOIN remote_devices d ON d.owner_grn = l.owner_grn AND d.device_id = l.device_id
+WHERE l.owner_grn = $1 AND l.released_at IS NOT NULL AND d.removed_sequence IS NULL
+ORDER BY l.released_at, l.device_id;
