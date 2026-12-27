@@ -17,9 +17,10 @@ import { problem } from "@/testing/mocks/problem";
 
 const route = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   usePathname: () => "/console/orgs/acme/members",
   useRouter: () => ({ push: route.push, refresh: route.refresh }),
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.stubGlobal(

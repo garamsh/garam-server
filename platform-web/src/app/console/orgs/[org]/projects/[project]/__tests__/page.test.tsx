@@ -9,7 +9,7 @@ import { renderServerComponent } from "@/testing/render";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
   },
   usePathname: () => "/console/orgs/acme/projects/frontend",
   useRouter: () => ({ refresh: () => {} }),
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));

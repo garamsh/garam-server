@@ -1,25 +1,44 @@
 import { useMemo, useSyncExternalStore } from "react";
 
-// `useSearchParams` as the app router answers it: of the address the
-// window has, followed through `pushState` and `replaceState`.
-const heard = new Set<() => void>();
-const tell = () => queueMicrotask(() => heard.forEach((hear) => hear()));
+// A component's test stands in no router, so what Next does in the
+// app is done here: the query is read again as the history calls, and
+// back and forward, move the address.
+const listeners = new Set<() => void>();
+const told = () => listeners.forEach((listener) => listener());
 
-for (const name of ["pushState", "replaceState"] as const) {
-  const write = window.history[name].bind(window.history);
-  window.history[name] = (...args) => {
-    write(...args);
-    tell();
-  };
+let patched = false;
+function patch() {
+  if (patched) return;
+  patched = true;
+  for (const name of ["pushState", "replaceState"] as const) {
+    const moved = window.history[name].bind(window.history);
+    window.history[name] = (...args) => {
+      moved(...args);
+      told();
+    };
+  }
+  window.addEventListener("popstate", told);
 }
-window.addEventListener("popstate", tell);
 
-const follow = (hear: () => void) => {
-  heard.add(hear);
-  return () => heard.delete(hear);
-};
+function subscribe(listener: () => void) {
+  patch();
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
 
-export function useSearchParams() {
-  const search = useSyncExternalStore(follow, () => window.location.search);
-  return useMemo(() => new URLSearchParams(search), [search]);
+const search = () => window.location.search;
+
+/** `useSearchParams` of the address jsdom holds. */
+export function useWindowSearchParams(): URLSearchParams {
+  const query = useSyncExternalStore(subscribe, search, () => "");
+  return useMemo(() => new URLSearchParams(query), [query]);
+}
+
+/** `usePathname` of the address jsdom holds. */
+export function useWindowPathname(): string {
+  return useSyncExternalStore(
+    subscribe,
+    () => window.location.pathname,
+    () => "",
+  );
 }

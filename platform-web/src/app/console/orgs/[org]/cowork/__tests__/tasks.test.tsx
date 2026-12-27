@@ -18,7 +18,7 @@ vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 const router = vi.hoisted(() => ({ push: () => {}, refresh: () => {} }));
 vi.mock("next/navigation", async () => ({
-  useSearchParams: (await import("@/testing/address")).useSearchParams,
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
   useRouter: () => router,
   usePathname: () => "/console/orgs/acme/cowork/p-plan",
 }));

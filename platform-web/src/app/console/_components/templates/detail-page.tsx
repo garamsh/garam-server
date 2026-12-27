@@ -1,10 +1,6 @@
 import { CopyField } from "@/components/copy-field";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@garam/design/ui/tabs";
+import { AddressTab, AddressTabs } from "@/components/address-tabs";
+import { TabsContent, TabsList } from "@garam/design/ui/tabs";
 
 import { DangerZone, type DangerAction } from "./danger-zone";
 
@@ -35,7 +31,6 @@ export function DetailPage({
   actions,
   summary,
   tabs,
-  defaultTab,
   dangerZone,
   aside,
 }: {
@@ -55,8 +50,6 @@ export function DetailPage({
   /** What is said of the object before any tab is chosen. */
   summary?: React.ReactNode;
   tabs: readonly DetailTab[];
-  /** The tab open first, where it names one; otherwise the first. */
-  defaultTab?: string;
   dangerZone?: readonly DangerAction[];
   /** Details beside the summary and tabs, under them on a narrow screen. */
   aside?: React.ReactNode;
@@ -66,27 +59,20 @@ export function DetailPage({
     <>
       {summary}
       {tabs.length > 0 && (
-        <Tabs
-          defaultValue={
-            tabs.some((tab) => tab.value === defaultTab)
-              ? defaultTab
-              : tabs[0]?.value
-          }
-          className="gap-6"
-        >
+        <AddressTabs values={tabs.map((tab) => tab.value)} className="gap-6">
           {/* Scrolls sideways where the tabs outrun a narrow screen, rather
             than widening the page; the padding keeps the active tab's
             underline inside the scroll box. */}
           <div className="overflow-x-auto border-b pb-0.5 [scrollbar-width:none]">
             <TabsList variant="line" className="w-max min-w-full justify-start">
               {tabs.map((tab) => (
-                <TabsTrigger
+                <AddressTab
                   key={tab.value}
                   value={tab.value}
                   className="flex-none px-2"
                 >
                   {tab.label}
-                </TabsTrigger>
+                </AddressTab>
               ))}
             </TabsList>
           </div>
@@ -106,7 +92,7 @@ export function DetailPage({
               )}
             </TabsContent>
           ))}
-        </Tabs>
+        </AddressTabs>
       )}
     </>
   );

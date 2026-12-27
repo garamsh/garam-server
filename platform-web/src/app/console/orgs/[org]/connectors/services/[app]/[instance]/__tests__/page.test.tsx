@@ -16,7 +16,7 @@ import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -26,11 +26,13 @@ vi.mock("next/navigation", () => ({
   usePathname: () =>
     "/console/orgs/acme/connectors/services/garam-bot-connector/i-1a2b3c",
   useRouter: () => ({ refresh: () => {} }),
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 const INSTANCE = `${API_URL}/v1/orgs/acme/installations/garam-bot-connector/instances/i-1a2b3c`;
 
 function renderPage(tab?: string) {
+  window.history.replaceState(null, "", tab ? `?tab=${tab}` : "?");
   return renderServerComponent(
     InstancePage({
       params: Promise.resolve({
@@ -38,7 +40,6 @@ function renderPage(tab?: string) {
         app: "garam-bot-connector",
         instance: "i-1a2b3c",
       }),
-      searchParams: Promise.resolve(tab ? { tab } : {}),
     }),
     { wrapper: TooltipProvider },
   );

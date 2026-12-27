@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, delay, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -157,6 +158,40 @@ describe("teams screen", () => {
     expect(
       await screen.findByRole("heading", { name: "Engineering" }),
     ).toBeInTheDocument();
+  });
+
+  // Presence: a tab's name ends with its count.
+  const tab = (name: RegExp) => screen.findByRole("tab", { name });
+  // A server with skills is what gives a team its tabs.
+  const withSkills = () =>
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/skills`, () =>
+        HttpResponse.json({ items: [], mayApply: false }),
+      ),
+    );
+
+  it("opens the team's tab the address names", async () => {
+    at.path = "/console/orgs/acme/teams/eng";
+    at.query = "tab=skills";
+
+    withSkills();
+
+    await show();
+
+    expect(await tab(/^Skills/)).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("puts a pressed tab of the team in the address", async () => {
+    at.path = "/console/orgs/acme/teams/eng";
+
+    withSkills();
+
+    await show();
+    await userEvent.click(await tab(/^Skills/));
+    expect(window.location.search).toBe("?tab=skills");
+
+    await userEvent.click(await tab(/^Members/));
+    expect(window.location.search).toBe("");
   });
 
   it("answers a team that isn't there as not found", async () => {

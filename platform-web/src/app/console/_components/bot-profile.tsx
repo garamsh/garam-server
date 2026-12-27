@@ -2,7 +2,7 @@
 
 import { MessageSquare } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { lookOfAnswer, type AnsweredLook } from "@garam/design/lib/bot-look";
@@ -219,31 +219,28 @@ export function BotProfilePanel({
 }
 
 /**
- * Which bot's profile is open, and the control that opened it, so
- * closing it gives focus back there (the control marks itself with
- * `data-bot-opener`, the bot's GRN). Opening another bot's moves the
- * panel to it and the way back to that one's control.
+ * The bot's profile the address opens, and the control that opened it,
+ * so closing it gives focus back there (the control marks itself with
+ * `data-bot-opener`, the bot's GRN). `grn` is what the address names,
+ * `show` and `hide` move it.
  */
-export function useBotProfile(initial: string | null = null) {
-  const [grn, setGrn] = useState<string | null>(initial);
-  // The address names the bot to open (`?bot=`): a change of it opens
-  // that one, or closes the panel where it names none.
-  const [named, setNamed] = useState(initial);
-  if (named !== initial) {
-    setNamed(initial);
-    setGrn(initial);
-  }
+export function useBotProfile({
+  grn,
+  show,
+  hide,
+}: {
+  grn: string | null;
+  show: (grn: string) => void;
+  hide: () => void;
+}) {
   const opener = useRef<{ grn: string; element: HTMLElement } | null>(null);
-  const giveBack = useRef(false);
   // Focus goes back once the panel, which held it, has left the page. A
   // table redraws its cells, so the opener is found again by its bot
   // where the element that opened it is gone.
   useEffect(() => {
-    if (grn !== null || !giveBack.current) return;
-    giveBack.current = false;
     const from = opener.current;
+    if (grn !== null || !from) return;
     opener.current = null;
-    if (!from) return;
     const target = from.element.isConnected
       ? from.element
       : Array.from(
@@ -255,11 +252,8 @@ export function useBotProfile(initial: string | null = null) {
     grn,
     open(next: string, from: HTMLElement) {
       opener.current = { grn: next, element: from };
-      setGrn(next);
+      show(next);
     },
-    close() {
-      giveBack.current = true;
-      setGrn(null);
-    },
+    close: hide,
   };
 }

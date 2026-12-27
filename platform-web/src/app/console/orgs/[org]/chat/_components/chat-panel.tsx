@@ -28,10 +28,9 @@ import { RowsLoading } from "../../../../_components/tasks/rows-loading";
 import { earlierMessages } from "./earlier-messages";
 
 /** What the panel shows: the chat's overview, or a page the bot made. */
-export type PanelView =
-  { view: "chat" } | { view: "page"; id: string; name: string; at: string };
+export type PanelView = { view: "chat" } | { view: "page"; id: string };
 
-type Page = Extract<PanelView, { view: "page" }>;
+type Page = { id: string; name: string; at: string };
 
 /**
  * The panel beside a chat with a bot (garam ADR-0422): what the bot made
@@ -69,6 +68,11 @@ export function ChatPanel({
   const keys = usePanelKeys(close, view.view === "page" ? view.id : "");
   const earlier = useEarlier(org, grn, said);
   const made = useMadeByBot(org, grn, madeIn(earlier.said, grn));
+  // The page the address names, once the list it stands in holds it.
+  const linked =
+    view.view === "page"
+      ? made.find((one) => one.kind === "page" && one.id === view.id)
+      : undefined;
   const time = (at: string) =>
     dayOf(at, timeZone) === dayOf(read.now, timeZone)
       ? clockOf(at, timeZone)
@@ -80,7 +84,7 @@ export function ChatPanel({
       aria-label={t("chatPanel.title")}
       resizeLabel={t("chatPanel.resize")}
     >
-      {view.view === "page" ? (
+      {linked?.kind === "page" ? (
         <PanelBack.Provider
           value={{
             label: t("chatPanel.back"),
@@ -88,13 +92,13 @@ export function ChatPanel({
           }}
         >
           <MadePage
-            key={view.id}
+            key={linked.id}
             org={org}
             grn={grn}
             name={name}
-            page={view}
+            page={linked}
             close={close}
-            time={time(view.at)}
+            time={time(linked.at)}
           />
         </PanelBack.Provider>
       ) : (
@@ -117,19 +121,7 @@ export function ChatPanel({
             }}
             made={made}
             time={time}
-            openPage={(page) => {
-              const found = made.find(
-                (one) => one.kind === "page" && one.id === page.id,
-              );
-              if (found) {
-                show({
-                  view: "page",
-                  id: page.id,
-                  name: page.name,
-                  at: found.at,
-                });
-              }
-            }}
+            openPage={(page) => show({ view: "page", id: page.id })}
             older={
               earlier.more && {
                 label: t(

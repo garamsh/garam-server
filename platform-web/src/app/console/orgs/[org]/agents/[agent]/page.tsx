@@ -70,6 +70,7 @@ import { BotPorts } from "./_components/bot-ports";
 import { BotScreen } from "./_components/bot-screen";
 import { BotSettings } from "./_components/bot-settings";
 import { BotStatusCard } from "./_components/bot-status-card";
+import { BotTools } from "./_components/bot-tools";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -78,7 +79,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string; agent: string }>;
-  searchParams?: Promise<{ tab?: string }>;
 };
 
 /**
@@ -92,10 +92,10 @@ type Params = {
  * The organization is read for itself, so one the caller cannot read
  * answers 404 (ADR-0011); inside it, a refused agents list says so. A
  * control service that is missing or unavailable disables only the
- * Execution tab. `?tab=` names the tab open first.
+ * Execution tab.
  */
-export default async function AgentPage({ params, searchParams }: Params) {
-  const [{ org, agent }, query] = await Promise.all([params, searchParams]);
+export default async function AgentPage({ params }: Params) {
+  const { org, agent } = await params;
   // Not an identifier at all, a whole GRN say: no read takes it.
   if (!isGrnSegment(agent)) notFound();
   const locale = await readLocale();
@@ -315,6 +315,11 @@ export default async function AgentPage({ params, searchParams }: Params) {
                 routes={settings.routes}
                 canManage={settings.canManage}
               />
+              <BotTools
+                org={org}
+                bot={agent}
+                declaration={settings.declaration}
+              />
             </div>
           ) : settings.unread === "forbidden" ? (
             <RefusedRead subject={t("agentPage.settingsSubject")} />
@@ -480,7 +485,6 @@ export default async function AgentPage({ params, searchParams }: Params) {
           )
         }
         tabs={tabs}
-        defaultTab={query?.tab}
         aside={
           <Section
             className="rounded-xl border bg-card p-4"

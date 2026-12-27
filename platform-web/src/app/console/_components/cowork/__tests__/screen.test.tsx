@@ -26,7 +26,7 @@ import { server } from "@/testing/setup";
 const pushed = vi.hoisted(() => vi.fn());
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", async () => ({
-  useSearchParams: (await import("@/testing/address")).useSearchParams,
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
   useRouter: () => ({ refresh: () => {}, push: pushed }),
   usePathname: () => "/console/orgs/acme/cowork/p-new",
 }));

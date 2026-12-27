@@ -53,7 +53,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string; operator: string }>;
-  searchParams: Promise<{ tab?: string }>;
 };
 
 /** A settings card inside a tab: a title and its form. */
@@ -103,11 +102,8 @@ function Unavailable({
  * The page asks the server once which of its actions the caller may
  * take, and leaves out only what it is told is denied (ADR-0103).
  */
-export default async function OperatorPage({ params, searchParams }: Params) {
-  const [{ org, operator }, { tab }] = await Promise.all([
-    params,
-    searchParams,
-  ]);
+export default async function OperatorPage({ params }: Params) {
+  const { org, operator } = await params;
   const t = translator(await readLocale());
   // Started before the page's own reads, so it runs beside them.
   const access = readAccess(org, [
@@ -410,7 +406,6 @@ export default async function OperatorPage({ params, searchParams }: Params) {
             </Button>
           ) : undefined
         }
-        defaultTab={tab}
         tabs={[
           {
             value: "overview",

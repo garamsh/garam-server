@@ -48,7 +48,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ team?: string; runs?: string; bot?: string }>;
+  searchParams: Promise<{ team?: string; runs?: string }>;
 };
 
 /** The runs-on filter's value for an agent nothing holds. */
@@ -222,7 +222,6 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       <MemberList
         key={org}
         org={org}
-        openIdentifier={query.bot}
         rows={rows}
         filters={{
           team: query.team ?? "",

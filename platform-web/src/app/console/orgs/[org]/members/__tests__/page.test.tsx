@@ -57,6 +57,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function renderPeople(query: Record<string, string> = {}) {
+  window.history.replaceState(null, "", `?${new URLSearchParams(query)}`);
   return renderServerComponent(
     MembersPage({
       params: Promise.resolve({ org: "acme" }),

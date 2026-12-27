@@ -36,7 +36,7 @@ vi.mock("@/lib/locale-server", () => ({
 }));
 vi.mock("@/lib/time-zone-server", () => ({ readTimeZone: async () => "UTC" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -44,7 +44,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
   useRouter: () => ({ push, replace, refresh: () => {} }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 const ALICE = "grn:root/iam/user/alice";
@@ -1155,42 +1155,21 @@ describe("the organization's Chat", () => {
     ).toHaveTextContent("Settings of Helper");
   });
 
-  it("closes a phone's panel on the way back, before the chat", async () => {
+  it("puts the panel in the address, so Back closes it and not the chat", async () => {
     const user = userEvent.setup();
-    vi.spyOn(window, "matchMedia").mockImplementation(
-      (query) =>
-        ({
-          matches: true,
-          media: query,
-          addEventListener: () => {},
-          removeEventListener: () => {},
-        }) as unknown as MediaQueryList,
-    );
     answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
     answerClusterBots([clusterBot]);
     await render(CLUSTER_BOT);
 
     await user.click(screen.getByRole("button", { name: "This chat" }));
-    expect(window.history.state).toEqual({ panel: true });
-    act(() => {
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    });
+    expect(window.location.search).toBe("?panel=chat");
+    act(() => window.history.back());
 
-    expect(screen.queryByRole("complementary")).toBeNull();
-    vi.restoreAllMocks();
+    await waitFor(() => expect(screen.queryByRole("complementary")).toBeNull());
   });
 
-  it("stands the panel again where Back lands on the step it added", async () => {
-    vi.spyOn(window, "matchMedia").mockImplementation(
-      (query) =>
-        ({
-          matches: true,
-          media: query,
-          addEventListener: () => {},
-          removeEventListener: () => {},
-        }) as unknown as MediaQueryList,
-    );
-    window.history.replaceState({ panel: true }, "");
+  it("stands the panel the address names, as after a reload", async () => {
+    window.history.replaceState(null, "", "?panel=chat");
     answer({ conversations: [], unread: 0 }, { messages: [], canPost: true });
     answerClusterBots([clusterBot]);
     await render(CLUSTER_BOT);
@@ -1198,12 +1177,6 @@ describe("the organization's Chat", () => {
     expect(
       await screen.findByRole("complementary", { name: "This chat" }),
     ).toBeInTheDocument();
-    act(() => {
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    });
-    expect(screen.queryByRole("complementary")).toBeNull();
-    window.history.replaceState(null, "");
-    vi.restoreAllMocks();
   });
 
   it("widens the panel by the keyboard and keeps the width", async () => {
@@ -1301,6 +1274,8 @@ describe("the organization's Chat", () => {
 
     // The other conversation, then back to the first.
     for (const withGrn of [ALICE, CLUSTER_BOT]) {
+      // A link to a chat carries no panel.
+      window.history.replaceState(null, "", "?");
       rerender(
         await ChatPage({
           params: Promise.resolve({ org: "acme" }),

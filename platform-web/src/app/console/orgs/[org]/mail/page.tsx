@@ -71,7 +71,7 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
 async function view(org: string, query: Awaited<Params["searchParams"]>) {
   // The page older than the one before it, by the token that page
   // answered.
-  const { page: older, tab, retry, only, try: tried } = query ?? {};
+  const { page: older, retry, only, try: tried } = query ?? {};
   const asked = [retry ?? []].flat();
   const locale = await readLocale();
   const t = translator(locale);
@@ -89,7 +89,7 @@ async function view(org: string, query: Awaited<Params["searchParams"]>) {
         // What one person was read is dropped with them.
         key={session.user.grn}
         person={session.user.grn}
-        initialTab={older || tab === "notices" ? "notices" : "tasks"}
+        initialTab={older ? "notices" : "tasks"}
       >
         <Suspense fallback={<RowsLoading />}>
           {body.then((read) =>

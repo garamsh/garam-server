@@ -28,6 +28,7 @@ import {
   type AddMembersToTeamState,
 } from "@/features/orgs/actions";
 import type { Translate } from "@/lib/messages";
+import { useAddressItem } from "@/hooks/use-address";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "./action-dialog";
@@ -139,15 +140,19 @@ function columns(
           {row.profile ? (
             // The row's one stop that opens its profile; the pointer may
             // use the whole name.
-            <button
-              type="button"
+            <a
+              href={`?bot=${encodeURIComponent(row.identifier)}`}
               data-bot-opener={row.grn}
               aria-expanded={profileOpen === row.grn}
-              onClick={(event) => openProfile(row, event.currentTarget)}
-              className="min-w-0 truncate rounded-sm text-left font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:min-h-11"
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                event.preventDefault();
+                openProfile(row, event.currentTarget);
+              }}
+              className="min-w-0 truncate rounded-sm text-left font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
             >
               {row.name}
-            </button>
+            </a>
           ) : (
             <Link
               href={row.href}
@@ -251,7 +256,6 @@ export function MemberList({
   filters,
   teamChoices,
   empty,
-  openIdentifier,
 }: {
   org: string;
   rows: MemberRow[];
@@ -259,17 +263,22 @@ export function MemberList({
   /** The teams the server does not deny the caller adding to. */
   teamChoices: Choice[];
   empty: React.ReactNode;
-  /** The bot whose profile is open as the page loads, by identifier. */
-  openIdentifier?: string;
 }) {
   const t = useTranslator();
   const router = useRouter();
   const pathname = usePathname();
   // The rows the team dialog is open for; null while it is closed.
   const [adding, setAdding] = useState<MemberRow[] | null>(null);
-  const panel = useBotProfile(
-    rows.find((row) => row.identifier === openIdentifier)?.grn ?? null,
-  );
+  // `?bot=` names the bot whose profile is open, by its identifier.
+  const address = useAddressItem("bot");
+  const panel = useBotProfile({
+    grn: rows.find((row) => row.identifier === address.value)?.grn ?? null,
+    show: (grn) => {
+      const row = rows.find((one) => one.grn === grn);
+      if (row) address.open(row.identifier);
+    },
+    hide: address.close,
+  });
   // The open profile is read from the rows now listed, so one that left
   // the list, or another organization's, closes itself.
   const opened = rows.find((row) => row.grn === panel.grn)?.profile;
@@ -281,7 +290,8 @@ export function MemberList({
       if (held && held !== ANY) next.set(key, held);
     }
     const query = next.toString();
-    router.push(query ? `${pathname}?${query}` : pathname);
+    // A filter adds no step to go back through.
+    router.replace(query ? `${pathname}?${query}` : pathname);
   }
 
   const bulk = (selected: MemberRow[], clear: () => void) => {

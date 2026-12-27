@@ -20,6 +20,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ActionDialog } from "../../../../_components/action-dialog";
 import { ChoiceField } from "../../../../_components/choice-field";
+import { useAddressValue, writeAddress } from "@/hooks/use-address";
 import { roleLabel, type OrgRole } from "../../../../_components/role-label";
 import { sendSuspension } from "../../../../_components/suspension";
 import { useUndo, type UndoResult } from "../../../../_components/undo-toast";
@@ -63,6 +64,8 @@ const answer = (
     ? { ok: true }
     : { ok: false, message: state.message ?? "" };
 
+const ROLES = ["owner", "admin", "member"] as const;
+
 /**
  * The organization's members as the console draws them (ADR-0116): each
  * person's role, what may be done to them, and the invitations still
@@ -79,8 +82,7 @@ export function MembersScreen({
   invitationsFailure,
   failure,
   unreachable = false,
-  initialTeam,
-  initialRole,
+  teamsUnread = false,
 }: {
   org: string;
   /** Absent where they were not read. */
@@ -94,14 +96,26 @@ export function MembersScreen({
   failure?: string;
   /** The read got no answer, so it is worth asking again. */
   unreachable?: boolean;
-  initialTeam?: string;
-  initialRole?: string;
+  /** Some team was not read, so none narrows the list. */
+  teamsUnread?: boolean;
 }) {
   const t = useTranslator();
   const router = useRouter();
   const { sendNow, defer } = useUndo();
-  const [team, setTeam] = useState(initialTeam || ANY);
-  const [role, setRole] = useState(initialRole || ANY);
+  // The filters are kept in the address, adding no step to go back
+  // through.
+  const askedTeam = useAddressValue("team");
+  const askedRole = useAddressValue("role");
+  // A value that is none of the choices narrows nothing.
+  const team =
+    !teamsUnread && teams.some((one) => one.value === askedTeam)
+      ? askedTeam!
+      : ANY;
+  const role = ROLES.some((one) => one === askedRole) ? askedRole! : ANY;
+  const setTeam = (next: string) =>
+    writeAddress({ team: next === ANY ? null : next }, "replace");
+  const setRole = (next: string) =>
+    writeAddress({ role: next === ANY ? null : next }, "replace");
   // The roles sent and not yet read back. One holds only while the read
   // still shows the role it left.
   const [sent, setSent] = useState<
@@ -222,7 +236,7 @@ export function MembersScreen({
   }
 
   const addable = teams.filter((each) => each.addable);
-  const roles = (["owner", "admin", "member"] as const).map((value) => ({
+  const roles = ROLES.map((value) => ({
     value,
     label: roleLabel(t, value),
   }));

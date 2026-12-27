@@ -11,7 +11,7 @@ import { server } from "@/testing/setup";
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/navigation", async () => ({
-  useSearchParams: (await import("@/testing/address")).useSearchParams,
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },

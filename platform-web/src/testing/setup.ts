@@ -26,6 +26,18 @@ vi.mock("next/headers", () => ({
     }),
 }));
 
+// The query and path of the address a test stands at; a test that
+// mocks the router says its own.
+vi.mock("next/navigation", async (original) => {
+  const { useWindowPathname, useWindowSearchParams } =
+    await import("@/testing/address");
+  return {
+    ...(await original<typeof import("next/navigation")>()),
+    usePathname: useWindowPathname,
+    useSearchParams: useWindowSearchParams,
+  };
+});
+
 // `server-only` throws when imported outside a React Server Component.
 vi.mock("server-only", () => ({}));
 
@@ -33,6 +45,10 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   seen.tasks = false;
+  // Nor does one test's address open anything in the next.
+  if (typeof window !== "undefined") {
+    window.history.replaceState(null, "", "/");
+  }
   kept.clear();
   narrowedTo.clear();
   for (const name of [...requestHeaders.keys()]) requestHeaders.delete(name);

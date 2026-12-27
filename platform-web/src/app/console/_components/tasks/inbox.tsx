@@ -27,6 +27,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -43,6 +44,13 @@ import {
   taskModel,
 } from "@/features/orgs/actions";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
+
+import {
+  useAddressChoice,
+  useAddressItem,
+  useAddressValue,
+  writeAddress,
+} from "@/hooks/use-address";
 
 import { useCardPort } from "../use-card-port";
 import { coworkHref } from "../cowork/links";
@@ -75,6 +83,15 @@ export const INBOX_MS = 10_000;
 const narrow = () => !window.matchMedia("(min-width: 768px)").matches;
 
 const taskKey = (task: Task) => `${task.org}/${task.page}`;
+
+// The task a key of the address names; none where it is no task's.
+function taskNamed(key: string | null) {
+  const [, org, page] = /^([\w-]+)\/([\w-]+)$/.exec(key ?? "") ?? [];
+  return org && page ? { org, page } : undefined;
+}
+
+const TABS = ["tasks", "notices"] as const;
+type Tab = (typeof TABS)[number];
 
 // The order the server answers the open tasks in: by stage, the latest
 // move first within one.
@@ -222,7 +239,9 @@ export function Inbox({
   // Most rows are of the organization shown, so its statuses are asked
   // for beside the lists and not after them.
   useStatuses([org]);
-  const [tab, setTab] = useState(initialTab);
+  // `?tab=` says which list shows, and `?open=` what stands beside it.
+  const [tab, chooseTab] = useAddressChoice("tab", TABS, initialTab);
+  const item = useAddressItem("open");
   // The organizations asked for again: held rather than state, so that
   // asking starts no read over and the rows there stay.
   const [asked] = useState(() => new Set<string>());
@@ -313,25 +332,38 @@ export function Inbox({
     applications.data?.failure !== undefined;
   const [selected, setSelected] = useState<Task>();
   const [hidden, setHidden] = useState(false);
-  // The row to return the focus to, once the list is in sight again.
-  const [back, setBack] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
   const panel = useId();
+  const openId = item.value;
+  // What each tab had open, for coming back to it.
+  const lastOpen = useRef<Partial<Record<Tab, string>>>({});
+  const was = useRef({ tab, openId });
+  // Where each list was scrolled to: a narrow screen takes the list out
+  // of sight behind what is opened.
+  const scrolled = useRef<Partial<Record<Tab, number>>>({});
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = scrolled.current[tab] ?? 0;
+  }, [tab, openId]);
   useEffect(() => {
-    if (back === undefined) return;
+    const before = was.current;
+    was.current = { tab, openId };
+    lastOpen.current[tab] = openId ?? undefined;
+    // Back from what was open: its row has the focus again.
+    if (before.tab !== tab || !before.openId || openId) return;
     [...(list.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])]
-      .find((row) => row.dataset.row === back)
-      ?.focus();
-  }, [back]);
+      .find((row) => row.dataset.row === before.openId)
+      ?.focus({ preventScroll: true });
+  }, [tab, openId]);
   // The mail read beside the list.
   const [letter, setLetter] = useState<Letter>();
+  const openItem = item.open;
   const openLetter = useCallback(
     (one: Letter) => {
       setHidden(narrow());
-      setBack(undefined);
       setLetter(one);
+      openItem(one.id);
     },
-    [setBack, setHidden, setLetter],
+    [openItem],
   );
   const yours = tasks?.counts.yours ?? 0;
   const unread = (notices.data?.unread ?? 0) + asking.length;
@@ -356,11 +388,16 @@ export function Inbox({
     yours: (tasks?.tasks ?? []).filter((one) => one.org === id && counted(one))
       .length,
   }));
-  const [chosen, setChosen] = useState(() => narrowedTo.get(person));
+  // `?in=` says the organization narrowed to; the choice is also kept
+  // for an Inbox opened without it.
+  const narrowed = useAddressValue("in");
+  const [kept0, setChosen] = useState(() => narrowedTo.get(person));
+  const chosen = narrowed ?? kept0;
   const choose = (org: string | undefined) => {
     if (org === undefined) narrowedTo.delete(person);
     else narrowedTo.set(person, org);
     setChosen(org);
+    writeAddress({ in: org ?? null }, "replace");
   };
   // One organization is nothing to choose between, and a choice kept
   // from when there were more narrows nothing.
@@ -368,19 +405,28 @@ export function Inbox({
   const only = several && named.has(chosen ?? "") ? chosen : undefined;
   const inOrg = (org: string | undefined) => !only || org === only;
   // Narrowing takes an open mail of another organization out of sight.
+  const listed = asking.find((one) => one.id === openId);
+  const letterRead = listed ?? (letter?.id === openId ? letter : undefined);
   const answeredSeat =
-    (((letter?.seat || letter?.skills) && seats.data) ||
-      (letter?.application && applications.data) ||
-      (letter?.card && cards.data)) &&
-    !asking.some((one) => one.id === letter.id);
+    (((letterRead?.seat || letterRead?.skills) && seats.data) ||
+      (letterRead?.application && applications.data) ||
+      (letterRead?.card && cards.data)) &&
+    !listed;
   // A seat's letter is drawn as last read, not as it was when opened.
   const shownLetter =
-    letter && !answeredSeat && inOrg(letter.org.split("/").pop())
-      ? (asking.find((one) => one.id === letter.id) ?? letter)
+    letterRead && !answeredSeat && inOrg(letterRead.org.split("/").pop())
+      ? letterRead
       : undefined;
 
+  // The task the address names, as a list has it where one does.
+  const openTask = tab === "tasks" ? taskNamed(openId) : undefined;
+  const seen =
+    selected && taskKey(selected) === openId
+      ? selected
+      : tasks?.tasks.find((one) => taskKey(one) === openId);
+
   // What the pane holds on this tab.
-  const opened = tab === "tasks" ? selected : shownLetter;
+  const opened = tab === "tasks" ? openTask : shownLetter;
 
   // Nothing has come at all: the screen is its heading and one line.
   const empty =
@@ -415,15 +461,7 @@ export function Inbox({
       className="-mr-3 -ml-4"
       // The row it was opened from is out of sight by now.
       autoFocus={hidden && tab === "notices"}
-      back={() => {
-        if (tab === "tasks" && selected) {
-          setBack(taskKey(selected));
-          setSelected(undefined);
-        } else {
-          setBack(letter?.id);
-          setLetter(undefined);
-        }
-      }}
+      back={item.close}
     />
   );
 
@@ -433,8 +471,9 @@ export function Inbox({
         only,
         noticed: notices.data?.notices.some((one) => inOrg(one.org)),
         mailFrom,
-        opened: letter?.id,
+        opened: tab === "notices" ? (openId ?? undefined) : undefined,
         open: openLetter,
+        found: setLetter,
       }}
     >
       {/* Below the sidebar's width the page's one bar is the list's
@@ -442,6 +481,9 @@ export function Inbox({
       <div data-fill data-own-bar data-pinned className="flex h-dvh min-h-0">
         <div
           ref={list}
+          onScroll={(event) => {
+            scrolled.current[tab] = event.currentTarget.scrollTop;
+          }}
           className={`flex shrink-0 flex-col overflow-y-auto px-2 ${
             empty ? "w-full" : "w-full md:w-105 md:border-r"
           } ${opened ? "hidden md:flex" : ""}`}
@@ -453,7 +495,11 @@ export function Inbox({
               lead={<OpenMenu />}
               panel={empty ? undefined : panel}
               shown={tab}
-              show={setTab}
+              show={(next) =>
+                chooseTab(next as Tab, {
+                  open: lastOpen.current[next as Tab] ?? null,
+                })
+              }
               tabs={[
                 {
                   key: "tasks",
@@ -505,11 +551,11 @@ export function Inbox({
                 failed={!!open.failure}
                 asked={asked}
                 refresh={open.refresh}
-                selected={selected && taskKey(selected)}
+                selected={openTask && (openId ?? undefined)}
                 select={(task) => {
                   setHidden(narrow());
-                  setBack(undefined);
                   setSelected(task);
+                  item.open(taskKey(task));
                 }}
               />
             </div>
@@ -567,12 +613,12 @@ export function Inbox({
             aria-label={t("tasks.opened")}
             className={`min-h-0 min-w-0 flex-1 flex-col ${opened ? "flex" : "hidden md:flex"}`}
           >
-            {tab === "tasks" && selected ? (
+            {openTask ? (
               <TaskPane
-                key={taskKey(selected)}
-                org={selected.org}
-                page={selected.page}
-                seen={selected}
+                key={openId}
+                org={openTask.org}
+                page={openTask.page}
+                seen={seen}
                 person={person}
                 takeFocus={hidden}
                 back={wayBack}

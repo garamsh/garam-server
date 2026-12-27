@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -15,7 +15,7 @@ import {
 import { server } from "@/testing/setup";
 import { problem } from "@/testing/mocks/problem";
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -24,6 +24,7 @@ vi.mock("next/navigation", () => ({
   },
   usePathname: () => "/console/orgs/acme/agents",
   useRouter: () => ({ push: () => {}, refresh: () => {} }),
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -38,7 +39,8 @@ vi.stubGlobal(
   },
 );
 
-function renderAgents(query: Record<string, string> = {}) {
+function renderAgents({ bot, ...query }: Record<string, string> = {}) {
+  if (bot) window.history.replaceState(null, "", `?bot=${bot}`);
   return renderServerComponent(
     AgentsPage({
       params: Promise.resolve({ org: "acme" }),
@@ -56,7 +58,7 @@ function refuse(path: string) {
 
 /** The control that opens a row's bot profile: the name, the row's one stop. */
 function openerOf(name: string): HTMLElement {
-  return screen.getByRole("button", { name, expanded: false });
+  return screen.getByRole("link", { name, expanded: false });
 }
 
 /** The table's rows' agent names, in order. */
@@ -68,7 +70,7 @@ function names(): string[] {
     .map(
       (row) =>
         within(row)
-          .getAllByRole("button")
+          .getAllByRole("link")
           .find((button) => button.hasAttribute("aria-expanded"))
           ?.textContent ?? "",
     );
@@ -161,7 +163,11 @@ describe("agents", () => {
     expect(row).toHaveTextContent("Online");
     expect(within(row).getAllByText("Lab cluster").length).toBeGreaterThan(0);
     // A row holds no link into the conversation: Bots has none.
-    expect(within(row).queryByRole("link")).toBeNull();
+    expect(
+      within(row)
+        .queryAllByRole("link")
+        .filter((link) => link.getAttribute("href")?.includes("/chat")),
+    ).toEqual([]);
   });
 
   function answerPresence(status: "online" | "working") {
@@ -356,10 +362,9 @@ describe("agents", () => {
     await renderAgents();
 
     const row = openerOf("Researcher").closest("tr") as HTMLElement;
-    const stops = within(row)
-      .getAllByRole("button")
-      .filter((control) => !control.matches('[role="checkbox"]'))
-      .map((control) => control.getAttribute("aria-haspopup") ?? "profile");
+    const stops = [
+      ...row.querySelectorAll("a[href], button:not([role=checkbox])"),
+    ].map((control) => control.getAttribute("aria-haspopup") ?? "profile");
     expect(stops).toEqual(["profile", "menu"]);
   });
 
@@ -414,17 +419,12 @@ describe("agents", () => {
 
   it("follows the address: another bot named there is the one open", async () => {
     answerClusterBot("True");
-    const { rerender } = await renderAgents({ bot: "decl-0123456789abcdef" });
+    await renderAgents({ bot: "decl-0123456789abcdef" });
     expect(screen.getByRole("complementary")).toHaveAccessibleName(
       "Profile: Researcher",
     );
 
-    rerender(
-      await AgentsPage({
-        params: Promise.resolve({ org: "acme" }),
-        searchParams: Promise.resolve({ bot: "1c3d5e7f90a2b4c6" }),
-      }),
-    );
+    act(() => window.history.replaceState(null, "", "?bot=1c3d5e7f90a2b4c6"));
 
     expect(screen.getByRole("complementary")).toHaveAccessibleName(
       "Profile: 1c3d5e7f90a2b4c6",
