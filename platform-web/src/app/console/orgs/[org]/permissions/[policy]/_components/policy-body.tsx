@@ -1,7 +1,12 @@
 "use client";
 
-import type { IamPolicyBody } from "@/features/orgs";
+import { useEffect, useState } from "react";
+
+import type { IamPolicyBody, IamPolicyKind } from "@/features/orgs";
+import { layOutPolicies } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
+
+import { CodePanel } from "../../_components/editor/code-panel";
 
 /**
  * A version's body as text, for comparing two of them line by line:
@@ -24,7 +29,33 @@ export function bodyText(body: IamPolicyBody): string {
 }
 
 /**
- * One version's body, read-only: Cedar text as written, or a role
+ * `texts` of one kind of policy laid out, or null until answered. A
+ * role link's text is not Cedar and is given back as it is.
+ */
+export function useLaidOut(
+  org: string,
+  kind: IamPolicyKind,
+  texts: string[],
+): string[] | null {
+  const asked = JSON.stringify([org, kind, texts]);
+  const [answer, setAnswer] = useState<{ asked: string; texts: string[] }>();
+  useEffect(() => {
+    const [org, kind, texts] = JSON.parse(asked);
+    if (kind === "role-link") return;
+    let live = true;
+    layOutPolicies(org, kind, texts)
+      .catch(() => texts as string[])
+      .then((laid) => live && setAnswer({ asked, texts: laid }));
+    return () => {
+      live = false;
+    };
+  }, [asked]);
+  if (kind === "role-link") return texts;
+  return answer?.asked === asked ? answer.texts : null;
+}
+
+/**
+ * One version's body, read-only: Cedar text as given, or a role
  * link's role, scope, principal and resource. A new version of Cedar
  * is written in the editor, and a role link takes none.
  */
@@ -72,14 +103,6 @@ export function PolicyBody({ body }: { body: IamPolicyBody }) {
       );
     case "guardrail":
     case "permit":
-      return (
-        <pre
-          tabIndex={0}
-          aria-label={t("permissions.versions.cedarAria")}
-          className="max-h-96 overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-table leading-[1.6] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-        >
-          {body.text}
-        </pre>
-      );
+      return <CodePanel text={body.text} />;
   }
 }

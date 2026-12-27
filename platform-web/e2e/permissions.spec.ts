@@ -134,9 +134,10 @@ test.describe("permissions", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Deny project deletion" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Cedar text")).toContainText(
-      forbid("bot.activate"),
-    );
+    // The stored one line is read laid out over several.
+    const text = page.getByLabel("Cedar text");
+    await expect(text).toContainText('action == Iam::Action::"bot.activate"');
+    await expect(text.locator(".cm-line")).not.toHaveCount(1);
   });
 
   test("shows a role link's role, scope, principal and resource", async ({
@@ -250,7 +251,8 @@ test.describe("permissions", () => {
     await expect(page).toHaveURL(`${base}/${policy}/new-version`);
     await expectHydrated(page);
     const next = page.getByLabel("Cedar text");
-    await expect(next).toContainText(forbid("bot.activate"));
+    await expect(next).toContainText('action == Iam::Action::"bot.activate"');
+    await expect(next.locator(".cm-line")).not.toHaveCount(1);
     await next.fill(forbid("bot.configure"));
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("status")).toContainText(

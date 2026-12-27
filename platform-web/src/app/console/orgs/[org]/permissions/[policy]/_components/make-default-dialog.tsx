@@ -2,6 +2,7 @@
 
 import { JsonDiff } from "@/components/json-diff";
 import { Button } from "@garam/design/ui/button";
+import type { IamPolicyKind } from "@/features/orgs";
 import {
   rollbackPolicy,
   type RollbackPolicyState,
@@ -11,7 +12,38 @@ import { ActionDialog } from "../../../../../_components/action-dialog";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { useLaidOut } from "./policy-body";
+
 const initialState: RollbackPolicyState = { status: "idle" };
+
+/** What the chosen version changes of the default, both laid out. */
+function Changes({
+  org,
+  kind,
+  texts,
+  labels,
+}: {
+  org: string;
+  kind: IamPolicyKind;
+  texts: [string, string];
+  labels: [string, string];
+}) {
+  const t = useTranslator();
+  const laid = useLaidOut(org, kind, texts);
+  if (laid === null) {
+    return (
+      <p className="text-muted-foreground">{t("permissions.editor.reading")}</p>
+    );
+  }
+  return (
+    <JsonDiff
+      before={laid[0]}
+      after={laid[1]}
+      beforeLabel={labels[0]}
+      afterLabel={labels[1]}
+    />
+  );
+}
 
 /**
  * Makes one stored version the policy's default, from a dialog showing
@@ -21,6 +53,7 @@ const initialState: RollbackPolicyState = { status: "idle" };
 export function MakeDefaultDialog({
   org,
   policy,
+  kind,
   current,
   currentText,
   target,
@@ -29,6 +62,7 @@ export function MakeDefaultDialog({
 }: {
   org: string;
   policy: string;
+  kind: IamPolicyKind;
   current: number;
   /** The default version's text, or null where it holds none. */
   currentText: string | null;
@@ -79,11 +113,14 @@ export function MakeDefaultDialog({
       {() =>
         currentText !== null &&
         targetText !== null && (
-          <JsonDiff
-            before={currentText}
-            after={targetText}
-            beforeLabel={t("permissions.default.current", { version: current })}
-            afterLabel={t("permissions.default.target", { version: target })}
+          <Changes
+            org={org}
+            kind={kind}
+            texts={[currentText, targetText]}
+            labels={[
+              t("permissions.default.current", { version: current }),
+              t("permissions.default.target", { version: target }),
+            ]}
           />
         )
       }
