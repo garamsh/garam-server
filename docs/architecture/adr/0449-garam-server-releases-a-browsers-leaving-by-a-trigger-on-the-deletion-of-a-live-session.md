@@ -14,6 +14,10 @@ account closing, and whatever is added next.
 ## Decision
 
 This supersedes the second and third sentences of ADR-0447 decision 5.
+It also changes decision 1's "No other table changes" and decision 5's
+first sentence: `sessions` holds when an app's session was signed in
+(`authenticated_at`), and every session that claimed a device is kept in
+`remote_claims`.
 
 A trigger on the deletion of a row of `sessions` releases the leaving of
 the browser the session claimed and deletes what waits for it and what it
