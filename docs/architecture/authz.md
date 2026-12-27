@@ -131,6 +131,8 @@ statement, by index lookups alone, over a connection with `jit` off,
 each question is decided on those it would have read by itself, and a
 batch with a question its caller may not ask reads none
 ([ADR-0414](./adr/0414-a-batch-of-questions-reads-its-entities-in-one-statement-and-the-policy-service-compiles-no-statement.md)).
+What was read is parsed once for each subject and resource, so the
+actions a batch asks of one pair share the parse.
 
 **An outside service asks the policy service** under
 [ADR-0348](./adr/0348-the-policy-service-decides-for-registered-outside-services-by-the-names-mvmd-gives-and-an-outside-service-asks-only-of-its-own-organizations-resources.md):
