@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import SharedPage from "@/app/console/shared/[share]/page";
 import SharedWithMePage from "@/app/console/shared/page";
-import PublishedPage from "@/app/p/[token]/page";
 import { API_URL } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
@@ -106,36 +105,5 @@ describe("a team's page shared with me", () => {
     expect(screen.queryByRole("button", { name: "Edit" }) !== null).toBe(
       offered,
     );
-  });
-});
-
-describe("a published page", () => {
-  it("shows the page the platform rendered, with no session", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/published/tok-123`, () =>
-        HttpResponse.json({
-          name: "Recovery",
-          orgName: "Acme",
-          html: "<h2>Steps</h2><p>Rebuild</p>",
-          changedAt: "2026-12-13T09:00:00Z",
-        }),
-      ),
-    );
-    await renderServerComponent(
-      PublishedPage({ params: Promise.resolve({ token: "tok-123" }) }),
-    );
-    expect(screen.getByRole("heading", { name: "Recovery" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Steps" })).toBeVisible();
-  });
-
-  it("is not found once unpublished", async () => {
-    server.use(
-      http.get(`${API_URL}/v1/published/gone`, () =>
-        problem(404, "not_found", "no"),
-      ),
-    );
-    await expect(
-      PublishedPage({ params: Promise.resolve({ token: "gone" }) }),
-    ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });

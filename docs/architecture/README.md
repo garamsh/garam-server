@@ -3316,3 +3316,8 @@ ADRs:
   — a `listed` organization's bot keeps the unlisted tools and services
   its declaration already held, and only a new or changed one is
   refused; supersedes 0431 in part; accepted, built
+- [0446](./adr/0446-every-web-answer-says-what-a-browser-may-do-with-it.md)
+  — every console and site answer carries a content security policy and
+  the headers beside it, a script runs only as the app's own, by nonce
+  or by the theme script's hash, and a published page carries none;
+  accepted, built

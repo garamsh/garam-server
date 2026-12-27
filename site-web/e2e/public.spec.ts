@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test.describe("signed out", () => {
   test("serves the landing page at the root", async ({ page }) => {

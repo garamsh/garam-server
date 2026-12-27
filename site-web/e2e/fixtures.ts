@@ -1,5 +1,6 @@
-import { test as base, type BrowserContext } from "@playwright/test";
+import { test as base, expect, type BrowserContext } from "@playwright/test";
 
+import { watchPolicy } from "./csp";
 import { seedSignedInOrg, type Seed } from "./seed";
 
 /** Where the console is served, beside the site this suite drives. */
@@ -32,7 +33,18 @@ export async function holdSession(
  * context already carrying its owner's session cookie. Each test seeds
  * its own organization, so specs never contend over shared rows.
  */
-export const test = base.extend<{ signedIn: Seed }>({
+export const test = base.extend<{ signedIn: Seed; policy: void }>({
+  // Fails any test in whose browser the Content-Security-Policy stopped
+  // something.
+  policy: [
+    async ({ browser, context }, provide) => {
+      const watched = watchPolicy(browser, context);
+      await provide();
+      watched.done();
+      expect(watched.violations).toEqual([]);
+    },
+    { auto: true },
+  ],
   signedIn: async ({ context, baseURL }, provide) => {
     const seed = await seedSignedInOrg();
     await holdSession(context, baseURL!, seed.sessionToken);
@@ -40,4 +52,4 @@ export const test = base.extend<{ signedIn: Seed }>({
   },
 });
 
-export { expect } from "@playwright/test";
+export { expect };
