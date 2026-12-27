@@ -89,3 +89,61 @@ SELECT l.document, l.signature FROM remote_leavings l
 JOIN remote_devices d ON d.owner_grn = l.owner_grn AND d.device_id = l.device_id
 WHERE l.owner_grn = $1 AND l.released_at IS NOT NULL AND d.removed_sequence IS NULL
 ORDER BY l.released_at, l.device_id;
+
+-- GetPresentDevice is a listed device that did not leave.
+-- name: GetPresentDevice :one
+SELECT d.device_id, d.kind, d.role, d.identity_key, d.approval_key FROM remote_devices d
+WHERE d.owner_grn = $1 AND d.device_id = $2 AND d.removed_sequence IS NULL
+    AND NOT EXISTS (SELECT 1 FROM remote_leavings l
+        WHERE l.owner_grn = d.owner_grn AND l.device_id = d.device_id AND l.released_at IS NOT NULL);
+
+-- KeptWaiting counts the kept envelopes that still wait, but for the one
+-- that the next is to take the place of.
+-- name: KeptWaiting :one
+SELECT (count(*) FILTER (WHERE recipient_id = @recipient_id))::bigint AS for_recipient,
+    COALESCE(sum(octet_length(ciphertext)), 0)::bigint AS account_bytes
+FROM remote_envelopes
+WHERE owner_grn = @owner_grn AND class = 'kept' AND ciphertext IS NOT NULL AND ends_at > now()
+    AND NOT (recipient_id = @recipient_id AND sender_id = @sender_id AND number = @number);
+
+-- name: LatestNumber :one
+SELECT number FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = 'latest';
+
+-- name: DeleteLatest :exec
+DELETE FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = 'latest';
+
+-- name: PutEnvelope :exec
+INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (owner_grn, recipient_id, sender_id, class, number) DO UPDATE SET ends_at = excluded.ends_at,
+    head = excluded.head, signature = excluded.signature, ciphertext = excluded.ciphertext;
+
+-- ListEnvelopes is what waits for a device: the envelopes whose time is
+-- not over, and the heads of kept ones that ended, without a body.
+-- name: ListEnvelopes :many
+SELECT class, head, signature,
+    (CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END)::bytea AS ciphertext
+FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND (class = 'kept' OR ends_at IS NULL OR ends_at > now())
+ORDER BY sender_id, class, number;
+
+-- name: GetEnvelopeHead :one
+SELECT head FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = $4 AND number = $5;
+
+-- name: DeleteEnvelope :exec
+DELETE FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = $4 AND number = $5;
+
+-- name: SweepEnvelopes :exec
+DELETE FROM remote_envelopes
+WHERE (class <> 'kept' AND ends_at <= now()) OR (class = 'kept' AND ends_at <= now() - interval '30 days');
+
+-- name: DropEndedBodies :exec
+UPDATE remote_envelopes SET ciphertext = NULL
+WHERE class = 'kept' AND ciphertext IS NOT NULL AND ends_at <= now();
+
+-- name: SweepApprovals :exec
+DELETE FROM remote_approvals WHERE expires_at <= now();

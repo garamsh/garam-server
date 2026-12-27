@@ -41,4 +41,13 @@ type Store interface {
 		judge func(entries []remote.Signed) (remote.Signed, error)) error
 	// Leavings answers the released leavings of owner's listed devices.
 	Leavings(ctx context.Context, owner grn.GRN) ([]remote.Signed, error)
+	// PutEnvelope keeps sealed where judge takes it. Both its devices are
+	// listed and did not leave, else it is ErrUnknownDevice.
+	PutEnvelope(ctx context.Context, owner grn.GRN, sealed Sealed, judge func(Box) error) error
+	Waiting(ctx context.Context, owner grn.GRN, id remote.Hash) ([]Waiting, error)
+	// Take deletes each named envelope waiting for id whose held head
+	// match takes for it.
+	Take(ctx context.Context, owner grn.GRN, id remote.Hash, taken []Taken,
+		match func(head remote.Bytes, named Taken) bool) error
+	Sweep(ctx context.Context) error
 }

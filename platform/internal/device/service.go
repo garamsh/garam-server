@@ -3,6 +3,7 @@ package device
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/remote"
@@ -13,10 +14,11 @@ import (
 // GRN.
 type Service struct {
 	store Store
+	now   func() time.Time
 }
 
 // NewService constructs a Service over store.
-func NewService(store Store) *Service { return &Service{store: store} }
+func NewService(store Store) *Service { return &Service{store: store, now: time.Now} }
 
 // BeginList begins owner's list with its first entry, in the place of
 // the list whose last entry replaces names.

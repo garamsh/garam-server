@@ -46,6 +46,30 @@ func (q *Queries) BeginApproval(ctx context.Context, arg BeginApprovalParams) (R
 	return i, err
 }
 
+const deleteEnvelope = `-- name: DeleteEnvelope :exec
+DELETE FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = $4 AND number = $5
+`
+
+type DeleteEnvelopeParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+	SenderID    []byte
+	Class       string
+	Number      int64
+}
+
+func (q *Queries) DeleteEnvelope(ctx context.Context, arg DeleteEnvelopeParams) error {
+	_, err := q.db.Exec(ctx, deleteEnvelope,
+		arg.OwnerGrn,
+		arg.RecipientID,
+		arg.SenderID,
+		arg.Class,
+		arg.Number,
+	)
+	return err
+}
+
 const deleteKeyDocument = `-- name: DeleteKeyDocument :exec
 DELETE FROM remote_key_documents WHERE owner_grn = $1 AND device_id = $2
 `
@@ -57,6 +81,22 @@ type DeleteKeyDocumentParams struct {
 
 func (q *Queries) DeleteKeyDocument(ctx context.Context, arg DeleteKeyDocumentParams) error {
 	_, err := q.db.Exec(ctx, deleteKeyDocument, arg.OwnerGrn, arg.DeviceID)
+	return err
+}
+
+const deleteLatest = `-- name: DeleteLatest :exec
+DELETE FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = 'latest'
+`
+
+type DeleteLatestParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+	SenderID    []byte
+}
+
+func (q *Queries) DeleteLatest(ctx context.Context, arg DeleteLatestParams) error {
+	_, err := q.db.Exec(ctx, deleteLatest, arg.OwnerGrn, arg.RecipientID, arg.SenderID)
 	return err
 }
 
@@ -80,6 +120,16 @@ type DeleteWaitingParams struct {
 
 func (q *Queries) DeleteWaiting(ctx context.Context, arg DeleteWaitingParams) error {
 	_, err := q.db.Exec(ctx, deleteWaiting, arg.OwnerGrn, arg.RecipientID)
+	return err
+}
+
+const dropEndedBodies = `-- name: DropEndedBodies :exec
+UPDATE remote_envelopes SET ciphertext = NULL
+WHERE class = 'kept' AND ciphertext IS NOT NULL AND ends_at <= now()
+`
+
+func (q *Queries) DropEndedBodies(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, dropEndedBodies)
 	return err
 }
 
@@ -136,6 +186,32 @@ func (q *Queries) GetDevice(ctx context.Context, arg GetDeviceParams) (GetDevice
 	return i, err
 }
 
+const getEnvelopeHead = `-- name: GetEnvelopeHead :one
+SELECT head FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = $4 AND number = $5
+`
+
+type GetEnvelopeHeadParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+	SenderID    []byte
+	Class       string
+	Number      int64
+}
+
+func (q *Queries) GetEnvelopeHead(ctx context.Context, arg GetEnvelopeHeadParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getEnvelopeHead,
+		arg.OwnerGrn,
+		arg.RecipientID,
+		arg.SenderID,
+		arg.Class,
+		arg.Number,
+	)
+	var head []byte
+	err := row.Scan(&head)
+	return head, err
+}
+
 const getHead = `-- name: GetHead :one
 SELECT list_id, sequence, hash FROM remote_lists WHERE owner_grn = $1
 `
@@ -171,6 +247,40 @@ func (q *Queries) GetOpenApproval(ctx context.Context, ownerGrn string) (RemoteA
 		&i.NewOffer,
 		&i.NewSignature,
 		&i.Proof,
+	)
+	return i, err
+}
+
+const getPresentDevice = `-- name: GetPresentDevice :one
+SELECT d.device_id, d.kind, d.role, d.identity_key, d.approval_key FROM remote_devices d
+WHERE d.owner_grn = $1 AND d.device_id = $2 AND d.removed_sequence IS NULL
+    AND NOT EXISTS (SELECT 1 FROM remote_leavings l
+        WHERE l.owner_grn = d.owner_grn AND l.device_id = d.device_id AND l.released_at IS NOT NULL)
+`
+
+type GetPresentDeviceParams struct {
+	OwnerGrn string
+	DeviceID []byte
+}
+
+type GetPresentDeviceRow struct {
+	DeviceID    []byte
+	Kind        string
+	Role        string
+	IdentityKey []byte
+	ApprovalKey []byte
+}
+
+// GetPresentDevice is a listed device that did not leave.
+func (q *Queries) GetPresentDevice(ctx context.Context, arg GetPresentDeviceParams) (GetPresentDeviceRow, error) {
+	row := q.db.QueryRow(ctx, getPresentDevice, arg.OwnerGrn, arg.DeviceID)
+	var i GetPresentDeviceRow
+	err := row.Scan(
+		&i.DeviceID,
+		&i.Kind,
+		&i.Role,
+		&i.IdentityKey,
+		&i.ApprovalKey,
 	)
 	return i, err
 }
@@ -238,6 +348,58 @@ type InsertListParams struct {
 func (q *Queries) InsertList(ctx context.Context, arg InsertListParams) error {
 	_, err := q.db.Exec(ctx, insertList, arg.OwnerGrn, arg.ListID)
 	return err
+}
+
+const keptWaiting = `-- name: KeptWaiting :one
+SELECT (count(*) FILTER (WHERE recipient_id = $1))::bigint AS for_recipient,
+    COALESCE(sum(octet_length(ciphertext)), 0)::bigint AS account_bytes
+FROM remote_envelopes
+WHERE owner_grn = $2 AND class = 'kept' AND ciphertext IS NOT NULL AND ends_at > now()
+    AND NOT (recipient_id = $1 AND sender_id = $3 AND number = $4)
+`
+
+type KeptWaitingParams struct {
+	RecipientID []byte
+	OwnerGrn    string
+	SenderID    []byte
+	Number      int64
+}
+
+type KeptWaitingRow struct {
+	ForRecipient int64
+	AccountBytes int64
+}
+
+// KeptWaiting counts the kept envelopes that still wait, but for the one
+// that the next is to take the place of.
+func (q *Queries) KeptWaiting(ctx context.Context, arg KeptWaitingParams) (KeptWaitingRow, error) {
+	row := q.db.QueryRow(ctx, keptWaiting,
+		arg.RecipientID,
+		arg.OwnerGrn,
+		arg.SenderID,
+		arg.Number,
+	)
+	var i KeptWaitingRow
+	err := row.Scan(&i.ForRecipient, &i.AccountBytes)
+	return i, err
+}
+
+const latestNumber = `-- name: LatestNumber :one
+SELECT number FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = 'latest'
+`
+
+type LatestNumberParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+	SenderID    []byte
+}
+
+func (q *Queries) LatestNumber(ctx context.Context, arg LatestNumberParams) (int64, error) {
+	row := q.db.QueryRow(ctx, latestNumber, arg.OwnerGrn, arg.RecipientID, arg.SenderID)
+	var number int64
+	err := row.Scan(&number)
+	return number, err
 }
 
 const listDevices = `-- name: ListDevices :many
@@ -314,6 +476,53 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 	for rows.Next() {
 		var i ListEntriesRow
 		if err := rows.Scan(&i.Document, &i.Signature); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEnvelopes = `-- name: ListEnvelopes :many
+SELECT class, head, signature,
+    (CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END)::bytea AS ciphertext
+FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND (class = 'kept' OR ends_at IS NULL OR ends_at > now())
+ORDER BY sender_id, class, number
+`
+
+type ListEnvelopesParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+}
+
+type ListEnvelopesRow struct {
+	Class      string
+	Head       []byte
+	Signature  []byte
+	Ciphertext []byte
+}
+
+// ListEnvelopes is what waits for a device: the envelopes whose time is
+// not over, and the heads of kept ones that ended, without a body.
+func (q *Queries) ListEnvelopes(ctx context.Context, arg ListEnvelopesParams) ([]ListEnvelopesRow, error) {
+	rows, err := q.db.Query(ctx, listEnvelopes, arg.OwnerGrn, arg.RecipientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEnvelopesRow
+	for rows.Next() {
+		var i ListEnvelopesRow
+		if err := rows.Scan(
+			&i.Class,
+			&i.Head,
+			&i.Signature,
+			&i.Ciphertext,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -417,6 +626,40 @@ func (q *Queries) MoveHead(ctx context.Context, arg MoveHeadParams) error {
 	return err
 }
 
+const putEnvelope = `-- name: PutEnvelope :exec
+INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (owner_grn, recipient_id, sender_id, class, number) DO UPDATE SET ends_at = excluded.ends_at,
+    head = excluded.head, signature = excluded.signature, ciphertext = excluded.ciphertext
+`
+
+type PutEnvelopeParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+	SenderID    []byte
+	Class       string
+	Number      int64
+	EndsAt      pgtype.Timestamptz
+	Head        []byte
+	Signature   []byte
+	Ciphertext  []byte
+}
+
+func (q *Queries) PutEnvelope(ctx context.Context, arg PutEnvelopeParams) error {
+	_, err := q.db.Exec(ctx, putEnvelope,
+		arg.OwnerGrn,
+		arg.RecipientID,
+		arg.SenderID,
+		arg.Class,
+		arg.Number,
+		arg.EndsAt,
+		arg.Head,
+		arg.Signature,
+		arg.Ciphertext,
+	)
+	return err
+}
+
 const putKeyDocument = `-- name: PutKeyDocument :exec
 INSERT INTO remote_key_documents (owner_grn, device_id, sequence, document, signature) VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (owner_grn, device_id) DO UPDATE SET sequence = excluded.sequence, document = excluded.document,
@@ -513,5 +756,24 @@ func (q *Queries) SetApprovalParts(ctx context.Context, arg SetApprovalPartsPara
 		arg.NewSignature,
 		arg.Proof,
 	)
+	return err
+}
+
+const sweepApprovals = `-- name: SweepApprovals :exec
+DELETE FROM remote_approvals WHERE expires_at <= now()
+`
+
+func (q *Queries) SweepApprovals(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, sweepApprovals)
+	return err
+}
+
+const sweepEnvelopes = `-- name: SweepEnvelopes :exec
+DELETE FROM remote_envelopes
+WHERE (class <> 'kept' AND ends_at <= now()) OR (class = 'kept' AND ends_at <= now() - interval '30 days')
+`
+
+func (q *Queries) SweepEnvelopes(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, sweepEnvelopes)
 	return err
 }
