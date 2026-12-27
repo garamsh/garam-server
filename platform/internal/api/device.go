@@ -168,7 +168,7 @@ func (s *Server) refreshSession(w http.ResponseWriter, r *http.Request, refresh 
 // DecideDeviceCode approves or denies a device sign-in as the
 // signed-in user.
 func (s *Server) DecideDeviceCode(w http.ResponseWriter, r *http.Request) {
-	u, err := s.currentUser(r)
+	current, err := s.currentSession(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -182,7 +182,7 @@ func (s *Server) DecideDeviceCode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, errorx.New(errorx.KindUnavailable, "device sign-in is not configured"))
 		return
 	}
-	if err := s.devices.Decide(r.Context(), body.UserCode, u.GRN, body.Approve); err != nil {
+	if err := s.devices.Decide(r.Context(), body.UserCode, current.session, body.Approve); err != nil {
 		writeError(w, err)
 		return
 	}

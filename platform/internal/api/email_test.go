@@ -90,6 +90,13 @@ func (s *fakeEmailCodeStore) SignUp(ctx context.Context, flow authn.EmailFlow, _
 	return errors.Join(s.f.sessions.open(ctx, open), s.Abandon(ctx, flow))
 }
 
+func (s *fakeEmailCodeStore) Add(ctx context.Context, flow authn.EmailFlow, _ mail.Address, on *authn.Session, a authn.SignInAddition) error {
+	if err := s.f.signIns.Add(ctx, on, a); err != nil {
+		return err
+	}
+	return s.Abandon(ctx, flow)
+}
+
 func (s *fakeEmailCodeStore) Reset(ctx context.Context, flow authn.EmailFlow, _ mail.Address, fresh authn.Verifier, opening authn.Opening) error {
 	held, err := s.f.credentials.Get(ctx, opening.User)
 	if err != nil {

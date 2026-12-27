@@ -19,8 +19,10 @@ type BrowserOpening struct {
 // DeviceOpening is a session of the CLI's kind bound to Key, holding
 // Tokens, for the native client named Client.
 type DeviceOpening struct {
-	Client string
-	Key    string
+	// SignedInBy is as Session has it.
+	SignedInBy SignInKind
+	Client     string
+	Key        string
 	// Name is what the device calls itself, empty where it said nothing.
 	Name   string
 	Tokens CLITokens

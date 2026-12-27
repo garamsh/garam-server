@@ -8,7 +8,6 @@ import type { PersonalBot } from "@/features/orgs";
 import { useAddressItem } from "@/hooks/use-address";
 import { slugFromGrn } from "@/lib/grn";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { BotsEmpty } from "@garam/design/bots/empty.tsx";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { PlaceTag } from "@garam/design/bots/profile.tsx";
 import { BotsTable } from "@garam/design/bots/table.tsx";
@@ -25,6 +24,7 @@ import { modelLabel } from "@garam/design/lib/models";
 import { BotProfilePanel, useBotProfile } from "../../_components/bot-profile";
 import { BotWords } from "../../_components/bot-words";
 import { ScreenPage } from "../../_components/screen-page";
+import { ENGINES } from "../../_components/engine-names";
 import { DeleteBot } from "./delete-bot";
 import { useMyBots } from "./use-my-bots";
 
@@ -38,15 +38,6 @@ const STATES = {
 // A personal bot's GRN, before its identifier.
 const PERSONAL = "grn:root/iam/bot/";
 
-// The engines a PC runs bots on, by the names their makers give them.
-const ENGINES: Record<string, string> = {
-  "claude-code": "Claude Code",
-  codex: "Codex",
-  opencode: "opencode",
-  antigravity: "Google Antigravity",
-  pi: "pi",
-};
-
 // A bot as its owner chose it, or as its GRN picks where they did not.
 function Face({ bot, size }: { bot: PersonalBot; size: number }) {
   return (
@@ -58,6 +49,26 @@ function Face({ bot, size }: { bot: PersonalBot; size: number }) {
   );
 }
 
+// No bot of one's own yet: they are made in the app, so the screen says
+// so and leads to it.
+function NoBots({ download }: { download: string }) {
+  const t = useTranslator();
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-1.5 pb-48 text-center">
+      <span aria-hidden className="mb-2.5 flex">
+        <BotAvatar botId="no-bots" size={92} />
+      </span>
+      <p className="text-[1.0625rem] font-semibold">
+        {t("shell.mybots.empty")}
+      </p>
+      <p className="mb-3.5 text-muted-foreground">{t("shell.mybots.howto")}</p>
+      <Button asChild variant="outline" className="h-9.5 px-4">
+        <a href={download}>{t("shell.mybots.download")}</a>
+      </Button>
+    </div>
+  );
+}
+
 /**
  * The person's own bots, in the table the desktop lists bots in: how
  * each is, as the PC that runs it last said, and which PC that is. The
@@ -65,7 +76,14 @@ function Face({ bot, size }: { bot: PersonalBot; size: number }) {
  * row's name opens its profile, which the address names by the bot's
  * identifier; a bot of a PC that is gone is deleted from either.
  */
-export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
+export function MyBots({
+  bots: first,
+  download,
+}: {
+  bots: PersonalBot[];
+  /** Where the app that makes these bots is downloaded from. */
+  download: string;
+}) {
   const t = useTranslator();
   const read = useMyBots(first);
   // Deleted here, and gone before the list is read again.
@@ -141,7 +159,7 @@ export function MyBots({ bots: first }: { bots: PersonalBot[] }) {
     <div className="flex min-h-0 flex-1 gap-6">
       <ScreenPage title={t("shell.menu.mybots")} count={bots.length}>
         {bots.length === 0 ? (
-          <BotsEmpty line={t("shell.mybots.howto")} />
+          <NoBots download={download} />
         ) : (
           <BotWords>
             <BotsTable

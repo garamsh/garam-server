@@ -88,9 +88,7 @@ describe("bot model usage card (garam#3103)", () => {
       status: "ok",
       data: { period: "2026-12-01", models: [] },
     });
-    expect(
-      screen.getByText("This bot has used no model this month."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("None yet")).toBeInTheDocument();
     unmount();
     const refused = renderCard({ status: "forbidden" });
     expect(

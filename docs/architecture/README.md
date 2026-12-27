@@ -2854,8 +2854,9 @@ ADRs:
   due; an empty section is centred; titles are bold and a page's
   headings sized; the landing shows the app; the desktop's side is
   garam ADR-0364; amends 0116, 0354 and 0355; accepted; how an empty section's
-  icon is drawn and how the landing is set amended by 0361; what Home shows
-  and where a signed-in visitor enters amended by 0455
+  icon is drawn and how the landing is set amended by 0361, what the
+  landing holds by 0454, and what Home shows and where a signed-in visitor
+  enters by 0455
 - [0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)
   — garam sends mail through one SMTP port with STARTTLS, chosen by
   configuration and off without it; it keeps only hashes of addresses;
@@ -2864,7 +2865,8 @@ ADRs:
   one holding none; a suppressed address, an organization past 50 an
   hour, and a mail the service refuses leave no invitation; bounces and
   complaints arrive signed by Amazon SNS at `POST /mail/sns`; where
-  mail is on, the invitation link moves under ⋯; amends 0357; accepted
+  mail is on, the invitation link moves under ⋯; amends 0357; where the
+  hash of a verified address is kept is superseded by 0453; accepted
 - [0360](./adr/0360-a-message-a-person-posts-to-a-cluster-bot-is-a-chat-turn-its-process-polls-apart-from-its-mailbox-and-its-answer-returns-to-the-conversation.md)
   — a message a person posts to a bot placed on a cluster is that bot's
   chat turn, written with the message in a queue of its own and never
@@ -2881,7 +2883,7 @@ ADRs:
   the landing shows the desktop at work in the page's language and
   theme; an empty section's icon sits on a neutral plate; amends 0103
   and 0358; accepted; how the landing and download pages are addressed
-  amended by 0443
+  amended by 0443, and how the landing shows the desktop by 0454
 - [0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
   — a bot's token names its owner, a person or an organization, as
   `sub` and the bot as `act`, with one `aud`, at most 600 seconds, a
@@ -3345,10 +3347,18 @@ ADRs:
   — a browser's leaving is released, and what waits for it deleted, by a
   trigger on the deletion of a session that could still be used;
   supersedes part of 0447's decision 5; accepted
+- [0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)
+  — a host's ask wakes a phone through one push port; the token is the
+  phone's session's, one token is one row's and pushes are bounded;
+  accepted
 - [0448](./adr/0448-a-pull-request-runs-the-fast-checks-and-the-run-on-dev-takes-the-whole-set.md)
   — a pull request waits for the fast checks over what it reaches and
   `dev` runs the whole set; sensitive changes run it before the merge,
   and a release needs a commit it passed on; accepted, amended by 0459
+- [0454](./adr/0454-the-landing-shows-the-desktops-work-in-steps-and-says-where-everything-is-kept.md)
+  — the landing is the sentence and Download, the desktop's work in four
+  steps drawn in HTML over the browser's own scroll, where everything is
+  kept, and Download again; amends 0358 and 0361; accepted, built
 - [0459](./adr/0459-every-fast-gate-runs-on-every-pull-request-and-a-change-selects-suites-by-its-paths.md)
   — every module's fast gate runs on every pull request and the module
   graph is gone; a change selects suites by its paths; amends 0448;
@@ -3357,6 +3367,11 @@ ADRs:
   — the phone app signs a person in from its own screens at
   `POST /v1/auth/app/session`, only for a client registered `inApp`,
   calling what the web's sign-in calls; accepted, built
+- [0453](./adr/0453-an-accounts-ways-to-sign-in-change-under-a-lock-of-its-row-and-a-session-is-made-only-while-the-way-it-came-by-is-there.md)
+  — a person's ways to sign in change under a lock of the user's row, a
+  session is written only while the way it names is there, and a proven
+  sign-in with no account is held; supersedes 0359 on where the hash of
+  a verified address is kept; accepted, built but for Apple's notices
 - [0455](./adr/0455-a-signed-in-visitor-opens-on-an-organizations-home-and-home-draws-three-groups.md)
   — `/console` opens the caller's only or last organization, and Home
   draws what waits for them, what the bots did and the documents that

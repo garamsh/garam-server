@@ -285,12 +285,24 @@ chart-key-material:
 	@sh cluster/key-material-test.sh
 
 # chart-publish is not part of ci: it writes to a registry. release.yml
-# runs it with the registry and the release's version, and it packages
-# the chart under that version and pushes it (tooling/chart-push.sh).
+# runs it with the registry and the release's version, and the chart
+# takes that version as its own and as its appVersion, so one version
+# names the images and the chart (ADR-0039, ADR-0157). The digest is
+# then read from the registry, which is what a consumer resolves, and
+# compared with the one `helm push` printed. The repository is created
+# by whoever runs the registry; the job is re-run once it exists.
 chart-publish:
 	@test -n '$(CHART_REGISTRY)' && test -n '$(CHART_VERSION)' \
 		|| { echo 'chart-publish: CHART_REGISTRY and CHART_VERSION are required; nothing pushed'; exit 1; }
-	@CHART_DIR='$(CHART_DIR)' HELM='$(HELM)' ../../tooling/chart-push.sh '$(CHART_REGISTRY)' '$(CHART_VERSION)'
+	@set -e; out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
+	$(HELM) package '$(CHART_DIR)' --version '$(CHART_VERSION)' --app-version '$(CHART_VERSION)' --destination "$$out"; \
+	$(HELM) push "$$out/garam-$(CHART_VERSION).tgz" 'oci://$(CHART_REGISTRY)/garam/charts' >"$$out/push" 2>&1 || { cat "$$out/push" >&2; exit 1; }; \
+	cat "$$out/push"; digest=$$(sed -n 's/^Digest: *//p' "$$out/push"); \
+	ref='$(CHART_REGISTRY)/garam/charts/garam:$(CHART_VERSION)'; \
+	stored=$$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$$ref"); \
+	test "$$stored" = "$$digest" || { echo "chart-publish: $$ref holds $$stored, helm push printed '$$digest'" >&2; exit 1; }; \
+	echo "chart-digest=$$digest" >>"$${GITHUB_OUTPUT:-/dev/null}"; \
+	printf '%s\n%s\n' "$$ref" "$$digest" >>"$${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 # chart-package searches the artifact `helm package` produces, which no
 # other check opens, for a resource name set as a key: no figure is one

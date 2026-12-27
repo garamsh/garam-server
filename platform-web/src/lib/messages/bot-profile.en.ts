@@ -16,7 +16,7 @@ export const botProfileEn = {
   "botProfile.missing.cluster": "the bots on the organization's clusters",
   "botProfile.missing.registered": "the bots members registered",
   "bots.name": "Name",
-  "bots.state": "Status",
+  "bots.state": "Doing",
   "bots.ai": "AI",
   "bots.where": "Runs on",
   "bots.works": "Show {count} things {name} is doing",

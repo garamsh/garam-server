@@ -86,7 +86,7 @@ type returnPathVectors struct {
 
 // TestLoginWithReturnPath_HoldsTheSharedVectors posts every vector
 // both rules share as `next` and follows the login to its callback: an
-// accepted console path or authorization request is where it lands and
+// accepted path is where it lands and
 // a dropped one lands on /console (garam ADR 0340). A cross-site form
 // can post any of them, so what it decides is at most which console
 // page or authorization request the login lands on. A
