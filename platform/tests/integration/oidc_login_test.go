@@ -270,8 +270,18 @@ func TestOIDCLogin_ANativeClientSignsInOverLoopbackOnAnyPortAndRefreshesWithItsK
 	assert.Equal(t, http.StatusOK, s.me(t, next.AccessToken))
 	assert.Equal(t, http.StatusUnauthorized, s.me(t, token.AccessToken), "a refresh replaces the access token")
 
+	thief, _ := s.nativeContext(t, dpoptest.NewKey(t))
+	_, err = config.TokenSource(thief, expired).Token()
+	assert.Equal(t, "invalid_grant", refusalCode(t, err), "a spent refresh token by another key")
+
+	// The same key is answered once more within a minute, for a device that
+	// lost the first answer (ADR-0458).
+	again, err := config.TokenSource(ctx, expired).Token()
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, s.me(t, again.AccessToken))
+
 	_, err = config.TokenSource(ctx, expired).Token()
-	assert.Error(t, err, "a refresh token is spent once")
+	assert.Equal(t, "invalid_grant", refusalCode(t, err), "a refresh token is taken twice at most")
 }
 
 func TestOIDCLogin_ANativeClientsTokenRequestsNeedAProofAndARefreshTheKeyOfTheSession(t *testing.T) {

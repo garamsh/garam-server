@@ -52,11 +52,19 @@ SELECT @token_hash, @user_grn, @created_at, @expires_at, 'cli', sqlc.arg('name')
 WHERE sqlc.narg('signed_in_by')::text IS NULL OR EXISTS (SELECT 1 FROM way);
 
 -- name: RefreshDeviceSession :one
+-- A refresh keeps the token it spent for a minute, for the device whose
+-- answer was lost. Presented again it is taken once more, and the pair
+-- that answer carried dies; a next token already spent has moved
+-- previous_refresh_hash past it.
 UPDATE sessions
 SET token_hash = sqlc.arg('token_hash'), expires_at = sqlc.arg('expires_at'),
     refresh_hash = sqlc.arg('next_refresh_hash'), refresh_expires_at = sqlc.arg('refresh_expires_at'),
+    previous_refresh_hash = CASE WHEN refresh_hash = sqlc.arg('refresh_hash') THEN refresh_hash END,
+    previous_refresh_until = CASE WHEN refresh_hash = sqlc.arg('refresh_hash') THEN now() + interval '1 minute' END,
     last_used_at = now()
-WHERE refresh_hash = sqlc.arg('refresh_hash') AND refresh_expires_at > now() AND kind = 'cli'
+WHERE (refresh_hash = sqlc.arg('refresh_hash')
+       OR (previous_refresh_hash = sqlc.arg('refresh_hash') AND previous_refresh_until > now()))
+  AND refresh_expires_at > now() AND kind = 'cli'
   AND cnf_jkt = sqlc.arg('cnf_jkt') AND name = sqlc.arg('name')
   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sessions.user_grn AND u.deletion_requested_at IS NOT NULL)
 RETURNING *;

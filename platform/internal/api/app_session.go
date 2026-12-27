@@ -248,13 +248,14 @@ func (s *Server) appProvider(r *http.Request, in appSignIn, provider, token, nam
 		return signedInApp{}, err
 	}
 	in.device.SignedInBy = signIn.Kind
-	if err := s.sessions.CreateDevice(r.Context(), u.GRN, in.device); err != nil {
-		return signedInApp{}, err
-	}
+	// Before the session is made: a wait that fails leaves none behind.
 	if created {
 		if err := s.awaitNewUser(r, u); err != nil {
 			return signedInApp{}, err
 		}
+	}
+	if err := s.sessions.CreateDevice(r.Context(), u.GRN, in.device); err != nil {
+		return signedInApp{}, err
 	}
 	return signedInApp{user: u}, nil
 }

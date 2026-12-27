@@ -23,19 +23,21 @@ type HeldSignIn struct {
 }
 
 type Session struct {
-	TokenHash        string
-	UserGrn          string
-	CreatedAt        pgtype.Timestamptz
-	ExpiresAt        pgtype.Timestamptz
-	ID               pgtype.UUID
-	Kind             string
-	Name             pgtype.Text
-	RefreshHash      pgtype.Text
-	RefreshExpiresAt pgtype.Timestamptz
-	SignedInFrom     pgtype.UUID
-	CnfJkt           pgtype.Text
-	DeviceName       pgtype.Text
-	LastUsedAt       pgtype.Timestamptz
-	AuthenticatedAt  pgtype.Timestamptz
-	SignedInBy       pgtype.Text
+	TokenHash            string
+	UserGrn              string
+	CreatedAt            pgtype.Timestamptz
+	ExpiresAt            pgtype.Timestamptz
+	ID                   pgtype.UUID
+	Kind                 string
+	Name                 pgtype.Text
+	RefreshHash          pgtype.Text
+	RefreshExpiresAt     pgtype.Timestamptz
+	SignedInFrom         pgtype.UUID
+	CnfJkt               pgtype.Text
+	DeviceName           pgtype.Text
+	LastUsedAt           pgtype.Timestamptz
+	AuthenticatedAt      pgtype.Timestamptz
+	SignedInBy           pgtype.Text
+	PreviousRefreshHash  pgtype.Text
+	PreviousRefreshUntil pgtype.Timestamptz
 }
