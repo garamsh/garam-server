@@ -15,5 +15,10 @@ export {
   type Session,
   type SessionsRead,
 } from "./api/sessions";
-export { listMySignIns, type SignInKind } from "./api/sign-in-ways";
+export { listProviders } from "./api/list-providers";
+export {
+  listMySignIns,
+  type SignInKind,
+  type SignInWay,
+} from "./api/sign-in-ways";
 export { readNotifications } from "./api/notification-preferences";

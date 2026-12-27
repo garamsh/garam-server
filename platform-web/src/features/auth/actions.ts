@@ -10,6 +10,7 @@ export {
 export { deleteAccount, type DeleteAccountState } from "./api/delete-account";
 export { logOut } from "./api/log-out";
 export { revokeSession, type RevokeSessionState } from "./api/revoke-session";
+export { renameMe, type RenameState } from "./api/update-me";
 export {
   readNotifications,
   setNotification,
