@@ -22,7 +22,7 @@ const BEATS = [
 const STARTS = [0, ...BEATS.map((t) => (LEAD + t) / SCROLL), 1];
 // The moment each step's own picture is drawn at where the steps are
 // stacked.
-const STILLS = [0.95, 1.95, 2.6, 3.95];
+const STILLS = [0.95, 1.95, 2.95, 3.95];
 
 /**
  * The beat the pinned screen is at, or -1 before the work begins. A
