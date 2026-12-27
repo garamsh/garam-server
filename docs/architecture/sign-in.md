@@ -443,8 +443,16 @@ with the value; where it has none, it answers no address. The value is
 spent once, for the token of the session it was made for, and a spend
 signs nobody in. A `chat` session has five values live at most.
 
-Decided and not built: the console and the site asking for the value,
-and the chat server serving `/auth/sign-out`.
+The console and the site ask for the value as they sign out, and send the
+browser to the address once the sign-out has succeeded. Any failure to get
+a value, within three seconds, leaves the sign-out going where it goes
+without a chat. A sign-out form posted before the page's script runs asks
+for none: the pages' `form-action` does not let its redirect leave for the
+chat's origin. A browser's session of an account being deleted is given a
+value too, since the site's closing screen is where such an account signs
+out.
+
+Decided and not built: the chat server serving `/auth/sign-out`.
 
 ## Signing in from the app's own screens
 
