@@ -161,7 +161,16 @@ func createDeviceSession(ctx context.Context, q *db.Queries, user grn.GRN, d aut
 // Get returns the live session for the raw token, or
 // ErrSessionNotFound.
 func (s *SessionStore) Get(ctx context.Context, token string) (*authn.Session, error) {
-	sess, closing, err := s.get(ctx, token)
+	return s.getOpen(ctx, token, false)
+}
+
+// GetWithChat implements authn.SessionStore.
+func (s *SessionStore) GetWithChat(ctx context.Context, token string) (*authn.Session, error) {
+	return s.getOpen(ctx, token, true)
+}
+
+func (s *SessionStore) getOpen(ctx context.Context, token string, chat bool) (*authn.Session, error) {
+	sess, closing, err := s.get(ctx, token, chat)
 	if err == nil && closing {
 		return nil, user.ErrAccountClosing
 	}
@@ -170,14 +179,14 @@ func (s *SessionStore) Get(ctx context.Context, token string) (*authn.Session, e
 
 // GetClosing implements authn.SessionStore.
 func (s *SessionStore) GetClosing(ctx context.Context, token string) (*authn.Session, error) {
-	sess, _, err := s.get(ctx, token)
+	sess, _, err := s.get(ctx, token, false)
 	return sess, err
 }
 
 // get answers the live session of token and whether its account is being
 // deleted.
-func (s *SessionStore) get(ctx context.Context, token string) (*authn.Session, bool, error) {
-	row, err := s.q.GetSession(ctx, authn.HashToken(token))
+func (s *SessionStore) get(ctx context.Context, token string, chat bool) (*authn.Session, bool, error) {
+	row, err := s.q.GetSession(ctx, db.GetSessionParams{TokenHash: authn.HashToken(token), Chat: chat})
 	if err != nil {
 		return nil, false, pgxerr.Classify(err, "get session", authn.ErrSessionNotFound, nil)
 	}
@@ -866,8 +875,10 @@ func (s *AuthorizationCodeStore) Spend(ctx context.Context, code string) (*authn
 	}, nil
 }
 
-// OpenOfSignIn stores a browser session ending with the sign-in.
-func (s *AuthorizationCodeStore) OpenOfSignIn(ctx context.Context, signIn, token string) (*authn.Session, error) {
+// OpenOfSignIn stores a session of that kind ending with the sign-in.
+func (s *AuthorizationCodeStore) OpenOfSignIn(
+	ctx context.Context, signIn, token string, kind authn.SessionKind,
+) (*authn.Session, error) {
 	parsed, err := uuid.Parse(signIn)
 	if err != nil {
 		return nil, authn.ErrSessionNotFound
@@ -876,6 +887,7 @@ func (s *AuthorizationCodeStore) OpenOfSignIn(ctx context.Context, signIn, token
 		TokenHash: authn.HashToken(token),
 		CreatedAt: pgxtype.Timestamptz(time.Now()),
 		SignIn:    pgtype.UUID{Bytes: parsed, Valid: true},
+		Kind:      string(kind),
 	})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "open session of sign-in", authn.ErrSessionNotFound, nil)
@@ -891,7 +903,7 @@ func (s *AuthorizationCodeStore) OpenDevice(ctx context.Context, user grn.GRN, c
 	if err := createDeviceSession(ctx, s.q, user, d, signedIn); err != nil {
 		return nil, err
 	}
-	row, err := s.q.GetSession(ctx, authn.HashToken(tokens.Access))
+	row, err := s.q.GetSession(ctx, db.GetSessionParams{TokenHash: authn.HashToken(tokens.Access)})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read device session", authn.ErrSessionNotFound, nil)
 	}

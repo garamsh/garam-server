@@ -49,11 +49,12 @@ func (c *codes) Spend(_ context.Context, code string) (*authn.SpentCode, error) 
 		SignedInAt: c.signIn.CreatedAt}, nil
 }
 
-func (c *codes) OpenOfSignIn(_ context.Context, signIn, _ string) (*authn.Session, error) {
+func (c *codes) OpenOfSignIn(_ context.Context, signIn, _ string,
+	kind authn.SessionKind) (*authn.Session, error) {
 	if signIn != c.signIn.ID {
 		return nil, authn.ErrSessionNotFound
 	}
-	opened := &authn.Session{ID: "web-session", User: c.signIn.User, Kind: authn.SessionBrowser,
+	opened := &authn.Session{ID: "web-session", User: c.signIn.User, Kind: kind,
 		CreatedAt: noon, ExpiresAt: c.signIn.ExpiresAt}
 	c.opened = append(c.opened, opened)
 	return opened, nil
@@ -87,6 +88,7 @@ func (users) Get(_ context.Context, g grn.GRN) (*user.User, error) {
 var testClients = []identity.Client{
 	{ID: "console", Kind: identity.ClientWeb, RedirectURIs: []string{"https://console.garam.test/auth/callback"}},
 	{ID: "desktop", Kind: identity.ClientNative, RedirectURIs: []string{"http://127.0.0.1/callback"}},
+	{ID: "chat", Kind: identity.ClientChat, RedirectURIs: []string{"https://chat.garam.test/auth/callback"}},
 }
 
 const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
@@ -271,6 +273,25 @@ func TestRedeemCode_AWebClientGetsTheSignInsSessionAndAnIDTokenOnce(t *testing.T
 	assert.ErrorIs(t, err, identity.ErrInvalidGrant, "a code is spent once")
 }
 
+func TestRedeemCode_AChatClientsSessionIsOfTheChatAndAWebClientsIsNot(t *testing.T) {
+	issuer, store := codeFixture(t)
+	for _, client := range []struct{ id, redirect string }{
+		{"chat", "https://chat.garam.test/auth/callback"},
+		{"console", "https://console.garam.test/auth/callback"},
+	} {
+		query := request()
+		query.Set("client_id", client.id)
+		query.Set("redirect_uri", client.redirect)
+		tokens, err := issuer.RedeemCode(t.Context(), identity.CodeRequest{ClientID: client.id,
+			Code: codeOf(t, issuer, query), RedirectURI: client.redirect, CodeVerifier: verifier})
+		require.NoError(t, err)
+		assert.Empty(t, tokens.RefreshToken, client.id)
+	}
+	require.Len(t, store.opened, 2)
+	assert.Equal(t, authn.SessionChat, store.opened[0].Kind)
+	assert.Equal(t, authn.SessionBrowser, store.opened[1].Kind)
+}
+
 func TestRedeemCode_AWrongVerifierClientOrRedirectIsRefusedAndSpendsTheCode(t *testing.T) {
 	for name, change := range map[string]func(*testing.T, *identity.Issuer, *identity.CodeRequest){
 		"wrong verifier": func(_ *testing.T, _ *identity.Issuer, r *identity.CodeRequest) {
@@ -445,9 +466,10 @@ func TestParseClients(t *testing.T) {
 	clients, err := identity.ParseClients([]byte(`[
 		{"id":"console","kind":"web","redirectUris":["https://console.garam.sh/auth/callback"]},
 		{"id":"site","kind":"web","redirectUris":["http://garam.localhost:3001/auth/callback"]},
-		{"id":"desktop","kind":"native","redirectUris":["http://127.0.0.1/callback","http://[::1]/callback"]}]`))
+		{"id":"desktop","kind":"native","redirectUris":["http://127.0.0.1/callback","http://[::1]/callback"]},
+		{"id":"chat","kind":"chat","redirectUris":["https://chat.garam.sh/auth/callback"]}]`))
 	require.NoError(t, err)
-	assert.Len(t, clients, 3)
+	assert.Len(t, clients, 4)
 
 	for name, raw := range map[string]string{
 		"a secret":           `[{"id":"console","kind":"web","redirectUris":["https://c.test/cb"],"secret":"x"}]`,
@@ -455,6 +477,7 @@ func TestParseClients(t *testing.T) {
 		"an unknown kind":    `[{"id":"a","kind":"spa","redirectUris":["https://c.test/cb"]}]`,
 		"no redirect":        `[{"id":"a","kind":"web","redirectUris":[]}]`,
 		"a web http":         `[{"id":"a","kind":"web","redirectUris":["http://c.test/cb"]}]`,
+		"a chat http":        `[{"id":"a","kind":"chat","redirectUris":["http://c.test/cb"]}]`,
 		"a native localhost": `[{"id":"a","kind":"native","redirectUris":["http://localhost/cb"]}]`,
 		"a fragment":         `[{"id":"a","kind":"web","redirectUris":["https://c.test/cb#x"]}]`,
 		"an uppercase id":    `[{"id":"Console","kind":"web","redirectUris":["https://c.test/cb"]}]`,

@@ -11,12 +11,16 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// SessionKind tells a browser's session from a CLI's (ADR-0120).
+// SessionKind tells a browser's session from a CLI's (ADR-0120) and
+// from the chat's (ADR-0460).
 type SessionKind string
 
 const (
 	SessionBrowser SessionKind = "browser"
 	SessionCLI     SessionKind = "cli"
+	// SessionChat is one of the chat's origin, which only
+	// [SessionStore.GetWithChat] reads.
+	SessionChat SessionKind = "chat"
 )
 
 // The lifetimes of a CLI session's two tokens (ADR-0120): the access

@@ -9,7 +9,7 @@ persists through `platform/internal/authn/postgres` (ADR-0069).
 | `Provider` | OIDC authorization-code flow with PKCE; `google.go` and `apple.go` implement it (ADR-0044 removed the development-only implementation, ADR-0235 added Apple's) |
 | `FormPostProvider` | a `Provider` that answers by form post and may post a name its ID token lacks; Apple's (ADR-0235) |
 | `Identity` | subject + nickname asserted by a provider |
-| `Session` | a user's session, expiring: a browser's, or a CLI's of kind `cli` (ADR-0120) |
+| `Session` | a user's session, expiring: a browser's, a CLI's of kind `cli` (ADR-0120), or the chat's of kind `chat` (ADR-0460) |
 | `SessionStore` | persists sessions keyed by token hash; spends a CLI session's refresh token, and lists and revokes a user's sessions by id |
 | `DeviceGrant` | the device code and user code one device sign-in is answered with (RFC 8628) |
 | `DeviceStore` | persists device authorizations by their codes' hashes until an approved one is redeemed once for a CLI session; issuing refuses past `MaxLiveDeviceAuthorizations` (ADR-0120) |
@@ -420,9 +420,15 @@ chart renders https alone.
   by the same key and only while the next one is unspent; the pair of
   the lost answer dies.
 
-Decided and not built: a client of kind `chat` is a web client whose
-session is of kind `chat`, and a sign-out of its sign-in reaches its
-origin with a value given for one use
+A client of kind `chat` is a web client whose session is of kind
+`chat`. `SessionStore.Get` and `GetByID` do not return such a session, so
+every reader refuses it, the issuer's token exchange and authorization
+endpoint among them; `GetWithChat` does, and the routes of a person's
+devices, `GET /v1/me` and the sign-out alone read through it. Signing out
+of it ends the sign-in.
+
+Decided and not built: a sign-out elsewhere reaches the chat's origin
+with a value given for one use
 ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
 
 ## Signing in from the app's own screens

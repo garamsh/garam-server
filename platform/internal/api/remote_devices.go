@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/device"
 	"github.com/garamsh/garam/lib/remote"
 )
@@ -92,20 +93,9 @@ func (s *Server) ClaimMyRemoteDevice(w http.ResponseWriter, r *http.Request, pat
 		writeError(w, remoteRefused(remote.ErrClaim, "remote.claim"))
 		return
 	}
-	// Only a browser's device is claimed from a browser's session.
-	if current.session.Key == "" {
-		listed, err := s.remote.service.ListedDevice(r.Context(), current.user.GRN, said.Device)
-		switch {
-		case errors.Is(err, device.ErrUnknownDevice):
-		case err != nil:
-			writeError(w, err)
-			return
-		case listed.Kind != remote.KindBrowser:
-			writeError(w, errNotAnApps)
-			return
-		}
-	}
-	_, err = s.remote.service.Claim(r.Context(), current.user.GRN, current.session.ID, claim)
+	by := device.Claimant{Session: current.session.ID,
+		App: current.session.Key != "", Chat: current.session.Kind == authn.SessionChat}
+	_, err = s.remote.service.Claim(r.Context(), current.user.GRN, by, claim)
 	if errors.Is(err, remote.ErrDeviceUnknown) || errors.Is(err, device.ErrNoList) {
 		err = device.ErrUnknownDevice
 	}

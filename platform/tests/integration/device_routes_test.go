@@ -18,6 +18,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/device"
 	devicepg "github.com/garamsh/garam-server/platform/internal/device/postgres"
@@ -110,9 +111,21 @@ func (s *deviceStack) app(t *testing.T) (person, string) {
 // another is a second browser session of ada's.
 func (s *deviceStack) another(t *testing.T) person {
 	t.Helper()
+	return s.signedIn(t, authn.SessionBrowser)
+}
+
+// chat is a session of ada's chat, as the chat server presents it.
+func (s *deviceStack) chat(t *testing.T) person {
+	t.Helper()
+	return s.signedIn(t, authn.SessionChat)
+}
+
+func (s *deviceStack) signedIn(t *testing.T, kind authn.SessionKind) person {
+	t.Helper()
 	token := "another-" + time.Now().Format("150405.000000000")
-	_, err := s.pool.Exec(t.Context(), `INSERT INTO sessions (token_hash, user_grn, created_at, expires_at)
-		VALUES (encode(sha256($1::bytea), 'hex'), $2, now(), now() + interval '1 day')`, token, s.adaGRN.String())
+	_, err := s.pool.Exec(t.Context(), `INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind)
+		VALUES (encode(sha256($1::bytea), 'hex'), $2, now(), now() + interval '1 day', $3)`,
+		token, s.adaGRN.String(), string(kind))
 	require.NoError(t, err)
 	cookie := *s.ada
 	cookie.Value = token
@@ -148,7 +161,7 @@ func newRemoteStackWith(t *testing.T, served func(*pgxpool.Pool, *api.Server)) r
 	}
 	r.browser.object.ApprovalKey = nil
 	r.atPC, _ = s.app(t)
-	r.atWeb = s.another(t)
+	r.atWeb = s.chat(t)
 	list, first := beganBy(t, r.pc)
 	r.list = list
 	var head apigen.RemoteList
@@ -212,8 +225,12 @@ func TestDeviceRoutes_ADevicesWordIsItsOwnSessions(t *testing.T) {
 	assert.Contains(t, got, "remote.claim")
 	// A session that is one device's claims no other, which its app
 	// answers by signing in again.
-	got = r.atPC.do(http.StatusForbidden, "PUT", devices+browser+"/session",
-		wireDocument(r.browser.claim(t, r.atPC.session())), nil)
+	phone := newRemoteDevice(t, r.s.adaGRN, remote.KindPhone, remote.RoleViewer)
+	adds := addedBy(t, r.list, r.pc, phone)
+	r.atPC.do(http.StatusCreated, "POST", r.entries(), wireDocument(adds), nil)
+	require.NoError(t, r.list.Take(adds))
+	got = r.atPC.do(http.StatusForbidden, "PUT", devices+phone.object.ID().String()+"/session",
+		wireDocument(phone.claim(t, r.atPC.session())), nil)
 	assert.Contains(t, got, "remote.other_device")
 	forged := r.pc.claim(t, r.atPC.session())
 	forged.Signature = r.browser.claim(t, r.atPC.session()).Signature
@@ -433,11 +450,11 @@ func TestDeviceRoutes_ARemovalEndsEverySessionThatClaimedTheDevice(t *testing.T)
 	r := newRemoteStack(t)
 	// A web client's session, which the sign-in opened.
 	parent := r.s.another(t)
-	opened := r.s.another(t)
+	opened := r.s.chat(t)
 	execSQL(t, r.s.pool, `UPDATE sessions SET signed_in_from = (
 			SELECT id FROM sessions ORDER BY created_at DESC OFFSET 1 LIMIT 1)
 		WHERE id = (SELECT id FROM sessions ORDER BY created_at DESC LIMIT 1)`)
-	newer := r.s.another(t)
+	newer := r.s.chat(t)
 	opened.claim(r.browser)
 	newer.claim(r.browser)
 	removes, err := r.list.SignRemove(r.browser.object.ID(), 1_800_000_000_002, r.pc.object.ID(), r.pc.approval)

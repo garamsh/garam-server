@@ -53,7 +53,8 @@ func newPushed(t *testing.T) pushed {
 	w := pushed{talk: newTalk(t), apple: &woken{}}
 	w.services = map[device.Platform]device.Pusher{device.PlatformIOS: w.apple}
 	w.session = signedIn(t, w.pool, w.ada)
-	_, err := w.service.Claim(t.Context(), w.ada, w.session, w.phone.claim(t, w.session))
+	_, err := w.service.Claim(t.Context(), w.ada,
+		device.Claimant{Session: w.session, App: true}, w.phone.claim(t, w.session))
 	require.NoError(t, err)
 	w.register(t, phoneToken)
 	return w
@@ -92,7 +93,7 @@ func TestDevicePush_ATokenIsThePhonesOwnSessionsToGive(t *testing.T) {
 	to := device.PushToken{Platform: device.PlatformAndroid, Token: "another", Language: "en"}
 	other := signedIn(t, w.pool, w.ada)
 	atPC := signedIn(t, w.pool, w.ada)
-	_, err := w.service.Claim(ctx, w.ada, atPC, w.pc.claim(t, atPC))
+	_, err := w.service.Claim(ctx, w.ada, device.Claimant{Session: atPC, App: true}, w.pc.claim(t, atPC))
 	require.NoError(t, err)
 
 	require.Error(t, w.service.RegisterPush(ctx, w.ada, other, phone, to), "a session that claimed nothing")
@@ -306,7 +307,7 @@ func secondPhone(t *testing.T, w pushed) (remoteDevice, func(string) error) {
 	require.NoError(t, w.service.BeginList(t.Context(), w.bob, first, nil, ""))
 	require.NoError(t, w.service.Append(t.Context(), w.bob, list.ID(), addedBy(t, list, pc, phone)))
 	session := signedIn(t, w.pool, w.bob)
-	_, err := w.service.Claim(t.Context(), w.bob, session, phone.claim(t, session))
+	_, err := w.service.Claim(t.Context(), w.bob, device.Claimant{Session: session, App: true}, phone.claim(t, session))
 	require.NoError(t, err)
 	return phone, func(token string) error {
 		return w.service.RegisterPush(t.Context(), w.bob, session, phone.object.ID(),
@@ -348,7 +349,7 @@ func TestDevicePush_AnAskWithinTheBoundIsSentWhenItHasPassed(t *testing.T) {
 	w := newPushed(t)
 	ctx := t.Context()
 	session := signedIn(t, w.pool, w.ada)
-	_, err := w.service.Claim(ctx, w.ada, session, w.pc.claim(t, session))
+	_, err := w.service.Claim(ctx, w.ada, device.Claimant{Session: session, App: true}, w.pc.claim(t, session))
 	require.NoError(t, err)
 	from, to := w.pc.object.ID(), w.phone.object.ID()
 
