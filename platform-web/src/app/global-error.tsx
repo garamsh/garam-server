@@ -10,7 +10,6 @@ import { Button } from "@garam/design/ui/button";
  * (stack-nextjs.md §App Router file conventions).
  */
 export default function GlobalError({
-  error,
   reset,
 }: {
   error: Error & { digest?: string };
@@ -26,7 +25,6 @@ export default function GlobalError({
             <h1 className="font-heading text-2xl font-semibold">
               {t("shared.somethingWrong")}
             </h1>
-            <p className="text-sm text-muted-foreground">{error.message}</p>
           </div>
           <Button onClick={reset} variant="outline">
             {t("shared.tryAgain")}

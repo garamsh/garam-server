@@ -62,7 +62,7 @@ export const agentPageKo: Record<keyof typeof agentPageEn, string> = {
   "agentPage.list.noCreate": "봇을 만들 수 있게 하는 정책이 없습니다.",
   "agentPage.list.newBot": "새 봇",
   "agentPage.list.subject": "이 조직의 봇",
-  "agentPage.list.groupSubject": "이 팀의 멤버",
+  "agentPage.list.groupSubject": "이 팀의 구성원",
   "agentPage.list.filterOff": "팀 필터가 적용되지 않았습니다.",
   "agentPage.list.nowhere": "아직 어디에도 없음",
   "agentPage.list.empty": "아직 봇이 없습니다.",

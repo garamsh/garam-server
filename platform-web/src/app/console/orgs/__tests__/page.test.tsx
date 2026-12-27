@@ -33,6 +33,18 @@ describe("organizations page", () => {
     ).toHaveAttribute("href", "/console/orgs/new");
   });
 
+  it("says how many bots and people each has, leaving out what was not read", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/members`, () => HttpResponse.error()),
+    );
+
+    await renderServerComponent(OrgsPage());
+
+    const list = screen.getByRole("group", { name: "Organizations" });
+    expect(list).toHaveTextContent(/bots?/);
+    expect(list).not.toHaveTextContent(/people|person/);
+  });
+
   it("names organizations without their GRN", async () => {
     const { container } = await renderServerComponent(OrgsPage());
 

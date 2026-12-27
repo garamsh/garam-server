@@ -107,7 +107,7 @@ describe("the services group's connectors", () => {
     await renderPage();
 
     const row = within(rowOf("Deploy helper"));
-    expect(row.getByText("Installed")).toBeInTheDocument();
+    expect(row.getByText("Connected")).toBeInTheDocument();
     expect(row.getByRole("link", { name: "Deploy helper" })).toHaveAttribute(
       "href",
       "/console/orgs/acme/connectors/services/deploy-helper",
