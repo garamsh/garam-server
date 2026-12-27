@@ -36,10 +36,20 @@ export function App({ words }: { words: Words }) {
   const leave = (who: Me) =>
     signOut().then(
       () =>
-        forgetAll().then(signedOut, () =>
-          setState({ at: "in", me: who, failed: "forget" }),
+        forgetAll().then(
+          () => {
+            signedOut();
+            return false;
+          },
+          () => {
+            setState({ at: "in", me: who, failed: "forget" });
+            return false;
+          },
         ),
-      () => setState({ at: "in", me: who, failed: "signOut" }),
+      () => {
+        setState({ at: "in", me: who, failed: "signOut" });
+        return true;
+      },
     );
 
   return (
@@ -64,7 +74,7 @@ export function App({ words }: { words: Words }) {
           <Devices
             words={words}
             onSignedOut={signedOut}
-            onSignOut={() => void leave(state.me)}
+            onSignOut={() => leave(state.me)}
             nickname={state.me.nickname}
           />
           {state.failed && (

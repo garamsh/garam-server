@@ -77,6 +77,22 @@ function fonts(into) {
   );
 }
 
+// The licences of the code and font whose notices have to go with them.
+function notices(into) {
+  mkdirSync(join(into, "licenses"));
+  copyFileSync(
+    join(root, "licenses/qrcode-generator.txt"),
+    join(into, "licenses/qrcode-generator.txt"),
+  );
+  // Beside the sheet's package, which exports no path to it.
+  const sheet =
+    require.resolve("pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css");
+  copyFileSync(
+    join(dirname(sheet), "../../LICENSE.txt"),
+    join(into, "licenses/pretendard.txt"),
+  );
+}
+
 function emit(into, extension, bytes) {
   const name = `assets/app-${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}.${extension}`;
   writeFileSync(join(into, name), bytes);
@@ -91,6 +107,7 @@ export async function buildInto(into) {
   mkdirSync(join(into, "assets"), { recursive: true });
   const js = emit(into, "js", await script());
   const css = emit(into, "css", Buffer.concat([style(), fonts(into)]));
+  notices(into);
   writeFileSync(
     join(into, "index.html"),
     `<!doctype html>

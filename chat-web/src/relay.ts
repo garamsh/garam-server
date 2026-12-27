@@ -7,6 +7,10 @@ import type { Signed } from "@garam/remote-ts/document";
 export type RemoteState = {
   account: string;
   session: string;
+  /** garam's time as it answered. */
+  now: string;
+  /** How far this browser's clock was ahead of it then. */
+  behind: number;
   list?: { id: string; hash: string; sequence: number };
 };
 
@@ -14,6 +18,8 @@ export type RemoteState = {
 export type OpenApproval = {
   approval: string;
   way: "qr" | "numbers";
+  /** When garam ends it, by garam's clock. */
+  endsAt: string;
   commitment?: string;
   listedOffer?: Signed;
   newOffer?: Signed;
@@ -83,7 +89,10 @@ async function found<T>(path: string): Promise<T | null> {
 }
 
 /** Null where the server has no remote devices. */
-export const remoteState = () => found<RemoteState>("/v1/me/remote");
+export async function remoteState(): Promise<RemoteState | null> {
+  const state = await found<RemoteState>("/v1/me/remote");
+  return state && { ...state, behind: Date.now() - Date.parse(state.now) };
+}
 
 /** Null where no approval is open. */
 export const openApproval = () =>

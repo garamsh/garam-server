@@ -43,6 +43,13 @@ const en = {
   blocked: "You can try again in an hour.",
   failedTitle: "This browser was not connected",
   failed: "It was not allowed on your device,\nor the connection was lost.",
+  untrusted:
+    "What arrived did not check out, so it was not taken.\nSomeone may have come between.",
+  taken: "This approval was answered somewhere else first.",
+  strandedTitle: "This browser is still on your list",
+  stranded:
+    "Your device had already allowed it.\nRemove this browser in garam's settings there.",
+  kinds: { phone: "Phone", pc: "PC", browser: "Browser" },
   olderList:
     "garam gave an older list of devices than this browser has,\nso it was not taken.",
   lostTitle: "Start anew on a PC or phone",
@@ -109,6 +116,13 @@ const ko: typeof en = {
   blocked: "한 시간 뒤에 다시 할 수 있습니다.",
   failedTitle: "이 브라우저를 연결하지 못했습니다",
   failed: "쓰던 기기에서 허용하지 않았거나\n연결이 끊겼습니다.",
+  untrusted:
+    "받은 내용이 확인되지 않아 받지 않았습니다.\n누가 끼어들었을 수 있습니다.",
+  taken: "이 승인은 다른 곳에서 먼저 받았습니다.",
+  strandedTitle: "이 브라우저가 기기 목록에 남았습니다",
+  stranded:
+    "쓰던 기기에서 이미 허용했습니다.\n그 기기의 garam 설정에서 이 브라우저를 빼 주세요.",
+  kinds: { phone: "휴대폰", pc: "PC", browser: "브라우저" },
   olderList:
     "garam이 이 브라우저가 가진 것보다 예전 기기 목록을 보내서\n받지 않았습니다.",
   lostTitle: "PC나 휴대폰에서 새로 시작하세요",

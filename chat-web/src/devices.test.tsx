@@ -19,7 +19,7 @@ const words = wordsFor("en-US");
 // Longer than a few polls of the relay.
 const soon = { timeout: 5000 };
 const signedOut = vi.fn();
-const signOut = vi.fn();
+const signOut = vi.fn(() => Promise.resolve(false));
 const shown = {
   words,
   nickname: "Ada",
@@ -87,7 +87,8 @@ async function typeSecond(
   expect(screen.getByText(first.slice(0, 3))).toBeTruthy();
   expect(screen.queryByText(second.slice(0, 3))).toBeNull();
   // The sixth digit answers, with nothing more to press.
-  await userEvent.type(field, typed ?? second);
+  const wrong = second === "000000" ? "000001" : "000000";
+  await userEvent.type(field, typed === "wrong" ? wrong : (typed ?? second));
 }
 
 /** The person takes the device that the screen names. */
@@ -132,7 +133,7 @@ test("a browser is approved by two numbers and says so to garam", async () => {
 
 test("a wrong number ends the approval and keeps nothing", async () => {
   const { garam } = await drawn();
-  await typeSecond(garam, "not it");
+  await typeSecond(garam, "wrong");
   await screen.findByText(words.wrongTitle, {}, soon);
 
   expect(await kept(ACCOUNT)).toBeUndefined();
@@ -204,16 +205,168 @@ test("a browser is approved by the code it shows", async () => {
   await screen.findByRole("img", { name: words.codeLabel }, soon);
   const code = shownCode.at(-1)!;
   // Its secret goes to the screen alone.
-  expect(garam.calls.join()).not.toContain(code.slice(30, 60));
   await garam.scan(code);
-  expect(
-    await screen.findByText(words.connectTo("Phone"), {}, soon),
-  ).toBeTruthy();
+  const question = await screen.findByRole(
+    "heading",
+    { name: words.connectTo("Phone") },
+    soon,
+  );
+  // Another device chose the name: it is set apart, its kind in words.
+  expect(question.querySelector("bdi")?.textContent).toBe("Phone");
+  expect(screen.getByText(words.kinds.phone, { selector: "p" })).toBeTruthy();
   expect(await kept(ACCOUNT)).toBeUndefined();
   await connect();
   await garam.confirm();
   await screen.findByText(words.approved, {}, soon);
   expect(await kept(ACCOUNT)).toBeDefined();
+  // The code's secret goes to the screen alone.
+  const secret = Buffer.from(code.slice(4), "base64url").subarray(17, 49);
+  const sent = [...garam.calls, ...garam.bodies].join();
+  for (const form of ["base64url", "base64", "hex"] as const) {
+    expect(sent).not.toContain(secret.toString(form));
+  }
+  expect(sent).not.toContain(code);
+});
+
+test.each(["proof", "listedOffer"] as const)(
+  "a %s that does not check out ends it, and no retry is offered",
+  async (part) => {
+    const { garam } = await drawn();
+    garam.begin("qr");
+    await screen.findByRole("img", { name: words.codeLabel }, soon);
+    between(garam, async (call) => {
+      if (call !== "GET /v1/me/remote/approvals") return undefined;
+      const response = await garam.fetch("/v1/me/remote/approvals");
+      if (!response.ok) return response;
+      const open = await response.json();
+      if (open.proof && part === "proof") open.proof = "A".repeat(43);
+      if (open.listedOffer && part === "listedOffer") {
+        const signature = open.listedOffer.signature as string;
+        const other = signature[0] === "A" ? "B" : "A";
+        open.listedOffer.signature = other + signature.slice(1);
+      }
+      return Response.json(open);
+    });
+    await garam.scan(shownCode.at(-1)!);
+
+    await screen.findByText(words.failedTitle, {}, soon);
+    expect(screen.getByRole("alert").textContent).toContain(words.untrusted);
+    expect(screen.queryByRole("button", { name: words.startAgain })).toBeNull();
+    expect(await kept(ACCOUNT)).toBeUndefined();
+  },
+);
+
+test("a part another took first is not this browser's to end", async () => {
+  const { garam } = await drawn();
+  between(garam, (call) => (call.startsWith("PUT ") ? answer(409) : undefined));
+  garam.begin();
+  await screen.findByText(words.failedTitle, {}, soon);
+  expect(screen.getByRole("alert").textContent).toContain(words.taken);
+  expect(garam.calls.some((c) => c.startsWith("DELETE "))).toBe(false);
+});
+
+test.each([30_000, 90_000])(
+  "the code goes when garam's %d ms have passed",
+  async (lasts) => {
+    const { garam } = await drawn();
+    garam.begin("qr", lasts);
+    await screen.findByRole("img", { name: words.codeLabel }, soon);
+    const later = Date.now() + lasts;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    await screen.findByText(words.lateTitle, {}, soon);
+    expect(screen.queryByRole("img", { name: words.codeLabel })).toBeNull();
+  },
+);
+
+test.each([-3_600_000, 3_600_000])(
+  "the time left is read by garam's clock, %d ms off this one",
+  async (by) => {
+    const { garam, view } = await drawn();
+    view.unmount();
+    garam.skew(by);
+    garam.begin("qr");
+    draw();
+    await screen.findByRole("img", { name: words.codeLabel }, soon);
+    expect(screen.getByText(/^(2m 0s|1m 5\ds) left$/)).toBeTruthy();
+  },
+);
+
+test("an entry written after the approval's time is still taken", async () => {
+  const { garam } = await drawn();
+  await typeAndConnect(garam);
+  const later = Date.now() + 130_000;
+  vi.spyOn(Date, "now").mockReturnValue(later);
+  await new Promise((done) => setTimeout(done, 1500));
+  await garam.confirm();
+  await screen.findByText(words.approved, {}, soon);
+});
+
+test("a number with spaces is one try, typed or pasted", async () => {
+  const { garam } = await drawn();
+  garam.begin();
+  const field = await screen.findByLabelText(words.typeHere, {}, soon);
+  const { second } = await garam.numbers();
+  await userEvent.click(field);
+  await userEvent.paste(` ${second.slice(0, 3)} ${second.slice(3)}`);
+  await screen.findByRole("button", { name: words.connect }, soon);
+});
+
+test("cancelling as the keys are written leaves none", async () => {
+  const { garam } = await drawn();
+  await typeAndConnect(garam);
+  between(garam, async (call) => {
+    if (call === "GET /v1/me/remote" && (await kept(ACCOUNT))) {
+      screen.queryByRole("button", { name: words.cancel })?.click();
+    }
+    return undefined;
+  });
+  await garam.confirm();
+
+  await screen.findByText(words.strandedTitle, {}, soon);
+  expect(await kept(ACCOUNT)).toBeUndefined();
+  expect(garam.calls.some((c) => c.endsWith("/session"))).toBe(false);
+});
+
+test("signing out as the keys are written leaves none", async () => {
+  const { garam } = await drawn();
+  await typeAndConnect(garam);
+  signOut.mockImplementationOnce(async () => {
+    await forgetAll();
+    return false;
+  });
+  let pressed = false;
+  between(garam, async (call) => {
+    if (call === "GET /v1/me/remote" && !pressed && (await kept(ACCOUNT))) {
+      pressed = true;
+      screen.getByRole("button", { name: words.signOut }).click();
+    }
+    return undefined;
+  });
+  await garam.confirm();
+
+  await vi.waitFor(() => expect(pressed).toBe(true), soon);
+  await new Promise((done) => setTimeout(done, 1000));
+  expect(await kept(ACCOUNT)).toBeUndefined();
+});
+
+test("a sign-out that fails begins the approval anew", async () => {
+  const { garam } = await drawn();
+  await typeSecond(garam);
+  await screen.findByRole("button", { name: words.connect }, soon);
+  signOut.mockResolvedValueOnce(true);
+  await userEvent.click(screen.getByRole("button", { name: words.signOut }));
+  await screen.findByText(words.waitTitle, {}, soon);
+  expect(garam.calls.some((c) => c.startsWith("DELETE "))).toBe(true);
+});
+
+test("cancelling after the other device added this browser says so", async () => {
+  const { garam } = await drawn();
+  await typeSecond(garam);
+  const cancel = await screen.findByRole("button", { name: words.cancel });
+  await garam.confirm();
+  await userEvent.click(cancel);
+  await screen.findByText(words.strandedTitle, {}, soon);
+  expect(await kept(ACCOUNT)).toBeUndefined();
 });
 
 test.each(["byNumbers", "noDevice"] as const)(
@@ -231,18 +384,21 @@ test.each(["byNumbers", "noDevice"] as const)(
   },
 );
 
-test("a code the other device shows is left alone", async () => {
-  const { garam } = await drawn();
-  between(garam, (call) =>
-    call === "GET /v1/me/remote/approvals"
-      ? Response.json({ approval: "a", way: "qr", listedOffer: {} })
-      : undefined,
-  );
-  await screen.findByText(words.waitTitle, {}, soon);
-  await new Promise((done) => setTimeout(done, 1500));
-  expect(screen.queryByRole("img", { name: words.codeLabel })).toBeNull();
-  expect(parts(garam)).toEqual([]);
-});
+test.each(["listedOffer", "newOffer"])(
+  "a code that has a %s is left alone",
+  async (offer) => {
+    const { garam } = await drawn();
+    between(garam, (call) =>
+      call === "GET /v1/me/remote/approvals"
+        ? Response.json({ approval: "a", way: "qr", [offer]: {} })
+        : undefined,
+    );
+    await screen.findByText(words.waitTitle, {}, soon);
+    await new Promise((done) => setTimeout(done, 1500));
+    expect(screen.queryByRole("img", { name: words.codeLabel })).toBeNull();
+    expect(parts(garam)).toEqual([]);
+  },
+);
 
 test("nothing is kept before the person takes the device", async () => {
   const { garam } = await drawn();
@@ -389,7 +545,7 @@ test("an approval another tab took is left to it", async () => {
 test("a fifth wrong number stops approvals by numbers", async () => {
   const { garam } = await drawn();
   for (let time = 1; time <= 5; time++) {
-    await typeSecond(garam, "not it");
+    await typeSecond(garam, "wrong");
     await screen.findByText(words.wrongTitle, {}, soon);
     await userEvent.click(
       screen.getByRole("button", { name: words.startAgain }),

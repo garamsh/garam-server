@@ -51,7 +51,7 @@ test("the build is one script, one style, the page and its fonts", () => {
   // Sorted without the hashes, which order the names as they fall.
   expect(
     files(first)
-      .filter((name) => !name.startsWith("assets/fonts/"))
+      .filter((name) => !/^(assets\/fonts|licenses)\//.test(name))
       .map((name) => name.replace(/-\w+\./, "."))
       .sort(),
   ).toEqual(["assets/app.css", "assets/app.js", "index.html"]);
@@ -71,6 +71,14 @@ test("every font the style asks for is served by the build", () => {
   expect(asked.length).toBeGreaterThan(0);
   const built = new Set(files(first).map((name) => `/${name}`));
   expect(asked.filter((url) => !built.has(url))).toEqual([]);
+});
+
+test("the licences of the code and the font go with the build", () => {
+  const read = (name: string) =>
+    readFileSync(join(first, "licenses", name), "utf8");
+  expect(read("qrcode-generator.txt")).toContain("Kazuhiko Arase");
+  expect(read("qrcode-generator.txt")).toContain("Permission is hereby");
+  expect(read("pretendard.txt")).toContain("SIL OPEN FONT LICENSE");
 });
 
 test("two builds of the same sources are the same bytes", () => {

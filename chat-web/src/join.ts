@@ -63,8 +63,13 @@ export type Screen = {
   listing(by: Listed): void;
 };
 
-/** The reason an approval is stopped for where the person says so. */
+/** The reasons an approval is stopped for where the person says so. */
 export const CANCELLED = Symbol("cancelled");
+export const SIGNING_OUT = Symbol("signing out");
+
+/** Whether the person stopped it, and did not only leave the page. */
+const stopped = (signal: AbortSignal) =>
+  signal.reason === CANCELLED || signal.reason === SIGNING_OUT;
 
 function pause(signal: AbortSignal, time: number): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -199,11 +204,14 @@ export async function join(
     await take(state, name, open, screen, signal);
   } catch (error) {
     // The relay may have ended it already, which says nothing new.
-    const held = error instanceof NotTaken && error.reason === "held";
+    // Another tab's approval is left to it.
+    const others =
+      error instanceof NotTaken &&
+      (error.reason === "held" || error.reason === "taken");
     if (
-      signal.reason === CANCELLED ||
+      stopped(signal) ||
       error instanceof Refusal ||
-      (error instanceof NotTaken && !held)
+      (error instanceof NotTaken && !others)
     ) {
       await endApproval(open.approval).catch(() => {});
     }
@@ -221,6 +229,8 @@ type Step = {
   open: OpenApproval;
   asked: AsNew;
   began: number;
+  /** When the approval ends, by this browser's clock. */
+  ends: number;
   signal: AbortSignal;
   screen: Screen;
   current: () => Promise<OpenApproval>;
@@ -232,6 +242,7 @@ async function byCode({
   open,
   asked,
   began,
+  ends,
   signal,
   screen,
   current,
@@ -241,7 +252,7 @@ async function byCode({
   await unheld(asked.account);
   signal.throwIfAborted();
   await give(open.approval, "new-offer", { document: showing.own });
-  screen.code(showing.code, began + LASTS);
+  screen.code(showing.code, ends);
   const scanned = await until(signal, async () => {
     const { listedOffer, proof } = await current();
     return listedOffer && proof ? { listedOffer, proof } : undefined;
@@ -286,8 +297,11 @@ async function take(
 ): Promise<void> {
   const began = Date.now();
   const asked = await candidate(state.account, name, began);
+  // The earlier of garam's end, read by this clock, and this side's.
+  const theirs = Date.parse(open.endsAt) + state.behind;
+  const ends = Math.min(began + LASTS, theirs);
   const inTime = () => {
-    if (Date.now() - began >= LASTS) throw new NotTaken("late");
+    if (Date.now() >= ends) throw new NotTaken("late");
   };
   const stillOpen = async () =>
     (await openApproval())?.approval === open.approval;
@@ -295,7 +309,11 @@ async function take(
   const current = async () => {
     inTime();
     const now = await openApproval();
-    if (now?.approval !== open.approval) return refuse("ended");
+    if (now?.approval !== open.approval) {
+      // garam drops one whose time passed.
+      inTime();
+      return refuse("ended");
+    }
     return now;
   };
   // The same bytes given again are taken as given once.
@@ -307,13 +325,15 @@ async function take(
       } catch (error) {
         // Another tab gave its own first.
         if (error instanceof Answered && error.status === 409) {
-          throw new NotTaken("held");
+          // Another tab's where this browser has its keys by now.
+          const mine = await kept(state.account);
+          throw new NotTaken(mine ? "held" : "taken");
         }
         throw error;
       }
       return true;
     });
-  const step = { open, asked, began, signal, screen, current, give };
+  const step = { open, asked, began, ends, signal, screen, current, give };
   const sponsor = await (open.way === "qr" ? byCode(step) : byNumbers(step));
   // Whether the sign-in the approval began under is still the one.
   const same = async () => {
@@ -323,18 +343,15 @@ async function take(
     }
     return now;
   };
-  // The person confirms here as on the other device (spec 6.1), which
-  // may have written the list by then and ended the approval.
-  await during(signal, screen.confirm(sponsor.device), async () => {
+  // The other device knows this one from here on, and may write the
+  // list up to the last moment: its entry is waited for past the end.
+  const inGrace = () => {
     if (Date.now() - began > WAIT) throw new NotTaken("late");
-    if (await stillOpen()) return;
-    const { list } = await same();
-    if (!list || list.sequence <= sponsor.list.sequence) refuse("ended");
-  });
-  signal.throwIfAborted();
-  screen.listing(sponsor.device);
-  // The keys, once the list holds the entry that adds this browser.
-  const added = async () => {
+  };
+  // Whether the approval was ended before its time.
+  const ended = async () => !(await stillOpen()) && Date.now() < ends;
+  /** The list, where it holds this browser. */
+  async function listed(): Promise<DeviceList | undefined> {
     const { list } = await same();
     if (!list) return refuse("older");
     if (list.id !== sponsor.list.id) throw new NotTaken("new_list");
@@ -348,22 +365,52 @@ async function take(
     const mine = taken.devices.some(
       (id) => taken.device(id)!.identityKey === asked.device.identityKey,
     );
-    if (!mine) return undefined;
+    return mine ? taken : undefined;
+  }
+  let record: Kept | undefined;
+  try {
+    // The person confirms here as on the other device (spec 6.1), which
+    // may have written the list by then and ended the approval.
+    await during(signal, screen.confirm(sponsor.device), async () => {
+      inGrace();
+      if (!(await ended())) return;
+      const { list } = await same();
+      if (!list || list.sequence <= sponsor.list.sequence) refuse("ended");
+    });
     signal.throwIfAborted();
-    return keep(asked, taken, sponsor);
-  };
-  const record = await until(signal, async () => {
-    // Read before the list, so that an approval ended once the entry
-    // was written is not read as one that added nothing.
-    const late = Date.now() - began > WAIT;
-    const over = late || !(await stillOpen());
-    const kept = await added();
-    if (!kept && late) throw new NotTaken("late");
-    if (!kept && over) refuse("ended");
-    return kept;
-  });
-  await settle(record, began, same);
-  await present(record, state.session);
+    screen.listing(sponsor.device);
+    // The keys, once the list holds the entry that adds this browser.
+    const added = async () => {
+      const taken = await listed();
+      if (!taken) return undefined;
+      signal.throwIfAborted();
+      record = await keep(asked, taken, sponsor);
+      return record;
+    };
+    const written = await until(signal, async () => {
+      // Read before the list, so that an approval ended once the entry
+      // was written is not read as one that added nothing.
+      const late = Date.now() - began > WAIT;
+      const over = await ended();
+      const entry = await added();
+      if (!entry && late) throw new NotTaken("late");
+      if (!entry && over) refuse("ended");
+      return entry;
+    });
+    await settle(written, began, same);
+    signal.throwIfAborted();
+    await present(written, state.session);
+    signal.throwIfAborted();
+  } catch (error) {
+    if (!stopped(signal)) throw error;
+    // No key stays of an approval the person stopped.
+    if (record) await forget(record);
+    // The other device may have signed the entry already.
+    if (await listed().catch(() => undefined)) {
+      throw new NotTaken("stranded");
+    }
+    throw error;
+  }
 }
 
 /**

@@ -23,7 +23,10 @@ import { locked, run } from "./store";
 
 /** Why the page takes no list, beyond the specification's refusals. */
 export class NotTaken extends Error {
-  constructor(readonly reason: "held" | "late" | "listed" | "new_list") {
+  constructor(
+    readonly reason:
+      "held" | "taken" | "stranded" | "late" | "listed" | "new_list",
+  ) {
     super(reason);
   }
 }

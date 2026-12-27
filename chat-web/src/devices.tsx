@@ -3,7 +3,13 @@
 // the account, with its sign-out. Where the server has no remote devices
 // the account is all there is.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Laptop, LoaderCircle, Smartphone } from "lucide-react";
 
@@ -12,7 +18,7 @@ import { Refusal } from "@garam/remote-ts/refusal";
 
 import { BIG, BUTTON, Card, OUTLINE } from "./card";
 import { NotTaken } from "./device";
-import { CANCELLED, join, standing, type Listed } from "./join";
+import { CANCELLED, join, SIGNING_OUT, standing, type Listed } from "./join";
 import { Qr } from "./qr";
 import { Answered, remoteState } from "./relay";
 import type { Words } from "./words";
@@ -26,6 +32,7 @@ type Shown =
   | { at: "confirm"; by: Listed; yes: () => void }
   | { at: "listing"; by: Listed }
   | { at: "approved" }
+  | { at: "stranded" }
   | { at: "removed" }
   | { at: "newList" }
   | { at: "unreachable" }
@@ -62,7 +69,8 @@ export function Devices({
 }: {
   words: Words;
   nickname: string;
-  onSignOut: () => void;
+  /** Answers true where the session stays. */
+  onSignOut: () => Promise<boolean>;
   onSignedOut: () => void;
 }) {
   const [shown, setShown] = useState<Shown>({ at: "checking" });
@@ -104,6 +112,14 @@ export function Devices({
       show({ at: "approved" });
     };
     run().catch((error: unknown) => {
+      // What the person cancelled has ended: it begins anew, unless the
+      // other device had listed this browser already.
+      if (leaving.signal.reason === CANCELLED) {
+        if (error instanceof NotTaken && error.reason === "stranded") {
+          return setShown({ at: "stranded" });
+        }
+        return setAttempt((n) => n + 1);
+      }
       if (leaving.signal.aborted) return;
       if (error instanceof Answered && error.status === 401) {
         return onSignedOut();
@@ -130,8 +146,16 @@ export function Devices({
     setAttempt((n) => n + 1);
   }, []);
   const cancel = () => {
+    setShown({ at: "checking" });
     running.current?.abort(CANCELLED);
-    again();
+  };
+  // The approval stops first, so that none writes keys behind the
+  // sign-out that deletes them.
+  const signOut = () => {
+    running.current?.abort(SIGNING_OUT);
+    void onSignOut().then((stays) => {
+      if (stays) again();
+    });
   };
 
   // A code that is up is withdrawn as the person turns from it.
@@ -231,8 +255,10 @@ export function Devices({
   } else if (shown.at === "confirm") {
     card = (
       <>
-        <Picture of={shown.by} />
-        <Title>{words.connectTo(shown.by.name)}</Title>
+        <Picture of={shown.by} words={words} />
+        <Title>
+          <Named name={shown.by.name} text={words.connectTo(shown.by.name)} />
+        </Title>
         <Text>
           {shown.by.kind === "phone" ? words.alsoOnPhone : words.alsoThere}
         </Text>
@@ -253,20 +279,34 @@ export function Devices({
   } else if (shown.at === "listing") {
     card = (
       <>
-        <Picture of={shown.by} />
+        <Picture of={shown.by} words={words} />
         <Title>{words.allowThere}</Title>
-        <Waiting>{words.waitingFor(shown.by.name)}</Waiting>
+        <Waiting>
+          <Named name={shown.by.name} text={words.waitingFor(shown.by.name)} />
+        </Waiting>
         {cancelButton}
       </>
     );
   } else if (shown.at === "approved") {
     card = <Text>{words.approved}</Text>;
+  } else if (shown.at === "stranded") {
+    card = (
+      <>
+        <div role="alert">
+          <Title>{words.strandedTitle}</Title>
+          <Text>{words.stranded}</Text>
+        </div>
+        <Button className={BIG} onClick={again}>
+          {words.startAgain}
+        </Button>
+      </>
+    );
   } else if (shown.at === "removed") {
     card = (
       <div role="alert">
         <Title>{words.removedTitle}</Title>
         <Text>{words.removed}</Text>
-        <Button className={BIG} onClick={onSignOut}>
+        <Button className={BIG} onClick={signOut}>
           {words.signOut}
         </Button>
       </div>
@@ -288,16 +328,20 @@ export function Devices({
       </>
     );
   } else if (shown.at === "failed") {
-    const [title, text] =
-      shown.reason === "number"
-        ? [words.wrongTitle, words.wrong]
-        : shown.reason === "late"
-          ? [words.lateTitle, words.late]
-          : shown.reason === "tries"
-            ? [words.blockedTitle, words.blocked]
-            : shown.reason === "older"
-              ? [words.failedTitle, words.olderList]
-              : [words.failedTitle, words.failed];
+    // What did not check out is not asked for again.
+    const untrusted = ["proof", "offer", "approval_list"].includes(
+      shown.reason,
+    );
+    const said: Record<string, [string, string]> = {
+      number: [words.wrongTitle, words.wrong],
+      late: [words.lateTitle, words.late],
+      tries: [words.blockedTitle, words.blocked],
+      older: [words.failedTitle, words.olderList],
+      taken: [words.failedTitle, words.taken],
+    };
+    const [title, text] = untrusted
+      ? [words.failedTitle, words.untrusted]
+      : (said[shown.reason] ?? [words.failedTitle, words.failed]);
     card = (
       <>
         <div role="alert">
@@ -307,9 +351,11 @@ export function Devices({
         {shown.reason === "tries" ? (
           <Cells typed="" off />
         ) : (
-          <Button className={BIG} onClick={again}>
-            {words.startAgain}
-          </Button>
+          !untrusted && (
+            <Button className={BIG} onClick={again}>
+              {words.startAgain}
+            </Button>
+          )
         )}
       </>
     );
@@ -327,7 +373,7 @@ export function Devices({
           <button
             type="button"
             className="min-h-11 px-2 text-foreground underline underline-offset-4"
-            onClick={onSignOut}
+            onClick={signOut}
           >
             {words.signOut}
           </button>
@@ -337,7 +383,7 @@ export function Devices({
   );
 }
 
-function Title({ children }: { children: string }) {
+function Title({ children }: { children: ReactNode }) {
   return (
     <h1 className="text-[20px] font-title tracking-[-0.015em] sm:text-[21px]">
       {children}
@@ -351,21 +397,40 @@ function Text({ children }: { children: string }) {
   );
 }
 
-function Waiting({ children }: { children: string }) {
+function Waiting({ children }: { children: ReactNode }) {
   return (
     <p className="mt-5.5 flex items-center justify-center gap-2.25 text-muted-foreground">
-      <LoaderCircle aria-hidden className="size-4 animate-spin" />
-      {children}
+      <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin" />
+      <span>{children}</span>
     </p>
   );
 }
 
-function Picture({ of }: { of: Listed }) {
+/** The device's picture, and its kind in words. */
+function Picture({ of, words }: { of: Listed; words: Words }) {
   const Icon = of.kind === "phone" ? Smartphone : Laptop;
   return (
-    <div className="mx-auto mb-4.5 grid size-15 place-items-center rounded-[17px] bg-muted">
-      <Icon aria-hidden className="size-7" />
+    <div className="mb-4.5">
+      <div className="mx-auto grid size-15 place-items-center rounded-[17px] bg-muted">
+        <Icon aria-hidden className="size-7" />
+      </div>
+      <p className="mt-1.5 text-[13px] text-muted-foreground">
+        {words.kinds[of.kind as keyof Words["kinds"]]}
+      </p>
     </div>
+  );
+}
+
+// A name another device chose is set apart, so that it neither turns
+// the words around it nor runs out of the card.
+function Named({ text, name }: { text: string; name: string }) {
+  const at = text.indexOf(name);
+  return (
+    <>
+      {text.slice(0, at)}
+      <bdi className="wrap-anywhere">{name}</bdi>
+      {text.slice(at + name.length)}
+    </>
   );
 }
 
@@ -427,11 +492,12 @@ function SixCells({
         inputMode="numeric"
         autoComplete="off"
         autoFocus
-        maxLength={6}
         className="absolute inset-0 size-full opacity-0"
         onChange={(event) => {
-          setTyped(event.target.value);
-          if (event.target.value.length === 6) answer(event.target.value);
+          // A number copied or read out may come with spaces.
+          const digits = event.target.value.replace(/\D/g, "").slice(0, 6);
+          setTyped(digits);
+          if (digits.length === 6) answer(digits);
         }}
       />
       <Cells typed={typed} />
