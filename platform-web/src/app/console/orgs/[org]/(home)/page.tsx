@@ -34,6 +34,9 @@ export default async function HomePage({ params }: Params) {
   const [locale, timeZone] = await Promise.all([readLocale(), readTimeZone()]);
   const t = translator(locale);
   const { org: slug } = await params;
+  // Started beside the organization's own read rather than after it,
+  // so Home's reads cost no round trip of their own.
+  const reads = readHome(slug, locale, timeZone);
   const org = await getOrg(slug);
 
   if (org.status === "unreachable") {
@@ -45,7 +48,6 @@ export default async function HomePage({ params }: Params) {
     );
   }
 
-  const reads = readHome(slug, locale, timeZone);
   return (
     <div className="mx-auto w-full max-w-220">
       {/* A phone names the organization in the bar above. */}
