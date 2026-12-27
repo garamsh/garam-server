@@ -356,7 +356,10 @@ moving it and sends the preview's `stamp` with the move
 A copy of a page is made from its row in the tree or by Ctrl+Alt+D, the
 tree's waiting for what is written on the open page to be kept. The port
 reads times in the browser's own zone from the first, so drawing the
-page again in that zone opens nothing a second time. A schedule's time,
+page again in that zone opens nothing a second time. A page
+is drawn without waiting for its tree, the slowest of its reads: the page
+above it is read with it, for the properties it gives, and a tree that
+could not be read is said over the page. A schedule's time,
 and the calendar day it stands on, are
 read in the reader's zone: the console writes the browser's IANA zone to
 the `garam-tz` cookie and draws the page again, and a server page reads
@@ -369,8 +372,10 @@ click keeps the screen on show: the organization's sections, Home and
 the store have no loading boundary, a console link prefetches its route
 whole on intent, and `_components/refresh-behind.tsx` reads each screen
 again once it opens, at most once a minute on the remembered screens
-below; a detail page, a Cowork page, an open conversation and the Inbox
-keep a skeleton in their own shape. A
+below; a detail page, a Cowork page and an open conversation keep a
+skeleton in their own shape. The Inbox has none: React holds what
+replaces a skeleton for 300 ms, and the Inbox's lists draw their own
+rows to come. A
 screen's title is 28px at 700 (ADR-0358). Each entry's
 row opens its page, and the one entry that holds the page on screen is
 unfolded, no other
