@@ -44,8 +44,8 @@ export async function run<T>(
 }
 
 /**
- * Runs `work` while no other tab of this origin runs one. Whatever reads
- * what is kept and writes it again goes through here.
+ * Runs `work` while no other tab of this origin runs one. Whatever
+ * reads what is kept and writes it again goes through here.
  */
 export function locked<T>(work: () => Promise<T>): Promise<T> {
   // TypeScript types the answer as a promise of the promise.

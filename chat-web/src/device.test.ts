@@ -140,6 +140,8 @@ test("a browser added by another than its approval's device keeps nothing", asyn
     reason: "approval_list",
   });
   expect(await kept(ACCOUNT)).toBeUndefined();
+  await keep(asked, list, sponsor);
+  expect(await kept(ACCOUNT)).toBeDefined();
 });
 
 test("a removed browser forgets its keys", async () => {
@@ -176,7 +178,7 @@ test("a wrong number is counted though its step is refused", async () => {
       tries.wrong.push(NOW);
       throw new Error("number");
     });
-  // Two tabs at once, neither of which may write over the other's count.
+  // Two tabs at once, neither of which may write over the other.
   await Promise.all([
     expect(wrong()).rejects.toThrow("number"),
     expect(wrong()).rejects.toThrow("number"),

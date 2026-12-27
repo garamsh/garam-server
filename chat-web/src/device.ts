@@ -38,8 +38,8 @@ export type Kept = {
 };
 
 /**
- * Makes new keys and the device they describe, to be approved. A browser
- * approved again is a new device (spec 4.1).
+ * Makes new keys and the device they describe, to be approved. A
+ * browser approved again is a new device (spec 4.1).
  */
 export async function candidate(
   account: string,
@@ -77,7 +77,7 @@ export async function candidate(
   return { account, device, identity: keys.identity.privateKey, keys };
 }
 
-/** What is kept of an account, where this browser was approved for it. */
+/** What is kept of an account this browser was approved for. */
 export function kept(account: string): Promise<Kept | undefined> {
   return run("browsers", "readonly", (on) => on.get(account));
 }
@@ -110,8 +110,8 @@ export function keep(
 }
 
 /**
- * Takes the list as garam gives it now. A browser it removed forgets its
- * keys (spec 5.4) and answers "removed". A list that does not hold the
+ * Takes the list as garam gives it now. A browser it removed forgets
+ * its keys (spec 5.4) and answers "removed". A list that does not hold the
  * last entry taken is refused with `older` and changes nothing.
  */
 export function follow(
