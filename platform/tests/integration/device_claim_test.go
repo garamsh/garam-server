@@ -82,8 +82,8 @@ func TestDeviceClaim_ASessionIsOneDevicesByItsOwnSignature(t *testing.T) {
 	_, err = service.Claim(ctx, ada, other, phone.claim(t, other))
 	require.NoError(t, err)
 	assert.Equal(t, []string{other}, claimed(t, p, phoneID), "the newest claim holds")
-	refused(other, pc.claim(t, other), remote.ErrClaim)
-	refused(one, pc.claim(t, one), remote.ErrClaim)
+	refused(other, pc.claim(t, other), device.ErrOtherDevice)
+	refused(one, pc.claim(t, one), device.ErrOtherDevice)
 	assert.Empty(t, claimed(t, p, pcID), "a session is one device's")
 
 	_, err = service.Claim(ctx, ada, one, phone.claim(t, one))

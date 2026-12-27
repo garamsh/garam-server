@@ -79,7 +79,8 @@ func heldAs(ctx context.Context, q *db.Queries, owner grn.GRN, session string, i
 }
 
 // claim makes session that of owner's device id. A session that is not
-// owner's, or that claimed another device, is remote.ErrClaim.
+// owner's is remote.ErrClaim, and one that claimed another device is
+// device.ErrOtherDevice.
 func claim(ctx context.Context, q *db.Queries, owner grn.GRN, id remote.Hash, session string) error {
 	const op = "claim a device"
 	sessionID, err := hold(ctx, q, owner, session, remote.ErrClaim)
@@ -91,7 +92,7 @@ func claim(ctx context.Context, q *db.Queries, owner grn.GRN, id remote.Hash, se
 		return pgxerr.Classify(err, op, nil, nil)
 	}
 	if remote.Hash(claimed) != id {
-		return remote.ErrClaim
+		return device.ErrOtherDevice
 	}
 	_, err = q.ClaimDevice(ctx, db.ClaimDeviceParams{OwnerGrn: owner.String(), DeviceID: id[:], SessionID: sessionID})
 	return pgxerr.Classify(err, op, nil, nil)

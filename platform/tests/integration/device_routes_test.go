@@ -202,6 +202,15 @@ func TestDeviceRoutes_ADevicesWordIsItsOwnSessions(t *testing.T) {
 	got = r.atPC.do(http.StatusBadRequest, "PUT", devices+pc+"/session",
 		wireDocument(r.browser.claim(t, r.atPC.session())), nil)
 	assert.Contains(t, got, "remote.claim")
+	// A session that is one device's claims no other, which its app
+	// answers by signing in again.
+	got = r.atPC.do(http.StatusForbidden, "PUT", devices+browser+"/session",
+		wireDocument(r.browser.claim(t, r.atPC.session())), nil)
+	assert.Contains(t, got, "remote.other_device")
+	forged := r.pc.claim(t, r.atPC.session())
+	forged.Signature = r.browser.claim(t, r.atPC.session()).Signature
+	got = r.atPC.do(http.StatusBadRequest, "PUT", devices+pc+"/session", wireDocument(forged), nil)
+	assert.Contains(t, got, "remote.claim")
 
 	w := talk{ada: r.s.adaGRN, list: r.list}
 	sealed := w.seal(t, r.pc, r.browser, remote.ClassLive, 1)

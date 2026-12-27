@@ -46,7 +46,8 @@ type Store interface {
 		judge func(entries []remote.Signed) (remote.Signed, error)) error
 	// ClaimDevice makes session that of the device judge answers, of the
 	// list's entries and released leavings. A session that is not
-	// owner's is remote.ErrClaim.
+	// owner's is remote.ErrClaim, and one that claimed another device is
+	// ErrOtherDevice.
 	ClaimDevice(ctx context.Context, owner grn.GRN, session string,
 		judge func(entries, leavings []remote.Signed) (remote.Hash, error)) (remote.Hash, error)
 	// ListedDevice answers owner's listed device id, or ErrUnknownDevice.
