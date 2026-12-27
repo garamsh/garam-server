@@ -76,4 +76,19 @@ type Store interface {
 	// SessionDevice answers the device of owner's that session claimed
 	// and that is listed and did not leave, or ErrOtherDevice.
 	SessionDevice(ctx context.Context, owner grn.GRN, session string) (remote.Hash, error)
+	// OpenStream makes a new stream the one of owner's device id.
+	OpenStream(ctx context.Context, owner grn.GRN, id remote.Hash) (string, error)
+	// BeatStream notes that the stream is heard of, and reports false
+	// where it is no longer its device's.
+	BeatStream(ctx context.Context, owner grn.GRN, id remote.Hash, stream string) (bool, error)
+	// CloseStream ends the stream, where it is still its device's.
+	CloseStream(ctx context.Context, owner grn.GRN, id remote.Hash, stream string) error
+	// Presences answers each device that ever opened a stream.
+	Presences(ctx context.Context, owner grn.GRN) ([]Presence, error)
+	// KeptNumbers answers the last kept number of each listed sender.
+	KeptNumbers(ctx context.Context, owner grn.GRN, id remote.Hash) ([]Kept, error)
+	// Names answers what waits for id, without the bytes.
+	Names(ctx context.Context, owner grn.GRN, id remote.Hash) ([]Named, error)
+	// Read answers one envelope that waits for id.
+	Read(ctx context.Context, owner grn.GRN, id remote.Hash, at Place) (remote.Envelope, bool, error)
 }

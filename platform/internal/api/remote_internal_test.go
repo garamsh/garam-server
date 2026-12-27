@@ -13,7 +13,7 @@ import (
 // An IPv6 network has many addresses, so what one hands in without a
 // session is bounded for the network too.
 func TestLeaveRemote_ANetworkHasABoundOfItsOwn(t *testing.T) {
-	s := (&Server{}).WithRemoteDevices(nil)
+	s := (&Server{}).WithRemoteDevices(nil, RemoteStreams{})
 	leave := func(address string) int {
 		r := httptest.NewRequest(http.MethodPost, "/v1/remote/leavings",
 			strings.NewReader(`{"document":"no","signature":"no"}`))

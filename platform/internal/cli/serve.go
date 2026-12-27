@@ -271,13 +271,15 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	deviceFeed := devicepg.NewFeed()
 	go func() {
 		err := pglisten.Listen(ctx, pool,
 			suggestions.Listening(suggested.Hold),
 			turnRelay.Listening(watches.Deliver),
 			botpg.AvailabilityListening(availabilityWakes),
 			liveFeed.Listening(),
-			presenceFeed.Listening())
+			presenceFeed.Listening(),
+			deviceFeed.Listening())
 		if err != nil && !errors.Is(err, context.Canceled) {
 			obs.logger.Error("listener stopped", slog.String("error", err.Error()))
 		}
@@ -444,7 +446,7 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	if remoteOn {
-		srv.WithRemoteDevices(devices)
+		srv.WithRemoteDevices(devices, api.RemoteStreams{Changes: deviceFeed, Beat: api.RemoteBeat, Stopping: ctx.Done()})
 	}
 	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
 	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
