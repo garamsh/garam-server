@@ -21,6 +21,7 @@ type remoteDevice struct {
 	owner              grn.GRN
 	identity, approval *ecdsa.PrivateKey
 	receiving          *ecdh.PrivateKey
+	receivingAES       *ecdh.PrivateKey
 	object             remote.Device
 }
 
@@ -33,6 +34,8 @@ func newRemoteDevice(t *testing.T, owner grn.GRN, kind remote.Kind, role remote.
 	d.approval, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
 	d.receiving, err = ecdh.X25519().GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	d.receivingAES, err = ecdh.P256().GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	identity, err := d.identity.PublicKey.Bytes()
 	require.NoError(t, err)
@@ -52,7 +55,11 @@ func (d remoteDevice) keys(t *testing.T, sequence int64) remote.Signed {
 	t.Helper()
 	signed, err := remote.KeyDocument{
 		Account: d.owner.String(), At: 1_800_000_000_000, Device: d.object.ID(), Sequence: sequence,
-		Keys: []remote.ReceivingKey{{Key: d.receiving.PublicKey().Bytes(), Number: 1, Suites: d.object.Suites}},
+		// A key has one curve, so each suite has a key of its own.
+		Keys: []remote.ReceivingKey{
+			{Key: d.receiving.PublicKey().Bytes(), Number: 1, Suites: []int64{remote.SuiteChaCha}},
+			{Key: d.receivingAES.PublicKey().Bytes(), Number: 2, Suites: []int64{remote.SuiteAES}},
+		},
 	}.Sign(d.identity)
 	require.NoError(t, err)
 	return signed
