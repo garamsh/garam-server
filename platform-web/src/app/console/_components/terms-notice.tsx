@@ -21,13 +21,13 @@ const FIRST_SCREEN = /^\/console\/(chat|orgs(\/[^/]+(\/chat)?)?)$/;
  */
 export function TermsNotice({
   place,
-  date,
+  notice,
   text,
   links,
   close,
 }: {
   place: "menu" | "top";
-  date: string;
+  notice: string;
   text: string;
   links: { href: string; label: string }[];
   close: string;
@@ -65,7 +65,7 @@ export function TermsNotice({
         size={place === "top" ? "icon-sm" : "icon-xs"}
         aria-label={close}
         onClick={() => {
-          document.cookie = `${TERMS_CLOSED_COOKIE}=${date}; Path=/console; Max-Age=${CLOSED_SECONDS}; SameSite=Lax`;
+          document.cookie = `${TERMS_CLOSED_COOKIE}=${notice}; Path=/console; Max-Age=${CLOSED_SECONDS}; SameSite=Lax`;
           setClosed(true);
         }}
       >

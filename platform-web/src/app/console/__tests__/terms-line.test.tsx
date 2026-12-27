@@ -96,8 +96,20 @@ describe("the line about new terms", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
+  it("returns once to a browser that closed the first one", async () => {
+    document.cookie = "garam-terms-closed=2027-01-04; Path=/console";
+
+    const { unmount } = render(await draw());
+    act(() => screen.getByRole("button", { name: "닫기" }).click());
+
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    unmount();
+    render(await draw());
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("returns for another day's change", async () => {
-    document.cookie = "garam-terms-closed=2026-06-01; Path=/console";
+    document.cookie = "garam-terms-closed=2026-06-01.2; Path=/console";
 
     render(await draw());
 
