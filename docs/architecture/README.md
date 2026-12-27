@@ -287,7 +287,10 @@ on hosted runners.
   one, or a root file or one in no module changed
   (`tooling/ci/affected.sh`, over the table `tooling/ci/modules`). A
   file under `docs/` selects only the gate of a module with a string
-  naming it or its folder. A change to test files alone reaches no
+  naming it or its folder. `pnpm-lock.yaml` selects every module but
+  runs no suite of a module with a `go.mod`, since no Go build reads
+  it: those suites run where something else in the change selects the
+  module. A change to test files alone reaches no
   dependent: a unit test selects its module's gate, and a suite's file
   its module. A `reads` line of the table narrows an edge to the paths
   one module reads of another, for a change to the latter's Go files
