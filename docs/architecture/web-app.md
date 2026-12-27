@@ -127,6 +127,21 @@ probes and the `/api/*` proxy rewrite.
 | `/healthz`, `/readyz`       | the two probes, spelled as every other process spells them ([ADR-0023](./adr/0023-web-probes.md))                                                                                                                                                                                                                                                                                                                  | both      | anything that can open the port     |
 | `/api/*`                    | the same-origin proxy rewrite onto the browser-facing listener ([ADR-0009](./adr/0009-web-frontend.md))                                                                                                                                                                                                                                                                                                            | both      | the browser                         |
 
+Search engines are answered by each origin in its own way. The site
+serves `/robots.txt`, which lets every page be crawled, and
+`/sitemap.xml`, which lists every page the build found under
+`site-web/src/app/`, since the site has none behind a sign-in; the
+legal version that redirects on the day of the request is left out
+(`site-web/src/app/sitemap.ts`). Each page names its canonical address,
+its description and its share picture
+(`site-web/src/lib/page-metadata.ts`), under the origin the site is
+told it is served on. The console is indexed nowhere: every answer of
+it carries `X-Robots-Tag: noindex` (`platform-web/next.config.ts`), a
+published page's among them
+([ADR-0299](./adr/0299-a-cowork-page-is-shared-with-people-and-bots-an-organizations-page-is-published-at-a-public-link-a-shared-personal-page-keeps-a-copy-on-the-platform-and-any-page-exports.md)),
+and it serves no `robots.txt`, since a crawler kept from a page never
+reads its header.
+
 The sign-in page asks `/v1/auth/providers` at runtime and renders a
 provider button only for a name it answers with, so a build cannot
 offer a door the backend would answer 404 for
@@ -143,7 +158,10 @@ form stays the way in. Which ADR holds that decision is open
 
 The landing, `/download`, `/login` and `/register` are in the
 browser's language, Korean or English, and the privacy page and the
-terms in their address's; the site's proxy resolves it per request
+terms in their address's. The landing and `/download` are served at
+`/en` and `/ko` before them as well, in the language named, and every
+address of a page names the others in `hreflang`
+([ADR-0443](./adr/0443-the-landing-and-download-pages-have-an-address-per-language-and-their-own-address-still-follows-the-browser.md)); the site's proxy resolves it per request
 and the root layout writes it to `<html lang>`
 ([ADR-0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md),
 `site-web/src/proxy.ts`). `/download` leads with one command per

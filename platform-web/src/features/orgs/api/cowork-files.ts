@@ -116,21 +116,25 @@ export function createFilePort(
       };
     },
     async listChildren(parent) {
-      const reply = await reads.listPages(org, parent, false);
+      // The screens name the top by an empty ID.
+      const reply = await reads.listPages(org, parent || null, false);
       if (!reply.ok) throw refused(reply.status, { detail: reply.message });
       return reply.value.map((page) => page.id);
     },
     // Without a sibling the page goes first.
     movePage: (page, parent, after) =>
       pages.movePage(page, parent, after || undefined),
-    startUpload: async ({ name, size, target }) =>
-      upload(
+    startUpload: async ({ name, size, target }) => {
+      // A file at the top goes under no page.
+      const to = "parent" in target && !target.parent ? {} : (target as object);
+      return upload(
         await read<Schemas["CoworkUpload"]>("uploads", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name, size, ...target }),
+          body: JSON.stringify({ name, size, ...to }),
         }),
-      ),
+      );
+    },
     async putPart(upload, part, bytes, signal) {
       await send(`uploads/${id(upload)}/parts/${part}`, {
         method: "PUT",

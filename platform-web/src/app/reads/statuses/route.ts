@@ -15,7 +15,8 @@ const DEADLINE_MS = 5_000;
 
 /**
  * Who is online or at work in the organization `org` names, by GRN
- * (`who`), and why each of its cluster bots stands as it does (`why`);
+ * (`who`), why each of its cluster bots stands as it does (`why`) and
+ * how those somebody chose a look for are drawn (`looks`);
  * null where presence was not read in time or the caller may not ask. A
  * browser sends GETs side by side, so a slow organization holds back
  * neither the others nor the screen's Server Actions, which it sends
@@ -45,7 +46,12 @@ export async function GET(request: Request): Promise<Response> {
       who[grn] = status;
       why[grn] = label;
     }
-    return answer({ who, why });
+    const looks = Object.fromEntries(
+      (bots?.status === "ok" ? bots.data : []).flatMap((bot) =>
+        bot.look ? [[bot.grn, bot.look]] : [],
+      ),
+    );
+    return answer({ who, why, looks });
   } catch (error) {
     if (isRedirectError(error)) return answer(null, 401);
     throw error;

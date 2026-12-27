@@ -193,6 +193,32 @@ fn a_comment_or_an_annotation_leaves_the_text_alone() {
     assert!(fixture.read(address).is_some());
 }
 
+/// The console shows and compares the laid out text in place of the
+/// stored one, so the layout may move nothing but white space.
+#[test]
+fn the_layout_keeps_what_the_text_says_and_its_comments() {
+    let fixture = fixture();
+    let stored = format!(
+        "// head\nforbid (principal, action == Iam::Action::\"bot.site-reach\", resource) // tail\nwhen {{ context.site == \"https://a  b.example\" || context.site == \"https://c.example\" }} unless {{ principal in Iam::Org::\"{ORG}\" }};"
+    );
+
+    let report = fixture.text(&stored);
+    assert_eq!(report.problems, Vec::new());
+    assert!(
+        report.text.lines().count() > stored.lines().count(),
+        "{}",
+        report.text
+    );
+    for kept in ["// head", "// tail", "\"https://a  b.example\""] {
+        assert!(report.text.contains(kept), "{kept}: {}", report.text);
+    }
+    assert_eq!(
+        parsed(&report.text).unwrap().to_json().unwrap(),
+        parsed(&stored).unwrap().to_json().unwrap(),
+    );
+    assert_eq!(fixture.text(&report.text).text, report.text);
+}
+
 #[test]
 fn choices_are_written_and_read_back_as_given() {
     let fixture = fixture();

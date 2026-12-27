@@ -64,6 +64,18 @@ const nextConfig: NextConfig = {
       "./node_modules/@excalidraw/excalidraw/dist/prod/fonts/**/*",
     ],
   },
+  // Every screen of the console is behind a sign-in, or is a published
+  // page that is not offered to search engines (ADR-0299), so no answer
+  // of this origin is indexed. It has no `robots.txt`: a crawler that
+  // may not fetch a page never reads this header.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+      },
+    ];
+  },
   // The pages that draw the addresses of the menu's upper group
   // (ADR-0399). They are rewritten here and not in `proxy.ts`: a
   // proxy's rewrite is an absolute URL on the server's own host name,

@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { env } from "@/env";
-import { LOCALE_HEADER, localeOfPath } from "@/lib/locale";
+import {
+  ADDRESS_LOCALE_HEADER,
+  LOCALE_HEADER,
+  localeOfPath,
+  namedAddress,
+} from "@/lib/locale";
 import { logRoutesOfFailedProxies } from "@/lib/proxy-log";
 
 // The proxy is loaded before the first request it can hand on.
@@ -25,6 +30,10 @@ logRoutesOfFailedProxies(
  * names (ADR-0361), passed on as a request header the root layout reads
  * for `<html lang>`; the answer varies with `Accept-Language`, so a cache
  * keeps one copy per language.
+ *
+ * `/en`, `/ko` and the same below them are in the language they name,
+ * whatever the browser asks for (ADR-0443); next.config.ts answers them
+ * with the page without the prefix.
  *
  * It runs when the request arrives, so the console's and the
  * backend's addresses are the deployment's and not the build's.
@@ -51,8 +60,12 @@ export function proxy(request: NextRequest) {
     LOCALE_HEADER,
     localeOfPath(pathname, request.headers.get("accept-language")),
   );
+  // The proxy alone says what an address names, never the request.
+  sent.delete(ADDRESS_LOCALE_HEADER);
+  const named = namedAddress(pathname);
+  if (named) sent.set(ADDRESS_LOCALE_HEADER, named.locale);
   const response = NextResponse.next({ request: { headers: sent } });
-  response.headers.append("Vary", "Accept-Language");
+  if (!named) response.headers.append("Vary", "Accept-Language");
   return response;
 }
 

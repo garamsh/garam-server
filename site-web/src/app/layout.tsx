@@ -10,7 +10,9 @@ import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 import { THEME_SCRIPT } from "@garam/design/lib/theme";
 
+import { env } from "@/env";
 import { readLocale } from "@/lib/locale-server";
+import { PITCH } from "@/lib/pitch";
 import { NewVersion } from "./_components/new-version";
 import "@garam/design/styles/globals.css";
 import "@/styles/primary.css";
@@ -39,10 +41,14 @@ const pretendardLatin = localFont({
 });
 
 /** Head metadata for every route that does not set its own. */
-export const metadata: Metadata = {
-  title: "garam",
-  description: "Make bots on your PC and work together with them.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    // What makes a page's canonical address and share picture absolute.
+    metadataBase: new URL(env.GARAM_SITE_URL),
+    title: "garam",
+    description: PITCH[await readLocale()],
+  };
+}
 
 /**
  * The document itself: the root layout owns `<html>` and `<body>`. The

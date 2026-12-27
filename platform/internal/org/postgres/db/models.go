@@ -21,7 +21,7 @@ type Group struct {
 }
 
 type Invitation struct {
-	Token      string
+	TokenHash  string
 	OrgGrn     string
 	Role       string
 	CreatedBy  string

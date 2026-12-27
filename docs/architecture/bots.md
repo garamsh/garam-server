@@ -117,6 +117,12 @@ connector is `garamsh/garam-bot-operator`'s interface
   model route. It is shown and decides nothing. A declared bot's
   carries no time, being read as it stands. A bot record carries none,
   since no declaration is of its identifier.
+- **A new bot's engine is the server's setting, written into its
+  declaration**
+  ([ADR-0437](./adr/0437-the-engine-a-new-bot-is-made-with-is-the-servers-setting-and-is-written-into-its-declaration.md)):
+  one that names none is stored with `GARAM_DEFAULT_BOT_ENGINE`,
+  `claude-code` where unset, and the model routes answer the same as
+  `defaultEngine`. No bot that exists is given one.
 - **No plan and no limit counted in bot run time**
   ([ADR-0326](./adr/0326-garam-has-no-plan-or-limit-counted-in-bot-run-time.md)).
   garam counts no bot hours, keeps no limit and no plan, and flags no

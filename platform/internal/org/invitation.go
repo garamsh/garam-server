@@ -25,7 +25,10 @@ func (id InvitationID) String() string { return uuid.UUID(id).String() }
 // they are exported and whatever restores a row does it from outside
 // this package (ADR-0069).
 type Invitation struct {
-	ID           InvitationID
+	ID InvitationID
+	// Token is the bearer value itself, which the store keeps only the
+	// hash of (ADR-0439): an invitation read by its token carries it,
+	// and a listed one carries none.
 	Token        string
 	Organization grn.GRN
 	Role         Role

@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam/lib/errorx"
@@ -160,6 +161,8 @@ type Bot struct {
 	InstanceName string
 	// Declared is the object its declaration holds.
 	Declared json.RawMessage
+	// Look is how a person chose to draw it, none where nobody did.
+	Look botlook.Look
 }
 
 // Settings is what a person changes of one of their chats; a nil field

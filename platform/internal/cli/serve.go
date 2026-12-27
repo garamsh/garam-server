@@ -307,6 +307,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	defaultEngine, err := bot.ParseEngine(envOr(envDefaultBotEngine, ""))
+	if err != nil {
+		return errorx.Wrap(err, string(envDefaultBotEngine))
+	}
 	own, err := ownHosts()
 	if err != nil {
 		return err
@@ -330,11 +334,12 @@ func serveAPI(cmd *cobra.Command) error {
 		decisions,
 		NewAuthorityService(pool, decisions),
 		api.Config{
-			SessionTTL:   ttl,
-			CookieSecure: cookieSecure,
-			TokenURL:     tokenURL,
-			OwnHosts:     own,
-			Deployments:  deployments,
+			SessionTTL:    ttl,
+			CookieSecure:  cookieSecure,
+			TokenURL:      tokenURL,
+			OwnHosts:      own,
+			Deployments:   deployments,
+			DefaultEngine: defaultEngine,
 			// The app store below, which WithApps takes too.
 			Installations: apps,
 			Connection:    connection,

@@ -73,6 +73,9 @@ type Config struct {
 	// process reads at once, which the composition root keeps under the
 	// database pool's size. Zero is as many as one request reads.
 	OrgReadsAtOnce int
+	// DefaultEngine is the engine a new bot is made with where its maker
+	// names none, which bot.ParseEngine read. Empty is bot.DefaultEngine.
+	DefaultEngine string
 }
 
 // Server implements apigen.ServerInterface.
@@ -240,6 +243,12 @@ type Server struct {
 
 // Compile-time check that Server satisfies the generated interface.
 var _ apigen.ServerInterface = (*Server)(nil)
+
+// defaultEngine is the engine a new bot is made with where its maker
+// names none.
+func (s *Server) defaultEngine() string {
+	return cmp.Or(s.cfg.DefaultEngine, bot.DefaultEngine)
+}
 
 // NewServer constructs the API server. providers are keyed by their
 // Name; unknown provider paths 404 without the providers knowing.

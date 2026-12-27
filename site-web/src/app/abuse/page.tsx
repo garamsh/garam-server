@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-export const metadata: Metadata = {
+import { pageMetadata } from "@/lib/page-metadata";
+
+export const metadata: Metadata = pageMetadata({
+  path: "/abuse",
+  locale: "en",
   title: "Report abuse — garam",
   description: "How to report phishing, malware or other abuse on garam.run.",
-};
+});
 
 /**
  * The abuse contact for `garam.run`, the domain that serves what garam's

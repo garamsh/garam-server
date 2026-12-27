@@ -319,7 +319,9 @@ fails without them:
   to the other: the site sends every address under `/console` to the
   console, and the console names its own origin to the issuer, whose
   web client it is, by `site.consoleUrl` rendered on it as
-  `GARAM_CONSOLE_URL` (garam ADR-0340). Both are read when a request
+  `GARAM_CONSOLE_URL` (garam ADR-0340). `web.siteUrl` is rendered on
+  the site too, which writes its canonical addresses and `sitemap.xml`
+  under it. Both are read when a request
   arrives, so the published images name no deployment's hosts.
 - `site.releasesUrl` and `site.signingKeyFingerprint` — where the
   download page reads the release list from (the release storage's
@@ -667,7 +669,9 @@ what comes before turning it on is in
 `docs/architecture/deployment-needs.md` §Turning on sign-up with an
 address. `api.accountDeletion` lets a person ask for their account to be
 deleted (garam ADR-0420), in the api and the console, and is off until
-the privacy policy is published.
+the privacy policy is published. `api.defaultBotEngine` names the engine
+a new bot is made with where its maker names none; empty is
+`claude-code` (ADR 0437).
 
 `cluster/key-material.sh <new-directory>`, beside this chart, produces
 the five rows it is named for as files, and nothing else. It needs

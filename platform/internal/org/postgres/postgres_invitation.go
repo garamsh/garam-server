@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -31,7 +32,7 @@ func (s *Store) CreateInvitation(ctx context.Context, inv *org.Invitation) error
 		}
 		err := db.New(tx).CreateInvitation(ctx, db.CreateInvitationParams{
 			ID:        invitationID(inv.ID),
-			Token:     inv.Token,
+			TokenHash: app.HashSecret(inv.Token),
 			OrgGrn:    inv.Organization.String(),
 			Role:      string(inv.Role),
 			CreatedBy: inv.CreatedBy.String(),
@@ -46,11 +47,11 @@ func (s *Store) CreateInvitation(ctx context.Context, inv *org.Invitation) error
 // GetInvitation returns the Invitation with the given token, or
 // ErrInvitationNotFound.
 func (s *Store) GetInvitation(ctx context.Context, token string) (*org.Invitation, error) {
-	row, err := s.q.GetInvitation(ctx, token)
+	row, err := s.q.GetInvitation(ctx, app.HashSecret(token))
 	if err != nil {
 		return nil, pgxerr.Classify(err, "get invitation", org.ErrInvitationNotFound, nil)
 	}
-	return rowToInvitation(row)
+	return presented(row, token)
 }
 
 // ListPendingInvitations returns the org's Invitations that can still
@@ -134,7 +135,7 @@ func (s *Store) AcceptInvitation(ctx context.Context, token string, userGRN grn.
 	q := s.q.WithTx(tx)
 	now := time.Now().UTC()
 	row, err := q.AcceptInvitation(ctx, db.AcceptInvitationParams{
-		Token:      token,
+		TokenHash:  app.HashSecret(token),
 		AcceptedBy: pgtype.Text{String: userGRN.String(), Valid: true},
 		AcceptedAt: pgxtype.Timestamptz(now),
 	})
@@ -144,7 +145,7 @@ func (s *Store) AcceptInvitation(ctx context.Context, token string, userGRN grn.
 	if err != nil {
 		return nil, pgxerr.Classify(err, "accept invitation", nil, nil)
 	}
-	inv, err := rowToInvitation(row)
+	inv, err := presented(row, token)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +176,7 @@ func (s *Store) ClaimInvitation(ctx context.Context, token string) (*org.Invitat
 	now := time.Now().UTC()
 	row, err := s.q.ClaimInvitation(ctx, db.ClaimInvitationParams{
 		ClaimedAt: pgxtype.Timestamptz(now),
-		Token:     token,
+		TokenHash: app.HashSecret(token),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, unclaimable(ctx, s.q, "claim invitation", token, now)
@@ -183,7 +184,7 @@ func (s *Store) ClaimInvitation(ctx context.Context, token string) (*org.Invitat
 	if err != nil {
 		return nil, pgxerr.Classify(err, "claim invitation", nil, nil)
 	}
-	return rowToInvitation(row)
+	return presented(row, token)
 }
 
 // CompleteInvitationClaim records userGRN as the claimed Invitation's
@@ -191,7 +192,7 @@ func (s *Store) ClaimInvitation(ctx context.Context, token string) (*org.Invitat
 func (s *Store) CompleteInvitationClaim(ctx context.Context, inv *org.Invitation, userGRN grn.GRN) error {
 	n, err := s.q.CompleteInvitationClaim(ctx, db.CompleteInvitationClaimParams{
 		AcceptedBy: pgtype.Text{String: userGRN.String(), Valid: true},
-		Token:      inv.Token,
+		TokenHash:  app.HashSecret(inv.Token),
 		ClaimedAt:  pgxtype.Timestamptz(inv.AcceptedAt),
 	})
 	return claimRows(n, err, "complete invitation claim")
@@ -229,7 +230,7 @@ func hashBytes(h *mail.Hash) []byte {
 // ReleaseInvitationClaim returns a claimed Invitation to pending.
 func (s *Store) ReleaseInvitationClaim(ctx context.Context, inv *org.Invitation) error {
 	n, err := s.q.ReleaseInvitationClaim(ctx, db.ReleaseInvitationClaimParams{
-		Token:     inv.Token,
+		TokenHash: app.HashSecret(inv.Token),
 		ClaimedAt: pgxtype.Timestamptz(inv.AcceptedAt),
 	})
 	return claimRows(n, err, "release invitation claim")
@@ -257,7 +258,7 @@ func claimRows(n int64, err error, op string) error {
 // ran and released since, by a holder whose own request failed: the
 // claim lost that race and is refused as spent, which is what it met.
 func unclaimable(ctx context.Context, q *db.Queries, op, token string, now time.Time) error {
-	row, err := q.GetInvitation(ctx, token)
+	row, err := q.GetInvitation(ctx, app.HashSecret(token))
 	if err != nil {
 		return pgxerr.Classify(err, op, org.ErrInvitationNotFound, nil)
 	}
@@ -269,6 +270,17 @@ func unclaimable(ctx context.Context, q *db.Queries, op, token string, now time.
 		return org.ErrInvitationExpired
 	}
 	return org.ErrInvitationAccepted
+}
+
+// presented is the Invitation row holds, carrying the token it was
+// found by.
+func presented(row db.Invitation, token string) (*org.Invitation, error) {
+	inv, err := rowToInvitation(row)
+	if err != nil {
+		return nil, err
+	}
+	inv.Token = token
+	return inv, nil
 }
 
 func rowToInvitation(row db.Invitation) (*org.Invitation, error) {
@@ -286,7 +298,6 @@ func rowToInvitation(row db.Invitation) (*org.Invitation, error) {
 	}
 	inv := &org.Invitation{
 		ID:           org.InvitationID(row.ID.Bytes),
-		Token:        row.Token,
 		Organization: og,
 		Role:         role,
 		CreatedBy:    cb,

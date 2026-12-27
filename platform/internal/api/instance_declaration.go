@@ -6,6 +6,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -113,6 +114,12 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 	}
 	object := body.Object
 	if creating {
+		// A new bot that names no engine is made with the server's, and
+		// the declaration says so from then on (garam-server ADR-0437).
+		if object, err = bot.WithDefaultHarness(object, s.defaultEngine()); err != nil {
+			writeError(w, err)
+			return
+		}
 		// An organization's new bot reaches its model by a key unless
 		// it names a subscription (garam-bot ADR 0097 decision 4).
 		if object, err = bot.WithDefaultAgentAuth(g, object); err != nil {
@@ -222,4 +229,51 @@ func declarationToAPI(d bot.Declaration) apigen.Declaration {
 		CreatedAt:  d.CreatedAt,
 		UpdatedAt:  d.UpdatedAt,
 	}
+}
+
+// SetDeclaredBotLook records how a declared bot is drawn (ADR-0438),
+// for whoever may write its declaration: iam:bot.place on its instance.
+// The declaration itself is not written.
+func (s *Server) SetDeclaredBotLook(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, botID apigen.BotSlug) {
+	u, stores, err := s.appCall(r, orgSlug, org.ActionBotRead)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var req apigen.BotLook
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	look, err := lookFromAPI(&req)
+	if err == nil {
+		err = look.Check()
+	}
+	// A body with no colour is no look, and none cannot be kept.
+	if err == nil && look.IsZero() {
+		err = botlook.ErrInvalid
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if stores.declarations == nil {
+		writeError(w, errorx.New(errorx.KindUnavailable, "declarations are not configured"))
+		return
+	}
+	g := bot.BotGRN(orgSlug, botID)
+	place, err := stores.declarations.PlaceOfDeclaredBot(r.Context(), orgGRN(orgSlug), g)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.authorizeOn(r, orgGRN(orgSlug), place, u, org.ActionBotPlace); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := stores.declarations.SetDeclaredBotLook(r.Context(), orgGRN(orgSlug), g, look); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, lookToAPI(look))
 }

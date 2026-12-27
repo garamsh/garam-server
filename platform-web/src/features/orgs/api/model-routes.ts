@@ -34,17 +34,27 @@ const ModelRouteParser = parserFor<ModelRoute>()(
 
 const ModelRouteListParser = parserFor<
   components["schemas"]["ModelRouteList"]
->()(z.object({ routes: z.array(ModelRouteParser) }));
+>()(
+  z.object({
+    routes: z.array(ModelRouteParser),
+    defaultEngine: z.string().optional(),
+  }),
+);
 
-/** The model routes the organization's clusters last reported. */
+/**
+ * The model routes the organization's clusters last reported, and beside
+ * them the engine garam makes a new bot with (garam-server ADR-0437).
+ */
 export async function listModelRoutes(
   org: string,
-): Promise<RefusableRead<ModelRoute[]>> {
+): Promise<RefusableRead<ModelRoute[]> & { defaultEngine?: string }> {
   const read = await refusableRead(
     garamFetchAuthenticated(
       `/orgs/${orgPath(org)}/model-routes`,
       ModelRouteListParser,
     ),
   );
-  return read.status === "ok" ? { status: "ok", data: read.data.routes } : read;
+  if (read.status !== "ok") return read;
+  const { routes, defaultEngine } = read.data;
+  return { status: "ok", data: routes, defaultEngine };
 }

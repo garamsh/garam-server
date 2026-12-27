@@ -431,7 +431,7 @@ func TestPasswordSignIn_RoundTripAgainstPostgres(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, p,
 		"SELECT count(*) FROM org_members WHERE user_grn = $1", accountOf(t, p, "alice")))
 	assert.Equal(t, 1, countRows(t, p,
-		"SELECT count(*) FROM invitations WHERE token = $1 AND accepted_at IS NOT NULL", token))
+		"SELECT count(*) FROM invitations WHERE token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex') AND accepted_at IS NOT NULL", token))
 
 	accepted := post("/v1/auth/password/login", fmt.Sprintf(`{"username":"alice","password":%q}`, integrationPassword))
 	require.Equal(t, http.StatusOK, accepted.Code, accepted.Body.String())

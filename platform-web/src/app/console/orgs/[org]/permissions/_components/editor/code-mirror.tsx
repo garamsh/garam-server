@@ -95,15 +95,18 @@ export default function CodeMirror({
   invalid,
   describedBy,
   label,
+  readOnly = false,
 }: {
   value: string;
-  onChange: (text: string) => void;
+  onChange?: (text: string) => void;
   faultLines: readonly number[];
   /** Whether the service refused the text. */
   invalid: boolean;
   /** The element saying what is wrong with it. */
   describedBy?: string;
   label: string;
+  /** The text is shown and takes no edit. */
+  readOnly?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
@@ -128,21 +131,24 @@ export default function CodeMirror({
           marked,
           look,
           refused.of([]),
+          EditorState.readOnly.of(readOnly),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({
             "aria-label": label,
             "aria-multiline": "true",
             spellcheck: "false",
+            ...(readOnly && { "aria-readonly": "true" }),
           }),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) change.current(update.state.doc.toString());
+            if (update.docChanged)
+              change.current?.(update.state.doc.toString());
           }),
         ],
       }),
     });
     view.current = made;
     return () => made.destroy();
-  }, [label, refused]);
+  }, [label, readOnly, refused]);
 
   // Text the service wrote replaces what is typed.
   useEffect(() => {

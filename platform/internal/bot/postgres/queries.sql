@@ -348,3 +348,11 @@ WHERE org_grn = $1 AND period = date_trunc('month', now() AT TIME ZONE 'UTC')::d
     AND bot_is('grn:' || grn_id(org_grn) || '/iam/bot/' || bot_id, 'declared')
 GROUP BY bot_id, route, model
 ORDER BY bot_id, route, model;
+
+-- name: GetDeclaredBotPlace :one
+-- The instance a declared bot of the organization is on.
+SELECT instance_grn::text FROM placed_bots WHERE org_grn = @org_grn::text AND grn = @grn::text;
+
+-- name: PutDeclaredBotLook :exec
+INSERT INTO bot_looks (grn, org_grn, look) VALUES (@grn, @org_grn, @look)
+ON CONFLICT (grn) DO UPDATE SET look = EXCLUDED.look;
