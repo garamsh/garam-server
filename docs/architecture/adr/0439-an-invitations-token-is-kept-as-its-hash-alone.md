@@ -35,11 +35,14 @@
 
 - garam cannot show or mail a pending invitation's link again. An
   administrator revokes it and invites anew.
-- Rolling the migration back cannot give a token back. It deletes the
+- The column is renamed, so a Pod of the release before this one, still
+  serving for the one or two minutes of a rollout after the migration
+  has run, fails on invitations and on the organization's history
+  screen. It writes no wrong value.
+- Returning to the release before this one takes running the down
+  migration as well. That cannot give a token back: it deletes the
   pending invitations, which have to be issued again, and keeps the
   accepted ones.
-- A release from before this decision, still serving while the
-  migration has run, reads and writes no invitation.
 
 ## Alternatives considered
 

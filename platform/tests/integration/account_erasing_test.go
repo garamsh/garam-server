@@ -550,7 +550,7 @@ func TestMigration000221_GoesDownPastWhoWasErased(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(p.Close)
 	execSQL(t, p, `INSERT INTO orgs (grn, name, created_at, updated_at) VALUES ('grn:root/iam/org/acme', 'Acme', now(), now())`)
-	const invite = `INSERT INTO invitations (token_hash, org_grn, role, created_by, created_at, expires_at)
+	const invite = `INSERT INTO invitations (token, org_grn, role, created_by, created_at, expires_at)
 		VALUES ($1, 'grn:root/iam/org/acme', 'member', 'gone', now(), now() + interval '1 hour')`
 	execSQL(t, p, invite, "before")
 	execSQL(t, p, `INSERT INTO audit_account_events (subject_grn, change) VALUES ('gone', 'deleted')`)
