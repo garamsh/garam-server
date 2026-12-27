@@ -210,7 +210,7 @@ sensitive() {
 	platform-web/src/*.tsx | platform-web/src/*.css | platform-web/src/*messages.* | platform-web/src/lib/messages/*) return 1 ;;
 	site-web/src/*.tsx | site-web/src/*.css | site-web/src/*messages.* | */panel-keys.ts) return 1 ;;
 	# The pipeline, the releases and what runs them.
-	.github/* | tooling/* | makefile | */makefile | *.mk | go.work | */tooling/*) return 0 ;;
+	.github/* | tooling/* | makefile | */makefile | *.mk | go.work | */tooling/* | docker-bake.hcl) return 0 ;;
 	# Shipped shapes: the APIs, the protocols, stored formats and charts.
 	platform/api/* | lib/policy-sdk-go/* | *.proto | *.sql | *schema* | deploy/charts/*) return 0 ;;
 	# Data removed or moved.
