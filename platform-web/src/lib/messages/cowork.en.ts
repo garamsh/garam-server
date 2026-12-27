@@ -73,6 +73,7 @@ export const coworkEn = {
   "cowork.room.messages": "Messages",
   "cowork.room.empty": "Nothing said yet.",
   "cowork.room.unread": "The messages could not be read.",
+  "cowork.tree.unread": "The pages around this one could not be read.",
   "cowork.version": "Version {version}",
   "cowork.refused": "That could not be saved. Check what you wrote.",
   "cowork.type.page": "Page",

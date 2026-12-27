@@ -55,10 +55,9 @@ describe("the line about new terms", () => {
   it("says the day and links the texts to come, in Korean", async () => {
     render(await draw());
 
+    // The month and the day, and no year.
     expect(
-      screen.getByText("약관과 개인정보 처리방침이 2027년 1월 4일에 바뀝니다", {
-        exact: false,
-      }),
+      screen.getByText("약관과 개인정보 처리방침이 1월 4일에 바뀝니다."),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "새 약관" })).toHaveAttribute(
       "href",
@@ -78,10 +77,7 @@ describe("the line about new terms", () => {
     render(await draw());
 
     expect(
-      screen.getByText(
-        "The terms and the privacy policy change on January 4, 2027",
-        { exact: false },
-      ),
+      screen.getByText("The terms and the privacy policy change on January 4."),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "New terms" })).toHaveAttribute(
       "href",

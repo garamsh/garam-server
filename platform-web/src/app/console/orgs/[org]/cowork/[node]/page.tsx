@@ -116,10 +116,12 @@ async function view(
       read.status === "ok" && read.data.pages.some((pin) => pin.id === id),
   );
   const teams = later(lookupCoworkTeams(org), []);
-  const [found, tree, permissions, people, timeZone, tasks, comments] =
+  // The tree is by far the slowest read here, and the page's words need
+  // none of it, so the screen does not wait for it.
+  const treeRead = later(lookupCoworkPageTree(org), UNREAD);
+  const [found, permissions, people, timeZone, tasks, comments] =
     await Promise.all([
       lookupCoworkPage(org, id),
-      lookupCoworkPageTree(org),
       checkPermissions(org, { write: { action: "iam:document.write" } }),
       beside(lookupCoworkPeople(org), []),
       readTimeZone(),
@@ -132,11 +134,13 @@ async function view(
       {body}
     </div>
   );
-  if (found.status === "unreachable" || tree.status === "unreachable") {
+  // Behind a page on show, a tree that was not read keeps what is there.
+  const held = behind ? await treeRead : null;
+  if (found.status === "unreachable" || held?.status === "unreachable") {
     if (behind) return null;
     return said(<ApiUnreachable subject={t("cowork.subject")} />);
   }
-  if (found.status === "forbidden" || tree.status === "forbidden") {
+  if (found.status === "forbidden" || held?.status === "forbidden") {
     return said(
       <>
         <Refused />
@@ -161,12 +165,20 @@ async function view(
     kind === "chat_room"
       ? await beside(lookupCoworkRoomMessages(org, id), UNREAD)
       : null;
+  // The page above gives this one its properties: they are not to move
+  // in under the words once the tree comes.
+  const above = found.data.parent
+    ? await beside(lookupCoworkPage(org, found.data.parent), UNREAD)
+    : null;
   return (
     <CoworkScreen
       key={id}
       org={org}
       page={found.data}
-      tree={tree.status === "ok" ? tree.data.pages : []}
+      tree={treeRead.then((read) =>
+        read.status === "ok" ? read.data.pages : null,
+      )}
+      near={above?.status === "ok" ? [above.data] : []}
       people={people}
       teams={teams}
       timeZone={timeZone}

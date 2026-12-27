@@ -97,17 +97,14 @@ test.describe("email accounts", () => {
   }) => {
     await signUp(page, newPerson());
 
-    // The console sends it to the site, on the sign-in that just began.
+    // Where a way is connected and disconnected from.
     await page.goto(`${CONSOLE_URL}/console/settings/profile`);
-    await page.getByRole("link", { name: "Change sign-in methods" }).click();
-
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Sign-in methods" }),
-    ).toBeVisible();
-    await expect(page.getByRole("listitem")).toHaveText(["Email"]);
-    await expect(
-      page.getByText("The only method cannot be disconnected."),
-    ).toBeVisible();
+    const ways = page.getByRole("region", { name: "Sign-in methods" });
+    // A way the account holds says when it was added.
+    const held = ways.getByRole("listitem").filter({ hasText: "Added" });
+    await expect(held).toHaveCount(1);
+    await expect(held).toContainText("Email and password");
+    await expect(ways.getByRole("link", { name: "Disconnect" })).toHaveCount(0);
     expect(await axeViolations(page)).toEqual([]);
   });
 
