@@ -27,7 +27,7 @@ func (s *Store) PutPush(
 		if err := heldAs(ctx, q, owner, session, id); err != nil {
 			return err
 		}
-		if err := isPhone(ctx, q, owner, id, op); err != nil {
+		if err := isPhone(ctx, q, owner, id, op, device.ErrPushRefused); err != nil {
 			return err
 		}
 		// Registrations of one token go one at a time, and every row one
@@ -59,7 +59,7 @@ func (s *Store) DeletePush(ctx context.Context, owner grn.GRN, session string, i
 		if err := heldAs(ctx, q, owner, session, id); err != nil {
 			return err
 		}
-		if err := isPhone(ctx, q, owner, id, op); err != nil {
+		if err := isPhone(ctx, q, owner, id, op, device.ErrPushRefused); err != nil {
 			return err
 		}
 		err := q.DeletePushToken(ctx, db.DeletePushTokenParams{OwnerGrn: owner.String(), DeviceID: id[:]})
@@ -67,13 +67,14 @@ func (s *Store) DeletePush(ctx context.Context, owner grn.GRN, session string, i
 	})
 }
 
-func isPhone(ctx context.Context, q *db.Queries, owner grn.GRN, id remote.Hash, op string) error {
+// isPhone answers otherwise where owner's device id is no phone.
+func isPhone(ctx context.Context, q *db.Queries, owner grn.GRN, id remote.Hash, op string, otherwise error) error {
 	row, err := q.GetPresentDevice(ctx, db.GetPresentDeviceParams{OwnerGrn: owner.String(), DeviceID: id[:]})
 	if err != nil {
 		return pgxerr.Classify(err, op, device.ErrUnknownDevice, nil)
 	}
 	if remote.Kind(row.Kind) != remote.KindPhone {
-		return device.ErrPushRefused
+		return otherwise
 	}
 	return nil
 }

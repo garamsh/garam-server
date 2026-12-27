@@ -76,6 +76,17 @@ garam-server holds.
 - A process holds a bounded number of streams, of one account and of all;
   `internal/api` is authoritative for the numbers. An announcement waits
   for no stream.
+- A phone's notification extension reads with a reader token, which
+  its own session opens: one for a phone, kept as a hash, and gone by the
+  trigger that forgets a push token. It reads the newest of what waits and
+  came with an ask to wake the phone, and no other route takes it. It
+  reads only while the phone's session can still be used and its account
+  is not closing. `internal/device` is authoritative for its bounds, which
+  the database counts, for every process at once. The reads of a minute
+  are counted in a fixed window, so twice the bound can fall within one
+  minute across two of them. It is bound to no key:
+  whoever takes it learns how many sealed envelopes wait, how large and
+  when, and between which devices of which account, and opens none.
 - Where the switch is off, the routes are not registered, so their paths
   answer as any that does not exist. The routes are those of garam's
   `api/openapi.yaml`, which is authoritative for them.

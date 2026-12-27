@@ -28,6 +28,10 @@ export const consoleEn = {
   "console.password.length": "The new password must be 15 to 128 characters.",
   "console.password.none": "This account has no password.",
   "console.password.tooMany": "Too many attempts. Try again later.",
+  "console.ways.emailPassword": "Email and password",
+  "console.ways.connect": "Connect",
+  "console.ways.disconnect": "Disconnect",
+  "console.ways.addedOn": "Added {date}",
 
   // Deleting the account, at the end of that page (garam ADR-0420).
   "console.deletion.button": "Delete account",

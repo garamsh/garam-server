@@ -100,7 +100,7 @@ func TestMyDeletion_IsAskedForAndTakenBack(t *testing.T) {
 	cookie := f.sessionCookieFor(t, "ada", "Ada")
 
 	before := decodeBody[apigen.AccountDeletion](t, f.do(t, "GET", "/me/deletion", "", cookie))
-	assert.Equal(t, apigen.AccountDeletion{Nickname: "Ada", HandOver: []apigen.OwnedOrganization{}, Connections: 2}, before)
+	assert.Equal(t, apigen.AccountDeletion{Nickname: "Ada", HandOver: []apigen.OwnedOrganization{}, Connections: 2, Offered: true}, before)
 
 	rec := f.do(t, "PUT", "/me/deletion", "", cookie)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -137,6 +137,7 @@ func TestRequestMyDeletion_WhereItIsOff(t *testing.T) {
 	}
 	assert.Zero(t, accounts.asked)
 	assert.Equal(t, http.StatusOK, f.do(t, "GET", "/me", "", cookie).Code)
+	assert.False(t, decodeBody[apigen.AccountDeletion](t, f.do(t, "GET", "/me/deletion", "", cookie)).Offered)
 
 	f.server.WithAccountDeletion(true)
 	f.sessions.byID[cookie.Value].SignedInAt = time.Now()
@@ -354,7 +355,8 @@ func TestAccountErasing_IsNotSignedInTo(t *testing.T) {
 // TestAccountClosing_ReachesNoOtherRoute calls every operation of the
 // specification with the session of an account being deleted: each that
 // takes a session refuses it as closing, but the three on the deletion and
-// signing out. What a bot alone calls finds no credential of a bot. The
+// signing out. What a bot alone calls finds no credential of a bot, and
+// a phone's notification extension no reader token. The
 // two of userinfo are the issuer's, whose tests hold them.
 func TestAccountClosing_ReachesNoOtherRoute(t *testing.T) {
 	f, _, slug := newReadCheckFixture(t)
@@ -378,7 +380,9 @@ func TestAccountClosing_ReachesNoOtherRoute(t *testing.T) {
 		rec := httptest.NewRecorder()
 		f.handler.ServeHTTP(rec, req)
 		ofBots := strings.Contains(op.Path, "/registered-bots/") || strings.Contains(op.Path, "/me/errands/")
-		if ofBots && rec.Code == http.StatusUnauthorized {
+		// A reader token is no session, and reads nothing of a closing
+		// account.
+		if (ofBots || op.ID == "listRemoteWaiting") && rec.Code == http.StatusUnauthorized {
 			continue
 		}
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"reason":"account_closing"`) {
