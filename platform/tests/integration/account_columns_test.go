@@ -182,6 +182,7 @@ bot_declaration_changes: instance_grn op declaration_id traceparent
 bot_declaration_heads: instance_grn
 bot_declaration_ids: id
 bot_declarations: id instance_grn kind namespace name traceparent
+bot_declarations_before_018: declaration_id spec_class spec_pool template_classes
 bot_enrollment_approvals: org_grn request_id placement audience_grn
     operation_ref bot_grn replaced_bot_grn name assignee_grn
     expected_assignee_grn
