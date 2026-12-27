@@ -59,13 +59,20 @@
    sign-out address with the value. After the sign-out the browser is
    sent there, and the chat server spends the value with the cookie it
    holds. Only a value made for that cookie's session makes it answer
-   `Clear-Site-Data` for storage and cookies; any other request deletes
-   nothing.
+   `Clear-Site-Data` for `storage` alone and expire its cookie by
+   `Set-Cookie`; any other request deletes nothing.
+   - It then sends the browser to the sign-in address it is configured
+     with, and to no address a request gave.
+   - The sign-out at the console or the site is done before the browser
+     is sent, so a chat server that does not answer holds nothing open.
+     The keys left in the browser are then deleted when the chat is next
+     opened, by the rules of ADR-0457.
 7. **The hashes of each release are published and compared daily.** The
    release builds the files twice, refuses a difference, and attaches
    the list of their SHA-256 to the GitHub release. A daily run reads
    the deployed origin and fails where what is served is no release's
-   list.
+   list. It is a GitHub Actions run of this repository, and the PM reads
+   its failure as one on `dev`.
 8. **None of it is rendered unless it is asked for.** The chart's chat
    server is off at first, needs `api.remoteDevices`, and has no address
    of its own to fall back on.
@@ -86,9 +93,9 @@
 ## Consequences
 
 - One more deployment, image and hostname for who turns it on.
-- `Clear-Site-Data` for cookies clears them for the registrable domain,
-  so the site and the console lose theirs, which the sign-out ends
-  anyway.
+- `Clear-Site-Data` names no `cookies`: it would clear those of the
+  whole registrable domain, and so end the sign-ins of every other
+  service under it.
 - The specification in garam gains the operation that gives the value
   and the one that spends it.
 
