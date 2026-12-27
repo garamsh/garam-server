@@ -53,9 +53,14 @@ func (s *Store) Leavings(ctx context.Context, owner grn.GRN) ([]remote.Signed, e
 	if err != nil {
 		return nil, pgxerr.Classify(err, "list leavings", nil, nil)
 	}
+	return signed(rows), nil
+}
+
+// signed is the documents of rows as they were signed.
+func signed(rows []db.ListReleasedLeavingsRow) []remote.Signed {
 	leavings := make([]remote.Signed, len(rows))
 	for i, row := range rows {
 		leavings[i] = remote.Signed{Document: row.Document, Signature: row.Signature}
 	}
-	return leavings, nil
+	return leavings
 }
