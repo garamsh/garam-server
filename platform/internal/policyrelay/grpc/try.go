@@ -2,6 +2,7 @@ package grpc
 
 import (
 	"context"
+	"slices"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
 	feedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
@@ -125,7 +126,14 @@ func (c *Client) Test(
 	if len(result.Problems) > 0 {
 		return result, nil
 	}
-	for _, a := range resp.GetAnswers() {
+	answers := resp.GetAnswers()
+	if !slices.EqualFunc(answers, test.Actions, func(a *policyv1.PermissionAnswer, action string) bool {
+		return a.GetAction() == action
+	}) {
+		return policyrelay.PermissionResult{}, errorx.New(errorx.KindInternal,
+			"the policy service did not answer the actions asked about")
+	}
+	for _, a := range answers {
 		answer, err := answerOf(a, test.Draft != nil)
 		if err != nil {
 			return policyrelay.PermissionResult{}, err

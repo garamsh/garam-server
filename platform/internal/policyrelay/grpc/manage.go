@@ -11,9 +11,6 @@ import (
 
 // Rename gives the policy another name.
 func (c *Client) Rename(ctx context.Context, w policyrelay.Write, name string) error {
-	if err := personWrote(w.ID); err != nil {
-		return err
-	}
 	writer, err := subject(w.Writer)
 	if err != nil {
 		return err
@@ -28,9 +25,6 @@ func (c *Client) Rename(ctx context.Context, w policyrelay.Write, name string) e
 
 // Deactivate takes the policy out of what decides.
 func (c *Client) Deactivate(ctx context.Context, w policyrelay.Write) error {
-	if err := personWrote(w.ID); err != nil {
-		return err
-	}
 	writer, err := subject(w.Writer)
 	if err != nil {
 		return err
@@ -43,10 +37,12 @@ func (c *Client) Deactivate(ctx context.Context, w policyrelay.Write) error {
 	return relayed(err)
 }
 
-// personWrote refuses a policy the platform wrote. Its source writes it
-// again, so a name given or a deactivation would be undone without a
-// word the next time that happens.
-func personWrote(id string) error {
+// PersonWrote refuses a policy the platform wrote. Its source writes it
+// again, so a change made by hand would be undone without a word, and a
+// removal would leave that source believing in a policy that is gone.
+// The calls above send what they are given: the platform changes its
+// own policies through them.
+func (c *Client) PersonWrote(id string) error {
 	if managedBy(id) != "" {
 		return errorx.New(errorx.KindFailedPrecondition,
 			"the platform wrote this policy: it is changed where it comes from")

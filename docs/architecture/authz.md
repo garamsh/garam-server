@@ -1166,9 +1166,13 @@ for the role of a member, a group or a project and for a team's grant,
 installed connector was given. It is read off the identifier, whose
 prefixes the platform alone writes, so nothing is stored for it, and a
 policy a person wrote, named `p-`, has none. It decides nothing about
-what the policy allows. The platform refuses, 409, to rename or
-deactivate a policy that has one, before asking the service: its source
-writes it again, which would undo either without a word.
+what the policy allows. The platform refuses, 409, a person's new
+version, activation, rollback, deletion, rename or deactivation of a
+policy that has one, before asking the service: its source writes it
+again, which would undo a change without a word, and removes it, which a
+deletion by hand would leave undone. The platform's own writes, an
+install and an uninstall among them, go through the same client and are
+not refused.
 
 **A check stores nothing.** The policy service's `CheckPolicy` takes a
 permit's or guardrail's text, or choices, asks the right a write asks,
@@ -1192,15 +1196,18 @@ the check's bound
 at once.** `ListPolicies` asked for bodies carries each default
 version's body, when the policy changed and who wrote the version, to a
 reader of `iam:policy.read`, within the size a gRPC client takes, a
-document's access policy without its body. `RenamePolicy` and `DeactivatePolicy` ask what the
-kind's writes ask and refuse the platform's own; a deactivated policy is
-a draft with its versions. `TestPermissions` answers up to 20 actions
-for one person or bot on one resource by the stored policies, with a
-draft also as if it were in force, held and recorded as a trial is, and
-names the policies behind a decision to a reader of `iam:policy.read`.
-The platform relays them from `listIamPolicies`, `renameIamPolicy`,
+document's access policy without its body. `RenamePolicy` and
+`DeactivatePolicy` ask what the kind's writes ask and refuse the
+platform's own; a deactivated policy is a draft with its versions.
+`TestPermissions` answers up to 20 actions for one person or bot on one
+resource by the stored policies, with a draft also as if it were in
+force, held and recorded as a trial is, and names the policies behind a
+decision to a reader of `iam:policy.read`. An answer that does not name
+the actions asked, in their order, is an internal error. The platform
+relays them from `listIamPolicies`, `renameIamPolicy`,
 `deactivateIamPolicy` and `testPermissions`. A name a person gives a
-policy, at its creation or by a rename, is 1 to 100 characters. Each
+policy, at its creation or by a rename, is stored without the space
+around it, holds 1 to 100 characters and no control character. Each
 action a test asks counts as one against the check's bound. An answer
 keeps apart a caller who may not be told the policies, which carries no
 `policies`, from a denial no policy made, which carries an empty one

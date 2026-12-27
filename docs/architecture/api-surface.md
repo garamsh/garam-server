@@ -511,12 +511,13 @@ and not in the same place on every surface.
   `checkIamPolicy`, `tryIamPolicy` and `testPermissions`, the kind
   (`role-link`, `guardrail`, `permit`) in the body. The platform names
   the signed-in user as the writer and stores none of the body, so the
-  service's answer is the response:
-  403 for a writer it refuses (only an owner writes a permit), 400 for
-  an invalid body, 404 and 409 as it made them, 503 when it cannot be
-  reached, 504 when the call times out, and a write refused stores
-  nothing. The platform answers 400 itself for a role link it
-  derives from a membership. `listIamPolicies` is the service's read,
+  service's answer is the response: 403 for a writer it refuses (only an
+  owner writes a permit), 400 for an invalid body, 404 and 409 as it
+  made them, 503 when it cannot be reached, 504 when the call times out,
+  and a write refused stores nothing. The platform answers 400 itself
+  for a role link it derives from a membership. It answers 409 itself
+  for a change by hand to a policy the platform wrote, and 400 for a
+  name a policy may not take. `listIamPolicies` is the service's read,
   not filtered here, asked with each policy's body; `updatedBy` is empty
   where the service wrote with no writer. `listAuditRecords` takes a
   `policy` to keep to one policy's records, and `listOrgs` answers the
