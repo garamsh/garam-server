@@ -30,7 +30,6 @@ const NOT_DRAWN: ReadonlySet<SettingsRowId> = new Set([
   "stop-switch",
   "limits",
   "groups",
-  "may-do",
 ]);
 
 /**

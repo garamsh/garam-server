@@ -21,15 +21,14 @@ async function openTab(page: Page, name: string | RegExp): Promise<void> {
 }
 
 /**
- * Clicks a control that only works once React has hydrated it. A click
- * taken before then is dropped, not queued, so it is repeated until
- * what it opens is there.
+ * Clicks a control that only works once React has hydrated it, and
+ * waits for what it opens. It is clicked once: what it opens may wait
+ * on a navigation and a read, and the control is gone by then.
  */
-async function clickUntil(control: Locator, opened: Locator): Promise<void> {
-  await expect(async () => {
-    await control.click();
-    await expect(opened).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 15_000 });
+async function clickToOpen(control: Locator, opened: Locator): Promise<void> {
+  await expectHydrated(control.page());
+  await control.click();
+  await expect(opened).toBeVisible({ timeout: 15_000 });
 }
 
 /** The rule list's row of a rule, by its name. */
@@ -46,7 +45,7 @@ function code(page: Page): Locator {
 
 /** Opens the editor on its code. */
 async function writeCode(page: Page): Promise<void> {
-  await clickUntil(
+  await clickToOpen(
     page.getByRole("button", { name: "Code", exact: true }),
     code(page),
   );
@@ -143,7 +142,7 @@ test.describe("permissions", () => {
     // The platform's own rules stand in the same table.
     await expect(ruleRow(page, "role link owner")).toBeVisible();
 
-    await clickUntil(
+    await clickToOpen(
       page.getByRole("button", {
         name: "Deny project deletion",
         exact: true,
@@ -190,7 +189,7 @@ test.describe("permissions", () => {
     await expectHydrated(page);
     await expect(page.getByText("Draft", { exact: true })).toBeVisible();
 
-    await clickUntil(
+    await clickToOpen(
       page.getByRole("button", { name: "Apply", exact: true }),
       page.getByRole("alertdialog"),
     );
@@ -223,7 +222,7 @@ test.describe("permissions", () => {
   }) => {
     const base = `/console/orgs/${signedIn.orgSlug}/permissions`;
     await page.goto(base);
-    await clickUntil(
+    await clickToOpen(
       page.getByRole("button", { name: "Create rule" }),
       page.getByRole("heading", { level: 1, name: "Create rule" }),
     );
@@ -253,7 +252,7 @@ test.describe("permissions", () => {
     await expect(page.getByText("Draft", { exact: true })).toBeVisible();
     const policy = page.url().split("/").pop();
 
-    await clickUntil(
+    await clickToOpen(
       page.getByRole("button", { name: "Edit", exact: true }),
       page.getByRole("heading", { level: 1, name: "Edit Deny activation" }),
     );
@@ -270,7 +269,7 @@ test.describe("permissions", () => {
     // Stored, and not the one in use.
     await openTab(page, /^Versions/);
     await expect(page.getByRole("radio", { name: "v2" })).toBeVisible();
-    await clickUntil(
+    await clickToOpen(
       page.getByRole("button", { name: "Apply", exact: true }),
       page.getByRole("alertdialog"),
     );
@@ -343,7 +342,7 @@ test.describe("permissions", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions/${policy}`);
     await expectHydrated(page);
 
-    await clickUntil(
+    await clickToOpen(
       page.getByRole("button", { name: "More" }),
       page.getByRole("menuitem", { name: "Delete" }),
     );

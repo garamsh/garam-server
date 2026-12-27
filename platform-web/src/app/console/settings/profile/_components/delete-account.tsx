@@ -56,14 +56,16 @@ export function DeleteAccount({
     if (!next) window.history.replaceState(null, "", window.location.pathname);
   };
   return (
-    <div className="border-t pt-6">
-      <Button asChild variant="destructive">
+    <div className="flex justify-end border-t py-5">
+      <a
+        ref={button}
+        href={signIn}
+        className="text-sm text-danger underline underline-offset-4"
+      >
         {/* A route that answers with a redirect to the issuer, so no
             Link: the router would prefetch and follow it itself. */}
-        <a ref={button} href={signIn}>
-          {t("console.deletion.button")}
-        </a>
-      </Button>
+        {t("console.deletion.button")}
+      </a>
       {deleting !== null &&
         (deleting.handOver.length > 0 ? (
           <HandOverFirst
