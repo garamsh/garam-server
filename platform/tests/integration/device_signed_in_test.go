@@ -29,7 +29,7 @@ func TestDeviceSession_RefreshKeepsWhenItsPersonSignedIn(t *testing.T) {
 	first, err := authn.NewDeviceTokens(time.Now())
 	require.NoError(t, err)
 	signedIn := time.Now().Add(-time.Hour)
-	_, err = authnpg.NewAuthorizationCodeStore(p).OpenDevice(ctx, g, "mobile", key, "Ada's phone", signedIn, first)
+	_, err = authnpg.NewAuthorizationCodeStore(p).OpenDevice(ctx, g, "mobile", key, "Ada's phone", signedIn, "", first)
 	require.NoError(t, err)
 
 	next, err := authn.NewDeviceTokens(time.Now())
