@@ -414,6 +414,11 @@ chart renders https alone.
   obtained from, and revoking it cuts the device (ADR-0362 decision 8).
   A native client's session opened before it has no key and is
   refused at its next refresh.
+- **A lost answer to a refresh does not sign the device out.**
+  [ADR-0458](./adr/0458-a-devices-spent-refresh-token-is-taken-once-more-within-a-minute.md)
+  has the token the last refresh spent taken once more within a minute,
+  by the same key and only while the next one is unspent; the pair of
+  the lost answer dies.
 
 Decided and not built: a client of kind `chat` is a web client whose
 session is of kind `chat`, and a sign-out of its sign-in reaches its

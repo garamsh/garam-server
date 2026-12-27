@@ -44,7 +44,8 @@ vi.mock("../policy-names", () => ({
   }),
 }));
 
-const { readRules, readRule, removeRule } = await import("../permission-port");
+const { readRules, readRule, removeRule, renameRule, stopRule } =
+  await import("../permission-port");
 
 const policy = (managedBy?: string) => ({
   id: "p-1",
@@ -94,5 +95,28 @@ describe("the permissions port", () => {
     const removed = await removeRule("acme", "p-1");
     expect(removed.ok).toBe(false);
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("changing a rule that is in use", () => {
+  beforeEach(() => mocks.fetch.mockResolvedValue({}));
+
+  it("stops it", async () => {
+    expect(await stopRule("acme", "p-1")).toMatchObject({ ok: true });
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "/orgs/acme/iam-policies/p-1/deactivate",
+      expect.anything(),
+      { method: "POST" },
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalled();
+  });
+
+  it("renames it", async () => {
+    expect(await renameRule("acme", "p-1", "New")).toMatchObject({ ok: true });
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "/orgs/acme/iam-policies/p-1",
+      expect.anything(),
+      expect.objectContaining({ method: "PATCH", body: '{"name":"New"}' }),
+    );
   });
 });

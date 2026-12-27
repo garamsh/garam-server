@@ -43,7 +43,9 @@ type SessionStore interface {
 	// both tokens replaced and the last use moved in one write, but only
 	// where key is the thumbprint the session is bound to; a token
 	// presented with another key stays unspent. It answers the session,
-	// or ErrRefreshTokenNotLive (ADR-0362 decision 8).
+	// or ErrRefreshTokenNotLive (ADR-0362 decision 8). The token spent is
+	// taken once more within a minute, until the next one is spent
+	// (ADR-0458).
 	RefreshDevice(ctx context.Context, refresh, client, key string, next CLITokens) (*Session, error)
 	// List answers the user's sessions anything is still live in,
 	// newest first.
