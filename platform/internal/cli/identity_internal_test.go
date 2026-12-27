@@ -139,3 +139,33 @@ func TestCheckChatSessionTTL(t *testing.T) {
 		`[{"id":"console","kind":"web","redirectUris":["https://console.garam.test/auth/callback"]}]`)
 	require.NoError(t, checkChatSessionTTL(90*day))
 }
+
+// The chat's sign-out is at its origin, and there is one chat.
+func TestChatSignOutAddress(t *testing.T) {
+	const chat = `{"id":"chat","kind":"chat","redirectUris":["https://chat.garam.test/auth/callback"]}`
+	const console = `{"id":"console","kind":"web","redirectUris":["https://console.garam.test/auth/callback"]}`
+	const second = `{"id":"other","kind":"chat","redirectUris":["https://other.garam.test/auth/callback"]}`
+	for registered, want := range map[string]string{
+		"[" + console + "]":              "",
+		"[" + console + "," + chat + "]": "https://chat.garam.test/auth/sign-out",
+	} {
+		t.Setenv(string(envIdentityClients), registered)
+		address, err := chatSignOutAddress()
+		require.NoError(t, err, registered)
+		assert.Equal(t, want, address, registered)
+	}
+	const origins = `{"id":"chat","kind":"chat","redirectUris":["https://chat.garam.test/auth/callback",` +
+		`"https://old.garam.test/auth/callback"]}`
+	t.Setenv(string(envIdentityClients), "["+origins+"]")
+	_, err := chatSignOutAddress()
+	assert.ErrorContains(t, err, "more than one origin")
+	const paths = `{"id":"chat","kind":"chat","redirectUris":["https://chat.garam.test/auth/callback",` +
+		`"https://CHAT.garam.test:443/other"]}`
+	t.Setenv(string(envIdentityClients), "["+paths+"]")
+	address, err := chatSignOutAddress()
+	require.NoError(t, err, "one origin written two ways")
+	assert.Equal(t, "https://chat.garam.test/auth/sign-out", address)
+	t.Setenv(string(envIdentityClients), "["+chat+","+second+"]")
+	_, err = chatSignOutAddress()
+	assert.ErrorContains(t, err, "more than one chat client")
+}

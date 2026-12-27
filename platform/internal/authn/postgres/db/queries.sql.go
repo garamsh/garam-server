@@ -1231,6 +1231,21 @@ func (q *Queries) LockAttempts(ctx context.Context, kind string) error {
 	return err
 }
 
+const lockChatSessionsOfSignIn = `-- name: LockChatSessionsOfSignIn :exec
+SELECT c.id
+FROM sessions s JOIN sessions c ON c.signed_in_from = coalesce(s.signed_in_from, s.id)
+WHERE s.token_hash = $1 AND s.expires_at > now() AND s.kind = 'browser'
+    AND c.kind = 'chat' AND c.expires_at > now()
+ORDER BY c.id FOR NO KEY UPDATE OF c
+`
+
+// The chat sessions MakeChatSignOut counts the values of, held so that
+// of two asking at once the second counts what the first made.
+func (q *Queries) LockChatSessionsOfSignIn(ctx context.Context, tokenHash string) error {
+	_, err := q.db.Exec(ctx, lockChatSessionsOfSignIn, tokenHash)
+	return err
+}
+
 const lockDeviceAuthorization = `-- name: LockDeviceAuthorization :one
 SELECT device_code_hash, client_name, interval_seconds, decision, user_grn, signed_in_by,
        expires_at <= clock_timestamp() AS expired,
@@ -1291,6 +1306,39 @@ func (q *Queries) LockSignIn(ctx context.Context, id pgtype.UUID) (pgtype.UUID, 
 	var id_2 pgtype.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const makeChatSignOut = `-- name: MakeChatSignOut :execrows
+INSERT INTO chat_sign_outs (value_hash, session_hash, user_grn, expires_at)
+SELECT $1, c.token_hash, c.user_grn, now() + make_interval(secs => $2::float8)
+FROM sessions s JOIN sessions c ON c.signed_in_from = coalesce(s.signed_in_from, s.id)
+WHERE s.token_hash = $3 AND s.expires_at > now() AND s.kind = 'browser'
+    AND c.kind = 'chat' AND c.expires_at > now()
+    AND (SELECT count(*) FROM chat_sign_outs o
+        WHERE o.session_hash = c.token_hash AND o.expires_at > now()) < $4::bigint
+`
+
+type MakeChatSignOutParams struct {
+	ValueHash  string
+	TtlSeconds float64
+	TokenHash  string
+	Most       int64
+}
+
+// One row for each live chat session of the sign-in the token's browser
+// session belongs to (ADR-0460), but none for one that has `most` values
+// live already.
+func (q *Queries) MakeChatSignOut(ctx context.Context, arg MakeChatSignOutParams) (int64, error) {
+	result, err := q.db.Exec(ctx, makeChatSignOut,
+		arg.ValueHash,
+		arg.TtlSeconds,
+		arg.TokenHash,
+		arg.Most,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const openSessionOfSignIn = `-- name: OpenSessionOfSignIn :one
@@ -1388,6 +1436,17 @@ func (q *Queries) PasswordAttemptHasRoom(ctx context.Context, arg PasswordAttemp
 	var room bool
 	err := row.Scan(&room)
 	return room, err
+}
+
+const pruneChatSignOuts = `-- name: PruneChatSignOuts :exec
+DELETE FROM chat_sign_outs WHERE (value_hash, session_hash) IN (
+    SELECT lapsed.value_hash, lapsed.session_hash FROM chat_sign_outs lapsed
+    WHERE lapsed.expires_at <= now() FOR UPDATE SKIP LOCKED)
+`
+
+func (q *Queries) PruneChatSignOuts(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, pruneChatSignOuts)
+	return err
 }
 
 const pruneEmailCodes = `-- name: PruneEmailCodes :exec
@@ -1841,6 +1900,24 @@ func (q *Queries) SpendAuthorizationCode(ctx context.Context, codeHash string) (
 		&i.SignedInBy,
 	)
 	return i, err
+}
+
+const spendChatSignOut = `-- name: SpendChatSignOut :execrows
+DELETE FROM chat_sign_outs
+WHERE value_hash = $1 AND session_hash = $2 AND expires_at > now()
+`
+
+type SpendChatSignOutParams struct {
+	ValueHash   string
+	SessionHash string
+}
+
+func (q *Queries) SpendChatSignOut(ctx context.Context, arg SpendChatSignOutParams) (int64, error) {
+	result, err := q.db.Exec(ctx, spendChatSignOut, arg.ValueHash, arg.SessionHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const spendEmailCodes = `-- name: SpendEmailCodes :many
