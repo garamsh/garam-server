@@ -8,6 +8,14 @@ import { z } from "zod";
  */
 export const TASK_TOOL = "hub";
 
+/**
+ * Whether a declared tool is garam's own: the task tool with no server
+ * of its own. One of that name naming a server reaches outside garam.
+ */
+export function isGaramTool(tool: { name: string; server?: unknown }) {
+  return tool.name === TASK_TOOL && tool.server === undefined;
+}
+
 const Permissions = z.looseObject({
   tools: z.array(z.looseObject({ name: z.string() })).optional(),
 });

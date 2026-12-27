@@ -70,6 +70,7 @@ import { BotPorts } from "./_components/bot-ports";
 import { BotScreen } from "./_components/bot-screen";
 import { BotSettings } from "./_components/bot-settings";
 import { BotStatusCard } from "./_components/bot-status-card";
+import { BotTools } from "./_components/bot-tools";
 
 /** Head metadata for an agent's route; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -314,6 +315,11 @@ export default async function AgentPage({ params, searchParams }: Params) {
                 declaration={settings.declaration}
                 routes={settings.routes}
                 canManage={settings.canManage}
+              />
+              <BotTools
+                org={org}
+                bot={agent}
+                declaration={settings.declaration}
               />
             </div>
           ) : settings.unread === "forbidden" ? (

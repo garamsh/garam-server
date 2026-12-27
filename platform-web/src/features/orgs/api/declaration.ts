@@ -11,6 +11,7 @@ import type { components } from "@garam/platform-sdk-ts/api";
 
 import { lookupBotPlaces } from "./bots";
 import { orgPath, type RefusableRead } from "./orgs";
+import { isGaramTool } from "./task-tool";
 
 /**
  * What the console edits of a bot's declaration, and where it is
@@ -32,6 +33,19 @@ export type BotDeclaration = {
    * not of its own template, which names no size to change.
    */
   size?: WorkspaceSize;
+  /** The tools its permissions name. */
+  tools?: DeclaredTool[];
+  /** The Secret keys it may use, by name; garam holds no value. */
+  secrets?: string[];
+};
+
+/** A declared tool: its MCP server and the Secret key it takes. */
+export type DeclaredTool = {
+  name: string;
+  server?: string;
+  secret?: string;
+  /** garam's own tool, which the console does not remove. */
+  builtin?: boolean;
 };
 
 /** A workspace's requests, as Kubernetes quantities (`bot/api`). */
@@ -90,6 +104,42 @@ const Edited = z.object({
       .optional(),
   }),
 });
+
+/**
+ * Read apart from the edited members, so that a shape unknown here
+ * hides only these.
+ */
+const Reached = z.object({
+  tools: z
+    .array(
+      z.object({
+        name: z.string(),
+        server: z.string().optional(),
+        secretRef: z.string().optional(),
+      }),
+    )
+    .catch([]),
+  secrets: z.array(z.string().catch("")).catch([]),
+});
+
+function reached(spec: unknown) {
+  const read = z.object({ permissions: Reached }).safeParse(spec);
+  if (!read.success) return {};
+  const { tools, secrets } = read.data.permissions;
+  return {
+    ...(tools.length > 0
+      ? {
+          tools: tools.map((tool) => ({
+            name: tool.name,
+            server: tool.server,
+            secret: tool.secretRef,
+            builtin: isGaramTool(tool),
+          })),
+        }
+      : {}),
+    ...(secrets.some(Boolean) ? { secrets: secrets.filter(Boolean) } : {}),
+  };
+}
 
 /**
  * The declaration of a bot the organization declares on one of its
@@ -173,6 +223,7 @@ function editable(
     instance,
     generation,
     ...agent,
+    ...reached(object.spec),
     ...(template ? { size: template.resources ?? {} } : {}),
   };
 }
