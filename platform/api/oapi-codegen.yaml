@@ -7,7 +7,7 @@ generate:
 output-options:
   skip-prune: true
   # The operations the pinned description holds and garam does not
-  # build yet (ADR-0132). The change that builds one takes it off.
+  # build yet. The change that builds one takes it off.
   exclude-operation-ids:
     - receiveAppleNotification
     - getHeldSignIn
