@@ -4,7 +4,7 @@ import { useHeldLook } from "@/hooks/use-held-look";
 import { initials } from "@/lib/initials";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { lookOfAnswer, type AnsweredLook } from "@garam/design/lib/bot-look";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 /** What a mark stands for; each kind has a shape of its own. */
 export type MarkKind = "person" | "agent" | "team";

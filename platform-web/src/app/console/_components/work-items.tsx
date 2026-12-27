@@ -14,7 +14,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { Label } from "@garam/design/ui/label";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 const initialState: RegistrationState = { status: "idle" };
 

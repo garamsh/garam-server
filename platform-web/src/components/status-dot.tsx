@@ -1,6 +1,6 @@
 import { StatusMark } from "@garam/design/components/status-mark";
 import type { StatusTone } from "@garam/design/lib/bot-status";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 export type { StatusTone };
 

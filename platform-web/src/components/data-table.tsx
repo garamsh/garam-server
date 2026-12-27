@@ -17,7 +17,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, Search } from "lucide-react";
 import { useState } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import {

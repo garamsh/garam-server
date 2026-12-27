@@ -1,6 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import { Button } from "@garam/design/ui/button";
 
 import { IntentLink } from "./intent-link";

@@ -7,7 +7,7 @@ import { placeOrder, type RegistrationState } from "@/features/orgs/actions";
 import type { OrderingName } from "@/features/orgs";
 import { uploadFile, uploadWords } from "@/lib/upload-client";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { Textarea } from "@garam/design/ui/textarea";

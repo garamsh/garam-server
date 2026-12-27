@@ -1,4 +1,4 @@
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 /** One term and what the page says about it. */
 export type DescriptionItem = { term: string; description: React.ReactNode };
