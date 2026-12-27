@@ -3258,6 +3258,12 @@ ADRs:
   — a person's Cowork menu order, folding, hiding and favorites are their
   preferences, and a page move can be asked what it would change before
   it is made; accepted, the server built and no screen yet
+- [0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md)
+  — garam holds a cluster bot's size, where its organization lets it go
+  and the service it reaches, and rewrites the declarations it holds
+  once; supersedes 0207 in part; accepted, built in part: the rewrite,
+  the release gate, the report and the organization's setting and its
+  hand-out (decisions 1, 2, 3, 4 and 6) without the console's screens
 - [0432](./adr/0432-a-release-is-vh-m-l-most-releases-raise-l-and-only-the-highest-is-latest.md)
   — a release is `vH.M.L`, before it `vH.M.L-dev.N` or `vH.M.L-rc.N`;
   most releases raise L; only the highest is latest; no development

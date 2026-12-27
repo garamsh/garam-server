@@ -12,11 +12,6 @@ decides.
 
 - **A workspace has three declaration paths:** a file, a Kubernetes
   CRD, or garam's dashboard and API.
-- **WorkspaceClass / PVC semantics.** A WorkspaceClass names the
-  type and constraints a workspace of that class is built on. A
-  Workspace references a class and is exclusive or shared-read.
-- **BotPool** is a declarative-spec object; its semantics are
-  defined by garam-bot's specification (garamsh/garam-bot#1193).
 - **One owner per object**, named by a `managed-by` annotation.
 - **The workspace holds no real model keys.** What reaches a
   workspace for model access is a short-lived credential.
@@ -25,8 +20,11 @@ decides.
   The bot's permission (`spec.permissions`) governs what the bot
   running inside a workspace may do.
 
-## Decided (ADR-0189, ADR-0190, ADR-0195)
+## Decided (ADR-0189, ADR-0190, ADR-0195, ADR-0431)
 
+- **There is no WorkspaceClass and no BotPool.** A Workspace names no
+  class and a Bot no pool; a Bot takes `resources`
+  ([ADR-0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md) decisions 1 and 2).
 - **A workspace reaches models through ai-gateway**
   ([ai-gateway.md](./ai-gateway.md)), with a token of the gateway's
   own audience: at `ai.garam.sh`, one a bot garam declared obtains by
@@ -43,11 +41,6 @@ decides.
 
 ## Open questions
 
-- **GRN types for WorkspaceClass and BotPool.** These need types
-  under `iam/`; decided in a later pull request. A Workspace is
-  `iam/workspace`
-  ([ADR-0189](./adr/0189-a-bot-garam-declares-is-an-iam-principal-whose-connector-exchanges-for-its-token-and-one-cedar-policy-decides-what-it-may-do.md)
-  decision 3).
 - **Billing and audit at a gateway in an organization's
   environment.** What it records stays there unless interface 5
   carries it ([ai-gateway.md](./ai-gateway.md) §Open questions).

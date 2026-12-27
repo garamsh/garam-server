@@ -43,6 +43,7 @@ func ownClusterOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, instance
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	created := decodeBody[apigen.CreatedInstance](t, rec)
+	keepUpToDate(t, f, created.Instance.Grn)
 	return owner, slug, connectorPath(slug) + "/instances/" + created.Instance.Grn[strings.LastIndex(created.Instance.Grn, "/")+1:]
 }
 

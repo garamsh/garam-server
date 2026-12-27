@@ -17,6 +17,13 @@ type Patch struct {
 	// Errands says whether members may have bots of their own do the
 	// tasks assigned to them.
 	Errands *bool
+	// BotInternet and BotHosts set how far the organization's bots on
+	// its clusters reach, and By is who sets it. A change of either is
+	// recorded as theirs and reaches every Bot declaration it changes,
+	// in the one transaction.
+	BotInternet *string
+	BotHosts    *[]string
+	By          grn.GRN
 }
 
 // GroupPatch holds Group partial-update fields. Nil entries are

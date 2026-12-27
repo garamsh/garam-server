@@ -436,7 +436,11 @@ func NewMachineServer(pool *pgxpool.Pool, cfg MachineConfig) (*http.Server, erro
 	// A lifecycle decision reads the caller's token dates and record
 	// again, on the same clock.
 	appStore := apppg.New(pool)
-	botStore := botpg.New(pool)
+	own, err := ownHosts()
+	if err != nil {
+		return nil, err
+	}
+	botStore := botpg.New(pool).WithOwnHosts(own)
 	recheck := machine.NewRecheck(identityRegistrations{operators: operatorStore, instances: appStore}, cfg.Now)
 	// The listener notes how each request authenticated, and the issuing
 	// routes what they issued (ADR-0109).

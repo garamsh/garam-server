@@ -521,7 +521,8 @@ decides the target and garam ADR-0367 the client's side.
   owner's standing, the device, the bot switched on and of that owner
   at that device, the audience, each scope, and a key to bind. At a
   cluster's exchange the audience is a deployment the bot's
-  declaration names a service of, or garam's own, the issuer's
+  declaration names a service of, whose scopes are inside that
+  deployment's (apps.md §Current decisions), or garam's own, the issuer's
   identifier, which needs neither and whose scopes are
   `iam:message.send`, `iam:document.read`, `iam:document.comment`,
   `iam:document.write` and the five reads its contacts take

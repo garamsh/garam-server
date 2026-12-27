@@ -11,6 +11,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/account"
+	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
@@ -47,6 +48,15 @@ type Config struct {
 	// CookieSecure marks cookies Secure. Disable only for local dev
 	// over plain HTTP.
 	CookieSecure bool
+	// OwnHosts are garam's own hosts, whose servers a Listed
+	// organization's bots may name (bot.Reach.Own).
+	OwnHosts []string
+	// Deployments are where the platform's apps run, and Installations
+	// answers which an organization has installed: what a bot's named
+	// service is filled from (ADR-0431 decision 5). Empty and nil offer
+	// no service.
+	Deployments   app.Deployments
+	Installations app.LiveInstallations
 	// TokenURL is the machine listener's token endpoint URL, which
 	// operator.ParseTokenEndpoint read: what an issued key's assertions
 	// name as their audience (ADR-0102). Empty issues no key.

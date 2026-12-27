@@ -29,9 +29,18 @@ UPDATE orgs SET
     name       = coalesce(sqlc.narg('name'), name),
     cowork_default_role = coalesce(sqlc.narg('cowork_default_role'), cowork_default_role),
     errands    = coalesce(sqlc.narg('errands'), errands),
+    bot_internet = coalesce(sqlc.narg('bot_internet'), bot_internet),
+    bot_hosts  = coalesce(sqlc.narg('bot_hosts')::text[], bot_hosts),
     updated_at = sqlc.arg('updated_at')
 WHERE grn = sqlc.arg('grn')
 RETURNING *;
+
+-- name: GetOrgBotReachForWrite :one
+SELECT bot_internet, bot_hosts FROM orgs WHERE grn = $1 FOR NO KEY UPDATE;
+
+-- name: RecordBotReachChange :exec
+INSERT INTO audit_bot_reach_changes (org_grn, actor_grn, bot_internet, bot_hosts)
+VALUES (sqlc.arg('org_grn'), sqlc.arg('actor_grn'), sqlc.arg('bot_internet'), sqlc.arg('bot_hosts')::text[]);
 
 -- name: DeleteOrg :execrows
 DELETE FROM orgs WHERE grn = $1;

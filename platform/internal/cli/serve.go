@@ -17,6 +17,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
@@ -306,6 +307,14 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	own, err := ownHosts()
+	if err != nil {
+		return err
+	}
+	deployments, err := app.ParseDeployments([]byte(envOr(envAppDeployments, "")))
+	if err != nil {
+		return errorx.Wrap(err, string(envAppDeployments))
+	}
 	names := botworkpg.New(pool, workNameKeys(pool, keys), obs.logger)
 	srv := api.NewServer(
 		userpg.New(pool),
@@ -324,8 +333,12 @@ func serveAPI(cmd *cobra.Command) error {
 			SessionTTL:   ttl,
 			CookieSecure: cookieSecure,
 			TokenURL:     tokenURL,
-			Connection:   connection,
-			Proxies:      proxies,
+			OwnHosts:     own,
+			Deployments:  deployments,
+			// The app store below, which WithApps takes too.
+			Installations: apps,
+			Connection:    connection,
+			Proxies:       proxies,
 			// One connection stays for everything that is not a list.
 			OrgReadsAtOnce: max(1, int(pool.Config().MaxConns)-1),
 		},

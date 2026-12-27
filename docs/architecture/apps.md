@@ -39,7 +39,7 @@ with its installations and instances by migration 000165
 | `Instance` | one running copy of an installation's app under an identifier garam minted, with what the organization calls it, says it is for and says it runs on |
 | `Instances` | an app's instance setting, `none`, `one` or `many`, and whether an installation holding some admits one more |
 | `Scope` | what an installation's grants reach: the whole organization, the zero value, or projects of it |
-| `Deployment` | where an installed app runs: its server URL and the audience of its tokens |
+| `Deployment` | where an installed app runs: its server URL, the audience of its tokens and the scope a bot's service is filled with |
 | `Deployments` | the configured deployments, and which of them an organization's installations register |
 | `Grant` | one `permit` an install writes: its identifier under the installation's incarnation, its name and its Cedar text |
 | `DetailsPatch` | a parsed name, description and kind, each absent where the caller said nothing |
@@ -147,7 +147,8 @@ with its installations and instances by migration 000165
   own, and no grant crosses the organization.
 - **Where a platform app runs is configuration, not a record**
   ([ADR-0207](./adr/0207-where-an-app-runs-is-the-platforms-configuration-read-through-each-installation.md)).
-  `GARAM_APP_DEPLOYMENTS` on `serve machine` names, by app slug, one
+  `GARAM_APP_DEPLOYMENTS` on `serve api` and `serve machine` names, by
+  app slug, one
   deployment's server URL and the audience of its tokens
   (`deploy/charts/garam/README.md` is authoritative for the value). A
   deployment says its level, 0, 1 or 2 and 0 where it says none, and
@@ -161,6 +162,18 @@ with its installations and instances by migration 000165
   ([ADR-0209](./adr/0209-a-bots-token-for-an-apps-deployment-is-an-unbound-jwt-of-garams-issuer.md),
   [machine-identity.md](./machine-identity.md) §A declared bot's
   token).
+- **A deployment's `scope` fills a bot's service**
+  ([ADR-0431](./adr/0431-garam-holds-a-cluster-bots-size-and-reach-and-rewrites-the-declarations-it-holds-once.md) decision 5).
+  It is 1 to 32 of its app's actions, and a deployment with none is no
+  bot's service. A start refuses a `scope` holding an action no bot may
+  ask, or one below level 2. A client names a service in a declaration
+  by `name`, and the write fills `server`, `audience` and `scope` from
+  the deployment of an app the organization has installed: with none it
+  is 409 `service_not_installed`, and a value of the three that is
+  neither garam's nor the one the declaration holds is 400. A changed
+  deployment reaches a bot at its declaration's next write. The exchange
+  of a cluster bot's delegated token refuses a scope outside the
+  deployment's.
 - **A token reaches** the app system's own machine routes, the machine
   operations its record lists and nothing else on that listener, the
   issuer's exchange and introspection as its record lists them, the
