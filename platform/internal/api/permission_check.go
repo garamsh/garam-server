@@ -256,6 +256,12 @@ func (s *Server) decideAll(
 		if d.ActorRefused {
 			return nil, s.issuer.Undecided(r.Context(), questions[j], policydecision.ErrActorNotSubjects)
 		}
+		// Refused for another cause, as an action an older service
+		// does not know: not decided, so not a denial.
+		if d.Refused() {
+			return nil, s.issuer.Undecided(r.Context(), questions[j],
+				errorx.New(errorx.KindInternal, "the policy service refused the question"))
+		}
 		results[batched[j]].Decision = apigen.DecisionDeny
 		if d.Allowed {
 			results[batched[j]].Decision = apigen.DecisionAllow

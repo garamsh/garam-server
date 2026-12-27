@@ -399,6 +399,45 @@ func TestCheckPermissions_AsksBotConfigureOnTheOrganizationByCheck(t *testing.T)
 	assert.Equal(t, apigen.DecisionAllow, got[1].Decision)
 }
 
+// TestCheckPermissions_FailsWholeOnAnEntryNotDecided holds that a
+// batch entry the service refused is never answered as a denial: a
+// bot that is not its subject's is refused as a question alone is, and
+// any other refusal is unavailable. A denial beside a policy that
+// failed to evaluate is still a denial.
+func TestCheckPermissions_FailsWholeOnAnEntryNotDecided(t *testing.T) {
+	refusal := policydecision.Reasons{{Error: "refused"}: {}}
+	for name, tc := range map[string]struct {
+		entry  policydecision.Decision
+		status int
+	}{
+		"refused actor":    {policydecision.Decision{ActorRefused: true, Reasons: refusal}, http.StatusForbidden},
+		"refused question": {policydecision.Decision{Reasons: refusal}, http.StatusServiceUnavailable},
+		"failed policy": {policydecision.Decision{
+			Reasons: policydecision.Reasons{{PolicyID: "p", Error: "overflow"}: {}},
+		}, http.StatusOK},
+		"no applicable principal": {policydecision.Decision{Reasons: policydecision.Reasons{}}, http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+			slug := createOrg(t, f, owner, "acme")
+			f.decisions.EXPECT().Evaluations(mock.Anything, mock.Anything).
+				Return([]policydecision.Decision{{Allowed: true}, tc.entry}, nil)
+
+			rec := f.do(t, "POST", "/orgs/"+slug+"/permission-checks", checksBody(t,
+				apigen.PermissionCheck{Action: org.ActionOrgRead},
+				apigen.PermissionCheck{Action: org.ActionOrgDelete},
+			), owner)
+
+			require.Equal(t, tc.status, rec.Code, rec.Body.String())
+			if tc.status == http.StatusOK {
+				got := decodeBody[apigen.PermissionCheckAnswer](t, rec).Results
+				assert.Equal(t, apigen.DecisionDeny, got[1].Decision)
+			}
+		})
+	}
+}
+
 // TestCheckPermissions_RefusesAPairNoOperationChecks refuses an action
 // paired with a kind none of its operations address, naming the pair.
 // The same actions on the kinds they are checked on are the control.

@@ -106,7 +106,11 @@ decision as the write of a `permit` does, through the one function
 ([ADR-0175](./adr/0175-the-policy-services-evaluate-and-evaluations-take-a-without-permits-option-deciding-as-a-permit-write-does.md)).
 `checkPermissions` asks it for `iam:permit.write` and for no other
 action (`actionRules`' `withoutPermits`), so a `permit` naming the
-action does not make the check allow what the write refuses. The
+action does not make the check allow what the write refuses.
+`iam:bot.configure` on the organization is answered as `Check` decides
+it, and applying a skill refuses a bot whatever it holds
+(`skillManager`), so a bot answered allow is still refused the apply.
+The
 explanation (`permission_explanation.go`) asks the service's `Evaluate`
 as a probe and names the policies its reasons give
 ([ADR-0174](./adr/0174-the-explanation-comes-from-the-policy-service-the-old-policy-endpoints-go-and-the-parity-matrix-is-retired.md)),
