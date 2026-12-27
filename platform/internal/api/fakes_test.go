@@ -354,6 +354,8 @@ type fakeSignInStore struct {
 	addresses map[string]*authn.VerifiedAddress
 	changes   []fakeSignInChange
 	added     map[string]time.Time
+	// ended is what a notice ended, and until when.
+	ended []string
 	// finds counts the times an account was looked for.
 	finds int
 }

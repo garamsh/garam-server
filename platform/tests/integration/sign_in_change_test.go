@@ -346,6 +346,51 @@ func TestSignInStore_ASignInAsItsWayGoesOpensNothing(t *testing.T) {
 	}
 }
 
+// TestSignInStore_EndsTheSignInsOfAWayUpToATime: what came by it before
+// ends, with what was held of it and the previews, and so does what names
+// no way. The way,
+// a later sign-in by it and another way's stay, and it does the same again.
+func TestSignInStore_EndsTheSignInsOfAWayUpToATime(t *testing.T) {
+	w := newWays(t)
+	ctx, until := t.Context(), time.Now().Add(-time.Hour)
+	for token, way := range map[string]authn.SignInKind{"google": "google", "apple": "apple", "later": "apple"} {
+		w.signInAs(t, w.ada, way, token)
+	}
+	require.NoError(t, w.sessions.Create(ctx, "unknown", authn.NewSession(w.ada, time.Hour)))
+	execSQL(t, w.pool, `UPDATE sessions SET created_at = now() - interval '2 hours' WHERE token_hash <> $1`, authn.HashToken("later"))
+	device := deviceOpening(t, strings.Repeat("k", 43))
+	device.SignedInBy = authn.SignInApple
+	_, err := authnpg.NewAuthorizationCodeStore(w.pool).OpenDevice(ctx, w.ada, "mobile", device.Key, "", until.Add(-time.Minute), authn.SignInApple, device.Tokens)
+	require.NoError(t, err)
+	require.NoError(t, orgpg.New(w.pool).CreateOrg(ctx, org.NewOrganization(grn.Org("acme"), "Acme")))
+	for code, ago := range map[string]string{"before": "2 hours", "after": "1 minute"} {
+		execSQL(t, w.pool, `INSERT INTO preview_sessions (token_hash, user_grn, org_grn, bot_id, workspace, sandbox, port, created_at, expires_at)
+			VALUES ($1, $2, $3, 'bot', 'w', repeat('0', 32), 80, now() - $4::text::interval, now() + interval '1 hour')`, code, w.ada.String(), grn.Org("acme").String(), ago)
+		execSQL(t, w.pool, `INSERT INTO device_authorizations (device_code_hash, user_code_hash, interval_seconds, created_at, expires_at, decision, decided_at, user_grn, signed_in_by)
+			VALUES ($1, $1, 5, now(), now() + interval '1 hour', 'approved', now() - $2::text::interval, $3, 'apple')`, code, ago, w.ada.String())
+		require.NoError(t, w.held.Hold(ctx, code, authn.HeldSignIn{SignIn: w.apple, ReturnPath: "/console"}))
+	}
+	execSQL(t, w.pool, `UPDATE held_sign_ins SET expires_at = now() - interval '110 minutes' WHERE token_hash = sha256('before')`)
+
+	for range 2 {
+		require.NoError(t, w.store.EndSignIns(ctx, w.apple, until))
+		for token, stays := range map[string]bool{"google": true, "later": true, "apple": false, "unknown": false, device.Tokens.Access: false} {
+			assert.Equal(t, stays, w.live(t, token), token)
+		}
+		assert.Equal(t, []authn.SignInKind{"google", "apple"}, w.kinds(t))
+		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM device_authorizations`))
+		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM device_authorizations WHERE device_code_hash = 'after'`))
+		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM preview_sessions`))
+		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM preview_sessions WHERE token_hash = 'after'`))
+		assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM held_sign_ins`))
+		_, err = w.held.Held(ctx, "after")
+		require.NoError(t, err)
+	}
+	nobody := googleSignIn(t, "404")
+	require.NoError(t, w.store.EndSignIns(ctx, nobody, time.Now()))
+	assert.True(t, w.live(t, "google"))
+}
+
 // TestSignInStore_ASignInThatEndedChangesNothing: a change under way as the
 // sign-in it is made on is signed out is refused, by whatever proof, and
 // spends none.

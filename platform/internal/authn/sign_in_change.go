@@ -168,6 +168,10 @@ type signInChanges interface {
 	// Add does, and has changed nothing. Of two at once the second sees what
 	// the first left.
 	Remove(ctx context.Context, on *Session, kind SignInKind) error
+	// EndSignIns ends, as Remove does, the sign-ins made by signIn up to
+	// until, and what is held of it since before, and leaves the way. It
+	// ends none where signIn leads to no account.
+	EndSignIns(ctx context.Context, signIn SignIn, until time.Time) error
 	// Changes answers the changes of who's within SignInChangeTold, the
 	// newest first.
 	Changes(ctx context.Context, who grn.GRN) ([]SignInChange, error)

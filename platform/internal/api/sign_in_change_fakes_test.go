@@ -141,6 +141,13 @@ func (s *fakeSignInStore) Remove(ctx context.Context, on *authn.Session, kind au
 	return authn.ErrSignInNotFound
 }
 
+func (s *fakeSignInStore) EndSignIns(_ context.Context, w authn.SignIn, until time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ended = append(s.ended, signInKey(w)+until.UTC().Format(time.RFC3339))
+	return nil
+}
+
 func (s *fakeSignInStore) changed(on *authn.Session, kind authn.SignInKind, added bool) {
 	s.changes = append(s.changes, fakeSignInChange{who: on.User,
 		SignInChange: authn.SignInChange{Kind: kind, Added: added, At: wayAddedAt.Add(time.Duration(len(s.changes)) * time.Hour)}})

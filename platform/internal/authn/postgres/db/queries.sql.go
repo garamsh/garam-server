@@ -465,6 +465,29 @@ func (q *Queries) DeleteUnusedPassword(ctx context.Context, userGrn string) erro
 	return err
 }
 
+const dropHeldOfWay = `-- name: DropHeldOfWay :exec
+DELETE FROM held_sign_ins WHERE kind = $1 AND value_hash = $2
+  AND expires_at - make_interval(secs => $3::float8) <= $4::timestamptz
+`
+
+type DropHeldOfWayParams struct {
+	Kind       string
+	ValueHash  []byte
+	TtlSeconds float64
+	Until      pgtype.Timestamptz
+}
+
+// What was proven by a way up to a time and still waits for its person.
+func (q *Queries) DropHeldOfWay(ctx context.Context, arg DropHeldOfWayParams) error {
+	_, err := q.db.Exec(ctx, dropHeldOfWay,
+		arg.Kind,
+		arg.ValueHash,
+		arg.TtlSeconds,
+		arg.Until,
+	)
+	return err
+}
+
 const emailCodeHasRoom = `-- name: EmailCodeHasRoom :one
 SELECT ((SELECT count(*) FROM email_codes c WHERE c.count_hash = $1 AND c.known = $2 AND c.created_at > now() - interval '1 hour') < $3::bigint
     AND (SELECT count(*) FROM email_codes c WHERE c.count_hash = $1 AND c.known = $2 AND c.created_at > now() - interval '1 day') < $4::bigint
@@ -519,30 +542,39 @@ func (q *Queries) EmailCodeHasRoom(ctx context.Context, arg EmailCodeHasRoomPara
 const endApprovalsOfWay = `-- name: EndApprovalsOfWay :exec
 DELETE FROM device_authorizations
 WHERE user_grn = $1 AND (signed_in_by IS NULL OR signed_in_by = $2::text)
+  AND ($3::timestamptz IS NULL OR decided_at <= $3)
 `
 
 type EndApprovalsOfWayParams struct {
 	UserGrn pgtype.Text
 	Kind    string
+	Until   pgtype.Timestamptz
 }
 
 // What a taken-off way opened ends in statements of their own, after the
 // way is gone, so each sees what was made while it was being taken. An
 // approval comes first: a device that redeems it meanwhile is waited for,
 // and its session ended after. A session is ended by its sign-in, and
-// what a web client opened from it goes with it.
+// what a web client opened from it goes with it. With until, what was
+// signed in to later stays.
 func (q *Queries) EndApprovalsOfWay(ctx context.Context, arg EndApprovalsOfWayParams) error {
-	_, err := q.db.Exec(ctx, endApprovalsOfWay, arg.UserGrn, arg.Kind)
+	_, err := q.db.Exec(ctx, endApprovalsOfWay, arg.UserGrn, arg.Kind, arg.Until)
 	return err
 }
 
 const endPreviews = `-- name: EndPreviews :exec
-DELETE FROM preview_sessions WHERE user_grn = $1
+DELETE FROM preview_sessions
+WHERE user_grn = $1 AND ($2::timestamptz IS NULL OR created_at <= $2)
 `
 
+type EndPreviewsParams struct {
+	UserGrn string
+	Until   pgtype.Timestamptz
+}
+
 // Preview sessions name the user and no sign-in, so all of them go.
-func (q *Queries) EndPreviews(ctx context.Context, userGrn string) error {
-	_, err := q.db.Exec(ctx, endPreviews, userGrn)
+func (q *Queries) EndPreviews(ctx context.Context, arg EndPreviewsParams) error {
+	_, err := q.db.Exec(ctx, endPreviews, arg.UserGrn, arg.Until)
 	return err
 }
 
@@ -550,15 +582,17 @@ const endSessionsOfWay = `-- name: EndSessionsOfWay :exec
 DELETE FROM sessions
 WHERE user_grn = $1 AND signed_in_from IS NULL
   AND (signed_in_by IS NULL OR signed_in_by = $2::text)
+  AND ($3::timestamptz IS NULL OR coalesce(authenticated_at, created_at) <= $3)
 `
 
 type EndSessionsOfWayParams struct {
 	UserGrn string
 	Kind    string
+	Until   pgtype.Timestamptz
 }
 
 func (q *Queries) EndSessionsOfWay(ctx context.Context, arg EndSessionsOfWayParams) error {
-	_, err := q.db.Exec(ctx, endSessionsOfWay, arg.UserGrn, arg.Kind)
+	_, err := q.db.Exec(ctx, endSessionsOfWay, arg.UserGrn, arg.Kind, arg.Until)
 	return err
 }
 

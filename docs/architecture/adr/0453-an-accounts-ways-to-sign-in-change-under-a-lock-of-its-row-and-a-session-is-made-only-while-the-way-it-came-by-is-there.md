@@ -1,6 +1,6 @@
 # ADR 0453: An account's ways to sign in change under a lock of its row, and a session is made only while the way it came by is there
 
-> Status: accepted, built but for Apple's notices; supersedes in part
+> Status: accepted, built; supersedes in part
 > [ADR-0359](./0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)
 > (where the hash of a verified address is kept)
 > Date: 2026-12-27
@@ -77,6 +77,12 @@ out, and the older one writes the rows it knows.
    the kind, and every sign-in is told of it for thirty days, by the
    time of the change and not by the row's number, which would count
    what garam records.
+10. **Apple's notice ends what a way opened up to its time** by the
+    statements that end it as the way is taken off, given that time. A
+    device counts by when its person signed in, and a held sign-in by
+    when it was held. It is deleted after the sessions, in the order of
+    signing out. The way stays, so nothing is decided and the account's
+    row is not locked, and no notice is stored.
 
 ## Consequences
 
