@@ -71,6 +71,10 @@ pub struct Record {
     pub version_from: Option<i32>,
     /// The version a write wrote or moved to.
     pub version_to: Option<i32>,
+    /// The names a rename moved between, on its record alone.
+    pub name_from: Option<String>,
+    /// See `name_from`.
+    pub name_to: Option<String>,
     /// The UTC day an overflow record holds, as its first second.
     pub day: Option<i64>,
     /// Who tried and what was decided, on a trial alone.
@@ -114,7 +118,7 @@ pub(crate) async fn list(
                 (extract(epoch FROM last_at) * 1000000)::bigint AS last_at,
                 count, service, subject, actor, action, resource, outcome,
                 policy_ids, version_from, version_to, day,
-                asker, decided_now, decided_applied
+                asker, decided_now, decided_applied, name_from, name_to
          FROM (
              (SELECT id, kind, first_at, last_at, count, service, subject,
                      actor, action, resource, outcome, policy_ids,
@@ -122,7 +126,7 @@ pub(crate) async fn list(
                      CASE WHEN kind = 'denial-overflow' THEN bucket * 86400 END
                          AS day,
                      NULL::text AS asker, NULL::text AS decided_now,
-                     NULL::text AS decided_applied
+                     NULL::text AS decided_applied, name_from, name_to
               FROM audit_records
               WHERE org_grn = $1
                 AND ($2::bigint IS NULL OR id < $2)
@@ -135,7 +139,8 @@ pub(crate) async fn list(
                      actor, action, resource, 'tried',
                      CASE WHEN replaced IS NULL THEN '{}'::text[]
                           ELSE ARRAY[replaced] END,
-                     NULL, NULL, NULL, asker, decided_now, decided_applied
+                     NULL, NULL, NULL, asker, decided_now, decided_applied,
+                     NULL, NULL
               FROM audit_trials
               WHERE org_grn = $1
                 AND ($2::bigint IS NULL OR id < $2)
@@ -206,6 +211,8 @@ fn record(row: &sqlx::postgres::PgRow) -> Result<Record, Error> {
         policy_ids: row.try_get("policy_ids").map_err(Error::Store)?,
         version_from: row.try_get("version_from").map_err(Error::Store)?,
         version_to: row.try_get("version_to").map_err(Error::Store)?,
+        name_from: row.try_get("name_from").map_err(Error::Store)?,
+        name_to: row.try_get("name_to").map_err(Error::Store)?,
         day: row.try_get("day").map_err(Error::Store)?,
         trial: match kind {
             Kind::Trial => Some(Trialled {

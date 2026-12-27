@@ -44,6 +44,7 @@ async fn write(pool: &PgPool) -> Written {
             outcome: Outcome::Created,
             from: None,
             to: Some(1),
+            renamed: None,
         },
     )
     .await
@@ -269,6 +270,7 @@ async fn a_denial_past_the_retention_is_unread_and_swept_and_a_write_of_the_same
             outcome: Outcome::Created,
             from: None,
             to: Some(1),
+            renamed: None,
         },
     )
     .await

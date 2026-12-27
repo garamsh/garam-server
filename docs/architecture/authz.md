@@ -1190,13 +1190,18 @@ the check's bound
 at once.** `ListPolicies` asked for bodies carries each default
 version's body, when the policy changed and who wrote the version, to a
 reader of `iam:policy.read`, within the size a gRPC client takes, a
-document's access policy without its body. `RenamePolicy` and `DeactivatePolicy` ask what the
-kind's writes ask and refuse the platform's own; a deactivated policy is
-a draft with its versions. `TestPermissions` answers up to 20 actions
-for one person or bot on one resource by the stored policies, with a
-draft also as if it were in force, held and recorded as a trial is, and
-names the policies behind a decision to a reader of `iam:policy.read`.
-The platform relays none of the three yet
+document's access policy without its body. `RenamePolicy` and
+`DeactivatePolicy` ask what the kind's writes ask and refuse the
+platform's own; a deactivated policy is a draft with its versions. A
+rename's record keeps the name before and the name given, which the
+audit read answers as `name_from` and `name_to`; the service refuses a
+new name past 100 characters and cuts an older one at 100 in the record.
+The browser API carries neither until garam's contract holds them.
+`TestPermissions` answers up to 20 actions for one person or bot on one
+resource by the stored policies, with a draft also as if it were in
+force, held and recorded as a trial is, and names the policies behind a
+decision to a reader of `iam:policy.read`. The platform relays none of
+the three yet
 ([ADR-0456](./adr/0456-the-policy-service-renames-and-stops-a-stored-policy-and-answers-several-actions-at-once.md)).
 
 **The earlier engine's policy endpoints are removed.**

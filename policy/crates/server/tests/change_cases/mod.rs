@@ -85,13 +85,17 @@ async fn a_policy_is_renamed_and_stopped_and_both_are_recorded(pool: PgPool) {
     assert_eq!(held.name, "hush");
     assert_eq!(held.status(), pb::PolicyStatus::Draft);
     assert_eq!(held.default_version, 1);
-    let outcomes: Vec<String> = service
-        .writes_of("quiet")
-        .await
-        .into_iter()
-        .map(|record| record.outcome)
+    let records = service.writes_of("quiet").await;
+    let outcomes: Vec<&str> = records
+        .iter()
+        .map(|record| record.outcome.as_str())
         .collect();
     assert_eq!(outcomes, ["deactivated", "renamed", "activated", "created"]);
+    let names: Vec<(&str, &str)> = records
+        .iter()
+        .map(|record| (record.name_from.as_str(), record.name_to.as_str()))
+        .collect();
+    assert_eq!(names, [("", ""), ("quiet", "hush"), ("", ""), ("", "")]);
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]
@@ -319,4 +323,29 @@ async fn a_list_carries_bodies_where_asked_and_none_of_a_documents_policy(pool: 
     let document = service.listed(page).await;
     assert_eq!(document.body, None);
     assert!(document.updated_at.is_some());
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_name_past_the_bound_is_refused_and_an_older_long_one_is_cut(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool.clone()).await;
+    service
+        .create(Some(ADA), "quiet", guardrail(NO_ONE_READS_BOT))
+        .await
+        .unwrap();
+    let long = "가".repeat(101);
+    sqlx::query("UPDATE policies SET name = $1")
+        .bind(&long)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let refused = service.rename(Some(ADA), "quiet", &long).await;
+    assert_eq!(refused.unwrap_err().code(), Code::InvalidArgument);
+    service.rename(Some(ADA), "quiet", "hush").await.unwrap();
+
+    let written = service.writes_of("quiet").await;
+    assert_eq!(written[0].name_from, "가".repeat(100));
+    assert_eq!(written[0].name_to, "hush");
 }
