@@ -260,6 +260,10 @@ export {
   readSkills,
   readSkillTeams,
   readSkillVersion,
+  readSkillLibrary,
+  readLibraryOrgs,
+  readBotSkills,
+  readSkillText,
 } from "./api/cowork-reads";
 export { type Newest } from "./api/newest-message";
 export {
@@ -310,12 +314,6 @@ export {
   type SeatAnswer,
   type SeatLetter,
 } from "./api/seat-port";
-export {
-  readBotSkills,
-  readLibraryOrgs,
-  readSkillLibrary,
-  readSkillText,
-} from "./api/skill-library";
 export { type SkillAnswer } from "./api/skill-port";
 
 // The seats' and the teams' writes, and the mark of notices: each holds
