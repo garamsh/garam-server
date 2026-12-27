@@ -40,7 +40,12 @@ how garam-server holds that.
    before or after an envelope of the removed device and never beside
    it, and the limits are counted without a race. One person's writes
    go one after another; two people's do not meet.
-5. **Every table hangs from `users` by its foreign keys**, so erasing an
+5. **The session that claimed a device is a column of the device**, one
+   device to a session, emptied by the database as the session's row
+   goes. A browser's leaving is released by the write that signs it out
+   and never by a trigger: a session that only ran out is deleted too,
+   and is no sign-out (garam ADR-0457 decision 7).
+6. **Every table hangs from `users` by its foreign keys**, so erasing an
    account (ADR-0420) removes its rows with the account's own.
 
 ## Consequences

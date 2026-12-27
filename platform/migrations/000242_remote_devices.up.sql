@@ -35,6 +35,10 @@ CREATE TABLE remote_devices (
     approval_key bytea CHECK (octet_length(approval_key) = 65),
     added_sequence bigint NOT NULL,
     removed_sequence bigint CHECK (removed_sequence > added_sequence),
+    -- The session that claimed the device. A session is one device's, and
+    -- an ended one leaves the device unclaimed.
+    session_id uuid CONSTRAINT remote_devices_session_key UNIQUE REFERENCES sessions (id) ON DELETE SET NULL,
+    CHECK (session_id IS NULL OR removed_sequence IS NULL),
     CHECK (kind = 'browser' OR approval_key IS NOT NULL),
     PRIMARY KEY (owner_grn, device_id)
 );
