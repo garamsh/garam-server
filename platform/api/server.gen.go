@@ -4123,7 +4123,7 @@ type AuditRecord struct {
 	// LastAt When a denial last occurred; a write's `firstAt`.
 	LastAt time.Time `json:"lastAt"`
 
-	// Outcome `deny`, or `created`, `version-added`, `activated`, `rolled-back` or `removed`; `tried` on a trial, which decided nothing.
+	// Outcome `deny`, or `created`, `version-added`, `activated`, `deactivated`, `renamed`, `rolled-back` or `removed`; `tried` on a trial, which decided nothing.
 	Outcome string `json:"outcome"`
 
 	// PolicyIds The policies of a denial's reasons, `fault` for a reason that is an evaluation fault; for a write, the policy; for a trial, the policy the text would have replaced, if any.
@@ -8519,18 +8519,96 @@ type IDTokenAddition struct {
 	IdToken string `json:"idToken"`
 }
 
+// IamPermissionTest defines model for IamPermissionTest.
+type IamPermissionTest struct {
+	// Actions Catalogue names, as `iam:org.read`.
+	Actions []string `json:"actions"`
+
+	// Context The values of the context keys the actions declare.
+	Context *map[string]string `json:"context,omitempty"`
+
+	// Draft A guardrail or a permit that is not saved.
+	Draft    *IamPermissionTestDraft `json:"draft,omitempty"`
+	Resource IamPolicyEntity         `json:"resource"`
+	Subject  IamPolicyEntity         `json:"subject"`
+}
+
+// IamPermissionTestAnswer defines model for IamPermissionTestAnswer.
+type IamPermissionTestAnswer struct {
+	Action string `json:"action"`
+
+	// Applied With the draft in force; absent without a draft.
+	Applied *IamPolicyTrialDecision `json:"applied,omitempty"`
+
+	// ForOwner For a bot a user owns, what is decided where the bot acts for that user, present where it differs.
+	ForOwner *IamPermissionTestOwner `json:"forOwner,omitempty"`
+
+	// Needs Context keys the action declares and the request left out. With any, there is no decision.
+	Needs []string `json:"needs"`
+
+	// Now `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Now *IamPolicyTrialDecision `json:"now,omitempty"`
+
+	// Policies The policies `now` rests on: none where it is a denial no policy made. Absent for a caller who does not hold `iam:policy.read`.
+	Policies *[]IamPermissionTestPolicy `json:"policies,omitempty"`
+}
+
+// IamPermissionTestDraft A guardrail or a permit that is not saved.
+type IamPermissionTestDraft struct {
+	Kind IamPolicyKind `json:"kind"`
+
+	// Policy The policy whose default version the text would replace. Absent, the text is added as a new policy.
+	Policy *string `json:"policy,omitempty"`
+	Text   string  `json:"text"`
+}
+
+// IamPermissionTestOwner defines model for IamPermissionTestOwner.
+type IamPermissionTestOwner struct {
+	// Applied `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Applied *IamPolicyTrialDecision `json:"applied,omitempty"`
+
+	// Now `unknown` is a decision that met a condition it had no value for; it is not a denial.
+	Now IamPolicyTrialDecision `json:"now"`
+}
+
+// IamPermissionTestPolicy defines model for IamPermissionTestPolicy.
+type IamPermissionTestPolicy struct {
+	// Id The policy's identifier, or the file name of a system policy.
+	Id string `json:"id"`
+
+	// Name Absent on a system policy.
+	Name *string `json:"name,omitempty"`
+}
+
+// IamPermissionTestResult defines model for IamPermissionTestResult.
+type IamPermissionTestResult struct {
+	// Problems What a save would refuse the draft for. With any, there are no results.
+	Problems []IamPolicyProblem `json:"problems"`
+
+	// Results One for each action, in the order asked.
+	Results []IamPermissionTestAnswer `json:"results"`
+}
+
 // IamPolicy defines model for IamPolicy.
 type IamPolicy struct {
-	DefaultVersion int32         `json:"defaultVersion"`
-	Id             string        `json:"id"`
-	Kind           IamPolicyKind `json:"kind"`
+	// Body What the default version says. `listIamPolicies` answers it.
+	Body           *IamPolicyBody `json:"body,omitempty"`
+	DefaultVersion int32          `json:"defaultVersion"`
+	Id             string         `json:"id"`
+	Kind           IamPolicyKind  `json:"kind"`
 
-	// ManagedBy What the platform wrote this policy for. `documents` is one written by the sharing of a document or a folder, `members` the role of a member, a group or a project or a team's grant, `bots` a bot's role or the owner role on a bot, and `clusters` a permit an installed connector was given. Absent on a policy a person made. A client treats a value it does not know as a policy the platform made. For display only: it changes nothing about what the policy decides or who may change or delete it.
+	// ManagedBy What the platform wrote this policy for. `documents` is one written by the sharing of a document or a folder, `members` the role of a member, a group or a project or a team's grant, `bots` a bot's role or the owner role on a bot, and `clusters` a permit an installed connector was given. Absent on a policy a person made. A client treats a value it does not know as a policy the platform made. It changes nothing about what the policy decides. A policy that carries it is refused a rename and a deactivation.
 	ManagedBy *string `json:"managedBy,omitempty"`
 	Name      string  `json:"name"`
 
 	// Status A policy's lifecycle state. Only an `active` policy contributes its default version to decisions.
 	Status PolicyStatus `json:"status"`
+
+	// UpdatedAt When the policy was last changed. `listIamPolicies` answers it.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
+
+	// UpdatedBy The GRN of who wrote the default version, empty where the service wrote it with no writer. `listIamPolicies` answers it.
+	UpdatedBy *string `json:"updatedBy,omitempty"`
 }
 
 // IamPolicyBody What one version says: `text` for a guardrail (one Cedar `forbid`) or a permit (one Cedar `permit`), `roleLink` for a role link. The service validates the Cedar text; the platform refuses only the role links it derives from a membership.
@@ -8612,6 +8690,11 @@ type IamPolicyProblem struct {
 
 	// Message The words a save refuses with.
 	Message string `json:"message"`
+}
+
+// IamPolicyRename defines model for IamPolicyRename.
+type IamPolicyRename struct {
+	Name string `json:"name"`
 }
 
 // IamPolicyTarget One item of who or of where: `entity` alone is that one, `within` alone is all that are in it, `kind` alone is all of that type, and `kind` with `within` is all of that type in it. No other combination is one.
@@ -9073,9 +9156,12 @@ type Member struct {
 	InvitedBy *string `json:"invitedBy,omitempty"`
 
 	// Nickname Display name from the member's user row. Omitted when that row is gone, which the client renders as it chooses; the GRN is never a substitute.
-	Nickname *string   `json:"nickname,omitempty"`
-	Role     Role      `json:"role"`
-	Since    time.Time `json:"since"`
+	Nickname *string `json:"nickname,omitempty"`
+
+	// Photo The path of the member's photo (`getPhoto`), absent where they have none.
+	Photo *string   `json:"photo,omitempty"`
+	Role  Role      `json:"role"`
+	Since time.Time `json:"since"`
 
 	// SuspendedAt When the member was suspended (`suspendOrgMember`). Omitted while they are not.
 	SuspendedAt *time.Time `json:"suspendedAt,omitempty"`
@@ -10060,6 +10146,9 @@ type Organization struct {
 	// Grn Example: grn:garam/iam/org/acme
 	Grn  string `json:"grn"`
 	Name string `json:"name"`
+
+	// Role The caller's own role in the organization. `listOrgs` answers it.
+	Role *Role `json:"role,omitempty"`
 }
 
 // OrganizationCreate defines model for OrganizationCreate.
@@ -11728,6 +11817,11 @@ type User struct {
 	HasPassword *bool  `json:"hasPassword,omitempty"`
 	Nickname    string `json:"nickname"`
 
+	// Photo The path of the person's photo (`getPhoto`), absent where they have none. Answered by `me`, `updateMe` and `setMyPhoto`.
+	//
+	// Example: /v1/photos/3q2-7wEXAMPLE
+	Photo *string `json:"photo,omitempty"`
+
 	// SignInChanges Every way to sign in added to the account or taken off it within the last thirty days, the newest first, on whichever sign-in it was done, this one too. A screen shows each until the person closes it there. Answered by `GET /v1/me` alone, and absent where there is none.
 	SignInChanges *[]SignInChange `json:"signInChanges,omitempty"`
 }
@@ -12413,6 +12507,9 @@ type ListAuditRecordsParams struct {
 
 	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
 	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+
+	// Policy The identifier of the policy whose writes to read.
+	Policy *string `form:"policy,omitempty" json:"policy,omitempty"`
 }
 
 // ListBotsParams defines parameters for ListBots.
@@ -13115,6 +13212,9 @@ type RequestIssuerTokenFormdataRequestBody RequestIssuerTokenFormdataBody
 
 // CreateAppSessionJSONRequestBody defines body for CreateAppSession for application/json ContentType.
 type CreateAppSessionJSONRequestBody = AppSessionRequest
+
+// ReceiveAppleNotificationJSONRequestBody defines body for ReceiveAppleNotification for application/json ContentType.
+type ReceiveAppleNotificationJSONRequestBody = AppleNotification
 
 // OauthFormCallbackFormdataRequestBody defines body for OauthFormCallback for application/x-www-form-urlencoded ContentType.
 type OauthFormCallbackFormdataRequestBody = OAuthFormCallback
@@ -13883,6 +13983,9 @@ type ServerInterface interface {
 	// CreateAppSession Sign in inside garam's own app and open a device session.
 	// (POST /v1/auth/app/session)
 	CreateAppSession(w http.ResponseWriter, r *http.Request, params CreateAppSessionParams)
+	// ReceiveAppleNotification Take what Apple tells of a person's Apple Account.
+	// (POST /v1/auth/apple/notifications)
+	ReceiveAppleNotification(w http.ResponseWriter, r *http.Request)
 	// OauthCallback Complete the OAuth authorization code flow.
 	// (GET /v1/auth/callback/{provider})
 	OauthCallback(w http.ResponseWriter, r *http.Request, provider Provider, params OauthCallbackParams)
@@ -15682,6 +15785,20 @@ func (siw *ServerInterfaceWrapper) CreateAppSession(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateAppSession(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReceiveAppleNotification operation middleware
+func (siw *ServerInterfaceWrapper) ReceiveAppleNotification(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReceiveAppleNotification(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19128,6 +19245,19 @@ func (siw *ServerInterfaceWrapper) ListAuditRecords(w http.ResponseWriter, r *ht
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "policy" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "policy", r.URL.Query(), &params.Policy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "policy"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "policy", Err: err})
 		}
 		return
 	}
@@ -33885,6 +34015,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/login/{provider}", wrapper.LoginWithReturnPath)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthCallback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthFormCallback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/apple/notifications", wrapper.ReceiveAppleNotification)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/providers", wrapper.ListProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/register", wrapper.RegisterPassword)

@@ -6,7 +6,12 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
-  # Operations of the pinned API that no handler serves yet. The pull
-  # request that serves one takes its line away.
+  # The operations the pinned description holds and garam does not
+  # build yet. The change that builds one takes it off.
   exclude-operation-ids:
-    - receiveAppleNotification
+    - setMyPhoto
+    - deleteMyPhoto
+    - getPhoto
+    - deactivateIamPolicy
+    - renameIamPolicy
+    - testPermissions
