@@ -109,6 +109,17 @@ describe("new privacy text", () => {
     ).toBeInTheDocument();
   });
 
+  it("says what is kept of a profile photo and for how long", () => {
+    render(<NewPrivacy at="" />);
+
+    expect(
+      screen.getByText(/Your profile photo, if you add one/),
+    ).toHaveTextContent(/is not sent to garam/);
+    expect(
+      screen.getByText(/removed from the store within a day/),
+    ).toBeInTheDocument();
+  });
+
   it("says an address is kept only as a hash", () => {
     render(<NewPrivacy at="" />);
 

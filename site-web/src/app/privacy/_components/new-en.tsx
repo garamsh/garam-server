@@ -10,7 +10,7 @@ import { EFFECTIVE_DATE } from "../../_components/legal-dates";
 
 /**
  * What garam keeps about a person and an organization: what the server
- * stores (no email address, no profile photo, no model key), what runs
+ * stores (no email address, no model key), what runs
  * it, and what deleting an account erases (garam ADR-0420, ADR-0421).
  * The Korean page at `/privacy/ko` says the same.
  */
@@ -59,6 +59,13 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           <li>
             To show garam your way: your language and notification settings
             (chats, work handed to you, bot problems, and email as well).
+          </li>
+          <li>
+            Your profile photo, if you add one: garam keeps a 512×512 picture
+            made from the part you choose. Your browser or the app makes it
+            before uploading, so the original file, and information in it such
+            as where it was taken, is not sent to garam. It is shown beside your
+            name to members of your organizations.
           </li>
           <li>
             To run your organization&rsquo;s work: what is listed under
@@ -194,6 +201,12 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             A deleted Cowork file: removed from the store 7 days later, and from
             its backup copy up to 30 days after that.
           </li>
+          <li>
+            Your profile photo: when you delete it or replace it, the earlier
+            picture can no longer be seen at once and is removed from the store
+            within a day. It is deleted with your account. Backup copies go as
+            described under backups below.
+          </li>
           <li>Backups: see below.</li>
         </List>
       </Part>
@@ -211,10 +224,10 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             alone does not cancel it.
           </li>
           <li>
-            After 7 days garam permanently deletes your name, settings, sign-in
-            details, your bots&rsquo; registrations, your chats with bots (also
-            in organizations you have left), your notices, and the copies of
-            personal documents you shared.
+            After 7 days garam permanently deletes your name, profile photo,
+            settings, sign-in details, your bots&rsquo; registrations, your
+            chats with bots (also in organizations you have left), your notices,
+            and the copies of personal documents you shared.
           </li>
           <li>
             Documents, comments and tasks you wrote for an organization, and
@@ -405,8 +418,8 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           <li>Tries at passwords and codes are limited.</li>
           <li>
             The text of chats and mail, and what you write in Cowork (titles,
-            bodies, comments, chat room messages and files), is stored
-            encrypted.
+            bodies, comments, chat room messages and files), and your profile
+            photo, are stored encrypted.
           </li>
           <li>
             Access is controlled: what an organization keeps is shown only to
