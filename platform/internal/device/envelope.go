@@ -91,6 +91,12 @@ type Box struct {
 	EndedHeads, SenderEndedHeads int64
 }
 
+// Wakes is that an envelope in b may ask to wake its recipient, as a
+// host's to a phone alone may.
+func (b Box) Wakes() bool {
+	return b.Sender.Role.Hosts() && b.Recipient.Kind == remote.KindPhone
+}
+
 // room is ErrBoxFull where an envelope of that class and size does not
 // fit into b.
 func (b Box) room(class remote.Class, size int) error {

@@ -123,6 +123,21 @@ func TestDeviceReader_AnotherDevicesEnvelopesAreNotRead(t *testing.T) {
 	assert.Empty(t, r.read(t, token))
 }
 
+// A browser takes none of the places a read has, however it asks.
+func TestDeviceReader_OnlyAHostWakes(t *testing.T) {
+	r := newReaderStack(t)
+	token := r.open(t)
+	hosts := r.send(t, true)
+	wake := true
+	for number := range int64(5) {
+		body := wireEnvelope(r.talk.seal(t, r.browser, r.phone, remote.ClassKept, number+1))
+		body.Wake = &wake
+		r.atWeb.do(http.StatusCreated, "POST", "/v1/me/remote/envelopes", body, nil)
+	}
+
+	assert.Equal(t, []string{hosts}, r.read(t, token))
+}
+
 func TestDeviceReader_IsAPhonesOwnSessionToOpen(t *testing.T) {
 	r := newReaderStack(t)
 	var logged bytes.Buffer
@@ -264,6 +279,10 @@ func TestDeviceReader_EndsWithWhatMadeItThePhones(t *testing.T) {
 		}},
 		"a sign-out": {end: func(t *testing.T, r *readerStack) {
 			execSQL(t, r.s.pool, `DELETE FROM sessions WHERE id = `+phoneSession)
+		}},
+		"another session in its place": {end: func(t *testing.T, r *readerStack) {
+			next, _ := r.s.app(t)
+			next.claim(r.phone)
 		}},
 		"its 30 days": {kept: true, end: func(t *testing.T, r *readerStack) {
 			execSQL(t, r.s.pool, `UPDATE remote_reader_tokens SET expires_at = now()`)

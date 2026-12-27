@@ -90,7 +90,7 @@ func (s *Store) PutEnvelope(
 		}
 		err = q.PutEnvelope(ctx, db.PutEnvelopeParams{OwnerGrn: who, RecipientID: sealed.To[:], SenderID: sealed.From[:],
 			Class: string(sealed.Class), Number: sealed.Number, EndsAt: ends,
-			Head: sealed.Head, Signature: sealed.Signature, Ciphertext: ciphertext, Wake: sealed.Wake})
+			Head: sealed.Head, Signature: sealed.Signature, Ciphertext: ciphertext, Wake: sealed.Wake && box.Wakes()})
 		if err != nil {
 			return pgxerr.Classify(err, op, nil, nil)
 		}
