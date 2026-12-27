@@ -6,7 +6,7 @@
 include ../tooling/make/go.mk
 include ../tooling/make/stack.mk
 
-.PHONY: ci format lint test build gen check-gen stack-up suites suites-parts integration shards-check
+.PHONY: leakcheck-remote ci format lint test build gen check-gen stack-up suites suites-parts integration shards-check
 .PHONY: policy-service e2e rehearse-messages mutation compile-cache
 
 # A third tool directive on the terms go.mk states, and the only one no
@@ -220,6 +220,15 @@ rehearse-messages:
 		GARAM_TEST_POLICY_CA='$(POLICY_LOCAL_DIR)/ca.pem' GARAM_TEST_POLICY_KEY='$(POLICY_LOCAL_DIR)/signing.pem' \
 		GARAM_TEST_DB_CONTAINER='$(DB_CONTAINER)' GARAM_REHEARSE_BEFORE='$(BEFORE)' \
 		go test -count=1 -v -tags rehearse -run '^TestRehearseMessages$$' ./tests/e2e/
+
+# leakcheck-remote carries words, a file's name and a login value from a
+# phone to a PC through `serve api` and searches the database, the log
+# and the process's memory for them. It needs
+# Linux and a Postgres of its own, and is run by hand before the remote
+# connection is opened to anyone, so the tag keeps it out of `e2e`.
+leakcheck-remote:
+	@test -n '$(TEST_DATABASE_URL)' || { echo "leakcheck-remote: no postgres published on this host — run make -C platform stack-up" >&2; exit 1; }
+	GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test -count=1 -v -tags leakcheck -run '^TestRemoteWords_AreKeptNowhere$$' ./tests/e2e/
 
 # mutation runs gremlins over internal/ and reports the mutants no test
 # noticed; docs/architecture/README.md §Operation records why it is in
