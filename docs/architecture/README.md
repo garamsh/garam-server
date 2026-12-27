@@ -309,8 +309,10 @@ on hosted runners.
   for the images. Each checks every one of its images and names those
   that failed (`make images-check`). The platform's `integration` and
   `policy-service` and the console's browser suite run in shards that
-  divide their tests by name, and `ci-ok` fails unless each suite's
-  shards ran every test it declares once (`tooling/ci/shards-ran.sh`),
+  divide their tests by name. The platform's shards take every n-th name
+  `go test -list` prints (`platform/Makefile`); for the browser suite
+  `ci-ok` fails unless the shards ran every test it declares once
+  (`tooling/ci/shards-ran.sh`),
   so a count of shards can change with nothing else to edit. The counts
   are set by the plan's 20 hosted runners at once, which every
   repository of the account shares. `ci-ok` needs all of them and fails

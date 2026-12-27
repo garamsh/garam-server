@@ -58,7 +58,7 @@
 #                 is built from either: .dockerignore and the two beside
 #                 the Dockerfiles leave docs/ out, and `go build` and
 #                 `next build` the tests)
-#   sharded       the modules whose suites run in shards
+#   sharded       the modules whose shards shards-check reads
 # and `full`, true or false: whether the slow checks run, with which
 # ci.yml runs the slow jobs on a pull request too.
 
@@ -405,7 +405,7 @@ for m in $modules; do
 		*' backend-up '*) stack_suites="$stack_suites,$job" ;;
 		*) suites="$suites,$job" ;;
 		esac
-		case $target in *-[0-9]*of[0-9]*) case $sharded in *"\"$m\""*) ;; *) sharded="$sharded,\"$m\"" ;; esac ;; esac
+		case $target in *-[0-9]*of[0-9]*) grep -q '^shards-check:' "$m/Makefile" && case $sharded in *"\"$m\""*) ;; *) sharded="$sharded,\"$m\"" ;; esac ;; esac
 	done <<PARTS
 $parts
 PARTS
