@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import { reportPresence } from "@/features/orgs/actions";
+import { backingOff } from "@/lib/backing-off";
 
 /** How often the caller's status is reported: half of what a report holds. */
 const BEAT_MS = 45_000;
@@ -52,19 +53,21 @@ function markVisible(tab: string, visible: boolean) {
 export function PresenceBeat({ org }: { org: string }) {
   useEffect(() => {
     const tab = Math.random().toString(36).slice(2);
-    const beat = () => {
+    const report = () => {
       const hidden = document.visibilityState === "hidden";
       const now = hidden ? "away" : "online";
       markVisible(tab, !hidden);
-      if (hidden && visibleElsewhere(tab)) return;
-      void reportPresence(org, now);
+      if (hidden && visibleElsewhere(tab)) return Promise.resolve();
+      return reportPresence(org, now);
     };
-    beat();
-    const timer = window.setInterval(beat, BEAT_MS);
-    document.addEventListener("visibilitychange", beat);
+    const beat = backingOff(report);
+    void beat();
+    const timer = window.setInterval(() => void beat(), BEAT_MS);
+    const turned = () => void beat(true);
+    document.addEventListener("visibilitychange", turned);
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", beat);
+      document.removeEventListener("visibilitychange", turned);
       markVisible(tab, false);
     };
   }, [org]);

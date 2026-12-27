@@ -11,6 +11,7 @@ import {
 } from "@/features/orgs/actions";
 
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 const initialState: UpdateProjectState = { status: "idle" };
 
@@ -32,7 +33,7 @@ export function RenameProjectForm({
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
-    updateProject,
+    refuseUnsent(updateProject),
     initialState,
   );
   const [typed, setTyped] = useState(name);

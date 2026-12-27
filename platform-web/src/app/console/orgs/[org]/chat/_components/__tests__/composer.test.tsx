@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { Composer } from "../composer";
 
 const post = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<object>()),
+  useRouter: () => ({ refresh: () => {} }),
+}));
 vi.mock("@/features/orgs/actions", () => ({
   postChatMessage: async (_state: unknown, form: FormData) => {
     post(form.get("body"));

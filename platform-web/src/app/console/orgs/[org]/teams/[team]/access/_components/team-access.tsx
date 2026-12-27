@@ -21,6 +21,7 @@ import {
 } from "@/features/orgs/actions";
 import { Time } from "@/components/time";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 import { ActionDialog } from "../../../../../../_components/action-dialog";
 import { roleLabel } from "../../../../../../_components/role-label";
@@ -166,7 +167,7 @@ function ChangeGrantRole({
   grant: GrantRow;
 }) {
   const t = useTranslator();
-  const [state, action] = useActionState(putGroupGrant, idle);
+  const [state, action] = useActionState(refuseUnsent(putGroupGrant), idle);
   const [pending, startTransition] = useTransition();
   return (
     <div className="flex items-center gap-2">

@@ -13,6 +13,7 @@ import { Textarea } from "@garam/design/ui/textarea";
 import { setOrgBotReach } from "@/features/orgs/actions";
 import { MAX_BOT_HOSTS, isBotHost, typedHosts } from "@/lib/bot-hosts";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { orRefusal } from "@/lib/unsent-action";
 
 type Internet = "open" | "listed";
 
@@ -58,11 +59,13 @@ export function BotReach({
 
   function save() {
     startSaving(async () => {
-      const state = await setOrgBotReach(
-        org,
-        shown.internet,
-        // Left out under `open`, so the list is kept for the next time.
-        shown.internet === "listed" ? typed : undefined,
+      const state = await orRefusal(
+        setOrgBotReach(
+          org,
+          shown.internet,
+          // Left out under `open`, so the list is kept for the next time.
+          shown.internet === "listed" ? typed : undefined,
+        ),
       );
       if (state.status === "error") setFailure(state.message);
       else setDraft(undefined);

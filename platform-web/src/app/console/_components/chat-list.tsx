@@ -6,6 +6,7 @@ import { useRef, useState, useTransition } from "react";
 import { ChatList as SharedChatList } from "@garam/design/chat/list.tsx";
 import { deleteChat, setChatSettings } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { orElse } from "@/lib/unsent-action";
 
 import { UnreadLine } from "./unread-line";
 import { chatKind, chatTitle, onOwnPc } from "./chat-kind";
@@ -113,7 +114,7 @@ export function ChatList({
   const readPage = (token: string | null, of?: string) => {
     setFailed(false);
     start(async () => {
-      const page = await moreChats(token, of);
+      const page = await orElse(moreChats(token, of), null);
       if (!page) {
         setFailed(true);
         return;

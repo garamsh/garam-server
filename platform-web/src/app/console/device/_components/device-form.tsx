@@ -13,6 +13,7 @@ import {
 } from "@/features/auth/actions";
 
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 const initialState: DecideDeviceCodeState = { status: "idle" };
 
@@ -25,7 +26,7 @@ const initialState: DecideDeviceCodeState = { status: "idle" };
 export function DeviceForm({ initialCode }: { initialCode: string }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
-    decideDeviceCode,
+    refuseUnsent(decideDeviceCode),
     initialState,
   );
   const [code, setCode] = useState(initialCode);

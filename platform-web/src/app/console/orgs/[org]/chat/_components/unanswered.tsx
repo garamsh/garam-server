@@ -9,6 +9,7 @@ import {
   type RegistrationState,
 } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 import { Button } from "@garam/design/ui/button";
 
 import { ANSWER_MS } from "./answer-wait";
@@ -68,7 +69,10 @@ export function Unanswered({
     const timer = window.setTimeout(() => setLate(true), Math.max(0, left));
     return () => window.clearTimeout(timer);
   }, [late, sentAt]);
-  const [state, send, pending] = useActionState(postChatMessage, idle);
+  const [state, send, pending] = useActionState(
+    refuseUnsent(postChatMessage),
+    idle,
+  );
 
   if (working && !late && !lost) {
     if (quiet) return null;

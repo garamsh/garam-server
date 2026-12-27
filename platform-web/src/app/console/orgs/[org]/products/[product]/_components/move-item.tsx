@@ -7,6 +7,7 @@ import {
   type RegistrationState,
 } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 import { Button } from "@garam/design/ui/button";
 
 const initialState: RegistrationState = { status: "idle" };
@@ -30,7 +31,7 @@ export function MoveItem({
 }) {
   const t = useTranslator();
   const [state, action, pending] = useActionState(
-    moveProductItem,
+    refuseUnsent(moveProductItem),
     initialState,
   );
   return (

@@ -337,7 +337,8 @@ instance, first met here.
   replica holds the bot's record. A port preview is served on its own
   host, with a session of one hour started by a one-time code and
   rechecked against `iam:bot.read` each minute. Its writes and
-  WebSocket upgrades are taken from the preview host itself
+  WebSocket upgrades are taken from the preview host itself,
+  but for the bot's screen, whose WebSocket the console's own pages open
   ([ADR-0435](./adr/0435-a-write-a-session-cookie-authenticates-is-taken-from-its-own-origin-alone.md)). Both are off unless the
   relay and SPIFFE settings are set. The Ports tab of an organization
   bot's page in the console (`/console/orgs/{org}/agents/{agent}`)

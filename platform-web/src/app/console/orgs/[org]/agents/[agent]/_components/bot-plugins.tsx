@@ -20,6 +20,7 @@ import type {
 } from "@/features/orgs";
 import { useTranslator } from "@/lib/messages/locale-context";
 import type { MessageKey } from "@/lib/messages";
+import { orRefusal } from "@/lib/unsent-action";
 
 /** The states mvmd answers of a plugin (mvmd ADR 0122), in display order. */
 const STATES = ["Failed", "RestartRequired", "Pulling", "Applied", "Disabled"];
@@ -60,7 +61,7 @@ export function BotPlugins({
   function save(next: BotPluginWrite[], touched: string[]) {
     setError(null);
     startSaving(async () => {
-      const result = await putBotPlugins(org, bot, next);
+      const result = await orRefusal(putBotPlugins(org, bot, next));
       if (result.status === "error") {
         setError(result.message);
         return;
@@ -75,7 +76,7 @@ export function BotPlugins({
     if (restart !== "idle") return;
     setRestart("asking");
     setError(null);
-    const result = await restartBotWorkspaces(org, bot);
+    const result = await orRefusal(restartBotWorkspaces(org, bot));
     if (result.status === "error") {
       setError(result.message);
       setRestart("idle");
