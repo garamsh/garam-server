@@ -100,6 +100,10 @@ garam-server holds.
   ([ADR-0449](./adr/0449-garam-server-releases-a-browsers-leaving-by-a-trigger-on-the-deletion-of-a-live-session.md)).
 - A leaving handed in without a session is limited per client address,
   and per IPv6 network, in each process.
+- Decided and not built: an approved browser reaches these routes by a
+  session of kind `chat`, which no other route reads, from an origin
+  that `garam chat` serves
+  ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
 
 ## Rationale
 

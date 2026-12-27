@@ -213,12 +213,12 @@ is the whole set over both toolchains. The rest:
 - `make affected BASE=<ref>` prints the modules whose gate and suites a
   change since `<ref>` runs, each with its reason (§One entry point per
   task).
-- `db-up`, `db-down`, `db-prune` and `backend-up` are
+- `db-up`, `db-down`, `stack-delete` and `backend-up` are
   `deploy/local`'s: the dockerised Postgres and OpenBao the Go
-  suites need, and the backend the browser suites drive.
-  `GARAM_DB_PORT` moves the one Postgres server's host port, default
-  25432, and `db-prune` drops the per-worktree test databases for
-  worktrees that are gone.
+  suites need, and the backend the browser suites drive. Each linked
+  worktree has a compose project of its own, which `stack-delete`
+  removes with its volumes. `GARAM_DB_PORT` moves Postgres's host port,
+  25432 in the main checkout and one Docker picks in a worktree.
 - `e2e` and `web-e2e` are the platform's and the console's `e2e`, by
   the names they had before each module had its own `Makefile`.
 - `image-build` builds the images a release publishes, each from what

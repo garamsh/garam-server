@@ -13,8 +13,8 @@ them again; `make
 backend-up` starts everything but the profile-gated services, the
 policy service and its feed included, which is the backend `make
 web-e2e` drives, and `make -C deploy/local mailing-up` adds the api that
-signs people up by email. Every concern shares the one
-compose project `garam-local` and its `postgres-data` volume — there is
+signs people up by email. Every concern of a checkout shares its one
+compose project and `postgres-data` volume (§Databases) — there is
 no second compose file.
 
 ## Contents
@@ -41,22 +41,10 @@ whose data you created and keep:
   only inserts uniquely suffixed rows and seeds sessions for the same
   api it drives.
 - `garam_test` — both Go suites (`make integration`, which holds the
-  store round-trips, and `make e2e`), and one suffixed database per
-  linked worktree, so concurrent runs neither truncate nor migrate each
-  other's. `make db-up` creates the one it is told to, and each suite
-  migrates it itself. These are the only databases anything truncates.
-  Neither suite creates a database of its own: both connect to the one
-  `GARAM_TEST_DATABASE_URL` names and truncate it.
-
-A worktree's database outlives the worktree, and `make db-prune` is what
-collects it. It keeps `garam_test` and one database per worktree still
-on disk, drops the rest, and names each one. Nothing else removes them
-short of `docker compose down -v`, and that the destructive escape hatch
-worked is what kept the accumulation out of sight: a stack left up
-gathers a database per worktree indefinitely, which reached 89 of them
-and 777 MB on one machine before anything counted (#934). It is not part
-of `make ci` — a runner starts empty and its databases go with it, so
-this is a local cost only.
+  store round-trips, and `make e2e`). `make db-up` creates the one it is
+  told to, and each suite migrates it itself. This is the only database
+  anything truncates. Neither suite creates a database of its own: both
+  connect to the one `GARAM_TEST_DATABASE_URL` names and truncate it.
 
 The `openbao` service is a dev-mode OpenBao, pinned by digest, which
 the Transit custodian's integration tests sign against (ADR-0104). It
@@ -86,11 +74,23 @@ it, in `.env` or in the environment
 and `make web-e2e` ask compose which port it published, so either place
 moves every suite with the server.
 
-There is one dev Postgres per machine, not one per worktree. This file
-pins the compose project with `name: garam-local`, which takes
-precedence over the directory Compose would otherwise name the project
-after, so every worktree addresses the same container — `GARAM_DB_PORT`
-moves that one server rather than standing up a second.
+Each linked worktree has a stack of its own: the compose project
+`garam-local_<worktree>`, with its own Postgres, volumes and images, so
+concurrent worktrees neither truncate nor migrate each other's, and its
+ports are ones Docker picks (`tooling/make/stack.mk`). The main checkout
+keeps the project `garam-local` and the ports above; the fixed addresses
+in this file are its. A `docker compose` typed by hand, `down -v`
+included, acts on `garam-local` from a worktree too unless
+`COMPOSE_PROJECT_NAME` names the worktree's, and that name is also what
+`docker compose port` needs to say where its services answer.
+
+`make stack-delete`, in a worktree, removes that worktree's project with
+its volumes and the images built for it; run it before removing the
+worktree, or they stay.
+It is refused in the main checkout.
+Stop a stack you are not using with `docker compose stop` under its
+`COMPOSE_PROJECT_NAME`, and run `make stack-delete` before closing the
+worktree.
 
 ## Files
 
