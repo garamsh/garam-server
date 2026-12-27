@@ -9,6 +9,7 @@ import {
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { orgPath, refusableRead, type RefusableRead } from "./orgs";
+import { ChoicesParser } from "./policy-choices";
 
 /**
  * A policy of an organization as the policy service holds it, read
@@ -88,6 +89,7 @@ const IamPolicyParser = parserFor<IamPolicy>()(
     resource: z.string().optional(),
     // `listIamPolicies` leaves it out for a page's access policy.
     body: IamPolicyBodyParser.optional(),
+    choices: ChoicesParser.optional(),
   }),
 );
 
