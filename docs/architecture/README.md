@@ -3355,3 +3355,7 @@ ADRs:
   — `/console` opens the caller's only or last organization, and Home
   draws what waits for them, what the bots did and the documents that
   changed last, each left out when empty; amends 0358; accepted
+- [0461](./adr/0461-the-phone-apps-session-asks-for-the-deletion-of-its-account.md)
+  — `/v1/me/deletion` takes the phone app's device session beside a
+  browser's, its sign-in's ten minutes not renewed by a refresh; amends
+  garam ADR-0420 decision 2; accepted, built

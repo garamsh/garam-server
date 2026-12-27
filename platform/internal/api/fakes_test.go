@@ -166,8 +166,9 @@ func (s *fakeSessionStore) Create(_ context.Context, token string, sess *authn.S
 
 // CreateDevice holds the device session by its access token.
 func (s *fakeSessionStore) CreateDevice(ctx context.Context, user grn.GRN, d authn.DeviceOpening) error {
-	return s.Create(ctx, d.Tokens.Access, &authn.Session{User: user, Kind: authn.SessionCLI, Key: d.Key,
-		CreatedAt: time.Now(), ExpiresAt: d.Tokens.AccessExpiresAt})
+	return s.Create(ctx, d.Tokens.Access, &authn.Session{User: user, Kind: authn.SessionCLI, Name: d.Client, Key: d.Key,
+		SignedInAt: time.Now(),
+		CreatedAt:  time.Now(), ExpiresAt: d.Tokens.AccessExpiresAt})
 }
 
 // CreateDeviceByPassword creates the session as CreateByPassword does.

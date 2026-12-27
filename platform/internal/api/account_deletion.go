@@ -21,8 +21,9 @@ const revocationsWithin = 5 * time.Second
 
 var (
 	errAccountsUnconfigured = errorx.New(errorx.KindUnavailable, "deleting an account is not configured")
-	errDeletionByBrowser    = errorx.New(errorx.KindPermissionDenied, "an account is deleted from a browser session")
-	errDeletionOff          = errorx.New(errorx.KindPermissionDenied, "this deployment takes no request to delete an account")
+	errDeletionHere         = errorx.New(errorx.KindPermissionDenied,
+		"an account is deleted from a browser or garam's phone app")
+	errDeletionOff = errorx.New(errorx.KindPermissionDenied, "this deployment takes no request to delete an account")
 )
 
 // WithAccounts gives the server the store that asks for the deletion of
@@ -40,18 +41,26 @@ func (s *Server) WithAccountDeletion(on bool) *Server {
 	return s
 }
 
-// deletingSession answers the browser session a request about the
-// deletion of its account is made on. These requests alone, with signing
-// out, are open to an account being deleted.
+// deletingSession answers the session a request about the deletion of
+// its account is made on: a browser's, or one garam's phone app signed
+// in itself (ADR-0461). These requests alone, with signing out, are open
+// to an account being deleted.
 func (s *Server) deletingSession(r *http.Request) (signedIn, error) {
 	if s.accounts == nil {
 		return signedIn{}, errAccountsUnconfigured
 	}
 	current, err := s.sessionBy(r, s.sessions.GetClosing)
-	if err == nil && current.session.Kind != authn.SessionBrowser {
-		err = errDeletionByBrowser
+	if err == nil && current.session.Kind != authn.SessionBrowser && !s.inAppSession(current.session) {
+		err = errDeletionHere
 	}
 	return current, err
+}
+
+// inAppSession reports whether sess is a device's session of a client
+// that signs a person in from its own screens. A CLI's session holds no
+// key, and a desktop's client signs in through the browser.
+func (s *Server) inAppSession(sess *authn.Session) bool {
+	return sess.Key != "" && s.issuer != nil && s.issuer.SignsInApp(sess.Name)
 }
 
 // GetMyDeletion answers what deleting the caller's account does and when

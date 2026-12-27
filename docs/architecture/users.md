@@ -47,12 +47,15 @@ erased `user.DeletionWait`, seven days, after it was asked for, and is
 cut off from the moment it is. The date is stored at the request, so
 one a person was told stands when the wait is changed.
 
-- **Asking.** `PUT /v1/me/deletion` takes a browser session whose
-  sign-in is at most `user.FreshSignIn`, ten minutes, old: the sign-in a
-  web client's session was opened from, read from the database. An
-  older one is refused `sign_in_again`. Where `GARAM_ACCOUNT_DELETION`
-  is not true the request is refused 403; the rest of this section does
-  not depend on it.
+- **Asking.** `PUT /v1/me/deletion` takes a browser session, or a
+  device session of a client registered `inApp`, which is the phone
+  app's ([ADR-0461](./adr/0461-the-phone-apps-session-asks-for-the-deletion-of-its-account.md)).
+  Its sign-in is at most `user.FreshSignIn`, ten minutes, old: the
+  sign-in a web client's session was opened from, or the one a device
+  session keeps through every refresh, read from the database. An older
+  one is refused `sign_in_again`. Where `GARAM_ACCOUNT_DELETION` is not
+  true the request is refused 403; the rest of this section does not
+  depend on it.
 - **The one active owner of an organization is refused** `last_owner`
   with the organizations named, and nothing changes. A suspended owner
   is not an active one.

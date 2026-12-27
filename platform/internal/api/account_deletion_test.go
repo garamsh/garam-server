@@ -204,6 +204,80 @@ func TestRequestMyDeletion_Refusals(t *testing.T) {
 	assert.Nil(t, sessionCookie(rec.Result()))
 }
 
+// TestMyDeletion_FromThePhoneApp: the session the app signed in itself
+// asks, and after that sign-in ended, a new one reaches the deletion and
+// nothing else; the web takes it back (ADR-0461).
+func TestMyDeletion_FromThePhoneApp(t *testing.T) {
+	f := newAppFixture(t)
+	accounts := f.deletable()
+	f.registerOnWeb(t, "ada")
+	signIn := func() (string, *authn.Session) {
+		rec := f.post(t, password("ada", registeredPassword))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		token := decodeBody[apigen.AppSession](t, rec).AccessToken
+		sess, err := f.sessions.GetClosing(t.Context(), token)
+		require.NoError(t, err)
+		return token, sess
+	}
+	as := func(method, path, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(testCtx(t), method, versioned(path), nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	token, sess := signIn()
+	sess.SignedInAt = time.Now().Add(-11 * time.Minute)
+	stale := as("PUT", "/me/deletion", token)
+	require.Equal(t, http.StatusForbidden, stale.Code, stale.Body.String())
+	assert.Equal(t, "sign_in_again", reasonOf(t, stale))
+	assert.Zero(t, accounts.asked)
+
+	token, _ = signIn()
+	require.Equal(t, http.StatusOK, as("PUT", "/me/deletion", token).Code)
+
+	token, _ = signIn()
+	refused := as("GET", "/me", token)
+	assert.Equal(t, http.StatusForbidden, refused.Code)
+	assert.Equal(t, "account_closing", reasonOf(t, refused))
+	standing := decodeBody[apigen.AccountDeletion](t, as("GET", "/me/deletion", token))
+	require.NotNil(t, standing.DueAt)
+	assert.Equal(t, http.StatusNoContent, as("DELETE", "/me/deletion", token).Code)
+	assert.Equal(t, http.StatusOK, as("GET", "/me", token).Code)
+}
+
+// TestRequestMyDeletion_OnlyThePhoneAppsDeviceSession: a device's
+// session asks only where its client signs a person in itself.
+func TestRequestMyDeletion_OnlyThePhoneAppsDeviceSession(t *testing.T) {
+	for name, tc := range map[string]struct {
+		client, key string
+		status      int
+	}{
+		"the phone app's":              {"mobile", "thumbprint", http.StatusOK},
+		"a desktop's":                  {"desktop", "thumbprint", http.StatusForbidden},
+		"a web client's":               {"console", "thumbprint", http.StatusForbidden},
+		"a client nobody registered":   {"other", "thumbprint", http.StatusForbidden},
+		"a CLI's, named after the app": {"mobile", "", http.StatusForbidden},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAppFixture(t)
+			accounts := f.deletable()
+			cookie := f.sessionCookieFor(t, "ada", "Ada")
+			sess := f.sessions.byID[cookie.Value]
+			sess.Kind, sess.Name, sess.Key = authn.SessionCLI, tc.client, tc.key
+			rec := f.do(t, "PUT", "/me/deletion", "", cookie)
+			require.Equal(t, tc.status, rec.Code, rec.Body.String())
+			if tc.status != http.StatusOK {
+				assert.Zero(t, accounts.asked)
+				for _, method := range []string{"GET", "DELETE"} {
+					assert.Equal(t, tc.status, f.do(t, method, "/me/deletion", "", cookie).Code, method)
+				}
+			}
+		})
+	}
+}
+
 // TestAccountErasing_IsNotSignedInTo: whoever shows they hold the account
 // is told, by each way to sign in, and is given no session; a wrong
 // password or code says what it says of any account.
