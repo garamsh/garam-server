@@ -9,7 +9,7 @@ export const skillsKo: Record<keyof typeof skillsEn, string> = {
   "skills.cancel": "취소",
   "skills.none": "스킬이 없습니다",
   "skills.none.title": "조직의 봇이 함께 쓰는 스킬이 없습니다",
-  "skills.none.how": "둘러보기에서 추가하거나 직접 씁니다.",
+  "skills.none.how": "둘러보기에서 추가하거나 직접 만드세요.",
   "skills.reading": "스킬을 읽는 중",
   "skills.retry": "다시 시도",
   "skills.changed": "고친 내용 있음",
