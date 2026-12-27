@@ -31,6 +31,7 @@ tooling
 TABLE
 printf 'go 1.27\n\nuse (\n\t./app\n\t./lib\n)\n' >"$repo/go.work"
 printf 'packages:\n  - web\n' >"$repo/pnpm-workspace.yaml"
+printf 'lockfileVersion: 9\n' >"$repo/pnpm-lock.yaml"
 printf 'module example.com/lib\n\ngo 1.27\n' >"$repo/lib/go.mod"
 printf 'module example.com/app\n\ngo 1.27\n\nrequire example.com/lib v0.0.0\n' >"$repo/app/go.mod"
 printf '{\n  "name": "web",\n  "private": true\n}\n' >"$repo/web/package.json"
@@ -220,6 +221,29 @@ has '  web: root file go.work'
 has '  tooling: root file go.work'
 has 'affected: images ["server test","page"]'
 has 'affected: 4 of 4 modules'
+
+# The lockfile selects every module and runs no Go module's suites:
+# those run where something else in the change selects the module.
+cases=$((cases + 1))
+rm -f "$scratch/github-output"
+change pnpm-lock.yaml
+has '  lib: root file pnpm-lock.yaml'
+has '  tooling: root file pnpm-lock.yaml'
+has 'affected: 4 of 4 modules'
+has 'affected: images ["server test","page"]'
+has 'affected: no suite of lib: of what changed only pnpm-lock.yaml reaches it, and no Go build reads that'
+selects 'suites=[]'
+selects 'ci=["web","lib app tooling"]'
+selects 'sharded=["web"]'
+grep -q '^stack-suites=\[{"module":"web"' "$scratch/github-output" \
+	|| fail "the lockfile ran no browser suite: $(cat "$scratch/github-output")"
+rm -f "$scratch/github-output"
+change pnpm-lock.yaml web/index.ts
+selects 'suites=[]'
+rm -f "$scratch/github-output"
+change pnpm-lock.yaml lib/lib.go
+has '  lib: changed (lib/lib.go)'
+selects 'suites=[{"module":"lib","target":"suites","stack":"db-up"}]'
 
 cases=$((cases + 1))
 change docs/README.md
