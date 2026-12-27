@@ -305,8 +305,8 @@ the tree's `access.own` and reads no share list; the screen reads the
 open page's and, where it takes its access from above, that one page's.
 What the browser reads as a screen opens, or again while it is
 open, it asks with a same-origin GET of `/reads/cowork/<name>`, so the
-reads go out side by side: the names, Cowork's, teams', seats' and the
-menu's among them, are listed in
+reads go out side by side: the names, Cowork's, teams', seats',
+skills' with the skill library's, and the menu's among them, are listed in
 `features/orgs/api/cowork-read-table.ts`, and each runs for the session
 cookie. Parts of a screen that ask for one read while it is under way
 share its answer. A read that needs nothing from another's answer is not
