@@ -84,8 +84,10 @@ connector is `garamsh/garam-bot-operator`'s interface
   of a declared bot's token: its bot token, its service token and the
   connection token its cluster asks for
   ([ADR-0368](./adr/0368-a-persons-bot-is-a-record-under-root-whose-identifier-garam-draws-one-bot-is-switched-off-by-who-may-register-it-and-the-exchange-refuses-a-bot-switched-off.md)).
-  Switching it on answers the next request. A tombstone and an ended registration stay
-  final. The token and its exchange are
+  Switching it on answers the next request. garam's own routes do not
+  read the switch yet, so a bot token drawn before the switch is
+  accepted on them until it lapses, an hour at most. A tombstone and an
+  ended registration stay final. The token and its exchange are
   [machine-identity.md](./machine-identity.md) §A bot's delegated
   token, and the decision [authz.md](./authz.md) §A decision for a bot.
 - **Decided, not built: a bot manages the organization's other bots by
