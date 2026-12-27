@@ -286,6 +286,7 @@ export {
 export { createFilePort } from "./api/cowork-files";
 export { commentMethods } from "./api/cowork-comments";
 export { dropUnsent, holdsUnsent, replyStore } from "./api/cowork-unsent";
+export { createDraftStore, dropDrafts, sweepDrafts } from "./api/cowork-drafts";
 export { inTime } from "./api/cowork-wait";
 export { readSharedLines } from "./api/cowork-shared-model";
 export {

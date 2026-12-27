@@ -261,7 +261,7 @@ export function createDraftStore(user: string, org: string): DraftStore {
 
 /**
  * Every load of the console: deletes what another account left here and
- * what is past its seven days.
+ * the records and refusals past their seven days.
  */
 export async function sweepDrafts(user: string): Promise<void> {
   tell({ account: user });
@@ -273,7 +273,9 @@ export async function sweepDrafts(user: string): Promise<void> {
         if (r.user !== user || r.at < since) stores.records.delete(r.id);
       }
       for (const r of await allRefusals(stores)) {
-        if (r.user !== user) stores.refusals.delete([r.user, r.org, r.page]);
+        if (r.user !== user || r.at < since) {
+          stores.refusals.delete([r.user, r.org, r.page]);
+        }
       }
     });
   } catch {

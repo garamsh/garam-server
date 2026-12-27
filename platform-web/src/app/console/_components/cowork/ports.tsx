@@ -13,7 +13,9 @@ import { useEffect, useMemo } from "react";
 
 import {
   createCoworkPort,
+  createDraftStore,
   createFilePort,
+  sweepDrafts,
   type WebCoworkPort,
 } from "@/features/orgs/actions";
 import { browserTimeZone, DEFAULT_TIME_ZONE } from "@/lib/time-zone";
@@ -52,12 +54,13 @@ export function portFor(user: string, org: string): WebCoworkPort {
     return createCoworkPort(org, { timeZone: DEFAULT_TIME_ZONE });
   }
   const key = JSON.stringify([user, org]);
-  const found = ports.get(key) ?? {
-    user,
-    port: createCoworkPort(org, { timeZone: browserTimeZone() }),
-  };
-  ports.set(key, found);
-  return found.port;
+  const found = ports.get(key);
+  if (found) return found.port;
+  const port = createCoworkPort(org, { timeZone: browserTimeZone() });
+  // Unsaved writing is one person's: it is kept where the server says who.
+  if (user) port.drafts = createDraftStore(user, org);
+  ports.set(key, { user, port });
+  return port;
 }
 
 export function usePort(user: string, org: string): WebCoworkPort {
@@ -103,9 +106,9 @@ export function dropPorts(user?: string) {
 
 /**
  * Stands with the console's shell: warns before the tab goes while
- * anything is not kept, drops what another person wrote here, and drops
- * what was read where the person or the organization changes. Renders
- * nothing.
+ * anything is not kept, drops what another person wrote here, sweeps the
+ * writing the browser keeps, and drops what was read where the person or
+ * the organization changes. Renders nothing.
  */
 export function CoworkKeeper({ user }: { user: string | null }) {
   const router = useRouter();
@@ -130,6 +133,7 @@ export function CoworkKeeper({ user }: { user: string | null }) {
         router.refresh();
       }
       signedIn = user;
+      void sweepDrafts(user);
     }
     const warn = (event: BeforeUnloadEvent) => {
       if ([...ports.values()].some(({ port }) => holdsAny(port))) {

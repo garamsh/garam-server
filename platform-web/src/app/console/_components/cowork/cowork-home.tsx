@@ -1,6 +1,7 @@
 "use client";
 
 import { CoworkHome, type HomeRow } from "@garam/design/cowork/home/home.tsx";
+import { useUnsaved } from "@garam/design/cowork/page/use-page.ts";
 import { useRouter } from "next/navigation";
 
 import type { WirePage } from "@/features/orgs/actions";
@@ -11,6 +12,7 @@ import { OpenMenu } from "../tasks/open-menu";
 import { coworkHref, TYPE_ICON } from "./links";
 import { useHomeWords } from "./home-words";
 import { useNewPage } from "./new-page";
+import { usePort } from "./ports";
 import { useShellCowork } from "./report";
 import { useViewerZone } from "./viewer-zone";
 import { IntentLink } from "../intent-link";
@@ -43,6 +45,12 @@ export function OrgCoworkHome({
   const shell = useShellCowork();
   const create = useNewPage(org, shell, (href) => router.push(href));
   const zone = useViewerZone(timeZone);
+  const port = usePort(shell?.people.find((p) => p.you)?.id ?? "", org);
+  const unsaved = useUnsaved(port);
+  // A page with unsaved writing need not be among those that changed last.
+  const titles = new Map(
+    [...(shell?.tree ?? []), ...pages].map((page) => [page.id, page.title]),
+  );
   const rows: HomeRow[] = pages.map((page) => ({
     id: page.id,
     icon: TYPE_ICON[page.kind],
@@ -60,6 +68,17 @@ export function OrgCoworkHome({
       timeZone={zone}
       words={words}
       rows={rows}
+      unsaved={{
+        title: t("cowork.unsaved"),
+        discard: t("cowork.unsaved.discard"),
+        // A page the reader's tree no longer holds is not named; its
+        // writing goes after its seven days.
+        rows: unsaved.pages.flatMap(({ page }) => {
+          const title = titles.get(page);
+          return title === undefined ? [] : [{ id: page, title }];
+        }),
+        drop: (id) => void unsaved.discard(id),
+      }}
       again={() => router.refresh()}
       more={
         partial ? { label: t("cowork.home.find"), run: openPalette } : undefined

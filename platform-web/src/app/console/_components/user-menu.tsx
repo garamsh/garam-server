@@ -10,13 +10,11 @@ import {
   DropdownMenuTrigger,
 } from "@garam/design/ui/dropdown-menu";
 import { logOut } from "@/features/auth/actions";
-import { dropUnsent } from "@/features/orgs/actions";
 import { initials } from "@/lib/initials";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { dropPorts } from "./cowork/ports";
 import { IntentLink } from "./intent-link";
-import { sendWaitingActs } from "./undo-toast";
+import { signOut } from "./sign-out";
 
 /**
  * The signed-in identity and the way out. `nickname` is null when the
@@ -74,13 +72,12 @@ export function UserMenu({
             {t("store.rail")}
           </IntentLink>
         </DropdownMenuItem>
-        {/* What the person had not kept leaves with them. */}
+        {/* The action signs out a page that has not taken up its script. */}
         <form
           action={logOut}
-          onSubmit={() => {
-            sendWaitingActs();
-            dropPorts();
-            dropUnsent();
+          onSubmit={(event) => {
+            event.preventDefault();
+            signOut();
           }}
         >
           <DropdownMenuItem asChild>

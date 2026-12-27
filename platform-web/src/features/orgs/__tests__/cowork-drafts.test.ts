@@ -4,7 +4,12 @@ import type { KeptWriting } from "@garam/design/cowork/port/port.ts";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { allRecords, type DraftRecord, inDb } from "../api/cowork-draft-db";
+import {
+  allRecords,
+  allRefusals,
+  type DraftRecord,
+  inDb,
+} from "../api/cowork-draft-db";
 import { fetchDraftKey } from "../api/cowork-draft-seal";
 import {
   createDraftStore,
@@ -308,6 +313,18 @@ it("forgets a refusal once the page is the person's again", async () => {
   await store.access("p1", false);
 
   expect(await ids()).toEqual(["r1"]);
+});
+
+it("forgets at a load a refusal past seven days", async () => {
+  await createDraftStore("alice", "acme").access("p1", false);
+
+  now += KEPT_FOR_MS;
+  await sweepDrafts("alice");
+  expect(await inDb(allRefusals)).toHaveLength(1);
+
+  now += 1;
+  await sweepDrafts("alice");
+  expect(await inDb(allRefusals)).toEqual([]);
 });
 
 it.each([403, 404])(
