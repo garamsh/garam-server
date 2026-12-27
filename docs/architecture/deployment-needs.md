@@ -1,6 +1,6 @@
 # What a deployment must give each garam process
 
-For each of the four images, what any deployment must provide and what
+For each of the five images, what any deployment must provide and what
 the process does with it, read off the source, so that a deployment that
 is not the Helm chart is written from this document.
 
@@ -29,6 +29,7 @@ ADR-0379, which follows the change that added it.
 - garam/server: migrate
 - garam/console
 - garam/site
+- garam/chat
 - garam/policy: serve and migrate
 - Public names
 - codehub as a caller
@@ -57,7 +58,8 @@ none of this onto any deployment kind.
   §What the binary enforces about key material, §Termination, §The
   migrate job and §Not established.
 - The chart deploys `garam/server`, `garam/console`, `garam/site` and
-  `garam/policy`, the four images a release publishes
+  `garam/policy`, and `garam/chat` where `chat.enabled` is true: the
+  five images a release publishes
   ([deployment-contract.md](./deployment-contract.md) §What it is).
 - Where a state of the code is unbuilt it is said so before it is
   described; nothing below describes a mechanism the source does not
@@ -86,13 +88,14 @@ none of this onto any deployment kind.
 | `garam migrate` | 2 | 0 | 0 |
 | `garam/console` | 2 (+3 image) | 0 | 1 |
 | `garam/site` | 4 (+3 image) | 0 | 1 |
+| `garam/chat` | 5 (+2 listeners) | 0 | 2 |
 | `policy serve` | 7 | 3 | 2 |
 | `policy migrate` | 1 | 0 | 0 |
 
 ## The images
 
-Four repositories, one tag per release
-(`.github/workflows/release.yml:28-191`). Each is built from one
+Five repositories, one tag per release
+(`.github/workflows/release.yml`). Each is built from one
 Dockerfile under `deploy/local/`.
 
 | Image | Built from | Runs as | Command |
@@ -100,6 +103,7 @@ Dockerfile under `deploy/local/`.
 | `garam/server` | `Dockerfile` | `garam`, uid 10001 | `ENTRYPOINT ["garam"]` |
 | `garam/console` | `Dockerfile.web`, `APP=platform-web` | `node`, uid 1000 | `CMD ["node", "server.js"]` |
 | `garam/site` | `Dockerfile.web`, `APP=site-web` | `node`, uid 1000 | as the console |
+| `garam/chat` | `Dockerfile.chat`, on `garam/server`'s image | `garam`, uid 10001 | `CMD ["chat"]` |
 | `garam/policy` | `Dockerfile.policy` | `policy`, uid 10001 | `ENTRYPOINT ["policy"]` |
 
 - Sources: `deploy/local/Dockerfile:51-77`,
@@ -127,7 +131,7 @@ Dockerfile under `deploy/local/`.
   `wget` (`deploy/local/docker-compose.yml`, the web services'
   healthchecks); the Go and Rust images carry neither.
 - The local stack (`deploy/local/docker-compose.yml`) is the one place
-  all four images run together, and it does not cover everything here:
+  the server, console, site and policy images run together, and it does not cover everything here:
   it sets `GARAM_POLICY_ADDR`, `GARAM_POLICY_CA_FILE`,
   `GARAM_POLICY_SIGNING_KEY_FILE` and `GARAM_POLICY_TOKEN_ISSUER` on the
   api and runs `garam policy-feed start` once the api's database is
@@ -636,6 +640,20 @@ image shape on port 3000.
 - **Before start.** Nothing is read; the local stack starts it after the
   api is healthy (`deploy/local/docker-compose.yml:234-236`), which is
   that stack's choice. **Stop.** Not established.
+
+## garam/chat
+
+`garam chat` serves the chat's origin (ADR-0460). Its settings, what
+each is and which are required are in
+[deployment-contract.md](./deployment-contract.md), at `GARAM_CHAT_ORIGIN`;
+the image sets `GARAM_CHAT_FILES`.
+
+- **Files.** None beside the image's own. **Listeners, 2.**
+  `GARAM_HTTP_ADDR` (`:8080`), HTTP, plaintext, behind a TLS-terminating
+  proxy on a hostname of its own; `GARAM_METRICS_ADDR` (`:9090`),
+  `/healthz`, `/readyz` and `/metrics`.
+- **Calls.** The api at `GARAM_CHAT_API_URL`. No database and no store.
+- **Before start.** Nothing is read: the api is first asked at a sign-in.
 
 ## garam/policy: serve and migrate
 

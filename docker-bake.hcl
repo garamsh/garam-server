@@ -94,7 +94,7 @@ function "labels_args" {
 }
 
 group "default" {
-  targets = ["server", "console", "site", "policy"]
+  targets = ["server", "console", "site", "policy", "chat"]
 }
 
 target "server" {
@@ -134,6 +134,16 @@ target "policy" {
   tags       = [ref("policy")]
   cache-from = cache_from("garam/policy")
   cache-to   = cache_to("garam/policy")
+}
+
+# The server image with chat-web's static build (ADR-0460).
+target "chat" {
+  context    = "."
+  dockerfile = "deploy/local/Dockerfile.chat"
+  contexts   = { server = "target:server" }
+  tags       = [ref("chat")]
+  cache-from = cache_from("garam/chat")
+  cache-to   = cache_to("garam/chat")
 }
 
 # The test image another repository's CI copies from (ADR-0092), tagged

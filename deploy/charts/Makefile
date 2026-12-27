@@ -58,6 +58,11 @@ CHART_IDENTITIES = $(shell awk '/^\#\# /{s=0} /^\#\# Workload identities/{s=1} s
 # deployment supplying only what the chart requires receives.
 CHART_DEFAULT_VALUES = $(CHART_DIR)/ci/minimal-values.yaml
 
+# What turns on every workload a value file may leave off, laid over each
+# render chart-identity reads so that the README's table is compared with
+# all of them. It names no account.
+CHART_EVERY_WORKLOAD := --values $(CHART_DIR)/ci/every-workload.yaml
+
 # The resource names the packaged artifact may not carry as a key,
 # listed so the count the target prints is the set it searched for. Two
 # names, which $(CHART_DIR)/README.md §What the checks are complete over
@@ -127,7 +132,7 @@ chart-identity:
 		|| { echo 'chart-identity: $(CHART_DIR)/README.md §Workload identities declared no workload — the parse is broken'; exit 1; }
 	@set -e; \
 		out="$$(mktemp -d)"; trap 'rm -rf "$$out"' EXIT; \
-		identity() { rel="$$1"; shift; $(HELM) template "$$rel" $(CHART_DIR) "$$@" > "$$out/raw"; awk ' \
+		identity() { rel="$$1"; shift; $(HELM) template "$$rel" $(CHART_DIR) "$$@" $(CHART_EVERY_WORKLOAD) > "$$out/raw"; awk ' \
 			function flush() { \
 				if (kind == "Deployment" || kind == "Job") printf "workload %s=%s runs as %s\n", comp, kind, \
 					(fields > 1 ? fields " serviceAccountName fields at once" : (sa == "" ? "the namespace default" : sa)); \
@@ -165,7 +170,7 @@ chart-identity:
 		test -z "$$defaulted" || { echo "chart-identity: $$(basename $(CHART_DEFAULT_VALUES)) names no account and the chart supplied one anyway — the default is none:"; echo "$$defaulted"; exit 1; }; \
 		echo "chart-identity: $$(basename $(CHART_DEFAULT_VALUES)) — no name given, so no account created and every workload on the namespace default"; \
 		for d in $(CHART_IDENTITIES); do p="$${d##*=}"; \
-			if $(HELM) template garam $(CHART_DIR) --values $(CHART_DEFAULT_VALUES) --set "$${p%.name}.create=true" >/dev/null 2>&1; then \
+			if $(HELM) template garam $(CHART_DIR) --values $(CHART_DEFAULT_VALUES) $(CHART_EVERY_WORKLOAD) --set "$${p%.name}.create=true" >/dev/null 2>&1; then \
 				echo "chart-identity: $${p%.name}.create=true rendered with no $$p — the chart composed a name, and a composed name moves the subject another repository binds a role to"; exit 1; fi; \
 		done
 

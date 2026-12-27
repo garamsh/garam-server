@@ -1,0 +1,51 @@
+# The chat's origin (ADR-0460): nothing of it renders until it is turned
+# on, and turned on it is served, registered and pinned as it is named.
+suite: the chat's origin
+templates: ["*.yaml"]
+tests:
+  - it: renders nothing of the chat unless it is turned on
+    values: [../ci/minimal-values.yaml]
+    template: chat.yaml
+    asserts: &none
+      - hasDocuments: {count: 0}
+  - it: renders nothing of the chat where only its values are set
+    values: [../ci/full-values.yaml]
+    set: {chat.enabled: false}
+    template: chat.yaml
+    asserts: *none
+  - it: registers no chat client on the api while the chat is off
+    values: [../ci/full-values.yaml]
+    set: {chat.enabled: false}
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - notMatchRegex:
+          path: 'spec.template.spec.containers[0].env[?(@.name=="GARAM_IDENTITY_CLIENTS")].value'
+          pattern: chat
+  - it: registers the chat's client at the chat's origin
+    values: [../ci/full-values.yaml]
+    template: api.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex:
+          path: 'spec.template.spec.containers[0].env[?(@.name=="GARAM_IDENTITY_CLIENTS")].value'
+          pattern: '\{"id":"chat","kind":"chat","redirectUris":\["https://chat\.garam\.example/auth/callback"\]\}'
+  - it: serves the chat from its own image at the origin it is given
+    values: [../ci/full-values.yaml]
+    template: chat.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: "registry.example/garam/chat:0.0.0-ci@sha256:4444444444444444444444444444444444444444444444444444444444444444"
+      - equal: {path: "spec.template.spec.containers[0].args", value: [chat]}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: GARAM_CHAT_ORIGIN, value: "https://chat.garam.example"}
+  - it: mounts nothing and takes no secret
+    values: [../ci/full-values.yaml]
+    template: chat.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - notExists: {path: spec.template.spec.volumes}
+      - notExists: {path: "spec.template.spec.containers[0].env[?(@.valueFrom)]"}
