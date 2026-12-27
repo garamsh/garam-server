@@ -452,7 +452,15 @@ chat's origin. A browser's session of an account being deleted is given a
 value too, since the site's closing screen is where such an account signs
 out.
 
-Decided and not built: the chat server serving `/auth/sign-out`.
+`garam chat` signs a browser in as its client, with a state, a nonce and
+a PKCE verifier held in a cookie of its origin, and keeps the session's
+token in the cookie `__Host-garam_chat`
+(`platform/internal/chatweb`). While the API takes that token,
+`/auth/sign-in` starts nothing and sends the browser to `/`, so that no
+navigation from another site adds a session. `GET /auth/sign-out?value=…` spends the
+value for that cookie's token, and only where the API takes it answers
+`Clear-Site-Data: "storage"` and expires the cookie. Either way it then
+sends the browser to the configured sign-in address.
 
 ## Signing in from the app's own screens
 
