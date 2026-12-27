@@ -247,6 +247,19 @@ describe("Home", () => {
     );
   });
 
+  it("puts a question before the tasks given, and keeps its row", async () => {
+    answer({
+      tasks: Array.from({ length: 6 }, (_, i) => task(`t${i}`, `Task ${i}`)),
+      cards: [card("c1", "acme", "May I send this?")],
+    });
+    const { container } = await shown();
+
+    const turn = rows(container, "Your turn");
+    expect(turn).toHaveLength(5);
+    expect(turn[0]).toHaveTextContent("May I send this?");
+    expect(turn[1]).toHaveTextContent("Task 0");
+  });
+
   it("counts everything that waits while drawing five", async () => {
     answer({
       tasks: Array.from({ length: 7 }, (_, i) => task(`t${i}`, `Task ${i}`)),

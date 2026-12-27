@@ -67,7 +67,7 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.bots.bots": "봇",
   "shell.bots.new": "새 봇",
   "shell.chat.chat": "채팅",
-  "shell.terms.change": "약관과 개인정보 처리방침이 {date}에 바뀝니다",
+  "shell.terms.change": "약관과 개인정보 처리방침이 {date}에 바뀝니다.",
   "shell.terms.terms": "새 약관",
   "shell.terms.privacy": "새 개인정보 처리방침",
   "shell.terms.close": "닫기",

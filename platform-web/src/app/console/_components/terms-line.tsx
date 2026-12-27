@@ -27,7 +27,8 @@ export async function TermsLine({ place }: { place: "menu" | "top" }) {
 
   const t = translator(locale);
   const day = new Intl.DateTimeFormat(locale, {
-    dateStyle: "long",
+    month: "long",
+    day: "numeric",
     timeZone: "Asia/Seoul",
   }).format(startsAt(date));
   const path = locale === "ko" ? "/ko/upcoming" : "/upcoming";
