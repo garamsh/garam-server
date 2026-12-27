@@ -62,6 +62,7 @@ describe("the message catalogue", () => {
       "agentPage.new.download",
       "console.deletion.pc",
       "shell.mybots.howto",
+      "shell.mybots.download",
       "shell.mybots.deleteLine",
       "seat.request.onDesktop",
       "seat.request.onApp",
