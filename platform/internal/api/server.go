@@ -57,6 +57,9 @@ type Config struct {
 	// no service.
 	Deployments   app.Deployments
 	Installations app.LiveInstallations
+	// ChatSignOutAddress is where a browser goes to sign out of the chat's
+	// origin, which is given a value there (ADR-0460). Empty serves none.
+	ChatSignOutAddress string
 	// TokenURL is the machine listener's token endpoint URL, which
 	// operator.ParseTokenEndpoint read: what an issued key's assertions
 	// name as their audience (ADR-0102). Empty issues no key.

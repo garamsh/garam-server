@@ -433,9 +433,18 @@ endpoint among them; `GetWithChat` does, and the routes of a person's
 devices, `GET /v1/me` and the sign-out alone read through it. Signing out
 of it ends the sign-in.
 
-Decided and not built: a sign-out elsewhere reaches the chat's origin
-with a value given for one use
+A sign-out elsewhere reaches the chat's origin with a value given for
+one use
 ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
+Before it signs out, a browser session asks for one. Where its sign-in
+has a `chat` session, the API keeps the hash of the value beside that of
+the session's token for a minute and answers the origin's `/auth/sign-out`
+with the value; where it has none, it answers no address. The value is
+spent once, for the token of the session it was made for, and a spend
+signs nobody in. A `chat` session has five values live at most.
+
+Decided and not built: the console and the site asking for the value,
+and the chat server serving `/auth/sign-out`.
 
 ## Signing in from the app's own screens
 

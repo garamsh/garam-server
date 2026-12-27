@@ -59,6 +59,12 @@ func auditRecordToAPI(r policyrelay.AuditRecord) apigen.AuditRecord {
 	if out.PolicyIds == nil {
 		out.PolicyIds = []string{}
 	}
+	if r.NameFrom != "" {
+		out.NameFrom = &r.NameFrom
+	}
+	if r.NameTo != "" {
+		out.NameTo = &r.NameTo
+	}
 	if !r.Day.IsZero() {
 		out.Day = &r.Day
 	}
