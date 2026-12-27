@@ -6,6 +6,7 @@ import type { Translate } from "@/lib/messages";
  */
 export function durationText(t: Translate, hours: number): string {
   if (hours <= 0) return "";
+  if (hours === 24) return t("store.duration.oneDay");
   if (hours % 24 === 0) {
     return t("store.duration.days", { count: String(hours / 24) });
   }
