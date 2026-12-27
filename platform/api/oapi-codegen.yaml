@@ -12,3 +12,5 @@ output-options:
     - setMyPhoto
     - deleteMyPhoto
     - getPhoto
+    - beginChatSignOut
+    - spendChatSignOut

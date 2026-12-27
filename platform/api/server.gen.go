@@ -3908,6 +3908,9 @@ type AccountDeletion struct {
 	//
 	// Example: Ada
 	Nickname string `json:"nickname"`
+
+	// Offered Whether this deployment takes a request for deletion. Where it does not, `requestMyDeletion` is refused; a deletion already asked for is still read and taken back. A client reads an absent value as false.
+	Offered bool `json:"offered"`
 }
 
 // AccountDeletionDue defines model for AccountDeletionDue.
@@ -5413,6 +5416,19 @@ type ChatSettings struct {
 
 	// Suggest Whether the bot's answers to the caller come with what they might say next; on until turned off (ADR-0424).
 	Suggest *bool `json:"suggest,omitempty"`
+}
+
+// ChatSignOut defines model for ChatSignOut.
+type ChatSignOut struct {
+	// Address Where the browser goes once it signed out: the sign-out of the chat's origin, with the value in it.
+	Address string `json:"address"`
+}
+
+// ChatSignOutSpend defines model for ChatSignOutSpend.
+type ChatSignOutSpend struct {
+	// Token The token of the chat's session, as its cookie holds it.
+	Token string `json:"token"`
+	Value string `json:"value"`
 }
 
 // ChatStep One tool call of a work.
