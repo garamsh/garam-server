@@ -32,7 +32,7 @@ func newTalk(t *testing.T) talk {
 		pc:    newRemoteDevice(t, ada, remote.KindPC, remote.RoleBoth),
 		phone: newRemoteDevice(t, ada, remote.KindPhone, remote.RoleViewer)}
 	list, first := beganBy(t, w.pc)
-	require.NoError(t, w.service.BeginList(t.Context(), ada, first, nil))
+	require.NoError(t, w.service.BeginList(t.Context(), ada, first, nil, ""))
 	adds := addedBy(t, list, w.pc, w.phone)
 	require.NoError(t, w.service.Append(t.Context(), ada, list.ID(), adds))
 	require.NoError(t, list.Take(adds))
@@ -248,7 +248,7 @@ func TestDeviceEnvelope_NoKeptOneIsTakenPastTheEndedHeads(t *testing.T) {
 	// Another account's heads are not counted here.
 	other := newRemoteDevice(t, w.bob, remote.KindPC, remote.RoleBoth)
 	_, first := beganBy(t, other)
-	require.NoError(t, w.service.BeginList(t.Context(), w.bob, first, nil))
+	require.NoError(t, w.service.BeginList(t.Context(), w.bob, first, nil, ""))
 	w.endedHeads(t, w.bob, other.object.ID(), other.object.ID(), 1001, 1, 1)
 	// The head of one that still waits is not an ended one.
 	for _, number := range []int64{4, 1} {

@@ -14,8 +14,9 @@ type Store interface {
 	// Begin keeps first as a new list of owner's. replaces names the last
 	// entry of the list it takes the place of, and is nil where owner has
 	// none. Anything else, the present list's own first entry included, is
-	// ErrListMoved.
-	Begin(ctx context.Context, owner grn.GRN, first Entry, replaces *remote.Hash) error
+	// ErrListMoved. session, where one is given, becomes that of the
+	// first device.
+	Begin(ctx context.Context, owner grn.GRN, first Entry, replaces *remote.Hash, session string) error
 	// Append adds to owner's list the entry judge makes of the entries
 	// the list has, the first one first.
 	Append(ctx context.Context, owner grn.GRN, list remote.Hash,
@@ -59,4 +60,15 @@ type Store interface {
 	Take(ctx context.Context, owner grn.GRN, id remote.Hash, taken []Taken,
 		match func(head remote.Bytes, named Taken) bool) error
 	Sweep(ctx context.Context) error
+	// Head answers where owner's list stands, or ErrNoList.
+	Head(ctx context.Context, owner grn.GRN) (Head, error)
+	// Entries answers up to most of the entries of owner's list after the
+	// sequence after. A list that is not the present one is ErrOtherList.
+	Entries(ctx context.Context, owner grn.GRN, list remote.Hash, after int64, most int32) ([]remote.Signed, error)
+	// Devices answers owner's listed devices, in the order they were
+	// added.
+	Devices(ctx context.Context, owner grn.GRN) ([]Listed, error)
+	// SessionDevice answers the device of owner's that session claimed
+	// and that is listed and did not leave, or ErrOtherDevice.
+	SessionDevice(ctx context.Context, owner grn.GRN, session string) (remote.Hash, error)
 }

@@ -63,5 +63,7 @@ var (
 	ErrListMoved = errorx.NewWithReason(errorx.KindAlreadyExists,
 		errorx.Reason{Code: "remote.list_moved"}, "the list of devices has moved on")
 	ErrUnknownDevice = errorx.NewWithReason(errorx.KindNotFound,
-		errorx.Reason{Code: "remote.no_device"}, "that device is not listed")
+		errorx.Reason{Code: "remote.unlisted"}, "that device is not listed")
+	ErrOtherDevice = errorx.NewWithReason(errorx.KindPermissionDenied,
+		errorx.Reason{Code: "remote.other_device"}, "this session is not that device")
 )

@@ -27,7 +27,7 @@ func TestDeviceLeaving_IsHandedOutOnceTheBrowserIsOut(t *testing.T) {
 	browser := newRemoteDevice(t, ada, remote.KindBrowser, remote.RoleViewer)
 	browser.object.ApprovalKey = nil
 	list, first := beganBy(t, pc)
-	require.NoError(t, service.BeginList(ctx, ada, first, nil))
+	require.NoError(t, service.BeginList(ctx, ada, first, nil, ""))
 	adds := addedBy(t, list, pc, browser)
 	require.NoError(t, service.Append(ctx, ada, list.ID(), adds))
 	require.NoError(t, list.Take(adds))

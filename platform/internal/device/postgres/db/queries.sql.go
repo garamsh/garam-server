@@ -238,6 +238,25 @@ func (q *Queries) EndApproval(ctx context.Context, arg EndApprovalParams) error 
 	return err
 }
 
+const endDeviceSession = `-- name: EndDeviceSession :exec
+DELETE FROM sessions WHERE id = (
+    SELECT coalesce(s.signed_in_from, s.id) FROM sessions s
+    JOIN remote_devices d ON d.session_id = s.id
+    WHERE d.owner_grn = $1 AND d.device_id = $2)
+`
+
+type EndDeviceSessionParams struct {
+	OwnerGrn string
+	DeviceID []byte
+}
+
+// EndDeviceSession ends the sign-in of the session a device claimed,
+// and with it every session opened from it.
+func (q *Queries) EndDeviceSession(ctx context.Context, arg EndDeviceSessionParams) error {
+	_, err := q.db.Exec(ctx, endDeviceSession, arg.OwnerGrn, arg.DeviceID)
+	return err
+}
+
 const endedHeadBytes = `-- name: EndedHeadBytes :one
 SELECT COALESCE(sum(octet_length(head)), 0)::bigint FROM remote_envelopes
 WHERE owner_grn = $1 AND class = 'kept' AND ends_at <= now()
@@ -848,6 +867,26 @@ func (q *Queries) RemoveDevice(ctx context.Context, arg RemoveDeviceParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const sessionDevice = `-- name: SessionDevice :one
+SELECT d.device_id FROM remote_devices d
+WHERE d.owner_grn = $1 AND d.session_id = $2::uuid AND d.removed_sequence IS NULL
+    AND NOT EXISTS (SELECT 1 FROM remote_leavings l
+        WHERE l.owner_grn = d.owner_grn AND l.device_id = d.device_id AND l.released_at IS NOT NULL)
+`
+
+type SessionDeviceParams struct {
+	OwnerGrn  string
+	SessionID pgtype.UUID
+}
+
+// SessionDevice is the listed device a session claimed, unless it left.
+func (q *Queries) SessionDevice(ctx context.Context, arg SessionDeviceParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, sessionDevice, arg.OwnerGrn, arg.SessionID)
+	var device_id []byte
+	err := row.Scan(&device_id)
+	return device_id, err
 }
 
 const setApprovalParts = `-- name: SetApprovalParts :exec

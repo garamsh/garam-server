@@ -196,3 +196,18 @@ WHERE owner_grn = $1 AND session_id = @session_id::uuid;
 UPDATE remote_devices SET session_id = @session_id::uuid
 WHERE remote_devices.owner_grn = $1 AND remote_devices.device_id = $2
     AND EXISTS (SELECT 1 FROM sessions WHERE sessions.id = @session_id::uuid AND sessions.user_grn = $1);
+
+-- SessionDevice is the listed device a session claimed, unless it left.
+-- name: SessionDevice :one
+SELECT d.device_id FROM remote_devices d
+WHERE d.owner_grn = $1 AND d.session_id = @session_id::uuid AND d.removed_sequence IS NULL
+    AND NOT EXISTS (SELECT 1 FROM remote_leavings l
+        WHERE l.owner_grn = d.owner_grn AND l.device_id = d.device_id AND l.released_at IS NOT NULL);
+
+-- EndDeviceSession ends the sign-in of the session a device claimed,
+-- and with it every session opened from it.
+-- name: EndDeviceSession :exec
+DELETE FROM sessions WHERE id = (
+    SELECT coalesce(s.signed_in_from, s.id) FROM sessions s
+    JOIN remote_devices d ON d.session_id = s.id
+    WHERE d.owner_grn = $1 AND d.device_id = $2);

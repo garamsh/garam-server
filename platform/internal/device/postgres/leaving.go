@@ -15,7 +15,7 @@ import (
 // PutLeaving keeps the leaving judge makes of the list's entries as
 // that of the listed device id. It holds the list, so that the device
 // is not removed meanwhile. A released one loses what waits for the
-// device and what it sent.
+// device and what it sent, and ends the session that claimed it.
 func (s *Store) PutLeaving(
 	ctx context.Context, owner grn.GRN, id remote.Hash, released bool,
 	judge func(entries []remote.Signed) (remote.Signed, error),
@@ -40,6 +40,10 @@ func (s *Store) PutLeaving(
 		}
 		if !released {
 			return nil
+		}
+		err = q.EndDeviceSession(ctx, db.EndDeviceSessionParams{OwnerGrn: owner.String(), DeviceID: id[:]})
+		if err != nil {
+			return pgxerr.Classify(err, op, nil, nil)
 		}
 		if err := q.DeleteWaiting(ctx, db.DeleteWaitingParams{OwnerGrn: owner.String(), DeviceID: id[:]}); err != nil {
 			return pgxerr.Classify(err, op, nil, nil)

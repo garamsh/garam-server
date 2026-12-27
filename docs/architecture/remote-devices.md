@@ -7,8 +7,8 @@ garam-server holds.
 
 ## Current decisions
 
-- **The tables, and the lists, key documents, approvals, leavings and
-  envelopes, are built; no route serves them yet**
+- **The relay serves a person's devices where `GARAM_REMOTE_DEVICES` is
+  set; no stream delivers to them yet**
   ([ADR-0447](./adr/0447-garam-server-keeps-a-persons-remote-devices-in-tables-of-their-own-and-orders-every-write-by-the-lists-head.md)).
   They are the `remote_*` tables of `platform/migrations/`, which is
   authoritative for their columns and bounds.
@@ -46,6 +46,25 @@ garam-server holds.
   `lib/remote` reads. The newest claim holds, a removal ends it, and a
   device that left claims none.
 - Erasing an account removes all of it.
+- Where the switch is off, the routes are not registered, so their paths
+  answer as any that does not exist. The routes are those of garam's
+  `api/openapi.yaml`, which is authoritative for them.
+- A person's browser session, or an app's, which is bound to a key,
+  reaches them. A CLI session does not.
+- A route that speaks for a device takes the device the calling session
+  claimed, never one the request names alone. The session of a list's
+  first device claims it as the list begins. An approval is begun by the
+  session of a listed device that is no browser.
+- A list takes another's place only within the time that counts as a
+  fresh sign-in.
+- A removal and a leaving delete the device's session, and the sign-in it
+  came from, in the same transaction.
+- A session that is deleted while it could still be used releases its
+  browser's leaving and deletes what waits for the browser and what it
+  sent. A trigger on the sessions does so, so that every way a session is
+  ended is one. The pruning of a lapsed session is none.
+- A leaving handed in without a session is limited per client address in
+  each process.
 
 ## Rationale
 
@@ -57,8 +76,5 @@ person's devices are few.
 
 ## Open questions
 
-- Which session may begin an approval, and the release of a leaving by
-  a sign-out: with the routes.
 - How an envelope reaches a stream another process holds, and how a
-  removal or a released leaving ends the session that claimed the
-  device: with the routes.
+  removal or a sign-out closes a device's stream: with the stream.

@@ -51,7 +51,7 @@ func TestDeviceClaim_ASessionIsOneDevicesByItsOwnSignature(t *testing.T) {
 	pc := newRemoteDevice(t, ada, remote.KindPC, remote.RoleBoth)
 	phone := newRemoteDevice(t, ada, remote.KindPhone, remote.RoleViewer)
 	list, first := beganBy(t, pc)
-	require.NoError(t, service.BeginList(ctx, ada, first, nil))
+	require.NoError(t, service.BeginList(ctx, ada, first, nil, ""))
 	adds := addedBy(t, list, pc, phone)
 	require.NoError(t, service.Append(ctx, ada, list.ID(), adds))
 	require.NoError(t, list.Take(adds))

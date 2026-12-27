@@ -84,7 +84,7 @@ func TestDeviceVectors_TheRelayTakesTheListsTheSpecTakes(t *testing.T) {
 			for i, entry := range c.Entries {
 				var err error
 				if i == 0 {
-					err = service.BeginList(ctx, owner, entry, nil)
+					err = service.BeginList(ctx, owner, entry, nil, "")
 				} else {
 					err = service.Append(ctx, owner, c.ID, entry)
 				}
@@ -124,7 +124,7 @@ func TestDeviceVectors_TheRelayTakesTheEnvelopesTheSpecTakes(t *testing.T) {
 	ctx := t.Context()
 	list, err := remote.ReadList(file.Account, file.Entries, nil)
 	require.NoError(t, err)
-	require.NoError(t, service.BeginList(ctx, owner, file.Entries[0], nil))
+	require.NoError(t, service.BeginList(ctx, owner, file.Entries[0], nil, ""))
 	for _, entry := range file.Entries[1:] {
 		require.NoError(t, service.Append(ctx, owner, list.ID(), entry))
 	}

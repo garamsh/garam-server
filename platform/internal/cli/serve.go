@@ -419,11 +419,21 @@ func serveAPI(cmd *cobra.Command) error {
 	go botwork.SweepNames(ctx, names, botwork.Sweep, func(err error) {
 		obs.logger.Warn("old work names were not removed", slog.String("error", err.Error()))
 	})
-	// What ended of a person's remote devices is deleted (ADR-0447).
+	// What ended of a person's remote devices is deleted (ADR-0447). Their
+	// routes are served only where the switch is set.
 	devices := device.NewService(devicepg.New(pool), time.Now)
 	go devices.SweepEvery(ctx, device.Swept, func(err error) {
 		obs.logger.Warn("what ended of the remote devices was not removed", slog.String("error", err.Error()))
 	})
+	remoteOn, err := envBool(envRemoteDevices, "false")
+	if err != nil {
+		return err
+	}
+	if remoteOn {
+		srv.WithRemoteDevices(devices, operator.NewLimiter(operator.LimiterConfig{
+			Limit: api.LeavingsAMinute, Window: time.Minute, MaxKeys: leavingAddressesKept,
+		}))
+	}
 	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
 	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
 
@@ -554,6 +564,10 @@ const attemptsForgottenEvery = 10 * time.Minute
 // process counts at once.
 const contactSearchersKept = 100_000
 
+// leavingAddressesKept is how many addresses' leavings of a minute one
+// process remembers.
+const leavingAddressesKept = 10_000
+
 // apiServer is the listener `serve api` answers on. It closes each
 // connection after one response rather than keeping it alive. The
 // console's `/api` rewrite reaches it through a pool whose idle
@@ -602,7 +616,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		mux.Handle(sns.Route, mailEvents)
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
-		BaseRouter:  mux,
+		BaseRouter:  routerOf(srv, mux),
 		Middlewares: []apigen.MiddlewareFunc{api.Deprecations, api.RecoverPanics, o.logRequests},
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
@@ -610,6 +624,15 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		ErrorHandlerFunc: api.BindingError,
 	})
 	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(api.RefuseOtherSites(handler)), serviceAPI)))
+}
+
+// routerOf is the router srv's routes are kept in: api.Server leaves
+// out those it does not serve.
+func routerOf(srv apigen.ServerInterface, mux *http.ServeMux) apigen.ServeMux {
+	if s, ok := srv.(*api.Server); ok {
+		return s.Router(mux)
+	}
+	return mux
 }
 
 // apiOpsHandler is what `serve api` answers on its second port, which
