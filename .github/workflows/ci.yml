@@ -5,8 +5,11 @@ name: ci
 # together only while the comment ends with that version, so a note
 # appended to one leaves it naming a version the SHA is not.
 
-# A pull request runs what its change can affect (`changes` below), and
-# a push to `dev` that changes more than docs/ runs everything on what
+# A pull request runs the fast checks over what its change can affect
+# (`changes` below), and the whole set where it must pass before the merge:
+# a sensitive path (tooling/ci/affected.sh), the `full-ci` label, or a
+# promotion into `main`. A run by hand runs the whole set on any ref, a
+# release tag among them. A push to `dev` that changes more than docs/ runs everything on what
 # landed, two pull requests verified apart included; docs.yml has the
 # push that changes docs/ alone. A push to `main` starts nothing: it
 # moves `main` to a commit of `dev` the promotion's run read (git.md
@@ -34,7 +37,9 @@ name: ci
 on:
   pull_request:
     branches: [main, dev, "goal/**"]
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    # `labeled` starts the run again when `full-ci` is added.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, labeled]
+  workflow_dispatch:
   push:
     branches: [dev]
     # No image and no suite reads docs/; docs.yml runs the gates that do.
@@ -64,7 +69,10 @@ jobs:
   # once the base branch moved after the event: it is then absent from
   # the checkout, and git answers `Not a valid commit name` (#1733).
   # A promotion into `main` runs every module (git.md §Promotion), as a
-  # push to `dev` does.
+  # push to `dev`, a run by hand and the `full-ci` label do. The suites of
+  # `platform`, its integration shards near ten minutes, and every suite on
+  # the images wait for `dev` otherwise (ci.md §What runs before and after
+  # a merge).
   changes:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
@@ -74,6 +82,7 @@ jobs:
       stack-suites: ${{ steps.affected.outputs.stack-suites }}
       images: ${{ steps.affected.outputs.images }}
       sharded: ${{ steps.affected.outputs.sharded }}
+      full: ${{ steps.affected.outputs.full }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,8 +97,11 @@ jobs:
         env:
           BASE: HEAD^1
           AFFECTED_EVERY: >-
-            ${{ github.event_name == 'push' && 'a push to dev runs every module'
-            || github.base_ref == 'main' && 'a promotion into main runs every module' || '' }}
+            ${{ github.event_name != 'pull_request' && 'a run on dev runs every module'
+            || github.base_ref == 'main' && 'a promotion into main runs every module'
+            || contains(github.event.pull_request.labels.*.name, 'full-ci') && 'the full-ci label'
+            || '' }}
+          AFFECTED_DEFER: platform
         run: AFFECTED_OUTPUT="$GITHUB_OUTPUT" make affected BASE="$BASE"
 
   # The selected modules' fast gates, `make -C <module> ci` for each: a
@@ -262,7 +274,7 @@ jobs:
   # The one check branch protection needs (#1661). It fails when a job
   # above failed or was cancelled, and when one was skipped although
   # `changes` selected something for it; a job is skipped rightly only
-  # when its list is empty. alls-green reads every job's result from
+  # when its list is empty, which a suite that waits for `dev` leaves it. alls-green reads every job's result from
   # `needs`.
   #
   # A cancelled run ends it as cancelled, which is not a pass. always()

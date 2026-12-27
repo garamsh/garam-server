@@ -8,6 +8,7 @@ implementation.
 - Core principle
 - One entry point per task
 - Run the checks before pushing
+- What runs before and after a merge
 - Reuse
 - Verify a pinned dependency before adopting it
 - Security baseline
@@ -40,14 +41,15 @@ commands behind them.
   each module it chose with its reason, as every entry point reports
   what it did. A change into the branch releases are cut from runs
   every module.
-- **A change shows that the whole set ran before it landed.** Once the
+- **A change shows that its checks ran before it landed.** Once the
   project has a pipeline, every change that can land on the default
-  branch carries, on the change itself, the record of a run of the
-  whole set against it made before it lands, and what made that run: a
-  pipeline run whose result is attached to the change, or a run outside
-  the pipeline recorded there by whoever made it. A pipeline run that
-  starts only after the change has landed, or only for changes bound
-  for another branch, is no such record for it.
+  branch carries, on the change itself, the record of a run against it
+  made before it lands, over what §What runs before and after a merge
+  asks of it, and what made that run: a pipeline run whose result is
+  attached to the change, or a run outside the pipeline recorded there
+  by whoever made it. A pipeline run that starts only after the change
+  has landed, or only for changes bound for another branch, is no such
+  record for it.
 - **CI calls the names, not the commands behind them.** A pipeline that
   spells out the underlying tool invocations has created a second set of
   commands, and the two drift.
@@ -70,13 +72,40 @@ commands behind them.
   and CI is not the only one.
 - Where a pipeline run against the change being pushed will be the
   record §One entry point per task requires, test and build are the
-  pipeline's to run, over the whole set. Where no pipeline run will be
-  that change's record, they run locally before pushing too.
+  pipeline's to run. Where no pipeline run will be that change's record,
+  they run locally before pushing too.
 - Running more locally, the whole set included, is always allowed. This
   rule sets the least that runs before pushing, not the most.
 - Automating the local run — a version-control hook, a watch task, an
   on-save editor command — is the contributor's choice. No tool is
   mandated, and running the checks by hand satisfies this section.
+
+## What runs before and after a merge
+
+This section states which checks a change passes before it lands, and
+which run after.
+
+- **Before the merge, run the fast checks over the parts the change
+  reaches**: lint, format, test and build. The slow ones wait for the
+  run after the merge, and the project records which those are. That run
+  before the merge is the change's record, and once it is green the
+  change merges. Lint and format are never deferred.
+- **After merges, run the whole set on the default branch, and keep
+  running it.** One run may cover several merged changes, but none is
+  put off to the end of a piece of work: a failure found that late has
+  every change since the last green run as a suspect.
+- **A failure there comes first.** Fix it, or revert what caused it,
+  before new work on the part it broke. The project names who watches
+  these runs and who repairs a failure.
+- **Release, deploy and tag only a commit the whole set passed on.**
+- **Some changes pass every check they reach, the slow ones included,
+  before they merge**: a change to a security boundary (authentication,
+  authorization, cryptography, secrets, isolation), one that deletes or
+  moves data, one that is hard to take back once shipped, and one
+  applied directly to a running environment.
+- **Paths or labels select automatically** what a change reaches and
+  whether it is one of those changes. A path nothing classifies gets the
+  whole set.
 
 ## Reuse
 
@@ -202,6 +231,17 @@ target `make -C <module> suites-parts` prints, and `make image-check`
 for each image the change reaches; the suites run the images that built
 rather than building their own.
 
+Before a merge CI runs the gates, the policy service's integration suite
+and the image builds the change reaches. The slow checks run after it,
+on `dev`: the platform's `integration` and `policy-service` suites and
+every suite that runs this repository's images. A pull request on a path
+`tooling/ci/affected.sh` names as sensitive, or carrying the `full-ci`
+label, runs them before it merges.
+
+The PM, the repository's lead, watches the runs on `dev`. A failure
+there is fixed, or what caused it reverted, before new work on the part
+it broke.
+
 ### GitHub Actions specifics
 
 - **Existing components**: search the GitHub Marketplace before writing
@@ -212,8 +252,10 @@ rather than building their own.
   for the candidate version.
 - **Toolchain setup**: use the official setup action for the project's
   language; take its version and inputs from its own docs.
-- **Checks**: run `make -C <module> ci` — the target, not the commands
-  inside it.
+- **Checks**: run the targets, not the commands inside them: every
+  module's `ci` on the default branch and for a path nothing classifies;
+  on a pull request, `make -C <module> ci` over the parts it reaches,
+  the slow checks only where the change passes them before it merges.
 - **Artifacts**: use the artifact action.
 - **Drafts**: a draft pull request runs no job, the gate job included,
   so it shows no failure. A skipped required check counts as passed, so
