@@ -46,7 +46,8 @@ func (s *Server) ListModelRoutes(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	out := apigen.ModelRouteList{Routes: []apigen.ModelRoute{}}
+	engine := s.defaultEngine()
+	out := apigen.ModelRouteList{Routes: []apigen.ModelRoute{}, DefaultEngine: &engine}
 	for _, installation := range installations {
 		instances, err := stores.records.ListInstances(r.Context(), installation.GRN)
 		if err != nil {

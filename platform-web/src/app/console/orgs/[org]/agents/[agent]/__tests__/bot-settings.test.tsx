@@ -252,6 +252,49 @@ describe("editing a declared bot's settings", () => {
     ]);
   });
 
+  it("drops the workers' model where the engine changes, and keeps it where it does not", async () => {
+    const sent = serveDeclaration();
+    const user = userEvent.setup();
+    const form = renderForm(declared, [route, openai]);
+
+    await user.click(form.getByRole("button", { name: "Save" }));
+    await form.findByRole("status");
+    await user.selectOptions(form.getByLabelText("Engine"), "codex");
+    await user.click(form.getByRole("button", { name: "Save" }));
+
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    const [kept, changed] = sent as { object: typeof object }[];
+    expect(kept.object.spec.agent.workerModel).toBe("claude-sonnet-4-5");
+    expect(changed.object.spec.agent).not.toHaveProperty("workerModel");
+  });
+
+  it("saves a bot of an engine the console does not know without changing it", async () => {
+    const sent = serveDeclaration(3, {
+      ...object,
+      spec: {
+        ...object.spec,
+        agent: { ...object.spec.agent, harness: "another-engine" },
+      },
+    });
+    const form = renderForm({ ...declared, harness: "another-engine" });
+
+    await userEvent.setup().click(form.getByRole("button", { name: "Save" }));
+
+    await form.findByRole("status");
+    expect(sent).toMatchObject([
+      {
+        object: {
+          spec: {
+            agent: {
+              harness: "another-engine",
+              workerModel: "claude-sonnet-4-5",
+            },
+          },
+        },
+      },
+    ]);
+  });
+
   it("drops the other accounts where the engine changes and the routes are unknown", async () => {
     const sent = serveDeclaration();
     const user = userEvent.setup();
