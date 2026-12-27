@@ -50,6 +50,12 @@ import {
   readSeatTerms,
 } from "./seat-port";
 import {
+  readBotSkills,
+  readLibraryOrgs,
+  readSkillLibrary,
+  readSkillText,
+} from "./skill-library";
+import {
   readSkill,
   readSkillMembers,
   readSkills,
@@ -174,6 +180,10 @@ const READS = {
   readSkillVersion: read(z.tuple([Id, Id, z.number().int()]), readSkillVersion),
   readSkillTeams: read(org, readSkillTeams),
   readSkillMembers: read(org, readSkillMembers),
+  readSkillLibrary: read(none, readSkillLibrary),
+  readLibraryOrgs: read(none, readLibraryOrgs),
+  readBotSkills: read(page, readBotSkills),
+  readSkillText: read(page, readSkillText),
 };
 
 export type CoworkReadName = keyof typeof READS;

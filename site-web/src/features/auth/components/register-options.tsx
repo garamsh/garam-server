@@ -1,98 +1,93 @@
 "use client";
 
-import { useRef, useState } from "react";
-
 import type { Locale } from "@/lib/locale";
 
-import { AgeBox } from "./age-box";
-import { AppleSignInButton } from "./apple-sign-in-button";
-import { ConsentLine } from "./consent-line";
-import { EmailCodeForm } from "./email-code-form";
-import { GoogleSignInButton } from "./google-sign-in-button";
+import { AUTH_WORDS } from "../words";
+import { AuthTitle } from "./auth-card";
+import { useConsent } from "./consent-boxes";
+import { EmailRegisterForm } from "./email-register-form";
 import { PasswordRegisterForm } from "./password-register-form";
+import { offersProvider, ProviderButtons } from "./provider-buttons";
 
 /**
- * Every way to make an account, under the one confirmation all of them
- * need: that the person is 14 or older (garam ADR-0421). It starts
- * unchecked, and until it is checked no form below it is sent; pressing
- * one says why at the box and moves there. garam holds the same rule, so
- * the box is how a person learns of it and not what enforces it.
+ * The register card: the providers' buttons, then the fields, the two
+ * boxes every account asks for (garam ADR-0421), the button and the way
+ * to sign in instead. A provider's button is not held back by the boxes:
+ * a first sign-in without both comes back to ask.
  *
  * An address makes the account where this garam mails codes, and a
  * username where it does not (garam ADR-0421 decision 17). `next` is where
  * a provider's sign-in and an address's land, an invitation among them;
- * `invitationToken` and `continueTo` are the username form's. One line
- * under all of them says what making an account agrees to.
+ * `invitationToken` and `continueTo` are the username form's. `intro` is
+ * what the page says between the title and the ways, and `footer` the way
+ * to sign in; both belong to the first step, which the address form
+ * leaves once it has mailed a code.
  */
 export function RegisterOptions({
+  title,
+  intro,
+  footer,
   providers,
   next,
   invitationToken,
   continueTo,
   locale,
 }: {
+  title: string;
+  intro?: React.ReactNode;
+  footer?: React.ReactNode;
   providers: readonly string[];
   next: string;
   invitationToken: string | null;
   continueTo: string | null;
   locale: Locale;
 }) {
-  const [confirmed, setConfirmed] = useState(false);
-  const [asked, setAsked] = useState(false);
-  const box = useRef<HTMLInputElement>(null);
-  return (
-    <div
-      className="flex flex-col gap-5"
-      onSubmitCapture={(event) => {
-        if (confirmed) return;
-        event.preventDefault();
-        event.stopPropagation();
-        setAsked(true);
-        box.current?.focus();
-      }}
-    >
-      <AgeBox
-        box={box}
-        confirmed={confirmed}
-        onChange={setConfirmed}
-        refused={asked && !confirmed}
+  const consent = useConsent();
+  const header = (
+    <>
+      <AuthTitle>{title}</AuthTitle>
+      {intro}
+      {offersProvider(providers) && (
+        <>
+          <div className="mt-5">
+            <ProviderButtons
+              providers={providers}
+              next={next}
+              // The provider makes the account, so the age goes with it only
+              // once the terms are agreed to as well.
+              ageConfirmed={consent.age && consent.terms}
+              intent="continue"
+              locale={locale}
+            />
+          </div>
+          <p className="mt-4.5 flex items-center gap-3.5 text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+            {AUTH_WORDS[locale].or}
+          </p>
+        </>
+      )}
+    </>
+  );
+  if (providers.includes("email")) {
+    return (
+      <EmailRegisterForm
+        header={header}
+        footer={footer}
+        consent={consent}
+        next={next}
         locale={locale}
       />
-      {(providers.includes("apple") || providers.includes("google")) && (
-        <div className="flex flex-col gap-3">
-          {providers.includes("apple") && (
-            <AppleSignInButton
-              next={next}
-              ageConfirmed={confirmed}
-              locale={locale}
-            />
-          )}
-          {providers.includes("google") && (
-            <GoogleSignInButton
-              next={next}
-              ageConfirmed={confirmed}
-              locale={locale}
-            />
-          )}
-        </div>
-      )}
-      {providers.includes("email") ? (
-        <EmailCodeForm
-          purpose="register"
-          next={next}
-          providers={providers}
-          ageConfirmed={confirmed}
-          locale={locale}
-        />
-      ) : (
-        <PasswordRegisterForm
-          invitationToken={invitationToken}
-          continueTo={continueTo}
-          ageConfirmed={confirmed}
-          locale={locale}
-        />
-      )}
-      <ConsentLine locale={locale} />
-    </div>
+    );
+  }
+  return (
+    <>
+      {header}
+      <PasswordRegisterForm
+        consent={consent}
+        invitationToken={invitationToken}
+        continueTo={continueTo}
+        locale={locale}
+      />
+      {footer}
+    </>
   );
 }
