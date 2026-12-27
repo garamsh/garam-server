@@ -1,11 +1,10 @@
 #!/bin/sh
-# Checks the modules tooling/ci/affected.sh selects, and the reason it
-# prints for each (#1661). Each case commits a change to a scratch
-# repository laid out as this one is — two Go modules in go.work, one
-# requiring the other; a pnpm package depending on the first through
-# the table; a folder no module owns — and runs this tree's copy of the
-# script against the commit before it, so the tree is clean whatever
-# state this one is in.
+# Checks what tooling/ci/affected.sh selects, and the reason it prints
+# for each module (#1661). Each case commits a change to a scratch
+# repository laid out as this one is — two Go modules and a pnpm package,
+# two of whose suites a path of the first reaches; a folder no module
+# owns — and runs this tree's copy of the script against the commit
+# before it, so the tree is clean whatever state this one is in.
 #
 # Every case reads both what is selected and what is not, so a script
 # selecting everything fails here as surely as one selecting nothing.
@@ -25,8 +24,8 @@ cat >"$repo/tooling/ci/modules" <<'TABLE'
 # A comment, and a blank line after it.
 
 lib
-app
-web lib
+app lib/
+web lib/
 tooling
 TABLE
 printf 'go 1.27\n\nuse (\n\t./app\n\t./lib\n)\n' >"$repo/go.work"
@@ -80,20 +79,20 @@ cases=$((cases + 1))
 rm -f "$scratch/github-output"
 change app/main.go
 has '  app: changed (app/main.go)'
-has 'affected: 1 of 4 modules'
+has '  lib: every fast gate runs'
+has 'affected: 4 of 4 modules'
 has 'affected: images ["server test","page"]'
-printf 'ci=["app"]\nsuites=[]\nstack-suites=[]\nimages=["server test","page"]\nsharded=[]\nfull=false\n' | cmp -s - "$scratch/github-output" \
-	|| fail "the output file holds other lines than app's gate and every image: $(cat "$scratch/github-output")"
+printf 'ci=["web","lib app tooling"]\nsuites=[]\nstack-suites=[]\nimages=["server test","page"]\nsharded=[]\nfull=false\n' | cmp -s - "$scratch/github-output" \
+	|| fail "the output file holds other lines than every gate and every image: $(cat "$scratch/github-output")"
 
 cases=$((cases + 1))
 change lib/lib.go
 has '  lib: changed (lib/lib.go)'
-has '  app: depends on lib'
-has '  web: depends on lib'
-has 'affected: 3 of 4 modules'
-grep -qxF 'ci=["web","lib app"]' "$scratch/github-output" \
+has '  app: lib/lib.go reaches it'
+has '  web: lib/lib.go reaches it'
+has 'affected: 4 of 4 modules'
+grep -qxF 'ci=["web","lib app tooling"]' "$scratch/github-output" \
 	|| fail "web's gate is not a job of its own beside the others': $(cat "$scratch/github-output")"
-grep -q '^  tooling:' "$out" && fail "tooling was selected by a change to lib: $(cat "$out")"
 
 # A module's suites are a job for each line its suites-parts prints:
 # those whose stack runs this repository's images apart from the rest,
@@ -102,7 +101,7 @@ cases=$((cases + 1))
 rm -f "$scratch/github-output"
 change web/index.ts
 cat >"$scratch/want" <<'WANT'
-ci=["web"]
+ci=["web","lib app tooling"]
 suites=[]
 stack-suites=[{"module":"web","target":"part-1of2","stack":"db-up backend-up"},{"module":"web","target":"part-2of2","stack":"db-up backend-up"}]
 images=["server test","page"]
@@ -125,67 +124,64 @@ export AFFECTED_OWN_JOB=lib AFFECTED_JOINED=web
 change lib/lib.go
 grep -qxF 'ci=["lib"]' "$scratch/github-output" \
 	|| fail "the shared gates kept a job of their own: $(cat "$scratch/github-output")"
-grep -qF 'stack-suites=[{"gates":"app web","module":"web","target":"part-1of2",' "$scratch/github-output" \
+grep -qF 'stack-suites=[{"gates":"app web tooling","module":"web","target":"part-1of2",' "$scratch/github-output" \
 	|| fail "web's first suite job does not run the shared gates: $(cat "$scratch/github-output")"
 rm -f "$scratch/github-output"
 change app/main.go
-grep -qxF 'ci=["app"]' "$scratch/github-output" \
-	|| fail "app's gate has no job where web is not selected: $(cat "$scratch/github-output")"
+grep -qxF 'ci=["lib","app web tooling"]' "$scratch/github-output" \
+	|| fail "the shared gates have no job where web's suites are not selected: $(cat "$scratch/github-output")"
 export AFFECTED_OWN_JOB=web AFFECTED_JOINED=lib
 
-# Test files reach no dependent: a unit test selects its module's gate
-# alone, a suite's file its module and the suites, and neither builds an
-# image that no selected suite runs on.
+# Test files reach no other module's suites: a unit test reaches none, a
+# suite's file its module's, and neither builds an image that no selected
+# suite runs on.
 selects() {
 	grep -qxF -- "$1" "$scratch/github-output" || fail "expected '$1' in: $(cat "$scratch/github-output")"
 }
 cases=$((cases + 1))
 rm -f "$scratch/github-output"
 change lib/lib_test.go
-selects 'ci=["lib"]'
+selects 'ci=["web","lib app tooling"]'
 selects 'suites=[]'
 selects 'images=[]'
-has 'affected: skipped, no change reaching them: app web tooling'
 rm -f "$scratch/github-output"
 change web/index.test.ts
-selects 'ci=["web"]'
 selects 'stack-suites=[]'
 selects 'images=[]'
 
 cases=$((cases + 1))
 rm -f "$scratch/github-output"
 change lib/tests/store_test.go
-selects 'ci=["lib"]'
 selects 'suites=[{"module":"lib","target":"suites","stack":"db-up"}]'
+selects 'stack-suites=[]'
 selects 'images=[]'
 rm -f "$scratch/github-output"
 change web/e2e/page.spec.ts
-selects 'ci=["web"]'
 selects 'images=["server test","page"]'
 grep -q '^stack-suites=\[{"module":"web"' "$scratch/github-output" \
 	|| fail "a change to web's browser spec ran no browser suite: $(cat "$scratch/github-output")"
 
-# A `reads` line narrows its edge for Go files alone.
+# A line naming a file runs the suites for that file alone, and a path it
+# names that is gone fails rather than reaching nothing.
 cases=$((cases + 1))
-before_reads=$(git rev-parse HEAD)
+before_named=$(git rev-parse HEAD)
 printf 'package lib\n' >"$repo/lib/read.go"
-printf 'reads app lib lib/read.go\n' >>"$repo/tooling/ci/modules"
-git add -A && git commit -qm 'a reads line'
+sed -i.bak 's|^web lib/$|web lib/read.go|' "$repo/tooling/ci/modules" && rm "$repo/tooling/ci/modules.bak"
+git add -A && git commit -qm 'a line naming a file'
+rm -f "$scratch/github-output"
 change lib/lib.go
-grep -q '^  app:' "$out" && fail "app was selected by a Go file it does not read: $(cat "$out")"
-has '  web: depends on lib'
+selects 'stack-suites=[]'
+rm -f "$scratch/github-output"
 change lib/read.go
-has '  app: reads lib/read.go'
-change lib/go.mod
-has '  app: depends on lib'
-printf '// ../lib/lib.go\n' >>"$repo/app/main.go"
-git add -A && git commit -qm 'a path the line does not name'
-if (cd "$repo" && tooling/ci/affected.sh HEAD~1) >"$out" 2>&1; then
-	fail "the script passed on a path app reads and its 'reads' line does not name: $(cat "$out")"
+has '  web: lib/read.go reaches it'
+git rm -q lib/read.go && git commit -qm 'the named file gone'
+if (cd "$repo" && tooling/ci/affected.sh HEAD) >"$out" 2>&1; then
+	fail "a table naming a path that is gone was not refused: $(cat "$out")"
+else
+	has 'affected: tooling/ci/modules names lib/read.go, which does not exist'
 fi
-has "affected: app reads lib/lib.go, which its 'reads' line in tooling/ci/modules does not name"
-git checkout -q "$before_reads" -- tooling/ci/modules app/main.go
-git commit -qm 'the table and app as they were'
+git checkout -q "$before_named" -- tooling/ci/modules
+git commit -qm 'the table as it was'
 
 # A file moved from one module to another changes both.
 cases=$((cases + 1))
@@ -248,7 +244,7 @@ selects 'suites=[{"module":"lib","target":"suites","stack":"db-up"}]'
 
 cases=$((cases + 1))
 change docs/README.md
-has 'affected: in no module or image, so selecting only the gates that read them: docs/README.md'
+has 'affected: in no module or image, so read only by the gates naming them: docs/README.md'
 has 'affected: 0 of 4 modules'
 has 'affected: images []'
 
@@ -269,7 +265,7 @@ printf 'ci=["web"]\nsuites=[]\nstack-suites=[]\nimages=[]\nsharded=[]\nfull=fals
 rm -f "$scratch/github-output"
 change docs/adr/1.md web/index.ts
 grep -qF 'sharded=["web"]' "$scratch/github-output" || fail "a document beside web's own file dropped its suites: $(cat "$scratch/github-output")"
-has 'affected: 1 of 4 modules'
+has 'affected: 4 of 4 modules'
 
 # A file nothing places can be read by anything.
 cases=$((cases + 1))
@@ -332,18 +328,19 @@ for path in platform-web/src/components/markdown.tsx 'platform-web/src/app/p/[to
 done
 
 # A sensitive file and the label run the slow checks of what the change
-# reaches, and select no other module.
+# reaches, and no other module's suites.
 cases=$((cases + 1))
 rm -f "$scratch/github-output"
 change app/token.go
-has 'affected: 1 of 4 modules'
+selects 'suites=[]'
+selects 'stack-suites=[]'
 cases=$((cases + 1))
 rm -f "$scratch/github-output"
 change app/main.go
 (cd "$repo" && AFFECTED_OUTPUT="$scratch/github-output" AFFECTED_FULL='the full-ci label' tooling/ci/affected.sh HEAD~1) >"$out" 2>&1 \
 	|| fail "the script failed on AFFECTED_FULL: $(cat "$out")"
 has 'affected: the slow checks run — the full-ci label'
-has 'affected: 1 of 4 modules'
+selects 'suites=[]'
 selects 'full=true'
 
 # Where CI names slow modules, their suites and every suite on the images
@@ -358,7 +355,7 @@ has 'affected: part-1of2 of web waits for dev'
 selects 'suites=[]'
 selects 'stack-suites=[]'
 selects 'sharded=[]'
-selects 'ci=["lib","app web"]'
+selects 'ci=["lib","app web tooling"]'
 selects 'full=false'
 rm -f "$scratch/github-output"
 export AFFECTED_DEFER=web
@@ -387,7 +384,7 @@ selects 'full=false'
 # A workspace module the table leaves out fails rather than going
 # unselected; the control above is the same tree with it listed.
 cases=$((cases + 1))
-sed -i.bak '/^app$/d' "$repo/tooling/ci/modules" && rm "$repo/tooling/ci/modules.bak"
+sed -i.bak '/^app /d' "$repo/tooling/ci/modules" && rm "$repo/tooling/ci/modules.bak"
 if (cd "$repo" && tooling/ci/affected.sh HEAD) >"$out" 2>&1; then
 	fail "a go.work module missing from the table was not refused: $(cat "$out")"
 else
@@ -412,21 +409,19 @@ has 'affected: AFFECTED_IMAGE_GROUP names gone, and the root Makefile has no IMA
 
 # A module inside another's folder owns its own files, as platform/yjs
 # inside platform: a change there selects it, and the outer module only
-# through the edge the table gives it.
+# through the path the table gives it.
 cases=$((cases + 1))
 mkdir -p "$repo/app/bundle"
 printf 'build:\n' >"$repo/app/bundle/Makefile"
 printf '{\n  "name": "bundle",\n  "private": true\n}\n' >"$repo/app/bundle/package.json"
 printf 'packages:\n  - web\n  - app/bundle\n' >"$repo/pnpm-workspace.yaml"
-printf 'lib\napp app/bundle\napp/bundle\nweb lib\ntooling\n' >"$repo/tooling/ci/modules"
+printf 'lib\napp app/bundle/\napp/bundle\nweb lib/\ntooling\n' >"$repo/tooling/ci/modules"
 git add -A
 git commit -qm 'a nested module'
 rm -f "$scratch/github-output"
 change app/bundle/package.json
 has '  app/bundle: changed (app/bundle/package.json)'
-has '  app: depends on app/bundle'
-has 'affected: 2 of 5 modules'
-grep -qxF 'ci=["app"]' "$scratch/github-output" || fail "other than app's gate was selected: $(cat "$scratch/github-output")"
+has '  app: app/bundle/package.json reaches it'
 grep -q '^  app: changed' "$out" && fail "the nested module's file was counted as app's: $(cat "$out")"
 
 [ "$failed" -eq 0 ] || {

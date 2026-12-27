@@ -210,8 +210,9 @@ are listed in `tooling/ci/modules`.
 The root `Makefile` runs a verb in every module defining it: `make ci`
 is the whole set over both toolchains. The rest:
 
-- `make affected BASE=<ref>` prints the modules a change since `<ref>`
-  can affect, each with its reason (§One entry point per task).
+- `make affected BASE=<ref>` prints the modules whose gate and suites a
+  change since `<ref>` runs, each with its reason (§One entry point per
+  task).
 - `db-up`, `db-down`, `db-prune` and `backend-up` are
   `deploy/local`'s: the dockerised Postgres and OpenBao the Go
   suites need, and the backend the browser suites drive.
@@ -232,8 +233,8 @@ target `make -C <module> suites-parts` prints, and `make image-check`
 for each image the change reaches; the suites run the images that built
 rather than building their own.
 
-Before a merge CI runs the gates, the policy service's integration suite
-and the image builds the change reaches. The slow checks run after it,
+Before a merge CI runs every module's gate, and the suites and image
+builds the change reaches. The slow checks run after it,
 on `dev`: the platform's `integration` and `policy-service` suites and
 every suite that runs this repository's images. A pull request on a path
 `tooling/ci/affected.sh` names as sensitive, or carrying the `full-ci`
@@ -255,8 +256,8 @@ it broke.
   language; take its version and inputs from its own docs.
 - **Checks**: run the targets, not the commands inside them: every
   module's `ci` on the default branch and for a path nothing classifies;
-  on a pull request, `make -C <module> ci` over the parts it reaches,
-  the slow checks only where the change passes them before it merges.
+  on a pull request, `make -C <module> ci` over every module and the
+  suites it reaches, the slow checks only where the change passes them before it merges.
 - **Artifacts**: use the artifact action.
 - **Drafts**: a draft pull request runs no job, the gate job included,
   so it shows no failure. A skipped required check counts as passed, so

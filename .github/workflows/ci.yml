@@ -5,7 +5,7 @@ name: ci
 # together only while the comment ends with that version, so a note
 # appended to one leaves it naming a version the SHA is not.
 
-# A pull request runs the fast checks over what its change can affect
+# A pull request runs every fast gate and the suites its change reaches
 # (`changes` below), and the slow ones of those parts where they must
 # pass before the merge: a sensitive path (tooling/ci/affected.sh), the
 # `full-ci` label, or a promotion into `main`. A run by hand runs every
