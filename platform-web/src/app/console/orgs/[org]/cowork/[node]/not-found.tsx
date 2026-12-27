@@ -1,4 +1,5 @@
 import { UnlessUnwritten } from "../../../../_components/cowork/closed-page";
+import { Refused } from "../../../../_components/loss";
 import { NotFoundBlock } from "../../../../_components/not-found-block";
 
 /**
@@ -7,8 +8,11 @@ import { NotFoundBlock } from "../../../../_components/not-found-block";
  */
 export default function CoworkPageNotFound() {
   return (
-    <UnlessUnwritten>
-      <NotFoundBlock />
-    </UnlessUnwritten>
+    <>
+      <Refused />
+      <UnlessUnwritten>
+        <NotFoundBlock />
+      </UnlessUnwritten>
+    </>
   );
 }
