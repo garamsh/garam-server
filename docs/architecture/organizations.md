@@ -612,9 +612,11 @@ page nothing narrows, and that what a page says is sealed
   pages the caller may read and decide in memory. A pending wake's
   page and minute are the only time kept in plaintext.
 - A browser is to keep a member's unsaved writing sealed under a draft
-  key of that member's own, held by the server under the space key and
-  gone with the membership
-  ([ADR-0440](./adr/0440-the-browser-keeps-only-a-persons-unsaved-writing-on-a-cowork-page-sealed-under-a-key-the-server-gives-that-person-alone.md); not built).
+  key of that member's own
+  ([ADR-0440](./adr/0440-the-browser-keeps-only-a-persons-unsaved-writing-on-a-cowork-page-sealed-under-a-key-the-server-gives-that-person-alone.md)).
+  The server holds the key under the space key, answers it to that
+  member's browser session alone and deletes it with the membership;
+  no browser keeps writing yet.
 - A page is an `Iam::Document`. Shares name view, comment, edit or
   manage for a person, a bot or a team; "only those listed" is a
   forbid on the page and those under it; no page is left without a

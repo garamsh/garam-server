@@ -63,16 +63,18 @@ var sealedTables = []string{
 	"cowork_nodes", "cowork_node_versions", "cowork_files", "cowork_live_states", "cowork_live_updates",
 	"cowork_live_checkpoints", "cowork_changes", "cowork_comments", "cowork_room_messages", "cowork_runs", "cowork_wakes", "cowork_copies",
 	"cowork_task_moves", "cowork_questions", "cowork_answers", "cowork_errand_questions", "cowork_errand_answers", "cowork_blobs",
-	"org_skill_versions",
+	"org_skill_versions", "cowork_draft_keys",
 	"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail",
 	"team_mail", "org_mail",
 }
 
 // plainTables are those of sealedTables whose rows an unsealing writes
-// back: a file in the store and a skill's version are never in
-// plaintext.
+// back: a file in the store, a skill's version and a draft key are never
+// in plaintext.
 func plainTables() []string {
-	return slices.DeleteFunc(slices.Clone(sealedTables), func(table string) bool { return table == "cowork_blobs" || table == "org_skill_versions" })
+	return slices.DeleteFunc(slices.Clone(sealedTables), func(table string) bool {
+		return table == "cowork_blobs" || table == "org_skill_versions" || table == "cowork_draft_keys"
+	})
 }
 
 // sealedWorld is an organization holding a row in every sealed table.
@@ -131,6 +133,8 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	})
 	require.NoError(t, err)
 	w.page = page.ID
+	_, err = w.store.DraftKey(ctx, w.org, w.owner)
+	require.NoError(t, err)
 	sheet := cowork.NewSheet()
 	sheet.Properties = []cowork.Definition{{ID: "area", Name: secret + " area", Kind: cowork.KindText}}
 	_, err = w.store.ChangeSheet(ctx, w.org, ada, page.ID, sheet, page.Version, nil)
