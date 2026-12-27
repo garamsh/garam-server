@@ -19,7 +19,7 @@ import { TermsNotice } from "./terms-notice";
  * server decides both, so its HTML and the browser's first render
  * agree.
  */
-export async function TermsLine() {
+export async function TermsLine({ place }: { place: "menu" | "top" }) {
   const [jar, locale] = await Promise.all([cookies(), readLocale()]);
   const date = TERMS_EFFECTIVE_DATE;
   if (!isAhead(date)) return null;
@@ -35,6 +35,7 @@ export async function TermsLine() {
     <TermsNotice
       // A new date is a new notice, closed or not.
       key={date}
+      place={place}
       date={date}
       text={t("shell.terms.change", { date: day })}
       links={[

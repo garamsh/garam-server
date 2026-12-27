@@ -3355,3 +3355,7 @@ ADRs:
   — `/console` opens the caller's only or last organization, and Home
   draws what waits for them, what the bots did and the documents that
   changed last, each left out when empty; amends 0358; accepted
+- [0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)
+  — the chat with a PC's bots is served by `garam chat`, its session is a
+  kind that only the remote routes read, and a sign-out elsewhere reaches
+  it by a value given for one use; accepted, not built

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { mayApplySkills } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
+import { siteUrl } from "@/lib/site-url";
 
 import { chooseOrg } from "../_components/chosen-org";
 import { listConsoleOrgs } from "../_components/console-orgs";
@@ -21,7 +22,7 @@ export default async function MySkillsPage() {
   const writes = org && (await mayApplySkills(org)) ? org : undefined;
   return (
     <div data-fill className="flex min-h-0 flex-1 flex-col">
-      <ConsoleSkillLibrary org={writes} />
+      <ConsoleSkillLibrary org={writes} download={siteUrl("/download")} />
     </div>
   );
 }

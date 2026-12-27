@@ -19,7 +19,7 @@ export const projectsKo: Record<keyof typeof projectsEn, string> = {
   "projects.page.description": "이 조직의 프로젝트입니다.",
   "projects.page.subject": "이 프로젝트",
   "projects.page.idLabel": "프로젝트 식별자",
-  "projects.page.nameNote": "프로젝트의 식별자와 구성원은 그대로 유지됩니다.",
+  "projects.page.nameNote": "이름만 바뀝니다.",
   "projects.delete": "프로젝트 삭제",
   "projects.delete.consequence": "프로젝트와 그 소속을 영구히 없앱니다.",
   "projects.rename.saving": "저장하는 중…",

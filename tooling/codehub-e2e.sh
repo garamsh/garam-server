@@ -29,10 +29,12 @@ set -eu
 cd "$(dirname "$0")/.."
 
 project=${CODEHUB_E2E_PROJECT:-garam-codehub-e2e}
-[ "$project" != garam-local ] || {
-	echo "codehub-e2e: the project name garam-local is the dev stack's" >&2
+case $project in
+garam-local | garam-local_*)
+	echo "codehub-e2e: the project name $project is a dev stack's" >&2
 	exit 1
-}
+	;;
+esac
 issuer=https://garam.localhost/api
 checked=0
 started=

@@ -319,6 +319,11 @@ chart renders https alone.
   A native client's session opened before it has no key and is
   refused at its next refresh.
 
+Decided and not built: a client of kind `chat` is a web client whose
+session is of kind `chat`, and a sign-out of its sign-in reaches its
+origin with a value given for one use
+([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
+
 ## Signing in from the app's own screens
 
 [ADR-0452](./adr/0452-the-phone-app-signs-a-person-in-from-its-own-screens.md)

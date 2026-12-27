@@ -44,7 +44,7 @@ export const coworkEn = {
   "cowork.noBody": "Nothing written yet.",
   "cowork.canvas.pages": "Pages",
   "cowork.canvas.page": "Page {number}: {name}",
-  "cowork.canvas.elements": "{count} elements",
+  "cowork.canvas.elements": "Elements: {count}",
   "cowork.canvas.empty": "This page is empty.",
   "cowork.canvas.note": "The canvas's pages as they were last saved.",
   "cowork.canvas.unreadable": "This canvas could not be read.",
