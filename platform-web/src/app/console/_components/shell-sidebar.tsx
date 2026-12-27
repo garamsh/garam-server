@@ -76,6 +76,9 @@ type Props = {
   chosen?: string | null;
 };
 
+/** What the sidebar says above Settings, until it is closed. */
+type Notice = { notice?: React.ReactNode };
+
 /** Called when a link of the sidebar is followed, to close its sheet. */
 type Navigate = { onNavigate?: () => void };
 
@@ -417,8 +420,9 @@ function SidebarContent({
   orgs,
   nickname,
   chosen = null,
+  notice,
   onNavigate,
-}: Props & Navigate) {
+}: Props & Navigate & Notice) {
   const t = useTranslator();
   const location = useConsoleLocation();
   const active = useMenuOrg(chosen);
@@ -490,15 +494,18 @@ function SidebarContent({
             </>
           }
           settings={
-            screen === undefined ? (
-              <SettingsRow
-                label={t("shell.settings")}
-                onClick={() => {
-                  onNavigate?.();
-                  router.push(settingsHref("profile", org));
-                }}
-              />
-            ) : undefined
+            <>
+              {notice}
+              {screen === undefined && (
+                <SettingsRow
+                  label={t("shell.settings")}
+                  onClick={() => {
+                    onNavigate?.();
+                    router.push(settingsHref("profile", org));
+                  }}
+                />
+              )}
+            </>
           }
         />
       </MenuProvider>
@@ -523,7 +530,7 @@ function useKept({ orgs, nickname, chosen }: Props): Props {
  * beside the page from 768 pixels up; below that the top bar opens it
  * as a sheet.
  */
-export function ShellSidebar(read: Props) {
+export function ShellSidebar({ notice, ...read }: Props & Notice) {
   const props = useKept(read);
   const t = useTranslator();
   const env = useMenuEnv();
@@ -535,7 +542,7 @@ export function ShellSidebar(read: Props) {
         label={t("shell.sidebar")}
         className="sticky top-0 hidden h-svh md:flex"
       >
-        <SidebarContent {...props} />
+        <SidebarContent {...props} notice={notice} />
       </MenuColumn>
     </MenuProvider>
   );

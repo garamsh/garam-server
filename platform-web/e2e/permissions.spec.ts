@@ -53,6 +53,17 @@ async function createGuardrail(
   return CreatedPolicy.parse(await created.json()).id;
 }
 
+/**
+ * Opens the fold the platform's own rules are drawn in, the role links
+ * an organization is created with among them.
+ */
+async function openManagedRules(page: Page) {
+  const fold = page
+    .getByRole("group", { name: "Permission rules" })
+    .locator("button[aria-expanded]");
+  await clickUntil(fold, page.getByRole("link", { name: "role link owner" }));
+}
+
 /** Creates a role link of the seeded team over the organization. */
 async function createRoleLink(
   request: APIRequestContext,
@@ -313,6 +324,7 @@ test.describe("permissions", () => {
       .getByRole("group", { name: "Permission rules" })
       .locator('[data-slot="settings-row"]');
     // The control: the list is read, and holds the owner's role link.
+    await openManagedRules(page);
     await expect(
       page.getByRole("link", { name: "role link owner" }),
     ).toBeVisible();
@@ -366,6 +378,7 @@ test.describe("permissions", () => {
     ).toHaveCount(0);
     // The control: the list is read, and holds the owner's role link
     // an organization is created with.
+    await openManagedRules(page);
     await expect(
       page.getByRole("link", { name: "role link owner" }),
     ).toBeVisible();
@@ -457,6 +470,7 @@ test.describe("permissions accessibility", () => {
     }
     await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions`);
     await expectHydrated(page);
+    await openManagedRules(page);
     const links = page
       .getByRole("group", { name: "Permission rules" })
       .getByRole("link", { name: /^(Deny project|role link|bot worker link)/ });

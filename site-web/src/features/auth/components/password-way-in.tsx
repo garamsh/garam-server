@@ -33,7 +33,6 @@ export function PasswordWayIn({
   if (forgot) {
     return (
       <EmailCodeForm
-        purpose="reset"
         next={next}
         providers={providers}
         onBack={() => {

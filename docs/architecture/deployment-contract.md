@@ -794,9 +794,13 @@ pod; the grace period is the sleep and 30 s
 
 The bound is the binary's, not the deployment's (`shutdownGrace` in
 `platform/internal/cli/shutdown.go`), and nothing the process does at
-shutdown outlasts it. Under the chart a `terminationGracePeriodSeconds`
-below 25 seconds, the 15 s preStop sleep and those ten, truncates
-in-flight work.
+shutdown outlasts it but one: where remote access is on, `serve api`
+goes on for five seconds at most after its requests end, sending the
+phone pushes it still holds
+([ADR-0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)).
+Under the chart a `terminationGracePeriodSeconds` below 25 seconds, the
+15 s preStop sleep and those ten, truncates in-flight work, and below 30
+it can truncate those pushes.
 
 A request carries a bound of its own, thirty seconds to arrive, on the
 browser-facing listener, the machine one and the two metrics ports

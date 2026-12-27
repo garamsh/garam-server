@@ -46,25 +46,26 @@ describe("Apple sign-in button", () => {
     expect(form?.querySelector('input[name="app"]')).toBeNull();
   });
 
-  it("draws Apple's own logo files for the black and the white button", () => {
+  it("draws Apple's own black logo file on the white button", () => {
     const { container } = render(<AppleSignInButton locale="en" />);
 
     const sources = [...container.querySelectorAll("img")].map((image) =>
       decodeURIComponent(image.getAttribute("src") ?? ""),
     );
 
-    expect(sources).toHaveLength(2);
+    expect(sources).toHaveLength(1);
     expect(sources[0]).toContain(
-      "/apple/Logo - SIWA - Left-aligned - White - Medium.svg",
-    );
-    expect(sources[1]).toContain(
       "/apple/Logo - SIWA - Left-aligned - Black - Medium.svg",
     );
-    for (const source of sources) {
-      const file = source.slice(source.indexOf("/apple/"));
-      expect(() =>
-        readFileSync(join(process.cwd(), "public", file)),
-      ).not.toThrow();
-    }
+    const file = sources[0]!.slice(sources[0]!.indexOf("/apple/"));
+    expect(() =>
+      readFileSync(join(process.cwd(), "public", file)),
+    ).not.toThrow();
+    // The design package's colours, the same on either theme.
+    expect(screen.getByRole("button")).toHaveClass(
+      "bg-apple",
+      "text-apple-foreground",
+      "border-apple-border",
+    );
   });
 });

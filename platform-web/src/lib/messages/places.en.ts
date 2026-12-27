@@ -8,10 +8,14 @@ export const placesEn = {
   "places.register": "Register a bot cluster",
   "places.lead":
     "The Kubernetes clusters your organization's bots run on. You don't need one for bots on a PC.",
-  "places.none.title": "No bot cluster yet",
+  "places.none.title": "No cluster registered",
+  "places.none.detail":
+    "The organization’s bots work on a Kubernetes cluster it runs itself.",
   "places.empty": "No bot clusters yet",
   "places.bots.count": "{count} bots",
   "places.bots.open": "Show the {count} bots running here",
+  "places.bots.countOne": "1 bot",
+  "places.bots.openOne": "Show the 1 bot running here",
   "places.row.actions": "Actions for {name}",
   "places.row.upgrade": "Update",
   "places.row.disconnect": "Disconnect",

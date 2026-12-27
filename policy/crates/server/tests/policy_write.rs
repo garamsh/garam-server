@@ -7,8 +7,10 @@
 
 mod audit_cases;
 mod caller_tokens;
+mod change_cases;
 mod check_cases;
 mod listening;
+mod permission_cases;
 mod reason_cases;
 mod reserved_cases;
 mod scoped_cases;
@@ -420,6 +422,7 @@ impl Platform {
         let request = self.request(pb::ListPoliciesRequest {
             writer: reader.and_then(subject),
             org: org.into(),
+            bodies: true,
         });
         Ok(self
             .grpc

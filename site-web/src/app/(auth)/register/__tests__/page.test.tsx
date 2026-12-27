@@ -46,7 +46,7 @@ describe("register page", () => {
     await renderServerComponent(RegisterPage(NO_PARAMS));
 
     expect(
-      screen.getByRole("heading", { name: "Create your garam account" }),
+      screen.getByRole("heading", { name: "Create an account" }),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Invitation token")).toBeNull();
     expect(screen.getByLabelText("Username")).toBeRequired();
@@ -69,15 +69,17 @@ describe("register page", () => {
     );
 
     expect(
-      screen.getByRole("button", { name: "Sign in with Google" }),
+      screen.getByRole("button", { name: "Continue with Google" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Sign in with Apple" }),
+      screen.queryByRole("button", { name: "Continue with Apple" }),
     ).toBeNull();
     expect(container.querySelector('input[name="next"]')).toHaveValue(
       "/console/invitations/secret-token",
     );
-    expect(container.querySelector('input[name="ageConfirmed"]')).toBeNull();
+    expect(
+      container.querySelector('input[type="hidden"][name="ageConfirmed"]'),
+    ).toBeNull();
     expect(
       screen.getByRole("checkbox", { name: "I am 14 or older" }),
     ).not.toBeChecked();
@@ -85,7 +87,7 @@ describe("register page", () => {
 
   it("says why a first sign-in came back, and only then", async () => {
     const notice =
-      "New here? Confirm you are 14 or older, then choose the button again.";
+      "New here? Confirm you are 14 or older and agree to the Terms of Service, then choose the button again.";
     server.use(...signedOut());
     const back = await renderServerComponent(
       RegisterPage({ searchParams: Promise.resolve({ age: "required" }) }),
@@ -187,6 +189,38 @@ describe("register page", () => {
       `/login?${new URLSearchParams({ continue: authorize })}`,
     );
   });
+
+  it.each([
+    [
+      "an invitation",
+      invitedTo("secret-token"),
+      "Create an account to join Acme",
+    ],
+    ["another app's request", continuing().props, "Create an account"],
+  ])(
+    "asks for an address where garam mails codes, reached by %s",
+    async (_, props, heading) => {
+      server.use(
+        ...signedOut(),
+        http.get(`${API_URL}/v1/auth/providers`, () =>
+          HttpResponse.json(["google", "email"]),
+        ),
+      );
+
+      const { container } = await renderServerComponent(RegisterPage(props));
+
+      expect(
+        screen.getByRole("heading", { name: heading }),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText("Email")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Username")).toBeNull();
+      // Both ways land where the visitor was going.
+      const next = container.querySelector('input[name="next"]');
+      expect(next?.getAttribute("value")).toMatch(
+        /secret-token|^\/api\/oauth\/authorize\?/u,
+      );
+    },
+  );
 
   it("sends a signed-in visitor on to the authorization request it continues", async () => {
     const { authorize, props } = continuing();

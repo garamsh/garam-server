@@ -194,10 +194,17 @@ impl Recorder {
         self.store.deny(denial).await
     }
 
-    /// An organization's records, newest first, `limit` at a time
-    /// after the record `after` names.
-    pub async fn list(&self, org: &str, after: Option<i64>, limit: i64) -> Result<Page, Error> {
-        read::list(&self.store.pool, org, after, limit).await
+    /// An organization's records, newest first, `limit` at a time after
+    /// the record `after` names; with `policy`, the writes of that
+    /// policy alone.
+    pub async fn list(
+        &self,
+        org: &str,
+        after: Option<i64>,
+        limit: i64,
+        policy: Option<&str>,
+    ) -> Result<Page, Error> {
+        read::list(&self.store.pool, org, after, limit, policy).await
     }
 
     /// Writes a trial's record within the recorder's bound, and fails

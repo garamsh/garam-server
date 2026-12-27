@@ -20,8 +20,13 @@ async function routes(teamId: string, fingerprints: string) {
 describe("the app's association files", () => {
   it("are not there where the deployment names no signer", async () => {
     const { apple, android } = await routes("", "");
-    expect(apple().status).toBe(404);
-    expect(android().status).toBe(404);
+    for (const answer of [apple(), android()]) {
+      expect(answer.status).toBe(404);
+      // A bare 404, not the not-found page: the proxy puts no policy on
+      // these paths, so neither may answer HTML.
+      expect(answer.headers.get("content-type")).toBeNull();
+      expect(await answer.text()).toBe("");
+    }
   });
 
   it("name the app under the deployment's team", async () => {
@@ -36,7 +41,9 @@ describe("the app's association files", () => {
   it("name every certificate the app is signed with", async () => {
     const other = FINGERPRINT.replaceAll("AB", "cd");
     const { android } = await routes("", `${FINGERPRINT}, ${other}`);
-    const [statement] = await android().json();
+    const answer = android();
+    expect(answer.headers.get("content-type")).toContain("application/json");
+    const [statement] = await answer.json();
     expect(statement.target).toEqual({
       namespace: "android_app",
       package_name: "sh.garam.mobile",

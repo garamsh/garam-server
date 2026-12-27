@@ -10,6 +10,7 @@ mod http;
 mod jwks;
 mod outside;
 mod policy_check;
+mod policy_permissions;
 mod policy_service;
 mod policy_trial;
 mod policy_write;

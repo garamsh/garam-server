@@ -25,11 +25,11 @@ describe("invitation page", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "You've been invited to join Acme as an admin. Accepting adds you to the organization with that role.",
+        "Accepting adds you to the organization with that role.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Joining as an admin")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Join Acme" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Accept" })).toBeEnabled();
   });
 
   it.each([

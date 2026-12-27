@@ -147,12 +147,11 @@ test.describe("signed in", () => {
     page,
     signedIn,
   }) => {
-    expect(signedIn.orgSlug).toBeTruthy();
-
-    // The backend redirects to `/console` after the OAuth callback.
+    // The backend redirects to `/console` after the OAuth callback. The
+    // caller's only organization opens, on Chat as it holds nothing.
     await page.goto("/console");
 
-    await expect(page).toHaveURL("/console/orgs");
+    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
   });
 
   test("skips the login page once signed in", async ({ page, signedIn }) => {
@@ -163,7 +162,7 @@ test.describe("signed in", () => {
 
     await page.goto("/login");
 
-    await expect(page).toHaveURL("/console/orgs");
+    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
   });
 
   test("signs out back to the site's login page", async ({
