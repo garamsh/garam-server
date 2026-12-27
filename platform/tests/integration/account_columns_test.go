@@ -62,10 +62,12 @@ remote_claims: owner_grn device_id
 remote_devices: owner_grn device_id identity_key approval_key
 remote_envelopes: owner_grn recipient_id sender_id head signature
     ciphertext
+remote_kept_numbers: owner_grn recipient_id sender_id
 remote_key_documents: owner_grn device_id document signature
 remote_leavings: owner_grn device_id document signature
 remote_list_entries: owner_grn hash document signature
 remote_lists: owner_grn list_id hash
+remote_streams: owner_grn device_id
 sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
