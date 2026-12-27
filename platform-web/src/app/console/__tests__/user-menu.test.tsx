@@ -13,7 +13,14 @@ import { stubLocalStorage } from "@garam/design/testing/storage";
 const loggedOut = vi.hoisted(() => vi.fn());
 vi.mock("@/features/auth/actions", () => ({ logOut: loggedOut }));
 
+const dropDrafts = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@/features/orgs/actions", async (original) => ({
+  ...(await original<object>()),
+  dropDrafts,
+}));
+
 beforeEach(() => {
+  loggedOut.mockClear();
   stubLocalStorage();
 });
 
@@ -48,6 +55,23 @@ describe("user menu", () => {
     expect(localStorage.getItem("garam.unsent.draft.task-1")).toBeNull();
     // So does the port holding what the server had not kept.
     expect(portFor("alice", "acme")).not.toBe(held);
+  });
+
+  it("ends the session once the kept writing is deleted", async () => {
+    let deleted = () => {};
+    dropDrafts.mockImplementationOnce(
+      () => new Promise<void>((done) => (deleted = done)),
+    );
+    const user = userEvent.setup();
+    renderMenu("Alice");
+
+    await user.click(screen.getByRole("button", { name: "Your account" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+
+    expect(dropDrafts).toHaveBeenCalled();
+    expect(loggedOut).not.toHaveBeenCalled();
+    deleted();
+    await vi.waitFor(() => expect(loggedOut).toHaveBeenCalled());
   });
 
   it("drops the comments written and not sent as the person signs out", async () => {
