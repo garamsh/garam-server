@@ -3356,3 +3356,7 @@ ADRs:
   each says, reads one policy's writes, and answers up to 20 actions by
   what is stored, naming the policies to their readers; amends 0430;
   accepted
+- [0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)
+  — the chat with a PC's bots is served by `garam chat`, its session is a
+  kind that only the remote routes read, and a sign-out elsewhere reaches
+  it by a value given for one use; accepted, not built

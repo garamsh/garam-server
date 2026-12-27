@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 
 import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
@@ -49,7 +49,9 @@ const create = refuseUnsent(createInstance, "shared.unsentInstance");
  * what is being registered, where the name alone does not. `openedBy`
  * is the query parameter of the address that opens the dialog on
  * arrival; it is then taken out of the address, so a reload does not.
- * `atHeading` draws the button as a settings group's heading has it.
+ * `children` stands for the button: the dialog is then drawn around
+ * them and a `CreateInstanceTrigger` among them opens it, so the dialog
+ * and the token it shows stay where they are while the button moves.
  */
 export function CreateInstanceDialog({
   org,
@@ -58,7 +60,7 @@ export function CreateInstanceDialog({
   lead,
   nameOnly = false,
   openedBy,
-  atHeading = false,
+  children,
 }: {
   org: string;
   installation: string;
@@ -66,7 +68,7 @@ export function CreateInstanceDialog({
   lead?: MessageKey;
   nameOnly?: boolean;
   openedBy?: string;
-  atHeading?: boolean;
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(openedBy !== undefined);
   const hydrated = useHydrated();
@@ -80,16 +82,14 @@ export function CreateInstanceDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {atHeading ? (
-          <SettingsButton disabled={!hydrated}>{t(label)}</SettingsButton>
-        ) : (
+      {children ?? (
+        <DialogTrigger asChild>
           <Button disabled={!hydrated}>
             <Plus />
             {t(label)}
           </Button>
-        )}
-      </DialogTrigger>
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
         <CreateForm
           org={org}
@@ -102,6 +102,20 @@ export function CreateInstanceDialog({
         />
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * The button of the dialog drawn around it, as a settings group has its
+ * buttons.
+ */
+export function CreateInstanceTrigger({ label }: { label: MessageKey }) {
+  const hydrated = useHydrated();
+  const t = useTranslator();
+  return (
+    <DialogTrigger asChild>
+      <SettingsButton disabled={!hydrated}>{t(label)}</SettingsButton>
+    </DialogTrigger>
   );
 }
 

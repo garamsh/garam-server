@@ -24,7 +24,7 @@ modules-with = $(strip $(foreach m,$(MODULES),$(if $(shell grep -q '^$(1):' $(m)
 # `install` installs every web package from its lockfile.
 VERBS := ci install format lint test build gen check-gen stack-up suites integration shards-check
 
-.PHONY: $(VERBS) affected e2e web-e2e db-up db-down db-prune backend-up
+.PHONY: $(VERBS) affected e2e web-e2e db-up db-down stack-delete backend-up
 .PHONY: template-diff image-build web-image-e2e site-image-e2e policy-image-e2e codehub-e2e test-image test-image-e2e
 .PHONY: image-check image-save image-load
 
@@ -56,7 +56,7 @@ web-e2e:
 	@$(MAKE) --no-print-directory -C site-web e2e
 
 # The stack's verbs, which deploy/local/Makefile holds.
-db-up db-down db-prune backend-up:
+db-up db-down stack-delete backend-up:
 	@$(MAKE) --no-print-directory -C deploy/local $@
 
 # The template commit this repository has taken every improvement from,
