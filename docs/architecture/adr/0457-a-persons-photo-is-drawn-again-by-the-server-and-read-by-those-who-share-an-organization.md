@@ -16,14 +16,16 @@ suggest.
 1. **The upload is one square picture**, JPEG, PNG or WebP by its own
    bytes, of at most 2 MiB and 2048 pixels a side. The size the header
    declares is read before any pixel, and a larger one is refused
-   undecoded.
+   undecoded, as is a JPEG of more than 20 scans. A process decodes four
+   uploads at once and answers 503 to the next.
 2. **What is kept is drawn by the server**: the upload decoded, scaled
    to 512 pixels on white and written as JPEG. The uploaded bytes are
    never stored, so none of their metadata is.
 3. **The object lives in the store Cowork files live in**
    ([ADR-0385](./0385-a-cowork-file-is-sealed-in-pieces-under-a-key-of-its-own-in-an-s3-store-its-room-is-reserved-before-it-is-sent-and-the-files-in-the-database-move-one-at-a-time.md)),
    under `photo-` and the photo's address. The sweep of Cowork files
-   deletes only objects named as a file's piece is, so it leaves these.
+   run by hand also lists and deletes an object so named that no row
+   names, as a restore or a migration taken back leaves.
    Where a deployment names no store, setting and reading answer 503.
 4. **The object is sealed under a key of its own**, as a file is
    (ADR-0385): 32 random bytes kept in the row, sealed under the
@@ -31,8 +33,10 @@ suggest.
    whose it is and to its address. One put at another photo's address
    does not open. A rotation of the space key seals the 32 bytes again
    and moves no object.
-5. **The address is 128 random bits, new with each picture.** A changed
-   photo is a new address, so no cache shows the old one.
+5. **The address is 128 random bits, new with each picture.** A browser
+   keeps a photo and asks before showing it again, with the address as
+   its `ETag`, so one removed, or no longer the asker's to read, is not
+   shown.
 6. **Read by its person and by an active member of an organization they
    are in.** Every other case is one 404, so an address does not tell
    whether a photo is there.

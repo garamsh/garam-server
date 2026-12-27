@@ -93,3 +93,18 @@ func TestRemade_Refuses(t *testing.T) {
 		})
 	}
 }
+
+// TestRemade_RefusesAJpegOfManyScans: a small file that says the whole
+// picture over and over is refused before it is decoded.
+func TestRemade_RefusesAJpegOfManyScans(t *testing.T) {
+	var b bytes.Buffer
+	require.NoError(t, jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 8, 8)), nil))
+	whole := b.Bytes()
+	at := bytes.Index(whole, []byte{0xff, 0xda})
+	scan := whole[at : len(whole)-2]
+	many := append(bytes.Clone(whole[:at]), bytes.Repeat(scan, maxScans+1)...)
+	many = append(many, 0xff, 0xd9)
+
+	_, err := remade(many)
+	assert.ErrorIs(t, err, ErrTooManyScans)
+}

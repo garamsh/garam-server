@@ -13,5 +13,5 @@ const ColumnKey = "user_photos.photo_key"
 // its address, so that one put under another's row or name does not
 // open.
 func piece(owner grn.GRN, id string, size int) cowork.Piece {
-	return cowork.Piece{File: owner.String(), Size: int64(size), Object: objectPrefix + id}
+	return cowork.Piece{File: owner.String(), Size: int64(size), Object: ObjectPrefix + id}
 }

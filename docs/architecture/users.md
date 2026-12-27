@@ -43,7 +43,8 @@ carried by `me`, `updateMe`, `setMyPhoto` and each member of an
 organization. `setMyPhoto` takes a picture only where
 `GARAM_PHOTO_UPLOADS` is set, which `me` answers. A replaced, removed or
 erased account's object is deleted at once, and `serve api` tries again
-every hour what was not. Without a file store the three routes answer
+every hour what was not. An object no row names, after a restore or a
+migration taken back, goes with `garam cowork files sweep`. Without a file store the three routes answer
 503 and nobody has a photo.
 
 ## Deleting an account

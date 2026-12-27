@@ -13,11 +13,6 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// objectPrefix begins every object's name. The sweep of Cowork files,
-// which share the store, deletes objects named as a file's piece is, and
-// leaves every other name.
-const objectPrefix = "photo-"
-
 const (
 	// reservedFor is longer than storing one object takes.
 	reservedFor = 2 * blob.CallLimit
@@ -33,6 +28,8 @@ type Service interface {
 	Remove(ctx context.Context, who grn.GRN) error
 	// Of answers the address of the photo of each of users that has one.
 	Of(ctx context.Context, users []grn.GRN) (map[grn.GRN]string, error)
+	// May answers ErrNotFound where who may not read the photo at id.
+	May(ctx context.Context, who grn.GRN, id string) error
 	// Read answers the photo at id to who.
 	Read(ctx context.Context, who grn.GRN, id string) ([]byte, error)
 	// Clear deletes the objects of photos that are nobody's.
@@ -42,19 +39,21 @@ type Service interface {
 type service struct {
 	rows  Repository
 	store blob.Store
+	// drawing holds a place for each upload being decoded.
+	drawing chan struct{}
 }
 
 // NewService keeps photos in store, which is nil where the deployment
 // names none.
 func NewService(rows Repository, store blob.Store) Service {
-	return &service{rows: rows, store: store}
+	return &service{rows: rows, store: store, drawing: make(chan struct{}, MaxDrawing)}
 }
 
 func (s *service) Set(ctx context.Context, who grn.GRN, upload []byte) (string, error) {
 	if s.store == nil {
 		return "", ErrUnavailable
 	}
-	picture, err := remade(upload)
+	picture, err := s.draw(upload)
 	if err != nil {
 		return "", err
 	}
@@ -73,7 +72,7 @@ func (s *service) Set(ctx context.Context, who grn.GRN, upload []byte) (string, 
 	if err != nil {
 		return "", errorx.Wrap(err, "photo: seal", errorx.KindInternal)
 	}
-	if err := s.store.Put(ctx, objectPrefix+id, sealed); err != nil {
+	if err := s.store.Put(ctx, ObjectPrefix+id, sealed); err != nil {
 		return "", errorx.Wrap(err, "photo: store", errorx.KindUnavailable)
 	}
 	if err := s.rows.Attach(ctx, who, id, Sealing{Key: key, Size: len(picture)}); err != nil {
@@ -81,6 +80,17 @@ func (s *service) Set(ctx context.Context, who grn.GRN, upload []byte) (string, 
 	}
 	s.clearNow(ctx)
 	return id, nil
+}
+
+// draw is remade where a place is free, and ErrBusy where none is.
+func (s *service) draw(upload []byte) ([]byte, error) {
+	select {
+	case s.drawing <- struct{}{}:
+		defer func() { <-s.drawing }()
+		return remade(upload)
+	default:
+		return nil, ErrBusy
+	}
 }
 
 func (s *service) Remove(ctx context.Context, who grn.GRN) error {
@@ -103,6 +113,11 @@ func (s *service) Of(ctx context.Context, users []grn.GRN) (map[grn.GRN]string, 
 	return s.rows.Of(ctx, users)
 }
 
+func (s *service) May(ctx context.Context, who grn.GRN, id string) error {
+	_, err := s.rows.Readable(ctx, who, id)
+	return err
+}
+
 func (s *service) Read(ctx context.Context, who grn.GRN, id string) ([]byte, error) {
 	held, err := s.rows.Readable(ctx, who, id)
 	switch {
@@ -111,7 +126,7 @@ func (s *service) Read(ctx context.Context, who grn.GRN, id string) ([]byte, err
 	case s.store == nil:
 		return nil, ErrUnavailable
 	}
-	sealed, err := s.store.Get(ctx, objectPrefix+id)
+	sealed, err := s.store.Get(ctx, ObjectPrefix+id)
 	if errors.Is(err, blob.ErrNotFound) {
 		return nil, ErrNotFound
 	}
@@ -125,29 +140,50 @@ func (s *service) Read(ctx context.Context, who grn.GRN, id string) ([]byte, err
 	return picture, nil
 }
 
+// Clear goes over every photo due. One whose object the store does not
+// delete keeps its row for the next time and holds back no other.
 func (s *service) Clear(ctx context.Context) error {
 	if s.store == nil {
 		return nil
 	}
+	var (
+		after   string
+		refused error
+	)
 	for {
-		ids, err := s.rows.Cleared(ctx, clearBatch)
+		ids, err := s.rows.Cleared(ctx, after, clearBatch)
 		if err != nil || len(ids) == 0 {
-			return err
+			return errors.Join(err, refused)
 		}
 		names := make([]string, len(ids))
 		for i, id := range ids {
-			names[i] = objectPrefix + id
+			names[i] = ObjectPrefix + id
 		}
 		// The object goes before its row, so that one which stays is
 		// tried again.
+		remain := map[string]bool{}
 		if err := s.store.Delete(ctx, names); err != nil {
-			return errorx.Wrap(err, "photo: clear", errorx.KindUnavailable)
+			refused = errorx.Wrap(err, "photo: clear", errorx.KindUnavailable)
+			var some *blob.NotDeletedError
+			if !errors.As(err, &some) {
+				return refused
+			}
+			for _, name := range some.Names {
+				remain[name] = true
+			}
 		}
-		if err := s.rows.Forget(ctx, ids); err != nil {
-			return err
+		gone := make([]string, 0, len(ids))
+		for i, id := range ids {
+			if !remain[names[i]] {
+				gone = append(gone, id)
+			}
+		}
+		if err := s.rows.Forget(ctx, gone); err != nil {
+			return errors.Join(err, refused)
 		}
 		if len(ids) < clearBatch {
-			return nil
+			return refused
 		}
+		after = ids[len(ids)-1]
 	}
 }

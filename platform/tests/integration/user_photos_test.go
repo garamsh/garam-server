@@ -5,7 +5,10 @@ import (
 	"context"
 	"image"
 	"image/png"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -15,10 +18,12 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document/blob"
 	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	photopg "github.com/garamsh/garam-server/platform/internal/photo/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -162,6 +167,111 @@ func TestUserPhotos_StayReadableAfterTheirKeyIsRotated(t *testing.T) {
 	require.NoError(t, keys.Seal(ctx))
 
 	assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM user_photos WHERE id = $1 AND key_version = 2`, id))
+	// The version before goes once it has been empty for a while.
+	execSQL(t, w.p, `UPDATE cowork_space_keys SET emptied_at = emptied_at - interval '11 minutes' WHERE version = 1`)
+	require.NoError(t, keys.Seal(ctx))
+	assert.Zero(t, countRows(t, w.p,
+		`SELECT count(*) FROM cowork_space_keys WHERE owner_grn = $1 AND version = 1`, w.ada.String()))
 	_, err = photos.Read(ctx, w.ada, id)
 	assert.NoError(t, err)
+}
+
+// stuck is a store that does not delete the object named no.
+type stuck struct {
+	blob.Store
+	no string
+}
+
+func (s *stuck) Delete(ctx context.Context, names []string) error {
+	var left []string
+	rest := slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+		if name != s.no {
+			return false
+		}
+		left = append(left, name)
+		return true
+	})
+	if err := s.Store.Delete(ctx, rest); err != nil || len(left) == 0 {
+		return err
+	}
+	return &blob.NotDeletedError{Names: left}
+}
+
+// TestUserPhotos_OneThatIsNotDeletedStaysAndHoldsBackNone: a photo whose
+// object the store keeps is tried again, and the ones after it, past a
+// batch, are cleared meanwhile.
+func TestUserPhotos_OneThatIsNotDeletedStaysAndHoldsBackNone(t *testing.T) {
+	ctx := context.Background()
+	w := newErasingWorld(t)
+	store := &stuck{Store: memory.New(), no: "photo-" + strings.Repeat("0", 32)}
+	photos := photo.NewService(photopg.New(w.p, photoKeys(t, w.p)), store)
+	execSQL(t, w.p, `INSERT INTO user_photos (id) SELECT lpad(to_hex(n), 32, '0') FROM generate_series(0, 150) n`)
+	require.NoError(t, store.Put(ctx, store.no, []byte("sealed")))
+	require.NoError(t, store.Put(ctx, "photo-"+strings.Repeat("0", 30)+"96", []byte("sealed")))
+
+	require.Error(t, photos.Clear(ctx))
+	assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM user_photos`))
+	assert.Equal(t, []string{store.no}, objectsOf(t, store))
+
+	freed := store.no
+	store.no = ""
+	require.NoError(t, photos.Clear(ctx))
+	assert.Zero(t, countRows(t, w.p, `SELECT count(*) FROM user_photos`), freed)
+	assert.Empty(t, objectsOf(t, store))
+}
+
+// TestUserPhotos_AReservationIsClearedOnlyOnceItLapses: an upload being
+// stored keeps its object, and one that lapsed loses it and is not taken.
+func TestUserPhotos_AReservationIsClearedOnlyOnceItLapses(t *testing.T) {
+	ctx := context.Background()
+	w := newErasingWorld(t)
+	store := memory.New()
+	rows := photopg.New(w.p, photoKeys(t, w.p))
+	live, lapsed := strings.Repeat("a", 32), strings.Repeat("b", 32)
+	require.NoError(t, rows.Reserve(ctx, live, time.Hour))
+	require.NoError(t, rows.Reserve(ctx, lapsed, -time.Second))
+	for _, id := range []string{live, lapsed} {
+		require.NoError(t, store.Put(ctx, "photo-"+id, []byte("sealed")))
+	}
+
+	require.NoError(t, photo.NewService(rows, store).Clear(ctx))
+
+	assert.Equal(t, []string{"photo-" + live}, objectsOf(t, store))
+	err := rows.Attach(ctx, w.ada, lapsed, photo.Sealing{Key: cowork.NewFileKey(), Size: 1})
+	assert.ErrorIs(t, err, photo.ErrBusy)
+}
+
+// TestUserPhotos_AreNotReadByASuspendedMember: a membership that is
+// suspended reads nobody else's photo.
+func TestUserPhotos_AreNotReadByASuspendedMember(t *testing.T) {
+	ctx := context.Background()
+	w := newErasingWorld(t)
+	photos := photo.NewService(photopg.New(w.p, photoKeys(t, w.p)), memory.New())
+	id, err := photos.Set(ctx, w.ada, squarePicture(t))
+	require.NoError(t, err)
+
+	_, err = w.orgs.SuspendMember(ctx, w.acme, w.bob, org.RoleMember)
+	require.NoError(t, err)
+
+	_, err = photos.Read(ctx, w.bob, id)
+	assert.ErrorIs(t, err, photo.ErrNotFound)
+	assert.ErrorIs(t, photos.May(ctx, w.bob, id), photo.ErrNotFound)
+}
+
+// TestUserPhotos_NoRowNamesAreSweptByHand: the sweep of the store finds a
+// photo's object that no row names, and no other photo's.
+func TestUserPhotos_NoRowNamesAreSweptByHand(t *testing.T) {
+	ctx := context.Background()
+	w := newErasingWorld(t)
+	store := memory.New()
+	keys := photoKeys(t, w.p)
+	id, err := photo.NewService(photopg.New(w.p, keys), store).Set(ctx, w.ada, squarePicture(t))
+	require.NoError(t, err)
+	orphan := "photo-" + strings.Repeat("c", 32)
+	require.NoError(t, store.Put(ctx, orphan, []byte("sealed")))
+
+	require.NoError(t, keys.WithFiles(documentpg.Files{Store: store}).SweepFiles(ctx,
+		time.Now().Add(time.Hour), true, func(blob.Object) error { return nil }))
+
+	assert.Equal(t, []string{"photo-" + id}, objectsOf(t, store))
 }

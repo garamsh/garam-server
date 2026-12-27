@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -13,9 +14,9 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// photoCache is how long a browser keeps a photo. A new picture has a
-// new address, so none is shown for another.
-const photoCache = "private, max-age=86400"
+// photoCache has a browser ask before it shows a photo it kept, so that
+// one removed or no longer the reader's is not shown.
+const photoCache = "private, no-cache"
 
 // WithPhotos sets what keeps people's photos (ADR-0457). Without it
 // nobody has one and its routes answer unavailable.
@@ -95,16 +96,38 @@ func (s *Server) GetPhoto(w http.ResponseWriter, r *http.Request, id string) {
 		writeError(w, photo.ErrUnavailable)
 		return
 	}
+	h := w.Header()
+	tag := `"` + id + `"`
+	if namesTag(r.Header.Get("If-None-Match"), tag) {
+		if err := s.photos.May(r.Context(), u.GRN, id); err != nil {
+			writeError(w, err)
+			return
+		}
+		h.Set("Cache-Control", photoCache)
+		h.Set("ETag", tag)
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	picture, err := s.photos.Read(r.Context(), u.GRN, id)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	h := w.Header()
+	h.Set("ETag", tag)
 	h.Set("Content-Type", photo.ContentType)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", photoCache)
 	_, _ = w.Write(picture)
+}
+
+// namesTag is whether an If-None-Match of list names tag.
+func namesTag(list, tag string) bool {
+	for _, one := range strings.Split(list, ",") {
+		if strings.TrimPrefix(strings.TrimSpace(one), "W/") == tag {
+			return true
+		}
+	}
+	return false
 }
 
 // photoPath is the path a photo is read at, nil for no photo.

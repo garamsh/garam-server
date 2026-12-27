@@ -12,7 +12,7 @@ import (
 const attach = `-- name: Attach :execrows
 UPDATE user_photos SET user_grn = $1::text, clear_at = NULL,
     photo_key = $2::bytea, key_version = $3::int, size = $4::int
-WHERE id = $5 AND user_grn IS NULL AND clear_at > now()
+WHERE id = $5 AND user_grn IS NULL AND clear_at > clock_timestamp()
 `
 
 type AttachParams struct {
@@ -37,15 +37,31 @@ func (q *Queries) Attach(ctx context.Context, arg AttachParams) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const cleared = `-- name: Cleared :many
-SELECT id FROM user_photos
-WHERE user_grn IS NULL AND (clear_at IS NULL OR clear_at <= now())
-ORDER BY id
-LIMIT $1::int
+const bound = `-- name: Bound :exec
+SELECT set_config('lock_timeout', '5s', true)
 `
 
-func (q *Queries) Cleared(ctx context.Context, most int32) ([]string, error) {
-	rows, err := q.db.Query(ctx, cleared, most)
+// Bound keeps a change from waiting long for another of the same person.
+func (q *Queries) Bound(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, bound)
+	return err
+}
+
+const cleared = `-- name: Cleared :many
+SELECT id FROM user_photos
+WHERE user_grn IS NULL AND (clear_at IS NULL OR clear_at <= clock_timestamp())
+      AND id > $1::text
+ORDER BY id
+LIMIT $2::int
+`
+
+type ClearedParams struct {
+	After string
+	Most  int32
+}
+
+func (q *Queries) Cleared(ctx context.Context, arg ClearedParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, cleared, arg.After, arg.Most)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +182,7 @@ func (q *Queries) Readable(ctx context.Context, arg ReadableParams) (ReadableRow
 
 const reserve = `-- name: Reserve :exec
 INSERT INTO user_photos (id, clear_at)
-VALUES ($1, now() + make_interval(secs => $2::float8))
+VALUES ($1, clock_timestamp() + make_interval(secs => $2::float8))
 `
 
 type ReserveParams struct {

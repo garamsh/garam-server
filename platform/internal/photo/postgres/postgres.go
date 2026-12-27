@@ -40,6 +40,9 @@ func (s *Store) Attach(ctx context.Context, who grn.GRN, id string, with photo.S
 	const op = "attach a photo"
 	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
 		q := db.New(tx)
+		if err := q.Bound(ctx); err != nil {
+			return err
+		}
 		if _, err := q.Hold(ctx, who.String()); err != nil {
 			return err
 		}
@@ -62,10 +65,13 @@ func (s *Store) Attach(ctx context.Context, who grn.GRN, id string, with photo.S
 			ID: id, UserGrn: who.String(), PhotoKey: sealed, KeyVersion: key.Version(), Size: int32(with.Size),
 		})
 		if err == nil && n == 0 {
-			return photo.ErrNotFound
+			return photo.ErrBusy
 		}
 		return err
 	})
+	if pgxerr.IsLockTimeout(err) {
+		return photo.ErrBusy
+	}
 	return pgxerr.Classify(err, op, photo.ErrNotFound, nil)
 }
 
@@ -147,8 +153,8 @@ func keyAt(who grn.GRN, id string) seal.Place {
 }
 
 // Cleared implements photo.Repository.
-func (s *Store) Cleared(ctx context.Context, most int) ([]string, error) {
-	ids, err := db.New(s.pool).Cleared(ctx, int32(most))
+func (s *Store) Cleared(ctx context.Context, after string, most int) ([]string, error) {
+	ids, err := db.New(s.pool).Cleared(ctx, db.ClearedParams{After: after, Most: int32(most)})
 	return ids, pgxerr.Classify(err, "read the photos to clear", nil, nil)
 }
 

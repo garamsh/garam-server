@@ -28,7 +28,8 @@ type Repository interface {
 	// unless it is attached.
 	Reserve(ctx context.Context, id string, lapses time.Duration) error
 	// Attach makes id the photo of who and the one before it nobody's,
-	// or answers ErrNotFound where id is reserved no longer.
+	// or answers ErrBusy where id is reserved no longer or who is held by
+	// another change.
 	Attach(ctx context.Context, who grn.GRN, id string, with Sealing) error
 	// Detach makes the photo of who, if any, nobody's.
 	Detach(ctx context.Context, who grn.GRN) error
@@ -38,8 +39,9 @@ type Repository interface {
 	// of a member of an organization who is an active member of, and
 	// ErrNotFound otherwise.
 	Readable(ctx context.Context, who grn.GRN, id string) (Held, error)
-	// Cleared answers up to most photos of nobody that are due.
-	Cleared(ctx context.Context, most int) ([]string, error)
+	// Cleared answers, in order, up to most photos of nobody after after
+	// that are due.
+	Cleared(ctx context.Context, after string, most int) ([]string, error)
 	// Forget drops the rows of photos of nobody.
 	Forget(ctx context.Context, ids []string) error
 }

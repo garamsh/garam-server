@@ -1,6 +1,10 @@
 -- name: Reserve :exec
 INSERT INTO user_photos (id, clear_at)
-VALUES ($1, now() + make_interval(secs => sqlc.arg('seconds')::float8));
+VALUES ($1, clock_timestamp() + make_interval(secs => sqlc.arg('seconds')::float8));
+
+-- Bound keeps a change from waiting long for another of the same person.
+-- name: Bound :exec
+SELECT set_config('lock_timeout', '5s', true);
 
 -- Hold keeps two changes of one person's photo in turn.
 -- name: Hold :one
@@ -14,7 +18,7 @@ WHERE user_grn = sqlc.arg('user_grn')::text;
 -- name: Attach :execrows
 UPDATE user_photos SET user_grn = sqlc.arg('user_grn')::text, clear_at = NULL,
     photo_key = sqlc.arg('photo_key')::bytea, key_version = sqlc.arg('key_version')::int, size = sqlc.arg('size')::int
-WHERE id = sqlc.arg('id') AND user_grn IS NULL AND clear_at > now();
+WHERE id = sqlc.arg('id') AND user_grn IS NULL AND clear_at > clock_timestamp();
 
 -- name: PhotosOf :many
 SELECT user_grn::text AS user_grn, id FROM user_photos
@@ -35,7 +39,8 @@ WHERE p.id = sqlc.arg('id') AND p.user_grn IS NOT NULL
 
 -- name: Cleared :many
 SELECT id FROM user_photos
-WHERE user_grn IS NULL AND (clear_at IS NULL OR clear_at <= now())
+WHERE user_grn IS NULL AND (clear_at IS NULL OR clear_at <= clock_timestamp())
+      AND id > sqlc.arg('after')::text
 ORDER BY id
 LIMIT sqlc.arg('most')::int;
 

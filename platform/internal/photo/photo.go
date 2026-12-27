@@ -13,6 +13,12 @@ const (
 	MaxUploadSide = 2048
 	// Side is the pixels a side of the photo kept.
 	Side = 512
+	// MaxDrawing is how many uploads a process decodes at once. One may
+	// hold about 95 MB.
+	MaxDrawing = 4
+	// ObjectPrefix begins the name of every photo's object in the file
+	// store, which the Cowork's files share.
+	ObjectPrefix = "photo-"
 	// ContentType is what every photo kept is.
 	ContentType = "image/jpeg"
 )
@@ -30,6 +36,11 @@ var (
 	ErrNotSquare = errorx.New(errorx.KindInvalidArgument, "a photo is square")
 	// ErrUnreadable is returned for a picture that does not decode.
 	ErrUnreadable = errorx.New(errorx.KindInvalidArgument, "the picture could not be read")
+	// ErrTooManyScans is returned for a JPEG written in more than
+	// maxScans.
+	ErrTooManyScans = errorx.New(errorx.KindInvalidArgument, "the picture is written in too many scans")
+	// ErrBusy is returned for a picture that may be taken if sent again.
+	ErrBusy = errorx.New(errorx.KindUnavailable, "the photo was not taken, send it again")
 	// ErrUnavailable is returned where the deployment names no store.
 	ErrUnavailable = errorx.New(errorx.KindUnavailable, "photos are not kept here")
 )

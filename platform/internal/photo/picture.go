@@ -12,7 +12,17 @@ import (
 	"golang.org/x/image/webp"
 )
 
-const quality = 85
+const (
+	quality = 85
+	// maxScans is the most scans of a JPEG taken. Each is a pass over the
+	// whole picture and an empty one costs a few bytes, and an encoder
+	// writes about ten.
+	maxScans = 20
+)
+
+// startOfScan is the marker that begins each. A coded picture never holds
+// it elsewhere, so counting it in the bytes counts no scan too few.
+var startOfScan = []byte{0xff, 0xda}
 
 // codec picks the decoder by the bytes' own signature, never by what the
 // request calls them.
@@ -49,6 +59,8 @@ func remade(upload []byte) ([]byte, error) {
 		return nil, ErrTooLarge
 	case size.Width != size.Height || size.Width < 1:
 		return nil, ErrNotSquare
+	case bytes.HasPrefix(upload, []byte("\xff\xd8")) && bytes.Count(upload, startOfScan) > maxScans:
+		return nil, ErrTooManyScans
 	}
 	from, err := decode(bytes.NewReader(upload))
 	if err != nil {

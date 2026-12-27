@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -23,6 +24,8 @@ type keptPhotos struct {
 	uploads [][]byte
 	refuses error
 	removed []grn.GRN
+	// gone has the photo no longer the caller's to read.
+	gone bool
 }
 
 func (p *keptPhotos) Set(_ context.Context, who grn.GRN, upload []byte) (string, error) {
@@ -42,6 +45,13 @@ func (p *keptPhotos) Remove(_ context.Context, who grn.GRN) error {
 
 func (p *keptPhotos) Of(context.Context, []grn.GRN) (map[grn.GRN]string, error) {
 	return p.of, nil
+}
+
+func (p *keptPhotos) May(_ context.Context, _ grn.GRN, id string) error {
+	if id != "drawn" || p.gone {
+		return photo.ErrNotFound
+	}
+	return nil
 }
 
 func (p *keptPhotos) Read(_ context.Context, _ grn.GRN, id string) ([]byte, error) {
@@ -105,7 +115,8 @@ func TestListOrgMembers_CarriesTheirPhotos(t *testing.T) {
 
 func TestGetPhoto_AnswersThePictureAsAJPEGNobodyElsesCacheKeeps(t *testing.T) {
 	f := newFixture(t)
-	f.server.WithPhotos(&keptPhotos{}).WithPhotoUploads(true)
+	photos := &keptPhotos{}
+	f.server.WithPhotos(photos).WithPhotoUploads(true)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 
 	rec := f.do(t, "GET", "/photos/drawn", "", owner)
@@ -114,7 +125,23 @@ func TestGetPhoto_AnswersThePictureAsAJPEGNobodyElsesCacheKeeps(t *testing.T) {
 	assert.Equal(t, "picture", rec.Body.String())
 	assert.Equal(t, "image/jpeg", rec.Header().Get("Content-Type"))
 	assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
-	assert.Equal(t, "private, max-age=86400", rec.Header().Get("Cache-Control"))
+	assert.Equal(t, "private, no-cache", rec.Header().Get("Cache-Control"))
+	tag := rec.Header().Get("ETag")
+	assert.Equal(t, `"drawn"`, tag)
+
+	ask := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", versioned("/photos/drawn"), nil)
+		req.Header.Set("If-None-Match", tag)
+		req.AddCookie(owner)
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		return rec
+	}
+	rec = ask()
+	assert.Equal(t, http.StatusNotModified, rec.Code)
+	assert.Empty(t, rec.Body.String())
+	photos.gone = true
+	assert.Equal(t, http.StatusNotFound, ask().Code)
 	assert.Equal(t, http.StatusNotFound, f.do(t, "GET", "/photos/other", "", owner).Code)
 }
 

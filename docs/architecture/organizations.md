@@ -776,8 +776,8 @@ page nothing narrows, and that what a page says is sealed
   file back. A version that recorded no file leaves the page's file as
   it is.
 - `garam cowork files sweep` lists the objects under the deployment's
-  prefix that no row names and are older than 7 days, and deletes them
-  only with `--delete`.
+  prefix that no row names and are older than 7 days, photos' among
+  them, and deletes them only with `--delete`.
 - Not built: the move of the files in the database (ADR-0385).
 - Members with `iam:document.write` pin up to 20 nodes for the whole
   organization; a pin is no version, and the memory or a node in the
