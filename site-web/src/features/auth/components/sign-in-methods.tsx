@@ -272,7 +272,7 @@ export function SignInMethods({
               variant="destructive"
               disabled={busy}
               onClick={() => remove(kind)}
-              className={`mt-5 ${ACTION}`}
+              className={`mt-5 ${ACTION} ${SOLID_DANGER}`}
             >
               {busy ? words.removing : words.remove}
             </Button>
@@ -358,7 +358,7 @@ export function SignInMethods({
               <span className="grid size-6 shrink-0 place-items-center">
                 <WayIcon kind={kind} />
               </span>
-              <span className="min-w-0 flex-1 font-medium wrap-anywhere">
+              <span className="min-w-0 flex-1 text-name font-medium wrap-anywhere">
                 {nameOf(kind, locale)}
               </span>
               {has(kind)
@@ -441,6 +441,10 @@ export function SignInMethods({
 /** A row's button: the card's outline at a row's height. */
 const ROW_ACTION =
   "h-8 border-border px-3.5 dark:border-border dark:bg-transparent pointer-coarse:h-11";
+
+/** The one press that takes something away, filled as the card's others. */
+const SOLID_DANGER =
+  "bg-destructive text-background hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90";
 
 /** A screen that says why something cannot be done, with one way on. */
 function Stop({

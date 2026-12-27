@@ -68,7 +68,7 @@ describe("the line about a changed way to sign in", () => {
     const { unmount } = render(await draw());
 
     expect(line()).toBe(
-      "Email sign-in was removed on December 27. If this was not you, check your sign-in methods.",
+      "Email sign-in was disconnected on December 27. If this was not you, check your sign-in methods.",
     );
     expect(
       screen.getByRole("link", { name: "Sign-in methods" }),
@@ -76,7 +76,7 @@ describe("the line about a changed way to sign in", () => {
 
     close();
     expect(line()).toBe(
-      "Google sign-in was added on December 26. If this was not you, check your sign-in methods.",
+      "Google sign-in was connected on December 26. If this was not you, check your sign-in methods.",
     );
     unmount();
 
@@ -106,7 +106,7 @@ describe("the line about a changed way to sign in", () => {
     render(await draw());
 
     expect(line()).toBe(
-      "A sign-in method was added on December 26. If this was not you, check your sign-in methods.",
+      "A sign-in method was connected on December 26. If this was not you, check your sign-in methods.",
     );
   });
 
@@ -115,7 +115,7 @@ describe("the line about a changed way to sign in", () => {
     render(await draw("ko"));
 
     expect(line()).toBe(
-      "12월 26일에 Google 로그인을 추가했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+      "12월 26일에 Google 로그인을 연결했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
     );
   });
 

@@ -77,12 +77,12 @@ export const shellEn = {
   "shell.ways.username": "Username",
   "shell.ways.other": "Another way",
   "shell.ways.added":
-    "{name} sign-in was added on {date}. If this was not you, check your sign-in methods.",
+    "{name} sign-in was connected on {date}. If this was not you, check your sign-in methods.",
   "shell.ways.removed":
-    "{name} sign-in was removed on {date}. If this was not you, check your sign-in methods.",
+    "{name} sign-in was disconnected on {date}. If this was not you, check your sign-in methods.",
   "shell.ways.addedOther":
-    "A sign-in method was added on {date}. If this was not you, check your sign-in methods.",
+    "A sign-in method was connected on {date}. If this was not you, check your sign-in methods.",
   "shell.ways.removedOther":
-    "A sign-in method was removed on {date}. If this was not you, check your sign-in methods.",
+    "A sign-in method was disconnected on {date}. If this was not you, check your sign-in methods.",
   "shell.ways.close": "Close",
 } as const;

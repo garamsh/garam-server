@@ -78,12 +78,12 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.ways.username": "사용자 이름",
   "shell.ways.other": "다른 방법",
   "shell.ways.added":
-    "{date}에 {name} 로그인을 추가했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+    "{date}에 {name} 로그인을 연결했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
   "shell.ways.removed":
-    "{date}에 {name} 로그인을 뺐습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+    "{date}에 {name} 로그인 연결을 해제했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
   "shell.ways.addedOther":
-    "{date}에 로그인 방법을 추가했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+    "{date}에 로그인 방법을 연결했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
   "shell.ways.removedOther":
-    "{date}에 로그인 방법을 뺐습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+    "{date}에 로그인 방법의 연결을 해제했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
   "shell.ways.close": "닫기",
 };

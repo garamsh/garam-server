@@ -19,20 +19,20 @@ export function WayIcon({ kind }: { kind: SignInKind }) {
         <svg
           viewBox="7 13 17 20"
           aria-hidden="true"
-          className="relative top-px h-[21px] w-[18px]"
+          className="relative top-0.5 h-[21px] w-[18px]"
         >
           <path d={APPLE_MARK} fill="currentColor" />
         </svg>
       );
     case "email":
-      return <MailIcon aria-hidden="true" className="size-5.5 stroke-[1.7]" />;
+      return <MailIcon aria-hidden="true" className="size-5 stroke-[1.7]" />;
     case "username":
       return (
-        <UserRoundIcon aria-hidden="true" className="size-5.5 stroke-[1.7]" />
+        <UserRoundIcon aria-hidden="true" className="size-5 stroke-[1.7]" />
       );
     default:
       return (
-        <KeyRoundIcon aria-hidden="true" className="size-5.5 stroke-[1.7]" />
+        <KeyRoundIcon aria-hidden="true" className="size-5 stroke-[1.7]" />
       );
   }
 }

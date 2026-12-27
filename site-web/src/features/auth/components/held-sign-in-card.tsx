@@ -119,7 +119,7 @@ export function HeldSignInCard({
         method="post"
         noValidate
         onSubmit={submit}
-        className={`flex flex-col gap-4 ${known ? "mt-3.5" : "mt-5"}`}
+        className={`mt-5 flex flex-col ${known ? "gap-3" : "gap-5"}`}
       >
         <ConsentBox
           name={AGE_CONFIRMED}
@@ -188,7 +188,7 @@ function TermsNote({ another, locale }: { another: boolean; locale: Locale }) {
             href={href}
             // The page stays while they are read.
             target="_blank"
-            className="text-foreground underline underline-offset-4"
+            className="whitespace-nowrap text-foreground underline underline-offset-4"
           >
             {label}
           </Link>

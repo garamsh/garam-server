@@ -135,9 +135,9 @@ describe("the page of the ways to sign in", () => {
       screen.getAllByRole("listitem").map((row) => row.textContent),
     ).toEqual([
       // Turned off, it stays where the account has it.
-      "GoogleRemove",
-      "EmailAdd",
-      "UsernameRemove",
+      "GoogleDisconnect",
+      "EmailConnect",
+      "UsernameDisconnect",
       // Not known to this release, it is named and left alone.
       "Another way",
     ]);
@@ -150,16 +150,16 @@ describe("the page of the ways to sign in", () => {
     garam({ ways: ["google"] });
     await open({ remove: "google" });
 
-    expect(screen.queryByRole("button", { name: /Remove/u })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Disconnect/u })).toBeNull();
     expect(
-      screen.getByText("The only method cannot be removed."),
+      screen.getByText("The only method cannot be disconnected."),
     ).toBeInTheDocument();
   });
 
   it("starts at a provider from its own form, and signs in again first where it was long ago", async () => {
     garam();
     const first = await open();
-    const form = button("Add Apple").closest("form")!;
+    const form = button("Connect Apple").closest("form")!;
     expect(form).toHaveAttribute("method", "post");
     expect(form).toHaveAttribute("action", "/api/v1/auth/login/apple");
     expect(new FormData(form).get("next")).toBe("/sign-in-methods?add=apple");
@@ -185,13 +185,13 @@ describe("the page of the ways to sign in", () => {
     garam({ age: 11 });
     const user = userEvent.setup();
     await open();
-    await user.click(button("Add Apple"));
+    await user.click(button("Connect Apple"));
     expect(navigate).toHaveBeenLastCalledWith(again(""));
   });
 
   it.each([
-    ["Remove Email", "?remove=email", ["google", "email"]],
-    ["Add Email", "?add=email", ["google", "apple"]],
+    ["Disconnect Email", "?remove=email", ["google", "email"]],
+    ["Connect Email", "?add=email", ["google", "apple"]],
   ])(
     "signs in again before %s where it was long ago",
     async (name, query, ways) => {
@@ -212,7 +212,7 @@ describe("the page of the ways to sign in", () => {
     await open({ add: "google" });
 
     expect(title()).toHaveTextContent(
-      "Add Google sign-in to the account Alice?",
+      "Connect Google sign-in to the account Alice?",
     );
     expect(
       screen.getByText(
@@ -221,10 +221,10 @@ describe("the page of the ways to sign in", () => {
     ).toHaveClass("wrap-anywhere");
     expect(changed).toEqual([]);
 
-    await user.click(button("Add"));
+    await user.click(button("Connect"));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Google sign-in was added.",
+      "Google sign-in was connected.",
     );
     expect(changed).toEqual([
       { method: "POST", path: "/v1/me/sign-ins", body: { held: true } },
@@ -241,7 +241,7 @@ describe("the page of the ways to sign in", () => {
     answer = () => HttpResponse.json({}, { status: 201 });
     const user = userEvent.setup();
     const page = await open({ add: "google" });
-    await user.click(button("Add"));
+    await user.click(button("Connect"));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith(next));
     page.unmount();
 
@@ -281,7 +281,7 @@ describe("the page of the ways to sign in", () => {
   it.each([
     [
       refused(409, "way_elsewhere"),
-      "This cannot be added",
+      "This cannot be connected",
       "Another account uses this Google account. Accounts cannot be merged.",
     ],
     [
@@ -294,7 +294,7 @@ describe("the page of the ways to sign in", () => {
     answer = refusal;
     const user = userEvent.setup();
     await open({ add: "google" });
-    await user.click(button("Add"));
+    await user.click(button("Connect"));
 
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(title()).toHaveTextContent(heading);
@@ -310,7 +310,7 @@ describe("the page of the ways to sign in", () => {
       answer = refused(403, "sign_in_again");
       const user = userEvent.setup();
       await open({ add: "google" });
-      await user.click(button("Add"));
+      await user.click(button("Connect"));
 
       await waitFor(() => expect(navigate).toHaveBeenCalledWith(again(query)));
     },
@@ -320,7 +320,7 @@ describe("the page of the ways to sign in", () => {
     garam({ ways: ["google"], hasPassword: false, address: ADDRESS });
     const user = userEvent.setup();
     await open();
-    await user.click(button("Add Email"));
+    await user.click(button("Connect Email"));
 
     const email = screen.getByLabelText("Email");
     expect(email).toHaveFocus();
@@ -333,13 +333,13 @@ describe("the page of the ways to sign in", () => {
     await enter(user, screen.getByLabelText("New password"), PASSWORD);
 
     answer = refused(401, "code_rejected");
-    await user.click(button("Add an email"));
+    await user.click(button("Connect an email"));
     await waitFor(() => expect(code).toBeInvalid());
 
     answer = () => HttpResponse.json({}, { status: 201 });
-    await user.click(button("Add an email"));
+    await user.click(button("Connect an email"));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Email sign-in was added.",
+      "Email sign-in was connected.",
     );
     expect(changed.at(-1)).toEqual({
       method: "POST",
@@ -365,7 +365,7 @@ describe("the page of the ways to sign in", () => {
     const code = await screen.findByLabelText("Code");
     expect(screen.queryByLabelText("New password")).toBeNull();
     await enter(user, code, "12345678");
-    await user.click(button("Add an email"));
+    await user.click(button("Connect an email"));
 
     expect(
       await screen.findByText(
@@ -383,8 +383,8 @@ describe("the page of the ways to sign in", () => {
     garam();
     const user = userEvent.setup();
     await open();
-    await user.click(button("Remove Email"));
-    expect(title()).toHaveTextContent("Remove Email sign-in?");
+    await user.click(button("Disconnect Email"));
+    expect(title()).toHaveTextContent("Disconnect Email sign-in?");
     expect(
       screen.getByText(
         "Devices signed in with email are signed out, and the password is deleted.",
@@ -393,10 +393,10 @@ describe("the page of the ways to sign in", () => {
     await user.click(button("Cancel"));
     expect(changed).toEqual([]);
 
-    await user.click(button("Remove Email"));
-    await user.click(button("Remove"));
+    await user.click(button("Disconnect Email"));
+    await user.click(button("Disconnect"));
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Email sign-in was removed.",
+      "Email sign-in was disconnected.",
     );
     expect(changed).toEqual([
       { method: "DELETE", path: "/v1/me/sign-ins/email", body: null },
@@ -427,12 +427,12 @@ describe("the page of the ways to sign in", () => {
       answer = refused(403, "sign_in_other_way");
       const user = userEvent.setup();
       await open();
-      await user.click(button("Remove Google"));
-      if (!known) await user.click(button("Remove"));
+      await user.click(button("Disconnect Google"));
+      if (!known) await user.click(button("Disconnect"));
 
       expect(
         await screen.findByText(
-          "You are signed in with Google. Sign in another way first to remove it.",
+          "You are signed in with Google. Sign in another way first to disconnect it.",
         ),
       ).toBeInTheDocument();
       expect(changed).toHaveLength(known ? 0 : 1);
@@ -446,11 +446,11 @@ describe("the page of the ways to sign in", () => {
     answer = refused(403, "way_added_recently");
     const user = userEvent.setup();
     await open({ remove: "google" });
-    await user.click(button("Remove"));
+    await user.click(button("Disconnect"));
 
     expect(
       await screen.findByText(
-        "A method can remove others seven days after it was added.",
+        "A method can disconnect others seven days after it was connected.",
       ),
     ).toBeInTheDocument();
     expect(screen.getAllByRole("button")).toHaveLength(1);
@@ -463,7 +463,7 @@ describe("the page of the ways to sign in", () => {
     answer = refused(409, "last_way");
     const user = userEvent.setup();
     await open({ remove: "google" });
-    await user.click(button("Remove"));
+    await user.click(button("Disconnect"));
 
     await waitFor(() => expect(router.refresh).toHaveBeenCalled());
     expect(title()).toHaveTextContent("Sign-in methods");
@@ -492,7 +492,7 @@ describe("the page of the ways to sign in", () => {
     garam({ ways: ["email"], held: { nickname: undefined } });
     const page = await open({ add: "google" });
     expect(title()).toHaveTextContent(
-      "Alice 계정에 Google 로그인을 추가할까요?",
+      "Alice 계정에 Google 로그인을 연결할까요?",
     );
     expect(
       screen.getByText("다음부터 Google로도 로그인할 수 있습니다."),
