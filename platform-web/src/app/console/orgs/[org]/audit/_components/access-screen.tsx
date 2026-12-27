@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { AccessSettings } from "@garam/design/settings/access.tsx";
 import { SettingsButton } from "@garam/design/settings/frame.tsx";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { orElse } from "@/lib/unsent-action";
 
 import type { Entry, Side, SideName } from "./entry";
 import { readOlder } from "./read-older";
@@ -62,12 +63,17 @@ export function AccessScreen({
       (name) => reach(sides[name]) >= cutoff,
     );
     start(async () => {
-      const read = await Promise.all(
-        behind.map(async (name) => {
-          const page = await readOlder(org, name, sides[name].next as string);
-          return [name, page] as const;
-        }),
+      const read = await orElse(
+        Promise.all(
+          behind.map(async (name) => {
+            const page = await readOlder(org, name, sides[name].next as string);
+            return [name, page] as const;
+          }),
+        ),
+        null,
       );
+      // Left as it stands, for the reader to ask again.
+      if (!read) return;
       setSides((held) => {
         const next = { ...held };
         for (const [name, page] of read) {

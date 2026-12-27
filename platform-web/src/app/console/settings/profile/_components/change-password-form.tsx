@@ -10,13 +10,17 @@ import {
   type ChangePasswordState,
 } from "@/features/auth/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 const initialState: ChangePasswordState = { status: "idle" };
 
 /** The current password and the new one, for an account that has one. */
 export function ChangePasswordForm() {
   const t = useTranslator();
-  const [state, action, pending] = useActionState(changePassword, initialState);
+  const [state, action, pending] = useActionState(
+    refuseUnsent(changePassword),
+    initialState,
+  );
   return (
     <form action={action} className="flex max-w-sm flex-col gap-3">
       <div className="flex flex-col gap-1.5">

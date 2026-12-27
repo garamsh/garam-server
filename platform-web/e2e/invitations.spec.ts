@@ -1,7 +1,13 @@
 import type { Page } from "@playwright/test";
 
 import { expectHydrated } from "./axe";
-import { expect, expectSignInContinuing, holdSession, test } from "./fixtures";
+import {
+  FETCHED_ON_THE_WAY_OUT,
+  expect,
+  expectSignInContinuing,
+  holdSession,
+  test,
+} from "./fixtures";
 import {
   seedExpiredSession,
   seedSignedInOrg,
@@ -10,6 +16,8 @@ import {
 } from "./seed";
 
 test.describe("organization mutations", () => {
+  test.use({ expectedRefusal: FETCHED_ON_THE_WAY_OUT });
+
   test("creates an organization and lands on its page", async ({
     page,
     signedIn,

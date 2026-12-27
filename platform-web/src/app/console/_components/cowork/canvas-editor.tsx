@@ -13,6 +13,7 @@ import {
 
 import { changeCoworkBody } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { EMBEDDABLE } from "@/lib/embeds";
 import {
   MAX_CANVAS_PAGES,
   canvasProblem,
@@ -21,7 +22,10 @@ import {
   newPage,
   type CanvasPage,
 } from "@/lib/canvas-document";
+import { keepFontsLocal } from "@/lib/local-fonts";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
+import { keepsWriting } from "@/lib/stale-tab";
+import { refuseUnsent } from "@/lib/unsent-action";
 import { Button } from "@garam/design/ui/button";
 
 // Excalidraw is large and only an edited canvas needs it. Its fonts
@@ -30,6 +34,7 @@ import { Button } from "@garam/design/ui/button";
 const Board = lazy(async () => {
   (window as { EXCALIDRAW_ASSET_PATH?: string }).EXCALIDRAW_ASSET_PATH =
     "/excalidraw/";
+  keepFontsLocal(window);
   const { Excalidraw } = await import("./excalidraw-board");
   return { default: Excalidraw };
 });
@@ -74,6 +79,18 @@ export function CanvasEditor({
   // The elements the board last reported, so the report Excalidraw
   // makes as it opens a page is not taken for a change.
   const known = useRef("");
+  // What is drawn is nowhere but here until it is saved.
+  useEffect(() => {
+    if (!changed) return;
+    return keepsWriting({
+      held: async () => "unkept",
+      words: () =>
+        pages
+          .flatMap((p) => p.elements)
+          .flatMap((e) => (e.type === "text" && !e.isDeleted ? [e.text] : []))
+          .join("\n"),
+    });
+  }, [changed, pages]);
 
   useEffect(() => {
     const watch = new MutationObserver(() => setDark(darkNow()));
@@ -129,7 +146,10 @@ export function CanvasEditor({
       form.set("id", id);
       form.set("version", String(version));
       form.set("body", encodeCanvas(pages));
-      const state = await changeCoworkBody({ status: "idle" }, form);
+      const state = await refuseUnsent(changeCoworkBody)(
+        { status: "idle" },
+        form,
+      );
       if (state.status === "done") {
         // What was saved is read before the editor closes, so the drawing
         // behind it is never the one before.
@@ -209,6 +229,7 @@ export function CanvasEditor({
             key={page.id}
             initialData={{ elements: page.elements, scrollToContent: true }}
             viewModeEnabled={saving}
+            validateEmbeddable={EMBEDDABLE}
             theme={dark ? "dark" : "light"}
             langCode={locale === "ko" ? "ko-KR" : "en"}
             onChange={(elements, state) => draw(elements, state)}

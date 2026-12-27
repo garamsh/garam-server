@@ -163,6 +163,8 @@ api:
   # published. A deletion that was asked for is carried out, or taken
   # back, either way.
   accountDeletion: false
+  # The routes of a person's remote devices. Off, they do not exist.
+  remoteDevices: false
   # The engine a new bot is made with where its maker names none, a DNS
   # label (garam-server ADR-0437). Empty is claude-code. A bot that
   # exists keeps the engine its declaration names.

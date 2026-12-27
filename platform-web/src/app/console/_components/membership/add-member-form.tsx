@@ -18,6 +18,7 @@ import type { AddGroupMemberState } from "@/features/orgs/actions";
 import type { Candidate } from "@/features/orgs";
 import type { MessageKey } from "@/lib/messages";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 import { SCOPE_KIND, type MembershipScope } from "./scope";
 
@@ -67,7 +68,10 @@ export function AddMemberForm({
 }) {
   const t = useTranslator();
   const kind = SCOPE_KIND[scope.kind];
-  const [state, formAction, pending] = useActionState(kind.add, initialState);
+  const [state, formAction, pending] = useActionState(
+    refuseUnsent(kind.add),
+    initialState,
+  );
   const [chosen, setChosen] = useState<Pick | null>(null);
   const [sent, setSent] = useState<Sent | null>(null);
   // A choice holds while it is still offered and no addition has

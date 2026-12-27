@@ -34,17 +34,43 @@ export function isUnsent(error: unknown): boolean {
 /**
  * `action`, answering a call garam's answer never came back from as a
  * refusal the dialog renders, instead of a rejection that unmounts it.
+ * `more` is what a form's own refusal says besides, such as where.
  */
-export function refuseUnsent<S, P>(
+export function refuseUnsent<S, P, E extends object = object>(
   action: (state: S, payload: P) => Promise<S>,
   message: MessageKey = "shared.unsent",
-): (state: S, payload: P) => Promise<S | { status: "error"; message: string }> {
+  more?: E,
+): (
+  state: S,
+  payload: P,
+) => Promise<S | ({ status: "error"; message: string } & E)> {
   return async (state, payload) => {
     try {
       return await action(state, payload);
     } catch (error) {
       if (!isUnsent(error)) throw error;
-      return { status: "error", message: unsentCopy(message) };
+      return {
+        ...(more as E),
+        status: "error",
+        message: unsentCopy(message),
+      };
     }
   };
+}
+
+/**
+ * For an action a screen calls itself, inside a transition, where a
+ * rejection would take the whole screen: a call that was never answered
+ * resolves to `otherwise`, and every other throw stays one.
+ */
+export function orElse<T, F>(call: Promise<T>, otherwise: F): Promise<T | F> {
+  return Promise.resolve(call).catch((error: unknown) => {
+    if (!isUnsent(error)) throw error;
+    return otherwise;
+  });
+}
+
+/** `orElse` for an action that answers its refusals. */
+export function orRefusal<T>(call: Promise<T>) {
+  return orElse(call, { status: "error" as const, message: unsentCopy() });
 }

@@ -1,6 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import {
+  useActionState,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 
 import {
   postChatMessage,
@@ -9,18 +16,27 @@ import {
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { isUnsent } from "@/lib/unsent-action";
 import { MessageBox } from "@garam/design/chat/message-box.tsx";
 import { ChatQuote } from "@garam/design/chat/quote.tsx";
+import { Button } from "@garam/design/ui/button";
+import { RotateCw } from "lucide-react";
+import { useRouter } from "next/navigation";
 
+import { arrived, type Sent } from "./arrived";
 import { useReplying } from "./reply";
 
 const initialState: RegistrationState = { status: "idle" };
+
+type Unsure = Sent & { repliedTo: string | null };
 
 /**
  * Where the caller writes to the open conversation. Enter sends and
  * Shift+Enter breaks the line; the box empties once the message is
  * kept, and a refusal is said over it with what was written left in
- * place.
+ * place. A message whose sending was never answered is looked for in the
+ * conversation, and where it is not found it stands over the box until
+ * it is, or the reader sends it again.
  */
 export function Composer({
   org,
@@ -28,6 +44,7 @@ export function Composer({
   to,
   placeholder,
   suggestion,
+  after = "",
 }: {
   org: string;
   /** Who writes; null where the session was not read. */
@@ -36,6 +53,8 @@ export function Composer({
   placeholder: string;
   /** What the bot's engine suggests the caller says after message `of`. */
   suggestion?: { of: string; text: string };
+  /** When the newest message on screen was sent. */
+  after?: string;
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
@@ -71,26 +90,91 @@ export function Composer({
     // Where the browser refuses, the words stay in the box alone.
     done.catch(() => {});
   };
+  const router = useRouter();
+  const [unsure, setUnsure] = useState<Unsure[]>([]);
+  const forget = (one: Unsure) =>
+    setUnsure((held) => held.filter((other) => other !== one));
+  // What is done once the conversation holds `body`.
+  const settled = (body: string, repliedTo: string | null) => {
+    // What was typed meanwhile stays.
+    setDraft((now) => (now === body ? "" : now));
+    quote((now) => (now?.id === repliedTo ? undefined : now));
+    // The box may be gone by now, its chat left for another.
+    if (key) {
+      void replyStore.readReply(key).then((kept) => {
+        if (kept === body) keep("");
+      });
+    }
+  };
+  const look = async (one: Unsure) => {
+    const found = await arrived(org, one);
+    if (found) {
+      forget(one);
+      settled(one.body, one.repliedTo);
+      router.refresh();
+    }
+    return found;
+  };
+  // Whether the sending was answered.
+  const post = async (was: RegistrationState, data: FormData) => {
+    try {
+      return await postChatMessage(was, data);
+    } catch (error) {
+      if (!isUnsent(error)) throw error;
+      return null;
+    }
+  };
   const [state, action, pending] = useActionState(
     async (was: RegistrationState, data: FormData) => {
-      const answer = await postChatMessage(was, data);
+      const body = String(data.get("body"));
+      const repliedTo = data.get("repliedTo") as string | null;
+      const answer = await post(was, data);
+      if (answer) {
+        if (answer.status === "done") settled(body, repliedTo);
+        return answer;
+      }
+      const one = { to, body, me, after, repliedTo };
+      setUnsure((held) => [...held, one]);
+      setDraft((now) => (now === body ? "" : now));
+      await look(one);
+      return initialState;
+    },
+    initialState,
+  );
+  // Never sends by itself: it reads first, and sends only what is not
+  // there.
+  const [again, sendAgain, sendingAgain] = useActionState(
+    async (_: RegistrationState, one: Unsure) => {
+      if ((await look(one)) !== false) return initialState;
+      const data = new FormData();
+      data.set("org", org);
+      data.set("to", one.to);
+      data.set("body", one.body);
+      if (one.repliedTo) data.set("repliedTo", one.repliedTo);
+      const answer = await post(initialState, data);
+      if (!answer) {
+        await look(one);
+        return initialState;
+      }
       if (answer.status === "done") {
-        // What was typed meanwhile stays.
-        const sent = data.get("body");
-        setDraft((now) => (now === sent ? "" : now));
-        const replied = data.get("repliedTo");
-        quote((now) => (now?.id === replied ? undefined : now));
-        // The box may be gone by now, its chat left for another.
-        if (key) {
-          void replyStore.readReply(key).then((kept) => {
-            if (kept === sent) keep("");
-          });
-        }
+        forget(one);
+        settled(one.body, one.repliedTo);
       }
       return answer;
     },
     initialState,
   );
+  const [, startLooking] = useTransition();
+  const lookAgain = useEffectEvent(() =>
+    startLooking(async () => {
+      for (const one of unsure) await look(one);
+    }),
+  );
+  useEffect(() => {
+    const back = () => lookAgain();
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, []);
   const sendable = hydrated && !pending && draft.trim() !== "";
   return (
     <form
@@ -102,11 +186,37 @@ export function Composer({
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="to" value={to} />
       {quoting && <input type="hidden" name="repliedTo" value={quoting.id} />}
-      {state.status === "error" && (
-        <p role="alert" className="text-sm text-destructive">
-          {state.message}
-        </p>
+      {[state, again].map(
+        (said, index) =>
+          said.status === "error" && (
+            <p key={index} role="alert" className="text-sm text-destructive">
+              {said.message}
+            </p>
+          ),
       )}
+      {unsure.map((one, index) => (
+        <div
+          key={index}
+          role="status"
+          className="flex flex-col items-end gap-1 text-right"
+        >
+          <p className="line-clamp-4 whitespace-pre-wrap">{one.body}</p>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            {t("chat.unconfirmed")}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="max-md:h-11"
+              disabled={sendingAgain}
+              onClick={() => startLooking(() => sendAgain(one))}
+            >
+              <RotateCw aria-hidden />
+              {t("chat.sendAgain")}
+            </Button>
+          </div>
+        </div>
+      ))}
       <MessageBox
         above={
           quoting && (

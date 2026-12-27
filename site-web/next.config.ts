@@ -50,6 +50,16 @@ const nextConfig: NextConfig = {
   // address (ADR-0443). The rewrite is here and not in the proxy: with
   // one the proxy made, the built server answered in the browser's
   // language.
+  // The files the proxy does not run on, an address of none among them,
+  // whose 404 is a page (ADR-0446).
+  headers: async () =>
+    ["/apple/:path*", "/landing/:path*"].map((source) => ({
+      source,
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        { key: "X-Content-Type-Options", value: "nosniff" },
+      ],
+    })),
   rewrites: async () =>
     LANGUAGE_PAGES.flatMap((page) =>
       LOCALES.map((locale) => ({

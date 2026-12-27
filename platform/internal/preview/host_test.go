@@ -70,13 +70,19 @@ func (m *memHolders) Holder(_ context.Context, record string) (string, bool, err
 	return relay, ok, nil
 }
 
+// console is the console's origin, whose pages draw a bot's screen.
+const console = "https://console.garam.test"
+
 // guest is the connector's side of the channel as a fake cluster
 // answers it: the workspace mira/main, whose Sandbox is sandbox, with
-// port 3000 open, answering each request with the headers it received
+// ports 3000 and 6080 open, answering each request with the headers it received
 // and echoing a WebSocket's bytes.
 func guest(sandbox string) http.Handler {
-	const prefix = "/v1alpha2/bots/mira/workspaces/main/ports/3000/"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		prefix := "/v1alpha2/bots/mira/workspaces/main/ports/3000/"
+		if screen := strings.Replace(prefix, "3000", "6080", 1); strings.HasPrefix(r.URL.Path, screen) {
+			prefix = screen
+		}
 		w.Header().Set(v1alpha2.SandboxHeader, sandbox)
 		switch {
 		case strings.HasPrefix(r.URL.Path, prefix+"proxy/"):
@@ -164,7 +170,7 @@ func newHarness(t *testing.T, sandbox string) *harness {
 		}
 		return record, nil
 	}
-	host := preview.NewHost(hostSetting, sessions, check, calls, nil)
+	host := preview.NewHost(hostSetting, console, sessions, check, calls, nil)
 	srv := httptest.NewServer(host)
 	t.Cleanup(srv.Close)
 	return &harness{sessions: sessions, store: store, host: host, preview: srv}
@@ -343,6 +349,62 @@ func TestHost_TakesAWriteAndAWebSocketFromItsOwnOriginAlone(t *testing.T) {
 	assert.Equal(t, http.StatusOK, send(http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-origin"}))
 	assert.Equal(t, http.StatusOK, send(http.MethodPost, map[string]string{"Origin": "https://" + host}))
 	assert.Equal(t, http.StatusOK, send(http.MethodGet, map[string]string{"Sec-Fetch-Site": "same-site"}), "a read")
+}
+
+// TestHost_TakesTheScreensWebSocketFromTheConsole: the console draws a
+// bot's screen itself, so its pages open the screen port's /websockify
+// and nothing else of a preview (ADR-0435 Errata).
+func TestHost_TakesTheScreensWebSocketFromTheConsole(t *testing.T) {
+	h := newHarness(t, sandboxUID)
+	screen := preview.Target{Sandbox: sandboxKey, Port: 6080}
+	// send answers the status of a request a page at origin makes of
+	// path at at's host, in a session opened there.
+	send := func(at preview.Target, method, path, origin string, socket bool) int {
+		t.Helper()
+		code, err := h.sessions.Start(context.Background(), preview.Session{
+			User: alice, Org: acme, Bot: "mira", Workspace: "main", Target: at,
+		})
+		require.NoError(t, err)
+		host := preview.Hostname(hostSetting, at)
+		redeemed := h.get(t, host, preview.SessionPath+"?code="+code, nil)
+		require.Equal(t, http.StatusSeeOther, redeemed.StatusCode)
+		req, err := http.NewRequest(method, h.preview.URL+path, nil)
+		require.NoError(t, err)
+		req.Host = host
+		for _, c := range redeemed.Cookies() {
+			req.AddCookie(c)
+		}
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Sec-Fetch-Site", "same-site")
+		if socket {
+			req.Header.Set("Connection", "Upgrade")
+			req.Header.Set("Upgrade", "websocket")
+			req.Header.Set("Sec-WebSocket-Version", "13")
+			req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+		}
+		resp, err := http.DefaultTransport.RoundTrip(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		return resp.StatusCode
+	}
+
+	assert.Equal(t, http.StatusSwitchingProtocols,
+		send(screen, http.MethodGet, "/websockify", console, true))
+
+	for _, origin := range []string{
+		"https://elsewhere.garam.test",
+		"http://console.garam.test",
+		"https://console.garam.test:8443",
+		"https://3000-" + sandboxKey + ".preview.garam.test",
+		"null",
+	} {
+		assert.Equal(t, http.StatusForbidden,
+			send(screen, http.MethodGet, "/websockify", origin, true), origin)
+	}
+	assert.Equal(t, http.StatusForbidden, send(screen, http.MethodGet, "/hmr", console, true), "another path")
+	assert.Equal(t, http.StatusForbidden, send(screen, http.MethodGet, "/websockify/more", console, true), "below it")
+	assert.Equal(t, http.StatusForbidden, send(screen, http.MethodPost, "/websockify", console, false), "a write")
+	assert.Equal(t, http.StatusForbidden, send(target, http.MethodGet, "/websockify", console, true), "another port")
 }
 
 // socket opens a WebSocket to the guest port in cookie's session.

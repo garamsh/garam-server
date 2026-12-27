@@ -12,6 +12,7 @@ import { declareBot, type DeclareBotState } from "@/features/orgs/actions";
 import type { BotPlace, ModelRoute } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 import { ModelHelp } from "../../../../../_components/model-help";
 import {
@@ -71,7 +72,10 @@ export function DeclareBotForm({
   canManage: boolean;
 }) {
   const t = useTranslator();
-  const [state, formAction, pending] = useActionState(declareBot, idle);
+  const [state, formAction, pending] = useActionState(
+    refuseUnsent(declareBot),
+    idle,
+  );
   const hydrated = useHydrated();
   const [placeKey, setPlaceKey] = useState(() =>
     keyOf(places.find((p) => !unconnected?.includes(keyOf(p))) ?? places[0]),

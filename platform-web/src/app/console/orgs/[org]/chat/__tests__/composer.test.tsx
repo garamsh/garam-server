@@ -26,6 +26,10 @@ const actions = vi.hoisted(() => {
     },
   };
 });
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<object>()),
+  useRouter: () => ({ refresh: () => {} }),
+}));
 vi.mock("@/features/orgs/actions", () => actions);
 
 beforeEach(() => {

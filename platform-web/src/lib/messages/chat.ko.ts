@@ -80,6 +80,7 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "chat.noneCame": "답을 받지 못했습니다.",
   "chat.noModel": "모델이 정해지지 않았습니다.",
   "chat.botState": "봇의 상태: {state}",
+  "chat.unconfirmed": "보냈는지 확인하지 못했습니다",
   "chat.sendAgain": "다시 보내기",
   "chat.botSettings": "봇 설정",
   "chat.readOnly": "이 채팅은 읽을 수만 있습니다.",

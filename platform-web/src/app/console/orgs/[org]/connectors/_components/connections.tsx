@@ -27,6 +27,7 @@ import { useHydrated } from "@/hooks/use-hydrated";
 import type { Locale } from "@/lib/locale";
 import { slugFromGrn } from "@/lib/grn";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 const idleStart: StartConnectionState = { status: "idle" };
 const idleWrite: ConnectionWriteState = { status: "idle" };
@@ -147,7 +148,7 @@ function AllowListForm({
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
-    putConnectionAllowList,
+    refuseUnsent(putConnectionAllowList),
     idleWrite,
   );
   const hydrated = useHydrated();
@@ -251,7 +252,7 @@ export function Reconnect({
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
-    startConnection,
+    refuseUnsent(startConnection),
     idleStart,
   );
   const hydrated = useHydrated();
@@ -281,7 +282,7 @@ export function Reconnect({
 function Disconnect({ org, name }: { org: string; name: string }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
-    deleteConnection,
+    refuseUnsent(deleteConnection),
     idleWrite,
   );
   const hydrated = useHydrated();
@@ -364,7 +365,7 @@ function ConnectForm({
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
-    startConnection,
+    refuseUnsent(startConnection),
     idleStart,
   );
   const hydrated = useHydrated();

@@ -131,10 +131,13 @@ export function KeepFresh({
     };
     wait();
     document.addEventListener("visibilitychange", shown);
+    // A connection that came back may bring what was said meanwhile.
+    window.addEventListener("online", shown);
     return () => {
       left = true;
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", shown);
+      window.removeEventListener("online", shown);
     };
   }, [org, withGrn, latest, waited, awaiting, owed, tries, drawing, router]);
   return null;

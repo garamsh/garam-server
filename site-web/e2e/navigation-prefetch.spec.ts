@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // A return path can hold an invitation token, and a prefetch is a
 // request carrying it that nobody asked for.

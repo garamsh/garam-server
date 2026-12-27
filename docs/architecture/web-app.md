@@ -12,8 +12,10 @@ decide.
 - How it reaches garam
 - How it reaches a control service
 - Design system
+- What a browser may do with an answer
 - Writing not yet saved
 - A tab of an older build
+- A connection lost in the middle
 - What it does not decide
 - Its own toolchain and gate
 - Not established
@@ -944,6 +946,17 @@ it is under Roster.
 - **Component base.** shadcn/ui stays on Radix. Base UI is declined
   for now, for the reasons ADR-0103 §Component base gives.
 
+## What a browser may do with an answer
+
+`src/proxy.ts` of each app puts the headers on every answer but the
+API's, from `src/lib/security-headers.ts`, which is where the sources a
+page may load are written
+([ADR-0446](./adr/0446-every-web-answer-says-what-a-browser-may-do-with-it.md)).
+A script runs by the request's nonce or the theme script's hash, no page
+is framed, and a published page (`/p/[token]`) is a document with no
+script. `GARAM_PREVIEW_HOST`, where the deployment serves bots' screens,
+opens the console to that host.
+
 ## Writing not yet saved
 
 What a person has typed on a Cowork page and the server has not taken is
@@ -977,6 +990,35 @@ it is refused. Both apps handle it in `src/lib/stale-tab.ts`, started by
 - Moving between pages needs nothing of the apps: Next loads the page
   whole where the server's build differs from the tab's
   (`deploymentId`, which the image takes from `IMAGE_REVISION`).
+
+The console holds a tab nobody is pressing to the same rules:
+
+- Once one action is refused, the tab sends no other: what calls on a
+  timer is refused there, without asking.
+- The notice is offered, and the page is loaded as the tab is next
+  returned to, where nothing written would be lost by it.
+- A screen that holds writing only it knows of says so
+  (`keepsWriting`), as a Cowork page does for what the server has not
+  taken: writing this browser keeps allows the load, and writing it does
+  not keep stops the load, with the notice saying it is not saved and
+  offering to copy it.
+
+## A connection lost in the middle
+
+A change of network can cut a call whose request has already reached the
+server. The console takes no such call for a screen:
+
+- A Server Action's answer is handed to Next only once all of it has
+  arrived (`src/lib/whole-answers.ts`), so a cut fails the call rather
+  than the rendering of its answer, and every caller answers the failure
+  in place (`src/lib/unsent-action.ts`).
+- A chat message whose sending was not answered is never sent again by
+  itself. The conversation is read, again as the connection returns, and
+  the writer's own message of the same words, newer than the screen held
+  at the press, is taken for it. Where there is none the words stay over
+  the box, and the reader's press reads once more before it sends.
+- What asks on a timer lets more turns pass after each failure in a row
+  (`src/lib/backing-off.ts`), and asks at once as the reader returns.
 
 ## What it does not decide
 
@@ -1113,6 +1155,8 @@ These decide the application itself:
 - [ADR-0272](./adr/0272-the-desktop-and-the-console-show-the-store-as-a-shop-window-a-product-an-order-and-my-orders-and-an-organizations-products-read-from-the-platform.md) — the Store on the
 - [ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md) — files on an order, a kind and a duration, how a product is made, and whose turn an order waits for
   rail: the shop window, a product, an order and my orders
+- [ADR-0446](./adr/0446-every-web-answer-says-what-a-browser-may-do-with-it.md)
+  — what a browser may do with an answer of the console or the site
 - [ADR-0009](./adr/0009-web-frontend.md) — a Next.js application in
   `platform-web/` in this repository, reaching the API through a
   same-origin `/api/*` rewrite, with three test layers
