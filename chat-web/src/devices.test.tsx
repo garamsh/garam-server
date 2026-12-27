@@ -270,6 +270,18 @@ test.each(["number", "confirm"])(
   },
 );
 
+test("a question left past the approval's time ends it as late", async () => {
+  const { garam } = await drawn();
+  await typeSecond(garam);
+  await screen.findByRole("button", { name: words.connect }, soon);
+
+  const later = Date.now() + 151_000;
+  vi.spyOn(Date, "now").mockReturnValue(later);
+  await screen.findByText(words.lateTitle, {}, soon);
+  expect(await kept(ACCOUNT)).toBeUndefined();
+  expect(garam.calls.some((c) => c.startsWith("DELETE "))).toBe(true);
+});
+
 test("the other device cancelling ends the question", async () => {
   const { garam } = await drawn();
   await typeSecond(garam);
