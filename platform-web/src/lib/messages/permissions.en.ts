@@ -184,6 +184,10 @@ export const permissionsEn = {
   "permissions.rules.view.activate.title": "Apply this draft?",
   "permissions.rules.view.activate.body":
     "The rule applies to the organization from now on.",
+  "permissions.rules.view.stop": "Stop using",
+  "permissions.rules.view.stop.title": "Stop using this rule?",
+  "permissions.rules.view.stop.body":
+    "It becomes a draft and decides nothing until it is applied again.",
   "permissions.rules.view.delete.title": "Delete {name}?",
   "permissions.rules.view.current": "Current version",
   "permissions.rules.view.currentValue": "v{version}, {author}",
