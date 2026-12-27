@@ -1018,7 +1018,10 @@ server. The console takes no such call for a screen:
   message carrying that id for it. Where there is none the words stay
   over the box, and the reader's press sends them under the same id, so
   a message that had arrived is not kept twice
-  ([messaging.md](./messaging.md)).
+  ([messaging.md](./messaging.md)). A send answered by nothing, a 502,
+  503 or 504 is one of these. The id is kept in the browser beside the
+  draft, so the same words sent after a reload or a change of chat go
+  under it, until the words are edited.
 - What asks on a timer lets more turns pass after each failure in a row
   (`src/lib/backing-off.ts`), and asks at once as the reader returns.
 

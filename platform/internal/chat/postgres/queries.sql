@@ -127,6 +127,7 @@ SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq
        COALESCE(l.to_group, false)::boolean AS last_to_group, COALESCE(l.body, '')::text AS last_body,
        l.body_sealed AS last_sealed, COALESCE(l.key_version, 0)::integer AS last_version,
        l.replied_to AS last_replied_to, l.sent_at AS last_sent_at,
+       CASE WHEN l.sender_grn = @me THEN COALESCE(l.request_id, '') ELSE '' END::text AS last_request_id,
        s.id AS settings_id, COALESCE(s.name, '')::text AS name, s.name_sealed, COALESCE(s.key_version, 0)::integer AS name_version,
        COALESCE(s.archived, false)::boolean AS archived,
        (SELECT count(*) FROM org_messages u

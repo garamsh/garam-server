@@ -3,7 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { GaramApiError, garamFetchAuthenticated, refusal } from "@/lib/garam";
+import {
+  GaramApiError,
+  GaramUnreachableError,
+  garamFetchAuthenticated,
+  refusal,
+} from "@/lib/garam";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import type { components } from "@garam/platform-sdk-ts/api";
@@ -20,11 +25,20 @@ const Draft = z.object({
   requestId: z.string().optional(),
 });
 
+/** A send's answer; `unanswered` where the message may have been kept. */
+export type ChatPostState = RegistrationState | { status: "unanswered" };
+
+// A dropped connection and a proxy that gave up say nothing of whether
+// garam kept the message.
+const isUnanswered = (error: unknown) =>
+  error instanceof GaramUnreachableError ||
+  (error instanceof GaramApiError && [502, 503, 504].includes(error.status));
+
 /** Says something to a member, a bot or a group. */
 export async function postChatMessage(
-  _state: RegistrationState,
+  _state: ChatPostState,
   formData: FormData,
-): Promise<RegistrationState> {
+): Promise<ChatPostState> {
   const parsed = Draft.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     return {
@@ -49,6 +63,7 @@ export async function postChatMessage(
       },
     );
   } catch (error) {
+    if (isUnanswered(error)) return { status: "unanswered" };
     return refusal(error);
   }
   revalidatePath(`/console/orgs/${org}/chat`, "layout");

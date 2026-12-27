@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Composer } from "../composer";
@@ -7,6 +13,7 @@ const server = vi.hoisted(() => ({
   post: vi.fn(),
   read: vi.fn(),
   refresh: vi.fn(),
+  kept: new Map<string, string>(),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<object>()),
@@ -15,9 +22,13 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("@/features/orgs/actions", () => ({
   postChatMessage: server.post,
   replyStore: {
-    readReply: async () => "",
-    keepReply: async () => {},
-    dropReply: async () => {},
+    readReply: async (key: string) => server.kept.get(key) ?? "",
+    keepReply: async (key: string, text: string) => {
+      server.kept.set(key, text);
+    },
+    dropReply: async (key: string) => {
+      server.kept.delete(key);
+    },
   },
 }));
 vi.mock("../earlier-messages", () => ({ earlierMessages: server.read }));
@@ -44,6 +55,7 @@ const sendAgain = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  server.kept.clear();
   server.post.mockImplementation(lost);
 });
 
@@ -111,5 +123,49 @@ describe("a message whose sending was never answered", () => {
     await waitFor(() =>
       expect(screen.queryByText("Not confirmed as sent")).toBeNull(),
     );
+  });
+
+  it("keeps its name where the server's answer says nothing", async () => {
+    server.post.mockResolvedValue({ status: "unanswered" });
+    server.read.mockImplementation(() => holding());
+
+    await send();
+
+    expect(await unconfirmed()).toBeVisible();
+  });
+
+  it("goes under its name when the same words are entered again", async () => {
+    server.read.mockImplementation(() => holding());
+    const box = await send();
+    await unconfirmed();
+
+    fireEvent.change(box, { target: { value: "hello" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+
+    await waitFor(() => expect(server.post).toHaveBeenCalledTimes(2));
+    expect(nameSent(1)).toBe(nameSent(0));
+  });
+
+  it.each([
+    ["the same name", [], true],
+    ["a new name once edited", ["hello!", "hello"], false],
+  ])("goes after a reload under %s", async (_, edits, same) => {
+    server.read.mockImplementation(() => holding());
+    await send();
+    await unconfirmed();
+    cleanup();
+
+    render(
+      <Composer org="acme" me="grn:me" to="grn:bot" placeholder="Write" />,
+    );
+    const box = screen.getByRole("textbox");
+    await waitFor(() => expect(box).toHaveValue("hello"));
+    for (const value of edits) {
+      fireEvent.change(box, { target: { value } });
+    }
+    fireEvent.keyDown(box, { key: "Enter" });
+
+    await waitFor(() => expect(server.post).toHaveBeenCalledTimes(2));
+    expect(nameSent(1) === nameSent(0)).toBe(same);
   });
 });

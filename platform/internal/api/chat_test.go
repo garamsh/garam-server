@@ -148,6 +148,14 @@ func (m *memoryChat) Post(_ context.Context, o grn.GRN, sender string, toGroup b
 			return chat.Message{}, chat.ErrRepliedTo
 		}
 	}
+	for _, r := range m.messages {
+		if d.RequestID != "" && r.RequestID == d.RequestID && r.Sender == sender && inConversation(r, o, sender, d.To, toGroup) {
+			if r.Body != d.Body || r.RepliedTo != d.RepliedTo {
+				return chat.Message{}, chat.ErrRequestReused
+			}
+			return r.Message, nil
+		}
+	}
 	n := len(m.messages) + 1
 	msg := chat.Message{
 		ID: "m-" + strconv.Itoa(n), Sender: sender, Recipient: d.To, ToGroup: toGroup, Body: d.Body,
@@ -458,6 +466,29 @@ func TestChat_ARequestIDIsReadBackByItsSenderAndAMalformedOneIsRefused(t *testin
 	sent := decodeBody[apigen.ChatMessage](t, rec)
 	require.NotNil(t, sent.RequestId)
 	assert.Equal(t, "3f0c-one_2.~", *sent.RequestId)
+}
+
+func TestChat_ASendMadeAgainIsAnsweredOnlyWhileItSaysTheSameAndMayBeMade(t *testing.T) {
+	f := newChatFixture(t)
+	bot := "grn:" + f.slug + "/iam/bot/ops"
+	post := func(body string) *httptest.ResponseRecorder {
+		return f.do(t, "POST", f.path("/chat/messages"), `{"to":"`+bot+`","body":"`+body+`","requestId":"one"}`, f.member)
+	}
+	first := post("hi")
+	require.Equal(t, http.StatusCreated, first.Code, first.Body.String())
+	again := post("hi")
+	require.Equal(t, http.StatusCreated, again.Code, again.Body.String())
+	assert.Equal(t, decodeBody[apigen.ChatMessage](t, first).Id, decodeBody[apigen.ChatMessage](t, again).Id)
+
+	other := post("other words")
+	assert.Equal(t, http.StatusConflict, other.Code)
+	assert.Contains(t, other.Body.String(), "message.request_reused")
+
+	// Having sent it once grants no sending of it again.
+	delete(f.allowed, permission{userGRNOf("member-sub"), org.ActionBotChat})
+	assert.Equal(t, http.StatusForbidden, post("hi").Code, "the bot may no longer be chatted with")
+	delete(f.allowed, permission{userGRNOf("member-sub"), org.ActionChatPost})
+	assert.Equal(t, http.StatusForbidden, post("hi").Code, "nothing may be posted any more")
 }
 
 func TestChat_AnAnswerNamesAMessageOfTheSameConversationOnly(t *testing.T) {

@@ -269,6 +269,7 @@ func (s *Store) Conversations(ctx context.Context, org grn.GRN, me string, p lis
 				c.Last = &chat.Message{
 					ID: uuidString(r.LastID), Sender: r.LastSender, Recipient: r.LastRecipient,
 					ToGroup: r.LastToGroup, Body: texts[2*i].Text, RepliedTo: uuidString(r.LastRepliedTo), SentAt: r.LastSentAt.Time,
+					RequestID: r.LastRequestID,
 				}
 			}
 			page.Conversations = append(page.Conversations, c)

@@ -1271,21 +1271,21 @@ const listConversations = `-- name: ListConversations :many
 WITH mine AS (
     SELECT g.grn AS with_grn, true AS is_group, m.joined_at AS joined_at
     FROM groups g JOIN group_members m ON m.group_grn = g.grn
-    WHERE g.org_grn = $1 AND m.member_grn = $2
+    WHERE g.org_grn = $2 AND m.member_grn = $1
 ), direct AS (
-    SELECT DISTINCT CASE WHEN sender_grn = $2 THEN recipient_grn ELSE sender_grn END AS with_grn,
+    SELECT DISTINCT CASE WHEN sender_grn = $1 THEN recipient_grn ELSE sender_grn END AS with_grn,
            false AS is_group, NULL::timestamptz AS joined_at
     FROM org_messages
-    WHERE org_grn = $1 AND NOT to_group AND (sender_grn = $2 OR recipient_grn = $2)
+    WHERE org_grn = $2 AND NOT to_group AND (sender_grn = $1 OR recipient_grn = $1)
 ), every AS (
     SELECT with_grn, is_group, joined_at FROM mine UNION ALL SELECT with_grn, is_group, joined_at FROM direct
 ), convs AS (
     SELECT c.with_grn, c.is_group, c.joined_at,
            (SELECT COALESCE(max(m.seq), 0) FROM org_messages m
-            WHERE m.org_grn = $1 AND (
+            WHERE m.org_grn = $2 AND (
                 (c.is_group AND m.to_group AND m.recipient_grn = c.with_grn)
              OR (NOT c.is_group AND NOT m.to_group
-                 AND ((m.sender_grn = $2 AND m.recipient_grn = c.with_grn) OR (m.sender_grn = c.with_grn AND m.recipient_grn = $2)))
+                 AND ((m.sender_grn = $1 AND m.recipient_grn = c.with_grn) OR (m.sender_grn = c.with_grn AND m.recipient_grn = $1)))
             ))::bigint AS last_seq
     FROM every c
 )
@@ -1294,17 +1294,18 @@ SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq
        COALESCE(l.to_group, false)::boolean AS last_to_group, COALESCE(l.body, '')::text AS last_body,
        l.body_sealed AS last_sealed, COALESCE(l.key_version, 0)::integer AS last_version,
        l.replied_to AS last_replied_to, l.sent_at AS last_sent_at,
+       CASE WHEN l.sender_grn = $1 THEN COALESCE(l.request_id, '') ELSE '' END::text AS last_request_id,
        s.id AS settings_id, COALESCE(s.name, '')::text AS name, s.name_sealed, COALESCE(s.key_version, 0)::integer AS name_version,
        COALESCE(s.archived, false)::boolean AS archived,
        (SELECT count(*) FROM org_messages u
-        WHERE u.org_grn = $1 AND u.sender_grn <> $2 AND u.seq > COALESCE(r.read_seq, 0) AND (
+        WHERE u.org_grn = $2 AND u.sender_grn <> $1 AND u.seq > COALESCE(r.read_seq, 0) AND (
             (c.is_group AND u.to_group AND u.recipient_grn = c.with_grn AND u.sent_at >= c.joined_at)
-         OR (NOT c.is_group AND NOT u.to_group AND u.sender_grn = c.with_grn AND u.recipient_grn = $2)
+         OR (NOT c.is_group AND NOT u.to_group AND u.sender_grn = c.with_grn AND u.recipient_grn = $1)
         ))::int AS unread
 FROM convs c
-LEFT JOIN org_messages l ON l.seq = c.last_seq AND l.org_grn = $1
-LEFT JOIN org_chat_reads r ON r.org_grn = $1 AND r.reader_grn = $2 AND r.conversation = c.with_grn
-LEFT JOIN org_chat_settings s ON s.org_grn = $1 AND s.owner_grn = $2 AND s.conversation = c.with_grn
+LEFT JOIN org_messages l ON l.seq = c.last_seq AND l.org_grn = $2
+LEFT JOIN org_chat_reads r ON r.org_grn = $2 AND r.reader_grn = $1 AND r.conversation = c.with_grn
+LEFT JOIN org_chat_settings s ON s.org_grn = $2 AND s.owner_grn = $1 AND s.conversation = c.with_grn
 WHERE c.last_seq < $3::bigint
    OR (c.last_seq = $3::bigint AND $4::text <> '' AND c.with_grn > $4::text)
 ORDER BY c.last_seq DESC, c.with_grn
@@ -1312,8 +1313,8 @@ LIMIT $5
 `
 
 type ListConversationsParams struct {
-	OrgGrn     string
 	Me         string
+	OrgGrn     string
 	CursorSeq  int64
 	CursorWith string
 	Max        int32
@@ -1332,6 +1333,7 @@ type ListConversationsRow struct {
 	LastVersion   int32
 	LastRepliedTo pgtype.UUID
 	LastSentAt    pgtype.Timestamptz
+	LastRequestID string
 	SettingsID    pgtype.UUID
 	Name          string
 	NameSealed    []byte
@@ -1346,8 +1348,8 @@ type ListConversationsRow struct {
 // joined it.
 func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsParams) ([]ListConversationsRow, error) {
 	rows, err := q.db.Query(ctx, listConversations,
-		arg.OrgGrn,
 		arg.Me,
+		arg.OrgGrn,
 		arg.CursorSeq,
 		arg.CursorWith,
 		arg.Max,
@@ -1372,6 +1374,7 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 			&i.LastVersion,
 			&i.LastRepliedTo,
 			&i.LastSentAt,
+			&i.LastRequestID,
 			&i.SettingsID,
 			&i.Name,
 			&i.NameSealed,

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	"github.com/garamsh/garam/lib/grn"
@@ -467,6 +470,24 @@ func TestChatStore_ASendMadeAgainUnderItsRequestIDIsKeptOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, a.ID, b.ID)
 
+	listed := func(reader, peer string) string {
+		page, err := store.Conversations(ctx, w.org, reader, firstChatPage)
+		require.NoError(t, err)
+		for _, c := range page.Conversations {
+			if c.With == peer {
+				require.NotNil(t, c.Last)
+				return c.Last.RequestID
+			}
+		}
+		t.Fatalf("%s lists no chat with %s", reader, peer)
+		return ""
+	}
+	named, err := post(ada, chat.Draft{To: qa, Body: "latest", RequestID: "three"})
+	require.NoError(t, err)
+	require.NotEmpty(t, named.ID)
+	assert.Equal(t, "three", listed(ada, qa), "the list tells the name of its last message")
+	assert.Empty(t, listed(qa, ada), "to its sender alone")
+
 	seen := func(reader, peer string) map[string]string {
 		page, err := store.Messages(ctx, w.org, reader, peer, false, firstChatPage)
 		require.NoError(t, err)
@@ -484,6 +505,85 @@ func TestChatStore_ASendMadeAgainUnderItsRequestIDIsKeptOnce(t *testing.T) {
 	afresh, err := post(ada, draft)
 	require.NoError(t, err)
 	assert.NotEqual(t, first.ID, afresh.ID, "the name went with its message")
+}
+
+// TestChatStore_ASendMadeTwiceAtOnceIsKeptOnce holds that two sends
+// under one name, neither having seen the other's row, keep one message.
+func TestChatStore_ASendMadeTwiceAtOnceIsKeptOnce(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chattwice")
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
+	ada, ops := w.owner.String(), grnOf("bot", "ops").String()
+
+	for n := range 10 {
+		draft := chat.Draft{To: ops, Body: "hello", RequestID: strconv.Itoa(n)}
+		var ids [2]string
+		var errs [2]error
+		var wg sync.WaitGroup
+		for i := range ids {
+			wg.Go(func() {
+				m, err := store.Post(ctx, w.org, ada, false, draft)
+				ids[i], errs[i] = m.ID, err
+			})
+		}
+		wg.Wait()
+		require.NoError(t, errs[0])
+		require.NoError(t, errs[1])
+		require.Equal(t, ids[0], ids[1])
+	}
+	assert.Equal(t, 10, countRows(t, w.pool, `SELECT count(*) FROM org_messages WHERE org_grn = $1`, w.org.String()))
+}
+
+// TestChatStore_ASendMadeAgainWritesNothingBesideTheMessage holds that a
+// repeat is no new chat turn and brings no chat back from the archive.
+func TestChatStore_ASendMadeAgainWritesNothingBesideTheMessage(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatrepeat")
+	store := chatpg.New(w.pool, keySpace(t, w.pool))
+	bot := placeClusterBot(t, w, "decl-chatrepeat-pong").String()
+	ada := w.owner.String()
+	draft := chat.Draft{To: bot, Body: "ping", RequestID: "one"}
+
+	_, err := store.Post(ctx, w.org, ada, false, draft)
+	require.NoError(t, err)
+	require.NoError(t, store.SetSettings(ctx, w.org, ada, bot, set("", true)))
+	_, err = store.Post(ctx, w.org, ada, false, draft)
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, turnCount(t, w), "the bot is asked once")
+	page, err := store.Conversations(ctx, w.org, ada, firstChatPage)
+	require.NoError(t, err)
+	require.Len(t, page.Conversations, 1)
+	assert.True(t, page.Conversations[0].Archived, "it stays archived")
+}
+
+// TestChatStore_ASendMadeAgainAfterAKeyRotationIsStillTheSame holds that
+// the words are compared opened, whichever key version sealed each.
+func TestChatStore_ASendMadeAgainAfterAKeyRotationIsStillTheSame(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "chatrekeyed")
+	docs := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
+	store := chatpg.New(w.pool, docs)
+	ada, ops := w.owner.String(), grnOf("bot", "ops").String()
+	draft := chat.Draft{To: ops, Body: "hello", RequestID: "one"}
+
+	first, err := store.Post(ctx, w.org, ada, false, draft)
+	require.NoError(t, err)
+	keys, err := docs.SpaceKeys(ctx)
+	require.NoError(t, err)
+	var rotated bool
+	for _, k := range keys {
+		if k.Owner == w.org.String() && k.Latest {
+			_, err := docs.Rotate(ctx, k)
+			require.NoError(t, err)
+			rotated = true
+		}
+	}
+	require.True(t, rotated)
+
+	again, err := store.Post(ctx, w.org, ada, false, draft)
+	require.NoError(t, err)
+	assert.Equal(t, first.ID, again.ID)
 }
 
 // TestChatStore_APostWaitsForTheOrganizationsChatLock holds what keeps a
