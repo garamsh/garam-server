@@ -14175,6 +14175,12 @@ type ServerInterface interface {
 	// ChangeMyPassword Change the signed-in user's password.
 	// (PUT /v1/me/password)
 	ChangeMyPassword(w http.ResponseWriter, r *http.Request)
+	// DeleteMyPhoto Delete the signed-in user's photo.
+	// (DELETE /v1/me/photo)
+	DeleteMyPhoto(w http.ResponseWriter, r *http.Request)
+	// SetMyPhoto Set the signed-in user's photo.
+	// (PUT /v1/me/photo)
+	SetMyPhoto(w http.ResponseWriter, r *http.Request)
 	// GetMyPreferences Read the signed-in user's preferences.
 	// (GET /v1/me/preferences)
 	GetMyPreferences(w http.ResponseWriter, r *http.Request)
@@ -15435,6 +15441,9 @@ type ServerInterface interface {
 	// ChangeWorkItem Move a work item. Requires `iam:work.update`.
 	// (PATCH /v1/orgs/{org}/work-items/{item})
 	ChangeWorkItem(w http.ResponseWriter, r *http.Request, org Org, item string)
+	// GetPhoto Read a person's photo.
+	// (GET /v1/photos/{photo})
+	GetPhoto(w http.ResponseWriter, r *http.Request, photo string)
 	// ListPublicSkills List garam's public skills. Takes a person's session alone.
 	// (GET /v1/public-skills)
 	ListPublicSkills(w http.ResponseWriter, r *http.Request)
@@ -17774,6 +17783,34 @@ func (siw *ServerInterfaceWrapper) ChangeMyPassword(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeMyPassword(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyPhoto operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyPhoto(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyPhoto(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetMyPhoto operation middleware
+func (siw *ServerInterfaceWrapper) SetMyPhoto(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetMyPhoto(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33353,6 +33390,32 @@ func (siw *ServerInterfaceWrapper) ChangeWorkItem(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetPhoto operation middleware
+func (siw *ServerInterfaceWrapper) GetPhoto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "photo" -------------
+	var photo string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "photo", r.PathValue("photo"), &photo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "photo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPhoto(w, r, photo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPublicSkills operation middleware
 func (siw *ServerInterfaceWrapper) ListPublicSkills(w http.ResponseWriter, r *http.Request) {
 
@@ -33977,6 +34040,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/sessions/{session}", wrapper.RevokeMySession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.Me)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me", wrapper.UpdateMe)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/photo", wrapper.DeleteMyPhoto)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/photo", wrapper.SetMyPhoto)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/photos/{photo}", wrapper.GetPhoto)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/deletion", wrapper.CancelMyDeletion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/deletion", wrapper.GetMyDeletion)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/deletion", wrapper.RequestMyDeletion)

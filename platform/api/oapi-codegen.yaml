@@ -17,6 +17,3 @@ output-options:
     - removeMySignIn
     - openMyRemoteReader
     - listRemoteWaiting
-    - setMyPhoto
-    - deleteMyPhoto
-    - getPhoto
