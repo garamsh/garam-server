@@ -83,19 +83,7 @@ describe("old console addresses", () => {
   it("send the screens the settings took over to where they are drawn", async () => {
     await expectMoves([
       ["overview", "products"],
-      ["projects", "permissions"],
-    ]);
-    // A project keeps its own page.
-    expect(await redirectOf("/console/orgs/acme/projects/frontend")).toBeNull();
-    expect(await redirectOf("/console/sessions")).toBe(
-      "/console/settings/profile",
-    );
-  });
-
-  it("send the screens the settings took over to where they are drawn", async () => {
-    await expectMoves([
-      ["overview", "products"],
-      ["projects", "permissions"],
+      ["projects", "members?tab=projects"],
     ]);
     // A project keeps its own page.
     expect(await redirectOf("/console/orgs/acme/projects/frontend")).toBeNull();

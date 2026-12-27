@@ -12,6 +12,7 @@ import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
+import { DEFAULT_RETURN_PATH } from "@garam/platform-sdk-ts/return-path";
 
 import { useHydrated } from "@/hooks/use-hydrated";
 import type { Locale } from "@/lib/locale";
@@ -19,53 +20,48 @@ import { navigate } from "@/lib/navigate";
 
 import { type EmailField, requestEmailCode, verifyEmailCode } from "../actions";
 import { AUTH_WORDS } from "../words";
-import { AgeBox } from "./age-box";
+import { AccountElsewhere } from "./account-elsewhere";
+import { useTakeCard } from "./auth-card";
+import { ConsentBoxes, uncheckedBoxes, useConsent } from "./consent-boxes";
+import { focusField } from "./fields";
 import { PasswordInput } from "./password-input";
 
 /** How long after a code is sent another can be asked for. */
 const SEND_AGAIN_AFTER_MS = 30_000;
 
 /**
- * Makes an account with an address, or replaces a forgotten password, by
- * a code garam mails (garam ADR-0421). Both are one path of two steps:
- * the address, then the code with a password. `purpose` is which of the
- * two the person came for.
+ * Replaces a forgotten password by a code garam mails (garam ADR-0421):
+ * the address, then the code with a new password.
  *
- * A right code can find it is the other: an address that has an account
- * already, or has none. Nothing has changed then and the code is still
- * good, so the form keeps what was typed, says so and asks. An account's
- * password is replaced only once the person answers that it should be,
- * and an account is made only with a name and the age it takes.
+ * A right code can find that the address has no account. Nothing has
+ * changed then and the code is still good, so the form keeps what was
+ * typed, says so and asks: an account is made only with a name, the age
+ * it takes and the terms agreed to. An address that only a provider's
+ * accounts have ends in a card that says so (garam ADR-0462).
  *
  * The `flow` the code is good with is held in this component alone, so
- * loading the page again begins again. `ageConfirmed` is what the person
- * said of their age where the box is outside (`RegisterOptions`).
- * `providers` are the buttons on the page, which somebody who signed up
- * with one is pointed to.
+ * loading the page again begins again. `providers` are the buttons on the
+ * page, which somebody who signed up with one is pointed to.
  *
  * The script sends the form. Until it runs the button is off, and a form
  * a browser sends by itself is a POST, which shows the page again: what
  * was typed is in no address.
  */
 export function EmailCodeForm({
-  purpose,
   next,
   providers,
-  ageConfirmed = false,
   onBack,
   locale,
 }: {
-  purpose: "register" | "reset";
   next: string | null;
   providers: readonly string[];
-  ageConfirmed?: boolean;
   onBack?: () => void;
   locale: Locale;
 }) {
   const words = AUTH_WORDS[locale];
   const form = useRef<HTMLFormElement>(null);
+  const takeCard = useTakeCard();
   const cancel = useRef<HTMLButtonElement>(null);
-  const box = useRef<HTMLInputElement>(null);
   const [nickname, setNickname] = useState("");
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState<{ flow: string; again: boolean } | null>(
@@ -74,7 +70,7 @@ export function EmailCodeForm({
   const [mayResend, setMayResend] = useState(false);
   const [found, setFound] = useState<"exists" | "absent" | null>(null);
   const [nameRefused, setNameRefused] = useState(false);
-  const [age, setAge] = useState({ confirmed: false, asked: false });
+  const consent = useConsent();
   const [error, setError] = useState<{
     message: string;
     field?: EmailField;
@@ -94,12 +90,8 @@ export function EmailCodeForm({
   // Each step, question and refused field takes the focus the control
   // before it held.
   const step = sent === null ? "address" : "code";
-  const opened = useRef(purpose === "register");
   useEffect(() => {
-    // The page a person registers on is not of this form alone, so
-    // opening it moves no focus.
-    if (opened.current) opened.current = false;
-    else focusField(form.current, step === "code" ? "code" : "email");
+    focusField(form.current, step === "code" ? "code" : "email");
   }, [step]);
   useEffect(() => {
     if (found === "absent") focusField(form.current, "nickname");
@@ -138,7 +130,7 @@ export function EmailCodeForm({
         code: String(typed.get("code")),
         password: String(typed.get("password")),
         ...(naming ? { nickname } : {}),
-        ageConfirmed: ageConfirmed || age.confirmed,
+        ageConfirmed: consent.age,
         next,
       });
       switch (answer.status) {
@@ -152,6 +144,16 @@ export function EmailCodeForm({
         case "account_absent":
           setFound("absent");
           return;
+        case "account_elsewhere":
+          takeCard(
+            <AccountElsewhere
+              email={email}
+              accounts={answer.accounts}
+              next={next ?? DEFAULT_RETURN_PATH}
+              locale={locale}
+            />,
+          );
+          return;
         case "error":
           setFound((was) => (was === "exists" ? null : was));
           if (answer.field === "nickname") setNameRefused(true);
@@ -163,14 +165,15 @@ export function EmailCodeForm({
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || found === "exists") return;
-    const naming = purpose === "register" || found === "absent";
+    const naming = found === "absent";
     if (naming && nickname.trim() === "") {
       setError({ message: words.nicknameRefused, field: "nickname" });
       return;
     }
-    if (found === "absent" && !age.confirmed) {
-      setAge((was) => ({ ...was, asked: true }));
-      box.current?.focus();
+    const unchecked = naming ? uncheckedBoxes(consent)[0] : undefined;
+    if (unchecked !== undefined) {
+      consent.setAsked(true);
+      focusField(form.current, unchecked);
       return;
     }
     if (sent === null) send();
@@ -222,7 +225,6 @@ export function EmailCodeForm({
     >
       {sent === null ? (
         <>
-          {purpose === "register" && nameField}
           <FormField label={words.email} error={errorFor("email")}>
             {(control) => (
               <Input
@@ -273,7 +275,7 @@ export function EmailCodeForm({
             )}
           </FormField>
           <FormField
-            label={purpose === "register" ? words.password : words.newPassword}
+            label={words.newPassword}
             hint={errorFor("password") ? undefined : words.passwordHint}
             error={errorFor("password")}
           >
@@ -292,13 +294,7 @@ export function EmailCodeForm({
           )}
           {(found === "absent" || nameRefused) && nameField}
           {found === "absent" && (
-            <AgeBox
-              box={box}
-              confirmed={age.confirmed}
-              onChange={(confirmed) => setAge((was) => ({ ...was, confirmed }))}
-              refused={age.asked && !age.confirmed}
-              locale={locale}
-            />
+            <ConsentBoxes consent={consent} locale={locale} />
           )}
         </>
       )}
@@ -378,14 +374,9 @@ export function EmailCodeForm({
 
   function submitLabel(): string {
     if (sent === null) return busy ? words.sendingCode : words.sendCode;
-    if (purpose === "register" || found === "absent") {
+    if (found === "absent") {
       return busy ? words.creating : words.createAccount;
     }
     return busy ? words.changing : words.changeAndSignIn;
   }
-}
-
-/** Moves the focus to the field `name` of `form`, where it is shown. */
-function focusField(form: HTMLFormElement | null, name: string) {
-  form?.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.focus();
 }

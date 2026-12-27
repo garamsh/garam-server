@@ -71,6 +71,10 @@ pub struct Record {
     pub version_from: Option<i32>,
     /// The version a write wrote or moved to.
     pub version_to: Option<i32>,
+    /// The names a rename moved between, on its record alone.
+    pub name_from: Option<String>,
+    /// See `name_from`.
+    pub name_to: Option<String>,
     /// The UTC day an overflow record holds, as its first second.
     pub day: Option<i64>,
     /// Who tried and what was decided, on a trial alone.
@@ -99,12 +103,14 @@ pub struct Page {
 
 /// Reads an organization's records, newest first, `limit` at a time
 /// after the record `after` names. A denial past its retention is
-/// answered by nothing, whether or not the sweep has removed it.
+/// answered by nothing, whether or not the sweep has removed it. With
+/// `policy`, only the writes of the policy of that GRN are read.
 pub(crate) async fn list(
     pool: &PgPool,
     org: &str,
     after: Option<i64>,
     limit: i64,
+    policy: Option<&str>,
 ) -> Result<Page, Error> {
     let rows = sqlx::query(
         "SELECT id, kind,
@@ -112,7 +118,7 @@ pub(crate) async fn list(
                 (extract(epoch FROM last_at) * 1000000)::bigint AS last_at,
                 count, service, subject, actor, action, resource, outcome,
                 policy_ids, version_from, version_to, day,
-                asker, decided_now, decided_applied
+                asker, decided_now, decided_applied, name_from, name_to
          FROM (
              (SELECT id, kind, first_at, last_at, count, service, subject,
                      actor, action, resource, outcome, policy_ids,
@@ -120,11 +126,12 @@ pub(crate) async fn list(
                      CASE WHEN kind = 'denial-overflow' THEN bucket * 86400 END
                          AS day,
                      NULL::text AS asker, NULL::text AS decided_now,
-                     NULL::text AS decided_applied
+                     NULL::text AS decided_applied, name_from, name_to
               FROM audit_records
               WHERE org_grn = $1
                 AND ($2::bigint IS NULL OR id < $2)
                 AND (kind = 'write' OR last_at > now() - make_interval(days => $3))
+                AND ($5::text IS NULL OR (kind = 'write' AND resource = $5))
               ORDER BY id DESC
               LIMIT $4)
              UNION ALL
@@ -132,11 +139,13 @@ pub(crate) async fn list(
                      actor, action, resource, 'tried',
                      CASE WHEN replaced IS NULL THEN '{}'::text[]
                           ELSE ARRAY[replaced] END,
-                     NULL, NULL, NULL, asker, decided_now, decided_applied
+                     NULL, NULL, NULL, asker, decided_now, decided_applied,
+                     NULL, NULL
               FROM audit_trials
               WHERE org_grn = $1
                 AND ($2::bigint IS NULL OR id < $2)
                 AND last_at > now() - make_interval(days => $3)
+                AND $5::text IS NULL
               ORDER BY id DESC
               LIMIT $4)
          ) AS both_tables
@@ -147,6 +156,7 @@ pub(crate) async fn list(
     .bind(after)
     .bind(RETENTION_DAYS)
     .bind(limit + 1)
+    .bind(policy)
     .fetch_all(pool)
     .await
     .map_err(Error::Store)?;
@@ -201,6 +211,8 @@ fn record(row: &sqlx::postgres::PgRow) -> Result<Record, Error> {
         policy_ids: row.try_get("policy_ids").map_err(Error::Store)?,
         version_from: row.try_get("version_from").map_err(Error::Store)?,
         version_to: row.try_get("version_to").map_err(Error::Store)?,
+        name_from: row.try_get("name_from").map_err(Error::Store)?,
+        name_to: row.try_get("name_to").map_err(Error::Store)?,
         day: row.try_get("day").map_err(Error::Store)?,
         trial: match kind {
             Kind::Trial => Some(Trialled {

@@ -87,7 +87,14 @@ function useListScroll(at: LibraryAt) {
  * The skill library, and where a skill written in it goes: the chosen
  * organization, absent where the person may apply none there.
  */
-export function ConsoleSkillLibrary({ org }: { org?: string }) {
+export function ConsoleSkillLibrary({
+  org,
+  download,
+}: {
+  org?: string;
+  // Where the desktop app is had.
+  download: string;
+}) {
   const router = useRouter();
   const env = useSkillsEnv();
   const port = useMemo(
@@ -110,7 +117,13 @@ export function ConsoleSkillLibrary({ org }: { org?: string }) {
   return (
     <SkillsProvider env={env}>
       {/* On a narrow screen the library's title row is the one bar. */}
-      <SkillLibrary port={port} lead={<OpenMenu />} at={at} go={go} />
+      <SkillLibrary
+        port={port}
+        lead={<OpenMenu />}
+        at={at}
+        go={go}
+        download={() => window.location.assign(download)}
+      />
     </SkillsProvider>
   );
 }

@@ -25,7 +25,7 @@ import (
 )
 
 func remoteOn(p *pgxpool.Pool, srv *api.Server) {
-	srv.WithRemoteDevices(device.NewService(devicepg.New(p), time.Now))
+	srv.WithRemoteDevices(device.NewService(devicepg.New(p), time.Now), api.RemoteStreams{})
 }
 
 func remoteRoutes(id string) []string {
@@ -35,8 +35,11 @@ func remoteRoutes(id string) []string {
 		"GET /v1/me/remote/devices", "PUT /v1/me/remote/devices/" + id + "/key-document",
 		"PUT /v1/me/remote/devices/" + id + "/session", "PUT /v1/me/remote/devices/" + id + "/leaving",
 		"POST /v1/me/remote/devices/" + id + "/taken", "GET /v1/me/remote/devices/" + id + "/stream",
-		"POST /v1/me/remote/envelopes", "POST /v1/me/remote/approvals", "GET /v1/me/remote/approvals",
+		"POST /v1/me/remote/envelopes",
+		"PUT /v1/me/remote/devices/" + id + "/push-token", "DELETE /v1/me/remote/devices/" + id + "/push-token",
+		"POST /v1/me/remote/approvals", "GET /v1/me/remote/approvals",
 		"DELETE /v1/me/remote/approvals/" + id, "PUT /v1/me/remote/approvals/" + id + "/parts/proof",
+		"POST /v1/me/remote/devices/" + id + "/reader-token", "GET /v1/remote/waiting",
 		"POST /v1/remote/leavings",
 	}
 }
@@ -132,7 +135,12 @@ func (r remoteStack) entries() string {
 
 func newRemoteStack(t *testing.T) remoteStack {
 	t.Helper()
-	s := newDeviceStack(t, remoteOn)
+	return newRemoteStackWith(t, remoteOn)
+}
+
+func newRemoteStackWith(t *testing.T, served func(*pgxpool.Pool, *api.Server)) remoteStack {
+	t.Helper()
+	s := newDeviceStack(t, served)
 	r := remoteStack{s: s,
 		pc:      newRemoteDevice(t, s.adaGRN, remote.KindPC, remote.RoleBoth),
 		browser: newRemoteDevice(t, s.adaGRN, remote.KindBrowser, remote.RoleViewer),
@@ -480,10 +488,10 @@ func TestDeviceRoutes_ASessionThatEndedMeanwhileSaysNothing(t *testing.T) {
 	id := r.browser.object.ID()
 	sealed := w.seal(t, r.browser, r.pc, remote.ClassLive, 1)
 	assert.ErrorIs(t, service.Send(ctx, r.s.adaGRN, session, r.pc.object.ID(),
-		w.seal(t, r.pc, r.browser, remote.ClassLive, 1)), device.ErrOtherDevice, "another device's session")
+		w.seal(t, r.pc, r.browser, remote.ClassLive, 1), false), device.ErrOtherDevice, "another device's session")
 
 	execSQL(t, r.s.pool, `DELETE FROM sessions WHERE id = $1`, session)
-	assert.ErrorIs(t, service.Send(ctx, r.s.adaGRN, session, id, sealed), device.ErrOtherDevice)
+	assert.ErrorIs(t, service.Send(ctx, r.s.adaGRN, session, id, sealed, false), device.ErrOtherDevice)
 	assert.ErrorIs(t, service.KeepLeaving(ctx, r.s.adaGRN, session, id, leaving), device.ErrOtherDevice)
 	assert.Zero(t, countRows(t, r.s.pool, `SELECT count(*) FROM remote_envelopes`))
 	assert.Zero(t, countRows(t, r.s.pool, `SELECT count(*) FROM remote_leavings`))

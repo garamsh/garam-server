@@ -3,22 +3,18 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-} from "@garam/design/ui/card";
-import {
-  AppleSignInButton,
+  AuthCard,
+  AuthTitle,
   ClosingAccount,
-  GoogleSignInButton,
   PasswordSignInReveal,
   PasswordWayIn,
   getSession,
   listProviders,
+  offersProvider,
+  ProviderButtons,
+  ProviderOutcome,
   type AccountDeletion,
 } from "@/features/auth";
-import { Refusal } from "@garam/design/components/refusal";
 
 import { ApiUnreachableCard } from "../_components/api-unreachable-card";
 import {
@@ -55,10 +51,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * What the page says, in the language it is served in (ADR-0361).
- * `outcomes` is what the backend's provider callback sends back here
- * when a sign-in did not finish at the provider, as the `error`
- * parameter. Another value says nothing this page knows how to put in
- * words, so it shows nothing.
  */
 const WORDS = {
   en: {
@@ -68,15 +60,6 @@ const WORDS = {
     noAccount: "No account yet?",
     createAccount: "Create an account",
     unreachable: { en: "the way in", ko: "로그인 화면" },
-    outcomes: {
-      oauth_cancelled:
-        "Sign-in was cancelled at the provider. Choose a way in to try again.",
-      oauth_failed:
-        "The provider did not complete the sign-in. Try again, or use another way in.",
-      account_erasing: "This account is being deleted.",
-      too_many_sign_ins:
-        "Too many sign-ins were started from your network. Wait a few minutes, then try again.",
-    },
   },
   ko: {
     tab: "로그인 — garam",
@@ -85,26 +68,8 @@ const WORDS = {
     noAccount: "계정이 없나요?",
     createAccount: "계정 만들기",
     unreachable: { en: "the way in", ko: "로그인 화면" },
-    outcomes: {
-      oauth_cancelled: "로그인을 취소했습니다. 다시 하려면 방법을 고르세요.",
-      oauth_failed:
-        "로그인이 끝나지 않았습니다. 다시 시도하거나 다른 방법을 쓰세요.",
-      account_erasing: "이 계정은 삭제되고 있습니다.",
-      too_many_sign_ins:
-        "이 네트워크에서 로그인을 너무 많이 시작했습니다. 몇 분 뒤에 다시 시도하세요.",
-    },
   },
 } satisfies Record<Locale, unknown>;
-
-type ProviderOutcome = keyof (typeof WORDS)["en"]["outcomes"];
-
-function providerOutcomeOf(
-  value: string | string[] | undefined,
-): ProviderOutcome | null {
-  return typeof value === "string" && Object.hasOwn(WORDS.en.outcomes, value)
-    ? (value as ProviderOutcome)
-    : null;
-}
 
 /**
  * The organizations that hold a deletion up: those the person must hand
@@ -149,7 +114,6 @@ export default async function LoginPage({ searchParams }: Props) {
   const params = await searchParams;
   const target = signInTargetOf(params);
   const landing = landingOf(target);
-  const providerOutcome = providerOutcomeOf(params.error);
   const [session, locale] = await Promise.all([getSession(), readLocale()]);
   const words = WORDS[locale];
   if (session.status === "signed-in" && params.again !== "1") {
@@ -176,70 +140,53 @@ export default async function LoginPage({ searchParams }: Props) {
     listProviders(),
     readInvitationContext(target.returnPath, locale),
   ]);
-  const offersApple = providers.includes("apple");
-  const offersGoogle = providers.includes("google");
-  // The page is the provider buttons where the backend registered any
-  // (#2460 §9), with the password form behind a link. The form is shown
-  // directly for a deployment that registered none.
-  const offersProvider = offersApple || offersGoogle;
   return (
-    <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
-      <CardHeader>
-        <h1 className="text-2xl font-semibold tracking-tight text-balance break-keep">
-          {invitation?.usable ? words.join(invitation.orgName) : words.title}
-        </h1>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5">
-        {/* A cancel is the person's own choice and reads as a note; a
-            provider that did not finish is a refusal. */}
-        {providerOutcome === "oauth_cancelled" && (
-          <p role="status" className="text-muted-foreground">
-            {words.outcomes.oauth_cancelled}
-          </p>
-        )}
-        {providerOutcome !== null && providerOutcome !== "oauth_cancelled" && (
-          <Refusal>{words.outcomes[providerOutcome]}</Refusal>
-        )}
+    <AuthCard>
+      <AuthTitle>
+        {invitation?.usable ? words.join(invitation.orgName) : words.title}
+      </AuthTitle>
+      <div className="mt-5 flex flex-col gap-4 empty:hidden">
+        <ProviderOutcome code={params.error} locale={locale} />
         {invitation !== null && (
           <InvitationContext context={invitation} locale={locale} />
         )}
-        {offersProvider ? (
-          // Apple's first, as discussion 9 decided. Every way in is one
-          // button of the form's width, 12px apart.
-          <div className="flex flex-col gap-3">
-            {offersApple && (
-              <AppleSignInButton next={landing} locale={locale} />
-            )}
-            {offersGoogle && (
-              <GoogleSignInButton next={landing} locale={locale} />
-            )}
+      </div>
+      <div className="mt-5 flex flex-col gap-3">
+        {offersProvider(providers) ? (
+          // The page is the provider buttons where the backend registered
+          // any (#2460 §9), with the password form behind a button. The
+          // form is shown directly for a deployment that registered none.
+          <>
+            <ProviderButtons
+              providers={providers}
+              next={landing}
+              locale={locale}
+            />
             <PasswordSignInReveal
               next={landing}
               providers={providers}
               locale={locale}
             />
-          </div>
+          </>
         ) : (
           <PasswordWayIn next={landing} providers={providers} locale={locale} />
         )}
-      </CardContent>
-      <CardFooter className="justify-center text-muted-foreground">
-        {/* Anyone may create a password account (ADR-0353), so the
-            way to one is offered beside every way in. The brand above
-            the card is the way home. */}
-        <p>
-          {words.noAccount}{" "}
-          <Link
-            href={withSignInTarget("/register", target)}
-            // The return path can hold an invitation token: a prefetch
-            // would send it in a request nobody asked for.
-            prefetch={false}
-            className="text-foreground underline underline-offset-4"
-          >
-            {words.createAccount}
-          </Link>
-        </p>
-      </CardFooter>
-    </Card>
+      </div>
+      {/* Anyone may create an account (ADR-0353), so the way to one is
+          offered beside every way in. The brand above the card is the way
+          home. */}
+      <p className="mt-4 text-center text-muted-foreground">
+        {words.noAccount}{" "}
+        <Link
+          href={withSignInTarget("/register", target)}
+          // The return path can hold an invitation token: a prefetch
+          // would send it in a request nobody asked for.
+          prefetch={false}
+          className="text-foreground underline underline-offset-4"
+        >
+          {words.createAccount}
+        </Link>
+      </p>
+    </AuthCard>
   );
 }

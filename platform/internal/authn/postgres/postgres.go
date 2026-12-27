@@ -7,6 +7,7 @@ package postgres
 
 import (
 	"context"
+	"math/rand/v2"
 	"time"
 
 	"github.com/google/uuid"
@@ -55,23 +56,42 @@ func (s *SessionStore) Create(ctx context.Context, token string, sess *authn.Ses
 }
 
 func createSession(ctx context.Context, q *db.Queries, token string, sess *authn.Session) error {
-	err := q.CreateSession(ctx, db.CreateSessionParams{
-		TokenHash: authn.HashToken(token),
-		UserGrn:   sess.User.String(),
-		CreatedAt: pgxtype.Timestamptz(sess.CreatedAt),
-		ExpiresAt: pgxtype.Timestamptz(sess.ExpiresAt),
+	made, err := q.CreateSession(ctx, db.CreateSessionParams{
+		TokenHash:  authn.HashToken(token),
+		UserGrn:    sess.User.String(),
+		CreatedAt:  pgxtype.Timestamptz(sess.CreatedAt),
+		ExpiresAt:  pgxtype.Timestamptz(sess.ExpiresAt),
+		SignedInBy: signedInBy(sess.SignedInBy),
 	})
-	return pgxerr.Classify(err, "create session", nil, nil)
+	return ofWay(made, err, "create session")
+}
+
+// signedInBy is the way a session came by as its row keeps it.
+func signedInBy(kind authn.SignInKind) pgtype.Text {
+	return pgtype.Text{String: string(kind), Valid: kind != ""}
+}
+
+// ofWay answers what storing a session of a way did: nothing was stored
+// where the way was taken off the account since it was proven.
+func ofWay(made int64, err error, op string) error {
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
+	if made == 0 {
+		return authn.ErrSignInNotFound
+	}
+	return nil
 }
 
 // CreateByPassword implements authn.SessionStore.
 func (s *SessionStore) CreateByPassword(ctx context.Context, token string, sess *authn.Session, held authn.Verifier) error {
 	made, err := s.q.CreateSessionByPassword(ctx, db.CreateSessionByPasswordParams{
-		TokenHash: authn.HashToken(token),
-		UserGrn:   sess.User.String(),
-		Held:      string(held),
-		CreatedAt: pgxtype.Timestamptz(sess.CreatedAt),
-		ExpiresAt: pgxtype.Timestamptz(sess.ExpiresAt),
+		TokenHash:  authn.HashToken(token),
+		UserGrn:    sess.User.String(),
+		Held:       string(held),
+		CreatedAt:  pgxtype.Timestamptz(sess.CreatedAt),
+		ExpiresAt:  pgxtype.Timestamptz(sess.ExpiresAt),
+		SignedInBy: string(sess.SignedInBy),
 	})
 	if err != nil {
 		return pgxerr.Classify(err, "create session by password", nil, nil)
@@ -80,6 +100,62 @@ func (s *SessionStore) CreateByPassword(ctx context.Context, token string, sess 
 		return authn.ErrPasswordRejected
 	}
 	return nil
+}
+
+// CreateDevice implements authn.SessionStore.
+func (s *SessionStore) CreateDevice(ctx context.Context, user grn.GRN, d authn.DeviceOpening) error {
+	return createOpening(ctx, s.q, authn.Opening{User: user, Device: &d})
+}
+
+// CreateDeviceByPassword implements authn.SessionStore.
+func (s *SessionStore) CreateDeviceByPassword(ctx context.Context, user grn.GRN, d authn.DeviceOpening,
+	held authn.Verifier) error {
+	made, err := s.q.CreateDeviceSessionByPassword(ctx, db.CreateDeviceSessionByPasswordParams{
+		TokenHash:        authn.HashToken(d.Tokens.Access),
+		UserGrn:          user.String(),
+		Held:             string(held),
+		CreatedAt:        pgxtype.Timestamptz(time.Now().UTC()),
+		ExpiresAt:        pgxtype.Timestamptz(d.Tokens.AccessExpiresAt),
+		RefreshHash:      pgtype.Text{String: authn.HashToken(d.Tokens.Refresh), Valid: true},
+		RefreshExpiresAt: pgxtype.Timestamptz(d.Tokens.RefreshExpiresAt),
+		Name:             pgtype.Text{String: d.Client, Valid: true},
+		CnfJkt:           pgtype.Text{String: d.Key, Valid: true},
+		DeviceName:       pgtype.Text{String: d.Name, Valid: d.Name != ""},
+		SignedInBy:       string(d.SignedInBy),
+	})
+	if err != nil {
+		return pgxerr.Classify(err, "create device session by password", nil, nil)
+	}
+	if made == 0 {
+		return authn.ErrPasswordRejected
+	}
+	return nil
+}
+
+// createOpening stores the session of open with q.
+func createOpening(ctx context.Context, q *db.Queries, open authn.Opening) error {
+	if d := open.Device; d != nil {
+		return createDeviceSession(ctx, q, open.User, *d, time.Now().UTC())
+	}
+	return createSession(ctx, q, open.Browser.Token, open.Browser.Session)
+}
+
+func createDeviceSession(ctx context.Context, q *db.Queries, user grn.GRN, d authn.DeviceOpening,
+	signedIn time.Time) error {
+	made, err := q.CreateDeviceSession(ctx, db.CreateDeviceSessionParams{
+		TokenHash:        authn.HashToken(d.Tokens.Access),
+		UserGrn:          user.String(),
+		CreatedAt:        pgxtype.Timestamptz(time.Now().UTC()),
+		ExpiresAt:        pgxtype.Timestamptz(d.Tokens.AccessExpiresAt),
+		RefreshHash:      pgtype.Text{String: authn.HashToken(d.Tokens.Refresh), Valid: true},
+		RefreshExpiresAt: pgxtype.Timestamptz(d.Tokens.RefreshExpiresAt),
+		Name:             pgtype.Text{String: d.Client, Valid: true},
+		CnfJkt:           pgtype.Text{String: d.Key, Valid: true},
+		DeviceName:       pgtype.Text{String: d.Name, Valid: d.Name != ""},
+		AuthenticatedAt:  pgxtype.Timestamptz(signedIn),
+		SignedInBy:       signedInBy(d.SignedInBy),
+	})
+	return ofWay(made, err, "open device session")
 }
 
 // Get returns the live session for the raw token, or
@@ -109,7 +185,7 @@ func (s *SessionStore) get(ctx context.Context, token string) (*authn.Session, b
 	if err != nil {
 		return nil, false, err
 	}
-	sess.SignedInAt = row.SignedInAt.Time
+	sess.SignedInAt, sess.SignedInBy = row.SignedInAt.Time, authn.SignInKind(row.CameBy)
 	return sess, row.Closing, nil
 }
 
@@ -133,7 +209,7 @@ func (s *SessionStore) GetByID(ctx context.Context, id string) (*authn.Session, 
 	if err != nil {
 		return nil, err
 	}
-	sess.SignedInAt = row.SignedInAt.Time
+	sess.SignedInAt, sess.SignedInBy = row.SignedInAt.Time, authn.SignInKind(row.CameBy)
 	return sess, nil
 }
 
@@ -217,7 +293,7 @@ func (s *SessionStore) Revoke(ctx context.Context, user grn.GRN, id string) erro
 		return authn.ErrSessionNotFound
 	}
 	var deleted int64
-	err = again(func() (err error) {
+	err = again(ctx, func() (err error) {
 		deleted, err = s.q.RevokeUserSession(ctx, db.RevokeUserSessionParams{
 			UserGrn: user.String(), ID: pgtype.UUID{Bytes: parsed, Valid: true},
 		})
@@ -235,7 +311,7 @@ func (s *SessionStore) Revoke(ctx context.Context, user grn.GRN, id string) erro
 // Delete ends the sign-in the raw token's session belongs to. Deleting
 // an unknown token is not an error so logout is idempotent.
 func (s *SessionStore) Delete(ctx context.Context, token string) error {
-	err := again(func() error { return s.q.DeleteSession(ctx, authn.HashToken(token)) })
+	err := again(ctx, func() error { return s.q.DeleteSession(ctx, authn.HashToken(token)) })
 	return pgxerr.Classify(err, "delete session", nil, nil)
 }
 
@@ -244,11 +320,24 @@ func (s *SessionStore) Delete(ctx context.Context, token string) error {
 // which another write of the person's can hold.
 const deadlockTries = 3
 
+// A run waits at least retryAfter and less than retryBy before the next,
+// so that the write it deadlocked with takes its rows first. Run at once,
+// it takes the session's row again before that write is awake.
+const (
+	retryAfter = 20 * time.Millisecond
+	retryBy    = 50 * time.Millisecond
+)
+
 // again runs fn, one statement or one transaction, until it is not the
-// one postgres ended to break a deadlock.
-func again(fn func() error) error {
+// one postgres ended to break a deadlock, or ctx ends.
+func again(ctx context.Context, fn func() error) error {
 	err := fn()
 	for try := 1; try < deadlockTries && pgxerr.IsDeadlock(err); try++ {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retryAfter + rand.N(retryBy-retryAfter)):
+		}
 		err = fn()
 	}
 	return err
@@ -276,11 +365,19 @@ func NewOAuthStateStore(pool *pgxpool.Pool) *OAuthStateStore {
 // The statement decides: it inserts nothing past the bound, so the
 // rows it reports are the whole answer.
 func (s *OAuthStateStore) Issue(ctx context.Context, state string, ttl time.Duration, asked authn.LoginAsked) error {
+	var addFor pgtype.UUID
+	if asked.AddFor != "" {
+		var err error
+		if addFor, err = signInID(asked.AddFor); err != nil {
+			return err
+		}
+	}
 	issued, err := s.q.IssueOAuthState(ctx, db.IssueOAuthStateParams{
 		StateHash:    authn.HashToken(state),
 		ExpiresAt:    pgxtype.Timestamptz(time.Now().UTC().Add(ttl)),
 		ReturnPath:   pgtype.Text{String: asked.ReturnPath, Valid: asked.ReturnPath != ""},
 		AgeConfirmed: asked.AgeConfirmed,
+		AddFor:       addFor,
 		MaxLive:      authn.MaxLiveOAuthStates,
 	})
 	if err != nil {
@@ -299,7 +396,7 @@ func (s *OAuthStateStore) Asked(ctx context.Context, state string) (authn.LoginA
 	if err != nil {
 		return authn.LoginAsked{}, pgxerr.Classify(err, "read oauth state", authn.ErrOAuthStateNotLive, nil)
 	}
-	return authn.LoginAsked{ReturnPath: row.ReturnPath.String, AgeConfirmed: row.AgeConfirmed}, nil
+	return loginAsked(row.ReturnPath, row.AgeConfirmed, row.AddFor), nil
 }
 
 // Consume spends a live state and answers what it was issued with, or
@@ -311,7 +408,15 @@ func (s *OAuthStateStore) Consume(ctx context.Context, state string) (authn.Logi
 	if err != nil {
 		return authn.LoginAsked{}, pgxerr.Classify(err, "consume oauth state", authn.ErrOAuthStateNotLive, nil)
 	}
-	return authn.LoginAsked{ReturnPath: row.ReturnPath.String, AgeConfirmed: row.AgeConfirmed}, nil
+	return loginAsked(row.ReturnPath, row.AgeConfirmed, row.AddFor), nil
+}
+
+func loginAsked(returnPath pgtype.Text, ageConfirmed bool, addFor pgtype.UUID) authn.LoginAsked {
+	asked := authn.LoginAsked{ReturnPath: returnPath.String, AgeConfirmed: ageConfirmed}
+	if addFor.Valid {
+		asked.AddFor = uuid.UUID(addFor.Bytes).String()
+	}
+	return asked
 }
 
 // PasswordCredentialStore implements PasswordCredentialStore
@@ -376,7 +481,7 @@ func (s *PasswordCredentialStore) Change(ctx context.Context, userGRN grn.GRN, h
 	if err != nil {
 		return authn.ErrSessionNotFound
 	}
-	err = again(func() error { return s.change(ctx, userGRN, id, held, fresh) })
+	err = again(ctx, func() error { return s.change(ctx, userGRN, id, held, fresh) })
 	return pgxerr.Classify(err, "change password", nil, nil)
 }
 
@@ -602,7 +707,7 @@ func (s *DeviceStore) Issue(ctx context.Context, grant authn.DeviceGrant, client
 
 // Decide records user's decision on the live, undecided authorization
 // userCode names.
-func (s *DeviceStore) Decide(ctx context.Context, userCode string, user grn.GRN, approve bool) error {
+func (s *DeviceStore) Decide(ctx context.Context, userCode string, on *authn.Session, approve bool) error {
 	code, ok := authn.NormalizeUserCode(userCode)
 	if !ok {
 		return authn.ErrDeviceCodeNotPending
@@ -614,7 +719,8 @@ func (s *DeviceStore) Decide(ctx context.Context, userCode string, user grn.GRN,
 	decided, err := s.q.DecideDeviceAuthorization(ctx, db.DecideDeviceAuthorizationParams{
 		UserCodeHash: authn.HashToken(code),
 		Decision:     pgtype.Text{String: decision, Valid: true},
-		UserGrn:      pgtype.Text{String: user.String(), Valid: true},
+		UserGrn:      pgtype.Text{String: on.User.String(), Valid: true},
+		SignedInBy:   signedInBy(on.SignedInBy),
 	})
 	if err != nil {
 		return pgxerr.Classify(err, "decide device authorization", nil, nil)
@@ -688,6 +794,7 @@ func (s *DeviceStore) redeem(ctx context.Context, q *db.Queries, row db.LockDevi
 		RefreshHash:      pgtype.Text{String: authn.HashToken(tokens.Refresh), Valid: true},
 		RefreshExpiresAt: pgxtype.Timestamptz(tokens.RefreshExpiresAt),
 		Name:             row.ClientName,
+		SignedInBy:       row.SignedInBy,
 	}); err != nil {
 		return nil, pgxerr.Classify(err, "open cli session", nil, nil)
 	}
@@ -755,6 +862,7 @@ func (s *AuthorizationCodeStore) Spend(ctx context.Context, code string) (*authn
 		SignIn:     uuid.UUID(row.SessionID.Bytes).String(),
 		User:       user,
 		SignedInAt: row.SignedInAt.Time,
+		SignedInBy: authn.SignInKind(row.SignedInBy.String),
 	}, nil
 }
 
@@ -778,20 +886,10 @@ func (s *AuthorizationCodeStore) OpenOfSignIn(ctx context.Context, signIn, token
 // OpenDevice stores a device's session of user, bound to key, and
 // reads it back for its id.
 func (s *AuthorizationCodeStore) OpenDevice(ctx context.Context, user grn.GRN, client, key, deviceName string,
-	signedIn time.Time, tokens authn.CLITokens) (*authn.Session, error) {
-	if err := s.q.CreateDeviceSession(ctx, db.CreateDeviceSessionParams{
-		TokenHash:        authn.HashToken(tokens.Access),
-		UserGrn:          user.String(),
-		CreatedAt:        pgxtype.Timestamptz(time.Now().UTC()),
-		ExpiresAt:        pgxtype.Timestamptz(tokens.AccessExpiresAt),
-		RefreshHash:      pgtype.Text{String: authn.HashToken(tokens.Refresh), Valid: true},
-		RefreshExpiresAt: pgxtype.Timestamptz(tokens.RefreshExpiresAt),
-		Name:             pgtype.Text{String: client, Valid: true},
-		CnfJkt:           pgtype.Text{String: key, Valid: true},
-		DeviceName:       pgtype.Text{String: deviceName, Valid: deviceName != ""},
-		AuthenticatedAt:  pgxtype.Timestamptz(signedIn),
-	}); err != nil {
-		return nil, pgxerr.Classify(err, "open device session", nil, nil)
+	signedIn time.Time, by authn.SignInKind, tokens authn.CLITokens) (*authn.Session, error) {
+	d := authn.DeviceOpening{Client: client, Key: key, Name: deviceName, SignedInBy: by, Tokens: tokens}
+	if err := createDeviceSession(ctx, s.q, user, d, signedIn); err != nil {
+		return nil, err
 	}
 	row, err := s.q.GetSession(ctx, authn.HashToken(tokens.Access))
 	if err != nil {

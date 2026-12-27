@@ -185,11 +185,18 @@ func (q *Queries) EndDeviceApprovalsOf(ctx context.Context, userGrn string) erro
 
 const endDeviceSessionsOf = `-- name: EndDeviceSessionsOf :exec
 DELETE FROM sessions WHERE user_grn = $1 AND kind = 'cli'
+  AND id IS DISTINCT FROM $2::uuid
 `
 
-// The sessions of devices. A browser's stay, the caller's among them.
-func (q *Queries) EndDeviceSessionsOf(ctx context.Context, userGrn string) error {
-	_, err := q.db.Exec(ctx, endDeviceSessionsOf, userGrn)
+type EndDeviceSessionsOfParams struct {
+	UserGrn string
+	Kept    pgtype.UUID
+}
+
+// The sessions of devices but the one named: a browser's stay, and so
+// does the one the deletion is taken back with.
+func (q *Queries) EndDeviceSessionsOf(ctx context.Context, arg EndDeviceSessionsOfParams) error {
+	_, err := q.db.Exec(ctx, endDeviceSessionsOf, arg.UserGrn, arg.Kept)
 	return err
 }
 
@@ -199,6 +206,7 @@ WITH devices AS (DELETE FROM device_authorizations),
     flows AS (DELETE FROM connection_flows),
     codes AS (DELETE FROM email_codes),
     states AS (DELETE FROM oauth_states),
+    held AS (DELETE FROM held_sign_ins),
     bots AS (DELETE FROM registered_bot_credentials)
 DELETE FROM sessions
 `
@@ -207,6 +215,17 @@ DELETE FROM sessions
 // people's own computers sign in with.
 func (q *Queries) EndEverySignIn(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, endEverySignIn)
+	return err
+}
+
+const endHeldSignInsOf = `-- name: EndHeldSignInsOf :exec
+DELETE FROM held_sign_ins WHERE former_grn = $1::text
+`
+
+// What is held for a person whose account had its first identifier names
+// them for the minutes it lasts.
+func (q *Queries) EndHeldSignInsOf(ctx context.Context, dollar_1 string) error {
+	_, err := q.db.Exec(ctx, endHeldSignInsOf, dollar_1)
 	return err
 }
 

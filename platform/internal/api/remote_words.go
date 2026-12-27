@@ -1,12 +1,15 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/device"
 	"github.com/garamsh/garam/lib/errorx"
+	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/remote"
 )
 
@@ -31,12 +34,43 @@ func (s *Server) SendMyRemoteEnvelope(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	envelope := remote.Envelope{Head: head, Signature: signature, Ciphertext: ciphertext}
-	if err := s.remote.service.Send(r.Context(), current.user.GRN, current.session.ID, from, envelope); err != nil {
+	wake := body.Wake != nil && *body.Wake
+	err = s.remote.service.Send(r.Context(), current.user.GRN, current.session.ID, from, envelope, wake)
+	if err != nil {
 		writeError(w, remoteRefused(err, "remote.envelope"))
 		return
 	}
-	// No stream is served yet, so the recipient's is not open.
-	writeJSON(w, http.StatusCreated, apigen.RemoteEnvelopeState{State: apigen.RemoteEnvelopeStateStateWaiting})
+	var said remote.Head
+	if err := json.Unmarshal(envelope.Head, &said); err != nil {
+		writeError(w, errorx.Wrap(err, "envelope head", errorx.KindInternal))
+		return
+	}
+	// Nothing of a push is waited for, and none failing shows here.
+	if wake && s.remote.wakes != nil {
+		s.remote.wakes.Ask(current.user.GRN, said.From, said.To)
+	}
+	state, err := s.recipientState(r.Context(), current.user.GRN, said.To)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, apigen.RemoteEnvelopeState{State: state})
+}
+
+// recipientState is sent where the stream of the device to is open.
+func (s *Server) recipientState(
+	ctx context.Context, owner grn.GRN, to remote.Hash,
+) (apigen.RemoteEnvelopeStateState, error) {
+	present, err := s.remote.service.Presences(ctx, owner)
+	if err != nil {
+		return "", err
+	}
+	for _, one := range present {
+		if one.Device == to && one.Connected {
+			return apigen.RemoteEnvelopeStateStateSent, nil
+		}
+	}
+	return apigen.RemoteEnvelopeStateStateWaiting, nil
 }
 
 // envelopesTakenAtMost is how many envelopes one request names.

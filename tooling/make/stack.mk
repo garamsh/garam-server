@@ -4,12 +4,25 @@
 
 STACK_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 
-# One test database per worktree, on the one dev Postgres every
-# worktree shares (compose pins `name: garam-local`). The suffix is
-# git's name for a linked worktree and empty in the main checkout,
-# which keeps garam_test. Both Go suites migrate it and the integration
-# suite truncates every table, so no worktree shares another's.
-TEST_DB_NAME ?= garam_test$(shell git rev-parse --git-dir | sed -n 's|.*/worktrees/|_|p')
+# Each linked worktree's stack is a compose project of its own, named by
+# git's name for the worktree, on ports Docker picks, so its containers,
+# volumes and databases are its own and `make stack-delete` removes them
+# and no other's. The main checkout keeps the compose file's own project,
+# `garam-local`, and its ports. Both Go suites migrate TEST_DB_NAME and
+# the integration suite truncates every table.
+WORKTREE := $(shell git rev-parse --git-dir | sed -n 's|.*/worktrees/||p' | tr 'A-Z' 'a-z' | tr -c 'a-z0-9_\n-' '_')
+ifneq ($(WORKTREE),)
+export COMPOSE_PROJECT_NAME := garam-local_$(WORKTREE)
+GARAM_DB_PORT ?= 0
+GARAM_OPENBAO_PORT ?= 0
+GARAM_RUSTFS_PORT ?= 0
+GARAM_POLICY_PORT ?= 0
+GARAM_LOCAL_API_PORT ?= 0
+GARAM_LOCAL_METRICS_PORT ?= 0
+export GARAM_DB_PORT GARAM_OPENBAO_PORT GARAM_RUSTFS_PORT GARAM_POLICY_PORT GARAM_LOCAL_API_PORT GARAM_LOCAL_METRICS_PORT
+endif
+
+TEST_DB_NAME ?= garam_test
 export TEST_DB_NAME
 
 # STACK_PREBUILT=1 has the stack and the browser suites run the images

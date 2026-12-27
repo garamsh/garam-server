@@ -83,28 +83,35 @@ func (s *fakeEmailCodeStore) GiveBack(_ context.Context, flow authn.EmailFlow) e
 	return nil
 }
 
-func (s *fakeEmailCodeStore) SignUp(ctx context.Context, flow authn.EmailFlow, _ mail.Address, a authn.Account, token string, sess *authn.Session) error {
+func (s *fakeEmailCodeStore) SignUp(ctx context.Context, flow authn.EmailFlow, _ mail.Address, a authn.Account, open authn.Opening) error {
 	if err := s.f.signIns.CreateAccount(ctx, a); err != nil {
 		return err
 	}
-	return errors.Join(s.f.sessions.Create(ctx, token, sess), s.Abandon(ctx, flow))
+	return errors.Join(s.f.sessions.open(ctx, open), s.Abandon(ctx, flow))
 }
 
-func (s *fakeEmailCodeStore) Reset(ctx context.Context, flow authn.EmailFlow, _ mail.Address, fresh authn.Verifier, token string, sess *authn.Session) error {
-	held, err := s.f.credentials.Get(ctx, sess.User)
+func (s *fakeEmailCodeStore) Add(ctx context.Context, flow authn.EmailFlow, _ mail.Address, on *authn.Session, a authn.SignInAddition) error {
+	if err := s.f.signIns.Add(ctx, on, a); err != nil {
+		return err
+	}
+	return s.Abandon(ctx, flow)
+}
+
+func (s *fakeEmailCodeStore) Reset(ctx context.Context, flow authn.EmailFlow, _ mail.Address, fresh authn.Verifier, opening authn.Opening) error {
+	held, err := s.f.credentials.Get(ctx, opening.User)
 	if err != nil {
 		return err
 	}
-	open, err := s.f.sessions.List(ctx, sess.User)
+	open, err := s.f.sessions.List(ctx, opening.User)
 	if err != nil {
 		return err
 	}
 	for _, other := range open {
-		if err := s.f.sessions.Revoke(ctx, sess.User, other.ID); err != nil {
+		if err := s.f.sessions.Revoke(ctx, opening.User, other.ID); err != nil {
 			return err
 		}
 	}
-	return errors.Join(s.f.credentials.Replace(ctx, sess.User, held, fresh), s.f.sessions.Create(ctx, token, sess), s.Abandon(ctx, flow))
+	return errors.Join(s.f.credentials.Replace(ctx, opening.User, held, fresh), s.f.sessions.open(ctx, opening), s.Abandon(ctx, flow))
 }
 
 // fakeKnownBrowserStore holds which way each token is known for.

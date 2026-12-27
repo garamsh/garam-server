@@ -50,6 +50,7 @@ type fixture struct {
 	credentials  *fakePasswordCredentialStore
 	attempts     *fakePasswordAttemptStore
 	signIns      *fakeSignInStore
+	heldSignIns  *fakeHeldSignInStore
 	signUps      *fakeSignUpAttemptStore
 	provider     *fakeProvider
 	decisions    *policydecisionmocks.MockService
@@ -102,7 +103,8 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		policies:    &fakePolicies{},
 		botTokens:   &fakeBotTokens{},
 	}
-	f.signIns = &fakeSignInStore{f: f, held: map[string]grn.GRN{}}
+	f.signIns = &fakeSignInStore{f: f, held: map[string]grn.GRN{}, addresses: map[string]*authn.VerifiedAddress{}, added: map[string]time.Time{}}
+	f.heldSignIns = &fakeHeldSignInStore{f: f, rows: map[string]authn.HeldSignIn{}}
 	f.instanceKeys = newFakeInstanceCredentials(f.apps)
 	f.declared = newFakeDeclarations(f.apps)
 	f.reports = newFakeReports(f.apps)
@@ -119,6 +121,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	srv := api.NewServer(f.users, f.orgs, f.bots, f.operators, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, cfg).
 		WithDeviceGrant(f.devices).
 		WithSignIns(f.signIns).
+		WithHeldSignIns(f.heldSignIns).
 		WithSignUps(f.signUps).
 		WithApps(f.apps, f.instanceKeys, f.declared, f.reports, f.botTokens).
 		WithPolicyRelay(f.policies).
@@ -127,7 +130,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	// before any handler runs, so the option is what decides the body.
 	// Every route is served, so that the walks over them reach those of a
 	// person's devices too.
-	srv.WithRemoteDevices(device.NewService(nil, time.Now))
+	srv.WithRemoteDevices(device.NewService(nil, time.Now), api.RemoteStreams{})
 	f.server = srv
 	f.handler = apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
@@ -910,6 +913,8 @@ func TestListOrgs_OnlyMine(t *testing.T) {
 	orgs := decodeBody[apigen.OrganizationPage](t, rec).Organizations
 	require.Len(t, orgs, 1)
 	assert.Equal(t, "alice-org", orgs[0].Name)
+	require.NotNil(t, orgs[0].Role)
+	assert.Equal(t, apigen.Role("owner"), *orgs[0].Role)
 }
 
 // TestCreateOrg_RequiresAuth reads the same body under a session
@@ -1181,16 +1186,16 @@ func TestMyLanguage_FollowsTheSystemUntilChosenAndIsKeptPerPerson(t *testing.T) 
 	bo := f.sessionCookieFor(t, "bo", "Bo")
 
 	rec := f.do(t, "GET", "/me/preferences", "", ada)
-	assert.Equal(t, apigen.System, decodeBody[apigen.Preferences](t, rec).Language)
+	assert.Equal(t, apigen.LanguageSystem, decodeBody[apigen.Preferences](t, rec).Language)
 
 	rec = f.do(t, "PATCH", "/me/preferences", `{"language":"ko"}`, ada)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, apigen.Ko, decodeBody[apigen.Preferences](t, rec).Language)
+	assert.Equal(t, apigen.LanguageKo, decodeBody[apigen.Preferences](t, rec).Language)
 
 	rec = f.do(t, "PATCH", "/me/preferences", `{"notifications":{"chats":false}}`, ada)
-	assert.Equal(t, apigen.Ko, decodeBody[apigen.Preferences](t, rec).Language, "a notification change leaves the language")
+	assert.Equal(t, apigen.LanguageKo, decodeBody[apigen.Preferences](t, rec).Language, "a notification change leaves the language")
 	rec = f.do(t, "GET", "/me/preferences", "", bo)
-	assert.Equal(t, apigen.System, decodeBody[apigen.Preferences](t, rec).Language, "another person's is untouched")
+	assert.Equal(t, apigen.LanguageSystem, decodeBody[apigen.Preferences](t, rec).Language, "another person's is untouched")
 }
 
 func TestUpdateMyPreferences_RefusesALanguageItDoesNotKnow(t *testing.T) {
@@ -1203,7 +1208,7 @@ func TestUpdateMyPreferences_RefusesALanguageItDoesNotKnow(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code, body)
 	}
 	rec := f.do(t, "GET", "/me/preferences", "", ada)
-	assert.Equal(t, apigen.System, decodeBody[apigen.Preferences](t, rec).Language)
+	assert.Equal(t, apigen.LanguageSystem, decodeBody[apigen.Preferences](t, rec).Language)
 }
 
 // TestServer_AnswersTheBrowserAPIUnderV1Alone holds the version prefix

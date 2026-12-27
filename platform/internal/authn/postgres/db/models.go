@@ -8,6 +8,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type HeldSignIn struct {
+	TokenHash      []byte
+	Kind           string
+	ValueHash      []byte
+	FormerGrn      pgtype.Text
+	Nickname       string
+	AddressHash    []byte
+	AddressRelayed bool
+	AddressVouched bool
+	ReturnPath     string
+	AddFor         pgtype.UUID
+	ExpiresAt      pgtype.Timestamptz
+}
+
 type Session struct {
 	TokenHash        string
 	UserGrn          string
@@ -23,4 +37,5 @@ type Session struct {
 	DeviceName       pgtype.Text
 	LastUsedAt       pgtype.Timestamptz
 	AuthenticatedAt  pgtype.Timestamptz
+	SignedInBy       pgtype.Text
 }

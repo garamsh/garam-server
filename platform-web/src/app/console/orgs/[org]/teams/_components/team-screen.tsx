@@ -28,7 +28,7 @@ import { writeAddress } from "@/hooks/use-address";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { seatsEnv, seatsPort } from "../../../../_components/seats/seats-port";
-import { SeatListProvider } from "../../../../_components/seats/seat-list";
+import { SeatsProvider } from "../../../../_components/seats/seat-list";
 import { orgHref } from "../../../../_components/navigation";
 import { OpenMenu } from "../../../../_components/tasks/open-menu";
 import { useSkills } from "../../../../_components/skills/skills-port";
@@ -216,7 +216,7 @@ export function TeamScreen({
   const seatWords = useMemo(() => seatsEnv(translate), [translate]);
   // A seat to write to, by address, where a list of bots led here.
   const write = query.get("write") ?? undefined;
-  const { seats, list, dialog } = useTeamSeats(
+  const { seats, list, more, dialog } = useTeamSeats(
     seatWords,
     seatsPort,
     org,
@@ -298,9 +298,9 @@ export function TeamScreen({
           }}
         >
           <div className="flex flex-col gap-6 overflow-y-auto p-4 md:p-10">
-            <SeatListProvider value={list}>
+            <SeatsProvider value={{ list, more }}>
               {team === undefined && children}
-            </SeatListProvider>
+            </SeatsProvider>
           </div>
         </TeamsScreen>
       </TeamsProvider>

@@ -44,6 +44,7 @@ async fn write(pool: &PgPool) -> Written {
             outcome: Outcome::Created,
             from: None,
             to: Some(1),
+            renamed: None,
         },
     )
     .await
@@ -68,7 +69,7 @@ fn ids(list: &[&str]) -> Vec<String> {
 }
 
 async fn records(recorder: &Recorder, org: &str) -> Vec<audit::Record> {
-    recorder.list(org, None, 100).await.unwrap().records
+    recorder.list(org, None, 100, None).await.unwrap().records
 }
 
 #[sqlx::test(migrator = "MIGRATIONS")]
@@ -239,7 +240,7 @@ async fn past_the_cap_a_new_denial_is_counted_in_the_overflow_and_a_matching_one
         Recorded::Overflowed
     );
 
-    let page = recorder.list(ACME, None, 1).await.unwrap();
+    let page = recorder.list(ACME, None, 1, None).await.unwrap();
     let [overflow] = page.records.try_into().unwrap();
     assert_eq!(overflow.kind, Kind::DenialOverflow);
     assert_eq!(overflow.count, 2);
@@ -269,6 +270,7 @@ async fn a_denial_past_the_retention_is_unread_and_swept_and_a_write_of_the_same
             outcome: Outcome::Created,
             from: None,
             to: Some(1),
+            renamed: None,
         },
     )
     .await

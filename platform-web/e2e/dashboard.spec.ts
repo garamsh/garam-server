@@ -86,7 +86,7 @@ test.describe("signed in", () => {
 
     // The settings take the menu's place, and list the organization's
     // screens. Projects has no row of its own: its page marks
-    // Permissions.
+    // Members, whose second tab lists them.
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     const settings = page.getByRole("list", { name: "Organization settings" });
     await settings
@@ -97,7 +97,7 @@ test.describe("signed in", () => {
     );
     await page.goto(`/console/orgs/${signedIn.orgSlug}/projects/frontend`);
     await expect(
-      settings.getByRole("link", { name: "Permissions", exact: true }),
+      settings.getByRole("link", { name: "Members", exact: true }),
     ).toHaveAttribute("aria-current", "page");
   });
 
@@ -147,12 +147,11 @@ test.describe("signed in", () => {
     page,
     signedIn,
   }) => {
-    expect(signedIn.orgSlug).toBeTruthy();
-
-    // The backend redirects to `/console` after the OAuth callback.
+    // The backend redirects to `/console` after the OAuth callback. The
+    // caller's only organization opens, on Chat as it holds nothing.
     await page.goto("/console");
 
-    await expect(page).toHaveURL("/console/orgs");
+    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
   });
 
   test("skips the login page once signed in", async ({ page, signedIn }) => {
@@ -163,7 +162,7 @@ test.describe("signed in", () => {
 
     await page.goto("/login");
 
-    await expect(page).toHaveURL("/console/orgs");
+    await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
   });
 
   test("signs out back to the site's login page", async ({

@@ -172,5 +172,5 @@ func TestAPIHandler_HasNoRemoteRoutesUnlessServed(t *testing.T) {
 	}
 
 	assert.Equal(t, http.StatusNotFound, answer(server()))
-	assert.NotEqual(t, http.StatusNotFound, answer(server().WithRemoteDevices(nil)), "served")
+	assert.NotEqual(t, http.StatusNotFound, answer(server().WithRemoteDevices(nil, api.RemoteStreams{})), "served")
 }

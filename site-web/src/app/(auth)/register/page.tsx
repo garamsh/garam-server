@@ -3,12 +3,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-} from "@garam/design/ui/card";
-import { RegisterOptions, getSession, listProviders } from "@/features/auth";
+  AuthCard,
+  AuthTitle,
+  RegisterOptions,
+  getSession,
+  listProviders,
+} from "@/features/auth";
 
 import { ApiUnreachableCard } from "../_components/api-unreachable-card";
 import {
@@ -29,23 +29,22 @@ import { PITCH } from "@/lib/pitch";
 const WORDS = {
   en: {
     tab: "Create an account — garam",
-    title: "Create your garam account",
+    title: "Create an account",
     join: (org: string) => `Create an account to join ${org}`,
-    byInvitation: "Joining an organization takes an invitation from it.",
-    registered: "Already registered?",
+    registered: "Already have an account?",
     signIn: "Sign in",
     ageRequired:
-      "New here? Confirm you are 14 or older, then choose the button again.",
+      "New here? Confirm you are 14 or older and agree to the Terms of Service, then choose the button again.",
     unreachable: { en: "the registration form", ko: "가입 양식" },
   },
   ko: {
     tab: "계정 만들기 — garam",
-    title: "garam 계정 만들기",
+    title: "계정 만들기",
     join: (org: string) => `계정을 만들고 ${org}에 참여하기`,
-    byInvitation: "조직에는 그 조직의 초대로만 참여합니다.",
     registered: "이미 계정이 있나요?",
     signIn: "로그인",
-    ageRequired: "처음이시면 만 14세 이상인지 확인한 뒤 다시 눌러 주세요.",
+    ageRequired:
+      "처음이시면 만 14세 이상인지 확인하고 이용약관에 동의한 뒤 다시 눌러 주세요.",
     unreachable: { en: "the registration form", ko: "가입 양식" },
   },
 } satisfies Record<Locale, unknown>;
@@ -85,9 +84,9 @@ type Props = {
  * (garam ADR-0340), the page reads the invitation from the console path
  * that request carries, and the form carries the request on.
  *
- * A provider's first sign-in that confirmed no age makes no account and
- * comes back here as `age=required`, which the page says. Every way to
- * make one is here with the box that confirms it (`RegisterOptions`).
+ * A provider's first sign-in that confirmed no age is asked at
+ * `/register/finish` (garam ADR-0462). A garam of before that sends it
+ * here as `age=required`, which the page says.
  */
 export default async function RegisterPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -106,51 +105,58 @@ export default async function RegisterPage({ searchParams }: Props) {
     readInvitationContext(target.returnPath, locale),
   ]);
 
-  return (
-    <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
-      <CardHeader className="gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight text-balance break-keep">
-          {invitation?.usable ? words.join(invitation.orgName) : words.title}
-        </h1>
-        {invitation === null && (
-          <p className="text-pretty text-muted-foreground break-keep">
-            {words.byInvitation}
-          </p>
-        )}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5">
-        {params.age === "required" && (
-          <p role="status" className="text-pretty break-keep">
-            {words.ageRequired}
-          </p>
-        )}
-        {invitation !== null && (
-          <InvitationContext context={invitation} locale={locale} />
-        )}
-        {invitation?.usable === false ? null : (
-          <RegisterOptions
-            providers={providers}
-            next={landingOf(target)}
-            invitationToken={invitation?.usable ? invitation.token : null}
-            continueTo={target.continueTo}
-            locale={locale}
-          />
-        )}
-      </CardContent>
-      <CardFooter className="justify-center text-muted-foreground">
-        <p>
-          {words.registered}{" "}
-          <Link
-            href={withSignInTarget("/login", target)}
-            // The return path can hold an invitation token: a prefetch
-            // would send it in a request nobody asked for.
-            prefetch={false}
-            className="text-foreground underline underline-offset-4"
-          >
-            {words.signIn}
-          </Link>
+  const title = invitation?.usable
+    ? words.join(invitation.orgName)
+    : words.title;
+  const intro = (
+    <>
+      {params.age === "required" && (
+        <p role="status" className="mt-2 text-pretty break-keep">
+          {words.ageRequired}
         </p>
-      </CardFooter>
-    </Card>
+      )}
+      {invitation !== null && (
+        <div className="mt-4">
+          <InvitationContext context={invitation} locale={locale} />
+        </div>
+      )}
+    </>
+  );
+  const footer = (
+    <p className="mt-4 text-center text-muted-foreground">
+      {words.registered}{" "}
+      <Link
+        href={withSignInTarget("/login", target)}
+        // The return path can hold an invitation token: a prefetch
+        // would send it in a request nobody asked for.
+        prefetch={false}
+        className="text-foreground underline underline-offset-4"
+      >
+        {words.signIn}
+      </Link>
+    </p>
+  );
+
+  return (
+    <AuthCard>
+      {invitation?.usable === false ? (
+        <>
+          <AuthTitle>{title}</AuthTitle>
+          {intro}
+          {footer}
+        </>
+      ) : (
+        <RegisterOptions
+          title={title}
+          intro={intro}
+          footer={footer}
+          providers={providers}
+          next={landingOf(target)}
+          invitationToken={invitation?.usable ? invitation.token : null}
+          continueTo={target.continueTo}
+          locale={locale}
+        />
+      )}
+    </AuthCard>
   );
 }

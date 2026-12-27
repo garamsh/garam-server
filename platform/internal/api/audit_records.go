@@ -5,6 +5,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
+	"github.com/garamsh/garam/lib/grn"
 )
 
 // ListAuditRecords reads a page of the organization's audit records
@@ -28,7 +29,11 @@ func (s *Server) ListAuditRecords(
 	if params.PageToken != nil {
 		token = *params.PageToken
 	}
-	page, err := s.policyRelay.ListAudit(r.Context(), pw.Writer, pw.Org, size, token)
+	var policy string
+	if params.Policy != nil {
+		policy = grn.New(pw.Org.Identifier, "policy", *params.Policy).String()
+	}
+	page, err := s.policyRelay.ListAudit(r.Context(), pw.Writer, pw.Org, policy, size, token)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -18,8 +18,10 @@ import type { CoworkReadName } from "./cowork-read-table";
 import type * as tasks from "./cowork-tasks-reads";
 import type * as agenda from "./my-cowork-agenda";
 import type * as newest from "./newest-message";
+import type * as rules from "./permission-port";
 import type * as folder from "./offers-new-folder";
 import type * as seats from "./seat-port";
+import type * as library from "./skill-library";
 import type * as skills from "./skill-port";
 import type * as teams from "./team-port";
 
@@ -50,11 +52,18 @@ const SAYS_IT: ReadonlySet<CoworkReadName> = new Set<CoworkReadName>([
   "listMyChatCards",
   "readComments",
   "readSharedPage",
+  "readRules",
+  "readRule",
+  "readRuleNames",
   "readSkills",
   "readSkill",
   "readSkillVersion",
   "readSkillTeams",
   "readSkillMembers",
+  "readSkillLibrary",
+  "readLibraryOrgs",
+  "readBotSkills",
+  "readSkillText",
 ]);
 
 function signedOut(name: CoworkReadName) {
@@ -151,6 +160,9 @@ export const newestMessage = over<typeof newest.newestMessage>("newestMessage");
 export const readNotifications =
   over<typeof auth.readNotifications>("readNotifications");
 
+export const readRules = over<typeof rules.readRules>("readRules");
+export const readRule = over<typeof rules.readRule>("readRule");
+export const readRuleNames = over<typeof rules.readRuleNames>("readRuleNames");
 export const readSkills = over<typeof skills.readSkills>("readSkills");
 export const readSkill = over<typeof skills.readSkill>("readSkill");
 export const readSkillVersion =
@@ -159,6 +171,14 @@ export const readSkillTeams =
   over<typeof skills.readSkillTeams>("readSkillTeams");
 export const readSkillMembers =
   over<typeof skills.readSkillMembers>("readSkillMembers");
+export const readSkillLibrary =
+  over<typeof library.readSkillLibrary>("readSkillLibrary");
+export const readLibraryOrgs =
+  over<typeof library.readLibraryOrgs>("readLibraryOrgs");
+export const readBotSkills =
+  over<typeof library.readBotSkills>("readBotSkills");
+export const readSkillText =
+  over<typeof library.readSkillText>("readSkillText");
 
 // The server's limit of one read, asked for in parts and put together.
 const ABOUTS_AT_ONCE = 50;

@@ -8,7 +8,7 @@ garam-server holds.
 ## Current decisions
 
 - **The relay serves a person's devices where `GARAM_REMOTE_DEVICES` is
-  set; no stream delivers to them yet**
+  set, and delivers to a device over one open stream**
   ([ADR-0447](./adr/0447-garam-server-keeps-a-persons-remote-devices-in-tables-of-their-own-and-orders-every-write-by-the-lists-head.md)).
   They are the `remote_*` tables of `platform/migrations/`, which is
   authoritative for their columns and bounds.
@@ -55,6 +55,38 @@ garam-server holds.
   (`remote_claims`), so that a removal ends each. A device that left
   claims none.
 - Erasing an account removes all of it.
+- A device has one stream, the newest it opened, whichever process holds
+  it. A change to a person's devices is announced by triggers on their
+  tables through Postgres `LISTEN`/`NOTIFY`, naming the person alone, and
+  each stream reads what changed itself. A process that listens again
+  wakes all its streams, and a stream that opens anew is given all that
+  waits, so that no announcement has to arrive.
+- A stream is ready only after it sent all that waited, a sender's in the
+  order of its numbers. The last kept numbers it names, of senders that
+  are still there, are read before what waits, and what a change is told
+  against before the list is said.
+- A live envelope is deleted once a stream wrote it and is still its
+  device's. A long send looks between its envelopes for a newer stream
+  and the process's stop.
+- A keep-alive comes often enough that the console's proxy ends no quiet
+  stream.
+- After each read and before it writes, a stream asks again whether its
+  session may still hear. It ends with the device's removal, the
+  session's end or expiry, a newer stream, and the process's stop.
+- A process holds a bounded number of streams, of one account and of all;
+  `internal/api` is authoritative for the numbers. An announcement waits
+  for no stream.
+- A phone's notification extension reads with a reader token, which
+  its own session opens: one for a phone, kept as a hash, and gone by the
+  trigger that forgets a push token. It reads the newest of what waits and
+  came with an ask to wake the phone, and no other route takes it. It
+  reads only while the phone's session can still be used and its account
+  is not closing. `internal/device` is authoritative for its bounds, which
+  the database counts, for every process at once. The reads of a minute
+  are counted in a fixed window, so twice the bound can fall within one
+  minute across two of them. It is bound to no key:
+  whoever takes it learns how many sealed envelopes wait, how large and
+  when, and between which devices of which account, and opens none.
 - Where the switch is off, the routes are not registered, so their paths
   answer as any that does not exist. The routes are those of garam's
   `api/openapi.yaml`, which is authoritative for them.
@@ -79,6 +111,18 @@ garam-server holds.
   ([ADR-0449](./adr/0449-garam-server-releases-a-browsers-leaving-by-a-trigger-on-the-deletion-of-a-live-session.md)).
 - A leaving handed in without a session is limited per client address,
   and per IPv6 network, in each process.
+- A phone that holds no stream is woken by a push of one fixed sentence,
+  where a host asked for it with an envelope. Its own session gives its
+  push token, which goes with its removal and the end of
+  that session. A token is one phone's: its newest registration takes it
+  from any other. A phone has a push in 30 seconds at most, and what is
+  asked meanwhile is sent when they have passed, where it still waits.
+  Apple and Google are each off until the deployment configures them
+  ([ADR-0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)).
+- Decided and not built: an approved browser reaches these routes by a
+  session of kind `chat`, which no other route reads, from an origin
+  that `garam chat` serves
+  ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
 
 ## Rationale
 
@@ -90,5 +134,4 @@ person's devices are few.
 
 ## Open questions
 
-- How an envelope reaches a stream another process holds, and how a
-  removal or a sign-out closes a device's stream: with the stream.
+- None.

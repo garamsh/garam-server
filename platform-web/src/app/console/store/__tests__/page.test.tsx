@@ -315,7 +315,7 @@ describe("the Store", () => {
     expect(screen.getByText("Sketch")).toBeVisible();
     expect(screen.getByText(/Glaze/)).toBeVisible();
     expect(screen.getByText("Usually 2 days")).toBeVisible();
-    expect(screen.getByText("3 products, 4 people, 2 bots")).toBeVisible();
+    expect(screen.getByText("Products: 3, people: 4, bots: 2")).toBeVisible();
   });
 
   it("says it is the person's turn when the maker spoke last on an open order", async () => {

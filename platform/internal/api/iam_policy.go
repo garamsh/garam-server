@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	apigen "github.com/garamsh/garam-server/platform/api"
-	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -39,6 +38,22 @@ func (s *Server) relayed(
 	return policyrelay.Write{Writer: u.GRN, Org: orgGRN(orgSlug), ID: id}, true
 }
 
+// relayedByHand is relayed for a change a person makes to a stored
+// policy, which one the platform wrote does not take.
+func (s *Server) relayedByHand(
+	w http.ResponseWriter, r *http.Request, orgSlug, id string,
+) (policyrelay.Write, bool) {
+	pw, ok := s.relayed(w, r, orgSlug, id)
+	if !ok {
+		return policyrelay.Write{}, false
+	}
+	if err := s.policyRelay.PersonWrote(id); err != nil {
+		writeError(w, err)
+		return policyrelay.Write{}, false
+	}
+	return pw, true
+}
+
 // CreateIamPolicy relays the first version of a role link, guardrail
 // or permit.
 func (s *Server) CreateIamPolicy(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
@@ -56,16 +71,21 @@ func (s *Server) CreateIamPolicy(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
+	name, err := policyrelay.CleanName(req.Name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	if pw.ID, err = policyrelay.NewID(); err != nil {
 		writeError(w, err)
 		return
 	}
-	if err := s.policyRelay.Create(r.Context(), pw, req.Name, body); err != nil {
+	if err := s.policyRelay.Create(r.Context(), pw, name, body); err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, apigen.IamPolicy{
-		Id: pw.ID, Name: req.Name, Kind: apigen.IamPolicyKind(body.Kind),
+		Id: pw.ID, Name: name, Kind: apigen.IamPolicyKind(body.Kind),
 		Status: apigen.PolicyStatus(policyrelay.StatusDraft), DefaultVersion: 1,
 	})
 }
@@ -77,7 +97,7 @@ func (s *Server) ListIamPolicies(w http.ResponseWriter, r *http.Request, orgSlug
 	if !ok {
 		return
 	}
-	found, err := s.policyRelay.List(r.Context(), pw.Writer, pw.Org)
+	found, err := s.policyRelay.ListWithBodies(r.Context(), pw.Writer, pw.Org)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -85,6 +105,14 @@ func (s *Server) ListIamPolicies(w http.ResponseWriter, r *http.Request, orgSlug
 	out := make([]apigen.IamPolicy, len(found))
 	for i, p := range found {
 		out[i] = iamPolicyToAPI(p)
+		if p.Body != nil {
+			body := iamBodyToAPI(*p.Body)
+			out[i].Body = &body
+		}
+		if !p.UpdatedAt.IsZero() {
+			out[i].UpdatedAt = &p.UpdatedAt
+		}
+		out[i].UpdatedBy = &p.UpdatedBy
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -119,7 +147,7 @@ func (s *Server) GetIamPolicy(
 func (s *Server) CreateIamPolicyVersion(
 	w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.IamPolicyId,
 ) {
-	pw, ok := s.relayed(w, r, orgSlug, id)
+	pw, ok := s.relayedByHand(w, r, orgSlug, id)
 	if !ok {
 		return
 	}
@@ -145,7 +173,7 @@ func (s *Server) CreateIamPolicyVersion(
 func (s *Server) ActivateIamPolicy(
 	w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.IamPolicyId,
 ) {
-	pw, ok := s.relayed(w, r, orgSlug, id)
+	pw, ok := s.relayedByHand(w, r, orgSlug, id)
 	if !ok {
 		return
 	}
@@ -160,7 +188,7 @@ func (s *Server) ActivateIamPolicy(
 func (s *Server) RollbackIamPolicy(
 	w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.IamPolicyId,
 ) {
-	pw, ok := s.relayed(w, r, orgSlug, id)
+	pw, ok := s.relayedByHand(w, r, orgSlug, id)
 	if !ok {
 		return
 	}
@@ -180,7 +208,7 @@ func (s *Server) RollbackIamPolicy(
 func (s *Server) DeleteIamPolicy(
 	w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, id apigen.IamPolicyId,
 ) {
-	pw, ok := s.relayed(w, r, orgSlug, id)
+	pw, ok := s.relayedByHand(w, r, orgSlug, id)
 	if !ok {
 		return
 	}
@@ -208,7 +236,7 @@ func relayBody(in apigen.IamPolicyBody) (policyrelay.Body, error) {
 			return policyrelay.Body{}, errorx.Wrap(err, "role link resource is not a GRN", errorx.KindInvalidArgument)
 		}
 		body.Link = &policyrelay.RoleLink{
-			Role: org.Role(l.Role), Scope: policyrelay.Scope(l.Scope),
+			Role: policyrelay.Role(l.Role), Scope: policyrelay.Scope(l.Scope),
 			Principal: principal, Resource: resource,
 		}
 	}
@@ -222,7 +250,7 @@ func iamBodyToAPI(b policyrelay.Body) apigen.IamPolicyBody {
 	out := apigen.IamPolicyBody{Kind: apigen.IamPolicyKind(b.Kind)}
 	if b.Link != nil {
 		out.RoleLink = &apigen.IamRoleLink{
-			Role: apigen.Role(b.Link.Role), Scope: apigen.IamRoleLinkScope(b.Link.Scope),
+			Role: apigen.IamRoleLinkRole(b.Link.Role), Scope: apigen.IamRoleLinkScope(b.Link.Scope),
 			Principal: b.Link.Principal.String(), Resource: b.Link.Resource.String(),
 		}
 		return out

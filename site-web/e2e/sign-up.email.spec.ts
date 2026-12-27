@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { expect, test as base, type Page } from "@playwright/test";
 
+import { axeViolations } from "./axe";
 import { CONSOLE_URL } from "./fixtures";
 import { mailedCode } from "./mailbox";
 
@@ -34,23 +35,24 @@ function newPerson(): Person {
   };
 }
 
-/** Fills `/register` up to the button that spends the mailed code. */
+/** Fills `/register` and the mailed code, up to the button that spends it. */
 async function fillRegistration(page: Page, person: Person, nth: number) {
   await page.goto("/register");
-  await page.getByLabel("I am 14 or older").check();
-  await page.getByLabel("Name", { exact: true }).fill("Ada");
   await page.getByLabel("Email", { exact: true }).fill(person.email);
-  await page.getByRole("button", { name: "Send code" }).click();
+  await page.getByLabel("Password", { exact: true }).fill(person.password);
+  await page.getByLabel("Name", { exact: true }).fill("Ada");
+  await page.getByLabel("I am 14 or older").check();
+  await page.getByLabel("I agree to the Terms of Service").check();
+  await page.getByRole("button", { name: "Create account" }).click();
   await page
     .getByLabel("Code", { exact: true })
     .fill(await mailedCode(page.request, person.email, nth));
-  await page.getByLabel("Password", { exact: true }).fill(person.password);
 }
 
 /** Signs `person` up and lands on the console. */
 async function signUp(page: Page, person: Person) {
   await fillRegistration(page, person, 1);
-  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page).toHaveURL(IN_THE_CONSOLE);
 }
 
@@ -88,6 +90,25 @@ test.describe("email accounts", () => {
         (url) => url.includes(person.email) || url.includes(person.password),
       ),
     ).toEqual([]);
+  });
+
+  test("lists the ways of the account, and keeps its only one", async ({
+    page,
+  }) => {
+    await signUp(page, newPerson());
+
+    // The console sends it to the site, on the sign-in that just began.
+    await page.goto(`${CONSOLE_URL}/console/settings/profile`);
+    await page.getByRole("link", { name: "Change sign-in methods" }).click();
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Sign-in methods" }),
+    ).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveText(["Email"]);
+    await expect(
+      page.getByText("The only method cannot be disconnected."),
+    ).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
   });
 
   test("replaces a forgotten password by a mailed code", async ({
@@ -140,9 +161,9 @@ test.describe("email accounts", () => {
     const again = await context.newPage();
     const other = { ...person, password: newPerson().password };
     await fillRegistration(again, other, 2);
-    await again.getByRole("button", { name: "Create account" }).click();
+    await again.getByRole("button", { name: "Confirm" }).click();
     await expect(
-      again.getByText("An account already uses this address."),
+      again.getByRole("heading", { name: "You already have an account" }),
     ).toBeVisible();
     await again.getByRole("button", { name: "Cancel" }).click();
 

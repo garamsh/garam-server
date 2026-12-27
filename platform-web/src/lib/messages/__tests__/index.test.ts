@@ -7,8 +7,10 @@ import { ko } from "../ko";
 // Words that read the same in both languages.
 const SAME = new Set([
   "registeredBots.soul",
-  // A product's name.
+  // The names of products.
   "card.source.github",
+  "shell.ways.google",
+  "shell.ways.apple",
   "agentPage.id",
   "shared.size.kib",
   "shared.size.mib",
@@ -16,6 +18,7 @@ const SAME = new Set([
   "skills.version",
   // Mockup 14 keeps these names in English in the Korean screens.
   "cowork.title",
+  "home.documents.link",
   "cowork.pageTitle",
   "cowork.cards",
   "cowork.table",
@@ -24,8 +27,9 @@ const SAME = new Set([
   "shell.menu.cowork",
   "shell.cowork.cowork",
   "nav.cowork",
-  // A version number reads the same in both.
-  "permissions.default.target",
+  // Numbers, a name and the marks between them.
+  "permissions.rules.range",
+  "permissions.rules.view.currentValue",
   "audit.versionTo",
   // Only the two slots and the mark between them.
   "audit.action",
@@ -61,12 +65,14 @@ describe("the message catalogue", () => {
       "agentPage.new.download",
       "console.deletion.pc",
       "shell.mybots.howto",
+      "shell.mybots.download",
       "shell.mybots.deleteLine",
       "seat.request.onDesktop",
       "seat.request.onApp",
       "seat.request.download",
       "seat.approve.older",
       "library.mine.desktop",
+      "library.mine.download",
     ]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)

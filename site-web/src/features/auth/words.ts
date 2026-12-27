@@ -3,6 +3,12 @@ import { PASSWORD_MIN_LENGTH } from "@garam/platform-sdk-ts/password-credentials
 import type { Locale } from "@/lib/locale";
 
 /**
+ * A way to sign in, by its name and as what somebody signs in with, which
+ * takes a particle in Korean (`kinds.ts`).
+ */
+type Named = { name: string; by: string };
+
+/**
  * What the ways in say, in each language the site serves (ADR-0361).
  * The provider titles are the ones each provider approves for its
  * button in that language.
@@ -24,6 +30,19 @@ export const AUTH_WORDS = {
     creating: "Creating…",
     ageConfirmed: "I am 14 or older",
     ageUnconfirmed: "Confirm that you are 14 or older to create an account.",
+    appleContinue: "Continue with Apple",
+    googleContinue: "Continue with Google",
+    or: "or",
+    termsBefore: "I agree to the ",
+    terms: "Terms of Service",
+    termsAfter: "",
+    termsHref: "/terms",
+    termsUnconfirmed: "Agree to the Terms of Service to create an account.",
+    checkEmail: "Check your email",
+    confirm: "Confirm",
+    existsTitle: "You already have an account",
+    existsBody:
+      "Change its password to the one you just typed and sign in? Every other device is signed out.",
     name: "Name",
     email: "Email",
     emailOrUsername: "Email or username",
@@ -65,6 +84,62 @@ export const AUTH_WORDS = {
     keepAccount: "Keep account",
     keepingAccount: "Keeping…",
     signOut: "Sign out",
+    oauthCancelled:
+      "Sign-in was cancelled at the provider. Choose a way in to try again.",
+    oauthFailed:
+      "The provider did not complete the sign-in. Try again, or use another way in.",
+    tooManySignIns:
+      "Too many sign-ins were started from your network. Wait a few minutes, then try again.",
+    haveAccount: "Already have an account?",
+    termsNote:
+      "By creating an account, you agree to the {terms}. Please also read the {privacy}.",
+    termsNoteAnother:
+      "By creating a new account, you agree to the {terms}. Please also read the {privacy}.",
+    privacy: "Privacy Policy",
+    privacyHref: "/privacy",
+    knownTitle: "An account already uses this email",
+    knownBody: ({ by, name }: Named) =>
+      `It was made with ${by}. Sign in to it to use ${name} as well.`,
+    connect: "Sign in and connect",
+    newAccount: "Create a new account",
+    elsewhereBody: ({ by }: Named) =>
+      `It was made with ${by}. Sign in to it to add a password.`,
+    ways: "Sign-in methods",
+    backToSettings: "Back to settings",
+    backToWays: "Back to sign-in methods",
+    add: "Connect",
+    adding: "Connecting…",
+    addNamed: ({ name }: Named) => `Connect ${name}`,
+    remove: "Disconnect",
+    removing: "Disconnecting…",
+    removeNamed: ({ name }: Named) => `Disconnect ${name}`,
+    added: ({ name }: Named) => `${name} sign-in was connected.`,
+    removed: ({ name }: Named) => `${name} sign-in was disconnected.`,
+    onlyWay: "The only method cannot be disconnected.",
+    askAdd: ({ name, account }: Named & { account: string }) =>
+      `Connect ${name} sign-in to the account ${account}?`,
+    askWhose: ({ name, by, person }: Named & { person: string }) =>
+      `This is the ${name} account of ${person}. You can sign in with ${by} from now on.`,
+    askNameless: ({ by }: Named) => `You can sign in with ${by} from now on.`,
+    addEmail: "Connect an email",
+    askRemove: ({ name }: Named) => `Disconnect ${name} sign-in?`,
+    removeBody: ({ by }: Named) =>
+      `Devices signed in with ${by} are signed out.`,
+    removeWithPassword: ({ by }: Named) =>
+      `Devices signed in with ${by} are signed out, and the password is deleted.`,
+    cannotRemove: "This cannot be disconnected now",
+    otherWay: ({ by }: Named) =>
+      `You are signed in with ${by}. Sign in another way first to disconnect it.`,
+    signInAgain: "Sign in again",
+    addedRecently:
+      "A method can disconnect others seven days after it was connected.",
+    cannotAdd: "This cannot be connected",
+    notThisAccount: "This cannot be connected to this account",
+    sameEmailAccount: "Sign in to the account made with the same email.",
+    wayElsewhere: ({ name }: Named) =>
+      `Another account uses this ${name} account. Accounts cannot be merged.`,
+    emailElsewhere:
+      "Another account uses this email. Accounts cannot be merged.",
   },
   ko: {
     apple: "Apple로 로그인",
@@ -82,6 +157,19 @@ export const AUTH_WORDS = {
     creating: "만드는 중…",
     ageConfirmed: "만 14세 이상입니다",
     ageUnconfirmed: "만 14세 이상인지 확인해야 계정을 만들 수 있습니다.",
+    appleContinue: "Apple로 계속하기",
+    googleContinue: "Google 계정으로 계속하기",
+    or: "또는",
+    termsBefore: "",
+    terms: "이용약관",
+    termsAfter: "에 동의합니다",
+    termsHref: "/terms/ko",
+    termsUnconfirmed: "이용약관에 동의해야 계정을 만들 수 있습니다.",
+    checkEmail: "이메일 확인",
+    confirm: "확인",
+    existsTitle: "이미 계정이 있습니다",
+    existsBody:
+      "방금 적은 비밀번호로 바꾸고 로그인할까요? 다른 기기는 모두 로그아웃됩니다.",
     name: "이름",
     email: "이메일",
     emailOrUsername: "이메일 또는 사용자 이름",
@@ -123,8 +211,59 @@ export const AUTH_WORDS = {
     keepAccount: "계정 유지",
     keepingAccount: "되돌리는 중…",
     signOut: "로그아웃",
+    oauthCancelled: "로그인을 취소했습니다. 다시 하려면 방법을 고르세요.",
+    oauthFailed:
+      "로그인이 끝나지 않았습니다. 다시 시도하거나 다른 방법을 쓰세요.",
+    tooManySignIns:
+      "이 네트워크에서 로그인을 너무 많이 시작했습니다. 몇 분 뒤에 다시 시도하세요.",
+    haveAccount: "이미 계정이 있나요?",
+    termsNote:
+      "계정을 만들면 {terms}에 동의하게 됩니다. {privacy}도 확인해 주세요.",
+    termsNoteAnother:
+      "새 계정을 만들면 {terms}에 동의하게 됩니다. {privacy}도 확인해 주세요.",
+    privacy: "개인정보 처리방침",
+    privacyHref: "/privacy/ko",
+    knownTitle: "이 이메일로 만든 계정이 있습니다",
+    knownBody: ({ by, name }: Named) =>
+      `${by} 만들었습니다. 로그인하면 ${name}도 함께 쓸 수 있습니다.`,
+    connect: "로그인해서 연결",
+    newAccount: "새 계정 만들기",
+    elsewhereBody: ({ by }: Named) =>
+      `${by} 만든 계정입니다. 로그인한 뒤 비밀번호를 추가할 수 있습니다.`,
+    ways: "로그인 방법",
+    backToSettings: "설정으로 돌아가기",
+    backToWays: "로그인 방법으로 돌아가기",
+    add: "연결",
+    adding: "연결하는 중…",
+    addNamed: ({ name }: Named) => `${name} 연결`,
+    remove: "연결 해제",
+    removing: "해제하는 중…",
+    removeNamed: ({ name }: Named) => `${name} 연결 해제`,
+    added: ({ name }: Named) => `${name} 로그인을 연결했습니다.`,
+    removed: ({ name }: Named) => `${name} 로그인 연결을 해제했습니다.`,
+    onlyWay: "하나뿐인 방법은 연결을 해제할 수 없습니다.",
+    askAdd: ({ name, account }: Named & { account: string }) =>
+      `${account} 계정에 ${name} 로그인을 연결할까요?`,
+    askWhose: ({ name, by, person }: Named & { person: string }) =>
+      `${person}의 ${name} 계정입니다. 다음부터 ${by}도 로그인할 수 있습니다.`,
+    askNameless: ({ by }: Named) => `다음부터 ${by}도 로그인할 수 있습니다.`,
+    addEmail: "이메일 연결",
+    askRemove: ({ name }: Named) => `${name} 로그인 연결을 해제할까요?`,
+    removeBody: ({ by }: Named) => `${by} 로그인한 기기는 로그아웃됩니다.`,
+    removeWithPassword: ({ by }: Named) =>
+      `${by} 로그인한 기기는 로그아웃되고, 비밀번호도 지워집니다.`,
+    cannotRemove: "지금은 연결을 해제할 수 없습니다",
+    otherWay: ({ by }: Named) =>
+      `${by} 로그인한 상태입니다. 다른 방법으로 로그인한 뒤 연결을 해제할 수 있습니다.`,
+    signInAgain: "다시 로그인",
+    addedRecently:
+      "이 방법은 연결한 지 7일이 지나야 다른 방법의 연결을 해제할 수 있습니다.",
+    cannotAdd: "연결할 수 없습니다",
+    notThisAccount: "이 계정에는 연결할 수 없습니다",
+    sameEmailAccount: "같은 이메일로 만든 계정으로 로그인해 주세요.",
+    wayElsewhere: ({ name }: Named) =>
+      `다른 계정에서 쓰는 ${name} 계정입니다. 계정을 합칠 수는 없습니다.`,
+    emailElsewhere:
+      "다른 계정에서 쓰는 이메일입니다. 계정을 합칠 수는 없습니다.",
   },
-} satisfies Record<
-  Locale,
-  Record<string, string | ((value: string) => string)>
->;
+} satisfies Record<Locale, Record<string, unknown>>;

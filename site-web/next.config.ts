@@ -22,10 +22,14 @@ function apiPaths(): string[] {
   return paths;
 }
 
+/** The pages of one browser's sign-in (garam ADR-0462). */
+const OWN_PAGES = ["/register/finish", "/sign-in-methods"];
+
 /**
  * The route of every page under `src/app`, which `sitemap.xml` lists
- * (src/app/sitemap.ts). The site has no page behind a sign-in, so a new
- * page is listed without anyone adding it. A dynamic segment or a slot
+ * (src/app/sitemap.ts), but the pages about a sign-in of the browser's own,
+ * which have nothing to show anybody else. Any other new page is listed
+ * without anyone adding it. A dynamic segment or a slot
  * has no one address to list, and stops the build until it is decided.
  */
 function publicPages(): string[] {
@@ -40,6 +44,7 @@ function publicPages(): string[] {
       // A route group, and the root itself, add nothing to the address.
       return `/${segments.filter((s) => s !== "." && !s.startsWith("(")).join("/")}`;
     })
+    .filter((page) => !OWN_PAGES.includes(page))
     .sort();
 }
 

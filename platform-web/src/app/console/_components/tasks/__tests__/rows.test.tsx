@@ -38,7 +38,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const inbox = () =>
+const inbox = (sole?: boolean) =>
   render(
     <LocaleProvider locale="en">
       <Inbox
@@ -46,6 +46,7 @@ const inbox = () =>
         person={ME}
         initialTab="tasks"
         download="http://site.test/download"
+        sole={sole}
       >
         <p>mail</p>
       </Inbox>
@@ -63,6 +64,19 @@ const asks = {
 
 const row = (title: string) =>
   screen.findByRole("button", { name: new RegExp(title) });
+
+describe("the organization a row names", () => {
+  it.each([
+    ["names it for a person of several", false],
+    ["leaves it out for a person of one", true],
+  ])("%s", async (_name, sole) => {
+    answerTasks([coworkTask({ page: "p-got", title: "Handed to me" })]);
+    inbox(sole);
+
+    const found = await row("Handed to me");
+    expect(found.textContent?.includes("Acme")).toBe(!sole);
+  });
+});
 
 describe("the name a task stands under", () => {
   it("is the doer's for what the person gave, never their own", async () => {

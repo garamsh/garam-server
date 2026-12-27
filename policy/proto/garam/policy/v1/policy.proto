@@ -57,6 +57,19 @@ service PolicyService {
   // newer.
   rpc RollBackPolicy(RollBackPolicyRequest) returns (RollBackPolicyResponse);
 
+  // RenamePolicy gives the policy another name (ADR-0456).
+  rpc RenamePolicy(RenamePolicyRequest) returns (RenamePolicyResponse);
+
+  // DeactivatePolicy makes the policy a draft again, which decides
+  // nothing until it is activated, and keeps its versions (ADR-0456).
+  rpc DeactivatePolicy(DeactivatePolicyRequest) returns (DeactivatePolicyResponse);
+
+  // TestPermissions says what one person or bot is allowed on one
+  // resource, for up to 20 actions, by the stored policies, and with a
+  // draft also with it in force (ADR-0456). It stores no policy, and
+  // every question it answers is recorded, or not answered.
+  rpc TestPermissions(TestPermissionsRequest) returns (TestPermissionsResponse);
+
   // DeletePolicy removes the policy with its versions.
   rpc DeletePolicy(DeletePolicyRequest) returns (DeletePolicyResponse);
 
@@ -398,6 +411,95 @@ message PolicySummary {
   PolicyStatus status = 3;
   int32 default_version = 4;
   PolicyKind kind = 5;
+  // body, updated_at and updated_by are set by ListPolicies alone,
+  // where it is asked for bodies. body is the default version's, and is
+  // absent for a document's access policy and for one the answer has no
+  // room for; GetPolicy reads it.
+  PolicyBody body = 6;
+  // updated_at is when the policy or its versions last changed.
+  google.protobuf.Timestamp updated_at = 7;
+  // updated_by is the default version's created_by.
+  string updated_by = 8;
+}
+
+message RenamePolicyRequest {
+  Subject writer = 1;
+  // org is the organization's GRN.
+  string org = 2;
+  string policy = 3;
+  string name = 4;
+}
+
+message RenamePolicyResponse {}
+
+message DeactivatePolicyRequest {
+  Subject writer = 1;
+  // org is the organization's GRN.
+  string org = 2;
+  string policy = 3;
+}
+
+message DeactivatePolicyResponse {}
+
+// PermissionDraft is a permit or a guardrail that is not stored.
+message PermissionDraft {
+  // kind is POLICY_KIND_GUARDRAIL or POLICY_KIND_PERMIT.
+  PolicyKind kind = 1;
+  string text = 2;
+  // policy is the GRN of the policy whose default version the text
+  // would replace, and empty for a new policy.
+  string policy = 3;
+}
+
+message TestPermissionsRequest {
+  Subject writer = 1;
+  // org is the organization's GRN.
+  string org = 2;
+  // subject is a user or a bot of the organization.
+  Subject subject = 3;
+  Resource resource = 4;
+  // actions are 1 to 20.
+  repeated Action actions = 5;
+  // context is the values of the actions' context keys.
+  map<string, string> context = 6;
+  // draft unset asks of the stored policies alone.
+  PermissionDraft draft = 7;
+}
+
+message TestPermissionsResponse {
+  // problems are why a write would refuse the draft. With any, there
+  // are no answers.
+  repeated PolicyProblem problems = 1;
+  // answers are one for each action, in the order asked.
+  repeated PermissionAnswer answers = 2;
+}
+
+message PermissionAnswer {
+  string action = 1;
+  // needs are the context keys the action declares and the request left
+  // out. With any, nothing is decided.
+  repeated string needs = 2;
+  TrialDecision now = 3;
+  // applied is unset without a draft.
+  TrialDecision applied = 4;
+  // for_owner is as in TryPolicyResponse, its applied unset without a
+  // draft.
+  TrialPair for_owner = 5;
+  // deciding is what `now` rests on, and unset for a writer who does
+  // not hold `iam:policy.read` on the organization.
+  DecidingPolicies deciding = 6;
+}
+
+message DecidingPolicies {
+  // policies are none where `now` is a denial no policy made.
+  repeated DecidingPolicy policies = 1;
+}
+
+message DecidingPolicy {
+  // id is the policy's GRN, or a system policy's identifier.
+  string id = 1;
+  // name is empty for a system policy.
+  string name = 2;
 }
 
 // CreatePolicyRequest names the writer, the organization and the
@@ -606,6 +708,10 @@ message GetPolicyResponse {
 message ListPoliciesRequest {
   Subject writer = 1;
   string org = 2;
+  // bodies asks for what each policy says, when it changed and who
+  // wrote it. An answer with them stays under the size a gRPC client
+  // takes by default.
+  bool bodies = 3;
 }
 
 message ListPoliciesResponse {
@@ -682,7 +788,7 @@ message AuditRecord {
   // resource is the GRN asked about; for a write, the policy's.
   string resource = 9;
   // outcome is `deny`, or `created`, `version-added`, `activated`,
-  // `rolled-back` or `removed`.
+  // `rolled-back`, `removed`, `renamed` or `deactivated`.
   string outcome = 10;
   // policy_ids are the policies of a denial's reasons, with `fault`
   // for a reason that is an evaluation fault; for a write, the
@@ -701,6 +807,11 @@ message AuditRecord {
   // and resource are what was asked about, whose outcome is `tried` and
   // whose policy_ids hold the policy the text would have replaced.
   AuditTrial trial = 16;
+  // name_from and name_to are the names a rename moved a policy between,
+  // set on a `renamed` record alone. name_from is cut at 100 characters,
+  // and both are empty on a rename recorded before they were kept.
+  string name_from = 17;
+  string name_to = 18;
 }
 
 // AuditTrial is who tried and what was decided.
@@ -720,6 +831,9 @@ message ListAuditRecordsRequest {
   int32 page_size = 3;
   // page_token is the previous response's next_page_token.
   string page_token = 4;
+  // policy is the GRN of the one policy whose writes to read, and empty
+  // for every record.
+  string policy = 5;
 }
 
 message ListAuditRecordsResponse {

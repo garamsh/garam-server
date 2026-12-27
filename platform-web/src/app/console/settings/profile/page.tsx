@@ -5,6 +5,7 @@ import {
   DELETE_ACCOUNT_PATH,
   getSession,
   listMySessions,
+  listMySignIns,
   lookupMyDeletion,
   signedInJustNow,
   type Session,
@@ -14,6 +15,8 @@ import { GaramUnreachableError } from "@/lib/garam";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { signInAgainPath } from "@/lib/sign-in-path";
+import { siteUrl } from "@/lib/site-url";
+import { SIGN_IN_METHODS_PATH } from "@garam/platform-sdk-ts/return-path";
 
 import { SettingsScreen } from "../../_components/settings/screen";
 import { DeleteAccount, type Deleting } from "./_components/delete-account";
@@ -50,15 +53,15 @@ async function readDeleting(
   if (!signedInJustNow(sessions)) return null;
   const [deletion, list] = await Promise.all([lookupMyDeletion(), orgs]);
   if (deletion === null) return null;
-  const { nickname, handOver, connections } = deletion;
+  const { nickname, handOver, connections, appleByHand } = deletion;
   // Unread, so what it would cost somebody in one is said.
   const inOrg = list === null || list.length > 0;
-  return { nickname, handOver, connections, inOrg };
+  return { nickname, handOver, connections, appleByHand, inOrg };
 }
 
 /**
- * The signed-in person's own screen: their name and organizations, their
- * sessions, browser and CLI (ADR-0120), newest first, the one this page
+ * The signed-in person's own screen: their name and organizations, how
+ * they sign in, their sessions, browser and CLI (ADR-0120), newest first, the one this page
  * was opened on marked, their password where they have one (ADR-0378),
  * and deleting the account (garam ADR-0420), whose dialog is open where
  * the person comes back from signing in for it. Where that is off, whoever
@@ -68,9 +71,10 @@ export default async function ProfilePage({ searchParams }: Props) {
   const asked = (await searchParams).delete === "1";
   const t = translator(await readLocale());
   const orgs = readOrgs();
-  const [read, session, list] = await Promise.all([
+  const [read, session, ways, list] = await Promise.all([
     listMySessions(),
     getSession(),
+    listMySignIns(),
     orgs,
   ]);
   const user = session.status === "signed-in" ? session.user : undefined;
@@ -80,6 +84,8 @@ export default async function ProfilePage({ searchParams }: Props) {
       <ProfileScreen
         name={user?.nickname}
         organizations={list?.map((org) => org.name)}
+        ways={ways}
+        methods={siteUrl(SIGN_IN_METHODS_PATH)}
         sessions={sessions}
         hasPassword={user?.hasPassword === true}
         closing={

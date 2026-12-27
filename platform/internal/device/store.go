@@ -2,6 +2,7 @@ package device
 
 import (
 	"context"
+	"time"
 
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/remote"
@@ -59,11 +60,39 @@ type Store interface {
 	// that is named has to be that of the sender still, else it is
 	// ErrOtherDevice.
 	PutEnvelope(ctx context.Context, owner grn.GRN, session string, sealed Sealed, judge func(Box) error) error
+	// PutReader keeps hash as that of the one reader token of the phone
+	// id, which session claimed, and answers when it ends.
+	PutReader(
+		ctx context.Context, owner grn.GRN, session string, id remote.Hash, hash string, lasts time.Duration,
+	) (time.Time, error)
+	// CountRead counts one read with the token of hash and answers whose
+	// phone it is and how many reads of this minute it is, which is at
+	// most one past most. A token that reads nothing is ErrReaderOver.
+	CountRead(ctx context.Context, hash string, most int32) (Reader, error)
+	// Woken answers at most most of what waits for owner's device id
+	// that it was to be woken for, the newest first.
+	Woken(ctx context.Context, owner grn.GRN, id remote.Hash, most int32) ([]remote.Envelope, error)
 	Waiting(ctx context.Context, owner grn.GRN, id remote.Hash, after Place, most int32) ([]Waiting, error)
 	// Take deletes each named envelope waiting for id whose held head
 	// match takes for it.
 	Take(ctx context.Context, owner grn.GRN, id remote.Hash, taken []Taken,
 		match func(head remote.Bytes, named Taken) bool) error
+	// PutPush keeps to as where the listed phone id, which did not leave
+	// and which session claimed, is woken.
+	PutPush(ctx context.Context, owner grn.GRN, session string, id remote.Hash, to PushToken) error
+	// DeletePush forgets it, where session is that of id.
+	DeletePush(ctx context.Context, owner grn.GRN, session string, id remote.Hash) error
+	// ClaimPush takes one push of the phone to for the host from, false
+	// where it is not to be woken now.
+	ClaimPush(ctx context.Context, owner grn.GRN, from, to remote.Hash, platforms []Platform,
+		apart time.Duration, mostADay int32) (PushToken, bool, error)
+	// PushWait is how long until apart has passed since the last push of
+	// the phone, and nothing where it has or no token is held.
+	PushWait(ctx context.Context, owner grn.GRN, id remote.Hash, apart time.Duration) (time.Duration, error)
+	// StillWaits is whether an envelope one of from sent waits for to.
+	StillWaits(ctx context.Context, owner grn.GRN, from []remote.Hash, to remote.Hash) (bool, error)
+	// ForgetPush empties the token of that registration and no later one.
+	ForgetPush(ctx context.Context, owner grn.GRN, id remote.Hash, registration string) error
 	Sweep(ctx context.Context) error
 	// Head answers where owner's list stands, or ErrNoList.
 	Head(ctx context.Context, owner grn.GRN) (Head, error)
@@ -76,4 +105,19 @@ type Store interface {
 	// SessionDevice answers the device of owner's that session claimed
 	// and that is listed and did not leave, or ErrOtherDevice.
 	SessionDevice(ctx context.Context, owner grn.GRN, session string) (remote.Hash, error)
+	// OpenStream makes a new stream the one of owner's device id.
+	OpenStream(ctx context.Context, owner grn.GRN, id remote.Hash) (string, error)
+	// BeatStream notes that the stream is heard of, and reports false
+	// where it is no longer its device's.
+	BeatStream(ctx context.Context, owner grn.GRN, id remote.Hash, stream string) (bool, error)
+	// CloseStream ends the stream, where it is still its device's.
+	CloseStream(ctx context.Context, owner grn.GRN, id remote.Hash, stream string) error
+	// Presences answers each device that ever opened a stream.
+	Presences(ctx context.Context, owner grn.GRN) ([]Presence, error)
+	// KeptNumbers answers the last kept number of each listed sender.
+	KeptNumbers(ctx context.Context, owner grn.GRN, id remote.Hash) ([]Kept, error)
+	// Names answers what waits for id, without the bytes.
+	Names(ctx context.Context, owner grn.GRN, id remote.Hash) ([]Named, error)
+	// Read answers one envelope that waits for id.
+	Read(ctx context.Context, owner grn.GRN, id remote.Hash, at Place) (remote.Envelope, bool, error)
 }

@@ -29,9 +29,13 @@ test.describe("Home", () => {
     page,
     signedIn,
   }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}`);
+    const answer = await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
     await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
+    // By the server's answer, not by a page that draws and then moves.
+    expect(answer?.request().redirectedFrom()?.url()).toContain(
+      `/console/orgs/${signedIn.orgSlug}`,
+    );
   });
 
   test("leads from the caller's to-do to the to-do", async ({
@@ -46,7 +50,7 @@ test.describe("Home", () => {
       page.getByRole("heading", { name: signedIn.orgName, exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("list", { name: "Today" })
+      .getByRole("list", { name: "Your turn" })
       .getByRole("link", { name: new RegExp(name) })
       .click();
 
@@ -100,7 +104,7 @@ test.describe("Home", () => {
       await addTodo(signedIn, `Ship ${signedIn.orgSlug}`);
       await useTheme(page, theme);
       await page.goto(`/console/orgs/${signedIn.orgSlug}`);
-      await expect(page.getByRole("list", { name: "Today" })).toBeVisible();
+      await expect(page.getByRole("list", { name: "Your turn" })).toBeVisible();
 
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);

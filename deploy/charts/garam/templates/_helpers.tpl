@@ -471,8 +471,8 @@ list and a pod's volumes list respectively.
             defaultMode: 0440
             sources:
 {{- range .sources }}
-              - secret:
-                  name: {{ .secretName }}
+              - {{ if .configMapName }}configMap{{ else }}secret{{ end }}:
+                  name: {{ default .secretName .configMapName }}
                   items:
                     - key: {{ .key }}
                       path: {{ .key }}
@@ -596,14 +596,15 @@ is refused too, since `| int` would read "soon" as 0.
 The public clients garam's issuer signs in by the authorization code
 with PKCE (garam ADR-0340), rendered on `serve api` beside the issuer
 and only with it: the console, a web client returning to its own
-/auth/callback, and the desktop app, a native client returning to a
-loopback port of 127.0.0.1. With no issuer there is no authorization
+/auth/callback, the desktop app, a native client returning to a
+loopback port of 127.0.0.1, and the phone app, a native client that signs
+a person in from its own screens (ADR-0452). With no issuer there is no authorization
 endpoint, and the console has no way to sign in.
 */}}
 {{- define "garam.identityClientsEnv" -}}
 {{- if .Values.identity.issuer }}
 {{- $console := required "site.consoleUrl is required with identity.issuer: the console signs in as the issuer's web client at <site.consoleUrl>/auth/callback (garam ADR-0340)" .Values.site.consoleUrl }}
-{{- $clients := list (dict "id" "console" "kind" "web" "redirectUris" (list (printf "%s/auth/callback" (trimSuffix "/" $console)))) (dict "id" "desktop" "kind" "native" "redirectUris" (list "http://127.0.0.1/callback")) }}
+{{- $clients := list (dict "id" "console" "kind" "web" "redirectUris" (list (printf "%s/auth/callback" (trimSuffix "/" $console)))) (dict "id" "desktop" "kind" "native" "redirectUris" (list "http://127.0.0.1/callback")) (dict "id" "mobile" "kind" "native" "inApp" true) }}
             # The issuer's public clients (garam ADR-0340).
             - name: GARAM_IDENTITY_CLIENTS
               value: {{ toJson $clients | quote }}

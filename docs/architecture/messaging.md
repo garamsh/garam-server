@@ -286,6 +286,22 @@ The retention above is this domain's own work rather than a schedule a
 deployment carries: the sweep rides the enqueue, so a queue being
 written to is a queue being swept (ADR-0034).
 
+## A chat message sent again
+
+A sender that may not learn whether a send arrived names the message
+with `requestId` before sending it, and sends it again under the name.
+
+- The name is one sender's for one recipient: the same name from
+  another sender, or to another recipient, names another message.
+- Sent again saying and answering the same, the kept message is answered
+  and nothing is written: no unread, no chat turn, no chat brought back
+  from the archive. Saying or answering anything else is refused.
+- The name is kept on the message (`org_messages.request_id`) and goes
+  with it, so no sweep removes names. A send of a name whose message was
+  deleted is a new message.
+- A read tells the name to its sender alone.
+- A send without one is a new message every time.
+
 ## The texts are sealed
 
 What a message says is sealed under the space key of the organization
@@ -304,6 +320,9 @@ for its identifier and bound to its place.
   key that cannot be had answers 503 and spends no attempt.
 - **A key sent again binds the body that was sent first**, compared once
   opened.
+- **The name a send was given is not sealed**
+  (`org_messages.request_id`): the sender's app makes it up for the one
+  message, and it holds none of what was written.
 - Which columns are sealed, and what each is bound to, is stated by the
   list `sealedTables`
   (`platform/internal/document/postgres/resealing.go`), which the pass

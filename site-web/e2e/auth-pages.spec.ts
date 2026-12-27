@@ -7,7 +7,7 @@ import { axeViolations, useTheme } from "./axe";
 const ROUTES = [
   { path: "/", heading: "Make bots on your PC" },
   { path: "/login", heading: "Sign in to garam" },
-  { path: "/register", heading: "Create your garam account" },
+  { path: "/register", heading: "Create an account" },
 ];
 
 test.describe("signed-out pages", () => {
@@ -44,6 +44,7 @@ test.describe("signed-out pages", () => {
       );
       expect(await axeViolations(page)).toEqual([]);
       await page.getByLabel("I am 14 or older").check();
+      await page.getByLabel("I agree to the Terms of Service").check();
       await page.getByRole("button", { name: "Create account" }).click();
 
       const username = page.getByLabel("Username");

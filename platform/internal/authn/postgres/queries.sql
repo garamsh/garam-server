@@ -1,20 +1,27 @@
 -- A session is pruned once nothing it holds is live: its token, and a
--- CLI session's refresh token too (ADR-0120).
--- name: CreateSession :exec
-WITH pruned AS (
+-- CLI session's refresh token too (ADR-0120). One that names the way its
+-- person signed in by holds that way until it is written, and waits for
+-- one that is being taken off: it is made while the account has the way
+-- or not at all.
+-- name: CreateSession :execrows
+WITH way AS (
+    SELECT w.user_grn FROM user_sign_ins w
+    WHERE w.user_grn = @user_grn AND w.kind = sqlc.narg('signed_in_by') FOR KEY SHARE
+), pruned AS (
     DELETE FROM sessions WHERE expires_at <= now()
         AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
 )
-INSERT INTO sessions (token_hash, user_grn, created_at, expires_at)
-VALUES ($1, $2, $3, $4);
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_by)
+SELECT @token_hash, @user_grn, @created_at, @expires_at, sqlc.narg('signed_in_by')
+WHERE sqlc.narg('signed_in_by')::text IS NULL OR EXISTS (SELECT 1 FROM way);
 
 -- name: CreateCLISession :exec
 WITH pruned AS (
     DELETE FROM sessions WHERE expires_at <= now()
         AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
 )
-INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name, refresh_hash, refresh_expires_at)
-VALUES ($1, $2, $3, $4, 'cli', sqlc.narg('name'), $5, $6);
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name, refresh_hash, refresh_expires_at, signed_in_by)
+VALUES ($1, $2, $3, $4, 'cli', sqlc.narg('name'), $5, $6, sqlc.narg('signed_in_by'));
 
 -- Refreshing replaces both tokens of a live CLI session in one write,
 -- so the refresh token it spent buys nothing again.
@@ -30,15 +37,19 @@ RETURNING *;
 -- A device's session is bound to a key (ADR-0362 decision 8): the
 -- refresh token buys the next pair only for a proof by that key, so a
 -- refresh with another key's proof updates no row and spends nothing.
--- name: CreateDeviceSession :exec
-WITH pruned AS (
+-- name: CreateDeviceSession :execrows
+WITH way AS (
+    SELECT w.user_grn FROM user_sign_ins w
+    WHERE w.user_grn = @user_grn AND w.kind = sqlc.narg('signed_in_by') FOR KEY SHARE
+), pruned AS (
     DELETE FROM sessions WHERE expires_at <= now()
         AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
 )
 INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name, refresh_hash, refresh_expires_at,
-                      cnf_jkt, device_name, last_used_at, authenticated_at)
-VALUES ($1, $2, $3, $4, 'cli', sqlc.arg('name'), $5, $6, sqlc.arg('cnf_jkt'), sqlc.narg('device_name'), $3,
-        sqlc.arg('authenticated_at'));
+                      cnf_jkt, device_name, last_used_at, authenticated_at, signed_in_by)
+SELECT @token_hash, @user_grn, @created_at, @expires_at, 'cli', sqlc.arg('name'), @refresh_hash, @refresh_expires_at,
+       sqlc.arg('cnf_jkt'), sqlc.narg('device_name'), @created_at, sqlc.arg('authenticated_at'), sqlc.narg('signed_in_by')
+WHERE sqlc.narg('signed_in_by')::text IS NULL OR EXISTS (SELECT 1 FROM way);
 
 -- name: RefreshDeviceSession :one
 UPDATE sessions
@@ -67,11 +78,13 @@ DELETE FROM sessions WHERE id = (
 -- store refuses it for (garam ADR-0420), and with when its person signed
 -- in: a web client's session was opened from that sign-in, and a
 -- device's from the sign-in its code was issued on, whose time it keeps.
--- One that keeps none reads as of no time.
+-- One that keeps none reads as of no time. The way that sign-in came by
+-- is read the same.
 -- name: GetSession :one
 SELECT sqlc.embed(s),
        coalesce(o.created_at, CASE WHEN s.cnf_jkt IS NULL THEN s.created_at ELSE s.authenticated_at END)::timestamptz
            AS signed_in_at,
+       coalesce(CASE WHEN o.id IS NULL THEN s.signed_in_by ELSE o.signed_in_by END, '')::text AS came_by,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
 WHERE s.token_hash = $1 AND s.expires_at > now();
@@ -83,6 +96,7 @@ WHERE s.token_hash = $1 AND s.expires_at > now();
 SELECT sqlc.embed(s),
        coalesce(o.created_at, CASE WHEN s.cnf_jkt IS NULL THEN s.created_at ELSE s.authenticated_at END)::timestamptz
            AS signed_in_at,
+       coalesce(CASE WHEN o.id IS NULL THEN s.signed_in_by ELSE o.signed_in_by END, '')::text AS came_by,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
 WHERE s.id = $1 AND s.expires_at > now();
@@ -104,21 +118,21 @@ DELETE FROM sessions WHERE id = (
 WITH pruned AS (
     DELETE FROM oauth_states WHERE expires_at <= now()
 )
-INSERT INTO oauth_states (state_hash, expires_at, return_path, age_confirmed)
-SELECT $1, $2, sqlc.narg('return_path'), sqlc.arg('age_confirmed')
+INSERT INTO oauth_states (state_hash, expires_at, return_path, age_confirmed, add_for)
+SELECT $1, $2, sqlc.narg('return_path'), sqlc.arg('age_confirmed'), sqlc.narg('add_for')
 WHERE (SELECT count(*) FROM oauth_states live WHERE live.expires_at > now()) < sqlc.arg('max_live')::bigint;
 
 -- name: ConsumeOAuthState :one
 DELETE FROM oauth_states WHERE state_hash = $1 AND expires_at > now()
-RETURNING return_path, age_confirmed;
+RETURNING return_path, age_confirmed, add_for;
 
 -- name: ReadOAuthState :one
-SELECT return_path, age_confirmed FROM oauth_states WHERE state_hash = $1 AND expires_at > now();
+SELECT return_path, age_confirmed, add_for FROM oauth_states WHERE state_hash = $1 AND expires_at > now();
 
 -- FindSignIn answers the account a way to sign in leads to. An account
 -- with the way's former identifier and no way yet is given this one, by
--- the same statement: of two at once, the second waits and answers the
--- row of the first.
+-- the same statement: of two at once, the second waits and answers none,
+-- and the next statement finds the row of the first.
 -- name: FindSignIn :one
 WITH held AS (
     SELECT s.user_grn FROM user_sign_ins s
@@ -129,19 +143,133 @@ WITH held AS (
     WHERE u.grn = sqlc.narg('former')::text
       AND NOT EXISTS (SELECT 1 FROM held)
       AND NOT EXISTS (SELECT 1 FROM user_sign_ins s WHERE s.user_grn = u.grn)
-    ON CONFLICT (kind, value_hash) DO UPDATE SET user_grn = user_sign_ins.user_grn
+    ON CONFLICT DO NOTHING
     RETURNING user_grn
 )
 SELECT user_grn FROM held UNION ALL SELECT user_grn FROM taken;
 
+-- An account with the way's former identifier and no way yet is the one
+-- it leads to, so no other is made for it. One with another way took this
+-- one off.
 -- name: CreateSignIn :execrows
-INSERT INTO user_sign_ins (kind, value_hash, user_grn, created_at)
-SELECT @kind, @value_hash, @user_grn, now()
-WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sqlc.narg('former')::text)
+INSERT INTO user_sign_ins (kind, value_hash, user_grn, created_at, address_hash, address_relayed)
+SELECT @kind, @value_hash, @user_grn, now(), sqlc.narg('address_hash'), @address_relayed
+WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sqlc.narg('former')::text AND u.grn <> @user_grn
+    AND NOT EXISTS (SELECT 1 FROM user_sign_ins s WHERE s.user_grn = u.grn))
 ON CONFLICT DO NOTHING;
 
--- name: KeepSignInAddress :exec
-INSERT INTO sign_in_addresses (user_grn, address_hash, recorded_at) VALUES ($1, $2, now());
+-- name: RecordSignInAddress :exec
+UPDATE user_sign_ins SET address_hash = sqlc.narg('address_hash'), address_relayed = @address_relayed
+WHERE kind = @kind AND value_hash = @value_hash;
+
+-- How the accounts that have an address are signed in to. An email way is
+-- known by its own hash, whatever wrote it.
+-- name: KindsOfAddress :many
+SELECT DISTINCT kind FROM user_sign_ins
+WHERE address_hash = @address_hash OR (kind = 'email' AND value_hash = @address_hash) ORDER BY kind;
+
+-- name: ListSignIns :many
+SELECT kind, created_at FROM user_sign_ins WHERE user_grn = $1 ORDER BY created_at, kind;
+
+-- Whether an account has the address, by any way, as KindsOfAddress has it.
+-- name: HasAddress :one
+SELECT EXISTS (SELECT 1 FROM user_sign_ins WHERE user_grn = @user_grn
+    AND (address_hash = @address_hash OR (kind = 'email' AND value_hash = @address_hash)));
+
+-- Holds an account while its ways to sign in change, one change after
+-- another, and says whether it is being deleted.
+-- name: LockAccount :one
+SELECT (deletion_requested_at IS NOT NULL)::boolean AS closing FROM users WHERE grn = $1 FOR NO KEY UPDATE;
+
+-- Holds the sign-in a change is made on, so one that ends meanwhile
+-- changes nothing. It is locked after the account and before what goes
+-- with it, as signing out takes them.
+-- name: LockSignIn :one
+SELECT id FROM sessions WHERE id = $1 FOR KEY SHARE;
+
+-- name: SignInOwner :one
+SELECT user_grn FROM user_sign_ins WHERE kind = @kind AND value_hash = @value_hash;
+
+-- name: AddPasswordCredential :execrows
+INSERT INTO password_credentials (user_grn, verifier, created_at, updated_at)
+VALUES (@user_grn, @verifier, now(), now()) ON CONFLICT DO NOTHING;
+
+-- name: DeleteSignIn :exec
+DELETE FROM user_sign_ins WHERE user_grn = @user_grn AND kind = @kind;
+
+-- A password belongs to the ways that ask for one.
+-- name: DeleteUnusedPassword :exec
+DELETE FROM password_credentials p WHERE p.user_grn = @user_grn
+  AND NOT EXISTS (SELECT 1 FROM user_sign_ins s WHERE s.user_grn = p.user_grn AND s.kind IN ('username', 'email'));
+
+-- What a taken-off way opened ends in statements of their own, after the
+-- way is gone, so each sees what was made while it was being taken. An
+-- approval comes first: a device that redeems it meanwhile is waited for,
+-- and its session ended after. A session is ended by its sign-in, and
+-- what a web client opened from it goes with it. With until, what was
+-- signed in to later stays.
+-- name: EndApprovalsOfWay :exec
+DELETE FROM device_authorizations
+WHERE user_grn = @user_grn AND (signed_in_by IS NULL OR signed_in_by = @kind::text)
+  AND (sqlc.narg('until')::timestamptz IS NULL OR decided_at <= sqlc.narg('until'));
+
+-- name: EndSessionsOfWay :exec
+DELETE FROM sessions
+WHERE user_grn = @user_grn AND signed_in_from IS NULL
+  AND (signed_in_by IS NULL OR signed_in_by = @kind::text)
+  AND (sqlc.narg('until')::timestamptz IS NULL OR coalesce(authenticated_at, created_at) <= sqlc.narg('until'));
+
+-- Preview sessions name the user and no sign-in, so all of them go.
+-- name: EndPreviews :exec
+DELETE FROM preview_sessions
+WHERE user_grn = @user_grn AND (sqlc.narg('until')::timestamptz IS NULL OR created_at <= sqlc.narg('until'));
+
+-- What was proven by a way up to a time and still waits for its person.
+-- name: DropHeldOfWay :exec
+DELETE FROM held_sign_ins WHERE kind = @kind AND value_hash = @value_hash
+  AND expires_at - make_interval(secs => @ttl_seconds::float8) <= @until::timestamptz;
+
+-- name: RecordSignInChange :exec
+INSERT INTO audit_account_events (subject_grn, change, sign_in_kind)
+VALUES (@subject_grn, @change, @kind::text);
+
+-- The changes to an account's ways to sign in, the newest first. One that
+-- 000247's way down left without its kind names no way.
+-- name: SignInChanges :many
+SELECT change, sign_in_kind::text AS kind, recorded_at FROM audit_account_events
+WHERE subject_grn = @subject_grn AND change IN ('sign_in_added', 'sign_in_removed')
+  AND sign_in_kind IS NOT NULL AND recorded_at > now() - make_interval(secs => @within_seconds::float8)
+ORDER BY recorded_at DESC, id DESC;
+
+-- name: PruneHeldSignIns :exec
+DELETE FROM held_sign_ins WHERE token_hash IN (
+    SELECT lapsed.token_hash FROM held_sign_ins lapsed WHERE lapsed.expires_at <= now() FOR UPDATE SKIP LOCKED);
+
+-- name: HoldSignIn :exec
+INSERT INTO held_sign_ins (token_hash, kind, value_hash, former_grn, nickname, address_hash, address_relayed,
+                           address_vouched, return_path, add_for, expires_at)
+VALUES (@token_hash, @kind, @value_hash, sqlc.narg('former_grn'), @nickname, sqlc.narg('address_hash'), @address_relayed,
+        @address_vouched, @return_path, sqlc.narg('add_for'), now() + make_interval(secs => @ttl_seconds::float8));
+
+-- name: GetHeldSignIn :one
+SELECT * FROM held_sign_ins WHERE token_hash = $1 AND expires_at > now();
+
+-- Of two that use one held sign-in at once, the second waits and finds
+-- none, or finds it where the first gave it back.
+-- name: SpendHeldSignIn :execrows
+DELETE FROM held_sign_ins WHERE token_hash = $1 AND expires_at > now();
+
+-- name: PruneSignInGrants :exec
+DELETE FROM sign_in_grants WHERE session_id IN (
+    SELECT lapsed.session_id FROM sign_in_grants lapsed WHERE lapsed.expires_at <= now() FOR UPDATE SKIP LOCKED);
+
+-- name: KeepSignInGrant :exec
+INSERT INTO sign_in_grants (session_id, sealed_token, expires_at)
+SELECT s.id, @sealed_token, now() + make_interval(secs => @ttl_seconds::float8) FROM sessions s WHERE s.token_hash = @token_hash;
+
+-- name: GetSignInGrant :one
+SELECT g.sealed_token, s.token_hash FROM sign_in_grants g JOIN sessions s ON s.id = g.session_id
+WHERE g.session_id = $1 AND g.expires_at > now();
 
 -- name: CreatePasswordCredential :exec
 INSERT INTO password_credentials (user_grn, verifier, created_at, updated_at)
@@ -247,14 +375,21 @@ INSERT INTO device_authorizations
 SELECT $1, $2, sqlc.narg('client_name'), $3, now(), now() + make_interval(secs => sqlc.arg('ttl_seconds')::double precision)
 WHERE (SELECT count(*) FROM device_authorizations live WHERE live.expires_at > now()) < sqlc.arg('max_live')::bigint;
 
--- A code is decided once, while it is live.
+-- A code is decided once, while it is live, and by a person whose way in
+-- is still theirs, as CreateSession has it. The session it opens is one
+-- of that way.
 -- name: DecideDeviceAuthorization :execrows
+WITH way AS (
+    SELECT w.user_grn FROM user_sign_ins w
+    WHERE w.user_grn = @user_grn AND w.kind = sqlc.narg('signed_in_by') FOR KEY SHARE
+)
 UPDATE device_authorizations
-SET decision = $2, user_grn = $3, decided_at = now()
-WHERE user_code_hash = $1 AND decision IS NULL AND expires_at > now();
+SET decision = @decision, user_grn = @user_grn, decided_at = now(), signed_in_by = sqlc.narg('signed_in_by')
+WHERE user_code_hash = @user_code_hash AND decision IS NULL AND expires_at > now()
+  AND (sqlc.narg('signed_in_by')::text IS NULL OR EXISTS (SELECT 1 FROM way));
 
 -- name: LockDeviceAuthorization :one
-SELECT device_code_hash, client_name, interval_seconds, decision, user_grn,
+SELECT device_code_hash, client_name, interval_seconds, decision, user_grn, signed_in_by,
        expires_at <= clock_timestamp() AS expired,
        (last_polled_at IS NOT NULL
         AND clock_timestamp() < last_polled_at + make_interval(secs => interval_seconds::double precision)) AS too_early
@@ -293,7 +428,7 @@ WITH spent AS (
     RETURNING session_id, client_id, redirect_uri, code_challenge, nonce, scope
 )
 SELECT spent.session_id, spent.client_id, spent.redirect_uri, spent.code_challenge, spent.nonce, spent.scope,
-       s.user_grn, s.created_at AS signed_in_at
+       s.user_grn, s.created_at AS signed_in_at, s.signed_in_by
 FROM spent JOIN sessions s ON s.id = spent.session_id
 WHERE s.expires_at > now();
 
@@ -380,17 +515,33 @@ SELECT user_grn, 'password_reset' FROM changed;
 
 -- A session made by a password holds the verifier that was checked until
 -- it is written, and waits for one that is being replaced: it is made
--- under the password there is or not at all.
+-- under the password there is or not at all. So it does with the way the
+-- password was typed for.
 -- name: CreateSessionByPassword :execrows
 WITH held AS (
-    SELECT p.user_grn FROM password_credentials p
-    WHERE p.user_grn = @user_grn AND p.verifier = @held FOR SHARE
+    SELECT p.user_grn FROM password_credentials p JOIN user_sign_ins w ON w.user_grn = p.user_grn
+    WHERE p.user_grn = @user_grn AND p.verifier = @held AND w.kind = sqlc.arg('signed_in_by')::text FOR SHARE
 ), pruned AS (
     DELETE FROM sessions WHERE expires_at <= now()
         AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
 )
-INSERT INTO sessions (token_hash, user_grn, created_at, expires_at)
-SELECT @token_hash, held.user_grn, @created_at, @expires_at FROM held;
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_by)
+SELECT @token_hash, held.user_grn, @created_at, @expires_at, sqlc.arg('signed_in_by')::text FROM held;
+
+-- CreateSessionByPassword for a device session in garam's own app.
+-- name: CreateDeviceSessionByPassword :execrows
+WITH held AS (
+    SELECT p.user_grn FROM password_credentials p JOIN user_sign_ins w ON w.user_grn = p.user_grn
+    WHERE p.user_grn = @user_grn AND p.verifier = @held AND w.kind = sqlc.arg('signed_in_by')::text FOR SHARE
+), pruned AS (
+    DELETE FROM sessions WHERE expires_at <= now()
+        AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
+)
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name, refresh_hash, refresh_expires_at,
+                      cnf_jkt, device_name, last_used_at, authenticated_at, signed_in_by)
+SELECT @token_hash, held.user_grn, @created_at, @expires_at, 'cli', sqlc.arg('name'), @refresh_hash,
+       @refresh_expires_at, sqlc.arg('cnf_jkt'), sqlc.narg('device_name'), @created_at, @created_at,
+       sqlc.arg('signed_in_by')::text FROM held;
 
 -- name: IsKnownBrowser :one
 SELECT EXISTS (SELECT 1 FROM known_browsers

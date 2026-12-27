@@ -222,6 +222,7 @@ updates:
   - package-ecosystem: "gomod"
     directories:
       - "/lib/policy-sdk-go"
+      - "/deploy/charts/tools"
     schedule:
       interval: "weekly"
     groups:

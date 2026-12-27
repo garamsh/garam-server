@@ -3,6 +3,7 @@ import { ordering } from "./api/cowork-order";
 import * as taskReads from "./api/cowork-tasks-reads";
 import * as coworkWrites from "./api/cowork-writes";
 import * as seatWrites from "./api/seat-port";
+import * as ruleWrites from "./api/permission-port";
 import * as libraryWrites from "./api/skill-library";
 import * as skillWrites from "./api/skill-port";
 import * as teamWrites from "./api/team-port";
@@ -11,10 +12,6 @@ export {
   acceptInvitation,
   type AcceptInvitationState,
 } from "./api/accept-invitation";
-export {
-  activatePolicy,
-  type ActivatePolicyState,
-} from "./api/activate-policy";
 export {
   createInstance,
   type CreateInstanceState,
@@ -118,15 +115,8 @@ export {
   deleteOperator,
   type DeleteOperatorState,
 } from "./api/delete-operator";
-export { deletePolicy, type DeletePolicyState } from "./api/delete-policy";
 export { checkPolicy } from "./api/check-policy";
-export { layOutPolicies } from "./api/lay-out-policies";
 export { tryPolicy } from "./api/try-policy";
-export { createPolicy, type CreatePolicyState } from "./api/create-policy";
-export {
-  createPolicyVersion,
-  type CreatePolicyVersionState,
-} from "./api/create-policy-version";
 export { deleteProject, type DeleteProjectState } from "./api/delete-project";
 export {
   issueOperatorKey,
@@ -160,10 +150,6 @@ export {
   type RevokeOperatorKeyState,
 } from "./api/revoke-operator-key";
 export {
-  rollbackPolicy,
-  type RollbackPolicyState,
-} from "./api/rollback-policy";
-export {
   searchOrgObjects,
   type FoundKind,
   type FoundObject,
@@ -192,6 +178,7 @@ export {
   markChatRead,
   postChatMessage,
   setChatSettings,
+  type ChatPostState,
 } from "./api/chat-writes";
 export { sendOrgMail, type OrgMailState } from "./api/org-mail-writes";
 export {
@@ -255,11 +242,18 @@ export {
   readAbouts,
   readTeamsScreen,
   readNotifications,
+  readRule,
+  readRuleNames,
+  readRules,
   readSkill,
   readSkillMembers,
   readSkills,
   readSkillTeams,
   readSkillVersion,
+  readSkillLibrary,
+  readLibraryOrgs,
+  readBotSkills,
+  readSkillText,
 } from "./api/cowork-reads";
 export { type Newest } from "./api/newest-message";
 export {
@@ -310,12 +304,6 @@ export {
   type SeatAnswer,
   type SeatLetter,
 } from "./api/seat-port";
-export {
-  readBotSkills,
-  readLibraryOrgs,
-  readSkillLibrary,
-  readSkillText,
-} from "./api/skill-library";
 export { type SkillAnswer } from "./api/skill-port";
 
 // The seats' and the teams' writes, and the mark of notices: each holds
@@ -343,3 +331,11 @@ export const {
 export const { applySkill, changeSkill, createSkill, removeSkill } =
   ordering(skillWrites);
 export const { addPublicSkill, writeSkill } = ordering(libraryWrites);
+export const {
+  activateRule,
+  createRule,
+  makeRuleVersionCurrent,
+  removeRule,
+  saveRuleVersion,
+} = ordering(ruleWrites);
+export { type PermissionAnswer } from "./api/permission-port";

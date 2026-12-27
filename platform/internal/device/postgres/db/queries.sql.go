@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const beatStream = `-- name: BeatStream :execrows
+UPDATE remote_streams SET heard_at = now()
+WHERE owner_grn = $1 AND device_id = $2 AND stream_id::text = $3::text AND open
+`
+
+type BeatStreamParams struct {
+	OwnerGrn string
+	DeviceID []byte
+	StreamID string
+}
+
+func (q *Queries) BeatStream(ctx context.Context, arg BeatStreamParams) (int64, error) {
+	result, err := q.db.Exec(ctx, beatStream, arg.OwnerGrn, arg.DeviceID, arg.StreamID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const beginApproval = `-- name: BeginApproval :one
 INSERT INTO remote_approvals (owner_grn, approval_id, way, expires_at)
 VALUES ($1, $2, $3, now() + interval '2 minutes')
@@ -65,6 +84,115 @@ func (q *Queries) ClaimDevice(ctx context.Context, arg ClaimDeviceParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const claimPush = `-- name: ClaimPush :one
+UPDATE remote_push_tokens p SET asked_at = now(), day = current_date,
+    asked_that_day = CASE WHEN p.day = current_date THEN p.asked_that_day + 1 ELSE 1 END
+FROM remote_devices d
+JOIN sessions s ON s.id = d.session_id
+JOIN users u ON u.grn = d.owner_grn
+JOIN remote_devices h ON h.owner_grn = d.owner_grn
+WHERE p.owner_grn = $1 AND p.device_id = $2
+    AND d.owner_grn = p.owner_grn AND d.device_id = p.device_id
+    AND d.kind = 'phone'
+    AND h.device_id = $3 AND h.role IN ('host', 'both') AND h.removed_sequence IS NULL
+    AND (s.expires_at > now() OR s.refresh_expires_at > now()) AND u.deletion_requested_at IS NULL
+    AND p.token IS NOT NULL AND p.platform = ANY($4::text[])
+    AND NOT EXISTS (SELECT 1 FROM remote_streams r
+        WHERE r.owner_grn = p.owner_grn AND r.device_id = p.device_id AND r.open
+            AND r.heard_at > now() - interval '90 seconds')
+    AND (p.asked_at IS NULL OR p.asked_at <= now() - make_interval(secs => $5::int))
+    AND (p.day IS DISTINCT FROM current_date OR p.asked_that_day < $6::int)
+RETURNING p.platform, p.token, p.language, p.registration::text AS registration
+`
+
+type ClaimPushParams struct {
+	OwnerGrn     string
+	DeviceID     []byte
+	FromID       []byte
+	Platforms    []string
+	ApartSeconds int32
+	MostADay     int32
+}
+
+type ClaimPushRow struct {
+	Platform     string
+	Token        pgtype.Text
+	Language     string
+	Registration string
+}
+
+// Takes one push of a phone, where a host of its list asks, its session
+// can still be used, no stream of it is open and neither bound is met. One
+// statement, so that two processes take it once.
+func (q *Queries) ClaimPush(ctx context.Context, arg ClaimPushParams) (ClaimPushRow, error) {
+	row := q.db.QueryRow(ctx, claimPush,
+		arg.OwnerGrn,
+		arg.DeviceID,
+		arg.FromID,
+		arg.Platforms,
+		arg.ApartSeconds,
+		arg.MostADay,
+	)
+	var i ClaimPushRow
+	err := row.Scan(
+		&i.Platform,
+		&i.Token,
+		&i.Language,
+		&i.Registration,
+	)
+	return i, err
+}
+
+const closeStream = `-- name: CloseStream :exec
+UPDATE remote_streams SET open = false, heard_at = now()
+WHERE owner_grn = $1 AND device_id = $2 AND stream_id::text = $3::text
+`
+
+type CloseStreamParams struct {
+	OwnerGrn string
+	DeviceID []byte
+	StreamID string
+}
+
+func (q *Queries) CloseStream(ctx context.Context, arg CloseStreamParams) error {
+	_, err := q.db.Exec(ctx, closeStream, arg.OwnerGrn, arg.DeviceID, arg.StreamID)
+	return err
+}
+
+const countRead = `-- name: CountRead :one
+UPDATE remote_reader_tokens t SET
+    window_at = CASE WHEN t.window_at > now() - interval '1 minute' THEN t.window_at ELSE now() END,
+    reads = CASE WHEN t.window_at > now() - interval '1 minute' THEN LEAST(t.reads, $1::integer) + 1 ELSE 1 END
+FROM remote_devices d
+JOIN sessions s ON s.id = d.session_id
+JOIN users u ON u.grn = d.owner_grn
+WHERE t.token_hash = $2 AND t.expires_at > now()
+    AND d.owner_grn = t.owner_grn AND d.device_id = t.device_id
+    AND (s.expires_at > now() OR s.refresh_expires_at > now()) AND u.deletion_requested_at IS NULL
+RETURNING t.owner_grn, t.device_id, t.reads
+`
+
+type CountReadParams struct {
+	Most      int32
+	TokenHash string
+}
+
+type CountReadRow struct {
+	OwnerGrn string
+	DeviceID []byte
+	Reads    int32
+}
+
+// Counts one read with a token, where the token has not ended, the
+// session of its phone can still be used and its account is not
+// closing. The count stops one past the bound.
+func (q *Queries) CountRead(ctx context.Context, arg CountReadParams) (CountReadRow, error) {
+	row := q.db.QueryRow(ctx, countRead, arg.Most, arg.TokenHash)
+	var i CountReadRow
+	err := row.Scan(&i.OwnerGrn, &i.DeviceID, &i.Reads)
+	return i, err
 }
 
 const countWaiting = `-- name: CountWaiting :one
@@ -185,6 +313,22 @@ func (q *Queries) DeleteList(ctx context.Context, ownerGrn string) error {
 	return err
 }
 
+const deletePushToken = `-- name: DeletePushToken :exec
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL, registration = gen_random_uuid()
+WHERE owner_grn = $1 AND device_id = $2
+`
+
+type DeletePushTokenParams struct {
+	OwnerGrn string
+	DeviceID []byte
+}
+
+// The row stays for what it counts of the pushes.
+func (q *Queries) DeletePushToken(ctx context.Context, arg DeletePushTokenParams) error {
+	_, err := q.db.Exec(ctx, deletePushToken, arg.OwnerGrn, arg.DeviceID)
+	return err
+}
+
 const deleteWaiting = `-- name: DeleteWaiting :exec
 DELETE FROM remote_envelopes WHERE owner_grn = $1 AND (recipient_id = $2 OR sender_id = $2)
 `
@@ -278,6 +422,22 @@ func (q *Queries) EndedHeadBytes(ctx context.Context, arg EndedHeadBytesParams) 
 	var i EndedHeadBytesRow
 	err := row.Scan(&i.AccountBytes, &i.SenderBytes)
 	return i, err
+}
+
+const forgetPushToken = `-- name: ForgetPushToken :exec
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL
+WHERE owner_grn = $1 AND device_id = $2 AND registration::text = $3::text
+`
+
+type ForgetPushTokenParams struct {
+	OwnerGrn     string
+	DeviceID     []byte
+	Registration string
+}
+
+func (q *Queries) ForgetPushToken(ctx context.Context, arg ForgetPushTokenParams) error {
+	_, err := q.db.Exec(ctx, forgetPushToken, arg.OwnerGrn, arg.DeviceID, arg.Registration)
+	return err
 }
 
 const getDevice = `-- name: GetDevice :one
@@ -657,6 +817,57 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 	return items, nil
 }
 
+const listEnvelopeNames = `-- name: ListEnvelopeNames :many
+SELECT sender_id, class, number,
+    (ciphertext IS NULL OR coalesce(ends_at <= now(), false))::boolean AS ended,
+    sha256(head)::bytea AS head_hash
+FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2
+    AND (class = 'kept' OR ends_at IS NULL OR ends_at > now())
+ORDER BY sender_id, class, number
+`
+
+type ListEnvelopeNamesParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+}
+
+type ListEnvelopeNamesRow struct {
+	SenderID []byte
+	Class    string
+	Number   int64
+	Ended    bool
+	HeadHash []byte
+}
+
+// What waits without its bytes. The ciphertext is not read: the head
+// signs its hash.
+func (q *Queries) ListEnvelopeNames(ctx context.Context, arg ListEnvelopeNamesParams) ([]ListEnvelopeNamesRow, error) {
+	rows, err := q.db.Query(ctx, listEnvelopeNames, arg.OwnerGrn, arg.RecipientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEnvelopeNamesRow
+	for rows.Next() {
+		var i ListEnvelopeNamesRow
+		if err := rows.Scan(
+			&i.SenderID,
+			&i.Class,
+			&i.Number,
+			&i.Ended,
+			&i.HeadHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEnvelopes = `-- name: ListEnvelopes :many
 SELECT sender_id, class, number, head, signature,
     (CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END)::bytea AS ciphertext
@@ -723,6 +934,45 @@ func (q *Queries) ListEnvelopes(ctx context.Context, arg ListEnvelopesParams) ([
 	return items, nil
 }
 
+const listKeptNumbers = `-- name: ListKeptNumbers :many
+SELECT k.sender_id, k.number FROM remote_kept_numbers k
+JOIN remote_devices d ON d.owner_grn = k.owner_grn AND d.device_id = k.sender_id AND d.removed_sequence IS NULL
+WHERE k.owner_grn = $1 AND k.recipient_id = $2
+    AND NOT EXISTS (SELECT 1 FROM remote_leavings l
+        WHERE l.owner_grn = d.owner_grn AND l.device_id = d.device_id AND l.released_at IS NOT NULL)
+ORDER BY k.sender_id
+`
+
+type ListKeptNumbersParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+}
+
+type ListKeptNumbersRow struct {
+	SenderID []byte
+	Number   int64
+}
+
+func (q *Queries) ListKeptNumbers(ctx context.Context, arg ListKeptNumbersParams) ([]ListKeptNumbersRow, error) {
+	rows, err := q.db.Query(ctx, listKeptNumbers, arg.OwnerGrn, arg.RecipientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListKeptNumbersRow
+	for rows.Next() {
+		var i ListKeptNumbersRow
+		if err := rows.Scan(&i.SenderID, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReleasedLeavings = `-- name: ListReleasedLeavings :many
 SELECT l.document, l.signature FROM remote_leavings l
 JOIN remote_devices d ON d.owner_grn = l.owner_grn AND d.device_id = l.device_id
@@ -745,6 +995,78 @@ func (q *Queries) ListReleasedLeavings(ctx context.Context, ownerGrn string) ([]
 	for rows.Next() {
 		var i ListReleasedLeavingsRow
 		if err := rows.Scan(&i.Document, &i.Signature); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStreams = `-- name: ListStreams :many
+SELECT device_id, (open AND heard_at > now() - interval '90 seconds')::boolean AS connected, heard_at
+FROM remote_streams WHERE owner_grn = $1
+`
+
+type ListStreamsRow struct {
+	DeviceID  []byte
+	Connected bool
+	HeardAt   pgtype.Timestamptz
+}
+
+func (q *Queries) ListStreams(ctx context.Context, ownerGrn string) ([]ListStreamsRow, error) {
+	rows, err := q.db.Query(ctx, listStreams, ownerGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStreamsRow
+	for rows.Next() {
+		var i ListStreamsRow
+		if err := rows.Scan(&i.DeviceID, &i.Connected, &i.HeardAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWoken = `-- name: ListWoken :many
+SELECT head, signature, ciphertext FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND class = 'kept'
+    AND woken_at IS NOT NULL AND ciphertext IS NOT NULL AND ends_at > now()
+ORDER BY woken_at DESC, sender_id, number DESC
+LIMIT $3
+`
+
+type ListWokenParams struct {
+	OwnerGrn string
+	DeviceID []byte
+	Most     int32
+}
+
+type ListWokenRow struct {
+	Head       []byte
+	Signature  []byte
+	Ciphertext []byte
+}
+
+// What waits for a phone that it was to be woken for, the newest first.
+func (q *Queries) ListWoken(ctx context.Context, arg ListWokenParams) ([]ListWokenRow, error) {
+	rows, err := q.db.Query(ctx, listWoken, arg.OwnerGrn, arg.DeviceID, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWokenRow
+	for rows.Next() {
+		var i ListWokenRow
+		if err := rows.Scan(&i.Head, &i.Signature, &i.Ciphertext); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -801,6 +1123,57 @@ func (q *Queries) LockOpenApproval(ctx context.Context, arg LockOpenApprovalPara
 	return i, err
 }
 
+const lockPushRows = `-- name: LockPushRows :many
+SELECT device_id FROM remote_push_tokens
+WHERE (platform = $1 AND token_hash = sha256(convert_to($2::text, 'UTF8')))
+    OR (owner_grn = $3 AND device_id = $4)
+ORDER BY owner_grn, device_id
+FOR UPDATE
+`
+
+type LockPushRowsParams struct {
+	Platform string
+	Token    string
+	OwnerGrn string
+	DeviceID []byte
+}
+
+// The rows a registration writes: the device's own and whichever holds the
+// token.
+func (q *Queries) LockPushRows(ctx context.Context, arg LockPushRowsParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, lockPushRows,
+		arg.Platform,
+		arg.Token,
+		arg.OwnerGrn,
+		arg.DeviceID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var device_id []byte
+		if err := rows.Scan(&device_id); err != nil {
+			return nil, err
+		}
+		items = append(items, device_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockPushToken = `-- name: LockPushToken :exec
+SELECT pg_advisory_xact_lock(hashtextextended('remote push ' || $1::text, 0))
+`
+
+func (q *Queries) LockPushToken(ctx context.Context, token string) error {
+	_, err := q.db.Exec(ctx, lockPushToken, token)
+	return err
+}
+
 const moveHead = `-- name: MoveHead :exec
 UPDATE remote_lists SET sequence = $2, hash = $3 WHERE owner_grn = $1
 `
@@ -816,11 +1189,55 @@ func (q *Queries) MoveHead(ctx context.Context, arg MoveHeadParams) error {
 	return err
 }
 
+const openStream = `-- name: OpenStream :one
+INSERT INTO remote_streams (owner_grn, device_id, stream_id, open, heard_at)
+VALUES ($1, $2, gen_random_uuid(), true, now())
+ON CONFLICT (owner_grn, device_id)
+DO UPDATE SET stream_id = EXCLUDED.stream_id, open = true, heard_at = now()
+RETURNING stream_id::text
+`
+
+type OpenStreamParams struct {
+	OwnerGrn string
+	DeviceID []byte
+}
+
+// A new stream takes the place of the one before.
+func (q *Queries) OpenStream(ctx context.Context, arg OpenStreamParams) (string, error) {
+	row := q.db.QueryRow(ctx, openStream, arg.OwnerGrn, arg.DeviceID)
+	var stream_id string
+	err := row.Scan(&stream_id)
+	return stream_id, err
+}
+
+const pushWait = `-- name: PushWait :one
+SELECT ceil(extract(epoch FROM asked_at + make_interval(secs => $1::int) - now()) * 1000)::bigint AS left_ms
+FROM remote_push_tokens
+WHERE owner_grn = $2 AND device_id = $3 AND token IS NOT NULL
+    AND asked_at > now() - make_interval(secs => $1::int)
+`
+
+type PushWaitParams struct {
+	ApartSeconds int32
+	OwnerGrn     string
+	DeviceID     []byte
+}
+
+// How many milliseconds are left of the bound between two pushes.
+func (q *Queries) PushWait(ctx context.Context, arg PushWaitParams) (int64, error) {
+	row := q.db.QueryRow(ctx, pushWait, arg.ApartSeconds, arg.OwnerGrn, arg.DeviceID)
+	var left_ms int64
+	err := row.Scan(&left_ms)
+	return left_ms, err
+}
+
 const putEnvelope = `-- name: PutEnvelope :exec
-INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext, woken_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    CASE WHEN $10::boolean THEN now() END)
 ON CONFLICT (owner_grn, recipient_id, sender_id, class, number) DO UPDATE SET ends_at = excluded.ends_at,
-    head = excluded.head, signature = excluded.signature, ciphertext = excluded.ciphertext
+    head = excluded.head, signature = excluded.signature, ciphertext = excluded.ciphertext,
+    woken_at = excluded.woken_at
 `
 
 type PutEnvelopeParams struct {
@@ -833,6 +1250,7 @@ type PutEnvelopeParams struct {
 	Head        []byte
 	Signature   []byte
 	Ciphertext  []byte
+	Wake        bool
 }
 
 func (q *Queries) PutEnvelope(ctx context.Context, arg PutEnvelopeParams) error {
@@ -846,6 +1264,7 @@ func (q *Queries) PutEnvelope(ctx context.Context, arg PutEnvelopeParams) error 
 		arg.Head,
 		arg.Signature,
 		arg.Ciphertext,
+		arg.Wake,
 	)
 	return err
 }
@@ -899,6 +1318,98 @@ func (q *Queries) PutLeaving(ctx context.Context, arg PutLeavingParams) error {
 		arg.Released,
 	)
 	return err
+}
+
+const putPushToken = `-- name: PutPushToken :exec
+INSERT INTO remote_push_tokens (owner_grn, device_id, platform, token, token_hash, language, registration)
+VALUES ($1, $2, $3, $4::text, sha256(convert_to($4::text, 'UTF8')), $5,
+    gen_random_uuid())
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET platform = excluded.platform, token = excluded.token,
+    token_hash = excluded.token_hash, language = excluded.language, registration = excluded.registration
+`
+
+type PutPushTokenParams struct {
+	OwnerGrn string
+	DeviceID []byte
+	Platform string
+	Token    string
+	Language string
+}
+
+// A registration keeps what was asked of the device before it.
+func (q *Queries) PutPushToken(ctx context.Context, arg PutPushTokenParams) error {
+	_, err := q.db.Exec(ctx, putPushToken,
+		arg.OwnerGrn,
+		arg.DeviceID,
+		arg.Platform,
+		arg.Token,
+		arg.Language,
+	)
+	return err
+}
+
+const putReaderToken = `-- name: PutReaderToken :one
+INSERT INTO remote_reader_tokens (owner_grn, device_id, token_hash, expires_at)
+VALUES ($1, $2, $3, now() + make_interval(secs => $4::integer))
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at
+RETURNING expires_at
+`
+
+type PutReaderTokenParams struct {
+	OwnerGrn     string
+	DeviceID     []byte
+	TokenHash    string
+	LastsSeconds int32
+}
+
+// A new token ends the one before. How often the phone was read for
+// stays.
+func (q *Queries) PutReaderToken(ctx context.Context, arg PutReaderTokenParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, putReaderToken,
+		arg.OwnerGrn,
+		arg.DeviceID,
+		arg.TokenHash,
+		arg.LastsSeconds,
+	)
+	var expires_at pgtype.Timestamptz
+	err := row.Scan(&expires_at)
+	return expires_at, err
+}
+
+const readEnvelope = `-- name: ReadEnvelope :one
+SELECT head, signature,
+    (CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END)::bytea AS ciphertext
+FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3
+    AND class = $4 AND number = $5
+    AND (class = 'kept' OR ends_at IS NULL OR ends_at > now())
+`
+
+type ReadEnvelopeParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+	SenderID    []byte
+	Class       string
+	Number      int64
+}
+
+type ReadEnvelopeRow struct {
+	Head       []byte
+	Signature  []byte
+	Ciphertext []byte
+}
+
+func (q *Queries) ReadEnvelope(ctx context.Context, arg ReadEnvelopeParams) (ReadEnvelopeRow, error) {
+	row := q.db.QueryRow(ctx, readEnvelope,
+		arg.OwnerGrn,
+		arg.RecipientID,
+		arg.SenderID,
+		arg.Class,
+		arg.Number,
+	)
+	var i ReadEnvelopeRow
+	err := row.Scan(&i.Head, &i.Signature, &i.Ciphertext)
+	return i, err
 }
 
 const removeDevice = `-- name: RemoveDevice :execrows
@@ -969,6 +1480,25 @@ func (q *Queries) SetApprovalParts(ctx context.Context, arg SetApprovalPartsPara
 	return err
 }
 
+const stillWaits = `-- name: StillWaits :one
+SELECT EXISTS (SELECT 1 FROM remote_envelopes
+    WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = ANY($3::bytea[])
+        AND (class = 'kept' OR ends_at IS NULL OR ends_at > now()))
+`
+
+type StillWaitsParams struct {
+	OwnerGrn string
+	DeviceID []byte
+	Senders  [][]byte
+}
+
+func (q *Queries) StillWaits(ctx context.Context, arg StillWaitsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, stillWaits, arg.OwnerGrn, arg.DeviceID, arg.Senders)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const sweepApprovals = `-- name: SweepApprovals :exec
 DELETE FROM remote_approvals WHERE owner_grn IN (
     SELECT a.owner_grn FROM remote_approvals a WHERE a.expires_at <= now() FOR UPDATE SKIP LOCKED)
@@ -991,5 +1521,29 @@ WHERE (owner_grn, recipient_id, sender_id, class, number) IN (
 // leaves those another write holds, so that it waits for none.
 func (q *Queries) SweepEnvelopes(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, sweepEnvelopes)
+	return err
+}
+
+const takePushToken = `-- name: TakePushToken :exec
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL, registration = gen_random_uuid()
+WHERE platform = $1 AND token_hash = sha256(convert_to($2::text, 'UTF8'))
+    AND (owner_grn <> $3::text OR device_id <> $4::bytea)
+`
+
+type TakePushTokenParams struct {
+	Platform string
+	Token    string
+	OwnerGrn string
+	DeviceID []byte
+}
+
+// A token is one row's: the newest registration of it takes it.
+func (q *Queries) TakePushToken(ctx context.Context, arg TakePushTokenParams) error {
+	_, err := q.db.Exec(ctx, takePushToken,
+		arg.Platform,
+		arg.Token,
+		arg.OwnerGrn,
+		arg.DeviceID,
+	)
 	return err
 }

@@ -17,6 +17,8 @@ import {
   safeLandingPath,
 } from "@garam/platform-sdk-ts/return-path";
 
+import { isAddress } from "../address";
+import type { SignInKind } from "../kinds";
 import { FORM_INCOMPLETE, refusalIn } from "../refusal-words";
 import { AUTH_WORDS } from "../words";
 import { keepSignIn, signInHeaders } from "./sign-in-request";
@@ -70,6 +72,8 @@ const Verification = z.object({
   // Absent, the password of the account there is is replaced.
   nickname: z.string().optional(),
   ageConfirmed: z.boolean(),
+  // The person was told that a Google or Apple account has the address.
+  separate: z.boolean().optional(),
   next: z.string().nullable(),
 });
 
@@ -81,7 +85,9 @@ export type EmailCodeVerification = z.infer<typeof Verification>;
  * and without one it replaces the password of the one there is. Either
  * signs in and lands on `next`. `account_exists` and `account_absent` say
  * that the code is right and nothing has changed, so the form asks the
- * person and sends it again the other way.
+ * person and sends it again the other way. `account_elsewhere` says so of
+ * an address that only accounts signed in to another way have, and which
+ * ways those are (garam ADR-0462 decision 12).
  *
  * What the request says by itself is refused here, since a refusal of
  * the api's would come without the field it is about.
@@ -92,6 +98,7 @@ export async function verifyEmailCode(
   | { status: "redirect"; to: string }
   | { status: "account_exists" }
   | { status: "account_absent" }
+  | { status: "account_elsewhere"; accounts: SignInKind[] }
   | Refused
 > {
   const locale = await readLocale();
@@ -100,7 +107,7 @@ export async function verifyEmailCode(
   if (!parsed.success) {
     return { status: "error", message: refusalIn(locale, FORM_INCOMPLETE) };
   }
-  const { email, flow, ageConfirmed, next } = parsed.data;
+  const { email, flow, ageConfirmed, separate, next } = parsed.data;
   const nickname = parsed.data.nickname?.trim();
   if (
     nickname !== undefined &&
@@ -134,7 +141,7 @@ export async function verifyEmailCode(
         flow,
         code,
         password: password.value,
-        ...(nickname === undefined ? {} : { nickname, ageConfirmed }),
+        ...(nickname === undefined ? {} : { nickname, ageConfirmed, separate }),
       } satisfies components["schemas"]["EmailCodeVerification"]),
     });
     await keepSignIn(response);
@@ -144,10 +151,15 @@ export async function verifyEmailCode(
     if (reason === "account_exists" || reason === "account_absent") {
       return { status: reason };
     }
+    if (reason === "account_elsewhere") {
+      const accounts =
+        (error instanceof GaramApiError ? error.reason?.accounts : null) ?? [];
+      return { status: reason, accounts };
+    }
     if (reason === "code_rejected") {
       return { status: "error", message: words.codeRejected, field: "code" };
     }
-    return refusedIn(words, error);
+    return refusedIn(words, error, "verifyEmailCode");
   }
   return {
     status: "redirect",
@@ -159,6 +171,7 @@ export async function verifyEmailCode(
 async function refusedIn(
   words: (typeof AUTH_WORDS)["en" | "ko"],
   error: unknown,
+  operation: "requestEmailCode" | "verifyEmailCode" = "requestEmailCode",
 ): Promise<Refused> {
   if (error instanceof GaramApiError) {
     if (error.status === 429) {
@@ -174,14 +187,6 @@ async function refusedIn(
       return { status: "error", message: words.accountErasing };
     }
   }
-  const { message } = refusal(error, "requestEmailCode");
+  const { message } = refusal(error, operation);
   return { status: "error", message: refusalIn(await readLocale(), message) };
-}
-
-/**
- * Whether `input` reads as an address garam could mail to: ASCII, with
- * something on each side of one `@`. garam holds the whole rule.
- */
-function isAddress(input: string): boolean {
-  return /^[!-?A-~]+@[!-?A-~]+$/u.test(input.trim());
 }

@@ -6,10 +6,16 @@
  * browser bundle.
  */
 export { getSession, type AccountDeletion, type User } from "./api/get-session";
+export { lookupHeldSignIn, type HeldSignIn } from "./api/held-sign-in";
 export { listProviders } from "./api/list-providers";
-export { AppleSignInButton } from "./components/apple-sign-in-button";
+export { listMySignIns, type SignInWay } from "./api/sign-in-ways";
+export { AuthCard, AuthTitle } from "./components/auth-card";
 export { ClosingAccount } from "./components/closing-account";
-export { GoogleSignInButton } from "./components/google-sign-in-button";
+export { HeldSignInCard } from "./components/held-sign-in-card";
 export { PasswordSignInReveal } from "./components/password-sign-in-reveal";
 export { PasswordWayIn } from "./components/password-way-in";
+export { offersProvider, ProviderButtons } from "./components/provider-buttons";
+export { LAPSED, ProviderOutcome } from "./components/provider-outcome";
 export { RegisterOptions } from "./components/register-options";
+export { SignInMethods, type MethodsView } from "./components/sign-in-methods";
+export { isKnown, isProvider, type SignInKind } from "./kinds";

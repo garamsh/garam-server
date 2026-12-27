@@ -7,31 +7,54 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { seatsEnv, seatsPort } from "./seats-port";
 
-// The list the Teams screen read for its own seats, where it stands
-// around this one.
-const Held = createContext<ReactNode | undefined>(undefined);
+/** The list of seats, and the menu that adds one. */
+type Seats = { list: ReactNode; more: ReactNode };
 
-/** Gives the Teams screen's list of seats to the lists under it. */
-export const SeatListProvider = Held.Provider;
+// What the Teams screen read for its own seats, where it stands around
+// this one.
+const Held = createContext<Seats | undefined>(undefined);
+
+/** Gives the Teams screen's seats to the lists under it. */
+export const SeatsProvider = Held.Provider;
 
 /**
- * The organization's seats (garam ADR-0394), shown with its bots. Under
- * the Teams screen it is that screen's list, whose windows the screen
- * draws; elsewhere it reads its own.
+ * The organization's seats (garam ADR-0394), for the `SeatList` and
+ * `SeatMore` under it. Under the Teams screen they are that screen's,
+ * whose windows the screen draws; elsewhere they are read here.
  */
-export function SeatList({ org }: { org: string }) {
-  const held = useContext(Held);
-  return held === undefined ? <OwnSeatList org={org} /> : held;
+export function OrgSeats({
+  org,
+  children,
+}: {
+  org: string;
+  children: ReactNode;
+}) {
+  return useContext(Held) === undefined ? (
+    <OwnSeats org={org}>{children}</OwnSeats>
+  ) : (
+    children
+  );
 }
 
-function OwnSeatList({ org }: { org: string }) {
+function OwnSeats({ org, children }: { org: string; children: ReactNode }) {
   const translate = useTranslator();
   const env = useMemo(() => seatsEnv(translate), [translate]);
-  const { list, dialog } = useTeamSeats(env, seatsPort, org);
+  const { list, more, dialog } = useTeamSeats(env, seatsPort, org);
+  const seats = useMemo(() => ({ list, more }), [list, more]);
   return (
-    <>
-      {list}
+    <Held.Provider value={seats}>
+      {children}
       {dialog}
-    </>
+    </Held.Provider>
   );
+}
+
+/** The seats shown with the bots; nothing where there is none. */
+export function SeatList() {
+  return useContext(Held)?.list ?? null;
+}
+
+/** The menu that adds a seat, where the caller may. */
+export function SeatMore() {
+  return useContext(Held)?.more ?? null;
 }

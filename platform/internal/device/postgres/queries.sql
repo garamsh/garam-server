@@ -135,10 +135,12 @@ DELETE FROM remote_envelopes
 WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = 'latest';
 
 -- name: PutEnvelope :exec
-INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext, woken_at)
+VALUES (@owner_grn, @recipient_id, @sender_id, @class, @number, @ends_at, @head, @signature, @ciphertext,
+    CASE WHEN @wake::boolean THEN now() END)
 ON CONFLICT (owner_grn, recipient_id, sender_id, class, number) DO UPDATE SET ends_at = excluded.ends_at,
-    head = excluded.head, signature = excluded.signature, ciphertext = excluded.ciphertext;
+    head = excluded.head, signature = excluded.signature, ciphertext = excluded.ciphertext,
+    woken_at = excluded.woken_at;
 
 -- ListEnvelopes is a page of what waits for a device, from after a
 -- place on: the envelopes whose time is not over, and the heads of kept
@@ -221,3 +223,151 @@ DELETE FROM sessions WHERE id IN (
     SELECT coalesce(s.signed_in_from, s.id) FROM remote_claims c
     JOIN sessions s ON s.id = c.session_id
     WHERE c.owner_grn = $1 AND c.device_id = $2);
+
+-- A new stream takes the place of the one before.
+-- name: OpenStream :one
+INSERT INTO remote_streams (owner_grn, device_id, stream_id, open, heard_at)
+VALUES (@owner_grn, @device_id, gen_random_uuid(), true, now())
+ON CONFLICT (owner_grn, device_id)
+DO UPDATE SET stream_id = EXCLUDED.stream_id, open = true, heard_at = now()
+RETURNING stream_id::text;
+
+-- name: BeatStream :execrows
+UPDATE remote_streams SET heard_at = now()
+WHERE owner_grn = @owner_grn AND device_id = @device_id AND stream_id::text = @stream_id::text AND open;
+
+-- name: CloseStream :exec
+UPDATE remote_streams SET open = false, heard_at = now()
+WHERE owner_grn = @owner_grn AND device_id = @device_id AND stream_id::text = @stream_id::text;
+
+-- name: ListStreams :many
+SELECT device_id, (open AND heard_at > now() - interval '90 seconds')::boolean AS connected, heard_at
+FROM remote_streams WHERE owner_grn = @owner_grn;
+
+-- name: ListKeptNumbers :many
+SELECT k.sender_id, k.number FROM remote_kept_numbers k
+JOIN remote_devices d ON d.owner_grn = k.owner_grn AND d.device_id = k.sender_id AND d.removed_sequence IS NULL
+WHERE k.owner_grn = @owner_grn AND k.recipient_id = @recipient_id
+    AND NOT EXISTS (SELECT 1 FROM remote_leavings l
+        WHERE l.owner_grn = d.owner_grn AND l.device_id = d.device_id AND l.released_at IS NOT NULL)
+ORDER BY k.sender_id;
+
+-- What waits without its bytes. The ciphertext is not read: the head
+-- signs its hash.
+-- name: ListEnvelopeNames :many
+SELECT sender_id, class, number,
+    (ciphertext IS NULL OR coalesce(ends_at <= now(), false))::boolean AS ended,
+    sha256(head)::bytea AS head_hash
+FROM remote_envelopes
+WHERE owner_grn = @owner_grn AND recipient_id = @recipient_id
+    AND (class = 'kept' OR ends_at IS NULL OR ends_at > now())
+ORDER BY sender_id, class, number;
+
+-- name: ReadEnvelope :one
+SELECT head, signature,
+    (CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END)::bytea AS ciphertext
+FROM remote_envelopes
+WHERE owner_grn = @owner_grn AND recipient_id = @recipient_id AND sender_id = @sender_id
+    AND class = @class AND number = @number
+    AND (class = 'kept' OR ends_at IS NULL OR ends_at > now());
+
+-- name: LockPushToken :exec
+SELECT pg_advisory_xact_lock(hashtextextended('remote push ' || @token::text, 0));
+
+-- The rows a registration writes: the device's own and whichever holds the
+-- token.
+-- name: LockPushRows :many
+SELECT device_id FROM remote_push_tokens
+WHERE (platform = @platform AND token_hash = sha256(convert_to(@token::text, 'UTF8')))
+    OR (owner_grn = @owner_grn AND device_id = @device_id)
+ORDER BY owner_grn, device_id
+FOR UPDATE;
+
+-- A token is one row's: the newest registration of it takes it.
+-- name: TakePushToken :exec
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL, registration = gen_random_uuid()
+WHERE platform = @platform AND token_hash = sha256(convert_to(@token::text, 'UTF8'))
+    AND (owner_grn <> @owner_grn::text OR device_id <> @device_id::bytea);
+
+-- A registration keeps what was asked of the device before it.
+-- name: PutPushToken :exec
+INSERT INTO remote_push_tokens (owner_grn, device_id, platform, token, token_hash, language, registration)
+VALUES (@owner_grn, @device_id, @platform, @token::text, sha256(convert_to(@token::text, 'UTF8')), @language,
+    gen_random_uuid())
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET platform = excluded.platform, token = excluded.token,
+    token_hash = excluded.token_hash, language = excluded.language, registration = excluded.registration;
+
+-- The row stays for what it counts of the pushes.
+-- name: DeletePushToken :exec
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL, registration = gen_random_uuid()
+WHERE owner_grn = @owner_grn AND device_id = @device_id;
+
+-- name: ForgetPushToken :exec
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL
+WHERE owner_grn = @owner_grn AND device_id = @device_id AND registration::text = @registration::text;
+
+-- How many milliseconds are left of the bound between two pushes.
+-- name: PushWait :one
+SELECT ceil(extract(epoch FROM asked_at + make_interval(secs => @apart_seconds::int) - now()) * 1000)::bigint AS left_ms
+FROM remote_push_tokens
+WHERE owner_grn = @owner_grn AND device_id = @device_id AND token IS NOT NULL
+    AND asked_at > now() - make_interval(secs => @apart_seconds::int);
+
+-- name: StillWaits :one
+SELECT EXISTS (SELECT 1 FROM remote_envelopes
+    WHERE owner_grn = @owner_grn AND recipient_id = @device_id AND sender_id = ANY(@senders::bytea[])
+        AND (class = 'kept' OR ends_at IS NULL OR ends_at > now()));
+
+-- Takes one push of a phone, where a host of its list asks, its session
+-- can still be used, no stream of it is open and neither bound is met. One
+-- statement, so that two processes take it once.
+-- name: ClaimPush :one
+UPDATE remote_push_tokens p SET asked_at = now(), day = current_date,
+    asked_that_day = CASE WHEN p.day = current_date THEN p.asked_that_day + 1 ELSE 1 END
+FROM remote_devices d
+JOIN sessions s ON s.id = d.session_id
+JOIN users u ON u.grn = d.owner_grn
+JOIN remote_devices h ON h.owner_grn = d.owner_grn
+WHERE p.owner_grn = @owner_grn AND p.device_id = @device_id
+    AND d.owner_grn = p.owner_grn AND d.device_id = p.device_id
+    AND d.kind = 'phone'
+    AND h.device_id = @from_id AND h.role IN ('host', 'both') AND h.removed_sequence IS NULL
+    AND (s.expires_at > now() OR s.refresh_expires_at > now()) AND u.deletion_requested_at IS NULL
+    AND p.token IS NOT NULL AND p.platform = ANY(@platforms::text[])
+    AND NOT EXISTS (SELECT 1 FROM remote_streams r
+        WHERE r.owner_grn = p.owner_grn AND r.device_id = p.device_id AND r.open
+            AND r.heard_at > now() - interval '90 seconds')
+    AND (p.asked_at IS NULL OR p.asked_at <= now() - make_interval(secs => @apart_seconds::int))
+    AND (p.day IS DISTINCT FROM current_date OR p.asked_that_day < @most_a_day::int)
+RETURNING p.platform, p.token, p.language, p.registration::text AS registration;
+
+-- A new token ends the one before. How often the phone was read for
+-- stays.
+-- name: PutReaderToken :one
+INSERT INTO remote_reader_tokens (owner_grn, device_id, token_hash, expires_at)
+VALUES (@owner_grn, @device_id, @token_hash, now() + make_interval(secs => @lasts_seconds::integer))
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at
+RETURNING expires_at;
+
+-- Counts one read with a token, where the token has not ended, the
+-- session of its phone can still be used and its account is not
+-- closing. The count stops one past the bound.
+-- name: CountRead :one
+UPDATE remote_reader_tokens t SET
+    window_at = CASE WHEN t.window_at > now() - interval '1 minute' THEN t.window_at ELSE now() END,
+    reads = CASE WHEN t.window_at > now() - interval '1 minute' THEN LEAST(t.reads, @most::integer) + 1 ELSE 1 END
+FROM remote_devices d
+JOIN sessions s ON s.id = d.session_id
+JOIN users u ON u.grn = d.owner_grn
+WHERE t.token_hash = @token_hash AND t.expires_at > now()
+    AND d.owner_grn = t.owner_grn AND d.device_id = t.device_id
+    AND (s.expires_at > now() OR s.refresh_expires_at > now()) AND u.deletion_requested_at IS NULL
+RETURNING t.owner_grn, t.device_id, t.reads;
+
+-- What waits for a phone that it was to be woken for, the newest first.
+-- name: ListWoken :many
+SELECT head, signature, ciphertext FROM remote_envelopes
+WHERE owner_grn = @owner_grn AND recipient_id = @device_id AND class = 'kept'
+    AND woken_at IS NOT NULL AND ciphertext IS NOT NULL AND ends_at > now()
+ORDER BY woken_at DESC, sender_id, number DESC
+LIMIT @most;
