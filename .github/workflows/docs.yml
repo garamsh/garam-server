@@ -30,7 +30,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - run: tooling/record-runner-image.sh
       - id: affected
         env:
           BASE: ${{ github.event.before }}
@@ -48,7 +47,6 @@ jobs:
         modules: ${{ fromJSON(needs.changes.outputs.ci) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: tooling/record-runner-image.sh
       - uses: ./.github/actions/setup
         with:
           module: ${{ matrix.modules }}

@@ -5,7 +5,7 @@ name: ci
 # together only while the comment ends with that version, so a note
 # appended to one leaves it naming a version the SHA is not.
 
-# A pull request runs the fast checks over what its change can affect
+# A pull request runs every fast gate and the suites its change reaches
 # (`changes` below), and the slow ones of those parts where they must
 # pass before the merge: a sensitive path (tooling/ci/affected.sh), the
 # `full-ci` label, or a promotion into `main`. A run by hand runs every
@@ -87,7 +87,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
-      - run: tooling/record-runner-image.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: platform/go.mod
@@ -120,7 +119,6 @@ jobs:
         modules: ${{ fromJSON(needs.changes.outputs.ci) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: tooling/record-runner-image.sh
       - uses: ./.github/actions/setup
         with:
           module: ${{ matrix.modules }}
@@ -138,9 +136,8 @@ jobs:
   # irreversible case (ADR-0039 §Consequences). The suites below run
   # these same images, so none of them builds one.
   #
-  # Neither toolchain is reached except through a Dockerfile, so the
-  # runner's own Docker and make are all this needs, with the python3
-  # platform/tests/image/web.sh reserves a host port through.
+  # No toolchain builds but through a Dockerfile. The web images' checks
+  # are Playwright's (platform-web/e2e-image), so their job sets up pnpm.
   image:
     needs: changes
     if: needs.changes.outputs.images != '[]'
@@ -152,12 +149,15 @@ jobs:
         images: ${{ fromJSON(needs.changes.outputs.images) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: tooling/record-runner-image.sh
       # Read the layers from the GitHub Actions cache (#1519), which the
       # run on `dev` writes for every pull request to read. The runtime
       # action hands the build the cache's URL and token, which a `run:`
       # step is not given.
       - run: tooling/enable-containerd-image-store.sh
+      - if: contains(matrix.images, 'console') || contains(matrix.images, 'site')
+        uses: ./.github/actions/setup
+        with:
+          module: platform-web
       - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
       - env:
           IMAGES: ${{ matrix.images }}
@@ -191,7 +191,6 @@ jobs:
         suite: ${{ fromJSON(needs.changes.outputs.suites) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: tooling/record-runner-image.sh
       - uses: ./.github/actions/setup
         with:
           module: ${{ matrix.suite.module }}
@@ -232,7 +231,6 @@ jobs:
       STACK_PREBUILT: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: tooling/record-runner-image.sh
       - uses: ./.github/actions/setup
         with:
           module: ${{ matrix.suite.gates || matrix.suite.module }}
@@ -300,8 +298,6 @@ jobs:
           jobs: ${{ toJSON(needs) }}
       - if: needs.changes.outputs.sharded != '[]'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - if: needs.changes.outputs.sharded != '[]'
-        run: tooling/record-runner-image.sh
       - if: needs.changes.outputs.sharded != '[]'
         uses: ./.github/actions/setup
         with:
