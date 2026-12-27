@@ -25,6 +25,7 @@ const RegisteredBotParser = parserFor<RegisteredBot>()(
     placeChangedAt: z.string().optional(),
     endedAt: z.string().optional(),
     seat: z.string().optional(),
+    look: z.custom<components["schemas"]["BotLook"]>().optional(),
   }),
 );
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { BotAvatar } from "@garam/design/components/bot-avatar";
+import { lookOfAnswer, type AnsweredLook } from "@garam/design/lib/bot-look";
 import { StatusDot, type StatusTone } from "@/components/status-dot";
 import { useTranslator } from "@/lib/messages/locale-context";
 import {
@@ -37,6 +38,8 @@ export type BotProfile = {
   placeName: string | null;
   /** The member who owns the bot, for a bot registered from a PC. */
   owner: string | null;
+  /** What that member chose for it to look like. */
+  look?: AnsweredLook | null;
   /** Where its chat opens; none on Chat itself, which holds it. */
   chatHref: string | null;
   // Where a member's bot, which does not chat, is written to.
@@ -132,7 +135,19 @@ export function BotProfilePanel({
         }
       >
         <ProfileTop
-          avatar={avatar ?? <BotAvatar botId={profile.grn} size={72} />}
+          avatar={
+            avatar ?? (
+              <BotAvatar
+                botId={profile.grn}
+                look={
+                  profile.look
+                    ? lookOfAnswer(profile.look, profile.grn)
+                    : undefined
+                }
+                size={72}
+              />
+            )
+          }
           name={profile.name}
           state={
             profile.state && (

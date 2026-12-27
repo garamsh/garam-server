@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -250,6 +251,9 @@ type sentWork struct {
 	steps map[string]string
 	// unsent is that the snapshot sent none of them.
 	unsent bool
+	// unopened are the steps sent without words that did not open. Each
+	// reading tries them again, as no stamp changes when they open.
+	unopened map[string]bool
 }
 
 // changedWorks reads the conversation's current works, counts the one in
@@ -335,15 +339,36 @@ func (s *Server) changedWork(ctx context.Context, c *caller, v chat.ViewedWork, 
 			only[id] = true
 		}
 	}
-	if !snapshot && sent && prior.stamp == v.Stamp && len(only) == 0 && len(removed) == 0 {
+	retry := map[string]bool{}
+	for id := range prior.unopened {
+		if _, kept := next.steps[id]; kept && !only[id] {
+			retry[id] = true
+		}
+	}
+	unchanged := !snapshot && sent && prior.stamp == v.Stamp && len(only) == 0 && len(removed) == 0
+	if unchanged && len(retry) == 0 {
 		return nil, next, nil
 	}
-	if len(only) > 0 {
-		whole, err := store.WorkOf(ctx, c.org, person, v.Message, only)
+	if len(only) > 0 || len(retry) > 0 {
+		wanted := maps.Clone(only)
+		maps.Copy(wanted, retry)
+		whole, err := store.WorkOf(ctx, c.org, person, v.Message, wanted)
 		if err != nil {
 			return nil, next, err
 		}
-		v.Work.Steps = whole.Work.Steps
+		next.unopened = map[string]bool{}
+		for _, st := range whole.Work.Steps {
+			if st.Unopened {
+				next.unopened[st.ID] = true
+			}
+		}
+		// One tried again that still does not open says nothing new.
+		v.Work.Steps = slices.DeleteFunc(whole.Work.Steps, func(st chat.Step) bool {
+			return st.Unopened && !only[st.ID]
+		})
+		if unchanged && len(v.Work.Steps) == 0 {
+			return nil, next, nil
+		}
 	}
 	detail := detailToAPI(v)
 	if len(removed) > 0 {

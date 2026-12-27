@@ -59,10 +59,11 @@ export function CreatePolicyForm({
         initialText=""
         names={names}
         error={at === "body" ? message : undefined}
-        header={({ text, sentence, ...save }) => (
+        header={({ text, sentence, choices, ...save }) => (
           <>
             <div className="pb-2">
               <PageHeader
+                actionsStay
                 title={t("permissions.new.title")}
                 description={
                   sentence ? (
@@ -79,6 +80,7 @@ export function CreatePolicyForm({
                   // one, which is not tried.
                   text={save.savable ? text : ""}
                   names={names}
+                  initial={choices}
                 />
                 <SaveButton pending={pending} {...save} />
               </PageHeader>

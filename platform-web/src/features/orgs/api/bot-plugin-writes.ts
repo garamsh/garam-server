@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { garamFetchAuthenticated, refusal } from "@/lib/garam";
 
+import { botRefusal } from "./bot-refusal";
 import {
   BotPluginsParser,
   PluginVersionListParser,
@@ -89,7 +90,7 @@ export async function putBotPlugins(
     revalidatePath(`/console/orgs/${org}/agents/${bot}`);
     return { status: "saved", plugins: saved };
   } catch (error) {
-    return refusal(error);
+    return botRefusal(error);
   }
 }
 
@@ -111,7 +112,7 @@ export async function restartBotWorkspaces(
       { method: "POST" },
     );
   } catch (error) {
-    return refusal(error);
+    return botRefusal(error);
   }
   revalidatePath(`/console/orgs/${org}/agents/${bot}`);
   return { status: "asked" };

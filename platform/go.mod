@@ -10,14 +10,14 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261226222047-785ef0775243
-	github.com/garamsh/garam/bot/api v0.24.1-0.20261226180405-b6cba9469802
+	github.com/garamsh/garam/api v0.0.0-20261227021503-31d12071c49f
+	github.com/garamsh/garam/bot/api v0.24.1-0.20261227021503-31d12071c49f
 	github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939
-	github.com/garamsh/garam/lib/cowork v0.0.0-20261226154507-993f6d0a7000
+	github.com/garamsh/garam/lib/cowork v0.0.0-20261226162050-8048398090eb
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b
-	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261226222047-785ef0775243
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227021503-31d12071c49f
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608
@@ -30,24 +30,24 @@ require (
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/pires/go-proxyproto v0.16.0
 	github.com/prometheus/client_golang v1.25.0
-	github.com/sergi/go-diff v1.4.0
+	github.com/sergi/go-diff v1.4.5
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
-	github.com/yuin/goldmark v1.8.7
-	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0
+	github.com/yuin/goldmark v1.8.8
+	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/prometheus v0.70.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
-	go.opentelemetry.io/proto/otlp v1.11.0
+	go.opentelemetry.io/proto/otlp v1.12.0
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.65.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261005182115-fad411399dd8
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
@@ -147,7 +147,7 @@ require (
 	github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50 // indirect
 	github.com/google/renameio/v2 v2.0.2 // indirect
 	github.com/gorilla/css v1.0.1 // indirect
-	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
+	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/hako/durafmt v0.0.0-20210608085754-5c1018a4e16b // indirect
 	github.com/huandu/xstrings v1.5.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
@@ -249,13 +249,13 @@ require (
 	go.uber.org/zap v1.28.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
-	golang.org/x/exp v0.0.0-20261011100332-faecfb24eb49 // indirect
+	golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261209163622-71384a4e5764 // indirect
 	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/tools v0.54.0 // indirect
-	google.golang.org/genproto/googleapis/api v0.0.0-20261005182115-fad411399dd8 // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/grpc/cmd/protoc-gen-go-grpc v1.6.2 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect

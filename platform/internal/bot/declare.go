@@ -14,7 +14,8 @@ import (
 // spec.workspaceStart or spec.workspaceRestart keeps the one the
 // declaration it replaces holds (interface 1's START-1 and PLUG-3), and
 // each of its spec.plugins that names a tag is pinned to the tag's
-// digest by resolver (garam-bot ADR 0098 decision 2). Each of checks
+// digest by resolver (garam-bot ADR 0098 decision 2). A cluster's Bot
+// that names a subscription is ErrClusterSubscription. Each of checks
 // is asked of the object so admitted, the one about to be written, and
 // the first that refuses it refuses the write. A Bot that states
 // spec.permissions.internet is ErrInternetStated.
@@ -45,6 +46,9 @@ func Declare(ctx context.Context, declarations DeclarationStore, resolver Plugin
 		return Declaration{}, false, ErrInternetStated
 	}
 	if object, err = keepWords(ctx, declarations, g, id, object); err != nil {
+		return Declaration{}, false, err
+	}
+	if err := checkClusterAuth(g, object.JSON()); err != nil {
 		return Declaration{}, false, err
 	}
 	for _, check := range checks {

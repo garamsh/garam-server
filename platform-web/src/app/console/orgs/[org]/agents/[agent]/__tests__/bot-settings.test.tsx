@@ -102,6 +102,23 @@ const openai: ModelRoute = {
   allowedModels: ["gpt-5"],
 };
 
+/** The object with a workspace of its own template, sized. */
+const sizedObject = {
+  ...object,
+  spec: {
+    ...object.spec,
+    workspaces: [
+      {
+        name: "main",
+        template: {
+          lifetime: "Bot",
+          resources: { memory: "4Gi", disk: "20Gi" },
+        },
+      },
+    ],
+  },
+};
+
 function renderForm(
   declaration = declared,
   routes: ModelRoute[] | null = [route],
@@ -118,10 +135,8 @@ function renderForm(
   return within(container);
 }
 
-async function saveWithApiKey(form: ReturnType<typeof renderForm>) {
-  const user = userEvent.setup();
-  await user.click(form.getByRole("radio", { name: /API key/ }));
-  await user.click(form.getByRole("button", { name: "Save" }));
+async function save(form: ReturnType<typeof renderForm>) {
+  await userEvent.setup().click(form.getByRole("button", { name: "Save" }));
 }
 
 describe("editing a declared bot's settings", () => {
@@ -129,7 +144,7 @@ describe("editing a declared bot's settings", () => {
     const sent = serveDeclaration();
     const form = renderForm();
 
-    await saveWithApiKey(form);
+    await save(form);
 
     expect(await form.findByRole("status")).toHaveTextContent("Saved.");
     expect(sent).toEqual([
@@ -193,7 +208,7 @@ describe("editing a declared bot's settings", () => {
     );
     const form = renderForm();
 
-    await saveWithApiKey(form);
+    await save(form);
 
     expect(await form.findByRole("status")).toHaveTextContent("Saved.");
     expect(
@@ -308,7 +323,7 @@ describe("editing a declared bot's settings", () => {
     const sent = serveDeclaration(4);
     const form = renderForm();
 
-    await saveWithApiKey(form);
+    await save(form);
 
     expect(await form.findByRole("alert")).toHaveTextContent(
       "Someone else changed this bot.",
@@ -317,7 +332,6 @@ describe("editing a declared bot's settings", () => {
       "href",
       `/console/orgs/acme/agents/${BOT}?tab=settings`,
     );
-    expect(form.getByRole("radio", { name: /API key/ })).toBeChecked();
     expect(sent).toEqual([]);
   });
 
@@ -330,7 +344,7 @@ describe("editing a declared bot's settings", () => {
     );
     const form = renderForm();
 
-    await saveWithApiKey(form);
+    await save(form);
 
     expect(await form.findByRole("alert")).not.toBeEmptyDOMElement();
     expect(form.queryByRole("status")).not.toBeInTheDocument();
@@ -350,6 +364,24 @@ describe("the settings tab of a bot's page", () => {
     );
   }
 
+  it("shows the size of the bot's own workspace, folded", async () => {
+    serveDeclaration(3, sizedObject);
+    await renderPage();
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("tab", { name: "Edit settings" }));
+
+    const memory = screen.getByLabelText("Memory");
+    expect(memory).toHaveValue("4Gi");
+    expect(memory.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByLabelText("CPU")).toHaveValue("");
+    expect(screen.getByLabelText("CPU")).toHaveAttribute(
+      "placeholder",
+      "The cluster's default",
+    );
+  });
+
   it("shows the current settings and nothing else the declaration holds", async () => {
     serveDeclaration();
     await renderPage();
@@ -358,7 +390,7 @@ describe("the settings tab of a bot's page", () => {
       .setup()
       .click(screen.getByRole("tab", { name: "Edit settings" }));
 
-    expect(screen.getByRole("radio", { name: /Subscription/ })).toBeChecked();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain("hidden-secret");
   });
 
@@ -388,5 +420,63 @@ describe("the settings tab of a bot's page", () => {
     expect(
       screen.queryByRole("tab", { name: "Edit settings" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("a declared bot's computer size", () => {
+  const sized = { ...declared, size: { memory: "4Gi", disk: "20Gi" } };
+
+  function written(sent: unknown[]) {
+    return (sent[0] as { object: typeof sizedObject }).object.spec.workspaces;
+  }
+
+  async function save(values: Record<string, string>) {
+    const sent = serveDeclaration(3, sizedObject);
+    const form = renderForm(sized);
+    const user = userEvent.setup();
+    for (const [label, value] of Object.entries(values)) {
+      const field = form.getByLabelText(label);
+      await user.clear(field);
+      if (value !== "") await user.type(field, value);
+    }
+    await user.click(form.getByRole("button", { name: "Save" }));
+    return { sent, form };
+  }
+
+  it("writes what is filled and takes an emptied one off", async () => {
+    const { sent, form } = await save({ CPU: "500m", Memory: "" });
+
+    await form.findByRole("status");
+    expect(written(sent)).toEqual([
+      {
+        name: "main",
+        template: {
+          lifetime: "Bot",
+          resources: { cpu: "500m", disk: "20Gi" },
+        },
+      },
+    ]);
+  });
+
+  it("leaves no resources where all are emptied", async () => {
+    const { sent, form } = await save({ Memory: "", Storage: "" });
+
+    await form.findByRole("status");
+    expect(written(sent)).toEqual([
+      { name: "main", template: { lifetime: "Bot" } },
+    ]);
+  });
+
+  it.each(["0", "4 GB", "-1"])("writes nothing for %j", async (value) => {
+    const { sent, form } = await save({ Memory: value });
+
+    expect(await form.findByRole("alert")).toHaveTextContent("the size");
+    expect(sent).toEqual([]);
+  });
+
+  it("offers none where the workspace has no template of its own", () => {
+    const form = renderForm();
+
+    expect(form.queryByLabelText("Memory")).toBeNull();
   });
 });

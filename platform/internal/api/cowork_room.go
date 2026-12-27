@@ -23,7 +23,7 @@ import (
 func roomMembersToAPI(ms []document.RoomMember) []apigen.CoworkRoomMember {
 	out := make([]apigen.CoworkRoomMember, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, apigen.CoworkRoomMember{Id: m.ID, Name: m.Name, Bot: m.Bot})
+		out = append(out, apigen.CoworkRoomMember{Id: m.ID, Name: m.Name, Bot: m.Bot, Look: lookToAPI(m.Look)})
 	}
 	return out
 }
@@ -53,13 +53,20 @@ func (s *Server) meetings(r *http.Request, c *caller, ms []document.Meeting) []a
 			readable[m.Page] = true
 		}
 	}
+	var pages []string
+	for _, m := range ms {
+		if readable[m.Page] {
+			pages = append(pages, m.Page)
+		}
+	}
+	paths := s.paths(r, c, pages)
 	out := make([]apigen.CoworkMeeting, 0, len(ms))
 	for _, m := range ms {
 		if !readable[m.Page] {
 			continue
 		}
-		path, err := s.cowork.Trail(r.Context(), c.org, m.Page)
-		if err != nil {
+		path, ok := paths[m.Page]
+		if !ok {
 			path = []string{m.Title}
 		}
 		out = append(out, meetingToAPI(m, path))

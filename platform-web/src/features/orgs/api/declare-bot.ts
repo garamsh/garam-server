@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { GaramApiError, garamFetchAuthenticated, refusal } from "@/lib/garam";
+import { GaramApiError, garamFetchAuthenticated } from "@/lib/garam";
 import type { components } from "@garam/platform-sdk-ts/api";
 
 import { connectorServesHub } from "./apps";
+import { botRefusal } from "./bot-refusal";
 import { orgPath } from "./orgs";
 import { withTaskTool } from "./task-tool";
 
@@ -45,23 +46,20 @@ const Schema = z.object({
   // this build does not know.
   harness: z.string().max(63).regex(LABEL),
   model: z.union([z.literal(""), z.string().trim().max(128).regex(MODEL)]),
-  auth: z.enum(["apiKey", "subscription"]),
-  workspaceClass: z.string().trim().max(63).regex(LABEL),
   accounts: z.array(z.string().max(63).regex(LABEL)).max(16),
 });
 
 /**
  * Places a new Bot of the organization on an instance with
- * `createInstanceDeclaration`. The Bot names how its engine reaches its
- * model: by default an API key, the model route its cluster holds, and
- * then may use a paid key (garam-bot ADR 0097 decision 4, which lifts
- * the 2026-12-08 rule that a new bot keeps paid keys off for an
- * organization's bot); a subscription only for a person who signs in
- * from the workspace's terminal. Where the organization's cluster has
+ * `createInstanceDeclaration`. The Bot reaches its model with an API
+ * key, the model route its cluster holds, and may use a paid key
+ * (garam-bot ADR 0097 decision 4, which lifts the 2026-12-08 rule that
+ * a new bot keeps paid keys off for an organization's bot). Where the
+ * organization's cluster has
  * no model route, garam refuses with `no_model_route`, said apart so
  * the form can say what to register first. The Bot has one workspace,
- * `main`, living as long as the bot, of the WorkspaceClass the form
- * names.
+ * `main`, living as long as the bot. It names no size: the cluster's
+ * default is taken, and the bot's settings change it.
  */
 export async function declareBot(
   _state: DeclareBotState,
@@ -76,8 +74,6 @@ export async function declareBot(
     role: formData.get("role"),
     harness: formData.get("harness"),
     model: formData.get("model") ?? "",
-    workspaceClass: formData.get("workspaceClass") ?? "standard",
-    auth: formData.get("auth"),
     accounts: formData
       .getAll("account")
       .flatMap((value) => String(value).split(/[\s,]+/))
@@ -85,7 +81,7 @@ export async function declareBot(
   });
   if (!parsed.success) return { status: "invalid" };
   const { org, installation, instance, namespace, name, role } = parsed.data;
-  const { harness, model, auth, accounts, workspaceClass } = parsed.data;
+  const { harness, model, accounts } = parsed.data;
   const served = await connectorServesHub(org, installation, instance);
   const object = {
     apiVersion: "bot.garam.sh/v1alpha1",
@@ -97,8 +93,8 @@ export async function declareBot(
         harness,
         ...(model === "" ? {} : { model }),
         ...(accounts.length === 0 ? {} : { accounts }),
-        auth,
-        ...(auth === "apiKey" ? { paidKeys: true } : {}),
+        auth: "apiKey",
+        paidKeys: true,
       },
       ...(served ? {} : { permissions: withTaskTool(undefined) }),
       // The engine runs in the bot's workspace; a Bot with none runs
@@ -106,7 +102,7 @@ export async function declareBot(
       workspaces: [
         {
           name: "main",
-          template: { class: workspaceClass, lifetime: "Bot" },
+          template: { lifetime: "Bot" },
         },
       ],
     },
@@ -130,7 +126,7 @@ export async function declareBot(
     ) {
       return { status: "noModelRoute" };
     }
-    return refusal(error);
+    return botRefusal(error);
   }
   // The clusters' list counts each cluster's bots.
   revalidatePath(`/console/orgs/${org}/connectors`, "layout");

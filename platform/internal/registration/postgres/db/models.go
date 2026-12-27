@@ -28,6 +28,7 @@ type RegisteredBot struct {
 	AiToldAt       pgtype.Timestamptz
 	SeatGrn        pgtype.Text
 	Job            string
+	Look           []byte
 }
 
 type RegisteredBotAccessTrace struct {

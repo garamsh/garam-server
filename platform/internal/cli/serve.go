@@ -17,6 +17,7 @@ import (
 	apigen "github.com/garamsh/garam-server/platform/api"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/app"
 	apppg "github.com/garamsh/garam-server/platform/internal/app/postgres"
 	auditpg "github.com/garamsh/garam-server/platform/internal/audit/postgres"
 	"github.com/garamsh/garam-server/platform/internal/authn"
@@ -314,6 +315,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	deployments, err := app.ParseDeployments([]byte(envOr(envAppDeployments, "")))
+	if err != nil {
+		return errorx.Wrap(err, string(envAppDeployments))
+	}
 	names := botworkpg.New(pool, workNameKeys(pool, keys), obs.logger)
 	srv := api.NewServer(
 		userpg.New(pool),
@@ -329,11 +334,14 @@ func serveAPI(cmd *cobra.Command) error {
 		decisions,
 		NewAuthorityService(pool, decisions),
 		api.Config{
-			SessionTTL:    ttl,
-			CookieSecure:  cookieSecure,
-			TokenURL:      tokenURL,
-			OwnHosts:      own,
+			SessionTTL:   ttl,
+			CookieSecure: cookieSecure,
+			TokenURL:     tokenURL,
+			OwnHosts:     own,
+			Deployments:  deployments,
 			DefaultEngine: defaultEngine,
+			// The app store below, which WithApps takes too.
+			Installations: apps,
 			Connection:    connection,
 			Proxies:       proxies,
 			// One connection stays for everything that is not a list.
@@ -578,7 +586,8 @@ func countStartsRefusedFull(registry prometheus.Registerer, srv *api.Server) err
 // panic becomes the 500 the line reports. recoverPanics is outermost of
 // all, so every route the mux carries is answered rather than dropped,
 // and the body bound sits under it for the same reason: one wrapping
-// covers every route rather than each decoder in turn.
+// covers every route rather than each decoder in turn. So does the
+// refusal of another site's writes (ADR-0435).
 func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	if mailEvents != nil {
@@ -592,7 +601,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 		// error body reaches that refusal.
 		ErrorHandlerFunc: api.BindingError,
 	})
-	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(handler), serviceAPI)))
+	return o.recoverPanics(boundedAPIBodies(otelhttp.NewHandler(nameWebhookPaths(api.RefuseOtherSites(handler)), serviceAPI)))
 }
 
 // apiOpsHandler is what `serve api` answers on its second port, which

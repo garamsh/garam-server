@@ -156,6 +156,8 @@ identity:
     codehub:
       server: https://codehub.example
       audience: codehub
+      level: 2
+      scope: ["codehub:repo.read", "codehub:repo.write", "codehub:repo.propose"]
   serviceJwksUrls:
     codehub: https://codehub.example/.well-known/jwks.json
 policy:

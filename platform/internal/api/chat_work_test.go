@@ -331,6 +331,43 @@ func TestChatWorkStream_AStoppedWorkIsSentWholeAfterItsSnapshot(t *testing.T) {
 	assert.Len(t, change.Steps, 2)
 }
 
+// A key that cannot be had changes no stamp when it comes back, so what
+// was sent without its words is tried again until they open.
+func TestChatWorkStream_SendsAStepsWordsOnceTheyOpen(t *testing.T) {
+	f := newWorksFixture(t)
+	f.works.steps[worked][0].Unopened = true
+	server := httptest.NewServer(f.handler)
+	t.Cleanup(server.Close)
+	res, lines := f.stream(t, server, f.member)
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	var snapshot apigen.ChatWorkSnapshot
+	nextEvent(t, lines, "works", &snapshot)
+	require.Len(t, snapshot.Works, 1)
+
+	// Another step's change is the control: the one that still does not
+	// open is not sent with it.
+	f.works.write(func() {
+		f.works.steps[worked] = append(f.works.steps[worked], chat.Step{ID: "s2", State: chat.StepRunning, StartedAt: time.Now()})
+		f.works.stamps["s2"] = "1"
+	})
+	var change apigen.ChatWorkDetail
+	nextEvent(t, lines, "change", &change)
+	require.Len(t, change.Steps, 1)
+	assert.Equal(t, "s2", change.Steps[0].Id)
+
+	f.works.write(func() {
+		title := "list the files"
+		f.works.steps[worked][0].Unopened = false
+		f.works.steps[worked][0].Words.Title = title
+	})
+	change = apigen.ChatWorkDetail{}
+	nextEvent(t, lines, "change", &change)
+	require.Len(t, change.Steps, 1)
+	assert.Equal(t, "s1", change.Steps[0].Id)
+	require.NotNil(t, change.Steps[0].Title)
+	assert.Equal(t, "list the files", *change.Steps[0].Title)
+}
+
 // An output cut at its very beginning says where.
 func TestChatWorks_ACutAtTheBeginningSaysWhere(t *testing.T) {
 	f := newWorksFixture(t)

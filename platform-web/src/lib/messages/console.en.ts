@@ -233,8 +233,14 @@ export const consoleEn = {
     "This garam doesn't issue operator keys: its machine token URL isn't set. Whoever runs garam sets it.",
   "console.refusal.reason.last_owner":
     "An organization keeps at least one owner. Make another member an owner first, or delete the organization.",
+  "console.refusal.reason.cluster_subscription":
+    "A bot that runs on a cluster reaches its model with an API key. Set it to sign in with an API key.",
   "console.refusal.reason.no_model_route":
     "Register a model route and its key on the cluster first. The bot reaches its model through them, so it isn't made without one.",
+  "console.refusal.reason.cluster_update_needed":
+    "Update the cluster's connector first.",
+  "console.refusal.hostNotListed":
+    "{host} is not in the organization's addresses. Add it in the organization's General settings.",
   "console.refusal.reason.plugins_unsupported":
     "This bot's cluster doesn't take workspace plugins yet: its definitions are older than interface 1 release 0.15.0, or garam can't tell which they are. Whoever runs the cluster upgrades them.",
   "console.refusal.unmapped":

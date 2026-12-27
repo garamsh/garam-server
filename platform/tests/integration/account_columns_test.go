@@ -52,7 +52,7 @@ project_members: member_grn
 registered_bot_access_traces: bot_grn actor target
 registered_bot_credentials: bot_grn token_hash
 registered_bot_mail: person_grn from_bot_grn bot_grn body body_sealed
-registered_bots: owner_grn grn name soul engine company model job
+registered_bots: owner_grn grn name soul engine company model job look
 sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
 sign_in_addresses: user_grn address_hash
 team_mail: writer_grn for_grn holder_grn via_contact
@@ -182,6 +182,7 @@ bot_declaration_changes: instance_grn op declaration_id traceparent
 bot_declaration_heads: instance_grn
 bot_declaration_ids: id
 bot_declarations: id instance_grn kind namespace name traceparent
+bot_declarations_before_018: declaration_id spec_class spec_pool template_classes
 bot_enrollment_approvals: org_grn request_id placement audience_grn
     operation_ref bot_grn replaced_bot_grn name assignee_grn
     expected_assignee_grn

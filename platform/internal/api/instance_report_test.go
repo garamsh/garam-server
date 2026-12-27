@@ -21,7 +21,7 @@ import (
 // (REP-13).
 func TestInstanceReport_AnswersTheKeptReportAndTheLatestContact(t *testing.T) {
 	f := newFixture(t)
-	owner, slug, instanceGRN, declarations := declaringOrg(t, f)
+	owner, slug, instanceGRN, declarations := unreportedOrg(t, f)
 	path := declarations[:len(declarations)-len("/declarations")] + "/report"
 	delete(f.reports.kept, instanceGRN)
 

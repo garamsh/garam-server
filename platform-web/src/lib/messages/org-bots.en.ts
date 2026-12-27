@@ -31,23 +31,12 @@ export const orgBotsEn = {
   "orgBots.modelNone": "No model found.",
   "orgBots.modelRecommended": "Recommended",
   "orgBots.modelOther": "Other",
-  "orgBots.modelEngine": "The engine's own default",
   "orgBots.modelGone":
     "{model} can no longer be used. Choose another and save.",
   "orgBots.modelHintAny": "Empty is the engine's own default.",
   "orgBots.route": "Model route",
-  "orgBots.workspaceClass": "Workspace class",
-  "orgBots.workspaceClassHint":
-    "The class of the workspace the bot's engine runs in, as its cluster names it.",
   "orgBots.routeHint":
     "The route of this cluster whose key the bot reaches its model with. garam knows it by name, never its key.",
-  "orgBots.auth": "Engine sign-in",
-  "orgBots.authApiKey": "API key",
-  "orgBots.authApiKeyHint":
-    "The engine reaches its model with the key of the model route. This is the default.",
-  "orgBots.authSubscription": "Subscription",
-  "orgBots.authSubscriptionHint":
-    "Only when a person signs in to the engine from the workspace's terminal.",
   "orgBots.submit": "Create bot",
   "orgBots.submitting": "Creating…",
   "orgBots.invalid":
@@ -58,7 +47,7 @@ export const orgBotsEn = {
   "orgBots.editSave": "Save",
   "orgBots.editSaving": "Saving…",
   "orgBots.editSaved": "Saved.",
-  "orgBots.editInvalid": "Check the model and the model route.",
+  "orgBots.editInvalid": "Check the model, the model route and the size.",
   "orgBots.editConflict":
     "Someone else changed this bot. Nothing was saved. Reload and try again.",
   "orgBots.editReload": "Reload",
@@ -74,4 +63,13 @@ export const orgBotsEn = {
   "bots.where": "Runs on",
   "bots.works": "Show {count} things {name} is doing",
   "bots.worksFold": "Hide what {name} is doing",
+  "orgBots.sizeSection": "Computer size",
+  "orgBots.sizeCpu": "CPU",
+  "orgBots.sizeCpuHint": "Cores, such as 2 or 500m.",
+  "orgBots.sizeMemory": "Memory",
+  "orgBots.sizeMemoryHint": "Such as 4Gi.",
+  "orgBots.sizeDisk": "Storage",
+  "orgBots.sizeDiskHint":
+    "Such as 20Gi. It cannot be made smaller; making it larger works only where the cluster supports it.",
+  "orgBots.sizeDefault": "The cluster's default",
 } as const;

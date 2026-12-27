@@ -126,6 +126,13 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 			return
 		}
 	}
+	// A Bot's service is garam's to fill: a client names it (ADR-0431
+	// decision 5).
+	if object, err = bot.FillServices(r.Context(), s.cfg.Deployments, s.cfg.Installations, declarations,
+		g, id, object); err != nil {
+		writeError(w, err)
+		return
+	}
 	// A cluster with definitions older than interface 1 release 0.15.0
 	// would refuse the Bot (garam-bot ADR 0098), so garam writes it there
 	// not at all.

@@ -45,7 +45,7 @@ func botNaming(agent string) string {
 // and is not made where the cluster reported none (garam ADR-0341).
 func TestDeclaration_ABotNamesAModelRouteItsClusterReported(t *testing.T) {
 	f := newFixture(t)
-	owner, _, instanceGRN, path := declaringOrg(t, f)
+	owner, _, instanceGRN, path := unreportedOrg(t, f)
 	instance, err := grn.Parse(instanceGRN)
 	require.NoError(t, err)
 
@@ -96,7 +96,7 @@ func TestDeclaration_ABotCannotNameARouteOfAnotherOrganizationsCluster(t *testin
 // with it (garam ADR-0341).
 func TestListModelRoutes_AnswersEachInstancesReportedModelRoutesUntilItsRegistrationGoes(t *testing.T) {
 	f := newFixture(t)
-	owner, slug, instanceGRN, path := declaringOrg(t, f)
+	owner, slug, instanceGRN, path := unreportedOrg(t, f)
 	instance, err := grn.Parse(instanceGRN)
 	require.NoError(t, err)
 

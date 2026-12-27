@@ -5,9 +5,11 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -135,6 +137,10 @@ func (s *Store) Update(ctx context.Context, g grn.GRN, p user.Patch) (*user.User
 		Preferences: prefs,
 		UpdatedAt:   pgxtype.Timestamptz(time.Now().UTC()),
 	})
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.ConstraintName == "users_cowork_menus_size" {
+		return nil, user.ErrMenusTooLarge
+	}
 	if err != nil {
 		return nil, pgxerr.Classify(err, "update", user.ErrUserNotFound, nil)
 	}

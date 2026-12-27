@@ -24,6 +24,21 @@ function answering(response: Response) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("forwardUpload", () => {
+  it.each<Record<string, string>>([
+    { "sec-fetch-site": "same-site" },
+    { origin: "http://other.test", host: "console.test" },
+  ])("answers a page of another origin 403 (%o)", async (headers) => {
+    const fetch = answering(Response.json({}));
+
+    const res = await forwardUpload(
+      post("?name=a.pdf", "hello", headers),
+      path,
+    );
+
+    expect(res.status).toBe(403);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("forwards a file as octet-stream and answers 201 with what the platform kept", async () => {
     const fetch = answering(Response.json({ id: "f1" }, { status: 201 }));
 

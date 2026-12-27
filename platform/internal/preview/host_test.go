@@ -307,6 +307,44 @@ func TestHost_EndsAWebSocketWhoseSessionWasEnded(t *testing.T) {
 	require.ErrorIs(t, err, io.EOF)
 }
 
+// TestHost_TakesAWriteAndAWebSocketFromItsOwnOriginAlone: another
+// preview host is the same site, so its pages' requests carry the
+// cookie (ADR-0435).
+func TestHost_TakesAWriteAndAWebSocketFromItsOwnOriginAlone(t *testing.T) {
+	h := newHarness(t, sandboxUID)
+	cookie := h.redeem(t, h.start(t, alice))
+	host := preview.Hostname(hostSetting, target)
+	held := cookie.Name + "=" + cookie.Value
+	send := func(method string, headers map[string]string) int {
+		req, err := http.NewRequest(method, h.preview.URL+"/", nil)
+		require.NoError(t, err)
+		req.Host = host
+		req.Header.Set("Cookie", held)
+		for name, value := range headers {
+			req.Header.Set(name, value)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		return resp.StatusCode
+	}
+	upgrade := func(origin string) map[string]string {
+		return map[string]string{"Connection": "Upgrade", "Upgrade": "websocket", "Origin": origin}
+	}
+	other := "https://3001-" + sandboxKey + ".preview.garam.test"
+
+	assert.Equal(t, http.StatusForbidden, send(http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-site"}))
+	assert.Equal(t, http.StatusForbidden, send(http.MethodPost, map[string]string{"Origin": other}))
+	held = ""
+	assert.Equal(t, http.StatusForbidden, send(http.MethodPost, map[string]string{"Origin": other}),
+		"refused before the session is read")
+	held = cookie.Name + "=" + cookie.Value
+	assert.Equal(t, http.StatusForbidden, send(http.MethodGet, upgrade(other)))
+	assert.Equal(t, http.StatusOK, send(http.MethodPost, map[string]string{"Sec-Fetch-Site": "same-origin"}))
+	assert.Equal(t, http.StatusOK, send(http.MethodPost, map[string]string{"Origin": "https://" + host}))
+	assert.Equal(t, http.StatusOK, send(http.MethodGet, map[string]string{"Sec-Fetch-Site": "same-site"}), "a read")
+}
+
 // socket opens a WebSocket to the guest port in cookie's session.
 func (h *harness) socket(t *testing.T, cookie *http.Cookie) (net.Conn, *bufio.Reader) {
 	t.Helper()

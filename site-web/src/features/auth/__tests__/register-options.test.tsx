@@ -114,4 +114,41 @@ describe("register options", () => {
     // A refusal does not take the confirmation back.
     expect(box).toBeChecked();
   });
+
+  it.each([
+    [
+      "en",
+      "By creating an account, you agree to the Terms of Service. Please also see the Privacy Policy.",
+      ["Terms of Service", "/terms"],
+      ["Privacy Policy", "/privacy"],
+    ],
+    [
+      "ko",
+      "계정을 만들면 이용약관에 동의하게 됩니다. 개인정보 처리방침도 확인해 주세요.",
+      ["이용약관", "/terms/ko"],
+      ["개인정보 처리방침", "/privacy/ko"],
+    ],
+  ] as const)(
+    "says once in %s what making an account agrees to, under every way",
+    (locale, line, terms, privacy) => {
+      for (const providers of [["google", "email"], ["google"]]) {
+        const page = options(providers, locale);
+
+        const said = screen.getByText(
+          (_, element) =>
+            element?.tagName === "P" && element.textContent === line,
+        );
+        // After the last control of the last way, not inside one.
+        expect(said.closest("form")).toBeNull();
+        expect(said.previousElementSibling?.tagName).toBe("FORM");
+        for (const [name, href] of [terms, privacy]) {
+          expect(screen.getByRole("link", { name })).toHaveAttribute(
+            "href",
+            href,
+          );
+        }
+        page.unmount();
+      }
+    },
+  );
 });

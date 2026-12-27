@@ -107,11 +107,11 @@ type botAssertion struct {
 // the device's, for this endpoint, not replayed and names a key; a live
 // declaration places the bot on the instance; the audience is a
 // deployment of a service that declaration names, or garam's own; and
-// each scope is an action of that service, or at garam's own one of
-// garamActions (ADR-0382). The owner is the organization, whose
-// declared bot it is, and never a person. The token is bound to the
-// assertion's key. Past BotTokensPerInstance it answers
-// *operator.Exceeded.
+// each scope is an action of that service inside its deployment's scope
+// (ADR-0431 decision 5), or at garam's own one of garamActions
+// (ADR-0382). The owner is the organization, whose declared bot it is,
+// and never a person. The token is bound to the assertion's key. Past
+// BotTokensPerInstance it answers *operator.Exceeded.
 func (s *service) MintDelegation(ctx context.Context, ex DelegationExchange) (Delegated, error) {
 	out := Delegated{Audience: ex.Audience}
 	if s.cfg.Delegations == nil || s.cfg.Installations == nil {
@@ -210,7 +210,17 @@ func (s *service) scopeAt(ctx context.Context, organization, owner grn.GRN, serv
 	if err := identity.CheckOwnerLevel(owner, deployment.Level()); err != nil {
 		return nil, err
 	}
-	return actionsOf(deployment.App(), ex.Scope)
+	names, err := actionsOf(deployment.App(), ex.Scope)
+	if err != nil {
+		return nil, err
+	}
+	offered := deployment.Scope()
+	for _, name := range names {
+		if !slices.Contains(offered, name) {
+			return nil, ErrScopeRefused
+		}
+	}
+	return names, nil
 }
 
 // proveWorkload answers nil where ex's workload proof verifies against

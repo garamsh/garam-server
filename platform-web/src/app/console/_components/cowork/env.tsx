@@ -37,9 +37,19 @@ export function useCoworkEnv(
   const translate = useTranslator();
   const lang = useLocale();
   return useMemo(() => {
+    // A member with no nickname is said as that, never as their GRN.
+    const called = ({ id, name, bot, look }: CoworkPerson) => ({
+      id,
+      name: name || translate("people.noName"),
+      bot,
+      look,
+    });
+    const offered = people.filter((p) => !p.unlisted);
+    // The members were read where the person is among them.
+    const everyMember = extra?.everyMember ?? people.some((p) => p.you);
     const findPeople = async (query: string) =>
-      people
-        .map(({ id, name }) => ({ id, name: name || id }))
+      offered
+        .map(called)
         .filter((p) =>
           p.name.toLowerCase().includes(query.trim().toLowerCase()),
         )
@@ -49,13 +59,11 @@ export function useCoworkEnv(
         translate(`cowork.w.${word}`, vars),
       lang,
       viewer: people.find((p) => p.you)?.id ?? "",
-      people: people.map(({ id, name, bot }) => ({
-        id,
-        name: name || id,
-        bot,
-      })),
-      // The members were read where the person is among them.
-      everyMember: extra?.everyMember ?? people.some((p) => p.you),
+      people: offered.map(called),
+      others: people.filter((p) => p.unlisted).map(called),
+      everyMember,
+      // With the members read, the bots were too.
+      ...(everyMember && { formerBot: translate("people.removedBot") }),
       teams,
       ...(page
         ? {

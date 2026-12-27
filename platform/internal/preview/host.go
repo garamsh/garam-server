@@ -89,6 +89,10 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.redeem(w, r, t)
 		return
 	}
+	if fromOtherSite(r) {
+		refuse(w, http.StatusForbidden, "The request came from another site.")
+		return
+	}
 	token := sessionToken(r)
 	s, ok, err := h.sessions.Find(r.Context(), token, t)
 	if err != nil {
@@ -109,6 +113,20 @@ func (h *Host) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.forward(w, r, s, record)
+}
+
+// fromOtherSite reports whether a page of another origin made r, where
+// r writes or opens a WebSocket: the preview's cookie is taken from its
+// own origin alone, another preview host's pages among the refused
+// (ADR-0435). A WebSocket opens with a GET and writes all the same, so
+// it is judged as a POST is.
+func fromOtherSite(r *http.Request) bool {
+	if isWebSocket(r) {
+		judged := r.Clone(r.Context())
+		judged.Method = http.MethodPost
+		r = judged
+	}
+	return http.NewCrossOriginProtection().Check(r) != nil
 }
 
 // redeem takes the code of r at t, sets the session's cookie and sends

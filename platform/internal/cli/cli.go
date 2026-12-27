@@ -213,8 +213,9 @@
 //	                       two each, re-read on every authentication
 //	                       (serve machine)
 //	GARAM_APP_DEPLOYMENTS  where the platform's apps run, JSON, by
-//	                       app slug, each a server URL and the
-//	                       audience of its tokens (serve api and serve
+//	                       app slug, each a server URL, the audience of
+//	                       its tokens, its level and the scope a bot's
+//	                       service is filled with (serve api and serve
 //	                       machine)
 //	GARAM_IDENTITY_SERVICE_JWKS_URLS  where each platform app publishes
 //	                       its public keys, a JSON object from its slug

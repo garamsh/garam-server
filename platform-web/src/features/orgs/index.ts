@@ -48,6 +48,7 @@ export {
   readBotDeclaration,
   readDeclarationOn,
   type BotDeclaration,
+  type WorkspaceSize,
 } from "./api/declaration";
 export {
   listConnectionProviders,

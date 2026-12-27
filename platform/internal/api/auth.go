@@ -18,13 +18,12 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
+	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
-	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
-	"github.com/garamsh/garam/lib/grn"
 )
 
 const (
@@ -475,20 +474,18 @@ func preferencesOf(p user.Preferences) apigen.Preferences {
 // menusOf is the menus of the organizations u is a member of, by slug:
 // what a person kept for one they left is kept and not answered.
 func (s *Server) menusOf(ctx context.Context, u *user.User) (*map[string]apigen.CoworkMenu, error) {
+	if len(u.Preferences.Cowork) == 0 {
+		return nil, nil
+	}
+	orgs, err := s.orgs.ListOrgsByMember(ctx, u.GRN, listfilter.Filter{})
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]apigen.CoworkMenu{}
-	for key, m := range u.Preferences.Cowork {
-		g, err := grn.Parse(key)
-		if err != nil {
-			return nil, errorx.Wrap(err, "a menu's organization", errorx.KindInternal)
+	for _, o := range orgs {
+		if m, kept := u.Preferences.Cowork[o.GRN.String()]; kept {
+			out[o.GRN.Identifier] = apigen.CoworkMenu{Order: m.Order, Collapsed: m.Collapsed, Hidden: m.Hidden, Favorites: m.Favorites}
 		}
-		_, err = s.orgs.GetMember(ctx, g, u.GRN)
-		if errors.Is(err, org.ErrMemberNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		out[g.Identifier] = apigen.CoworkMenu{Order: m.Order, Collapsed: m.Collapsed, Hidden: m.Hidden, Favorites: m.Favorites}
 	}
 	if len(out) == 0 {
 		return nil, nil

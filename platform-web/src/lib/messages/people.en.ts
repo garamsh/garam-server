@@ -14,6 +14,7 @@ export const peopleEn = {
   "people.noName": "No name on record",
   // Who a GRN of somebody no longer in the organization is.
   "people.formerMember": "Former member",
+  "people.removedBot": "Removed bot",
   "people.empty": "No one is here yet.",
   "people.manage": "Invite or manage members",
   "people.unreachable": "garam didn't answer. Try again in a moment.",
