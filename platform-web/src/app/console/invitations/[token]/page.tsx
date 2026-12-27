@@ -5,7 +5,6 @@ import { Button } from "@garam/design/ui/button";
 import {
   InvitationSummary,
   getInvitationPreview,
-  invitedSentence,
   unusableInvitation,
 } from "@/features/orgs";
 
@@ -75,11 +74,11 @@ export default async function InvitationPage({ params }: Params) {
     <>
       <PageHeader
         title={t("invitation.joinTitle", { org: invitation.orgName })}
-        description={`${invitedSentence(t, invitation)} ${t("invitation.accepting")}`}
+        description={t("invitation.accepting")}
       />
       <div className="flex max-w-md flex-col gap-4">
         <InvitationSummary t={t} invitation={invitation} />
-        <AcceptInvitationForm token={token} orgName={invitation.orgName} />
+        <AcceptInvitationForm token={token} />
       </div>
     </>
   );

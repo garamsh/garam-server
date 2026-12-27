@@ -65,7 +65,7 @@ export const storeKo = {
   "store.duration.hours": "보통 {count}시간",
   "store.duration.days": "보통 {count}일",
   "store.duration.oneDay": "보통 1일",
-  "store.maker.counts": "Product {products}개, 사람 {people}명, 봇 {bots}개",
+  "store.maker.counts": "제품 {products}개, 사람 {people}명, 봇 {bots}개",
   "store.order.turn.orderer": "내 차례",
   "store.order.attach": "문서 붙이기",
   "store.order.attachHint": "파일은 최대 10개, 각 8 MiB까지 붙일 수 있습니다.",

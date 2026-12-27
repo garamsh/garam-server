@@ -108,6 +108,7 @@ const ROUTES: Record<string, [address: string, policy: string] | null> = {
   "p/[token]": ["/p/a-token", PUBLISHED],
   "reads/chats": null,
   "reads/cowork/[name]": null,
+  "reads/iam-rules": null,
   "reads/my-bots": null,
   "reads/statuses": null,
   readyz: null,

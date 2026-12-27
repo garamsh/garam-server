@@ -36,7 +36,7 @@ export const auditKo: Record<keyof typeof auditEn, string> = {
   "device.signedInTitle": "CLI에 로그인했습니다",
   "device.signedInBody": "터미널로 돌아가세요.",
   "device.deniedTitle": "로그인을 거부했습니다",
-  "device.deniedBody": "CLI에 로그인하지 않았습니다.",
+  "device.deniedBody": "터미널에서 다시 시도할 수 있습니다.",
   "device.goToOrgs": "내 조직으로 가기",
   "device.code": "코드",
   "device.saving": "저장하는 중…",

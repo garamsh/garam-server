@@ -29,6 +29,7 @@ export const orgsEn = {
   "invitation.role.owner": "an owner",
   "invitation.role.admin": "an admin",
   "invitation.role.member": "a member",
+  "invitation.accept": "Accept",
   "invitation.joining": "Joining…",
   "invitation.notNow": "Not now",
   "invitation.notFound.title": "This invitation link isn't valid",
