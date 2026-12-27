@@ -167,6 +167,9 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return errorx.Wrap(err, string(envSessionTTL), errorx.KindInvalidArgument)
 	}
+	if err := checkChatSessionTTL(ttl); err != nil {
+		return err
+	}
 	sealing, err := envBool(envCoworkSealing, "true")
 	if err != nil {
 		return err

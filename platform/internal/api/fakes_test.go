@@ -193,6 +193,14 @@ func (s *fakeSessionStore) CreateByPassword(ctx context.Context, token string, s
 }
 
 func (s *fakeSessionStore) Get(ctx context.Context, token string) (*authn.Session, error) {
+	sess, err := s.GetWithChat(ctx, token)
+	if err == nil && sess.Kind == authn.SessionChat {
+		return nil, authn.ErrSessionNotFound
+	}
+	return sess, err
+}
+
+func (s *fakeSessionStore) GetWithChat(_ context.Context, token string) (*authn.Session, error) {
 	sess, err := s.read(token)
 	if err == nil && s.closing != nil && s.closing(sess.User) {
 		return nil, user.ErrAccountClosing

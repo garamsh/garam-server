@@ -670,8 +670,13 @@ SELECT s.token_hash, s.user_grn, s.created_at, s.expires_at, s.id, s.kind, s.nam
        coalesce(CASE WHEN o.id IS NULL THEN s.signed_in_by ELSE o.signed_in_by END, '')::text AS came_by,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
-WHERE s.token_hash = $1 AND s.expires_at > now()
+WHERE s.token_hash = $1 AND s.expires_at > now() AND (s.kind <> 'chat' OR $2::boolean)
 `
+
+type GetSessionParams struct {
+	TokenHash string
+	Chat      bool
+}
 
 type GetSessionRow struct {
 	Session    Session
@@ -686,8 +691,8 @@ type GetSessionRow struct {
 // device's from the sign-in its code was issued on, whose time it keeps.
 // One that keeps none reads as of no time. The way that sign-in came by
 // is read the same.
-func (q *Queries) GetSession(ctx context.Context, tokenHash string) (GetSessionRow, error) {
-	row := q.db.QueryRow(ctx, getSession, tokenHash)
+func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (GetSessionRow, error) {
+	row := q.db.QueryRow(ctx, getSession, arg.TokenHash, arg.Chat)
 	var i GetSessionRow
 	err := row.Scan(
 		&i.Session.TokenHash,
@@ -721,7 +726,7 @@ SELECT s.token_hash, s.user_grn, s.created_at, s.expires_at, s.id, s.kind, s.nam
        coalesce(CASE WHEN o.id IS NULL THEN s.signed_in_by ELSE o.signed_in_by END, '')::text AS came_by,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
-WHERE s.id = $1 AND s.expires_at > now()
+WHERE s.id = $1 AND s.expires_at > now() AND s.kind <> 'chat'
 `
 
 type GetSessionByIDRow struct {
@@ -1289,23 +1294,32 @@ func (q *Queries) LockSignIn(ctx context.Context, id pgtype.UUID) (pgtype.UUID, 
 }
 
 const openSessionOfSignIn = `-- name: OpenSessionOfSignIn :one
-INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_from)
-SELECT $1, s.user_grn, $2, s.expires_at, s.id
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_from, kind)
+SELECT $1, s.user_grn, $2, s.expires_at, s.id, $3
 FROM sessions s
-WHERE s.id = $3 AND s.expires_at > now()
+WHERE s.id = $4 AND s.expires_at > now()
+  -- A chat session is opened from no sign-in that lasts 30 days, as one
+  -- made under a longer SESSION_TTL does (ADR-0460).
+  AND ($3 <> 'chat' OR s.expires_at - s.created_at < interval '30 days')
 RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at, authenticated_at, signed_in_by, previous_refresh_hash, previous_refresh_until
 `
 
 type OpenSessionOfSignInParams struct {
 	TokenHash string
 	CreatedAt pgtype.Timestamptz
+	Kind      string
 	SignIn    pgtype.UUID
 }
 
 // A web client's session is one more session of the sign-in, ending
 // with it (garam ADR 0340).
 func (q *Queries) OpenSessionOfSignIn(ctx context.Context, arg OpenSessionOfSignInParams) (Session, error) {
-	row := q.db.QueryRow(ctx, openSessionOfSignIn, arg.TokenHash, arg.CreatedAt, arg.SignIn)
+	row := q.db.QueryRow(ctx, openSessionOfSignIn,
+		arg.TokenHash,
+		arg.CreatedAt,
+		arg.Kind,
+		arg.SignIn,
+	)
 	var i Session
 	err := row.Scan(
 		&i.TokenHash,

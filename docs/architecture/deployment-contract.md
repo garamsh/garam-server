@@ -633,12 +633,21 @@ both to the same value.
 
 **`GARAM_IDENTITY_CLIENTS` registers the clients that sign in by the
 authorization code** (garam ADR 0340). `serve api` reads it: a JSON
-list of `{"id", "kind", "redirectUris"}`, where `kind` is `web` or
-`native`. Every client is public, so the list holds no secret and
+list of `{"id", "kind", "redirectUris"}`, where `kind` is `web`,
+`native` or `chat`. Every client is public, so the list holds no secret and
 none is ever added. A web client's redirect URIs are https, or http
 on a `localhost` name for a development deployment, and match byte for
 byte; a native client's are http on `127.0.0.1` or `[::1]` with a
-path, and match on any port (RFC 8252). An id twice, an unknown kind
+path, and match on any port (RFC 8252). A `chat` client registers as a
+web client does, and is refused at start where `SESSION_TTL` is 30 days
+or more
+([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)),
+and no chat session is opened from a sign-in that lasts that long. A
+build from before the `chat` kind reads a chat session as a browser's,
+so register a chat client in a deployment made after every instance
+runs a build with the kind, and before going back to an earlier one run
+the down migration, which ends the chat sessions.
+An id twice, an unknown kind
 or field, or a URI its kind cannot register is refused at start.
 Unset registers none, and `/oauth/authorize` then refuses every
 request as an unknown client.

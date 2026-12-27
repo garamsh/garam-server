@@ -57,6 +57,13 @@ func TestPasswordChange_EndsEveryOtherSignInAndRecordsIt(t *testing.T) {
 	require.Equal(t, root.ID, root.SignIn)
 	require.Equal(t, root.ID, current.SignIn, "a session names the sign-in it was opened from, whose tries it shares")
 	require.NotEqual(t, root.ID, current.ID)
+	codes := authnpg.NewAuthorizationCodeStore(p)
+	elsewhere, err := sessions.Get(ctx, "elsewhere")
+	require.NoError(t, err)
+	for token, from := range map[string]*authn.Session{"chat here": root, "chat elsewhere": elsewhere} {
+		_, err = codes.OpenOfSignIn(ctx, from.SignIn, token, authn.SessionChat)
+		require.NoError(t, err)
+	}
 	acme := orgRootGRN("acme")
 	require.NoError(t, orgpg.New(p).CreateOrg(ctx, org.NewOrganization(acme, "acme")))
 	// A preview session and its unused code name the person and no sign-in.
@@ -83,6 +90,10 @@ func TestPasswordChange_EndsEveryOtherSignInAndRecordsIt(t *testing.T) {
 		_, err = sessions.Get(ctx, token)
 		assert.ErrorIs(t, err, authn.ErrSessionNotFound)
 	}
+	_, err = sessions.GetWithChat(ctx, "chat here")
+	assert.NoError(t, err)
+	_, err = sessions.GetWithChat(ctx, "chat elsewhere")
+	assert.ErrorIs(t, err, authn.ErrSessionNotFound)
 	next, err := authn.NewCLITokens(time.Now())
 	require.NoError(t, err)
 	_, err = sessions.Refresh(ctx, tokens.Refresh, next)

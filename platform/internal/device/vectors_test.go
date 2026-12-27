@@ -65,7 +65,9 @@ func TestService_ClaimsAsTheSpecsVectorsSay(t *testing.T) {
 
 	for _, c := range file.Cases {
 		t.Run(c.Name, func(t *testing.T) {
-			_, err := service.Claim(t.Context(), owner, c.Session, c.Claim)
+			// Which session claims which kind is not the vectors' matter.
+			by := device.Claimant{Session: c.Session, App: true, Chat: true}
+			_, err := service.Claim(t.Context(), owner, by, c.Claim)
 			if c.Refused == "" {
 				assert.NoError(t, err)
 				return
