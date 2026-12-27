@@ -17,6 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/account"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/connection"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/spectest"
@@ -55,7 +56,7 @@ func (s *fakeAccounts) Request(ctx context.Context, who grn.GRN) (user.Deletion,
 	return u.Deletion, nil, nil
 }
 
-func (s *fakeAccounts) Cancel(ctx context.Context, who grn.GRN) error {
+func (s *fakeAccounts) Cancel(ctx context.Context, who grn.GRN, _ string) error {
 	u, err := s.f.users.Get(ctx, who)
 	if err != nil {
 		return err
@@ -202,6 +203,88 @@ func TestRequestMyDeletion_Refusals(t *testing.T) {
 	assert.Equal(t, "last_owner", reasonOf(t, rec))
 	assert.Equal(t, &[]apigen.OwnedOrganization{{Slug: "acme", Name: "Acme"}}, decodeBody[apigen.Error](t, rec).Organizations)
 	assert.Nil(t, sessionCookie(rec.Result()))
+}
+
+// TestMyDeletion_FromThePhoneApp: the session the app signed in itself
+// asks, and after that sign-in ended, a new one reaches the deletion and
+// nothing else; the web takes it back (ADR-0461).
+func TestMyDeletion_FromThePhoneApp(t *testing.T) {
+	f := newAppFixture(t)
+	accounts := f.deletable()
+	f.registerOnWeb(t, "ada")
+	signIn := func() (string, *authn.Session) {
+		rec := f.post(t, password("ada", registeredPassword))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		token := decodeBody[apigen.AppSession](t, rec).AccessToken
+		sess, err := f.sessions.GetClosing(t.Context(), token)
+		require.NoError(t, err)
+		return token, sess
+	}
+	as := func(method, path, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(testCtx(t), method, versioned(path), nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	token, sess := signIn()
+	// A token the issuer signs names no session, whoever holds it.
+	bots, err := f.issuer.IssueDelegated(sess.User, userGRNOf("a-bot"), "https://garam.test/api", time.Minute)
+	require.NoError(t, err)
+	apps, err := f.issuer.IssueFor(sess.User, identity.AudienceCodehub)
+	require.NoError(t, err)
+	for name, signed := range map[string]string{"a bot's": bots, "an app's": apps.Token} {
+		assert.Equal(t, http.StatusUnauthorized, as("PUT", "/me/deletion", signed).Code, name)
+	}
+	assert.Zero(t, accounts.asked)
+	sess.SignedInAt = time.Now().Add(-11 * time.Minute)
+	stale := as("PUT", "/me/deletion", token)
+	require.Equal(t, http.StatusForbidden, stale.Code, stale.Body.String())
+	assert.Equal(t, "sign_in_again", reasonOf(t, stale))
+	assert.Zero(t, accounts.asked)
+
+	token, _ = signIn()
+	require.Equal(t, http.StatusOK, as("PUT", "/me/deletion", token).Code)
+
+	token, _ = signIn()
+	refused := as("GET", "/me", token)
+	assert.Equal(t, http.StatusForbidden, refused.Code)
+	assert.Equal(t, "account_closing", reasonOf(t, refused))
+	standing := decodeBody[apigen.AccountDeletion](t, as("GET", "/me/deletion", token))
+	require.NotNil(t, standing.DueAt)
+	assert.Equal(t, http.StatusNoContent, as("DELETE", "/me/deletion", token).Code)
+	assert.Equal(t, http.StatusOK, as("GET", "/me", token).Code)
+}
+
+// TestRequestMyDeletion_OnlyThePhoneAppsDeviceSession: a device's
+// session asks only where its client signs a person in itself.
+func TestRequestMyDeletion_OnlyThePhoneAppsDeviceSession(t *testing.T) {
+	for name, tc := range map[string]struct {
+		client, key string
+		status      int
+	}{
+		"the phone app's":              {"mobile", "thumbprint", http.StatusOK},
+		"a desktop's":                  {"desktop", "thumbprint", http.StatusForbidden},
+		"a client nobody registered":   {"other", "thumbprint", http.StatusForbidden},
+		"a CLI's, named after the app": {"mobile", "", http.StatusForbidden},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAppFixture(t)
+			accounts := f.deletable()
+			cookie := f.sessionCookieFor(t, "ada", "Ada")
+			sess := f.sessions.byID[cookie.Value]
+			sess.Kind, sess.Name, sess.Key = authn.SessionCLI, tc.client, tc.key
+			rec := f.do(t, "PUT", "/me/deletion", "", cookie)
+			require.Equal(t, tc.status, rec.Code, rec.Body.String())
+			if tc.status != http.StatusOK {
+				assert.Zero(t, accounts.asked)
+				for _, method := range []string{"GET", "DELETE"} {
+					assert.Equal(t, tc.status, f.do(t, method, "/me/deletion", "", cookie).Code, method)
+				}
+			}
+		})
+	}
 }
 
 // TestAccountErasing_IsNotSignedInTo: whoever shows they hold the account

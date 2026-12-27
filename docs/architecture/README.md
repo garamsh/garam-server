@@ -3385,3 +3385,7 @@ ADRs:
   — the chat with a PC's bots is served by `garam chat`, its session is a
   kind that only the remote routes read, and a sign-out elsewhere reaches
   it by a value given for one use; accepted, not built
+- [0461](./adr/0461-the-phone-apps-session-asks-for-the-deletion-of-its-account.md)
+  — `/v1/me/deletion` takes the phone app's device session beside a
+  browser's, its sign-in's ten minutes not renewed by a refresh; amends
+  garam ADR-0420 decision 2; accepted, built
