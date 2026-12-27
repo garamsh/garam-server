@@ -70,6 +70,8 @@ export const permissionsEn = {
   "permissions.rules.more": "{first} and {count} more",
   "permissions.rules.whole": "All of {name}",
   "permissions.rules.filter": "Filter",
+  "permissions.rules.find": "Find",
+  "permissions.rules.every": "Every {kind}",
   "permissions.rules.botNamed": "The bot {name}",
   "permissions.rules.changed.now": "just now",
   "permissions.rules.allow": "Allow",
