@@ -86,8 +86,8 @@ github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6r
 github.com/bluekeyes/go-gitdiff v0.9.0 h1:w+O6lkRBOqfGcwF0Lf6FFHQrhmxM0hCJW5+rbilGuSs=
 github.com/bluekeyes/go-gitdiff v0.9.0/go.mod h1:WWAk1Mc6EgWarCrPFO+xeYlujPu98VuLW3Tu+B/85AE=
 github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=
-github.com/bmatcuk/doublestar/v4 v4.10.0 h1:zU9WiOla1YA122oLM6i4EXvGW62DvKZVxIe6TYWexEs=
-github.com/bmatcuk/doublestar/v4 v4.10.0/go.mod h1:xBQ8jztBU6kakFMg+8WGxn0c6z1fTSPVIjEY1Wr7jzc=
+github.com/bmatcuk/doublestar/v4 v4.10.2 h1:eF7W7HWKg3z9NrWV9pTLnNeoXaqq3Tq9DNKXVMfoCnw=
+github.com/bmatcuk/doublestar/v4 v4.10.2/go.mod h1:xBQ8jztBU6kakFMg+8WGxn0c6z1fTSPVIjEY1Wr7jzc=
 github.com/brianvoe/gofakeit/v6 v6.28.0 h1:Xib46XXuQfmlLS2EXRuJpqcw8St6qSZz75OUo0tgAW4=
 github.com/brianvoe/gofakeit/v6 v6.28.0/go.mod h1:Xj58BMSnFqcn/fAQeSK+/PLtC5kSb7FJIq4JyGa8vEs=
 github.com/brunoga/deep v1.3.1 h1:bSrL6FhAZa6JlVv4vsi7Hg8SLwroDb1kgDERRVipBCo=
@@ -178,8 +178,8 @@ github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227021900-d3d7c2b309a5 
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227021900-d3d7c2b309a5/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd h1:8rTLecSHL64LbyT5pNMoxN8v3ny/4iMob4NE6fqTdvU=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd/go.mod h1:8azwnQey4rikV/I6wqJTVRyVNcPMj3O0Bb8wSk6B9YM=
-github.com/garamsh/garam/lib/remote v0.0.0-20261227072446-2cc65cbe2ca9 h1:G8U8oaUvP4vSmcKlAtudQtKMPXA6DsX8IqWG1p7ei+g=
-github.com/garamsh/garam/lib/remote v0.0.0-20261227072446-2cc65cbe2ca9/go.mod h1:SHauXnox+bUbPCS85dFJiOPUfceltBUMLjq3J//Bfm8=
+github.com/garamsh/garam/lib/remote v0.0.0-20261227081048-70c11c3cc140 h1:fu/h+F+83DHXLIK9FwExAiprW38ziq9rXd7tbm33LVg=
+github.com/garamsh/garam/lib/remote v0.0.0-20261227081048-70c11c3cc140/go.mod h1:SHauXnox+bUbPCS85dFJiOPUfceltBUMLjq3J//Bfm8=
 github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14 h1:SL8F4aI4qV72e4LPAZ3HbsNk4TuxEWa6PSPfwS9kJuY=
 github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14/go.mod h1:hz63VAxOyvMZW1F7hHrYSERDDot1bRFOE6aBewhyjdY=
 github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608 h1:mMjeR2fjcBEJLWsrLuYOqUGrme06nlfU7V2mRBJssmM=
@@ -324,6 +324,8 @@ github.com/kylelemons/godebug v1.1.0 h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0
 github.com/kylelemons/godebug v1.1.0/go.mod h1:9/0rRGxNHcop5bhtWyNeEfOS8JIWk580+fNqagV/RAw=
 github.com/lib/pq v1.12.3 h1:tTWxr2YLKwIvK90ZXEw8GP7UFHtcbTtty8zsI+YjrfQ=
 github.com/lib/pq v1.12.3/go.mod h1:/p+8NSbOcwzAEI7wiMXFlgydTwcgTr3OSKMsD2BitpA=
+github.com/loeffel-io/ls-lint/v2 v2.3.2 h1:957GFRA/QMjaNAQmPoS0pjSn4iS0ozgQatMfrw/I6xg=
+github.com/loeffel-io/ls-lint/v2 v2.3.2/go.mod h1:qnIoH/JMDgEkTAeuYIQSuCdvaFI7OXmNTzRzOFb4Bt4=
 github.com/mattn/go-colorable v0.1.13/go.mod h1:7S9/ev0klgBDR4GtXTXX8a3vIGJpMovkB8vQcUbaXHg=
 github.com/mattn/go-colorable v0.1.16 h1:+2YjeAe7xP1OQbZW1jERPWWCDLlNqFNCvjiqGiAt84A=
 github.com/mattn/go-colorable v0.1.16/go.mod h1:6LmQG8QLFO4G5z1gPvYEzlUgJ2wF+stgPZH1UqBm1s8=

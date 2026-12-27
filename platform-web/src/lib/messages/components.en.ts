@@ -1,6 +1,6 @@
 // The words the shared components and the console's shell speak, in
 // English. Merged into `en` in en.ts.
-export const sharedEn = {
+export const componentsEn = {
   "shared.size.bytes": "{n} B",
   "shared.size.kib": "{n} KiB",
   "shared.size.mib": "{n} MiB",

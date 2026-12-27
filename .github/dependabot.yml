@@ -199,6 +199,7 @@ updates:
       - dependency-type: "direct"
       - dependency-name: "github.com/bufbuild/buf"
       - dependency-name: "github.com/go-gremlins/gremlins"
+      - dependency-name: "github.com/loeffel-io/ls-lint/v2"
       - dependency-name: "github.com/oapi-codegen/oapi-codegen/v2"
       - dependency-name: "github.com/rhysd/actionlint"
       - dependency-name: "github.com/sqlc-dev/sqlc"
