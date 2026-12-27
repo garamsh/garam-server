@@ -4,6 +4,7 @@ import { renderToString } from "react-dom/server";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AuthCard, AuthTitle } from "@/features/auth/components/auth-card";
 import { EmailCodeForm } from "@/features/auth/components/email-code-form";
 import { PasswordWayIn } from "@/features/auth/components/password-way-in";
 import { navigate } from "@/lib/navigate";
@@ -257,6 +258,53 @@ describe("email code form", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("takes the whole card to say whose account has the address, and offers no other", async () => {
+    garam(() =>
+      problem(409, "failed_precondition", "x", {
+        reason: "account_elsewhere",
+        accounts: ["google", "apple"],
+      }),
+    );
+    const user = userEvent.setup();
+    render(
+      <AuthCard>
+        <AuthTitle>Sign in to garam</AuthTitle>
+        <EmailCodeForm next={NEXT} providers={["email"]} locale="en" />
+      </AuthCard>,
+    );
+    await reachCode(user);
+    await press(user, "Change password and sign in");
+
+    expect(
+      await screen.findByText(
+        "It was made with Google or Apple. Sign in to it to add a password.",
+      ),
+    ).toHaveFocus();
+    expect(
+      screen.getAllByRole("heading").map((title) => title.textContent),
+    ).toEqual(["You already have an account"]);
+    expect(
+      screen.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Sign in with Apple", "Sign in with Google"]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("says why an address just added resets no password", async () => {
+    garam(() =>
+      problem(403, "permission_denied", "x", { reason: "way_added_recently" }),
+    );
+    const user = userEvent.setup();
+    resetting();
+    await reachCode(user);
+    await press(user, "Change password and sign in");
+
+    expect(
+      await screen.findByText(
+        "This email can reset the password seven days after it was added. Sign in with your username and password.",
+      ),
+    ).toBeInTheDocument();
   });
 });
 

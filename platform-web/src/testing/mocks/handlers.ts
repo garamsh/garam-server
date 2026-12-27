@@ -457,6 +457,15 @@ export const aliceSessions: Session[] = [
 const routes: { path: string; guarded: boolean; body: JsonBodyType }[] = [
   { path: "/me", guarded: true, body: alice },
   { path: "/me/sessions", guarded: true, body: aliceSessions },
+  {
+    path: "/me/sign-ins",
+    guarded: true,
+    body: {
+      ways: [
+        { kind: "google", addedAt: "2026-01-02T03:04:05Z", current: true },
+      ],
+    },
+  },
   { path: "/auth/providers", guarded: false, body: ["google"] },
   {
     path: "/invitations/secret-token",

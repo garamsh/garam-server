@@ -8,11 +8,12 @@
  */
 export { DELETE_ACCOUNT_PATH } from "./delete-account-path";
 export { lookupMyDeletion, type AccountDeletion } from "./api/account-deletion";
-export { getSession, type User } from "./api/get-session";
+export { getSession, type SignInChange, type User } from "./api/get-session";
 export {
   listMySessions,
   signedInJustNow,
   type Session,
   type SessionsRead,
 } from "./api/sessions";
+export { listMySignIns, type SignInKind } from "./api/sign-in-ways";
 export { readNotifications } from "./api/notification-preferences";

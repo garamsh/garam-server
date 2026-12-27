@@ -13547,8 +13547,14 @@ type CreateIamPolicyJSONRequestBody = IamPolicyCreate
 // CheckIamPolicyJSONRequestBody defines body for CheckIamPolicy for application/json ContentType.
 type CheckIamPolicyJSONRequestBody = IamPolicyCheck
 
+// TestPermissionsJSONRequestBody defines body for TestPermissions for application/json ContentType.
+type TestPermissionsJSONRequestBody = IamPermissionTest
+
 // TryIamPolicyJSONRequestBody defines body for TryIamPolicy for application/json ContentType.
 type TryIamPolicyJSONRequestBody = IamPolicyTrial
+
+// RenameIamPolicyJSONRequestBody defines body for RenameIamPolicy for application/json ContentType.
+type RenameIamPolicyJSONRequestBody = IamPolicyRename
 
 // RollbackIamPolicyJSONRequestBody defines body for RollbackIamPolicy for application/json ContentType.
 type RollbackIamPolicyJSONRequestBody = PolicyRollback
@@ -14886,6 +14892,9 @@ type ServerInterface interface {
 	// CheckIamPolicy Check a guardrail or a permit without saving it, and read it into choices.
 	// (POST /v1/orgs/{org}/iam-policies/check)
 	CheckIamPolicy(w http.ResponseWriter, r *http.Request, org Org)
+	// TestPermissions Ask what a person or a bot is allowed on one resource, up to 20 actions at once.
+	// (POST /v1/orgs/{org}/iam-policies/test)
+	TestPermissions(w http.ResponseWriter, r *http.Request, org Org)
 	// TryIamPolicy Try a guardrail or a permit without saving it, against one question.
 	// (POST /v1/orgs/{org}/iam-policies/try)
 	TryIamPolicy(w http.ResponseWriter, r *http.Request, org Org)
@@ -14895,9 +14904,15 @@ type ServerInterface interface {
 	// GetIamPolicy Read a role link, guardrail or permit with its versions.
 	// (GET /v1/orgs/{org}/iam-policies/{iamPolicy})
 	GetIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
+	// RenameIamPolicy Rename a role link, guardrail or permit.
+	// (PATCH /v1/orgs/{org}/iam-policies/{iamPolicy})
+	RenameIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
 	// ActivateIamPolicy Activate a role link, guardrail or permit.
 	// (POST /v1/orgs/{org}/iam-policies/{iamPolicy}/activate)
 	ActivateIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
+	// DeactivateIamPolicy Stop using a role link, guardrail or permit.
+	// (POST /v1/orgs/{org}/iam-policies/{iamPolicy}/deactivate)
+	DeactivateIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
 	// RollbackIamPolicy Point a role link, guardrail or permit at a stored version.
 	// (POST /v1/orgs/{org}/iam-policies/{iamPolicy}/rollback)
 	RollbackIamPolicy(w http.ResponseWriter, r *http.Request, org Org, iamPolicyId IamPolicyId)
@@ -26091,6 +26106,32 @@ func (siw *ServerInterfaceWrapper) CheckIamPolicy(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// TestPermissions operation middleware
+func (siw *ServerInterfaceWrapper) TestPermissions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestPermissions(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // TryIamPolicy operation middleware
 func (siw *ServerInterfaceWrapper) TryIamPolicy(w http.ResponseWriter, r *http.Request) {
 
@@ -26187,6 +26228,41 @@ func (siw *ServerInterfaceWrapper) GetIamPolicy(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// RenameIamPolicy operation middleware
+func (siw *ServerInterfaceWrapper) RenameIamPolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "iamPolicy" -------------
+	var iamPolicyId IamPolicyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "iamPolicy", r.PathValue("iamPolicy"), &iamPolicyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "iamPolicy", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenameIamPolicy(w, r, org, iamPolicyId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ActivateIamPolicy operation middleware
 func (siw *ServerInterfaceWrapper) ActivateIamPolicy(w http.ResponseWriter, r *http.Request) {
 
@@ -26213,6 +26289,41 @@ func (siw *ServerInterfaceWrapper) ActivateIamPolicy(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ActivateIamPolicy(w, r, org, iamPolicyId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeactivateIamPolicy operation middleware
+func (siw *ServerInterfaceWrapper) DeactivateIamPolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "iamPolicy" -------------
+	var iamPolicyId IamPolicyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "iamPolicy", r.PathValue("iamPolicy"), &iamPolicyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "iamPolicy", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeactivateIamPolicy(w, r, org, iamPolicyId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -34291,10 +34402,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies", wrapper.CreateIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/check", wrapper.CheckIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/try", wrapper.TryIamPolicy)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/test", wrapper.TestPermissions)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.DeleteIamPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.GetIamPolicy)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}", wrapper.RenameIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}/versions", wrapper.CreateIamPolicyVersion)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}/activate", wrapper.ActivateIamPolicy)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}/deactivate", wrapper.DeactivateIamPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/iam-policies/{iamPolicy}/rollback", wrapper.RollbackIamPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/audit-records", wrapper.ListAuditRecords)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/invitations", wrapper.ListInvitations)

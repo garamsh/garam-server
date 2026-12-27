@@ -83,6 +83,7 @@ export function MembersScreen({
   failure,
   unreachable = false,
   teamsUnread = false,
+  tabs,
 }: {
   org: string;
   /** Absent where they were not read. */
@@ -98,6 +99,8 @@ export function MembersScreen({
   unreachable?: boolean;
   /** Some team was not read, so none narrows the list. */
   teamsUnread?: boolean;
+  /** The screen's tabs, which then say the counts. */
+  tabs?: React.ReactNode;
 }) {
   const t = useTranslator();
   const router = useRouter();
@@ -320,6 +323,7 @@ export function MembersScreen({
         role={role}
         chooseRole={setRole}
         invite={invite}
+        tabs={tabs}
         failure={failure}
         retry={unreachable ? () => router.refresh() : undefined}
         invitations={

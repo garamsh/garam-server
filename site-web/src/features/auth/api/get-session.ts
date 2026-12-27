@@ -21,6 +21,7 @@ const UserParser = parserFor<User>()(
   z.object({
     grn: z.string(),
     nickname: z.string(),
+    hasPassword: z.boolean().optional(),
   }),
 );
 

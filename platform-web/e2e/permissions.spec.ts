@@ -6,11 +6,18 @@ import { expect, holdSession, test } from "./fixtures";
 import { seedMember, type Seed } from "./seed";
 import { formatGrn } from "../src/lib/grn";
 
-/** Opens a tab of the page and waits until it is the one shown. */
+/**
+ * Opens a tab of a rule's page and waits until it is the one shown. A
+ * click taken before React hydrated the page is dropped, not queued.
+ */
 async function openTab(page: Page, name: string | RegExp): Promise<void> {
-  const tab = page.getByRole("tab", { name, exact: typeof name === "string" });
-  await tab.click();
-  await expect(tab).toHaveAttribute("aria-selected", "true");
+  const tab = page.getByRole("button", { name, exact: true });
+  await expect(async () => {
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-current", "page", {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 15_000 });
 }
 
 /**
@@ -23,6 +30,26 @@ async function clickUntil(control: Locator, opened: Locator): Promise<void> {
     await control.click();
     await expect(opened).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
+}
+
+/** The rule list's row of a rule, by its name. */
+function ruleRow(page: Page, name: string): Locator {
+  return page.getByRole("row").filter({
+    has: page.getByRole("button", { name, exact: true }),
+  });
+}
+
+/** The editor's text, not the panel that holds it. */
+function code(page: Page): Locator {
+  return page.getByRole("textbox", { name: "Rule code" });
+}
+
+/** Opens the editor on its code. */
+async function writeCode(page: Page): Promise<void> {
+  await clickUntil(
+    page.getByRole("button", { name: "Code", exact: true }),
+    code(page),
+  );
 }
 
 /** One Cedar `forbid` over an action, which a guardrail holds. */
@@ -51,17 +78,6 @@ async function createGuardrail(
   );
   expect(created.status()).toBe(201);
   return CreatedPolicy.parse(await created.json()).id;
-}
-
-/**
- * Opens the fold the platform's own rules are drawn in, the role links
- * an organization is created with among them.
- */
-async function openManagedRules(page: Page) {
-  const fold = page
-    .getByRole("group", { name: "Permission rules" })
-    .locator("button[aria-expanded]");
-  await clickUntil(fold, page.getByRole("link", { name: "role link owner" }));
 }
 
 /** Creates a role link of the seeded team over the organization. */
@@ -106,7 +122,7 @@ async function storeVersion(
 }
 
 test.describe("permissions", () => {
-  test("lists the policies by kind and state, each opening its page", async ({
+  test("lists the rules in one table, each opening its page", async ({
     page,
     signedIn,
   }) => {
@@ -119,39 +135,27 @@ test.describe("permissions", () => {
 
     await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions`);
 
-    const rules = page
-      .getByRole("group", { name: "Permission rules" })
-      .locator('[data-slot="settings-row"]');
-    const row = rules.filter({ hasText: "Deny project deletion" });
-    await expect(row).toContainText("Guardrail");
+    const row = ruleRow(page, "Deny project deletion");
+    await expect(row).toContainText("Block");
     await expect(row).toContainText("Draft");
-    await expect(row).toContainText("v1");
-    await expect(rules.filter({ hasText: "Engineering admins" })).toContainText(
-      "Role link",
-    );
-    // The owner is offered the creation, in place of a note about it.
-    await expect(
-      page.getByRole("link", { name: "Create policy" }),
-    ).toHaveAttribute(
-      "href",
-      `/console/orgs/${signedIn.orgSlug}/permissions/new`,
-    );
+    await expect(row).toContainText("Added by hand");
+    await expect(ruleRow(page, "Engineering admins")).toContainText("Allow");
+    // The platform's own rules stand in the same table.
+    await expect(ruleRow(page, "role link owner")).toBeVisible();
 
-    await page.getByRole("link", { name: "Deny project deletion" }).click();
-
+    await clickUntil(
+      page.getByRole("button", {
+        name: "Deny project deletion",
+        exact: true,
+      }),
+      page.getByRole("heading", { level: 1, name: "Deny project deletion" }),
+    );
     await expect(page).toHaveURL(
       `/console/orgs/${signedIn.orgSlug}/permissions/${guardrail}`,
     );
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Deny project deletion" }),
-    ).toBeVisible();
-    // The stored one line is read laid out over several.
-    const text = page.getByLabel("Cedar text");
-    await expect(text).toContainText('action == Iam::Action::"bot.activate"');
-    await expect(text.locator(".cm-line")).not.toHaveCount(1);
   });
 
-  test("shows a role link's role, scope, principal and resource", async ({
+  test("shows a role link's role, subject and what it is over", async ({
     page,
     signedIn,
   }) => {
@@ -165,25 +169,14 @@ test.describe("permissions", () => {
       `/console/orgs/${signedIn.orgSlug}/permissions/${roleLink}`,
     );
 
-    await expect(page.getByText("Role link", { exact: true })).toBeVisible();
-    // The sidebar names its Admin entry too, so the role is read where
-    // the definition holds it.
-    const definition = page.getByLabel("Definition");
-    await expect(definition.getByText("Admin", { exact: true })).toBeVisible();
-    await expect(
-      definition.getByText("Organization", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(
-        formatGrn(signedIn.orgSlug, "iam", "group", "engineering"),
-        {
-          exact: true,
-        },
-      ),
-    ).toBeVisible();
+    const rule = page.getByRole("region", { name: "Engineering admins" });
+    await expect(rule.getByText("Role: Admin")).toBeVisible();
+    await expect(rule.getByText("Engineering", { exact: true })).toBeVisible();
+    // A role is changed where it was given.
+    await expect(rule.getByRole("button", { name: "Edit" })).toHaveCount(0);
   });
 
-  test("activates a draft, then makes another version the default", async ({
+  test("applies a draft, then puts another version in use", async ({
     page,
     signedIn,
   }) => {
@@ -198,59 +191,61 @@ test.describe("permissions", () => {
     await expect(page.getByText("Draft", { exact: true })).toBeVisible();
 
     await clickUntil(
-      page.getByRole("button", { name: "Activate", exact: true }),
+      page.getByRole("button", { name: "Apply", exact: true }),
       page.getByRole("alertdialog"),
     );
     await page
       .getByRole("alertdialog")
-      .getByRole("button", { name: "Activate policy" })
+      .getByRole("button", { name: "Apply", exact: true })
       .click();
 
-    await expect(page.getByText("Activated v1")).toBeVisible();
-    await expect(page.getByText("Active", { exact: true })).toBeVisible();
+    await expect(page.getByText("Draft", { exact: true })).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Activate", exact: true }),
+      page.getByRole("button", { name: "Apply", exact: true }),
     ).toHaveCount(0);
 
     await openTab(page, /^Versions/);
+    await page.getByRole("radio", { name: "v2" }).check();
+    await page.getByRole("button", { name: "Use this version" }).click();
     await page
-      .getByRole("row", { name: /^v2/ })
-      .getByRole("button", { name: "Make v2 default" })
-      .click();
-    await page
-      .getByRole("alertdialog")
-      .getByRole("button", { name: "Make v2 default" })
+      .getByRole("alertdialog", { name: "Use v2?" })
+      .getByRole("button", { name: "Apply", exact: true })
       .click();
 
-    await expect(page.getByText("v2 is now the default.")).toBeVisible();
     await expect(
-      page.getByRole("row", { name: /^v2/ }).getByText("In use"),
+      page.getByRole("row", { name: /v2/ }).getByText("In use"),
     ).toBeVisible();
   });
 
-  test("creates a guardrail in the editor, appends a version and activates it", async ({
+  test("creates a rule in the editor, appends a version and applies it", async ({
     page,
     signedIn,
   }) => {
     const base = `/console/orgs/${signedIn.orgSlug}/permissions`;
     await page.goto(base);
-    await expectHydrated(page);
-    await page.getByRole("link", { name: "Create policy" }).click();
+    await clickUntil(
+      page.getByRole("button", { name: "Create rule" }),
+      page.getByRole("heading", { level: 1, name: "Create rule" }),
+    );
     await expect(page).toHaveURL(`${base}/new`);
-    await expectHydrated(page);
 
+    await page.getByRole("textbox", { name: "Name" }).fill("Deny activation");
+    await page.getByRole("radio", { name: /^Block/ }).check();
+    await writeCode(page);
     // Text the service cannot parse is said at the editor, with what
-    // was typed kept.
-    await page.getByLabel("Name", { exact: true }).fill("Deny activation");
-    const editor = page.getByLabel("Cedar text");
-    await editor.fill("not cedar");
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(editor).toHaveAttribute("aria-invalid", "true");
-    await expect(editor).toHaveText("not cedar");
+    // was typed kept, and nothing is saved.
+    await code(page).fill("not cedar");
+    await expect(page.getByText(/^Problems: /)).toBeVisible();
+    await expect(code(page)).toHaveText("not cedar");
+    await page.getByRole("button", { name: /^Save/ }).click();
+    await expect(code(page)).toHaveAttribute("aria-invalid", "true");
+    await expect(page).toHaveURL(`${base}/new`);
+    await expect(code(page)).toHaveText("not cedar");
 
     // The control: Cedar the service parses is stored, as a draft.
-    await editor.fill(forbid("bot.activate"));
-    await page.getByRole("button", { name: "Save" }).click();
+    await code(page).fill(forbid("bot.activate"));
+    await expect(page.getByText("No problems")).toBeVisible();
+    await page.getByRole("button", { name: /^Save/ }).click();
     await expect(page).toHaveURL(new RegExp(`${base}/p-[0-9a-f]+$`));
     await expect(
       page.getByRole("heading", { level: 1, name: "Deny activation" }),
@@ -258,82 +253,72 @@ test.describe("permissions", () => {
     await expect(page.getByText("Draft", { exact: true })).toBeVisible();
     const policy = page.url().split("/").pop();
 
-    await page.getByRole("link", { name: "New version" }).click();
-    await expect(page).toHaveURL(`${base}/${policy}/new-version`);
-    await expectHydrated(page);
-    const next = page.getByLabel("Cedar text");
-    await expect(next).toContainText('action == Iam::Action::"bot.activate"');
-    await expect(next.locator(".cm-line")).not.toHaveCount(1);
-    await next.fill(forbid("bot.configure"));
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("status")).toContainText(
-      "Stored as v2. It is not the default yet",
-    );
-
-    await page.getByRole("link", { name: "Back to the policy" }).click();
-    await expectHydrated(page);
-    // Stored, and not the default: v1 stays it.
-    await openTab(page, /^Versions/);
-    await expect(
-      page
-        .getByRole("row", { name: /^v1/ })
-        .getByText("Default", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page
-        .getByRole("row", { name: /^v2/ })
-        .getByText("Default", { exact: true }),
-    ).toHaveCount(0);
-    await openTab(page, "Definition");
     await clickUntil(
-      page.getByRole("button", { name: "Activate", exact: true }),
+      page.getByRole("button", { name: "Edit", exact: true }),
+      page.getByRole("heading", { level: 1, name: "Edit Deny activation" }),
+    );
+    await expect(page).toHaveURL(`${base}/${policy}/new-version`);
+    await writeCode(page);
+    await expect(code(page)).toContainText(
+      'action == Iam::Action::"bot.activate"',
+    );
+    await code(page).fill(forbid("bot.configure"));
+    await expect(page.getByText("No problems")).toBeVisible();
+    await page.getByRole("button", { name: /^Save/ }).click();
+    await expect(page).toHaveURL(`${base}/${policy}`);
+
+    // Stored, and not the one in use.
+    await openTab(page, /^Versions/);
+    await expect(page.getByRole("radio", { name: "v2" })).toBeVisible();
+    await clickUntil(
+      page.getByRole("button", { name: "Apply", exact: true }),
       page.getByRole("alertdialog"),
     );
     await page
       .getByRole("alertdialog")
-      .getByRole("button", { name: "Activate policy" })
+      .getByRole("button", { name: "Apply", exact: true })
       .click();
 
-    await expect(page.getByText("Activated v1")).toBeVisible();
-    await expect(page.getByText("Active", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("row", { name: /v1/ }).getByText("In use"),
+    ).toBeVisible();
   });
 
-  test("tries an unsaved guardrail and records it as a trial", async ({
+  test("tests an unsaved rule and records it as a trial", async ({
     page,
     signedIn,
   }) => {
     const org = `/console/orgs/${signedIn.orgSlug}`;
     await page.goto(`${org}/permissions/new`);
     await expectHydrated(page);
-    await page.getByLabel("Cedar text").fill(forbid("org.read"));
-    await page.getByRole("button", { name: "Try it" }).click();
+    await page.getByRole("radio", { name: /^Block/ }).check();
+    await writeCode(page);
+    await code(page).fill(forbid("org.read"));
+    await expect(page.getByText("No problems")).toBeVisible();
+    await page.getByRole("button", { name: "Test permissions" }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Action").selectOption("iam:org.read");
-    await dialog.getByRole("button", { name: "See the answers" }).click();
-    await expect(dialog.getByRole("group", { name: "Now" })).toContainText(
-      "Allowed",
-    );
-    await expect(
-      dialog.getByRole("group", { name: "With this policy on" }),
-    ).toContainText("Denied");
+    await dialog
+      .getByRole("combobox", { name: "Permission" })
+      .selectOption("iam:org.read");
+    await dialog.getByRole("button", { name: "Test", exact: true }).click();
+    const answer = dialog.getByRole("table").getByRole("row").nth(1);
+    await expect(answer).toContainText("Allow");
+    await expect(answer).toContainText("Block");
     expect(await axeViolations(page, ['[role="dialog"]'])).toEqual([]);
 
     // Nothing is stored, and the access log says it was a trial.
     await page.goto(`${org}/permissions`);
-    const rules = page
-      .getByRole("group", { name: "Permission rules" })
-      .locator('[data-slot="settings-row"]');
     // The control: the list is read, and holds the owner's role link.
-    await openManagedRules(page);
+    await expect(ruleRow(page, "role link owner")).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "role link owner" }),
-    ).toBeVisible();
-    await expect(rules.filter({ hasText: "Guardrail" })).toHaveCount(0);
+      // A rule saved from the editor would stand here as a draft.
+      page.getByRole("row").filter({ hasText: "Draft" }),
+    ).toHaveCount(0);
     await page.goto(`${org}/audit`);
     await expect(page.getByText(/^Trial: /)).toBeVisible();
   });
 
-  test("offers no role link, which a team's page gives", async ({
+  test("offers the two effects when creating, and no role link", async ({
     page,
     signedIn,
   }) => {
@@ -342,11 +327,11 @@ test.describe("permissions", () => {
 
     // A team is given a role on its own page (ADR-0363).
     await expect(page.getByRole("radio", { name: /Role link/ })).toHaveCount(0);
-    // The control: the kinds the page writes are offered.
-    await expect(page.getByRole("radio", { name: "Block" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: /^Allow/ })).toBeVisible();
+    await expect(page.getByRole("radio", { name: /^Block/ })).toBeVisible();
   });
 
-  test("deletes a policy once its name is typed, and opens the list without it", async ({
+  test("deletes a rule after a confirmation, and opens the list without it", async ({
     page,
     signedIn,
   }) => {
@@ -358,33 +343,26 @@ test.describe("permissions", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions/${policy}`);
     await expectHydrated(page);
 
-    // The danger zone closes the last tab.
-    await openTab(page, /^Versions/);
     await clickUntil(
-      page.getByRole("button", { name: "Delete policy", exact: true }),
-      page.getByRole("alertdialog"),
+      page.getByRole("button", { name: "More" }),
+      page.getByRole("menuitem", { name: "Delete" }),
     );
-    const dialog = page.getByRole("alertdialog");
-    const confirm = dialog.getByRole("button", { name: "Delete policy" });
-    await expect(confirm).toBeDisabled();
-    await dialog.getByRole("textbox").fill("Deny project deletion");
-    await confirm.click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page
+      .getByRole("alertdialog", { name: "Delete Deny project deletion?" })
+      .getByRole("button", { name: "Delete", exact: true })
+      .click();
 
     await expect(page).toHaveURL(
       `/console/orgs/${signedIn.orgSlug}/permissions`,
     );
-    await expect(
-      page.getByRole("link", { name: "Deny project deletion" }),
-    ).toHaveCount(0);
     // The control: the list is read, and holds the owner's role link
     // an organization is created with.
-    await openManagedRules(page);
-    await expect(
-      page.getByRole("link", { name: "role link owner" }),
-    ).toBeVisible();
+    await expect(ruleRow(page, "role link owner")).toBeVisible();
+    await expect(ruleRow(page, "Deny project deletion")).toHaveCount(0);
   });
 
-  test("shows a member who may not read policies a refusal", async ({
+  test("shows a member who may not read the rules a refusal", async ({
     page,
     context,
     signedIn,
@@ -394,9 +372,7 @@ test.describe("permissions", () => {
     const permissions = `/console/orgs/${signedIn.orgSlug}/permissions`;
     // The control: the owner reads the list.
     await page.goto(permissions);
-    await expect(
-      page.getByRole("link", { name: "Deny project deletion" }),
-    ).toBeVisible();
+    await expect(ruleRow(page, "Deny project deletion")).toBeVisible();
 
     const member = await seedMember(signedIn);
     await context.clearCookies();
@@ -404,17 +380,18 @@ test.describe("permissions", () => {
 
     await page.goto(permissions);
     await expect(
-      page
-        .getByRole("status")
-        .getByText("You can't view this organization's policies", {
-          exact: true,
-        }),
+      page.getByText("Could not load. You do not have permission to do this.", {
+        exact: true,
+      }),
     ).toBeVisible();
     // A refused list is not an empty one.
-    await expect(page.getByText("No policies", { exact: true })).toBeHidden();
+    await expect(page.getByText("No rules", { exact: true })).toBeHidden();
+    await expect(page.getByRole("button", { name: "Create rule" })).toHaveCount(
+      0,
+    );
   });
 
-  test("offers a member no write control on a policy's page", async ({
+  test("offers a member no write control on a rule's page", async ({
     page,
     context,
     signedIn,
@@ -426,18 +403,13 @@ test.describe("permissions", () => {
       "Deny project deletion",
     );
     const policyPage = `/console/orgs/${signedIn.orgSlug}/permissions/${policy}`;
-    // The control: the owner is offered the write and the removal, so
+    const writes = ["Apply", "Edit", "More"].map((name) =>
+      page.getByRole("button", { name, exact: true }),
+    );
+    // The control: the owner is offered the writes and the removal, so
     // the absence below is the member's and not the page's.
     await page.goto(policyPage);
-    await expectHydrated(page);
-    await expect(
-      page.getByRole("button", { name: "Activate", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole("link", { name: "New version" })).toBeVisible();
-    await openTab(page, /^Versions/);
-    await expect(
-      page.getByRole("button", { name: "Delete policy", exact: true }),
-    ).toBeVisible();
+    for (const write of writes) await expect(write).toBeVisible();
 
     const member = await seedMember(signedIn);
     await context.clearCookies();
@@ -445,48 +417,37 @@ test.describe("permissions", () => {
 
     await page.goto(policyPage);
     await expect(
-      page.getByText("You can't view this policy", { exact: true }),
+      page.getByText("Could not load. You do not have permission to do this.", {
+        exact: true,
+      }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Activate", exact: true }),
-    ).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "New version" })).toHaveCount(
-      0,
-    );
-    await expect(
-      page.getByRole("button", { name: "Delete policy", exact: true }),
-    ).toHaveCount(0);
+    for (const write of writes) await expect(write).toHaveCount(0);
   });
 });
 
 test.describe("permissions accessibility", () => {
-  // The permissions screen lists each rule as a link to its page. axe's
-  // target-size passes a target under 24px spaced off its neighbours,
-  // as the rows space it, so the size is measured as well as
-  // scanned.
-  test("the rules' links are 24px targets", async ({ page, signedIn }) => {
+  // A row is opened by its rule's name, whose press area is the row's.
+  // axe's target-size passes a target under 24px spaced off its
+  // neighbours, so the row is measured as well as scanned.
+  test("the rules' rows are 24px targets", async ({ page, signedIn }) => {
     for (const name of ["Deny project deletion", "Deny project renames"]) {
       await createGuardrail(page.request, signedIn, name);
     }
     await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions`);
-    await expectHydrated(page);
-    await openManagedRules(page);
-    const links = page
-      .getByRole("group", { name: "Permission rules" })
-      .getByRole("link", { name: /^(Deny project|role link|bot worker link)/ });
-    // The two made here and the role links an organization is created
-    // with: at least the owner's.
-    await expect.poll(() => links.count()).toBeGreaterThanOrEqual(3);
+    const rows = page
+      .getByRole("row")
+      .filter({ has: page.getByRole("button") });
+    await expect(ruleRow(page, "Deny project renames")).toBeVisible();
+    // The two made here and the role link the owner is given.
+    await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(3);
 
-    for (const link of await links.all()) {
-      const box = await link.boundingBox();
+    for (const row of await rows.all()) {
+      const box = await row.boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(24);
       expect(box?.height).toBeGreaterThanOrEqual(24);
     }
     // WCAG 2.2 AA, which carries target-size.
-    expect(
-      await axeViolations(page, ['[aria-label="Permission rules"]']),
-    ).toEqual([]);
+    expect(await axeViolations(page)).toEqual([]);
   });
 
   /**
@@ -513,14 +474,20 @@ test.describe("permissions accessibility", () => {
     reach?: (page: Page) => Promise<void>;
     include?: string[];
   }[] = [
-    { name: "the policy list", path: (a) => a.base, title: /^Permissions/ },
     {
-      name: "a policy",
+      name: "the rule list",
+      path: (a) => a.base,
+      title: /^Permissions/,
+      reach: (page) =>
+        expect(ruleRow(page, "Deny project deletion")).toBeVisible(),
+    },
+    {
+      name: "a rule",
       path: (a) => `${a.base}/${a.policy}`,
       title: /^Deny project deletion$/,
     },
     {
-      name: "a policy's Versions tab",
+      name: "a rule's Versions tab",
       path: (a) => `${a.base}/${a.policy}`,
       title: /^Deny project deletion$/,
       reach: (page) => openTab(page, /^Versions/),
@@ -532,7 +499,7 @@ test.describe("permissions accessibility", () => {
       reach: async (page) => {
         await openTab(page, /^Versions/);
         await page
-          .getByRole("row", { name: /^v1/ })
+          .getByRole("row", { name: /v1/ })
           .getByRole("button", { name: /^View/ })
           .click();
         await expect(page.getByRole("dialog")).toBeVisible();
@@ -540,34 +507,37 @@ test.describe("permissions accessibility", () => {
       include: ['[role="dialog"]'],
     },
     {
-      name: "a diff against the default",
+      name: "a diff against the version in use",
       path: (a) => `${a.base}/${a.policy}`,
       title: /^Deny project deletion$/,
-      // v2 against the default: removed and added lines on their tints.
+      // v2 against v1, which is in use: removed and added lines on their tints.
       reach: async (page) => {
         await openTab(page, /^Versions/);
         await page
-          .getByRole("row", { name: /^v2/ })
+          .getByRole("row", { name: /v2/ })
           .getByRole("button", { name: /^Compare/ })
           .click();
-        const diff = page.getByRole("dialog").getByRole("figure");
+        const diff = page.getByRole("dialog").getByLabel("Changes");
         await expect(diff).toContainText("bot.configure");
         await expect(diff).toContainText("bot.activate");
       },
       include: ['[role="dialog"]'],
     },
     {
-      name: "the new policy editor",
+      name: "the new rule editor",
       path: (a) => `${a.base}/new`,
-      title: /^New policy$/,
-      reach: (page) => expect(page.getByLabel("Cedar text")).toBeVisible(),
+      title: /^Create rule$/,
+      reach: writeCode,
     },
     {
-      name: "a policy's editor",
+      name: "a rule's editor",
       path: (a) => `${a.base}/${a.policy}/new-version`,
       title: /^Edit /,
       // The text is checked once it is shown.
-      reach: (page) => expect(page.getByText("No problems")).toBeVisible(),
+      reach: async (page) => {
+        await expect(page.getByText("No problems")).toBeVisible();
+        await writeCode(page);
+      },
     },
   ];
 

@@ -185,11 +185,18 @@ func (q *Queries) EndDeviceApprovalsOf(ctx context.Context, userGrn string) erro
 
 const endDeviceSessionsOf = `-- name: EndDeviceSessionsOf :exec
 DELETE FROM sessions WHERE user_grn = $1 AND kind = 'cli'
+  AND id IS DISTINCT FROM $2::uuid
 `
 
-// The sessions of devices. A browser's stay, the caller's among them.
-func (q *Queries) EndDeviceSessionsOf(ctx context.Context, userGrn string) error {
-	_, err := q.db.Exec(ctx, endDeviceSessionsOf, userGrn)
+type EndDeviceSessionsOfParams struct {
+	UserGrn string
+	Kept    pgtype.UUID
+}
+
+// The sessions of devices but the one named: a browser's stay, and so
+// does the one the deletion is taken back with.
+func (q *Queries) EndDeviceSessionsOf(ctx context.Context, arg EndDeviceSessionsOfParams) error {
+	_, err := q.db.Exec(ctx, endDeviceSessionsOf, arg.UserGrn, arg.Kept)
 	return err
 }
 

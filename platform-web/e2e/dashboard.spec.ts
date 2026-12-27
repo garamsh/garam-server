@@ -86,7 +86,7 @@ test.describe("signed in", () => {
 
     // The settings take the menu's place, and list the organization's
     // screens. Projects has no row of its own: its page marks
-    // Permissions.
+    // Members, whose second tab lists them.
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     const settings = page.getByRole("list", { name: "Organization settings" });
     await settings
@@ -97,7 +97,7 @@ test.describe("signed in", () => {
     );
     await page.goto(`/console/orgs/${signedIn.orgSlug}/projects/frontend`);
     await expect(
-      settings.getByRole("link", { name: "Permissions", exact: true }),
+      settings.getByRole("link", { name: "Members", exact: true }),
     ).toHaveAttribute("aria-current", "page");
   });
 

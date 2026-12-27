@@ -17,6 +17,7 @@ const AccountDeletionParser = parserFor<AccountDeletion>()(
     dueAt: z.string().optional(),
     handOver: z.array(z.object({ slug: z.string(), name: z.string() })),
     connections: z.number(),
+    appleByHand: z.boolean().optional(),
   }),
 );
 

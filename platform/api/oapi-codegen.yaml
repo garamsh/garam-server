@@ -12,6 +12,3 @@ output-options:
     - setMyPhoto
     - deleteMyPhoto
     - getPhoto
-    - deactivateIamPolicy
-    - renameIamPolicy
-    - testPermissions

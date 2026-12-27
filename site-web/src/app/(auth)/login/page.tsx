@@ -12,9 +12,9 @@ import {
   listProviders,
   offersProvider,
   ProviderButtons,
+  ProviderOutcome,
   type AccountDeletion,
 } from "@/features/auth";
-import { Refusal } from "@garam/design/components/refusal";
 
 import { ApiUnreachableCard } from "../_components/api-unreachable-card";
 import {
@@ -51,10 +51,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * What the page says, in the language it is served in (ADR-0361).
- * `outcomes` is what the backend's provider callback sends back here
- * when a sign-in did not finish at the provider, as the `error`
- * parameter. Another value says nothing this page knows how to put in
- * words, so it shows nothing.
  */
 const WORDS = {
   en: {
@@ -64,15 +60,6 @@ const WORDS = {
     noAccount: "No account yet?",
     createAccount: "Create an account",
     unreachable: { en: "the way in", ko: "로그인 화면" },
-    outcomes: {
-      oauth_cancelled:
-        "Sign-in was cancelled at the provider. Choose a way in to try again.",
-      oauth_failed:
-        "The provider did not complete the sign-in. Try again, or use another way in.",
-      account_erasing: "This account is being deleted.",
-      too_many_sign_ins:
-        "Too many sign-ins were started from your network. Wait a few minutes, then try again.",
-    },
   },
   ko: {
     tab: "로그인 — garam",
@@ -81,26 +68,8 @@ const WORDS = {
     noAccount: "계정이 없나요?",
     createAccount: "계정 만들기",
     unreachable: { en: "the way in", ko: "로그인 화면" },
-    outcomes: {
-      oauth_cancelled: "로그인을 취소했습니다. 다시 하려면 방법을 고르세요.",
-      oauth_failed:
-        "로그인이 끝나지 않았습니다. 다시 시도하거나 다른 방법을 쓰세요.",
-      account_erasing: "이 계정은 삭제되고 있습니다.",
-      too_many_sign_ins:
-        "이 네트워크에서 로그인을 너무 많이 시작했습니다. 몇 분 뒤에 다시 시도하세요.",
-    },
   },
 } satisfies Record<Locale, unknown>;
-
-type ProviderOutcome = keyof (typeof WORDS)["en"]["outcomes"];
-
-function providerOutcomeOf(
-  value: string | string[] | undefined,
-): ProviderOutcome | null {
-  return typeof value === "string" && Object.hasOwn(WORDS.en.outcomes, value)
-    ? (value as ProviderOutcome)
-    : null;
-}
 
 /**
  * The organizations that hold a deletion up: those the person must hand
@@ -145,7 +114,6 @@ export default async function LoginPage({ searchParams }: Props) {
   const params = await searchParams;
   const target = signInTargetOf(params);
   const landing = landingOf(target);
-  const providerOutcome = providerOutcomeOf(params.error);
   const [session, locale] = await Promise.all([getSession(), readLocale()]);
   const words = WORDS[locale];
   if (session.status === "signed-in" && params.again !== "1") {
@@ -178,16 +146,7 @@ export default async function LoginPage({ searchParams }: Props) {
         {invitation?.usable ? words.join(invitation.orgName) : words.title}
       </AuthTitle>
       <div className="mt-5 flex flex-col gap-4 empty:hidden">
-        {/* A cancel is the person's own choice and reads as a note; a
-            provider that did not finish is a refusal. */}
-        {providerOutcome === "oauth_cancelled" && (
-          <p role="status" className="text-muted-foreground">
-            {words.outcomes.oauth_cancelled}
-          </p>
-        )}
-        {providerOutcome !== null && providerOutcome !== "oauth_cancelled" && (
-          <Refusal>{words.outcomes[providerOutcome]}</Refusal>
-        )}
+        <ProviderOutcome code={params.error} locale={locale} />
         {invitation !== null && (
           <InvitationContext context={invitation} locale={locale} />
         )}

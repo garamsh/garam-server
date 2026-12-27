@@ -69,6 +69,13 @@ const KOREAN = new Map<string, string>([
     "이메일, Google, Apple 가운데 하나로 가입해 주세요.",
   ],
   [
+    refusalCopy(
+      { ...REFUSED, reason: "way_added_recently" },
+      "verifyEmailCode",
+    ),
+    "이 이메일은 연결한 지 7일이 지나야 비밀번호를 바꿀 수 있습니다. 아이디와 지금 비밀번호로 로그인하세요.",
+  ],
+  [
     REFUSAL_COPY.tooManyRequests,
     "요청이 너무 많습니다. 잠시 뒤 다시 시도하세요.",
   ],

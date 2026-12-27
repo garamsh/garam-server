@@ -4,6 +4,7 @@ import {
   RETURN_PARAM,
   safeContinuePath,
   safeReturnPath,
+  safeSignInMethodsPath,
   withReturnPath,
 } from "@garam/platform-sdk-ts/return-path";
 
@@ -21,7 +22,10 @@ import {
 export type SignInTarget = {
   /** The issuer's authorization request the sign-in continues to. */
   continueTo: string | null;
-  /** The console path the visitor was going to, an invitation among them. */
+  /**
+   * The console path the visitor was going to, an invitation among them,
+   * or this site's page of the ways to sign in (garam ADR-0462).
+   */
   returnPath: string | null;
 };
 
@@ -34,7 +38,8 @@ export function signInTargetOf(params: Params): SignInTarget {
     continueTo,
     returnPath:
       continueTo === null
-        ? safeReturnPath(params[RETURN_PARAM])
+        ? (safeReturnPath(params[RETURN_PARAM]) ??
+          safeSignInMethodsPath(params[RETURN_PARAM]))
         : nextWithin(continueTo),
   };
 }
@@ -79,6 +84,14 @@ export function registeredLandingOf(
     target.continueTo.slice(target.continueTo.indexOf("?") + 1),
   ).get("client_id");
   return client === CONSOLE_CLIENT ? joined : target.continueTo;
+}
+
+/**
+ * The target `landing` was made from: where a sign-in was to land, as
+ * `landingOf` answers it and a form carries it.
+ */
+export function targetOfLanding(landing: string): SignInTarget {
+  return signInTargetOf({ [CONTINUE_PARAM]: landing, [RETURN_PARAM]: landing });
 }
 
 /** The client the deployment registers the console as. */

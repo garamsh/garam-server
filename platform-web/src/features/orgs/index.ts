@@ -159,6 +159,7 @@ export {
   type IamRoleLink,
   type PolicyStatus,
 } from "./api/policies";
+export { creatableKinds } from "./api/policy-actions";
 export { readPolicyNames } from "./api/policy-names";
 export { parseGrn, slugFromGrn } from "@/lib/grn";
 export {

@@ -40,6 +40,8 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
     "7일 안에 다시 로그인해 ‘계정 유지’를 누르면 계정이 유지됩니다.",
   "console.deletion.service": "연결한 서비스 {n}개의 연결이 지금 끊깁니다.",
   "console.deletion.services": "연결한 서비스 {n}개의 연결이 지금 끊깁니다.",
+  "console.deletion.apple":
+    "Apple 계정 설정의 ‘Apple로 로그인’에서 garam을 직접 지우세요.",
   "console.deletion.stays":
     "조직에 쓴 글은 내 이름 없이 남습니다. 조직에 등록한 봇의 이름과 지시문도 남습니다.",
   "console.deletion.pages":

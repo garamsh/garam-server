@@ -521,6 +521,10 @@ WHERE m.user_grn = sqlc.arg('user_grn') AND o.grn > sqlc.arg('after_grn')
 ORDER BY o.grn
 LIMIT sqlc.narg('row_limit');
 
+-- name: ListRolesByMember :many
+SELECT org_grn, role FROM org_members
+WHERE user_grn = sqlc.arg('user_grn') AND org_grn = ANY(sqlc.arg('org_grns')::text[]);
+
 -- name: ListActiveOrgsByMember :many
 SELECT o.* FROM orgs o
 JOIN org_members m ON m.org_grn = o.grn
