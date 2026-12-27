@@ -191,6 +191,9 @@ type Store interface {
 	// one.
 	TransferOwnership(ctx context.Context, orgGRN, from, to grn.GRN) error
 	ListOrgsByMember(ctx context.Context, userGRN grn.GRN, f listfilter.Filter) ([]*Organization, error)
+	// RolesByMember answers the user's role in each of the named
+	// Organizations they are a member of, by the Organization's GRN.
+	RolesByMember(ctx context.Context, userGRN grn.GRN, orgGRNs []grn.GRN) (map[grn.GRN]Role, error)
 	// ListActiveOrgsByMember answers every Organization the user is a
 	// member of and not suspended in, in one read, by GRN.
 	ListActiveOrgsByMember(ctx context.Context, userGRN grn.GRN) ([]*Organization, error)

@@ -173,6 +173,15 @@ func (c *Client) Get(ctx context.Context, w policyrelay.Write) (policyrelay.Deta
 
 // List reads the organization's policies.
 func (c *Client) List(ctx context.Context, reader, orgGRN grn.GRN) ([]policyrelay.Policy, error) {
+	return c.list(ctx, reader, orgGRN, false)
+}
+
+// ListWithBodies reads them with what each says.
+func (c *Client) ListWithBodies(ctx context.Context, reader, orgGRN grn.GRN) ([]policyrelay.Policy, error) {
+	return c.list(ctx, reader, orgGRN, true)
+}
+
+func (c *Client) list(ctx context.Context, reader, orgGRN grn.GRN, bodies bool) ([]policyrelay.Policy, error) {
 	who, err := subject(reader)
 	if err != nil {
 		return nil, err
@@ -180,7 +189,7 @@ func (c *Client) List(ctx context.Context, reader, orgGRN grn.GRN) ([]policyrela
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	resp, err := c.client.ListPolicies(ctx, &policyv1.ListPoliciesRequest{
-		Writer: who, Org: orgGRN.String(),
+		Writer: who, Org: orgGRN.String(), Bodies: bodies,
 	})
 	if err != nil {
 		return nil, relayed(err)
@@ -188,6 +197,9 @@ func (c *Client) List(ctx context.Context, reader, orgGRN grn.GRN) ([]policyrela
 	out := make([]policyrelay.Policy, len(resp.GetPolicies()))
 	for i, p := range resp.GetPolicies() {
 		if out[i], err = policyOf(p); err != nil {
+			return nil, err
+		}
+		if err := describe(&out[i], p); err != nil {
 			return nil, err
 		}
 	}
@@ -231,9 +243,29 @@ func (c *Client) Naming(ctx context.Context, orgGRN, entity grn.GRN) ([]policyre
 	return out, nil
 }
 
+// describe copies onto a policy what a listing with bodies says of it.
+func describe(to *policyrelay.Policy, p *policyv1.PolicySummary) error {
+	if p.GetBody() != nil {
+		body, err := bodyOf(p.GetBody())
+		if err != nil {
+			return err
+		}
+		to.Body = &body
+	}
+	if p.GetUpdatedAt() != nil {
+		to.UpdatedAt = p.GetUpdatedAt().AsTime()
+	}
+	// The service names its own write by its caller's subject, which is
+	// no GRN and names no one a reader knows.
+	if _, err := grn.Parse(p.GetUpdatedBy()); err == nil {
+		to.UpdatedBy = p.GetUpdatedBy()
+	}
+	return nil
+}
+
 // ListAudit reads a page of the organization's audit records.
 func (c *Client) ListAudit(
-	ctx context.Context, reader, orgGRN grn.GRN, pageSize int32, pageToken string,
+	ctx context.Context, reader, orgGRN grn.GRN, policy string, pageSize int32, pageToken string,
 ) (policyrelay.AuditPage, error) {
 	who, err := subject(reader)
 	if err != nil {
@@ -242,7 +274,7 @@ func (c *Client) ListAudit(
 	ctx, cancel := context.WithTimeout(ctx, feedgrpc.CallTimeout)
 	defer cancel()
 	resp, err := c.client.ListAuditRecords(ctx, &policyv1.ListAuditRecordsRequest{
-		Writer: who, Org: orgGRN.String(), PageSize: pageSize, PageToken: pageToken,
+		Writer: who, Org: orgGRN.String(), Policy: policy, PageSize: pageSize, PageToken: pageToken,
 	})
 	if err != nil {
 		return policyrelay.AuditPage{}, relayed(err)
