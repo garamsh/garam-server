@@ -135,7 +135,7 @@ pub(crate) fn problem_of(problem: Problem) -> proto::PolicyProblem {
     }
 }
 
-fn choices_to(choices: Choices) -> proto::PolicyChoices {
+pub(crate) fn choices_to(choices: Choices) -> proto::PolicyChoices {
     proto::PolicyChoices {
         who: choices.who.into_iter().map(target_to).collect(),
         actions: choices.actions,

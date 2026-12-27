@@ -116,16 +116,21 @@ func policyReportToAPI(r policyrelay.Report) apigen.IamPolicyCheckResult {
 		out.Text = &r.Text
 	}
 	if r.Choices != nil {
-		choices := apigen.IamPolicyChoices{
-			Who:     targetsToAPI(r.Choices.Who),
-			Actions: append([]string{}, r.Choices.Actions...),
-			Where:   targetsToAPI(r.Choices.Where),
-			When:    make([]apigen.IamPolicyCondition, len(r.Choices.When)),
-		}
-		for i, c := range r.Choices.When {
-			choices.When[i] = apigen.IamPolicyCondition{Key: c.Key, Value: c.Value}
-		}
+		choices := choicesToAPI(*r.Choices)
 		out.Choices = &choices
+	}
+	return out
+}
+
+func choicesToAPI(c policyrelay.Choices) apigen.IamPolicyChoices {
+	out := apigen.IamPolicyChoices{
+		Who:     targetsToAPI(c.Who),
+		Actions: append([]string{}, c.Actions...),
+		Where:   targetsToAPI(c.Where),
+		When:    make([]apigen.IamPolicyCondition, len(c.When)),
+	}
+	for i, w := range c.When {
+		out.When[i] = apigen.IamPolicyCondition{Key: w.Key, Value: w.Value}
 	}
 	return out
 }

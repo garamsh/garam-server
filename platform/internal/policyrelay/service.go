@@ -153,6 +153,15 @@ type Policy struct {
 	// ManagedBy changes nothing about what the policy decides. A
 	// policy that carries it is refused a rename and a deactivation.
 	ManagedBy ManagedBy
+	// Choices are the default version of a guardrail or a permit as
+	// choices, nil where it is written as code or the answer has none.
+	// Get sets them, and ListWithBodies, also for a document's access
+	// policy, which it lists without a body.
+	Choices *Choices
+	// Resource is the one resource the default version's head names,
+	// empty where it names none or the whole organization. Get and
+	// ListWithBodies set it.
+	Resource string
 	// Body is what the default version says, UpdatedAt when the policy
 	// last changed and UpdatedBy the GRN of who wrote that version,
 	// empty for a write with no writer. ListWithBodies alone sets them,

@@ -14,7 +14,7 @@ mod step;
 
 pub use body::{Body, BodyKind, Content};
 pub use check::{Checked, Draft, Problem, Report, check, compiled};
-pub use choices::{Choices, Condition, Named, Target};
+pub use choices::{Choices, Condition, Named, Reading, Readings, Target};
 pub use error::Error;
 pub use link_name::{
     DOCUMENT_PREFIX, bot_owner_link_policy, is_document_policy, link_policy, names_document_policy,

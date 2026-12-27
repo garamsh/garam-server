@@ -212,18 +212,23 @@ func TestListIamPolicies_AnswersWhatEachSaysAndWhoWroteIt(t *testing.T) {
 		{
 			ID: "p-1", Name: "Mine", Kind: policyrelay.KindPermit, Status: policyrelay.StatusActive, DefaultVersion: 2,
 			Body:      &policyrelay.Body{Kind: policyrelay.KindPermit, Text: "permit;"},
+			Choices:   &policyrelay.Choices{Actions: []string{"iam:org.read"}},
 			UpdatedAt: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), UpdatedBy: "grn:root/iam/user/ada",
 		},
-		{ID: "doc-1", Name: "Page", Kind: policyrelay.KindPermit, Status: policyrelay.StatusActive, DefaultVersion: 1},
+		{
+			ID: "doc-1", Name: "Page", Kind: policyrelay.KindPermit, Status: policyrelay.StatusActive, DefaultVersion: 1,
+			Resource: "grn:acme/iam/document/plan",
+		},
 	}})
 
 	rec := f.do(t, "GET", "/orgs/acme/iam-policies", "", f.sessionCookieFor(t, "owner-sub", "Owner"))
 
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `[{"id":"p-1","name":"Mine","kind":"permit","status":"active","defaultVersion":2,`+
-		`"body":{"kind":"permit","text":"permit;"},"updatedAt":"2026-12-01T00:00:00Z",`+
+		`"body":{"kind":"permit","text":"permit;"},`+
+		`"choices":{"who":[],"actions":["iam:org.read"],"where":[],"when":[]},"updatedAt":"2026-12-01T00:00:00Z",`+
 		`"updatedBy":"grn:root/iam/user/ada"},`+
-		`{"id":"doc-1","name":"Page","kind":"permit","status":"active","defaultVersion":1,"updatedBy":""}]`,
+		`{"id":"doc-1","name":"Page","kind":"permit","status":"active","defaultVersion":1,"resource":"grn:acme/iam/document/plan","updatedBy":""}]`,
 		rec.Body.String())
 }
 

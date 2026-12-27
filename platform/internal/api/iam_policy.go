@@ -268,5 +268,12 @@ func iamPolicyToAPI(p policyrelay.Policy) apigen.IamPolicy {
 		by := string(p.ManagedBy)
 		out.ManagedBy = &by
 	}
+	if p.Choices != nil {
+		choices := choicesToAPI(*p.Choices)
+		out.Choices = &choices
+	}
+	if p.Resource != "" {
+		out.Resource = &p.Resource
+	}
 	return out
 }

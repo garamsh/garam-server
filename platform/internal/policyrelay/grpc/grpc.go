@@ -557,10 +557,19 @@ func policyOf(p *policyv1.PolicySummary) (policyrelay.Policy, error) {
 	if err != nil {
 		return policyrelay.Policy{}, err
 	}
-	return policyrelay.Policy{
+	out := policyrelay.Policy{
 		ID: id, Name: p.GetName(), Kind: kind, Status: status,
 		DefaultVersion: p.GetDefaultVersion(), ManagedBy: managedBy(id),
-	}, nil
+		Resource: p.GetResource(),
+	}
+	if p.GetChoices() != nil {
+		choices, err := choicesOf(p.GetChoices())
+		if err != nil {
+			return policyrelay.Policy{}, err
+		}
+		out.Choices = &choices
+	}
+	return out, nil
 }
 
 // managedPrefixes is what each identifier the platform derives begins
