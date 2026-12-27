@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { NextResponse, type NextRequest } from "next/server";
 
 import { env } from "@/env";
@@ -8,6 +10,7 @@ import {
   namedAddress,
 } from "@/lib/locale";
 import { logRoutesOfFailedProxies } from "@/lib/proxy-log";
+import { contentSecurityPolicy, securityHeaders } from "@/lib/security-headers";
 
 // The proxy is loaded before the first request it can hand on.
 logRoutesOfFailedProxies(
@@ -35,6 +38,10 @@ logRoutesOfFailedProxies(
  * whatever the browser asks for (ADR-0443); next.config.ts answers them
  * with the page without the prefix.
  *
+ * Every answer but the API's carries the headers that say what a browser
+ * may do with it (ADR-0446). Next reads the nonce off the policy on the
+ * request and puts it on the scripts it writes.
+ *
  * It runs when the request arrives, so the console's and the
  * backend's addresses are the deployment's and not the build's.
  */
@@ -46,6 +53,20 @@ export function proxy(request: NextRequest) {
       new URL(`${env.GARAM_API_URL}/${path}${search}`),
     );
   }
+  const policy = contentSecurityPolicy(randomUUID(), {
+    consoleUrl: env.GARAM_CONSOLE_URL,
+    development: process.env.NODE_ENV === "development",
+  });
+  const response = answer(request, policy);
+  response.headers.set("Content-Security-Policy", policy);
+  for (const [name, value] of Object.entries(securityHeaders(pathname))) {
+    response.headers.set(name, value);
+  }
+  return response;
+}
+
+function answer(request: NextRequest, policy: string): NextResponse {
+  const { pathname, search } = request.nextUrl;
   if (
     pathname === "/console" ||
     pathname.startsWith("/console/") ||
@@ -56,12 +77,13 @@ export function proxy(request: NextRequest) {
     );
   }
   const sent = new Headers(request.headers);
+  sent.set("Content-Security-Policy", policy);
+  // The proxy alone says what an address names, never the request.
+  sent.delete(ADDRESS_LOCALE_HEADER);
   sent.set(
     LOCALE_HEADER,
     localeOfPath(pathname, request.headers.get("accept-language")),
   );
-  // The proxy alone says what an address names, never the request.
-  sent.delete(ADDRESS_LOCALE_HEADER);
   const named = namedAddress(pathname);
   if (named) sent.set(ADDRESS_LOCALE_HEADER, named.locale);
   const response = NextResponse.next({ request: { headers: sent } });
@@ -71,15 +93,15 @@ export function proxy(request: NextRequest) {
 
 /**
  * The routes `proxy` runs on; Next.js reads this export by name. The
- * last entry is every page: it leaves out the build's assets, the
- * probes, the release index and a file under `public/`, none of which
- * has a language.
+ * last entry is every page, an address of none included, so no page is
+ * answered without its headers. It leaves out the build's assets, the
+ * probes, the release index and the files the site ships.
  */
 export const config = {
   matcher: [
     "/console/:path*",
     "/device",
     "/api/:path*",
-    "/((?!_next/|api/|healthz$|readyz$|releases$|\\.well-known/|.*\\.[A-Za-z0-9]+$).*)",
+    "/((?!_next/|api/|healthz$|readyz$|releases$|\\.well-known/|apple/|landing/|og-[a-z]+\\.png$|icon\\.svg$|apple-icon\\.png$|robots\\.txt$|sitemap\\.xml$).*)",
   ],
 };

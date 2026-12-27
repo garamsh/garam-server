@@ -1,0 +1,198 @@
+-- LockHead holds a person's list for one write: every write of a list's
+-- devices takes it first.
+-- name: LockHead :one
+SELECT list_id, sequence, hash FROM remote_lists WHERE owner_grn = $1 FOR UPDATE;
+
+-- name: GetHead :one
+SELECT list_id, sequence, hash FROM remote_lists WHERE owner_grn = $1;
+
+-- name: InsertList :exec
+INSERT INTO remote_lists (owner_grn, list_id, sequence, hash) VALUES ($1, $2, 1, $2);
+
+-- name: DeleteList :exec
+DELETE FROM remote_lists WHERE owner_grn = $1;
+
+-- name: MoveHead :exec
+UPDATE remote_lists SET sequence = $2, hash = $3 WHERE owner_grn = $1;
+
+-- name: InsertEntry :exec
+INSERT INTO remote_list_entries (owner_grn, sequence, hash, document, signature) VALUES ($1, $2, $3, $4, $5);
+
+-- name: ListEntries :many
+SELECT document, signature FROM remote_list_entries
+WHERE owner_grn = $1 AND sequence > @after ORDER BY sequence LIMIT sqlc.narg('most')::int;
+
+-- name: InsertDevice :exec
+INSERT INTO remote_devices (owner_grn, device_id, kind, role, identity_key, approval_key, added_sequence)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: RemoveDevice :execrows
+UPDATE remote_devices SET removed_sequence = @removed_sequence::bigint, session_id = NULL
+WHERE owner_grn = $1 AND device_id = $2 AND removed_sequence IS NULL;
+
+-- name: DeleteKeyDocument :exec
+DELETE FROM remote_key_documents WHERE owner_grn = $1 AND device_id = $2;
+
+-- DeleteWaiting deletes what waits for a device and what it sent.
+-- name: DeleteWaiting :exec
+DELETE FROM remote_envelopes WHERE owner_grn = $1 AND (recipient_id = @device_id OR sender_id = @device_id);
+
+-- name: PutKeyDocument :exec
+INSERT INTO remote_key_documents (owner_grn, device_id, sequence, document, signature) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET sequence = excluded.sequence, document = excluded.document,
+    signature = excluded.signature;
+
+-- name: ListDevices :many
+SELECT d.device_id, d.kind, d.role, d.identity_key, d.approval_key, k.sequence, k.document, k.signature
+FROM remote_devices d
+JOIN remote_key_documents k ON k.owner_grn = d.owner_grn AND k.device_id = d.device_id
+WHERE d.owner_grn = $1 AND d.removed_sequence IS NULL
+ORDER BY d.added_sequence;
+
+-- name: GetDevice :one
+SELECT d.device_id, d.kind, d.role, d.identity_key, d.approval_key, k.sequence, k.document, k.signature
+FROM remote_devices d
+JOIN remote_key_documents k ON k.owner_grn = d.owner_grn AND k.device_id = d.device_id
+WHERE d.owner_grn = $1 AND d.device_id = $2 AND d.removed_sequence IS NULL;
+
+-- BeginApproval takes the place of the person's one approval and every
+-- part of it. One open under the same ID is left as it is, and nothing
+-- is returned.
+-- name: BeginApproval :one
+INSERT INTO remote_approvals (owner_grn, approval_id, way, expires_at)
+VALUES ($1, $2, $3, now() + interval '2 minutes')
+ON CONFLICT (owner_grn) DO UPDATE SET approval_id = excluded.approval_id, way = excluded.way,
+    expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL, new_commitment = NULL,
+    new_offer = NULL, new_signature = NULL, proof = NULL
+WHERE remote_approvals.approval_id <> excluded.approval_id OR remote_approvals.expires_at <= now()
+RETURNING *;
+
+-- name: GetOpenApproval :one
+SELECT * FROM remote_approvals WHERE owner_grn = $1 AND expires_at > now();
+
+-- name: LockOpenApproval :one
+SELECT * FROM remote_approvals WHERE owner_grn = $1 AND approval_id = $2 AND expires_at > now() FOR UPDATE;
+
+-- name: SetApprovalParts :exec
+UPDATE remote_approvals SET new_commitment = $2, listed_offer = $3, listed_signature = $4, new_offer = $5,
+    new_signature = $6, proof = $7
+WHERE owner_grn = $1;
+
+-- name: EndApproval :exec
+DELETE FROM remote_approvals WHERE owner_grn = $1 AND approval_id = $2;
+
+-- name: PutLeaving :exec
+INSERT INTO remote_leavings (owner_grn, device_id, document, signature, released_at)
+VALUES ($1, $2, $3, $4, CASE WHEN @released::boolean THEN now() END)
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET document = excluded.document, signature = excluded.signature,
+    released_at = COALESCE(remote_leavings.released_at, excluded.released_at);
+
+-- name: ListReleasedLeavings :many
+SELECT l.document, l.signature FROM remote_leavings l
+JOIN remote_devices d ON d.owner_grn = l.owner_grn AND d.device_id = l.device_id
+WHERE l.owner_grn = $1 AND l.released_at IS NOT NULL AND d.removed_sequence IS NULL
+ORDER BY l.released_at, l.device_id;
+
+-- GetListedDevice is a listed device, whether or not it left.
+-- name: GetListedDevice :one
+SELECT device_id, kind, role, identity_key, approval_key FROM remote_devices
+WHERE owner_grn = $1 AND device_id = $2 AND removed_sequence IS NULL;
+
+-- GetPresentDevice is a listed device that did not leave.
+-- name: GetPresentDevice :one
+SELECT d.device_id, d.kind, d.role, d.identity_key, d.approval_key FROM remote_devices d
+WHERE d.owner_grn = $1 AND d.device_id = $2 AND d.removed_sequence IS NULL
+    AND NOT EXISTS (SELECT 1 FROM remote_leavings l
+        WHERE l.owner_grn = d.owner_grn AND l.device_id = d.device_id AND l.released_at IS NOT NULL);
+
+-- Waiting counts what an envelope of a class is bounded by, but for the
+-- one the next is to take the place of: the envelopes of its box, which
+-- is its recipient's, or of a live one its sender and recipient's, and
+-- the bytes of the account's. Kept ones for hosts and for viewers are
+-- counted apart. Only a ciphertext that still waits counts.
+-- name: CountWaiting :one
+SELECT (count(*) FILTER (WHERE e.recipient_id = @recipient_id
+        AND (@class::text <> 'live' OR e.sender_id = @sender_id)))::bigint AS in_box,
+    COALESCE(sum(octet_length(e.ciphertext)), 0)::bigint AS account_bytes
+FROM remote_envelopes e
+JOIN remote_devices d ON d.owner_grn = e.owner_grn AND d.device_id = e.recipient_id
+WHERE e.owner_grn = @owner_grn AND e.class = @class AND e.ciphertext IS NOT NULL AND e.ends_at > now()
+    AND (@class::text = 'live' OR (d.role <> 'viewer') = @host::boolean)
+    AND NOT (e.recipient_id = @recipient_id AND e.sender_id = @sender_id AND e.number = @number);
+
+-- name: EndedHeadBytes :one
+SELECT COALESCE(sum(octet_length(head)), 0)::bigint FROM remote_envelopes
+WHERE owner_grn = $1 AND class = 'kept' AND ends_at <= now();
+
+-- name: LatestNumber :one
+SELECT number FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = 'latest';
+
+-- name: DeleteLatest :exec
+DELETE FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = 'latest';
+
+-- name: PutEnvelope :exec
+INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (owner_grn, recipient_id, sender_id, class, number) DO UPDATE SET ends_at = excluded.ends_at,
+    head = excluded.head, signature = excluded.signature, ciphertext = excluded.ciphertext;
+
+-- ListEnvelopes is a page of what waits for a device, from after a
+-- place on: the envelopes whose time is not over, and the heads of kept
+-- ones that ended, without a body.
+-- name: ListEnvelopes :many
+SELECT sender_id, class, number, head, signature,
+    (CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END)::bytea AS ciphertext
+FROM remote_envelopes
+WHERE owner_grn = @owner_grn AND recipient_id = @recipient_id
+    AND (class = 'kept' OR ends_at IS NULL OR ends_at > now())
+    AND (sender_id, class, number) > (@after_sender::bytea, @after_class::text, @after_number::bigint)
+ORDER BY sender_id, class, number
+LIMIT @most;
+
+-- DeleteEndedOf and DropEndedBodiesOf do for one account what the sweep
+-- does at its end, so that its bounds count all that it holds.
+-- name: DeleteEndedOf :exec
+DELETE FROM remote_envelopes WHERE owner_grn = $1 AND class <> 'kept' AND ends_at <= now();
+
+-- name: DropEndedBodiesOf :exec
+UPDATE remote_envelopes SET ciphertext = NULL
+WHERE owner_grn = $1 AND class = 'kept' AND ciphertext IS NOT NULL AND ends_at <= now();
+
+-- name: GetEnvelopeHead :one
+SELECT head FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = $4 AND number = $5;
+
+-- name: DeleteEnvelope :exec
+DELETE FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3 AND class = $4 AND number = $5;
+
+-- The sweep holds no list. It takes the rows it can have at once and
+-- leaves those another write holds, so that it waits for none.
+-- name: SweepEnvelopes :exec
+DELETE FROM remote_envelopes
+WHERE (owner_grn, recipient_id, sender_id, class, number) IN (
+    SELECT e.owner_grn, e.recipient_id, e.sender_id, e.class, e.number FROM remote_envelopes e
+    WHERE (e.class <> 'kept' AND e.ends_at <= now()) OR (e.class = 'kept' AND e.ends_at <= now() - interval '30 days')
+    FOR UPDATE SKIP LOCKED);
+
+-- name: DropEndedBodies :exec
+UPDATE remote_envelopes SET ciphertext = NULL
+WHERE (owner_grn, recipient_id, sender_id, class, number) IN (
+    SELECT e.owner_grn, e.recipient_id, e.sender_id, e.class, e.number FROM remote_envelopes e
+    WHERE e.class = 'kept' AND e.ciphertext IS NOT NULL AND e.ends_at <= now()
+    FOR UPDATE SKIP LOCKED);
+
+-- name: SweepApprovals :exec
+DELETE FROM remote_approvals WHERE owner_grn IN (
+    SELECT a.owner_grn FROM remote_approvals a WHERE a.expires_at <= now() FOR UPDATE SKIP LOCKED);
+
+-- name: UnclaimSession :exec
+UPDATE remote_devices SET session_id = NULL
+WHERE owner_grn = $1 AND session_id = @session_id::uuid;
+
+-- name: ClaimDevice :execrows
+UPDATE remote_devices SET session_id = @session_id::uuid
+WHERE remote_devices.owner_grn = $1 AND remote_devices.device_id = $2
+    AND EXISTS (SELECT 1 FROM sessions WHERE sessions.id = @session_id::uuid AND sessions.user_grn = $1);

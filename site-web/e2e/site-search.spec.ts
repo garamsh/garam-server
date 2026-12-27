@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // What a crawler is answered by the two built apps, over HTTP.
 const CONSOLE_URL =

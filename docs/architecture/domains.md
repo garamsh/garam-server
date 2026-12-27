@@ -19,7 +19,7 @@ under `platform/internal/` is not one.
 A domain is a boundary named for the subject matter it owns and never
 for a technical role
 ([structure.md](./structure.md) §Boundaries and dependency direction).
-garam has nine, and each has a responsibility
+garam has ten, and each has a responsibility
 document of its own named for the subject: the Go package implementing
 a domain is named in that document and is not the domain's name
 ([ADR-0048](./adr/0048-garams-domains-are-named-by-subject-matter.md)).
@@ -36,6 +36,8 @@ is what stops it being one ([structure.md](./structure.md) §The shape).
 Each is a responsibility document of its own, named for its subject;
 the Go package implementing it is in parentheses.
 
+- [remote-devices.md](./remote-devices.md) — a person's own devices and
+  what they seal for each other (`platform/internal/device`)
 - [organizations.md](./organizations.md) — the tenant hierarchy
   (`platform/internal/org`)
 - [users.md](./users.md) — human identity (`platform/internal/user`)
@@ -328,7 +330,7 @@ middle column below is a count of domains, and #783 records that
 column being counted four times and answering with four different
 numbers for want of saying what it counts, so the rule is here:
 
-- **Only a domain counts.** The nine entries above are the whole
+- **Only a domain counts.** The ten entries above are the whole
   list. A delivery surface, a sub-responsibility held in a boundary of
   its own and another shared package import these packages too, and
   none of those importers is a domain.

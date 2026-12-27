@@ -40,6 +40,11 @@ spec:
             # issuer's web client is under (garam ADR-0340).
             - name: GARAM_CONSOLE_URL
               value: {{ required "site.consoleUrl is required: the console's redirect URI as the issuer's client is <site.consoleUrl>/auth/callback" .Values.site.consoleUrl | quote }}
+            # The preview hosts a screen may read a bot's screen from.
+            {{- with .Values.liveChannel.previewHost }}
+            - name: GARAM_PREVIEW_HOST
+              value: {{ . | quote }}
+            {{- end }}
             # Whether the console offers what the api takes.
             {{- if .Values.api.accountDeletion }}
             - name: GARAM_ACCOUNT_DELETION
