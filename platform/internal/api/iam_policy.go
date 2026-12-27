@@ -222,7 +222,7 @@ func iamBodyToAPI(b policyrelay.Body) apigen.IamPolicyBody {
 	out := apigen.IamPolicyBody{Kind: apigen.IamPolicyKind(b.Kind)}
 	if b.Link != nil {
 		out.RoleLink = &apigen.IamRoleLink{
-			Role: apigen.Role(b.Link.Role), Scope: apigen.IamRoleLinkScope(b.Link.Scope),
+			Role: apigen.IamRoleLinkRole(b.Link.Role), Scope: apigen.IamRoleLinkScope(b.Link.Scope),
 			Principal: b.Link.Principal.String(), Resource: b.Link.Resource.String(),
 		}
 		return out

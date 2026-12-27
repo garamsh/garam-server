@@ -13107,9 +13107,6 @@ type ReceiveWebhookParams struct {
 // RequestIssuerTokenFormdataRequestBody defines body for RequestIssuerToken for application/x-www-form-urlencoded ContentType.
 type RequestIssuerTokenFormdataRequestBody RequestIssuerTokenFormdataBody
 
-// ReceiveAppleNotificationJSONRequestBody defines body for ReceiveAppleNotification for application/json ContentType.
-type ReceiveAppleNotificationJSONRequestBody = AppleNotification
-
 // OauthFormCallbackFormdataRequestBody defines body for OauthFormCallback for application/x-www-form-urlencoded ContentType.
 type OauthFormCallbackFormdataRequestBody = OAuthFormCallback
 
@@ -13868,9 +13865,6 @@ type ServerInterface interface {
 	// PostUserInfo Read who a session's access token signs in, by POST.
 	// (POST /oauth/userinfo)
 	PostUserInfo(w http.ResponseWriter, r *http.Request)
-	// ReceiveAppleNotification Take what Apple tells of a person's Apple Account.
-	// (POST /v1/auth/apple/notifications)
-	ReceiveAppleNotification(w http.ResponseWriter, r *http.Request)
 	// OauthCallback Complete the OAuth authorization code flow.
 	// (GET /v1/auth/callback/{provider})
 	OauthCallback(w http.ResponseWriter, r *http.Request, provider Provider, params OauthCallbackParams)
@@ -15610,20 +15604,6 @@ func (siw *ServerInterfaceWrapper) PostUserInfo(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostUserInfo(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// ReceiveAppleNotification operation middleware
-func (siw *ServerInterfaceWrapper) ReceiveAppleNotification(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ReceiveAppleNotification(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33745,7 +33725,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/login/{provider}", wrapper.LoginWithReturnPath)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthCallback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthFormCallback)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/apple/notifications", wrapper.ReceiveAppleNotification)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/providers", wrapper.ListProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/register", wrapper.RegisterPassword)
