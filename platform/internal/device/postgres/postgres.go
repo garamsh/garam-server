@@ -32,8 +32,11 @@ func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 // Begin keeps first as a new list of owner's. replaces names the last
 // entry of the list it takes the place of, and is nil where owner has
 // none. A list that is replaced goes with its devices and what waited
-// for them. Anything else is device.ErrListMoved.
-func (s *Store) Begin(ctx context.Context, owner grn.GRN, first device.Entry, replaces *remote.Hash) error {
+// for them. Anything else is device.ErrListMoved. session, where one
+// is given, becomes that of the first device.
+func (s *Store) Begin(
+	ctx context.Context, owner grn.GRN, first device.Entry, replaces *remote.Hash, session string,
+) error {
 	const op = "begin a list of devices"
 	if first.Adds == nil {
 		return errorx.New(errorx.KindInternal, op+": the first entry adds no device")
@@ -48,6 +51,12 @@ func (s *Store) Begin(ctx context.Context, owner grn.GRN, first device.Entry, re
 		if found != (replaces != nil) || found && (held.Last != *replaces || held.List == first.Hash) {
 			return device.ErrListMoved
 		}
+		// Held before anything of the old list is, as ending it would.
+		if session != "" {
+			if _, err := hold(ctx, q, owner, session, remote.ErrClaim); err != nil {
+				return err
+			}
+		}
 		if found {
 			if err := q.DeleteList(ctx, owner.String()); err != nil {
 				return pgxerr.Classify(err, op, nil, nil)
@@ -58,7 +67,13 @@ func (s *Store) Begin(ctx context.Context, owner grn.GRN, first device.Entry, re
 		if err != nil {
 			return pgxerr.Classify(err, op, nil, device.ErrListMoved)
 		}
-		return keep(ctx, q, owner, 1, first)
+		if err := keep(ctx, q, owner, 1, first); err != nil {
+			return err
+		}
+		if session == "" {
+			return nil
+		}
+		return claim(ctx, q, owner, first.Adds.ID, session)
 	})
 }
 
@@ -123,6 +138,10 @@ func keep(ctx context.Context, q *db.Queries, owner grn.GRN, sequence int64, ent
 		return errorx.New(errorx.KindInternal, op+": it neither adds nor removes")
 	}
 	id := entry.Removes[:]
+	err = q.EndDeviceSession(ctx, db.EndDeviceSessionParams{OwnerGrn: who, DeviceID: id})
+	if err != nil {
+		return pgxerr.Classify(err, op, nil, nil)
+	}
 	removed, err := q.RemoveDevice(ctx, db.RemoveDeviceParams{OwnerGrn: who, DeviceID: id, RemovedSequence: sequence})
 	if err != nil {
 		return pgxerr.Classify(err, op, nil, nil)

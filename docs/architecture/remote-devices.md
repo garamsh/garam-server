@@ -7,8 +7,8 @@ garam-server holds.
 
 ## Current decisions
 
-- **The tables, and the lists, key documents, approvals, leavings and
-  envelopes, are built; no route serves them yet**
+- **The relay serves a person's devices where `GARAM_REMOTE_DEVICES` is
+  set; no stream delivers to them yet**
   ([ADR-0447](./adr/0447-garam-server-keeps-a-persons-remote-devices-in-tables-of-their-own-and-orders-every-write-by-the-lists-head.md)).
   They are the `remote_*` tables of `platform/migrations/`, which is
   authoritative for their columns and bounds.
@@ -20,6 +20,12 @@ garam-server holds.
 - Every write of a list's devices locks the list's head row first. The
   sweep holds no list: it takes the rows it can have at once and leaves
   the others, so that it waits for none.
+- A write that takes a session's row and rows of its device takes the
+  session's first, and envelopes are locked in the order of their key,
+  as ending a session does. A sign-out, a revocation and a password
+  change or reset that postgres ends to break a deadlock are run again.
+- A write that speaks for a device reads again, holding the session, that
+  the session is still that device's.
 - A list is not begun anew with its own first entry.
 - An approval's parts are only carried. `internal/device` writes each
   once, keeps the order an approval by numbers has, and takes none after
@@ -39,13 +45,40 @@ garam-server holds.
   is dropped, then counted and kept, in one transaction under the list's
   lock.
 - The heads of ended kept envelopes are held for 30 days. Past a bound
-  on their bytes in an account no kept one is taken, so that none is
-  deleted early.
+  on their bytes, of one sending device or of an account, no kept one is
+  taken, so that none is deleted early. A removed or left device's are
+  deleted with what else it sent.
 - `serve api` deletes what has ended, in every process.
 - A session is one device's by a claim the device signed, which
-  `lib/remote` reads. The newest claim holds, a removal ends it, and a
-  device that left claims none.
+  `lib/remote` reads. A session claims one device and no other. The
+  newest claim holds, and every session that claimed a device is kept
+  (`remote_claims`), so that a removal ends each. A device that left
+  claims none.
 - Erasing an account removes all of it.
+- Where the switch is off, the routes are not registered, so their paths
+  answer as any that does not exist. The routes are those of garam's
+  `api/openapi.yaml`, which is authoritative for them.
+- A person's browser session, or an app's, which is bound to a key,
+  reaches them. A CLI session does not.
+- A route that speaks for a device takes the device the calling session
+  claimed, never one the request names alone. The session of a list's
+  first device claims it as the list begins.
+- A list is begun, and a device that is no browser claimed, by an app's
+  session alone. An approval is begun by the
+  session of a listed device that is no browser.
+- A list takes another's place only within the time that counts as a
+  fresh sign-in. An app's session is signed in when its person was, which
+  it keeps from the code it was opened by (`sessions.authenticated_at`);
+  one that keeps no such time counts as signed in long ago.
+- A removal and a leaving delete every session that claimed the device,
+  and the sign-in each came from, in the same transaction.
+- A session that is deleted while it could still be used releases its
+  browser's leaving and deletes what waits for the browser and what it
+  sent. A trigger on the sessions does so, so that every way a session is
+  ended is one. The pruning of a lapsed session is none
+  ([ADR-0449](./adr/0449-garam-server-releases-a-browsers-leaving-by-a-trigger-on-the-deletion-of-a-live-session.md)).
+- A leaving handed in without a session is limited per client address,
+  and per IPv6 network, in each process.
 
 ## Rationale
 
@@ -57,8 +90,5 @@ person's devices are few.
 
 ## Open questions
 
-- Which session may begin an approval, and the release of a leaving by
-  a sign-out: with the routes.
 - How an envelope reaches a stream another process holds, and how a
-  removal or a released leaving ends the session that claimed the
-  device: with the routes.
+  removal or a sign-out closes a device's stream: with the stream.

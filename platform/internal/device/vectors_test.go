@@ -31,7 +31,7 @@ func (h held) ClaimDevice(
 }
 
 func (h held) PutLeaving(
-	_ context.Context, _ grn.GRN, _ remote.Hash, _ bool,
+	_ context.Context, _ grn.GRN, _ string, _ remote.Hash, _ bool,
 	judge func(entries []remote.Signed) (remote.Signed, error),
 ) error {
 	_, err := judge(h.entries)
@@ -95,7 +95,7 @@ func TestService_KeepsTheLeavingsTheSpecsVectorsTake(t *testing.T) {
 
 	for _, c := range file.Cases {
 		t.Run(c.Name, func(t *testing.T) {
-			err := service.KeepLeaving(t.Context(), owner, c.Device, c.Leaving)
+			err := service.KeepLeaving(t.Context(), owner, "", c.Device, c.Leaving)
 			// A relay refuses every leaving with the one reason.
 			if c.Refused == "" {
 				assert.NoError(t, err)

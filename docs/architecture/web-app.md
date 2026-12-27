@@ -125,6 +125,7 @@ probes and the `/api/*` proxy rewrite.
 | `/terms`, `/terms/ko`       | what garam is and how its accounts and organizations work, the same way, with no legal wording garam has not settled (#128)                                                                                                                                                                                                                                                                                        | site      | anyone                              |
 | `/.well-known/security.txt` | the RFC 9116 contact file, a static file under `site-web/public/` naming the same address, with an `Expires` a person renews                                                                                                                                                                                                                                                                                       | site      | anyone                              |
 | `/console/*`                | the signed-in application                                                                                                                                                                                                                                                                                                                                                                                          | console   | a visitor carrying a session cookie |
+| `/oauth/confirm`            | asks the signed-in person whether to sign in the phone app that asked ([ADR-0451](./adr/0451-the-phone-app-signs-in-through-the-issuer-at-an-address-of-its-own-scheme-and-the-person-confirms-each-time.md)); it is not indexed                                                                                                                                                                                   | site      | a signed-in browser the issuer sent |
 | `/device`                   | the page `garam login` names ([ADR-0120](./adr/0120-a-person-signs-the-cli-in-by-the-device-grant-and-holds-a-server-side-session-as-a-bearer.md)); it forwards to `/console/device` with the code it was given, as `code` or RFC 8628's `user_code`                                                                                                                                                               | console   | anyone                              |
 | `/healthz`, `/readyz`       | the two probes, spelled as every other process spells them ([ADR-0023](./adr/0023-web-probes.md))                                                                                                                                                                                                                                                                                                                  | both      | anything that can open the port     |
 | `/api/*`                    | the same-origin proxy rewrite onto the browser-facing listener ([ADR-0009](./adr/0009-web-frontend.md))                                                                                                                                                                                                                                                                                                            | both      | the browser                         |
@@ -954,7 +955,9 @@ page may load are written
 ([ADR-0446](./adr/0446-every-web-answer-says-what-a-browser-may-do-with-it.md)).
 A script runs by the request's nonce or the theme script's hash, no page
 is framed, and a published page (`/p/[token]`) is a document with no
-script. `GARAM_PREVIEW_HOST`, where the deployment serves bots' screens,
+script. The site's forms may also end on the phone app's scheme
+([ADR-0451](./adr/0451-the-phone-app-signs-in-through-the-issuer-at-an-address-of-its-own-scheme-and-the-person-confirms-each-time.md)).
+`GARAM_PREVIEW_HOST`, where the deployment serves bots' screens,
 opens the console to that host.
 
 ## Writing not yet saved
@@ -1157,6 +1160,8 @@ These decide the application itself:
   rail: the shop window, a product, an order and my orders
 - [ADR-0446](./adr/0446-every-web-answer-says-what-a-browser-may-do-with-it.md)
   — what a browser may do with an answer of the console or the site
+- [ADR-0451](./adr/0451-the-phone-app-signs-in-through-the-issuer-at-an-address-of-its-own-scheme-and-the-person-confirms-each-time.md)
+  — the page that asks before the phone app is signed in
 - [ADR-0009](./adr/0009-web-frontend.md) — a Next.js application in
   `platform-web/` in this repository, reaching the API through a
   same-origin `/api/*` rewrite, with three test layers

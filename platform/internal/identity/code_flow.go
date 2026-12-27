@@ -152,81 +152,218 @@ func (i *Issuer) client(id string) (Client, bool) {
 	return c, ok
 }
 
-// Authorize answers where the browser goes for an authorization
-// request of query, made on signIn, the browser session's token on the
-// issuer's host, empty where it holds none. That is the client's
-// redirect URI with a code or an error, or the site's sign-in page
-// continuing to this request. A client unknown or a redirect URI it
-// did not register is [ErrInvalidClient] or [ErrInvalidRedirectURI],
-// which the caller answers without a redirect.
-func (i *Issuer) Authorize(ctx context.Context, query url.Values, signIn string) (string, error) {
+// ConfirmPath is the site's page that asks the person whether to sign
+// in to an app, beneath the site's origin.
+const ConfirmPath = "/oauth/confirm"
+
+// confirmationTTL is how long the person has to answer the page.
+const confirmationTTL = 10 * time.Minute
+
+// authorization is an authorization request that passed every check
+// that does not depend on who is signed in.
+type authorization struct {
+	client   Client
+	redirect string
+	state    string
+	scope    string
+}
+
+// check reads query as an authorization request. refusal is where the
+// browser goes with the error of a request that is wrong, empty where
+// it is not. A client unknown or a redirect URI it did not register is
+// an error, since there is nowhere to send the browser.
+func (i *Issuer) check(query url.Values) (req authorization, refusal string, err error) {
 	for _, name := range []string{"client_id", "redirect_uri"} {
 		if len(query[name]) != 1 {
-			return "", ErrInvalidRequest
+			return req, "", ErrInvalidRequest
 		}
 	}
-	client, ok := i.client(query.Get("client_id"))
-	if !ok {
-		return "", ErrInvalidClient
+	var ok bool
+	if req.client, ok = i.client(query.Get("client_id")); !ok {
+		return req, "", ErrInvalidClient
 	}
-	redirect := query.Get("redirect_uri")
-	if !client.allows(redirect) {
-		return "", ErrInvalidRedirectURI
+	req.redirect = query.Get("redirect_uri")
+	if !req.client.allows(req.redirect) {
+		return req, "", ErrInvalidRedirectURI
 	}
-	state := query.Get("state")
-	if len(state) > maxState {
-		state = ""
+	req.state = query.Get("state")
+	if len(req.state) > maxState {
+		req.state = ""
 	}
-	refuse := func(code, description string) string {
-		return i.redirect(redirect, url.Values{"error": {code}, "error_description": {description}}, state)
+	refuse := func(code, description string) (authorization, string, error) {
+		return req, i.refusal(req, code, description), nil
 	}
 	for name, values := range query {
 		if len(values) > 1 {
-			return refuse("invalid_request", name+" is sent more than once"), nil
+			return refuse("invalid_request", name+" is sent more than once")
 		}
 	}
 	switch {
 	case len(query.Get("state")) > maxState:
-		return refuse("invalid_request", "state is longer than 1024 characters"), nil
+		return refuse("invalid_request", "state is longer than 1024 characters")
 	case query.Get("response_type") == "":
-		return refuse("invalid_request", "response_type is required"), nil
+		return refuse("invalid_request", "response_type is required")
 	case query.Get("response_type") != "code":
-		return refuse("unsupported_response_type", "the one response type is code"), nil
+		return refuse("unsupported_response_type", "the one response type is code")
 	case query.Get("code_challenge_method") != "S256":
-		return refuse("invalid_request", "PKCE with code_challenge_method S256 is required"), nil
+		return refuse("invalid_request", "PKCE with code_challenge_method S256 is required")
 	case !validChallenge(query.Get("code_challenge")):
-		return refuse("invalid_request", "code_challenge is BASE64URL(SHA256(code_verifier)), 43 characters"), nil
+		return refuse("invalid_request", "code_challenge is BASE64URL(SHA256(code_verifier)), 43 characters")
+	case req.client.confirms(req.redirect) && req.state == "":
+		return refuse("invalid_request", "state is required")
 	case len(query.Get("nonce")) > maxNonce:
-		return refuse("invalid_request", "nonce is longer than 512 characters"), nil
+		return refuse("invalid_request", "nonce is longer than 512 characters")
 	}
-	scope, ok := grantedScope(query.Get("scope"))
-	if !ok {
-		return refuse("invalid_scope", "scope holds openid, and profile beside it at most"), nil
+	if req.scope, ok = grantedScope(query.Get("scope")); !ok {
+		return refuse("invalid_scope", "scope holds openid, and profile beside it at most")
+	}
+	return req, "", nil
+}
+
+// refusal is req's redirect URI with an error.
+func (i *Issuer) refusal(req authorization, code, description string) string {
+	return i.redirect(req.redirect, url.Values{"error": {code}, "error_description": {description}}, req.state)
+}
+
+// grant is what a code of req carries.
+func (req authorization) grant(query url.Values) authn.AuthorizationCode {
+	return authn.AuthorizationCode{
+		ClientID: req.client.ID, RedirectURI: req.redirect, CodeChallenge: query.Get("code_challenge"),
+		Nonce: query.Get("nonce"), Scope: req.scope,
+	}
+}
+
+// Authorize answers where the browser goes for an authorization
+// request of query, made on signIn, the browser session's token on the
+// issuer's host, empty where it holds none. That is the client's
+// redirect URI with a code or an error, or the site's sign-in page
+// continuing to this request. Where the request waits for the person's
+// word, a signed-in browser goes to [ConfirmPath] instead, and no code
+// is made until [Issuer.Answer]. A client unknown or a redirect URI it
+// did not register is [ErrInvalidClient] or [ErrInvalidRedirectURI],
+// which the caller answers without a redirect.
+func (i *Issuer) Authorize(ctx context.Context, query url.Values, signIn string) (string, error) {
+	req, refused, err := i.check(query)
+	if err != nil || refused != "" {
+		return refused, err
 	}
 	prompts := strings.Fields(query.Get("prompt"))
 	if signIn == "" || slices.Contains(prompts, "login") {
 		if slices.Contains(prompts, "none") {
-			return refuse("login_required", "no one is signed in"), nil
+			return i.refusal(req, "login_required", "no one is signed in"), nil
 		}
 		return i.signInFirst(query, slices.Contains(prompts, "login")), nil
 	}
+	var location string
+	switch {
+	case !req.client.confirms(req.redirect):
+		location, err = i.issueCode(ctx, req, query, signIn)
+	case slices.Contains(prompts, "none"):
+		return i.refusal(req, "interaction_required", "the person has to confirm this sign-in"), nil
+	default:
+		location, err = i.askToConfirm(ctx, req, query, signIn)
+	}
+	switch {
+	case errors.Is(err, authn.ErrSessionNotFound) && slices.Contains(prompts, "none"):
+		return i.refusal(req, "login_required", "no one is signed in"), nil
+	case errors.Is(err, authn.ErrSessionNotFound):
+		return i.signInFirst(query, false), nil
+	}
+	return location, err
+}
+
+// issueCode makes a code on signIn and is the redirect that carries it.
+func (i *Issuer) issueCode(ctx context.Context, req authorization, query url.Values, signIn string) (string, error) {
 	code, err := authn.NewToken()
 	if err != nil {
 		return "", err
 	}
-	err = i.flow.codes.Issue(ctx, signIn, code, authn.AuthorizationCode{
-		ClientID: client.ID, RedirectURI: redirect, CodeChallenge: query.Get("code_challenge"),
-		Nonce: query.Get("nonce"), Scope: scope,
-	}, authn.AuthorizationCodeTTL)
+	err = i.flow.codes.Issue(ctx, signIn, code, req.grant(query), authn.AuthorizationCodeTTL)
+	if err != nil {
+		return "", err
+	}
+	return i.redirect(req.redirect, url.Values{"code": {code}}, req.state), nil
+}
+
+// askToConfirm is the confirmation page for query, with a confirmation
+// that is good once, for this request, on this sign-in.
+func (i *Issuer) askToConfirm(ctx context.Context, req authorization, query url.Values, signIn string) (string, error) {
+	confirmation, err := authn.NewToken()
+	if err != nil {
+		return "", err
+	}
+	err = i.flow.codes.IssueConfirmation(ctx, signIn, bound(confirmation, signIn, query), req.grant(query),
+		confirmationTTL)
+	if err != nil {
+		return "", err
+	}
+	page := url.Values{"request": {query.Encode()}, "confirmation": {confirmation}}
+	return strings.TrimSuffix(i.issuer, "/api") + ConfirmPath + "?" + page.Encode(), nil
+}
+
+// bound is what a confirmation is stored as: with the sign-in and the
+// whole request, so that it answers no other.
+func bound(confirmation, signIn string, query url.Values) string {
+	return confirmation + "\x00" + signIn + "\x00" + query.Encode()
+}
+
+// Decision is what the person answered on the confirmation page.
+type Decision struct {
+	// Request is the authorization request the page was asked about.
+	Request url.Values
+	// Confirmation is what the page was given.
+	Confirmation string
+	// Account is the person the page named.
+	Account string
+	// Approved is false for a cancel.
+	Approved bool
+}
+
+// Answer answers where the browser goes once the person decided on the
+// confirmation page, on the browser session signIn. The request is
+// checked again from the start. A cancel is access_denied to the app. A
+// yes makes a code only where the confirmation was made for this
+// request and this sign-in, has not been used, and the page named the
+// account that is signed in; otherwise the request is made again, which
+// asks again. The caller vouches that this is the page's own write and
+// never a link.
+func (i *Issuer) Answer(ctx context.Context, d Decision, signIn string) (string, error) {
+	query := d.Request
+	req, refused, err := i.check(query)
+	if err != nil || refused != "" {
+		return refused, err
+	}
+	if !req.client.confirms(req.redirect) {
+		return "", ErrInvalidRequest
+	}
+	if !d.Approved {
+		return i.refusal(req, "access_denied", "the person cancelled"), nil
+	}
+	again := i.issuer + AuthorizePath + "?" + query.Encode()
+	if signIn == "" {
+		return again, nil
+	}
+	session, err := i.sessions.Get(ctx, signIn)
 	switch {
-	case errors.Is(err, authn.ErrSessionNotFound) && slices.Contains(prompts, "none"):
-		return refuse("login_required", "no one is signed in"), nil
-	case errors.Is(err, authn.ErrSessionNotFound):
-		return i.signInFirst(query, false), nil
+	case noSession(err):
+		return again, nil
+	case err != nil:
+		return "", err
+	case session.User.String() != d.Account:
+		return again, nil
+	}
+	err = i.flow.codes.SpendConfirmation(ctx, bound(d.Confirmation, signIn, query))
+	switch {
+	case errors.Is(err, authn.ErrAuthorizationCodeNotLive):
+		return again, nil
 	case err != nil:
 		return "", err
 	}
-	return i.redirect(redirect, url.Values{"code": {code}}, state), nil
+	location, err := i.issueCode(ctx, req, query, signIn)
+	if errors.Is(err, authn.ErrSessionNotFound) {
+		return again, nil
+	}
+	return location, err
 }
 
 // redirect is the client's redirect URI with params, state where the
@@ -396,7 +533,7 @@ func (i *Issuer) RedeemCode(ctx context.Context, req CodeRequest) (ClientTokens,
 		if err != nil {
 			return ClientTokens{}, err
 		}
-		session, err = i.flow.codes.OpenDevice(ctx, spent.User, client.ID, key, deviceName, tokens)
+		session, err = i.flow.codes.OpenDevice(ctx, spent.User, client.ID, key, deviceName, spent.SignedInAt, tokens)
 		if err != nil {
 			return ClientTokens{}, err
 		}

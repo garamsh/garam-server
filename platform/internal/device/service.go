@@ -1,6 +1,7 @@
 package device
 
 import (
+	"bytes"
 	"context"
 	"slices"
 	"time"
@@ -24,8 +25,11 @@ func NewService(store Store, now func() time.Time) *Service {
 }
 
 // BeginList begins owner's list with its first entry, in the place of
-// the list whose last entry replaces names.
-func (s *Service) BeginList(ctx context.Context, owner grn.GRN, first remote.Signed, replaces *remote.Hash) error {
+// the list whose last entry replaces names. session becomes that of the
+// device the entry adds; an empty one claims nothing.
+func (s *Service) BeginList(
+	ctx context.Context, owner grn.GRN, first remote.Signed, replaces *remote.Hash, session string,
+) error {
 	list, err := remote.ReadList(owner.String(), []remote.Signed{first}, nil)
 	if err != nil {
 		return err
@@ -34,7 +38,7 @@ func (s *Service) BeginList(ctx context.Context, owner grn.GRN, first remote.Sig
 	if err != nil {
 		return err
 	}
-	return s.store.Begin(ctx, owner, entry, replaces)
+	return s.store.Begin(ctx, owner, entry, replaces, session)
 }
 
 // Append adds an entry to owner's list, which adds or removes one
@@ -105,4 +109,47 @@ func added(owner grn.GRN, list *remote.List, signed remote.Signed, before []remo
 		entry.Adds.ApprovalKey = key.Key
 	}
 	return entry, nil
+}
+
+// Head answers where owner's list stands, or ErrNoList.
+func (s *Service) Head(ctx context.Context, owner grn.GRN) (Head, error) {
+	return s.store.Head(ctx, owner)
+}
+
+// Entries answers up to most of the entries of owner's list after the
+// sequence after, the first one first.
+func (s *Service) Entries(
+	ctx context.Context, owner grn.GRN, list remote.Hash, after int64, most int32,
+) ([]remote.Signed, error) {
+	return s.store.Entries(ctx, owner, list, after, most)
+}
+
+// Devices answers owner's listed devices, in the order they were added.
+func (s *Service) Devices(ctx context.Context, owner grn.GRN) ([]Listed, error) {
+	return s.store.Devices(ctx, owner)
+}
+
+// SessionDevice answers the device the session claimed. It is the one
+// device a request of that session may act as: an ID a caller sends is
+// compared with it and never taken in its place.
+func (s *Service) SessionDevice(ctx context.Context, owner grn.GRN, session string) (remote.Hash, error) {
+	return s.store.SessionDevice(ctx, owner, session)
+}
+
+// ListedDevice answers owner's listed device id.
+func (s *Service) ListedDevice(ctx context.Context, owner grn.GRN, id remote.Hash) (Device, error) {
+	return s.store.ListedDevice(ctx, owner, id)
+}
+
+// IsLast reports whether signed is the last entry of owner's list id.
+func (s *Service) IsLast(ctx context.Context, owner grn.GRN, id remote.Hash, signed remote.Signed) (bool, error) {
+	head, err := s.store.Head(ctx, owner)
+	if err != nil || head.List != id {
+		return false, err
+	}
+	last, err := s.store.Entries(ctx, owner, id, head.Sequence-1, 1)
+	if err != nil || len(last) == 0 {
+		return false, err
+	}
+	return bytes.Equal(last[0].Document, signed.Document) && bytes.Equal(last[0].Signature, signed.Signature), nil
 }

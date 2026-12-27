@@ -30,17 +30,21 @@ function apiPaths(): string[] {
  */
 function publicPages(): string[] {
   const app = path.join(__dirname, "src/app");
-  return readdirSync(app, { recursive: true, encoding: "utf8" })
-    .filter((file) => path.basename(file) === "page.tsx")
-    .map((file) => {
-      const segments = path.dirname(file).split(path.sep);
-      if (segments.some((segment) => /^[[@]/.test(segment))) {
-        throw new Error(`no sitemap address for ${file}`);
-      }
-      // A route group, and the root itself, add nothing to the address.
-      return `/${segments.filter((s) => s !== "." && !s.startsWith("(")).join("/")}`;
-    })
-    .sort();
+  return (
+    readdirSync(app, { recursive: true, encoding: "utf8" })
+      .filter((file) => path.basename(file) === "page.tsx")
+      .map((file) => {
+        const segments = path.dirname(file).split(path.sep);
+        if (segments.some((segment) => /^[[@]/.test(segment))) {
+          throw new Error(`no sitemap address for ${file}`);
+        }
+        // A route group, and the root itself, add nothing to the address.
+        return `/${segments.filter((s) => s !== "." && !s.startsWith("(")).join("/")}`;
+      })
+      // Reached from a sign-in under way, with what it asks about.
+      .filter((page) => page !== "/oauth/confirm")
+      .sort()
+  );
 }
 
 const nextConfig: NextConfig = {

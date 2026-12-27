@@ -1,8 +1,11 @@
 package postgres
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -20,11 +23,14 @@ import (
 // a lower number than the one held is passed over. Of one that ended
 // already, the head of a kept one alone is kept.
 func (s *Store) PutEnvelope(
-	ctx context.Context, owner grn.GRN, sealed device.Sealed, judge func(device.Box) error,
+	ctx context.Context, owner grn.GRN, session string, sealed device.Sealed, judge func(device.Box) error,
 ) error {
 	const op = "keep an envelope"
 	return s.transact(ctx, op, func(q *db.Queries) error {
 		if _, err := lockList(ctx, q, owner); err != nil {
+			return err
+		}
+		if err := heldAs(ctx, q, owner, session, sealed.From); err != nil {
 			return err
 		}
 		who := owner.String()
@@ -49,9 +55,11 @@ func (s *Store) PutEnvelope(
 		}
 		box.Count, box.Bytes = held.InBox, held.AccountBytes
 		if sealed.Class == remote.ClassKept {
-			if box.EndedHeads, err = q.EndedHeadBytes(ctx, who); err != nil {
+			ended, err := q.EndedHeadBytes(ctx, db.EndedHeadBytesParams{OwnerGrn: who, SenderID: sealed.From[:]})
+			if err != nil {
 				return pgxerr.Classify(err, op, nil, nil)
 			}
+			box.EndedHeads, box.SenderEndedHeads = ended.AccountBytes, ended.SenderBytes
 		}
 		if err := judge(box); err != nil {
 			return err
@@ -121,7 +129,13 @@ func (s *Store) Take(
 		if _, err := lockList(ctx, q, owner); err != nil {
 			return err
 		}
-		for _, named := range taken {
+		// In the order of the key, which is the order ending a session
+		// locks them in.
+		ordered := slices.Clone(taken)
+		slices.SortFunc(ordered, func(a, b device.Taken) int {
+			return cmp.Or(bytes.Compare(a.From[:], b.From[:]), cmp.Compare(a.Class, b.Class), cmp.Compare(a.Number, b.Number))
+		})
+		for _, named := range ordered {
 			key := db.GetEnvelopeHeadParams{OwnerGrn: owner.String(), RecipientID: id[:], SenderID: named.From[:],
 				Class: string(named.Class), Number: named.Number}
 			head, err := q.GetEnvelopeHead(ctx, key)

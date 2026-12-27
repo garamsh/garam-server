@@ -92,7 +92,7 @@ describe("the headers of the site's answers", () => {
         "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; " +
         "form-action 'self' https://accounts.google.com " +
         "https://appleid.apple.com http://console.garam.localhost:3000 " +
-        "http://127.0.0.1:*",
+        "http://127.0.0.1:* sh.garam.mobile:",
     );
   });
 
@@ -125,6 +125,9 @@ describe("the headers of the site's answers", () => {
   );
 
   it("tells no other page an address that carries a code", () => {
+    expect(answered("/oauth/confirm").headers.get("referrer-policy")).toBe(
+      "no-referrer",
+    );
     expect(answered("/device").headers.get("referrer-policy")).toBe(
       "no-referrer",
     );

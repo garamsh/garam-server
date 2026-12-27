@@ -94,8 +94,8 @@ func TestDeviceService_KeepsWhatKeepsTheListsRules(t *testing.T) {
 	phone := newRemoteDevice(t, ada, remote.KindPhone, remote.RoleViewer)
 	list, first := beganBy(t, pc)
 
-	assert.ErrorIs(t, service.BeginList(ctx, bob, first, nil), remote.ErrAccount, "another account's document")
-	require.NoError(t, service.BeginList(ctx, ada, first, nil))
+	assert.ErrorIs(t, service.BeginList(ctx, bob, first, nil, ""), remote.ErrAccount, "another account's document")
+	require.NoError(t, service.BeginList(ctx, ada, first, nil, ""))
 	adds := addedBy(t, list, pc, phone)
 	unlisted, err := list.SignRemove(pc.object.ID(), 1_800_000_000_001, phone.object.ID(), phone.approval)
 	require.NoError(t, err)

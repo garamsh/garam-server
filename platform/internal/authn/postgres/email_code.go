@@ -101,6 +101,13 @@ func (s *EmailCodeStore) SignUp(ctx context.Context, flow authn.EmailFlow, addre
 
 // Reset implements authn.EmailCodeStore.
 func (s *EmailCodeStore) Reset(ctx context.Context, flow authn.EmailFlow, address mail.Address, fresh authn.Verifier, token string, sess *authn.Session) error {
+	// A reset ends every session, and so can be the one a deadlock ends.
+	// The transaction did nothing then, the code unspent.
+	return again(func() error { return s.reset(ctx, flow, address, fresh, token, sess) })
+}
+
+func (s *EmailCodeStore) reset(ctx context.Context, flow authn.EmailFlow, address mail.Address,
+	fresh authn.Verifier, token string, sess *authn.Session) error {
 	return s.spend(ctx, flow, address, "reset password", func(_ pgx.Tx, q *db.Queries) error {
 		user := sess.User.String()
 		if err := q.LockPassword(ctx, user); err != nil {

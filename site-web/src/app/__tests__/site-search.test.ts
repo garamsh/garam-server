@@ -20,7 +20,11 @@ const ORIGIN = "http://garam.localhost:3001";
 const APP = fileURLToPath(new URL("..", import.meta.url));
 const PUBLIC = fileURLToPath(new URL("../../../public", import.meta.url));
 
-/** Every page of the tree with its address, read apart from the build's. */
+/**
+ * Every public page of the tree with its address, read apart from the
+ * build's. The confirmation of a sign-in under way is none: it is no
+ * page without what it asks about.
+ */
 const PAGES = readdirSync(APP, { recursive: true, encoding: "utf8" })
   .filter((file) => path.basename(file) === "page.tsx")
   .map((file) => ({
@@ -32,7 +36,8 @@ const PAGES = readdirSync(APP, { recursive: true, encoding: "utf8" })
         .slice(0, -1)
         .filter((segment) => !segment.startsWith("("))
         .join("/"),
-  }));
+  }))
+  .filter(({ route }) => route !== "/oauth/confirm");
 
 async function metadataOf(file: string): Promise<Metadata> {
   const page = (await import(/* @vite-ignore */ file)) as {

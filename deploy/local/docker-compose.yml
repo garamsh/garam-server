@@ -173,10 +173,12 @@ services:
       GARAM_COWORK_S3_ACCESS_KEY_FILE: /rustfs-credential/access-key
       GARAM_COWORK_S3_SECRET_KEY_FILE: /rustfs-credential/secret-key
       # The issuer's public clients (garam ADR-0340): the console at
-      # its own /auth/callback, and the desktop app on a loopback port.
+      # its own /auth/callback, the desktop app on a loopback port, and
+      # the phone app at its own scheme (ADR-0451).
       GARAM_IDENTITY_CLIENTS: >-
         [{"id":"console","kind":"web","redirectUris":["${GARAM_CONSOLE_URL:-http://console.garam.localhost:3000}/auth/callback"]},
-        {"id":"desktop","kind":"native","redirectUris":["http://127.0.0.1/callback"]}]
+        {"id":"desktop","kind":"native","redirectUris":["http://127.0.0.1/callback"]},
+        {"id":"mobile","kind":"native","redirectUris":["sh.garam.mobile:/oauth/callback"]}]
       # Plain HTTP locally, so the session cookie cannot be Secure.
       GARAM_COOKIE_SECURE: "false"
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

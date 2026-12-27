@@ -55,7 +55,7 @@ func TestDeviceBox_IsOneAccounts(t *testing.T) {
 	w := newTalk(t)
 	other := newRemoteDevice(t, w.bob, remote.KindPC, remote.RoleBoth)
 	_, first := beganBy(t, other)
-	require.NoError(t, w.service.BeginList(t.Context(), w.bob, first, nil))
+	require.NoError(t, w.service.BeginList(t.Context(), w.bob, first, nil, ""))
 	id := other.object.ID()
 	execSQL(t, w.pool, `INSERT INTO remote_envelopes
 		(owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext)
@@ -155,7 +155,7 @@ func TestDeviceList_IsNotBegunAnewWithItsOwnFirstEntry(t *testing.T) {
 	require.NoError(t, w.list.Take(removes))
 	last, _ := w.list.Newest()
 
-	err := w.service.BeginList(t.Context(), w.ada, w.list.Entries()[0], &last)
+	err := w.service.BeginList(t.Context(), w.ada, w.list.Entries()[0], &last, "")
 	assert.ErrorIs(t, err, device.ErrListMoved)
 	assert.Equal(t, 3, countRows(t, w.pool, `SELECT count(*) FROM remote_list_entries`))
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM remote_devices WHERE removed_sequence IS NOT NULL`))
@@ -283,7 +283,7 @@ func TestDeviceBox_AnotherWithAListOfTheirOwnTakesNothingOfIt(t *testing.T) {
 	w := newTalk(t)
 	other := newRemoteDevice(t, w.bob, remote.KindPC, remote.RoleBoth)
 	_, first := beganBy(t, other)
-	require.NoError(t, w.service.BeginList(t.Context(), w.bob, first, nil))
+	require.NoError(t, w.service.BeginList(t.Context(), w.bob, first, nil, ""))
 	sent := w.seal(t, w.phone, w.pc, remote.ClassKept, 1)
 	require.NoError(t, w.send(t, w.phone, sent))
 
