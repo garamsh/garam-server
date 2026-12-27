@@ -12,6 +12,7 @@ decide.
 - How it reaches garam
 - How it reaches a control service
 - Design system
+- Writing not yet saved
 - A tab of an older build
 - What it does not decide
 - Its own toolchain and gate
@@ -925,6 +926,23 @@ it is under Roster.
   only because another left it can be told as new.
 - **Component base.** shadcn/ui stays on Radix. Base UI is declined
   for now, for the reasons ADR-0103 §Component base gives.
+
+## Writing not yet saved
+
+What a person has typed on a Cowork page and the server has not taken is
+held in the tab's memory alone, so it goes where the tab is killed or
+the machine loses power. Decided and not built
+([ADR-0440](./adr/0440-the-browser-keeps-only-a-persons-unsaved-writing-on-a-cowork-page-sealed-under-a-key-the-server-gives-that-person-alone.md)):
+
+- The browser keeps, in IndexedDB, only that difference of the title and
+  lines, sealed under a key the server gives that member alone and the
+  tab never stores.
+- It is deleted once saved, at sign-out, for another account, once a
+  loss of access or of the edit role is confirmed, and seven days after
+  the last change.
+- It is put back when the page is opened again, the body whole where
+  every changed run has one place and shown to copy or discard where
+  not.
 
 ## A tab of an older build
 

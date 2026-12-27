@@ -287,7 +287,10 @@ on hosted runners.
   one, or a root file or one in no module changed
   (`tooling/ci/affected.sh`, over the table `tooling/ci/modules`). A
   file under `docs/` selects only the gate of a module with a string
-  naming it or its folder. A change to test files alone reaches no
+  naming it or its folder. `pnpm-lock.yaml` selects every module but
+  runs no suite of a module with a `go.mod`, since no Go build reads
+  it: those suites run where something else in the change selects the
+  module. A change to test files alone reaches no
   dependent: a unit test selects its module's gate, and a suite's file
   its module. A `reads` line of the table narrows an edge to the paths
   one module reads of another, for a change to the latter's Go files
@@ -3287,6 +3290,10 @@ ADRs:
   `iam:org.update` with the organization's permits left out, so a permit
   of `iam:org.invite` reaches members alone; supersedes 0241 in part;
   accepted, built
+- [0440](./adr/0440-the-browser-keeps-only-a-persons-unsaved-writing-on-a-cowork-page-sealed-under-a-key-the-server-gives-that-person-alone.md)
+  — a browser keeps only a person's unsaved writing on a page, sealed
+  under a key the server gives that person alone, for seven days at
+  most; accepted, not built
 - [0443](./adr/0443-the-landing-and-download-pages-have-an-address-per-language-and-their-own-address-still-follows-the-browser.md)
   — `/en`, `/ko` and the same before `/download` are served in the
   language they name, beside the unprefixed addresses, which follow the
