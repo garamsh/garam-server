@@ -25,19 +25,34 @@ suggest.
    under `photo-` and the photo's address. The sweep of Cowork files
    deletes only objects named as a file's piece is, so it leaves these.
    Where a deployment names no store, setting and reading answer 503.
-4. **The address is 128 random bits, new with each picture.** A changed
+4. **The object is sealed under a key of its own**, as a file is
+   (ADR-0385): 32 random bytes kept in the row, sealed under the
+   person's space key, and the picture sealed with them and bound to
+   whose it is and to its address. One put at another photo's address
+   does not open. A rotation of the space key seals the 32 bytes again
+   and moves no object.
+5. **The address is 128 random bits, new with each picture.** A changed
    photo is a new address, so no cache shows the old one.
-5. **Read by its person and by an active member of an organization they
+6. **Read by its person and by an active member of an organization they
    are in.** Every other case is one 404, so an address does not tell
    whether a photo is there.
-6. **One table says which object is whose.** Its row is written before
+7. **One table says which object is whose.** Its row is written before
    the object is stored. A replaced or removed photo's row is left
-   nobody's, and so is an erased account's, by the foreign key; the
-   objects of rows of nobody are deleted and then the rows.
-7. **No photo is fetched from a sign-in provider.**
+   nobody's and loses its key, and so is an erased account's, by the
+   foreign key, with the space key itself going with the account.
+   Nothing reads a row of nobody. Its object is deleted as soon as the
+   change or the erasure is done, and a sweep every hour tries again
+   what that did not delete.
+8. **New photos are taken only where the deployment says so**
+   (`api.photoUploads`, off by default). `GET /v1/me` says whether, so a
+   screen offers no upload. A photo already set is read and deleted
+   either way.
+9. **No photo is fetched from a sign-in provider.**
 
 ## Alternatives rejected
 
+- **The bytes in the store unsealed**: whoever reads the store or its
+  backups would see every face in the deployment.
 - **The bytes in PostgreSQL**: the deployment already names a store for
   bytes, and every list of members would carry the table's weight in
   its backups.
@@ -49,8 +64,11 @@ suggest.
 ## Consequences
 
 - A deployment with no store has no photos.
-- An object outlives its change or its account by up to one clearing
-  interval, unreadable meanwhile.
+- An object outlives its change or its account only where deleting it
+  failed, unreadable meanwhile and for less than a day while the store
+  answers.
+- Whoever reads the store sees how many photos there are, their sizes
+  and times, and no picture.
 - A photo's orientation is what the client drew: a turn said only in the
   upload's metadata is lost with it.
 

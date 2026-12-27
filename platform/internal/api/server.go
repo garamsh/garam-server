@@ -94,6 +94,8 @@ type Server struct {
 	accounts  account.Store
 	// photos is nil where the server keeps none.
 	photos photo.Service
+	// photoUploads takes new photos; false refuses one.
+	photoUploads bool
 	// accountDeletion takes requests to delete an account; false refuses
 	// them, and still keeps an account whose deletion was asked for.
 	accountDeletion bool

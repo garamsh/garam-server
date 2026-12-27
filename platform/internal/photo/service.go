@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 
 	"github.com/garamsh/garam-server/platform/internal/document/blob"
+	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -66,17 +68,35 @@ func (s *service) Set(ctx context.Context, who grn.GRN, upload []byte) (string, 
 	if err := s.rows.Reserve(ctx, id, reservedFor); err != nil {
 		return "", err
 	}
-	if err := s.store.Put(ctx, objectPrefix+id, picture); err != nil {
+	key := cowork.NewFileKey()
+	sealed, err := cowork.SealPiece(key, piece(who, id, len(picture)), picture)
+	if err != nil {
+		return "", errorx.Wrap(err, "photo: seal", errorx.KindInternal)
+	}
+	if err := s.store.Put(ctx, objectPrefix+id, sealed); err != nil {
 		return "", errorx.Wrap(err, "photo: store", errorx.KindUnavailable)
 	}
-	if err := s.rows.Attach(ctx, who, id); err != nil {
+	if err := s.rows.Attach(ctx, who, id, Sealing{Key: key, Size: len(picture)}); err != nil {
 		return "", err
 	}
+	s.clearNow(ctx)
 	return id, nil
 }
 
 func (s *service) Remove(ctx context.Context, who grn.GRN) error {
-	return s.rows.Detach(ctx, who)
+	if err := s.rows.Detach(ctx, who); err != nil {
+		return err
+	}
+	s.clearNow(ctx)
+	return nil
+}
+
+// clearNow deletes what a change just left nobody's. The change stands
+// whether or not it works, and the sweep tries again.
+func (s *service) clearNow(ctx context.Context) {
+	if err := s.Clear(context.WithoutCancel(ctx)); err != nil {
+		slog.WarnContext(ctx, "old photos were not removed", slog.String("error", err.Error()))
+	}
 }
 
 func (s *service) Of(ctx context.Context, users []grn.GRN) (map[grn.GRN]string, error) {
@@ -84,21 +104,23 @@ func (s *service) Of(ctx context.Context, users []grn.GRN) (map[grn.GRN]string, 
 }
 
 func (s *service) Read(ctx context.Context, who grn.GRN, id string) ([]byte, error) {
-	ok, err := s.rows.Readable(ctx, who, id)
+	held, err := s.rows.Readable(ctx, who, id)
 	switch {
 	case err != nil:
 		return nil, err
-	case !ok:
-		return nil, ErrNotFound
 	case s.store == nil:
 		return nil, ErrUnavailable
 	}
-	picture, err := s.store.Get(ctx, objectPrefix+id)
+	sealed, err := s.store.Get(ctx, objectPrefix+id)
 	if errors.Is(err, blob.ErrNotFound) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, errorx.Wrap(err, "photo: read", errorx.KindUnavailable)
+	}
+	picture, err := cowork.OpenPiece(held.Key, piece(held.Owner, id, held.Size), sealed)
+	if err != nil {
+		return nil, errorx.Wrap(err, "photo: open", errorx.KindDataLoss)
 	}
 	return picture, nil
 }

@@ -10,17 +10,27 @@ import (
 )
 
 const attach = `-- name: Attach :execrows
-UPDATE user_photos SET user_grn = $1::text, clear_at = NULL
-WHERE id = $2 AND user_grn IS NULL AND clear_at > now()
+UPDATE user_photos SET user_grn = $1::text, clear_at = NULL,
+    photo_key = $2::bytea, key_version = $3::int, size = $4::int
+WHERE id = $5 AND user_grn IS NULL AND clear_at > now()
 `
 
 type AttachParams struct {
-	UserGrn string
-	ID      string
+	UserGrn    string
+	PhotoKey   []byte
+	KeyVersion int32
+	Size       int32
+	ID         string
 }
 
 func (q *Queries) Attach(ctx context.Context, arg AttachParams) (int64, error) {
-	result, err := q.db.Exec(ctx, attach, arg.UserGrn, arg.ID)
+	result, err := q.db.Exec(ctx, attach,
+		arg.UserGrn,
+		arg.PhotoKey,
+		arg.KeyVersion,
+		arg.Size,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -55,7 +65,8 @@ func (q *Queries) Cleared(ctx context.Context, most int32) ([]string, error) {
 }
 
 const detach = `-- name: Detach :exec
-UPDATE user_photos SET user_grn = NULL, clear_at = NULL WHERE user_grn = $1::text
+UPDATE user_photos SET user_grn = NULL, clear_at = NULL, photo_key = NULL, key_version = NULL
+WHERE user_grn = $1::text
 `
 
 // Detach makes the photo of a person nobody's, to be cleared at once.
@@ -116,15 +127,14 @@ func (q *Queries) PhotosOf(ctx context.Context, users []string) ([]PhotosOfRow, 
 }
 
 const readable = `-- name: Readable :one
-SELECT EXISTS (
-    SELECT 1 FROM user_photos p
-    WHERE p.id = $1 AND p.user_grn IS NOT NULL
+SELECT p.user_grn::text AS user_grn, p.photo_key, p.key_version::int AS key_version, p.size::int AS size
+FROM user_photos p
+WHERE p.id = $1 AND p.user_grn IS NOT NULL
       AND (p.user_grn = $2::text OR EXISTS (
           SELECT 1 FROM org_members mine
           JOIN org_members theirs ON theirs.org_grn = mine.org_grn
           WHERE mine.user_grn = $2::text AND mine.suspended_at IS NULL
             AND theirs.user_grn = p.user_grn))
-)
 `
 
 type ReadableParams struct {
@@ -132,14 +142,26 @@ type ReadableParams struct {
 	Reader string
 }
 
+type ReadableRow struct {
+	UserGrn    string
+	PhotoKey   []byte
+	KeyVersion int32
+	Size       int32
+}
+
 // Readable is one answer whether the photo is absent or another's. The
 // reader's membership stands; the owner's may be suspended, as the member
 // list still names them.
-func (q *Queries) Readable(ctx context.Context, arg ReadableParams) (bool, error) {
+func (q *Queries) Readable(ctx context.Context, arg ReadableParams) (ReadableRow, error) {
 	row := q.db.QueryRow(ctx, readable, arg.ID, arg.Reader)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+	var i ReadableRow
+	err := row.Scan(
+		&i.UserGrn,
+		&i.PhotoKey,
+		&i.KeyVersion,
+		&i.Size,
+	)
+	return i, err
 }
 
 const reserve = `-- name: Reserve :exec

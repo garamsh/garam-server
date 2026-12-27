@@ -62,6 +62,9 @@ var (
 	// Drafts are the keys a person's browser seals unsaved writing with,
 	// each row under a key of its own (ADR-0440).
 	Drafts = Scope{Info: "garam cowork draft key 1", Value: "garam cowork draft key value 1"}
+	// Photos are the keys people's photos are sealed with, each under a
+	// key of its own (ADR-0457).
+	Photos = Scope{Info: "garam user photo key 1", Value: "garam user photo key value 1"}
 )
 
 // ErrSealed is a value that does not open where it stands: it was

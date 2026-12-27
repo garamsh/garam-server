@@ -8,10 +8,12 @@ SELECT grn FROM users WHERE grn = $1 FOR NO KEY UPDATE;
 
 -- Detach makes the photo of a person nobody's, to be cleared at once.
 -- name: Detach :exec
-UPDATE user_photos SET user_grn = NULL, clear_at = NULL WHERE user_grn = sqlc.arg('user_grn')::text;
+UPDATE user_photos SET user_grn = NULL, clear_at = NULL, photo_key = NULL, key_version = NULL
+WHERE user_grn = sqlc.arg('user_grn')::text;
 
 -- name: Attach :execrows
-UPDATE user_photos SET user_grn = sqlc.arg('user_grn')::text, clear_at = NULL
+UPDATE user_photos SET user_grn = sqlc.arg('user_grn')::text, clear_at = NULL,
+    photo_key = sqlc.arg('photo_key')::bytea, key_version = sqlc.arg('key_version')::int, size = sqlc.arg('size')::int
 WHERE id = sqlc.arg('id') AND user_grn IS NULL AND clear_at > now();
 
 -- name: PhotosOf :many
@@ -22,15 +24,14 @@ WHERE user_grn = ANY(sqlc.arg('users')::text[]);
 -- reader's membership stands; the owner's may be suspended, as the member
 -- list still names them.
 -- name: Readable :one
-SELECT EXISTS (
-    SELECT 1 FROM user_photos p
-    WHERE p.id = sqlc.arg('id') AND p.user_grn IS NOT NULL
+SELECT p.user_grn::text AS user_grn, p.photo_key, p.key_version::int AS key_version, p.size::int AS size
+FROM user_photos p
+WHERE p.id = sqlc.arg('id') AND p.user_grn IS NOT NULL
       AND (p.user_grn = sqlc.arg('reader')::text OR EXISTS (
           SELECT 1 FROM org_members mine
           JOIN org_members theirs ON theirs.org_grn = mine.org_grn
           WHERE mine.user_grn = sqlc.arg('reader')::text AND mine.suspended_at IS NULL
-            AND theirs.user_grn = p.user_grn))
-);
+            AND theirs.user_grn = p.user_grn));
 
 -- name: Cleared :many
 SELECT id FROM user_photos

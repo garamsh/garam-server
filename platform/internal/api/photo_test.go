@@ -54,7 +54,7 @@ func (p *keptPhotos) Read(_ context.Context, _ grn.GRN, id string) ([]byte, erro
 func TestMyPhoto_IsSetCarriedAndRemovedForTheSignedInUser(t *testing.T) {
 	f := newFixture(t)
 	photos := &keptPhotos{of: map[grn.GRN]string{}}
-	f.server.WithPhotos(photos)
+	f.server.WithPhotos(photos).WithPhotoUploads(true)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	ownerGRN := grn.New("root", user.ServiceType, "owner-sub")
 
@@ -85,7 +85,7 @@ func TestListOrgMembers_CarriesTheirPhotos(t *testing.T) {
 	f.sessionCookieFor(t, "ada-sub", "Ada")
 	require.NoError(t, f.orgs.AddMember(testCtx(t), org.NewMembership(grn.Org(slug), ada, org.RoleMember)))
 	f.permit(permission{grn.New("root", user.ServiceType, "owner-sub"), org.ActionOrgMemberList})
-	f.server.WithPhotos(&keptPhotos{of: map[grn.GRN]string{ada: "drawn"}})
+	f.server.WithPhotos(&keptPhotos{of: map[grn.GRN]string{ada: "drawn"}}).WithPhotoUploads(true)
 
 	rec := f.do(t, "GET", "/orgs/"+slug+"/members", "", owner)
 
@@ -101,7 +101,7 @@ func TestListOrgMembers_CarriesTheirPhotos(t *testing.T) {
 
 func TestGetPhoto_AnswersThePictureAsAJPEGNobodyElsesCacheKeeps(t *testing.T) {
 	f := newFixture(t)
-	f.server.WithPhotos(&keptPhotos{})
+	f.server.WithPhotos(&keptPhotos{}).WithPhotoUploads(true)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 
 	rec := f.do(t, "GET", "/photos/drawn", "", owner)
@@ -117,9 +117,10 @@ func TestGetPhoto_AnswersThePictureAsAJPEGNobodyElsesCacheKeeps(t *testing.T) {
 func TestPhotoRoutes_Refuse(t *testing.T) {
 	f := newFixture(t)
 	photos := &keptPhotos{of: map[grn.GRN]string{}}
-	f.server.WithPhotos(photos)
+	f.server.WithPhotos(photos).WithPhotoUploads(true)
 	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
 	without := newFixture(t)
+	without.server.WithPhotoUploads(true)
 	other := without.sessionCookieFor(t, "owner-sub", "Owner")
 
 	for _, call := range []struct{ method, path string }{
@@ -140,4 +141,17 @@ func TestPhotoRoutes_Refuse(t *testing.T) {
 		photos.refuses = err
 		assert.Equal(t, status, f.do(t, "PUT", "/me/photo", "x", owner).Code, err.Error())
 	}
+}
+
+// TestSetMyPhoto_IsRefusedWhereUploadsAreOff: nothing is kept, and a
+// photo already set is still removed.
+func TestSetMyPhoto_IsRefusedWhereUploadsAreOff(t *testing.T) {
+	f := newFixture(t)
+	photos := &keptPhotos{of: map[grn.GRN]string{}}
+	f.server.WithPhotos(photos)
+	owner := f.sessionCookieFor(t, "owner-sub", "Owner")
+
+	assert.Equal(t, http.StatusForbidden, f.do(t, "PUT", "/me/photo", "bytes", owner).Code)
+	assert.Empty(t, photos.uploads)
+	assert.Equal(t, http.StatusNoContent, f.do(t, "DELETE", "/me/photo", "", owner).Code)
 }

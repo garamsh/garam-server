@@ -323,6 +323,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err := obs.registry.Register(unopened); err != nil {
 		return errorx.Wrap(err, "register the webhooks counter", errorx.KindInternal)
 	}
+	photoUploads, err := envBool(envPhotoUploads, "false")
+	if err != nil {
+		return err
+	}
 	accountDeletion, err := envBool(envAccountDeletion, "false")
 	if err != nil {
 		return err
@@ -445,8 +449,8 @@ func serveAPI(cmd *cobra.Command) error {
 	})
 	// The objects of replaced, removed and erased photos are deleted
 	// (ADR-0457).
-	photos := photo.NewService(photopg.New(pool), files.Store)
-	srv.WithPhotos(photos)
+	photos := photo.NewService(photopg.New(pool, documents), files.Store)
+	srv.WithPhotos(photos).WithPhotoUploads(photoUploads)
 	go photo.SweepEvery(ctx, photos, photo.Cleared, func(err error) {
 		obs.logger.Warn("old photos were not removed", slog.String("error", err.Error()))
 	})
@@ -499,7 +503,7 @@ func serveAPI(cmd *cobra.Command) error {
 	go srv.TellSeatRoles(ctx, seatRolesToldEvery)
 	// The open tasks of a seat a bot came to, or that was deleted.
 	go srv.MoveSeatTasks(ctx, seatTasksMovedEvery)
-	if err := eraseAccounts(ctx, pool, obs.logger, obs.registry); err != nil {
+	if err := eraseAccounts(ctx, pool, photos, obs.logger, obs.registry); err != nil {
 		return err
 	}
 

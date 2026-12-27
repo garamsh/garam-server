@@ -34,16 +34,17 @@ verified, and goes with them
 A person's photo is not a field of `User`: `platform/internal/photo`
 keeps which object of the file store is whose, in `user_photos`
 ([ADR-0457](./adr/0457-a-persons-photo-is-drawn-again-by-the-server-and-read-by-those-who-share-an-organization.md)).
-The server draws every upload again at 512 pixels, the address changes
-with each picture, and the person and the active members of an
-organization they are in read it. An erased account leaves its row
-nobody's, and the object is cleared with it.
+The server draws every upload again at 512 pixels and seals it under a
+key of its own, the address changes with each picture, and the person
+and the active members of an organization they are in read it.
 
 `setMyPhoto`, `deleteMyPhoto` and `getPhoto` serve it, and its path is
 carried by `me`, `updateMe`, `setMyPhoto` and each member of an
-organization. `serve api` clears the objects of nobody's photos every
-hour. Without a file store the three routes answer 503 and nobody has a
-photo.
+organization. `setMyPhoto` takes a picture only where
+`GARAM_PHOTO_UPLOADS` is set, which `me` answers. A replaced, removed or
+erased account's object is deleted at once, and `serve api` tries again
+every hour what was not. Without a file store the three routes answer
+503 and nobody has a photo.
 
 ## Deleting an account
 

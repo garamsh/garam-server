@@ -24,11 +24,24 @@ func (s *Server) WithPhotos(photos photo.Service) *Server {
 	return s
 }
 
+// WithPhotoUploads says whether a new photo is taken. A photo already
+// set is read and deleted either way.
+func (s *Server) WithPhotoUploads(on bool) *Server {
+	s.photoUploads = on
+	return s
+}
+
+var errPhotoUploadsOff = errorx.New(errorx.KindPermissionDenied, "this deployment takes no new photo")
+
 // SetMyPhoto makes the body the photo of the signed-in user.
 func (s *Server) SetMyPhoto(w http.ResponseWriter, r *http.Request) {
 	u, err := s.currentUser(r)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if !s.photoUploads {
+		writeError(w, errPhotoUploadsOff)
 		return
 	}
 	if s.photos == nil {

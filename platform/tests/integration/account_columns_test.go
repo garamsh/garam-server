@@ -73,7 +73,7 @@ sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
 team_mail: writer_grn for_grn holder_grn via_contact
-user_photos: user_grn
+user_photos: user_grn photo_key
 user_sign_ins: user_grn kind value_hash address_hash
 users: grn nickname preferences policies
 webhook_requests: signature event_sealed body_sealed

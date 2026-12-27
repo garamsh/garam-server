@@ -7,11 +7,14 @@ import (
 	"image/png"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/document/blob"
 	"github.com/garamsh/garam-server/platform/internal/document/blob/memory"
+	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	photopg "github.com/garamsh/garam-server/platform/internal/photo/postgres"
 	"github.com/garamsh/garam-server/platform/internal/user"
@@ -19,11 +22,20 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
+// photosMigration is the one that adds the table of the photos.
+const photosMigration = 250
+
 func squarePicture(t *testing.T) []byte {
 	t.Helper()
 	var b bytes.Buffer
 	require.NoError(t, png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 8, 8))))
 	return b.Bytes()
+}
+
+// photoKeys are the space keys a photo's own key is sealed under.
+func photoKeys(t *testing.T, p *pgxpool.Pool) *documentpg.Store {
+	t.Helper()
+	return documentpg.New(p, yjsEngine(t), spaceKeys(t))
 }
 
 func objectsOf(t *testing.T, store blob.Store) []string {
@@ -44,7 +56,7 @@ func TestUserPhotos_AreReadByTheirPersonAndThoseOfTheirOrganizations(t *testing.
 	w := newErasingWorld(t)
 	stranger := grnOf("user", "sol")
 	require.NoError(t, userpg.New(w.p).Create(ctx, user.New(stranger, "Sol")))
-	photos := photo.NewService(photopg.New(w.p), memory.New())
+	photos := photo.NewService(photopg.New(w.p, photoKeys(t, w.p)), memory.New())
 
 	id, err := photos.Set(ctx, w.ada, squarePicture(t))
 	require.NoError(t, err)
@@ -69,16 +81,14 @@ func TestUserPhotos_GoWithAChangeARemovalAndTheAccount(t *testing.T) {
 	ctx := context.Background()
 	w := newErasingWorld(t)
 	store := memory.New()
-	photos := photo.NewService(photopg.New(w.p), store)
+	photos := photo.NewService(photopg.New(w.p, photoKeys(t, w.p)), store)
 	set := func(who grn.GRN) string {
 		id, err := photos.Set(ctx, who, squarePicture(t))
 		require.NoError(t, err)
 		return id
 	}
-	kept := func() []string {
-		require.NoError(t, photos.Clear(ctx))
-		return objectsOf(t, store)
-	}
+	// Nothing here sweeps: a change and a removal delete at once.
+	kept := func() []string { return objectsOf(t, store) }
 
 	first := set(w.ada)
 	second := set(w.ada)
@@ -93,5 +103,65 @@ func TestUserPhotos_GoWithAChangeARemovalAndTheAccount(t *testing.T) {
 	set(w.bob)
 	w.ask(t, w.bob)
 	require.NoError(t, w.accounts.Erase(ctx, w.bob))
+	require.NoError(t, photos.Clear(ctx))
 	assert.Empty(t, kept())
+}
+
+// bytesAt is what the store holds under name.
+func bytesAt(t *testing.T, store blob.Store, name string) []byte {
+	t.Helper()
+	b, err := store.Get(context.Background(), name)
+	require.NoError(t, err)
+	return b
+}
+
+// TestUserPhotos_AreSealedInTheStoreAndOpenAtTheirOwnPlaceAlone: what the
+// store holds is no picture, and one put at another photo's address does
+// not open there.
+func TestUserPhotos_AreSealedInTheStoreAndOpenAtTheirOwnPlaceAlone(t *testing.T) {
+	ctx := context.Background()
+	w := newErasingWorld(t)
+	store := memory.New()
+	photos := photo.NewService(photopg.New(w.p, photoKeys(t, w.p)), store)
+	mine, err := photos.Set(ctx, w.ada, squarePicture(t))
+	require.NoError(t, err)
+	theirs, err := photos.Set(ctx, w.bob, squarePicture(t))
+	require.NoError(t, err)
+
+	drawn, err := photos.Read(ctx, w.ada, mine)
+	require.NoError(t, err)
+	held := bytesAt(t, store, "photo-"+mine)
+	_, _, err = image.Decode(bytes.NewReader(held))
+	assert.ErrorIs(t, err, image.ErrFormat)
+	assert.NotContains(t, string(held), string(drawn[:32]))
+
+	require.NoError(t, store.Put(ctx, "photo-"+mine, bytesAt(t, store, "photo-"+theirs)))
+	_, err = photos.Read(ctx, w.ada, mine)
+	assert.Error(t, err)
+}
+
+// TestUserPhotos_StayReadableAfterTheirKeyIsRotated: a rotation of the
+// person's space key seals the photo's key again and the version before
+// it can go.
+func TestUserPhotos_StayReadableAfterTheirKeyIsRotated(t *testing.T) {
+	ctx := context.Background()
+	w := newErasingWorld(t)
+	keys := photoKeys(t, w.p)
+	photos := photo.NewService(photopg.New(w.p, keys), memory.New())
+	id, err := photos.Set(ctx, w.ada, squarePicture(t))
+	require.NoError(t, err)
+
+	all, err := keys.SpaceKeys(ctx)
+	require.NoError(t, err)
+	for _, k := range all {
+		if k.Owner == w.ada.String() {
+			_, err := keys.Rotate(ctx, k)
+			require.NoError(t, err)
+		}
+	}
+	require.NoError(t, keys.Seal(ctx))
+
+	assert.Equal(t, 1, countRows(t, w.p, `SELECT count(*) FROM user_photos WHERE id = $1 AND key_version = 2`, id))
+	_, err = photos.Read(ctx, w.ada, id)
+	assert.NoError(t, err)
 }

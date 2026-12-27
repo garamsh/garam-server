@@ -5,12 +5,15 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/photo/postgres/db"
+	"github.com/garamsh/garam-server/platform/internal/sealedtext"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -18,12 +21,13 @@ import (
 // Store is a photo.Repository over PostgreSQL.
 type Store struct {
 	pool *pgxpool.Pool
+	keys sealedtext.KeySpace
 }
 
 var _ photo.Repository = (*Store)(nil)
 
-// New keeps photos' rows in pool.
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+// New keeps photos' rows in pool, their keys sealed under keys.
+func New(pool *pgxpool.Pool, keys sealedtext.KeySpace) *Store { return &Store{pool: pool, keys: keys} }
 
 // Reserve implements photo.Repository.
 func (s *Store) Reserve(ctx context.Context, id string, lapses time.Duration) error {
@@ -32,9 +36,9 @@ func (s *Store) Reserve(ctx context.Context, id string, lapses time.Duration) er
 }
 
 // Attach implements photo.Repository.
-func (s *Store) Attach(ctx context.Context, who grn.GRN, id string) error {
+func (s *Store) Attach(ctx context.Context, who grn.GRN, id string, with photo.Sealing) error {
 	const op = "attach a photo"
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
 		q := db.New(tx)
 		if _, err := q.Hold(ctx, who.String()); err != nil {
 			return err
@@ -42,7 +46,21 @@ func (s *Store) Attach(ctx context.Context, who grn.GRN, id string) error {
 		if err := q.Detach(ctx, who.String()); err != nil {
 			return err
 		}
-		n, err := q.Attach(ctx, db.AttachParams{ID: id, UserGrn: who.String()})
+		key, err := keys.Write(ctx, seal.Owner{GRN: who.String(), Person: true})
+		if err != nil {
+			return err
+		}
+		wrapping, err := keyOf(key, id)
+		if err != nil {
+			return err
+		}
+		sealed, err := wrapping.Seal(keyAt(who, id), with.Key[:])
+		if err != nil {
+			return err
+		}
+		n, err := q.Attach(ctx, db.AttachParams{
+			ID: id, UserGrn: who.String(), PhotoKey: sealed, KeyVersion: key.Version(), Size: int32(with.Size),
+		})
 		if err == nil && n == 0 {
 			return photo.ErrNotFound
 		}
@@ -79,9 +97,53 @@ func (s *Store) Of(ctx context.Context, users []grn.GRN) (map[grn.GRN]string, er
 }
 
 // Readable implements photo.Repository.
-func (s *Store) Readable(ctx context.Context, who grn.GRN, id string) (bool, error) {
-	ok, err := db.New(s.pool).Readable(ctx, db.ReadableParams{ID: id, Reader: who.String()})
-	return ok, pgxerr.Classify(err, "read whose a photo is", nil, nil)
+func (s *Store) Readable(ctx context.Context, who grn.GRN, id string) (photo.Held, error) {
+	const op = "read whose a photo is"
+	var held photo.Held
+	err := s.keys.WithSpaceKeys(ctx, op, func(tx pgx.Tx, keys seal.Keys) error {
+		row, err := db.New(tx).Readable(ctx, db.ReadableParams{ID: id, Reader: who.String()})
+		if err != nil {
+			return err
+		}
+		owner, err := grn.Parse(row.UserGrn)
+		if err != nil {
+			return errorx.Wrap(err, op, errorx.KindInternal)
+		}
+		key, err := keys.Version(ctx, seal.Owner{GRN: row.UserGrn, Person: true}, row.KeyVersion)
+		if err != nil {
+			return err
+		}
+		wrapping, err := keyOf(key, id)
+		if err != nil {
+			return err
+		}
+		opened, err := wrapping.Open(keyAt(owner, id), row.PhotoKey)
+		if err != nil {
+			return err
+		}
+		held = photo.Held{Owner: owner, Sealing: photo.Sealing{Size: int(row.Size)}}
+		if len(opened) != len(held.Key) {
+			return errorx.New(errorx.KindDataLoss, "the key of a photo is not one")
+		}
+		copy(held.Key[:], opened)
+		return nil
+	})
+	return held, pgxerr.Classify(err, op, photo.ErrNotFound, nil)
+}
+
+// keyOf derives what seals the key of the photo at id, by the address
+// in the form the rotation reads it.
+func keyOf(key seal.SpaceKey, id string) (*seal.Page, error) {
+	row, err := uuid.Parse(id)
+	if err != nil {
+		return nil, errorx.Wrap(err, "photo address", errorx.KindInternal)
+	}
+	return key.Derive(seal.Photos, row.String())
+}
+
+// keyAt is where a photo's sealed key stands, as the rotation binds it.
+func keyAt(who grn.GRN, id string) seal.Place {
+	return seal.Place{Column: photo.ColumnKey, Row: who.String() + " " + id}
 }
 
 // Cleared implements photo.Repository.

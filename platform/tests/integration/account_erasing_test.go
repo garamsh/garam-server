@@ -157,7 +157,7 @@ var seededWith = map[string]map[string]string{
 	"team_mail":                   {"direction": "'in'", "received": "'team'", "writer_grn": "'somebody'", "held_at": "NULL"},
 	"team_mail.holder_grn":        {"held_at": "now()"},
 	"team_mail.for_grn":           {"direction": "'out'", "received": "NULL", "in_reply_to": "gen_random_uuid()"},
-	"user_photos":                 {"id": "replace(gen_random_uuid()::text, '-', '')"},
+	"user_photos":                 {"id": "replace(gen_random_uuid()::text, '-', '')", "photo_key": sealedAtOne, "key_version": "1", "size": "1"},
 }
 
 // Bytes of the lengths the checks of the remote devices' tables ask for.
