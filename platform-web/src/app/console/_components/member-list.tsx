@@ -343,12 +343,14 @@ export function MemberList({
                     onChange={(value) => setFilter("team", value)}
                   />
                 )}
-                <FilterSelect
-                  label={t("console.memberList.columnRunsOn")}
-                  value={filters.runs}
-                  choices={filters.runsOn}
-                  onChange={(value) => setFilter("runs", value)}
-                />
+                {filters.runsOn.length > 0 && (
+                  <FilterSelect
+                    label={t("console.memberList.columnRunsOn")}
+                    value={filters.runs}
+                    choices={filters.runsOn}
+                    onChange={(value) => setFilter("runs", value)}
+                  />
+                )}
               </>
             )
           }

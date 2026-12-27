@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 
@@ -8,13 +8,16 @@ import { Banner } from "@garam/design/components/banner";
 import { FormField } from "@garam/design/components/form-field";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
+import { modelLabel } from "@garam/design/lib/models";
 import { declareBot, type DeclareBotState } from "@/features/orgs/actions";
 import type { BotPlace, ModelRoute } from "@/features/orgs";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { refuseUnsent } from "@/lib/unsent-action";
 
+import { ENGINES } from "../../../../../_components/engine-names";
 import { ModelHelp } from "../../../../../_components/model-help";
+import { orgHref } from "../../../../../_components/navigation";
 import {
   EngineFields,
   RouteInput,
@@ -23,7 +26,7 @@ import {
 
 const idle: DeclareBotState = { status: "idle" };
 
-const SELECT = "h-8 rounded-md border bg-background px-2";
+const SELECT = "h-10 w-full rounded-lg border border-input bg-background px-3";
 
 /**
  * Declares a Bot of the organization on one of its places (garam-bot
@@ -82,6 +85,11 @@ export function DeclareBotForm({
   );
   const place = places.find((p) => keyOf(p) === placeKey) ?? places[0];
   const watched = namespaces?.[keyOf(place)] ?? [];
+  // A namespace chosen on one cluster says nothing of another's.
+  const [chosen, setChosen] = useState<{ place: string; name: string }>();
+  const namespace =
+    chosen?.place === placeKey ? chosen.name : (watched[0] ?? "");
+  const setNamespace = (name: string) => setChosen({ place: placeKey, name });
   const placeName = (p: BotPlace) =>
     unconnected?.includes(keyOf(p))
       ? t("orgBots.placeUnconnected", { place: p.name })
@@ -94,9 +102,13 @@ export function DeclareBotForm({
   const { harness, known, here, usable, allDown, blocked } = engine;
   const noRoute =
     (known && here.length === 0) || state.status === "noModelRoute";
+  const engineName = ENGINES[harness] ?? harness;
+  const engineValue = engine.model
+    ? `${engineName}, ${modelLabel(engine.model).name}`
+    : t("shell.mybots.engineOwn", { engine: engineName });
 
   return (
-    <form action={formAction} className="flex max-w-2xl flex-col gap-4">
+    <form action={formAction} className="flex flex-col gap-5.5">
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="installation" value={place.installation} />
       <input type="hidden" name="instance" value={place.instance} />
@@ -124,6 +136,7 @@ export function DeclareBotForm({
           <Input
             {...control}
             name="name"
+            className="h-10"
             autoComplete="off"
             required
             disabled={!hydrated}
@@ -132,45 +145,54 @@ export function DeclareBotForm({
       </FormField>
       <FormField label={t("orgBots.role")} hint={t("orgBots.roleHint")}>
         {(control) => (
-          <Input {...control} name="role" required disabled={!hydrated} />
+          <Input
+            {...control}
+            name="role"
+            className="h-10"
+            required
+            disabled={!hydrated}
+          />
         )}
       </FormField>
-      {places.length > 1 ? (
-        <label className="flex flex-col gap-1">
-          <span>{t("orgBots.place")}</span>
-          <select
-            value={placeKey}
-            onChange={(event) => setPlaceKey(event.target.value)}
-            disabled={!hydrated}
-            className={SELECT}
-          >
-            {places.map((p) => (
-              <option key={keyOf(p)} value={keyOf(p)}>
-                {placeName(p)}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : (
-        <p>{t("orgBots.placeOnly", { place: placeName(place) })}</p>
-      )}
+      <label className="flex flex-col gap-1.5">
+        <span>{t("orgBots.place")}</span>
+        <select
+          value={placeKey}
+          onChange={(event) => setPlaceKey(event.target.value)}
+          disabled={!hydrated}
+          className={SELECT}
+        >
+          {places.map((p) => (
+            <option key={keyOf(p)} value={keyOf(p)}>
+              {placeName(p)}
+            </option>
+          ))}
+        </select>
+      </label>
       {!known && <RouteInput key={placeKey} />}
-      {/* A reported namespace is filled in, so it stays folded. */}
-      <details
-        key={placeKey}
-        open={watched.length === 0 || undefined}
-        className="rounded-lg border px-3 py-2 [&[open]]:pb-4"
-      >
-        <summary className="cursor-pointer rounded-md py-1 text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-          {t("orgBots.changeNamespace")}
-        </summary>
-        <div className="mt-3 flex flex-col gap-4">
+      <div className="divide-y rounded-xl border">
+        {/* The engine and its model keep their defaults unless opened. */}
+        <FoldedRow
+          title={t("orgBots.engineSection")}
+          value={engineValue}
+          open={!known}
+        >
+          <EngineFields engine={engine} />
+        </FoldedRow>
+        {/* A reported namespace is filled in, so it stays folded. */}
+        <FoldedRow
+          key={placeKey}
+          title={t("orgBots.namespace")}
+          value={namespace}
+          open={watched.length === 0}
+        >
           {watched.length > 1 ? (
-            <label className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1.5">
               <span>{t("orgBots.namespace")}</span>
               <select
                 name="namespace"
-                defaultValue={watched[0]}
+                value={namespace}
+                onChange={(event) => setNamespace(event.target.value)}
                 disabled={!hydrated}
                 className={SELECT}
               >
@@ -193,31 +215,17 @@ export function DeclareBotForm({
                 <Input
                   {...control}
                   name="namespace"
-                  defaultValue={watched[0]}
+                  value={namespace}
+                  onChange={(event) => setNamespace(event.target.value)}
                   required
                   disabled={!hydrated}
                 />
               )}
             </FormField>
           )}
-        </div>
-      </details>
-      {/* The engine and its model keep their defaults unless opened. */}
-      <details
-        open={!known || undefined}
-        className="rounded-lg border px-3 py-2 [&[open]]:pb-4"
-      >
-        <summary className="cursor-pointer rounded-md py-1 text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-          {t("orgBots.engineSection")}
-        </summary>
-        <div className="mt-3 flex flex-col gap-4">
-          <EngineFields engine={engine} />
-        </div>
-      </details>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={!hydrated || pending || blocked}>
-          {pending ? t("orgBots.submitting") : t("orgBots.submit")}
-        </Button>
+        </FoldedRow>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center justify-end gap-2">
         {state.status === "error" && (
           <span role="alert" className="text-destructive">
             {state.message}
@@ -238,8 +246,52 @@ export function DeclareBotForm({
             </Link>
           </span>
         )}
+        <Button asChild variant="outline" className="h-9.5 px-4">
+          <Link href={orgHref(org, "agents")}>{t("orgBots.cancel")}</Link>
+        </Button>
+        <Button
+          type="submit"
+          className="h-9.5 px-4"
+          disabled={!hydrated || pending || blocked}
+        >
+          {pending ? t("orgBots.submitting") : t("orgBots.submit")}
+        </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * A setting that says what it holds while folded. Its fields stay in the
+ * form, so what is folded is submitted too.
+ */
+function FoldedRow({
+  title,
+  value,
+  open,
+  children,
+}: {
+  title: string;
+  value: string;
+  open: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <details open={open || undefined} className="group px-4 py-2.5">
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-md outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="font-semibold">{title}</span>
+          <span className="truncate text-[0.8125rem] text-muted-foreground">
+            {value}
+          </span>
+        </span>
+        <ChevronRight
+          aria-hidden
+          className="size-4 shrink-0 text-muted-foreground group-open:rotate-90"
+        />
+      </summary>
+      <div className="mt-3 flex flex-col gap-4 pb-2">{children}</div>
+    </details>
   );
 }
 

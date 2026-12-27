@@ -1,5 +1,6 @@
 import { CopyField } from "@/components/copy-field";
 import { AddressTab, AddressTabs } from "@/components/address-tabs";
+import { cn } from "@garam/design/lib/class-names";
 import { TabsContent, TabsList } from "@garam/design/ui/tabs";
 
 import { DangerZone, type DangerAction } from "./danger-zone";
@@ -27,6 +28,7 @@ export function DetailPage({
   idLabel,
   id,
   status,
+  statusUnder = false,
   facts,
   actions,
   summary,
@@ -43,6 +45,8 @@ export function DetailPage({
   id?: string;
   /** A `StatusDot` saying where the object stands. */
   status?: React.ReactNode;
+  /** Draws the status on a line under the name, the mark beside both. */
+  statusUnder?: boolean;
   /** What the header states of the object, in a row under its id. */
   facts?: readonly HeaderFact[];
   /** The object's actions menu. */
@@ -98,13 +102,28 @@ export function DetailPage({
   );
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <div
+        className={cn(
+          "flex flex-wrap justify-between gap-x-4 gap-y-3",
+          statusUnder ? "items-center" : "items-start",
+        )}
+      >
         <div className="flex min-w-0 flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {mark}
-            <h1 className="truncate screen-title">{name}</h1>
-            {status}
-          </div>
+          {statusUnder ? (
+            <div className="flex min-w-0 items-center gap-4">
+              {mark}
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <h1 className="truncate screen-title">{name}</h1>
+                {status}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {mark}
+              <h1 className="truncate screen-title">{name}</h1>
+              {status}
+            </div>
+          )}
           {id !== undefined && idLabel !== undefined && (
             <CopyField label={idLabel} value={id} hideLabel />
           )}

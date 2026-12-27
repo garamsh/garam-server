@@ -32,7 +32,11 @@ import { readMemberChoices } from "../../../_components/member-choices";
 import { MemberList, type MemberRow } from "../../../_components/member-list";
 import { chatHref, orgHref } from "../../../_components/navigation";
 import { RefusedRead } from "../../../_components/refused-read";
-import { SeatList } from "../../../_components/seats/seat-list";
+import {
+  OrgSeats,
+  SeatList,
+  SeatMore,
+} from "../../../_components/seats/seat-list";
 import { ListPage } from "../../../_components/templates/list-page";
 import {
   clusterBotState,
@@ -193,65 +197,78 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       (!query.runs || row.runsOn?.key === query.runs),
   );
 
+  // Where every bot runs on one place, a filter by place narrows nothing.
+  const places = new Set(all.map((row) => row.runsOn?.key)).size;
+
   // An organization with no bot keeps its action where one with bots has
   // it, and shows no filters with nothing to narrow.
   return (
-    <ListPage
-      title={t("agentPage.list.title")}
-      count={all.length}
-      primaryAction={create}
-    >
-      {missing.map(({ read, what }) => (
-        <Banner
-          key={what}
-          tone={read.status === "unreachable" ? "warn" : "info"}
-          title={t(
-            read.status === "unreachable"
-              ? "botProfile.unreadable"
-              : "botProfile.refused",
-            { what },
-          )}
-        />
-      ))}
-      {choices.teamUnread && (
-        <RefusedRead subject={t("agentPage.list.groupSubject")}>
-          {t("agentPage.list.filterOff")}
-        </RefusedRead>
-      )}
-      <SeatList org={org} />
-      <MemberList
-        key={org}
-        org={org}
-        rows={rows}
-        filters={{
-          team: query.team ?? "",
-          runs: query.runs ?? "",
-          teams: choices.teams,
-          runsOn: [
-            ...operatorList.map((operator) => ({
-              value: slugFromGrn(operator.grn),
-              label: operator.name,
-            })),
-            ...placesOf(declared),
-            ...(owned.some((bot) => bot.state === "active")
-              ? [{ value: "owner-pc", label: t("botProfile.place.pc") }]
-              : []),
-            { value: NOWHERE, label: t("agentPage.list.nowhere") },
-          ],
-        }}
-        teamChoices={choices.teamChoices}
-        empty={
-          <EmptyState
-            icon={Bot}
-            title={
-              all.length === 0
-                ? t("agentPage.list.empty")
-                : t("agentPage.list.noMatch")
-            }
-          />
+    <OrgSeats org={org}>
+      <ListPage
+        title={t("agentPage.list.title")}
+        count={all.length}
+        primaryAction={
+          <>
+            <SeatMore />
+            {create}
+          </>
         }
-      />
-    </ListPage>
+      >
+        {missing.map(({ read, what }) => (
+          <Banner
+            key={what}
+            tone={read.status === "unreachable" ? "warn" : "info"}
+            title={t(
+              read.status === "unreachable"
+                ? "botProfile.unreadable"
+                : "botProfile.refused",
+              { what },
+            )}
+          />
+        ))}
+        {choices.teamUnread && (
+          <RefusedRead subject={t("agentPage.list.groupSubject")}>
+            {t("agentPage.list.filterOff")}
+          </RefusedRead>
+        )}
+        <SeatList />
+        <MemberList
+          key={org}
+          org={org}
+          rows={rows}
+          filters={{
+            team: query.team ?? "",
+            runs: query.runs ?? "",
+            teams: choices.teams,
+            runsOn:
+              places > 1 || query.runs
+                ? [
+                    ...operatorList.map((operator) => ({
+                      value: slugFromGrn(operator.grn),
+                      label: operator.name,
+                    })),
+                    ...placesOf(declared),
+                    ...(owned.some((bot) => bot.state === "active")
+                      ? [{ value: "owner-pc", label: t("botProfile.place.pc") }]
+                      : []),
+                    { value: NOWHERE, label: t("agentPage.list.nowhere") },
+                  ]
+                : [],
+          }}
+          teamChoices={choices.teamChoices}
+          empty={
+            <EmptyState
+              icon={Bot}
+              title={
+                all.length === 0
+                  ? t("agentPage.list.empty")
+                  : t("agentPage.list.noMatch")
+              }
+            />
+          }
+        />
+      </ListPage>
+    </OrgSeats>
   );
 }
 
