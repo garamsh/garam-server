@@ -5764,6 +5764,12 @@ type CoworkDateValue struct {
 // CoworkDefaultRole The role every member holds on a page where no page says otherwise, `edit` where it was never set. Manage stays with the organization's owners and admins (ADR-0363 decision 9).
 type CoworkDefaultRole string
 
+// CoworkDraftKey defines model for CoworkDraftKey.
+type CoworkDraftKey struct {
+	// Key The 32 bytes, in base64.
+	Key []byte `json:"key"`
+}
+
 // CoworkDrawer What a drawer says of its children.
 //
 // Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
@@ -13505,6 +13511,9 @@ type ServerInterface interface {
 	// ListMyScheduledCoworkPages The pages of the organization's Cowork the caller is to attend, by time. Requires `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/agenda/scheduled)
 	ListMyScheduledCoworkPages(w http.ResponseWriter, r *http.Request, org Org, params ListMyScheduledCoworkPagesParams)
+	// MakeCoworkDraftKey Answer the key that seals the caller's unsaved writing in a browser.
+	// (POST /v1/orgs/{org}/cowork/draft-key)
+	MakeCoworkDraftKey(w http.ResponseWriter, r *http.Request, org Org)
 	// ListCoworkMemoryPages List or search a registered bot's own memory pages. Requires being the bot or its owner, and `iam:document.read`.
 	// (GET /v1/orgs/{org}/cowork/memory-pages/{bot})
 	ListCoworkMemoryPages(w http.ResponseWriter, r *http.Request, org Org, registeredBotSlug RegisteredBotSlug, params ListCoworkMemoryPagesParams)
@@ -19794,6 +19803,32 @@ func (siw *ServerInterfaceWrapper) ListMyScheduledCoworkPages(w http.ResponseWri
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMyScheduledCoworkPages(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MakeCoworkDraftKey operation middleware
+func (siw *ServerInterfaceWrapper) MakeCoworkDraftKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MakeCoworkDraftKey(w, r, org)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -32663,6 +32698,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/uploads/{upload}", wrapper.GetCoworkUpload)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/orgs/{org}/cowork/uploads/{upload}/parts/{part}", wrapper.PutCoworkUploadPart)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/uploads/{upload}/finish", wrapper.FinishCoworkUpload)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/draft-key", wrapper.MakeCoworkDraftKey)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/templates", wrapper.ListCoworkTemplates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages", wrapper.ListCoworkPages)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orgs/{org}/cowork/pages", wrapper.CreateCoworkPage)

@@ -28,6 +28,7 @@ var sealedInPlace = []string{
 	"cowork_errand_questions.said", "cowork_errand_answers.said",
 	"cowork_blobs.file_key", "cowork_blobs.name", "cowork_blobs.media_type",
 	"org_skill_versions.name", "org_skill_versions.summary", "org_skill_versions.body",
+	"cowork_draft_keys.draft_key",
 }
 
 // messageTables are the tables of what people and bots write to one
@@ -49,6 +50,7 @@ var readableColumns = []string{
 	"cowork_changes.by_grn", "cowork_changes.cause", "cowork_changes.cause_principal",
 	"cowork_comments.author_grn", "cowork_comments.resolved_by",
 	"cowork_copies.editor_grn", "cowork_copies.owner_grn", "cowork_copies.source",
+	"cowork_draft_keys.org_grn", "cowork_draft_keys.user_grn",
 	"cowork_errand_events.bot_grn", "cowork_errand_events.let_readers", "cowork_errand_events.org_grn", "cowork_errand_events.owner_grn",
 	"cowork_errand_events.state", "cowork_errand_events.why",
 	"cowork_errand_pages.owner_grn", "cowork_errand_pages.readers", "cowork_errand_questions.owner_grn",

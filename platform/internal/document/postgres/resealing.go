@@ -247,6 +247,13 @@ var sealedTables = []table{
 		row:     "t.owner_grn || ' ' || t.bot_grn || ' ' || t.row_id::text",
 		columns: []column{{"name_sealed", botwork.ColumnName, asGiven}}, scope: &seal.WorkNames, unnamed: true,
 	},
+	// The keys browsers seal unsaved writing with (ADR-0440), which were
+	// never in plaintext.
+	{
+		name: "cowork_draft_keys", from: "cowork_draft_keys t", lock: "t", stays: true,
+		owner: "t.org_grn", page: "t.id", key: "t.id", sub: "0", row: "t.org_grn || ' ' || t.user_grn",
+		columns: []column{{"draft_key", colDraftKey, asGiven}}, scope: &seal.Drafts,
+	},
 	ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", column{"body", chat.ColumnMessage, asText}),
 	ofMessages("org_chat_settings", "''", column{"name", chat.ColumnChatName, asText}),
 	ofMail("registered_bot_mail", "bot_grn"),

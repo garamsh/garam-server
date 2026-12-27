@@ -166,6 +166,9 @@ type Server struct {
 	// workNames keeps the names PC bots gave their works (ADR-0418).
 	workNames botwork.Store
 	cowork    document.NodeStore
+	// draftKeys answers the keys of ADR-0440; nil answers their route
+	// unavailable.
+	draftKeys document.DraftKeys
 	// skills keeps organizations' skills (ADR-0429); nil answers their
 	// routes unavailable.
 	skills skill.Store

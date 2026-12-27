@@ -65,6 +65,8 @@ const (
 	colSkillSummary = "org_skill_versions.summary"
 	colSkillBody    = "org_skill_versions.body"
 
+	colDraftKey = "cowork_draft_keys.draft_key"
+
 	colMoveSaid     = "cowork_task_moves.said"
 	colQuestionSaid = "cowork_questions.said"
 	colAnswerSaid   = "cowork_answers.said"

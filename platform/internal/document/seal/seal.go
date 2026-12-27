@@ -59,6 +59,9 @@ var (
 	// Messages are what people and bots write to one another, each row
 	// under a key of its own.
 	Messages = Scope{Info: "garam message 1", Value: "garam message value 1"}
+	// Drafts are the keys a person's browser seals unsaved writing with,
+	// each row under a key of its own (ADR-0440).
+	Drafts = Scope{Info: "garam cowork draft key 1", Value: "garam cowork draft key value 1"}
 )
 
 // ErrSealed is a value that does not open where it stands: it was
