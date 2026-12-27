@@ -121,12 +121,17 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 
-	appTokens, err := appSignInTokens(ctx, appSignInSettings{
+	appSignIn := appSignInSettings{
 		googleClientID:     envOr(envGoogleClientID, ""),
 		googleAppClientIDs: envOr(envGoogleAppClientIDs, ""),
 		appleClientID:      envOr(envAppleClientID, ""),
 		appleAppClientID:   envOr(envAppleAppClientID, ""),
-	})
+	}
+	appTokens, err := appSignInTokens(ctx, appSignIn)
+	if err != nil {
+		return err
+	}
+	appleNotices, err := appSignIn.appleNotices(ctx)
 	if err != nil {
 		return err
 	}
@@ -403,6 +408,9 @@ func serveAPI(cmd *cobra.Command) error {
 		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
 		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
+	if appleNotices != nil {
+		srv.WithAppleNotices(appleNotices)
+	}
 	if connectionKey != nil {
 		srv.WithSignInGrants(authnpg.NewSignInGrantStore(pool, connectionKey))
 	}
@@ -784,6 +792,30 @@ func (s appSignInSettings) audiences() (map[string][]string, error) {
 		audiences["apple"] = []string{s.appleAppClientID}
 	}
 	return audiences, nil
+}
+
+// appleNotices reads what Apple tells of the accounts signed in to with it;
+// nil where garam does not sign in with Apple.
+func (s appSignInSettings) appleNotices(ctx context.Context) (*authn.AppleNotices, error) {
+	audiences := s.appleNoticeAudiences()
+	if audiences == nil {
+		return nil, nil
+	}
+	notices, err := authn.NewAppleNotices(ctx, audiences, "")
+	return notices, errorx.Wrap(err, "apple's notices")
+}
+
+// appleNoticeAudiences are what garam signs in with at Apple, on the web
+// and in the app.
+func (s appSignInSettings) appleNoticeAudiences() []string {
+	if s.appleClientID == "" {
+		return nil
+	}
+	audiences := []string{s.appleClientID}
+	if s.appleAppClientID != "" {
+		audiences = append(audiences, s.appleAppClientID)
+	}
+	return audiences
 }
 
 // appSignInTokens verifies the providers' ID tokens for the app.

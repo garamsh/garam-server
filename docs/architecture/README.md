@@ -3355,4 +3355,4 @@ ADRs:
   — a person's ways to sign in change under a lock of the user's row, a
   session is written only while the way it names is there, and a proven
   sign-in with no account is held; supersedes 0359 on where the hash of
-  a verified address is kept; accepted, built but for Apple's notices
+  a verified address is kept; accepted, built

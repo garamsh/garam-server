@@ -4069,6 +4069,12 @@ type AppSessionRequest struct {
 	Register *AppSessionRegistration `json:"register,omitempty"`
 }
 
+// AppleNotification defines model for AppleNotification.
+type AppleNotification struct {
+	// Payload The notice, a JWT that Apple signs.
+	Payload string `json:"payload"`
+}
+
 // AuditRecord One record of the policy service's audit (ADR-0148). It holds no policy text, no context, no token and no fault text.
 type AuditRecord struct {
 	// Action The action in its qualified form, such as `iam:permit.write`.
@@ -13065,6 +13071,9 @@ type RequestIssuerTokenFormdataRequestBody RequestIssuerTokenFormdataBody
 // CreateAppSessionJSONRequestBody defines body for CreateAppSession for application/json ContentType.
 type CreateAppSessionJSONRequestBody = AppSessionRequest
 
+// ReceiveAppleNotificationJSONRequestBody defines body for ReceiveAppleNotification for application/json ContentType.
+type ReceiveAppleNotificationJSONRequestBody = AppleNotification
+
 // OauthFormCallbackFormdataRequestBody defines body for OauthFormCallback for application/x-www-form-urlencoded ContentType.
 type OauthFormCallbackFormdataRequestBody = OAuthFormCallback
 
@@ -13829,6 +13838,9 @@ type ServerInterface interface {
 	// CreateAppSession Sign in inside garam's own app and open a device session.
 	// (POST /v1/auth/app/session)
 	CreateAppSession(w http.ResponseWriter, r *http.Request, params CreateAppSessionParams)
+	// ReceiveAppleNotification Take what Apple tells of a person's Apple Account.
+	// (POST /v1/auth/apple/notifications)
+	ReceiveAppleNotification(w http.ResponseWriter, r *http.Request)
 	// OauthCallback Complete the OAuth authorization code flow.
 	// (GET /v1/auth/callback/{provider})
 	OauthCallback(w http.ResponseWriter, r *http.Request, provider Provider, params OauthCallbackParams)
@@ -15613,6 +15625,20 @@ func (siw *ServerInterfaceWrapper) CreateAppSession(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateAppSession(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReceiveAppleNotification operation middleware
+func (siw *ServerInterfaceWrapper) ReceiveAppleNotification(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReceiveAppleNotification(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33698,6 +33724,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/login/{provider}", wrapper.LoginWithReturnPath)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthCallback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/callback/{provider}", wrapper.OauthFormCallback)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/apple/notifications", wrapper.ReceiveAppleNotification)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/providers", wrapper.ListProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/password/register", wrapper.RegisterPassword)

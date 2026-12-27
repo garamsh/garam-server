@@ -13,6 +13,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/authn/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/pgxtype"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -79,18 +80,43 @@ func removeSignIn(ctx context.Context, q *db.Queries, on *authn.Session, off aut
 	if err := q.DeleteUnusedPassword(ctx, who); err != nil {
 		return err
 	}
-	if err := q.EndApprovalsOfWay(ctx, db.EndApprovalsOfWayParams{
-		UserGrn: pgtype.Text{String: who, Valid: true}, Kind: kind}); err != nil {
-		return err
-	}
-	if err := q.EndSessionsOfWay(ctx, db.EndSessionsOfWayParams{UserGrn: who, Kind: kind}); err != nil {
-		return err
-	}
-	if err := q.EndPreviews(ctx, who); err != nil {
+	if err := endOfWay(ctx, q, who, off, pgtype.Timestamptz{}); err != nil {
 		return err
 	}
 	return q.RecordSignInChange(ctx, db.RecordSignInChangeParams{
 		SubjectGrn: who, Change: signInRemoved, Kind: kind})
+}
+
+// endOfWay ends what who opened by way, or by one that is not known, up to
+// until, and all of it where until is not set.
+func endOfWay(ctx context.Context, q *db.Queries, who string, way authn.SignInKind, until pgtype.Timestamptz) error {
+	if err := q.EndApprovalsOfWay(ctx, db.EndApprovalsOfWayParams{
+		UserGrn: pgtype.Text{String: who, Valid: true}, Kind: string(way), Until: until}); err != nil {
+		return err
+	}
+	if err := q.EndSessionsOfWay(ctx, db.EndSessionsOfWayParams{UserGrn: who, Kind: string(way), Until: until}); err != nil {
+		return err
+	}
+	return q.EndPreviews(ctx, db.EndPreviewsParams{UserGrn: who, Until: until})
+}
+
+// EndSignIns implements authn.SignInStore.
+func (s *SignInStore) EndSignIns(ctx context.Context, signIn authn.SignIn, until time.Time) error {
+	return again(func() error {
+		return inTx(ctx, s.pool, "end sign-ins", func(_ pgx.Tx, q *db.Queries) error {
+			before, kind := pgxtype.Timestamptz(until), string(signIn.Kind)
+			who, err := q.SignInOwner(ctx, db.SignInOwnerParams{Kind: kind, ValueHash: signIn.Hash[:]})
+			if err == nil {
+				err = endOfWay(ctx, q, who, signIn.Kind, before)
+			}
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			// After the sessions, as signing out and an addition take them.
+			return q.DropHeldOfWay(ctx, db.DropHeldOfWayParams{Kind: kind, ValueHash: signIn.Hash[:],
+				Until: before, TtlSeconds: authn.HeldSignInTTL.Seconds()})
+		})
+	})
 }
 
 // addSignIn is SignInStore.Add in a transaction that holds account by

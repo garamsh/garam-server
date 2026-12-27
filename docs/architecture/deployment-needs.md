@@ -444,6 +444,23 @@ and types the address on standard input, never as an argument. The mail
 service may keep a list of its own, which the address has to leave too:
 with Amazon SES, the account's suppression list.
 
+### Turning on Sign in with Apple
+
+The five `APPLE_*` settings turn it on, and `APPLE_APP_CLIENT_ID` turns
+it on in the iPhone app (garam ADR-0462; [sign-in.md](./sign-in.md)
+§What Apple tells garam). In Apple's developer account, before that:
+
+1. **The address of the notices** is registered on the primary App ID,
+   the only kind Apple takes one on: the site's origin with
+   `/api/v1/auth/apple/notifications`, served over TLS 1.2 or later.
+   Until it is, a person who takes their consent back at Apple stays
+   signed in to garam.
+2. **The domain garam mails from** is registered for the private email
+   relay. Otherwise no code or notice reaches an address of Apple's own.
+
+`apple notice taken` in the api's log says one arrived, with its event
+and time, and `apple notice refused` that something else did.
+
 ### The release that deletes accounts
 
 A person may ask for their account to be deleted, and it is erased
