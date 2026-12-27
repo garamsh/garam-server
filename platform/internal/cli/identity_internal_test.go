@@ -154,7 +154,18 @@ func TestChatSignOutAddress(t *testing.T) {
 		require.NoError(t, err, registered)
 		assert.Equal(t, want, address, registered)
 	}
-	t.Setenv(string(envIdentityClients), "["+chat+","+second+"]")
+	const origins = `{"id":"chat","kind":"chat","redirectUris":["https://chat.garam.test/auth/callback",` +
+		`"https://old.garam.test/auth/callback"]}`
+	t.Setenv(string(envIdentityClients), "["+origins+"]")
 	_, err := chatSignOutAddress()
+	assert.ErrorContains(t, err, "more than one origin")
+	const paths = `{"id":"chat","kind":"chat","redirectUris":["https://chat.garam.test/auth/callback",` +
+		`"https://CHAT.garam.test:443/other"]}`
+	t.Setenv(string(envIdentityClients), "["+paths+"]")
+	address, err := chatSignOutAddress()
+	require.NoError(t, err, "one origin written two ways")
+	assert.Equal(t, "https://chat.garam.test/auth/sign-out", address)
+	t.Setenv(string(envIdentityClients), "["+chat+","+second+"]")
+	_, err = chatSignOutAddress()
 	assert.ErrorContains(t, err, "more than one chat client")
 }

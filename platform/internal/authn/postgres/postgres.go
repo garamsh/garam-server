@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -27,7 +28,8 @@ import (
 // Only token hashes are persisted; the raw bearer token never touches
 // the database.
 type SessionStore struct {
-	q *db.Queries
+	pool *pgxpool.Pool
+	q    *db.Queries
 	// native is the registered native clients' ids, the names a
 	// session refreshed without a key never carries (ADR-0370).
 	native []string
@@ -38,7 +40,7 @@ type SessionStore struct {
 // client's session made before it was bound to a key is signed out,
 // not refreshed as the CLI's.
 func (s *SessionStore) WithNativeClients(ids []string) *SessionStore {
-	return &SessionStore{q: s.q, native: append([]string{}, ids...)}
+	return &SessionStore{pool: s.pool, q: s.q, native: append([]string{}, ids...)}
 }
 
 // Compile-time check that SessionStore satisfies SessionStore.
@@ -46,7 +48,7 @@ var _ authn.SessionStore = (*SessionStore)(nil)
 
 // NewSessionStore constructs a Postgres-backed SessionStore.
 func NewSessionStore(pool *pgxpool.Pool) *SessionStore {
-	return &SessionStore{q: db.New(pool), native: []string{}}
+	return &SessionStore{pool: pool, q: db.New(pool), native: []string{}}
 }
 
 // Create persists a new session for the raw token, and deletes the
@@ -329,10 +331,20 @@ func (s *SessionStore) MakeChatSignOut(ctx context.Context, token, value string)
 	if err := s.q.PruneChatSignOuts(ctx); err != nil {
 		return false, pgxerr.Classify(err, "prune chat sign-outs", nil, nil)
 	}
-	made, err := s.q.MakeChatSignOut(ctx, db.MakeChatSignOutParams{
-		ValueHash:  authn.HashToken(value),
-		TtlSeconds: authn.ChatSignOutTTL.Seconds(),
-		TokenHash:  authn.HashToken(token),
+	var made int64
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := q.LockChatSessionsOfSignIn(ctx, authn.HashToken(token)); err != nil {
+			return err
+		}
+		var err error
+		made, err = q.MakeChatSignOut(ctx, db.MakeChatSignOutParams{
+			ValueHash:  authn.HashToken(value),
+			TtlSeconds: authn.ChatSignOutTTL.Seconds(),
+			TokenHash:  authn.HashToken(token),
+			Most:       authn.ChatSignOutsPerSession,
+		})
+		return err
 	})
 	if err != nil {
 		return false, pgxerr.Classify(err, "make chat sign-out", nil, nil)

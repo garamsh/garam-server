@@ -1231,6 +1231,21 @@ func (q *Queries) LockAttempts(ctx context.Context, kind string) error {
 	return err
 }
 
+const lockChatSessionsOfSignIn = `-- name: LockChatSessionsOfSignIn :exec
+SELECT c.id
+FROM sessions s JOIN sessions c ON c.signed_in_from = coalesce(s.signed_in_from, s.id)
+WHERE s.token_hash = $1 AND s.expires_at > now() AND s.kind = 'browser'
+    AND c.kind = 'chat' AND c.expires_at > now()
+ORDER BY c.id FOR NO KEY UPDATE OF c
+`
+
+// The chat sessions MakeChatSignOut counts the values of, held so that
+// of two asking at once the second counts what the first made.
+func (q *Queries) LockChatSessionsOfSignIn(ctx context.Context, tokenHash string) error {
+	_, err := q.db.Exec(ctx, lockChatSessionsOfSignIn, tokenHash)
+	return err
+}
+
 const lockDeviceAuthorization = `-- name: LockDeviceAuthorization :one
 SELECT device_code_hash, client_name, interval_seconds, decision, user_grn, signed_in_by,
        expires_at <= clock_timestamp() AS expired,
@@ -1299,18 +1314,27 @@ SELECT $1, c.token_hash, c.user_grn, now() + make_interval(secs => $2::float8)
 FROM sessions s JOIN sessions c ON c.signed_in_from = coalesce(s.signed_in_from, s.id)
 WHERE s.token_hash = $3 AND s.expires_at > now() AND s.kind = 'browser'
     AND c.kind = 'chat' AND c.expires_at > now()
+    AND (SELECT count(*) FROM chat_sign_outs o
+        WHERE o.session_hash = c.token_hash AND o.expires_at > now()) < $4::bigint
 `
 
 type MakeChatSignOutParams struct {
 	ValueHash  string
 	TtlSeconds float64
 	TokenHash  string
+	Most       int64
 }
 
 // One row for each live chat session of the sign-in the token's browser
-// session belongs to (ADR-0460).
+// session belongs to (ADR-0460), but none for one that has `most` values
+// live already.
 func (q *Queries) MakeChatSignOut(ctx context.Context, arg MakeChatSignOutParams) (int64, error) {
-	result, err := q.db.Exec(ctx, makeChatSignOut, arg.ValueHash, arg.TtlSeconds, arg.TokenHash)
+	result, err := q.db.Exec(ctx, makeChatSignOut,
+		arg.ValueHash,
+		arg.TtlSeconds,
+		arg.TokenHash,
+		arg.Most,
+	)
 	if err != nil {
 		return 0, err
 	}

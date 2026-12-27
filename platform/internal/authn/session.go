@@ -140,6 +140,10 @@ func newTokens(now time.Time, refreshTTL time.Duration) (CLITokens, error) {
 // origin may be spent.
 const ChatSignOutTTL = time.Minute
 
+// ChatSignOutsPerSession is how many values may be live for one chat
+// session at once.
+const ChatSignOutsPerSession = 5
+
 // ErrChatSignOutNotLive answers a value that was spent, has lapsed, was
 // never made or was made for another session, all alike.
 var ErrChatSignOutNotLive = errorx.New(errorx.KindNotFound, "no such sign-out")

@@ -135,7 +135,8 @@ const chatSignOutPath = "/auth/sign-out"
 
 // chatSignOutAddress is chatSignOutPath at the origin of the registered
 // chat client; empty where none is. A session does not say which client
-// opened it, so more than one is refused.
+// opened it, nor on which of its origins, so more than one chat client
+// is refused, and one with more than one origin.
 func chatSignOutAddress() (string, error) {
 	clients, err := registeredClients()
 	if err != nil {
@@ -150,11 +151,19 @@ func chatSignOutAddress() (string, error) {
 			return "", errorx.New(errorx.KindInvalidArgument,
 				string(envIdentityClients)+" registers more than one chat client")
 		}
-		u, err := url.Parse(c.RedirectURIs[0])
-		if err != nil {
-			return "", errorx.Wrap(err, string(envIdentityClients))
+		origin := ""
+		for _, uri := range c.RedirectURIs {
+			one, err := originOf(uri)
+			if err != nil {
+				return "", err
+			}
+			if origin != "" && one != origin {
+				return "", errorx.New(errorx.KindInvalidArgument, string(envIdentityClients)+
+					" registers a chat client with redirect URIs of more than one origin")
+			}
+			origin = one
 		}
-		address = u.Scheme + "://" + u.Host + chatSignOutPath
+		address = origin + chatSignOutPath
 	}
 	return address, nil
 }
@@ -174,16 +183,7 @@ func consoleOrigin() (string, error) {
 		if c.ID != consoleClientID || len(c.RedirectURIs) == 0 {
 			continue
 		}
-		u, err := url.Parse(c.RedirectURIs[0])
-		if err != nil {
-			return "", errorx.Wrap(err, string(envIdentityClients))
-		}
-		host := strings.ToLower(u.Host)
-		// A browser leaves a scheme's own port out.
-		if port := u.Port(); u.Scheme == "https" && port == "443" || u.Scheme == "http" && port == "80" {
-			host = strings.TrimSuffix(host, ":"+port)
-		}
-		return u.Scheme + "://" + host, nil
+		return originOf(c.RedirectURIs[0])
 	}
 	return "", nil
 }
@@ -305,4 +305,19 @@ func introspectionURL(tokenURL string) (string, error) {
 				" or "+string(envIdentityServiceJWKSURLs)+" is set")
 	}
 	return origin + introspectionPathTail, nil
+}
+
+// originOf is the origin of a client's redirect URI, as a browser writes
+// it in Origin.
+func originOf(uri string) (string, error) {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return "", errorx.Wrap(err, string(envIdentityClients))
+	}
+	host := strings.ToLower(u.Host)
+	// A browser leaves a scheme's own port out.
+	if port := u.Port(); u.Scheme == "https" && port == "443" || u.Scheme == "http" && port == "80" {
+		host = strings.TrimSuffix(host, ":"+port)
+	}
+	return u.Scheme + "://" + host, nil
 }

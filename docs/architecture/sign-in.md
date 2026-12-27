@@ -441,7 +441,7 @@ has a `chat` session, the API keeps the hash of the value beside that of
 the session's token for a minute and answers the origin's `/auth/sign-out`
 with the value; where it has none, it answers no address. The value is
 spent once, for the token of the session it was made for, and a spend
-signs nobody in.
+signs nobody in. A `chat` session has five values live at most.
 
 Decided and not built: the console and the site asking for the value,
 and the chat server serving `/auth/sign-out`.

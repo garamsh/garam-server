@@ -645,7 +645,8 @@ or more
 and no chat session is opened from a sign-in that lasts that long. A
 sign-out elsewhere is sent to `/auth/sign-out` at the origin of its
 first redirect URI, and since a session does not say which client opened
-it, a second `chat` client is refused at start. A
+it nor on which origin, a second `chat` client is refused at start, and
+so is one whose redirect URIs have more than one origin. A
 build from before the `chat` kind reads a chat session as a browser's,
 so register a chat client in a deployment made after every instance
 runs a build with the kind, and before going back to an earlier one run

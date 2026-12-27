@@ -15,3 +15,4 @@ CREATE TABLE chat_sign_outs (
 );
 
 CREATE INDEX chat_sign_outs_expires_at_idx ON chat_sign_outs (expires_at);
+CREATE INDEX chat_sign_outs_session_hash_idx ON chat_sign_outs (session_hash);

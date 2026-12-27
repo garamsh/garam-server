@@ -572,14 +572,26 @@ DELETE FROM chat_sign_outs WHERE (value_hash, session_hash) IN (
     SELECT lapsed.value_hash, lapsed.session_hash FROM chat_sign_outs lapsed
     WHERE lapsed.expires_at <= now() FOR UPDATE SKIP LOCKED);
 
+-- The chat sessions MakeChatSignOut counts the values of, held so that
+-- of two asking at once the second counts what the first made.
+-- name: LockChatSessionsOfSignIn :exec
+SELECT c.id
+FROM sessions s JOIN sessions c ON c.signed_in_from = coalesce(s.signed_in_from, s.id)
+WHERE s.token_hash = @token_hash AND s.expires_at > now() AND s.kind = 'browser'
+    AND c.kind = 'chat' AND c.expires_at > now()
+ORDER BY c.id FOR NO KEY UPDATE OF c;
+
 -- One row for each live chat session of the sign-in the token's browser
--- session belongs to (ADR-0460).
+-- session belongs to (ADR-0460), but none for one that has `most` values
+-- live already.
 -- name: MakeChatSignOut :execrows
 INSERT INTO chat_sign_outs (value_hash, session_hash, user_grn, expires_at)
 SELECT @value_hash, c.token_hash, c.user_grn, now() + make_interval(secs => @ttl_seconds::float8)
 FROM sessions s JOIN sessions c ON c.signed_in_from = coalesce(s.signed_in_from, s.id)
 WHERE s.token_hash = @token_hash AND s.expires_at > now() AND s.kind = 'browser'
-    AND c.kind = 'chat' AND c.expires_at > now();
+    AND c.kind = 'chat' AND c.expires_at > now()
+    AND (SELECT count(*) FROM chat_sign_outs o
+        WHERE o.session_hash = c.token_hash AND o.expires_at > now()) < @most::bigint;
 
 -- name: SpendChatSignOut :execrows
 DELETE FROM chat_sign_outs
