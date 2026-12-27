@@ -53,6 +53,12 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             설정대로 보여 주기: 언어와 알림 설정(채팅, 넘겨받은 일, 봇 문제,
             이메일로도 받기)을 둡니다.
           </li>
+          <li>
+            프로필 사진(선택): 올린 사진에서 고른 부분을 512×512 크기의 사진으로
+            만들어 둡니다. 올리기 전에 브라우저나 앱에서 만들기 때문에 원본과
+            원본에 든 촬영 위치 같은 정보는 garam에 보내지 않습니다. 같은 조직의
+            구성원에게 내 이름과 함께 보여 줍니다.
+          </li>
           <li>조직의 일 처리: 아래 「조직과 봇」에 적은 것을 둡니다.</li>
           <li>메일 보내기: 아래 「이메일」에 적은 것을 둡니다.</li>
         </List>
@@ -170,6 +176,11 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             삭제한 Cowork 파일: 7일 뒤 저장소에서 지우고, 백업 사본에서는 그 뒤
             최대 30일 안에 지웁니다.
           </li>
+          <li>
+            프로필 사진: 사진을 삭제하거나 다른 사진으로 바꾸면 이전 사진은 바로
+            볼 수 없게 되고 하루 안에 저장소에서 지워집니다. 계정을 삭제하면
+            함께 지웁니다. 백업 사본에서는 그 뒤 최대 30일 안에 지웁니다.
+          </li>
           <li>백업: 아래에 적었습니다.</li>
         </List>
       </Part>
@@ -187,9 +198,9 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             취소되지 않습니다.
           </li>
           <li>
-            7일이 지나면 이름, 설정, 로그인 정보, 내 봇의 등록 정보, 봇과 나눈
-            채팅(이미 나온 조직의 것도), 받은 알림, 공유한 개인 문서의 사본을
-            영구히 삭제합니다.
+            7일이 지나면 이름, 프로필 사진, 설정, 로그인 정보, 내 봇의 등록
+            정보, 봇과 나눈 채팅(이미 나온 조직의 것도), 받은 알림, 공유한 개인
+            문서의 사본을 영구히 삭제합니다.
           </li>
           <li>
             조직에 쓴 문서, 댓글, 태스크와 다른 구성원과 나눈 메시지는 조직에
@@ -255,8 +266,8 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
             내용을 다룹니다.
           </li>
           <li>
-            Amazon Web Services(서울 리전): 데이터베이스와 Cowork 파일의 백업
-            사본을 두고, garam의 메일을 보냅니다.
+            Amazon Web Services(서울 리전): 데이터베이스, Cowork 파일, 프로필
+            사진의 백업 사본을 두고, garam의 메일을 보냅니다.
           </li>
           <li>Google로 로그인하기를 고르면 그 로그인은 Google이 처리합니다.</li>
         </List>
@@ -326,14 +337,30 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
               "180일",
             ],
             [
-              "garam_sign_in, garam_oauth_state, garam_oauth_verifier",
+              "garam_sign_in, garam_oauth_state, garam_oauth_verifier, garam_oauth_nickname",
               "로그인 한 번을 마침",
+              "10분",
+            ],
+            [
+              "__Host-garam_held_sign_in",
+              "확인을 마친 로그인을 잠시 두고 이어 감",
+              "10분",
+            ],
+            [
+              "garam_sign_in_address",
+              "로그인한 이메일 주소를 채워 주고 변경 알림을 그 주소로 보냄",
               "10분",
             ],
             ["garam_preview", "봇이 한 일의 미리보기를 보여 줌", "1시간"],
             ["garam_org", "마지막으로 연 조직", "1년"],
             ["garam-locale", "고른 언어", "1년"],
             ["garam-tz", "시각을 보여 줄 시간대", "1년"],
+            ["garam-terms-closed", "닫은 약관 안내를 다시 보이지 않음", "1년"],
+            [
+              "garam-sign-in-changes-closed",
+              "닫은 로그인 방법 변경 안내를 다시 보이지 않음",
+              "60일",
+            ],
           ]}
         />
         <p>
@@ -357,7 +384,7 @@ export function NewPrivacyKo({ at }: { at: "" | "/upcoming" }) {
           <li>비밀번호와 코드를 넣어 보는 횟수를 제한합니다.</li>
           <li>
             채팅과 메일의 글, Cowork에 쓰는 제목, 본문, 댓글, 채팅방 메시지,
-            파일은 암호화해 저장합니다.
+            파일, 프로필 사진은 암호화해 저장합니다.
           </li>
           <li>
             접근 권한을 관리해, 조직의 것은 허락한 사람에게만 보여 줍니다.

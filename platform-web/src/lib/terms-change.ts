@@ -6,7 +6,14 @@
  */
 export const TERMS_EFFECTIVE_DATE: string = "2027-01-04";
 
-/** Holds the day whose notice this browser closed. */
+/**
+ * The notice a browser closes: the day, and after it the number of
+ * times the texts to come have changed since they were first announced,
+ * so that whoever closed an earlier one sees the notice once more.
+ */
+export const TERMS_NOTICE = `${TERMS_EFFECTIVE_DATE}.2`;
+
+/** Holds the notice this browser closed. */
 export const TERMS_CLOSED_COOKIE = "garam-terms-closed";
 
 /** The moment `date` begins in Korea. */

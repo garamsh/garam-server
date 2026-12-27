@@ -3,13 +3,14 @@ import { describe, expect, it } from "vitest";
 import { translator } from "@/lib/messages";
 
 import type { IamPolicy } from "../policies";
-import { ruleName, ruleTerms, type Named } from "../rule-name";
+import { ruleName, ruleSays, type Named } from "../rule-name";
 
 const ORG = "grn:root/iam/org/acme";
 const BOT = `${ORG}/bot/jin`;
 const USER = "grn:root/iam/user/u-1";
 const DOC = `${ORG}/document/d-1`;
 const BLANK = `${ORG}/document/d-2`;
+const FOLDER = `${ORG}/document/d-3`;
 
 const named = (locale: "en" | "ko"): Named => ({
   t: translator(locale),
@@ -19,7 +20,20 @@ const named = (locale: "en" | "ko"): Named => ({
     slug === "garam-bot-connector"
       ? translator(locale)("permissions.link.name.clusterProgram")
       : "Notes",
-  title: (grn) => ({ [DOC]: "Plan", [BLANK]: "" })[grn],
+  title: (grn) => ({ [DOC]: "Plan", [BLANK]: "", [FOLDER]: "Sales" })[grn],
+  folder: (grn) => grn === FOLDER,
+  names: {
+    org: { grn: ORG, name: "Acme" },
+    members: [],
+    teams: [],
+    bots: [],
+    projects: [],
+    installations: [],
+    operators: [],
+    clusters: [],
+    actions: [],
+    catalogue: [],
+  },
 });
 
 const policy = (of: Partial<IamPolicy>): IamPolicy => ({
@@ -46,12 +60,12 @@ const WRITTEN: [string, string, IamPolicy["body"]?][] = [
   ["scoped role link member", "members", link(USER, ORG, "member")],
   ["bot worker link", "bots", link(BOT, ORG, "worker")],
   ["bot owner link", "bots", link(USER, BOT, "owner")],
-  ["document page editor", "documents"],
-  ["document page viewer", "documents"],
-  ["document folder editor", "documents"],
+  ["document share view", "documents"],
+  ["document share manage", "documents"],
+  ["document page edit", "documents"],
   ["document listed only", "documents"],
   ["document bot home", "documents"],
-  ["document default viewer", "documents"],
+  ["document default view", "documents"],
   ["garam-bot-connector iam:bot.host", "clusters"],
   ["notes-app iam:something.new", "clusters"],
 ];
@@ -82,10 +96,8 @@ describe("the name of a rule the platform wrote", () => {
     const said = (name: string, managedBy: string) =>
       ruleName(policy({ name, managedBy }), named("ko"));
 
-    expect(said("document folder editor", "documents")).toBe("폴더 공유");
-    expect(said("document default editor", "documents")).toBe(
-      "구성원 기본 권한",
-    );
+    expect(said("document share edit", "documents")).toBe("문서 공유");
+    expect(said("document default edit", "documents")).toBe("구성원 기본 권한");
     expect(said("garam-bot-connector iam:bot.host", "clusters")).toBe(
       "클러스터 관리 프로그램의 봇 호스팅 권한",
     );
@@ -95,12 +107,12 @@ describe("the name of a rule the platform wrote", () => {
     const said = (name: string, resource: string) =>
       ruleName(policy({ name, managedBy: "documents", resource }), named("ko"));
 
-    expect(said("document page editor", DOC)).toBe("'Plan' 공유");
-    expect(said("document folder viewer", DOC)).toBe("'Plan' 폴더 공유");
+    expect(said("document page edit", DOC)).toBe("'Plan' 공유");
+    expect(said("document share view", FOLDER)).toBe("'Sales' 폴더 공유");
     expect(said("document listed only", DOC)).toBe("'Plan' 목록에만 보이기");
     expect(said("document bot home", DOC)).toBe("'Plan' 봇 전용");
-    expect(said("document page editor", BLANK)).toBe("제목 없는 문서 공유");
-    expect(said("document page editor", `${ORG}/document/hidden`)).toBe(
+    expect(said("document share edit", BLANK)).toBe("제목 없는 문서 공유");
+    expect(said("document share edit", `${ORG}/document/hidden`)).toBe(
       "볼 수 없는 문서 공유",
     );
   });
@@ -112,18 +124,59 @@ describe("the name of a rule the platform wrote", () => {
   });
 });
 
-describe("what a rule is searched by", () => {
-  it("is who, over what and the role of a role link", () => {
-    expect(
-      ruleTerms(policy({ body: link(USER, ORG, "admin") }), named("en")),
-    ).toEqual(["Ada", "Acme", "Admin"]);
+describe("what a rule says in the list", () => {
+  const said = (of: Partial<IamPolicy>) => ruleSays(policy(of), named("ko"));
+
+  it("is who, the role and over what of a role link", () => {
+    expect(said({ body: link(USER, ORG, "admin") })).toEqual({
+      kind: "role",
+      subject: "Ada",
+      role: "관리자",
+      over: "Acme 전체",
+    });
   });
 
-  it("is the things and actions a rule's text names", () => {
+  it("calls the owner of a bot the bot's owner", () => {
+    expect(said({ body: link(USER, BOT, "owner") })).toMatchObject({
+      role: "봇 소유자",
+      over: "jin",
+    });
+  });
+
+  it("is the choices where the list reads them", () => {
+    const choices = { who: [], actions: [], where: [], when: [] };
+
+    expect(said({ choices })).toEqual({ kind: "choices", choices });
+  });
+
+  it("is code where a text has no choices, searched by what it names", () => {
     const text = `permit (principal == Iam::Bot::"${BOT}", action in [Iam::Action::"bot.host"], resource in Iam::Org::"${ORG}");`;
 
-    expect(
-      ruleTerms(policy({ body: { kind: "permit", text } }), named("en")),
-    ).toEqual(["jin", "Acme", "Host bots"]);
+    expect(said({ body: { kind: "permit", text } })).toEqual({
+      kind: "code",
+      terms: ["jin", "Acme", "봇 호스팅"],
+    });
+  });
+
+  it("says a share's document and team by name", () => {
+    const team = { type: "Iam::Team", grn: `${ORG}/group/sales` };
+    const document = { type: "Iam::Document", grn: DOC };
+    const choices = {
+      who: [{ within: team }],
+      actions: [],
+      where: [{ within: document }],
+      when: [],
+    };
+
+    expect(said({ choices })).toMatchObject({
+      choices: { who: [{ entity: team }], where: [{ entity: document }] },
+    });
+  });
+
+  it("is code, searched by the title, where the list says neither", () => {
+    expect(said({ managedBy: "documents", resource: DOC })).toEqual({
+      kind: "code",
+      terms: ["Plan"],
+    });
   });
 });

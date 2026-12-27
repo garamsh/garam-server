@@ -88,7 +88,7 @@ export async function orgBots(org: string) {
 }
 
 /** Installed connectors and their clusters, by name. */
-async function connectors(org: string) {
+export async function connectors(org: string) {
   const [found, apps] = await Promise.all([
     lookupInstallations(org),
     lookupApps(org),
