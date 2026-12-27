@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@garam/design": "github:garamsh/garam#aac25c99e0651caaeda9a8b80f17adae13414a91&path:/lib/design",
+    "@garam/remote-ts": "github:garamsh/garam#aac25c99e0651caaeda9a8b80f17adae13414a91&path:/lib/remote-ts",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
@@ -25,6 +26,7 @@
     "esbuild": "0.25.12",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
+    "fake-indexeddb": "6.2.5",
     "jsdom": "30.0.1",
     "prettier": "3.9.6",
     "tailwindcss": "4.3.3",
