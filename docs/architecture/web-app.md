@@ -704,7 +704,7 @@ declared once, as a typed schema in `platform-web/src/env.ts`, parsed at
 import, which happens when the first request arrives and not when the
 process starts. The process stays up, and with no `GARAM_API_URL` every
 route answers 500, the probes included (ADR-0150;
-`platform/tests/image/web.sh` runs an image with none and expects a 5xx
+`platform-web/e2e-image/web.spec.ts` runs an image with none and expects a 5xx
 from `/api/healthz` and 500 from `/readyz`). That file is also the
 authority
 `make -C deploy/charts ci` reads the application's environment names

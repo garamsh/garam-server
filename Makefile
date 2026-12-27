@@ -89,10 +89,10 @@ image_ref = $(or $(shell tooling/image-build.sh --names $(IMAGE_BUILD_ARGS) | aw
 # answers both probes and reaches `/api/*` at the address it is given
 # when it starts.
 web-image-e2e: $(if $(GARAM_WEB_IMAGE),,image-build)
-	GARAM_WEB_IMAGE='$(or $(GARAM_WEB_IMAGE),$(call image_ref,console))' platform/tests/image/web.sh
+	GARAM_WEB_IMAGE='$(or $(GARAM_WEB_IMAGE),$(call image_ref,console))' APP=platform-web $(MAKE) -C platform-web image-e2e
 
 site-image-e2e: $(if $(GARAM_WEB_IMAGE),,image-build)
-	APP=site-web GARAM_WEB_IMAGE='$(or $(GARAM_WEB_IMAGE),$(call image_ref,site))' platform/tests/image/web.sh
+	GARAM_WEB_IMAGE='$(or $(GARAM_WEB_IMAGE),$(call image_ref,site))' APP=site-web $(MAKE) -C platform-web image-e2e
 
 # policy-image-e2e: what its script states. POLICY_IMAGE names an image
 # to check instead, and then nothing is built here.
