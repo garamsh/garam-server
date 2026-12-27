@@ -251,8 +251,12 @@ page family
 (garam ADR-0363):
 `src/features/orgs/api/cowork-port.ts`, mounted by
 `_components/cowork/screen.tsx`. The port holds each body's lines and
-their IDs between reads, since a Markdown body carries none, and reads
-an open page again every five seconds. A read answered 403 or 404 closes
+their IDs between reads, since a Markdown body carries none. It follows
+an open page's live stream and reads the page again when the stream says
+it was written, when the stream ends and every fifteen seconds for what
+it does not tell of; without the stream it reads every five seconds. The
+server asks every five seconds whether the stream's reader may still read
+the page, and ends the stream where they may not. A read answered 403 or 404 closes
 the page: it leaves the screen and the port, and what was written on it
 and not kept is shown once, to copy or discard
 (`_components/cowork/closed-page.tsx`); any other failed read is tried
