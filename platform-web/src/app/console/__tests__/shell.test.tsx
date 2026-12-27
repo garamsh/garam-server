@@ -325,6 +325,7 @@ describe("the menu", () => {
 
     screen.getByRole("link", { name: "Chat" }).focus();
     for (const name of [
+      "New chat",
       "Inbox",
       "My bots",
       "My documents",
@@ -553,6 +554,15 @@ describe("the sidebar under Chat", () => {
 
     expect(screen.getByRole("link", { name: "New chat" })).toBeVisible();
     expect(screen.queryByText("No chat yet.")).toBeNull();
+  });
+
+  it("keeps the + on another screen, beside the unread mark", () => {
+    path.current = "/console/orgs/acme/groups";
+    render(chatSidebar(chats));
+
+    const link = screen.getByRole("link", { name: "New chat" });
+    expect(link).toHaveAttribute("href", "/console/chat?org=acme&new=1");
+    expect(screen.getByText("4 unread")).toBeInTheDocument();
   });
 
   it("leaves New chat out where the organization has no bot to chat with", () => {

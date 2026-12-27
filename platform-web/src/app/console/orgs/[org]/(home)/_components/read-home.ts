@@ -241,8 +241,11 @@ async function readTurn(ctx: Ctx): Promise<Group> {
     room -= taken.length;
     return taken;
   };
-  const shownTasks = take(counted);
+  // What a bot or a person asked and waits to hear comes first, and keeps
+  // its row however much else waits.
+  const shownAsked = take(counted.filter((task) => task.questions > 0));
   const shownCards = take(waiting);
+  const shownGiven = take(counted.filter((task) => task.questions === 0));
   const shownTodos = take(listed);
 
   const [bots, people] = await Promise.all([ctx.bots, ctx.people]);
@@ -250,7 +253,7 @@ async function readTurn(ctx: Ctx): Promise<Group> {
     `/console/inbox?in=${encodeURIComponent(org)}&open=${encodeURIComponent(open)}`;
 
   const taskRows = await Promise.all(
-    shownTasks.map(async (task): Promise<Row> => {
+    [...shownAsked, ...shownGiven].map(async (task): Promise<Row> => {
       const key = `task-${task.page}`;
       const href = inbox(`${task.org}/${task.page}`);
       if (task.questions > 0) {
@@ -346,7 +349,13 @@ async function readTurn(ctx: Ctx): Promise<Group> {
   });
 
   return {
-    rows: [...taskRows, ...cardRows, ...todoRows, ...meetingRows],
+    rows: [
+      ...taskRows.slice(0, shownAsked.length),
+      ...cardRows,
+      ...taskRows.slice(shownAsked.length),
+      ...todoRows,
+      ...meetingRows,
+    ],
     count,
     failed,
   };

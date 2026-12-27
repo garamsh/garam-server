@@ -40,25 +40,29 @@ export function TermsNotice({
       {...(place === "top" ? { "data-terms-line": true } : {})}
       className={
         place === "top"
-          ? "flex items-start gap-2 border-b bg-muted px-4 py-1.5 md:hidden"
-          : "mb-2 flex items-start gap-1 rounded-lg border bg-card py-1 pr-1 pl-3 max-md:hidden"
+          ? "mx-4 mt-5 flex items-start gap-1 rounded-lg border py-3 pr-2 pl-3.5 text-sidebar-foreground md:hidden"
+          : "mx-2 mb-2 flex items-start gap-1.5 rounded-lg border py-2.5 pr-1.5 pl-3 text-xs leading-normal max-md:hidden"
       }
     >
-      <p className="min-w-0 flex-1 py-1 text-sm break-keep">
-        <span className="mr-3">{text}</span>
-        {links.map((link) => (
-          <a
-            key={link.href}
-            href={link.href}
-            className="mr-3 inline-block underline underline-offset-4"
-          >
-            {link.label}
-          </a>
-        ))}
-      </p>
+      <div
+        className={`min-w-0 flex-1 break-keep ${place === "top" ? "text-sm" : ""}`}
+      >
+        <p>{text}</p>
+        <p className="mt-1 flex flex-wrap gap-x-3">
+          {links.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="text-foreground underline underline-offset-4"
+            >
+              {link.label}
+            </a>
+          ))}
+        </p>
+      </div>
       <Button
         variant="ghost"
-        size="icon-sm"
+        size={place === "top" ? "icon-sm" : "icon-xs"}
         aria-label={close}
         onClick={() => {
           document.cookie = `${TERMS_CLOSED_COOKIE}=${date}; Path=/console; Max-Age=${CLOSED_SECONDS}; SameSite=Lax`;
