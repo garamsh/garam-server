@@ -3,6 +3,7 @@ package integration_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -400,4 +401,34 @@ func TestBotDeclarations_TheStoredTraceIsTheServersSpanOfTheWritingRequest(t *te
 
 	log := page(t, s, g, "c.0", 100)
 	assert.Equal(t, []string{want}, tracesOf(log))
+}
+
+// TestBotDeclarations_AWriteIsAskedOfWhatItReplaces holds that a
+// write's admits read the object the identifier holds, none for a new
+// one, and that a refusal writes nothing.
+func TestBotDeclarations_AWriteIsAskedOfWhatItReplaces(t *testing.T) {
+	ctx := context.Background()
+	p := pool(t)
+	s := botpg.New(p)
+	g := declarationRecords(t, p, 1)[0]
+	refused := errors.New("refused")
+	var held []json.RawMessage
+	ask := func(was json.RawMessage) error {
+		held = append(held, was)
+		return nil
+	}
+
+	_, _, err := s.Declare(ctx, g, "a", object(t, "bot-a"), ask)
+	require.NoError(t, err)
+	_, _, err = s.Declare(ctx, g, "a", object(t, "bot-a"), ask)
+	require.NoError(t, err)
+	require.Len(t, held, 2)
+	assert.Nil(t, held[0])
+	assert.JSONEq(t, string(object(t, "bot-a").JSON()), string(held[1]))
+
+	_, _, err = s.Declare(ctx, g, "a", object(t, "bot-a"), func(json.RawMessage) error { return refused })
+	require.ErrorIs(t, err, refused)
+	d, err := s.GetDeclaration(ctx, g, "a")
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), d.Generation)
 }

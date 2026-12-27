@@ -44,7 +44,7 @@ func TestWithDefaultAgentAuth_GivesAnOrganizationsNewBotAnAPIKey(t *testing.T) {
 	assert.True(t, named)
 	assert.Equal(t, bot.AgentAuthAPIKey, auth)
 	store := &heldDeclarations{held: map[string]bot.Declaration{}}
-	d, created, err := bot.Declare(t.Context(), store, nil, org, "reviewer", raw)
+	d, created, err := bot.Declare(t.Context(), store, nil, org, "reviewer", raw, bot.Reach{})
 	require.NoError(t, err, "the declaration is one interface 1 admits")
 	assert.True(t, created)
 	auth, _ = agentAuth(t, d.Object.JSON())
@@ -75,11 +75,11 @@ func TestDeclare_RefusesASubscriptionForAClustersBot(t *testing.T) {
 	subscription := aBotWithAgent(`{"harness":"claude-code","auth":"subscription"}`)
 	store := &heldDeclarations{held: map[string]bot.Declaration{}}
 
-	_, _, err := bot.Declare(t.Context(), store, nil, grn.New("acme", "instance", "place-1"), "reviewer", subscription)
+	_, _, err := bot.Declare(t.Context(), store, nil, grn.New("acme", "instance", "place-1"), "reviewer", subscription, bot.Reach{})
 	require.ErrorIs(t, err, bot.ErrClusterSubscription)
 	assert.Empty(t, store.held)
 
-	_, _, err = bot.Declare(t.Context(), store, nil, grn.New("user-0f3c", "instance", "place-1"), "reviewer", subscription)
+	_, _, err = bot.Declare(t.Context(), store, nil, grn.New("user-0f3c", "instance", "place-1"), "reviewer", subscription, bot.Reach{})
 	require.NoError(t, err, "a person's bot is no cluster's")
 }
 
@@ -89,7 +89,7 @@ func TestDeclare_RefusesASubscriptionForAClustersBot(t *testing.T) {
 func TestIsNewDeclaration_TellsAMadeDeclarationFromItsNextGeneration(t *testing.T) {
 	g := grn.New("acme", "instance", "place-1")
 	store := &heldDeclarations{held: map[string]bot.Declaration{}}
-	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", aBotWithAgent(`{"harness":"claude-code"}`))
+	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", aBotWithAgent(`{"harness":"claude-code"}`), bot.Reach{})
 	require.NoError(t, err)
 
 	for id, want := range map[string]bool{"": true, "another": true, "reviewer": false} {
