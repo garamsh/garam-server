@@ -54,6 +54,17 @@ export const orgBotsEn = {
   "orgBots.editInvalid": "Check the model, the model route and the size.",
   "orgBots.editConflict":
     "Someone else changed this bot. Nothing was saved. Reload and try again.",
+  "orgBots.toolsTitle": "Tools and secrets",
+  "orgBots.toolsSecretStays": "Secret values stay in the cluster.",
+  "orgBots.toolsBuiltin": "garam built-in tools",
+  "orgBots.toolsSecret": "Secret: {name}",
+  "orgBots.toolsRemove": "Remove",
+  "orgBots.toolsRemoveNamed": "Remove {name}",
+  "orgBots.toolsRemoveTitle": "Remove {name}?",
+  "orgBots.toolsRestart": "The bot restarts.",
+  "orgBots.toolsSecretToo":
+    "The secret {name} is removed with it. Its value stays in the cluster.",
+  "orgBots.toolsRemoving": "Removing…",
   "orgBots.editReload": "Reload",
   "bots.ai": "AI",
   "bots.clear": "Clear",

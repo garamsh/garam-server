@@ -52,6 +52,17 @@ export const orgBotsKo: Record<keyof typeof orgBotsEn, string> = {
   "orgBots.editInvalid": "모델, 모델 경로, 크기를 확인하세요.",
   "orgBots.editConflict":
     "다른 사람이 이 봇을 고쳤습니다. 저장하지 않았습니다. 다시 읽고 고치세요.",
+  "orgBots.toolsTitle": "도구와 비밀",
+  "orgBots.toolsSecretStays": "비밀 값은 클러스터에 남습니다.",
+  "orgBots.toolsBuiltin": "garam 기본 도구",
+  "orgBots.toolsSecret": "비밀: {name}",
+  "orgBots.toolsRemove": "빼기",
+  "orgBots.toolsRemoveNamed": "{name} 빼기",
+  "orgBots.toolsRemoveTitle": "{name} 도구를 뺍니까?",
+  "orgBots.toolsRestart": "봇이 다시 뜹니다.",
+  "orgBots.toolsSecretToo":
+    "비밀 {name}도 함께 뺍니다. 비밀 값은 클러스터에 남습니다.",
+  "orgBots.toolsRemoving": "빼는 중…",
   "orgBots.editReload": "다시 읽기",
   "bots.ai": "AI",
   "bots.clear": "선택 해제",
