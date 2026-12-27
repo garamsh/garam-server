@@ -319,7 +319,7 @@ on hosted runners.
   when one failed, was cancelled, or was skipped while something was
   selected for it. A draft runs none of these jobs, `ci-ok` included, and
   marking it ready for review runs the checks on the same head. The
-  gate's name is an expression a skipped job leaves unevaluated, so no
+  gate's name is an expression over the event, which a skipped job leaves unevaluated, so no
   `ci-ok` check is on a head before a run has read it. A promotion into `main` selects every module, and
   so does a push to `dev`, so what a pull request skipped runs once
   after it lands. Merges that land during that run share the next one.

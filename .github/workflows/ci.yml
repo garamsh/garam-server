@@ -25,10 +25,11 @@ name: ci
 # of the same head, and `converted_to_draft` cancels the one in
 # progress. GitHub counts a skipped required check as passed, and a job
 # that needs others reports nothing until they end, so the skipped gate
-# of a draft must not carry the required name: the gate's name is an
-# expression, which GitHub leaves unevaluated on a skipped job, so a
-# draft's gate reads `'ci-ok'` in quotes and no check named `ci-ok` is
-# on a head until a run has read it.
+# of a draft must not carry the required name. GitHub leaves a skipped
+# job's name unevaluated where the expression reads a context, so a
+# draft's gate reads as the expression itself and no check named `ci-ok`
+# is on a head until a run has read it. It evaluates a constant one
+# (`${{ 'ci-ok' }}`), which is why the name reads the context.
 
 on:
   pull_request:
@@ -267,7 +268,7 @@ jobs:
   # test it declares, each once. It reads nothing when a job above failed,
   # which alls-green ends this one on.
   ci-ok:
-    name: ${{ 'ci-ok' }}
+    name: ${{ github.event.pull_request.draft && 'draft, not checked (ci-ok)' || 'ci-ok' }}
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: [changes, ci, image, suites, stack-suites]
     runs-on: ubuntu-24.04
