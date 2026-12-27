@@ -77,6 +77,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.room.messages": "대화",
   "cowork.room.empty": "아직 오간 말이 없습니다.",
   "cowork.room.unread": "대화를 읽지 못했습니다.",
+  "cowork.tree.unread": "주변 페이지를 읽지 못했습니다.",
   "cowork.version": "버전 {version}",
   "cowork.refused": "저장하지 못했습니다. 입력한 내용을 확인하세요.",
   "cowork.type.page": "페이지",
