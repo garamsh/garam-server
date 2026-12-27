@@ -31,6 +31,9 @@ garam-server holds.
   and recipient, and both in bytes per account, hosts' and viewers' kept
   apart. `internal/device` is authoritative for the numbers. Counting and
   keeping are one transaction under the list's lock.
+- A session is one device's by a claim the device signed, which
+  `lib/remote` reads. The newest claim holds, a removal ends it, and a
+  device that left claims none.
 - Erasing an account removes all of it.
 
 ## Rationale
@@ -46,4 +49,5 @@ person's devices are few.
 - Which session may begin an approval, the release of a leaving by a
   sign-out, and what runs the deletion of what ended: with the routes.
 - How an envelope reaches a stream another process holds, and how a
-  session is tied to its device: with the routes.
+  removal or a released leaving ends the session that claimed the
+  device: with the routes.
