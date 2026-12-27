@@ -228,7 +228,7 @@ rehearse-messages:
 # connection is opened to anyone, so the tag keeps it out of `e2e`.
 leakcheck-remote:
 	@test -n '$(TEST_DATABASE_URL)' || { echo "leakcheck-remote: no postgres published on this host — run make -C platform stack-up" >&2; exit 1; }
-	GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test -count=1 -v -tags leakcheck -run '^TestRemoteWords_AreKeptNowhere$$' ./tests/e2e/
+	GARAM_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' go test -count=1 -v -tags leakcheck -run '^TestRemoteWords_' ./tests/e2e/
 
 # mutation runs gremlins over internal/ and reports the mutants no test
 # noticed; docs/architecture/README.md §Operation records why it is in

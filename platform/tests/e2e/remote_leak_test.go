@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -56,12 +57,16 @@ func TestRemoteWords_AreKeptNowhere(t *testing.T) {
 	}
 
 	// Controls: what the server is handed in the clear, which the same
-	// searches must find, or they would pass by looking nowhere.
-	deviceName := "control-device-" + mark
-	header := "control-header-" + mark
+	// searches must find, or they would pass by looking nowhere. Their mark
+	// is another, so that the secrets' mark is looked for by itself, which
+	// finds a secret that was kept in part or with its other letters
+	// written as escapes.
+	control := hex.EncodeToString(randomBytes(t, 8))
+	deviceName := "control-device-" + control
+	header := "control-header-" + control
 
-	ada := grn.New(grn.RootOwner, user.ServiceType, "leak-"+mark)
-	require.NoError(t, userpg.New(pool).Create(ctx, user.New(ada, "leak-"+mark)))
+	ada := grn.New(grn.RootOwner, user.ServiceType, "leak-"+control)
+	require.NoError(t, userpg.New(pool).Create(ctx, user.New(ada, "leak-"+control)))
 
 	bin := buildGaram(t)
 	addr, opsAddr := freeAddr(t), freeAddr(t)
@@ -141,6 +146,9 @@ func TestRemoteWords_AreKeptNowhere(t *testing.T) {
 		require.Contains(t, string(opened.Data), secret, "the %s did not come through", name)
 	}
 
+	// The mark is looked for with the secrets from here on.
+	secrets["mark of the secrets"] = mark
+
 	// The memory is read while the process runs and the stream is open.
 	needles := map[string]string{"control header": header}
 	for name, secret := range secrets {
@@ -186,10 +194,40 @@ func signed(s remote.Signed) apigen.RemoteSignedDocument {
 	return apigen.RemoteSignedDocument{Document: b64(s.Document), Signature: b64(s.Signature)}
 }
 
-// forms is secret as it is and as the usual encodings write it.
+// forms is secret as it is and as the usual encodings write it. Base64
+// writes it in one of three ways by where in a longer text it starts, so
+// each is here, without the characters its neighbours decide.
 func forms(secret string) []string {
-	return []string{secret, hex.EncodeToString([]byte(secret)),
-		base64.RawStdEncoding.EncodeToString([]byte(secret)), b64([]byte(secret))}
+	out := []string{secret, hex.EncodeToString([]byte(secret))}
+	for before := range 3 {
+		bytesOf := append(make([]byte, before), secret...)
+		for _, alphabet := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
+			written := alphabet.EncodeToString(bytesOf)
+			// The characters that hold a bit of what came before, and
+			// the last where it holds room for what comes after.
+			written = written[(before*8+5)/6:]
+			if len(bytesOf)%3 != 0 {
+				written = written[:len(written)-1]
+			}
+			out = append(out, written)
+		}
+	}
+	return out
+}
+
+func TestRemoteWords_AreFoundInsideALongerBase64(t *testing.T) {
+	secret := "점검하는 말 " + hex.EncodeToString(randomBytes(t, 8))
+	for before := range 7 {
+		for after := range 4 {
+			longer := append(append(randomBytes(t, before), secret...), randomBytes(t, after)...)
+			for _, alphabet := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding} {
+				written := alphabet.EncodeToString(longer)
+				assert.True(t, slices.ContainsFunc(forms(secret), func(form string) bool {
+					return strings.Contains(written, form)
+				}), "with %d bytes before and %d after", before, after)
+			}
+		}
+	}
 }
 
 // searchRows counts the rows, of every table, that hold secret.
