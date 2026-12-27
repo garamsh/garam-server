@@ -6,6 +6,7 @@ import { SkillsProvider } from "@garam/design/skills/env.tsx";
 import { SkillsSettings } from "@garam/design/skills/screen.tsx";
 
 import { coworkHref } from "../cowork/links";
+import { MY_SKILLS } from "../navigation";
 import { skillsPort, useSkillsEnv } from "./skills-port";
 
 /** The organization's skills, or the one the address names. */
@@ -23,6 +24,7 @@ export function ConsoleSkills({ org, open }: { org: string; open?: string }) {
           router.push(skill ? `${base}/${encodeURIComponent(skill)}` : base)
         }
         openPage={(skill) => router.push(coworkHref(org, skill))}
+        browse={() => router.push(MY_SKILLS)}
       />
     </SkillsProvider>
   );

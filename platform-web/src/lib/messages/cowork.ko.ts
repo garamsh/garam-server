@@ -323,7 +323,7 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.w.share.orgDefaultWhere": "이 페이지와 그 안에만",
   "cowork.w.share.reach": "안의 페이지 {n}개 포함",
   "cowork.w.share.restrict": "여기 적힌 사람만",
-  "cowork.w.share.restrictAbout": "적히지 않은 멤버는 못 봅니다",
+  "cowork.w.share.restrictAbout": "적히지 않은 구성원은 못 봅니다",
   "cowork.w.share.publicLink": "링크가 있으면 누구나 보기",
   "cowork.w.share.sameAsAbove": "다시 위와 같게",
   "cowork.w.search": "찾기",

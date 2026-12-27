@@ -68,6 +68,7 @@ describe("the message catalogue", () => {
       "seat.request.download",
       "seat.approve.older",
       "library.mine.desktop",
+      "library.mine.download",
     ]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)

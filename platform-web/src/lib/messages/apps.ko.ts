@@ -12,7 +12,6 @@ export const appsKo: Record<keyof typeof appsEn, string> = {
   "apps.key.active": "사용 중",
   "apps.key.retiring": "곧 종료",
   "apps.key.revoked": "폐기됨",
-  "apps.installed": "설치됨",
   "apps.notInstalled": "설치 안 됨",
   "apps.install": "설치",
   "apps.installNamed": "{name} 설치",

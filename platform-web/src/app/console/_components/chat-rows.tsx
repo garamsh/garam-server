@@ -96,22 +96,22 @@ const STATUS_WORD = {
 /** Whose a chat is: the organization's mark, name and the other's teams. */
 export function ChatWhose({
   chat,
+  sole = false,
 }: {
   chat: Pick<ShellChat, "org" | "orgName" | "teams" | "moreTeams">;
+  /** Leaves the organization out, where the person has only the one. */
+  sole?: boolean;
 }) {
   const t = useTranslator();
   const [first, ...others] = chat.teams;
   const more = others.length + chat.moreTeams;
+  const teams = [first, more > 0 && t("chat.moreTeams", { count: more })];
+  if (sole)
+    return <span className="truncate">{teams.filter(Boolean).join(" ")}</span>;
   return (
     <SharedChatWhose
       org={{ id: chat.org, name: chat.orgName }}
-      line={[
-        chat.orgName,
-        first,
-        more > 0 && t("chat.moreTeams", { count: more }),
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      line={[chat.orgName, ...teams].filter(Boolean).join(" ")}
     />
   );
 }
@@ -146,10 +146,12 @@ export function ChatPreviewRow({
   chat,
   status,
   read,
+  sole,
 }: {
   chat: ShellChat;
   status?: FaceStatus;
   read: ReadAt;
+  sole?: boolean;
 }) {
   const t = useTranslator();
   const title = chatTitle(chat, t);
@@ -179,7 +181,7 @@ export function ChatPreviewRow({
           )}
         </span>
         <span className="flex min-w-0 items-center gap-1 text-xs font-normal text-muted-foreground">
-          <ChatSecondLine chat={chat} />
+          <ChatSecondLine chat={chat} sole={sole} />
         </span>
       </span>
     </IntentLink>
@@ -190,10 +192,17 @@ export function ChatPreviewRow({
  * Whose a chat is, or that its bot is gone. A bot that left no name is
  * already called that, so its row does not say it twice.
  */
-export function ChatSecondLine({ chat }: { chat: ShellChat }) {
+export function ChatSecondLine({
+  chat,
+  sole = false,
+}: {
+  chat: ShellChat;
+  /** The person belongs to one organization alone. */
+  sole?: boolean;
+}) {
   const t = useTranslator();
   if (!chat.gone || !(chat.named || chat.name))
-    return <ChatWhose chat={chat} />;
+    return <ChatWhose chat={chat} sole={sole} />;
   return t("chat.gone");
 }
 

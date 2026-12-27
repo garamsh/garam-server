@@ -105,10 +105,16 @@ function BotCount({ place, botsHref }: { place: Place; botsHref: string }) {
   return (
     <Link
       href={`${botsHref}?runs=${encodeURIComponent(identifier)}`}
-      aria-label={t("places.bots.open", { count: place.bots })}
+      aria-label={
+        place.bots === 1
+          ? t("places.bots.openOne")
+          : t("places.bots.open", { count: place.bots })
+      }
       className="underline underline-offset-4"
     >
-      {t("places.bots.count", { count: place.bots })}
+      {place.bots === 1
+        ? t("places.bots.countOne")
+        : t("places.bots.count", { count: place.bots })}
     </Link>
   );
 }
@@ -210,7 +216,6 @@ export function PlaceList({
   reports,
   count,
   action,
-  menu,
   notice,
   complete,
   none,
@@ -223,9 +228,8 @@ export function PlaceList({
   reports: ReportsSource | null;
   /** How many there are, where every list was read. */
   count: number | undefined;
-  /** What stands over the box, and after it the program's ⋯. */
+  /** What stands over the box. */
   action: ReactNode;
-  menu: ReactNode;
   /** What is said over the rows. */
   notice: ReactNode;
   /** Whether every list was read. */
@@ -240,7 +244,6 @@ export function PlaceList({
     <ClusterSection
       count={count}
       action={action}
-      menu={menu}
       notice={
         <>
           {notice}

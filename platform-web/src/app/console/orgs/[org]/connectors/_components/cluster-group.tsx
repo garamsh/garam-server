@@ -25,7 +25,14 @@ import { checkPermissions } from "@/lib/permission-check";
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { orgHref } from "../../../../_components/navigation";
 import { RefusedRead } from "../../../../_components/refused-read";
-import { CreateInstanceDialog } from "../services/[app]/_components/create-instance-dialog";
+import {
+  SettingsGroup,
+  SettingsRow,
+} from "../../../../_components/settings/frame";
+import {
+  CreateInstanceDialog,
+  CreateInstanceTrigger,
+} from "../services/[app]/_components/create-instance-dialog";
 import { InstallDialog } from "../services/_components/install-dialog";
 import { ConnectOperatorDialog } from "../clusters/_components/connect-operator-dialog";
 import {
@@ -257,6 +264,10 @@ export async function ClusterGroup({
   // hosting. Before a first cluster the grant is asked for outright;
   // after one, it was withdrawn and the menu allows it again.
   const blocked = apps.connector && !apps.connectorHosts;
+  // The dialog is drawn around the whole group, so that the first
+  // registration, which moves its button, leaves the token on screen.
+  const registers =
+    apps.connector && permissions.get("createInstance") !== "denied";
   const actions = (
     <>
       {blocked && apps.registered === 0 && canHost && (
@@ -267,17 +278,7 @@ export async function ClusterGroup({
           trigger={<Button>{t("places.program.allow")}</Button>}
         />
       )}
-      {apps.connector && permissions.get("createInstance") !== "denied" && (
-        <CreateInstanceDialog
-          org={org}
-          installation={CONNECTOR}
-          label="places.register"
-          lead="places.lead"
-          nameOnly
-          atHeading
-          openedBy={register === undefined ? undefined : "register"}
-        />
-      )}
+      {registers && <CreateInstanceTrigger label="places.register" />}
       {apps.install && permissions.get("install") !== "denied" && (
         <InstallDialog
           org={org}
@@ -291,6 +292,10 @@ export async function ClusterGroup({
           next="register"
         />
       )}
+    </>
+  );
+  const connecting = (
+    <>
       {connect !== undefined && permissions.get("register") !== "denied" && (
         <ConnectOperatorDialog
           org={org}
@@ -344,7 +349,7 @@ export async function ClusterGroup({
   // twice.
   const none = complete && clusters.length === 0 && apps.registered === 0;
 
-  return (
+  const list = (
     <PlaceList
       org={org}
       botsHref={orgHref(org, "agents")}
@@ -358,8 +363,15 @@ export async function ClusterGroup({
           : reportsSource(t, org, hosted)
       }
       count={complete ? places.length : undefined}
-      action={<div className="flex flex-wrap gap-2">{actions}</div>}
-      menu={menu}
+      // The button keeps the far end and the ⋯ stands before it. With
+      // no cluster yet, the box holds the button instead.
+      action={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {menu}
+          {!none && actions}
+          {connecting}
+        </div>
+      }
       complete={complete}
       none={none}
       notice={
@@ -375,9 +387,33 @@ export async function ClusterGroup({
             <Banner tone="warn" title={t("places.program.blocked")} />
           )}
           {/* Only a whole list says none is registered. */}
-          {none && <Banner tone="info" title={t("places.none.title")} />}
+          {none && (
+            <SettingsGroup>
+              <SettingsRow
+                title={t("places.none.title")}
+                detail={t("places.none.detail")}
+                wrap
+              >
+                <div className="flex flex-wrap gap-2">{actions}</div>
+              </SettingsRow>
+            </SettingsGroup>
+          )}
         </>
       }
     />
+  );
+  return registers ? (
+    <CreateInstanceDialog
+      org={org}
+      installation={CONNECTOR}
+      label="places.register"
+      lead="places.lead"
+      nameOnly
+      openedBy={register === undefined ? undefined : "register"}
+    >
+      {list}
+    </CreateInstanceDialog>
+  ) : (
+    list
   );
 }

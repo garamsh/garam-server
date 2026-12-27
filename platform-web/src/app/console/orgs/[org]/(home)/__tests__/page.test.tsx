@@ -304,6 +304,17 @@ describe("Home", () => {
     ]);
   });
 
+  it("draws a bot's face as its head alone", async () => {
+    answer({ conversations: [said("one", "2026-12-21T02:00:00Z")] });
+    const { container } = await shown();
+
+    const [row] = rows(container, "What your bots did");
+    expect(row.querySelector('[data-slot="bot-avatar"]')).toHaveAttribute(
+      "data-crop",
+      "head",
+    );
+  });
+
   it("shows the three latest things bots said, in their own words", async () => {
     answer({
       conversations: [
