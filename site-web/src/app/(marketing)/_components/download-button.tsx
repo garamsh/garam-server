@@ -2,7 +2,7 @@ import { ArrowDownToLine } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 /** The public pages' one primary action: the way to the download page. */
 export function DownloadButton({
