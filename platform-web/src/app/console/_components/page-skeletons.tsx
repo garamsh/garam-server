@@ -1,6 +1,12 @@
 "use client";
 
 import { useTranslator } from "@/lib/messages/locale-context";
+import {
+  chatColumn,
+  chatFace,
+  chatFoot,
+  chatHead,
+} from "@garam/design/chat/shape.ts";
 import { Skeleton } from "@garam/design/ui/skeleton";
 
 const LIST_ROWS = [0, 1, 2, 3, 4];
@@ -95,6 +101,66 @@ export function SettingsPageSkeleton() {
           <Skeleton className="h-8 w-full max-w-sm" />
           <Skeleton className="h-48 w-full" />
         </div>
+      </div>
+    </div>
+  );
+}
+
+// The bars of a page's lines, as wide as writing tends to run.
+const PAGE_LINES = ["w-full", "w-11/12", "w-4/5", "w-full", "w-2/3"];
+
+/**
+ * The shape of a Cowork page: its header line, its title and its lines,
+ * on the shared page's own measures. Shown at once, since it stands for
+ * a press the person is waiting on.
+ */
+export function CoworkPageSkeleton() {
+  const t = useTranslator();
+  return (
+    <div
+      role="status"
+      aria-label={t("console.loading")}
+      className="flex min-h-full flex-col"
+    >
+      <div className="flex min-h-12 items-center px-4 max-md:pl-14 touch:min-h-14">
+        <Skeleton className="h-3.5 w-32" />
+      </div>
+      <div className="mx-auto w-full max-w-[40.5rem] px-6 pt-12 pointer:pl-16">
+        <Skeleton className="h-10 w-2/3" />
+        <Skeleton className="mt-3 h-3.5 w-40" />
+        <div className="mt-8 flex flex-col gap-4">
+          {PAGE_LINES.map((width, line) => (
+            <Skeleton key={line} className={`h-4 ${width}`} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Who spoke, side by side as the messages stand.
+const BUBBLES = ["w-1/2", "self-end w-1/3", "w-3/5", "self-end w-2/5"];
+
+/** The shape of an open conversation: its head, messages and box. */
+export function ChatThreadSkeleton() {
+  const t = useTranslator();
+  return (
+    <div
+      role="status"
+      aria-label={t("console.loading")}
+      className="flex h-dvh min-h-0 flex-col"
+    >
+      <div className={chatHead}>
+        <Skeleton className={`rounded-full ${chatFace} size-9.5`} />
+        <Skeleton className="h-4 w-32" />
+      </div>
+      <div className={`${chatColumn} min-h-0 flex-1 justify-end px-10`}>
+        {BUBBLES.map((shape, row) => (
+          <Skeleton key={row} className={`h-10 rounded-xl ${shape}`} />
+        ))}
+      </div>
+      <div className={chatFoot}>
+        <Skeleton className="h-24 w-full rounded-xl" />
       </div>
     </div>
   );

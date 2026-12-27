@@ -25,6 +25,13 @@ const PICKED =
   /^(button|checkbox|color|hidden|image|radio|range|reset|search|submit)$/;
 
 let offered = false;
+let pressed = -Infinity;
+
+/**
+ * Said before a read the reader did not ask for by itself: the press
+ * before it, which opened the screen, is not taken for asking.
+ */
+export const unpressed = () => void (pressed = -Infinity);
 const listeners = new Set<() => void>();
 
 export function subscribeOffer(listener: () => void) {
@@ -72,7 +79,7 @@ function loadOnce(load: () => void): boolean {
  */
 export function watchForNewVersion(load = () => window.location.reload()) {
   const typed = new Set<HTMLElement>();
-  let pressed = -Infinity;
+  unpressed();
   // An action left unanswered holds React's transitions, and a link
   // with them, so links load their pages from then on.
   let held = false;

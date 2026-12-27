@@ -13,6 +13,7 @@ import type { Locale } from "@/lib/locale";
 import { translator } from "@/lib/messages";
 import { Banner } from "@garam/design/components/banner";
 
+import { answered } from "../../../_components/answered";
 import { orgHref } from "../../../_components/navigation";
 import { Inbox } from "../../../_components/tasks/inbox";
 import { InOrgs, MailFrom } from "../../../_components/tasks/inbox-context";
@@ -22,6 +23,8 @@ import { UnreadLine } from "../../../_components/unread-line";
 import { ListPage } from "../../../_components/templates/list-page";
 import { siteUrl } from "@/lib/site-url";
 import { MailHeader } from "./_components/mail-header";
+import { Remembered } from "../../../_components/remembered";
+import { stamp } from "../../../_components/stamp";
 
 /** Head metadata for the mail route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -42,6 +45,9 @@ type Params = {
   }>;
 };
 
+/** How long the browser may draw the screen again from memory. */
+export const unstable_dynamicStaleTime = 1800;
+
 /**
  * The mail administrators sent to every member of each organization of
  * the reader (ADR-0282), newest first. Any member reads their own; it asks for no
@@ -50,9 +56,22 @@ type Params = {
  */
 export default async function OrgMailPage({ params, searchParams }: Params) {
   const { org } = await params;
+  const query = await searchParams;
+  async function again() {
+    "use server";
+    return answered(view(org, query));
+  }
+  return (
+    <Remembered stamp={stamp()} again={again}>
+      {await answered(view(org, query))}
+    </Remembered>
+  );
+}
+
+async function view(org: string, query: Awaited<Params["searchParams"]>) {
   // The page older than the one before it, by the token that page
   // answered.
-  const { page: older, retry, only, try: tried } = (await searchParams) ?? {};
+  const { page: older, retry, only, try: tried } = query ?? {};
   const asked = [retry ?? []].flat();
   const locale = await readLocale();
   const t = translator(locale);

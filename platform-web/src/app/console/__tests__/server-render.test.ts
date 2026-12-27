@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ refresh: () => {}, push: () => {} }),
   usePathname: () => "/console",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // A test in Node: there is no document, as there is none where Next

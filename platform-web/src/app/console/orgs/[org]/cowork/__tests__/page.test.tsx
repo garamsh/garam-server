@@ -33,7 +33,8 @@ vi.mock("@/lib/locale-server", () => ({
 }));
 vi.mock("next/link", () => import("@/testing/next-link"));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -489,6 +490,63 @@ describe("a canvas page", () => {
     const lines = sent[0].body.split("\n");
     expect(lines.slice(0, 3)).toEqual(BOARD_BODY.split("\n"));
     expect(JSON.parse(lines[3])).toMatchObject({ id: "e2", type: "ellipse" });
+  });
+
+  // What another writer keeps while the drawing is open, or before this
+  // tab has read it, is merged with what is drawn here only where the
+  // save names the reading that was drawn over.
+  it.each([
+    ["before the read behind the opening answers", true],
+    ["while the editor is open", false],
+  ])("saves over the version it drew, read anew %s", async (_, early) => {
+    answer([board({ body: BOARD_BODY, version: 4 })]);
+    const sent: { version: number }[] = [];
+    server.use(
+      http.patch(`${BASE}/nodes/:node`, async ({ request }) => {
+        sent.push((await request.json()) as { version: number });
+        return problem(409, "conflict", "the same lines changed");
+      }),
+    );
+    const drawn = await CoworkNodePage({
+      params: params("p-board"),
+      searchParams: Promise.resolve({}),
+    });
+    let answered = () => {};
+    const held = new Promise<void>((done) => void (answered = done));
+    const later = () =>
+      server.use(
+        http.get(`${BASE}/pages/p-board`, async () => {
+          await held;
+          return HttpResponse.json(
+            board({ title: "Redrawn", body: BOARD_BODY, version: 9 }),
+          );
+        }),
+      );
+    if (early) later();
+    render(drawn);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Edit canvas" }),
+    );
+    if (!early) {
+      later();
+      fireEvent(document, new Event("visibilitychange"));
+    }
+    answered();
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Title" })).toHaveTextContent(
+        "Redrawn",
+      ),
+    );
+
+    const editor = screen.getByRole("region", { name: "Canvas editor" });
+    await user.click(
+      await within(editor).findByRole("button", { name: "Draw an ellipse" }),
+    );
+    await user.click(within(editor).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].version).toBe(4);
   });
 
   it("saves nothing the board only opened, and keeps the editor where the save is refused", async () => {

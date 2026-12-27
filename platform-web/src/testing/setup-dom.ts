@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 
 import { configure } from "@testing-library/react";
-import { vi } from "vitest";
+import { afterEach, vi } from "vitest";
 
 // jsdom ships no `matchMedia`; the sidebar's breakpoint hook needs one.
 vi.stubGlobal("matchMedia", (query: string) => ({
@@ -44,3 +44,7 @@ configure({ asyncUtilTimeout: 5_000 });
 // jsdom says the window is never focused, and a notice counts none of
 // its time away from the person.
 document.hasFocus = () => true;
+
+// A screen keeps what it shows in the address, which the next case is
+// not to open at.
+afterEach(() => window.history.replaceState(null, "", "/"));

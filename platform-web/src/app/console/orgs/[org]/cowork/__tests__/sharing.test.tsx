@@ -18,7 +18,8 @@ import { server } from "@/testing/setup";
 
 vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
   },
@@ -58,14 +59,41 @@ function answer(pages: Page[] = [PLAN]) {
   );
 }
 
-/** Answers the writes of a page's shares and keeps what each sent. */
+type Sent = { recipient: string; role: string; pageOnly?: boolean };
+
+/** `shares` as the server lists them. */
+const listed = (shares: Sent[]) =>
+  HttpResponse.json({
+    shares: shares.map((share) => ({
+      pageOnly: false,
+      ...share,
+      id: share.recipient,
+      name: share.recipient,
+      bot: false,
+      by: aliceMembership.userGrn,
+      at: "2026-01-02T03:04:05Z",
+    })),
+    recipients: [],
+    listedOnly: false,
+  });
+
+/**
+ * Answers the writes of a page's shares and keeps what each sent. What a
+ * write was answered well is what the list reads afterwards.
+ */
 function writes(answered: () => Response = () => HttpResponse.json({})) {
   const sent: unknown[] = [];
+  let kept: Sent[] | undefined;
   server.use(
+    // Before the first write is answered the list is the case's own.
+    http.get(`${BASE}/nodes/:id/sharing`, () => kept && listed(kept)),
     http.put(`${BASE}/nodes/:id/sharing`, async ({ request }) => {
-      sent.push(await request.json());
+      const body = (await request.json()) as { shares: Sent[] };
+      sent.push(body);
       await delay(20);
-      return answered();
+      const answer = answered();
+      if (answer.ok) kept = body.shares;
+      return answer;
     }),
   );
   return sent;
@@ -101,6 +129,26 @@ const roleButtons = () =>
 afterEach(() => dropPorts());
 
 describe("sharing a page", () => {
+  it("puts a change onto the list as it is now, not the one drawn", async () => {
+    answer();
+    let shares: Sent[] = [{ recipient: BOB, role: "view" }];
+    const sent = writes();
+    server.use(http.get(`${BASE}/nodes/:id/sharing`, () => listed(shares)));
+    const user = await open();
+    // Another manager takes Bob off after this tab read the list.
+    shares = [];
+
+    await user.click(shareButton());
+    await add(user, "Carol");
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(
+      (sent[0] as { shares: { recipient: string }[] }).shares.map(
+        (s) => s.recipient,
+      ),
+    ).toEqual([CAROL]);
+  });
+
   it.each([
     [403, "permission_denied", /don't have permission/],
     [404, "not_found", /no longer exists/],
@@ -371,7 +419,8 @@ describe("the share lists a page's opening reads", () => {
 
   it("is the open page's alone, with every shared row still marked", async () => {
     answer([PLAN, ...OTHERS]);
-    // The share lists the browser asked for, not the server's render.
+    // The share lists the browser asked for, not the server's render: a
+    // row's mark asks for none.
     const asked: string[] = [];
     const count = ({ request }: { request: Request }) => {
       const url = new URL(request.url);
@@ -399,7 +448,8 @@ describe("the share lists a page's opening reads", () => {
     await new Promise((done) => setTimeout(done, 100));
 
     expect(screen.getAllByTitle(en["cowork.w.shareChanged"])).toHaveLength(19);
-    expect(asked).toEqual([JSON.stringify(["acme", "p-plan"])]);
+    // The open page's came with the page.
+    expect(asked).toEqual([]);
     server.events.removeListener("request:start", count);
   });
 });

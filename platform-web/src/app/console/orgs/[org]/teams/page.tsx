@@ -6,16 +6,24 @@ import { translator } from "@/lib/messages";
 
 import PeoplePage from "../people/page";
 import AgentsPage from "../agents/page";
+import { answered } from "../../../_components/answered";
+import { Remembered } from "../../../_components/remembered";
+import { stamp } from "../../../_components/stamp";
 
 /** Head metadata for the teams route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
   return { title: translator(await readLocale())("teams.pageTitle") };
 }
 
+type Query = { view?: string; kind?: string };
+
 type Props = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ view?: string; kind?: string }>;
+  searchParams: Promise<Query>;
 };
+
+/** How long the browser may draw the screen again from memory. */
+export const unstable_dynamicStaleTime = 1800;
 
 /**
  * The organization's teams (garam ADR-0398), with the lists of its
@@ -25,6 +33,19 @@ type Props = {
  */
 export default async function TeamsPage({ params, searchParams }: Props) {
   const [{ org }, query] = await Promise.all([params, searchParams]);
+  async function again() {
+    "use server";
+    return answered(view(org, query));
+  }
+  return (
+    <Remembered stamp={stamp()} again={again}>
+      {await answered(view(org, query))}
+    </Remembered>
+  );
+}
+
+async function view(org: string, query: Query) {
+  const params = Promise.resolve({ org });
   await getOrg(org);
   const kind = query.view === "list" ? query.kind : undefined;
   return (

@@ -5,7 +5,6 @@ import { Blocks } from "@garam/design/cowork/blocks/blocks.tsx";
 import { Collection } from "@garam/design/cowork/collection/collection.tsx";
 import { fromMarkdown } from "@garam/design/cowork/editor/markdown.ts";
 import { CoworkProvider } from "@garam/design/cowork/env/env.tsx";
-import { useShownView } from "@garam/design/cowork/collection/use-shown-view.ts";
 import { History } from "@garam/design/cowork/history/history.tsx";
 import { useVersions } from "@garam/design/cowork/history/use-versions.ts";
 import { LeaveDialog } from "@garam/design/cowork/page/leave-dialog.tsx";
@@ -14,7 +13,11 @@ import {
   type PageActions,
   PageView,
 } from "@garam/design/cowork/page/page-view.tsx";
-import { NotSaved, usePage } from "@garam/design/cowork/page/use-page.ts";
+import {
+  holdsUnkept,
+  NotSaved,
+  usePage,
+} from "@garam/design/cowork/page/use-page.ts";
 import { Palette } from "@garam/design/cowork/palette/palette.tsx";
 import type {
   Block,
@@ -67,10 +70,13 @@ import { useTranslator } from "@/lib/messages/locale-context";
 
 import { favoritesOf, useCoworkMenu } from "./menu";
 import { useAskedTitle } from "./new-page";
+import { forgetScreens } from "../remembered";
+import { useLater } from "../use-later";
 import { useShellCowork } from "./report";
 import { accessOf, holderOf, type OwnAccess, useOwnAccess } from "./access";
 import { CanvasSection } from "./canvas-editor";
 import { CanvasView } from "./canvas-view";
+import { useAddressedHistory, useAddressedView } from "./address";
 import { ClosedPage } from "./closed-page";
 import { useCommentEnv, useGoToComment, useOpenAt } from "./comment-env";
 import { useCoworkEnv, useFormatWords } from "./env";
@@ -91,6 +97,7 @@ import { holdOpenPage } from "./open-page";
 import { withoutFiles } from "./without-files";
 import { useWebTasks } from "../tasks/task-env";
 import { withoutTasks } from "../tasks/without-tasks";
+import { CoworkPageSkeleton } from "../page-skeletons";
 import { coworkHref, TYPE_ICON } from "./links";
 import { skillsPort, useSkills, useSkillsEnv } from "../skills/skills-port";
 import { notify, notifyFailure } from "./toasts";
@@ -103,18 +110,19 @@ export interface CoworkScreenProps {
   /** Every page of the tree, without bodies. */
   tree: WirePage[];
   people: CoworkPerson[];
-  teams: CoworkTeam[];
+  teams: CoworkTeam[] | Promise<CoworkTeam[]>;
   timeZone: string;
   mayWrite: boolean;
   /** Whether the server serves conversations (ADR-0379). */
   commentsServed: boolean;
   /** A comment the address names, to open the page at. */
   comment?: string;
-  sharing: CoworkSharing | null;
+  /** The reads beside the page may still be on their way. */
+  sharing: CoworkSharing | null | Promise<CoworkSharing | null>;
   /** A chat room's messages; null where they could not be read. */
   messages: CoworkRoomMessage[] | null;
-  backlinks: WirePage[];
-  pinned: boolean;
+  backlinks: WirePage[] | Promise<WirePage[]>;
+  pinned: boolean | Promise<boolean>;
   /** Whether the server holds tasks (ADR-0377). */
   tasks: boolean;
 }
@@ -163,6 +171,9 @@ function withView(
 
 // The server keeps the ID a sheet's property and option are sent with.
 const newId = () => crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+
+const NO_TEAMS: CoworkTeam[] = [];
+const NO_PAGES: WirePage[] = [];
 
 const said = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -236,7 +247,8 @@ export function CoworkScreen(props: CoworkScreenProps) {
     }),
     [tasks, marks, comments, person, org, files],
   );
-  const env = useCoworkEnv(props.people, props.teams, page, extra);
+  const [teams] = useLater(props.teams, NO_TEAMS);
+  const env = useCoworkEnv(props.people, teams, page, extra);
   return (
     <CoworkProvider env={env}>
       <Screen {...props} port={port} viewer={env.viewer} openAt={openAt} />
@@ -251,11 +263,11 @@ function Screen({
   people,
   timeZone,
   mayWrite,
-  sharing,
+  sharing: sharingRead,
   commentsServed,
   messages,
-  backlinks,
-  pinned,
+  backlinks: backlinksRead,
+  pinned: pinnedRead,
   tasks,
   port,
   viewer,
@@ -270,7 +282,46 @@ function Screen({
   const hydrated = useHydrated();
   const id = opened.id;
   const writes = useMemo(() => createItemWrites(port), [port]);
+  const [sharing, sharingPending] = useLater(sharingRead, null);
+  const [backlinks] = useLater(backlinksRead, NO_PAGES);
+  const [pinned] = useLater(pinnedRead, false);
+  // Before the page is opened: the opening is answered from what the
+  // server drew, or from what this tab read since. A page with writing
+  // that is not kept is read anew, to put that writing onto.
+  useState(() => {
+    if (holdsUnkept(port, id)) return;
+    port.recall(opened);
+    if (sharing) port.seedSharing(id, sharing);
+  });
   const live = usePage(port, id);
+  // The shared hook takes the role once an opening; what the port read
+  // last says it now.
+  const held = useMemo(
+    () => (live.page ? port.wire(id) : undefined),
+    [port, id, live.page],
+  );
+  // A canvas is drawn, and written over, from one reading of it.
+  const written = useMemo(
+    () => (live.page ? port.written(id) : undefined),
+    [port, id, live.page],
+  );
+  const readShares = useEffectEvent(
+    () => void live.readShares().catch(() => {}),
+  );
+  const paged = live.page !== null;
+  useEffect(() => {
+    if (!sharing || !paged) return;
+    port.seedSharing(id, sharing);
+    readShares();
+  }, [port, id, sharing, paged]);
+  // A page this tab may no longer read is remembered by no screen.
+  const refusedAt = (live.fault as (Error & { status?: number }) | null)
+    ?.status;
+  useEffect(() => {
+    if (refusedAt !== 403 && refusedAt !== 404) return;
+    forgetScreens();
+    router.refresh();
+  }, [refusedAt, router]);
   const tree = useMemo(() => readTree(wires, timeZone), [wires, timeZone]);
   const byId = useMemo(() => new Map(wires.map((w) => [w.id, w])), [wires]);
 
@@ -280,7 +331,7 @@ function Screen({
   const [items, setItems] = useState<Page[]>([]);
   const [days, setDays] = useState<Days>();
   const [columns, setColumns] = useState<string[]>();
-  const [history, setHistory] = useState(false);
+  const history = useAddressedHistory();
   const [exporting, setExporting] = useState(false);
   const [preview, setPreview] = useState<Version | null>(null);
   // The page whose pages are being searched.
@@ -310,7 +361,7 @@ function Screen({
     [],
   );
 
-  const versions = useVersions(port, id, history, notify, live.adopt);
+  const versions = useVersions(port, id, history.open, notify, live.adopt);
 
   const sharingWrites = useSharingWrites(
     port,
@@ -325,7 +376,7 @@ function Screen({
     !sharingWrites.access.share && !sharingWrites.access.restricted;
   const own = useOwnAccess(
     port,
-    inherits
+    inherits && !sharingPending
       ? holderOf(wires, live.page ? live.page.parent : opened.parent)
       : undefined,
     wires,
@@ -339,7 +390,7 @@ function Screen({
     !!skills.data &&
     (wires.find((w) => w.id === live.page?.parent)?.reserved === "skills" ||
       skills.data.items.some((one) => one.id === id));
-  const { view, picked, showView } = useShownView(live.page);
+  const { view, picked, showView } = useAddressedView(live.page);
   // A saved template is offered on a blank page where the page made of it
   // can be: under the parent it has, or at the top. A template offers
   // none, since it would take the new template's place.
@@ -491,11 +542,7 @@ function Screen({
     );
   }
   if (!current) {
-    return (
-      <p role="status" className="p-6 text-sm text-muted-foreground">
-        {t("console.loading")}
-      </p>
-    );
+    return <CoworkPageSkeleton />;
   }
 
   const pages: Record<string, Page> = { ...tree };
@@ -857,7 +904,10 @@ function Screen({
       );
     }
     if (ownWire.kind === "canvas") {
-      const content = ownWire.body ?? opened.body ?? "";
+      const { body: content, version } = written ?? {
+        body: opened.body ?? "",
+        version: opened.version,
+      };
       const drawn = content ? (
         <CanvasView content={content} t={t} />
       ) : (
@@ -869,7 +919,7 @@ function Screen({
         <CanvasSection
           org={org}
           id={id}
-          version={current.version}
+          version={version}
           content={content}
           onSaved={async () => {
             await run(async () => live.adopt(await port.getPage(id)));
@@ -924,7 +974,7 @@ function Screen({
   // What the person may do to a page is that page's to say: a page may
   // be theirs to write where the organization is not (ADR-0373). A page
   // in the trash is read until it is restored.
-  const role = current.trashed ? "view" : live.role;
+  const role = current.trashed ? "view" : held ? held.access.role : live.role;
   const publicLink = sharing?.publication
     ? `/p/${encodeURIComponent(sharing.publication.token)}`
     : undefined;
@@ -1001,7 +1051,7 @@ function Screen({
         preview={preview}
         openHistory={(restoreFocus) => {
           focusBack.current = restoreFocus;
-          setHistory(true);
+          history.show();
         }}
         closePreview={() => setPreview(null)}
         templates={[
@@ -1254,9 +1304,9 @@ function Screen({
       />
       <History
         key={id}
-        open={history}
+        open={history.open}
         close={() => {
-          setHistory(false);
+          history.close();
           setPreview(null);
         }}
         closed={() => focusBack.current()}
@@ -1302,6 +1352,22 @@ function Screen({
   );
 }
 
+/** `now` with the change from `shown` to `next` made to it. */
+function changedOnto(
+  now: CoworkSharing["shares"],
+  shown: NonNullable<Page["share"]>,
+  next: NonNullable<Page["share"]>,
+): NonNullable<Page["share"]> {
+  const before = new Map(shown.map((g) => [g.who, g.role]));
+  const kept = new Set(next.map((g) => g.who));
+  const whole = new Map(now.map((s) => [s.recipient, s.role]));
+  for (const who of before.keys()) if (!kept.has(who)) whole.delete(who);
+  for (const { who, role } of next) {
+    if (before.get(who) !== role) whole.set(who, role);
+  }
+  return [...whole].map(([who, role]) => ({ who, role }));
+}
+
 /**
  * The page's own access as the person has last set it. Each change is
  * shown at once, so the next is made over it, and sent in order; the
@@ -1335,6 +1401,7 @@ function useSharingWrites(
       // The list shown has to hold that too, or the write made over it
       // before the server is read again leaves the page no manager.
       const narrows = holds && !held;
+      const shown = (chosen ?? (sharing ? accessOf(sharing) : {})).share ?? [];
       const grants =
         narrows && !next.some((g) => g.who === viewer)
           ? [...next, { who: viewer, role: "manage" as const }]
@@ -1345,7 +1412,19 @@ function useSharingWrites(
       setOut((n) => n + 1);
       tail.current = tail.current.then(async () => {
         try {
-          await port.setSharing(id, grants, restricted);
+          // The list shown may be an old one: only what the person changed
+          // in it is put onto the list as it is now. With no grants and no
+          // narrowing the page takes the access above, whatever it has.
+          const whole =
+            restricted === false && !grants.length
+              ? grants
+              : changedOnto(
+                  await port.sharesNow(id),
+                  // Narrowing says the sharer again, whatever was shown.
+                  narrows ? shown.filter((g) => g.who !== viewer) : shown,
+                  grants,
+                );
+          await port.setSharing(id, whole, restricted);
         } catch (error) {
           report(said(error));
           setSaid(null);

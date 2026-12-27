@@ -15,7 +15,12 @@ export default function InboxLoading() {
   // The same lists the page opens on.
   const notices = asked.has("page") || asked.get("tab") === "notices";
   return (
-    <div data-own-bar className="flex flex-col px-2 md:w-105">
+    <div
+      data-fill
+      data-own-bar
+      data-pinned
+      className="flex h-dvh flex-col px-2 md:w-105 md:border-r"
+    >
       <InboxTabs
         title={t("tasks.title")}
         label={t("tasks.tabs")}

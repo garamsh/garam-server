@@ -25,7 +25,8 @@ import { server } from "@/testing/setup";
 
 const pushed = vi.hoisted(() => vi.fn());
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async () => ({
+  useSearchParams: (await import("@/testing/address")).useWindowSearchParams,
   useRouter: () => ({ refresh: () => {}, push: pushed }),
   usePathname: () => "/console/orgs/acme/cowork/p-new",
 }));
@@ -136,6 +137,8 @@ describe("a page drawn again in the browser's time zone", () => {
       page({ id: "p-top", title: "Plans", body: "Ship it" }),
     ]);
     const line = screen.getByRole("textbox", { name: en["cowork.w.block.p"] });
+    // The read behind the page as it was drawn is over first.
+    await new Promise((done) => setTimeout(done, 200));
     let read = 0;
     server.use(
       http.get(`${BASE}/pages/p-top`, () => {
@@ -149,6 +152,58 @@ describe("a page drawn again in the browser's time zone", () => {
 
     expect(read).toBe(0);
     expect(line).toBeInTheDocument();
+  });
+});
+
+describe("the address of a page", () => {
+  const address = () => new URLSearchParams(window.location.search);
+  const openList = () =>
+    open("p-top", [TOP, page({ id: "p-in", title: "One", parent: "p-top" })]);
+  const view = (name: "table" | "board") =>
+    screen.findByRole("tab", { name: en[`cowork.w.view.${name}`] });
+
+  it("names the view picked, and back shows the one before", async () => {
+    await openList();
+    const user = userEvent.setup();
+
+    await user.click(await view("table"));
+    await user.click(await view("board"));
+    expect(address().get("view")).toBe("board");
+
+    window.history.back();
+    await waitFor(async () =>
+      expect(await view("table")).toHaveAttribute("aria-selected", "true"),
+    );
+  });
+
+  it("opens at the view it names, and at the page's own where unknown", async () => {
+    window.history.replaceState(null, "", "/?view=board");
+    await openList();
+
+    expect(await view("board")).toHaveAttribute("aria-selected", "true");
+
+    window.history.replaceState(null, "", "/?view=nonsense");
+    await waitFor(async () =>
+      expect(await view("table")).toHaveAttribute("aria-selected", "true"),
+    );
+  });
+
+  it("names the history while it is open", async () => {
+    await openList();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: en["cowork.w.more"] }));
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: new RegExp(en["cowork.w.history"]),
+      }),
+    );
+    expect(address().has("history")).toBe(true);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(address().has("history")).toBe(false);
   });
 });
 
