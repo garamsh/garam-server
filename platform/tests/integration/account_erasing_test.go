@@ -142,12 +142,28 @@ var seededWith = map[string]map[string]string{
 	"personal_bots":               {"grn": "'grn:root/iam/bot/' || gen_random_uuid()"},
 	"preview_sessions":            {"sandbox": "repeat('0', 32)"},
 	"registered_bots":             {"isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},
+	"remote_approvals":            {"approval_id": bytesOf16},
+	"remote_devices":              {"device_id": bytesOf32, "identity_key": bytesOf65, "approval_key": bytesOf65},
+	"remote_envelopes":            {"recipient_id": bytesOf32, "sender_id": bytesOf32, "signature": bytesOf64, "ends_at": "now()"},
+	"remote_key_documents":        {"device_id": bytesOf32, "signature": bytesOf64},
+	"remote_leavings":             {"device_id": bytesOf32, "signature": bytesOf64},
+	"remote_list_entries":         {"signature": bytesOf64},
 	"store_files":                 {"data": "'x'", "size": "1", "order_id": "gen_random_uuid()"},
 	"store_orders":                {"deleted_maker": "'x'"},
 	"team_mail":                   {"direction": "'in'", "received": "'team'", "writer_grn": "'somebody'", "held_at": "NULL"},
 	"team_mail.holder_grn":        {"held_at": "now()"},
 	"team_mail.for_grn":           {"direction": "'out'", "received": "NULL", "in_reply_to": "gen_random_uuid()"},
 }
+
+// Bytes of the lengths the checks of the remote devices' tables ask for.
+// The device is one and the same, so that the rows of a person hang from
+// each other as they do where the foreign keys hold.
+const (
+	bytesOf16 = `decode(repeat('01', 16), 'hex')`
+	bytesOf32 = `decode(repeat('01', 32), 'hex')`
+	bytesOf64 = `decode(repeat('01', 64), 'hex')`
+	bytesOf65 = `decode(repeat('01', 65), 'hex')`
+)
 
 // sealedAtOne is of the length and with the version of what the first key
 // of a space sealed.

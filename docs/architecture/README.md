@@ -521,6 +521,8 @@ Responsibility documents:
   listener a machine identity authenticates on, what a bot
   presents to the browser-facing one, and how a first-party service
   acts in an organization
+- [remote-devices.md](./remote-devices.md) — what garam holds of a
+  person's own devices and of what they seal for each other
 - [messaging.md](./messaging.md) — the durable queue a message reaches
   a bot through, the mark of where its sender stands and
   the public contact that lets one cross an organization boundary, and
@@ -3317,3 +3319,7 @@ ADRs:
   — a `listed` organization's bot keeps the unlisted tools and services
   its declaration already held, and only a new or changed one is
   refused; supersedes 0431 in part; accepted, built
+- [0447](./adr/0447-garam-server-keeps-a-persons-remote-devices-in-tables-of-their-own-and-orders-every-write-by-the-lists-head.md)
+  — a person's device list, key documents, approval, envelopes and
+  leavings are kept in `remote_*` tables, documents as the signed bytes,
+  and every write of a list locks its head row; accepted, not built

@@ -1,0 +1,30 @@
+# Remote devices
+
+garam carries what a person's devices seal for each other and reads none
+of it. What the devices and the relay exchange is
+`specs/remote-devices/spec.md` of garam; this document is what
+garam-server holds.
+
+## Current decisions
+
+- **The tables are built; no route serves them yet**
+  ([ADR-0447](./adr/0447-garam-server-keeps-a-persons-remote-devices-in-tables-of-their-own-and-orders-every-write-by-the-lists-head.md)).
+  They are the `remote_*` tables of `platform/migrations/`, which is
+  authoritative for their columns and bounds.
+- A person has one list and one open approval.
+- Documents are kept as the bytes that were signed.
+- Every write of a list's devices locks the list's head row first.
+- Erasing an account removes all of it.
+
+## Rationale
+
+garam decides the channel
+([ADR-0447](https://github.com/garamsh/garam/blob/dev/docs/architecture/adr/0447-an-owner-talks-with-the-bots-of-their-pc-from-their-other-devices-through-garam-which-carries-only-what-the-devices-sealed-for-each-other.md),
+[ADR-0457](https://github.com/garamsh/garam/blob/dev/docs/architecture/adr/0457-an-approved-browser-talks-with-the-bots-of-the-owners-pc-and-a-bot-without-isolation-is-used-and-known-only-at-its-pc.md)).
+One row to lock gives every check of a person's list one order, and a
+person's devices are few.
+
+## Open questions
+
+- How an envelope reaches a stream another process holds, and how a
+  session is tied to its device: with the routes.
