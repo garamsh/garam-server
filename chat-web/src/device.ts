@@ -17,9 +17,16 @@ import {
   publicKey,
   type DeviceKeys,
 } from "@garam/remote-ts/keys";
-import { refuse } from "@garam/remote-ts/refusal";
+import { Refusal, refuse } from "@garam/remote-ts/refusal";
 
 import { locked, run } from "./store";
+
+/** Why the page takes no list, beyond the specification's refusals. */
+export class NotTaken extends Error {
+  constructor(readonly reason: "held" | "listed" | "new_list") {
+    super(reason);
+  }
+}
 
 /** A browser that asks to be approved. Nothing of it is kept yet. */
 export type Candidate = AsNew & { keys: DeviceKeys };
@@ -28,6 +35,8 @@ export type Candidate = AsNew & { keys: DeviceKeys };
 export type Kept = {
   account: string;
   id: string;
+  /** The ID of the list that added this browser. */
+  list: string;
   keys: DeviceKeys;
   /** The entries of the list as far as this browser took it. */
   entries: Signed[];
@@ -83,9 +92,33 @@ export function kept(account: string): Promise<Kept | undefined> {
 }
 
 /**
+ * Forgets the keys of every account. A sign-out from this page does it
+ * itself, whatever the browser makes of the header that asks it to.
+ */
+export function forgetAll(): Promise<void> {
+  return locked(async () => {
+    await run("browsers", "readwrite", (on) => on.clear());
+  });
+}
+
+/** Forgets what was kept, unless another device took its place. */
+export function forget({ account, id }: Kept): Promise<void> {
+  return locked(async () => {
+    await run("browsers", "readwrite", (on) => {
+      const again = on.get(account);
+      again.onsuccess = () => {
+        if ((again.result as Kept | undefined)?.id === id) on.delete(account);
+      };
+      return again;
+    });
+  });
+}
+
+/**
  * Keeps a candidate that the list joins as its approval says, with the
  * leaving it signs for that entry. A list that does not is refused and
- * nothing is kept.
+ * nothing is kept. So is one on which the browser that is kept here is
+ * still listed: its keys are not written over.
  */
 export function keep(
   asked: Candidate,
@@ -96,9 +129,14 @@ export function keep(
     const entry = await joined(list, sponsor);
     const id = await deviceId(asked.device.identityKey);
     if (!list.device(id)) refuse("approval_list");
+    const held = await kept(asked.account);
+    if (held && held.list === list.id && list.device(held.id)) {
+      throw new NotTaken("listed");
+    }
     const record: Kept = {
       account: asked.account,
       id,
+      list: list.id,
       keys: asked.keys,
       entries: list.entries,
       newest: list.newest.hash,
@@ -110,10 +148,11 @@ export function keep(
 }
 
 /**
- * Takes the list and the leavings as garam gives them now. A browser the
- * list removed, or that left, forgets its keys (spec 5.4) and answers
- * "removed". A list that does not hold the last entry taken is refused
- * with `older` and changes nothing.
+ * Takes the list and the leavings as garam gives them now. A browser
+ * the list removed, or that left, forgets its keys (spec 5.4) and
+ * answers "removed". A list that does not hold the last entry taken is
+ * refused with `older` and changes nothing. A leaving the list does
+ * not take is passed over, as the phone passes it over.
  */
 export function follow(
   account: string,
@@ -123,7 +162,14 @@ export function follow(
   return locked(async () => {
     const held = await kept(account);
     if (!held) return undefined;
-    const list = await DeviceList.read(account, entries, leavings);
+    let list = await DeviceList.read(account, entries);
+    for (const one of leavings) {
+      try {
+        list = await list.leave(one);
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+      }
+    }
     list.goesOnFrom(held.newest);
     const gone = !list.device(held.id) || list.left(held.id);
     const record = { ...held, entries: list.entries, newest: list.newest.hash };
@@ -142,6 +188,24 @@ export function follow(
     });
     if (!written) return undefined;
     return gone ? "removed" : record;
+  });
+}
+
+/**
+ * Gives garam the leaving of every other account this browser was
+ * approved for, and forgets its keys: another signed in since, which
+ * signs the earlier one out (ADR-0457 decision 7).
+ */
+export function leaveOthers(
+  account: string,
+  give: (leaving: Signed) => Promise<void>,
+): Promise<void> {
+  return locked(async () => {
+    const all = await run<Kept[]>("browsers", "readonly", (on) => on.getAll());
+    for (const other of all.filter((one) => one.account !== account)) {
+      await give(other.leaving);
+      await run("browsers", "readwrite", (on) => on.delete(other.account));
+    }
   });
 }
 

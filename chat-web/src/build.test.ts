@@ -42,12 +42,18 @@ test("the page carries no script or style of its own", () => {
   expect(page).toMatch(/<script[^>]*><\/script>/);
 });
 
+test("the page is titled with the name in lower case", () => {
+  const page = readFileSync(join(first, "index.html"), "utf8");
+  expect(page).toContain("<title>garam</title>");
+});
+
 test("the build is one script, one style and the page", () => {
-  expect(files(first).map((name) => name.replace(/-\w+\./, "."))).toEqual([
-    "assets/app.css",
-    "assets/app.js",
-    "index.html",
-  ]);
+  // Sorted without the hashes, which order the names as they fall.
+  expect(
+    files(first)
+      .map((name) => name.replace(/-\w+\./, "."))
+      .sort(),
+  ).toEqual(["assets/app.css", "assets/app.js", "index.html"]);
 });
 
 test("the style asks for nothing the policy refuses", () => {

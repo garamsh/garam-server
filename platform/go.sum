@@ -160,6 +160,8 @@ github.com/garamsh/garam/api v0.0.0-20261227202802-49af5f639855 h1:WPV03rOVDkSdZ
 github.com/garamsh/garam/api v0.0.0-20261227202802-49af5f639855/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
 github.com/garamsh/garam/api v0.0.0-20261227215900-660f5b434cab h1:804i5gz6euURewkaqoLfLj34cqeJMNDCTkZYIERD0+o=
 github.com/garamsh/garam/api v0.0.0-20261227215900-660f5b434cab/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
+github.com/garamsh/garam/api v0.0.0-20261227223427-b7e6f84ef0cc h1:LX473YerGTKanK3YF/cvVvnpb8asGjKnPMUafMrJYPs=
+github.com/garamsh/garam/api v0.0.0-20261227223427-b7e6f84ef0cc/go.mod h1:OyvkEFwMopnB3d0lSshm7c4TIV4QBPK/x4cwth/mdEo=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261227021900-d3d7c2b309a5 h1:Vi3LkWijof5+3ih6i3o1tnaFX2xesZ5yDjfux95TzZ0=
 github.com/garamsh/garam/bot/api v0.24.1-0.20261227021900-d3d7c2b309a5/go.mod h1:R4TxuSdpgKOJlr/4i7gOWkhEJmKSSNWipA52q2fSnbI=
 github.com/garamsh/garam/garam-cli v0.0.0-20261225155511-1c641a97ef41 h1:eqWLWRlPMwHSS/TSqtQWejF9CSWTwRAF+CFlssc0ywE=
@@ -178,6 +180,8 @@ github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227202802-49af5f639855 
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227202802-49af5f639855/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227215900-660f5b434cab h1:ChiCKXwauOJBi0HMbLCRXwE2KIQM+0U5JkvN54eAAg4=
 github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227215900-660f5b434cab/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
+github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227223427-b7e6f84ef0cc h1:7yf7SKyVXNtWPuYIokR64WOnuYRvkjAiq/sQxxejwSc=
+github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227223427-b7e6f84ef0cc/go.mod h1:9ySey13+BwpUhvzdWYXw87RpXZpZUGVHwC+7986b5GQ=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd h1:8rTLecSHL64LbyT5pNMoxN8v3ny/4iMob4NE6fqTdvU=
 github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd/go.mod h1:8azwnQey4rikV/I6wqJTVRyVNcPMj3O0Bb8wSk6B9YM=
 github.com/garamsh/garam/lib/remote v0.0.0-20261227185136-9c9ffff2c7cd h1:lGHWcbvQmvixqpQxCmNCVMAaLMAyNz9HbeGnW6H4qyY=

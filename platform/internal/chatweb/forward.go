@@ -62,9 +62,12 @@ func (s *server) forward() http.Handler {
 				}
 			}
 			resp.Header.Set("Cache-Control", "no-store")
-			// The API expires no cookie for a bearer's sign-out.
-			if resp.Request.Pattern == logoutRoute && resp.StatusCode == http.StatusNoContent {
-				resp.Header.Add("Set-Cookie", expired(sessionCookie).String())
+			// The page's own sign-out leaves the browser as one from
+			// another screen does, also where the session had ended
+			// already: the person asked to be out.
+			if resp.Request.Pattern == logoutRoute &&
+				(resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusUnauthorized) {
+				signOutBrowser(resp.Header)
 			}
 			return nil
 		},
