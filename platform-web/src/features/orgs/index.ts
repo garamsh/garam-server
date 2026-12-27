@@ -48,6 +48,7 @@ export {
   readBotDeclaration,
   readDeclarationOn,
   type BotDeclaration,
+  type DeclaredTool,
   type WorkspaceSize,
 } from "./api/declaration";
 export {
