@@ -345,3 +345,77 @@ async fn activation_pins_the_default_the_caller_checked(pool: PgPool) {
     store.activate_pinned(&org, GRANT, 2).await.unwrap();
     assert_eq!(roles(&active(&store, &org).await), [Role::Admin]);
 }
+
+fn forbid(org: &OrgGrn, action: &str) -> Body {
+    let source = format!(r#"forbid (principal, action == Iam::Action::"{action}", resource);"#);
+    Body::guardrail(&Engine::load().unwrap(), org, &source).unwrap()
+}
+
+fn texts(policies: &OrgPolicies) -> Vec<String> {
+    policies
+        .guardrails
+        .iter()
+        .map(|guardrail| format!("{} {guardrail}", guardrail.id()))
+        .collect()
+}
+
+/// One store keeps what it parsed (ADR-0463), and the next read answers
+/// what the rows hold all the same.
+#[sqlx::test(migrations = "../../migrations")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_write_is_answered_by_the_next_read_of_a_store_that_has_parsed(pool: PgPool) {
+    let store = PolicyStore::new(pool);
+    let org = OrgGrn::new(ACME);
+    let kim = "grn:acme/iam/user/kim";
+    let only = |action: &str| {
+        vec![format!(
+            "{GRANT} forbid(\n  principal,\n  action == Iam::Action::\"{action}\",\n  resource\n);"
+        )]
+    };
+    let squeezed = |texts: Vec<String>| -> Vec<String> {
+        texts
+            .into_iter()
+            .map(|text| text.split_whitespace().collect())
+            .collect()
+    };
+    let read = || async { squeezed(texts(&active(&store, &org).await)) };
+    store
+        .create(draft(forbid(&org, "org.invite"), &org))
+        .await
+        .unwrap();
+    store.activate(&org, GRANT).await.unwrap();
+    assert_eq!(read().await, squeezed(only("org.invite")));
+
+    let changed = forbid(&org, "org.member-list");
+    store
+        .append_version(&org, GRANT, &changed, kim)
+        .await
+        .unwrap();
+    store.roll_back(&org, GRANT, 2).await.unwrap();
+    assert_eq!(read().await, squeezed(only("org.member-list")));
+
+    store.deactivate(&org, GRANT).await.unwrap();
+    assert!(read().await.is_empty());
+
+    store.delete(&org, GRANT).await.unwrap();
+    store
+        .create(draft(forbid(&org, "bot.read"), &org))
+        .await
+        .unwrap();
+    store.activate(&org, GRANT).await.unwrap();
+    assert_eq!(read().await, squeezed(only("bot.read")));
+
+    let other = OrgGrn::new(GLOBEX);
+    let theirs = "grn:globex/iam/policy/lee-member";
+    let copy = NewPolicy {
+        grn: theirs,
+        ..draft(forbid(&other, "bot.read"), &other)
+    };
+    store.create(copy).await.unwrap();
+    store.activate(&other, theirs).await.unwrap();
+    let read_of_theirs = texts(&active(&store, &other).await);
+    assert!(
+        read_of_theirs.len() == 1 && read_of_theirs[0].starts_with(theirs),
+        "{read_of_theirs:?}"
+    );
+}

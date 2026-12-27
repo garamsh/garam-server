@@ -8,6 +8,7 @@ mod check;
 mod choices;
 mod error;
 mod link_name;
+mod parsed;
 mod permit_right;
 mod postgres;
 mod step;
