@@ -55,7 +55,7 @@ export default function ConsoleLayout({
                 <main
                   id="main"
                   tabIndex={-1}
-                  className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 has-[[data-fill]]:max-w-none has-[[data-fill]]:p-0 group-has-[[data-top-line]]/console:has-[[data-pinned]]:min-h-0 focus:outline-none"
+                  className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 has-[[data-fill]]:max-w-none has-[[data-fill]]:p-0 has-[[data-wide]]:max-w-none group-has-[[data-top-line]]/console:has-[[data-pinned]]:min-h-0 focus:outline-none"
                 >
                   {children}
                 </main>

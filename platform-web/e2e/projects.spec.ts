@@ -3,14 +3,14 @@ import { expect, holdSession, test } from "./fixtures";
 import { seedMember } from "./seed";
 
 test.describe("projects", () => {
-  test("creates a project from the permissions screen's dialog and lists it", async ({
+  test("creates a project from the members screen's projects tab and lists it", async ({
     page,
     signedIn,
   }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions`);
-    const list = page.getByRole("group", { name: "Projects" });
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/members?tab=projects`);
+    const list = page.getByRole("table");
     await expect(
-      list.getByText(signedIn.projectName, { exact: true }),
+      list.getByRole("link", { name: signedIn.projectName, exact: true }),
     ).toBeVisible();
 
     await expectHydrated(page);
@@ -23,7 +23,18 @@ test.describe("projects", () => {
     await expect(
       page.getByRole("status").getByText("Created Backend."),
     ).toBeVisible();
-    await expect(list.getByText("Backend", { exact: true })).toBeVisible();
+    await expect(
+      list.getByRole("link", { name: "Backend", exact: true }),
+    ).toBeVisible();
+  });
+
+  test("sends the old projects address to the tab", async ({
+    page,
+    signedIn,
+  }) => {
+    const org = `/console/orgs/${signedIn.orgSlug}`;
+    await page.goto(`${org}/projects`);
+    await expect(page).toHaveURL(`${org}/members?tab=projects`);
   });
 
   test("offers a member no create action and still lists", async ({
@@ -32,9 +43,9 @@ test.describe("projects", () => {
     baseURL,
     signedIn,
   }) => {
-    const permissions = `/console/orgs/${signedIn.orgSlug}/permissions`;
+    const projects = `/console/orgs/${signedIn.orgSlug}/members?tab=projects`;
     // The control: the owner is offered the action on the same page.
-    await page.goto(permissions);
+    await page.goto(projects);
     await expect(
       page.getByRole("button", { name: "Create project", exact: true }),
     ).toBeVisible();
@@ -42,12 +53,10 @@ test.describe("projects", () => {
     const member = await seedMember(signedIn);
     await context.clearCookies();
     await holdSession(context, baseURL, member.sessionToken);
-    await page.goto(permissions);
+    await page.goto(projects);
 
     await expect(
-      page
-        .getByRole("group", { name: "Projects" })
-        .getByText(signedIn.projectName, { exact: true }),
+      page.getByRole("link", { name: signedIn.projectName, exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Create project", exact: true }),
@@ -57,8 +66,8 @@ test.describe("projects", () => {
   for (const theme of ["light", "dark"] as const) {
     test(`passes axe in the ${theme} theme`, async ({ page, signedIn }) => {
       await useTheme(page, theme);
-      await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions`);
-      await expect(page.getByRole("group", { name: "Projects" })).toBeVisible();
+      await page.goto(`/console/orgs/${signedIn.orgSlug}/members?tab=projects`);
+      await expect(page.getByRole("table")).toBeVisible();
 
       await expectHydrated(page);
       expect(await axeViolations(page)).toEqual([]);
@@ -69,8 +78,8 @@ test.describe("projects", () => {
     page,
     signedIn,
   }) => {
-    const permissions = `/console/orgs/${signedIn.orgSlug}/permissions`;
-    await page.goto(permissions);
+    const projects = `/console/orgs/${signedIn.orgSlug}/members?tab=projects`;
+    await page.goto(projects);
     await page
       .getByRole("link", { name: signedIn.projectName, exact: true })
       .click();
@@ -117,7 +126,7 @@ test.describe("projects", () => {
     await dialog.getByLabel(/to confirm/).fill("Web");
     await confirm.click();
 
-    await expect(page).toHaveURL(permissions);
+    await expect(page).toHaveURL(projects);
     await expect(page.getByText("Web", { exact: true })).toHaveCount(0);
   });
 });

@@ -70,7 +70,7 @@ export const NEW_ITEM = "new";
 export const CONSOLE_SECTIONS: readonly ConsoleSection[] = [
   { segment: "", label: "nav.home", icon: House },
   {
-    // The list is the permissions screen's; a project keeps its page.
+    // The list is the members screen's; a project keeps its page.
     segment: "projects",
     unlisted: true,
     label: "nav.projects",

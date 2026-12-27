@@ -1,0 +1,101 @@
+import { unstable_rethrow } from "next/navigation";
+import { useMemo } from "react";
+
+import type { PermissionsEnv } from "@garam/design/permissions/env.tsx";
+import type { PermissionsPort } from "@garam/design/permissions/port.ts";
+
+import {
+  activateRule,
+  checkPolicy,
+  createRule,
+  makeRuleVersionCurrent,
+  readRule,
+  readRuleNames,
+  readRules,
+  removeRule,
+  saveRuleVersion,
+  tryPolicy,
+  type PermissionAnswer,
+} from "@/features/orgs/actions";
+import type { MessageKey } from "@/lib/messages";
+import { useTranslator } from "@/lib/messages/locale-context";
+
+/** The data of an answer, or its refusal thrown as words. */
+export async function taken<T>(
+  answer: Promise<PermissionAnswer<T>>,
+): Promise<T> {
+  let found: PermissionAnswer<T>;
+  try {
+    found = await answer;
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error(error);
+    throw new Error("");
+  }
+  if (found.ok) return found.data;
+  throw new Error(found.message);
+}
+
+/** The console's answers to the permissions screens. */
+export const permissionsPort: PermissionsPort = {
+  rules: (org) => taken(readRules(org)),
+  rule: (org, rule) => taken(readRule(org, rule)),
+  names: (org) => taken(readRuleNames(org)),
+  remove: async (org, rule) => {
+    await taken(removeRule(org, rule));
+  },
+  activate: async (org, rule) => {
+    await taken(activateRule(org, rule));
+  },
+  use: async (org, rule, version) => {
+    await taken(makeRuleVersionCurrent(org, rule, version));
+  },
+  ask: (org, of, question) =>
+    tryPolicy(org, {
+      kind: of.effect === "block" ? "guardrail" : "permit",
+      text: of.text,
+      policy: of.rule,
+      ...question,
+    }),
+};
+
+/** What the editor writes through, beside the port. */
+export const ruleWrites = {
+  check: (org: string) => (kind: string, draft: object) =>
+    checkPolicy(org, { kind: kind as "permit" | "guardrail", ...draft }),
+  create: (org: string, draft: Parameters<typeof createRule>[1]) =>
+    taken(createRule(org, draft)),
+  save: (
+    org: string,
+    rule: string,
+    draft: Parameters<typeof saveRuleVersion>[2],
+  ) => taken(saveRuleVersion(org, rule, draft)),
+};
+
+const LABEL = {
+  action: "permissions.action.",
+  key: "permissions.key.",
+  kind: "permissions.kind.",
+} as const;
+
+/** The words of the permissions screens, in the console's catalogue. */
+export function usePermissionsEnv(): PermissionsEnv {
+  const translate = useTranslator();
+  return useMemo(
+    () => ({
+      t: (word, values) =>
+        translate(`permissions.${word}` as MessageKey, values),
+      // An identifier no word is written for is said as it is.
+      label: (what, id) => {
+        const key = `${LABEL[what]}${id}`;
+        const word = translate(key as MessageKey);
+        return word === key ? id : word;
+      },
+      why: (error) =>
+        error instanceof Error && error.message
+          ? error.message
+          : translate("permissions.why.unreachable"),
+    }),
+    [translate],
+  );
+}

@@ -29,3 +29,11 @@ func TestAppSignInSettings_NamesEachProvidersClients(t *testing.T) {
 		assert.Error(t, err)
 	}
 }
+
+// Apple's notices are of who signed in on the web and of who did in the
+// app, and are taken only where garam signs in with Apple.
+func TestAppSignInSettings_TakesApplesNoticesOfBothClients(t *testing.T) {
+	assert.Nil(t, appSignInSettings{googleClientID: "web"}.appleNoticeAudiences())
+	assert.Equal(t, []string{"services"}, appSignInSettings{appleClientID: "services"}.appleNoticeAudiences())
+	assert.Equal(t, []string{"services", "app"}, appSignInSettings{appleClientID: "services", appleAppClientID: "app"}.appleNoticeAudiences())
+}

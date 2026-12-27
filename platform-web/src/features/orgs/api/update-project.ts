@@ -59,6 +59,6 @@ export async function updateProject(
   }
 
   revalidatePath(`/console/orgs/${org}/projects`, "layout");
-  revalidatePath(`/console/orgs/${org}/permissions`);
+  revalidatePath(`/console/orgs/${org}/members`);
   return { status: "saved", name: saved };
 }

@@ -4,6 +4,7 @@ import { getSession } from "@/features/auth";
 import {
   getOrg,
   lookupOrgMembers,
+  lookupProjects,
   personNames,
   readPendingInvitations,
   slugFromGrn,
@@ -13,6 +14,7 @@ import {
 import { formatTime } from "@/lib/format-time";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
+import { checkPermissions } from "@/lib/permission-check";
 
 import { readAdminGate } from "../../../_components/admin-gate";
 import { InactiveButton } from "../../../_components/inactive-button";
@@ -20,8 +22,15 @@ import {
   readMemberChoices,
   readTeamsOfMembers,
 } from "../../../_components/member-choices";
+import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { orgHref } from "../../../_components/navigation";
+import { RefusedRead } from "../../../_components/refused-read";
+import {
+  SettingsEmpty,
+  SettingsPage,
+} from "../../../_components/settings/frame";
 import { SettingsScreen } from "../../../_components/settings/screen";
+import { CreateProjectDialog } from "../projects/_components/create-project-dialog";
 import { InviteDialog } from "./_components/invite-dialog";
 import { MailEveryone } from "./_components/mail-everyone";
 import {
@@ -29,6 +38,9 @@ import {
   type Invitation,
   type Person,
 } from "./_components/members-screen";
+import { MembersTabs, type MembersTab } from "./_components/members-tabs";
+import { ProjectList } from "./_components/project-list";
+import { readProjectRows } from "./_components/read-project-rows";
 
 /** Head metadata for the members route, in the request's language. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -37,12 +49,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Params = {
   params: Promise<{ org: string }>;
-  searchParams: Promise<{ invite?: string }>;
+  searchParams: Promise<{ invite?: string; tab?: string }>;
 };
 
 /**
  * The organization's members (ADR-0116): its people, and for whoever may
- * invite, the invitations still waiting. Bots are Teams' to list. A list
+ * invite, the invitations still waiting; on the second tab, its projects.
+ * Bots are Teams' to list. A list
  * garam refused is said, never shown as empty.
  * The organization is read for itself, so one the caller cannot read
  * answers 404 (ADR-0011).
@@ -54,9 +67,90 @@ export default async function MembersPage({ params, searchParams }: Params) {
   const subject = t("admin.members.subject.members");
   const refused = t("shared.cannotView", { subject });
   const unanswered = t("shared.apiUnreachableBody", { subject });
+  const base = orgHref(org, "members");
+  const tabs = (current: MembersTab, members?: number, projects?: number) => (
+    <MembersTabs
+      label={t("prefs.members")}
+      current={current}
+      tabs={[
+        {
+          value: "members",
+          label: t("prefs.members"),
+          href: base,
+          count: members,
+        },
+        {
+          value: "projects",
+          label: t("projects.title"),
+          href: `${base}?tab=projects`,
+          count: projects,
+        },
+      ]}
+    />
+  );
+
+  // Any member may look at the projects, so this tab stands before the
+  // gate the list of people is behind.
+  if (query.tab === "projects") {
+    const [organization, projects, people, permissions] = await Promise.all([
+      getOrg(org),
+      lookupProjects(org),
+      lookupOrgMembers(org),
+      checkPermissions(org, { project: { action: "iam:project.create" } }),
+    ]);
+    const known = people.status === "ok" ? people.data : undefined;
+    const list = () => {
+      if (
+        organization.status === "unreachable" ||
+        projects.status === "unreachable"
+      ) {
+        return <ApiUnreachable subject={t("projects.subject")} />;
+      }
+      if (projects.status === "forbidden") {
+        return <RefusedRead subject={t("projects.subject")} />;
+      }
+      if (projects.data.length === 0) {
+        return <SettingsEmpty>{t("projects.empty")}</SettingsEmpty>;
+      }
+      return null;
+    };
+    const rows =
+      list() === null && projects.status === "ok"
+        ? await readProjectRows(
+            org,
+            projects.data,
+            known,
+            t("admin.members.noName"),
+          )
+        : undefined;
+    return (
+      <SettingsScreen>
+        <SettingsPage
+          title={t("prefs.members")}
+          action={
+            permissions.get("project") !== "denied" && (
+              <CreateProjectDialog org={org} />
+            )
+          }
+        >
+          {tabs(
+            "projects",
+            known?.length,
+            projects.status === "ok" ? projects.data.length : undefined,
+          )}
+          {rows ? <ProjectList rows={rows} /> : list()}
+        </SettingsPage>
+      </SettingsScreen>
+    );
+  }
+
+  const projects = await lookupProjects(org);
+  const projectCount =
+    projects.status === "ok" ? projects.data.length : undefined;
   const unread = (failure: string, unreachable = false) => (
     <SettingsScreen>
       <MembersScreen
+        tabs={tabs("members", undefined, projectCount)}
         org={org}
         teams={[]}
         failure={failure}
@@ -121,6 +215,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
     return (
       <SettingsScreen>
         <MembersScreen
+          tabs={tabs("members", undefined, projectCount)}
           org={org}
           teams={[]}
           invite={actions}
@@ -189,6 +284,7 @@ export default async function MembersPage({ params, searchParams }: Params) {
   return (
     <SettingsScreen>
       <MembersScreen
+        tabs={tabs("members", persons.length, projectCount)}
         org={org}
         people={persons}
         teams={choices.teams.map((team) => ({

@@ -27,8 +27,9 @@ const SAME = new Set([
   "shell.menu.cowork",
   "shell.cowork.cowork",
   "nav.cowork",
-  // A version number reads the same in both.
-  "permissions.default.target",
+  // Numbers, a name and the marks between them.
+  "permissions.rules.range",
+  "permissions.rules.view.currentValue",
   "audit.versionTo",
   // Only the two slots and the mark between them.
   "audit.action",

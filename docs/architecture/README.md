@@ -3371,7 +3371,7 @@ ADRs:
   — a person's ways to sign in change under a lock of the user's row, a
   session is written only while the way it names is there, and a proven
   sign-in with no account is held; supersedes 0359 on where the hash of
-  a verified address is kept; accepted, built but for Apple's notices
+  a verified address is kept; accepted, built
 - [0455](./adr/0455-a-signed-in-visitor-opens-on-an-organizations-home-and-home-draws-three-groups.md)
   — `/console` opens the caller's only or last organization, and Home
   draws what waits for them, what the bots did and the documents that
