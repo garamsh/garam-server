@@ -962,8 +962,8 @@ const LISTING_ROOM: usize = 3 * 1024 * 1024;
 /// whether or not the answer holds its body. Then, while the answer has
 /// room, each policy gets its body with its choices, and after those
 /// each document's access policy, of which there are as many as pages
-/// and shares, gets its choices alone. A body is never added without the
-/// choices it has, which would say it is written as code.
+/// and shares, gets its choices alone. A body is never added without
+/// the choices it has, which would say it is written as code.
 fn listing(
     engine: &Engine,
     readings: &Readings,

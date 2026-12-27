@@ -201,8 +201,8 @@ pub struct Reading {
 
 /// The readings of stored texts, kept: a list reads every rule of an
 /// organization, and reading one costs far more than looking it up. A
-/// reading is kept under the text itself, so a version written again, or
-/// a policy deleted and created again, is never answered with another
+/// reading is kept under the text itself, so a version written again,
+/// or a policy deleted and created again, is never answered with another
 /// text's reading.
 #[derive(Debug, Default)]
 pub struct Readings {

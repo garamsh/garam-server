@@ -1271,8 +1271,8 @@ async fn the_platform_purges_what_names_an_installation_for_the_actor(pool: PgPo
     );
 }
 
-/// A list and a read answer a rule's choices beside its text (ADR-0427),
-/// and none for a text which choices do not say.
+/// A list and a read answer a rule's choices beside its text
+/// (ADR-0427), and none for a text which choices do not say.
 #[sqlx::test(migrator = "MIGRATIONS")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn a_list_and_a_read_answer_a_rule_as_choices_where_it_is_written_as_them(pool: PgPool) {
