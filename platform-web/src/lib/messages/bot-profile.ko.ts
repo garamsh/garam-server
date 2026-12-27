@@ -19,7 +19,7 @@ export const botProfileKo: Record<keyof typeof botProfileEn, string> = {
   "botProfile.missing.cluster": "조직 클러스터의 봇",
   "botProfile.missing.registered": "구성원이 등록한 봇",
   "bots.name": "이름",
-  "bots.state": "상태",
+  "bots.state": "하는 일",
   "bots.ai": "AI",
   "bots.where": "실행 위치",
   "bots.works": "{name}의 하는 일 {count}개 펼치기",

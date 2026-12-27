@@ -128,6 +128,11 @@ function renderAgent(tab?: string, agent = BOT) {
   );
 }
 
+/** The header's name and the line under it: the state and the place. */
+function header() {
+  return screen.getByRole("heading", { level: 1 }).parentElement!;
+}
+
 describe("the page of a declared bot no report names", () => {
   it("opens on its settings tab, with its state and place and nothing a report would say", async () => {
     serveDeclared();
@@ -136,18 +141,42 @@ describe("the page of a declared bot no report names", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "g10-bot" }),
     ).toBeVisible();
-    expect(screen.getByRole("tab", { name: "Edit settings" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    const status = screen.getByRole("region", { name: "Status" });
-    expect(status).toHaveTextContent("No report yet");
-    expect(status).toHaveTextContent("Lab cluster");
+    expect(header()).toHaveTextContent("No report yet");
+    expect(header()).toHaveTextContent("Lab cluster");
     expect(screen.queryByRole("tab", { name: "Execution" })).toBeNull();
     expect(screen.queryByText("Generation")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "More actions for g10-bot" }),
     ).toBeNull();
+  });
+
+  it("offers a message to the bot, and states its model on the overview", async () => {
+    serveDeclared();
+    await renderAgent();
+
+    expect(screen.getByRole("link", { name: "Message" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/chat"),
+    );
+    expect(screen.getByRole("region", { name: "Model" })).toHaveTextContent(
+      "Claude Code’s own",
+    );
+  });
+
+  it("offers no message where iam:chat.post is denied", async () => {
+    serveDeclared();
+    server.use(
+      answerPermissionChecks((action) =>
+        action === "iam:chat.post" ? "deny" : "allow",
+      ),
+    );
+    await renderAgent();
+
+    expect(screen.queryByRole("link", { name: "Message" })).toBeNull();
   });
 
   it("says the cluster has no model route for a bot that signs in with a key", async () => {
@@ -173,7 +202,7 @@ describe("the page of a declared bot no report names", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "g10-bot" }),
     ).toBeVisible();
-    expect(screen.queryByRole("tab", { name: "Edit settings" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Settings" })).toBeNull();
   });
 
   it("answers 404 where neither list names the identifier", async () => {
@@ -210,9 +239,9 @@ describe("the page of a declared bot no report names", () => {
       serveOutcome(outcome);
       await renderAgent();
 
+      expect(header()).toHaveTextContent("Setup failed");
+      expect(header()).not.toHaveTextContent("No report yet");
       const status = screen.getByRole("region", { name: "Status" });
-      expect(status).toHaveTextContent("Setup failed");
-      expect(status).not.toHaveTextContent("No report yet");
       const said = within(status).getByText(
         "the ownership marker is malformed",
       );
@@ -273,11 +302,41 @@ describe("the page of a declared bot no report names", () => {
     serveRunning("True", "Running", "The runtime reports the bot running.");
     await renderAgent();
 
-    const card = screen.getByRole("region", { name: "Status" });
-    expect(card).toHaveTextContent("On");
-    expect(card).not.toHaveTextContent("Offline");
-    expect(card).toHaveTextContent("Running on Lab cluster.");
-    expect(card).not.toHaveTextContent("Setup applied");
+    expect(header()).toHaveTextContent("On");
+    expect(header()).toHaveTextContent("Lab cluster");
+    expect(header()).not.toHaveTextContent("Offline");
+    expect(header()).not.toHaveTextContent("Setup applied");
+    // A working bot has nothing more to be told.
+    expect(screen.queryByRole("region", { name: "Status" })).toBeNull();
+  });
+
+  it("says nothing of a model route for a working bot", async () => {
+    serveRunning("True", "Running", "The runtime reports the bot running.");
+    // Signs in with a key, and the cluster reports no route.
+    server.use(
+      http.get(`${PLACE}/declarations/${BOT}`, () =>
+        HttpResponse.json({
+          id: BOT,
+          instance: "grn:acme/iam/instance/i-1a2b3c",
+          generation: 3,
+          object: {
+            kind: "Bot",
+            metadata: { namespace: "org-acme", name: "g10-bot" },
+            spec: { agent: { harness: "claude-code", auth: "apiKey" } },
+          },
+          createdAt: "2026-12-17T00:00:00Z",
+          updatedAt: "2026-12-17T00:00:00Z",
+        }),
+      ),
+    );
+    await renderAgent();
+
+    expect(header()).toHaveTextContent("On");
+    // The settings form words its own; this is the status card's.
+    expect(
+      screen.queryByText("No model route for claude-code on Lab cluster."),
+    ).toBeNull();
+    expect(screen.queryByRole("region", { name: "Status" })).toBeNull();
   });
 
   it.each([
@@ -291,8 +350,8 @@ describe("the page of a declared bot no report names", () => {
       serveRunning("False", reason, message);
       await renderAgent();
 
+      expect(header()).toHaveTextContent(label);
       const card = screen.getByRole("region", { name: "Status" });
-      expect(card).toHaveTextContent(label);
       const said = within(card).getByText(`${reason}: ${message}`);
       expect(said.closest("details")).not.toHaveAttribute("open");
     },
@@ -302,9 +361,8 @@ describe("the page of a declared bot no report names", () => {
     serveRunning("True", "Running", "The runtime reports the bot running.", 2);
     await renderAgent();
 
-    const card = screen.getByRole("region", { name: "Status" });
-    expect(card).toHaveTextContent("Setup applied");
-    expect(card).not.toHaveTextContent(/\bOn\b/);
+    expect(header()).toHaveTextContent("Setup applied");
+    expect(header()).not.toHaveTextContent(/\bOn\b/);
   });
 
   it("ignores a refusal of an earlier generation", async () => {
@@ -312,9 +370,8 @@ describe("the page of a declared bot no report names", () => {
     serveOutcome("conflict", 0);
     await renderAgent();
 
-    const status = screen.getByRole("region", { name: "Status" });
-    expect(status).toHaveTextContent("No report yet");
-    expect(status).not.toHaveTextContent("ownership marker");
+    expect(header()).toHaveTextContent("No report yet");
+    expect(screen.queryByText(/ownership marker/)).toBeNull();
   });
 
   it.each([403, 500])(
@@ -326,9 +383,7 @@ describe("the page of a declared bot no report names", () => {
       );
       await renderAgent();
 
-      expect(screen.getByRole("region", { name: "Status" })).toHaveTextContent(
-        "No report yet",
-      );
+      expect(header()).toHaveTextContent("No report yet");
     },
   );
 
@@ -337,10 +392,10 @@ describe("the page of a declared bot no report names", () => {
     serveOutcome("applied");
     await renderAgent();
 
+    expect(header()).toHaveTextContent("Setup applied");
+    expect(header()).not.toHaveTextContent("No report yet");
     const status = screen.getByRole("region", { name: "Status" });
-    expect(status).toHaveTextContent("Setup applied");
     expect(status).toHaveTextContent("Lab cluster applied this bot's setup.");
-    expect(status).not.toHaveTextContent("No report yet");
     expect(status).not.toHaveTextContent("ownership marker");
   });
 
@@ -370,9 +425,10 @@ describe("the page of a declared bot no report names", () => {
       serveEarlierPlace(answer);
       await renderAgent("settings");
 
-      expect(
-        screen.getByRole("tab", { name: "Edit settings" }),
-      ).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
       expect(screen.getByLabelText("Engine")).toHaveValue("claude-code");
     },
   );
@@ -391,9 +447,10 @@ describe("the page of a declared bot no report names", () => {
       );
       await renderAgent("settings");
 
-      expect(
-        screen.getByRole("tab", { name: "Edit settings" }),
-      ).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
       expect(screen.getByRole("tabpanel")).toHaveTextContent(said);
     },
   );

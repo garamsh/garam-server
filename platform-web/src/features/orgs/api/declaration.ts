@@ -21,6 +21,8 @@ export type BotDeclaration = {
   installation: string;
   instance: string;
   generation: number;
+  /** What the bot does in the organization, as it was declared. */
+  role?: string;
   harness?: string;
   auth?: "apiKey" | "subscription";
   model?: string;
@@ -121,6 +123,13 @@ const Reached = z.object({
     .catch([]),
   secrets: z.array(z.string().catch("")).catch([]),
 });
+
+const Persona = z.object({ persona: z.object({ role: z.string() }) });
+
+function role(spec: unknown) {
+  const read = Persona.safeParse(spec);
+  return read.success ? { role: read.data.persona.role } : {};
+}
 
 function reached(spec: unknown) {
   const read = z.object({ permissions: Reached }).safeParse(spec);
@@ -223,6 +232,7 @@ function editable(
     instance,
     generation,
     ...agent,
+    ...role(object.spec),
     ...reached(object.spec),
     ...(template ? { size: template.resources ?? {} } : {}),
   };
