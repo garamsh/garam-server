@@ -4,8 +4,8 @@
 -- which is what the token reads.
 --
 -- What this does to stored rows: nothing. The table is new, and the
--- column added is null in every envelope that waits, so none of those is
--- read with a token.
+-- column added is null in every envelope that waits, so none of those
+-- is read with a token.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE remote_envelopes ADD COLUMN woken_at timestamptz;

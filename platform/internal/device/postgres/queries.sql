@@ -350,8 +350,8 @@ ON CONFLICT (owner_grn, device_id) DO UPDATE SET token_hash = excluded.token_has
 RETURNING expires_at;
 
 -- Counts one read with a token, where the token has not ended, the
--- session of its phone can still be used and its account is not closing.
--- The count stops one past the bound.
+-- session of its phone can still be used and its account is not
+-- closing. The count stops one past the bound.
 -- name: CountRead :one
 UPDATE remote_reader_tokens t SET
     window_at = CASE WHEN t.window_at > now() - interval '1 minute' THEN t.window_at ELSE now() END,

@@ -10,8 +10,8 @@ import (
 	"github.com/garamsh/garam/lib/remote"
 )
 
-// A reader token is what a phone's notification extension reads with: it
-// reads what the phone was to be woken for and opens nothing else.
+// A reader token is what a phone's notification extension reads with:
+// it reads what the phone was to be woken for and opens nothing else.
 const (
 	// ReaderPrefix keeps one from being taken for any other token.
 	ReaderPrefix = "grm_reader_"

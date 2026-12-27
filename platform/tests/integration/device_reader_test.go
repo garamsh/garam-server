@@ -151,7 +151,8 @@ func TestDeviceReader_IsAPhonesOwnSessionToOpen(t *testing.T) {
 	assert.NotContains(t, logged.String(), strings.TrimPrefix(opened.Token, "grm_reader_"))
 }
 
-// A token is kept only while the session that asks is still the phone's.
+// A token is kept only while the session that asks is still the
+// phone's.
 func TestDeviceReader_ASessionThatIsNoLongerThePhonesKeepsNone(t *testing.T) {
 	r := newReaderStack(t)
 	var pcs string

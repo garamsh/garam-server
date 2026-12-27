@@ -271,8 +271,8 @@ func TestAccountErasing_IsNotSignedInTo(t *testing.T) {
 // TestAccountClosing_ReachesNoOtherRoute calls every operation of the
 // specification with the session of an account being deleted: each that
 // takes a session refuses it as closing, but the three on the deletion and
-// signing out. What a bot alone calls finds no credential of a bot, and a
-// phone's notification extension no reader token. The
+// signing out. What a bot alone calls finds no credential of a bot, and
+// a phone's notification extension no reader token. The
 // two of userinfo are the issuer's, whose tests hold them.
 func TestAccountClosing_ReachesNoOtherRoute(t *testing.T) {
 	f, _, slug := newReadCheckFixture(t)

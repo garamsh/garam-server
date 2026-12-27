@@ -186,8 +186,8 @@ type CountReadRow struct {
 }
 
 // Counts one read with a token, where the token has not ended, the
-// session of its phone can still be used and its account is not closing.
-// The count stops one past the bound.
+// session of its phone can still be used and its account is not
+// closing. The count stops one past the bound.
 func (q *Queries) CountRead(ctx context.Context, arg CountReadParams) (CountReadRow, error) {
 	row := q.db.QueryRow(ctx, countRead, arg.Most, arg.TokenHash)
 	var i CountReadRow
