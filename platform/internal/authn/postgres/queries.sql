@@ -206,19 +206,28 @@ DELETE FROM password_credentials p WHERE p.user_grn = @user_grn
 -- way is gone, so each sees what was made while it was being taken. An
 -- approval comes first: a device that redeems it meanwhile is waited for,
 -- and its session ended after. A session is ended by its sign-in, and
--- what a web client opened from it goes with it.
+-- what a web client opened from it goes with it. With until, what was
+-- signed in to later stays.
 -- name: EndApprovalsOfWay :exec
 DELETE FROM device_authorizations
-WHERE user_grn = @user_grn AND (signed_in_by IS NULL OR signed_in_by = @kind::text);
+WHERE user_grn = @user_grn AND (signed_in_by IS NULL OR signed_in_by = @kind::text)
+  AND (sqlc.narg('until')::timestamptz IS NULL OR decided_at <= sqlc.narg('until'));
 
 -- name: EndSessionsOfWay :exec
 DELETE FROM sessions
 WHERE user_grn = @user_grn AND signed_in_from IS NULL
-  AND (signed_in_by IS NULL OR signed_in_by = @kind::text);
+  AND (signed_in_by IS NULL OR signed_in_by = @kind::text)
+  AND (sqlc.narg('until')::timestamptz IS NULL OR coalesce(authenticated_at, created_at) <= sqlc.narg('until'));
 
 -- Preview sessions name the user and no sign-in, so all of them go.
 -- name: EndPreviews :exec
-DELETE FROM preview_sessions WHERE user_grn = $1;
+DELETE FROM preview_sessions
+WHERE user_grn = @user_grn AND (sqlc.narg('until')::timestamptz IS NULL OR created_at <= sqlc.narg('until'));
+
+-- What was proven by a way up to a time and still waits for its person.
+-- name: DropHeldOfWay :exec
+DELETE FROM held_sign_ins WHERE kind = @kind AND value_hash = @value_hash
+  AND expires_at - make_interval(secs => @ttl_seconds::float8) <= @until::timestamptz;
 
 -- name: RecordSignInChange :exec
 INSERT INTO audit_account_events (subject_grn, change, sign_in_kind)

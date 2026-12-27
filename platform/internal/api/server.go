@@ -90,7 +90,10 @@ type Server struct {
 	// appTokens verifies a provider's ID token at the app's sign-in, by
 	// provider name.
 	appTokens map[string]*authn.AppTokens
-	accounts  account.Store
+	// appleNotices reads what Apple tells of a person's Apple Account, nil
+	// where garam does not sign in with Apple.
+	appleNotices *authn.AppleNotices
+	accounts     account.Store
 	// accountDeletion takes requests to delete an account; false refuses
 	// them, and still keeps an account whose deletion was asked for.
 	accountDeletion bool
