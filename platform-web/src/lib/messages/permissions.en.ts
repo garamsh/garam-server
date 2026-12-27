@@ -5,6 +5,7 @@ export const permissionsEn = {
   "permissions.subject": "this organization's policies",
   "permissions.create": "Create policy",
   "permissions.empty": "No policies",
+  "permissions.managedNote": "Made by sharing, members, bots and connectors",
   "permissions.col.kind": "Kind",
   "permissions.col.defaultVersion": "Default version",
   "permissions.kind.role-link": "Role link",

@@ -94,7 +94,7 @@ describe("permissions page", () => {
 
     const rules = screen.getByRole("group", { name: "Permission rules" });
     const fold = within(rules).getByRole("button", {
-      name: /Rules made by sharing/,
+      name: /Rules made automatically/,
     });
     expect(fold).toHaveTextContent("2");
     expect(screen.getByRole("link", { name: "Admins" })).toBeInTheDocument();
@@ -103,6 +103,9 @@ describe("permissions page", () => {
       screen.getByRole("heading", { name: /Permission rules/ }),
     ).toHaveTextContent(/1$/);
     await userEvent.click(fold);
+    expect(
+      screen.getByText("Made by sharing, members, bots and connectors"),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Shared" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Later" })).toBeInTheDocument();
   });
