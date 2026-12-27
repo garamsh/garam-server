@@ -33,11 +33,6 @@ const (
 	remoteDevicesPerPage = 100
 )
 
-// errNotAnApps refuses a browser's session what only an app's does: an
-// app's is bound to a key.
-var errNotAnApps = errorx.New(errorx.KindPermissionDenied,
-	"only an app signed in on a computer or a phone does this")
-
 var errNotRemoteSession = errorx.New(errorx.KindPermissionDenied,
 	"a person's devices are reached from their browser or one of their apps")
 
@@ -108,14 +103,15 @@ func (m withoutRemote) HandleFunc(pattern string, handler func(http.ResponseWrit
 }
 
 // remoteSession is the person and the session a route of their devices
-// acts for: a browser's session, or one of an app, which is bound to a
-// key. A CLI's is neither.
+// acts for: a browser's session, the chat's, or one of an app, which is
+// bound to a key. A CLI's is none of them.
 func (s *Server) remoteSession(r *http.Request) (signedIn, error) {
-	current, err := s.currentSession(r)
+	current, err := s.sessionBy(r, s.sessions.GetWithChat)
 	if err != nil {
 		return signedIn{}, err
 	}
-	if current.session.Kind != authn.SessionBrowser && current.session.Key == "" {
+	if current.session.Kind != authn.SessionBrowser && current.session.Kind != authn.SessionChat &&
+		current.session.Key == "" {
 		return signedIn{}, errNotRemoteSession
 	}
 	return current, nil
@@ -237,7 +233,7 @@ func (s *Server) BeginMyRemoteList(w http.ResponseWriter, r *http.Request) {
 	}
 	// A list's first device is an app's.
 	if current.session.Key == "" {
-		writeError(w, errNotAnApps)
+		writeError(w, device.ErrNotAnApps)
 		return
 	}
 	var body apigen.RemoteListBegin

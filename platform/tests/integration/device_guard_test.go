@@ -219,7 +219,8 @@ func TestDeviceRemoval_WhatComesMeanwhileWaitsForIt(t *testing.T) {
 		"a session claim": func(t *testing.T, w talk, session string) func() error {
 			claim := w.phone.claim(t, session)
 			return func() error {
-				_, err := w.service.Claim(context.Background(), w.ada, session, claim)
+				_, err := w.service.Claim(context.Background(), w.ada,
+					device.Claimant{Session: session, App: true}, claim)
 				assert.ErrorIs(t, err, remote.ErrDeviceUnknown)
 				return nil
 			}

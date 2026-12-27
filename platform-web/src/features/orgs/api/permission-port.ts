@@ -263,6 +263,39 @@ export async function makeRuleVersionCurrent(
   });
 }
 
+/** Stops using a rule, which is a draft again and decides nothing. */
+export async function stopRule(
+  org: string,
+  rule: string,
+): Promise<PermissionAnswer<null>> {
+  return answer(async () => {
+    await garamFetchAuthenticated(
+      `${policyPath(org, rule)}/deactivate`,
+      z.unknown(),
+      post(),
+    );
+    changed(org);
+    return null;
+  });
+}
+
+/** Gives a rule another name; what it decides stays. */
+export async function renameRule(
+  org: string,
+  rule: string,
+  name: string,
+): Promise<PermissionAnswer<null>> {
+  return answer(async () => {
+    await garamFetchAuthenticated(policyPath(org, rule), z.unknown(), {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name } satisfies Schemas["IamPolicyRename"]),
+    });
+    changed(org);
+    return null;
+  });
+}
+
 /** Creates a rule, which is stored as a draft and decides nothing. */
 export async function createRule(
   org: string,

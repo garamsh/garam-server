@@ -26,6 +26,8 @@ const UserParser = parserFor<User>()(
     grn: z.string(),
     nickname: z.string(),
     hasPassword: z.boolean().optional(),
+    photo: z.string().optional(),
+    photoUploads: z.boolean().optional(),
     signInChanges: z
       .array(
         z.object({

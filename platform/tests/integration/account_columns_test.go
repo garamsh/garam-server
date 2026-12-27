@@ -71,9 +71,11 @@ remote_list_entries: owner_grn hash document signature
 remote_lists: owner_grn list_id hash
 remote_streams: owner_grn device_id
 sessions: user_grn token_hash kind name refresh_hash cnf_jkt device_name
+    previous_refresh_hash
 sign_in_addresses: user_grn address_hash
 sign_in_grants: sealed_token
 team_mail: writer_grn for_grn holder_grn via_contact
+user_photos: user_grn photo_key
 user_sign_ins: user_grn kind value_hash address_hash
 users: grn nickname preferences policies
 webhook_requests: signature event_sealed body_sealed
@@ -329,4 +331,5 @@ store_order_messages: side kind
 store_orders: maker_org_grn product_name for_kind state deleted_maker
 team_mail: id org_grn team_grn direction in_reply_to received via_grn
 webhooks: automation
+user_photos: id
 `

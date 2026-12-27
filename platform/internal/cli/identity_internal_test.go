@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,7 +29,7 @@ func TestIdentityIssuer_RefusesTwoIssuersThatDiffer(t *testing.T) {
 	t.Setenv(string(envPolicyTokenIssuer), "https://other.test/api")
 	_, err := identityIssuer(nil, logger)
 	require.Error(t, err)
-	assert.Equal(t, errorx.KindInvalidArgument, errorx.KindOf(err))
+	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument))
 	assert.Contains(t, err.Error(), string(envPolicyTokenIssuer))
 
 	t.Setenv(string(envPolicyTokenIssuer), "https://garam.test/api")
@@ -121,4 +122,20 @@ func TestConsoleOrigin(t *testing.T) {
 			assert.Equal(t, tt.origin, got)
 		})
 	}
+}
+
+// TestCheckChatSessionTTL holds ADR-0460 decision 2: a chat client is
+// served only where sessions live under 30 days.
+func TestCheckChatSessionTTL(t *testing.T) {
+	const day = 24 * time.Hour
+	t.Setenv(string(envIdentityClients),
+		`[{"id":"chat","kind":"chat","redirectUris":["https://chat.garam.test/auth/callback"]}]`)
+	require.NoError(t, checkChatSessionTTL(30*day-time.Second))
+	err := checkChatSessionTTL(30 * day)
+	require.Error(t, err)
+	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument))
+
+	t.Setenv(string(envIdentityClients),
+		`[{"id":"console","kind":"web","redirectUris":["https://console.garam.test/auth/callback"]}]`)
+	require.NoError(t, checkChatSessionTTL(90*day))
 }

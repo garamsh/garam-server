@@ -188,7 +188,17 @@ function EditRule({ org, rule }: { org: string; rule: string }) {
   const check = useMemo(() => ruleWrites.check(org), [org]);
   const ask = useAsk(org, rule);
   const saving = useSaving(async (draft) => {
-    await ruleWrites.save(org, rule, draft);
+    const detail = read.data;
+    const body = detail?.versions.find(
+      (one) => one.version === detail.current,
+    )?.body;
+    if (!detail || body?.kind !== "text") return;
+    await ruleWrites.edit(
+      org,
+      rule,
+      { name: detail.rule.name, text: body.text },
+      draft,
+    );
     to.rule(rule);
   });
   const translate = useTranslator();
@@ -206,6 +216,7 @@ function EditRule({ org, rule }: { org: string; rule: string }) {
       names={detail.names}
       check={check}
       ask={ask}
+      renamable
       rule={{
         name: detail.rule.name,
         effect: detail.rule.effect,

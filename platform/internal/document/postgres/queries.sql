@@ -1287,3 +1287,8 @@ SELECT id, draft_key, key_version FROM cowork_draft_keys WHERE org_grn = $1 AND 
 INSERT INTO cowork_draft_keys (id, org_grn, user_grn, draft_key, key_version)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (org_grn, user_grn) DO NOTHING;
+
+-- UnknownPhotos are those of the named photos that have no row.
+-- name: UnknownPhotos :many
+SELECT named.id::text AS id FROM unnest(sqlc.arg('ids')::text[]) AS named(id)
+WHERE NOT EXISTS (SELECT 1 FROM user_photos p WHERE p.id = named.id);

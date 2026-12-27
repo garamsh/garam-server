@@ -109,6 +109,27 @@ func registeredClients() ([]identity.Client, error) {
 	return clients, nil
 }
 
+// maxChatSessionTTL is the sessions' lifetime at and above which no
+// chat client is served: the key a browser holds for chat is taken
+// back with its session, and ADR 0460 has that happen inside 30 days.
+const maxChatSessionTTL = 30 * 24 * time.Hour
+
+// checkChatSessionTTL refuses a chat client registered beside a
+// session lifetime of maxChatSessionTTL or more (ADR 0460).
+func checkChatSessionTTL(ttl time.Duration) error {
+	clients, err := registeredClients()
+	if err != nil {
+		return err
+	}
+	for _, c := range clients {
+		if c.Kind == identity.ClientChat && ttl >= maxChatSessionTTL {
+			return errorx.New(errorx.KindInvalidArgument, string(envSessionTTL)+
+				" is 30 days or more, which no chat client of "+string(envIdentityClients)+" is served with")
+		}
+	}
+	return nil
+}
+
 // consoleClientID is the id the console is registered under, as the
 // chart and the local stack write it.
 const consoleClientID = "console"

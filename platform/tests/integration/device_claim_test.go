@@ -61,7 +61,7 @@ func TestDeviceClaim_ASessionIsOneDevicesByItsOwnSignature(t *testing.T) {
 
 	refused := func(session string, claim remote.Signed, want error) {
 		t.Helper()
-		_, err := service.Claim(ctx, ada, session, claim)
+		_, err := service.Claim(ctx, ada, device.Claimant{Session: session, App: true}, claim)
 		assert.ErrorIs(t, err, want)
 	}
 	refused(other, phone.claim(t, one), remote.ErrClaim)
@@ -70,23 +70,23 @@ func TestDeviceClaim_ASessionIsOneDevicesByItsOwnSignature(t *testing.T) {
 	refused(one, forged, remote.ErrSignature)
 	refused(bobs, phone.claim(t, bobs), remote.ErrClaim)
 	refused("not-a-session", phone.claim(t, "not-a-session"), remote.ErrClaim)
-	_, err := service.Claim(ctx, bob, bobs, phone.claim(t, bobs))
+	_, err := service.Claim(ctx, bob, device.Claimant{Session: bobs, App: true}, phone.claim(t, bobs))
 	assert.ErrorIs(t, err, device.ErrNoList, "another person")
 	assert.Empty(t, claimed(t, p, phoneID))
 
-	id, err := service.Claim(ctx, ada, one, phone.claim(t, one))
+	id, err := service.Claim(ctx, ada, device.Claimant{Session: one, App: true}, phone.claim(t, one))
 	require.NoError(t, err)
 	assert.Equal(t, phoneID, id)
 	assert.Equal(t, []string{one}, claimed(t, p, phoneID))
 
-	_, err = service.Claim(ctx, ada, other, phone.claim(t, other))
+	_, err = service.Claim(ctx, ada, device.Claimant{Session: other, App: true}, phone.claim(t, other))
 	require.NoError(t, err)
 	assert.Equal(t, []string{other}, claimed(t, p, phoneID), "the newest claim holds")
 	refused(other, pc.claim(t, other), device.ErrOtherDevice)
 	refused(one, pc.claim(t, one), device.ErrOtherDevice)
 	assert.Empty(t, claimed(t, p, pcID), "a session is one device's")
 
-	_, err = service.Claim(ctx, ada, one, phone.claim(t, one))
+	_, err = service.Claim(ctx, ada, device.Claimant{Session: one, App: true}, phone.claim(t, one))
 	require.NoError(t, err)
 	removes, err := list.SignRemove(phoneID, 1_800_000_000_002, pcID, pc.approval)
 	require.NoError(t, err)

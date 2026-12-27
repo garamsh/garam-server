@@ -90,13 +90,15 @@ garam-server holds.
 - Where the switch is off, the routes are not registered, so their paths
   answer as any that does not exist. The routes are those of garam's
   `api/openapi.yaml`, which is authoritative for them.
-- A person's browser session, or an app's, which is bound to a key,
-  reaches them. A CLI session does not.
+- A person's browser session, their chat's, or an app's, which is bound
+  to a key, reaches them. A CLI session does not.
 - A route that speaks for a device takes the device the calling session
   claimed, never one the request names alone. The session of a list's
   first device claims it as the list begins.
 - A list is begun, and a device that is no browser claimed, by an app's
-  session alone. An approval is begun by the
+  session alone. A browser's device is claimed by a chat session alone,
+  which claims no other, so that a script in the console cannot act as
+  the browser. An approval is begun by the
   session of a listed device that is no browser.
 - A list takes another's place only within the time that counts as a
   fresh sign-in. An app's session is signed in when its person was, which
@@ -119,9 +121,9 @@ garam-server holds.
   asked meanwhile is sent when they have passed, where it still waits.
   Apple and Google are each off until the deployment configures them
   ([ADR-0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)).
-- Decided and not built: an approved browser reaches these routes by a
-  session of kind `chat`, which no other route reads, from an origin
-  that `garam chat` serves
+- An approved browser reaches these routes by a session of kind `chat`
+  ([sign-in.md](./sign-in.md)). Decided and not built: the origin apart
+  from the console's that `garam chat` serves
   ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
 
 ## Rationale

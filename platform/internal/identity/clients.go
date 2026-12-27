@@ -21,6 +21,9 @@ const (
 	// addresses that match on any port (RFC 8252 §7.3), and a code opens
 	// it a session of the CLI's kind with a refresh token.
 	ClientNative ClientKind = "native"
+	// ClientChat is the server of the chat's origin (ADR-0460): a web
+	// client whose session is of the chat's kind.
+	ClientChat ClientKind = "chat"
 )
 
 // Client is one public client a deployment registered in
@@ -61,8 +64,8 @@ func ParseClients(raw []byte) ([]Client, error) {
 			return nil, errorx.New(errorx.KindInvalidArgument, "clients: "+c.ID+" is registered twice")
 		}
 		seen[c.ID] = true
-		if c.Kind != ClientWeb && c.Kind != ClientNative {
-			return nil, errorx.New(errorx.KindInvalidArgument, "clients: "+c.ID+"'s kind is web or native")
+		if c.Kind != ClientWeb && c.Kind != ClientNative && c.Kind != ClientChat {
+			return nil, errorx.New(errorx.KindInvalidArgument, "clients: "+c.ID+"'s kind is web, native or chat")
 		}
 		if c.InApp && c.Kind != ClientNative {
 			return nil, errorx.New(errorx.KindInvalidArgument, "clients: "+c.ID+" is inApp and not native")
@@ -92,7 +95,7 @@ func registrable(kind ClientKind, uri string) bool {
 	}
 	host := u.Hostname()
 	switch kind {
-	case ClientWeb:
+	case ClientWeb, ClientChat:
 		return u.Scheme == "https" || (u.Scheme == "http" && localhostName(host))
 	case ClientNative:
 		return u.Scheme == "http" && loopback(host)

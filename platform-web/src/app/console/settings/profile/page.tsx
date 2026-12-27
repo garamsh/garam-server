@@ -6,6 +6,7 @@ import {
   getSession,
   listMySessions,
   listMySignIns,
+  listProviders,
   lookupMyDeletion,
   signedInJustNow,
   type Session,
@@ -71,10 +72,11 @@ export default async function ProfilePage({ searchParams }: Props) {
   const asked = (await searchParams).delete === "1";
   const t = translator(await readLocale());
   const orgs = readOrgs();
-  const [read, session, ways, list] = await Promise.all([
+  const [read, session, ways, providers, list] = await Promise.all([
     listMySessions(),
     getSession(),
     listMySignIns(),
+    listProviders(),
     orgs,
   ]);
   const user = session.status === "signed-in" ? session.user : undefined;
@@ -83,11 +85,14 @@ export default async function ProfilePage({ searchParams }: Props) {
     <SettingsScreen>
       <ProfileScreen
         name={user?.nickname}
-        organizations={list?.map((org) => org.name)}
+        organizations={list?.map((org) => ({ id: org.grn, name: org.name }))}
         ways={ways}
+        providers={providers}
         methods={siteUrl(SIGN_IN_METHODS_PATH)}
         sessions={sessions}
         hasPassword={user?.hasPassword === true}
+        photo={user?.photo}
+        photoUploads={user?.photoUploads === true}
         closing={
           env.GARAM_ACCOUNT_DELETION
             ? sessions && (

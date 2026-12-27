@@ -1,15 +1,15 @@
 "use client";
 
 import { XIcon } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 
 import { Button } from "@garam/design/ui/button";
 
 import type { SignInChange } from "@/features/auth";
-import type { Locale } from "@/lib/locale";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 import { CHANGES_CLOSED_COOKIE, closedValue } from "@/lib/sign-in-changes";
 
+import { useDay } from "./use-day";
 import { wayName } from "./way-name";
 
 // Longer than garam tells of a change.
@@ -86,29 +86,4 @@ export function SignInNotice({
 
 function keepClosed(ids: readonly string[]) {
   document.cookie = `${CHANGES_CLOSED_COOKIE}=${closedValue(ids)}; Path=/console; Max-Age=${CLOSED_SECONDS}; SameSite=Lax`;
-}
-
-/** The reader's zone never changes under a mounted page. */
-function subscribe() {
-  return () => {};
-}
-
-/**
- * The day of `at` in the reader's zone. The server does not know the
- * zone, so it writes the day in UTC until the browser hydrates.
- */
-function useDay(at: string | undefined, locale: Locale): string {
-  const day = (timeZone?: string) =>
-    at === undefined
-      ? ""
-      : new Intl.DateTimeFormat(locale, {
-          month: "long",
-          day: "numeric",
-          timeZone,
-        }).format(new Date(at));
-  return useSyncExternalStore(
-    subscribe,
-    () => day(),
-    () => day("UTC"),
-  );
 }

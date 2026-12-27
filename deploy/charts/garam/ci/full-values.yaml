@@ -78,6 +78,7 @@ api:
   emailSignUp: true
   accountDeletion: true
   remoteDevices: true
+  photoUploads: true
   defaultBotEngine: codex
   google:
     clientId: "0000000000-ci.apps.googleusercontent.com"

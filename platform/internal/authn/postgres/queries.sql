@@ -52,11 +52,19 @@ SELECT @token_hash, @user_grn, @created_at, @expires_at, 'cli', sqlc.arg('name')
 WHERE sqlc.narg('signed_in_by')::text IS NULL OR EXISTS (SELECT 1 FROM way);
 
 -- name: RefreshDeviceSession :one
+-- A refresh keeps the token it spent for a minute, for the device whose
+-- answer was lost. Presented again it is taken once more, and the pair
+-- that answer carried dies; a next token already spent has moved
+-- previous_refresh_hash past it.
 UPDATE sessions
 SET token_hash = sqlc.arg('token_hash'), expires_at = sqlc.arg('expires_at'),
     refresh_hash = sqlc.arg('next_refresh_hash'), refresh_expires_at = sqlc.arg('refresh_expires_at'),
+    previous_refresh_hash = CASE WHEN refresh_hash = sqlc.arg('refresh_hash') THEN refresh_hash END,
+    previous_refresh_until = CASE WHEN refresh_hash = sqlc.arg('refresh_hash') THEN now() + interval '1 minute' END,
     last_used_at = now()
-WHERE refresh_hash = sqlc.arg('refresh_hash') AND refresh_expires_at > now() AND kind = 'cli'
+WHERE (refresh_hash = sqlc.arg('refresh_hash')
+       OR (previous_refresh_hash = sqlc.arg('refresh_hash') AND previous_refresh_until > now()))
+  AND refresh_expires_at > now() AND kind = 'cli'
   AND cnf_jkt = sqlc.arg('cnf_jkt') AND name = sqlc.arg('name')
   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sessions.user_grn AND u.deletion_requested_at IS NOT NULL)
 RETURNING *;
@@ -87,7 +95,7 @@ SELECT sqlc.embed(s),
        coalesce(CASE WHEN o.id IS NULL THEN s.signed_in_by ELSE o.signed_in_by END, '')::text AS came_by,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
-WHERE s.token_hash = $1 AND s.expires_at > now();
+WHERE s.token_hash = @token_hash AND s.expires_at > now() AND (s.kind <> 'chat' OR @chat::boolean);
 
 -- A token the issuer signed names the session it was exchanged from by
 -- id, and introspection asks whether that row is still live
@@ -99,7 +107,7 @@ SELECT sqlc.embed(s),
        coalesce(CASE WHEN o.id IS NULL THEN s.signed_in_by ELSE o.signed_in_by END, '')::text AS came_by,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
-WHERE s.id = $1 AND s.expires_at > now();
+WHERE s.id = $1 AND s.expires_at > now() AND s.kind <> 'chat';
 
 -- Signing out ends the sign-in, on whichever host it is asked on.
 -- name: DeleteSession :exec
@@ -435,10 +443,13 @@ WHERE s.expires_at > now();
 -- A web client's session is one more session of the sign-in, ending
 -- with it (garam ADR 0340).
 -- name: OpenSessionOfSignIn :one
-INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_from)
-SELECT sqlc.arg('token_hash'), s.user_grn, sqlc.arg('created_at'), s.expires_at, s.id
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_from, kind)
+SELECT sqlc.arg('token_hash'), s.user_grn, sqlc.arg('created_at'), s.expires_at, s.id, sqlc.arg('kind')
 FROM sessions s
 WHERE s.id = sqlc.arg('sign_in') AND s.expires_at > now()
+  -- A chat session is opened from no sign-in that lasts 30 days, as one
+  -- made under a longer SESSION_TTL does (ADR-0460).
+  AND (sqlc.arg('kind') <> 'chat' OR s.expires_at - s.created_at < interval '30 days')
 RETURNING *;
 
 -- Whether each bound of a code has room (garam ADR-0421 decision 10). A

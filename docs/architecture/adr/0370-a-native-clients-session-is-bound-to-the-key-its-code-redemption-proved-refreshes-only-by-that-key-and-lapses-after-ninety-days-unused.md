@@ -1,6 +1,6 @@
 # ADR 0370: A native client's session is bound to the key its code redemption proved, refreshes only by that key and lapses after ninety days unused
 
-> Status: accepted; amends ADR-0362
+> Status: accepted; amends ADR-0362; amended by ADR-0458
 > Date: 2026-12-21
 
 Drafted by the worker building the sign-in side of

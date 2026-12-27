@@ -16,6 +16,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/account"
 	accountpg "github.com/garamsh/garam-server/platform/internal/account/postgres"
+	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -26,7 +27,7 @@ const accountsErasedEvery = time.Minute
 
 // eraseAccounts starts erasing the accounts that are due, until ctx is
 // done.
-func eraseAccounts(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, registry prometheus.Registerer) error {
+func eraseAccounts(ctx context.Context, pool *pgxpool.Pool, photos photo.Service, logger *slog.Logger, registry prometheus.Registerer) error {
 	stuck := prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "garam_account_deletions_stuck",
 		Help: "Accounts an hour or more past the date they are erased on, or -1 where they could not be counted.",
@@ -34,7 +35,7 @@ func eraseAccounts(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger,
 	if err := registry.Register(stuck); err != nil {
 		return errorx.Wrap(err, "register the stuck deletions gauge", errorx.KindInternal)
 	}
-	go account.NewErasing(accountpg.New(pool),
+	go account.NewErasing(clearingPhotos{Eraser: accountpg.New(pool), photos: photos},
 		func(n int) { stuck.Set(float64(n)) },
 		func(who grn.GRN, err error) {
 			attrs := []any{slog.String("user_id", who.String()), slog.String("error", err.Error())}
@@ -43,6 +44,25 @@ func eraseAccounts(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger,
 			}
 			logger.ErrorContext(ctx, "account not erased", attrs...)
 		}, time.Now).Run(ctx, accountsErasedEvery)
+	return nil
+}
+
+// clearingPhotos deletes an erased account's photo at once, not at the
+// next sweep.
+type clearingPhotos struct {
+	account.Eraser
+	photos photo.Service
+}
+
+// Erase implements account.Eraser.
+func (c clearingPhotos) Erase(ctx context.Context, who grn.GRN) error {
+	if err := c.Eraser.Erase(ctx, who); err != nil {
+		return err
+	}
+	// The account is erased either way; the sweep tries again.
+	if err := c.photos.Clear(ctx); err != nil {
+		slog.WarnContext(ctx, "an erased account's photo was not removed", slog.String("error", err.Error()))
+	}
 	return nil
 }
 

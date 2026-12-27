@@ -336,6 +336,8 @@ export const {
   createRule,
   makeRuleVersionCurrent,
   removeRule,
+  renameRule,
   saveRuleVersion,
+  stopRule,
 } = ordering(ruleWrites);
 export { type PermissionAnswer } from "./api/permission-port";

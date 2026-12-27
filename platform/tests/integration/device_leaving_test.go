@@ -73,7 +73,8 @@ func TestDeviceLeaving_IsHandedOutOnceTheBrowserIsOut(t *testing.T) {
 	assert.Equal(t, []remote.Signed{own}, kept)
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM remote_envelopes`), "what waited for it")
 	session := signedIn(t, p, ada)
-	_, err = service.Claim(ctx, ada, session, browser.claim(t, session))
+	_, err = service.Claim(ctx, ada,
+		device.Claimant{Session: session, Chat: true}, browser.claim(t, session))
 	assert.ErrorIs(t, err, remote.ErrDeviceUnknown, "a browser that left")
 	others, err := service.Leavings(ctx, bob)
 	require.NoError(t, err)

@@ -29,15 +29,18 @@ const WaysParser = parserFor<components["schemas"]["SignInWays"]>()(
   }),
 );
 
+/** A way to sign in, and when it was added. */
+export type SignInWay = { kind: SignInKind; addedAt: string };
+
 /**
  * The ways the signed-in person signs in, the oldest first, or null where
  * garam did not answer, or is of a version that lists none: the webs are
  * deployed before the api.
  */
-export async function listMySignIns(): Promise<SignInKind[] | null> {
+export async function listMySignIns(): Promise<SignInWay[] | null> {
   try {
     const { ways } = await garamFetchAuthenticated("/me/sign-ins", WaysParser);
-    return ways.map((way) => way.kind);
+    return ways;
   } catch (error) {
     if (
       error instanceof GaramUnreachableError ||

@@ -71,7 +71,7 @@ export default async function DownloadPage() {
   // Read at request time, never prerendered: an image is built without
   // the storage address, and a page baked then said "can't be read"
   // to the first visitor of every new pod. The index itself is still
-  // cached for a minute by `listReleases`' fetch.
+  // kept for a minute by `listReleases`.
   await connection();
   const [listing, published, locale, sent] = await Promise.all([
     listReleases(),

@@ -72,6 +72,8 @@ import { UserMenu } from "./user-menu";
 type Props = {
   orgs: readonly ConsoleOrg[] | null;
   nickname: string | null;
+  /** "" where the person has no photo; null where garam did not say. */
+  photo?: string | null;
   /** The organization a screen of none shows the menu of. */
   chosen?: string | null;
 };
@@ -419,6 +421,7 @@ function useMenuEnv(): MenuEnv {
 function SidebarContent({
   orgs,
   nickname,
+  photo,
   chosen = null,
   notice,
   onNavigate,
@@ -489,7 +492,11 @@ function SidebarContent({
           after={<StoreMenu onNavigate={onNavigate} />}
           account={
             <>
-              <UserMenu nickname={nickname} withName />
+              <UserMenu
+                nickname={nickname}
+                photo={photo || undefined}
+                withName
+              />
               {location.kind === "org" && <PresenceBeat org={location.org} />}
             </>
           }
@@ -515,10 +522,11 @@ function SidebarContent({
 }
 
 /** What the shell read, each part as it was last where a redraw missed it. */
-function useKept({ orgs, nickname, chosen }: Props): Props {
+function useKept({ orgs, nickname, photo, chosen }: Props): Props {
   return {
     orgs: useLast(orgs),
     nickname: useLast(nickname),
+    photo: useLast(photo ?? null),
     chosen: useLast(chosen),
   };
 }

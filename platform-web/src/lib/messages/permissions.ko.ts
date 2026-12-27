@@ -134,7 +134,7 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.rules.mode.choose": "선택",
   "permissions.rules.mode.code": "코드",
   "permissions.rules.cancel": "취소",
-  "permissions.rules.save": "저장",
+  "permissions.rules.save": "초안으로 저장",
   "permissions.rules.save.version": "v{version}로 저장",
   "permissions.rules.saving": "저장하는 중…",
   "permissions.rules.faultyNoChoices":
@@ -147,6 +147,9 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.rules.target.org": "조직",
   "permissions.rules.target.installations": "설치된 커넥터",
   "permissions.rules.target.operators": "클러스터 관리 프로그램",
+  "permissions.rules.unread": "불러오지 못했습니다: {lists}",
+  "permissions.rules.unread.clusters": "클러스터",
+  "permissions.rules.unread.catalogue": "권한",
   "permissions.rules.try.permission": "권한",
   "permissions.rules.try.allow": "허용",
   "permissions.rules.try.unknown": "알 수 없음",
@@ -182,6 +185,10 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.rules.view.activate.title": "이 초안을 적용할까요?",
   "permissions.rules.view.activate.body":
     "지금부터 이 규칙이 조직에 적용됩니다.",
+  "permissions.rules.view.stop": "사용 중지",
+  "permissions.rules.view.stop.title": "이 규칙의 사용을 중지할까요?",
+  "permissions.rules.view.stop.body":
+    "초안이 되고, 다시 적용할 때까지 결정에 쓰이지 않습니다.",
   "permissions.rules.view.delete.title": "{name}을(를) 삭제할까요?",
   "permissions.rules.view.current": "현재 버전",
   "permissions.rules.view.currentValue": "v{version}, {author}",

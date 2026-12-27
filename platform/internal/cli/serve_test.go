@@ -348,3 +348,12 @@ func TestAPIServer_ClosesEachConnectionAfterOneResponse(t *testing.T) {
 	assert.Equal(t, []bool{false, false}, closed)
 	assert.Equal(t, []bool{false, true}, reused)
 }
+
+// TestServeAPI_RefusesAChatClientWithSessionsOfThirtyDays holds ADR-0460
+// at the start: with nothing to refuse, the lifetime it is given serves.
+func TestServeAPI_RefusesAChatClientWithSessionsOfThirtyDays(t *testing.T) {
+	const chat = `[{"id":"chat","kind":"chat","redirectUris":["https://chat.garam.test/auth/callback"]}]`
+	err := refusedStart(t, map[string]string{"GARAM_SESSION_TTL": "720h", "GARAM_IDENTITY_CLIENTS": chat})
+	assert.True(t, errorx.IsKind(err, errorx.KindInvalidArgument), "got %v", err)
+	assert.Contains(t, err.Error(), "no chat client")
+}

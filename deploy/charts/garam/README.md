@@ -680,7 +680,9 @@ address. `api.accountDeletion` lets a person ask for their account to be
 deleted (garam ADR-0420), in the api and the console, and is off until
 the privacy policy is published. `api.remoteDevices` serves the routes of
 a person's remote devices, which do not exist while it is off, as it is by
-default. `api.remotePush` wakes their phones (ADR-0450), each service off
+default. `api.photoUploads` takes a person's new photo (ADR-0457) and is
+off by default; a photo is kept in the store Cowork files are kept in,
+and a deployment with no store keeps none. `api.remotePush` wakes their phones (ADR-0450), each service off
 while its values are empty. `api.remotePush.apns` takes a topic, an
 environment and the name of a Secret holding the team's push key, its ID
 and the team's ID, under `AuthKey.p8`, `key-id` and `team-id` unless

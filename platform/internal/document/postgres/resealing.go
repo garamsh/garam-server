@@ -19,6 +19,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/message"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/registration"
 	"github.com/garamsh/garam-server/platform/internal/teammail"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
@@ -253,6 +254,15 @@ var sealedTables = []table{
 		name: "cowork_draft_keys", from: "cowork_draft_keys t", lock: "t", stays: true,
 		owner: "t.org_grn", page: "t.id", key: "t.id", sub: "0", row: "t.org_grn || ' ' || t.user_grn",
 		columns: []column{{"draft_key", colDraftKey, asGiven}}, scope: &seal.Drafts,
+	},
+	// The keys people's photos are sealed with (ADR-0457), which were
+	// never in plaintext.
+	{
+		name: "user_photos", from: "user_photos t", lock: "t", stays: true,
+		owner: "t.user_grn", person: true, page: "t.id::uuid", key: "t.id::uuid", sub: "0",
+		row:     "t.user_grn || ' ' || t.id",
+		match:   "t.id = replace($1::uuid::text, '-', '')",
+		columns: []column{{"photo_key", photo.ColumnKey, asGiven}}, scope: &seal.Photos, unnamed: true,
 	},
 	ofMessages("org_messages", "t.sender_grn || ' ' || t.recipient_grn", column{"body", chat.ColumnMessage, asText}),
 	ofMessages("org_chat_settings", "''", column{"name", chat.ColumnChatName, asText}),

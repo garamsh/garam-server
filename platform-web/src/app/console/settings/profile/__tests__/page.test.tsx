@@ -31,28 +31,10 @@ function renderProfile(query: Record<string, string> = {}) {
   );
 }
 
-describe("the profile screen", () => {
-  it("lists browser and CLI sessions, and marks the one it was opened on", async () => {
-    await renderProfile();
+describe("the devices signed in", () => {
+  const devices = () => screen.getByRole("region", { name: "Devices" });
 
-    const list = screen.getByRole("list", { name: "Sessions" });
-    const rows = within(list).getAllByRole("listitem");
-    expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining("CLI on alice-laptop"),
-      expect.stringContaining("Browser"),
-    ]);
-    expect(rows[1]).toHaveTextContent("This session");
-    // The control: the CLI's row is not the current one.
-    expect(rows[0]).not.toHaveTextContent("This session");
-  });
-
-  it("joins a session's two times with a comma, no middle dot", async () => {
-    await renderProfile();
-
-    expect(screen.getAllByRole("listitem")[0]?.textContent).not.toContain("·");
-  });
-
-  it("revokes a session by its identifier after a confirmation", async () => {
+  function revoking() {
     const deleted: string[] = [];
     server.use(
       http.delete(`${API_URL}/v1/me/sessions/:session`, ({ params }) => {
@@ -60,35 +42,65 @@ describe("the profile screen", () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
+    return deleted;
+  }
+
+  it("lists browser and terminal sessions, this device first", async () => {
+    await renderProfile();
+
+    const rows = within(devices()).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("This device");
+    expect(rows[1]).toHaveTextContent("Terminal on alice-laptop");
+    expect(rows[1]).toHaveTextContent("Signed in ");
+    expect(rows[1]).not.toHaveTextContent("This device");
+  });
+
+  it("revokes a session by its identifier after a confirmation", async () => {
+    const deleted = revoking();
     const user = userEvent.setup();
     await renderProfile();
 
     await user.click(
-      screen.getByRole("button", { name: "Revoke CLI on alice-laptop" }),
+      screen.getByRole("button", {
+        name: "Sign out: Terminal on alice-laptop",
+      }),
     );
     const dialog = screen.getByRole("alertdialog", {
-      name: "Revoke CLI on alice-laptop?",
+      name: "Sign out of Terminal on alice-laptop?",
     });
     expect(dialog).toHaveTextContent("It stops working from its next request.");
     expect(deleted).toEqual([]);
-    await user.click(
-      within(dialog).getByRole("button", { name: "Revoke session" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Sign out" }));
 
     await vi.waitFor(() => expect(deleted).toEqual(["s-cli"]));
   });
 
-  it("warns that revoking the current session signs this browser out", async () => {
+  it("warns that signing out this device signs this browser out", async () => {
+    const user = userEvent.setup();
+    await renderProfile();
+
+    await user.click(screen.getByRole("button", { name: "Sign out: Browser" }));
+
+    expect(
+      screen.getByRole("alertdialog", { name: "Sign out of Browser?" }),
+    ).toHaveTextContent("This signs you out here.");
+  });
+
+  it("signs out every other device and leaves this one", async () => {
+    const deleted = revoking();
     const user = userEvent.setup();
     await renderProfile();
 
     await user.click(
-      screen.getByRole("button", { name: "Revoke Browser (this session)" }),
+      screen.getByRole("button", { name: "Sign out all other devices" }),
+    );
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Sign out",
+      }),
     );
 
-    expect(
-      screen.getByRole("alertdialog", { name: "Revoke Browser?" }),
-    ).toHaveTextContent("This signs you out here.");
+    await vi.waitFor(() => expect(deleted).toEqual(["s-cli"]));
   });
 
   it("says garam did not answer rather than showing no sessions", async () => {
@@ -101,34 +113,119 @@ describe("the profile screen", () => {
     expect(
       screen.getByRole("heading", { name: "Cannot reach the API" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("No sessions")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Devices" })).toBeNull();
+  });
+});
+
+describe("changing the name", () => {
+  async function save(name: string) {
+    const user = userEvent.setup();
+    await renderProfile();
+    await user.click(screen.getByRole("button", { name: "Change name" }));
+    const field = screen.getByRole("textbox", { name: "Name" });
+    await user.clear(field);
+    await user.type(field, name);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+  }
+
+  it("sends the new name", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.patch(`${API_URL}/v1/me`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+
+    await save("Ada");
+
+    await vi.waitFor(() => expect(sent).toEqual([{ nickname: "Ada" }]));
+  });
+
+  it("says why garam refused it and keeps what was written", async () => {
+    server.use(
+      http.patch(`${API_URL}/v1/me`, () =>
+        problem(400, "invalid_argument", "that name is taken"),
+      ),
+    );
+
+    await save("Ada");
+
+    expect(await screen.findByRole("alert")).not.toBeEmptyDOMElement();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Ada");
   });
 });
 
 describe("how the person signs in", () => {
-  it("lists the ways, one it does not know in general terms, and leads to changing them", async () => {
+  const ways = (...kinds: string[]) =>
+    http.get(`${API_URL}/v1/me/sign-ins`, () =>
+      HttpResponse.json({
+        ways: kinds.map((kind) => ({
+          kind,
+          addedAt: "2026-01-02T03:04:05Z",
+          current: false,
+        })),
+      }),
+    );
+  const block = () => screen.getByRole("region", { name: "Sign-in methods" });
+  const SITE = "http://garam.localhost:3001/sign-in-methods";
+  const hrefs = (name: string) =>
+    within(block())
+      .queryAllByRole("link", { name })
+      .map((link) => link.getAttribute("href"));
+
+  it("lists the ways, and one it does not know in general terms", async () => {
+    server.use(ways("apple", "email", "passkey"));
+    await renderProfile();
+
+    const rows = within(block()).getAllByRole("listitem");
+    expect(rows.map((row) => row.querySelector("b")?.textContent)).toEqual([
+      "Apple",
+      "Email",
+      "Another way",
+      // The one the server has and the person does not, to connect.
+      "Google",
+    ]);
+    expect(rows[0]).toHaveTextContent("Added ");
+    expect(hrefs("Disconnect")).toEqual([
+      `${SITE}?remove=apple`,
+      `${SITE}?remove=email`,
+      `${SITE}?remove=passkey`,
+    ]);
+  });
+
+  it("says an email way with a password is both", async () => {
     server.use(
-      http.get(`${API_URL}/v1/me/sign-ins`, () =>
+      ways("email"),
+      http.get(`${API_URL}/v1/me`, () =>
         HttpResponse.json({
-          ways: ["apple", "email", "passkey"].map((kind) => ({
-            kind,
-            addedAt: "2026-01-02T03:04:05Z",
-            current: false,
-          })),
+          grn: "grn:root/iam/user/local-alice",
+          nickname: "alice",
+          hasPassword: true,
         }),
       ),
     );
     await renderProfile();
 
-    const list = screen.getByRole("list", { name: "Sign-in methods" });
-    expect(
-      within(list)
-        .getAllByRole("listitem")
-        .map((row) => row.textContent),
-    ).toEqual(["Apple", "Email", "Another way"]);
-    expect(
-      screen.getByRole("link", { name: "Change sign-in methods" }),
-    ).toHaveAttribute("href", "http://garam.localhost:3001/sign-in-methods");
+    expect(within(block()).getByText("Email and password")).toBeInTheDocument();
+  });
+
+  it("offers to disconnect nothing where there is one way", async () => {
+    await renderProfile();
+
+    expect(hrefs("Disconnect")).toEqual([]);
+  });
+
+  it("offers to connect what the server has and the person does not", async () => {
+    server.use(
+      ways("apple"),
+      http.get(`${API_URL}/v1/auth/providers`, () =>
+        HttpResponse.json(["google", "apple"]),
+      ),
+    );
+    await renderProfile();
+
+    expect(hrefs("Connect")).toEqual([`${SITE}?add=google`]);
   });
 
   it("leaves them out where garam does not tell them, and keeps the rest", async () => {
@@ -139,12 +236,19 @@ describe("how the person signs in", () => {
     );
     await renderProfile();
 
-    expect(screen.queryByText("Sign-in methods")).toBeNull();
-    expect(screen.getByRole("list", { name: "Sessions" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Sign-in methods" }),
+    ).toBeNull();
+    expect(screen.getByRole("region", { name: "Devices" })).toBeInTheDocument();
   });
 });
 
 describe("changing the password", () => {
+  const email = http.get(`${API_URL}/v1/me/sign-ins`, () =>
+    HttpResponse.json({
+      ways: [{ kind: "email", addedAt: "2026-01-02T03:04:05Z", current: true }],
+    }),
+  );
   const me = (hasPassword: boolean) =>
     http.get(`${API_URL}/v1/me`, () =>
       HttpResponse.json({
@@ -156,7 +260,9 @@ describe("changing the password", () => {
 
   async function submit() {
     const user = userEvent.setup();
+    server.use(email);
     await renderProfile();
+    await user.click(screen.getByRole("button", { name: "Change password" }));
     await user.type(
       screen.getByLabelText("Current password"),
       "correct-horse-battery-staple",
@@ -165,7 +271,11 @@ describe("changing the password", () => {
       screen.getByLabelText("New password"),
       "another-horse-battery-staple",
     );
-    await user.click(screen.getByRole("button", { name: "Change password" }));
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Change password",
+      }),
+    );
   }
 
   it("sends both passwords and says the password changed", async () => {
@@ -215,11 +325,13 @@ describe("changing the password", () => {
   });
 
   it("is not offered to an account without a password", async () => {
-    server.use(me(false));
+    server.use(me(false), email);
 
     await renderProfile();
 
-    expect(screen.queryByLabelText("Current password")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Change password" }),
+    ).toBeNull();
   });
 });
 

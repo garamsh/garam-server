@@ -62,6 +62,10 @@ var (
 		errorx.Reason{Code: "remote.other_list"}, "that list is not the account's present one")
 	ErrListMoved = errorx.NewWithReason(errorx.KindAlreadyExists,
 		errorx.Reason{Code: "remote.list_moved"}, "the list of devices has moved on")
+	ErrNotAnApps = errorx.New(errorx.KindPermissionDenied,
+		"only an app signed in on a computer or a phone does this")
+	ErrNotTheChats = errorx.New(errorx.KindPermissionDenied,
+		"a browser's device is claimed from the chat's origin alone")
 	ErrUnknownDevice = errorx.NewWithReason(errorx.KindNotFound,
 		errorx.Reason{Code: "remote.unlisted"}, "that device is not listed")
 	ErrOtherDevice = errorx.NewWithReason(errorx.KindPermissionDenied,
