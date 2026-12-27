@@ -20,11 +20,16 @@ name: ci
 # verified the same way. A pull request into any other branch starts
 # nothing.
 
-# A draft is not checked: `changes` is skipped and the jobs that need it
-# with it, so `ci-ok` runs alone and fails on a skip nothing allows,
-# never passing a head that nothing read. `ready_for_review` starts the
-# run of the same head, and `converted_to_draft` cancels the one in
-# progress.
+# A draft is not checked: every job is skipped, `ci-ok` too, so a draft
+# shows neither a failure nor a pass. `ready_for_review` starts the run
+# of the same head, and `converted_to_draft` cancels the one in
+# progress. GitHub counts a skipped required check as passed, and a job
+# that needs others reports nothing until they end, so the skipped gate
+# of a draft must not carry the required name. GitHub leaves a skipped
+# job's name unevaluated where the expression reads a context, so a
+# draft's gate reads as the expression itself and no check named `ci-ok`
+# is on a head until a run has read it. It evaluates a constant one
+# (`${{ 'ci-ok' }}`), which is why the name reads the context.
 
 on:
   pull_request:
@@ -74,6 +79,11 @@ jobs:
         with:
           fetch-depth: 2
       - run: tooling/record-runner-image.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: platform/go.mod
+          cache: false
+      - run: make -C tooling check-names
       - id: affected
         env:
           BASE: HEAD^1
@@ -263,7 +273,8 @@ jobs:
   # test it declares, each once. It reads nothing when a job above failed,
   # which alls-green ends this one on.
   ci-ok:
-    if: ${{ !cancelled() }}
+    name: ${{ github.event.pull_request.draft && 'draft, not checked (ci-ok)' || 'ci-ok' }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     needs: [changes, ci, image, suites, stack-suites]
     runs-on: ubuntu-24.04
     steps:
