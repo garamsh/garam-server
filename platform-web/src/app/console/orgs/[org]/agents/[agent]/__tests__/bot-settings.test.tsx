@@ -371,7 +371,7 @@ describe("the settings tab of a bot's page", () => {
 
     await userEvent
       .setup()
-      .click(screen.getByRole("tab", { name: "Edit settings" }));
+      .click(screen.getByRole("tab", { name: "Settings" }));
 
     const memory = screen.getByLabelText("Memory");
     expect(memory).toHaveValue("4Gi");
@@ -389,7 +389,7 @@ describe("the settings tab of a bot's page", () => {
 
     await userEvent
       .setup()
-      .click(screen.getByRole("tab", { name: "Edit settings" }));
+      .click(screen.getByRole("tab", { name: "Settings" }));
 
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain("hidden-secret");
@@ -404,7 +404,7 @@ describe("the settings tab of a bot's page", () => {
 
     expect(screen.getByRole("tab", { name: "Overview" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("tab", { name: "Edit settings" }),
+      screen.queryByRole("tab", { name: "Settings" }),
     ).not.toBeInTheDocument();
   });
 
@@ -419,7 +419,7 @@ describe("the settings tab of a bot's page", () => {
 
     expect(screen.getByRole("tab", { name: "Overview" })).toBeInTheDocument();
     expect(
-      screen.queryByRole("tab", { name: "Edit settings" }),
+      screen.queryByRole("tab", { name: "Settings" }),
     ).not.toBeInTheDocument();
   });
 });

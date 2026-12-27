@@ -3,7 +3,11 @@ import { HttpResponse, http } from "msw";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { SeatList } from "@/app/console/_components/seats/seat-list";
+import {
+  OrgSeats,
+  SeatList,
+  SeatMore,
+} from "@/app/console/_components/seats/seat-list";
 import { API_URL, answerPermissionChecks } from "@/testing/mocks/handlers";
 import { server } from "@/testing/setup";
 
@@ -28,9 +32,35 @@ function seats(more: Record<string, unknown> = {}) {
   );
 }
 
-const open = () => render(<SeatList org="acme" />);
+const open = () =>
+  render(
+    <OrgSeats org="acme">
+      <SeatMore />
+      <SeatList />
+    </OrgSeats>,
+  );
 
 describe("the organization's seats beside its bots", () => {
+  it("draws no list where there is no seat, and puts adding one in a menu", async () => {
+    server.use(
+      http.get(`${API_URL}/v1/orgs/acme/seats`, () =>
+        HttpResponse.json({ seats: [] }),
+      ),
+    );
+    open();
+    const user = userEvent.setup();
+
+    await user.click(
+      await screen.findByRole("button", { name: "More for Seats" }),
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "Add seat" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Seats", hidden: true }),
+    ).toBeNull();
+  });
+
   it("asks a member for a bot with the confirmed rights, naming the version read", async () => {
     seats();
     const sent: unknown[] = [];
