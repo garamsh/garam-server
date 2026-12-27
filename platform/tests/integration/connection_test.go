@@ -24,6 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	botpg "github.com/garamsh/garam-server/platform/internal/bot/postgres"
+	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	connectionpg "github.com/garamsh/garam-server/platform/internal/connection/postgres"
@@ -215,6 +216,7 @@ func connectionStackOver(t *testing.T, p *pgxpool.Pool, acme, globex grn.GRN) *c
 		Providers: connection.Providers{RedirectURL: "https://garam.example/api/v1/connections/callback",
 			List: []connection.Provider{s.provider.provider("tracker", false), s.provider.provider("dynamic", true)}},
 		Sealer:     sealer,
+		Switches:   botrecordpg.New(p),
 		HTTPClient: s.provider.srv.Client(),
 		Logger:     slog.New(slog.NewTextHandler(s.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Now:        func() time.Time { return s.now },

@@ -12,6 +12,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/app"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam/lib/grn"
@@ -82,7 +83,7 @@ func newBotService() (bot.Service, *botTokens) {
 func newBotServiceWithHosting() (bot.Service, *botTokens, *hosting) {
 	store := &botTokens{placed: map[string]bool{"decl-a": true}}
 	hosts := &hosting{hosts: map[grn.GRN]bool{selfInstallation: true}}
-	return bot.NewService(store, nil, nil, store, bot.Config{TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: hosts}), store, hosts
+	return bot.NewService(store, nil, nil, store, bot.Config{TokenEndpoint: operator.NewTokenEndpoint(tokenURL, ""), Decisions: hosts, Switches: hosts}), store, hosts
 }
 
 var placedBot = bot.BotGRN(self.Organization, "decl-a").String()
@@ -275,4 +276,25 @@ func TestMintBotToken_IsBoundedPerInstance(t *testing.T) {
 	var exceeded *operator.Exceeded
 	assert.ErrorAs(t, err, &exceeded)
 	assert.Len(t, store.recorded, bot.BotTokensPerInstance, "the exchange past the bound draws nothing")
+}
+
+// TestMintBotToken_MintsNoneForABotSwitchedOff holds ADR-0368 here: a
+// placed bot switched off is refused with its proof unspent, and is
+// answered again once switched on.
+func TestMintBotToken_MintsNoneForABotSwitchedOff(t *testing.T) {
+	svc, store, hosts := newBotServiceWithHosting()
+	spent := 0
+	exchange := bot.BotExchange{KeyThumbprint: jkt, ActorToken: actorToken, Subject: placedBot,
+		SpendProof: func(context.Context) error { spent++; return nil }}
+
+	hosts.off = map[grn.GRN]bool{bot.BotGRN(self.Organization, "decl-a"): true}
+	_, err := svc.MintBotToken(context.Background(), exchange)
+	assert.ErrorIs(t, err, identity.ErrBotSwitchedOff)
+	assert.Empty(t, store.recorded)
+	assert.Zero(t, spent)
+
+	hosts.off = nil
+	_, err = svc.MintBotToken(context.Background(), exchange)
+	require.NoError(t, err)
+	assert.Len(t, store.recorded, 1)
 }
