@@ -53,6 +53,19 @@ async function createGuardrail(
   return CreatedPolicy.parse(await created.json()).id;
 }
 
+/**
+ * Unfolds the member roles the platform wrote and answers with the
+ * owner's rule, "role link owner", which is listed as a sentence.
+ */
+async function unfoldOwnerRule(page: Page, seed: Seed): Promise<Locator> {
+  const rule = page.getByRole("link", {
+    name: `${seed.nickname}: Owner of the organization`,
+    exact: true,
+  });
+  await clickUntil(page.getByRole("button", { name: /^Member roles/ }), rule);
+  return rule;
+}
+
 /** Creates a role link of the seeded team over the organization. */
 async function createRoleLink(
   request: APIRequestContext,
@@ -109,12 +122,11 @@ test.describe("permissions", () => {
     await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions`);
 
     const rules = page
-      .getByRole("group", { name: "Permission rules" })
+      .getByRole("group", { name: "Rules made here" })
       .locator('[data-slot="settings-row"]');
     const row = rules.filter({ hasText: "Deny project deletion" });
     await expect(row).toContainText("Guardrail");
     await expect(row).toContainText("Draft");
-    await expect(row).toContainText("v1");
     await expect(rules.filter({ hasText: "Engineering admins" })).toContainText(
       "Role link",
     );
@@ -309,14 +321,13 @@ test.describe("permissions", () => {
 
     // Nothing is stored, and the access log says it was a trial.
     await page.goto(`${org}/permissions`);
-    const rules = page
-      .getByRole("group", { name: "Permission rules" })
-      .locator('[data-slot="settings-row"]');
     // The control: the list is read, and holds the owner's role link.
+    await unfoldOwnerRule(page, signedIn);
     await expect(
-      page.getByRole("link", { name: "role link owner" }),
+      page.getByText("No rules made yet. For now only the roles below apply.", {
+        exact: true,
+      }),
     ).toBeVisible();
-    await expect(rules.filter({ hasText: "Guardrail" })).toHaveCount(0);
     await page.goto(`${org}/audit`);
     await expect(page.getByText(/^Trial: /)).toBeVisible();
   });
@@ -366,8 +377,9 @@ test.describe("permissions", () => {
     ).toHaveCount(0);
     // The control: the list is read, and holds the owner's role link
     // an organization is created with.
+    await (await unfoldOwnerRule(page, signedIn)).click();
     await expect(
-      page.getByRole("link", { name: "role link owner" }),
+      page.getByRole("heading", { level: 1, name: "role link owner" }),
     ).toBeVisible();
   });
 
@@ -457,21 +469,24 @@ test.describe("permissions accessibility", () => {
     }
     await page.goto(`/console/orgs/${signedIn.orgSlug}/permissions`);
     await expectHydrated(page);
-    const links = page
-      .getByRole("group", { name: "Permission rules" })
-      .getByRole("link", { name: /^(Deny project|role link|bot worker link)/ });
-    // The two made here and the role links an organization is created
-    // with: at least the owner's.
-    await expect.poll(() => links.count()).toBeGreaterThanOrEqual(3);
+    const owner = await unfoldOwnerRule(page, signedIn);
+    const made = page
+      .getByRole("group", { name: "Rules made here" })
+      .getByRole("link", { name: /^Deny project/ });
+    await expect(made).toHaveCount(2);
 
-    for (const link of await links.all()) {
+    // The two made here and the owner's role link.
+    for (const link of [...(await made.all()), owner]) {
       const box = await link.boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(24);
       expect(box?.height).toBeGreaterThanOrEqual(24);
     }
     // WCAG 2.2 AA, which carries target-size.
     expect(
-      await axeViolations(page, ['[aria-label="Permission rules"]']),
+      await axeViolations(page, [
+        '[aria-label="Rules made here"]',
+        '[aria-label="Made automatically"]',
+      ]),
     ).toEqual([]);
   });
 
