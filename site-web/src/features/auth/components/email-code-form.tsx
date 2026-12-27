@@ -12,6 +12,7 @@ import { FormField } from "@garam/design/components/form-field";
 import { Refusal } from "@garam/design/components/refusal";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
+import { DEFAULT_RETURN_PATH } from "@garam/platform-sdk-ts/return-path";
 
 import { useHydrated } from "@/hooks/use-hydrated";
 import type { Locale } from "@/lib/locale";
@@ -19,6 +20,8 @@ import { navigate } from "@/lib/navigate";
 
 import { type EmailField, requestEmailCode, verifyEmailCode } from "../actions";
 import { AUTH_WORDS } from "../words";
+import { AccountElsewhere } from "./account-elsewhere";
+import { useTakeCard } from "./auth-card";
 import { ConsentBoxes, uncheckedBoxes, useConsent } from "./consent-boxes";
 import { focusField } from "./fields";
 import { PasswordInput } from "./password-input";
@@ -33,7 +36,8 @@ const SEND_AGAIN_AFTER_MS = 30_000;
  * A right code can find that the address has no account. Nothing has
  * changed then and the code is still good, so the form keeps what was
  * typed, says so and asks: an account is made only with a name, the age
- * it takes and the terms agreed to.
+ * it takes and the terms agreed to. An address that only a provider's
+ * accounts have ends in a card that says so (garam ADR-0462).
  *
  * The `flow` the code is good with is held in this component alone, so
  * loading the page again begins again. `providers` are the buttons on the
@@ -56,6 +60,7 @@ export function EmailCodeForm({
 }) {
   const words = AUTH_WORDS[locale];
   const form = useRef<HTMLFormElement>(null);
+  const takeCard = useTakeCard();
   const cancel = useRef<HTMLButtonElement>(null);
   const [nickname, setNickname] = useState("");
   const [email, setEmail] = useState("");
@@ -138,6 +143,16 @@ export function EmailCodeForm({
           return;
         case "account_absent":
           setFound("absent");
+          return;
+        case "account_elsewhere":
+          takeCard(
+            <AccountElsewhere
+              email={email}
+              accounts={answer.accounts}
+              next={next ?? DEFAULT_RETURN_PATH}
+              locale={locale}
+            />,
+          );
           return;
         case "error":
           setFound((was) => (was === "exists" ? null : was));

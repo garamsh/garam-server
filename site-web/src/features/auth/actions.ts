@@ -5,6 +5,13 @@ export {
   type KeepAccountState,
 } from "./api/account-deletion";
 export {
+  addEmailSignIn,
+  addHeldSignIn,
+  removeSignIn,
+  type ChangeOutcome,
+} from "./api/change-sign-ins";
+export { makeHeldAccount } from "./api/held-account";
+export {
   requestEmailCode,
   verifyEmailCode,
   type EmailCodeVerification,

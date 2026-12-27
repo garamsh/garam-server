@@ -37,7 +37,7 @@ export function TermsNotice({
   if (closed || (place === "top" && !FIRST_SCREEN.test(path))) return null;
   return (
     <div
-      {...(place === "top" ? { "data-terms-line": true } : {})}
+      {...(place === "top" ? { "data-top-line": true } : {})}
       className={
         place === "top"
           ? "flex items-start gap-2 border-b bg-muted px-4 py-1.5 md:hidden"

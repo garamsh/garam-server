@@ -70,4 +70,21 @@ export const shellEn = {
   "shell.terms.terms": "New terms",
   "shell.terms.privacy": "New privacy policy",
   "shell.terms.close": "Close",
+  // The ways to sign in, and the line about a changed one (garam ADR-0462).
+  "shell.ways.title": "Sign-in methods",
+  "shell.ways.change": "Change sign-in methods",
+  "shell.ways.google": "Google",
+  "shell.ways.apple": "Apple",
+  "shell.ways.email": "Email",
+  "shell.ways.username": "Username",
+  "shell.ways.other": "Another way",
+  "shell.ways.added":
+    "{name} sign-in was connected on {date}. If this was not you, check your sign-in methods.",
+  "shell.ways.removed":
+    "{name} sign-in was disconnected on {date}. If this was not you, check your sign-in methods.",
+  "shell.ways.addedOther":
+    "A sign-in method was connected on {date}. If this was not you, check your sign-in methods.",
+  "shell.ways.removedOther":
+    "A sign-in method was disconnected on {date}. If this was not you, check your sign-in methods.",
+  "shell.ways.close": "Close",
 } as const;
