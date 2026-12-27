@@ -3,7 +3,10 @@
 import { useState, useTransition } from "react";
 
 import { BotAvatar } from "@garam/design/components/bot-avatar";
-import { BotLookPicker } from "@garam/design/components/bot-look-picker";
+import {
+  BotLookPicker,
+  type BotLookPickerWords,
+} from "@garam/design/components/bot-look-picker";
 import {
   defaultBotLook,
   lookOfAnswer,
@@ -13,6 +16,54 @@ import { Button } from "@garam/design/ui/button";
 import { setBotLook } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
+
+/** The picker's words, from the console's catalogue. */
+function useLookWords(): BotLookPickerWords {
+  const t = useTranslator();
+  return {
+    preview: t("orgBots.lookPickerPreview"),
+    character: t("orgBots.lookPickerCharacter"),
+    color: t("orgBots.lookPickerColor"),
+    headwear: t("orgBots.lookPickerHeadwear"),
+    face: t("orgBots.lookPickerFace"),
+    tool: t("orgBots.lookPickerTool"),
+    noHeadwear: t("orgBots.lookPickerNoHeadwear"),
+    noFace: t("orgBots.lookPickerNoFace"),
+    noTool: t("orgBots.lookPickerNoTool"),
+    characters: {
+      Loa: t("orgBots.lookCharacterLoa"),
+      Reviewer: t("orgBots.lookCharacterReviewer"),
+      Researcher: t("orgBots.lookCharacterResearcher"),
+      Ops: t("orgBots.lookCharacterOps"),
+      Writer: t("orgBots.lookCharacterWriter"),
+      Guide: t("orgBots.lookCharacterGuide"),
+    },
+    colors: {
+      indigo: t("orgBots.lookColorIndigo"),
+      amber: t("orgBots.lookColorAmber"),
+      teal: t("orgBots.lookColorTeal"),
+      orange: t("orgBots.lookColorOrange"),
+      rose: t("orgBots.lookColorRose"),
+      lime: t("orgBots.lookColorLime"),
+    },
+    heads: {
+      headset: t("orgBots.lookHeadHeadset"),
+      hardhat: t("orgBots.lookHeadHardhat"),
+      cap: t("orgBots.lookHeadCap"),
+      beanie: t("orgBots.lookHeadBeanie"),
+      antenna: t("orgBots.lookHeadAntenna"),
+    },
+    faces: {
+      glasses: t("orgBots.lookFaceGlasses"),
+    },
+    tools: {
+      clipboard: t("orgBots.lookToolClipboard"),
+      magnifier: t("orgBots.lookToolMagnifier"),
+      wrench: t("orgBots.lookToolWrench"),
+      pencil: t("orgBots.lookToolPencil"),
+    },
+  };
+}
 
 /**
  * How a declared bot looks, changed with the app's picker: opened, tried
@@ -31,6 +82,7 @@ export function BotLookSetting({
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
+  const words = useLookWords();
   const kept = look ? lookOfAnswer(look, grn) : defaultBotLook(grn);
   // The look being tried on, absent while the picker is closed.
   const [draft, setDraft] = useState<typeof kept>();
@@ -59,7 +111,7 @@ export function BotLookSetting({
       </div>
       {draft && (
         <>
-          <BotLookPicker value={draft} onChange={setDraft} />
+          <BotLookPicker value={draft} onChange={setDraft} words={words} />
           {failure && (
             <p role="alert" className="text-destructive">
               {failure}
