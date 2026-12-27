@@ -128,9 +128,11 @@ garam-server holds.
 - The page's code for a browser as a device (`chat-web/src/device.ts`)
   makes its keys, none of which a script can export, and keeps what an
   approved browser holds in IndexedDB, under a lock that its tabs share.
-  A browser the list removed forgets its keys. No page calls it yet.
-  Decided and not built: the screen that asks for an approval, the pages
-  of the chat and the renewal of receiving keys.
+  A browser that the list removed, or that left, forgets its keys. No
+  page calls it yet. Decided and not built: the screen that asks for an
+  approval, the pages of the chat, the renewal of receiving keys, asking
+  the browser to keep what is stored, and the removal of an earlier
+  account's keys where another signs in.
 
 ## Rationale
 

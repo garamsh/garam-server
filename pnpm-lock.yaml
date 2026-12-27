@@ -19,11 +19,11 @@ importers:
   chat-web:
     dependencies:
       '@garam/design':
-        specifier: github:garamsh/garam#aac25c99e0651caaeda9a8b80f17adae13414a91&path:/lib/design
-        version: https://codeload.github.com/garamsh/garam/tar.gz/aac25c99e0651caaeda9a8b80f17adae13414a91#path:/lib/design(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.3.3)
+        specifier: github:garamsh/garam#8890be242e0faa1bee7e9d4c235f07ea1f557c75&path:/lib/design
+        version: https://codeload.github.com/garamsh/garam/tar.gz/8890be242e0faa1bee7e9d4c235f07ea1f557c75#path:/lib/design(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(next@16.5.3(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.3.3)
       '@garam/remote-ts':
-        specifier: github:garamsh/garam#aac25c99e0651caaeda9a8b80f17adae13414a91&path:/lib/remote-ts
-        version: https://codeload.github.com/garamsh/garam/tar.gz/aac25c99e0651caaeda9a8b80f17adae13414a91#path:/lib/remote-ts
+        specifier: github:garamsh/garam#8890be242e0faa1bee7e9d4c235f07ea1f557c75&path:/lib/remote-ts
+        version: https://codeload.github.com/garamsh/garam/tar.gz/8890be242e0faa1bee7e9d4c235f07ea1f557c75#path:/lib/remote-ts
       react:
         specifier: 19.2.4
         version: 19.2.4
@@ -59,8 +59,8 @@ importers:
         specifier: 16.5.3
         version: 16.5.3(@typescript-eslint/parser@8.77.0(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3))(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.9.3)
       fake-indexeddb:
-        specifier: 6.2.5
-        version: 6.2.5
+        specifier: 6.2.9
+        version: 6.2.9
       jsdom:
         specifier: 30.0.1
         version: 30.0.1
@@ -852,18 +852,6 @@ packages:
       next:
         optional: true
 
-  '@garam/design@https://codeload.github.com/garamsh/garam/tar.gz/aac25c99e0651caaeda9a8b80f17adae13414a91#path:/lib/design':
-    resolution: {gitHosted: true, path: /lib/design, tarball: https://codeload.github.com/garamsh/garam/tar.gz/aac25c99e0651caaeda9a8b80f17adae13414a91}
-    version: 0.0.0
-    peerDependencies:
-      next: '*'
-      react: 19.2.4
-      react-dom: 19.2.4
-      tailwindcss: ^4
-    peerDependenciesMeta:
-      next:
-        optional: true
-
   '@garam/design@https://codeload.github.com/garamsh/garam/tar.gz/e94771e133ceef9364b26c069d3d882e6ad65907#path:/lib/design':
     resolution: {gitHosted: true, integrity: sha512-JQU0JgTx80UjNk6UGGYDvT3zCxEWuY+BcuVEgrDXnVxhfbAvYf7HWN+mxwfC6xVKYehlaL4sCj9vqilecRebrg==, path: /lib/design, tarball: https://codeload.github.com/garamsh/garam/tar.gz/e94771e133ceef9364b26c069d3d882e6ad65907}
     version: 0.0.0
@@ -888,8 +876,8 @@ packages:
     peerDependencies:
       next: 16.5.3
 
-  '@garam/remote-ts@https://codeload.github.com/garamsh/garam/tar.gz/aac25c99e0651caaeda9a8b80f17adae13414a91#path:/lib/remote-ts':
-    resolution: {gitHosted: true, integrity: sha512-cPR2catUSL+G21S+NqTPcqvGFJpofCmJFDX62UZhqWhda036z8Cr1BOytw53rdCRBaY4nJsf7lMD/InfLuEZXQ==, path: /lib/remote-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/aac25c99e0651caaeda9a8b80f17adae13414a91}
+  '@garam/remote-ts@https://codeload.github.com/garamsh/garam/tar.gz/8890be242e0faa1bee7e9d4c235f07ea1f557c75#path:/lib/remote-ts':
+    resolution: {gitHosted: true, integrity: sha512-+lkgK5A5e1zPDUPBvfYg2H7pIaQkR5U1IMyKBFoX8uEqEhJ5WZLpy0Fnmq4I7IkWQJZLiXuewvTEvppzVbc1dA==, path: /lib/remote-ts, tarball: https://codeload.github.com/garamsh/garam/tar.gz/8890be242e0faa1bee7e9d4c235f07ea1f557c75}
     version: 0.0.0
 
   '@humanfs/core@0.19.2':
@@ -3994,10 +3982,6 @@ packages:
     resolution: {integrity: sha512-KfYbmpRm0VbLjEvVa9yGwCi9GI34xvi7A/HXYWQO65CSD2u3MczUJSuwXKFIxlGsgBQizV9q5J9NHj4VG0n+pA==}
     engines: {node: '>=12.0.0'}
 
-  fake-indexeddb@6.2.5:
-    resolution: {integrity: sha512-CGnyrvbhPlWYMngksqrSSUT1BAVP49dZocrHuK0SvtR0D5TMs5wP0o3j7jexDJW01KSadjBp1M/71o/KR3nD1w==}
-    engines: {node: '>=18'}
-
   fake-indexeddb@6.2.9:
     resolution: {integrity: sha512-riYRHgdGy2MzV5yqahreP5RmPUFNSQqQvJo1NfJri+p3OjBE9x1wF4xx1Ibvr47AZEjHOsBUVSLl5ihaGkmEWg==}
     engines: {node: '>=18'}
@@ -6727,30 +6711,6 @@ snapshots:
       - babel-plugin-macros
       - supports-color
 
-  '@garam/design@https://codeload.github.com/garamsh/garam/tar.gz/aac25c99e0651caaeda9a8b80f17adae13414a91#path:/lib/design(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.3.3)':
-    dependencies:
-      '@codemirror/commands': 6.11.2
-      '@codemirror/language': 6.13.1
-      '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.5
-      '@lezer/highlight': 1.2.5
-      class-variance-authority: 0.7.1
-      cmdk: 1.1.1(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-      cn: 0.4.0
-      lucide-react: 1.28.0(react@19.2.4)
-      pdfjs-dist: 6.5.438
-      radix-ui: 1.6.7(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-      react: 19.2.4
-      react-dom: 19.2.4(react@19.2.4)
-      shadcn: 4.24.1
-      tailwindcss: 4.3.3
-      tw-animate-css: 1.4.0
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@types/react-dom'
-      - babel-plugin-macros
-      - supports-color
-
   '@garam/design@https://codeload.github.com/garamsh/garam/tar.gz/e94771e133ceef9364b26c069d3d882e6ad65907#path:/lib/design(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(next@16.5.3(@opentelemetry/api@1.9.1)(@playwright/test@1.62.1)(@types/node@24.13.3)(babel-plugin-react-compiler@1.0.0)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react-dom@19.2.4(react@19.2.4))(react@19.2.4)(tailwindcss@4.3.3)':
     dependencies:
       class-variance-authority: 0.7.1
@@ -6784,7 +6744,7 @@ snapshots:
       server-only: 0.0.1
       zod: 4.6.7
 
-  '@garam/remote-ts@https://codeload.github.com/garamsh/garam/tar.gz/aac25c99e0651caaeda9a8b80f17adae13414a91#path:/lib/remote-ts': {}
+  '@garam/remote-ts@https://codeload.github.com/garamsh/garam/tar.gz/8890be242e0faa1bee7e9d4c235f07ea1f557c75#path:/lib/remote-ts': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -10208,8 +10168,6 @@ snapshots:
       yoctocolors: 2.2.0
 
   expect-type@1.4.0: {}
-
-  fake-indexeddb@6.2.5: {}
 
   fake-indexeddb@6.2.9: {}
 

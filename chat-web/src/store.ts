@@ -33,10 +33,14 @@ export async function run<T>(
   const database = await open();
   try {
     return await new Promise((resolve, reject) => {
-      const transaction = database.transaction(store, mode);
+      // A key that was answered as kept is on the disk.
+      const transaction = database.transaction(store, mode, {
+        durability: "strict",
+      });
       const request = work(transaction.objectStore(store));
       transaction.oncomplete = () => resolve(request.result);
-      transaction.onabort = () => reject(transaction.error);
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error(`${store}: not written`));
     });
   } finally {
     database.close();

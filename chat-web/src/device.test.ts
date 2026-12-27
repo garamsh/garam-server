@@ -11,12 +11,16 @@ import {
 } from "@garam/remote-ts/key-document";
 import { publicKey } from "@garam/remote-ts/keys";
 import { IDBFactory } from "fake-indexeddb";
-import { beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { candidate, counting, follow, keep, kept } from "./device";
 
 const NOW = 1_800_000_000_000;
 const ACCOUNT = "account-1";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
@@ -170,6 +174,57 @@ test("a list older than the one taken removes nothing", async () => {
     });
   }
   expect((await kept(ACCOUNT))!.entries).toHaveLength(3);
+});
+
+test("a browser that left forgets its keys", async () => {
+  const { asked, entries, sponsor } = await approved();
+  const list = await DeviceList.read(ACCOUNT, entries);
+  const { leaving } = await keep(asked, list, sponsor);
+  expect(await follow(ACCOUNT, entries)).toMatchObject({ account: ACCOUNT });
+
+  expect(await follow(ACCOUNT, entries, [leaving])).toBe("removed");
+  expect(await kept(ACCOUNT)).toBeUndefined();
+});
+
+test("a sign-out while a list is taken is not written over", async () => {
+  const { asked, entries, sponsor } = await approved();
+  await keep(asked, await DeviceList.read(ACCOUNT, entries), sponsor);
+  const read = DeviceList.read.bind(DeviceList);
+  // As Clear-Site-Data from another tab does, between the two reads.
+  vi.spyOn(DeviceList, "read").mockImplementationOnce((...given) => {
+    globalThis.indexedDB = new IDBFactory();
+    return read(...given);
+  });
+
+  expect(await follow(ACCOUNT, entries)).toBeUndefined();
+  expect(await kept(ACCOUNT)).toBeUndefined();
+});
+
+test("a write that is not committed is not answered as kept", async () => {
+  const { asked, entries, sponsor } = await approved();
+  const list = await DeviceList.read(ACCOUNT, entries);
+  const put = IDBObjectStore.prototype.put;
+  vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(function (
+    this: IDBObjectStore,
+    ...given
+  ) {
+    const request = put.apply(this, given);
+    request.onsuccess = () => this.transaction.abort();
+    return request;
+  });
+
+  await expect(keep(asked, list, sponsor)).rejects.toThrow();
+  expect(await kept(ACCOUNT)).toBeUndefined();
+});
+
+test("a count made after a step waited is stored", async () => {
+  await counting(async (tries) => {
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    tries.wrong.push(NOW);
+  });
+
+  expect(await counting((tries) => tries.wrong.length)).toBe(1);
 });
 
 test("a wrong number is counted though its step is refused", async () => {

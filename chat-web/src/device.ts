@@ -110,26 +110,38 @@ export function keep(
 }
 
 /**
- * Takes the list as garam gives it now. A browser it removed forgets
- * its keys (spec 5.4) and answers "removed". A list that does not hold
- * the last entry taken is refused with `older` and changes nothing.
+ * Takes the list and the leavings as garam gives them now. A browser the
+ * list removed, or that left, forgets its keys (spec 5.4) and answers
+ * "removed". A list that does not hold the last entry taken is refused
+ * with `older` and changes nothing.
  */
 export function follow(
   account: string,
   entries: readonly Signed[],
+  leavings: readonly Signed[] = [],
 ): Promise<Kept | "removed" | undefined> {
   return locked(async () => {
     const held = await kept(account);
     if (!held) return undefined;
-    const list = await DeviceList.read(account, entries);
+    const list = await DeviceList.read(account, entries, leavings);
     list.goesOnFrom(held.newest);
-    if (!list.device(held.id)) {
-      await run("browsers", "readwrite", (on) => on.delete(account));
-      return "removed";
-    }
+    const gone = !list.device(held.id) || list.left(held.id);
     const record = { ...held, entries: list.entries, newest: list.newest.hash };
-    await run("browsers", "readwrite", (on) => on.put(record));
-    return record;
+    let written = false;
+    // Read again in the transaction that writes: a sign-out in another
+    // tab clears what is kept and waits for no lock.
+    await run("browsers", "readwrite", (on) => {
+      const again = on.get(account);
+      again.onsuccess = () => {
+        if ((again.result as Kept | undefined)?.id !== held.id) return;
+        if (gone) on.delete(account);
+        else on.put(record);
+        written = true;
+      };
+      return again;
+    });
+    if (!written) return undefined;
+    return gone ? "removed" : record;
   });
 }
 
@@ -138,14 +150,16 @@ export function follow(
  * browser's, whoever is signed in, and is stored before the step's
  * answer or refusal comes out.
  */
-export function counting<T>(step: (tries: Tries) => T): Promise<T> {
+export function counting<T>(
+  step: (tries: Tries) => T | Promise<T>,
+): Promise<T> {
   return locked(async () => {
     const stored = await run<Tries | undefined>("tries", "readonly", (on) =>
       on.get("numbers"),
     );
     const tries = stored ?? { wrong: [], until: 0 };
     try {
-      return step(tries);
+      return await step(tries);
     } finally {
       await run("tries", "readwrite", (on) => on.put(tries, "numbers"));
     }
