@@ -266,38 +266,37 @@ public on 2026-10-18: attempt 2 of run 39084547402 started its jobs
 on hosted runners.
 
 - `.github/workflows/ci.yml` triggers on `pull_request` into `main` or
-  `dev` and on a push to `dev` that changes more than `docs/`;
+  `dev`, on a push to `dev` that changes more than `docs/`, and by hand;
   `.github/workflows/cache.yml` on that push alone, and it checks
-  nothing;
-  `.github/workflows/docs.yml` on a push to `dev` that changes `docs/`;
-  `.github/workflows/release.yml` triggers on a `v*` tag (ADR-0039).
-  No workflow publishes the test image; since 2026-12-09 no registry
-  holds it, and the Make targets that pushed and pinned it are
-  retired (ADR-0093 §Errata).
-  `dev` is the default branch, and every pull request but the
-  promotion pull request targets it
-  (`docs/convention/git.md` §Promotion). The base filter names both
-  `main` and `dev`, so every pull request into either starts it
-  (#1657). It named `main` alone from #1059 until then, on
-  the owner's decision that verification ran on the promotion.
-- **A pull request runs the modules it can affect, and one check
-  reports them (#1661).** `ci.yml`'s `changes` job runs
-  `make affected` against the pull request's base, which prints each
-  module it selects with its reason: changed, depending on a changed
-  one, or a root file or one in no module changed
-  (`tooling/ci/affected.sh`, over the table `tooling/ci/modules`). A
-  file under `docs/` selects only the gate of a module with a string
-  naming it or its folder. `pnpm-lock.yaml` selects every module but
-  runs no suite of a module with a `go.mod`, since no Go build reads
-  it: those suites run where something else in the change selects the
-  module. A change to test files alone reaches no
-  dependent: a unit test selects its module's gate, and a suite's file
-  its module. A `reads` line of the table narrows an edge to the paths
-  one module reads of another, for a change to the latter's Go files
-  alone, and `affected.sh` fails on a path the module names that the line
-  does not. No image is built where nothing but `docs/` and test files
-  changed and no suite on a stack is selected. One `ci (…)` job runs the gate of each of
-  platform, policy and platform-web, and one those of the other
+  nothing; `.github/workflows/docs.yml` on a push to `dev` that changes
+  `docs/`; `.github/workflows/release.yml` triggers on a `v*` tag
+  (ADR-0039), and publishes no image unless `ci.yml` has passed the
+  tagged commit in a push to `dev` or a run by hand. No workflow
+  publishes the test image; since 2026-12-09 no registry holds it, and
+  the Make targets that pushed and pinned it are retired (ADR-0093
+  §Errata). `dev` is the default branch, and every pull request but the
+  promotion pull request targets it (`docs/convention/git.md`
+  §Promotion). The base filter names both `main` and `dev`, so every
+  pull request into either starts it (#1657). It named `main` alone from
+  #1059 until then, on the owner's decision that verification ran on the
+  promotion.
+- **A pull request runs the modules it can affect, and one check reports
+  them (#1661).** `ci.yml`'s `changes` job runs `make affected` against
+  the pull request's base, which prints each module it selects with its
+  reason: changed, depending on a changed one, or a root file or one in
+  no module changed (`tooling/ci/affected.sh`, over the table
+  `tooling/ci/modules`). A file under `docs/` selects only the gate of a
+  module with a string naming it or its folder. `pnpm-lock.yaml` selects
+  every module but runs no suite of a module with a `go.mod`, since no
+  Go build reads it: those suites run where something else in the change
+  selects the module. A change to test files alone reaches no dependent:
+  a unit test selects its module's gate, and a suite's file its module.
+  A `reads` line of the table narrows an edge to the paths one module
+  reads of another, for a change to the latter's Go files alone, and
+  `affected.sh` fails on a path the module names that the line does not.
+  No image is built where nothing but `docs/` and test files changed and
+  no suite on a stack is selected. One `ci (…)` job runs the gate of
+  each of platform, policy and platform-web, and one those of the other
   selected modules, which are about as short as a job's setup; and one
   job runs each line the module's `suites-parts` prints: a target of its
   suites and the verbs of `deploy/local` that bring up what it needs.
@@ -307,26 +306,35 @@ on hosted runners.
   (`STACK_PREBUILT`). Where the site's browser suite and the shared
   gates are both selected, the suite's job runs those gates before the
   suite and no `ci (…)` job is started for them, so their result waits
-  for the images. Each checks every one of its images and names
-  those that failed (`make images-check`).
-  The platform's `integration` and `policy-service` and the console's
-  browser suite run in shards that divide their tests by name, and `ci-ok` fails
-  unless each suite's shards ran every test it declares once
-  (`tooling/ci/shards-ran.sh`), so a count of shards can change with
-  nothing else to edit. The counts are set by the plan's 20 hosted
-  runners at once, which every repository of the account shares.
-  `ci-ok` needs all of them and fails
+  for the images. Each checks every one of its images and names those
+  that failed (`make images-check`). The platform's `integration` and
+  `policy-service` and the console's browser suite run in shards that
+  divide their tests by name, and `ci-ok` fails unless each suite's
+  shards ran every test it declares once (`tooling/ci/shards-ran.sh`),
+  so a count of shards can change with nothing else to edit. The counts
+  are set by the plan's 20 hosted runners at once, which every
+  repository of the account shares. `ci-ok` needs all of them and fails
   when one failed, was cancelled, or was skipped while something was
-  selected for it. A draft runs none of these jobs: `ci-ok` alone runs
-  on it and fails, and marking it ready for review runs the checks on
-  the same head. A promotion into `main` selects every module, and
-  so does a push to `dev`, so what a pull request skipped runs once
-  after it lands. Merges that land during that run share the next one.
-  A push to `dev` that changes `docs/` alone runs the gates that read
-  what it changed (`docs.yml`), each push its own.
-  Neither `main` nor `dev` has branch protection or a ruleset,
-  measured on 2026-10-28, so no required check names a job; requiring
-  `ci-ok` is the owner's setting.
+  selected for it. The slow suites wait for `dev`: the platform's
+  `integration` and `policy-service` and every suite on this
+  repository's images (`AFFECTED_DEFER` in `ci.yml`, and the
+  `backend-up` stack). A pull request runs those it reaches when it
+  carries the `full-ci` label or changes a path `affected.sh` names as
+  sensitive: logins, permissions, secrets, data removed or moved, shapes
+  hard to take back, isolation, and the pipeline itself. A draft runs
+  none of these jobs, `ci-ok` included, and marking it ready for review
+  runs the checks on the same head. The gate's name is an expression
+  over the event, which a skipped job leaves unevaluated, so no `ci-ok`
+  check is on a head before a run has read it. A promotion into `main`
+  runs every module, and so do a push to `dev` and a run by hand, so
+  what a pull request skipped runs once after it lands. Merges that land
+  during that run share the next one. A push to `dev` that changes
+  `docs/` alone runs the gates that read what it changed (`docs.yml`),
+  each push its own. Neither `main` nor `dev` has branch protection or a
+  ruleset, measured on 2026-10-28, so no required check names a job;
+  requiring `ci-ok` is the owner's setting. The split between the two
+  runs is
+  [ADR-0448](./adr/0448-a-pull-request-runs-the-fast-checks-and-the-run-on-dev-takes-the-whole-set.md).
 - **A superseded run is cancelled; a release run is not.** `ci.yml`
   declares a concurrency group keyed on
   `github.workflow` and the pull request's number, with
@@ -432,11 +440,14 @@ on hosted runners.
   trigger ran on `ci.yml` until #811. Both triggers read the merge
   result, so what that one alone covered is a `main` that moved between
   the pull request's run and the merge.
-- **Nothing mechanical covers that gap; the role that merges does.** The
-  obligation is stated once, in `AGENTS.md` §Roles; this bullet records
-  that the gap is covered and is not that statement. The mechanical
+- **The run on `dev` reads that gap; before the merge, the role that
+  merges does.** An ordinary pull request merges with no conflict and
+  green checks, and `dev`'s run reads it with what moved since. A change
+  that passes every check before it merges is brought up to date first;
+  that obligation is stated once, in `AGENTS.md` §Roles. The mechanical
   replacement is a required status check with *branches must be up to
-  date*, which is a repository setting and so the account owner's.
+  date*, which is a repository setting and so the account owner's, and
+  would hold ordinary changes to it too.
 - **Mutation testing runs in no workflow, and that is the decision
   rather than an omission.** `make -C platform mutation` rewrites one
   operator at a time under `platform/internal/` and reports the mutants
@@ -520,6 +531,8 @@ Responsibility documents:
   listener a machine identity authenticates on, what a bot
   presents to the browser-facing one, and how a first-party service
   acts in an organization
+- [remote-devices.md](./remote-devices.md) — what garam holds of a
+  person's own devices and of what they seal for each other
 - [messaging.md](./messaging.md) — the durable queue a message reaches
   a bot through, the mark of where its sender stands and
   the public contact that lets one cross an organization boundary, and
@@ -3321,3 +3334,11 @@ ADRs:
   the headers beside it, a script runs only as the app's own, by nonce
   or by the theme script's hash, and a published page carries none;
   accepted, built
+- [0447](./adr/0447-garam-server-keeps-a-persons-remote-devices-in-tables-of-their-own-and-orders-every-write-by-the-lists-head.md)
+  — a person's device list, key documents, approval, envelopes and
+  leavings are kept in `remote_*` tables, documents as the signed bytes,
+  and every write of a list locks its head row; accepted, not built
+- [0448](./adr/0448-a-pull-request-runs-the-fast-checks-and-the-run-on-dev-takes-the-whole-set.md)
+  — a pull request waits for the fast checks over what it reaches and
+  `dev` runs the whole set; sensitive changes run it before the merge,
+  and a release needs a commit it passed on; accepted

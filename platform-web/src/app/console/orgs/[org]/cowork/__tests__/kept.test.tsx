@@ -8,7 +8,7 @@ import {
 } from "@/app/console/_components/cowork/ports";
 import CoworkNodePage from "@/app/console/orgs/[org]/cowork/[node]/page";
 import { answerCowork, coworkPage } from "@/testing/mocks/cowork";
-import { API_URL } from "@/testing/mocks/handlers";
+import { alice, API_URL } from "@/testing/mocks/handlers";
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
@@ -87,7 +87,9 @@ afterEach(() => dropPorts());
 
 describe("writing the server did not keep", () => {
   it("waits off the Cowork, asks before the tab goes and is sent again", async () => {
-    await renderServerComponent(Promise.resolve(<CoworkKeeper user="alice" />));
+    await renderServerComponent(
+      Promise.resolve(<CoworkKeeper user={alice.grn} />),
+    );
     await writeAndLeave();
 
     expect(asksBeforeGoing()).toBe(true);
@@ -106,7 +108,7 @@ describe("writing the server did not keep", () => {
 
   it("is not there for another person who signs in", async () => {
     const first = await renderServerComponent(
-      Promise.resolve(<CoworkKeeper user="alice" />),
+      Promise.resolve(<CoworkKeeper user={alice.grn} />),
     );
     await writeAndLeave();
     first.unmount();

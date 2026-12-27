@@ -288,12 +288,21 @@ organization's `iam:document.write` decides only who is offered a new
 page at the top and the pin. One port for each person and organization
 stands for as long as the tab does (`_components/cowork/ports.tsx`), so
 what the server has not kept outlives the route: the tab asks before it
-goes, and a sign-out or another person's sign-in drops it. The port
-takes a page's own access as read for a minute, and sends back with a
-grant whether it stops at its page. The list column marks a shared row
-from the tree's `access.own` and reads no share list; the screen reads
-the open page's and, where it takes its access from above, that one
-page's. What the browser reads as a screen opens, or again while it is
+goes, and a sign-out or another person's sign-in drops it. Writing the
+server has not taken is also kept in the browser, through a closed tab
+(ADR-0440): `src/features/orgs/api/cowork-drafts.ts` is the screens'
+draft store over IndexedDB, set on each person's port, and seals each
+record with a key held in memory alone, asked of the server for the
+person and the organization. Each load of the console deletes what
+another account left and what is past seven days
+(`_components/cowork/ports.tsx`), a sign-out ends the session once the
+rest is deleted (`_components/sign-out.ts`), and the Cowork home lists
+the pages that hold unsaved writing, to open or discard. The port takes
+a page's own access as read for a minute, and sends back with a grant
+whether it stops at its page. The list column marks a shared row from
+the tree's `access.own` and reads no share list; the screen reads the
+open page's and, where it takes its access from above, that one page's.
+What the browser reads as a screen opens, or again while it is
 open, it asks with a same-origin GET of `/reads/cowork/<name>`, so the
 reads go out side by side: the names, Cowork's, teams', seats' and the
 menu's among them, are listed in

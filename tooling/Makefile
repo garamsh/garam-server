@@ -6,7 +6,7 @@
 
 include make/go.mk
 
-.PHONY: ci lint test check-toolchain check-compose-ports
+.PHONY: ci lint test check-toolchain check-compose-ports check-names
 
 # Two more tool directives, pinned and moved on the terms go.mk states
 # and named beside them in `.github/dependabot.yml`. Neither writes
@@ -33,12 +33,20 @@ SHELL_SCRIPTS = $(shell cd $(REPO_ROOT) && { find . -maxdepth 1 -type f -name '*
 # pinned by full SHA (#848, #854, #858). shfmt runs as a POSIX parser
 # with output discarded: it fails a syntax error or a bashism the POSIX
 # grammar cannot hold, never a layout (#904).
-lint:
+lint: check-names
 	@echo 'lint: $(words $(WORKFLOW_FILES)) workflows (actionlint), $(words $(SHELL_SCRIPTS)) shell scripts (shfmt)'
 	@test -n '$(WORKFLOW_FILES)' && test -n '$(SHELL_SCRIPTS)' \
 		|| { echo 'lint: nothing to lint — .github/workflows or the shell sweep matched no input; the counts above name which'; exit 1; }
 	@cd $(REPO_ROOT) && $(ACTIONLINT) -shellcheck= -pyflakes= $(WORKFLOW_FILES)
 	@cd $(REPO_ROOT) && $(SHFMT) -ln posix $(SHELL_SCRIPTS) >/dev/null
+
+# No tracked folder or file is named util, utils, common, shared,
+# helpers, helper or misc (.ls-lint.yml). ls-lint is a `tool` directive
+# like the two above. The paths are the ones HEAD holds, folders among
+# them, so nothing ignored or generated is read. ci.yml runs it on every
+# pull request.
+check-names:
+	@cd $(REPO_ROOT) && git ls-tree -r -t -z --name-only HEAD | xargs -0 go tool ls_lint
 
 # The script tests, none of which needs Docker:
 # tooling/image-build-test.sh (ADR-0071, ADR-0134, ADR-0157),

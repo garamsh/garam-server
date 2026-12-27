@@ -11,6 +11,11 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 )
 
+// clock is a time a test holds still and moves itself.
+type clock struct{ at time.Time }
+
+func (c *clock) now() time.Time { return c.at }
+
 // TestLimiter_AdmitsTheLimitPerKeyPerWindow holds the bound: a key's
 // calls past the limit inside one window are refused with the time
 // until it closes, another key in the same window is admitted, and the

@@ -37,24 +37,27 @@ one yourself hides the conflict from the person who can fix it.
 These documents assign authority to two roles. One party may hold both;
 the rules do not relax when it does.
 
-- **PM** — owns what binds a contributor without implementing
-  anything: `docs/convention/`, `docs/architecture/`, the templates
-  under `.github/`, this file, and the issue tracker. Owning is
-  deciding what they say, not writing every word: anyone may draft
-  these, and the PM decides. Reserves in the issue the ADR number its
-  work will introduce, and dispatches no two issues holding the same
-  one; a worker who finds that number taken on `main` by the time they
-  write stops and asks the PM rather than taking the next free one,
-  which is the choice that collides. Reviews every pull request and is
-  the only role that merges one. Merges only a branch that is zero
-  commits behind the pull request's base, having taken the run that
-  followed bringing it up to date: where `ci.yml` triggers, it reads
-  the branch merged into that base as the base then stood, and nothing
-  recomputes that when the base moves before the merge. One exception,
-  stated below.
-  Decides the convention questions a pull request raises. Proposes a
-  change to a convention rather than making it alone. Owns moving a
-  pinned dependency that names no other mover. Does not implement.
+- **PM** — owns what binds a contributor without implementing anything:
+  `docs/convention/`, `docs/architecture/`, the templates under
+  `.github/`, this file, and the issue tracker. Owning is deciding what
+  they say, not writing every word: anyone may draft these, and the PM
+  decides. Reserves in the issue the ADR number its work will introduce,
+  and dispatches no two issues holding the same one; a worker who finds
+  that number taken on `main` by the time they write stops and asks the
+  PM rather than taking the next free one, which is the choice that
+  collides. Reviews every pull request and is the only role that merges
+  one. Merges a pull request that has no conflict with its base once its
+  checks are green: the run of `dev` after the merge reads the two
+  together (`docs/convention/ci.md` §What runs before and after a
+  merge). A change that passes every check before it merges, on a
+  sensitive path or labelled `full-ci`, and a promotion, merge only a
+  branch that is zero commits behind the pull request's base, having
+  taken the run that followed bringing it up to date: nothing else reads
+  that change against what the base holds before it lands. One
+  exception, stated below. Decides the convention questions a pull
+  request raises. Proposes a change to a convention rather than making
+  it alone. Owns moving a pinned dependency that names no other mover.
+  Does not implement.
 - **Worker** — implements one issue on one branch and delivers it as a
   pull request, drafting the architecture documents its change
   introduces or alters. Applies the conventions and does not change
@@ -81,7 +84,8 @@ In either state the PM may merge on a local run that:
 
 - (i) executes on a detached worktree at the pull request's head;
 - (ii) confirms the branch is zero commits behind the pull request's
-  base;
+  base where the change passes every check before it merges, and has no
+  conflict with it otherwise;
 - (iii) invokes the same entry points `.github/workflows/ci.yml`
   invokes;
 - (iv) states in the review what it did not cover.
@@ -96,18 +100,14 @@ ends by itself, the first the moment a run is dispatched and the second
 the moment a `branches:` line names the base, and (iv) is owed again by
 every pull request merged under it rather than settled once.
 
-**In the development stage a goal's pull requests may defer the
-heavier checks.** The owner set this for the stage before the first
-`0.1.0-rc` (`garamsh/discussions#6`, comment 19780300). Lint and format
-are never deferred. The tests a change carries are written with it, and
-tests, build and end-to-end runs it does not run locally are marked
-`deferred to final check` in the pull request. The final check runs the
-whole set once, on the tree it covers, at a release or at a landing on
-`dev`, the default branch; each failure is traced to the pull request
-that caused it. A release, a change applied to a running environment and
-a change to a security boundary (authentication, cryptography or
-isolation) are verified on every pull request, with no exception. The
-stage ends when the first `0.1.0-rc` is cut.
+**A pull request passes the fast checks over what it reaches, and `dev`
+runs the whole set.** The slow checks, which run after the merge, are
+the platform's `integration` and `policy-service` suites and every suite
+that runs this repository's images; `tooling/ci/affected.sh` names the
+paths whose change runs those it reaches before the merge too, and the
+`full-ci` label does so by hand (`docs/convention/ci.md` §What runs
+before and after a merge). The PM watches the runs on `dev`; a failure
+there is fixed or reverted before new work on the part it broke.
 
 **A rule you could follow and do not is debt; a rule you cannot follow
 is a gap in the rule.** Which of the two a case is gets measured and not
