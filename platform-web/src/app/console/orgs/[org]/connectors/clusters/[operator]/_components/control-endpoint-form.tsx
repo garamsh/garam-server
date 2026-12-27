@@ -13,6 +13,7 @@ import {
 } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 const initialState: ControlEndpointState = { status: "idle" };
 
@@ -32,7 +33,7 @@ export function ControlEndpointForm({
   endpoint: string | undefined;
 }) {
   const [state, formAction, pending] = useActionState(
-    saveControlEndpoint,
+    refuseUnsent(saveControlEndpoint),
     initialState,
   );
   const hydrated = useHydrated();

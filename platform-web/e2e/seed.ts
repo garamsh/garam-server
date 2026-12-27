@@ -284,6 +284,51 @@ export async function seedOwnBot(seed: Seed): Promise<string> {
   return grn;
 }
 
+/**
+ * Places a bot on an instance of the seeded organization, the one kind of
+ * bot a member chats with (ADR-0393), and answers its GRN.
+ */
+export async function seedPlacedBot(seed: Seed): Promise<string> {
+  const id = `e2e-${randomBytes(6).toString("hex")}`;
+  const org = `grn:root/iam/org/${seed.orgSlug}`;
+  const of = (type: string) => formatGrn(seed.orgSlug, "iam", type, id);
+  const client = new Client({ connectionString: DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO apps (grn, org_grn, slug, name, visibility, instances, delivery)
+       VALUES ($1, $2, $3, 'e2e-app', 'private', 'many', 'pull')`,
+      [of("app"), org, id],
+    );
+    await client.query(
+      `INSERT INTO installations
+         (grn, org_grn, app_grn, scope, created_by, created_at)
+       VALUES ($1, $2, $3, 'organization', $4, now())`,
+      [of("installation"), org, of("app"), seed.userGrn],
+    );
+    await client.query(
+      `INSERT INTO instances
+         (grn, org_grn, created_by, created_at, name, installation_grn)
+       VALUES ($1, $2, $3, now(), 'e2e-instance', $4)`,
+      [of("instance"), org, seed.userGrn, of("installation")],
+    );
+    await client.query(`INSERT INTO bot_declaration_ids (id) VALUES ($1)`, [
+      id,
+    ]);
+    await client.query(
+      `INSERT INTO bot_declarations
+         (id, instance_grn, generation, kind, namespace, name, object,
+          last_seq, created_at, updated_at)
+       VALUES ($1, $2, 1, 'Bot', 'default', 'e2e-bot', '{}', 1, now(), now())`,
+      [id, of("instance")],
+    );
+    await awaitDelivery(client, seed.orgSlug);
+  } finally {
+    await client.end();
+  }
+  return of("bot");
+}
+
 /** The hosted operator `seedHostedOperator` wrote, and its grant. */
 export type HostedSeed = {
   identifier: string;

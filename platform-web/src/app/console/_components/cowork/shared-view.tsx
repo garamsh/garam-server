@@ -20,6 +20,7 @@ import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 import { LocalTime } from "@/components/local-time";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { backingOff } from "@/lib/backing-off";
 
 import { PageHeader } from "../page-header";
 import { useCommentEnv, useOpenAt } from "./comment-env";
@@ -80,11 +81,12 @@ function useShared(drawn: CoworkSharedPage) {
 
   useEffect(() => {
     let reading = false;
+    // A read that failed is read again, later with each failure.
+    const turn = backingOff(read);
     const timer = setInterval(async () => {
       if (reading) return;
       reading = true;
-      // A read that failed is read again at the next turn.
-      await read().catch(() => undefined);
+      await turn();
       reading = false;
     }, SHARED_LIVE_MS);
     return () => clearInterval(timer);

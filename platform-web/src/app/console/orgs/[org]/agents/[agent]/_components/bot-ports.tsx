@@ -13,6 +13,7 @@ import {
   type PortRefusal,
 } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { orRefusal } from "@/lib/unsent-action";
 
 /**
  * A bot's workspace ports (garam#3010, garam root ADR-0343): the ports
@@ -50,7 +51,7 @@ export function BotPorts({
   }
 
   async function load(name: string) {
-    const result = await listBotWorkspacePorts(org, bot, name);
+    const result = await orRefusal(listBotWorkspacePorts(org, bot, name));
     if (result.status === "error") {
       setPorts(null);
       refused(result);
@@ -77,7 +78,9 @@ export function BotPorts({
     const number = Number(port);
     setError(null);
     startBusy(async () => {
-      const result = await openBotWorkspacePort(org, bot, shown, number);
+      const result = await orRefusal(
+        openBotWorkspacePort(org, bot, shown, number),
+      );
       if (result.status === "error") {
         refused(result);
         return;
@@ -91,7 +94,9 @@ export function BotPorts({
     if (shown === null) return;
     setError(null);
     startBusy(async () => {
-      const result = await closeBotWorkspacePort(org, bot, shown, number);
+      const result = await orRefusal(
+        closeBotWorkspacePort(org, bot, shown, number),
+      );
       if (result.status === "error") {
         refused(result);
         return;
@@ -107,7 +112,9 @@ export function BotPorts({
     // sent to the address once garam answers it.
     const tab = window.open("", "_blank");
     if (tab) tab.opener = null;
-    const result = await openBotWorkspacePortPreview(org, bot, shown, number);
+    const result = await orRefusal(
+      openBotWorkspacePortPreview(org, bot, shown, number),
+    );
     if (result.status === "error") {
       tab?.close();
       refused(result);

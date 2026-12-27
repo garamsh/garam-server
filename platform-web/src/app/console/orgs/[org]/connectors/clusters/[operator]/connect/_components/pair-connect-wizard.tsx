@@ -20,6 +20,7 @@ import type { Translate } from "@/lib/messages";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { withSlot } from "@/lib/messages/slot";
+import { orRefusal } from "@/lib/unsent-action";
 
 import { RefusedRead } from "../../../../../../../_components/refused-read";
 import { WizardPage } from "../../../../../../../_components/templates/wizard-page";
@@ -146,7 +147,9 @@ export function PairConnectWizard({
         form.set("org", org);
         form.set("operator", identities[role].operator);
         form.set("rotation", "planned");
-        const answer = await issueOperatorKey({ status: "idle" }, form);
+        const answer = await orRefusal(
+          issueOperatorKey({ status: "idle" }, form),
+        );
         if (answer.status !== "issued") {
           startTransition(() => setRefusal(answer));
           return;

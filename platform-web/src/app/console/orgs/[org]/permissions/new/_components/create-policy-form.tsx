@@ -8,6 +8,7 @@ import { Input } from "@garam/design/ui/input";
 import { createPolicy, type CreatePolicyState } from "@/features/orgs/actions";
 
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 import { PageHeader } from "../../../../../_components/page-header";
 import { ConnectedPolicyEditor } from "../../_components/connected-policy-editor";
 import { ConnectedTryPolicy } from "../../_components/connected-try-policy";
@@ -38,7 +39,7 @@ export function CreatePolicyForm({
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
-    createPolicy,
+    refuseUnsent(createPolicy, "shared.unsent", { at: "form" as const }),
     initialState,
   );
   const [kind, setKind] = useState<CreatableKind>(offered[0] ?? "guardrail");

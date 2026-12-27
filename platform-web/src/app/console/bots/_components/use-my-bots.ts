@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { PersonalBot } from "@/features/orgs";
+import { backingOff } from "@/lib/backing-off";
 
 import { STALE_MS, STATUS_MS } from "../../_components/use-statuses";
 
@@ -23,7 +24,7 @@ export function useMyBots(first: PersonalBot[]): PersonalBot[] {
       }
     }
     async function ask() {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible") return true;
       // A tab hidden for long shows nothing old while it is read again.
       expire();
       try {
@@ -36,20 +37,27 @@ export function useMyBots(first: PersonalBot[]): PersonalBot[] {
         if (read && live) {
           readAt = Date.now();
           setBots(read);
-          return;
+          return true;
         }
       } catch {
         // Not read: what is held stands until it is too old.
       }
       expire();
+      return false;
     }
-    void ask();
-    const timer = window.setInterval(ask, STATUS_MS);
-    document.addEventListener("visibilitychange", ask);
+    const turn = backingOff(ask);
+    void turn();
+    // What is too old is dropped at every turn, asked or not.
+    const timer = window.setInterval(() => {
+      expire();
+      void turn();
+    }, STATUS_MS);
+    const returned = () => void turn(true);
+    document.addEventListener("visibilitychange", returned);
     return () => {
       live = false;
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", ask);
+      document.removeEventListener("visibilitychange", returned);
     };
   }, []);
   return bots;

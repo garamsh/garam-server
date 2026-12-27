@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { en } from "@/lib/messages/en";
 import { ko } from "@/lib/messages/ko";
-import { isUnsent, refuseUnsent } from "@/lib/unsent-action";
+import { isUnsent, refuseUnsent, orElse } from "@/lib/unsent-action";
 
 /** The rejection Next.js gives a Server Action call answered by a 503. */
 const transportFailure = () =>
@@ -61,5 +61,19 @@ describe("isUnsent", () => {
 
     expect(isUnsent(transportFailure())).toBe(true);
     expect(isUnsent(new TypeError("Failed to fetch"))).toBe(true);
+  });
+});
+
+describe("an action a screen calls itself", () => {
+  it("resolves a lost call to what stands for it", async () => {
+    await expect(
+      orElse(Promise.reject(new TypeError("network error")), null),
+    ).resolves.toBeNull();
+  });
+
+  it("leaves the server's own throw a throw", async () => {
+    const thrown = Object.assign(new Error("boom"), { digest: "1" });
+
+    await expect(orElse(Promise.reject(thrown), null)).rejects.toBe(thrown);
   });
 });

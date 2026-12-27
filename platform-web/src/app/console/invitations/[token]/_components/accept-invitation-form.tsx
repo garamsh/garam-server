@@ -11,6 +11,7 @@ import {
 } from "@/features/orgs/actions";
 
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 const initialState: AcceptInvitationState = { status: "idle" };
 
@@ -24,7 +25,7 @@ export function AcceptInvitationForm({
 }) {
   const t = useTranslator();
   const [state, formAction, pending] = useActionState(
-    acceptInvitation,
+    refuseUnsent(acceptInvitation),
     initialState,
   );
 

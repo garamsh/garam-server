@@ -5,6 +5,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { FaceStatus } from "@/features/orgs";
 import { holdLooks } from "@/hooks/use-held-look";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { backingOff } from "@/lib/backing-off";
 import type { AnsweredLook } from "@garam/design/lib/bot-look";
 
 export const STATUS_MS = 30_000;
@@ -56,7 +57,7 @@ export async function readStatuses(org: string): Promise<Answered | null> {
 }
 
 async function ask(org: string) {
-  if (asking.has(org)) return;
+  if (asking.has(org)) return true;
   asking.add(org);
   try {
     const answered = await readStatuses(org);
@@ -65,26 +66,31 @@ async function ask(org: string) {
       if (answered.looks) holdLooks(answered.looks);
       window.setTimeout(expire, STALE_MS);
     }
+    return Boolean(answered);
   } catch {
     // Not read: what is held stands until it expires.
+    return false;
   } finally {
     asking.delete(org);
   }
 }
 
-function askAll() {
-  if (document.visibilityState !== "visible") return;
+async function askAll() {
+  if (document.visibilityState !== "visible") return true;
   expire();
-  for (const org of watched.keys()) void ask(org);
+  const answered = await Promise.all([...watched.keys()].map(ask));
+  return !answered.includes(false);
 }
 
 function watch(orgs: readonly string[]) {
   if (!stop) {
-    const timer = window.setInterval(askAll, STATUS_MS);
-    document.addEventListener("visibilitychange", askAll);
+    const turn = backingOff(askAll);
+    const timer = window.setInterval(() => void turn(), STATUS_MS);
+    const returned = () => void turn(true);
+    document.addEventListener("visibilitychange", returned);
     stop = () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", askAll);
+      document.removeEventListener("visibilitychange", returned);
     };
   }
   for (const org of orgs) {
