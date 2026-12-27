@@ -3293,3 +3293,7 @@ ADRs:
   — the engine a new bot is made with is one server setting, written into
   a declaration that names none and answered beside the model routes;
   accepted, built
+- [0440](./adr/0440-the-browser-keeps-only-a-persons-unsaved-writing-on-a-cowork-page-sealed-under-a-key-the-server-gives-that-person-alone.md)
+  — a browser keeps only a person's unsaved writing on a page, sealed
+  under a key the server gives that person alone, for seven days at
+  most; accepted, not built
