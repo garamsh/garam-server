@@ -1,0 +1,67 @@
+import { createHash } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, expect, test } from "vitest";
+
+// @ts-expect-error: the build is a script of plain JavaScript.
+import { buildInto } from "../build/build.mjs";
+
+const scratch = mkdtempSync(join(tmpdir(), "chat-web-test-"));
+const first = join(scratch, "first");
+const second = join(scratch, "second");
+
+beforeAll(async () => {
+  await buildInto(first);
+  await buildInto(second);
+}, 120_000);
+
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+const files = (dir: string) =>
+  (readdirSync(dir, { recursive: true }) as string[])
+    .filter((name) => name.includes("."))
+    .sort();
+
+test("the page names every script and style with the hash of its bytes", () => {
+  const page = readFileSync(join(first, "index.html"), "utf8");
+  const tags = [...page.matchAll(/<(script|link)\b[^>]*>/g)].map((m) => m[0]);
+  expect(tags).toHaveLength(2);
+  for (const tag of tags) {
+    const path = /(?:src|href)="([^"]*)"/.exec(tag)?.[1] ?? "";
+    expect(path).toMatch(/^\/assets\//);
+    const hash = createHash("sha384").update(readFileSync(join(first, path)));
+    expect(tag).toContain(`integrity="sha384-${hash.digest("base64")}"`);
+  }
+});
+
+test("the page carries no script or style of its own", () => {
+  const page = readFileSync(join(first, "index.html"), "utf8");
+  expect(page).not.toMatch(/<style|\sstyle=|\son[a-z]+=/i);
+  expect(page).toMatch(/<script[^>]*><\/script>/);
+});
+
+test("the build is one script, one style and the page", () => {
+  expect(files(first).map((name) => name.replace(/-\w+\./, "."))).toEqual([
+    "assets/app.css",
+    "assets/app.js",
+    "index.html",
+  ]);
+});
+
+test("the style asks for nothing the policy refuses", () => {
+  const css = files(first).find((name) => name.endsWith(".css"))!;
+  expect(readFileSync(join(first, css), "utf8")).not.toMatch(
+    /url\(\s*["']?(?:data:|https?:|\/\/)|@import/,
+  );
+});
+
+test("two builds of the same sources are the same bytes", () => {
+  expect(files(second)).toEqual(files(first));
+  for (const name of files(first)) {
+    expect(readFileSync(join(second, name)), name).toEqual(
+      readFileSync(join(first, name)),
+    );
+  }
+});

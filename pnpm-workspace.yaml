@@ -4,6 +4,7 @@
 # at one pinned commit, by git with a path, not from this workspace or
 # a registry (ADR-0333).
 packages:
+  - chat-web
   - platform-web
   - platform/yjs
   - site-web
@@ -13,6 +14,9 @@ packages:
 # msw's postinstall only writes the browser service worker; the tests
 # mock in Node, so it stays off.
 allowBuilds:
+  # Watches files for the Tailwind CLI's watch mode, which nothing here
+  # runs; its script builds it where no binary ships.
+  "@parcel/watcher": false
   esbuild: true
   msw: false
   sharp: true
