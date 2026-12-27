@@ -99,12 +99,14 @@ pub struct Page {
 
 /// Reads an organization's records, newest first, `limit` at a time
 /// after the record `after` names. A denial past its retention is
-/// answered by nothing, whether or not the sweep has removed it.
+/// answered by nothing, whether or not the sweep has removed it. With
+/// `policy`, only the writes of the policy of that GRN are read.
 pub(crate) async fn list(
     pool: &PgPool,
     org: &str,
     after: Option<i64>,
     limit: i64,
+    policy: Option<&str>,
 ) -> Result<Page, Error> {
     let rows = sqlx::query(
         "SELECT id, kind,
@@ -125,6 +127,7 @@ pub(crate) async fn list(
               WHERE org_grn = $1
                 AND ($2::bigint IS NULL OR id < $2)
                 AND (kind = 'write' OR last_at > now() - make_interval(days => $3))
+                AND ($5::text IS NULL OR (kind = 'write' AND resource = $5))
               ORDER BY id DESC
               LIMIT $4)
              UNION ALL
@@ -137,6 +140,7 @@ pub(crate) async fn list(
               WHERE org_grn = $1
                 AND ($2::bigint IS NULL OR id < $2)
                 AND last_at > now() - make_interval(days => $3)
+                AND $5::text IS NULL
               ORDER BY id DESC
               LIMIT $4)
          ) AS both_tables
@@ -147,6 +151,7 @@ pub(crate) async fn list(
     .bind(after)
     .bind(RETENTION_DAYS)
     .bind(limit + 1)
+    .bind(policy)
     .fetch_all(pool)
     .await
     .map_err(Error::Store)?;

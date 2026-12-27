@@ -3357,6 +3357,11 @@ ADRs:
   — `/console` opens the caller's only or last organization, and Home
   draws what waits for them, what the bots did and the documents that
   changed last, each left out when empty; amends 0358; accepted
+- [0456](./adr/0456-the-policy-service-renames-and-stops-a-stored-policy-and-answers-several-actions-at-once.md)
+  — the policy service renames and stops a stored policy, lists what
+  each says, reads one policy's writes, and answers up to 20 actions by
+  what is stored, naming the policies to their readers; amends 0430;
+  accepted
 - [0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)
   — the chat with a PC's bots is served by `garam chat`, its session is a
   kind that only the remote routes read, and a sign-out elsewhere reaches
