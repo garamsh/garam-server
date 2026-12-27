@@ -28,7 +28,34 @@ test("serves robots.txt and a sitemap whose pages answer as themselves", async (
     expect(html, url).toContain(`<link rel="canonical" href="${address}"`);
     expect(html, url).toMatch(/property="og:image" content="[^"]+\/og-/);
     expect(html, url).not.toContain("noindex");
+    const language = /\/(en|ko)(\/|$)/.exec(new URL(url).pathname)?.[1];
+    if (language) expect(html, url).toContain(`<html lang="${language}"`);
   }
+  expect(urls).toContain(`${baseURL}/ko/download`);
+});
+
+test("changes language by one link and keeps it from page to page", async ({
+  page,
+}) => {
+  await page.goto("/download");
+  await page.getByRole("link", { name: "한국어" }).click();
+  await expect(page).toHaveURL(/\/ko\/download$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+
+  // A navigation inside the app keeps the header, so the switch still
+  // has to name the page arrived at.
+  await page.getByRole("banner").getByRole("link", { name: "GARAM" }).click();
+  await expect(page).toHaveURL(/\/ko$/);
+  await expect(page.getByRole("link", { name: "English" })).toHaveAttribute(
+    "href",
+    "/en",
+  );
+  await page.getByRole("link", { name: "내려받기" }).click();
+  await expect(page).toHaveURL(/\/ko\/download$/);
+  await expect(page.getByRole("link", { name: "English" })).toHaveAttribute(
+    "href",
+    "/en/download",
+  );
 });
 
 test("serves the share picture", async ({ request }) => {

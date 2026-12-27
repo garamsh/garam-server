@@ -1,4 +1,4 @@
-import { readLocale } from "@/lib/locale-server";
+import { readAddressLocale, readLocale } from "@/lib/locale-server";
 
 import { SiteFooter } from "./_components/site-footer";
 import { SiteHeader } from "./_components/site-header";
@@ -8,12 +8,15 @@ import { SiteHeader } from "./_components/site-header";
 export default async function MarketingLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const locale = await readLocale();
+  const [locale, address] = await Promise.all([
+    readLocale(),
+    readAddressLocale(),
+  ]);
   return (
     <>
-      <SiteHeader locale={locale} />
+      <SiteHeader locale={locale} address={address} />
       <main className="flex-1">{children}</main>
-      <SiteFooter locale={locale} />
+      <SiteFooter locale={locale} address={address} />
     </>
   );
 }

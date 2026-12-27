@@ -5,8 +5,8 @@ import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
 
-import type { Locale } from "@/lib/locale";
-import { readLocale } from "@/lib/locale-server";
+import { languageAddress, type Locale } from "@/lib/locale";
+import { readAddressLocale, readLocale } from "@/lib/locale-server";
 import { pageMetadata } from "@/lib/page-metadata";
 import { PITCH } from "@/lib/pitch";
 
@@ -45,7 +45,7 @@ const WORDS: Record<
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await readLocale();
   return pageMetadata({
-    path: "/",
+    path: languageAddress("/", await readAddressLocale()),
     locale,
     title: "garam",
     description: PITCH[locale],
@@ -67,7 +67,11 @@ const RISE =
  * colour the page shows.
  */
 export default async function LandingPage() {
-  const words = WORDS[await readLocale()];
+  const [locale, address] = await Promise.all([
+    readLocale(),
+    readAddressLocale(),
+  ]);
+  const words = WORDS[locale];
   // The shot in the system's light or dark, as a <picture>: the browser
   // fetches the one source it shows, at the width the layout needs.
   const shot = {
@@ -88,7 +92,7 @@ export default async function LandingPage() {
         {words.pitch}
       </h1>
       <Button asChild size="lg" className="h-12 gap-2 px-6 text-base">
-        <Link href="/download">
+        <Link href={languageAddress("/download", address)}>
           <ArrowDownToLine aria-hidden className="size-5" />
           {words.download}
         </Link>

@@ -24,6 +24,8 @@ Setup, the dev server, and the Playwright run command live in the
   Both land on the console.
 - `src/app/robots.ts` and `src/app/sitemap.ts` — what a crawler is told;
   a new page is listed and owes `src/lib/page-metadata.ts`'s head.
+- `src/lib/locale.ts` — the languages, and which pages have an address
+  per language (`LANGUAGE_PAGES`).
 - `public/og-en.png`, `public/og-ko.png` — the share pictures, 1200×630,
   of the mark, `src/lib/pitch.ts`'s sentence and the landing's shot; a
   change to any of the three draws them again.

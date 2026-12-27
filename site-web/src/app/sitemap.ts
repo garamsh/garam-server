@@ -1,6 +1,12 @@
 import type { MetadataRoute } from "next";
 
 import { env } from "@/env";
+import {
+  LANGUAGE_PAGES,
+  languageAddress,
+  languagesOf,
+  LOCALES,
+} from "@/lib/locale";
 
 import { inEffect } from "./_components/legal-edition";
 
@@ -10,13 +16,35 @@ export const dynamic = "force-dynamic";
 
 /**
  * The pages a visitor reads signed out, which is every page the build
- * found (next.config.ts). `/upcoming` redirects once the new legal
+ * found (next.config.ts), and each language page's address per language;
+ * a page with one address per language names them all. `/upcoming` redirects once the new legal
  * texts are in effect and `/previous` until then, so one of the two is
  * left out.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const redirected = inEffect() ? "/upcoming" : "/previous";
-  return (JSON.parse(process.env.PUBLIC_PAGES ?? "[]") as string[])
+  const absolute = (path: string) => new URL(path, env.GARAM_SITE_URL).href;
+  return [
+    ...(JSON.parse(process.env.PUBLIC_PAGES ?? "[]") as string[]),
+    ...LANGUAGE_PAGES.flatMap((page) =>
+      LOCALES.map((locale) => languageAddress(page, locale)),
+    ),
+  ]
     .filter((page) => !page.endsWith(redirected))
-    .map((page) => ({ url: new URL(page, env.GARAM_SITE_URL).href }));
+    .map((page) => {
+      const languages = languagesOf(page);
+      return {
+        url: absolute(page),
+        ...(languages && {
+          alternates: {
+            languages: Object.fromEntries(
+              Object.entries(languages).map(([language, path]) => [
+                language,
+                absolute(path),
+              ]),
+            ),
+          },
+        }),
+      };
+    });
 }

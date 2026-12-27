@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 
-import type { Locale } from "./locale";
+import { languagesOf, type Locale } from "./locale";
 import { PITCH } from "./pitch";
 
 /**
  * The head of one public page: its canonical address and what a shared
- * link shows. `path` is the page's own route; the root layout's
- * `metadataBase` puts the site's origin before it. A page's
+ * link shows. `path` is the page's own address, whose other languages
+ * `languagesOf` names; the root layout's `metadataBase` puts the site's
+ * origin before it. A page's
  * `alternates` and `openGraph` replace a parent's whole, so both are
  * built here rather than inherited.
  */
@@ -15,15 +16,13 @@ export function pageMetadata({
   locale,
   title,
   description,
-  languages,
 }: {
   path: string;
   locale: Locale;
   title: string;
   description: string;
-  /** The page's addresses by language, its own among them. */
-  languages?: Record<Locale, string>;
 }): Metadata {
+  const languages = languagesOf(path);
   return {
     title,
     description,

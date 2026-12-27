@@ -11,7 +11,6 @@ export const metadata: Metadata = pageMetadata({
   locale: "en",
   title: "Privacy (previous version) — garam",
   description: "What garam keeps about you, why, and how it is deleted.",
-  languages: { en: "/privacy/previous", ko: "/privacy/ko/previous" },
 });
 
 export const dynamic = "force-dynamic";

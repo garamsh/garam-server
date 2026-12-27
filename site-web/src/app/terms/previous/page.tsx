@@ -11,7 +11,6 @@ export const metadata: Metadata = pageMetadata({
   locale: "en",
   title: "Terms (previous version) — garam",
   description: "What garam is and how accounts and organizations work.",
-  languages: { en: "/terms/previous", ko: "/terms/ko/previous" },
 });
 
 export const dynamic = "force-dynamic";

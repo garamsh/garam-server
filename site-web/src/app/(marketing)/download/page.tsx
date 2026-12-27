@@ -12,8 +12,8 @@ import {
   SigningKey,
   signingKeyUrlOf,
 } from "@/features/releases";
-import type { Locale } from "@/lib/locale";
-import { readLocale } from "@/lib/locale-server";
+import { languageAddress, type Locale } from "@/lib/locale";
+import { readAddressLocale, readLocale } from "@/lib/locale-server";
 import { pageMetadata } from "@/lib/page-metadata";
 
 const WORDS: Record<
@@ -56,7 +56,8 @@ const WORDS: Record<
 export async function generateMetadata(): Promise<Metadata> {
   const locale = await readLocale();
   const { title, description } = WORDS[locale];
-  return pageMetadata({ path: "/download", locale, title, description });
+  const path = languageAddress("/download", await readAddressLocale());
+  return pageMetadata({ path, locale, title, description });
 }
 
 /**

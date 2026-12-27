@@ -157,7 +157,10 @@ form stays the way in. Which ADR holds that decision is open
 
 The landing, `/download`, `/login` and `/register` are in the
 browser's language, Korean or English, and the privacy page and the
-terms in their address's; the site's proxy resolves it per request
+terms in their address's. The landing and `/download` are served at
+`/en` and `/ko` before them as well, in the language named, and every
+address of a page names the others in `hreflang`
+([ADR-0443](./adr/0443-the-landing-and-download-pages-have-an-address-per-language-and-their-own-address-still-follows-the-browser.md)); the site's proxy resolves it per request
 and the root layout writes it to `<html lang>`
 ([ADR-0361](./adr/0361-a-screens-one-filled-button-takes-no-colour-and-the-site-speaks-the-browsers-language.md),
 `site-web/src/proxy.ts`). `/download` leads with one command per

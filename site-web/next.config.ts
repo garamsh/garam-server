@@ -3,6 +3,8 @@ import path from "node:path";
 
 import type { NextConfig } from "next";
 
+import { LANGUAGE_PAGES, languageAddress, LOCALES } from "./src/lib/locale";
+
 /**
  * The paths of the browser API, read from the types the SDK ships:
  * a type is gone when the server runs, and the log of a request that
@@ -43,6 +45,18 @@ function publicPages(): string[] {
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // `/en`, `/ko` and the same below them are answered by the page
+  // without the prefix, in the language `src/proxy.ts` read off the
+  // address (ADR-0443). The rewrite is here and not in the proxy: with
+  // one the proxy made, the built server answered in the browser's
+  // language.
+  rewrites: async () =>
+    LANGUAGE_PAGES.flatMap((page) =>
+      LOCALES.map((locale) => ({
+        source: languageAddress(page, locale),
+        destination: page,
+      })),
+    ),
   // lib/design/ and lib/platform-sdk-ts/ ship TypeScript source, which
   // this app compiles.
   transpilePackages: ["@garam/design", "@garam/platform-sdk-ts"],

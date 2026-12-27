@@ -11,7 +11,6 @@ export const metadata: Metadata = pageMetadata({
   locale: "ko",
   title: "개인정보 처리방침 (시행 예정) — garam",
   description: "garam이 무엇을 왜 두고 어떻게 지우는지 적습니다.",
-  languages: { en: "/privacy/upcoming", ko: "/privacy/ko/upcoming" },
 });
 
 export const dynamic = "force-dynamic";
