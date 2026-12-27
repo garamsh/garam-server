@@ -67,7 +67,7 @@ async fn hold(pool: &PgPool) {
 /// The outcome, action and versions of each write, oldest first.
 async fn written(pool: &PgPool) -> Vec<(String, String, Option<i32>, Option<i32>)> {
     let page = Recorder::new(pool.clone())
-        .list(ACME, None, 100)
+        .list(ACME, None, 100, None)
         .await
         .unwrap();
     page.records
@@ -121,7 +121,10 @@ async fn every_write_of_a_policy_leaves_its_record_and_a_read_leaves_none(pool: 
             entry("removed", "iam:policy.detach", None, None),
         ]
     );
-    let page = Recorder::new(pool).list(ACME, None, 100).await.unwrap();
+    let page = Recorder::new(pool)
+        .list(ACME, None, 100, None)
+        .await
+        .unwrap();
     assert!(
         page.records
             .iter()

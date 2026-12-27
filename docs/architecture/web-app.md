@@ -1030,10 +1030,15 @@ server. The console takes no such call for a screen:
   than the rendering of its answer, and every caller answers the failure
   in place (`src/lib/unsent-action.ts`).
 - A chat message whose sending was not answered is never sent again by
-  itself. The conversation is read, again as the connection returns, and
-  the writer's own message of the same words, newer than the screen held
-  at the press, is taken for it. Where there is none the words stay over
-  the box, and the reader's press reads once more before it sends.
+  itself. The console sends each message under a request id it draws,
+  reads the conversation, again as the connection returns, and takes the
+  message carrying that id for it. Where there is none the words stay
+  over the box, and the reader's press sends them under the same id, so
+  a message that had arrived is not kept twice
+  ([messaging.md](./messaging.md)). A send answered by nothing, a 502,
+  503 or 504 is one of these. The id is kept in the browser beside the
+  draft, so the same words sent after a reload or a change of chat go
+  under it, until the words are edited.
 - What asks on a timer lets more turns pass after each failure in a row
   (`src/lib/backing-off.ts`), and asks at once as the reader returns.
 
