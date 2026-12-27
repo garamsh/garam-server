@@ -1187,9 +1187,10 @@ the check's bound
 ([ADR-0430](./adr/0430-the-policy-service-tries-an-unstored-policy-with-its-own-decision-path-and-records-the-trial-apart-from-denials.md)).
 
 **A stored policy is renamed and stopped, and several actions are asked
-at once.** `ListPolicies` carries each default version's body, when the
-policy changed and who wrote the version, to a reader of
-`iam:policy.read`. `RenamePolicy` and `DeactivatePolicy` ask what the
+at once.** `ListPolicies` asked for bodies carries each default
+version's body, when the policy changed and who wrote the version, to a
+reader of `iam:policy.read`, within the size a gRPC client takes, a
+document's access policy without its body. `RenamePolicy` and `DeactivatePolicy` ask what the
 kind's writes ask and refuse the platform's own; a deactivated policy is
 a draft with its versions. `TestPermissions` answers up to 20 actions
 for one person or bot on one resource by the stored policies, with a

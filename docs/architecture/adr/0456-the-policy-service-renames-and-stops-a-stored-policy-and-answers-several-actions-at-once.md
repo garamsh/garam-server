@@ -21,10 +21,14 @@ the policy service does for them.
 
 ## Decision
 
-1. **`ListPolicies` carries each default version's body, when the
-   policy last changed and who wrote the default version.** It asks
-   `iam:policy.read` on the organization, the right `GetPolicy` asks. A
-   version appended counts as a change.
+1. **`ListPolicies` asked for bodies carries each default version's
+   body, when the policy last changed and who wrote the default
+   version.** It asks `iam:policy.read` on the organization, the right
+   `GetPolicy` asks. A version appended counts as a change. A list not
+   asked for them is as it was.
+   A gRPC client takes 4 MiB, so an answer with bodies carries none of
+   a document's access policy and stops adding bodies at 3 MiB;
+   `GetPolicy` reads what it leaves out.
 2. **`RenamePolicy` and `DeactivatePolicy` are writes.** Each asks the
    roles a link names and the action of the kind: `iam:policy.update`
    for a guardrail, `iam:permit.write` for a `permit`,
@@ -34,6 +38,8 @@ the policy service does for them.
    with its versions and its default, and activating it brings it back.
    Each is recorded in the transaction of the write, as `renamed` or
    `deactivated`; a call that changes nothing records nothing.
+   Deactivating checks no expected version and not that an
+   administrator is left, as deleting does not.
 3. **`TestPermissions` answers 1 to 20 actions for one person or bot on
    one resource**, by the stored policies, and, with a draft, also with
    the draft in force. It stores no policy. `TryPolicy` is unchanged.

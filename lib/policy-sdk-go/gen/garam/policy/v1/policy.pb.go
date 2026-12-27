@@ -1877,8 +1877,10 @@ type PolicySummary struct {
 	Status         PolicyStatus `protobuf:"varint,3,opt,name=status,proto3,enum=garam.policy.v1.PolicyStatus" json:"status,omitempty"`
 	DefaultVersion int32        `protobuf:"varint,4,opt,name=default_version,json=defaultVersion,proto3" json:"default_version,omitempty"`
 	Kind           PolicyKind   `protobuf:"varint,5,opt,name=kind,proto3,enum=garam.policy.v1.PolicyKind" json:"kind,omitempty"`
-	// body, updated_at and updated_by are set by ListPolicies alone.
-	// body is the default version's.
+	// body, updated_at and updated_by are set by ListPolicies alone,
+	// where it is asked for bodies. body is the default version's, and is
+	// absent for a document's access policy and for one the answer has no
+	// room for; GetPolicy reads it.
 	Body *PolicyBody `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
 	// updated_at is when the policy or its versions last changed.
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
@@ -2182,8 +2184,8 @@ type PermissionDraft struct {
 	// kind is POLICY_KIND_GUARDRAIL or POLICY_KIND_PERMIT.
 	Kind PolicyKind `protobuf:"varint,1,opt,name=kind,proto3,enum=garam.policy.v1.PolicyKind" json:"kind,omitempty"`
 	Text string     `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
-	// policy is the GRN of the policy whose default version the text would
-	// replace, and empty for a new policy.
+	// policy is the GRN of the policy whose default version the text
+	// would replace, and empty for a new policy.
 	Policy        string `protobuf:"bytes,3,opt,name=policy,proto3" json:"policy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2404,8 +2406,8 @@ type PermissionAnswer struct {
 	// for_owner is as in TryPolicyResponse, its applied unset without a
 	// draft.
 	ForOwner *TrialPair `protobuf:"bytes,5,opt,name=for_owner,json=forOwner,proto3" json:"for_owner,omitempty"`
-	// deciding is what `now` rests on, and unset for a writer who does not
-	// hold `iam:policy.read` on the organization.
+	// deciding is what `now` rests on, and unset for a writer who does
+	// not hold `iam:policy.read` on the organization.
 	Deciding      *DecidingPolicies `protobuf:"bytes,6,opt,name=deciding,proto3" json:"deciding,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4127,9 +4129,13 @@ func (x *GetPolicyResponse) GetVersions() []*PolicyVersion {
 }
 
 type ListPoliciesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Writer        *Subject               `protobuf:"bytes,1,opt,name=writer,proto3" json:"writer,omitempty"`
-	Org           string                 `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Writer *Subject               `protobuf:"bytes,1,opt,name=writer,proto3" json:"writer,omitempty"`
+	Org    string                 `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
+	// bodies asks for what each policy says, when it changed and who
+	// wrote it. An answer with them stays under the size a gRPC client
+	// takes by default.
+	Bodies        bool `protobuf:"varint,3,opt,name=bodies,proto3" json:"bodies,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4176,6 +4182,13 @@ func (x *ListPoliciesRequest) GetOrg() string {
 		return x.Org
 	}
 	return ""
+}
+
+func (x *ListPoliciesRequest) GetBodies() bool {
+	if x != nil {
+		return x.Bodies
+	}
+	return false
 }
 
 type ListPoliciesResponse struct {
@@ -4497,7 +4510,7 @@ type AuditRecord struct {
 	// resource is the GRN asked about; for a write, the policy's.
 	Resource string `protobuf:"bytes,9,opt,name=resource,proto3" json:"resource,omitempty"`
 	// outcome is `deny`, or `created`, `version-added`, `activated`,
-	// `rolled-back` or `removed`.
+	// `rolled-back`, `removed`, `renamed` or `deactivated`.
 	Outcome string `protobuf:"bytes,10,opt,name=outcome,proto3" json:"outcome,omitempty"`
 	// policy_ids are the policies of a denial's reasons, with `fault`
 	// for a reason that is an evaluation fault; for a write, the
@@ -5114,10 +5127,11 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\x06policy\x18\x03 \x01(\tR\x06policy\"\x87\x01\n" +
 	"\x11GetPolicyResponse\x126\n" +
 	"\x06policy\x18\x01 \x01(\v2\x1e.garam.policy.v1.PolicySummaryR\x06policy\x12:\n" +
-	"\bversions\x18\x02 \x03(\v2\x1e.garam.policy.v1.PolicyVersionR\bversions\"Y\n" +
+	"\bversions\x18\x02 \x03(\v2\x1e.garam.policy.v1.PolicyVersionR\bversions\"q\n" +
 	"\x13ListPoliciesRequest\x120\n" +
 	"\x06writer\x18\x01 \x01(\v2\x18.garam.policy.v1.SubjectR\x06writer\x12\x10\n" +
-	"\x03org\x18\x02 \x01(\tR\x03org\"R\n" +
+	"\x03org\x18\x02 \x01(\tR\x03org\x12\x16\n" +
+	"\x06bodies\x18\x03 \x01(\bR\x06bodies\"R\n" +
 	"\x14ListPoliciesResponse\x12:\n" +
 	"\bpolicies\x18\x01 \x03(\v2\x1e.garam.policy.v1.PolicySummaryR\bpolicies\"U\n" +
 	"\x17AnyPolicyDecidesRequest\x12\x10\n" +

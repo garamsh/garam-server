@@ -6,6 +6,12 @@ use tonic::{Code, Status};
 
 use super::*;
 
+const LEE_READS_POLICIES: &str = r#"permit (
+    principal == Iam::User::"grn:acme/iam/user/lee",
+    action == Iam::Action::"policy.read",
+    resource == Iam::Org::"grn:root/iam/org/acme"
+);"#;
+
 impl Platform {
     async fn rename(
         &mut self,
@@ -104,21 +110,19 @@ async fn a_change_asks_the_right_of_the_kind_and_spares_the_platforms_own(pool: 
         .unwrap();
     service.activate(None, LEE_ADMIN).await.unwrap();
 
-    for (writer, slug) in [
+    for (writer, slug, code) in [
         // Only an owner writes a permit.
-        (Some(ADA), "watch"),
+        (Some(ADA), "watch", Code::PermissionDenied),
         // A member writes nothing.
-        (Some(LEE), "watch"),
+        (Some(LEE), "watch", Code::PermissionDenied),
         // Another organization's writer.
-        (Some(GIL), "watch"),
+        (Some(GIL), "watch", Code::PermissionDenied),
         // What the platform wrote is nobody's to change.
-        (Some(OWEN), LEE_ADMIN),
-        (None, "watch"),
+        (Some(OWEN), LEE_ADMIN, Code::PermissionDenied),
+        (None, "watch", Code::PermissionDenied),
     ] {
-        let renamed = service.rename(writer, slug, "other").await;
-        assert!(renamed.is_err(), "{writer:?} renamed {slug}");
-        let stopped = service.deactivate(writer, slug).await;
-        assert!(stopped.is_err(), "{writer:?} stopped {slug}");
+        refused(service.rename(writer, slug, "other").await, code);
+        refused(service.deactivate(writer, slug).await, code);
     }
     for slug in ["watch", LEE_ADMIN] {
         let held = service.listed(slug).await;
@@ -163,4 +167,156 @@ async fn a_list_says_what_each_default_version_says_and_who_wrote_it(pool: PgPoo
     };
     assert!(at(&appended) > at(&first));
     assert_eq!(service.listed(LEE_ADMIN).await.updated_by, "");
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_reader_stops_no_guardrail_and_a_stopped_one_decides_nothing(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    service
+        .create(Some(OWEN), "watch", permit(LEE_WATCHES_BOT))
+        .await
+        .unwrap();
+    service.activate(Some(OWEN), "watch").await.unwrap();
+    service
+        .create(Some(ADA), "quiet", guardrail(NO_ONE_WATCHES_BOT))
+        .await
+        .unwrap();
+    service.activate(Some(ADA), "quiet").await.unwrap();
+
+    // Lee reads policies by a permit and writes none.
+    service
+        .create(Some(OWEN), "reads", permit(LEE_READS_POLICIES))
+        .await
+        .unwrap();
+    service.activate(Some(OWEN), "reads").await.unwrap();
+    service.list(Some(LEE), ACME).await.unwrap();
+    refused(
+        service.deactivate(Some(LEE), "quiet").await,
+        Code::PermissionDenied,
+    );
+    assert!(!service.asks(LEE, "iam:bot.watch", false).await);
+
+    service.deactivate(Some(ADA), "quiet").await.unwrap();
+
+    assert!(service.asks(LEE, "iam:bot.watch", false).await);
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_change_reaches_no_policy_of_another_organization(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    let theirs = "grn:globex/iam/policy/gil";
+
+    for (org, code) in [
+        (ACME, Code::InvalidArgument),
+        (GLOBEX, Code::PermissionDenied),
+    ] {
+        let request = service.request(pb::RenamePolicyRequest {
+            writer: subject(OWEN),
+            org: org.to_owned(),
+            policy: theirs.to_owned(),
+            name: "other".to_owned(),
+        });
+        refused(service.grpc.rename_policy(request).await, code);
+        let request = service.request(pb::DeactivatePolicyRequest {
+            writer: subject(OWEN),
+            org: org.to_owned(),
+            policy: theirs.to_owned(),
+        });
+        refused(service.grpc.deactivate_policy(request).await, code);
+    }
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_role_link_is_changed_by_who_may_give_its_role(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    service
+        .create(None, "boss", role_link(Role::Owner, KIM))
+        .await
+        .unwrap();
+    service.activate(None, "boss").await.unwrap();
+
+    // An administrator gives no owner role, so takes none back.
+    refused(
+        service.rename(Some(ADA), "boss", "other").await,
+        Code::PermissionDenied,
+    );
+    refused(
+        service.deactivate(Some(ADA), "boss").await,
+        Code::PermissionDenied,
+    );
+    service.deactivate(Some(OWEN), "boss").await.unwrap();
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn the_records_of_one_policy_are_of_one_organization_and_name_their_actor(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    service
+        .create(Some(ADA), "quiet", guardrail(NO_ONE_READS_BOT))
+        .await
+        .unwrap();
+    service.rename(Some(OWEN), "quiet", "hush").await.unwrap();
+
+    let actors: Vec<(String, String)> = service
+        .writes_of("quiet")
+        .await
+        .into_iter()
+        .map(|record| (record.outcome, record.subject))
+        .collect();
+    assert_eq!(
+        actors,
+        [
+            ("renamed".to_owned(), OWEN.1.to_owned()),
+            ("created".to_owned(), ADA.1.to_owned()),
+        ]
+    );
+
+    let request = service.request(pb::ListAuditRecordsRequest {
+        writer: subject(GIL),
+        org: GLOBEX.to_owned(),
+        page_size: 0,
+        page_token: String::new(),
+        policy: policy_of("quiet"),
+    });
+    let theirs = service.grpc.list_audit_records(request).await.unwrap();
+    assert!(theirs.into_inner().records.is_empty());
+}
+
+#[sqlx::test(migrator = "MIGRATIONS")]
+#[ignore = "needs Postgres: make -C policy stack-up suites"]
+async fn a_list_carries_bodies_where_asked_and_none_of_a_documents_policy(pool: PgPool) {
+    seed(&pool).await;
+    let mut service = platform(pool).await;
+    service
+        .create(Some(OWEN), "quiet", guardrail(NO_ONE_READS_BOT))
+        .await
+        .unwrap();
+    let page = "doc-page";
+    service
+        .create(None, page, permit(LEE_WATCHES_BOT))
+        .await
+        .unwrap();
+
+    let request = service.request(pb::ListPoliciesRequest {
+        writer: subject(OWEN),
+        org: ACME.to_owned(),
+        bodies: false,
+    });
+    let bare = service.grpc.list_policies(request).await.unwrap();
+    let bare = bare.into_inner().policies;
+    assert!(bare.iter().all(|policy| {
+        policy.body.is_none() && policy.updated_at.is_none() && policy.updated_by.is_empty()
+    }));
+
+    assert!(service.listed("quiet").await.body.is_some());
+    let document = service.listed(page).await;
+    assert_eq!(document.body, None);
+    assert!(document.updated_at.is_some());
 }

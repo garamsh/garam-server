@@ -12,9 +12,10 @@ use decision::{
 };
 use grant::{
     Body, BodyKind, Content, Listed, NewPolicy, PermitRight, PolicyStore, Status, Step, Summary,
-    action_for,
+    action_for, names_document_policy,
 };
 use manifest::is_slug;
+use prost::Message;
 
 use crate::caller::{Caller, Principal};
 use crate::policy_service::Service;
@@ -611,10 +612,14 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         let org = org_of(&request.org)?;
         self.authorize_read(principal, &org, request.writer.as_ref(), "iam:policy.read")
             .await?;
+        if !request.bodies {
+            let policies = store.list(&org).await?;
+            return Ok(proto::ListPoliciesResponse {
+                policies: policies.iter().map(summary_of).collect(),
+            });
+        }
         let policies = store.list_with_bodies(&org).await?;
-        Ok(proto::ListPoliciesResponse {
-            policies: policies.iter().map(listed_of).collect(),
-        })
+        Ok(listing(&org, &policies))
     }
 
     /// An organization's records of policy writes and denials, read for
@@ -931,10 +936,37 @@ fn summary_of(summary: &Summary) -> proto::PolicySummary {
 
 /// A policy as the list carries it. Its writer is named only where a
 /// subject wrote the default version, not the calling service.
+/// The most bytes a listing with bodies grows to. A gRPC client takes
+/// 4 MiB unless told otherwise.
+const LISTING_ROOM: usize = 3 * 1024 * 1024;
+
+/// A listing with bodies. Each body is added while the answer has room,
+/// and a document's access policy, of which there are as many as pages
+/// and shares, carries none.
+fn listing(org: &OrgGrn, listed: &[Listed]) -> proto::ListPoliciesResponse {
+    let mut response = proto::ListPoliciesResponse {
+        policies: listed.iter().map(listed_of).collect(),
+    };
+    let mut size = response.encoded_len();
+    for (policy, stored) in response.policies.iter_mut().zip(listed) {
+        let content = stored.body.content();
+        if names_document_policy(org, &stored.summary.grn, &content) {
+            continue;
+        }
+        let body = body_to_proto(&content);
+        // The field's tag and lengths, its own and the policy's.
+        let added = body.encoded_len() + 8;
+        if size + added <= LISTING_ROOM {
+            size += added;
+            policy.body = Some(body);
+        }
+    }
+    response
+}
+
 fn listed_of(listed: &Listed) -> proto::PolicySummary {
     let writer = Some(&listed.updated_by).filter(|by| by.starts_with("grn:"));
     proto::PolicySummary {
-        body: Some(body_to_proto(&listed.body.content())),
         updated_at: Some(at(listed.updated_at)),
         updated_by: writer.cloned().unwrap_or_default(),
         ..summary_of(&listed.summary)

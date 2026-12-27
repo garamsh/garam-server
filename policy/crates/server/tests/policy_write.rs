@@ -422,6 +422,7 @@ impl Platform {
         let request = self.request(pb::ListPoliciesRequest {
             writer: reader.and_then(subject),
             org: org.into(),
+            bodies: true,
         });
         Ok(self
             .grpc

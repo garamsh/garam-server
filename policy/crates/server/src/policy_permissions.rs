@@ -7,11 +7,11 @@
 use std::collections::{HashMap, HashSet};
 
 use audit::Tried;
-use decision::{BatchSource, Decision, EntitySource, OnePass, PolicySource, Reason};
+use decision::{BatchSource, Decision, OnePass, PolicySource, Reason};
 use grant::{BodyKind, Step, action_for};
 
 use crate::caller::Principal;
-use crate::policy_service::{Question, Service};
+use crate::policy_service::{Posed, Question, Service};
 use crate::policy_trial::{
     Compiled, Drafted, InForce, Unsaved, context_of, decision_of, required_context, tried_of,
 };
@@ -158,54 +158,77 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         }
         let owner = self.owner_of(&org, subject).await?;
 
-        // Every question reads the policies once, so that they differ
-        // by what is asked and by the draft alone.
-        let held = OnePass::new(&self.policies);
-        let in_force = tried.as_ref().map(|tried| InForce {
-            held: &held,
-            org: &org,
-            tried: &tried.policy,
-        });
-        let mut answers = Vec::with_capacity(request.actions.len());
-        for action in &request.actions {
+        // Every question is posed before any policy is read, so that
+        // none is decided on entities newer than the policies.
+        let contexts: Vec<_> = request
+            .actions
+            .iter()
+            .map(|action| {
+                context_of(&context_for(
+                    &action.name,
+                    &request.actions,
+                    &request.context,
+                ))
+            })
+            .collect();
+        let mut asked = Vec::with_capacity(request.actions.len());
+        for (action, context) in request.actions.iter().zip(&contexts) {
             let needs: Vec<String> = required_context(&action.name)
                 .iter()
                 .filter(|key| request.context.get(**key).is_none_or(String::is_empty))
                 .map(|key| (*key).to_owned())
                 .collect();
-            let mut answer = Answer {
-                action: action.name.clone(),
-                needs,
-                own: None,
-                owner: None,
-            };
-            if answer.needs.is_empty() {
-                let context = context_of(&context_for(
-                    &action.name,
-                    &request.actions,
-                    &request.context,
-                ));
+            let posed = if needs.is_empty() {
                 let question = Question {
                     subject: Some(subject),
                     action: Some(action),
                     resource: Some(resource),
-                    context: Some(&context),
+                    context: Some(context),
                     probe: true,
                     without_permits: false,
                     actor: None,
                 };
-                let own = self
-                    .side(principal, question, &held, in_force.as_ref())
-                    .await?;
-                if let Some((owner, bot)) = &owner {
-                    let question = Question {
-                        subject: Some(owner),
-                        actor: Some(bot),
-                        ..question
-                    };
-                    let side = self
-                        .side(principal, question, &held, in_force.as_ref())
-                        .await?;
+                let own = self.pose(&self.entities, principal, question).await?;
+                let for_owner = match &owner {
+                    Some((owner, bot)) => {
+                        let question = Question {
+                            subject: Some(owner),
+                            actor: Some(bot),
+                            ..question
+                        };
+                        Some(self.pose(&self.entities, principal, question).await?)
+                    }
+                    None => None,
+                };
+                Some((own, for_owner))
+            } else {
+                None
+            };
+            asked.push((action.name.clone(), needs, posed));
+        }
+
+        // The policies are read once, and put together once with the
+        // draft in force, so that the answers differ by what is asked
+        // and by the draft alone.
+        let held = OnePass::new(&self.policies);
+        let with_draft = tried.as_ref().map(|tried| InForce {
+            held: &held,
+            org: &org,
+            tried: &tried.policy,
+        });
+        let in_force = with_draft.as_ref().map(OnePass::new);
+        let mut answers = Vec::with_capacity(asked.len());
+        for (action, needs, posed) in asked {
+            let mut answer = Answer {
+                action,
+                needs,
+                own: None,
+                owner: None,
+            };
+            if let Some((own, for_owner)) = &posed {
+                let own = self.side(own, &held, in_force.as_ref()).await?;
+                if let Some(posed) = for_owner {
+                    let side = self.side(posed, &held, in_force.as_ref()).await?;
                     answer.owner = Some(side).filter(|side| side.pair() != own.pair());
                 }
                 answer.own = Some(own);
@@ -281,18 +304,13 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
     /// What one question decides.
     async fn side(
         &self,
-        principal: &Principal,
-        question: Question<'_>,
+        posed: &Posed<'_>,
         held: &impl PolicySource,
         in_force: Option<&impl PolicySource>,
-    ) -> Result<Side, ServiceError>
-    where
-        E: EntitySource,
-    {
-        let posed = self.pose(&self.entities, principal, question).await?;
-        let now = self.decide_posed(held, &posed).await?;
+    ) -> Result<Side, ServiceError> {
+        let now = self.decide_posed(held, posed).await?;
         let applied = match in_force {
-            Some(in_force) => Some(tried_of(&self.decide_posed(in_force, &posed).await?)),
+            Some(in_force) => Some(tried_of(&self.decide_posed(in_force, posed).await?)),
             None => None,
         };
         Ok(Side {
