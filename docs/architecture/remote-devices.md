@@ -7,12 +7,16 @@ garam-server holds.
 
 ## Current decisions
 
-- **The tables are built; no route serves them yet**
+- **The tables, and the lists and key documents, are built; no route
+  serves them yet**
   ([ADR-0447](./adr/0447-garam-server-keeps-a-persons-remote-devices-in-tables-of-their-own-and-orders-every-write-by-the-lists-head.md)).
   They are the `remote_*` tables of `platform/migrations/`, which is
   authoritative for their columns and bounds.
 - A person has one list and one open approval.
 - Documents are kept as the bytes that were signed.
+- `internal/device` takes a list's entries and a key document where
+  garam's `lib/remote` takes them; that library is authoritative for the
+  documents and the list's rules.
 - Every write of a list's devices locks the list's head row first.
 - Erasing an account removes all of it.
 
