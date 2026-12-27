@@ -87,3 +87,11 @@ func PlaceIn(t testing.TB, token, part string, among ...string) listfilter.Curso
 	at.apart(context.Background(), among)
 	return at.after(part)
 }
+
+// SetLiveRecheck sets how often a node's live stream asks whether its
+// reader may still read it, and returns what it was.
+func SetLiveRecheck(d time.Duration) time.Duration {
+	prev := liveRecheck
+	liveRecheck = d
+	return prev
+}
