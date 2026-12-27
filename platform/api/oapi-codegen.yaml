@@ -6,3 +6,11 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
+  # The operations the pinned description holds and garam does not
+  # build yet. The change that builds one takes it off.
+  exclude-operation-ids:
+    - openMyRemoteReader
+    - listRemoteWaiting
+    - setMyPhoto
+    - deleteMyPhoto
+    - getPhoto

@@ -563,6 +563,18 @@ func (s *fakeOrgStore) ListOrgsByMember(_ context.Context, userGRN grn.GRN, _ li
 	return out, nil
 }
 
+func (s *fakeOrgStore) RolesByMember(_ context.Context, userGRN grn.GRN, orgGRNs []grn.GRN) (map[grn.GRN]org.Role, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[grn.GRN]org.Role{}
+	for _, m := range s.members {
+		if m.User == userGRN && slices.Contains(orgGRNs, m.Organization) {
+			out[m.Organization] = m.Role
+		}
+	}
+	return out, nil
+}
+
 func (s *fakeOrgStore) ListActiveOrgsByMember(_ context.Context, userGRN grn.GRN) ([]*org.Organization, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

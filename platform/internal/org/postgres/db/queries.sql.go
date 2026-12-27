@@ -1506,6 +1506,41 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]P
 	return items, nil
 }
 
+const listRolesByMember = `-- name: ListRolesByMember :many
+SELECT org_grn, role FROM org_members
+WHERE user_grn = $1 AND org_grn = ANY($2::text[])
+`
+
+type ListRolesByMemberParams struct {
+	UserGrn string
+	OrgGrns []string
+}
+
+type ListRolesByMemberRow struct {
+	OrgGrn string
+	Role   string
+}
+
+func (q *Queries) ListRolesByMember(ctx context.Context, arg ListRolesByMemberParams) ([]ListRolesByMemberRow, error) {
+	rows, err := q.db.Query(ctx, listRolesByMember, arg.UserGrn, arg.OrgGrns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRolesByMemberRow
+	for rows.Next() {
+		var i ListRolesByMemberRow
+		if err := rows.Scan(&i.OrgGrn, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockGroupPages = `-- name: LockGroupPages :exec
 SELECT pg_advisory_xact_lock(hashtextextended(g.org_grn, 0)) FROM groups g WHERE g.grn = $1::text
 `

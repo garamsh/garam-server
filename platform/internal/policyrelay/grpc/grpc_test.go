@@ -266,7 +266,7 @@ func TestListAudit_AsksAsTheReaderAndReadsARecordBack(t *testing.T) {
 		}},
 	}})
 
-	got, err := client.ListAudit(context.Background(), reader, grn.Org("acme"), 20, "tok")
+	got, err := client.ListAudit(context.Background(), reader, grn.Org("acme"), "", 20, "tok")
 
 	require.NoError(t, err)
 	require.Len(t, asked, 1)
@@ -294,7 +294,7 @@ func TestListAudit_AnUnspecifiedKindIsTheServicesFault(t *testing.T) {
 		Records: []*policyv1.AuditRecord{{Id: 1, Kind: policyv1.AuditRecordKind_AUDIT_RECORD_KIND_DENIAL}},
 	}})
 	// The control: the same record with a kind is read.
-	page, err := kinded.ListAudit(context.Background(), reader, grn.Org("acme"), 0, "")
+	page, err := kinded.ListAudit(context.Background(), reader, grn.Org("acme"), "", 0, "")
 	require.NoError(t, err)
 	require.Len(t, page.Records, 1)
 	assert.Equal(t, policyrelay.AuditDenial, page.Records[0].Kind)
@@ -303,7 +303,7 @@ func TestListAudit_AnUnspecifiedKindIsTheServicesFault(t *testing.T) {
 		Records: []*policyv1.AuditRecord{{Id: 1}},
 	}})
 
-	_, err = client.ListAudit(context.Background(), reader, grn.Org("acme"), 0, "")
+	_, err = client.ListAudit(context.Background(), reader, grn.Org("acme"), "", 0, "")
 
 	require.Error(t, err)
 	assert.True(t, errorx.IsKind(err, errorx.KindInternal), "got %v", err)
@@ -347,7 +347,7 @@ func TestListAudit_LeavesOutARecordOfAKindItDoesNotKnow(t *testing.T) {
 		},
 	}})
 
-	got, err := client.ListAudit(context.Background(), reader, grn.Org("acme"), 20, "")
+	got, err := client.ListAudit(context.Background(), reader, grn.Org("acme"), "", 20, "")
 
 	require.NoError(t, err)
 	require.Len(t, got.Records, 1)
