@@ -166,7 +166,8 @@ something else" nor the obligation that a pinned dependency names how
 it gets moved reaches it. What it owes instead: the version it holds,
 named in the reference itself where the platform offers versioned
 forms; a mover, as a pin owes one; and a record, on each run, of what
-the reference actually resolved to. Fixing what a reference means in
+the reference actually resolved to, which the platform's own log of
+the run satisfies where it names the version. Fixing what a reference means in
 advance and knowing what it meant afterwards are the only two ways to
 read a failure that no change explains, and where the first is
 unavailable the second is not optional.
