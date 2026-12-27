@@ -29,9 +29,13 @@ test.describe("Home", () => {
     page,
     signedIn,
   }) => {
-    await page.goto(`/console/orgs/${signedIn.orgSlug}`);
+    const answer = await page.goto(`/console/orgs/${signedIn.orgSlug}`);
 
     await expect(page).toHaveURL(`/console/chat?org=${signedIn.orgSlug}`);
+    // By the server's answer, not by a page that draws and then moves.
+    expect(answer?.request().redirectedFrom()?.url()).toContain(
+      `/console/orgs/${signedIn.orgSlug}`,
+    );
   });
 
   test("leads from the caller's to-do to the to-do", async ({
