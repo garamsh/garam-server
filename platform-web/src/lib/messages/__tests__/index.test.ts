@@ -30,6 +30,7 @@ const SAME = new Set([
   // Numbers, a name and the marks between them.
   "permissions.rules.range",
   "permissions.rules.view.currentValue",
+  "permissions.rules.view.currentDated",
   "audit.versionTo",
   // Only the two slots and the mark between them.
   "audit.action",

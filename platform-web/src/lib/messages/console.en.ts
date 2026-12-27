@@ -32,6 +32,7 @@ export const consoleEn = {
   "console.ways.connect": "Connect",
   "console.ways.disconnect": "Disconnect",
   "console.ways.addedOn": "Added {date}",
+  "console.ways.more": "More",
 
   // Deleting the account, at the end of that page (garam ADR-0420).
   "console.deletion.button": "Delete account",
