@@ -18,7 +18,7 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.sessions.subject": "내 세션",
 
   // The password form on that page.
-  "console.password.title": "비밀번호 바꾸기",
+  "console.password.title": "비밀번호 변경",
   "console.password.current": "지금 비밀번호",
   "console.password.new": "새 비밀번호",
   "console.password.hint": "15자 이상. 다른 세션은 로그아웃됩니다.",
@@ -29,6 +29,9 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.password.length": "새 비밀번호는 15자 이상 128자 이하여야 합니다.",
   "console.password.none": "비밀번호가 없는 계정입니다.",
   "console.password.tooMany": "시도가 너무 많습니다. 잠시 뒤에 다시 하세요.",
+  "console.ways.connect": "연결",
+  "console.ways.disconnect": "연결 해제",
+  "console.ways.addedOn": "{date} 연결",
 
   // Deleting the account, at the end of that page (garam ADR-0420).
   "console.deletion.button": "계정 삭제",

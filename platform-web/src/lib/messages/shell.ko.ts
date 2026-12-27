@@ -73,7 +73,6 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.terms.close": "닫기",
   // The ways to sign in, and the line about a changed one (garam ADR-0462).
   "shell.ways.title": "로그인 방법",
-  "shell.ways.change": "로그인 방법 바꾸기",
   "shell.ways.google": "Google",
   "shell.ways.apple": "Apple",
   "shell.ways.email": "이메일",

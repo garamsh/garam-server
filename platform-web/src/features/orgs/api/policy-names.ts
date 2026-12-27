@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { NameList } from "@garam/design/permissions/model.ts";
+
 import { directoryAgents, agentDisplayName } from "../agent-directory";
 import { garamFetchAuthenticated, parserFor } from "@/lib/garam";
 import { slugFromGrn } from "@/lib/grn";
@@ -53,10 +55,14 @@ const RegistryParser = parserFor<Schemas["Registry"]>()(
 const read = <T>(found: RefusableRead<T[]>): T[] =>
   found.status === "ok" ? found.data : [];
 
+const failed = (...found: RefusableRead<unknown>[]) =>
+  found.some((one) => one.status !== "ok");
+
 /**
  * The organization's bots from the three places they are read: the
  * records, the ones registered from a PC and the ones declared on
- * clusters. A source that does not answer offers none of its own.
+ * clusters. A source that does not answer offers none of its own, and
+ * leaves the list unread.
  */
 async function bots(org: string) {
   const [agents, registered, cluster] = await Promise.all([
@@ -75,7 +81,10 @@ async function bots(org: string) {
   const declared = read(cluster)
     .filter((bot) => !listed.some((one) => one.grn === bot.grn))
     .map((bot) => ({ grn: bot.grn, name: bot.name }));
-  return [...listed, ...declared];
+  return {
+    bots: [...listed, ...declared],
+    unread: failed(agents, registered, cluster),
+  };
 }
 
 /** Installed connectors and their clusters, by name. */
@@ -95,13 +104,20 @@ async function connectors(org: string) {
   const clusters = instances
     .flatMap(read)
     .map((one) => ({ grn: one.grn, name: one.name }));
-  return { installations, clusters };
+  return {
+    installations,
+    clusters,
+    unread: [
+      ...(failed(found, apps) ? (["installations"] as const) : []),
+      ...(failed(found, ...instances) ? (["clusters"] as const) : []),
+    ],
+  };
 }
 
 /**
  * What the policy editor offers and names (ADR-0438). A list the caller
- * may not read, or one not answered, offers nothing; the text can still
- * be written.
+ * may not read, or one not answered, offers nothing and is named in
+ * `unread`; the text can still be written.
  */
 export async function readPolicyNames(org: string, organization: Organization) {
   const [members, teams, agents, projects, operators, installed, actions] =
@@ -116,8 +132,17 @@ export async function readPolicyNames(org: string, organization: Organization) {
         .then((registry) =>
           registry.services.flatMap((service) => service.actions),
         )
-        .catch(() => []),
+        .catch(() => null),
     ]);
+  const unread: NameList[] = [
+    ...(failed(members) ? (["members"] as const) : []),
+    ...(failed(teams) ? (["teams"] as const) : []),
+    ...(agents.unread ? (["bots"] as const) : []),
+    ...(failed(projects) ? (["projects"] as const) : []),
+    ...(failed(operators) ? (["operators"] as const) : []),
+    ...installed.unread,
+    ...(actions === null ? (["catalogue"] as const) : []),
+  ];
   return {
     org: { grn: organization.grn, name: organization.name },
     members: read(members).map((one) => ({
@@ -125,14 +150,16 @@ export async function readPolicyNames(org: string, organization: Organization) {
       name: one.nickname ?? slugFromGrn(one.userGrn),
     })),
     teams: read(teams).map((one) => ({ grn: one.grn, name: one.name })),
-    bots: agents,
+    bots: agents.bots,
     projects: read(projects).map((one) => ({ grn: one.grn, name: one.name })),
     operators: read(operators).map((one) => ({
       grn: one.grn,
       name: one.name,
     })),
-    ...installed,
-    actions: actions.map((action) => action.name),
-    catalogue: actions,
+    installations: installed.installations,
+    clusters: installed.clusters,
+    actions: (actions ?? []).map((action) => action.name),
+    catalogue: actions ?? [],
+    unread,
   };
 }

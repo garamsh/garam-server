@@ -72,7 +72,6 @@ export const shellEn = {
   "shell.terms.close": "Close",
   // The ways to sign in, and the line about a changed one (garam ADR-0462).
   "shell.ways.title": "Sign-in methods",
-  "shell.ways.change": "Change sign-in methods",
   "shell.ways.google": "Google",
   "shell.ways.apple": "Apple",
   "shell.ways.email": "Email",
