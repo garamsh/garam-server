@@ -3,12 +3,14 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@garam/design/ui/button";
 
 import { me, signOut, type Me } from "./api";
+import { forgetAll } from "./device";
+import { Devices } from "./devices";
 import type { Words } from "./words";
 
 type State =
   | { at: "loading" }
   | { at: "out" }
-  | { at: "in"; me: Me; signOutFailed?: boolean }
+  | { at: "in"; me: Me; failed?: "signOut" | "forget" }
   | { at: "unreachable" };
 
 export function App({ words }: { words: Words }) {
@@ -27,10 +29,16 @@ export function App({ words }: { words: Words }) {
     void read();
   }, [read]);
 
+  const signedOut = useCallback(() => setState({ at: "out" }), []);
+
+  // Signed out is said only once this browser's keys are gone.
   const leave = (who: Me) =>
     signOut().then(
-      () => setState({ at: "out" }),
-      () => setState({ at: "in", me: who, signOutFailed: true }),
+      () =>
+        forgetAll().then(signedOut, () =>
+          setState({ at: "in", me: who, failed: "forget" }),
+        ),
+      () => setState({ at: "in", me: who, failed: "signOut" }),
     );
 
   return (
@@ -49,9 +57,12 @@ export function App({ words }: { words: Words }) {
       {state.at === "in" && (
         <>
           <p>{words.signedIn(state.me.nickname)}</p>
-          {state.signOutFailed && (
+          <Devices words={words} onSignedOut={signedOut} />
+          {state.failed && (
             <p role="alert" className="text-destructive">
-              {words.signOutFailed}
+              {state.failed === "forget"
+                ? words.forgetFailed
+                : words.signOutFailed}
             </p>
           )}
           <Button variant="outline" onClick={() => void leave(state.me)}>
