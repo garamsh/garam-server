@@ -54,6 +54,14 @@ type AuthorizationCodeStore interface {
 	// Spend deletes a live code and answers it, or answers
 	// ErrAuthorizationCodeNotLive.
 	Spend(ctx context.Context, code string) (*SpentCode, error)
+	// IssueConfirmation is Issue for a sign-in that waits for the
+	// person's word. A confirmation is no code: Spend never answers one,
+	// nor SpendConfirmation a code.
+	IssueConfirmation(ctx context.Context, token, confirmation string, grant AuthorizationCode,
+		ttl time.Duration) error
+	// SpendConfirmation deletes a live confirmation, or answers
+	// ErrAuthorizationCodeNotLive.
+	SpendConfirmation(ctx context.Context, confirmation string) error
 	// OpenOfSignIn stores a browser session for the raw token, of the
 	// sign-in's person and ending with it, or answers
 	// ErrSessionNotFound where the sign-in has ended.

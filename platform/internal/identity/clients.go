@@ -17,9 +17,11 @@ const (
 	// are https and match byte for byte, and the session a code opens
 	// for it ends with the sign-in it came from.
 	ClientWeb ClientKind = "web"
-	// ClientNative is the desktop app: its redirect URIs are loopback
-	// addresses that match on any port (RFC 8252 §7.3), and a code opens
-	// it a session of the CLI's kind with a refresh token.
+	// ClientNative is an app on the person's own device, and a code opens
+	// it a session of the CLI's kind with a refresh token. A redirect URI
+	// of it is a loopback address that matches on any port (RFC 8252
+	// §7.3), an https one, or one of a scheme of its own (§7.1), and the
+	// last two match byte for byte.
 	ClientNative ClientKind = "native"
 )
 
@@ -67,7 +69,8 @@ func ParseClients(raw []byte) ([]Client, error) {
 		for _, uri := range c.RedirectURIs {
 			if !registrable(c.Kind, uri) {
 				return nil, errorx.New(errorx.KindInvalidArgument, "clients: "+c.ID+" cannot register "+uri+
-					": a web client's is https (or http on a localhost name), a native client's http on 127.0.0.1 or [::1]")
+					": a web client's is https (or http on a localhost name), a native client's https, "+
+					"http on 127.0.0.1 or [::1], or a scheme with a dot and one slash")
 			}
 		}
 	}
@@ -77,21 +80,50 @@ func ParseClients(raw []byte) ([]Client, error) {
 // registrable reports whether a client of kind may register uri: an
 // absolute URL with a path and no user information or fragment; for a
 // web client https, or http on a localhost name a development
-// deployment serves; for a native client http on a loopback IP
-// literal, never the name localhost (RFC 8252 §8.3).
+// deployment serves; for a native client https, http on a loopback IP
+// literal, never the name localhost (RFC 8252 §8.3), or a scheme of
+// its own.
 func registrable(kind ClientKind, uri string) bool {
 	u, err := url.Parse(uri)
-	if err != nil || u.User != nil || u.Fragment != "" || u.Host == "" || u.Path == "" || u.Opaque != "" {
+	if err != nil || u.User != nil || u.Fragment != "" || u.Path == "" || u.Opaque != "" {
 		return false
 	}
+	if kind == ClientNative && ownScheme(uri, u) {
+		return true
+	}
 	host := u.Hostname()
+	if host == "" {
+		return false
+	}
 	switch kind {
 	case ClientWeb:
 		return u.Scheme == "https" || (u.Scheme == "http" && localhostName(host))
 	case ClientNative:
-		return u.Scheme == "http" && loopback(host)
+		return u.Scheme == "https" || (u.Scheme == "http" && loopback(host))
 	}
 	return false
+}
+
+// ownScheme reports whether uri is of a scheme an app owns: a name with
+// a dot, as a reversed domain is (RFC 8252 §7.1), followed by one slash
+// and no authority. No scheme a browser acts on itself has a dot.
+func ownScheme(uri string, u *url.URL) bool {
+	rest, ok := strings.CutPrefix(uri, u.Scheme+":")
+	return ok && strings.Contains(u.Scheme, ".") && u.Host == "" && u.RawQuery == "" &&
+		strings.HasPrefix(rest, "/") && !strings.HasPrefix(rest, "//")
+}
+
+// confirms reports whether a sign-in to redirect waits for the person
+// to say so each time. Only a loopback address of a native client is
+// its own without asking: another app on the device may register the
+// same scheme and start a sign-in with a verifier of its own (RFC 8252
+// §8.6), which PKCE cannot tell from the client's.
+func (c Client) confirms(redirect string) bool {
+	if c.Kind != ClientNative {
+		return false
+	}
+	u, err := url.Parse(redirect)
+	return err != nil || !loopback(u.Hostname())
 }
 
 // localhostName reports whether host is localhost or a name under it,

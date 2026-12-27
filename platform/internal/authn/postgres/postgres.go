@@ -718,8 +718,33 @@ func NewAuthorizationCodeStore(pool *pgxpool.Pool) *AuthorizationCodeStore {
 // session belongs to.
 func (s *AuthorizationCodeStore) Issue(ctx context.Context, token, code string, grant authn.AuthorizationCode,
 	ttl time.Duration) error {
+	return s.issue(ctx, token, authn.HashToken(code), grant, ttl)
+}
+
+// confirmationHash is what a confirmation is stored under. No code
+// hashes to it, so neither is ever spent as the other.
+func confirmationHash(confirmation string) string { return "confirm:" + authn.HashToken(confirmation) }
+
+// IssueConfirmation records a confirmation beside the codes, swept with
+// them once it lapses.
+func (s *AuthorizationCodeStore) IssueConfirmation(ctx context.Context, token, confirmation string,
+	grant authn.AuthorizationCode, ttl time.Duration) error {
+	return s.issue(ctx, token, confirmationHash(confirmation), grant, ttl)
+}
+
+// SpendConfirmation deletes a live confirmation.
+func (s *AuthorizationCodeStore) SpendConfirmation(ctx context.Context, confirmation string) error {
+	_, err := s.q.SpendAuthorizationCode(ctx, confirmationHash(confirmation))
+	if err != nil {
+		return pgxerr.Classify(err, "spend confirmation", authn.ErrAuthorizationCodeNotLive, nil)
+	}
+	return nil
+}
+
+func (s *AuthorizationCodeStore) issue(ctx context.Context, token, hash string, grant authn.AuthorizationCode,
+	ttl time.Duration) error {
 	issued, err := s.q.IssueAuthorizationCode(ctx, db.IssueAuthorizationCodeParams{
-		CodeHash:      authn.HashToken(code),
+		CodeHash:      hash,
 		ClientID:      grant.ClientID,
 		RedirectUri:   grant.RedirectURI,
 		CodeChallenge: grant.CodeChallenge,

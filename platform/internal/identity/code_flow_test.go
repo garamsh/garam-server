@@ -29,6 +29,25 @@ type codes struct {
 	// signedIn is when the sign-in of each opened device was made.
 	signedIn []time.Time
 	signIn   *authn.Session
+	// confirmations are apart from live, as the store keeps them.
+	confirmations map[string]bool
+}
+
+func (c *codes) IssueConfirmation(_ context.Context, token, confirmation string, _ authn.AuthorizationCode,
+	_ time.Duration) error {
+	if token != "site-cookie" {
+		return authn.ErrSessionNotFound
+	}
+	c.confirmations[confirmation] = true
+	return nil
+}
+
+func (c *codes) SpendConfirmation(_ context.Context, confirmation string) error {
+	if !c.confirmations[confirmation] {
+		return authn.ErrAuthorizationCodeNotLive
+	}
+	delete(c.confirmations, confirmation)
+	return nil
 }
 
 func (c *codes) Issue(_ context.Context, token, code string, grant authn.AuthorizationCode, _ time.Duration) error {
@@ -87,6 +106,7 @@ func (users) Get(_ context.Context, g grn.GRN) (*user.User, error) {
 var testClients = []identity.Client{
 	{ID: "console", Kind: identity.ClientWeb, RedirectURIs: []string{"https://console.garam.test/auth/callback"}},
 	{ID: "desktop", Kind: identity.ClientNative, RedirectURIs: []string{"http://127.0.0.1/callback"}},
+	{ID: "mobile", Kind: identity.ClientNative, RedirectURIs: []string{mobileRedirect}},
 }
 
 const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
@@ -113,7 +133,7 @@ func proofFor(t *testing.T, issuer *identity.Issuer, key *dpoptest.Key) string {
 
 func codeFixture(t *testing.T) (*identity.Issuer, *codes) {
 	t.Helper()
-	store := &codes{live: map[string]authn.AuthorizationCode{}, signIn: &authn.Session{
+	store := &codes{live: map[string]authn.AuthorizationCode{}, confirmations: map[string]bool{}, signIn: &authn.Session{
 		ID: "sign-in", User: ada, Kind: authn.SessionBrowser, CreatedAt: noon.Add(-time.Hour),
 		ExpiresAt: noon.Add(24 * time.Hour)}}
 	issuer, err := identity.NewIssuer(issuerName, newKey(t), &sessions{byToken: map[string]*authn.Session{
@@ -445,19 +465,27 @@ func TestParseClients(t *testing.T) {
 	clients, err := identity.ParseClients([]byte(`[
 		{"id":"console","kind":"web","redirectUris":["https://console.garam.sh/auth/callback"]},
 		{"id":"site","kind":"web","redirectUris":["http://garam.localhost:3001/auth/callback"]},
-		{"id":"desktop","kind":"native","redirectUris":["http://127.0.0.1/callback","http://[::1]/callback"]}]`))
+		{"id":"desktop","kind":"native","redirectUris":["http://127.0.0.1/callback","http://[::1]/callback"]},
+		{"id":"mobile","kind":"native","redirectUris":["sh.garam.mobile:/oauth/callback","https://app.garam.sh/oauth/callback"]}]`))
 	require.NoError(t, err)
-	assert.Len(t, clients, 3)
+	assert.Len(t, clients, 4)
 
 	for name, raw := range map[string]string{
-		"a secret":           `[{"id":"console","kind":"web","redirectUris":["https://c.test/cb"],"secret":"x"}]`,
-		"a duplicate":        `[{"id":"a","kind":"web","redirectUris":["https://c.test/cb"]},{"id":"a","kind":"web","redirectUris":["https://c.test/cb"]}]`,
-		"an unknown kind":    `[{"id":"a","kind":"spa","redirectUris":["https://c.test/cb"]}]`,
-		"no redirect":        `[{"id":"a","kind":"web","redirectUris":[]}]`,
-		"a web http":         `[{"id":"a","kind":"web","redirectUris":["http://c.test/cb"]}]`,
-		"a native localhost": `[{"id":"a","kind":"native","redirectUris":["http://localhost/cb"]}]`,
-		"a fragment":         `[{"id":"a","kind":"web","redirectUris":["https://c.test/cb#x"]}]`,
-		"an uppercase id":    `[{"id":"Console","kind":"web","redirectUris":["https://c.test/cb"]}]`,
+		"a secret":                          `[{"id":"console","kind":"web","redirectUris":["https://c.test/cb"],"secret":"x"}]`,
+		"a duplicate":                       `[{"id":"a","kind":"web","redirectUris":["https://c.test/cb"]},{"id":"a","kind":"web","redirectUris":["https://c.test/cb"]}]`,
+		"an unknown kind":                   `[{"id":"a","kind":"spa","redirectUris":["https://c.test/cb"]}]`,
+		"no redirect":                       `[{"id":"a","kind":"web","redirectUris":[]}]`,
+		"a web http":                        `[{"id":"a","kind":"web","redirectUris":["http://c.test/cb"]}]`,
+		"a native plain http":               `[{"id":"a","kind":"native","redirectUris":["http://c.test/cb"]}]`,
+		"a native javascript":               `[{"id":"a","kind":"native","redirectUris":["javascript:/alert"]}]`,
+		"a native data":                     `[{"id":"a","kind":"native","redirectUris":["data:/text"]}]`,
+		"a native scheme without a dot":     `[{"id":"a","kind":"native","redirectUris":["garam:/cb"]}]`,
+		"a native scheme with an authority": `[{"id":"a","kind":"native","redirectUris":["sh.garam.mobile://host/cb"]}]`,
+		"a native scheme with a query":      `[{"id":"a","kind":"native","redirectUris":["sh.garam.mobile:/cb?x=1"]}]`,
+		"a native opaque scheme":            `[{"id":"a","kind":"native","redirectUris":["sh.garam.mobile:cb"]}]`,
+		"a native localhost":                `[{"id":"a","kind":"native","redirectUris":["http://localhost/cb"]}]`,
+		"a fragment":                        `[{"id":"a","kind":"web","redirectUris":["https://c.test/cb#x"]}]`,
+		"an uppercase id":                   `[{"id":"Console","kind":"web","redirectUris":["https://c.test/cb"]}]`,
 	} {
 		_, err := identity.ParseClients([]byte(raw))
 		assert.Error(t, err, name)
