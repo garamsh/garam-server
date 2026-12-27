@@ -996,9 +996,13 @@ until it is named states what each requires.
   The binary also takes http on a localhost name, which
   `deploy/local` serves its site on; the render refuses it.
   With the issuer, `serve api` gets `GARAM_IDENTITY_CLIENTS`: the
-  console, a web client returning to `<site.consoleUrl>/auth/callback`,
-  and the desktop app, a native client returning to
-  `http://127.0.0.1/callback` on any port (garam ADR-0340).
+  console, a web client returning to `<site.consoleUrl>/auth/callback`;
+  the desktop app, a native client returning to
+  `http://127.0.0.1/callback` on any port (garam ADR-0340); and the
+  phone app, a native client returning to
+  `sh.garam.mobile:/oauth/callback`, whose sign-in the person confirms
+  on the site
+  ([ADR-0451](../../../docs/architecture/adr/0451-the-phone-app-signs-in-through-the-issuer-at-an-address-of-its-own-scheme-and-the-person-confirms-each-time.md)).
 - **`identity.secondKey`** renders `GARAM_IDENTITY_SECOND_KEY_FILE`
   from `file` and, where set, `GARAM_IDENTITY_SECOND_KEY_UNTIL` from
   `until` on `serve api` and `serve machine`, beside

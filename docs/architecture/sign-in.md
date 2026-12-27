@@ -217,8 +217,8 @@ Every cookie the api sets is host-only (ADR-0131). A person signs in
 on the site, and another of garam's apps signs in as a client of the
 issuer, by the authorization code below (garam ADR-0340): the console
 as the `web` client `console`, from its server
-(`platform-web/src/lib/oidc.ts`), and the desktop app as the `native`
-client `desktop`. A return path is a console path, or the issuer's
+(`platform-web/src/lib/oidc.ts`), and the desktop and phone apps as the
+`native` clients `desktop` and `mobile`. A return path is a console path, or the issuer's
 authorization request (`/api/oauth/authorize?…`) the site's `/login`
 was sent with as `continue`, under the rule
 `lib/platform-sdk-ts/src/return-path.ts` and
@@ -285,6 +285,16 @@ chart renders https alone.
   redirect URI with `code`, `state` and `iss`. `S256` is required; an
   unknown client or a redirect URI the client did not register is
   answered 400 and never redirected.
+- **The person's word.** A native client's request to an address off the
+  loopback, the phone app's, is not answered with a code at once: a
+  signed-in browser goes to the site's `/oauth/confirm`
+  (`site-web/src/app/(auth)/oauth/confirm/`), and `POST
+  /oauth/authorize` takes the answer from the site's own origin. The
+  value the page is given is bound to the sign-in and the whole request,
+  is spent once and lapses in ten minutes; it is kept in
+  `oauth_authorization_codes` under a name no code has. It is asked every
+  time, and `prompt=none` is answered `interaction_required`
+  ([ADR-0451](./adr/0451-the-phone-app-signs-in-through-the-issuer-at-an-address-of-its-own-scheme-and-the-person-confirms-each-time.md)).
 - **The code.** `oauth_authorization_codes` holds its hash with the
   client, the redirect URI, the challenge, the nonce and the sign-in,
   for `AuthorizationCodeTTL`, a minute. The token request deletes the
