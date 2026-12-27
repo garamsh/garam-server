@@ -5,16 +5,19 @@ import { GeneralSettings } from "@garam/design/settings/general.tsx";
 import { setOrgErrands, updateOrg } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { BotReach } from "./bot-reach";
+
 /**
  * The organization's General as the console draws it: its name, its
- * address, whether members may hand tasks to their bots, and deleting
- * it (`deletion`, its own dialog).
+ * address, whether members may hand tasks to their bots, where those
+ * bots may go, and deleting it (`deletion`, its own dialog).
  */
 export function GeneralScreen({
   org,
   name,
   mayRename,
   errands,
+  reach,
   deletion,
 }: {
   org: string;
@@ -23,6 +26,8 @@ export function GeneralScreen({
   mayRename: boolean;
   /** Absent from a garam that gives no errands. */
   errands?: boolean;
+  /** Absent from a garam that has no such setting. */
+  reach?: { internet: "open" | "listed"; hosts: string[]; bots: number | null };
   deletion?: React.ReactNode;
 }) {
   const t = useTranslator();
@@ -52,6 +57,7 @@ export function GeneralScreen({
           : undefined
       }
     >
+      {mayRename && reach && <BotReach org={org} {...reach} />}
       {deletion && (
         <ClosingSection
           title={t("settings.delete.button")}

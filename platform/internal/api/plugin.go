@@ -291,7 +291,8 @@ func (s *Server) PutBotPlugins(w http.ResponseWriter, r *http.Request, orgSlug a
 		}
 		writes = append(writes, write)
 	}
-	if _, err := bot.SetPlugins(r.Context(), stores.declarations, s.pluginResolver(), place, botID, writes); err != nil {
+	if _, err := bot.SetPlugins(r.Context(), stores.declarations,
+		clusterReleases{records: stores.records, reports: stores.reports}, s.pluginResolver(), place, botID, writes); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -314,7 +315,8 @@ func (s *Server) RestartBotWorkspaces(w http.ResponseWriter, r *http.Request, or
 		writeError(w, err)
 		return
 	}
-	if _, err := bot.RestartWorkspaces(r.Context(), stores.declarations, place, botID, time.Now()); err != nil {
+	if _, err := bot.RestartWorkspaces(r.Context(), stores.declarations,
+		clusterReleases{records: stores.records, reports: stores.reports}, place, botID, time.Now()); err != nil {
 		writeError(w, err)
 		return
 	}

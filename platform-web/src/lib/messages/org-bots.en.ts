@@ -35,9 +35,6 @@ export const orgBotsEn = {
     "{model} can no longer be used. Choose another and save.",
   "orgBots.modelHintAny": "Empty is the engine's own default.",
   "orgBots.route": "Model route",
-  "orgBots.workspaceClass": "Workspace class",
-  "orgBots.workspaceClassHint":
-    "The class of the workspace the bot's engine runs in, as its cluster names it.",
   "orgBots.routeHint":
     "The route of this cluster whose key the bot reaches its model with. garam knows it by name, never its key.",
   "orgBots.submit": "Create bot",
@@ -54,7 +51,7 @@ export const orgBotsEn = {
   "orgBots.lookChange": "Change look",
   "orgBots.lookSave": "Save look",
   "orgBots.lookCancel": "Cancel",
-  "orgBots.editInvalid": "Check the model and the model route.",
+  "orgBots.editInvalid": "Check the model, the model route and the size.",
   "orgBots.editConflict":
     "Someone else changed this bot. Nothing was saved. Reload and try again.",
   "orgBots.editReload": "Reload",
@@ -70,4 +67,13 @@ export const orgBotsEn = {
   "bots.where": "Runs on",
   "bots.works": "Show {count} things {name} is doing",
   "bots.worksFold": "Hide what {name} is doing",
+  "orgBots.sizeSection": "Computer size",
+  "orgBots.sizeCpu": "CPU",
+  "orgBots.sizeCpuHint": "Cores, such as 2 or 500m.",
+  "orgBots.sizeMemory": "Memory",
+  "orgBots.sizeMemoryHint": "Such as 4Gi.",
+  "orgBots.sizeDisk": "Storage",
+  "orgBots.sizeDiskHint":
+    "Such as 20Gi. It cannot be made smaller; making it larger works only where the cluster supports it.",
+  "orgBots.sizeDefault": "The cluster's default",
 } as const;

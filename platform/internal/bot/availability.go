@@ -63,7 +63,13 @@ var reportedReasons = []string{
 	"HarnessMismatch", "AdapterUnavailable", "MessageSourceUnavailable",
 	"NoWorkspace", "NoMessageSource", "Stopped", "BotInvalid", "Failed",
 	"Unresponsive", "NotReady", ReasonEgressLimit, ReasonQueued, ReasonDiskFull,
+	ReasonNotFromGaram,
 }
+
+// ReasonNotFromGaram is the reason STA-2 names, from interface 1's
+// release 0.18.0, for a bot its place runs none of because garam did
+// not declare it.
+const ReasonNotFromGaram = "NotFromGaram"
 
 // ReasonQueued is the reason STA-2 names, from interface 1's release
 // 0.12.0, for a bot its place holds in a queue until its cluster has

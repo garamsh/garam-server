@@ -644,10 +644,14 @@ describe("the person's menu", () => {
     );
     entered();
 
+    const loose = await screen.findByRole("treeitem", {
+      name: new RegExp(`^${en["cowork.w.pages"]}`),
+    });
     await userEvent.click(
-      await screen.findByRole("button", {
-        name: en["cowork.w.section.newPage"],
-      }),
+      within(loose).getByRole("button", { name: en["cowork.w.make"] }),
+    );
+    await userEvent.click(
+      screen.getByRole("menuitem", { name: en["cowork.w.section.newPage"] }),
     );
 
     await vi.waitFor(() =>

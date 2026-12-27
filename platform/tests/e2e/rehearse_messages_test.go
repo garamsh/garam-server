@@ -283,9 +283,10 @@ func (r *rehearsal) place(c consumerClient, owner, slug string) string {
 	code, minted := clusterFixture(r.t, r.cluster, env, "mint-token")
 	require.Equal(r.t, 0, code, "%v", minted["error"])
 	id := "desk-" + slug
+	keptRelease(r.t, r.url, minted["cluster"].(string))
 	raw, err := json.Marshal(map[string]any{"cluster": minted["cluster"], "id": id, "object": map[string]any{
 		"apiVersion": "bot.garam.sh/v1alpha1", "kind": "Bot", "metadata": map[string]string{"namespace": "team-a", "name": id},
-		"spec": map[string]any{"persona": map[string]string{"role": "Reviewer"}, "agent": map[string]string{"harness": "claude-code", "auth": "subscription"}},
+		"spec": map[string]any{"persona": map[string]string{"role": "Reviewer"}, "agent": map[string]string{"harness": "claude-code", "auth": "apiKey"}},
 	}})
 	require.NoError(r.t, err)
 	file := filepath.Join(r.t.TempDir(), "declaration.json")

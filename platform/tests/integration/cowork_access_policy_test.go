@@ -130,6 +130,7 @@ func newAccessWorld(t *testing.T) *accessWorld {
 		api.Config{SessionTTL: time.Hour, TokenURL: "https://machine.garam.test/oauth/token"}).
 		WithFeed(gate).
 		WithRegistrations(regs).
+		WithBotRecords(botrecordpg.New(p), botpg.New(p)).
 		WithIdentity(issuer).
 		WithPolicyRelay(relaygrpc.New(rp.client)).
 		WithOrgEvents(orgeventpg.New(p, keySpace(t, p))).

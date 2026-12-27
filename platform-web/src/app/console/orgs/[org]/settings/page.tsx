@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { Banner } from "@garam/design/components/banner";
-import { getOrg, getOrgDeletionPreview } from "@/features/orgs";
+import { getOrg, getOrgDeletionPreview, lookupBots } from "@/features/orgs";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
@@ -23,7 +23,8 @@ type Params = { params: Promise<{ org: string }> };
 
 /**
  * The organization's General: its name and address, whether members may
- * hand tasks to their bots, and deleting it (ADR-0405). The page asks the
+ * hand tasks to their bots, where those bots may go, and deleting it
+ * (ADR-0405). The page asks the
  * server once whether the caller may rename and delete, and leaves a
  * control out only on an explicit deny; an unanswered check renders it
  * and the API refuses (ADR-0103).
@@ -55,7 +56,9 @@ export default async function OrgSettingsPage({ params }: Params) {
     );
   }
 
-  const { name, errands } = organization.data;
+  const { name, errands, botInternet, botHosts } = organization.data;
+  // Counted only where the setting is drawn.
+  const bots = botInternet ? await lookupBots(org) : undefined;
   const read: DeletionPreviewRead =
     preview.status === "ok"
       ? { status: "ok", preview: preview.data }
@@ -68,6 +71,13 @@ export default async function OrgSettingsPage({ params }: Params) {
         name={name}
         mayRename={permissions.get("rename") !== "denied"}
         errands={errands}
+        reach={
+          botInternet && {
+            internet: botInternet,
+            hosts: botHosts ?? [],
+            bots: bots?.status === "ok" ? bots.data.length : null,
+          }
+        }
         deletion={
           permissions.get("delete") !== "denied" && (
             <DeleteOrgDialog org={org} name={name} read={read} />

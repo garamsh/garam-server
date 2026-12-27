@@ -11,6 +11,16 @@ SELECT now()::timestamptz AS decided_at FROM instances WHERE grn = $1 FOR NO KEY
 -- lock, which is taken before the instance's row.
 SELECT pg_advisory_xact_lock(hashtextextended(i.org_grn, 0)) FROM instances i WHERE i.grn = @grn::text AND i.org_grn IS NOT NULL;
 
+-- name: LockOrgPages :exec
+-- LockInstancePages by the organization, for a write of all its
+-- instances.
+SELECT pg_advisory_xact_lock(hashtextextended(@org_grn::text, 0));
+
+-- name: HoldOrgInstances :many
+-- HoldInstance for every instance of the organization, in one order.
+SELECT grn, now()::timestamptz AS decided_at FROM instances
+WHERE org_grn = @org_grn::text ORDER BY grn FOR NO KEY UPDATE;
+
 -- name: InstanceExists :one
 SELECT grn FROM instances WHERE grn = $1;
 
@@ -90,7 +100,8 @@ WHERE c.grn = $1;
 
 -- What a person named the record and its organization (DECL-20).
 -- name: GetDeclarationPlace :one
-SELECT left(o.name, 256)::text AS organization, left(i.name, 256)::text AS cluster
+SELECT left(o.name, 256)::text AS organization, left(i.name, 256)::text AS cluster,
+       o.bot_internet, o.bot_hosts
 FROM instances i JOIN orgs o ON o.grn = i.org_grn
 WHERE i.grn = $1;
 

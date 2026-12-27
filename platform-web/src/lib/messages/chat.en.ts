@@ -59,7 +59,7 @@ export const chatEn = {
   "chatPanel.settings": "Settings of {name}",
   "chatPanel.suggestions": "Suggest what to say next",
   "chatPanel.suggestionsHint":
-    "After an answer from a Claude Code bot, the empty box shows what you might say next. Tab or a tap takes it. It may use more of the bot's engine allowance.",
+    "After an answer from a bot that uses Claude Code, the empty box shows what you might say next. Tab or a tap takes it. It may use more of the bot's engine allowance.",
   "chatPanel.earlier": "Show earlier",
   "chatPanel.again": "Try again",
   "chatPanel.earlierFailed": "Could not read the earlier messages.",

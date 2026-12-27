@@ -41,6 +41,7 @@ func TestStartBotWorkspace_WritesTheWordOfOneWhoMayPlaceTheBot(t *testing.T) {
 	f.declare(t, instance, "rev", "reviewer")
 	place, err := grn.Parse(instance)
 	require.NoError(t, err)
+	keepDefinitionsRelease(f, place, bot.DeclarationsRelease)
 	stopped := bot.Availability{
 		Bot: bot.BotGRN(slug, "rev"), Place: place, Since: time.Now(), Version: 2,
 		Verdict: bot.Verdict{Status: bot.AvailabilityFalse, Reason: bot.ReasonEgressLimit},

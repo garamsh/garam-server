@@ -20,8 +20,9 @@ import (
 // Store implements what is declared on an instance, what it reports
 // and the tokens its connector exchanges for its bots.
 type Store struct {
-	pool *pgxpool.Pool
-	q    *db.Queries
+	pool     *pgxpool.Pool
+	q        *db.Queries
+	ownHosts []string
 }
 
 // Compile-time checks that Store satisfies the stores.
@@ -34,6 +35,13 @@ var (
 // New constructs a Postgres-backed store.
 func New(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool, q: db.New(pool)}
+}
+
+// WithOwnHosts names garam's own hosts, which a Listed organization's
+// bots reach beside its botHosts (bot.Reach.Own).
+func (s *Store) WithOwnHosts(hosts []string) *Store {
+	s.ownHosts = hosts
+	return s
 }
 
 // inTx runs fn in one transaction that holds g's row first and hands fn

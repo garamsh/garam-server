@@ -48,6 +48,15 @@ func (f *fixture) declare(t *testing.T, instanceGRN, id, name string) {
 	require.NoError(t, err)
 }
 
+// keepUpToDate keeps a report of instanceGRN naming the release a Bot
+// is declared under.
+func keepUpToDate(t *testing.T, f *fixture, instanceGRN string) {
+	t.Helper()
+	place, err := grn.Parse(instanceGRN)
+	require.NoError(t, err)
+	keepDefinitionsRelease(f, place, bot.DeclarationsRelease)
+}
+
 // hosting is slug's installation of garam-bot-connector holding
 // iam:bot.host, which its owner grants (ADR-0192 decision 10).
 func hosting(slug string) permission {
@@ -91,6 +100,7 @@ func unreportedOrg(t *testing.T, f *fixture) (owner *http.Cookie, slug, instance
 	rec := f.do(t, "POST", connectorPath(slug)+"/instances", `{}`, owner)
 	require.Equal(t, http.StatusCreated, rec.Code)
 	instanceGRN = decodeBody[apigen.CreatedInstance](t, rec).Instance.Grn
+	keepUpToDate(t, f, instanceGRN)
 	return owner, slug, instanceGRN, connectorPath(slug) + "/instances/" + instanceGRN[len(instanceGRN)-16:] + "/declarations"
 }
 
