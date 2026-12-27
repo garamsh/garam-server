@@ -33,6 +33,7 @@ var issuerRoutes = []struct{ method, path string }{
 	{http.MethodGet, "/.well-known/openid-configuration"},
 	{http.MethodGet, "/oauth/jwks"},
 	{http.MethodPost, "/oauth/token"},
+	{http.MethodPost, "/oauth/authorize"},
 }
 
 // TestIssuer_IsOffWithoutAnIssuer: with no issuer configured none of

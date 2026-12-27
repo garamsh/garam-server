@@ -214,6 +214,24 @@ func (e AuthorizationCodeTokenRequestGrantType) Valid() bool {
 	}
 }
 
+// Defines values for AuthorizationDecisionDecision.
+const (
+	AuthorizationDecisionDecisionApprove AuthorizationDecisionDecision = "approve"
+	AuthorizationDecisionDecisionCancel  AuthorizationDecisionDecision = "cancel"
+)
+
+// Valid indicates whether the value is a known member of the AuthorizationDecisionDecision enum.
+func (e AuthorizationDecisionDecision) Valid() bool {
+	switch e {
+	case AuthorizationDecisionDecisionApprove:
+		return true
+	case AuthorizationDecisionDecisionCancel:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BotAIReportedBy.
 const (
 	BotAIReportedByDeclaration BotAIReportedBy = "declaration"
@@ -3978,6 +3996,22 @@ type AuthorizationCodeTokenRequest struct {
 
 // AuthorizationCodeTokenRequestGrantType defines model for AuthorizationCodeTokenRequest.GrantType.
 type AuthorizationCodeTokenRequestGrantType string
+
+// AuthorizationDecision defines model for AuthorizationDecision.
+type AuthorizationDecision struct {
+	// Account The `grn` of the account the page named; required to approve.
+	Account *string `json:"account,omitempty"`
+
+	// Confirmation What the page was given; required to approve.
+	Confirmation *string                       `json:"confirmation,omitempty"`
+	Decision     AuthorizationDecisionDecision `json:"decision"`
+
+	// Request The query of the authorization request the page was asked about.
+	Request string `json:"request"`
+}
+
+// AuthorizationDecisionDecision defines model for AuthorizationDecision.Decision.
+type AuthorizationDecisionDecision string
 
 // AutomationID An ID a PC drew for an automation it has.
 type AutomationID = string
@@ -12718,6 +12752,9 @@ type ReceiveWebhookParams struct {
 	XGitHubEvent *string `json:"X-GitHub-Event,omitempty"`
 }
 
+// AnswerAuthorizationFormdataRequestBody defines body for AnswerAuthorization for application/x-www-form-urlencoded ContentType.
+type AnswerAuthorizationFormdataRequestBody = AuthorizationDecision
+
 // RequestIssuerTokenFormdataRequestBody defines body for RequestIssuerToken for application/x-www-form-urlencoded ContentType.
 type RequestIssuerTokenFormdataRequestBody RequestIssuerTokenFormdataBody
 
@@ -13464,6 +13501,9 @@ type ServerInterface interface {
 	// Authorize Start a sign-in of one of garam's registered clients.
 	// (GET /oauth/authorize)
 	Authorize(w http.ResponseWriter, r *http.Request, params AuthorizeParams)
+	// AnswerAuthorization Answer the question of a sign-in that waits for the person.
+	// (POST /oauth/authorize)
+	AnswerAuthorization(w http.ResponseWriter, r *http.Request)
 	// GetIssuerKeys Read the keys garam's tokens verify with.
 	// (GET /oauth/jwks)
 	GetIssuerKeys(w http.ResponseWriter, r *http.Request)
@@ -15117,6 +15157,20 @@ func (siw *ServerInterfaceWrapper) Authorize(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Authorize(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerAuthorization operation middleware
+func (siw *ServerInterfaceWrapper) AnswerAuthorization(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerAuthorization(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33214,6 +33268,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device/approval", wrapper.DecideDeviceCode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/.well-known/openid-configuration", wrapper.GetIssuerConfiguration)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/oauth/authorize", wrapper.Authorize)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/authorize", wrapper.AnswerAuthorization)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/oauth/jwks", wrapper.GetIssuerKeys)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/oauth/token", wrapper.RequestIssuerToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/oauth/userinfo", wrapper.GetUserInfo)

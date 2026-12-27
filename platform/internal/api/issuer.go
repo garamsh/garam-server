@@ -63,6 +63,48 @@ func (s *Server) Authorize(w http.ResponseWriter, r *http.Request, _ apigen.Auth
 		signIn = token
 	}
 	location, err := s.issuer.Authorize(r.Context(), r.URL.Query(), signIn)
+	s.sendOn(w, r, location, err, http.StatusFound)
+}
+
+// AnswerAuthorization answers what the site's confirmation page sends
+// when the person presses a button. The page is of this origin and a
+// browser names the origin of every form it posts, so a request that
+// names none or another's is refused whether or not it holds a cookie.
+func (s *Server) AnswerAuthorization(w http.ResponseWriter, r *http.Request) {
+	if s.issuer == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Header.Get("Origin") == "" || fromOtherSite(r) {
+		writeError(w, errOtherSite)
+		return
+	}
+	form, refusal := oauthForm(r)
+	if refusal != nil {
+		writeOAuthError(w, *refusal)
+		return
+	}
+	decision := apigen.AuthorizationDecisionDecision(form.Get("decision"))
+	request, err := url.ParseQuery(form.Get("request"))
+	if err != nil || !decision.Valid() {
+		writeError(w, errorx.New(errorx.KindInvalidArgument,
+			"request is an authorization request's query, and decision approve or cancel"))
+		return
+	}
+	signIn := ""
+	if token, bearer, ok := presentedSession(r); ok && !bearer {
+		signIn = token
+	}
+	location, err := s.issuer.Answer(r.Context(), identity.Decision{
+		Request: request, Confirmation: form.Get("confirmation"), Account: form.Get("account"),
+		Approved: decision == apigen.AuthorizationDecisionDecisionApprove,
+	}, signIn)
+	s.sendOn(w, r, location, err, http.StatusSeeOther)
+}
+
+// sendOn redirects the browser to where the issuer said, or answers
+// its refusal.
+func (s *Server) sendOn(w http.ResponseWriter, r *http.Request, location string, err error, status int) {
 	switch {
 	case errors.Is(err, identity.ErrInvalidClient), errors.Is(err, identity.ErrInvalidRedirectURI),
 		errors.Is(err, identity.ErrInvalidRequest):
@@ -74,7 +116,7 @@ func (s *Server) Authorize(w http.ResponseWriter, r *http.Request, _ apigen.Auth
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, location, http.StatusFound)
+	http.Redirect(w, r, location, status)
 }
 
 // RequestIssuerToken answers the issuer's token endpoint, which takes
