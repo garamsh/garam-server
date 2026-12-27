@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expectHydrated } from "./axe";
 import {
+  FETCHED_ON_THE_WAY_OUT,
   SITE_URL,
   expect,
   expectSignInContinuing,
@@ -23,6 +24,8 @@ async function addSessionCookie(
 }
 
 test.describe("signed in", () => {
+  test.use({ expectedRefusal: FETCHED_ON_THE_WAY_OUT });
+
   test("lists the caller's organizations", async ({ page, signedIn }) => {
     await page.goto("/console/orgs");
 
