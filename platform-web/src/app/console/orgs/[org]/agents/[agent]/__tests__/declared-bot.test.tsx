@@ -310,6 +310,35 @@ describe("the page of a declared bot no report names", () => {
     expect(screen.queryByRole("region", { name: "Status" })).toBeNull();
   });
 
+  it("says nothing of a model route for a working bot", async () => {
+    serveRunning("True", "Running", "The runtime reports the bot running.");
+    // Signs in with a key, and the cluster reports no route.
+    server.use(
+      http.get(`${PLACE}/declarations/${BOT}`, () =>
+        HttpResponse.json({
+          id: BOT,
+          instance: "grn:acme/iam/instance/i-1a2b3c",
+          generation: 3,
+          object: {
+            kind: "Bot",
+            metadata: { namespace: "org-acme", name: "g10-bot" },
+            spec: { agent: { harness: "claude-code", auth: "apiKey" } },
+          },
+          createdAt: "2026-12-17T00:00:00Z",
+          updatedAt: "2026-12-17T00:00:00Z",
+        }),
+      ),
+    );
+    await renderAgent();
+
+    expect(header()).toHaveTextContent("On");
+    // The settings form words its own; this is the status card's.
+    expect(
+      screen.queryByText("No model route for claude-code on Lab cluster."),
+    ).toBeNull();
+    expect(screen.queryByRole("region", { name: "Status" })).toBeNull();
+  });
+
   it.each([
     ["Starting", "The runtime has not reported ready yet.", "Starting"],
     ["WaitingForControllerTrust", "No trust bundle yet.", "Starting"],

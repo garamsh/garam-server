@@ -526,7 +526,7 @@ export default async function AgentPage({ params }: Params) {
                 />
               )
             : state &&
-              state.tone !== "ok" && (
+              (state.tone !== "ok" || noRoute) && (
                 <section
                   aria-label={t("agentPage.status.label")}
                   className="flex flex-col gap-1 rounded-xl border bg-card p-4"
