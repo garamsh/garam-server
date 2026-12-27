@@ -350,7 +350,8 @@ list below is today's tree
   that `garam chat` serves: one script and one style, each named in the
   page with the hash of its bytes, drawn from `lib/design/`. A session
   is signed in and out there, and a browser is approved as a device by
-  two numbers; the chats' screens are decided and not built.
+  the code it shows or by two numbers; the chats' screens are decided
+  and not built.
 - `lib/design/` — the components, styles and tokens the web apps and
   the desktop app's page import; `lib/platform-sdk-ts/` — the client of
   the platform's API both web apps call it through.

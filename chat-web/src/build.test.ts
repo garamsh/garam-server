@@ -47,10 +47,11 @@ test("the page is titled with the name in lower case", () => {
   expect(page).toContain("<title>garam</title>");
 });
 
-test("the build is one script, one style and the page", () => {
+test("the build is one script, one style, the page and its fonts", () => {
   // Sorted without the hashes, which order the names as they fall.
   expect(
     files(first)
+      .filter((name) => !/^(assets\/fonts|licenses)\//.test(name))
       .map((name) => name.replace(/-\w+\./, "."))
       .sort(),
   ).toEqual(["assets/app.css", "assets/app.js", "index.html"]);
@@ -63,11 +64,32 @@ test("the style asks for nothing the policy refuses", () => {
   );
 });
 
-test("two builds of the same sources are the same bytes", () => {
-  expect(files(second)).toEqual(files(first));
-  for (const name of files(first)) {
-    expect(readFileSync(join(second, name)), name).toEqual(
-      readFileSync(join(first, name)),
-    );
-  }
+test("every font the style asks for is served by the build", () => {
+  const css = files(first).find((name) => name.endsWith(".css"))!;
+  const style = readFileSync(join(first, css), "utf8");
+  const asked = [...style.matchAll(/url\(([^)]*)\)/g)].map((m) => m[1]);
+  expect(asked.length).toBeGreaterThan(0);
+  const built = new Set(files(first).map((name) => `/${name}`));
+  expect(asked.filter((url) => !built.has(url))).toEqual([]);
 });
+
+test("the licences of the code and the font go with the build", () => {
+  const read = (name: string) =>
+    readFileSync(join(first, "licenses", name), "utf8");
+  expect(read("qrcode-generator.txt")).toContain("Kazuhiko Arase");
+  expect(read("qrcode-generator.txt")).toContain("Permission is hereby");
+  expect(read("pretendard.txt")).toContain("SIL OPEN FONT LICENSE");
+});
+
+// The fonts are megabytes, which comparing byte by byte takes seconds
+// over: their hashes are compared.
+test("two builds of the same sources are the same bytes", () => {
+  const hashes = (dir: string) =>
+    files(dir).map((name) => [
+      name,
+      createHash("sha256")
+        .update(readFileSync(join(dir, name)))
+        .digest("hex"),
+    ]);
+  expect(hashes(second)).toEqual(hashes(first));
+}, 60_000);
