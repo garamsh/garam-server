@@ -62,9 +62,8 @@ function style() {
 // The design package names Pretendard and leaves its page to serve it:
 // the subsets are copied, for the browser to fetch those it draws with.
 function fonts(into) {
-  const sheet = require.resolve(
-    "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css",
-  );
+  const sheet =
+    require.resolve("pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css");
   mkdirSync(join(into, "assets", "fonts"));
   return Buffer.from(
     readFileSync(sheet, "utf8").replace(/url\(([^)]*)\)/g, (_, path) => {

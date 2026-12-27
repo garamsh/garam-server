@@ -216,6 +216,21 @@ test("a browser is approved by the code it shows", async () => {
   expect(await kept(ACCOUNT)).toBeDefined();
 });
 
+test.each(["byNumbers", "noDevice"] as const)(
+  "turning from a code that is up by %s withdraws it",
+  async (link) => {
+    const { garam } = await drawn();
+    garam.begin("qr");
+    await screen.findByRole("img", { name: words.codeLabel }, soon);
+
+    await userEvent.click(screen.getByRole("button", { name: words[link] }));
+    const next = link === "byNumbers" ? words.waitTitle : words.lostTitle;
+    await screen.findByText(next, {}, soon);
+    expect(screen.queryByRole("img", { name: words.codeLabel })).toBeNull();
+    expect(garam.calls.some((c) => c.startsWith("DELETE "))).toBe(true);
+  },
+);
+
 test("a code the other device shows is left alone", async () => {
   const { garam } = await drawn();
   between(garam, (call) =>
