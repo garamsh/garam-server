@@ -24,6 +24,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
+	"github.com/garamsh/garam-server/platform/internal/device"
 	operatormocks "github.com/garamsh/garam-server/platform/internal/operator/mocks"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -124,6 +125,9 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		WithBotAvailability(bot.NewAvailabilityService(f.availability, f.apps, bot.AvailabilityConfig{Recheck: time.Hour}))
 	// Wired as `serve api` wires it: a binding failure is refused
 	// before any handler runs, so the option is what decides the body.
+	// Every route is served, so that the walks over them reach those of a
+	// person's devices too.
+	srv.WithRemoteDevices(device.NewService(nil, time.Now))
 	f.server = srv
 	f.handler = apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,
@@ -1177,16 +1181,16 @@ func TestMyLanguage_FollowsTheSystemUntilChosenAndIsKeptPerPerson(t *testing.T) 
 	bo := f.sessionCookieFor(t, "bo", "Bo")
 
 	rec := f.do(t, "GET", "/me/preferences", "", ada)
-	assert.Equal(t, apigen.System, decodeBody[apigen.Preferences](t, rec).Language)
+	assert.Equal(t, apigen.LanguageSystem, decodeBody[apigen.Preferences](t, rec).Language)
 
 	rec = f.do(t, "PATCH", "/me/preferences", `{"language":"ko"}`, ada)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, apigen.Ko, decodeBody[apigen.Preferences](t, rec).Language)
+	assert.Equal(t, apigen.LanguageKo, decodeBody[apigen.Preferences](t, rec).Language)
 
 	rec = f.do(t, "PATCH", "/me/preferences", `{"notifications":{"chats":false}}`, ada)
-	assert.Equal(t, apigen.Ko, decodeBody[apigen.Preferences](t, rec).Language, "a notification change leaves the language")
+	assert.Equal(t, apigen.LanguageKo, decodeBody[apigen.Preferences](t, rec).Language, "a notification change leaves the language")
 	rec = f.do(t, "GET", "/me/preferences", "", bo)
-	assert.Equal(t, apigen.System, decodeBody[apigen.Preferences](t, rec).Language, "another person's is untouched")
+	assert.Equal(t, apigen.LanguageSystem, decodeBody[apigen.Preferences](t, rec).Language, "another person's is untouched")
 }
 
 func TestUpdateMyPreferences_RefusesALanguageItDoesNotKnow(t *testing.T) {
@@ -1199,7 +1203,7 @@ func TestUpdateMyPreferences_RefusesALanguageItDoesNotKnow(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code, body)
 	}
 	rec := f.do(t, "GET", "/me/preferences", "", ada)
-	assert.Equal(t, apigen.System, decodeBody[apigen.Preferences](t, rec).Language)
+	assert.Equal(t, apigen.LanguageSystem, decodeBody[apigen.Preferences](t, rec).Language)
 }
 
 // TestServer_AnswersTheBrowserAPIUnderV1Alone holds the version prefix

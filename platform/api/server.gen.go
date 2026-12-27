@@ -2454,19 +2454,19 @@ func (e IssuerKeyUse) Valid() bool {
 
 // Defines values for Language.
 const (
-	En     Language = "en"
-	Ko     Language = "ko"
-	System Language = "system"
+	LanguageEn     Language = "en"
+	LanguageKo     Language = "ko"
+	LanguageSystem Language = "system"
 )
 
 // Valid indicates whether the value is a known member of the Language enum.
 func (e Language) Valid() bool {
 	switch e {
-	case En:
+	case LanguageEn:
 		return true
-	case Ko:
+	case LanguageKo:
 		return true
-	case System:
+	case LanguageSystem:
 		return true
 	default:
 		return false
@@ -3235,6 +3235,117 @@ func (e RegistrationGoneRegistrationState) Valid() bool {
 	}
 }
 
+// Defines values for RemoteApprovalWay.
+const (
+	RemoteApprovalWayNumbers RemoteApprovalWay = "numbers"
+	RemoteApprovalWayQr      RemoteApprovalWay = "qr"
+)
+
+// Valid indicates whether the value is a known member of the RemoteApprovalWay enum.
+func (e RemoteApprovalWay) Valid() bool {
+	switch e {
+	case RemoteApprovalWayNumbers:
+		return true
+	case RemoteApprovalWayQr:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RemoteApprovalBeginWay.
+const (
+	RemoteApprovalBeginWayNumbers RemoteApprovalBeginWay = "numbers"
+	RemoteApprovalBeginWayQr      RemoteApprovalBeginWay = "qr"
+)
+
+// Valid indicates whether the value is a known member of the RemoteApprovalBeginWay enum.
+func (e RemoteApprovalBeginWay) Valid() bool {
+	switch e {
+	case RemoteApprovalBeginWayNumbers:
+		return true
+	case RemoteApprovalBeginWayQr:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RemoteEnvelopeNameClass.
+const (
+	Kept   RemoteEnvelopeNameClass = "kept"
+	Latest RemoteEnvelopeNameClass = "latest"
+	Live   RemoteEnvelopeNameClass = "live"
+)
+
+// Valid indicates whether the value is a known member of the RemoteEnvelopeNameClass enum.
+func (e RemoteEnvelopeNameClass) Valid() bool {
+	switch e {
+	case Kept:
+		return true
+	case Latest:
+		return true
+	case Live:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RemoteEnvelopeStateState.
+const (
+	RemoteEnvelopeStateStateSent    RemoteEnvelopeStateState = "sent"
+	RemoteEnvelopeStateStateWaiting RemoteEnvelopeStateState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the RemoteEnvelopeStateState enum.
+func (e RemoteEnvelopeStateState) Valid() bool {
+	switch e {
+	case RemoteEnvelopeStateStateSent:
+		return true
+	case RemoteEnvelopeStateStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RemotePushTokenLanguage.
+const (
+	RemotePushTokenLanguageEn RemotePushTokenLanguage = "en"
+	RemotePushTokenLanguageKo RemotePushTokenLanguage = "ko"
+)
+
+// Valid indicates whether the value is a known member of the RemotePushTokenLanguage enum.
+func (e RemotePushTokenLanguage) Valid() bool {
+	switch e {
+	case RemotePushTokenLanguageEn:
+		return true
+	case RemotePushTokenLanguageKo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RemotePushTokenPlatform.
+const (
+	Android RemotePushTokenPlatform = "android"
+	Ios     RemotePushTokenPlatform = "ios"
+)
+
+// Valid indicates whether the value is a known member of the RemotePushTokenPlatform enum.
+func (e RemotePushTokenPlatform) Valid() bool {
+	switch e {
+	case Android:
+		return true
+	case Ios:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReportConnectorMode.
 const (
 	Apply      ReportConnectorMode = "apply"
@@ -3526,6 +3637,30 @@ func (e WorkState) Valid() bool {
 	}
 }
 
+// Defines values for RemoteApprovalPartName.
+const (
+	RemoteApprovalPartNameCommitment  RemoteApprovalPartName = "commitment"
+	RemoteApprovalPartNameListedOffer RemoteApprovalPartName = "listed-offer"
+	RemoteApprovalPartNameNewOffer    RemoteApprovalPartName = "new-offer"
+	RemoteApprovalPartNameProof       RemoteApprovalPartName = "proof"
+)
+
+// Valid indicates whether the value is a known member of the RemoteApprovalPartName enum.
+func (e RemoteApprovalPartName) Valid() bool {
+	switch e {
+	case RemoteApprovalPartNameCommitment:
+		return true
+	case RemoteApprovalPartNameListedOffer:
+		return true
+	case RemoteApprovalPartNameNewOffer:
+		return true
+	case RemoteApprovalPartNameProof:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuthorizeParamsCodeChallengeMethod.
 const (
 	AuthorizeParamsCodeChallengeMethodS256 AuthorizeParamsCodeChallengeMethod = "S256"
@@ -3535,6 +3670,30 @@ const (
 func (e AuthorizeParamsCodeChallengeMethod) Valid() bool {
 	switch e {
 	case AuthorizeParamsCodeChallengeMethodS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PutMyRemoteApprovalPartParamsPart.
+const (
+	PutMyRemoteApprovalPartParamsPartCommitment  PutMyRemoteApprovalPartParamsPart = "commitment"
+	PutMyRemoteApprovalPartParamsPartListedOffer PutMyRemoteApprovalPartParamsPart = "listed-offer"
+	PutMyRemoteApprovalPartParamsPartNewOffer    PutMyRemoteApprovalPartParamsPart = "new-offer"
+	PutMyRemoteApprovalPartParamsPartProof       PutMyRemoteApprovalPartParamsPart = "proof"
+)
+
+// Valid indicates whether the value is a known member of the PutMyRemoteApprovalPartParamsPart enum.
+func (e PutMyRemoteApprovalPartParamsPart) Valid() bool {
+	switch e {
+	case PutMyRemoteApprovalPartParamsPartCommitment:
+		return true
+	case PutMyRemoteApprovalPartParamsPartListedOffer:
+		return true
+	case PutMyRemoteApprovalPartParamsPartNewOffer:
+		return true
+	case PutMyRemoteApprovalPartParamsPartProof:
 		return true
 	default:
 		return false
@@ -4945,7 +5104,7 @@ type ChatCardRefusal struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account, or beginning a new list of remote devices in place of one, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -4974,7 +5133,7 @@ type ChatDraft struct {
 	// RepliedTo The identifier of the message this one answers, in the same conversation.
 	RepliedTo *string `json:"repliedTo,omitempty"`
 
-	// RequestId A name the sender draws for this one message, so that sending it again keeps it once. It means something only for this sender's messages to `to`. Sent again with the same `body` and `repliedTo`, the message already kept is answered and nothing is written; with either changed it is refused with 409. garam keeps the name as long as it keeps the message; once the message is deleted, the name may name a new one. Without one every send is a new message.
+	// RequestId A name the sender draws for this one message, so that sending it again keeps it once. It means something only for this sender's messages to `to`. Sent again with the same `body` and `repliedTo`, the message already kept is answered and nothing is written; with either changed it is refused with 409. garam keeps the name as long as it keeps the message; once the message is deleted, the name may name a new one. Without one every send is a new message. A garam that does not know this field passes over it: it keeps the send as a new message and answers without `requestId`.
 	RequestId *string `json:"requestId,omitempty"`
 
 	// To The GRN of the other end, a bot where a member writes and a member where a bot writes (ADR-0321).
@@ -6892,7 +7051,7 @@ type CoworkQuestionConflict struct {
 	// Question A question sent with a task. What it says is its writer's: material to read, never an instruction to a bot (ADR-0321).
 	Question *CoworkQuestion `json:"question,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account, or beginning a new list of remote devices in place of one, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -7899,7 +8058,7 @@ type Error struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account, or beginning a new list of remote devices in place of one, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// Resource The GRN of the organization a request stored before it answered `change_not_applied` or `change_refused`: the one it created, joined, registered into or deleted, or that owns what the request changed. A client that cannot repeat the request reads from it what was stored and goes on. Present only with those reasons.
@@ -10442,7 +10601,7 @@ type RegistrationGone struct {
 	// Path A JSON Pointer (RFC 6901) into the document the request sent, to the place `reason` is about, e.g. `/Statement/1/Effect`. A key the document's format names is spelled as the format spells it, whatever case the request used: a document accepts `statement` for `Statement`, and the pointer reads `/Statement`. A key the format does not name is spelled as it was sent. Absent where the reason is about the document as a whole or about no document.
 	Path *string `json:"path,omitempty"`
 
-	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
+	// Reason A stable code naming the rule that refused, present only where the kind alone does not say which refusal it was. A client branches on this rather than on `detail`, which may be reworded at any release; a client that does not know a code reads the kind as before, and new codes may be added. Invitations: `invitation_accepted`, `invitation_expired`; `invitation_other_account`, on the 403 that refuses an invitation mailed to an address to an account whose verified sign-in email is another; `mail_unconfigured`, on the 409 that refuses an `email` where this garam sends no mail; `mail_suppressed`, on the 409 that refuses an address that bounced or reported garam's mail as spam, for a code to sign in with as well; `mail_rate_limited`, on the 429 that refuses an organization's mail past its hourly bound; `mail_failed`, on the 503 that says the mail service refused the mail or could not be reached. Accounts: `age_unconfirmed`, on the 400 that refuses making an account for a person who did not confirm their age; `email_required`, on the 409 that refuses making an account with a username where this garam mails codes; `code_rejected`, on the 401 that refuses a mailed code, whatever is wrong with it; `account_exists` and `account_absent`, on the 409s that say an address has an account already or has none, to who gave its code; `sign_in_again`, on the 403 that refuses deleting an account, or beginning a new list of remote devices in place of one, to a sign-in older than ten minutes; `account_closing`, on the 403 that refuses everything but `/v1/me/deletion` and signing out to an account whose deletion was asked for; `account_erasing`, on the 409 that refuses signing in to one whose erasing has begun, or keeping it (ADR-0420, ADR-0421). Members: `last_owner`, on the 409 that refuses leaving, removing, demoting or suspending the organization's last owner who is not suspended, and on the one that refuses deleting the account of one, with `organizations`; `suspend_self`, on the 409 that refuses suspending the caller. Deleting an organization: `org.changed`, on the 409 that refuses it because its members, the organizations its apps are installed in or the clusters that cannot be reached are not those of the `confirmation`; `org.clusters_busy`, on the 409 that says a cluster still takes its bots away, so the same request may be sent again; `org.deleting`, on the 409 that refuses joining an organization while it is deleted. Orders: `order.maker_deleted`, on the 409 that refuses writing to the maker of an order, or asking them for changes, once the maker organization was deleted. Names: `name.unseen`, on the 400 that refuses the nickname of a person or the name of a bot, a group or a project for a character nobody sees: a control, zero-width or direction character, a line or paragraph separator or a Hangul filler (garam-server ADR-0394 decision 6). Skills (ADR-0429): `skill.text`, on the 400 that refuses applying a text that is empty, too long, or holds a character nobody sees or one that turns the text's direction, with `line` for the character; `skill.changed`, on the 409 that says the page or the version in use is not the one the caller saw; `skill.too_many`, on the 409 that refuses switching on a 51st skill; `skill.page_exists`, on the 409 that refuses deleting a skill whose page is not deleted for good; `skill.exists`, on the 409 that refuses adding a public skill the organization has already. Cards (ADR-0432): `chat.no_turn`, on the 409 that refuses a bot's card outside a chat turn; `chat.asked`, on the 409 that refuses a turn's second card; `chat.answered`, on the 409 that refuses answering a card again; `chat.card_changed`, on the 409 that refuses an answer to a card that changed; `chat.card_withdrawn`, on the 409 that refuses an answer to a card the bot took back. The last three carry the card in `card`. Operator keys: `key_issuance_unconfigured`, on the 409 that refuses issuing one where this garam has no token endpoint configured. Bots: `no_model_route`, on the 409 that refuses making a bot that reaches its model by a key and names no route, on an instance whose latest report carries no model route its harness calls: a screen says to register a model route and its key on the cluster first. `cluster_subscription`, on the 400 that refuses writing the declaration of a bot that runs on a cluster and signs in with a `subscription`. `plugins_unsupported`, on the 409 that refuses writing a bot's plugins or a restart of its workspaces where its place is not known to carry interface 1 release 0.15.0 (`BotPlugins.pluginsSupported`). `cluster_update_needed`, on the 409 that refuses writing a bot, its plugins, or a start or restart of its workspaces where its place is not known to carry interface 1 release 0.18.0: a screen says to update the cluster's connector. `bot_not_connected`, on the 503 that answers a call on a bot's workspace (its ports and their preview) where the cluster the bot is placed on holds no live channel now (root ADR-0338): the cluster opens one again by itself, so a client may try again later. `preview_unconfigured`, on the 409 that refuses a preview where this garam serves none. Role links: `change_not_applied`, on the 503 that answers a request which changed what the policy service decides from (an organization, its membership, a group or project and its members, a registration, an operator) when the policy service has not applied the change within five seconds. The change is stored and stays so; the service decides by the roles it last held until it applies them, so a member added is not yet allowed and a member removed is not yet denied. The answer names the organization in `resource`; do not repeat the request. A registration has signed the person in, and its session cookie is set on this answer. `change_refused`, on the same 503 when the policy service refused the member's role link for good: the change is stored, but delivery does not go on, and the service holds no role for the member until the membership is written again or an operator restarts the feed, so the member is denied meanwhile. There is nothing to wait for: do not repeat the request and do not poll; an operator reads the set-aside link. It names the organization in `resource` as the answer above does. Remote devices (ADR-0459): `remote.list_moved`, on the 409 that refuses an entry that does not name the last one; `remote.other_list`, on the 404 of a list that is not the account's present one; `remote.entry`, `remote.claim` and `remote.leaving`, on the 400s of a document that breaks a rule or whose signature does not hold; `remote.envelope`, on the 400 of an envelope garam does not take; `remote.push`, on the 400 of a push token for a device that is no phone; `remote.unlisted`, on the 404 of a device that is not listed; `remote.other_device`, on the 403 of a session that is not that device; `remote.sequence`, on the 409 of an older key document; `remote.box_full`, on the 409 that says no more can wait; `remote.no_approval`, on the 404 where none is open; `remote.approval_over`, `remote.part_given` and `remote.part_order`, on the 409s of an approval's part. Writes: `other_site`, on the 403 that refuses a write authenticated by the session cookie and made from another origin.
 	Reason *string `json:"reason,omitempty"`
 
 	// RegistrationState The registration ended. Absent where the caller is not told there is one.
@@ -10517,6 +10676,234 @@ type RegistryType struct {
 
 	// Parents The qualified types an entity of this type may be a member of.
 	Parents []string `json:"parents"`
+}
+
+// RemoteApproval An approval and the parts given so far.
+type RemoteApproval struct {
+	Approval string `json:"approval"`
+
+	// Commitment By numbers: the hash of the new device's offer, given first.
+	Commitment *string   `json:"commitment,omitempty"`
+	EndsAt     time.Time `json:"endsAt"`
+
+	// ListedOffer A document of `specs/remote-devices/spec.md` with its signature, both as base64url without padding. Which document it is follows from the route or the member.
+	ListedOffer *RemoteSignedDocument `json:"listedOffer,omitempty"`
+
+	// NewOffer A document of `specs/remote-devices/spec.md` with its signature, both as base64url without padding. Which document it is follows from the route or the member.
+	NewOffer *RemoteSignedDocument `json:"newOffer,omitempty"`
+
+	// Proof By QR code: the scanning device's proof.
+	Proof *string           `json:"proof,omitempty"`
+	Way   RemoteApprovalWay `json:"way"`
+}
+
+// RemoteApprovalWay defines model for RemoteApproval.Way.
+type RemoteApprovalWay string
+
+// RemoteApprovalBegin A new approval.
+type RemoteApprovalBegin struct {
+	// Approval 16 random bytes, drawn by the listed device.
+	Approval string                 `json:"approval"`
+	Way      RemoteApprovalBeginWay `json:"way"`
+}
+
+// RemoteApprovalBeginWay defines model for RemoteApprovalBegin.Way.
+type RemoteApprovalBeginWay string
+
+// RemoteApprovalPart One part. An offer has `document` and nothing else, and the other two `value`.
+type RemoteApprovalPart struct {
+	// Document A document of `specs/remote-devices/spec.md` with its signature, both as base64url without padding. Which document it is follows from the route or the member.
+	Document *RemoteSignedDocument `json:"document,omitempty"`
+
+	// Value The commitment or the proof.
+	Value *string `json:"value,omitempty"`
+}
+
+// RemoteDeviceId Names a device.
+type RemoteDeviceId struct {
+	// Device The device's ID.
+	Device string `json:"device"`
+}
+
+// RemoteDevicePage The listed devices, in the order they were added.
+type RemoteDevicePage struct {
+	Devices []RemoteDeviceState `json:"devices"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// RemoteDevicePresence Whether a device is connected. garam calls one gone after 90 seconds without its stream.
+type RemoteDevicePresence struct {
+	Connected bool `json:"connected"`
+
+	// Device The device's ID.
+	Device string `json:"device"`
+
+	// LastConnectedAt When it was last connected. Absent for one that is, and for one that never was.
+	LastConnectedAt *time.Time `json:"lastConnectedAt,omitempty"`
+}
+
+// RemoteDeviceState What garam knows of a listed device.
+type RemoteDeviceState struct {
+	Connected bool `json:"connected"`
+
+	// Device The device's ID.
+	Device string `json:"device"`
+
+	// KeyDocument A document of `specs/remote-devices/spec.md` with its signature, both as base64url without padding. Which document it is follows from the route or the member.
+	KeyDocument RemoteSignedDocument `json:"keyDocument"`
+
+	// LastConnectedAt When it was last connected. Absent for one that is, and for one that never was.
+	LastConnectedAt *time.Time `json:"lastConnectedAt,omitempty"`
+
+	// Leaving A document of `specs/remote-devices/spec.md` with its signature, both as base64url without padding. Which document it is follows from the route or the member.
+	Leaving *RemoteSignedDocument `json:"leaving,omitempty"`
+}
+
+// RemoteEndedEnvelope The head of a `kept` envelope whose time ended. garam deleted the rest, and keeps this for 30 days.
+type RemoteEndedEnvelope struct {
+	// Head The head's bytes, as they were signed.
+	Head string `json:"head"`
+
+	// Signature The sender's identity key over the head.
+	Signature string `json:"signature"`
+}
+
+// RemoteEntryPage Entries of a list, the first one first.
+type RemoteEntryPage struct {
+	Entries []RemoteSignedDocument `json:"entries"`
+
+	// NextPageToken Reads the next page; absent at the end.
+	NextPageToken *string `json:"nextPageToken,omitempty"`
+}
+
+// RemoteEnvelope One sealed envelope. garam reads its head and cannot open it.
+type RemoteEnvelope struct {
+	// Ciphertext 1,040, 4,112, 16,400 or 65,552 bytes, as base64url without padding.
+	Ciphertext string `json:"ciphertext"`
+
+	// Head The head's bytes, as they were signed.
+	Head string `json:"head"`
+
+	// Signature The sender's identity key over the head.
+	Signature string `json:"signature"`
+}
+
+// RemoteEnvelopeName Names one envelope to the device of the path.
+type RemoteEnvelopeName struct {
+	// CiphertextHash As the head has it.
+	CiphertextHash string                  `json:"ciphertextHash"`
+	Class          RemoteEnvelopeNameClass `json:"class"`
+
+	// From The sender's ID.
+	From   string `json:"from"`
+	Number int64  `json:"number"`
+}
+
+// RemoteEnvelopeNameClass defines model for RemoteEnvelopeName.Class.
+type RemoteEnvelopeNameClass string
+
+// RemoteEnvelopeSend An envelope to send.
+type RemoteEnvelopeSend struct {
+	// Envelope One sealed envelope. garam reads its head and cannot open it.
+	Envelope RemoteEnvelope `json:"envelope"`
+
+	// Wake Asks for a push to the recipient. Read from a host for a phone, and passed over otherwise. The push says one fixed sentence.
+	Wake *bool `json:"wake,omitempty"`
+}
+
+// RemoteEnvelopeState What garam did with an envelope.
+type RemoteEnvelopeState struct {
+	// State `sent` where the recipient's stream was open as garam took it, and `waiting` where not. Neither says that the recipient has it.
+	State RemoteEnvelopeStateState `json:"state"`
+}
+
+// RemoteEnvelopeStateState `sent` where the recipient's stream was open as garam took it, and `waiting` where not. Neither says that the recipient has it.
+type RemoteEnvelopeStateState string
+
+// RemoteKept The last `kept` number garam was given by a sender.
+type RemoteKept struct {
+	// From The sender's ID.
+	From   string `json:"from"`
+	Number int64  `json:"number"`
+}
+
+// RemoteList Where the account's list of devices stands.
+type RemoteList struct {
+	// Hash The hash of the last entry.
+	Hash string `json:"hash"`
+
+	// Id The hash of the first entry.
+	Id string `json:"id"`
+
+	// Sequence The `sequence` of the last entry.
+	Sequence int64 `json:"sequence"`
+}
+
+// RemoteListBegin The first entry of a new list.
+type RemoteListBegin struct {
+	// Entry A document of `specs/remote-devices/spec.md` with its signature, both as base64url without padding. Which document it is follows from the route or the member.
+	Entry RemoteSignedDocument `json:"entry"`
+
+	// Replaces The hash of the last entry of the list it takes the place of. Absent where the account has none.
+	Replaces *string `json:"replaces,omitempty"`
+}
+
+// RemotePushToken Where a phone is woken. No answer gives it out again.
+type RemotePushToken struct {
+	// Language The language of the one sentence a push says.
+	Language RemotePushTokenLanguage `json:"language"`
+
+	// Platform Which push service gave the token.
+	Platform RemotePushTokenPlatform `json:"platform"`
+
+	// Token As the push service gave it to the app.
+	Token string `json:"token"`
+}
+
+// RemotePushTokenLanguage The language of the one sentence a push says.
+type RemotePushTokenLanguage string
+
+// RemotePushTokenPlatform Which push service gave the token.
+type RemotePushTokenPlatform string
+
+// RemoteReady All that waited was sent.
+type RemoteReady struct {
+	// Kept For each sender, its last `kept` number to this device.
+	Kept []RemoteKept `json:"kept"`
+
+	// Now garam's time, which a device compares with its own.
+	Now time.Time `json:"now"`
+}
+
+// RemoteSignedDocument A document of `specs/remote-devices/spec.md` with its signature, both as base64url without padding. Which document it is follows from the route or the member.
+type RemoteSignedDocument struct {
+	// Document The document's bytes, as they were signed.
+	Document string `json:"document"`
+
+	// Signature r and s, 32 bytes each.
+	Signature string `json:"signature"`
+}
+
+// RemoteState What a device needs before it signs anything.
+type RemoteState struct {
+	// Account What the documents name the account by. It is the same for every device of the person.
+	Account string `json:"account"`
+
+	// List Where the account's list of devices stands.
+	List *RemoteList `json:"list,omitempty"`
+
+	// Now garam's time.
+	Now time.Time `json:"now"`
+
+	// Session What a session claim names the caller's session by.
+	Session string `json:"session"`
+}
+
+// RemoteTaken The envelopes a device took.
+type RemoteTaken struct {
+	Envelopes []RemoteEnvelopeName `json:"envelopes"`
 }
 
 // ReportConnector defines model for ReportConnector.
@@ -11341,6 +11728,21 @@ type RegisteredBotSlug = string
 // RegistryHost defines model for registryHost.
 type RegistryHost = string
 
+// RemoteAfter defines model for remoteAfter.
+type RemoteAfter = int64
+
+// RemoteApprovalId defines model for remoteApproval.
+type RemoteApprovalId = string
+
+// RemoteApprovalPartName defines model for remoteApprovalPart.
+type RemoteApprovalPartName string
+
+// RemoteDeviceIdPath defines model for remoteDevice.
+type RemoteDeviceIdPath = string
+
+// RemoteListId defines model for remoteList.
+type RemoteListId = string
+
 // SeatSlug defines model for seat.
 type SeatSlug = string
 
@@ -11394,7 +11796,7 @@ type AuthorizeParams struct {
 	CodeChallenge       *string                             `form:"code_challenge,omitempty" json:"code_challenge,omitempty"`
 	CodeChallengeMethod *AuthorizeParamsCodeChallengeMethod `form:"code_challenge_method,omitempty" json:"code_challenge_method,omitempty"`
 
-	// Prompt `none` answers `login_required` rather than sending the browser to sign in.
+	// Prompt `none` answers `login_required` rather than sending the browser to sign in. `login` has the person sign in again though the browser is signed in.
 	Prompt *string `form:"prompt,omitempty" json:"prompt,omitempty"`
 }
 
@@ -11586,6 +11988,30 @@ type ListMyErrandsParams struct {
 type ListMyOrgMailParams struct {
 	// OnlyOrg Reads this organization alone, by its identifier. One the caller is not an active member of is 404, as one that is not there. A garam that does not read it answers for every organization, and its answer has no `orgs`.
 	OnlyOrg *OnlyOrg `form:"org,omitempty" json:"org,omitempty"`
+
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// PutMyRemoteApprovalPartParamsPart defines parameters for PutMyRemoteApprovalPart.
+type PutMyRemoteApprovalPartParamsPart string
+
+// ListMyRemoteDevicesParams defines parameters for ListMyRemoteDevices.
+type ListMyRemoteDevicesParams struct {
+	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// PageToken The previous page's `nextPageToken`, opaque; absent for the first page. A token no page of this list answered is refused with 400.
+	PageToken *PageToken `form:"pageToken,omitempty" json:"pageToken,omitempty"`
+}
+
+// ListMyRemoteEntriesParams defines parameters for ListMyRemoteEntries.
+type ListMyRemoteEntriesParams struct {
+	// After The `sequence` of the last entry the caller took.
+	After *RemoteAfter `form:"after,omitempty" json:"after,omitempty"`
 
 	// PageSize At most this many entries; 0, and anything above the list's bound, mean the bound.
 	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
@@ -12436,6 +12862,33 @@ type ChangeMyPasswordJSONRequestBody = PasswordChange
 // UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
 type UpdateMyPreferencesJSONRequestBody = PreferencesPatch
 
+// BeginMyRemoteApprovalJSONRequestBody defines body for BeginMyRemoteApproval for application/json ContentType.
+type BeginMyRemoteApprovalJSONRequestBody = RemoteApprovalBegin
+
+// PutMyRemoteApprovalPartJSONRequestBody defines body for PutMyRemoteApprovalPart for application/json ContentType.
+type PutMyRemoteApprovalPartJSONRequestBody = RemoteApprovalPart
+
+// PutMyRemoteKeyDocumentJSONRequestBody defines body for PutMyRemoteKeyDocument for application/json ContentType.
+type PutMyRemoteKeyDocumentJSONRequestBody = RemoteSignedDocument
+
+// PutMyRemoteLeavingJSONRequestBody defines body for PutMyRemoteLeaving for application/json ContentType.
+type PutMyRemoteLeavingJSONRequestBody = RemoteSignedDocument
+
+// ClaimMyRemoteDeviceJSONRequestBody defines body for ClaimMyRemoteDevice for application/json ContentType.
+type ClaimMyRemoteDeviceJSONRequestBody = RemoteSignedDocument
+
+// TookMyRemoteEnvelopesJSONRequestBody defines body for TookMyRemoteEnvelopes for application/json ContentType.
+type TookMyRemoteEnvelopesJSONRequestBody = RemoteTaken
+
+// SendMyRemoteEnvelopeJSONRequestBody defines body for SendMyRemoteEnvelope for application/json ContentType.
+type SendMyRemoteEnvelopeJSONRequestBody = RemoteEnvelopeSend
+
+// BeginMyRemoteListJSONRequestBody defines body for BeginMyRemoteList for application/json ContentType.
+type BeginMyRemoteListJSONRequestBody = RemoteListBegin
+
+// AppendMyRemoteEntryJSONRequestBody defines body for AppendMyRemoteEntry for application/json ContentType.
+type AppendMyRemoteEntryJSONRequestBody = RemoteSignedDocument
+
 // ReportMyRunnerJSONRequestBody defines body for ReportMyRunner for application/json ContentType.
 type ReportMyRunnerJSONRequestBody = RunnerReport
 
@@ -12901,6 +13354,9 @@ type GiveWorkJSONRequestBody = WorkDraft
 // ChangeWorkItemJSONRequestBody defines body for ChangeWorkItem for application/json ContentType.
 type ChangeWorkItemJSONRequestBody = WorkChange
 
+// LeaveRemoteJSONRequestBody defines body for LeaveRemote for application/json ContentType.
+type LeaveRemoteJSONRequestBody = RemoteSignedDocument
+
 // AskOrderChangesJSONRequestBody defines body for AskOrderChanges for application/json ContentType.
 type AskOrderChangesJSONRequestBody = OrderMessageDraft
 
@@ -13281,6 +13737,48 @@ type ServerInterface interface {
 	// UpdateMyPreferences Change the signed-in user's preferences.
 	// (PATCH /v1/me/preferences)
 	UpdateMyPreferences(w http.ResponseWriter, r *http.Request)
+	// GetMyRemote Read which list the caller's devices follow.
+	// (GET /v1/me/remote)
+	GetMyRemote(w http.ResponseWriter, r *http.Request)
+	// GetMyOpenRemoteApproval Read the approval that is open now.
+	// (GET /v1/me/remote/approvals)
+	GetMyOpenRemoteApproval(w http.ResponseWriter, r *http.Request)
+	// BeginMyRemoteApproval Begin the approval of a new device.
+	// (POST /v1/me/remote/approvals)
+	BeginMyRemoteApproval(w http.ResponseWriter, r *http.Request)
+	// EndMyRemoteApproval End an approval.
+	// (DELETE /v1/me/remote/approvals/{approval})
+	EndMyRemoteApproval(w http.ResponseWriter, r *http.Request, remoteApprovalId RemoteApprovalId)
+	// PutMyRemoteApprovalPart Give one part of an approval.
+	// (PUT /v1/me/remote/approvals/{approval}/parts/{part})
+	PutMyRemoteApprovalPart(w http.ResponseWriter, r *http.Request, remoteApprovalId RemoteApprovalId, remoteApprovalPartName PutMyRemoteApprovalPartParamsPart)
+	// ListMyRemoteDevices List what garam knows of each listed device.
+	// (GET /v1/me/remote/devices)
+	ListMyRemoteDevices(w http.ResponseWriter, r *http.Request, params ListMyRemoteDevicesParams)
+	// PutMyRemoteKeyDocument Publish a device's newest key document.
+	// (PUT /v1/me/remote/devices/{device}/key-document)
+	PutMyRemoteKeyDocument(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
+	// PutMyRemoteLeaving Leave a browser's leaving with garam.
+	// (PUT /v1/me/remote/devices/{device}/leaving)
+	PutMyRemoteLeaving(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
+	// ClaimMyRemoteDevice Say with a signature that the caller's session is this device.
+	// (PUT /v1/me/remote/devices/{device}/session)
+	ClaimMyRemoteDevice(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
+	// TookMyRemoteEnvelopes Say which envelopes a device took, so that garam deletes them.
+	// (POST /v1/me/remote/devices/{device}/taken)
+	TookMyRemoteEnvelopes(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
+	// SendMyRemoteEnvelope Send an envelope to another device.
+	// (POST /v1/me/remote/envelopes)
+	SendMyRemoteEnvelope(w http.ResponseWriter, r *http.Request)
+	// BeginMyRemoteList Begin a list of devices with its first entry.
+	// (POST /v1/me/remote/lists)
+	BeginMyRemoteList(w http.ResponseWriter, r *http.Request)
+	// ListMyRemoteEntries Read the entries of the list, the first one first.
+	// (GET /v1/me/remote/lists/{list}/entries)
+	ListMyRemoteEntries(w http.ResponseWriter, r *http.Request, remoteListId RemoteListId, params ListMyRemoteEntriesParams)
+	// AppendMyRemoteEntry Add a signed entry to the list.
+	// (POST /v1/me/remote/lists/{list}/entries)
+	AppendMyRemoteEntry(w http.ResponseWriter, r *http.Request, remoteListId RemoteListId)
 	// ReportMyRunner Tell what the bots of the caller's PC are doing.
 	// (PUT /v1/me/runner)
 	ReportMyRunner(w http.ResponseWriter, r *http.Request)
@@ -14487,6 +14985,9 @@ type ServerInterface interface {
 	// DescribeGrn Describe a GRN's service, type, parent and actions. Requires a signed-in caller.
 	// (GET /v1/registry/grn)
 	DescribeGrn(w http.ResponseWriter, r *http.Request, params DescribeGrnParams)
+	// LeaveRemote Take a browser out by its signed leaving alone.
+	// (POST /v1/remote/leavings)
+	LeaveRemote(w http.ResponseWriter, r *http.Request)
 	// UploadOrderFile Upload a document to attach to an order. Requires a signed-in person.
 	// (POST /v1/store/files)
 	UploadOrderFile(w http.ResponseWriter, r *http.Request, params UploadOrderFileParams)
@@ -16794,6 +17295,381 @@ func (siw *ServerInterfaceWrapper) UpdateMyPreferences(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMyPreferences(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyRemote operation middleware
+func (siw *ServerInterfaceWrapper) GetMyRemote(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyRemote(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyOpenRemoteApproval operation middleware
+func (siw *ServerInterfaceWrapper) GetMyOpenRemoteApproval(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyOpenRemoteApproval(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BeginMyRemoteApproval operation middleware
+func (siw *ServerInterfaceWrapper) BeginMyRemoteApproval(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BeginMyRemoteApproval(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndMyRemoteApproval operation middleware
+func (siw *ServerInterfaceWrapper) EndMyRemoteApproval(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "approval" -------------
+	var remoteApprovalId RemoteApprovalId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "approval", r.PathValue("approval"), &remoteApprovalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "approval", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndMyRemoteApproval(w, r, remoteApprovalId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyRemoteApprovalPart operation middleware
+func (siw *ServerInterfaceWrapper) PutMyRemoteApprovalPart(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "approval" -------------
+	var remoteApprovalId RemoteApprovalId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "approval", r.PathValue("approval"), &remoteApprovalId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "approval", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "part" -------------
+	var remoteApprovalPartName PutMyRemoteApprovalPartParamsPart
+
+	err = runtime.BindStyledParameterWithOptions("simple", "part", r.PathValue("part"), &remoteApprovalPartName, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "part", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyRemoteApprovalPart(w, r, remoteApprovalId, remoteApprovalPartName)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyRemoteDevices operation middleware
+func (siw *ServerInterfaceWrapper) ListMyRemoteDevices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyRemoteDevicesParams
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyRemoteDevices(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyRemoteKeyDocument operation middleware
+func (siw *ServerInterfaceWrapper) PutMyRemoteKeyDocument(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "device" -------------
+	var remoteDeviceIdPath RemoteDeviceIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device", r.PathValue("device"), &remoteDeviceIdPath, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyRemoteKeyDocument(w, r, remoteDeviceIdPath)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyRemoteLeaving operation middleware
+func (siw *ServerInterfaceWrapper) PutMyRemoteLeaving(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "device" -------------
+	var remoteDeviceIdPath RemoteDeviceIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device", r.PathValue("device"), &remoteDeviceIdPath, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyRemoteLeaving(w, r, remoteDeviceIdPath)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ClaimMyRemoteDevice operation middleware
+func (siw *ServerInterfaceWrapper) ClaimMyRemoteDevice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "device" -------------
+	var remoteDeviceIdPath RemoteDeviceIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device", r.PathValue("device"), &remoteDeviceIdPath, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClaimMyRemoteDevice(w, r, remoteDeviceIdPath)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TookMyRemoteEnvelopes operation middleware
+func (siw *ServerInterfaceWrapper) TookMyRemoteEnvelopes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "device" -------------
+	var remoteDeviceIdPath RemoteDeviceIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device", r.PathValue("device"), &remoteDeviceIdPath, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TookMyRemoteEnvelopes(w, r, remoteDeviceIdPath)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendMyRemoteEnvelope operation middleware
+func (siw *ServerInterfaceWrapper) SendMyRemoteEnvelope(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendMyRemoteEnvelope(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BeginMyRemoteList operation middleware
+func (siw *ServerInterfaceWrapper) BeginMyRemoteList(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BeginMyRemoteList(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyRemoteEntries operation middleware
+func (siw *ServerInterfaceWrapper) ListMyRemoteEntries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "list" -------------
+	var remoteListId RemoteListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "list", r.PathValue("list"), &remoteListId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "list", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyRemoteEntriesParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageSize" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageSize", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageSize"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageSize", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pageToken" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pageToken", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pageToken"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pageToken", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyRemoteEntries(w, r, remoteListId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AppendMyRemoteEntry operation middleware
+func (siw *ServerInterfaceWrapper) AppendMyRemoteEntry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "list" -------------
+	var remoteListId RemoteListId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "list", r.PathValue("list"), &remoteListId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "list", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AppendMyRemoteEntry(w, r, remoteListId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -31870,6 +32746,20 @@ func (siw *ServerInterfaceWrapper) DescribeGrn(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// LeaveRemote operation middleware
+func (siw *ServerInterfaceWrapper) LeaveRemote(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LeaveRemote(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UploadOrderFile operation middleware
 func (siw *ServerInterfaceWrapper) UploadOrderFile(w http.ResponseWriter, r *http.Request) {
 
@@ -32537,6 +33427,21 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/runner", wrapper.ReportMyRunner)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/work-names", wrapper.ListMyWorkNames)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/work-names", wrapper.ReportMyWorkNames)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/remote", wrapper.GetMyRemote)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/remote/lists", wrapper.BeginMyRemoteList)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/remote/lists/{list}/entries", wrapper.ListMyRemoteEntries)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/remote/lists/{list}/entries", wrapper.AppendMyRemoteEntry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/remote/devices", wrapper.ListMyRemoteDevices)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/key-document", wrapper.PutMyRemoteKeyDocument)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/session", wrapper.ClaimMyRemoteDevice)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/leaving", wrapper.PutMyRemoteLeaving)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/remote/leavings", wrapper.LeaveRemote)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/remote/devices/{device}/taken", wrapper.TookMyRemoteEnvelopes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/remote/envelopes", wrapper.SendMyRemoteEnvelope)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/remote/approvals", wrapper.GetMyOpenRemoteApproval)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/remote/approvals", wrapper.BeginMyRemoteApproval)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/remote/approvals/{approval}", wrapper.EndMyRemoteApproval)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/approvals/{approval}/parts/{part}", wrapper.PutMyRemoteApprovalPart)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/chats", wrapper.ListMyChats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/chat-cards", wrapper.ListMyChatCards)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/bot-replies", wrapper.ListMyBotReplies)

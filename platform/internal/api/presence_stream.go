@@ -235,7 +235,9 @@ func sameEntry(a, b apigen.PresenceEntry) bool {
 // something as it opens and again well within that.
 func openEventStream(w http.ResponseWriter) (eventWriter, error) {
 	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-store")
+	// The console's proxy compresses what it may, and holds a compressed
+	// stream back until it ends.
+	w.Header().Set("Cache-Control", "no-store, no-transform")
 	w.WriteHeader(http.StatusOK)
 	out := eventWriter{w: w, control: http.NewResponseController(w)}
 	return out, out.send(keepAliveComment)

@@ -132,8 +132,9 @@ WITH pruned AS (
         AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
 )
 INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name, refresh_hash, refresh_expires_at,
-                      cnf_jkt, device_name, last_used_at)
-VALUES ($1, $2, $3, $4, 'cli', $7, $5, $6, $8, $9, $3)
+                      cnf_jkt, device_name, last_used_at, authenticated_at)
+VALUES ($1, $2, $3, $4, 'cli', $7, $5, $6, $8, $9, $3,
+        $10)
 `
 
 type CreateDeviceSessionParams struct {
@@ -146,6 +147,7 @@ type CreateDeviceSessionParams struct {
 	Name             pgtype.Text
 	CnfJkt           pgtype.Text
 	DeviceName       pgtype.Text
+	AuthenticatedAt  pgtype.Timestamptz
 }
 
 // A device's session is bound to a key (ADR-0362 decision 8): the
@@ -162,6 +164,7 @@ func (q *Queries) CreateDeviceSession(ctx context.Context, arg CreateDeviceSessi
 		arg.Name,
 		arg.CnfJkt,
 		arg.DeviceName,
+		arg.AuthenticatedAt,
 	)
 	return err
 }
@@ -417,7 +420,9 @@ func (q *Queries) GetPasswordCredential(ctx context.Context, userGrn string) (st
 }
 
 const getSession = `-- name: GetSession :one
-SELECT s.token_hash, s.user_grn, s.created_at, s.expires_at, s.id, s.kind, s.name, s.refresh_hash, s.refresh_expires_at, s.signed_in_from, s.cnf_jkt, s.device_name, s.last_used_at, coalesce(o.created_at, s.created_at)::timestamptz AS signed_in_at,
+SELECT s.token_hash, s.user_grn, s.created_at, s.expires_at, s.id, s.kind, s.name, s.refresh_hash, s.refresh_expires_at, s.signed_in_from, s.cnf_jkt, s.device_name, s.last_used_at, s.authenticated_at,
+       coalesce(o.created_at, CASE WHEN s.cnf_jkt IS NULL THEN s.created_at ELSE s.authenticated_at END)::timestamptz
+           AS signed_in_at,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
 WHERE s.token_hash = $1 AND s.expires_at > now()
@@ -431,7 +436,9 @@ type GetSessionRow struct {
 
 // A session is read with whether its account is being deleted, which the
 // store refuses it for (garam ADR-0420), and with when its person signed
-// in: a web client's session was opened from that sign-in.
+// in: a web client's session was opened from that sign-in, and a
+// device's from the sign-in its code was issued on, whose time it keeps.
+// One that keeps none reads as of no time.
 func (q *Queries) GetSession(ctx context.Context, tokenHash string) (GetSessionRow, error) {
 	row := q.db.QueryRow(ctx, getSession, tokenHash)
 	var i GetSessionRow
@@ -449,6 +456,7 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash string) (GetSessionR
 		&i.Session.CnfJkt,
 		&i.Session.DeviceName,
 		&i.Session.LastUsedAt,
+		&i.Session.AuthenticatedAt,
 		&i.SignedInAt,
 		&i.Closing,
 	)
@@ -456,7 +464,9 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash string) (GetSessionR
 }
 
 const getSessionByID = `-- name: GetSessionByID :one
-SELECT s.token_hash, s.user_grn, s.created_at, s.expires_at, s.id, s.kind, s.name, s.refresh_hash, s.refresh_expires_at, s.signed_in_from, s.cnf_jkt, s.device_name, s.last_used_at, coalesce(o.created_at, s.created_at)::timestamptz AS signed_in_at,
+SELECT s.token_hash, s.user_grn, s.created_at, s.expires_at, s.id, s.kind, s.name, s.refresh_hash, s.refresh_expires_at, s.signed_in_from, s.cnf_jkt, s.device_name, s.last_used_at, s.authenticated_at,
+       coalesce(o.created_at, CASE WHEN s.cnf_jkt IS NULL THEN s.created_at ELSE s.authenticated_at END)::timestamptz
+           AS signed_in_at,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
 WHERE s.id = $1 AND s.expires_at > now()
@@ -488,6 +498,7 @@ func (q *Queries) GetSessionByID(ctx context.Context, id pgtype.UUID) (GetSessio
 		&i.Session.CnfJkt,
 		&i.Session.DeviceName,
 		&i.Session.LastUsedAt,
+		&i.Session.AuthenticatedAt,
 		&i.SignedInAt,
 		&i.Closing,
 	)
@@ -758,7 +769,7 @@ func (q *Queries) KeepSignInAddress(ctx context.Context, arg KeepSignInAddressPa
 }
 
 const listUserSessions = `-- name: ListUserSessions :many
-SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at FROM sessions
+SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at, authenticated_at FROM sessions
 WHERE user_grn = $1 AND (expires_at > now() OR refresh_expires_at > now())
 ORDER BY created_at DESC, id
 `
@@ -786,6 +797,7 @@ func (q *Queries) ListUserSessions(ctx context.Context, userGrn string) ([]Sessi
 			&i.CnfJkt,
 			&i.DeviceName,
 			&i.LastUsedAt,
+			&i.AuthenticatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -859,7 +871,7 @@ INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_fr
 SELECT $1, s.user_grn, $2, s.expires_at, s.id
 FROM sessions s
 WHERE s.id = $3 AND s.expires_at > now()
-RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
+RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at, authenticated_at
 `
 
 type OpenSessionOfSignInParams struct {
@@ -887,6 +899,7 @@ func (q *Queries) OpenSessionOfSignIn(ctx context.Context, arg OpenSessionOfSign
 		&i.CnfJkt,
 		&i.DeviceName,
 		&i.LastUsedAt,
+		&i.AuthenticatedAt,
 	)
 	return i, err
 }
@@ -1003,7 +1016,7 @@ SET token_hash = $1, expires_at = $2,
 WHERE refresh_hash = $5 AND refresh_expires_at > now() AND kind = 'cli'
   AND cnf_jkt IS NULL AND (name IS NULL OR name <> ALL($6::text[]))
   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sessions.user_grn AND u.deletion_requested_at IS NOT NULL)
-RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
+RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at, authenticated_at
 `
 
 type RefreshCLISessionParams struct {
@@ -1041,6 +1054,7 @@ func (q *Queries) RefreshCLISession(ctx context.Context, arg RefreshCLISessionPa
 		&i.CnfJkt,
 		&i.DeviceName,
 		&i.LastUsedAt,
+		&i.AuthenticatedAt,
 	)
 	return i, err
 }
@@ -1053,7 +1067,7 @@ SET token_hash = $1, expires_at = $2,
 WHERE refresh_hash = $5 AND refresh_expires_at > now() AND kind = 'cli'
   AND cnf_jkt = $6 AND name = $7
   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.grn = sessions.user_grn AND u.deletion_requested_at IS NOT NULL)
-RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at
+RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at, authenticated_at
 `
 
 type RefreshDeviceSessionParams struct {
@@ -1091,6 +1105,7 @@ func (q *Queries) RefreshDeviceSession(ctx context.Context, arg RefreshDeviceSes
 		&i.CnfJkt,
 		&i.DeviceName,
 		&i.LastUsedAt,
+		&i.AuthenticatedAt,
 	)
 	return i, err
 }

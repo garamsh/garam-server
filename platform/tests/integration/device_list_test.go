@@ -60,12 +60,12 @@ func TestDeviceList_AListTakesAnotherPlaceOnlyByNamingItsLastEntry(t *testing.T)
 	_, store, ada, _ := deviceOwners(t)
 	ctx := t.Context()
 	first, second := adding(1), adding(2)
-	require.NoError(t, store.Begin(ctx, ada, first, nil))
+	require.NoError(t, store.Begin(ctx, ada, first, nil, ""))
 	wrong := remote.Hash{9}
 
-	assert.ErrorIs(t, store.Begin(ctx, ada, second, nil), device.ErrListMoved)
-	assert.ErrorIs(t, store.Begin(ctx, ada, second, &wrong), device.ErrListMoved)
-	require.NoError(t, store.Begin(ctx, ada, second, &first.Hash))
+	assert.ErrorIs(t, store.Begin(ctx, ada, second, nil, ""), device.ErrListMoved)
+	assert.ErrorIs(t, store.Begin(ctx, ada, second, &wrong, ""), device.ErrListMoved)
+	require.NoError(t, store.Begin(ctx, ada, second, &first.Hash, ""))
 
 	head, err := store.Head(ctx, ada)
 	require.NoError(t, err)
@@ -82,7 +82,7 @@ func TestDeviceList_TwoEntriesAreJudgedOneAfterTheOther(t *testing.T) {
 	p, store, ada, _ := deviceOwners(t)
 	ctx := t.Context()
 	first := adding(1)
-	require.NoError(t, store.Begin(ctx, ada, first, nil))
+	require.NoError(t, store.Begin(ctx, ada, first, nil, ""))
 
 	reading, held := make(chan struct{}), make(chan struct{})
 	release := sync.OnceFunc(func() { close(held) })
@@ -123,7 +123,7 @@ func TestDeviceList_ARemovalTakesTheDevicesKeysAndWhatWaitsForIt(t *testing.T) {
 	p, store, ada, _ := deviceOwners(t)
 	ctx := t.Context()
 	first := adding(1)
-	require.NoError(t, store.Begin(ctx, ada, first, nil))
+	require.NoError(t, store.Begin(ctx, ada, first, nil, ""))
 	require.NoError(t, store.Append(ctx, ada, first.Hash, judged(adding(2))))
 	execSQL(t, p, `INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext)
 		VALUES ($1, $2, $3, 'live', 1, now(), 'h', decode(repeat('01', 64), 'hex'), decode(repeat('01', 1040), 'hex'))`,
@@ -143,7 +143,7 @@ func TestDeviceList_ARefusedEntryChangesNothing(t *testing.T) {
 	_, store, ada, _ := deviceOwners(t)
 	ctx := t.Context()
 	first := adding(1)
-	require.NoError(t, store.Begin(ctx, ada, first, nil))
+	require.NoError(t, store.Begin(ctx, ada, first, nil, ""))
 	refused := errors.New("refused")
 
 	err := store.Append(ctx, ada, first.Hash, func([]remote.Signed) (device.Entry, error) {
@@ -160,12 +160,12 @@ func TestDeviceList_APersonReachesNoOtherPersonsList(t *testing.T) {
 	_, store, ada, bob := deviceOwners(t)
 	ctx := t.Context()
 	first := adding(1)
-	require.NoError(t, store.Begin(ctx, ada, first, nil))
+	require.NoError(t, store.Begin(ctx, ada, first, nil, ""))
 	_, err := store.Head(ctx, bob)
 	assert.ErrorIs(t, err, device.ErrNoList)
 	_, err = store.Entries(ctx, bob, first.Hash, 0, 10)
 	assert.ErrorIs(t, err, device.ErrNoList)
-	require.NoError(t, store.Begin(ctx, bob, adding(2), nil))
+	require.NoError(t, store.Begin(ctx, bob, adding(2), nil, ""))
 
 	_, err = store.Entries(ctx, bob, first.Hash, 0, 10)
 	assert.ErrorIs(t, err, device.ErrOtherList)
@@ -184,7 +184,7 @@ func TestDeviceList_AKeyDocumentIsKeptAsJudged(t *testing.T) {
 	_, store, ada, _ := deviceOwners(t)
 	ctx := t.Context()
 	first := adding(1)
-	require.NoError(t, store.Begin(ctx, ada, first, nil))
+	require.NoError(t, store.Begin(ctx, ada, first, nil, ""))
 
 	require.NoError(t, store.PutKeyDocument(ctx, ada, first.Adds.ID, func(entries []remote.Signed, held device.KeyDocument) (device.KeyDocument, error) {
 		assert.Len(t, entries, 1)

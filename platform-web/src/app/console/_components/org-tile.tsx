@@ -1,7 +1,7 @@
 import { Building2 } from "lucide-react";
 
 import { orgColor } from "@garam/design/lib/org-color";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 /**
  * What an organization's tile shows: the first letter of its name's

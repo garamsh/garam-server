@@ -24,6 +24,13 @@ export const shellEn = {
   "shell.notifications.saveFailed": "That change was not saved.",
   "shell.sessions": "Sessions",
   "shell.signOut": "Sign out",
+  "shell.unsaved.title": "Some writing is not saved",
+  "shell.unsaved.signOutAbout":
+    "Signing out loses what you wrote in Cowork that could not be saved.",
+  "shell.unsaved.stay": "Stay",
+  "shell.unsaved.copy": "Copy",
+  "shell.unsaved.discard": "Discard this",
+  "shell.unsaved.signOut": "Sign out anyway",
   "shell.group.mine": "My space",
   "shell.group.org": "Organization",
   "shell.menu.mybots": "My bots",

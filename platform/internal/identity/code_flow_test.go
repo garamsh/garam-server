@@ -26,7 +26,9 @@ import (
 type codes struct {
 	live   map[string]authn.AuthorizationCode
 	opened []*authn.Session
-	signIn *authn.Session
+	// signedIn is when the sign-in of each opened device was made.
+	signedIn []time.Time
+	signIn   *authn.Session
 }
 
 func (c *codes) Issue(_ context.Context, token, code string, grant authn.AuthorizationCode, _ time.Duration) error {
@@ -57,12 +59,13 @@ func (c *codes) OpenOfSignIn(_ context.Context, signIn, _ string) (*authn.Sessio
 	return opened, nil
 }
 
-func (c *codes) OpenDevice(_ context.Context, u grn.GRN, client, key, deviceName string,
+func (c *codes) OpenDevice(_ context.Context, u grn.GRN, client, key, deviceName string, signedIn time.Time,
 	tokens authn.CLITokens) (*authn.Session, error) {
 	opened := &authn.Session{ID: "native-session", User: u, Kind: authn.SessionCLI, Name: client,
 		CreatedAt: noon, ExpiresAt: tokens.AccessExpiresAt, RefreshExpiresAt: tokens.RefreshExpiresAt,
 		Key: key, DeviceName: deviceName}
 	c.opened = append(c.opened, opened)
+	c.signedIn = append(c.signedIn, signedIn)
 	return opened, nil
 }
 
@@ -328,6 +331,7 @@ func TestRedeemCode_ANativeClientsSessionIsBoundToTheKeyOfItsProofAndLastsNinety
 	assert.Equal(t, int(authn.CLIAccessTTL/time.Second), tokens.ExpiresIn)
 	require.Len(t, store.opened, 1)
 	opened := store.opened[0]
+	assert.Equal(t, []time.Time{noon.Add(-time.Hour)}, store.signedIn, "when the person signed in, not now")
 	assert.Equal(t, authn.SessionCLI, opened.Kind)
 	assert.Equal(t, "desktop", opened.Name)
 	assert.Equal(t, key.Thumbprint(t), opened.Key, "the session keeps the thumbprint of the proof's key")

@@ -93,12 +93,15 @@ func TestSessionStore_CreatePrunesExpired(t *testing.T) {
 		"SELECT count(*) FROM sessions WHERE token_hash = $1", authn.HashToken(fresh)))
 }
 
+// signedInThen is when the person of a test's device signed in.
+var signedInThen = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
 // openDevice opens a device session for the user, bound to key.
 func openDevice(t *testing.T, p *pgxpool.Pool, userGRN grn.GRN, key, deviceName string) (authn.CLITokens, *authn.Session) {
 	t.Helper()
 	tokens, err := authn.NewDeviceTokens(time.Now())
 	require.NoError(t, err)
-	session, err := authnpg.NewAuthorizationCodeStore(p).OpenDevice(context.Background(), userGRN, "desktop", key, deviceName, tokens)
+	session, err := authnpg.NewAuthorizationCodeStore(p).OpenDevice(context.Background(), userGRN, "desktop", key, deviceName, signedInThen, tokens)
 	require.NoError(t, err)
 	return tokens, session
 }
@@ -253,4 +256,30 @@ func insertUnbound(t *testing.T, p *pgxpool.Pool, userGRN grn.GRN, name string, 
 		authn.HashToken(tokens.Access), userGRN.String(), tokens.AccessExpiresAt, name,
 		authn.HashToken(tokens.Refresh), tokens.RefreshExpiresAt)
 	require.NoError(t, err)
+}
+
+// A device's session keeps when its person signed in, which is not when
+// the device was let in, and a refresh leaves it.
+func TestSessionStore_ADevicesSessionIsSignedInWhenItsPersonWas(t *testing.T) {
+	ctx := context.Background()
+	p, s, userGRN := deviceFixture(t)
+	key := "key-a-" + strings.Repeat("a", 37)
+	tokens, _ := openDevice(t, p, userGRN, key, "Ada's laptop")
+	held, err := s.Get(ctx, tokens.Access)
+	require.NoError(t, err)
+	assert.True(t, held.SignedInAt.Equal(signedInThen), held.SignedInAt)
+
+	next, err := authn.NewDeviceTokens(time.Now())
+	require.NoError(t, err)
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, next)
+	require.NoError(t, err)
+	held, err = s.Get(ctx, next.Access)
+	require.NoError(t, err)
+	assert.True(t, held.SignedInAt.Equal(signedInThen), held.SignedInAt)
+
+	// One that keeps no such time was signed in at none.
+	execSQL(t, p, `UPDATE sessions SET authenticated_at = NULL`)
+	held, err = s.Get(ctx, next.Access)
+	require.NoError(t, err)
+	assert.True(t, held.SignedInAt.IsZero())
 }

@@ -17,7 +17,7 @@ import {
 } from "@garam/design/ui/dialog";
 import { Input } from "@garam/design/ui/input";
 import { Textarea } from "@garam/design/ui/textarea";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import {
   createInstance,
   type CreateInstanceState,

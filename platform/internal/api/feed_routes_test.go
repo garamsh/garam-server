@@ -34,6 +34,17 @@ const relayed = "relayed to the policy service, which stores it in the call"
 var feedClassification = map[string]string{
 	// The seats (ADR-0393). An application, a request and changed terms
 	// raise nothing until a bot is in the seat.
+	"beginMyRemoteList":          "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"appendMyRemoteEntry":        "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"claimMyRemoteDevice":        "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"putMyRemoteKeyDocument":     "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"putMyRemoteLeaving":         "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"leaveRemote":                "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"sendMyRemoteEnvelope":       "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"tookMyRemoteEnvelopes":      "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"beginMyRemoteApproval":      "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"putMyRemoteApprovalPart":    "writes the remote_* tables, which no trigger watches (ADR-0447)",
+	"endMyRemoteApproval":        "writes the remote_* tables, which no trigger watches (ADR-0447)",
 	"createBotSeat":              "writes the seat tables, which no trigger watches (ADR-0393)",
 	"changeBotSeat":              "writes the seat tables, which no trigger watches (ADR-0393)",
 	"changeBotSeatTerms":         "writes the seat tables, which no trigger watches (ADR-0393)",

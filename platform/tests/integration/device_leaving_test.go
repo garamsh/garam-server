@@ -27,7 +27,7 @@ func TestDeviceLeaving_IsHandedOutOnceTheBrowserIsOut(t *testing.T) {
 	browser := newRemoteDevice(t, ada, remote.KindBrowser, remote.RoleViewer)
 	browser.object.ApprovalKey = nil
 	list, first := beganBy(t, pc)
-	require.NoError(t, service.BeginList(ctx, ada, first, nil))
+	require.NoError(t, service.BeginList(ctx, ada, first, nil, ""))
 	adds := addedBy(t, list, pc, browser)
 	require.NoError(t, service.Append(ctx, ada, list.ID(), adds))
 	require.NoError(t, list.Take(adds))
@@ -39,15 +39,15 @@ func TestDeviceLeaving_IsHandedOutOnceTheBrowserIsOut(t *testing.T) {
 		ada.String(), browserID[:], pcID[:])
 
 	// What is no leaving of a listed browser is refused, and nothing kept.
-	assert.ErrorIs(t, service.KeepLeaving(ctx, ada, pcID, pc.leaving(t, added)), device.ErrLeaving, "a PC")
+	assert.ErrorIs(t, service.KeepLeaving(ctx, ada, "", pcID, pc.leaving(t, added)), device.ErrLeaving, "a PC")
 	forged := pc.leaving(t, added)
 	forged.Document = own.Document
-	assert.ErrorIs(t, service.KeepLeaving(ctx, ada, browserID, forged), device.ErrLeaving, "another's signature")
-	assert.ErrorIs(t, service.KeepLeaving(ctx, ada, pcID, own), device.ErrLeaving, "given for another device")
-	assert.ErrorIs(t, service.KeepLeaving(ctx, bob, browserID, own), device.ErrNoList, "another person")
+	assert.ErrorIs(t, service.KeepLeaving(ctx, ada, "", browserID, forged), device.ErrLeaving, "another's signature")
+	assert.ErrorIs(t, service.KeepLeaving(ctx, ada, "", pcID, own), device.ErrLeaving, "given for another device")
+	assert.ErrorIs(t, service.KeepLeaving(ctx, bob, "", browserID, own), device.ErrNoList, "another person")
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM remote_leavings`))
 
-	require.NoError(t, service.KeepLeaving(ctx, ada, browserID, own))
+	require.NoError(t, service.KeepLeaving(ctx, ada, "", browserID, own))
 	kept, err := service.Leavings(ctx, ada)
 	require.NoError(t, err)
 	assert.Empty(t, kept, "the browser is signed in")
@@ -80,7 +80,7 @@ func TestDeviceLeaving_IsHandedOutOnceTheBrowserIsOut(t *testing.T) {
 	assert.Empty(t, others)
 
 	// It stays released when it is given again.
-	require.NoError(t, service.KeepLeaving(ctx, ada, browserID, own))
+	require.NoError(t, service.KeepLeaving(ctx, ada, "", browserID, own))
 	kept, err = service.Leavings(ctx, ada)
 	require.NoError(t, err)
 	assert.Len(t, kept, 1)

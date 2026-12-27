@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
 
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 /** One step of a wizard. */
 export type Step = { id: string; title: string; description?: string };

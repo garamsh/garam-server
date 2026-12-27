@@ -51,7 +51,7 @@ func TestDeviceClaim_ASessionIsOneDevicesByItsOwnSignature(t *testing.T) {
 	pc := newRemoteDevice(t, ada, remote.KindPC, remote.RoleBoth)
 	phone := newRemoteDevice(t, ada, remote.KindPhone, remote.RoleViewer)
 	list, first := beganBy(t, pc)
-	require.NoError(t, service.BeginList(ctx, ada, first, nil))
+	require.NoError(t, service.BeginList(ctx, ada, first, nil, ""))
 	adds := addedBy(t, list, pc, phone)
 	require.NoError(t, service.Append(ctx, ada, list.ID(), adds))
 	require.NoError(t, list.Take(adds))
@@ -82,10 +82,9 @@ func TestDeviceClaim_ASessionIsOneDevicesByItsOwnSignature(t *testing.T) {
 	_, err = service.Claim(ctx, ada, other, phone.claim(t, other))
 	require.NoError(t, err)
 	assert.Equal(t, []string{other}, claimed(t, p, phoneID), "the newest claim holds")
-	_, err = service.Claim(ctx, ada, other, pc.claim(t, other))
-	require.NoError(t, err)
-	assert.Equal(t, []string{other}, claimed(t, p, pcID))
-	assert.Empty(t, claimed(t, p, phoneID), "a session is one device's")
+	refused(other, pc.claim(t, other), device.ErrOtherDevice)
+	refused(one, pc.claim(t, one), device.ErrOtherDevice)
+	assert.Empty(t, claimed(t, p, pcID), "a session is one device's")
 
 	_, err = service.Claim(ctx, ada, one, phone.claim(t, one))
 	require.NoError(t, err)
@@ -93,5 +92,7 @@ func TestDeviceClaim_ASessionIsOneDevicesByItsOwnSignature(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, service.Append(ctx, ada, list.ID(), removes), "a claimed device")
 	assert.Empty(t, claimed(t, p, phoneID))
+	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM sessions WHERE id IN ($1, $2)`, one, other),
+		"every session that claimed it, not the last alone")
 	refused(one, phone.claim(t, one), remote.ErrDeviceUnknown)
 }

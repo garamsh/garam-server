@@ -10,7 +10,7 @@ import {
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { Button } from "@garam/design/ui/button";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import { Input } from "@garam/design/ui/input";
 
 import { ApiUnreachable } from "../_components/api-unreachable";

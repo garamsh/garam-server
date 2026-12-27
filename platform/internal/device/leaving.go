@@ -20,8 +20,10 @@ var ErrLeaving = errorx.NewWithReason(errorx.KindInvalidArgument,
 
 // KeepLeaving keeps the leaving a browser signed as it was approved. It
 // is handed to nobody until the browser is signed out.
-func (s *Service) KeepLeaving(ctx context.Context, owner grn.GRN, id remote.Hash, leaving remote.Signed) error {
-	return s.store.PutLeaving(ctx, owner, id, false, judgeLeaving(owner, id, leaving))
+func (s *Service) KeepLeaving(
+	ctx context.Context, owner grn.GRN, session string, id remote.Hash, leaving remote.Signed,
+) error {
+	return s.store.PutLeaving(ctx, owner, session, id, false, judgeLeaving(owner, id, leaving))
 }
 
 // Leave takes a browser out by its signed leaving alone, whoever hands
@@ -49,7 +51,7 @@ func (s *Service) Leave(ctx context.Context, leaving remote.Signed) (owner grn.G
 	if !signedBy(leaving, listed.IdentityKey) {
 		return grn.GRN{}, remote.Hash{}, false, nil
 	}
-	err = s.store.PutLeaving(ctx, owner, said.Device, true, judgeLeaving(owner, said.Device, leaving))
+	err = s.store.PutLeaving(ctx, owner, "", said.Device, true, judgeLeaving(owner, said.Device, leaving))
 	if errors.Is(err, ErrLeaving) || errors.Is(err, ErrNoList) {
 		return grn.GRN{}, remote.Hash{}, false, nil
 	}
