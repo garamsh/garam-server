@@ -220,8 +220,8 @@ function useRows(org: string | null, onNavigate?: () => void) {
         : entryOf(segment)?.id === entry.id;
     const unfolded = open && sublist !== null && org !== null;
     const label = t(entry.label);
+    // What starts a chat stands on Chat's row on every screen.
     const add =
-      unfolded &&
       sublist === "chat" &&
       entry.action &&
       !hidden.has(entry.action.segment) &&

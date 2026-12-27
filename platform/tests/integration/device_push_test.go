@@ -355,7 +355,7 @@ func TestDevicePush_AnAskWithinTheBoundIsSentWhenItHasPassed(t *testing.T) {
 	waits, err := w.service.StillWaits(ctx, w.ada, []remote.Hash{from}, to)
 	require.NoError(t, err)
 	assert.False(t, waits)
-	require.NoError(t, w.service.Send(ctx, w.ada, session, from, w.seal(t, w.pc, w.phone, remote.ClassKept, 1)))
+	require.NoError(t, w.service.Send(ctx, w.ada, session, from, w.seal(t, w.pc, w.phone, remote.ClassKept, 1), false))
 	waits, err = w.service.StillWaits(ctx, w.ada, []remote.Hash{from}, to)
 	require.NoError(t, err)
 	assert.True(t, waits)

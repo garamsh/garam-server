@@ -37,4 +37,30 @@ test.describe("console navigation prefetch", () => {
       `${base}/audit`,
     );
   });
+
+  // The Inbox has no loading boundary (ADR-0358): React holds what
+  // replaces a fallback for 300 ms, by which time the menu's number has
+  // read the tasks and the list reads them again.
+  test("opens the Inbox on the read the menu's number makes", async ({
+    page,
+    signedIn,
+  }) => {
+    await page.goto(`/console/orgs/${signedIn.orgSlug}/teams`);
+    await page.waitForLoadState("networkidle");
+    const read: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.endsWith("/reads/cowork/listMyTasks")) read.push(pathname);
+    });
+
+    // The notices are the Inbox's own read, sent after its tasks.
+    const listed = page.waitForRequest(/\/reads\/cowork\/listMyNotices/);
+    // Not pointed at first, so nothing of the route is held yet.
+    await page
+      .locator('a[href^="/console/inbox"]:visible')
+      .dispatchEvent("click");
+    await listed;
+
+    expect(read).toHaveLength(1);
+  });
 });

@@ -161,6 +161,40 @@ func (q *Queries) CloseStream(ctx context.Context, arg CloseStreamParams) error 
 	return err
 }
 
+const countRead = `-- name: CountRead :one
+UPDATE remote_reader_tokens t SET
+    window_at = CASE WHEN t.window_at > now() - interval '1 minute' THEN t.window_at ELSE now() END,
+    reads = CASE WHEN t.window_at > now() - interval '1 minute' THEN LEAST(t.reads, $1::integer) + 1 ELSE 1 END
+FROM remote_devices d
+JOIN sessions s ON s.id = d.session_id
+JOIN users u ON u.grn = d.owner_grn
+WHERE t.token_hash = $2 AND t.expires_at > now()
+    AND d.owner_grn = t.owner_grn AND d.device_id = t.device_id
+    AND (s.expires_at > now() OR s.refresh_expires_at > now()) AND u.deletion_requested_at IS NULL
+RETURNING t.owner_grn, t.device_id, t.reads
+`
+
+type CountReadParams struct {
+	Most      int32
+	TokenHash string
+}
+
+type CountReadRow struct {
+	OwnerGrn string
+	DeviceID []byte
+	Reads    int32
+}
+
+// Counts one read with a token, where the token has not ended, the
+// session of its phone can still be used and its account is not
+// closing. The count stops one past the bound.
+func (q *Queries) CountRead(ctx context.Context, arg CountReadParams) (CountReadRow, error) {
+	row := q.db.QueryRow(ctx, countRead, arg.Most, arg.TokenHash)
+	var i CountReadRow
+	err := row.Scan(&i.OwnerGrn, &i.DeviceID, &i.Reads)
+	return i, err
+}
+
 const countWaiting = `-- name: CountWaiting :one
 SELECT (count(*) FILTER (WHERE e.recipient_id = $1
         AND ($2::text <> 'live' OR e.sender_id = $3)))::bigint AS in_box,
@@ -1002,6 +1036,47 @@ func (q *Queries) ListStreams(ctx context.Context, ownerGrn string) ([]ListStrea
 	return items, nil
 }
 
+const listWoken = `-- name: ListWoken :many
+SELECT head, signature, ciphertext FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND class = 'kept'
+    AND woken_at IS NOT NULL AND ciphertext IS NOT NULL AND ends_at > now()
+ORDER BY woken_at DESC, sender_id, number DESC
+LIMIT $3
+`
+
+type ListWokenParams struct {
+	OwnerGrn string
+	DeviceID []byte
+	Most     int32
+}
+
+type ListWokenRow struct {
+	Head       []byte
+	Signature  []byte
+	Ciphertext []byte
+}
+
+// What waits for a phone that it was to be woken for, the newest first.
+func (q *Queries) ListWoken(ctx context.Context, arg ListWokenParams) ([]ListWokenRow, error) {
+	rows, err := q.db.Query(ctx, listWoken, arg.OwnerGrn, arg.DeviceID, arg.Most)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWokenRow
+	for rows.Next() {
+		var i ListWokenRow
+		if err := rows.Scan(&i.Head, &i.Signature, &i.Ciphertext); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockHead = `-- name: LockHead :one
 SELECT list_id, sequence, hash FROM remote_lists WHERE owner_grn = $1 FOR UPDATE
 `
@@ -1157,10 +1232,12 @@ func (q *Queries) PushWait(ctx context.Context, arg PushWaitParams) (int64, erro
 }
 
 const putEnvelope = `-- name: PutEnvelope :exec
-INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO remote_envelopes (owner_grn, recipient_id, sender_id, class, number, ends_at, head, signature, ciphertext, woken_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    CASE WHEN $10::boolean THEN now() END)
 ON CONFLICT (owner_grn, recipient_id, sender_id, class, number) DO UPDATE SET ends_at = excluded.ends_at,
-    head = excluded.head, signature = excluded.signature, ciphertext = excluded.ciphertext
+    head = excluded.head, signature = excluded.signature, ciphertext = excluded.ciphertext,
+    woken_at = excluded.woken_at
 `
 
 type PutEnvelopeParams struct {
@@ -1173,6 +1250,7 @@ type PutEnvelopeParams struct {
 	Head        []byte
 	Signature   []byte
 	Ciphertext  []byte
+	Wake        bool
 }
 
 func (q *Queries) PutEnvelope(ctx context.Context, arg PutEnvelopeParams) error {
@@ -1186,6 +1264,7 @@ func (q *Queries) PutEnvelope(ctx context.Context, arg PutEnvelopeParams) error 
 		arg.Head,
 		arg.Signature,
 		arg.Ciphertext,
+		arg.Wake,
 	)
 	return err
 }
@@ -1267,6 +1346,34 @@ func (q *Queries) PutPushToken(ctx context.Context, arg PutPushTokenParams) erro
 		arg.Language,
 	)
 	return err
+}
+
+const putReaderToken = `-- name: PutReaderToken :one
+INSERT INTO remote_reader_tokens (owner_grn, device_id, token_hash, expires_at)
+VALUES ($1, $2, $3, now() + make_interval(secs => $4::integer))
+ON CONFLICT (owner_grn, device_id) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at
+RETURNING expires_at
+`
+
+type PutReaderTokenParams struct {
+	OwnerGrn     string
+	DeviceID     []byte
+	TokenHash    string
+	LastsSeconds int32
+}
+
+// A new token ends the one before. How often the phone was read for
+// stays.
+func (q *Queries) PutReaderToken(ctx context.Context, arg PutReaderTokenParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, putReaderToken,
+		arg.OwnerGrn,
+		arg.DeviceID,
+		arg.TokenHash,
+		arg.LastsSeconds,
+	)
+	var expires_at pgtype.Timestamptz
+	err := row.Scan(&expires_at)
+	return expires_at, err
 }
 
 const readEnvelope = `-- name: ReadEnvelope :one

@@ -66,6 +66,7 @@ remote_kept_numbers: owner_grn recipient_id sender_id
 remote_key_documents: owner_grn device_id document signature
 remote_leavings: owner_grn device_id document signature
 remote_push_tokens: owner_grn device_id token token_hash
+remote_reader_tokens: owner_grn device_id token_hash
 remote_list_entries: owner_grn hash document signature
 remote_lists: owner_grn list_id hash
 remote_streams: owner_grn device_id

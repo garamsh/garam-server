@@ -61,6 +61,10 @@ const page = (over: Parameters<typeof coworkPage>[0]) =>
 
 const TOP = page({ id: "p-top", title: "Plans" });
 
+/** The tree as the server sends it, where not already read whole. */
+let late: { tree: Promise<WirePage[] | null>; near: WirePage[] } | undefined;
+afterEach(() => (late = undefined));
+
 /** Draws the page `open` opened again, as the server does in a zone. */
 let redraw: (timeZone: string) => void;
 
@@ -96,7 +100,8 @@ function open(
       <CoworkScreen
         org="acme"
         page={wires.find((w) => w.id === id)!}
-        tree={wires}
+        tree={late?.tree ?? wires}
+        near={late?.near}
         people={[{ id: BOB, name: "Bob", bot: false, you: true, owner: false }]}
         teams={[]}
         timeZone={timeZone}
@@ -1562,5 +1567,43 @@ describe("finding in a folder", () => {
       /lucide-file(\s|$)/,
     );
     expect(asked).toBe("?q=rec&under=p-scans");
+  });
+});
+
+describe("a tree that is not there yet", () => {
+  const rows = page({
+    id: "p-rows",
+    title: "Launch",
+    sheet: {
+      ...untouched,
+      properties: [{ id: "stage", name: "Stage", kind: "text" }],
+    },
+  });
+  const row = page({
+    id: "p-row",
+    title: "Press kit",
+    parent: "p-rows",
+    properties: { stage: "draft" },
+  });
+  const unread = () => screen.queryByText(en["cowork.tree.unread"]);
+
+  it("draws the page with the properties the page above gives it", async () => {
+    late = {
+      tree: new Promise(() => {}),
+      near: [rows as unknown as WirePage],
+    };
+    const title = await open("p-row", [rows, row]);
+
+    expect(title).toHaveTextContent("Press kit");
+    await waitFor(() => expect(names()).toContain("Stage"));
+    expect(unread()).toBeNull();
+  });
+
+  it("draws the page and says so where the tree could not be read", async () => {
+    late = { tree: Promise.resolve(null), near: [] };
+    const title = await open("p-row", [rows, row]);
+
+    expect(title).toHaveTextContent("Press kit");
+    await waitFor(() => expect(unread()).toBeInTheDocument());
   });
 });

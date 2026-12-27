@@ -71,6 +71,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { favoritesOf, useCoworkMenu } from "./menu";
 import { useAskedTitle } from "./new-page";
 import { forgetScreens } from "../remembered";
+import { UnreadLine } from "../unread-line";
 import { useLater } from "../use-later";
 import { useShellCowork } from "./report";
 import { accessOf, holderOf, type OwnAccess, useOwnAccess } from "./access";
@@ -107,8 +108,13 @@ export interface CoworkScreenProps {
   org: string;
   /** The page on screen, with its body. */
   page: WirePage;
-  /** Every page of the tree, without bodies. */
-  tree: WirePage[];
+  /**
+   * Every page of the tree, without bodies. It may still be on its way,
+   * and is null where it could not be read.
+   */
+  tree: WirePage[] | Promise<WirePage[] | null>;
+  /** The pages of it already read, drawn until it arrives. */
+  near?: WirePage[];
   people: CoworkPerson[];
   teams: CoworkTeam[] | Promise<CoworkTeam[]>;
   timeZone: string;
@@ -189,7 +195,10 @@ function KindIcon({ kind }: { kind: WirePage["kind"] }) {
  * the export, the public link's address and what links it.
  */
 export function CoworkScreen(props: CoworkScreenProps) {
-  const { org, timeZone, tree } = props;
+  const { org, timeZone } = props;
+  const [read, pending] = useLater(props.tree, null);
+  const tree = read ?? props.near ?? NO_PAGES;
+  const treeUnread = !pending && read === null;
   const user = props.people.find((p) => p.you)?.id ?? "";
   const port = usePort(user, org);
   const files = useFiles(org, port);
@@ -251,7 +260,14 @@ export function CoworkScreen(props: CoworkScreenProps) {
   const env = useCoworkEnv(props.people, teams, page, extra);
   return (
     <CoworkProvider env={env}>
-      <Screen {...props} port={port} viewer={env.viewer} openAt={openAt} />
+      <Screen
+        {...props}
+        tree={tree}
+        treeUnread={treeUnread}
+        port={port}
+        viewer={env.viewer}
+        openAt={openAt}
+      />
     </CoworkProvider>
   );
 }
@@ -260,6 +276,7 @@ function Screen({
   org,
   page: opened,
   tree: wires,
+  treeUnread,
   people,
   timeZone,
   mayWrite,
@@ -272,7 +289,9 @@ function Screen({
   port,
   viewer,
   openAt,
-}: CoworkScreenProps & {
+}: Omit<CoworkScreenProps, "tree" | "near"> & {
+  tree: WirePage[];
+  treeUnread: boolean;
   port: WebCoworkPort;
   viewer: string;
   openAt?: { comment: string };
@@ -1029,6 +1048,14 @@ function Screen({
             value={`${window.location.origin}${publicLink}`}
           />
         </div>
+      )}
+      {treeUnread && (
+        <UnreadLine
+          className="mx-6 mt-3"
+          words={t("cowork.tree.unread")}
+          retry={t("cowork.w.save.retry")}
+          again={() => router.refresh()}
+        />
       )}
       <LeaveDialog leaving={live.leaving} />
       <PageView

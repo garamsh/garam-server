@@ -34,7 +34,9 @@ func (s *Server) SendMyRemoteEnvelope(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	envelope := remote.Envelope{Head: head, Signature: signature, Ciphertext: ciphertext}
-	if err := s.remote.service.Send(r.Context(), current.user.GRN, current.session.ID, from, envelope); err != nil {
+	wake := body.Wake != nil && *body.Wake
+	err = s.remote.service.Send(r.Context(), current.user.GRN, current.session.ID, from, envelope, wake)
+	if err != nil {
 		writeError(w, remoteRefused(err, "remote.envelope"))
 		return
 	}
@@ -44,7 +46,7 @@ func (s *Server) SendMyRemoteEnvelope(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Nothing of a push is waited for, and none failing shows here.
-	if body.Wake != nil && *body.Wake && s.remote.wakes != nil {
+	if wake && s.remote.wakes != nil {
 		s.remote.wakes.Ask(current.user.GRN, said.From, said.To)
 	}
 	state, err := s.recipientState(r.Context(), current.user.GRN, said.To)
