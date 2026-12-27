@@ -165,6 +165,9 @@ api:
   accountDeletion: false
   # The routes of a person's remote devices. Off, they do not exist.
   remoteDevices: false
+  # Take a person's new photo. Off, none is taken and a screen offers no
+  # upload; one already set stays readable and can be deleted.
+  photoUploads: false
   # The engine a new bot is made with where its maker names none, a DNS
   # label (garam-server ADR-0437). Empty is claude-code. A bot that
   # exists keeps the engine its declaration names.

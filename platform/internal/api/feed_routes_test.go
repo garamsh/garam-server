@@ -114,6 +114,8 @@ var feedClassification = map[string]string{
 	"requestIssuerToken": "spends a code or refresh token, opens a session, mints a token",
 	"postUserInfo":       "reads the person a session signs in", "revokeMySession": "ends a session",
 	"updateOrg":                        "writes orgs.name, which no trigger watches",
+	"setMyPhoto":                       "writes user_photos, which no trigger watches",
+	"deleteMyPhoto":                    "writes user_photos, which no trigger watches",
 	"updateMe":                         "writes users.nickname, which no trigger watches",
 	"declarePersonalBot":               "writes personal_bots, which no trigger watches",
 	"deletePersonalBot":                "writes personal_bots, which no trigger watches",

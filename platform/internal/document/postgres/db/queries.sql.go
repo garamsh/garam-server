@@ -5681,6 +5681,32 @@ func (q *Queries) UnkeptVersions(ctx context.Context, arg UnkeptVersionsParams) 
 	return unkept, err
 }
 
+const unknownPhotos = `-- name: UnknownPhotos :many
+SELECT named.id::text AS id FROM unnest($1::text[]) AS named(id)
+WHERE NOT EXISTS (SELECT 1 FROM user_photos p WHERE p.id = named.id)
+`
+
+// UnknownPhotos are those of the named photos that have no row.
+func (q *Queries) UnknownPhotos(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, unknownPhotos, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const unmanagedWithin = `-- name: UnmanagedWithin :many
 WITH RECURSIVE sub AS (
     SELECT c.id, c.listed_only FROM cowork_nodes c WHERE c.org_grn = $1 AND c.id = $2

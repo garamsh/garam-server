@@ -3381,6 +3381,10 @@ ADRs:
   each says, reads one policy's writes, and answers up to 20 actions by
   what is stored, naming the policies to their readers; amends 0430;
   accepted
+- [0457](./adr/0457-a-persons-photo-is-drawn-again-by-the-server-and-read-by-those-who-share-an-organization.md)
+  — a person's photo is one square picture drawn again by the server at
+  512 pixels, kept in the Cowork file store and read by those who share
+  an organization; accepted
 - [0458](./adr/0458-a-devices-spent-refresh-token-is-taken-once-more-within-a-minute.md)
   — the refresh token a device's last refresh spent is taken once more
   within a minute, by the same key and only while the next one is

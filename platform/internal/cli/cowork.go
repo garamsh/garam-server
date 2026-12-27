@@ -211,13 +211,14 @@ const sweptAge = 7 * 24 * time.Hour
 // newCoworkFilesCommand looks after the store of Cowork files
 // (ADR-0385 decision 6).
 func newCoworkFilesCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "files", Short: "Look after the store of Cowork files"}
+	cmd := &cobra.Command{Use: "files", Short: "Look after the store of Cowork files and photos"}
 	var remove bool
 	sweep := &cobra.Command{
 		Use:   "sweep",
 		Short: "List the objects of the store that no row names, and delete them when told",
 		Long: "List the objects under this deployment's prefix that no row of " +
-			"its database names and that are older than 7 days. Nothing is " +
+			"its database names, photos' included, and that are older than " +
+			"7 days. Nothing is " +
 			"deleted without --delete.\n\n" +
 			"A database restored from an earlier time, and a prefix another " +
 			"deployment writes under, make objects in use look unknown: read " +
