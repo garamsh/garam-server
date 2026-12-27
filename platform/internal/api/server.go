@@ -26,6 +26,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
+	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/policyrelay"
@@ -94,6 +95,10 @@ type Server struct {
 	// where garam does not sign in with Apple.
 	appleNotices *authn.AppleNotices
 	accounts     account.Store
+	// photos is nil where the server keeps none.
+	photos photo.Service
+	// photoUploads takes new photos; false refuses one.
+	photoUploads bool
 	// accountDeletion takes requests to delete an account; false refuses
 	// them, and still keeps an account whose deletion was asked for.
 	accountDeletion bool

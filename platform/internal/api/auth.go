@@ -479,7 +479,15 @@ func (s *Server) Me(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.User{Grn: u.GRN.String(), Nickname: u.Nickname, HasPassword: &hasPassword, SignInChanges: changes})
+	picture, err := s.photoOf(r.Context(), u.GRN)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.User{
+		Grn: u.GRN.String(), Nickname: u.Nickname, HasPassword: &hasPassword, SignInChanges: changes, Photo: picture,
+		PhotoUploads: &s.photoUploads,
+	})
 }
 
 // UpdateMe changes the signed-in user's nickname. A user is named by
@@ -506,7 +514,12 @@ func (s *Server) UpdateMe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apigen.User{Grn: updated.GRN.String(), Nickname: updated.Nickname})
+	picture, err := s.photoOf(r.Context(), updated.GRN)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, apigen.User{Grn: updated.GRN.String(), Nickname: updated.Nickname, Photo: picture})
 }
 
 // preferencesOf is the wire form of a person's preferences.

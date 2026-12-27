@@ -19,6 +19,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/livechannel"
 	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
+	"github.com/garamsh/garam-server/platform/internal/photo"
 	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/product"
 	"github.com/garamsh/garam-server/platform/internal/skill"
@@ -150,9 +151,9 @@ func problemOf(w http.ResponseWriter, err error) apigen.Error {
 	switch {
 	case errors.Is(err, errBodyTooLarge):
 		status = http.StatusRequestEntityTooLarge
-	case errors.Is(err, product.ErrFileSize), errors.As(err, &size):
+	case errors.Is(err, product.ErrFileSize), errors.As(err, &size), errors.Is(err, photo.ErrTooLarge):
 		status = http.StatusRequestEntityTooLarge
-	case errors.Is(err, product.ErrFileType), errors.Is(err, errNotJSON):
+	case errors.Is(err, product.ErrFileType), errors.Is(err, errNotJSON), errors.Is(err, photo.ErrType):
 		status = http.StatusUnsupportedMediaType
 	case errors.Is(err, bot.ErrDeclaredObjectInvalid), errors.Is(err, botplugin.ErrNotPlugin):
 		// A well-formed request whose object the connector refuses.

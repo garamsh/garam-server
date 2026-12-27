@@ -430,14 +430,10 @@ func (s *Server) ListOrgMembers(w http.ResponseWriter, r *http.Request, orgSlug 
 		writeError(w, err)
 		return
 	}
-	nicknames, err := s.nicknamesOf(r.Context(), members)
+	out, err := s.membersToAPI(r.Context(), members)
 	if err != nil {
 		writeError(w, err)
 		return
-	}
-	out := make([]apigen.Member, 0, len(members))
-	for _, m := range members {
-		out = append(out, memberToAPI(m, nicknames[m.User.String()]))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -848,12 +844,12 @@ func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 		writeError(w, err)
 		return
 	}
-	nicknames, err := s.nicknamesOf(r.Context(), []*org.Membership{m})
+	out, err := s.membersToAPI(r.Context(), []*org.Membership{m})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, memberToAPI(m, nicknames[m.User.String()]))
+	writeJSON(w, http.StatusOK, out[0])
 }
 
 // SuspendOrgMember sets a member's access aside while they keep their
@@ -928,12 +924,12 @@ func (s *Server) changeSuspension(w http.ResponseWriter, r *http.Request, orgSlu
 		writeError(w, err)
 		return
 	}
-	nicknames, err := s.nicknamesOf(r.Context(), []*org.Membership{m})
+	out, err := s.membersToAPI(r.Context(), []*org.Membership{m})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, memberToAPI(m, nicknames[m.User.String()]))
+	writeJSON(w, http.StatusOK, out[0])
 }
 
 // RemoveOrgMember removes a member from the organization. Requires

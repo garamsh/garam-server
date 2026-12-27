@@ -29,6 +29,24 @@ each way to sign in to the user, with the hash of the address that way
 verified, and goes with them
 ([sign-in.md](./sign-in.md) §Which account a sign-in leads to).
 
+## Photo
+
+A person's photo is not a field of `User`: `platform/internal/photo`
+keeps which object of the file store is whose, in `user_photos`
+([ADR-0457](./adr/0457-a-persons-photo-is-drawn-again-by-the-server-and-read-by-those-who-share-an-organization.md)).
+The server draws every upload again at 512 pixels and seals it under a
+key of its own, the address changes with each picture, and the person
+and the active members of an organization they are in read it.
+
+`setMyPhoto`, `deleteMyPhoto` and `getPhoto` serve it, and its path is
+carried by `me`, `updateMe`, `setMyPhoto` and each member of an
+organization. `setMyPhoto` takes a picture only where
+`GARAM_PHOTO_UPLOADS` is set, which `me` answers. A replaced, removed or
+erased account's object is deleted at once, and `serve api` tries again
+every hour what was not. An object no row names, after a restore or a
+migration taken back, goes with `garam cowork files sweep`. Without a file store the three routes answer
+503 and nobody has a photo.
+
 ## Deleting an account
 
 garam ADR-0420 decides what a person's deletion of their account does.

@@ -4032,7 +4032,7 @@ type AppSession struct {
 	// Known Where garam remembers the sign-in's place, what to send as `known` next time.
 	Known *string `json:"known,omitempty"`
 
-	// RefreshToken Spent once for the next pair at `/oauth/token`, with a proof by the same key. It lapses 90 days after the session's last use.
+	// RefreshToken Spent for the next pair at `/oauth/token`, with a proof by the same key, and taken once more within a minute where that answer was lost. It lapses 90 days after the session's last use.
 	RefreshToken string `json:"refresh_token"`
 
 	// TokenType Always `Bearer`.
@@ -4125,6 +4125,12 @@ type AuditRecord struct {
 
 	// LastAt When a denial last occurred; a write's `firstAt`.
 	LastAt time.Time `json:"lastAt"`
+
+	// NameFrom The name a `renamed` record moved from, cut at 100 characters; absent on other records and on one that holds no names.
+	NameFrom *string `json:"nameFrom,omitempty"`
+
+	// NameTo The name a `renamed` record moved to; absent where `nameFrom` is.
+	NameTo *string `json:"nameTo,omitempty"`
 
 	// Outcome `deny`, or `created`, `version-added`, `activated`, `deactivated`, `renamed`, `rolled-back` or `removed`; `tried` on a trial, which decided nothing.
 	Outcome string `json:"outcome"`
@@ -5568,7 +5574,7 @@ type ClientTokenResponse struct {
 	// IdToken The RS256 JWT, answered to an authorization code and not to a refresh.
 	IdToken *string `json:"id_token,omitempty"`
 
-	// RefreshToken A native client's alone. Spent once for the next pair; garam stores only its hash.
+	// RefreshToken A native client's alone, spent for the next pair; garam stores only its hash. The one the last refresh spent is taken once more within a minute, by the same key and while the next one is unspent, for a client whose answer was lost.
 	RefreshToken *string `json:"refresh_token,omitempty"`
 
 	// Scope The scope granted, space-separated.
@@ -8123,6 +8129,9 @@ type EmailAddition struct {
 type EmailCodeRequest struct {
 	// Email Example: alice@example.com
 	Email string `json:"email"`
+
+	// Known For the app, which keeps no cookie: the `known` an earlier sign-in answered, counted as the `garam_known` cookie is.
+	Known *string `json:"known,omitempty"`
 }
 
 // EmailCodeSent defines model for EmailCodeSent.
@@ -8607,13 +8616,13 @@ type IamPermissionTestResult struct {
 
 // IamPolicy defines model for IamPolicy.
 type IamPolicy struct {
-	// Body What the default version says. `listIamPolicies` answers it.
+	// Body What the default version says. `listIamPolicies` answers it, except for a document's or a folder's access policy and past the 3 MiB a list holds; `getIamPolicy` answers one left out.
 	Body           *IamPolicyBody `json:"body,omitempty"`
 	DefaultVersion int32          `json:"defaultVersion"`
 	Id             string         `json:"id"`
 	Kind           IamPolicyKind  `json:"kind"`
 
-	// ManagedBy What the platform wrote this policy for. `documents` is one written by the sharing of a document or a folder, `members` the role of a member, a group or a project or a team's grant, `bots` a bot's role or the owner role on a bot, and `clusters` a permit an installed connector was given. Absent on a policy a person made. A client treats a value it does not know as a policy the platform made. It changes nothing about what the policy decides. A policy that carries it is refused a rename and a deactivation.
+	// ManagedBy What the platform wrote this policy for. `documents` is one written by the sharing of a document or a folder, `members` the role of a member, a group or a project or a team's grant, `bots` a bot's role or the owner role on a bot, and `clusters` a permit an installed connector was given. Absent on a policy a person made. A client treats a value it does not know as a policy the platform made. It changes nothing about what the policy decides. A policy that carries it is refused every change a person asks for: a new version, an activation, a deactivation, a rollback, a rename and a deletion.
 	ManagedBy *string `json:"managedBy,omitempty"`
 	Name      string  `json:"name"`
 
@@ -8675,7 +8684,9 @@ type IamPolicyCondition struct {
 type IamPolicyCreate struct {
 	// Body What one version says: `text` for a guardrail (one Cedar `forbid`) or a permit (one Cedar `permit`), `roleLink` for a role link. The service validates the Cedar text; the platform refuses only the role links it derives from a membership.
 	Body IamPolicyBody `json:"body"`
-	Name string        `json:"name"`
+
+	// Name 1 to 100 characters once trimmed, none of them a control character.
+	Name string `json:"name"`
 }
 
 // IamPolicyDetail defines model for IamPolicyDetail.
@@ -8710,6 +8721,7 @@ type IamPolicyProblem struct {
 
 // IamPolicyRename defines model for IamPolicyRename.
 type IamPolicyRename struct {
+	// Name 1 to 100 characters once trimmed, none of them a control character.
 	Name string `json:"name"`
 }
 
@@ -11838,6 +11850,9 @@ type User struct {
 	// Example: /v1/photos/3q2-7wEXAMPLE
 	Photo *string `json:"photo,omitempty"`
 
+	// PhotoUploads Whether this deployment takes a new photo (`setMyPhoto`). A screen offers no upload where it is false or absent. Answered by `GET /v1/me` alone.
+	PhotoUploads *bool `json:"photoUploads,omitempty"`
+
 	// SignInChanges Every way to sign in added to the account or taken off it within the last thirty days, the newest first, on whichever sign-in it was done, this one too. A screen shows each until the person closes it there. Answered by `GET /v1/me` alone, and absent where there is none.
 	SignInChanges *[]SignInChange `json:"signInChanges,omitempty"`
 }
@@ -14209,6 +14224,12 @@ type ServerInterface interface {
 	// ChangeMyPassword Change the signed-in user's password.
 	// (PUT /v1/me/password)
 	ChangeMyPassword(w http.ResponseWriter, r *http.Request)
+	// DeleteMyPhoto Delete the signed-in user's photo.
+	// (DELETE /v1/me/photo)
+	DeleteMyPhoto(w http.ResponseWriter, r *http.Request)
+	// SetMyPhoto Set the signed-in user's photo.
+	// (PUT /v1/me/photo)
+	SetMyPhoto(w http.ResponseWriter, r *http.Request)
 	// GetMyPreferences Read the signed-in user's preferences.
 	// (GET /v1/me/preferences)
 	GetMyPreferences(w http.ResponseWriter, r *http.Request)
@@ -15481,6 +15502,9 @@ type ServerInterface interface {
 	// ChangeWorkItem Move a work item. Requires `iam:work.update`.
 	// (PATCH /v1/orgs/{org}/work-items/{item})
 	ChangeWorkItem(w http.ResponseWriter, r *http.Request, org Org, item string)
+	// GetPhoto Read a person's photo.
+	// (GET /v1/photos/{photo})
+	GetPhoto(w http.ResponseWriter, r *http.Request, photo string)
 	// ListPublicSkills List garam's public skills. Takes a person's session alone.
 	// (GET /v1/public-skills)
 	ListPublicSkills(w http.ResponseWriter, r *http.Request)
@@ -17865,6 +17889,34 @@ func (siw *ServerInterfaceWrapper) ChangeMyPassword(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeMyPassword(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyPhoto operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyPhoto(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyPhoto(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetMyPhoto operation middleware
+func (siw *ServerInterfaceWrapper) SetMyPhoto(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetMyPhoto(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33524,6 +33576,32 @@ func (siw *ServerInterfaceWrapper) ChangeWorkItem(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetPhoto operation middleware
+func (siw *ServerInterfaceWrapper) GetPhoto(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "photo" -------------
+	var photo string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "photo", r.PathValue("photo"), &photo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "photo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPhoto(w, r, photo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPublicSkills operation middleware
 func (siw *ServerInterfaceWrapper) ListPublicSkills(w http.ResponseWriter, r *http.Request) {
 
@@ -34165,6 +34243,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/sessions/{session}", wrapper.RevokeMySession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.Me)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me", wrapper.UpdateMe)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/photo", wrapper.DeleteMyPhoto)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/photo", wrapper.SetMyPhoto)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/photos/{photo}", wrapper.GetPhoto)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/deletion", wrapper.CancelMyDeletion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/deletion", wrapper.GetMyDeletion)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/deletion", wrapper.RequestMyDeletion)

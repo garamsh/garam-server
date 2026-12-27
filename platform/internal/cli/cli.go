@@ -357,7 +357,9 @@ const (
 	envEmailSignUp               envName = "GARAM_EMAIL_SIGN_UP"
 	envAccountDeletion           envName = "GARAM_ACCOUNT_DELETION"
 	// envRemoteDevices serves the routes of a person's devices (ADR-0447).
-	envRemoteDevices           envName = "GARAM_REMOTE_DEVICES"
+	envRemoteDevices envName = "GARAM_REMOTE_DEVICES"
+	// envPhotoUploads takes a person's new photo (ADR-0457).
+	envPhotoUploads            envName = "GARAM_PHOTO_UPLOADS"
 	envDefaultBotEngine        envName = "GARAM_DEFAULT_BOT_ENGINE"
 	envLiveRelayAddr           envName = "GARAM_LIVE_RELAY_ADDR"
 	envLiveRelayPeer           envName = "GARAM_LIVE_RELAY_PEER"
