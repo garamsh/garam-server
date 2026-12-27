@@ -10,7 +10,7 @@ import { Laptop, LoaderCircle, Smartphone } from "lucide-react";
 import { Button } from "@garam/design/ui/button";
 import { Refusal } from "@garam/remote-ts/refusal";
 
-import { BIG, Card } from "./card";
+import { BIG, BUTTON, Card, OUTLINE } from "./card";
 import { NotTaken } from "./device";
 import { CANCELLED, join, standing, type Listed } from "./join";
 import { Qr } from "./qr";
@@ -134,14 +134,22 @@ export function Devices({
     again();
   };
 
+  // A code that is up is withdrawn as the person turns from it.
+  const leaveCode = (next: View) => {
+    if (shown.at === "code") cancel();
+    setView(next);
+  };
+
   const links = (
-    <div className="mt-3 -mb-3.5 flex flex-col text-sm text-muted-foreground">
+    <div className="mt-3 -mb-3.5 flex flex-col text-[14px] text-muted-foreground">
       {view !== "lost" && (
         <>
           <button
             type="button"
             className="min-h-11"
-            onClick={() => setView(view === "qr" ? "numbers" : "qr")}
+            onClick={() =>
+              leaveCode(view === "qr" || shown.at === "code" ? "numbers" : "qr")
+            }
           >
             {view === "qr" || shown.at === "code"
               ? words.byNumbers
@@ -150,7 +158,7 @@ export function Devices({
           <button
             type="button"
             className="min-h-11"
-            onClick={() => setView("lost")}
+            onClick={() => leaveCode("lost")}
           >
             {words.noDevice}
           </button>
@@ -159,12 +167,12 @@ export function Devices({
     </div>
   );
   const keeps = (
-    <p className="mt-5 rounded-[10px] bg-muted px-3.5 py-3 text-sm whitespace-pre-line">
+    <p className="mt-5 rounded-[10px] bg-muted px-3.5 py-3 text-[14px] whitespace-pre-line text-muted-foreground">
       {words.keeps}
     </p>
   );
   const cancelButton = (
-    <Button variant="outline" className={BIG} onClick={cancel}>
+    <Button variant="outline" className={`${BIG} ${OUTLINE}`} onClick={cancel}>
       {words.cancel}
     </Button>
   );
@@ -175,9 +183,10 @@ export function Devices({
       <>
         <Title>{words.lostTitle}</Title>
         <Text>{words.lost}</Text>
+        <Text>{words.lostHow}</Text>
         <Button
           variant="outline"
-          className={BIG}
+          className={`${BIG} ${OUTLINE}`}
           onClick={() => setView("numbers")}
         >
           {words.back}
@@ -202,15 +211,15 @@ export function Devices({
         <Qr text={shown.code} label={words.codeLabel} />
         <Left words={words} ends={shown.ends} />
         {keeps}
-        {cancelButton}
+        {links}
       </>
     );
   } else if (shown.at === "number") {
     card = (
       <>
         <Title>{words.connectTitle}</Title>
-        <Text>{words.typeThere}</Text>
-        <p className="mt-3 flex justify-center gap-4 text-[42px] leading-none font-semibold tabular-nums">
+        <p className="mt-6.5 text-muted-foreground">{words.typeThere}</p>
+        <p className="mt-3 flex justify-center gap-4 text-[42px] leading-none font-title tracking-[0.03em] tabular-nums">
           <span>{shown.first.slice(0, 3)}</span>
           <span>{shown.first.slice(3)}</span>
         </p>
@@ -227,11 +236,15 @@ export function Devices({
         <Text>
           {shown.by.kind === "phone" ? words.alsoOnPhone : words.alsoThere}
         </Text>
-        <div className="mt-6 flex gap-2.5">
-          <Button variant="outline" className="h-11 flex-1" onClick={cancel}>
+        <div className="mt-6.5 flex gap-2.5">
+          <Button
+            variant="outline"
+            className={`${BUTTON} ${OUTLINE} flex-1`}
+            onClick={cancel}
+          >
             {words.cancel}
           </Button>
-          <Button className="h-11 flex-1" onClick={shown.yes}>
+          <Button className={`${BUTTON} flex-1`} onClick={shown.yes}>
             {words.connect}
           </Button>
         </div>
@@ -308,12 +321,12 @@ export function Devices({
         <p className="mt-6 text-muted-foreground">{words.loading}</p>
       )}
       {card && <Card>{card}</Card>}
-      <p className="mt-3.5 flex min-h-11 items-center gap-3 text-sm text-muted-foreground">
+      <p className="mt-3.5 flex min-h-11 items-center gap-1 text-[14px] text-muted-foreground">
         <span>{words.account(nickname)}</span>
         {shown.at !== "removed" && (
           <button
             type="button"
-            className="min-h-11 text-foreground underline underline-offset-4"
+            className="min-h-11 px-2 text-foreground underline underline-offset-4"
             onClick={onSignOut}
           >
             {words.signOut}
@@ -326,7 +339,7 @@ export function Devices({
 
 function Title({ children }: { children: string }) {
   return (
-    <h1 className="text-xl font-semibold tracking-tight sm:text-[21px]">
+    <h1 className="text-[20px] font-title tracking-[-0.015em] sm:text-[21px]">
       {children}
     </h1>
   );
@@ -340,7 +353,7 @@ function Text({ children }: { children: string }) {
 
 function Waiting({ children }: { children: string }) {
   return (
-    <p className="mt-6 flex items-center justify-center gap-2 text-muted-foreground">
+    <p className="mt-5.5 flex items-center justify-center gap-2.25 text-muted-foreground">
       <LoaderCircle aria-hidden className="size-4 animate-spin" />
       {children}
     </p>
@@ -374,7 +387,10 @@ function Left({ words, ends }: { words: Words; ends: number }) {
 /** Six places, the first three apart from the last. */
 function Cells({ typed, off }: { typed: string; off?: boolean }) {
   return (
-    <div aria-hidden className="mt-3 flex justify-center gap-1.75">
+    <div
+      aria-hidden
+      className={`flex justify-center gap-1.75 ${off ? "mt-5.5" : "mt-3"}`}
+    >
       {[0, 1, 2, 3, 4, 5].map((at) => (
         <span
           key={at}
@@ -383,7 +399,7 @@ function Cells({ typed, off }: { typed: string; off?: boolean }) {
             at === 3 ? "ml-2.5" : "",
             off ? "bg-muted opacity-55" : "border-input",
             at === typed.length && !off
-              ? "peer-focus:border-ring peer-focus:ring-3 peer-focus:ring-ring/35"
+              ? "group-focus-within:border-ring group-focus-within:ring-3 group-focus-within:ring-ring/35"
               : "",
           ].join(" ")}
         >
@@ -404,7 +420,7 @@ function SixCells({
 }) {
   const [typed, setTyped] = useState("");
   return (
-    <label className="relative mt-6 block">
+    <label className="group relative mt-6.5 block">
       <span className="text-muted-foreground">{label}</span>
       <input
         value={typed}

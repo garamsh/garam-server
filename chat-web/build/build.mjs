@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -13,7 +14,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { build } from "esbuild";
@@ -58,6 +59,25 @@ function style() {
   }
 }
 
+// The design package names Pretendard and leaves its page to serve it:
+// the subsets are copied, for the browser to fetch those it draws with.
+function fonts(into) {
+  const sheet = require.resolve(
+    "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css",
+  );
+  mkdirSync(join(into, "assets", "fonts"));
+  return Buffer.from(
+    readFileSync(sheet, "utf8").replace(/url\(([^)]*)\)/g, (_, path) => {
+      const name = basename(path);
+      copyFileSync(
+        join(dirname(sheet), path),
+        join(into, "assets", "fonts", name),
+      );
+      return `url(/assets/fonts/${name})`;
+    }),
+  );
+}
+
 function emit(into, extension, bytes) {
   const name = `assets/app-${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}.${extension}`;
   writeFileSync(join(into, name), bytes);
@@ -71,7 +91,7 @@ export async function buildInto(into) {
   rmSync(into, { recursive: true, force: true });
   mkdirSync(join(into, "assets"), { recursive: true });
   const js = emit(into, "js", await script());
-  const css = emit(into, "css", style());
+  const css = emit(into, "css", Buffer.concat([style(), fonts(into)]));
   writeFileSync(
     join(into, "index.html"),
     `<!doctype html>

@@ -47,10 +47,11 @@ test("the page is titled with the name in lower case", () => {
   expect(page).toContain("<title>garam</title>");
 });
 
-test("the build is one script, one style and the page", () => {
+test("the build is one script, one style, the page and its fonts", () => {
   // Sorted without the hashes, which order the names as they fall.
   expect(
     files(first)
+      .filter((name) => !name.startsWith("assets/fonts/"))
       .map((name) => name.replace(/-\w+\./, "."))
       .sort(),
   ).toEqual(["assets/app.css", "assets/app.js", "index.html"]);
@@ -61,6 +62,15 @@ test("the style asks for nothing the policy refuses", () => {
   expect(readFileSync(join(first, css), "utf8")).not.toMatch(
     /url\(\s*["']?(?:data:|https?:|\/\/)|@import/,
   );
+});
+
+test("every font the style asks for is served by the build", () => {
+  const css = files(first).find((name) => name.endsWith(".css"))!;
+  const style = readFileSync(join(first, css), "utf8");
+  const asked = [...style.matchAll(/url\(([^)]*)\)/g)].map((m) => m[1]);
+  expect(asked.length).toBeGreaterThan(0);
+  const built = new Set(files(first).map((name) => `/${name}`));
+  expect(asked.filter((url) => !built.has(url))).toEqual([]);
 });
 
 test("two builds of the same sources are the same bytes", () => {

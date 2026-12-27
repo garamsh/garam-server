@@ -44,7 +44,7 @@ export function App({ words }: { words: Words }) {
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center px-4 py-8 text-center">
-      <p className="flex items-center gap-2 text-[22px] font-semibold tracking-wide">
+      <p className="flex items-center gap-2.25 text-[22px] font-title tracking-[0.02em]">
         <Mark />
         GARAM
       </p>

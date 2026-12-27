@@ -46,7 +46,9 @@ const en = {
   olderList:
     "garam gave an older list of devices than this browser has,\nso it was not taken.",
   lostTitle: "Start anew on a PC or phone",
-  lost: 'A browser cannot begin a new list of devices.\nSign in to the garam app on a PC or phone,\nthen press "I have none of my devices".',
+  lost: "A browser cannot begin a new list of devices.",
+  lostHow:
+    'Sign in to the garam app on a PC or phone,\nthen press "I have none of my devices".',
   back: "Back",
   removedTitle: "This browser was removed from your devices",
   removed: "To use it again, sign out, then sign in again.",
@@ -110,7 +112,9 @@ const ko: typeof en = {
   olderList:
     "garam이 이 브라우저가 가진 것보다 예전 기기 목록을 보내서\n받지 않았습니다.",
   lostTitle: "PC나 휴대폰에서 새로 시작하세요",
-  lost: '브라우저에서는 기기 목록을 새로 시작할 수 없습니다.\nPC나 휴대폰의 garam 앱에 로그인한 뒤\n"쓰던 기기가 하나도 없어요"를 누르세요.',
+  lost: "브라우저에서는 기기 목록을 새로 시작할 수 없습니다.",
+  lostHow:
+    'PC나 휴대폰의 garam 앱에 로그인한 뒤\n"쓰던 기기가 하나도 없어요"를 누르세요.',
   back: "돌아가기",
   removedTitle: "이 브라우저는 기기 목록에서 빠졌습니다",
   removed: "다시 쓰려면 로그아웃한 뒤 다시 로그인하세요.",
