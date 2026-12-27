@@ -48,6 +48,8 @@ vi.mock("next/navigation", async () => ({
 // Excalidraw draws on a real canvas element, which jsdom has none of, so
 // the board is a stand-in: it reports its elements as it opens, as
 // Excalidraw does, and draws a rectangle on a press.
+// jsdom draws no text, so it has no `FontFace` to keep local.
+vi.mock("@/lib/local-fonts", () => ({ keepFontsLocal: () => {} }));
 vi.mock("@/app/console/_components/cowork/excalidraw-board", () => ({
   Excalidraw: ({
     initialData,

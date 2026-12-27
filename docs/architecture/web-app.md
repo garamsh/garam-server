@@ -12,6 +12,7 @@ decide.
 - How it reaches garam
 - How it reaches a control service
 - Design system
+- What a browser may do with an answer
 - Writing not yet saved
 - A tab of an older build
 - What it does not decide
@@ -944,6 +945,17 @@ it is under Roster.
 - **Component base.** shadcn/ui stays on Radix. Base UI is declined
   for now, for the reasons ADR-0103 §Component base gives.
 
+## What a browser may do with an answer
+
+`src/proxy.ts` of each app puts the headers on every answer but the
+API's, from `src/lib/security-headers.ts`, which is where the sources a
+page may load are written
+([ADR-0446](./adr/0446-every-web-answer-says-what-a-browser-may-do-with-it.md)).
+A script runs by the request's nonce or the theme script's hash, no page
+is framed, and a published page (`/p/[token]`) is a document with no
+script. `GARAM_PREVIEW_HOST`, where the deployment serves bots' screens,
+opens the console to that host.
+
 ## Writing not yet saved
 
 What a person has typed on a Cowork page and the server has not taken is
@@ -1113,6 +1125,8 @@ These decide the application itself:
 - [ADR-0272](./adr/0272-the-desktop-and-the-console-show-the-store-as-a-shop-window-a-product-an-order-and-my-orders-and-an-organizations-products-read-from-the-platform.md) — the Store on the
 - [ADR-0275](./adr/0275-an-order-carries-attached-documents-and-result-files-a-product-carries-a-kind-and-a-duration-and-the-store-shows-how-it-is-made-and-whose-turn-an-order-waits-for.md) — files on an order, a kind and a duration, how a product is made, and whose turn an order waits for
   rail: the shop window, a product, an order and my orders
+- [ADR-0446](./adr/0446-every-web-answer-says-what-a-browser-may-do-with-it.md)
+  — what a browser may do with an answer of the console or the site
 - [ADR-0009](./adr/0009-web-frontend.md) — a Next.js application in
   `platform-web/` in this repository, reaching the API through a
   same-origin `/api/*` rewrite, with three test layers

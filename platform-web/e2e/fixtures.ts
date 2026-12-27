@@ -6,6 +6,7 @@ import {
 } from "@playwright/test";
 
 import { expectStreamed } from "./axe";
+import { watchPolicy } from "./csp";
 import { loadWhole } from "./load";
 import { seedSignedInOrg, type Seed } from "./seed";
 
@@ -57,7 +58,33 @@ export async function expectSignInContinuing(
   expect(query.get("next")).toBe(path);
 }
 
-export const test = base.extend<{ signedIn: Seed }>({
+/**
+ * What the policy refuses over plain HTTP as the console and the site
+ * hand a person to each other: the router's own fetch of the address it
+ * is about to load (ADR-0446). A test that signs in or out sets it with
+ * `test.use`.
+ */
+export const FETCHED_ON_THE_WAY_OUT =
+  /^(Connecting to '|Fetch API cannot load )http:\/\/(garam\.localhost:\d+\/login|console\.garam\.localhost:\d+\/auth\/callback)\?/;
+
+export const test = base.extend<{
+  signedIn: Seed;
+  policy: void;
+  expectedRefusal: RegExp | undefined;
+}>({
+  // A refusal a test brings about on purpose, set with `test.use`.
+  expectedRefusal: [undefined, { option: true }],
+  // Fails any test in whose browser the Content-Security-Policy stopped
+  // something.
+  policy: [
+    async ({ browser, context, expectedRefusal }, provide) => {
+      const watched = watchPolicy(browser, context, expectedRefusal);
+      await provide();
+      watched.done();
+      expect(watched.violations).toEqual([]);
+    },
+    { auto: true },
+  ],
   // `goto` and `reload` answer once the page is whole: every script
   // fetched and every streamed part in its place.
   page: async ({ page }, provide) => {

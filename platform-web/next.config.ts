@@ -74,6 +74,15 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex" }],
       },
+      // The files the proxy does not run on, an address of none among
+      // them, whose 404 is a page (ADR-0446).
+      ...["/excalidraw/:path*", "/pdfjs/:path*"].map((source) => ({
+        source,
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      })),
     ];
   },
   // The pages that draw the addresses of the menu's upper group

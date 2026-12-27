@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { NextResponse, type NextRequest } from "next/server";
 
 import {
@@ -8,6 +10,7 @@ import { SESSION_COOKIE } from "@garam/platform-sdk-ts/session";
 
 import { env } from "@/env";
 import { logRoutesOfFailedProxies } from "@/lib/proxy-log";
+import { contentSecurityPolicy, securityHeaders } from "@/lib/security-headers";
 import { SIGN_IN_PATH } from "@/lib/sign-in-path";
 
 // The proxy is loaded before the first request it can hand on.
@@ -56,6 +59,29 @@ function movedTo(url: URL): URL | null {
 }
 
 /**
+ * Answers every address but the API's with the headers that say what a
+ * browser may do with the answer (ADR-0446). Next reads the nonce off
+ * the policy on the request and puts it on the scripts it writes.
+ */
+export function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
+    return apiRewrite(pathname, search);
+  }
+  const policy = contentSecurityPolicy(pathname, randomUUID(), {
+    siteUrl: env.GARAM_SITE_URL,
+    previewHost: env.GARAM_PREVIEW_HOST,
+    development: process.env.NODE_ENV === "development",
+  });
+  const response = answer(request, policy);
+  response.headers.set("Content-Security-Policy", policy);
+  for (const [name, value] of Object.entries(securityHeaders(pathname))) {
+    response.headers.set(name, value);
+  }
+  return response;
+}
+
+/**
  * Sends visitors without a session cookie to sign in before the console
  * shell renders. The session cookie is host-only (ADR-0131), so the
  * console signs in as the issuer's web client (garam ADR-0340), which
@@ -72,11 +98,10 @@ function movedTo(url: URL): URL | null {
  * so a bookmark of either is sent on with its query, and this host's
  * root opens the console.
  */
-export function proxy(request: NextRequest) {
+function answer(request: NextRequest, policy: string): NextResponse {
   const { pathname, search } = request.nextUrl;
-  if (pathname === "/api" || pathname.startsWith("/api/")) {
-    return apiRewrite(pathname, search);
-  }
+  const headers = new Headers(request.headers);
+  headers.set("Content-Security-Policy", policy);
   if (pathname === "/") {
     return NextResponse.redirect(new URL("/console", request.url));
   }
@@ -87,10 +112,12 @@ export function proxy(request: NextRequest) {
   }
   const moved = movedTo(request.nextUrl);
   if (moved) return NextResponse.redirect(moved);
+  if (pathname !== "/console" && !pathname.startsWith("/console/")) {
+    return NextResponse.next({ request: { headers } });
+  }
   if (request.cookies.has(SESSION_COOKIE)) {
     // A cookie the backend no longer honours is found out further in,
     // where the URL is not at hand; the path travels with the request.
-    const headers = new Headers(request.headers);
     headers.set(RETURN_PATH_HEADER, pathname + search);
     return NextResponse.next({ request: { headers } });
   }
@@ -101,8 +128,8 @@ export function proxy(request: NextRequest) {
 
 /** The routes `proxy` runs on; Next.js reads this export by name. */
 export const config = {
-  // Everything else — static assets and the device page's forward — is
-  // public. `/api` is here for its rewrite alone: the OAuth round trip
-  // runs through it, and the backend is what reads the session cookie.
-  matcher: ["/", "/login", "/register", "/console/:path*", "/api/:path*"],
+  // Every address but the build's assets and the files a screen loads,
+  // so no page is answered without its headers. Signing in is asked of
+  // `/console` alone.
+  matcher: ["/((?!_next/static|_next/image|pdfjs/|excalidraw/).*)"],
 };

@@ -13,6 +13,7 @@ import {
 
 import { changeCoworkBody } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
+import { EMBEDDABLE } from "@/lib/embeds";
 import {
   MAX_CANVAS_PAGES,
   canvasProblem,
@@ -21,6 +22,7 @@ import {
   newPage,
   type CanvasPage,
 } from "@/lib/canvas-document";
+import { keepFontsLocal } from "@/lib/local-fonts";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 import { Button } from "@garam/design/ui/button";
 
@@ -30,6 +32,7 @@ import { Button } from "@garam/design/ui/button";
 const Board = lazy(async () => {
   (window as { EXCALIDRAW_ASSET_PATH?: string }).EXCALIDRAW_ASSET_PATH =
     "/excalidraw/";
+  keepFontsLocal(window);
   const { Excalidraw } = await import("./excalidraw-board");
   return { default: Excalidraw };
 });
@@ -209,6 +212,7 @@ export function CanvasEditor({
             key={page.id}
             initialData={{ elements: page.elements, scrollToContent: true }}
             viewModeEnabled={saving}
+            validateEmbeddable={EMBEDDABLE}
             theme={dark ? "dark" : "light"}
             langCode={locale === "ko" ? "ko-KR" : "en"}
             onChange={(elements, state) => draw(elements, state)}

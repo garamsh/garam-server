@@ -1,4 +1,5 @@
 import { GaramApiError, garamRequest } from "@/lib/garam";
+import { EXPORT_POLICY } from "@/lib/security-headers";
 
 /** The files a Cowork page is exported to here; a PDF is the HTML printed. */
 export const EXPORT_FORMATS = ["markdown", "html"] as const;
@@ -35,8 +36,9 @@ export async function passExport(
           : "text/markdown; charset=utf-8",
       "content-disposition":
         response.headers.get("content-disposition") ?? "attachment",
-      "content-security-policy":
-        "default-src 'none'; style-src 'unsafe-inline'; sandbox allow-modals",
+      // The proxy sets the same on this address; its header is the one
+      // that reaches the browser.
+      "content-security-policy": EXPORT_POLICY,
       "cache-control": "private, no-store",
       "x-content-type-options": "nosniff",
     },

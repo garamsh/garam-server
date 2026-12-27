@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import type { Browser, Page } from "@playwright/test";
 
-import { CONSOLE_URL, expect, test } from "./fixtures";
+import { CONSOLE_URL, expect, FETCHED_ON_THE_WAY_OUT, test } from "./fixtures";
 
 /**
  * A password no other value in this suite carries, so a URL holding it
@@ -73,6 +73,8 @@ async function registerAccount(
 }
 
 test.describe("password accounts", () => {
+  test.use({ expectedRefusal: FETCHED_ON_THE_WAY_OUT });
+
   test("registers from an invitation and signs in again with the password", async ({
     page,
     browser,
