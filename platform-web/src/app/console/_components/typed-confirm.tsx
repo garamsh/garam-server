@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { Input } from "@garam/design/ui/input";
 import { Label } from "@garam/design/ui/label";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 /**
  * The field an act nothing undoes is confirmed in: the person types

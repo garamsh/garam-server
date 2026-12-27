@@ -1,6 +1,6 @@
 "use client";
 
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import { Skeleton } from "@garam/design/ui/skeleton";
 
 import { useTranslator } from "@/lib/messages/locale-context";

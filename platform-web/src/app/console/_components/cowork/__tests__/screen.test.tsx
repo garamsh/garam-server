@@ -282,6 +282,38 @@ describe("the ⋯ of a page", () => {
     );
   });
 
+  it("saves what was just typed before the page is exported", async () => {
+    const title = await open("p-top", [TOP]);
+    const user = userEvent.setup();
+    const written = vi.fn();
+    server.use(
+      http.patch(`${BASE}/pages/p-top`, async ({ request }) => {
+        written(await request.json());
+        return HttpResponse.json(page({ id: "p-top", title: "Retro" }));
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: en["cowork.w.share"] }),
+    );
+    await user.click(screen.getByRole("button", { name: en["cowork.export"] }));
+    const link = await screen.findByRole("link", {
+      name: en["cowork.export.markdown"],
+    });
+    const downloaded = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    title.textContent = "Retro";
+    fireEvent.input(title);
+    expect(written).not.toHaveBeenCalled();
+    fireEvent.click(link);
+
+    await waitFor(() => expect(downloaded).toHaveBeenCalled());
+    expect(written.mock.invocationCallOrder[0]).toBeLessThan(
+      downloaded.mock.invocationCallOrder[0]!,
+    );
+    downloaded.mockRestore();
+  });
+
   it("keeps the wide view in this browser and writes nothing to the page", async () => {
     await open("p-top", [TOP]);
     const user = userEvent.setup();
@@ -791,6 +823,29 @@ describe("an empty page and the saved templates", () => {
     await waitFor(() => expect(pushed).toHaveBeenCalled());
     expect(at.made).toHaveBeenCalledWith({ templateOf: "p-new" });
     expect(at.trashed).not.toHaveBeenCalled();
+  });
+
+  it("saves what was just typed before a new template is made", async () => {
+    const at = await blank();
+    const create = await screen.findByRole("button", {
+      name: en["cowork.w.newTemplate"],
+    });
+    const written = vi.fn();
+    server.use(
+      http.patch(`${BASE}/pages/p-new`, async ({ request }) => {
+        written(await request.json());
+        return HttpResponse.json(page({ id: "p-new", title: "Retro" }));
+      }),
+    );
+    const title = screen.getByRole("textbox", { name: en["cowork.w.title"] });
+    title.textContent = "Retro";
+    fireEvent.input(title);
+    fireEvent.click(create);
+
+    await waitFor(() => expect(at.made).toHaveBeenCalled());
+    expect(written.mock.invocationCallOrder[0]).toBeLessThan(
+      at.made.mock.invocationCallOrder[0]!,
+    );
   });
 
   async function pick(over: Parameters<typeof blank>[0] = {}) {

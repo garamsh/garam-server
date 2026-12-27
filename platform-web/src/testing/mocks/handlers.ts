@@ -797,6 +797,8 @@ function refusedBody(body: z.infer<typeof PolicyWrite>["body"]) {
 export const COWORK_PLAN_ID = "c0ffee00-0000-4000-8000-00000000plan";
 
 export const handlers = [
+  // No page is followed unless a test says so: the port reads it instead.
+  http.get("*/cowork/nodes/:node/live/stream", () => HttpResponse.error()),
   // The console's own reads of Cowork, answered by its route. It is
   // loaded when first asked, since it reads the client under test.
   http.get("*/reads/cowork/:name", async ({ request, params }) => {

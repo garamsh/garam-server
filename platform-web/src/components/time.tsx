@@ -7,7 +7,7 @@ import {
 } from "@garam/design/ui/tooltip";
 import { formatTime } from "@/lib/format-time";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 /**
  * An instant from the API: relative in the text, exact with its zone in

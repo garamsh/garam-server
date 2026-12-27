@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 
 /**
  * One titled part of a page: its heading, with the count where the part

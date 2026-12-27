@@ -8,7 +8,7 @@ import type { OrderingName } from "@/features/orgs";
 import { uploadFile, uploadWords } from "@/lib/upload-client";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { refuseUnsent } from "@/lib/unsent-action";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { Textarea } from "@garam/design/ui/textarea";

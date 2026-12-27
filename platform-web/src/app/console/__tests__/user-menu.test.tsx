@@ -1,11 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LocaleProvider } from "@/lib/messages/locale-context";
-import { portFor } from "@/app/console/_components/cowork/ports";
+import { dropPorts, portFor } from "@/app/console/_components/cowork/ports";
+import { SignOutAsking } from "@/app/console/_components/sign-out-asking";
 import { UserMenu } from "@/app/console/_components/user-menu";
 import { commentMethods } from "@/features/orgs/actions";
+import { usePage } from "@garam/design/cowork/page/use-page.ts";
 import { stubLocalStorage } from "@garam/design/testing/storage";
 
 // The Server Action revokes the session and redirects; the menu's own
@@ -22,6 +24,7 @@ vi.mock("@/features/orgs/actions", async (original) => ({
 beforeEach(() => {
   loggedOut.mockClear();
   stubLocalStorage();
+  dropPorts();
 });
 
 function renderMenu(nickname: string) {
@@ -31,6 +34,80 @@ function renderMenu(nickname: string) {
     </LocaleProvider>,
   );
 }
+
+/** A page open on alice's port, with a line typed and not yet sent. */
+async function typed(changePage: (change: object) => Promise<object>) {
+  const page = { id: "p", title: "Plan", version: 1, blocks: [] };
+  const port = portFor("alice", "acme");
+  port.drafts = undefined;
+  Object.assign(port, {
+    getPage: async () => structuredClone(page),
+    roleOn: async () => "edit",
+    listShares: async () => [],
+    openLive: () => ({ close: () => {} }),
+    changePage: (_: string, change: object) => changePage(change),
+  });
+  const open = renderHook(() => usePage(port, "p"));
+  await vi.waitFor(() => expect(open.result.current.page).not.toBeNull());
+  act(() => open.result.current.setTitle("Plan for Monday"));
+}
+
+async function signOutFromMenu() {
+  const user = userEvent.setup();
+  render(
+    <LocaleProvider locale="en">
+      <UserMenu nickname="Alice" />
+      <SignOutAsking />
+    </LocaleProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Your account" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+  return user;
+}
+
+describe("signing out with writing Cowork has not sent", () => {
+  it("saves what was just typed before the session ends", async () => {
+    const changePage = vi.fn(async (change: object) => ({
+      id: "p",
+      version: 2,
+      blocks: [],
+      title: "Plan",
+      ...change,
+    }));
+    await typed(changePage);
+    expect(changePage).not.toHaveBeenCalled();
+
+    await signOutFromMenu();
+
+    await vi.waitFor(() => expect(loggedOut).toHaveBeenCalled());
+    expect(changePage).toHaveBeenCalledWith({ title: "Plan for Monday" });
+  });
+
+  it("asks where it cannot be saved, and stays when told to", async () => {
+    await typed(async () => {
+      throw new Error("offline");
+    });
+
+    const user = await signOutFromMenu();
+    await user.click(await screen.findByRole("button", { name: "Stay" }));
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(loggedOut).not.toHaveBeenCalled();
+  });
+
+  it("gives the writing up only when the person says so", async () => {
+    await typed(async () => {
+      throw new Error("offline");
+    });
+
+    const user = await signOutFromMenu();
+    await screen.findByRole("alertdialog");
+    expect(loggedOut).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Sign out anyway" }));
+
+    await vi.waitFor(() => expect(loggedOut).toHaveBeenCalled());
+  });
+});
 
 describe("user menu", () => {
   it("names the signed-in user", () => {
@@ -50,7 +127,7 @@ describe("user menu", () => {
     await user.click(screen.getByRole("button", { name: "Your account" }));
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
-    expect(loggedOut).toHaveBeenCalled();
+    await vi.waitFor(() => expect(loggedOut).toHaveBeenCalled());
     // What was written of a task leaves with the person.
     expect(localStorage.getItem("garam.unsent.draft.task-1")).toBeNull();
     // So does the port holding what the server had not kept.
@@ -68,7 +145,7 @@ describe("user menu", () => {
     await user.click(screen.getByRole("button", { name: "Your account" }));
     await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
-    expect(dropDrafts).toHaveBeenCalled();
+    await vi.waitFor(() => expect(dropDrafts).toHaveBeenCalled());
     expect(loggedOut).not.toHaveBeenCalled();
     deleted();
     await vi.waitFor(() => expect(loggedOut).toHaveBeenCalled());

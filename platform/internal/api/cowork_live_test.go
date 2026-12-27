@@ -152,6 +152,7 @@ func TestCoworkLive_TheStreamWritesEachUpdateWithItsRevision(t *testing.T) {
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode)
 	assert.Equal(t, "text/event-stream", res.Header.Get("Content-Type"))
+	assert.Contains(t, res.Header.Get("Cache-Control"), "no-transform")
 
 	feed.events <- document.LiveEvent{Update: []byte{7, 8}, Revision: 6}
 	lines := bufio.NewScanner(res.Body)

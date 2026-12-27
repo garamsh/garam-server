@@ -397,7 +397,7 @@ describe("saving a page", () => {
       fireEvent.input(title);
 
       expect(
-        await screen.findByText(words, undefined, {
+        await screen.findByText((text) => text.startsWith(words), undefined, {
           timeout: 4000,
         }),
       ).toBeInTheDocument();

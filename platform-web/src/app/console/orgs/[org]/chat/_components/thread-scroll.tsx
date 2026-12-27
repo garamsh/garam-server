@@ -1,7 +1,7 @@
 "use client";
 
 import { chatColumn } from "@garam/design/chat/shape.ts";
-import { cn } from "@garam/design/lib/utils";
+import { cn } from "@garam/design/lib/class-names";
 import { useLayoutEffect, useRef } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
