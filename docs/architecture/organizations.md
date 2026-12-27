@@ -603,6 +603,10 @@ page nothing narrows, and that what a page says is sealed
   plaintext: views, search, backlinks, 받은 일 and 내 일정 open the
   pages the caller may read and decide in memory. A pending wake's
   page and minute are the only time kept in plaintext.
+- A browser is to keep a member's unsaved writing sealed under a draft
+  key of that member's own, held by the server under the space key and
+  gone with the membership
+  ([ADR-0440](./adr/0440-the-browser-keeps-only-a-persons-unsaved-writing-on-a-cowork-page-sealed-under-a-key-the-server-gives-that-person-alone.md); not built).
 - A page is an `Iam::Document`. Shares name view, comment, edit or
   manage for a person, a bot or a team; "only those listed" is a
   forbid on the page and those under it; no page is left without a
