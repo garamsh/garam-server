@@ -3280,3 +3280,7 @@ ADRs:
   `iam:org.update` with the organization's permits left out, so a permit
   of `iam:org.invite` reaches members alone; supersedes 0241 in part;
   accepted, built
+- [0440](./adr/0440-the-browser-keeps-only-a-persons-unsaved-writing-on-a-cowork-page-sealed-under-a-key-the-server-gives-that-person-alone.md)
+  — a browser keeps only a person's unsaved writing on a page, sealed
+  under a key the server gives that person alone, for seven days at
+  most; accepted, not built
