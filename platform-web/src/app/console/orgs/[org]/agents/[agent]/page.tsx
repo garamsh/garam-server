@@ -454,7 +454,7 @@ export default async function AgentPage({ params }: Params) {
   const where = declared?.instanceName ?? holder?.name;
   const placeHref =
     place && orgHref(org, `connectors/clusters/${slugFromGrn(place.grn)}`);
-  // What needs saying beyond the header is said where the bot is not well.
+  // More than the header says is said only where the bot is not well.
   const reportedUnwell =
     reported && botStatus(reportedState(reported), t).tone !== "ok";
   return (

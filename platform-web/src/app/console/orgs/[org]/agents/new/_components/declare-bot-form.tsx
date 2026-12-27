@@ -171,7 +171,7 @@ export function DeclareBotForm({
       </label>
       {!known && <RouteInput key={placeKey} />}
       <div className="divide-y rounded-xl border">
-        {/* The engine and its model keep their defaults unless opened. */}
+        {/* Engine and model keep their defaults unless opened. */}
         <FoldedRow
           title={t("orgBots.engineSection")}
           value={engineValue}
@@ -262,8 +262,8 @@ export function DeclareBotForm({
 }
 
 /**
- * A setting that says what it holds while folded. Its fields stay in the
- * form, so what is folded is submitted too.
+ * A setting that says what it holds while folded. Its fields stay in
+ * the form, so what is folded is submitted too.
  */
 function FoldedRow({
   title,

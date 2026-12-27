@@ -45,7 +45,7 @@ export function DetailPage({
   id?: string;
   /** A `StatusDot` saying where the object stands. */
   status?: React.ReactNode;
-  /** Draws the status on a line under the name, the mark beside both. */
+  /** Puts the status under the name, with the mark beside both. */
   statusUnder?: boolean;
   /** What the header states of the object, in a row under its id. */
   facts?: readonly HeaderFact[];

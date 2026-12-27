@@ -197,7 +197,7 @@ export default async function AgentsPage({ params, searchParams }: Params) {
       (!query.runs || row.runsOn?.key === query.runs),
   );
 
-  // Where every bot runs on one place, a filter by place narrows nothing.
+  // With every bot on one place, a place filter narrows nothing.
   const places = new Set(all.map((row) => row.runsOn?.key)).size;
 
   // An organization with no bot keeps its action where one with bots has
