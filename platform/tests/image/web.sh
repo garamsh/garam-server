@@ -41,7 +41,9 @@ site-web)
 	other=GARAM_CONSOLE_URL
 	other_url=http://console.image-e2e.invalid
 	sent=/console/orgs
-	own=
+	# The site's own origin, which its canonical addresses and sitemap
+	# are under; it does not start a request without one.
+	own=GARAM_SITE_URL=http://site.image-e2e.invalid
 	;;
 *)
 	echo "web-image-e2e: APP is '$app', and the apps are platform-web and site-web" >&2
