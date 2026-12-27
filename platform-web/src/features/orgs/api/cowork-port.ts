@@ -137,6 +137,12 @@ export interface WebCoworkPort
   /** The page as the server has it, kind and file included. */
   wire: (id: string) => WirePage | undefined;
   /**
+   * The last body read of the page `id`, with the version it was read at.
+   * A list moves `wire`'s version on and leaves the body it has, so only
+   * this pair says what an edit is written over.
+   */
+  written: (id: string) => { body: string; version: number } | undefined;
+  /**
    * Takes the page a screen is about to open, so that the opening is
    * answered from what this tab holds, without asking the server, which
    * is asked right after. A page this tab was refused is not taken.
@@ -162,6 +168,7 @@ export function createCoworkPort(
   { timeZone }: { timeZone: string },
 ): WebCoworkPort {
   const bodies = new Map<string, Block[]>();
+  const bodiesRead = new Map<string, { body: string; version: number }>();
   const reading = new Map<string, Promise<Page>>();
   const pages = new Map<string, WirePage>();
   const versions = new Map<string, Map<number, number>>();
@@ -216,6 +223,7 @@ export function createCoworkPort(
     if (wire.body !== undefined) {
       body = readBody(wire.body, body, wire.editor, titleOf);
       bodies.set(wire.id, body);
+      bodiesRead.set(wire.id, { body: wire.body, version: wire.version });
     }
     pages.set(wire.id, {
       ...wire,
@@ -230,6 +238,7 @@ export function createCoworkPort(
   // Nothing is kept of a page the person may no longer read.
   const forget = (id: string) => {
     bodies.delete(id);
+    bodiesRead.delete(id);
     pages.delete(id);
     versions.delete(id);
     shared.delete(id);
@@ -356,6 +365,7 @@ export function createCoworkPort(
   const port: WebCoworkPort = {
     ...createTaskPort(org),
     ...commentMethods({ org }),
+    written: (id) => bodiesRead.get(id),
     wire: (id) => pages.get(id),
     recall(opened) {
       const { id } = opened;

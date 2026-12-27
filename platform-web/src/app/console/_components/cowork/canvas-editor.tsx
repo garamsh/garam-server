@@ -252,15 +252,21 @@ export function CanvasSection({
 }) {
   const t = useTranslator();
   const hydrated = useHydrated();
-  const [editing, setEditing] = useState<readonly CanvasPage[]>();
+  // The pages and the version they were read at, both as they stood when
+  // Edit was pressed: what is saved goes over that reading, and what
+  // others save from then on is merged with it, not written over.
+  const [editing, setEditing] = useState<{
+    pages: readonly CanvasPage[];
+    version: number;
+  }>();
   const pages = canvasToEdit(content);
   if (editing) {
     return (
       <CanvasEditor
         org={org}
         id={id}
-        version={version}
-        pages={editing}
+        version={editing.version}
+        pages={editing.pages}
         onClose={() => setEditing(undefined)}
         onSaved={onSaved}
       />
@@ -273,7 +279,7 @@ export function CanvasSection({
           <Button
             type="button"
             disabled={!hydrated}
-            onClick={() => setEditing(pages)}
+            onClick={() => setEditing({ pages, version })}
           >
             {t("cowork.canvas.edit")}
           </Button>

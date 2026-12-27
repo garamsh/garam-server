@@ -70,6 +70,21 @@ describe("what a tab remembers of a page", () => {
     },
   );
 
+  it("keeps a body with the version it was read at", async () => {
+    answerCowork([{ ...PLAN, version: 9 } as never]);
+    const port = createCoworkPort("acme", { timeZone: "UTC" });
+    port.recall(PLAN);
+
+    // A list names the newer version and leaves the body out.
+    await port.listPages(null);
+
+    expect(port.wire("p-plan")?.version).toBe(9);
+    expect(port.written("p-plan")).toEqual({
+      body: "Ship it",
+      version: PLAN.version,
+    });
+  });
+
   it("keeps what an unkept write is put onto", () => {
     const port = createCoworkPort("acme", { timeZone: "UTC" });
     port.recall(PLAN);

@@ -3,12 +3,28 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useHydrated } from "@/hooks/use-hydrated";
+import { unpressed } from "@/lib/stale-tab";
 
 // What each screen read again in this tab was answered, and which have
 // been on show, by the stamp the server drew each with. Both live in the
 // tab's memory alone.
 const read = new Map<string, React.ReactNode>();
 const drawn = new Set<string>();
+
+// How many screens are held. The one longest not on show goes first; its
+// next showing reads it anew, as one never held would be.
+const HELD = 20;
+
+/** Marks `stamp` as the screen last on show. */
+function onShow(stamp: string) {
+  drawn.delete(stamp);
+  drawn.add(stamp);
+  for (const oldest of drawn) {
+    if (drawn.size <= HELD) return;
+    drawn.delete(oldest);
+    read.delete(oldest);
+  }
+}
 
 // How far this browser's clock stands from the server's, taken from the
 // screen a document arrived with. Clocks are taken to agree until then.
@@ -80,8 +96,11 @@ export function Remembered({
     const offset = Date.now() - Number(stamp.split("/")[0]);
     if (!routed && !drawn.size) ahead = offset;
     const old = drawn.has(stamp) || offset - ahead > FRESH_MS;
-    drawn.add(stamp);
+    onShow(stamp);
     if (!old) return;
+    // Nobody pressed for this read: a server deployed since answers it
+    // with a refusal, which is not to load the page anew.
+    unpressed();
     ask.current().then(
       (view) => {
         // Forgotten while it was read: nothing of it is kept.

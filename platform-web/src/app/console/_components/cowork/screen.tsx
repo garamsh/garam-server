@@ -300,6 +300,11 @@ function Screen({
     () => (live.page ? port.wire(id) : undefined),
     [port, id, live.page],
   );
+  // A canvas is drawn, and written over, from one reading of it.
+  const written = useMemo(
+    () => (live.page ? port.written(id) : undefined),
+    [port, id, live.page],
+  );
   const readShares = useEffectEvent(
     () => void live.readShares().catch(() => {}),
   );
@@ -899,7 +904,10 @@ function Screen({
       );
     }
     if (ownWire.kind === "canvas") {
-      const content = ownWire.body ?? opened.body ?? "";
+      const { body: content, version } = written ?? {
+        body: opened.body ?? "",
+        version: opened.version,
+      };
       const drawn = content ? (
         <CanvasView content={content} t={t} />
       ) : (
@@ -911,7 +919,7 @@ function Screen({
         <CanvasSection
           org={org}
           id={id}
-          version={current.version}
+          version={version}
           content={content}
           onSaved={async () => {
             await run(async () => live.adopt(await port.getPage(id)));
@@ -1344,6 +1352,22 @@ function Screen({
   );
 }
 
+/** `now` with the change from `shown` to `next` made to it. */
+function changedOnto(
+  now: CoworkSharing["shares"],
+  shown: NonNullable<Page["share"]>,
+  next: NonNullable<Page["share"]>,
+): NonNullable<Page["share"]> {
+  const before = new Map(shown.map((g) => [g.who, g.role]));
+  const kept = new Set(next.map((g) => g.who));
+  const whole = new Map(now.map((s) => [s.recipient, s.role]));
+  for (const who of before.keys()) if (!kept.has(who)) whole.delete(who);
+  for (const { who, role } of next) {
+    if (before.get(who) !== role) whole.set(who, role);
+  }
+  return [...whole].map(([who, role]) => ({ who, role }));
+}
+
 /**
  * The page's own access as the person has last set it. Each change is
  * shown at once, so the next is made over it, and sent in order; the
@@ -1377,6 +1401,7 @@ function useSharingWrites(
       // The list shown has to hold that too, or the write made over it
       // before the server is read again leaves the page no manager.
       const narrows = holds && !held;
+      const shown = (chosen ?? (sharing ? accessOf(sharing) : {})).share ?? [];
       const grants =
         narrows && !next.some((g) => g.who === viewer)
           ? [...next, { who: viewer, role: "manage" as const }]
@@ -1387,7 +1412,19 @@ function useSharingWrites(
       setOut((n) => n + 1);
       tail.current = tail.current.then(async () => {
         try {
-          await port.setSharing(id, grants, restricted);
+          // The list shown may be an old one: only what the person changed
+          // in it is put onto the list as it is now. With no grants and no
+          // narrowing the page takes the access above, whatever it has.
+          const whole =
+            restricted === false && !grants.length
+              ? grants
+              : changedOnto(
+                  await port.sharesNow(id),
+                  // Narrowing says the sharer again, whatever was shown.
+                  narrows ? shown.filter((g) => g.who !== viewer) : shown,
+                  grants,
+                );
+          await port.setSharing(id, whole, restricted);
         } catch (error) {
           report(said(error));
           setSaid(null);

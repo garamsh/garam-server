@@ -1,6 +1,8 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Component } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { watchForNewVersion } from "@/lib/stale-tab";
 
 import { dropPorts } from "../cowork/ports";
 import { Refused, SeenReader } from "../loss";
@@ -125,6 +127,44 @@ describe("a screen the browser remembers", () => {
     expect(screen.getByText("as drawn")).toBeInTheDocument();
     expect(lost).toHaveBeenCalled();
     stop();
+  });
+
+  it("holds only the screens last on show", async () => {
+    const first = await readOnce();
+    let last = first;
+    for (let n = 0; n < 20; n++) {
+      last = `${Date.now() - 60_000}/more-${n}`;
+      render(drawn(last, answers("as read since"))).unmount();
+      await settle();
+    }
+
+    const kept = render(drawn(last, () => new Promise(() => {})));
+    expect(screen.getByText("as read since")).toBeInTheDocument();
+    kept.unmount();
+    render(drawn(first, () => new Promise(() => {})));
+
+    expect(screen.getByText("as drawn")).toBeInTheDocument();
+  });
+
+  it("loads nothing anew where its own read meets a newer server", async () => {
+    const real = window.fetch;
+    window.fetch = async () =>
+      new Response(null, { headers: { "x-nextjs-action-not-found": "1" } });
+    const load = vi.fn();
+    watchForNewVersion(load);
+    // The press that opened the screen.
+    fireEvent.pointerDown(document.body);
+
+    render(
+      drawn(before(), async () => {
+        await window.fetch("/console");
+        return null;
+      }),
+    );
+    await settle();
+
+    expect(load).not.toHaveBeenCalled();
+    window.fetch = real;
   });
 
   it("leaves the screen where it is not there any more", async () => {
