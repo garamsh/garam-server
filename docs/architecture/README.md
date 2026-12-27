@@ -3401,3 +3401,7 @@ ADRs:
   — a list answers a document's rule its choices without its body, and
   every guardrail and permit the resource its head names; amends 0456
   decision 1; accepted, built
+- [0464](./adr/0464-a-list-says-what-a-sharing-settings-rule-covers-where-choices-cannot.md)
+  — a list says who a page-only share, a listed-only page and a bot's
+  home cover, read by writing the setting again; amends 0462 decision 2;
+  accepted, built

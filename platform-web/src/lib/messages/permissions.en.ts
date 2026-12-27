@@ -28,6 +28,9 @@ export const permissionsEn = {
   "permissions.link.name.botOf": "{title} for its bot only",
   "permissions.link.name.unreadable": "A document you cannot see",
   "permissions.link.name.untitled": "Untitled document",
+  "permissions.link.document.unlisted": "Everyone not listed",
+  "permissions.link.document.othersThan": "Everyone but {names}",
+  "permissions.link.document.pageOnly": "{title} only",
   "permissions.why.forbidden": "You do not have permission to do this.",
   "permissions.why.gone": "This rule no longer exists.",
   "permissions.why.moved":

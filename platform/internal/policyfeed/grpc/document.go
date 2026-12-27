@@ -117,15 +117,21 @@ func (s *Sender) sendDocumentRestrict(ctx context.Context, a policyfeed.Document
 	}
 	// The home is held by the bot, and by the member who registered it
 	// where one did. Neither changes for as long as the page is there.
-	except := fmt.Sprintf("principal == Iam::Bot::%q", a.Bot)
-	if a.Owner != "" {
-		except += fmt.Sprintf(" || principal == Iam::User::%q", a.Owner)
-	}
-	source := fmt.Sprintf(
-		"forbid (principal, action, resource in Iam::Document::%q)\n  unless { %s };", a.Doc, except)
 	return s.writeBody(ctx, orgGRN, home, "document bot home", &policyv1.PolicyBody{
-		Body: &policyv1.PolicyBody_Guardrail{Guardrail: source},
+		Body: &policyv1.PolicyBody_Guardrail{Guardrail: homeForbid(a.Doc, a.Bot, a.Owner)},
 	})
+}
+
+// homeForbid is the one forbid of a bot's home: every action on the page
+// and what is under it, unless the principal is the bot or, where a
+// member registered it, that member.
+func homeForbid(doc, bot, owner string) string {
+	except := fmt.Sprintf("principal == Iam::Bot::%q", bot)
+	if owner != "" {
+		except += fmt.Sprintf(" || principal == Iam::User::%q", owner)
+	}
+	return fmt.Sprintf(
+		"forbid (principal, action, resource in Iam::Document::%q)\n  unless { %s };", doc, except)
 }
 
 // defaultRoles are the roles an organization may give its members.

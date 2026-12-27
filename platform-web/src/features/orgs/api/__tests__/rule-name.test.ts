@@ -180,3 +180,58 @@ describe("what a rule says in the list", () => {
     });
   });
 });
+
+describe("what a sharing setting's rule covers", () => {
+  const said = (kind: string, principals: string[], actions: string[]) =>
+    ruleSays(
+      policy({
+        name: "document page view",
+        managedBy: "documents",
+        resource: DOC,
+        documentRule: { kind, principals, actions },
+      }),
+      named("ko"),
+    );
+  const ALL = [
+    "document.read",
+    "document.comment",
+    "document.write",
+    "document.manage",
+  ];
+
+  it("says a share of one page as of that page alone", () => {
+    expect(
+      said("page-share", [USER], ["document.read", "document.comment"]),
+    ).toEqual({
+      kind: "role",
+      subject: "Ada",
+      role: "문서 읽기, 댓글 달기",
+      over: "'Plan'만",
+    });
+  });
+
+  it("says who a page shared to those listed falls on", () => {
+    expect(said("listed-only", [], ALL)).toEqual({
+      kind: "role",
+      subject: "목록에 없는 모두",
+      role: "모든 권한",
+      over: "Plan",
+    });
+  });
+
+  it("says whom a bot's home does not forbid", () => {
+    expect(said("bot-home", [BOT, USER], ALL)).toEqual({
+      kind: "role",
+      subject: "jin, Ada 외 모두",
+      role: "모든 권한",
+      over: "Plan",
+    });
+  });
+
+  it.each([
+    ["a kind", "page-copy", ["document.read"]],
+    ["an action", "page-share", ["document.read", "document.print"]],
+  ])("says %s it does not know as code", (_, kind, actions) => {
+    expect(said(kind, [USER], actions)).toMatchObject({ kind: "code" });
+  });
+});

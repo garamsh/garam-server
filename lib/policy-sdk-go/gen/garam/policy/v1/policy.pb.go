@@ -1879,8 +1879,8 @@ type PolicySummary struct {
 	Kind           PolicyKind   `protobuf:"varint,5,opt,name=kind,proto3,enum=garam.policy.v1.PolicyKind" json:"kind,omitempty"`
 	// body, updated_at and updated_by are set by ListPolicies alone,
 	// where it is asked for bodies. body is the default version's, and is
-	// absent for a document's access policy and for one the answer has no
-	// room for; GetPolicy reads it.
+	// absent for a document's access policy that has choices and for one
+	// the answer has no room for; GetPolicy reads it.
 	Body *PolicyBody `protobuf:"bytes,6,opt,name=body,proto3" json:"body,omitempty"`
 	// updated_at is when the policy or its versions last changed.
 	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
