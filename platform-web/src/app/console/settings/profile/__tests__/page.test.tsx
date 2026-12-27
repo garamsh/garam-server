@@ -210,6 +210,35 @@ describe("how the person signs in", () => {
     expect(within(block()).getByText("Email and password")).toBeInTheDocument();
   });
 
+  it("folds disconnecting into a menu beside changing the password", async () => {
+    server.use(
+      ways("apple", "email"),
+      http.get(`${API_URL}/v1/me`, () =>
+        HttpResponse.json({
+          grn: "grn:root/iam/user/local-alice",
+          nickname: "alice",
+          hasPassword: true,
+        }),
+      ),
+    );
+    await renderProfile();
+
+    // The line's own link is left out on a phone, where the menu holds it.
+    const line = within(block()).getByText("Email and password").closest("li")!;
+    expect(within(line).getByRole("link", { name: "Disconnect" })).toHaveClass(
+      "max-md:hidden",
+    );
+    // A way with one button keeps it on the line.
+    expect(
+      within(block()).getAllByRole("button", { name: "More" }),
+    ).toHaveLength(1);
+
+    await userEvent.click(within(line).getByRole("button", { name: "More" }));
+    expect(
+      screen.getByRole("menuitem", { name: "Disconnect" }),
+    ).toHaveAttribute("href", expect.stringContaining("?remove=email"));
+  });
+
   it("offers to disconnect nothing where there is one way", async () => {
     await renderProfile();
 

@@ -33,6 +33,7 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.ways.connect": "연결",
   "console.ways.disconnect": "연결 해제",
   "console.ways.addedOn": "{date} 연결",
+  "console.ways.more": "더 보기",
 
   // Deleting the account, at the end of that page (garam ADR-0420).
   "console.deletion.button": "계정 삭제",

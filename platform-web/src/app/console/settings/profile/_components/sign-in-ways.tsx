@@ -1,5 +1,6 @@
 "use client";
 
+import { MoreHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 
 import { SettingsButton } from "@garam/design/settings/frame.tsx";
@@ -8,6 +9,14 @@ import {
   ProfileBlock,
   ProfileLine,
 } from "@garam/design/settings/profile-parts.tsx";
+import { cn } from "@garam/design/lib/class-names";
+import { Button } from "@garam/design/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@garam/design/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -59,17 +68,15 @@ export function SignInWays({
           )}
           detail={<AddedOn at={way.addedAt} />}
         >
-          {hasPassword && (way.kind === "email" || way.kind === "username") && (
-            <ChangePassword />
-          )}
-          {/* The last way stays. */}
-          {ways.length > 1 && (
-            <SettingsButton className={PROFILE_BUTTON} asChild>
-              <a href={`${methods}?remove=${way.kind}`}>
-                {t("console.ways.disconnect")}
-              </a>
-            </SettingsButton>
-          )}
+          <WayButtons
+            password={
+              hasPassword && (way.kind === "email" || way.kind === "username")
+            }
+            // The last way stays.
+            remove={
+              ways.length > 1 ? `${methods}?remove=${way.kind}` : undefined
+            }
+          />
         </ProfileLine>
       ))}
       {more.map((kind) => (
@@ -84,6 +91,50 @@ export function SignInWays({
         </ProfileLine>
       ))}
     </ProfileBlock>
+  );
+}
+
+// What can be done to a way. A phone's line holds one button, so where
+// there are two, disconnecting is in a menu there.
+function WayButtons({
+  password,
+  remove,
+}: {
+  password: boolean;
+  remove?: string;
+}) {
+  const t = useTranslator();
+  return (
+    <>
+      {password && <ChangePassword />}
+      {remove && (
+        <SettingsButton
+          className={cn(PROFILE_BUTTON, password && "max-md:hidden")}
+          asChild
+        >
+          <a href={remove}>{t("console.ways.disconnect")}</a>
+        </SettingsButton>
+      )}
+      {password && remove && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              className="md:hidden"
+              aria-label={t("console.ways.more")}
+            >
+              <MoreHorizontalIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem asChild>
+              <a href={remove}>{t("console.ways.disconnect")}</a>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </>
   );
 }
 
