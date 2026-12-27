@@ -48,6 +48,10 @@ type AuditRecord struct {
 	// the version it wrote or moved to, 0 where there is none.
 	VersionFrom int32
 	VersionTo   int32
+	// NameFrom and NameTo are the names a rename moved a policy
+	// between, empty on another record and on one that holds none.
+	NameFrom string
+	NameTo   string
 	// Day is the UTC day an overflow record holds, zero otherwise.
 	Day time.Time
 	// Trial is set on a trial's record alone.

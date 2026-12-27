@@ -258,7 +258,8 @@ func TestListAudit_AsksAsTheReaderAndReadsARecordBack(t *testing.T) {
 		}, {
 			Id: 8, Kind: policyv1.AuditRecordKind_AUDIT_RECORD_KIND_WRITE,
 			FirstAt: timestamppb.New(at), LastAt: timestamppb.New(at),
-			Count: 1, Outcome: "version-added", VersionFrom: 1, VersionTo: 2,
+			Count: 1, Outcome: "renamed", VersionFrom: 1, VersionTo: 2,
+			NameFrom: "Old", NameTo: "New",
 		}, {
 			Id: 9, Kind: policyv1.AuditRecordKind_AUDIT_RECORD_KIND_DENIAL_OVERFLOW,
 			FirstAt: timestamppb.New(at), LastAt: timestamppb.New(at), Count: 40,
@@ -284,6 +285,8 @@ func TestListAudit_AsksAsTheReaderAndReadsARecordBack(t *testing.T) {
 	assert.Equal(t, policyrelay.AuditWrite, got.Records[1].Kind)
 	assert.Equal(t, int32(1), got.Records[1].VersionFrom)
 	assert.Equal(t, int32(2), got.Records[1].VersionTo)
+	assert.Equal(t, "Old", got.Records[1].NameFrom)
+	assert.Equal(t, "New", got.Records[1].NameTo)
 	assert.Equal(t, policyrelay.AuditDenialOverflow, got.Records[2].Kind)
 	assert.False(t, got.Records[2].Day.IsZero())
 }

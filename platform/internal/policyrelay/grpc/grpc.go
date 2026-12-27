@@ -299,6 +299,7 @@ func (c *Client) ListAudit(
 			Count: r.GetCount(), Service: r.GetService(), Subject: r.GetSubject(),
 			Action: r.GetAction(), Resource: r.GetResource(), Outcome: r.GetOutcome(),
 			PolicyIDs: r.GetPolicyIds(), VersionFrom: r.GetVersionFrom(), VersionTo: r.GetVersionTo(),
+			NameFrom: r.GetNameFrom(), NameTo: r.GetNameTo(),
 		}
 		if t := r.GetTrial(); t != nil {
 			trial := policyrelay.AuditTrial{By: t.GetBy()}

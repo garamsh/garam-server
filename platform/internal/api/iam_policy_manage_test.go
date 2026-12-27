@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -27,6 +28,7 @@ type managedPolicies struct {
 	result      policyrelay.PermissionResult
 	listed      []policyrelay.Policy
 	audited     []string
+	auditPage   policyrelay.AuditPage
 	// refuses is what a rename, a deactivation and a test answer with,
 	// and writtenByPlatform the identifier PersonWrote refuses.
 	refuses           error
@@ -48,7 +50,7 @@ func (p *managedPolicies) ListAudit(
 	_ context.Context, _, _ grn.GRN, policy string, _ int32, _ string,
 ) (policyrelay.AuditPage, error) {
 	p.audited = append(p.audited, policy)
-	return policyrelay.AuditPage{}, nil
+	return p.auditPage, nil
 }
 
 func (p *managedPolicies) Rename(_ context.Context, w policyrelay.Write, name string) error {
@@ -237,4 +239,25 @@ func TestListAuditRecords_KeepsToOnePolicyOfThePathsOrganization(t *testing.T) {
 	require.Equal(t, http.StatusOK, f.do(t, "GET", "/orgs/acme/audit-records", "", owner).Code)
 
 	assert.Equal(t, []string{"grn:acme/iam/policy/p-1", ""}, relay.audited)
+}
+
+func TestListAuditRecords_AnswersTheNamesARenameMovedBetween(t *testing.T) {
+	f := newFixture(t)
+	f.server.WithPolicyRelay(&managedPolicies{auditPage: policyrelay.AuditPage{Records: []policyrelay.AuditRecord{
+		{ID: 2, Kind: policyrelay.AuditWrite, Outcome: "renamed", NameFrom: "Old", NameTo: "New"},
+		{ID: 1, Kind: policyrelay.AuditWrite, Outcome: "created"},
+	}}})
+
+	rec := f.do(t, "GET", "/orgs/acme/audit-records", "", f.sessionCookieFor(t, "owner-sub", "Owner"))
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var got struct {
+		Records []map[string]any `json:"records"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	require.Len(t, got.Records, 2)
+	assert.Equal(t, "Old", got.Records[0]["nameFrom"])
+	assert.Equal(t, "New", got.Records[0]["nameTo"])
+	assert.NotContains(t, got.Records[1], "nameFrom")
+	assert.NotContains(t, got.Records[1], "nameTo")
 }

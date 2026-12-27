@@ -1204,7 +1204,8 @@ platform's own; a deactivated policy is a draft with its versions. A
 rename's record keeps the name before and the name given, which the
 audit read answers as `name_from` and `name_to`; the service refuses a
 new name past 100 characters and cuts an older one at 100 in the record.
-The browser API carries neither until garam's contract holds them.
+The platform relays them in `listAuditRecords` as `nameFrom` and
+`nameTo`.
 `TestPermissions` answers up to 20 actions for one person or bot on one
 resource by the stored policies, with a draft also as if it were in
 force, held and recorded as a trial is, and names the policies behind a
