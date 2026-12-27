@@ -638,6 +638,8 @@ spec:
           env:
             - name: GARAM_API_URL
               value: "http://api:8080"
+            - name: GARAM_SITE_URL
+              value: "http://garam.localhost:3001"
             - name: GARAM_CONSOLE_URL
               value: "http://console.garam.localhost:3000"
           ports:

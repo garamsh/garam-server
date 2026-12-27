@@ -289,6 +289,7 @@ async function clusterBotRow(
       place: "cluster",
       placeName: bot.instanceName,
       owner: null,
+      look: bot.look,
       chatHref: mayPost ? chatHref(org, bot.grn) : null,
       settingsHref,
     },

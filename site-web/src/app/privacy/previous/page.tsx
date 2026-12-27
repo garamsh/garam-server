@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { pageMetadata } from "@/lib/page-metadata";
+
 import { inEffect } from "../../_components/legal-edition";
 import { OldPrivacy } from "../_components/old-en";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/privacy/previous",
+  locale: "en",
   title: "Privacy (previous version) — garam",
   description: "What garam keeps about you, why, and how it is deleted.",
-  alternates: { languages: { ko: "/privacy/ko/previous" } },
-};
+});
 
 export const dynamic = "force-dynamic";
 

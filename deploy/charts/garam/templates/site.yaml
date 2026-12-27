@@ -34,6 +34,10 @@ spec:
             # (ADR-0009), so the image is bound to no address.
             - name: GARAM_API_URL
               value: {{ required "site.apiUrl is required: without it every server-rendered route answers 500" .Values.site.apiUrl | quote }}
+            # The site's own origin, the console's `web.siteUrl`: what
+            # its canonical addresses and `sitemap.xml` are written under.
+            - name: GARAM_SITE_URL
+              value: {{ required "web.siteUrl is required: without it the site cannot write the address of a page of its own" .Values.web.siteUrl | quote }}
             # Where a signed-in visitor, and every address under
             # `/console`, is sent (ADR-0131).
             - name: GARAM_CONSOLE_URL

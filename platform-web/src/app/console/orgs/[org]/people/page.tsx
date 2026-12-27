@@ -151,6 +151,7 @@ export default async function PeoplePage({ params, searchParams }: Params) {
         href: `${orgHref(org, "agents")}?bot=${slugFromGrn(bot.grn)}`,
         you: false,
         owner: null,
+        look: bot.look,
       })),
   ];
   // Whoever reads this page is here, whatever their last report said.

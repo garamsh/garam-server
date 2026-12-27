@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/propagation"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/chat/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/document/seal"
@@ -67,9 +68,13 @@ func (s *Store) Bots(ctx context.Context, org grn.GRN) ([]chat.Bot, error) {
 	}
 	bots := make([]chat.Bot, 0, len(rows))
 	for _, r := range rows {
+		look, err := botlook.FromColumn(r.Look)
+		if err != nil {
+			return nil, err
+		}
 		bots = append(bots, chat.Bot{
 			GRN: grn.New(org.Identifier, "bot", r.ID).String(), Name: r.Name, Namespace: r.Namespace,
-			Instance: r.InstanceGrn, InstanceName: r.InstanceName, Declared: r.Object,
+			Instance: r.InstanceGrn, InstanceName: r.InstanceName, Declared: r.Object, Look: look,
 		})
 	}
 	return bots, nil

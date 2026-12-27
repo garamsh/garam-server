@@ -204,6 +204,10 @@ the org row before it counts owners, so the last owner cannot be
 demoted, removed or leave (409 `last_owner`) even when two owners try
 together.
 
+**An invitation's token is kept as its SHA-256 alone**
+([ADR-0439](./adr/0439-an-invitations-token-is-kept-as-its-hash-alone.md)):
+it is answered or mailed once, when the invitation is made.
+
 **An invitation is spent once, by a claim taken before anything it
 admits is created** (#1381). The claim is a conditional update on the
 invitation's row, matching only one that is neither spent nor expired,
@@ -333,7 +337,11 @@ each, one line of at most 200 characters, none of them unseen:
 `putContactIntro` writes a person's own, a declared bot's for who may
 configure it and a member's bot's for who may register one with the
 organization, and `updateGroup` a team's. It goes with what it is of. A
-declared bot is introduced by its role until somebody writes one. No
+declared bot is introduced by its role until somebody writes one. How
+a declared bot is drawn is kept beside its declaration in `bot_looks`,
+set by `setDeclaredBotLook` for who may place it, and answered with the
+bot among the contacts and the chats
+([ADR-0438](./adr/0438-a-declared-bots-look-is-kept-beside-its-declaration-and-set-by-whoever-may-place-it.md)). No
 bot's token writes any. An email address is never answered as a name. A
 member's bot is answered as its seat, `grn:<org>/iam/seat/<id>`, read
 from `bot_seats`, so the next bot of a seat is at the same address, and

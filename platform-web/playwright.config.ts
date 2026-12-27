@@ -103,6 +103,7 @@ export default defineConfig({
         {
           HOSTNAME: "127.0.0.1",
           PORT: portOf(site),
+          GARAM_SITE_URL: SITE_URL,
           GARAM_CONSOLE_URL: BASE_URL,
         },
       ),

@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { LOCALE_HEADER } from "@/lib/locale";
+import { ADDRESS_LOCALE_HEADER, LOCALE_HEADER } from "@/lib/locale";
 import { config, proxy } from "@/proxy";
 
 const SITE = "http://garam.localhost:3001";
@@ -98,6 +98,56 @@ describe("proxy", () => {
       expect(response.headers.get("vary")).toContain("Accept-Language");
     },
   );
+
+  it.each([
+    ["/en", "en", "ko-KR"],
+    ["/ko", "ko", "en-US"],
+    ["/en/download", "en", "ko-KR"],
+    ["/ko/download?x=1", "ko", "en-US"],
+  ])(
+    "names %s's language %s, whatever %s asks for",
+    (address, locale, acceptLanguage) => {
+      expect(
+        unstable_doesMiddlewareMatch({ config, url: `${SITE}${address}` }),
+      ).toBe(true);
+
+      const response = proxy(
+        new NextRequest(new URL(address, SITE), {
+          headers: { "accept-language": acceptLanguage },
+        }),
+      );
+
+      // Never redirected: the browser keeps the address.
+      expect(response.headers.get("location")).toBeNull();
+      for (const header of [LOCALE_HEADER, ADDRESS_LOCALE_HEADER]) {
+        expect(response.headers.get(`x-middleware-request-${header}`)).toBe(
+          locale,
+        );
+      }
+    },
+  );
+
+  it("takes what an address names from the address, never the request", () => {
+    const response = proxy(
+      new NextRequest(new URL("/", SITE), {
+        headers: { [ADDRESS_LOCALE_HEADER]: "ko" },
+      }),
+    );
+
+    expect(
+      response.headers.get(`x-middleware-request-${ADDRESS_LOCALE_HEADER}`),
+    ).toBeNull();
+  });
+
+  it("splits only the landing and the download page by language", () => {
+    for (const path of ["/ko/login", "/en/register", "/ko/privacy"]) {
+      const response = proxy(new NextRequest(new URL(path, SITE)));
+
+      expect(
+        response.headers.get(`x-middleware-request-${ADDRESS_LOCALE_HEADER}`),
+      ).toBeNull();
+    }
+  });
 
   it("leaves the build's assets, the probes and public files alone", () => {
     for (const path of [

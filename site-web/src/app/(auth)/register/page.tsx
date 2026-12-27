@@ -22,6 +22,8 @@ import {
 } from "@/lib/sign-in-target";
 import type { Locale } from "@/lib/locale";
 import { readLocale } from "@/lib/locale-server";
+import { pageMetadata } from "@/lib/page-metadata";
+import { PITCH } from "@/lib/pitch";
 
 /** What the page says, in the language it is served in (ADR-0361). */
 const WORDS = {
@@ -54,7 +56,16 @@ const WORDS = {
  * here sends it on as a referrer.
  */
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: WORDS[await readLocale()].tab, referrer: "no-referrer" };
+  const locale = await readLocale();
+  return {
+    ...pageMetadata({
+      path: "/register",
+      locale,
+      title: WORDS[locale].tab,
+      description: PITCH[locale],
+    }),
+    referrer: "no-referrer",
+  };
 }
 
 type Props = {

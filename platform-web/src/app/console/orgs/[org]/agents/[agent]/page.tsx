@@ -62,6 +62,7 @@ import {
 import { ExecutionPanel } from "../_components/execution-panel";
 import { usableRoutes } from "../_components/harness-routes";
 import { BotEventsCard } from "./_components/bot-events-card";
+import { BotLookSetting } from "./_components/bot-look-setting";
 import { BotModelUsageCard } from "./_components/bot-model-usage-card";
 import { BotMenu } from "./_components/bot-menu";
 import { BotPlugins } from "./_components/bot-plugins";
@@ -298,13 +299,23 @@ export default async function AgentPage({ params, searchParams }: Params) {
           className="rounded-xl border bg-card p-4"
         >
           {"declaration" in settings ? (
-            <BotSettings
-              org={org}
-              bot={agent}
-              declaration={settings.declaration}
-              routes={settings.routes}
-              canManage={settings.canManage}
-            />
+            <div className="flex flex-col gap-4">
+              {declared && (
+                <BotLookSetting
+                  org={org}
+                  bot={agent}
+                  grn={declared.grn}
+                  look={declared.look}
+                />
+              )}
+              <BotSettings
+                org={org}
+                bot={agent}
+                declaration={settings.declaration}
+                routes={settings.routes}
+                canManage={settings.canManage}
+              />
+            </div>
           ) : settings.unread === "forbidden" ? (
             <RefusedRead subject={t("agentPage.settingsSubject")} />
           ) : (

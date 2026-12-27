@@ -531,11 +531,11 @@ ORDER BY o.grn;
 WITH pruned AS (
     DELETE FROM invitations WHERE expires_at <= now() AND accepted_at IS NULL
 )
-INSERT INTO invitations (id, token, org_grn, role, created_by, created_at, expires_at, email_hash)
+INSERT INTO invitations (id, token_hash, org_grn, role, created_by, created_at, expires_at, email_hash)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: GetInvitation :one
-SELECT * FROM invitations WHERE token = $1;
+SELECT * FROM invitations WHERE token_hash = $1;
 
 -- name: ListPendingInvitations :many
 SELECT * FROM invitations
@@ -559,7 +559,7 @@ SELECT EXISTS (
 
 -- name: AcceptInvitation :one
 UPDATE invitations SET accepted_by = $2, accepted_at = $3
-WHERE token = $1 AND accepted_at IS NULL AND expires_at > $3
+WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > $3
 RETURNING *;
 
 -- A claimed invitation has accepted_at set and accepted_by NULL: a
@@ -569,7 +569,7 @@ RETURNING *;
 -- which fails closed: an admin issues a new invitation (#1381).
 -- name: ClaimInvitation :one
 UPDATE invitations SET accepted_at = sqlc.arg('claimed_at')
-WHERE token = sqlc.arg('token') AND accepted_at IS NULL
+WHERE token_hash = sqlc.arg('token_hash') AND accepted_at IS NULL
   AND expires_at > sqlc.arg('claimed_at')
 RETURNING *;
 
@@ -577,7 +577,7 @@ RETURNING *;
 -- other holder's claim.
 -- name: CompleteInvitationClaim :execrows
 UPDATE invitations SET accepted_by = sqlc.arg('accepted_by')
-WHERE token = sqlc.arg('token') AND accepted_by IS NULL
+WHERE token_hash = sqlc.arg('token_hash') AND accepted_by IS NULL
   AND accepted_at = sqlc.arg('claimed_at');
 
 -- The verified address a user signs in with, as its hash (ADR-0359).
@@ -588,5 +588,5 @@ SELECT address_hash FROM sign_in_addresses WHERE user_grn = $1;
 -- holder's claim and never an accepted invitation.
 -- name: ReleaseInvitationClaim :execrows
 UPDATE invitations SET accepted_at = NULL
-WHERE token = sqlc.arg('token') AND accepted_by IS NULL
+WHERE token_hash = sqlc.arg('token_hash') AND accepted_by IS NULL
   AND accepted_at = sqlc.arg('claimed_at');

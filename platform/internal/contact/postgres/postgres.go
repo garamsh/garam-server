@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/contact/postgres/db"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
@@ -53,13 +54,21 @@ func (s *Store) Entries(ctx context.Context, org grn.GRN, sel contact.Selection)
 		entries = append(entries, contact.NewPerson(r.UserGrn, r.Nickname, r.Intro, r.Stopped))
 	}
 	for _, r := range bots {
-		entries = append(entries, contact.NewSeat(contact.Seat{
+		e := contact.NewSeat(contact.Seat{
 			Address: r.SeatGrn, Bot: r.Grn, Name: r.Name, Job: r.Job, ByMember: r.ByMember,
 			AnsweredFor: r.OwnerGrn, AnsweredForName: r.OwnerName, Intro: r.Intro, Stopped: r.Stopped,
-		}))
+		})
+		if e.Look, err = botlook.FromColumn(r.Look); err != nil {
+			return nil, err
+		}
+		entries = append(entries, e)
 	}
 	for _, r := range declared {
-		entries = append(entries, contact.NewDeclaredBot(r.Grn, r.Name, r.Role, r.Intro, r.Stopped))
+		e := contact.NewDeclaredBot(r.Grn, r.Name, r.Role, r.Intro, r.Stopped)
+		if e.Look, err = botlook.FromColumn(r.Look); err != nil {
+			return nil, err
+		}
+		entries = append(entries, e)
 	}
 	for _, r := range vacant {
 		entries = append(entries, contact.NewSeat(contact.Seat{

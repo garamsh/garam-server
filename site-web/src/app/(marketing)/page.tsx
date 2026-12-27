@@ -5,8 +5,10 @@ import Link from "next/link";
 
 import { Button } from "@garam/design/ui/button";
 
-import type { Locale } from "@/lib/locale";
-import { readLocale } from "@/lib/locale-server";
+import { languageAddress, type Locale } from "@/lib/locale";
+import { readAddressLocale, readLocale } from "@/lib/locale-server";
+import { pageMetadata } from "@/lib/page-metadata";
+import { PITCH } from "@/lib/pitch";
 
 /**
  * What the landing page says, in the visitor's language (ADR-0361): the
@@ -24,14 +26,14 @@ const WORDS: Record<
   }
 > = {
   en: {
-    pitch: "Make bots on your PC and work together with them.",
+    pitch: PITCH.en,
     download: "Download",
     shot: "/landing/desktop-chat-en.webp",
     shotDark: "/landing/desktop-chat-en-dark.webp",
     alt: "The garam desktop app: an organization's chats with its four bots, and a bot answering a review it was asked for.",
   },
   ko: {
-    pitch: "PC에서 봇을 만들고, 봇과 함께 일하세요.",
+    pitch: PITCH.ko,
     download: "내려받기",
     shot: "/landing/desktop-chat-ko.webp",
     shotDark: "/landing/desktop-chat-ko-dark.webp",
@@ -41,7 +43,13 @@ const WORDS: Record<
 
 /** Head metadata in the visitor's language; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
-  return { description: WORDS[await readLocale()].pitch };
+  const locale = await readLocale();
+  return pageMetadata({
+    path: languageAddress("/", await readAddressLocale()),
+    locale,
+    title: "garam",
+    description: PITCH[locale],
+  });
 }
 
 /** The sentence's entrance where motion is welcome: short, and over
@@ -59,7 +67,11 @@ const RISE =
  * colour the page shows.
  */
 export default async function LandingPage() {
-  const words = WORDS[await readLocale()];
+  const [locale, address] = await Promise.all([
+    readLocale(),
+    readAddressLocale(),
+  ]);
+  const words = WORDS[locale];
   // The shot in the system's light or dark, as a <picture>: the browser
   // fetches the one source it shows, at the width the layout needs.
   const shot = {
@@ -80,7 +92,7 @@ export default async function LandingPage() {
         {words.pitch}
       </h1>
       <Button asChild size="lg" className="h-12 gap-2 px-6 text-base">
-        <Link href="/download">
+        <Link href={languageAddress("/download", address)}>
           <ArrowDownToLine aria-hidden className="size-5" />
           {words.download}
         </Link>

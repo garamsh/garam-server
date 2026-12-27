@@ -18,9 +18,10 @@ SELECT EXISTS (
 -- name: ListClusterBots :many
 -- The bots placed on the organization's instances, with where each
 -- runs and what its declaration holds.
-SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object
+SELECT p.id, p.namespace, p.name, p.instance_grn, p.instance_name, d.object, l.look
 FROM placed_bots p
 JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
+LEFT JOIN bot_looks l ON l.grn = p.grn
 WHERE p.org_grn = @org_grn::text
 ORDER BY p.instance_name, p.namespace, p.name, p.id;
 

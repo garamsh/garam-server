@@ -58,6 +58,20 @@ describe("landing page", () => {
     ).toHaveAttribute("src", expect.stringContaining("desktop-chat-ko.webp"));
   });
 
+  it.each([
+    ["en", "/en/download", "Download"],
+    ["ko", "/ko/download", "내려받기"],
+  ])(
+    "keeps the language its address names (%s) on the way to the download",
+    async (address, href, name) => {
+      requestHeaders.set("x-garam-address-locale", address);
+      requestHeaders.set("x-garam-locale", address);
+      await renderLanding();
+
+      expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+    },
+  );
+
   it("has the button there from the first frame, not rising in after the sentence", async () => {
     await renderLanding();
 

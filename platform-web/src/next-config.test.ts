@@ -9,3 +9,14 @@ describe("the image optimizer", () => {
     expect(nextConfig.images?.unoptimized).toBe(true);
   });
 });
+
+describe("search", () => {
+  it("asks no search engine to index anything the console answers", async () => {
+    await expect(nextConfig.headers!()).resolves.toEqual([
+      {
+        source: "/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+      },
+    ]);
+  });
+});

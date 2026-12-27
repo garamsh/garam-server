@@ -1,9 +1,13 @@
 import { screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import MarketingLayout from "@/app/(marketing)/layout";
 import { renderServerComponent } from "@/testing/render";
 import { requestHeaders } from "@/testing/setup";
+
+// The path the language switch reads; outside the router there is none.
+const path = vi.hoisted(() => ({ name: "/" }));
+vi.mock("next/navigation", () => ({ usePathname: () => path.name }));
 
 const renderLayout = () =>
   renderServerComponent(MarketingLayout({ children: null }));
@@ -71,4 +75,46 @@ describe("marketing layout", () => {
       "/terms/ko",
     );
   });
+
+  it.each([
+    // The browser's address, then the path the server renders under a
+    // rewrite: both name the same page.
+    ["/", "en-US", "/ko", "한국어"],
+    ["/download", "en-US", "/ko/download", "한국어"],
+    ["/ko/download", "ko-KR", "/en/download", "English"],
+    ["/en", "en-US", "/ko", "한국어"],
+  ])(
+    "offers %s in the other language, once, from the header",
+    async (pathname, acceptLanguage, href, name) => {
+      path.name = pathname;
+      requestHeaders.set("accept-language", acceptLanguage);
+      await renderLayout();
+
+      expect(screen.getAllByRole("link", { name })).toHaveLength(1);
+      expect(
+        within(screen.getByRole("banner")).getByRole("link", { name }),
+      ).toHaveAttribute("href", href);
+      path.name = "/";
+    },
+  );
+
+  it.each([
+    [null, "/"],
+    ["en", "/en"],
+    ["ko", "/ko"],
+  ])(
+    "links the brand home in the language the address names (%s)",
+    async (address, home) => {
+      if (address) requestHeaders.set("x-garam-address-locale", address);
+      await renderLayout();
+
+      for (const region of ["banner", "contentinfo"]) {
+        expect(
+          within(screen.getByRole(region)).getByRole("link", {
+            name: "GARAM",
+          }),
+        ).toHaveAttribute("href", home);
+      }
+    },
+  );
 });

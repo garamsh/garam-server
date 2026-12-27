@@ -2864,7 +2864,8 @@ ADRs:
   follow the browser's language, and the legal pages their address's;
   the landing shows the desktop at work in the page's language and
   theme; an empty section's icon sits on a neutral plate; amends 0103
-  and 0358; accepted
+  and 0358; accepted; how the landing and download pages are addressed
+  amended by 0443
 - [0362](./adr/0362-a-bots-token-names-its-owner-as-sub-and-the-bot-as-act-is-issued-by-exchange-for-one-audience-and-ten-minutes-and-a-decision-asks-the-owner-and-the-bot.md)
   — a bot's token names its owner, a person or an organization, as
   `sub` and the bot as `act`, with one `aud`, at most 600 seconds, a
@@ -3293,7 +3294,16 @@ ADRs:
   — the engine a new bot is made with is one server setting, written into
   a declaration that names none and answered beside the model routes;
   accepted, built
+- [0438](./adr/0438-a-declared-bots-look-is-kept-beside-its-declaration-and-set-by-whoever-may-place-it.md)
+  — the look of a bot an organization declares is kept by garam and is no
+  part of its declaration; setting it asks `iam:bot.place` on the bot's
+  instance; accepted, built
 - [0440](./adr/0440-the-browser-keeps-only-a-persons-unsaved-writing-on-a-cowork-page-sealed-under-a-key-the-server-gives-that-person-alone.md)
   — a browser keeps only a person's unsaved writing on a page, sealed
   under a key the server gives that person alone, for seven days at
   most; accepted, not built
+- [0443](./adr/0443-the-landing-and-download-pages-have-an-address-per-language-and-their-own-address-still-follows-the-browser.md)
+  — `/en`, `/ko` and the same before `/download` are served in the
+  language they name, beside the unprefixed addresses, which follow the
+  browser and are `x-default`; every address is its own canonical;
+  amends 0361; accepted, built
