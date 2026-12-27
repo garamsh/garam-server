@@ -30,6 +30,9 @@ type Client struct {
 	ID           string     `json:"id"`
 	Kind         ClientKind `json:"kind"`
 	RedirectURIs []string   `json:"redirectUris"`
+	// InApp lets the client's own screens sign a person in (ADR-0452). A
+	// native client's alone, which then needs no redirect URI.
+	InApp bool `json:"inApp"`
 }
 
 // clientID is what a client's id may be: what fits in a URL's query
@@ -61,7 +64,10 @@ func ParseClients(raw []byte) ([]Client, error) {
 		if c.Kind != ClientWeb && c.Kind != ClientNative {
 			return nil, errorx.New(errorx.KindInvalidArgument, "clients: "+c.ID+"'s kind is web or native")
 		}
-		if len(c.RedirectURIs) == 0 {
+		if c.InApp && c.Kind != ClientNative {
+			return nil, errorx.New(errorx.KindInvalidArgument, "clients: "+c.ID+" is inApp and not native")
+		}
+		if len(c.RedirectURIs) == 0 && !c.InApp {
 			return nil, errorx.New(errorx.KindInvalidArgument, "clients: "+c.ID+" registers no redirect URI")
 		}
 		for _, uri := range c.RedirectURIs {

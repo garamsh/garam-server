@@ -3346,3 +3346,7 @@ ADRs:
   — a pull request waits for the fast checks over what it reaches and
   `dev` runs the whole set; sensitive changes run it before the merge,
   and a release needs a commit it passed on; accepted
+- [0452](./adr/0452-the-phone-app-signs-a-person-in-from-its-own-screens.md)
+  — the phone app signs a person in from its own screens at
+  `POST /v1/auth/app/session`, only for a client registered `inApp`,
+  calling what the web's sign-in calls; accepted, built

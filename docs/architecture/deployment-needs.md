@@ -169,6 +169,8 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_API_TRUSTED_PROXIES` | no | the connection's peer is the client a password sign-up and a failed password sign-in are counted against, and a request to a webhook, so behind the site everybody shares one address's bounds: list the site before it takes sign-ins, and only addresses nobody else sends from; an entry that is neither an address nor a range is refused (`serve.go`; ADR-0353, ADR-0415) |
 | `GARAM_API_EDGE_PROXIES` | no | nothing others send through too is in front of the listed proxies; where a CDN is, its ranges go here and not there, since one of them is passed once (`serve.go`; ADR-0415) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URL` | no | no Google sign-in; the first two are set together or neither (`serve.go:215-234`) |
+| `GOOGLE_APP_CLIENT_IDS` | no | the phone app signs in with Google only with ID tokens made for `GOOGLE_CLIENT_ID`; a comma-separated list of further client ids, refused at start without `GOOGLE_CLIENT_ID` (ADR-0452). The chart sets it from `api.google.appClientIds` |
+| `APPLE_APP_CLIENT_ID` | no | no Sign in with Apple in the phone app; the iPhone app's bundle id, refused at start without `APPLE_CLIENT_ID` (ADR-0452). The chart sets it from `api.apple.appClientId` |
 | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_FILE`, `APPLE_REDIRECT_URL` | no | no Apple sign-in; all five are set together or neither, and the key is read and parsed at start (`serve.go`, `appleProvider`; ADR-0235) |
 | `GARAM_MACHINE_TOKEN_URL` | no | no assertion exchange; an absolute https URL when set (`platform/internal/operator/assertion.go:118-137`) |
 | `GARAM_POLICY_ADDR` | no | no policy delivery, and no request that changes a membership waits for one; when set, the three below are required (`policy_delivery.go:127-151`) |
@@ -603,6 +605,8 @@ image shape on port 3000.
 | `GARAM_CONSOLE_URL` | yes | as the console (`env.ts:17-20`) |
 | `GARAM_RELEASES_URL` | no | the download page says it cannot read the release list |
 | `GARAM_SIGNING_KEY_FINGERPRINT` | no | the download page links garamsh/mvmd#952 instead of a value |
+| `GARAM_APPLE_TEAM_ID` | no | `/.well-known/apple-app-site-association` answers 404, and an iPhone does not offer the site's passwords to the app (ADR-0452) |
+| `GARAM_ANDROID_CERT_SHA256` | no | `/.well-known/assetlinks.json` answers 404, and an Android phone does not offer the site's passwords to the app; comma-separated SHA-256 fingerprints |
 
 - **Files.** None. **Listener.** One, port 3000, HTTP, plaintext.
 - **Probes.** As the console (`src/app/healthz/route.ts`,

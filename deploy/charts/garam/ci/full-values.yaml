@@ -85,6 +85,8 @@ api:
     clientSecret:
       secretName: garam-google
       secretKey: client-secret
+    appClientIds:
+      - 0000000000-ios.apps.googleusercontent.com
   # Identifiers of the right shape and no real team's: the render needs
   # none of Apple's values to be real, and no key is committed.
   coworkFiles:
@@ -99,8 +101,7 @@ api:
     keep: 240h
   apple:
     clientId: sh.garam.example.signin
-    teamId: TEAM000000
-    keyId: KEY0000000
+    appClientId: sh.garam.example.app
     redirectUrl: https://garam.example/v1/auth/callback/apple
     privateKey:
       secretName: garam-apple-signin
@@ -236,6 +237,10 @@ web:
   apiUrl: https://garam.example/api
   siteUrl: https://garam.example
 site:
+  appleTeamId:
+    secretName: garam-apple-signin
+  androidCertFingerprints:
+    - "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00"
   serviceAccount:
     name: garam-site
     create: true

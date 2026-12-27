@@ -95,6 +95,7 @@ var feedClassification = map[string]string{
 	"updateProject":    waitsForDelivery + " when the body writes roles",
 	"registerPassword": waitsForDelivery, "acceptInvitation": waitsForDelivery,
 	"oauthCallback":    waitsForDelivery + " when it created the user",
+	"createAppSession": waitsForDelivery + " when a provider's ID token created the user",
 	"registerOperator": waitsForDelivery, "deleteOperator": waitsForDelivery,
 	"writeOperatorDelegation": waitsForDelivery, "endOperatorDelegation": waitsForDelivery,
 

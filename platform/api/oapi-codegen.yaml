@@ -6,6 +6,9 @@ generate:
   std-http-server: true
 output-options:
   skip-prune: true
-  # The stream of a person's devices is not built yet.
+  # The stream of a person's devices and a phone's notifications are not
+  # built yet.
   exclude-operation-ids:
     - streamMyRemoteDevice
+    - putMyRemotePushToken
+    - deleteMyRemotePushToken
