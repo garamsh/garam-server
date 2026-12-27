@@ -24,6 +24,9 @@ garam-server holds.
 - A browser's leaving is handed to the other devices only once it is
   released, which also deletes what waits for the browser. It stays
   released.
+- A session is one device's by a claim the device signed, which
+  `lib/remote` reads. The newest claim holds, a removal ends it, and a
+  device that left claims none.
 - Erasing an account removes all of it.
 
 ## Rationale
@@ -39,4 +42,5 @@ person's devices are few.
 - Which session may begin an approval, the release of a leaving by a
   sign-out and the deletion of ended approvals: with the routes.
 - How an envelope reaches a stream another process holds, and how a
-  session is tied to its device: with the routes.
+  removal or a released leaving ends the session that claimed the
+  device: with the routes.
