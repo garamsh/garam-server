@@ -48,12 +48,16 @@ export function contentSecurityPolicy(
       // The desktop app's sign-in ends on its own loopback port, and a
       // form's redirects are held to this to their end (ADR-0446).
       "http://127.0.0.1:*",
+      // The phone app's ends on the scheme it owns, which the
+      // confirmation page's form is redirected to (ADR-0451).
+      "sh.garam.mobile:",
     ],
   });
 }
 
-// An address that carries a code is told to no other page.
-const SECRET_ADDRESS = /^\/device$/;
+// An address that carries a code or a confirmation is told to no other
+// page.
+const SECRET_ADDRESS = /^\/(device|oauth\/confirm)$/;
 
 /** The headers an answer of this origin carries beside its policy. */
 export const securityHeaders = (pathname: string) => ({
