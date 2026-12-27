@@ -55,6 +55,7 @@ const ChatMessageParser = parserFor<ChatMessage>()(
         quoted: z.object({ sender: z.string(), body: z.string() }).optional(),
       })
       .optional(),
+    requestId: z.string().optional(),
     sentAt: z.string(),
   }),
 );
