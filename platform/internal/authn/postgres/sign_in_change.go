@@ -43,26 +43,27 @@ func accountSignIns(rows []db.ListSignInsRow) []authn.AccountSignIn {
 
 // Add implements authn.SignInStore.
 func (s *SignInStore) Add(ctx context.Context, on *authn.Session, a authn.SignInAddition) error {
-	return inTx(ctx, s.pool, "add sign-in", func(_ pgx.Tx, q *db.Queries) error { return addSignIn(ctx, q, on, a) })
+	return inTx(ctx, s.pool, "add sign-in", func(_ pgx.Tx, q *db.Queries) error {
+		if err := lockForChange(ctx, q, on); err != nil {
+			return err
+		}
+		return addSignIn(ctx, q, on.User, a)
+	})
 }
 
 // Remove implements authn.SignInStore.
 func (s *SignInStore) Remove(ctx context.Context, on *authn.Session, kind authn.SignInKind) error {
-	by, err := signInID(on.SignIn)
-	if err != nil {
-		return err
-	}
 	// Ending sessions takes what their devices had, as again says.
 	return again(func() error {
 		return inTx(ctx, s.pool, "remove sign-in", func(_ pgx.Tx, q *db.Queries) error {
-			return removeSignIn(ctx, q, on, kind, by)
+			return removeSignIn(ctx, q, on, kind)
 		})
 	})
 }
 
-func removeSignIn(ctx context.Context, q *db.Queries, on *authn.Session, off authn.SignInKind, by pgtype.UUID) error {
+func removeSignIn(ctx context.Context, q *db.Queries, on *authn.Session, off authn.SignInKind) error {
 	who, kind := on.User.String(), string(off)
-	if err := lockAccount(ctx, q, who); err != nil {
+	if err := lockForChange(ctx, q, on); err != nil {
 		return err
 	}
 	rows, err := q.ListSignIns(ctx, who)
@@ -89,20 +90,13 @@ func removeSignIn(ctx context.Context, q *db.Queries, on *authn.Session, off aut
 		return err
 	}
 	return q.RecordSignInChange(ctx, db.RecordSignInChangeParams{
-		SubjectGrn: who, Change: signInRemoved, Kind: kind, BySignIn: by})
+		SubjectGrn: who, Change: signInRemoved, Kind: kind})
 }
 
-// addSignIn is SignInStore.Add in a transaction that may spend what proved
-// a.
-func addSignIn(ctx context.Context, q *db.Queries, on *authn.Session, a authn.SignInAddition) error {
-	by, err := signInID(on.SignIn)
-	if err != nil {
-		return err
-	}
-	who, kind := on.User.String(), string(a.SignIn.Kind)
-	if err := lockAccount(ctx, q, who); err != nil {
-		return err
-	}
+// addSignIn is SignInStore.Add in a transaction that holds account by
+// lockForChange, and may spend what proved a.
+func addSignIn(ctx context.Context, q *db.Queries, account grn.GRN, a authn.SignInAddition) error {
+	who, kind := account.String(), string(a.SignIn.Kind)
 	address, relayed := addressColumns(a.Address)
 	added, err := q.CreateSignIn(ctx, db.CreateSignInParams{Kind: kind, ValueHash: a.SignIn.Hash[:], UserGrn: who,
 		Former: former(a.SignIn), AddressHash: address, AddressRelayed: relayed})
@@ -116,7 +110,7 @@ func addSignIn(ctx context.Context, q *db.Queries, on *authn.Session, a authn.Si
 		return err
 	}
 	return q.RecordSignInChange(ctx, db.RecordSignInChangeParams{
-		SubjectGrn: who, Change: signInAdded, Kind: kind, BySignIn: by})
+		SubjectGrn: who, Change: signInAdded, Kind: kind})
 }
 
 // whyNotAdded tells a way the account has, or has another of the kind of,
@@ -165,27 +159,34 @@ func settlePassword(ctx context.Context, q *db.Queries, who string, a authn.Sign
 	return err
 }
 
-// lockAccount holds who's account while its ways change, unless it is
-// being deleted.
-func lockAccount(ctx context.Context, q *db.Queries, who string) error {
-	closing, err := q.LockAccount(ctx, who)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return user.ErrUserNotFound
+// lockForChange holds the account of on while its ways change, and the
+// sign-in on belongs to, so that one signed out meanwhile changes nothing.
+// An account that is being deleted is refused.
+func lockForChange(ctx context.Context, q *db.Queries, on *authn.Session) error {
+	signIn, err := signInID(on.SignIn)
+	if err != nil {
+		return err
 	}
-	if err == nil && closing {
-		err = user.ErrAccountClosing
+	closing, err := q.LockAccount(ctx, on.User.String())
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return user.ErrUserNotFound
+	case err != nil:
+		return err
+	case closing:
+		return user.ErrAccountClosing
+	}
+	_, err = q.LockSignIn(ctx, signIn)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return authn.ErrSessionNotFound
 	}
 	return err
 }
 
 // Changes implements authn.SignInStore.
-func (s *SignInStore) Changes(ctx context.Context, who grn.GRN, notOn string) ([]authn.SignInChange, error) {
-	not, err := signInID(notOn)
-	if err != nil {
-		return nil, err
-	}
+func (s *SignInStore) Changes(ctx context.Context, who grn.GRN) ([]authn.SignInChange, error) {
 	rows, err := db.New(s.pool).SignInChanges(ctx, db.SignInChangesParams{
-		SubjectGrn: who.String(), NotBy: not, WithinSeconds: authn.SignInChangeTold.Seconds()})
+		SubjectGrn: who.String(), WithinSeconds: authn.SignInChangeTold.Seconds()})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read sign-in changes", nil, nil)
 	}

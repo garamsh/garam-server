@@ -363,6 +363,14 @@ func TestAddMySignIn_KeepsThePasswordOfAnAccountWithAUsername(t *testing.T) {
 	refusedAs(t, send(), http.StatusBadRequest, "")
 	delete(body, "password")
 	require.Equal(t, http.StatusCreated, send().Code)
+
+	// The address, just added, replaces no password of the username's.
+	const fresh = "another fine passphrase"
+	flow, code = f.code(t, "ada@example.com")
+	for range 2 * authn.MaxEmailCodeTries {
+		refusedAs(t, f.verify(t, "ada@example.com", flow, code, "", map[string]any{"password": fresh}), http.StatusForbidden, "way_added_recently")
+	}
+	assert.Equal(t, http.StatusOK, b.do("GET", "/me", "").Code)
 	assert.Equal(t, http.StatusOK, b.do("POST", "/auth/password/login", loginBody("ada@example.com", registeredPassword)).Code)
 }
 
@@ -428,24 +436,13 @@ func TestRemoveMySignIn_IsForWhoSignedInByAnotherWay(t *testing.T) {
 	assert.Equal(t, "[garam] 로그인 방법을 뺐습니다 · A way to sign in was removed", f.sender.sent[len(f.sender.sent)-1].Subject)
 	assert.Equal(t, []apigen.SignInKind{"google"}, g.ways(t))
 
-	// Every change is told on the other sign-in, and none on its own.
-	told := *b.me(t).SignInChanges
-	require.Len(t, told, 1)
-	assert.Equal(t, apigen.Removed, told[0].Change)
-	added := *g.me(t).SignInChanges
-	require.Len(t, added, 1)
-	assert.Equal(t, apigen.Added, added[0].Change)
-	both := *newBrowserIn(t, f, "google").me(t).SignInChanges
+	// Every change is told, on the sign-in that made it as well.
+	both := *g.me(t).SignInChanges
 	require.Len(t, both, 2, "a later change does not hide the one before")
+	assert.Equal(t, []apigen.SignInChangeChange{apigen.Removed, apigen.Added}, []apigen.SignInChangeChange{both[0].Change, both[1].Change})
+	assert.Equal(t, both, *b.me(t).SignInChanges)
 	assert.NotEqual(t, both[0].Id, both[1].Id)
 	assert.True(t, both[0].At.After(both[1].At))
-}
-
-func newBrowserIn(t *testing.T, f *waysFixture, provider string) *browser {
-	t.Helper()
-	b := newBrowser(f.fixture)
-	require.Equal(t, "/console", b.come(t, provider, nil))
-	return b
 }
 
 // TestAddressAtHand_IsOfTheSignInItWasWrittenFor: another sign-in on the

@@ -9,6 +9,30 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 )
 
+// TestCheckReset_KeepsAnOlderUsernamesPassword for seven days after the
+// address was added.
+func TestCheckReset_KeepsAnOlderUsernamesPassword(t *testing.T) {
+	now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	way := func(kind authn.SignInKind, days int) authn.AccountSignIn {
+		return authn.AccountSignIn{Kind: kind, AddedAt: now.AddDate(0, 0, -days)}
+	}
+	fresh, username := way(authn.SignInEmail, 6), way(authn.SignInUsername, 90)
+	for name, tc := range map[string]struct {
+		ways []authn.AccountSignIn
+		want error
+	}{
+		"an older username":                     {[]authn.AccountSignIn{username, fresh}, authn.ErrAddressAddedRecently},
+		"an older username, on the seventh day": {[]authn.AccountSignIn{username, way(authn.SignInEmail, 7)}, nil},
+		"an address alone":                      {[]authn.AccountSignIn{fresh}, nil},
+		"an older provider's way":               {[]authn.AccountSignIn{way(authn.SignInGoogle, 90), fresh}, nil},
+		"a newer username":                      {[]authn.AccountSignIn{fresh, way(authn.SignInUsername, 1)}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.ErrorIs(t, authn.CheckReset(tc.ways, now), tc.want)
+		})
+	}
+}
+
 // TestCheckRemoval_KeepsAnAccountItsPersons: the last way stays, a way is
 // taken off by who came by another, and one that was there first by a way
 // added seven days ago or more.

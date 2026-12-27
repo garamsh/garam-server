@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -110,11 +111,11 @@ func sideBySide(do ...func() error) []error {
 }
 
 // TestSignInStore_AddsAWayAndEndsNoSignIn: a way that is added leads to the
-// account, is recorded and told on the account's other sign-ins, and ends
-// none. An address brings the password an account has none of.
+// account, is recorded and told on the account's sign-ins, and ends none. An address brings the password an account has none of.
 func TestSignInStore_AddsAWayAndEndsNoSignIn(t *testing.T) {
 	w := newWays(t)
-	on, other := w.signInAs(t, w.ada, authn.SignInGoogle, "here"), w.signInAs(t, w.ada, authn.SignInApple, "there")
+	on := w.signInAs(t, w.ada, authn.SignInGoogle, "here")
+	w.signInAs(t, w.ada, authn.SignInApple, "there")
 	email := authn.SignInAddition{SignIn: w.mail, Address: &w.adasAddress}
 	require.ErrorIs(t, w.store.Add(t.Context(), on, email), authn.ErrPasswordNeeded)
 	assert.Equal(t, []authn.SignInKind{"google", "apple"}, w.kinds(t), "a refusal leaves nothing")
@@ -128,16 +129,13 @@ func TestSignInStore_AddsAWayAndEndsNoSignIn(t *testing.T) {
 	assert.True(t, w.live(t, "here") && w.live(t, "there"))
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM password_credentials WHERE user_grn = $1 AND verifier = $2`, w.ada.String(), string(w.verifier)))
 
-	told, err := w.store.Changes(t.Context(), w.ada, other.SignIn)
+	told, err := w.store.Changes(t.Context(), w.ada)
 	require.NoError(t, err)
 	require.Len(t, told, 1)
 	assert.Equal(t, authn.SignInEmail, told[0].Kind)
 	assert.True(t, told[0].Added)
-	own, err := w.store.Changes(t.Context(), w.ada, on.SignIn)
-	require.NoError(t, err)
-	assert.Empty(t, own, "the sign-in that made a change is not told of it")
 	execSQL(t, w.pool, `UPDATE audit_account_events SET recorded_at = now() - interval '31 days'`)
-	told, err = w.store.Changes(t.Context(), w.ada, other.SignIn)
+	told, err = w.store.Changes(t.Context(), w.ada)
 	require.NoError(t, err)
 	assert.Empty(t, told)
 }
@@ -220,7 +218,7 @@ func TestSignInStore_RemoveEndsWhatCameByTheWay(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM device_authorizations WHERE decision IS NOT NULL`))
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM device_authorizations WHERE signed_in_by = 'google'`))
 	assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM audit_account_events
-		WHERE subject_grn = $1 AND change = 'sign_in_removed' AND sign_in_kind = 'apple' AND by_sign_in::text = $2`, w.ada.String(), on.SignIn))
+		WHERE subject_grn = $1 AND change = 'sign_in_removed' AND sign_in_kind = 'apple'`, w.ada.String()))
 	_, err := w.store.Find(ctx, w.apple)
 	require.ErrorIs(t, err, authn.ErrSignInNotFound)
 
@@ -298,7 +296,7 @@ func TestSignInStore_TwoRemovalsAtOnceLeaveAWay(t *testing.T) {
 			done, refused = refused, done
 		}
 		require.NoError(t, done)
-		require.ErrorIs(t, refused, authn.ErrLastWay)
+		require.ErrorIs(t, refused, authn.ErrSessionNotFound, "the other came by the way that went")
 		require.Len(t, w.kinds(t), 1)
 	}
 }
@@ -346,6 +344,134 @@ func TestSignInStore_ASignInAsItsWayGoesOpensNothing(t *testing.T) {
 		require.False(t, w.live(t, "late"), errs[1])
 		require.NoError(t, addWay(t.Context(), w.pool, w.ada, w.apple, nil))
 	}
+}
+
+// TestSignInStore_ASignInThatEndedChangesNothing: a change under way as the
+// sign-in it is made on is signed out is refused, by whatever proof, and
+// spends none.
+func TestSignInStore_ASignInThatEndedChangesNothing(t *testing.T) {
+	w := newWays(t)
+	ctx := t.Context()
+	on := w.signInAs(t, w.ada, authn.SignInGoogle, "here")
+	client, err := authnpg.NewAuthorizationCodeStore(w.pool).OpenOfSignIn(ctx, on.SignIn, "client")
+	require.NoError(t, err)
+	asked, codes := codeFor(t, "ada@example.com", near, false), authnpg.NewEmailCodeStore(w.pool)
+	require.NoError(t, codes.Issue(ctx, asked))
+	email := authn.SignInAddition{SignIn: w.mail, Address: &w.adasAddress, Verifier: w.verifier}
+	require.NoError(t, w.held.Hold(ctx, "held", authn.HeldSignIn{SignIn: w.apple, Nickname: "Ada", ReturnPath: "/console"}))
+
+	require.NoError(t, w.sessions.Delete(ctx, "here"))
+	client.SignIn = on.SignIn
+	for name, change := range map[string]func(*authn.Session) error{
+		"a proof of the app's": func(s *authn.Session) error { return w.store.Add(ctx, s, email) },
+		"a code":               func(s *authn.Session) error { return codes.Add(ctx, asked.Flow, asked.Address, s, email) },
+		"a held sign-in":       func(s *authn.Session) error { return w.held.Add(ctx, "held", s, authn.SignInAddition{SignIn: w.apple}) },
+		"a removal":            func(s *authn.Session) error { return w.store.Remove(ctx, s, authn.SignInApple) },
+	} {
+		require.ErrorIs(t, change(on), authn.ErrSessionNotFound, name)
+		require.ErrorIs(t, change(client), authn.ErrSessionNotFound, name+" on a web client's session")
+	}
+	assert.Equal(t, []authn.SignInKind{"google", "apple"}, w.kinds(t))
+	assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM password_credentials`)+
+		countRows(t, w.pool, `SELECT count(*) FROM audit_account_events`))
+
+	again := w.signInAs(t, w.ada, authn.SignInGoogle, "again")
+	require.NoError(t, codes.Add(ctx, asked.Flow, asked.Address, again, email), "control: the code was not spent")
+	require.NoError(t, w.store.Remove(ctx, again, authn.SignInApple))
+	require.NoError(t, w.held.Add(ctx, "held", again, authn.SignInAddition{SignIn: w.apple}), "nor what was held")
+}
+
+// TestHeldSignInStore_IsAddedAsItsSignInIsSignedOut: one comes before the
+// other, and neither waits for what the other holds.
+func TestHeldSignInStore_IsAddedAsItsSignInIsSignedOut(t *testing.T) {
+	w := newWays(t)
+	ctx := t.Context()
+	execSQL(t, w.pool, `DELETE FROM user_sign_ins WHERE kind = 'apple'`)
+	for range roundsAtOnce {
+		on := w.signInAs(t, w.ada, authn.SignInGoogle, "here")
+		require.NoError(t, w.held.Hold(ctx, "held", authn.HeldSignIn{SignIn: w.apple, Nickname: "Ada", ReturnPath: "/console", AddFor: on.SignIn}))
+		errs := sideBySide(
+			func() error { return w.held.Add(ctx, "held", on, authn.SignInAddition{SignIn: w.apple}) },
+			func() error { return w.sessions.Delete(ctx, "here") })
+		require.NoError(t, errs[1])
+		want := []authn.SignInKind{"google", "apple"}
+		if errs[0] != nil {
+			require.ErrorIs(t, errs[0], authn.ErrSessionNotFound)
+			want = want[:1]
+		}
+		require.Equal(t, want, w.kinds(t))
+		execSQL(t, w.pool, `DELETE FROM user_sign_ins WHERE kind = 'apple'`)
+	}
+}
+
+// TestSignInStore_FindsTheWaysOfAnAddress: a way is of the address its
+// provider verified, and an email way of its own, whatever wrote it. The
+// account's other ways and other accounts' addresses are not.
+func TestSignInStore_FindsTheWaysOfAnAddress(t *testing.T) {
+	w := newWays(t)
+	ctx := t.Context()
+	eve := grnOf("user", "eve")
+	evesAddress := authn.VerifiedAddress{Hash: addressHash(t, "eve@example.com")}
+	require.NoError(t, userpg.New(w.pool).Create(ctx, user.New(eve, "Eve")))
+	require.NoError(t, addWay(ctx, w.pool, eve, googleSignIn(t, "2"), &evesAddress))
+	kindsOf := func(a authn.VerifiedAddress) []authn.SignInKind {
+		kinds, err := w.store.KindsOf(ctx, a.Hash)
+		require.NoError(t, err)
+		return kinds
+	}
+	has := func(who grn.GRN, a authn.VerifiedAddress) bool {
+		has, err := w.store.HasAddress(ctx, who, a.Hash)
+		require.NoError(t, err)
+		return has
+	}
+	assert.Equal(t, []authn.SignInKind{"google"}, kindsOf(w.adasAddress), "her Apple way verified none")
+	assert.Empty(t, kindsOf(authn.VerifiedAddress{Hash: addressHash(t, "nobody@example.com")}))
+	assert.True(t, has(w.ada, w.adasAddress))
+	assert.False(t, has(w.ada, evesAddress))
+	assert.False(t, has(eve, w.adasAddress))
+
+	// The release before writes an email way without its address.
+	require.NoError(t, addWay(ctx, w.pool, eve, w.mail, nil))
+	assert.Equal(t, []authn.SignInKind{"email", "google"}, kindsOf(w.adasAddress))
+	assert.True(t, has(eve, w.adasAddress))
+}
+
+// TestSignedInBy_IsCarriedToWhatASignInOpens: a device that is approved on
+// a sign-in, an app that exchanges its code and a web client name the way
+// it came by.
+func TestSignedInBy_IsCarriedToWhatASignInOpens(t *testing.T) {
+	w := newWays(t)
+	ctx := t.Context()
+	w.signInAs(t, w.ada, authn.SignInGoogle, "google")
+	on := w.signInAs(t, w.ada, authn.SignInApple, "here")
+	cameBy := func(token string) authn.SignInKind {
+		s, err := w.sessions.Get(ctx, token)
+		require.NoError(t, err)
+		return s.SignedInBy
+	}
+
+	devices := authnpg.NewDeviceStore(w.pool)
+	grant, err := authn.NewDeviceGrant()
+	require.NoError(t, err)
+	require.NoError(t, devices.Issue(ctx, grant, "garam"))
+	require.NoError(t, devices.Decide(ctx, grant.UserCode, on, true))
+	tokens, err := authn.NewCLITokens(time.Now())
+	require.NoError(t, err)
+	_, err = devices.Poll(ctx, grant.DeviceCode, tokens)
+	require.NoError(t, err)
+	assert.Equal(t, authn.SignInApple, cameBy(tokens.Access))
+
+	codes := authnpg.NewAuthorizationCodeStore(w.pool)
+	require.NoError(t, codes.Issue(ctx, "here", "code", authn.AuthorizationCode{ClientID: "desktop", RedirectURI: "http://127.0.0.1/", CodeChallenge: "c", Scope: "openid"}, time.Minute))
+	spent, err := codes.Spend(ctx, "code")
+	require.NoError(t, err)
+	d := deviceOpening(t, strings.Repeat("a", 43))
+	_, err = codes.OpenDevice(ctx, spent.User, d.Client, d.Key, d.Name, spent.SignedInAt, spent.SignedInBy, d.Tokens)
+	require.NoError(t, err)
+	assert.Equal(t, authn.SignInApple, cameBy(d.Tokens.Access))
+	_, err = codes.OpenOfSignIn(ctx, on.SignIn, "client")
+	require.NoError(t, err)
+	assert.Equal(t, authn.SignInApple, cameBy("client"))
 }
 
 // TestHeldSignInStore_IsSpentOnce: what is held is used by one of several at
@@ -458,11 +584,19 @@ func TestMigration000247_KeepsTheAddressOfAnAccount(t *testing.T) {
 	execSQL(t, p, way, "apple")
 	later := addressHash(t, "ada@later.example")
 	execSQL(t, p, `UPDATE user_sign_ins SET address_hash = $1 WHERE kind = 'google'`, later[:])
-	execSQL(t, p, `INSERT INTO audit_account_events (subject_grn, change, sign_in_kind) VALUES ('ada', 'sign_in_added', 'apple')`)
+	const change = `INSERT INTO audit_account_events (subject_grn, change, sign_in_kind) VALUES ($1, 'sign_in_added', $2)`
+	ada := grnOf("user", "ada")
+	execSQL(t, p, change, ada.String(), "apple")
 
 	require.NoError(t, m.Steps(-1))
 	assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM user_sign_ins`))
 	assert.Equal(t, 1, countRows(t, p, `SELECT count(*) FROM sign_in_addresses WHERE address_hash = $1`, later[:]))
 	require.NoError(t, m.Migrate(247))
 	assert.Equal(t, 1, countRows(t, p, kept, later[:]))
+	// The way down left the change without its kind, so it tells nothing.
+	execSQL(t, p, change, ada.String(), "google")
+	told, err := authnpg.NewSignInStore(p).Changes(t.Context(), ada)
+	require.NoError(t, err)
+	require.Len(t, told, 1)
+	assert.Equal(t, authn.SignInGoogle, told[0].Kind)
 }

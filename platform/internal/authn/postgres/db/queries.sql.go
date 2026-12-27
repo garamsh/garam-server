@@ -1234,6 +1234,20 @@ func (q *Queries) LockPassword(ctx context.Context, userGrn string) error {
 	return err
 }
 
+const lockSignIn = `-- name: LockSignIn :one
+SELECT id FROM sessions WHERE id = $1 FOR KEY SHARE
+`
+
+// Holds the sign-in a change is made on, so one that ends meanwhile
+// changes nothing. It is locked after the account and before what goes
+// with it, as signing out takes them.
+func (q *Queries) LockSignIn(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockSignIn, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const openSessionOfSignIn = `-- name: OpenSessionOfSignIn :one
 INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_from)
 SELECT $1, s.user_grn, $2, s.expires_at, s.id
@@ -1422,24 +1436,18 @@ func (q *Queries) RecordSignInAddress(ctx context.Context, arg RecordSignInAddre
 }
 
 const recordSignInChange = `-- name: RecordSignInChange :exec
-INSERT INTO audit_account_events (subject_grn, change, sign_in_kind, by_sign_in)
-VALUES ($1, $2, $3::text, $4::uuid)
+INSERT INTO audit_account_events (subject_grn, change, sign_in_kind)
+VALUES ($1, $2, $3::text)
 `
 
 type RecordSignInChangeParams struct {
 	SubjectGrn string
 	Change     string
 	Kind       string
-	BySignIn   pgtype.UUID
 }
 
 func (q *Queries) RecordSignInChange(ctx context.Context, arg RecordSignInChangeParams) error {
-	_, err := q.db.Exec(ctx, recordSignInChange,
-		arg.SubjectGrn,
-		arg.Change,
-		arg.Kind,
-		arg.BySignIn,
-	)
+	_, err := q.db.Exec(ctx, recordSignInChange, arg.SubjectGrn, arg.Change, arg.Kind)
 	return err
 }
 
@@ -1641,13 +1649,12 @@ func (q *Queries) RevokeUserSession(ctx context.Context, arg RevokeUserSessionPa
 const signInChanges = `-- name: SignInChanges :many
 SELECT change, sign_in_kind::text AS kind, recorded_at FROM audit_account_events
 WHERE subject_grn = $1 AND change IN ('sign_in_added', 'sign_in_removed')
-  AND by_sign_in IS DISTINCT FROM $2::uuid AND recorded_at > now() - make_interval(secs => $3::float8)
+  AND sign_in_kind IS NOT NULL AND recorded_at > now() - make_interval(secs => $2::float8)
 ORDER BY recorded_at DESC, id DESC
 `
 
 type SignInChangesParams struct {
 	SubjectGrn    string
-	NotBy         pgtype.UUID
 	WithinSeconds float64
 }
 
@@ -1657,10 +1664,10 @@ type SignInChangesRow struct {
 	RecordedAt pgtype.Timestamptz
 }
 
-// The changes to an account's ways to sign in that other sign-ins than the
-// one given made, the newest first.
+// The changes to an account's ways to sign in, the newest first. One that
+// 000247's way down left without its kind names no way.
 func (q *Queries) SignInChanges(ctx context.Context, arg SignInChangesParams) ([]SignInChangesRow, error) {
-	rows, err := q.db.Query(ctx, signInChanges, arg.SubjectGrn, arg.NotBy, arg.WithinSeconds)
+	rows, err := q.db.Query(ctx, signInChanges, arg.SubjectGrn, arg.WithinSeconds)
 	if err != nil {
 		return nil, err
 	}

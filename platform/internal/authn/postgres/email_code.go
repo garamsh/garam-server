@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -114,6 +115,13 @@ func (s *EmailCodeStore) reset(ctx context.Context, flow authn.EmailFlow, addres
 		if err := q.LockPassword(ctx, user); err != nil {
 			return pgxerr.Classify(err, "lock password", nil, nil)
 		}
+		ways, err := q.ListSignIns(ctx, user)
+		if err != nil {
+			return pgxerr.Classify(err, "list sign-ins", nil, nil)
+		}
+		if err := authn.CheckReset(accountSignIns(ways), time.Now()); err != nil {
+			return err
+		}
 		reset, err := q.ResetPassword(ctx, db.ResetPasswordParams{UserGrn: user, Verifier: string(fresh)})
 		if err != nil {
 			return pgxerr.Classify(err, "reset password", nil, nil)
@@ -128,7 +136,12 @@ func (s *EmailCodeStore) reset(ctx context.Context, flow authn.EmailFlow, addres
 // Add implements authn.EmailCodeStore.
 func (s *EmailCodeStore) Add(ctx context.Context, flow authn.EmailFlow, address mail.Address, on *authn.Session,
 	a authn.SignInAddition) error {
-	err := s.spend(ctx, flow, address, "add an address", func(_ pgx.Tx, q *db.Queries) error { return addSignIn(ctx, q, on, a) })
+	err := s.spend(ctx, flow, address, "add an address", func(_ pgx.Tx, q *db.Queries) error {
+		if err := lockForChange(ctx, q, on); err != nil {
+			return err
+		}
+		return addSignIn(ctx, q, on.User, a)
+	})
 	if errorx.KindOf(err) != errorx.KindUnknown {
 		return err
 	}

@@ -12,12 +12,13 @@ import (
 )
 
 // SignInChangeTold is how long a change to an account's ways to sign in
-// is told on its other sign-ins.
+// is told on its sign-ins.
 const SignInChangeTold = 30 * 24 * time.Hour
 
 // WayTrusted is how long an account has a way before a sign-in by it takes
-// off one that was there first (garam ADR-0462 decision 7): long enough
-// for who owns the account to see that it was added.
+// off one that was there first, and an address before a code mailed to it
+// replaces the password of an older username (garam ADR-0462 decisions 6
+// and 7): long enough for who owns the account to see that it was added.
 const WayTrusted = 7 * 24 * time.Hour
 
 // The reasons of the refusals below.
@@ -49,6 +50,10 @@ var (
 	// that was added after it, within WayTrusted.
 	ErrWayAddedRecently = errorx.NewWithReason(errorx.KindPermissionDenied,
 		errorx.Reason{Code: ReasonWayAddedRecently}, "the way you signed in by takes off the ones before it seven days after it was added")
+	// ErrAddressAddedRecently refuses replacing the password a username had
+	// before the account got its address, within WayTrusted of that.
+	ErrAddressAddedRecently = errorx.NewWithReason(errorx.KindPermissionDenied,
+		errorx.Reason{Code: ReasonWayAddedRecently}, "this address replaces the username's password seven days after it was added")
 	// ErrChangeSignInAgain refuses a change to a sign-in older than
 	// user.FreshSignIn.
 	ErrChangeSignInAgain = errorx.NewWithReason(errorx.KindPermissionDenied,
@@ -116,6 +121,25 @@ func CheckRemoval(ways []AccountSignIn, by, off SignInKind, now time.Time) error
 	return nil
 }
 
+// CheckReset answers why a code mailed to the address of an account does
+// not replace its password, as its ways are at now, or nil. The address
+// shares it with a username, so one just added would change the older way.
+func CheckReset(ways []AccountSignIn, now time.Time) error {
+	added := func(kind SignInKind) (time.Time, bool) {
+		i := slices.IndexFunc(ways, func(w AccountSignIn) bool { return w.Kind == kind })
+		if i < 0 {
+			return time.Time{}, false
+		}
+		return ways[i].AddedAt, true
+	}
+	address, _ := added(SignInEmail)
+	username, has := added(SignInUsername)
+	if has && username.Before(address) && now.Sub(address) < WayTrusted {
+		return ErrAddressAddedRecently
+	}
+	return nil
+}
+
 // VerifiedAddress is an address whose mailbox a way to sign in proved.
 type VerifiedAddress struct {
 	Hash mail.Hash
@@ -134,15 +158,17 @@ type signInChanges interface {
 	List(ctx context.Context, who grn.GRN) ([]AccountSignIn, error)
 	// Add adds a to the account of on and records it. It ends no sign-in.
 	// It answers ErrWayElsewhere, ErrWayExists, ErrPasswordNeeded,
-	// ErrPasswordKept or user.ErrAccountClosing, and has changed nothing.
+	// ErrPasswordKept, user.ErrAccountClosing, or ErrSessionNotFound where
+	// the sign-in of on ended meanwhile, and has changed nothing.
 	Add(ctx context.Context, on *Session, a SignInAddition) error
 	// Remove takes kind off the account of on, erases a password nothing
 	// asks for any more, ends every sign-in that came by it or by a way
 	// that is not known, which on is neither of, and records it. It answers what
-	// CheckRemoval does, or user.ErrAccountClosing, and has changed
-	// nothing. Of two at once the second sees what the first left.
+	// CheckRemoval does, or user.ErrAccountClosing or ErrSessionNotFound as
+	// Add does, and has changed nothing. Of two at once the second sees what
+	// the first left.
 	Remove(ctx context.Context, on *Session, kind SignInKind) error
-	// Changes answers the changes of who's within SignInChangeTold that
-	// other sign-ins than notOn made, the newest first.
-	Changes(ctx context.Context, who grn.GRN, notOn string) ([]SignInChange, error)
+	// Changes answers the changes of who's within SignInChangeTold, the
+	// newest first.
+	Changes(ctx context.Context, who grn.GRN) ([]SignInChange, error)
 }

@@ -181,6 +181,12 @@ SELECT EXISTS (SELECT 1 FROM user_sign_ins WHERE user_grn = @user_grn
 -- name: LockAccount :one
 SELECT (deletion_requested_at IS NOT NULL)::boolean AS closing FROM users WHERE grn = $1 FOR NO KEY UPDATE;
 
+-- Holds the sign-in a change is made on, so one that ends meanwhile
+-- changes nothing. It is locked after the account and before what goes
+-- with it, as signing out takes them.
+-- name: LockSignIn :one
+SELECT id FROM sessions WHERE id = $1 FOR KEY SHARE;
+
 -- name: SignInOwner :one
 SELECT user_grn FROM user_sign_ins WHERE kind = @kind AND value_hash = @value_hash;
 
@@ -215,15 +221,15 @@ WHERE user_grn = @user_grn AND signed_in_from IS NULL
 DELETE FROM preview_sessions WHERE user_grn = $1;
 
 -- name: RecordSignInChange :exec
-INSERT INTO audit_account_events (subject_grn, change, sign_in_kind, by_sign_in)
-VALUES (@subject_grn, @change, @kind::text, @by_sign_in::uuid);
+INSERT INTO audit_account_events (subject_grn, change, sign_in_kind)
+VALUES (@subject_grn, @change, @kind::text);
 
--- The changes to an account's ways to sign in that other sign-ins than the
--- one given made, the newest first.
+-- The changes to an account's ways to sign in, the newest first. One that
+-- 000247's way down left without its kind names no way.
 -- name: SignInChanges :many
 SELECT change, sign_in_kind::text AS kind, recorded_at FROM audit_account_events
 WHERE subject_grn = @subject_grn AND change IN ('sign_in_added', 'sign_in_removed')
-  AND by_sign_in IS DISTINCT FROM @not_by::uuid AND recorded_at > now() - make_interval(secs => @within_seconds::float8)
+  AND sign_in_kind IS NOT NULL AND recorded_at > now() - make_interval(secs => @within_seconds::float8)
 ORDER BY recorded_at DESC, id DESC;
 
 -- name: PruneHeldSignIns :exec

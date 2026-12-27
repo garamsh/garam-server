@@ -100,7 +100,16 @@ func (s *HeldSignInStore) SignIn(ctx context.Context, token string, open authn.O
 
 // Add implements authn.HeldSignInStore.
 func (s *HeldSignInStore) Add(ctx context.Context, token string, on *authn.Session, a authn.SignInAddition) error {
-	return s.spend(ctx, token, "add a held sign-in", func(_ pgx.Tx, q *db.Queries) error { return addSignIn(ctx, q, on, a) })
+	return inTx(ctx, s.pool, "add a held sign-in", func(_ pgx.Tx, q *db.Queries) error {
+		// Before what is held, which signing out takes after the sign-in.
+		if err := lockForChange(ctx, q, on); err != nil {
+			return err
+		}
+		if err := spendHeld(ctx, q, token); err != nil {
+			return err
+		}
+		return addSignIn(ctx, q, on.User, a)
+	})
 }
 
 // spend does what a held sign-in allows in the transaction that spends it.
@@ -108,14 +117,18 @@ func (s *HeldSignInStore) spend(ctx context.Context, token, op string, do func(p
 	// A sign-in that ends takes what was held for it, and may wait for this.
 	return again(func() error {
 		return inTx(ctx, s.pool, op, func(tx pgx.Tx, q *db.Queries) error {
-			spent, err := q.SpendHeldSignIn(ctx, heldHash(token))
-			if err != nil {
+			if err := spendHeld(ctx, q, token); err != nil {
 				return err
-			}
-			if spent == 0 {
-				return authn.ErrHeldSignInNotFound
 			}
 			return do(tx, q)
 		})
 	})
+}
+
+func spendHeld(ctx context.Context, q *db.Queries, token string) error {
+	spent, err := q.SpendHeldSignIn(ctx, heldHash(token))
+	if err == nil && spent == 0 {
+		err = authn.ErrHeldSignInNotFound
+	}
+	return err
 }

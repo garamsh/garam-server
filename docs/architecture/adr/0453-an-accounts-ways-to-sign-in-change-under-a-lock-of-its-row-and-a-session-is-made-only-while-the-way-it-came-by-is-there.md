@@ -31,6 +31,13 @@ out, and the older one writes the rows it knows.
    Asking for a deletion locks the same row, so an account that is being
    deleted is refused under it. The lock is not `FOR UPDATE`: that one
    would hold up every write that names the account in a foreign key.
+   - The row of the sign-in the change is made on is held next, `FOR KEY
+     SHARE`, and a change whose sign-in ended meanwhile is refused.
+   - What proves an addition is spent after both. Signing out takes the
+     sign-in's row and then what was held for it, so the two never wait
+     for each other.
+   - A mailed code replaces a password under the lock of the password,
+     and reads there whether the address may (`authn.CheckReset`).
 2. **A session holds its way as it is written.** `sessions.signed_in_by`
    names the kind. The statement that writes the row reads the way `FOR
    KEY SHARE` and writes nothing where it is gone, and so does the one
@@ -67,9 +74,9 @@ out, and the older one writes the rows it knows.
    tokens and bound to the session's row. A deployment without that key
    keeps none, and the person is told to end the access themselves.
 9. **A change is told from the account's audit events.** The row names
-   the kind and the sign-in it was made on, and every other sign-in is
-   told of it for thirty days, by the time of the change and not by the
-   row's number, which would count what garam records.
+   the kind, and every sign-in is told of it for thirty days, by the
+   time of the change and not by the row's number, which would count
+   what garam records.
 
 ## Consequences
 

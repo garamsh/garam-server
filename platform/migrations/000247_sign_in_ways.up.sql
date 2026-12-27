@@ -68,8 +68,6 @@ ALTER TABLE audit_account_events
         CHECK (change IN ('password_changed', 'password_reset', 'deletion_requested', 'deletion_cancelled', 'deleted',
                           'sign_in_added', 'sign_in_removed')),
     ADD COLUMN sign_in_kind text,
-    -- The sign-in the change was made on, which is not told of it.
-    ADD COLUMN by_sign_in   uuid,
     -- An event the way down left without its kind stays as it is.
     ADD CONSTRAINT audit_account_events_sign_in_is_named
         CHECK ((change IN ('sign_in_added', 'sign_in_removed')) = (sign_in_kind IS NOT NULL)) NOT VALID;

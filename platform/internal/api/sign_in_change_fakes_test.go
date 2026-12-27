@@ -12,10 +12,9 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// fakeSignInChange is a change to a way and who made it on which sign-in.
+// fakeSignInChange is a change to a way of who's account.
 type fakeSignInChange struct {
 	who grn.GRN
-	on  string
 	authn.SignInChange
 }
 
@@ -43,29 +42,28 @@ func (s *fakeSignInStore) RecordAddress(_ context.Context, w authn.SignIn, addre
 func (s *fakeSignInStore) KindsOf(_ context.Context, address mail.Hash) ([]authn.SignInKind, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	owners := map[grn.GRN]bool{}
-	for key, kept := range s.addresses {
-		if g, ok := s.held[key]; ok && kept != nil && kept.Hash == address {
-			owners[g] = true
-		}
-	}
 	var out []authn.SignInKind
-	for _, kind := range []authn.SignInKind{authn.SignInApple, authn.SignInEmail, authn.SignInGoogle, authn.SignInUsername} {
-		for key, g := range s.held {
-			if owners[g] && kindOfKey(key) == kind {
-				out = append(out, kind)
-				break
-			}
+	for key := range s.held {
+		if s.hasAddress(key, address) {
+			out = append(out, kindOfKey(key))
 		}
 	}
-	return out, nil
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// hasAddress reports whether a way verified address or, by email, is it.
+func (s *fakeSignInStore) hasAddress(key string, address mail.Hash) bool {
+	kept := s.addresses[key]
+	return kept != nil && kept.Hash == address ||
+		key == signInKey(authn.SignIn{Kind: authn.SignInEmail, Hash: address})
 }
 
 func (s *fakeSignInStore) HasAddress(_ context.Context, who grn.GRN, address mail.Hash) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for key, kept := range s.addresses {
-		if s.held[key] == who && kept != nil && kept.Hash == address {
+	for key, g := range s.held {
+		if g == who && s.hasAddress(key, address) {
 			return true, nil
 		}
 	}
@@ -144,16 +142,16 @@ func (s *fakeSignInStore) Remove(ctx context.Context, on *authn.Session, kind au
 }
 
 func (s *fakeSignInStore) changed(on *authn.Session, kind authn.SignInKind, added bool) {
-	s.changes = append(s.changes, fakeSignInChange{who: on.User, on: on.SignIn,
+	s.changes = append(s.changes, fakeSignInChange{who: on.User,
 		SignInChange: authn.SignInChange{Kind: kind, Added: added, At: wayAddedAt.Add(time.Duration(len(s.changes)) * time.Hour)}})
 }
 
-func (s *fakeSignInStore) Changes(_ context.Context, who grn.GRN, notOn string) ([]authn.SignInChange, error) {
+func (s *fakeSignInStore) Changes(_ context.Context, who grn.GRN) ([]authn.SignInChange, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []authn.SignInChange
 	for _, c := range slices.Backward(s.changes) {
-		if c.who == who && c.on != notOn {
+		if c.who == who {
 			out = append(out, c.SignInChange)
 		}
 	}

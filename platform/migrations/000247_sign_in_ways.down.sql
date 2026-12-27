@@ -3,7 +3,6 @@ SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE audit_account_events
     DROP CONSTRAINT audit_account_events_sign_in_is_named,
-    DROP COLUMN by_sign_in,
     DROP COLUMN sign_in_kind,
     DROP CONSTRAINT audit_account_events_change_check,
     ADD CONSTRAINT audit_account_events_change_check

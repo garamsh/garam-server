@@ -176,13 +176,13 @@ mailed code replaced it (garam ADR-0421). So are asking for the
 account's deletion, `deletion_requested`, and taking it back,
 `deletion_cancelled` (garam ADR-0420), and adding a way to sign in and
 taking one off, `sign_in_added` and `sign_in_removed`, with the kind of
-the way and the sign-in it was made on (garam ADR-0462). Erasing the
+the way (garam ADR-0462). Erasing the
 account deletes these rows and leaves one, `deleted`, by which an
 account is erased again where a backup brings it back
 ([deployment-needs.md](./deployment-needs.md) §Restoring a backup). A
 row is written in the transaction of the change: the account and what
 changed, never a password or a verifier. It names no organization.
-`GET /v1/me` tells the account's other sign-ins of the last two for thirty
+`GET /v1/me` tells the account's sign-ins of the last two for thirty
 days, and no route reads the rest yet
 ([ADR-0378](./adr/0378-a-person-changes-their-own-password-from-a-browser-session-and-every-other-sign-in-ends.md)).
 

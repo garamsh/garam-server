@@ -190,7 +190,7 @@ func (s *Server) useCode(r *http.Request, v verification, code string,
 	u, err := do(r.Context(), v, open)
 	var elsewhere *authn.ErrAccountElsewhere
 	if err != nil && (errors.As(err, &elsewhere) || errors.Is(err, authn.ErrAccountExists) || errors.Is(err, authn.ErrAccountAbsent) ||
-		errors.Is(err, user.ErrAccountErasing)) {
+		errors.Is(err, authn.ErrAddressAddedRecently) || errors.Is(err, user.ErrAccountErasing)) {
 		s.giveBackTry(r, v.flow)
 	}
 	return u, err
@@ -281,7 +281,7 @@ func (s *Server) signUpWithEmail(ctx context.Context, v verification,
 // resetPassword replaces the password of the account v's address has and
 // makes the session of open, or answers authn.ErrAccountAbsent, or
 // *authn.ErrAccountElsewhere where the accounts that have the address have
-// no password for it.
+// no password for it, or authn.ErrAddressAddedRecently.
 func (s *Server) resetPassword(ctx context.Context, v verification,
 	open func(grn.GRN) authn.Opening) (*user.User, error) {
 	u, err := s.accountToOpen(ctx, authn.EmailSignIn(v.address))
@@ -292,6 +292,14 @@ func (s *Server) resetPassword(ctx context.Context, v verification,
 		return nil, authn.ErrAccountAbsent
 	}
 	if err != nil {
+		return nil, err
+	}
+	// Before the verifier is derived, as in signUpWithEmail. Reset decides.
+	ways, err := s.signIns.List(ctx, u.GRN)
+	if err != nil {
+		return nil, err
+	}
+	if err := authn.CheckReset(ways, time.Now()); err != nil {
 		return nil, err
 	}
 	fresh, err := authn.NewVerifier(v.password)

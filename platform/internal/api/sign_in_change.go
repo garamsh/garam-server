@@ -221,16 +221,29 @@ func (s *Server) addEmail(r *http.Request, current signedIn, body apigen.EmailAd
 	}
 	a := authn.SignInAddition{SignIn: authn.EmailSignIn(address),
 		Address: &authn.VerifiedAddress{Hash: mail.HashOf(address), Vouched: true}}
-	if password != "" {
-		if a.Verifier, err = authn.NewVerifier(password); err != nil {
-			return err
-		}
-	}
-	err = s.emailSignUp.Codes.Add(r.Context(), flow, address, current.session, a)
+	err = s.addProvenEmail(r.Context(), current.session, flow, address, a, password)
 	if err != nil && !errors.Is(err, authn.ErrCodeRejected) {
 		s.giveBackTry(r, flow)
 	}
 	return err
+}
+
+func (s *Server) addProvenEmail(ctx context.Context, on *authn.Session, flow authn.EmailFlow, address mail.Address,
+	a authn.SignInAddition, password authn.Password) error {
+	// Looked for before the verifier is derived, as signUpWithEmail does.
+	switch _, err := s.signIns.Find(ctx, a.SignIn); {
+	case err == nil:
+		return authn.ErrWayElsewhere
+	case !errors.Is(err, authn.ErrSignInNotFound):
+		return err
+	}
+	if password != "" {
+		var err error
+		if a.Verifier, err = authn.NewVerifier(password); err != nil {
+			return err
+		}
+	}
+	return s.emailSignUp.Codes.Add(ctx, flow, address, on, a)
 }
 
 // passwordToAdd answers the password an address added to who's account
@@ -269,12 +282,12 @@ func (s *Server) RemoveMySignIn(w http.ResponseWriter, r *http.Request, kind api
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// signInChanges is what a sign-in is told of the ways of its account.
-func (s *Server) signInChanges(ctx context.Context, current signedIn) (*[]apigen.SignInChange, error) {
+// signInChanges is what the sign-ins of who's account are told of its ways.
+func (s *Server) signInChanges(ctx context.Context, who grn.GRN) (*[]apigen.SignInChange, error) {
 	if s.signIns == nil {
 		return nil, nil
 	}
-	changes, err := s.signIns.Changes(ctx, current.user.GRN, current.session.SignIn)
+	changes, err := s.signIns.Changes(ctx, who)
 	if err != nil || len(changes) == 0 {
 		return nil, err
 	}

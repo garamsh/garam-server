@@ -117,8 +117,12 @@ ADR-0421). Elsewhere both routes answer 409 `mail_unconfigured`.
   `nickname` it makes the account; without, it replaces the password. A
   right code for the wrong one of the two answers `account_exists` or
   `account_absent`, and one for an address that only accounts of another
-  kind have answers `account_elsewhere` with the kinds. Each gives the
-  try back and changes nothing.
+  kind have answers `account_elsewhere` with the kinds. An address added
+  less than `authn.WayTrusted` ago, seven days, to an account that had a
+  username before it answers `way_added_recently` for a password to
+  replace, since the username signs in with it too
+  (`authn.CheckReset`, garam ADR-0462 decision 6). Each gives the try
+  back and changes nothing.
 - **One transaction** spends every code of the address, writes the
   account or the password, ends every other sign-in, approved device and
   preview session of the account, forgets the browsers known for it,
@@ -208,13 +212,14 @@ kind at most.
   theirs is there for `authn.WayTrusted`, seven days. The last of email
   and username takes the password with it.
 - **Both hold the account's row** while they decide and write, so of two
-  at once the second sees what the first left.
+  at once the second sees what the first left. They hold the sign-in
+  they are made on as well, and are refused where it ended meanwhile.
 - **A session names the way it came by** (`sessions.signed_in_by`), and
   an approved device too. Each is written only while the account has the
   way. Taking it off ends them, with those that name none and every
   preview session. Adding ends nothing.
-- **Every other sign-in is told**: `GET /v1/me` carries `signInChanges`,
-  the changes of thirty days that this sign-in did not make
+- **Every sign-in is told**, the one that made the change too: `GET
+  /v1/me` carries `signInChanges`, the changes of thirty days
   ([audit.md](./audit.md) §A person's own account).
 - **The address at hand is mailed too.** The browser keeps the address
   its person signed in with for ten minutes in `garam_sign_in_address`,
