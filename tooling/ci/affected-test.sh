@@ -37,7 +37,7 @@ printf 'module example.com/app\n\ngo 1.27\n\nrequire example.com/lib v0.0.0\n' >
 printf '{\n  "name": "web",\n  "private": true\n}\n' >"$repo/web/package.json"
 printf 'ci:\nsuites:\nsuites-parts:\n\t@echo suites db-up\n' >"$repo/lib/Makefile"
 printf 'ci:\n' >"$repo/app/Makefile"
-printf 'ci:\nsuites:\nsuites-parts:\n\t@echo part-1of2 db-up backend-up\n\t@echo part-2of2 db-up backend-up\n' >"$repo/web/Makefile"
+printf 'ci:\nshards-check:\nsuites:\nsuites-parts:\n\t@echo part-1of2 db-up backend-up\n\t@echo part-2of2 db-up backend-up\n' >"$repo/web/Makefile"
 printf 'ci:\n' >"$repo/tooling/Makefile"
 printf 'package lib\n' >"$repo/lib/lib.go"
 printf 'package main\n' >"$repo/app/main.go"
