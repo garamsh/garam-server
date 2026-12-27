@@ -52,7 +52,11 @@ export function SignInWays({
         <ProfileLine
           key={way.kind}
           mark={<WayIcon kind={way.kind} />}
-          name={t(wayName(way.kind) ?? "shell.ways.other")}
+          name={t(
+            way.kind === "email" && hasPassword
+              ? "console.ways.emailPassword"
+              : (wayName(way.kind) ?? "shell.ways.other"),
+          )}
           detail={<AddedOn at={way.addedAt} />}
         >
           {hasPassword && (way.kind === "email" || way.kind === "username") && (

@@ -194,6 +194,22 @@ describe("how the person signs in", () => {
     ]);
   });
 
+  it("says an email way with a password is both", async () => {
+    server.use(
+      ways("email"),
+      http.get(`${API_URL}/v1/me`, () =>
+        HttpResponse.json({
+          grn: "grn:root/iam/user/local-alice",
+          nickname: "alice",
+          hasPassword: true,
+        }),
+      ),
+    );
+    await renderProfile();
+
+    expect(within(block()).getByText("Email and password")).toBeInTheDocument();
+  });
+
   it("offers to disconnect nothing where there is one way", async () => {
     await renderProfile();
 

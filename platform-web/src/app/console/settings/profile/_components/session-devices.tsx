@@ -41,7 +41,7 @@ export function SessionDevices({ sessions }: { sessions: Session[] }) {
     const name = sessionName(t, session);
     return {
       id: session.id,
-      kind: session.kind === "cli" ? "terminal" : "browser",
+      kind: session.kind === "cli" ? "terminal" : "computer",
       name,
       current: session.current,
       detail: <SignedInOn at={session.createdAt} locale={locale} />,
