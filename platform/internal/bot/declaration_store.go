@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam/lib/grn"
@@ -20,8 +21,11 @@ type DeclarationStore interface {
 	// is ErrDeclarationTaken, a tombstoned one ErrDeclarationTombstoned,
 	// an object another live declaration of g names
 	// ErrDeclaredObjectTaken, and one g's latest report shows held by a
-	// cluster-owned object ErrDeclaredObjectHeld.
-	Declare(ctx context.Context, g grn.GRN, id string, object DeclaredObject) (Declaration, bool, error)
+	// cluster-owned object ErrDeclaredObjectHeld. Each of admits is asked,
+	// in the write's own transaction, of the object id holds, nil for a
+	// new one, and the first that refuses refuses the write.
+	Declare(ctx context.Context, g grn.GRN, id string, object DeclaredObject,
+		admits ...func(held json.RawMessage) error) (Declaration, bool, error)
 	// Tombstone deletes g's live declaration id by a change at its next
 	// generation, or answers ErrDeclarationNotFound.
 	Tombstone(ctx context.Context, g grn.GRN, id string) (Declaration, error)

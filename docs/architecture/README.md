@@ -3267,7 +3267,8 @@ ADRs:
   and the service it reaches, and rewrites the declarations it holds
   once; supersedes 0207 in part; accepted, built in part: the rewrite,
   the release gate, the report and the organization's setting and its
-  hand-out (decisions 1, 2, 3, 4 and 6) without the console's screens
+  hand-out (decisions 1, 2, 3, 4 and 6) without the console's screens;
+  superseded in part by 0445
 - [0432](./adr/0432-a-release-is-vh-m-l-most-releases-raise-l-and-only-the-highest-is-latest.md)
   — a release is `vH.M.L`, before it `vH.M.L-dev.N` or `vH.M.L-rc.N`;
   most releases raise L; only the highest is latest; no development
@@ -3311,3 +3312,7 @@ ADRs:
   language they name, beside the unprefixed addresses, which follow the
   browser and are `x-default`; every address is its own canonical;
   amends 0361; accepted, built
+- [0445](./adr/0445-a-listed-organizations-bot-keeps-the-unlisted-entries-its-declaration-already-held.md)
+  — a `listed` organization's bot keeps the unlisted tools and services
+  its declaration already held, and only a new or changed one is
+  refused; supersedes 0431 in part; accepted, built

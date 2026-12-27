@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -44,8 +45,10 @@ func identifierHeld(err error) bool {
 var _ bot.DeclarationStore = (*Store)(nil)
 
 // Declare places object on g under id in one transaction holding g's
-// row.
-func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.DeclaredObject) (bot.Declaration, bool, error) {
+// row. Each of admits is asked of the object id holds there, nil for a
+// new one, and the first that refuses refuses the write.
+func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.DeclaredObject,
+	admits ...func(held json.RawMessage) error) (bot.Declaration, bool, error) {
 	var (
 		out     bot.Declaration
 		created bool
@@ -88,6 +91,15 @@ func (s *Store) Declare(ctx context.Context, g grn.GRN, id string, object bot.De
 			created = true
 		default:
 			return pgxerr.Classify(err, "get declaration", nil, nil)
+		}
+		var was json.RawMessage
+		if !created {
+			was = current.Object
+		}
+		for _, admit := range admits {
+			if err := admit(was); err != nil {
+				return err
+			}
 		}
 		held, err := q.ReportHolds(ctx, db.ReportHoldsParams{InstanceGrn: g.String(),
 			Kind: object.Kind(), Namespace: object.Namespace(), Name: object.Name()})

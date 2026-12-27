@@ -21,7 +21,7 @@ func current(place grn.GRN) releaseOf {
 func TestWritesBesideADeclaration_AreHeldToTheDeclarationsRelease(t *testing.T) {
 	g := grn.New("acme", "instance", "place-1")
 	store := &heldDeclarations{held: map[string]bot.Declaration{}}
-	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", []byte(aBot))
+	_, _, err := bot.Declare(t.Context(), store, nil, g, "reviewer", []byte(aBot), bot.Reach{})
 	require.NoError(t, err)
 	writes := map[string]func(bot.DefinitionsReleases) error{
 		"start": func(r bot.DefinitionsReleases) error {
