@@ -139,7 +139,7 @@ func (s *Service) Send(ctx context.Context, owner grn.GRN, from remote.Hash, env
 			return err
 		}
 		// An ended one leaves its head too, so this is asked first.
-		if sealed.Class == remote.ClassKept && box.EndedHeads > maxEndedHeadBytes {
+		if box.EndedHeads > maxEndedHeadBytes {
 			return ErrBoxFull
 		}
 		// No ciphertext of an ended one is kept, so it takes no room.
