@@ -139,6 +139,10 @@ procedure.
 - **A release tag is cut only on a commit `main` holds.** `release.yml`
   publishes whatever commit a `v*` tag names, so a tag on a commit only
   `dev` holds releases what the gate never passed.
+- **A tag on a commit with no run of the whole set needs one by hand**:
+  one that shared a `dev` run with later merges or changed `docs/`
+  alone. Push the tag, run `gh workflow run ci.yml --ref <tag>`, and
+  re-run the release once they pass.
 - **A failed run is fixed on `dev`, not on the promotion PR.** No commit
   is pushed to the promotion PR and `main` does not move around it. An
   ordinary PR into `dev` carries the fix; its merge moves the promotion
