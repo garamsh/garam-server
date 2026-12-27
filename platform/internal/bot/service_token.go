@@ -85,6 +85,9 @@ func (s *service) MintServiceToken(ctx context.Context, exchange ServiceExchange
 	if err := s.serviceTokenLimit.Check(held.Bot.String()); err != nil {
 		return nil, err
 	}
+	if err := s.refuseSwitchedOff(ctx, held.Bot); err != nil {
+		return nil, err
+	}
 	if err := exchange.SpendProof(ctx); err != nil {
 		return nil, err
 	}
