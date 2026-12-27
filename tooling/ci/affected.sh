@@ -223,6 +223,7 @@ sensitive() {
 	*draftkey* | *appkey* | *orgkey* | *runtimekey* | *apikey* | *privatekey* | *signingkey* | *servicekey* | *operatorkey* | \
 	 *crypt* | *seal* | *cert* | *redact*) return 0 ;;
 	*permission* | *access* | *approv* | *grant* | *policy* | *rbac* | *invitation*) return 0 ;;
+	*/internal/device/*) return 0 ;;
 	# Isolation.
 	*sandbox* | *isolat* | *egress* | *capab* | *dockerfile* | *dockerignore* | */workload/* | */operator/*) return 0 ;;
 	esac
