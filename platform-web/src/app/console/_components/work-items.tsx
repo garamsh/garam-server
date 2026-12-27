@@ -11,6 +11,7 @@ import type { WorkItem, WorkState } from "@/features/orgs";
 import { Time } from "@/components/time";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 import { Button } from "@garam/design/ui/button";
 import { Input } from "@garam/design/ui/input";
 import { Label } from "@garam/design/ui/label";
@@ -92,7 +93,10 @@ export function WorkItems({
 function MoveItem({ org, item }: { org: string; item: WorkItem }) {
   const t = useTranslator();
   const hydrated = useHydrated();
-  const [state, action, pending] = useActionState(changeWorkItem, initialState);
+  const [state, action, pending] = useActionState(
+    refuseUnsent(changeWorkItem),
+    initialState,
+  );
   return (
     <form action={action} className="flex shrink-0 items-center gap-1">
       <input type="hidden" name="org" value={org} />
@@ -123,7 +127,10 @@ function GiveWork({ org, assignee }: { org: string; assignee: string }) {
   const t = useTranslator();
   const hydrated = useHydrated();
   const form = useRef<HTMLFormElement>(null);
-  const [state, action, pending] = useActionState(giveWork, initialState);
+  const [state, action, pending] = useActionState(
+    refuseUnsent(giveWork),
+    initialState,
+  );
   useEffect(() => {
     if (state.status === "done") form.current?.reset();
   }, [state]);

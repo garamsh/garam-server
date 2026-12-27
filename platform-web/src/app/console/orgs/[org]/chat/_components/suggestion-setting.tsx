@@ -4,6 +4,7 @@ import { useId, useOptimistic, useState, useTransition } from "react";
 
 import { setChatSettings } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { orRefusal } from "@/lib/unsent-action";
 
 /**
  * Whether the bot's answers to the caller come with what they might say
@@ -29,9 +30,8 @@ export function SuggestionSetting({
     startTransition(async () => {
       show(next);
       setFailure(undefined);
-      const answer = await setChatSettings(
-        { org, with: grn },
-        { suggest: next },
+      const answer = await orRefusal(
+        setChatSettings({ org, with: grn }, { suggest: next }),
       );
       if (answer.status === "error") setFailure(answer.message);
     });

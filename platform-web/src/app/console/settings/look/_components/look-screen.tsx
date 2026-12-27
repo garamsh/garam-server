@@ -7,6 +7,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { LOCALE_SYSTEM } from "@/lib/locale";
 import { readLocaleChoice } from "@/lib/locale-client";
 import { setLocale } from "@/lib/set-locale";
+import { orElse } from "@/lib/unsent-action";
 
 // The cookie is read again when the page is drawn anew.
 const never = () => () => {};
@@ -28,7 +29,7 @@ export function LookScreen() {
       language={chosen ?? stored}
       chooseLanguage={(language) => {
         setChosen(language);
-        start(() => setLocale(language));
+        start(() => orElse(setLocale(language), undefined));
       }}
     />
   );

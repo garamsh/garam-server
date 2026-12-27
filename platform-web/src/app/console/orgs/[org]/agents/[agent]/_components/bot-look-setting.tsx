@@ -16,6 +16,7 @@ import { Button } from "@garam/design/ui/button";
 import { setBotLook } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { orRefusal } from "@/lib/unsent-action";
 
 /** The picker's words, from the console's catalogue. */
 function useLookWords(): BotLookPickerWords {
@@ -91,7 +92,7 @@ export function BotLookSetting({
   const save = () =>
     start(async () => {
       setFailure(undefined);
-      const saved = await setBotLook(org, bot, draft!);
+      const saved = await orRefusal(setBotLook(org, bot, draft!));
       if (saved.status === "saved") setDraft(undefined);
       else setFailure(saved.message);
     });

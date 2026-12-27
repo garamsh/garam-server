@@ -15,6 +15,7 @@ import type {
 import { editBot, type EditBotState } from "@/features/orgs/actions";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
+import { refuseUnsent } from "@/lib/unsent-action";
 
 import {
   EngineFields,
@@ -48,7 +49,10 @@ export function BotSettings({
   canManage: boolean;
 }) {
   const t = useTranslator();
-  const [state, formAction, pending] = useActionState(editBot, idle);
+  const [state, formAction, pending] = useActionState(
+    refuseUnsent(editBot),
+    idle,
+  );
   const hydrated = useHydrated();
   const { installation, instance, generation } = declaration;
   const engine = useEngine(routes, instance, declaration);

@@ -14,9 +14,13 @@ import {
 import { renderServerComponent } from "@/testing/render";
 import { server } from "@/testing/setup";
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<object>()),
   redirect: (url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`);
+    // With the digest of Next's own, which a caller passes through.
+    throw Object.assign(new Error(`NEXT_REDIRECT:${url}`), {
+      digest: `NEXT_REDIRECT;replace;${url};307;`,
+    });
   },
   usePathname: () => "/console/orgs/acme/permissions/new",
 }));
