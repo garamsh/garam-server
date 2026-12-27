@@ -25,7 +25,7 @@ import (
 )
 
 func remoteOn(p *pgxpool.Pool, srv *api.Server) {
-	srv.WithRemoteDevices(device.NewService(devicepg.New(p), time.Now))
+	srv.WithRemoteDevices(device.NewService(devicepg.New(p), time.Now), api.RemoteStreams{})
 }
 
 func remoteRoutes(id string) []string {
@@ -132,7 +132,12 @@ func (r remoteStack) entries() string {
 
 func newRemoteStack(t *testing.T) remoteStack {
 	t.Helper()
-	s := newDeviceStack(t, remoteOn)
+	return newRemoteStackWith(t, remoteOn)
+}
+
+func newRemoteStackWith(t *testing.T, served func(*pgxpool.Pool, *api.Server)) remoteStack {
+	t.Helper()
+	s := newDeviceStack(t, served)
 	r := remoteStack{s: s,
 		pc:      newRemoteDevice(t, s.adaGRN, remote.KindPC, remote.RoleBoth),
 		browser: newRemoteDevice(t, s.adaGRN, remote.KindBrowser, remote.RoleViewer),

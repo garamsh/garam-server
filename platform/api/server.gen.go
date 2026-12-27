@@ -13764,6 +13764,9 @@ type ServerInterface interface {
 	// ClaimMyRemoteDevice Say with a signature that the caller's session is this device.
 	// (PUT /v1/me/remote/devices/{device}/session)
 	ClaimMyRemoteDevice(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
+	// StreamMyRemoteDevice Follow what is sent to a device.
+	// (GET /v1/me/remote/devices/{device}/stream)
+	StreamMyRemoteDevice(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
 	// TookMyRemoteEnvelopes Say which envelopes a device took, so that garam deletes them.
 	// (POST /v1/me/remote/devices/{device}/taken)
 	TookMyRemoteEnvelopes(w http.ResponseWriter, r *http.Request, remoteDeviceIdPath RemoteDeviceIdPath)
@@ -17522,6 +17525,32 @@ func (siw *ServerInterfaceWrapper) ClaimMyRemoteDevice(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ClaimMyRemoteDevice(w, r, remoteDeviceIdPath)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamMyRemoteDevice operation middleware
+func (siw *ServerInterfaceWrapper) StreamMyRemoteDevice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "device" -------------
+	var remoteDeviceIdPath RemoteDeviceIdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "device", r.PathValue("device"), &remoteDeviceIdPath, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "device", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamMyRemoteDevice(w, r, remoteDeviceIdPath)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33436,6 +33465,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/session", wrapper.ClaimMyRemoteDevice)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/remote/devices/{device}/leaving", wrapper.PutMyRemoteLeaving)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/remote/leavings", wrapper.LeaveRemote)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/remote/devices/{device}/stream", wrapper.StreamMyRemoteDevice)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/remote/devices/{device}/taken", wrapper.TookMyRemoteEnvelopes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/remote/envelopes", wrapper.SendMyRemoteEnvelope)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/remote/approvals", wrapper.GetMyOpenRemoteApproval)

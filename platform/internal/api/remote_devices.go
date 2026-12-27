@@ -11,7 +11,6 @@ import (
 )
 
 // ListMyRemoteDevices answers what garam knows of each listed device.
-// No stream is served yet, so no device is connected.
 func (s *Server) ListMyRemoteDevices(
 	w http.ResponseWriter, r *http.Request, params apigen.ListMyRemoteDevicesParams,
 ) {
@@ -35,6 +34,15 @@ func (s *Server) ListMyRemoteDevices(
 		writeError(w, err)
 		return
 	}
+	present, err := s.remote.service.Presences(r.Context(), current.user.GRN)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	heard := map[remote.Hash]apigen.RemoteDevicePresence{}
+	for _, one := range present {
+		heard[one.Device] = presenceToAPI(one)
+	}
 	left := map[remote.Hash]remote.Signed{}
 	for _, leaving := range released {
 		var said remote.Leaving
@@ -52,6 +60,9 @@ func (s *Server) ListMyRemoteDevices(
 	}
 	for _, one := range listed {
 		state := apigen.RemoteDeviceState{Device: one.ID.String(), KeyDocument: signedToAPI(one.Keys.Signed)}
+		if said, ok := heard[one.ID]; ok {
+			state.Connected, state.LastConnectedAt = said.Connected, said.LastConnectedAt
+		}
 		if leaving, ok := left[one.ID]; ok {
 			signed := signedToAPI(leaving)
 			state.Leaving = &signed

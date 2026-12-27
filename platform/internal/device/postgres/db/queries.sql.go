@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const beatStream = `-- name: BeatStream :execrows
+UPDATE remote_streams SET heard_at = now()
+WHERE owner_grn = $1 AND device_id = $2 AND stream_id::text = $3::text AND open
+`
+
+type BeatStreamParams struct {
+	OwnerGrn string
+	DeviceID []byte
+	StreamID string
+}
+
+func (q *Queries) BeatStream(ctx context.Context, arg BeatStreamParams) (int64, error) {
+	result, err := q.db.Exec(ctx, beatStream, arg.OwnerGrn, arg.DeviceID, arg.StreamID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const beginApproval = `-- name: BeginApproval :one
 INSERT INTO remote_approvals (owner_grn, approval_id, way, expires_at)
 VALUES ($1, $2, $3, now() + interval '2 minutes')
@@ -65,6 +84,22 @@ func (q *Queries) ClaimDevice(ctx context.Context, arg ClaimDeviceParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const closeStream = `-- name: CloseStream :exec
+UPDATE remote_streams SET open = false, heard_at = now()
+WHERE owner_grn = $1 AND device_id = $2 AND stream_id::text = $3::text
+`
+
+type CloseStreamParams struct {
+	OwnerGrn string
+	DeviceID []byte
+	StreamID string
+}
+
+func (q *Queries) CloseStream(ctx context.Context, arg CloseStreamParams) error {
+	_, err := q.db.Exec(ctx, closeStream, arg.OwnerGrn, arg.DeviceID, arg.StreamID)
+	return err
 }
 
 const countWaiting = `-- name: CountWaiting :one
@@ -657,6 +692,57 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 	return items, nil
 }
 
+const listEnvelopeNames = `-- name: ListEnvelopeNames :many
+SELECT sender_id, class, number,
+    (ciphertext IS NULL OR coalesce(ends_at <= now(), false))::boolean AS ended,
+    sha256(head)::bytea AS head_hash
+FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2
+    AND (class = 'kept' OR ends_at IS NULL OR ends_at > now())
+ORDER BY sender_id, class, number
+`
+
+type ListEnvelopeNamesParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+}
+
+type ListEnvelopeNamesRow struct {
+	SenderID []byte
+	Class    string
+	Number   int64
+	Ended    bool
+	HeadHash []byte
+}
+
+// What waits without its bytes. The ciphertext is not read: the head
+// signs its hash.
+func (q *Queries) ListEnvelopeNames(ctx context.Context, arg ListEnvelopeNamesParams) ([]ListEnvelopeNamesRow, error) {
+	rows, err := q.db.Query(ctx, listEnvelopeNames, arg.OwnerGrn, arg.RecipientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEnvelopeNamesRow
+	for rows.Next() {
+		var i ListEnvelopeNamesRow
+		if err := rows.Scan(
+			&i.SenderID,
+			&i.Class,
+			&i.Number,
+			&i.Ended,
+			&i.HeadHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEnvelopes = `-- name: ListEnvelopes :many
 SELECT sender_id, class, number, head, signature,
     (CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END)::bytea AS ciphertext
@@ -723,6 +809,45 @@ func (q *Queries) ListEnvelopes(ctx context.Context, arg ListEnvelopesParams) ([
 	return items, nil
 }
 
+const listKeptNumbers = `-- name: ListKeptNumbers :many
+SELECT k.sender_id, k.number FROM remote_kept_numbers k
+JOIN remote_devices d ON d.owner_grn = k.owner_grn AND d.device_id = k.sender_id AND d.removed_sequence IS NULL
+WHERE k.owner_grn = $1 AND k.recipient_id = $2
+    AND NOT EXISTS (SELECT 1 FROM remote_leavings l
+        WHERE l.owner_grn = d.owner_grn AND l.device_id = d.device_id AND l.released_at IS NOT NULL)
+ORDER BY k.sender_id
+`
+
+type ListKeptNumbersParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+}
+
+type ListKeptNumbersRow struct {
+	SenderID []byte
+	Number   int64
+}
+
+func (q *Queries) ListKeptNumbers(ctx context.Context, arg ListKeptNumbersParams) ([]ListKeptNumbersRow, error) {
+	rows, err := q.db.Query(ctx, listKeptNumbers, arg.OwnerGrn, arg.RecipientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListKeptNumbersRow
+	for rows.Next() {
+		var i ListKeptNumbersRow
+		if err := rows.Scan(&i.SenderID, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReleasedLeavings = `-- name: ListReleasedLeavings :many
 SELECT l.document, l.signature FROM remote_leavings l
 JOIN remote_devices d ON d.owner_grn = l.owner_grn AND d.device_id = l.device_id
@@ -745,6 +870,37 @@ func (q *Queries) ListReleasedLeavings(ctx context.Context, ownerGrn string) ([]
 	for rows.Next() {
 		var i ListReleasedLeavingsRow
 		if err := rows.Scan(&i.Document, &i.Signature); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStreams = `-- name: ListStreams :many
+SELECT device_id, (open AND heard_at > now() - interval '90 seconds')::boolean AS connected, heard_at
+FROM remote_streams WHERE owner_grn = $1
+`
+
+type ListStreamsRow struct {
+	DeviceID  []byte
+	Connected bool
+	HeardAt   pgtype.Timestamptz
+}
+
+func (q *Queries) ListStreams(ctx context.Context, ownerGrn string) ([]ListStreamsRow, error) {
+	rows, err := q.db.Query(ctx, listStreams, ownerGrn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStreamsRow
+	for rows.Next() {
+		var i ListStreamsRow
+		if err := rows.Scan(&i.DeviceID, &i.Connected, &i.HeardAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -814,6 +970,27 @@ type MoveHeadParams struct {
 func (q *Queries) MoveHead(ctx context.Context, arg MoveHeadParams) error {
 	_, err := q.db.Exec(ctx, moveHead, arg.OwnerGrn, arg.Sequence, arg.Hash)
 	return err
+}
+
+const openStream = `-- name: OpenStream :one
+INSERT INTO remote_streams (owner_grn, device_id, stream_id, open, heard_at)
+VALUES ($1, $2, gen_random_uuid(), true, now())
+ON CONFLICT (owner_grn, device_id)
+DO UPDATE SET stream_id = EXCLUDED.stream_id, open = true, heard_at = now()
+RETURNING stream_id::text
+`
+
+type OpenStreamParams struct {
+	OwnerGrn string
+	DeviceID []byte
+}
+
+// A new stream takes the place of the one before.
+func (q *Queries) OpenStream(ctx context.Context, arg OpenStreamParams) (string, error) {
+	row := q.db.QueryRow(ctx, openStream, arg.OwnerGrn, arg.DeviceID)
+	var stream_id string
+	err := row.Scan(&stream_id)
+	return stream_id, err
 }
 
 const putEnvelope = `-- name: PutEnvelope :exec
@@ -899,6 +1076,42 @@ func (q *Queries) PutLeaving(ctx context.Context, arg PutLeavingParams) error {
 		arg.Released,
 	)
 	return err
+}
+
+const readEnvelope = `-- name: ReadEnvelope :one
+SELECT head, signature,
+    (CASE WHEN ends_at IS NULL OR ends_at > now() THEN ciphertext END)::bytea AS ciphertext
+FROM remote_envelopes
+WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = $3
+    AND class = $4 AND number = $5
+    AND (class = 'kept' OR ends_at IS NULL OR ends_at > now())
+`
+
+type ReadEnvelopeParams struct {
+	OwnerGrn    string
+	RecipientID []byte
+	SenderID    []byte
+	Class       string
+	Number      int64
+}
+
+type ReadEnvelopeRow struct {
+	Head       []byte
+	Signature  []byte
+	Ciphertext []byte
+}
+
+func (q *Queries) ReadEnvelope(ctx context.Context, arg ReadEnvelopeParams) (ReadEnvelopeRow, error) {
+	row := q.db.QueryRow(ctx, readEnvelope,
+		arg.OwnerGrn,
+		arg.RecipientID,
+		arg.SenderID,
+		arg.Class,
+		arg.Number,
+	)
+	var i ReadEnvelopeRow
+	err := row.Scan(&i.Head, &i.Signature, &i.Ciphertext)
+	return i, err
 }
 
 const removeDevice = `-- name: RemoveDevice :execrows

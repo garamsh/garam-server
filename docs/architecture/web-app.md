@@ -251,8 +251,12 @@ page family
 (garam ADR-0363):
 `src/features/orgs/api/cowork-port.ts`, mounted by
 `_components/cowork/screen.tsx`. The port holds each body's lines and
-their IDs between reads, since a Markdown body carries none, and reads
-an open page again every five seconds. A read answered 403 or 404 closes
+their IDs between reads, since a Markdown body carries none. It follows
+an open page's live stream and reads the page again when the stream says
+it was written, when the stream ends and every fifteen seconds for what
+it does not tell of; without the stream it reads every five seconds. The
+server asks every five seconds whether the stream's reader may still read
+the page, and ends the stream where they may not. A read answered 403 or 404 closes
 the page: it leaves the screen and the port, and what was written on it
 and not kept is shown once, to copy or discard
 (`_components/cowork/closed-page.tsx`); any other failed read is tried
@@ -305,8 +309,8 @@ the tree's `access.own` and reads no share list; the screen reads the
 open page's and, where it takes its access from above, that one page's.
 What the browser reads as a screen opens, or again while it is
 open, it asks with a same-origin GET of `/reads/cowork/<name>`, so the
-reads go out side by side: the names, Cowork's, teams', seats' and the
-menu's among them, are listed in
+reads go out side by side: the names, Cowork's, teams', seats',
+skills' with the skill library's, and the menu's among them, are listed in
 `features/orgs/api/cowork-read-table.ts`, and each runs for the session
 cookie. Parts of a screen that ask for one read while it is under way
 share its answer. A read that needs nothing from another's answer is not
