@@ -90,5 +90,5 @@ export const prefsKo: Record<keyof typeof prefsEn, string> = {
   "prefs.updates": "업데이트",
   "prefs.workspace": "작업 공간",
   "prefs.you": "나",
-  "prefs.managedRules": "문서와 폴더 공유가 만든 규칙",
+  "prefs.managedRules": "저절로 생긴 규칙",
 };

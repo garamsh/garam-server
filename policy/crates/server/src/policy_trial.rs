@@ -23,6 +23,45 @@ const USER: &str = "Iam::User";
 const BOT: &str = "Iam::Bot";
 const ORG: &str = "Iam::Org";
 
+/// A permit or a guardrail that is not stored, as a request states it.
+#[derive(Clone, Copy)]
+pub(crate) struct Unsaved<'r> {
+    pub(crate) kind: i32,
+    pub(crate) text: &'r str,
+    pub(crate) policy: &'r str,
+}
+
+/// A draft held to the check: what a save would refuse it for, or it
+/// compiled.
+pub(crate) enum Drafted<'r> {
+    Refused(Vec<proto::PolicyProblem>),
+    Compiled(Box<Compiled<'r>>),
+}
+
+/// A compiled draft, with the text of the policy it would replace.
+pub(crate) struct Compiled<'r> {
+    pub(crate) policy: Policy,
+    pub(crate) current: Option<Policy>,
+    pub(crate) replaced: Option<&'r str>,
+}
+
+/// A request's context values as a question carries them.
+pub(crate) fn context_of<S: std::hash::BuildHasher>(
+    values: &std::collections::HashMap<String, String, S>,
+) -> prost_types::Struct {
+    prost_types::Struct {
+        fields: values
+            .iter()
+            .map(|(key, value)| {
+                let value = prost_types::Value {
+                    kind: Some(prost_types::value::Kind::StringValue(value.clone())),
+                };
+                (key.clone(), value)
+            })
+            .collect(),
+    }
+}
+
 /// The page a listing lists, from the listing's GRN: the page's id
 /// followed by the role it gives, with `-page` between them for the
 /// page's own listing.
@@ -72,7 +111,7 @@ pub(crate) const fn decision_of(tried: Tried) -> proto::TrialDecision {
 
 /// A decision as a trial states it. One that met an evaluation fault is
 /// not known, whatever it fails closed to.
-fn tried_of(decision: &Decision) -> Tried {
+pub(crate) fn tried_of(decision: &Decision) -> Tried {
     if decision
         .reasons
         .iter()
@@ -88,10 +127,10 @@ fn tried_of(decision: &Decision) -> Tried {
 
 /// An organization's policies with the tried one in force: added, or in
 /// place of the policy of its GRN.
-struct InForce<'a, P> {
-    held: &'a P,
-    org: &'a OrgGrn,
-    tried: &'a Policy,
+pub(crate) struct InForce<'a, P> {
+    pub(crate) held: &'a P,
+    pub(crate) org: &'a OrgGrn,
+    pub(crate) tried: &'a Policy,
 }
 
 impl<P: PolicySource + Sync> PolicySource for InForce<'_, P> {
@@ -123,69 +162,21 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             .ok_or(ServiceError::AuditUnavailable)?;
         let org = org_of(&request.org)?;
         let writer = request.writer.as_ref().ok_or(ServiceError::NoWriter)?;
-        let kind = match proto::PolicyKind::try_from(request.kind) {
-            Ok(proto::PolicyKind::Guardrail) => BodyKind::Guardrail,
-            Ok(proto::PolicyKind::Permit) => BodyKind::Permit,
-            _ => {
-                return Err(ServiceError::Malformed(
-                    "kind is a guardrail or a permit".to_owned(),
-                ));
+        let draft = Unsaved {
+            kind: request.kind,
+            text: &request.text,
+            policy: &request.policy,
+        };
+        let tried = match self.drafted(store, &org, writer, draft).await? {
+            Drafted::Refused(problems) => {
+                return Ok(proto::TryPolicyResponse {
+                    problems,
+                    ..proto::TryPolicyResponse::default()
+                });
             }
+            Drafted::Compiled(tried) => *tried,
         };
-        let replaced = Some(request.policy.as_str()).filter(|policy| !policy.is_empty());
-        // The right the write would ask, read current.
-        let asker = EntityRef {
-            entity_type: &writer.r#type,
-            id: &writer.id,
-        };
-        let right = match kind {
-            BodyKind::Permit => Some(
-                PermitRight::ask(&self.engine, &self.policies, &self.entities, &org, asker).await?,
-            ),
-            _ => {
-                let step = if replaced.is_some() {
-                    Step::Append
-                } else {
-                    Step::Create
-                };
-                let action = action_for(kind, step);
-                if !self
-                    .allowed(None, &org, writer, action, &self.policies)
-                    .await?
-                {
-                    return Err(ServiceError::WriterDenied {
-                        writer: writer.id.clone(),
-                        action,
-                    });
-                }
-                None
-            }
-        };
-        let current = match replaced {
-            Some(replaced) => Some(
-                self.current_text(store, &org, writer, kind, replaced)
-                    .await?,
-            ),
-            None => None,
-        };
-        let checked = right
-            .as_ref()
-            .map_or(Checked::Guardrail(&org), Checked::Permit);
-        let report = check(&self.engine, checked, Draft::Text(&request.text))?;
-        if !report.problems.is_empty() {
-            return Ok(proto::TryPolicyResponse {
-                problems: report
-                    .problems
-                    .into_iter()
-                    .map(crate::policy_check::problem_of)
-                    .collect(),
-                ..proto::TryPolicyResponse::default()
-            });
-        }
-        // A new policy takes an id no stored one holds: a policy's id is
-        // one segment, so none holds a `#`.
-        let id = replaced.map_or_else(|| format!("{org}#tried"), str::to_owned);
-        let tried = compiled(&self.engine, checked, &request.text, &id)?;
+        let replaced = tried.replaced;
 
         let subject = request
             .subject
@@ -199,18 +190,8 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             .resource
             .as_ref()
             .ok_or(ServiceError::Missing("resource"))?;
-        let read = read_of(&resource.r#type).ok_or(ServiceError::NotTriable)?;
-        let named = EntityRef {
-            entity_type: &resource.r#type,
-            id: &resource.id,
-        };
-        self.seen(&org, writer, read, named).await?;
-        self.listed(&org, writer, subject).await?;
-        for policy in current.iter().chain([&tried]) {
-            for entity in policy.entity_literals() {
-                self.readable(store, &org, writer, &entity).await?;
-            }
-        }
+        self.triable(&org, writer, subject, resource).await?;
+        self.all_readable(store, &org, writer, &tried).await?;
         if subject.r#type == USER && self.engine.only_through_a_bot(&action.name) {
             return Err(ServiceError::TriedWithABot);
         }
@@ -227,40 +208,8 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             });
         }
 
-        let context = prost_types::Struct {
-            fields: request
-                .context
-                .iter()
-                .map(|(key, value)| {
-                    let value = prost_types::Value {
-                        kind: Some(prost_types::value::Kind::StringValue(value.clone())),
-                    };
-                    (key.clone(), value)
-                })
-                .collect(),
-        };
-        // A bot is asked about on its own, and one a user owns for that
-        // user too, the owner the subject and the bot the actor
-        // (ADR-0362 decision 6).
-        let owner = if subject.r#type == BOT {
-            let beside = EntityRef {
-                entity_type: ORG,
-                id: org.as_str(),
-            };
-            Self::acts_for(&self.entities, &beside, &subject.id)
-                .await?
-                .filter(|(r#type, _)| r#type == USER)
-                .map(|(r#type, id)| {
-                    let bot = proto::Actor {
-                        r#type: "bot".to_owned(),
-                        id: subject.id.clone(),
-                        iss: String::new(),
-                    };
-                    (proto::Subject { r#type, id }, bot)
-                })
-        } else {
-            None
-        };
+        let context = context_of(&request.context);
+        let owner = self.owner_of(&org, subject).await?;
         let question = Question {
             subject: Some(subject),
             action: Some(action),
@@ -276,7 +225,7 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
         let in_force = InForce {
             held: &held,
             org: &org,
-            tried: &tried,
+            tried: &tried.policy,
         };
         let own = self.posed(principal, question, &held, &in_force).await?;
         let for_owner = match &owner {
@@ -324,6 +273,143 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             }),
             ..proto::TryPolicyResponse::default()
         })
+    }
+
+    /// Holds a draft to the right its save asks and to the check a save
+    /// makes, and compiles it.
+    pub(crate) async fn drafted<'r>(
+        &self,
+        store: &PolicyStore,
+        org: &OrgGrn,
+        writer: &proto::Subject,
+        draft: Unsaved<'r>,
+    ) -> Result<Drafted<'r>, ServiceError> {
+        let kind = match proto::PolicyKind::try_from(draft.kind) {
+            Ok(proto::PolicyKind::Guardrail) => BodyKind::Guardrail,
+            Ok(proto::PolicyKind::Permit) => BodyKind::Permit,
+            _ => {
+                return Err(ServiceError::Malformed(
+                    "kind is a guardrail or a permit".to_owned(),
+                ));
+            }
+        };
+        let replaced = Some(draft.policy).filter(|policy| !policy.is_empty());
+        // The right the write would ask, read current.
+        let right = match kind {
+            BodyKind::Permit => {
+                let asker = EntityRef {
+                    entity_type: &writer.r#type,
+                    id: &writer.id,
+                };
+                Some(
+                    PermitRight::ask(&self.engine, &self.policies, &self.entities, org, asker)
+                        .await?,
+                )
+            }
+            _ => {
+                let step = if replaced.is_some() {
+                    Step::Append
+                } else {
+                    Step::Create
+                };
+                self.holds(org, writer, action_for(kind, step)).await?;
+                None
+            }
+        };
+        let current = match replaced {
+            Some(replaced) => Some(
+                self.current_text(store, org, writer, kind, replaced)
+                    .await?,
+            ),
+            None => None,
+        };
+        let checked = right
+            .as_ref()
+            .map_or(Checked::Guardrail(org), Checked::Permit);
+        let report = check(&self.engine, checked, Draft::Text(draft.text))?;
+        if !report.problems.is_empty() {
+            return Ok(Drafted::Refused(
+                report
+                    .problems
+                    .into_iter()
+                    .map(crate::policy_check::problem_of)
+                    .collect(),
+            ));
+        }
+        // A new policy takes an id no stored one holds: a policy's id
+        // is one segment, so none holds a `#`.
+        let id = replaced.map_or_else(|| format!("{org}#tried"), str::to_owned);
+        let policy = compiled(&self.engine, checked, draft.text, &id)?;
+        Ok(Drafted::Compiled(Box::new(Compiled {
+            policy,
+            current,
+            replaced,
+        })))
+    }
+
+    /// Refuses a writer who is not allowed `action` on the
+    /// organization. The refusal is not recorded.
+    pub(crate) async fn holds(
+        &self,
+        org: &OrgGrn,
+        writer: &proto::Subject,
+        action: &'static str,
+    ) -> Result<(), ServiceError> {
+        if self
+            .allowed(None, org, writer, action, &self.policies)
+            .await?
+        {
+            return Ok(());
+        }
+        Err(ServiceError::WriterDenied {
+            writer: writer.id.clone(),
+            action,
+        })
+    }
+
+    /// Refuses a draft that names, or replaces a text that names, what
+    /// the writer may not read.
+    pub(crate) async fn all_readable(
+        &self,
+        store: &PolicyStore,
+        org: &OrgGrn,
+        writer: &proto::Subject,
+        tried: &Compiled<'_>,
+    ) -> Result<(), ServiceError> {
+        for policy in tried.current.iter().chain([&tried.policy]) {
+            for entity in policy.entity_literals() {
+                self.readable(store, org, writer, &entity).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The user a bot is owned by, as the subject of a question the bot
+    /// acts in, and the bot as its actor: none for a person or a bot no
+    /// user owns.
+    pub(crate) async fn owner_of(
+        &self,
+        org: &OrgGrn,
+        subject: &proto::Subject,
+    ) -> Result<Option<(proto::Subject, proto::Actor)>, ServiceError> {
+        if subject.r#type != BOT {
+            return Ok(None);
+        }
+        let beside = EntityRef {
+            entity_type: ORG,
+            id: org.as_str(),
+        };
+        Ok(Self::acts_for(&self.entities, &beside, &subject.id)
+            .await?
+            .filter(|(r#type, _)| r#type == USER)
+            .map(|(r#type, id)| {
+                let bot = proto::Actor {
+                    r#type: "bot".to_owned(),
+                    id: subject.id.clone(),
+                    iss: String::new(),
+                };
+                (proto::Subject { r#type, id }, bot)
+            }))
     }
 
     /// What one question decides today and with the tried policy in force.
@@ -468,6 +554,24 @@ impl<P: PolicySource + Sync, E: BatchSource + Sync> Service<P, E> {
             .find(|parent| parent.type_name().basename() == "Installation")
             .map(|parent| parent.id().unescaped().to_owned())
             .ok_or(ServiceError::NotTriable)
+    }
+
+    /// Refuses a resource of a kind no action reads, or that is not the
+    /// organization's or the asker may not read, all alike.
+    pub(crate) async fn triable(
+        &self,
+        org: &OrgGrn,
+        asker: &proto::Subject,
+        subject: &proto::Subject,
+        resource: &proto::Resource,
+    ) -> Result<(), ServiceError> {
+        let read = read_of(&resource.r#type).ok_or(ServiceError::NotTriable)?;
+        let named = EntityRef {
+            entity_type: &resource.r#type,
+            id: &resource.id,
+        };
+        self.seen(org, asker, read, named).await?;
+        self.listed(org, asker, subject).await
     }
 
     /// Refuses a resource that is not the organization's, or that the

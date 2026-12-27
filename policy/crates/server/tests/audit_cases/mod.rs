@@ -16,6 +16,7 @@ impl Platform {
             org: org.into(),
             page_size: 0,
             page_token: String::new(),
+            policy: String::new(),
         });
         Ok(self
             .grpc

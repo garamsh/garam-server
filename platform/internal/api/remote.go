@@ -50,6 +50,8 @@ type remoteDevices struct {
 	leavings startBounds
 	streams  RemoteStreams
 	open     openStreams
+	// wakes is nil where no phone is woken.
+	wakes RemoteWakes
 }
 
 // RemoteStreams is what a device's stream is served from.
@@ -69,6 +71,19 @@ func (s *Server) WithRemoteDevices(service *device.Service, streams RemoteStream
 	s.remote = &remoteDevices{service: service, streams: streams, open: openStreams{of: map[grn.GRN]int{}},
 		leavings: boundsPerClient(
 			LeavingsAMinute, LeavingsAMinuteANetwork, time.Minute, leavingAddressesKept, time.Now)}
+	return s
+}
+
+// RemoteWakes takes a host's ask that a phone be woken, and waits for no
+// push.
+type RemoteWakes interface {
+	Ask(owner grn.GRN, from, to remote.Hash)
+}
+
+// WithRemoteWakes wakes phones. It follows WithRemoteDevices, without
+// which there is nothing to wake.
+func (s *Server) WithRemoteWakes(wakes RemoteWakes) *Server {
+	s.remote.wakes = wakes
 	return s
 }
 

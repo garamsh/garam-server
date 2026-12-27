@@ -18,6 +18,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -53,18 +54,20 @@ const (
 // Sentinel errors. The codes are the desktop hub's where the hub has the
 // same refusal.
 var (
-	ErrBody       = errorx.NewWithCode(errorx.KindInvalidArgument, "message.body_invalid", "a message is empty or longer than 32 KiB", nil)
-	ErrEncoding   = errorx.NewWithCode(errorx.KindInvalidArgument, "message.encoding", "text is UTF-8 without control characters", nil)
-	ErrRecipient  = errorx.NewWithCode(errorx.KindInvalidArgument, "message.recipient", "a message goes to a member, a bot or a group of the organization", nil)
-	ErrSelf       = errorx.NewWithCode(errorx.KindInvalidArgument, "message.self", "a message goes to someone else", nil)
-	ErrRepliedTo  = errorx.NewWithCode(errorx.KindInvalidArgument, "message.replied_to", "a reply answers a message of the same conversation", nil)
-	ErrNotInGroup = errorx.NewWithCode(errorx.KindNotFound, "message.group_not_found", "group not found", nil)
-	ErrNoPartner  = errorx.NewWithCode(errorx.KindNotFound, "message.participant_not_found", "member or bot not found", nil)
-	ErrReadUpTo   = errorx.NewWithCode(errorx.KindInvalidArgument, "message.read_up_to", "a conversation is read up to one of its own messages", nil)
-	ErrName       = errorx.NewWithCode(errorx.KindInvalidArgument, "message.chat_name", "a chat's name is at most 80 characters without control characters", nil)
-	ErrNotBot     = errorx.NewWithCode(errorx.KindInvalidArgument, "message.chat_not_bot", "only a chat with a bot is deleted", nil)
-	ErrNoChat     = errorx.NewWithCode(errorx.KindNotFound, "message.chat_not_found", "chat not found", nil)
-	ErrEnds       = errorx.NewWithCode(errorx.KindInvalidArgument, "message.person_and_bot", "a chat is between a person and a bot: members reach each other by member mail and bots by messages", nil)
+	ErrBody          = errorx.NewWithCode(errorx.KindInvalidArgument, "message.body_invalid", "a message is empty or longer than 32 KiB", nil)
+	ErrEncoding      = errorx.NewWithCode(errorx.KindInvalidArgument, "message.encoding", "text is UTF-8 without control characters", nil)
+	ErrRecipient     = errorx.NewWithCode(errorx.KindInvalidArgument, "message.recipient", "a message goes to a member, a bot or a group of the organization", nil)
+	ErrSelf          = errorx.NewWithCode(errorx.KindInvalidArgument, "message.self", "a message goes to someone else", nil)
+	ErrRepliedTo     = errorx.NewWithCode(errorx.KindInvalidArgument, "message.replied_to", "a reply answers a message of the same conversation", nil)
+	ErrRequestReused = errorx.NewWithCode(errorx.KindAlreadyExists, "message.request_reused", "the request id names a message that says or answers something else", nil)
+	ErrRequestID     = errorx.NewWithCode(errorx.KindInvalidArgument, "message.request_id", "a request id is 1 to 128 letters, digits and ._~-", nil)
+	ErrNotInGroup    = errorx.NewWithCode(errorx.KindNotFound, "message.group_not_found", "group not found", nil)
+	ErrNoPartner     = errorx.NewWithCode(errorx.KindNotFound, "message.participant_not_found", "member or bot not found", nil)
+	ErrReadUpTo      = errorx.NewWithCode(errorx.KindInvalidArgument, "message.read_up_to", "a conversation is read up to one of its own messages", nil)
+	ErrName          = errorx.NewWithCode(errorx.KindInvalidArgument, "message.chat_name", "a chat's name is at most 80 characters without control characters", nil)
+	ErrNotBot        = errorx.NewWithCode(errorx.KindInvalidArgument, "message.chat_not_bot", "only a chat with a bot is deleted", nil)
+	ErrNoChat        = errorx.NewWithCode(errorx.KindNotFound, "message.chat_not_found", "chat not found", nil)
+	ErrEnds          = errorx.NewWithCode(errorx.KindInvalidArgument, "message.person_and_bot", "a chat is between a person and a bot: members reach each other by member mail and bots by messages", nil)
 )
 
 // Message is one thing a participant said to another or to a group.
@@ -86,6 +89,9 @@ type Message struct {
 	SentAt time.Time
 	// Card is the card this message answers, empty for none.
 	Card string
+	// RequestID is the name its sender sent it with, set only where the
+	// sender is the one reading it.
+	RequestID string
 }
 
 // Quote is the message another replies to.
@@ -145,6 +151,9 @@ type Draft struct {
 	To        string
 	Body      string
 	RepliedTo string
+	// RequestID, where the sender gave one, is its name for this one
+	// message: sending it again under the name keeps it once.
+	RequestID string
 }
 
 // Bot is a bot the organization placed on a cluster (ADR-0303): a live
@@ -286,6 +295,17 @@ func Ends(sender, to string, toGroup bool) error {
 func Person(who string) bool {
 	g, err := grn.Parse(who)
 	return err == nil && g.Service == "iam" && g.ServiceType == "user"
+}
+
+var requestIDs = regexp.MustCompile(`^[A-Za-z0-9._~-]{1,128}$`)
+
+// RequestID answers s as the name a sender gave a message, or why it
+// cannot be one.
+func RequestID(s string) (string, error) {
+	if !requestIDs.MatchString(s) {
+		return "", ErrRequestID
+	}
+	return s, nil
 }
 
 // Body answers s as a message's body, or why it cannot be kept.

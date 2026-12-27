@@ -352,7 +352,9 @@ export function MembersScreen({
             <ChoiceField
               name="group"
               label={t("console.memberList.group")}
-              placeholder={t("console.memberList.chooseA", { name: "team" })}
+              placeholder={t("console.memberList.chooseA", {
+                name: t("console.memberList.group"),
+              })}
               choices={addable}
             />
             {state.status === "done" &&

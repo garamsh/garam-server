@@ -118,8 +118,10 @@ decides it. The platform's database holds none of it, and
 - **Kept by the policy service, in its own database,** because every
   decision passes it.
 - **Every write of a policy** (created, version added, activated,
-  rolled back, removed) is recorded in the transaction of the write and
-  kept as long as its organization exists.
+  rolled back, renamed, deactivated, removed) is recorded in the
+  transaction of the write and kept as long as its organization
+  exists. The read takes the writes of one policy alone where asked
+  ([ADR-0456](./adr/0456-the-policy-service-renames-and-stops-a-stored-policy-and-answers-several-actions-at-once.md)).
 - **Every denial** is recorded and removed 90 days after its last
   occurrence. An allowed decision is not recorded, and neither is a
   denied probe: a question a caller states it asked to decide what to
@@ -144,7 +146,9 @@ decides it. The platform's database holds none of it, and
   Identical trials of an hour collapse, an organization holds at most
   10,000, a new one past that taking the place of the oldest, and they
   go after 90 days or with the organization. A platform leaves out a
-  record of a kind it does not know.
+  record of a kind it does not know. Each action `TestPermissions`
+  answers is one such record, both decisions today's where it was asked
+  with no draft (ADR-0456).
 - **Recording a denial does not decide it.** The answer stands when
   the record cannot be written, and the failure is logged and counted.
 - **A caller denying in a loop is bounded.** Identical denials in an

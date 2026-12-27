@@ -106,7 +106,14 @@ describe("the headers of the site's answers", () => {
 
     // One that answers HTML needs a policy the proxy puts on it: its
     // matcher and this list say which.
-    expect(routes.sort()).toEqual(["healthz", "readyz", "releases"]);
+    expect(routes.sort()).toEqual([
+      // JSON or an empty 404 (src/app/.well-known/__tests__).
+      ".well-known/apple-app-site-association",
+      ".well-known/assetlinks.json",
+      "healthz",
+      "readyz",
+      "releases",
+    ]);
   });
 
   it.each(["/apple/nothing", "/landing/nothing"])(

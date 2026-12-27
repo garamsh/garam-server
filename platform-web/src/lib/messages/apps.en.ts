@@ -12,7 +12,6 @@ export const appsEn = {
   "apps.key.active": "Active",
   "apps.key.retiring": "Retiring",
   "apps.key.revoked": "Revoked",
-  "apps.installed": "Installed",
   "apps.notInstalled": "Not installed",
   "apps.install": "Install",
   "apps.installNamed": "Install {name}",

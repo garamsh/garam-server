@@ -7,6 +7,7 @@ import { ConsoleCommand } from "./_components/console-command";
 import { ConsoleMessageToasts } from "./_components/message-toasts";
 import { ConsoleShell } from "./_components/console-shell";
 import { ConsoleToaster } from "./_components/console-toaster";
+import { HeldConsole } from "./_components/held-account";
 import { Toasts } from "./_components/cowork/toasts";
 import { ShellSidebarFallback } from "./_components/shell-sidebar";
 import { SignInLine } from "./_components/sign-in-line";
@@ -33,38 +34,40 @@ export default function ConsoleLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <TooltipProvider delayDuration={300}>
-      <ConsoleToaster>
-        <UndoToasts>
-          <div className="group/console flex min-h-svh flex-col has-[[data-pinned]]:has-[[data-top-line]]:h-dvh md:flex-row">
-            <SkipLink />
-            <Suspense fallback={<ShellSidebarFallback />}>
-              <ConsoleShell />
-            </Suspense>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <Suspense fallback={<CommandPalette orgs={[]} />}>
-                <ConsoleCommand />
+      <HeldConsole>
+        <ConsoleToaster>
+          <UndoToasts>
+            <div className="group/console flex min-h-svh flex-col has-[[data-pinned]]:has-[[data-top-line]]:h-dvh md:flex-row">
+              <SkipLink />
+              <Suspense fallback={<ShellSidebarFallback />}>
+                <ConsoleShell />
               </Suspense>
-              <Suspense fallback={null}>
-                <TermsLine />
-              </Suspense>
-              <Suspense fallback={null}>
-                <SignInLine />
-              </Suspense>
-              <main
-                id="main"
-                tabIndex={-1}
-                className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 has-[[data-fill]]:max-w-none has-[[data-fill]]:p-0 group-has-[[data-top-line]]/console:has-[[data-pinned]]:min-h-0 focus:outline-none"
-              >
-                {children}
-              </main>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <Suspense fallback={<CommandPalette orgs={[]} />}>
+                  <ConsoleCommand />
+                </Suspense>
+                <Suspense fallback={null}>
+                  <TermsLine place="top" />
+                </Suspense>
+                <Suspense fallback={null}>
+                  <SignInLine />
+                </Suspense>
+                <main
+                  id="main"
+                  tabIndex={-1}
+                  className="mx-auto flex w-full max-w-content flex-1 flex-col gap-8 px-4 py-6 md:px-10 md:py-10 has-[[data-fill]]:max-w-none has-[[data-fill]]:p-0 group-has-[[data-top-line]]/console:has-[[data-pinned]]:min-h-0 focus:outline-none"
+                >
+                  {children}
+                </main>
+              </div>
             </div>
-          </div>
-        </UndoToasts>
-        <Toasts />
-        <Suspense fallback={null}>
-          <ConsoleMessageToasts />
-        </Suspense>
-      </ConsoleToaster>
+          </UndoToasts>
+          <Toasts />
+          <Suspense fallback={null}>
+            <ConsoleMessageToasts />
+          </Suspense>
+        </ConsoleToaster>
+      </HeldConsole>
     </TooltipProvider>
   );
 }
