@@ -66,6 +66,9 @@ DELETE FROM connection_flows WHERE user_grn = $1;
 -- name: EndHeldSignInsOf :exec
 DELETE FROM held_sign_ins WHERE former_grn = $1::text;
 
+-- name: EndChatSignOutsOf :exec
+DELETE FROM chat_sign_outs WHERE user_grn = $1;
+
 -- name: EndPresenceOf :exec
 DELETE FROM presence_runners WHERE owner_grn = $1;
 
@@ -236,5 +239,6 @@ WITH devices AS (DELETE FROM device_authorizations),
     codes AS (DELETE FROM email_codes),
     states AS (DELETE FROM oauth_states),
     held AS (DELETE FROM held_sign_ins),
+    signouts AS (DELETE FROM chat_sign_outs),
     bots AS (DELETE FROM registered_bot_credentials)
 DELETE FROM sessions;

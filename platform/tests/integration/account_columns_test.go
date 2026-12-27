@@ -35,6 +35,7 @@ cowork_task_laters: user_grn
 device_authorizations: user_grn device_code_hash user_code_hash
     client_name decision
 group_members: member_grn
+chat_sign_outs: user_grn value_hash session_hash
 held_sign_ins: token_hash kind value_hash former_grn nickname address_hash
     return_path
 known_browsers: token_hash kind value_hash
