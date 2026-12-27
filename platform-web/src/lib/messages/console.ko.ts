@@ -15,13 +15,13 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.device.you": "사용자",
 
   // The sessions page (sessions/page.tsx).
-  "console.sessions.subject": "내 세션",
+  "console.sessions.subject": "내 기기",
 
   // The password form on that page.
   "console.password.title": "비밀번호 바꾸기",
   "console.password.current": "지금 비밀번호",
   "console.password.new": "새 비밀번호",
-  "console.password.hint": "15자 이상. 다른 세션은 로그아웃됩니다.",
+  "console.password.hint": "15자 이상. 다른 기기는 로그아웃됩니다.",
   "console.password.submit": "비밀번호 바꾸기",
   "console.password.changing": "바꾸는 중…",
   "console.password.changed": "비밀번호를 바꿨습니다.",
@@ -268,4 +268,8 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "undo.cancelling": "초대를 취소합니다.",
   "undo.cancelled": "초대를 취소했습니다.",
   "console.memberList.removeItem": "조직에서 내보내기",
+  "console.account": "계정",
+  "console.signInMethods": "로그인 방법",
+  "console.password.row": "비밀번호",
+  "console.password.close": "닫기",
 };

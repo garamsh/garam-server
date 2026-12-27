@@ -84,26 +84,21 @@ test.describe("device sign-in", () => {
     expect(me.status()).toBe(200);
     expect(await me.json()).toMatchObject({ nickname: signedIn.nickname });
 
-    // The person sees the CLI among their sessions and revokes it.
+    // The person sees the CLI among their devices and signs it out.
     await page.goto("/console/settings/profile");
     await expectHydrated(page);
+    await page.getByRole("button", { name: /Other devices/ }).click();
     await page
-      .getByRole("button", { name: "Revoke CLI on e2e-laptop", exact: true })
+      .getByRole("button", { name: "Sign out CLI on e2e-laptop", exact: true })
       .click();
     const dialog = page.getByRole("alertdialog", {
-      name: "Revoke CLI on e2e-laptop?",
+      name: "Sign out CLI on e2e-laptop?",
     });
-    await dialog
-      .getByRole("button", { name: "Revoke session", exact: true })
-      .click();
+    await dialog.getByRole("button", { name: "Sign out", exact: true }).click();
     // The dialog closes once garam has revoked it, and the list read
     // again holds no such row.
     await expect(dialog).toBeHidden();
-    await expect(
-      page
-        .getByRole("list", { name: "Sessions" })
-        .getByText("CLI on e2e-laptop"),
-    ).toHaveCount(0);
+    await expect(page.getByText("CLI on e2e-laptop")).toHaveCount(0);
     const revoked = await cli.get("/api/v1/me", {
       headers: { authorization: `Bearer ${token}` },
     });

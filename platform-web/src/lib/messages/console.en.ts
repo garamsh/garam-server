@@ -13,14 +13,14 @@ export const consoleEn = {
   "console.device.you": "you",
 
   // The sessions page (sessions/page.tsx).
-  "console.sessions.subject": "your sessions",
+  "console.sessions.subject": "your devices",
 
   // The password form on that page.
   "console.password.title": "Change password",
   "console.password.current": "Current password",
   "console.password.new": "New password",
   "console.password.hint":
-    "At least 15 characters. Your other sessions are signed out.",
+    "At least 15 characters. Your other devices are signed out.",
   "console.password.submit": "Change password",
   "console.password.changing": "Changing…",
   "console.password.changed": "Password changed.",
@@ -269,4 +269,8 @@ export const consoleEn = {
   "undo.cancelling": "The invitation will be cancelled.",
   "undo.cancelled": "The invitation was cancelled.",
   "console.memberList.removeItem": "Remove from organization",
+  "console.account": "Account",
+  "console.signInMethods": "Sign-in methods",
+  "console.password.row": "Password",
+  "console.password.close": "Close",
 } as const;

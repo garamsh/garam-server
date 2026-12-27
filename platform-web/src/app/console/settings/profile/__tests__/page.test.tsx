@@ -32,27 +32,44 @@ function renderProfile(query: Record<string, string> = {}) {
 }
 
 describe("the profile screen", () => {
-  it("lists browser and CLI sessions, and marks the one it was opened on", async () => {
+  it("says this device first and folds the others behind their number", async () => {
+    const user = userEvent.setup();
     await renderProfile();
 
-    const list = screen.getByRole("list", { name: "Sessions" });
-    const rows = within(list).getAllByRole("listitem");
-    expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining("CLI on alice-laptop"),
-      expect.stringContaining("Browser"),
-    ]);
-    expect(rows[1]).toHaveTextContent("This session");
-    // The control: the CLI's row is not the current one.
-    expect(rows[0]).not.toHaveTextContent("This session");
+    const devices = screen.getByRole("group", { name: "Devices" });
+    expect(devices).toHaveTextContent("This device");
+    expect(screen.queryByText("CLI on alice-laptop")).toBeNull();
+    const fold = within(devices).getByRole("button", { name: /Other devices/ });
+    expect(fold).toHaveTextContent("1");
+
+    await user.click(fold);
+
+    const rows = within(
+      screen.getByRole("list", { name: "Other devices" }),
+    ).getAllByRole("listitem");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("CLI on alice-laptop");
+    expect(rows[0]).toHaveTextContent("Signed in");
+    // When it ends is not said.
+    expect(devices).not.toHaveTextContent("Expires");
   });
 
-  it("joins a session's two times with a comma, no middle dot", async () => {
+  it("names this browser only where it is one it knows", async () => {
+    const agent = vi.spyOn(window.navigator, "userAgent", "get");
+    agent.mockReturnValue(
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36",
+    );
+    const page = await renderProfile();
+    expect(screen.getByText("Chrome on Linux")).toBeInTheDocument();
+    page.unmount();
+
+    agent.mockReturnValue("curl/8.0");
     await renderProfile();
-
-    expect(screen.getAllByRole("listitem")[0]?.textContent).not.toContain("·");
+    expect(screen.queryByText(/ on Linux/)).toBeNull();
+    agent.mockRestore();
   });
 
-  it("revokes a session by its identifier after a confirmation", async () => {
+  it("revokes another device by its identifier after a confirmation", async () => {
     const deleted: string[] = [];
     server.use(
       http.delete(`${API_URL}/v1/me/sessions/:session`, ({ params }) => {
@@ -63,32 +80,18 @@ describe("the profile screen", () => {
     const user = userEvent.setup();
     await renderProfile();
 
+    await user.click(screen.getByRole("button", { name: /Other devices/ }));
     await user.click(
-      screen.getByRole("button", { name: "Revoke CLI on alice-laptop" }),
+      screen.getByRole("button", { name: "Sign out CLI on alice-laptop" }),
     );
     const dialog = screen.getByRole("alertdialog", {
-      name: "Revoke CLI on alice-laptop?",
+      name: "Sign out CLI on alice-laptop?",
     });
     expect(dialog).toHaveTextContent("It stops working from its next request.");
     expect(deleted).toEqual([]);
-    await user.click(
-      within(dialog).getByRole("button", { name: "Revoke session" }),
-    );
+    await user.click(within(dialog).getByRole("button", { name: "Sign out" }));
 
     await vi.waitFor(() => expect(deleted).toEqual(["s-cli"]));
-  });
-
-  it("warns that revoking the current session signs this browser out", async () => {
-    const user = userEvent.setup();
-    await renderProfile();
-
-    await user.click(
-      screen.getByRole("button", { name: "Revoke Browser (this session)" }),
-    );
-
-    expect(
-      screen.getByRole("alertdialog", { name: "Revoke Browser?" }),
-    ).toHaveTextContent("This signs you out here.");
   });
 
   it("says garam did not answer rather than showing no sessions", async () => {
@@ -101,7 +104,10 @@ describe("the profile screen", () => {
     expect(
       screen.getByRole("heading", { name: "Cannot reach the API" }),
     ).toBeInTheDocument();
-    expect(screen.queryByText("No sessions")).toBeNull();
+    // Signing this device out needs no list.
+    expect(
+      screen.getByRole("button", { name: "Sign out of this device" }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -118,6 +124,7 @@ describe("changing the password", () => {
   async function submit() {
     const user = userEvent.setup();
     await renderProfile();
+    await user.click(screen.getByRole("button", { name: "Change password" }));
     await user.type(
       screen.getByLabelText("Current password"),
       "correct-horse-battery-staple",
@@ -180,7 +187,9 @@ describe("changing the password", () => {
 
     await renderProfile();
 
-    expect(screen.queryByLabelText("Current password")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Change password" }),
+    ).toBeNull();
   });
 });
 
