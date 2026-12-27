@@ -32,9 +32,12 @@ func TestInstanceDeclaration_ABotIsDeclaredOnlyForAClusterAtRelease0180(t *testi
 			owner, _, instanceGRN, path := declaringOrg(t, f)
 			place, err := grn.Parse(instanceGRN)
 			require.NoError(t, err)
-			delete(f.reports.kept, instanceGRN)
-			if tc.reported != "" {
-				keepDefinitionsRelease(f, place, tc.reported)
+			// The report keeps its model route, so only the release it
+			// names decides.
+			if tc.reported == "" {
+				delete(f.reports.kept, instanceGRN)
+			} else {
+				f.reports.kept[instanceGRN].Report.Connector.Definitions = &bot.ReportDefinitions{Release: tc.reported}
 			}
 
 			rec := f.do(t, "PUT", path+"/reviewer", declarationWrite("reviewer"), owner)
