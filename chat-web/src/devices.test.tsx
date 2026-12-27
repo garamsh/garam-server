@@ -216,8 +216,8 @@ test("a tab that waits gives way to the one that was approved", async () => {
   draw();
   await screen.findByText(words.approve, {}, soon);
 
+  // With no approval open, only the wait itself can see the other tab.
   await put(record);
-  garam.begin();
   await screen.findByText(words.approved, {}, soon);
   expect(parts(garam)).toEqual([]);
 });

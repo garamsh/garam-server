@@ -129,7 +129,8 @@ garam-server holds.
   makes its keys, none of which a script can export, and keeps what an
   approved browser holds in IndexedDB, under a lock that its tabs share.
   A browser that the list removed, or that left, forgets its keys, and so
-  does one another account signs in on.
+  does one another account signs in on, and a sign-out from the page
+  deletes every account's.
 - A signed-in page is approved by two numbers (`join.ts`, `devices.tsx`)
   and claims its session each time it opens. Decided and not built: an
   approval by code, the pages of the chat and the renewal of receiving

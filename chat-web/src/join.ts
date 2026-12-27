@@ -109,8 +109,8 @@ async function present(record: Kept, session: string): Promise<void> {
 /**
  * Where this browser stands at a sign-in's start: kept and listed, in
  * which case garam is told so, removed, not approved, or kept for a
- * list that another took the place of. Another account's keys are given up
- * first.
+ * list that another took the place of. Another account's keys are
+ * given up first.
  */
 export async function standing(
   state: RemoteState,
