@@ -23,7 +23,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/lapsing"
-	"github.com/garamsh/garam-server/platform/internal/mail"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/orgevent"
@@ -91,7 +90,10 @@ type Server struct {
 	// appTokens verifies a provider's ID token at the app's sign-in, by
 	// provider name.
 	appTokens map[string]*authn.AppTokens
-	accounts  account.Store
+	// appleNotices reads what Apple tells of a person's Apple Account, nil
+	// where garam does not sign in with Apple.
+	appleNotices *authn.AppleNotices
+	accounts     account.Store
 	// accountDeletion takes requests to delete an account; false refuses
 	// them, and still keeps an account whose deletion was asked for.
 	accountDeletion bool
@@ -114,12 +116,13 @@ type Server struct {
 	knownBrowsers authn.KnownBrowserStore
 	// mail mails an invitation (ADR-0359); nil sends none.
 	mail *InvitationMail
-	// signInAddresses keeps the verified address each user signs in
-	// with (ADR-0359); nil keeps none.
-	signInAddresses mail.SignInAddressStore
-	providers       map[string]authn.Provider
-	decisions       policydecision.Service
-	authority       operator.AuthorityService
+	// held keeps the proven sign-ins that wait for their person, and grants
+	// what a provider takes to end garam's access (garam ADR-0462).
+	held      authn.HeldSignInStore
+	grants    authn.SignInGrantStore
+	providers map[string]authn.Provider
+	decisions policydecision.Service
+	authority operator.AuthorityService
 	// availability answers a bot's availability (ADR-0197); nil answers
 	// the route unavailable.
 	availability *bot.AvailabilityService

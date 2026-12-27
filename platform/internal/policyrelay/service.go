@@ -9,6 +9,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/org"
@@ -33,6 +38,22 @@ const (
 	ScopeOrganization Scope = "organization"
 	// ScopeTeamOrProject links a principal to a team or project.
 	ScopeTeamOrProject Scope = "team-or-project"
+	// ScopeBot links a principal to one bot. Only the platform writes
+	// such a link, so it is read and never accepted (Body.Validate).
+	ScopeBot Scope = "bot"
+)
+
+// Role is the role a role link gives.
+type Role string
+
+const (
+	RoleOwner  Role = "owner"
+	RoleAdmin  Role = "admin"
+	RoleMember Role = "member"
+	// RoleWorker is a bot's own role. It is no member's role (org.Role
+	// does not hold it) and only the platform writes a link of it, so it
+	// is read and never accepted (Body.Validate).
+	RoleWorker Role = "worker"
 )
 
 // Status says whether a policy decides anything.
@@ -45,7 +66,7 @@ const (
 
 // RoleLink assigns a role to a principal on a resource.
 type RoleLink struct {
-	Role      org.Role
+	Role      Role
 	Scope     Scope
 	Principal grn.GRN
 	Resource  grn.GRN
@@ -108,9 +129,19 @@ func (b Body) Validate() error {
 // person wrote.
 type ManagedBy string
 
-// ManagedByDocuments is a policy the sharing of a document or a folder
-// wrote.
-const ManagedByDocuments ManagedBy = "documents"
+const (
+	// ManagedByDocuments is a policy the sharing of a document or a
+	// folder wrote.
+	ManagedByDocuments ManagedBy = "documents"
+	// ManagedByMembers is the role of a member, a group, a project or a
+	// team grant.
+	ManagedByMembers ManagedBy = "members"
+	// ManagedByBots is a bot's worker role or the owner role on a bot.
+	ManagedByBots ManagedBy = "bots"
+	// ManagedByClusters is a `permit` an installed connector was given,
+	// hosting bots on its cluster among them.
+	ManagedByClusters ManagedBy = "clusters"
+)
 
 // Policy is a stored policy without its versions.
 type Policy struct {
@@ -119,9 +150,30 @@ type Policy struct {
 	Kind           Kind
 	Status         Status
 	DefaultVersion int32
-	// ManagedBy is for display: it changes nothing about what the
-	// policy decides or who may change it.
+	// ManagedBy changes nothing about what the policy decides. A
+	// policy that carries it is refused a rename and a deactivation.
 	ManagedBy ManagedBy
+	// Body is what the default version says, UpdatedAt when the policy
+	// last changed and UpdatedBy the GRN of who wrote that version,
+	// empty for a write with no writer. ListWithBodies alone sets them,
+	// and leaves them unset where the answer has none for the policy.
+	Body      *Body
+	UpdatedAt time.Time
+	UpdatedBy string
+}
+
+// NameMax is the most characters a policy's name may hold.
+const NameMax = 100
+
+// CleanName is the name a person gives a policy as it is stored,
+// without the space around it, or a refusal of one that may not be.
+func CleanName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > NameMax || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", errorx.New(errorx.KindInvalidArgument,
+			"a policy's name is 1 to "+strconv.Itoa(NameMax)+" characters and holds no control character")
+	}
+	return name, nil
 }
 
 // Version is one stored version.
@@ -168,6 +220,9 @@ type Purge struct {
 // a writer who may not, invalid argument for a body it rejects,
 // unavailable when it cannot be reached.
 type Service interface {
+	// PersonWrote refuses the identifier of a policy the platform wrote,
+	// which a person's change does not take.
+	PersonWrote(id string) error
 	// Create stores a policy's first version, as a draft.
 	Create(ctx context.Context, w Write, name string, body Body) error
 	// AppendVersion stores a further version and returns its number.
@@ -186,6 +241,17 @@ type Service interface {
 	RollBack(ctx context.Context, w Write, version int32) error
 	// Delete removes the policy.
 	Delete(ctx context.Context, w Write) error
+	// Rename gives the policy another name. One the platform wrote is
+	// refused as a failed precondition.
+	Rename(ctx context.Context, w Write, name string) error
+	// Deactivate takes the policy out of what decides, and keeps its
+	// versions. One the platform wrote is refused as a failed
+	// precondition.
+	Deactivate(ctx context.Context, w Write) error
+	// Test says what one subject is allowed on one resource, action by
+	// action. The service decides what the writer may ask about and
+	// whether it may be told the policies an answer rests on.
+	Test(ctx context.Context, writer, org grn.GRN, test PermissionTest) (PermissionResult, error)
 	// Purge removes, as the platform, every policy of the purge's
 	// organization naming one of its entities, whoever wrote it, and
 	// returns the identifiers removed (ADR-0192 decision 4). It
@@ -195,6 +261,9 @@ type Service interface {
 	Get(ctx context.Context, w Write) (Detail, error)
 	// List reads the organization's policies.
 	List(ctx context.Context, reader grn.GRN, org grn.GRN) ([]Policy, error)
+	// ListWithBodies is List with each policy's Body, UpdatedAt and
+	// UpdatedBy.
+	ListWithBodies(ctx context.Context, reader grn.GRN, org grn.GRN) ([]Policy, error)
 	// WroteAny reports whether a permit or a guardrail that is not a
 	// page's share decides in the organization. It is garam's own
 	// question and tells its answer to no caller.
@@ -207,9 +276,10 @@ type Service interface {
 	// ListAudit reads a page of the organization's audit records,
 	// newest first, for a reader the service lets read them
 	// (`iam:audit.read`). An empty token reads the first page and a
-	// size of 0 the service's bound.
+	// size of 0 the service's bound. A policy, a GRN, keeps the page to
+	// the records of that one.
 	ListAudit(
-		ctx context.Context, reader, org grn.GRN, pageSize int32, pageToken string,
+		ctx context.Context, reader, org grn.GRN, policy string, pageSize int32, pageToken string,
 	) (AuditPage, error)
 }
 

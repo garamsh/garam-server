@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/propagation"
@@ -118,16 +119,26 @@ func (s *Store) Post(ctx context.Context, org grn.GRN, sender string, toGroup bo
 		}
 		replied = pgtype.UUID{Bytes: u, Valid: true}
 	}
-	msg := chat.Message{Sender: sender, Recipient: d.To, ToGroup: toGroup, Body: d.Body, RepliedTo: d.RepliedTo}
+	msg := chat.Message{Sender: sender, Recipient: d.To, ToGroup: toGroup, Body: d.Body, RepliedTo: d.RepliedTo, RequestID: d.RequestID}
 	err := s.sealing(ctx, "post message", func(q *db.Queries, keys seal.Keys) error {
 		p, err := written(ctx, keys, d.Body, db.InsertMessageParams{
 			OrgGrn: org.String(), SenderGrn: sender, RecipientGrn: d.To, ToGroup: toGroup, RepliedTo: replied,
+			RequestID: pgtype.Text{String: d.RequestID, Valid: d.RequestID != ""},
 		})
 		if err != nil {
 			return err
 		}
 		if err := q.LockOrgChat(ctx, org.String()); err != nil {
 			return pgxerr.Classify(err, "lock the organization's chat", nil, nil)
+		}
+		if d.RequestID != "" {
+			kept, err := requested(ctx, q, keys, p, replied)
+			if err != nil || kept != nil {
+				if kept != nil {
+					msg.ID, msg.SentAt = kept.id, kept.sentAt
+				}
+				return err
+			}
 		}
 		if replied.Valid {
 			ok, err := q.InConversation(ctx, db.InConversationParams{
@@ -154,6 +165,45 @@ func (s *Store) Post(ctx context.Context, org grn.GRN, sender string, toGroup bo
 		return chat.Message{}, err
 	}
 	return msg, nil
+}
+
+// keptSend is the message an earlier send under the same name kept.
+type keptSend struct {
+	id     string
+	sentAt time.Time
+}
+
+// requested answers the message the sender of p has already sent its
+// recipient under the name p carries, nil where the name is new, and
+// chat.ErrRequestReused where that message says or answers something
+// else, or does not open to be compared. The organization's chat is
+// locked, so no send under the name is under way.
+func requested(ctx context.Context, q *db.Queries, keys seal.Keys, p db.InsertMessageParams, replied pgtype.UUID) (*keptSend, error) {
+	m, err := q.RequestedMessage(ctx, db.RequestedMessageParams{
+		OrgGrn: p.OrgGrn, SenderGrn: p.SenderGrn, RecipientGrn: p.RecipientGrn, ToGroup: p.ToGroup, RequestID: p.RequestID.String,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, pgxerr.Classify(err, "read what was sent under the request id", nil, nil)
+	}
+	texts, err := sealedtext.Open(ctx, keys,
+		sealedtext.Kept{
+			Place: messageAt(p.OrgGrn, m.ID, p.SenderGrn, p.RecipientGrn),
+			Text:  sealedtext.Text{Plain: m.Body, Sealed: m.BodySealed, Version: m.KeyVersion},
+		},
+		sealedtext.Kept{
+			Place: messageAt(p.OrgGrn, p.ID, p.SenderGrn, p.RecipientGrn),
+			Text:  sealedtext.Text{Plain: p.Body, Sealed: p.BodySealed, Version: p.KeyVersion},
+		})
+	if err != nil {
+		return nil, err
+	}
+	if texts[0].Unreadable || texts[1].Unreadable || texts[0].Text != texts[1].Text || m.RepliedTo != replied {
+		return nil, chat.ErrRequestReused
+	}
+	return &keptSend{id: uuidString(m.ID), sentAt: m.SentAt.Time}, nil
 }
 
 // seqCursor reads the seq a cursor of this store holds: the position
@@ -219,6 +269,7 @@ func (s *Store) Conversations(ctx context.Context, org grn.GRN, me string, p lis
 				c.Last = &chat.Message{
 					ID: uuidString(r.LastID), Sender: r.LastSender, Recipient: r.LastRecipient,
 					ToGroup: r.LastToGroup, Body: texts[2*i].Text, RepliedTo: uuidString(r.LastRepliedTo), SentAt: r.LastSentAt.Time,
+					RequestID: r.LastRequestID,
 				}
 			}
 			page.Conversations = append(page.Conversations, c)
@@ -300,7 +351,7 @@ func (s *Store) Messages(ctx context.Context, org grn.GRN, me, peer string, isGr
 			page.Messages[i] = chat.Message{
 				ID: uuidString(r.ID), Sender: r.SenderGrn, Recipient: r.RecipientGrn, ToGroup: r.ToGroup,
 				Body: said.Text, RepliedTo: uuidString(r.RepliedTo), SentAt: r.SentAt.Time, Quoted: quoted,
-				Card: r.CardID,
+				Card: r.CardID, RequestID: r.RequestID,
 			}
 		}
 		first, err := behind(ctx, q, keys, org.String(), again)

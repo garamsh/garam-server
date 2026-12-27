@@ -157,13 +157,15 @@ func (s *Server) signInApp(r *http.Request, in appSignIn, body apigen.AppSession
 	case body.EmailCode != nil:
 		return s.appEmailCode(r, in, *body.EmailCode)
 	case body.Google != nil:
-		return s.appProvider(r, in, "google", body.Google.IdToken, "", body.Google.AgeConfirmed)
+		return s.appProvider(r, in, "google", body.Google.IdToken, "",
+			agreedOf(body.Google.AgeConfirmed, body.Google.Separate))
 	default:
 		name := ""
 		if body.Apple.Nickname != nil {
 			name = authn.CleanNickname(*body.Apple.Nickname)
 		}
-		return s.appProvider(r, in, "apple", body.Apple.IdToken, name, body.Apple.AgeConfirmed)
+		return s.appProvider(r, in, "apple", body.Apple.IdToken, name,
+			agreedOf(body.Apple.AgeConfirmed, body.Apple.Separate))
 	}
 }
 
@@ -172,6 +174,7 @@ func (s *Server) appPassword(r *http.Request, in appSignIn, body apigen.Password
 	if err != nil {
 		return signedInApp{}, err
 	}
+	in.device.SignedInBy = checked.signIn.Kind
 	if err := s.sessions.CreateDeviceByPassword(r.Context(), checked.user.GRN, in.device, checked.held); err != nil {
 		return signedInApp{}, err
 	}
@@ -188,6 +191,7 @@ func (s *Server) appRegister(r *http.Request, in appSignIn, body apigen.AppSessi
 	if err != nil {
 		return signedInApp{}, err
 	}
+	in.device.SignedInBy = signIn.Kind
 	if err := s.sessions.CreateDevice(r.Context(), u.GRN, in.device); err != nil {
 		return signedInApp{}, err
 	}
@@ -205,6 +209,7 @@ func (s *Server) appEmailCode(r *http.Request, in appSignIn, body apigen.EmailCo
 	if err != nil {
 		return signedInApp{}, err
 	}
+	in.device.SignedInBy = authn.SignInEmail
 	u, err := s.useCode(r, v, body.Code, func(g grn.GRN) authn.Opening {
 		return authn.Opening{User: g, Device: &in.device}
 	})
@@ -218,7 +223,7 @@ func (s *Server) appEmailCode(r *http.Request, in appSignIn, body apigen.EmailCo
 }
 
 func (s *Server) appProvider(r *http.Request, in appSignIn, provider, token, name string,
-	ageConfirmed *bool) (signedInApp, error) {
+	agreed agreement) (signedInApp, error) {
 	verifier, ok := s.appTokens[provider]
 	if !ok {
 		return signedInApp{}, errAppNoSuchSignIn
@@ -234,20 +239,15 @@ func (s *Server) appProvider(r *http.Request, in appSignIn, provider, token, nam
 	if who.Nickname == "" {
 		who.Nickname = name
 	}
-	u, created, err := s.accountOf(r, provider, who, func() (bool, error) {
-		return ageConfirmed != nil && *ageConfirmed, nil
-	})
+	signIn, err := providerSignIn(provider, who)
 	if err != nil {
 		return signedInApp{}, err
 	}
-	if u.Deletion.Started() {
-		return signedInApp{}, user.ErrAccountErasing
+	u, created, err := s.accountOf(r, signIn, who, agreed)
+	if err != nil {
+		return signedInApp{}, err
 	}
-	if !created {
-		if err := s.recordSignInAddress(r, u, who); err != nil {
-			return signedInApp{}, err
-		}
-	}
+	in.device.SignedInBy = signIn.Kind
 	// Before the session is made: a wait that fails leaves none behind.
 	if created {
 		if err := s.awaitNewUser(r, u); err != nil {

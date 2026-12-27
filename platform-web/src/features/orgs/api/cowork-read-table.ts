@@ -55,6 +55,7 @@ import {
   readSkillLibrary,
   readSkillText,
 } from "./skill-library";
+import { readRule, readRuleNames, readRules } from "./permission-port";
 import {
   readSkill,
   readSkillMembers,
@@ -175,6 +176,9 @@ const READS = {
   listBotWorkspacePorts: read(z.tuple([Id, Id, Id]), listBotWorkspacePorts),
   newestMessage: read(page, newestMessage),
   readNotifications: read(none, readNotifications),
+  readRules: read(org, readRules),
+  readRule: read(page, readRule),
+  readRuleNames: read(org, readRuleNames),
   readSkills: read(org, readSkills),
   readSkill: read(page, readSkill),
   readSkillVersion: read(z.tuple([Id, Id, z.number().int()]), readSkillVersion),

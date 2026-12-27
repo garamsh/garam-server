@@ -32,9 +32,15 @@ SELECT EXISTS (
 )::boolean AS found;
 
 -- name: InsertMessage :one
-INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to)
-VALUES (@id, @org_grn, @sender_grn, @recipient_grn, @to_group, @body, @body_sealed, @key_version, sqlc.narg('replied_to'))
+INSERT INTO org_messages (id, org_grn, sender_grn, recipient_grn, to_group, body, body_sealed, key_version, replied_to, request_id)
+VALUES (@id, @org_grn, @sender_grn, @recipient_grn, @to_group, @body, @body_sealed, @key_version, sqlc.narg('replied_to'), sqlc.narg('request_id'))
 RETURNING seq, sent_at;
+
+-- name: RequestedMessage :one
+-- The message the sender has already sent the recipient under the name.
+SELECT id, body, body_sealed, key_version, replied_to, sent_at FROM org_messages
+WHERE org_grn = @org_grn AND sender_grn = @sender_grn AND recipient_grn = @recipient_grn
+  AND to_group = @to_group AND request_id = @request_id::text;
 
 -- name: InConversation :one
 SELECT EXISTS (
@@ -61,6 +67,7 @@ SELECT EXISTS (
 -- can tell whether an older page exists. before is a seq, 0 for the latest.
 -- quoted_sender is empty where a message replies to none that is kept.
 SELECT m.id, m.seq, m.sender_grn, m.recipient_grn, m.to_group, m.body, m.body_sealed, m.key_version, m.replied_to, m.sent_at,
+       CASE WHEN m.sender_grn = @me THEN COALESCE(m.request_id, '') ELSE '' END::text AS request_id,
        COALESCE(q.sender_grn, '')::text AS quoted_sender, COALESCE(q.recipient_grn, '')::text AS quoted_recipient,
        COALESCE(q.body, '')::text AS quoted_body, q.body_sealed AS quoted_sealed, COALESCE(q.key_version, 0)::integer AS quoted_version,
        COALESCE((SELECT k.id::text FROM bot_chat_cards k WHERE k.answer_message_id = m.id), '')::text AS card_id
@@ -120,6 +127,7 @@ SELECT c.with_grn::text AS with_grn, c.is_group::boolean AS is_group, c.last_seq
        COALESCE(l.to_group, false)::boolean AS last_to_group, COALESCE(l.body, '')::text AS last_body,
        l.body_sealed AS last_sealed, COALESCE(l.key_version, 0)::integer AS last_version,
        l.replied_to AS last_replied_to, l.sent_at AS last_sent_at,
+       CASE WHEN l.sender_grn = @me THEN COALESCE(l.request_id, '') ELSE '' END::text AS last_request_id,
        s.id AS settings_id, COALESCE(s.name, '')::text AS name, s.name_sealed, COALESCE(s.key_version, 0)::integer AS name_version,
        COALESCE(s.archived, false)::boolean AS archived,
        (SELECT count(*) FROM org_messages u

@@ -2,8 +2,10 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -21,8 +23,9 @@ const revocationsWithin = 5 * time.Second
 
 var (
 	errAccountsUnconfigured = errorx.New(errorx.KindUnavailable, "deleting an account is not configured")
-	errDeletionByBrowser    = errorx.New(errorx.KindPermissionDenied, "an account is deleted from a browser session")
-	errDeletionOff          = errorx.New(errorx.KindPermissionDenied, "this deployment takes no request to delete an account")
+	errDeletionHere         = errorx.New(errorx.KindPermissionDenied,
+		"an account is deleted from a browser or garam's phone app")
+	errDeletionOff = errorx.New(errorx.KindPermissionDenied, "this deployment takes no request to delete an account")
 )
 
 // WithAccounts gives the server the store that asks for the deletion of
@@ -40,18 +43,26 @@ func (s *Server) WithAccountDeletion(on bool) *Server {
 	return s
 }
 
-// deletingSession answers the browser session a request about the
-// deletion of its account is made on. These requests alone, with signing
-// out, are open to an account being deleted.
+// deletingSession answers the session a request about the deletion of
+// its account is made on: a browser's, or one garam's phone app signed
+// in itself (ADR-0461). These requests alone, with signing out, are open
+// to an account being deleted.
 func (s *Server) deletingSession(r *http.Request) (signedIn, error) {
 	if s.accounts == nil {
 		return signedIn{}, errAccountsUnconfigured
 	}
 	current, err := s.sessionBy(r, s.sessions.GetClosing)
-	if err == nil && current.session.Kind != authn.SessionBrowser {
-		err = errDeletionByBrowser
+	if err == nil && current.session.Kind != authn.SessionBrowser && !s.inAppSession(current.session) {
+		err = errDeletionHere
 	}
 	return current, err
+}
+
+// inAppSession reports whether sess is a device's session of a client
+// that signs a person in from its own screens. A CLI's session holds no
+// key, and a desktop's client signs in through the browser.
+func (s *Server) inAppSession(sess *authn.Session) bool {
+	return sess.Key != "" && s.issuer != nil && s.issuer.SignsInApp(sess.Name)
 }
 
 // GetMyDeletion answers what deleting the caller's account does and when
@@ -74,13 +85,60 @@ func (s *Server) GetMyDeletion(w http.ResponseWriter, r *http.Request) {
 		due := standing.Deletion.DueAt
 		out.DueAt = &due
 	}
+	if out.AppleByHand, err = s.appleByHand(r.Context(), current); err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// appleByHand answers true where the account signs in with Apple and this
+// sign-in keeps nothing to have Apple end garam's access with, and nil
+// where it does not sign in with Apple.
+func (s *Server) appleByHand(ctx context.Context, current signedIn) (*bool, error) {
+	if s.signIns == nil {
+		return nil, nil
+	}
+	ways, err := s.signIns.List(ctx, current.user.GRN)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(ways, func(way authn.AccountSignIn) bool { return way.Kind == authn.SignInApple }) {
+		return nil, nil
+	}
+	grant, err := s.grantOf(ctx, current.session)
+	byHand := grant == ""
+	return &byHand, err
+}
+
+// grantOf answers what sess keeps to revoke garam's access with, or empty.
+func (s *Server) grantOf(ctx context.Context, sess *authn.Session) (string, error) {
+	if s.grants == nil {
+		return "", nil
+	}
+	grant, err := s.grants.Grant(ctx, sess.SignIn)
+	if errors.Is(err, authn.ErrSignInGrantNotFound) {
+		return "", nil
+	}
+	return grant, err
+}
+
+// revokeGrant has the provider of sess end garam's access. The deletion
+// stands whether or not it does.
+func (s *Server) revokeGrant(ctx context.Context, sess *authn.Session, grant string) {
+	provider, ok := s.providers[string(sess.SignedInBy)].(authn.RevokingProvider)
+	if grant == "" || !ok {
+		return
+	}
+	if err := provider.Revoke(ctx, grant); err != nil {
+		slog.WarnContext(ctx, "garam's access not revoked at the sign-in provider", slog.String("error", err.Error()))
+	}
 }
 
 // RequestMyDeletion cuts the caller's account off, to be erased
 // user.DeletionWait later. It stands once stored: the policy service is
-// waited for, and the providers of the apps the person connected are
-// asked to revoke them, and neither takes it back.
+// waited for, and the providers of the apps the person connected, and of
+// this sign-in, are asked to end garam's access, and neither takes it back.
 func (s *Server) RequestMyDeletion(w http.ResponseWriter, r *http.Request) {
 	current, err := s.deletingSession(r)
 	if err != nil {
@@ -95,23 +153,27 @@ func (s *Server) RequestMyDeletion(w http.ResponseWriter, r *http.Request) {
 		writeError(w, user.ErrSignInAgain)
 		return
 	}
+	// Read first: what is kept with a sign-in goes with it.
+	grant, err := s.grantOf(r.Context(), current.session)
+	if err != nil {
+		slog.WarnContext(r.Context(), "sign-in grant not read", slog.String("error", err.Error()))
+	}
 	ctx, raised := s.recording(r.Context())
 	deletion, taken, err := s.accounts.Request(ctx, current.user.GRN)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	var both sync.WaitGroup
+	// The person may close the page; the tokens are to end all the same.
+	revoking, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), revocationsWithin)
+	defer cancel()
+	var all sync.WaitGroup
 	if s.connections != nil {
-		both.Go(func() {
-			// The person may close the page; the tokens are to end all the same.
-			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), revocationsWithin)
-			defer cancel()
-			s.connections.RevokeTaken(ctx, taken)
-		})
+		all.Go(func() { s.connections.RevokeTaken(revoking, taken) })
 	}
+	all.Go(func() { s.revokeGrant(revoking, current.session, grant) })
 	s.awaitSuspension(r, raised, current.user)
-	both.Wait()
+	all.Wait()
 	s.expireCookie(w, sessionCookie)
 	writeJSON(w, http.StatusOK, apigen.AccountDeletionDue{DueAt: deletion.DueAt})
 }
@@ -124,7 +186,7 @@ func (s *Server) CancelMyDeletion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, raised := s.recording(r.Context())
-	if err := s.accounts.Cancel(ctx, current.user.GRN); err != nil {
+	if err := s.accounts.Cancel(ctx, current.user.GRN, current.session.ID); err != nil {
 		writeError(w, err)
 		return
 	}

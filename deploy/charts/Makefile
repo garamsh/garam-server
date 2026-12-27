@@ -7,7 +7,7 @@
 
 include ../../tooling/make/go.mk
 
-.PHONY: ci chart-publish chart-lint chart-render chart-identity chart-names chart-labels chart-guards chart-security chart-replicas chart-owner-files chart-key-material chart-package
+.PHONY: ci chart-publish chart-lint chart-render chart-identity chart-names chart-labels chart-guards chart-unittest chart-key-material chart-package
 
 # helm is not a tool directive: helm.sh/helm/v4 requires a
 # google.golang.org/protobuf newer than protoc-gen-go's, and merging its
@@ -64,7 +64,7 @@ CHART_DEFAULT_VALUES = $(CHART_DIR)/ci/minimal-values.yaml
 # records as the whole of what that target reaches.
 CHART_RESOURCE_NAMES := cpu memory
 
-ci: chart-lint chart-render chart-identity chart-names chart-labels chart-guards chart-security chart-replicas chart-owner-files chart-key-material chart-package
+ci: chart-lint chart-render chart-identity chart-names chart-labels chart-guards chart-unittest chart-key-material chart-package
 chart-lint:
 	@echo 'chart-lint: $(words $(CHART_TEMPLATES)) templates, $(words $(CHART_VALUES)) value files (helm lint --strict)'
 	@test -n '$(CHART_TEMPLATES)' || { echo 'chart-lint: nothing to lint — $(CHART_DIR)/templates holds no template'; exit 1; }
@@ -264,23 +264,19 @@ chart-guards:
 			|| { echo 'chart-guards: the control render was refused too — the guards refuse a chart that should install'; exit 1; }; \
 		echo "chart-guards: $(words $(CHART_REFUSED)) cases refused as named, $$fragments of them by the fragment their file names, and minimal-values.yaml still renders"
 
-chart-security:
-	@CHART_DIR='$(CHART_DIR)' HELM='$(HELM)' \
-		CHART_IDENTITIES='$(CHART_IDENTITIES)' CHART_VALUES='$(CHART_VALUES)' \
-		../../tooling/chart-security.sh
+# The suites under $(CHART_DIR)/tests read the render of both value
+# files (§What keeps it true). helm-unittest renders with no regard for
+# the chart's kubeVersion, so helm is asked: the preStop sleep action is
+# refused by an apiserver older than 1.30, part way through an install.
+# tools/go.mod pins it, outside go.work.
+HELM_UNITTEST := GOWORK=off go -C tools tool helm-unittest
 
-# The value file that names the signing key's Secret on api and machine,
-# whose render chart-owner-files reads.
-CHART_FULL_VALUES = $(CHART_DIR)/ci/full-values.yaml
-
-# The default render and the full one, whose `web.replicas` is 3.
-chart-replicas:
-	@CHART_DIR='$(CHART_DIR)' HELM='$(HELM)' CHART_DEFAULT_VALUES='$(CHART_DEFAULT_VALUES)' CHART_FULL_VALUES='$(CHART_FULL_VALUES)' \
-		../../tooling/chart-replicas.sh
-
-chart-owner-files:
-	@CHART_DIR='$(CHART_DIR)' HELM='$(HELM)' CHART_FULL_VALUES='$(CHART_FULL_VALUES)' CHART_DEFAULT_VALUES='$(CHART_DEFAULT_VALUES)' \
-		../../tooling/chart-owner-files.sh
+chart-unittest:
+	@$(HELM_UNITTEST) --strict $(abspath $(CHART_DIR))
+	@$(HELM) template garam $(CHART_DIR) --values $(CHART_DEFAULT_VALUES) --kube-version 1.30.0 >/dev/null \
+		&& ! $(HELM) template garam $(CHART_DIR) --values $(CHART_DEFAULT_VALUES) --kube-version 1.29.0 >/dev/null 2>&1 \
+		&& echo 'chart-unittest: Kubernetes 1.30 renders and 1.29 is refused' \
+		|| { echo 'chart-unittest: the chart must render for Kubernetes 1.30 and be refused for 1.29 by its kubeVersion'; exit 1; }
 
 # The cluster's key-material procedure, which the chart's README names
 # and a chart that renders a Secret's name cannot check. Its test runs
@@ -289,12 +285,24 @@ chart-key-material:
 	@sh cluster/key-material-test.sh
 
 # chart-publish is not part of ci: it writes to a registry. release.yml
-# runs it with the registry and the release's version, and it packages
-# the chart under that version and pushes it (tooling/chart-push.sh).
+# runs it with the registry and the release's version, and the chart
+# takes that version as its own and as its appVersion, so one version
+# names the images and the chart (ADR-0039, ADR-0157). The digest is
+# then read from the registry, which is what a consumer resolves, and
+# compared with the one `helm push` printed. The repository is created
+# by whoever runs the registry; the job is re-run once it exists.
 chart-publish:
 	@test -n '$(CHART_REGISTRY)' && test -n '$(CHART_VERSION)' \
 		|| { echo 'chart-publish: CHART_REGISTRY and CHART_VERSION are required; nothing pushed'; exit 1; }
-	@CHART_DIR='$(CHART_DIR)' HELM='$(HELM)' ../../tooling/chart-push.sh '$(CHART_REGISTRY)' '$(CHART_VERSION)'
+	@set -e; out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
+	$(HELM) package '$(CHART_DIR)' --version '$(CHART_VERSION)' --app-version '$(CHART_VERSION)' --destination "$$out"; \
+	$(HELM) push "$$out/garam-$(CHART_VERSION).tgz" 'oci://$(CHART_REGISTRY)/garam/charts' >"$$out/push" 2>&1 || { cat "$$out/push" >&2; exit 1; }; \
+	cat "$$out/push"; digest=$$(sed -n 's/^Digest: *//p' "$$out/push"); \
+	ref='$(CHART_REGISTRY)/garam/charts/garam:$(CHART_VERSION)'; \
+	stored=$$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$$ref"); \
+	test "$$stored" = "$$digest" || { echo "chart-publish: $$ref holds $$stored, helm push printed '$$digest'" >&2; exit 1; }; \
+	echo "chart-digest=$$digest" >>"$${GITHUB_OUTPUT:-/dev/null}"; \
+	printf '%s\n%s\n' "$$ref" "$$digest" >>"$${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 # chart-package searches the artifact `helm package` produces, which no
 # other check opens, for a resource name set as a key: no figure is one

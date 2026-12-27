@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -110,7 +111,15 @@ func cutOff(ctx context.Context, tx pgx.Tx, who grn.GRN) ([]connection.Taken, er
 }
 
 // Cancel implements account.Store.
-func (s *Store) Cancel(ctx context.Context, who grn.GRN) error {
+func (s *Store) Cancel(ctx context.Context, who grn.GRN, kept string) error {
+	var keep pgtype.UUID
+	if kept != "" {
+		id, err := uuid.Parse(kept)
+		if err != nil {
+			return errorx.Wrap(err, "the session kept", errorx.KindInternal)
+		}
+		keep = pgtype.UUID{Bytes: id, Valid: true}
+	}
 	return s.change(ctx, "cancel account deletion", who, func(tx pgx.Tx, held user.Deletion) error {
 		if !held.Requested() {
 			return nil
@@ -118,7 +127,10 @@ func (s *Store) Cancel(ctx context.Context, who grn.GRN) error {
 		q, g := db.New(tx), who.String()
 		// A sign-in, an approval or a credential that was under way as the
 		// request was made may have been stored after it.
-		if err := each(ctx, g, q.EndDeviceSessionsOf, q.EndDeviceApprovalsOf, q.EndPreviewsOf, q.EndConnectionFlowsOf,
+		if err := q.EndDeviceSessionsOf(ctx, db.EndDeviceSessionsOfParams{UserGrn: g, Kept: keep}); err != nil {
+			return err
+		}
+		if err := each(ctx, g, q.EndDeviceApprovalsOf, q.EndPreviewsOf, q.EndConnectionFlowsOf,
 			q.EndBotCredentialsOf, q.ResumeMemberships, q.CancelDeletion); err != nil {
 			return err
 		}

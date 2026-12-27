@@ -23,6 +23,10 @@ pub enum Outcome {
     Activated,
     /// The default moved to another version.
     RolledBack,
+    /// The policy was given another name.
+    Renamed,
+    /// The policy was made to decide nothing.
+    Deactivated,
     /// The policy and its versions went.
     Removed,
 }
@@ -35,6 +39,8 @@ impl Outcome {
             Self::VersionAdded => "version-added",
             Self::Activated => "activated",
             Self::RolledBack => "rolled-back",
+            Self::Renamed => "renamed",
+            Self::Deactivated => "deactivated",
             Self::Removed => "removed",
         }
     }
@@ -55,7 +61,14 @@ pub struct Write<'a> {
     pub from: Option<i32>,
     /// The version written, or moved to.
     pub to: Option<i32>,
+    /// The names before and after, on a rename alone. Each is at most
+    /// [`NAME_MAX`] characters.
+    pub renamed: Option<(&'a str, &'a str)>,
 }
+
+/// The most characters of a policy's name, which a rename may give and
+/// a record keeps.
+pub const NAME_MAX: usize = 100;
 
 /// What became of a write's record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,8 +107,8 @@ pub async fn record_write(
     sqlx::query(
         "INSERT INTO audit_records
              (org_grn, kind, service, subject, action, resource, outcome,
-              policy_ids, version_from, version_to)
-         VALUES ($1, 'write', $2, $3, $4, $5, $6, ARRAY[$5], $7, $8)",
+              policy_ids, version_from, version_to, name_from, name_to)
+         VALUES ($1, 'write', $2, $3, $4, $5, $6, ARRAY[$5], $7, $8, $9, $10)",
     )
     .bind(write.org)
     .bind(&origin.service)
@@ -105,6 +118,8 @@ pub async fn record_write(
     .bind(write.outcome.tag())
     .bind(write.from)
     .bind(write.to)
+    .bind(write.renamed.map(|(from, _)| from))
+    .bind(write.renamed.map(|(_, to)| to))
     .execute(&mut **transaction)
     .await
     .map_err(Error::Store)?;

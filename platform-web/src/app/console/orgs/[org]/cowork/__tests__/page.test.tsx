@@ -306,6 +306,16 @@ describe("a to-do", () => {
 });
 
 describe("a page on the shared screens", () => {
+  it("is drawn while its tree is still being read", async () => {
+    answer([PLAN]);
+    server.use(
+      http.get(`${BASE}/page-tree`, () => new Promise<never>(() => {})),
+    );
+    await open("p-plan");
+
+    expect(await screen.findByText("Ship it on Monday")).toBeInTheDocument();
+  });
+
   it("draws its title and lines, and writes a retitle over the version read", async () => {
     const sent: unknown[] = [];
     answer([PLAN]);

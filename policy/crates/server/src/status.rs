@@ -54,6 +54,9 @@ pub(crate) enum ServiceError {
     /// there: the two are answered alike (ADR-0430).
     #[error("there is nothing here for you to try")]
     NotTriable,
+    /// A new name past the most a policy's name holds.
+    #[error("a policy's name is at most {} characters", audit::NAME_MAX)]
+    NameTooLong,
     /// A trial of a person taking an action a person takes only as the
     /// owner a bot acts for.
     #[error("this action is tried with a bot")]
@@ -175,6 +178,7 @@ pub(crate) fn to_status(error: &ServiceError) -> Status {
         | ServiceError::Grounds(_)
         | ServiceError::Actor(_)
         | ServiceError::TriedWithABot
+        | ServiceError::NameTooLong
         | ServiceError::TooManyEvaluations { .. }
         | ServiceError::TooManyChanges { .. }
         | ServiceError::Decision(Error::Evaluation(_) | Error::Entities(_)) => {

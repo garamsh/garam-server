@@ -270,6 +270,37 @@ describe("making an account with an address", () => {
     }
   });
 
+  it("tells whose account has the address, and makes another only when asked", async () => {
+    garam(() =>
+      verified.length < 2
+        ? problem(409, "failed_precondition", "x", {
+            reason: "account_elsewhere",
+            accounts: ["apple"],
+          })
+        : signedIn(201),
+    );
+    const user = userEvent.setup();
+    render(card());
+    await reachCode(user);
+    await press(user, "Confirm");
+
+    const text = await screen.findByText(
+      "It was made with Apple. Sign in to it to add a password.",
+    );
+    expect(text).toHaveFocus();
+    expect(title()).toHaveTextContent("You already have an account");
+    expect(screen.queryByRole("button", { name: /Google/u })).toBeNull();
+    const signIn = screen.getByRole("button", { name: "Sign in with Apple" });
+    expect(new FormData(signIn.closest("form")!).get("next")).toBe(NEXT);
+    expect(verified[0]).not.toHaveProperty("separate");
+    expect(navigate).not.toHaveBeenCalled();
+
+    await press(user, "Create a new account");
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(NEXT));
+    expect(verified[1]).toMatchObject({ nickname: "Ada", separate: true });
+  });
+
   it("is a POST with its button off before its script runs", () => {
     const page = document.createElement("div");
     page.innerHTML = renderToString(card(["email"]));

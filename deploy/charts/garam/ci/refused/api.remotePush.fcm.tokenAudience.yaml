@@ -1,0 +1,11 @@
+# An external_account credential with no audience for the pod's token. The
+# render must refuse and name api.remotePush.fcm.tokenAudience: the file
+# the credential reads as its subject would not be there, and no Android
+# phone would be woken.
+api:
+  remotePush:
+    fcm:
+      projectId: garam-example
+      credentialsType: external_account
+      credentials:
+        configMapName: garam-remote-push-fcm

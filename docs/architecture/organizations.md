@@ -243,10 +243,10 @@ service an address is refused 409 `mail_unconfigured`; a suppressed
 address 409 `mail_suppressed` and an organization past 50 mails an
 hour 429 `mail_rate_limited`, before anything is written; a mail the
 service refuses deletes its invitation and answers 503 `mail_failed`.
-At each sign-in garam keeps the hash of the address the provider
-verified (`sign_in_addresses`), and accepting a mailed invitation
-compares the two in the transaction that spends it: an account
-verified for another address is refused 403
+Each way to sign in keeps the hash of the address it verified
+(`user_sign_ins.address_hash`), and accepting a mailed invitation
+compares them in the transaction that spends it, where any of them
+admits it: an account verified only for others is refused 403
 `invitation_other_account` and the invitation stays unspent. An
 account with no verified address, a password account among them,
 accepts it as a link; that binds nothing beyond the one invitation.

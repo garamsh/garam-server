@@ -247,6 +247,19 @@ describe("Home", () => {
     );
   });
 
+  it("puts a question before the tasks given, and keeps its row", async () => {
+    answer({
+      tasks: Array.from({ length: 6 }, (_, i) => task(`t${i}`, `Task ${i}`)),
+      cards: [card("c1", "acme", "May I send this?")],
+    });
+    const { container } = await shown();
+
+    const turn = rows(container, "Your turn");
+    expect(turn).toHaveLength(5);
+    expect(turn[0]).toHaveTextContent("May I send this?");
+    expect(turn[1]).toHaveTextContent("Task 0");
+  });
+
   it("counts everything that waits while drawing five", async () => {
     answer({
       tasks: Array.from({ length: 7 }, (_, i) => task(`t${i}`, `Task ${i}`)),
@@ -302,6 +315,17 @@ describe("Home", () => {
       expect.stringContaining("Meeting at 3"),
       expect.stringContaining("Meeting at 4"),
     ]);
+  });
+
+  it("draws a bot's face as its head alone", async () => {
+    answer({ conversations: [said("one", "2026-12-21T02:00:00Z")] });
+    const { container } = await shown();
+
+    const [row] = rows(container, "What your bots did");
+    expect(row.querySelector('[data-slot="bot-avatar"]')).toHaveAttribute(
+      "data-crop",
+      "head",
+    );
   });
 
   it("shows the three latest things bots said, in their own words", async () => {
@@ -386,10 +410,12 @@ describe("Home", () => {
 
   it("opens on Chat rather than on an empty page when nothing is there", async () => {
     answer();
-    const { container, thrown } = await shown();
 
-    expect(thrown).toContain("NEXT_REDIRECT:/console/chat?org=acme");
-    expect(container.querySelector("h2")).toBeNull();
+    // Thrown by the page itself, before anything of it is streamed: the
+    // server answers with a redirect rather than with a page that moves.
+    await expect(
+      HomePage({ params: Promise.resolve({ org: "acme" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/console/chat?org=acme");
   });
 
   it("takes a refused or absent read for nothing of the caller's", async () => {
@@ -403,10 +429,10 @@ describe("Home", () => {
         problem(403, "permission_denied", "no"),
       ),
     );
-    const { container, thrown } = await shown();
 
-    expect(thrown).toContain("NEXT_REDIRECT:/console/chat?org=acme");
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await expect(
+      HomePage({ params: Promise.resolve({ org: "acme" }) }),
+    ).rejects.toThrow("NEXT_REDIRECT:/console/chat?org=acme");
   });
 
   it("says a read garam never answered, and still draws the others", async () => {

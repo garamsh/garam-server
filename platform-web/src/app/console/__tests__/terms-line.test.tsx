@@ -26,12 +26,16 @@ vi.mock("next/headers", async () => {
   };
 });
 
+const path = vi.hoisted(() => ({ current: "/console/orgs" }));
+vi.mock("next/navigation", () => ({ usePathname: () => path.current }));
+
 /** What the server draws for a request made now. */
-async function draw() {
-  return (await TermsLine()) ?? <></>;
+async function draw(place: "menu" | "top" = "top") {
+  return (await TermsLine({ place })) ?? <></>;
 }
 
 beforeEach(() => {
+  path.current = "/console/orgs";
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-26T12:00:00+09:00"));
   requestHeaders.set("accept-language", "ko");
@@ -51,10 +55,9 @@ describe("the line about new terms", () => {
   it("says the day and links the texts to come, in Korean", async () => {
     render(await draw());
 
+    // The month and the day, and no year.
     expect(
-      screen.getByText("약관과 개인정보 처리방침이 2027년 1월 4일에 바뀝니다", {
-        exact: false,
-      }),
+      screen.getByText("약관과 개인정보 처리방침이 1월 4일에 바뀝니다."),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "새 약관" })).toHaveAttribute(
       "href",
@@ -74,10 +77,7 @@ describe("the line about new terms", () => {
     render(await draw());
 
     expect(
-      screen.getByText(
-        "The terms and the privacy policy change on January 4, 2027",
-        { exact: false },
-      ),
+      screen.getByText("The terms and the privacy policy change on January 4."),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "New terms" })).toHaveAttribute(
       "href",
@@ -113,6 +113,28 @@ describe("the line about new terms", () => {
     vi.setSystemTime(new Date("2027-01-04T00:00:00+09:00"));
     render(await draw());
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it.each(["/console/orgs/acme", "/console/orgs/acme/chat", "/console/chat"])(
+    "stands on top of the first screen %s",
+    async (at) => {
+      path.current = at;
+
+      render(await draw());
+
+      expect(screen.getByRole("link", { name: "새 약관" })).toBeInTheDocument();
+    },
+  );
+
+  it("stands on no other screen's top, and in the menu on every one", async () => {
+    path.current = "/console/orgs/acme/permissions";
+
+    const top = render(await draw());
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    top.unmount();
+
+    render(await draw("menu"));
+    expect(screen.getByRole("link", { name: "새 약관" })).toBeInTheDocument();
   });
 
   it("is drawn the same by the server and the browser's first render", async () => {

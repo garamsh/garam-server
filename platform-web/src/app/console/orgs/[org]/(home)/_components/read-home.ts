@@ -118,6 +118,24 @@ export function readHome(org: string, locale: Locale, timeZone: string) {
   };
 }
 
+/**
+ * Whether Home has nothing to draw. It answers as soon as one group
+ * holds a row or went unanswered, and otherwise once every group has
+ * answered, so a slow group holds the screen back only while no other
+ * has anything on it.
+ */
+export function holdsNothing(reads: HomeReads): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const looked = [reads.turn, reads.said, reads.documents].map(
+      async (group) => {
+        const { rows, failed } = await group;
+        if (rows.length > 0 || failed) resolve(false);
+      },
+    );
+    Promise.all(looked).then(() => resolve(true), reject);
+  });
+}
+
 /** A page's `when`, as the server keeps a date. */
 const When = z.object({ start: z.string(), end: z.string().optional() });
 
@@ -223,8 +241,11 @@ async function readTurn(ctx: Ctx): Promise<Group> {
     room -= taken.length;
     return taken;
   };
-  const shownTasks = take(counted);
+  // What a bot or a person asked and waits to hear comes first, and keeps
+  // its row however much else waits.
+  const shownAsked = take(counted.filter((task) => task.questions > 0));
   const shownCards = take(waiting);
+  const shownGiven = take(counted.filter((task) => task.questions === 0));
   const shownTodos = take(listed);
 
   const [bots, people] = await Promise.all([ctx.bots, ctx.people]);
@@ -232,7 +253,7 @@ async function readTurn(ctx: Ctx): Promise<Group> {
     `/console/inbox?in=${encodeURIComponent(org)}&open=${encodeURIComponent(open)}`;
 
   const taskRows = await Promise.all(
-    shownTasks.map(async (task): Promise<Row> => {
+    [...shownAsked, ...shownGiven].map(async (task): Promise<Row> => {
       const key = `task-${task.page}`;
       const href = inbox(`${task.org}/${task.page}`);
       if (task.questions > 0) {
@@ -328,7 +349,13 @@ async function readTurn(ctx: Ctx): Promise<Group> {
   });
 
   return {
-    rows: [...taskRows, ...cardRows, ...todoRows, ...meetingRows],
+    rows: [
+      ...taskRows.slice(0, shownAsked.length),
+      ...cardRows,
+      ...taskRows.slice(shownAsked.length),
+      ...todoRows,
+      ...meetingRows,
+    ],
     count,
     failed,
   };

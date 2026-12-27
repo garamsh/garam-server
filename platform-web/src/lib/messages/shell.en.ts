@@ -36,7 +36,9 @@ export const shellEn = {
   "shell.menu.mybots": "My bots",
   "shell.menu.documents": "My documents",
   "shell.menu.teams": "Teams",
-  "shell.mybots.howto": "Bots are made in the desktop app.",
+  "shell.mybots.empty": "No bots of your own yet",
+  "shell.mybots.howto": "You make your own bots in the app on your PC.",
+  "shell.mybots.download": "Download the app",
   "shell.mybots.working": "Working",
   "shell.mybots.online": "Online",
   "shell.mybots.engineOwn": "{engine}’s own",
@@ -64,8 +66,25 @@ export const shellEn = {
   "shell.bots.bots": "Bots",
   "shell.bots.new": "New bot",
   "shell.chat.chat": "Chat",
-  "shell.terms.change": "The terms and the privacy policy change on {date}",
+  "shell.terms.change": "The terms and the privacy policy change on {date}.",
   "shell.terms.terms": "New terms",
   "shell.terms.privacy": "New privacy policy",
   "shell.terms.close": "Close",
+  // The ways to sign in, and the line about a changed one (garam ADR-0462).
+  "shell.ways.title": "Sign-in methods",
+  "shell.ways.change": "Change sign-in methods",
+  "shell.ways.google": "Google",
+  "shell.ways.apple": "Apple",
+  "shell.ways.email": "Email",
+  "shell.ways.username": "Username",
+  "shell.ways.other": "Another way",
+  "shell.ways.added":
+    "{name} sign-in was connected on {date}. If this was not you, check your sign-in methods.",
+  "shell.ways.removed":
+    "{name} sign-in was disconnected on {date}. If this was not you, check your sign-in methods.",
+  "shell.ways.addedOther":
+    "A sign-in method was connected on {date}. If this was not you, check your sign-in methods.",
+  "shell.ways.removedOther":
+    "A sign-in method was disconnected on {date}. If this was not you, check your sign-in methods.",
+  "shell.ways.close": "Close",
 } as const;

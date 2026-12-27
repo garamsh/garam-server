@@ -37,7 +37,9 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.menu.mybots": "내 봇",
   "shell.menu.documents": "내 문서",
   "shell.menu.teams": "팀",
-  "shell.mybots.howto": "봇은 데스크톱 앱에서 만들어요",
+  "shell.mybots.empty": "아직 내 봇이 없습니다",
+  "shell.mybots.howto": "내 봇은 PC의 앱에서 만듭니다.",
+  "shell.mybots.download": "앱 내려받기",
   "shell.mybots.working": "작업 중",
   "shell.mybots.online": "온라인",
   "shell.mybots.engineOwn": "{engine} 기본값",
@@ -65,8 +67,25 @@ export const shellKo: Record<keyof typeof shellEn, string> = {
   "shell.bots.bots": "봇",
   "shell.bots.new": "새 봇",
   "shell.chat.chat": "채팅",
-  "shell.terms.change": "약관과 개인정보 처리방침이 {date}에 바뀝니다",
+  "shell.terms.change": "약관과 개인정보 처리방침이 {date}에 바뀝니다.",
   "shell.terms.terms": "새 약관",
   "shell.terms.privacy": "새 개인정보 처리방침",
   "shell.terms.close": "닫기",
+  // The ways to sign in, and the line about a changed one (garam ADR-0462).
+  "shell.ways.title": "로그인 방법",
+  "shell.ways.change": "로그인 방법 바꾸기",
+  "shell.ways.google": "Google",
+  "shell.ways.apple": "Apple",
+  "shell.ways.email": "이메일",
+  "shell.ways.username": "사용자 이름",
+  "shell.ways.other": "다른 방법",
+  "shell.ways.added":
+    "{date}에 {name} 로그인을 연결했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+  "shell.ways.removed":
+    "{date}에 {name} 로그인 연결을 해제했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+  "shell.ways.addedOther":
+    "{date}에 로그인 방법을 연결했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+  "shell.ways.removedOther":
+    "{date}에 로그인 방법의 연결을 해제했습니다. 직접 한 일이 아니면 로그인 방법을 확인하세요.",
+  "shell.ways.close": "닫기",
 };

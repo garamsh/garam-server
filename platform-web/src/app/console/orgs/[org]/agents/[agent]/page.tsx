@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ControlNotice, NO_FIX } from "@/components/control-notice";
@@ -26,7 +27,10 @@ import {
   type BotPlugins as BotPluginsData,
   type ModelRoute,
 } from "@/features/orgs";
+import { MemberMark } from "@/components/member-mark";
 import { StatusDot } from "@/components/status-dot";
+import { Button } from "@garam/design/ui/button";
+import { modelLabel } from "@garam/design/lib/models";
 import { isGrnSegment } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 import { checkPermissions } from "@/lib/permission-check";
@@ -40,7 +44,8 @@ import {
   type ShownState,
   presenceState,
 } from "../../../../_components/bot-states";
-import { orgHref } from "../../../../_components/navigation";
+import { ENGINES } from "../../../../_components/engine-names";
+import { chatHref, orgHref } from "../../../../_components/navigation";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { ConsoleBotSkills } from "../../../../_components/skills/bot";
@@ -64,6 +69,7 @@ import { usableRoutes } from "../_components/harness-routes";
 import { BotEventsCard } from "./_components/bot-events-card";
 import { BotLookSetting } from "./_components/bot-look-setting";
 import { BotModelUsageCard } from "./_components/bot-model-usage-card";
+import { OverviewRow } from "./_components/overview-row";
 import { BotMenu } from "./_components/bot-menu";
 import { BotPlugins } from "./_components/bot-plugins";
 import { BotPorts } from "./_components/bot-ports";
@@ -137,6 +143,7 @@ export default async function AgentPage({ params }: Params) {
     modelUsage,
     recordSettings,
     skills,
+    may,
   ] = await Promise.all([
     getOrg(org),
     agentsRead,
@@ -149,6 +156,7 @@ export default async function AgentPage({ params }: Params) {
     readBotModelUsage(org),
     recordSettingsRead,
     readSkills(org),
+    checkPermissions(org, { post: { action: "iam:chat.post" } }),
   ]);
 
   const fallback = <PageHeader title={t("agentPage.title")} />;
@@ -234,6 +242,30 @@ export default async function AgentPage({ params }: Params) {
       locale={locale}
     />
   );
+  const declaration =
+    settings !== null && "declaration" in settings
+      ? settings.declaration
+      : null;
+  const facts = (declaration ||
+    usage ||
+    reported?.generation !== undefined) && (
+    <div className="divide-y rounded-xl border bg-card px-4.5">
+      {declaration?.role && (
+        <OverviewRow title={t("orgBots.role")}>{declaration.role}</OverviewRow>
+      )}
+      {declaration && (
+        <OverviewRow title={t("orgBots.model")}>
+          {engineWords(declaration, t)}
+        </OverviewRow>
+      )}
+      {usage}
+      {reported?.generation !== undefined && (
+        <OverviewRow title={t("agentPage.generation")}>
+          {reported.generation}
+        </OverviewRow>
+      )}
+    </div>
+  );
 
   const tabs: DetailTab[] = [];
   if (reported) {
@@ -244,11 +276,11 @@ export default async function AgentPage({ params }: Params) {
         content: (
           <div className="flex flex-col gap-4">
             <p className="text-muted-foreground">{origin(holder ?? null, t)}</p>
+            {facts}
             <BotEventsCard
               events={events?.status === "ok" ? events.data : null}
               t={t}
             />
-            {usage}
           </div>
         ),
       },
@@ -281,11 +313,11 @@ export default async function AgentPage({ params }: Params) {
         ),
       },
     );
-  } else if (usage) {
+  } else if (facts) {
     tabs.push({
       value: "overview",
       label: t("agentPage.overview"),
-      content: usage,
+      content: facts,
     });
   }
   if (settings !== null) {
@@ -409,114 +441,133 @@ export default async function AgentPage({ params }: Params) {
     "declaration" in settings
       ? missingRoute(settings.declaration, settings.routes)
       : null;
+  // The one state the header says, with where the bot runs.
+  const head = reported
+    ? presence.status === "ok"
+      ? headState(
+          botStatus(reportedState(reported), t),
+          presence.data.get(agentGrn),
+          t,
+        )
+      : undefined
+    : shown;
+  const where = declared?.instanceName ?? holder?.name;
+  const placeHref =
+    place && orgHref(org, `connectors/clusters/${slugFromGrn(place.grn)}`);
+  // More than the header says is said only where the bot is not well.
+  const reportedUnwell =
+    reported && botStatus(reportedState(reported), t).tone !== "ok";
   return (
-    <>
+    <div className="mx-auto flex w-full max-w-220 flex-col gap-6">
       <DetailPage
-        name={name}
-        status={
-          // A declared bot's one state is in the summary below.
-          reported && presence.status === "ok" ? (
-            <StatusDot
-              {...headState(
-                botStatus(reportedState(reported), t),
-                presence.data.get(agentGrn),
-                t,
-              )}
-            />
-          ) : undefined
+        mark={
+          <MemberMark
+            kind="agent"
+            grn={agentGrn}
+            name={name}
+            size={64}
+            look={declared?.look}
+          />
         }
-        // Renaming writes the bot's record, which a declared bot no
-        // report names has none of: its name is its declaration's.
+        name={name}
+        statusUnder
+        status={
+          <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
+            {head && <StatusDot {...head} />}
+            {where &&
+              (placeHref ? (
+                <Link
+                  href={placeHref}
+                  className="rounded-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  {where}
+                </Link>
+              ) : (
+                <span className="text-muted-foreground">{where}</span>
+              ))}
+          </div>
+        }
         actions={
-          reported && (
-            <BotMenu
-              org={org}
-              agent={agent}
-              botName={name}
-              name={reported.name ?? null}
-              renameDenied={
-                decisions.get("rename") === "denied"
-                  ? t("agentPage.renameDenied")
-                  : null
-              }
-            />
-          )
+          <>
+            {may.get("post") !== "denied" && (
+              <Button asChild variant="outline" className="h-9.5 px-4">
+                <Link href={chatHref(org, agentGrn)}>
+                  {t("agentPage.message")}
+                </Link>
+              </Button>
+            )}
+            {/* Renaming writes the bot's record, which a declared bot
+              no report names has none of: its name is its
+              declaration's. */}
+            {reported && (
+              <BotMenu
+                org={org}
+                agent={agent}
+                botName={name}
+                name={reported.name ?? null}
+                renameDenied={
+                  decisions.get("rename") === "denied"
+                    ? t("agentPage.renameDenied")
+                    : null
+                }
+              />
+            )}
+          </>
         }
         summary={
-          reported ? (
-            <BotStatusCard
-              presence={presence}
-              agent={reported}
-              holder={holder ?? null}
-              placeHref={
-                place &&
-                orgHref(org, `connectors/clusters/${slugFromGrn(place.grn)}`)
-              }
-              t={t}
-            />
-          ) : (
-            state && (
-              <section
-                aria-label={t("agentPage.status.label")}
-                className="flex flex-col gap-1 rounded-xl border bg-card p-4"
-              >
-                {shown && <StatusDot {...shown} />}
-                {state.sentence && <p>{state.sentence}</p>}
-                {state.clusterMessage && (
-                  <details>
-                    <summary className="cursor-pointer rounded-md text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-                      {t("agentPage.clusterMessage")}
-                    </summary>
-                    <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
-                      {state.clusterMessage}
+          reported
+            ? reportedUnwell && (
+                <BotStatusCard
+                  presence={presence}
+                  agent={reported}
+                  holder={holder ?? null}
+                  placeHref={placeHref}
+                  t={t}
+                />
+              )
+            : state &&
+              (state.tone !== "ok" || noRoute) && (
+                <section
+                  aria-label={t("agentPage.status.label")}
+                  className="flex flex-col gap-1 rounded-xl border bg-card p-4"
+                >
+                  {state.sentence && <p>{state.sentence}</p>}
+                  {state.clusterMessage && (
+                    <details>
+                      <summary className="cursor-pointer rounded-md text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+                        {t("agentPage.clusterMessage")}
+                      </summary>
+                      <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
+                        {state.clusterMessage}
+                      </p>
+                    </details>
+                  )}
+                  {noRoute && (
+                    <p className="text-muted-foreground">
+                      {t("agentPage.noModelRoute", {
+                        harness: noRoute,
+                        place: declared!.instanceName,
+                      })}
                     </p>
-                  </details>
-                )}
-                {noRoute && (
-                  <p className="text-muted-foreground">
-                    {t("agentPage.noModelRoute", {
-                      harness: noRoute,
-                      place: declared!.instanceName,
-                    })}
-                  </p>
-                )}
-              </section>
-            )
-          )
+                  )}
+                </section>
+              )
         }
         tabs={tabs}
-        aside={
-          <Section
-            className="rounded-xl border bg-card p-4"
-            title={t("agentPage.details")}
-          >
-            <dl className="flex flex-col gap-3">
-              <div>
-                <dt className="text-xs text-muted-foreground">
-                  {t("agentPage.runsOn")}
-                </dt>
-                <dd className="wrap-anywhere">
-                  {declared?.instanceName ??
-                    holder?.name ??
-                    t("agentPage.nowhere")}
-                </dd>
-              </div>
-              {reported?.generation !== undefined && (
-                <div>
-                  <dt className="text-xs text-muted-foreground">
-                    {t("agentPage.generation")}
-                  </dt>
-                  <dd>{reported.generation}</dd>
-                </div>
-              )}
-            </dl>
-          </Section>
-        }
       />
       {/* Its one action is renaming, which a declared bot has not. */}
       {reported && <YourAccess readings={readings} />}
-    </>
+    </div>
   );
+}
+
+/** The model a declared bot runs on, and the engine that runs it. */
+function engineWords(declaration: BotDeclaration, t: Translate): string {
+  const harness = declaration.harness ?? "claude-code";
+  const engine = ENGINES[harness] ?? harness;
+  return declaration.model
+    ? `${modelLabel(declaration.model).name}, ${engine}`
+    : t("shell.mybots.engineOwn", { engine });
 }
 
 type Settings =

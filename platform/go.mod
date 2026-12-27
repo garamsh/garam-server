@@ -10,14 +10,14 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/dop251/goja v0.0.0-20261027145915-d535508610d2
 	github.com/garamsh/garam-server/lib/policy-sdk-go v0.0.0-00010101000000-000000000000
-	github.com/garamsh/garam/api v0.0.0-20261227135526-b91bf739f927
+	github.com/garamsh/garam/api v0.0.0-20261227161453-a0a1ee88e2c7
 	github.com/garamsh/garam/bot/api v0.24.1-0.20261227021900-d3d7c2b309a5
 	github.com/garamsh/garam/lib/card v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/contacts v0.0.0-20261223072006-66523b132939
 	github.com/garamsh/garam/lib/cowork v0.0.0-20261226162050-8048398090eb
 	github.com/garamsh/garam/lib/errorx v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b
-	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227135526-b91bf739f927
+	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227161453-a0a1ee88e2c7
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd
 	github.com/garamsh/garam/lib/remote v0.0.0-20261227081048-70c11c3cc140
 	github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14
@@ -73,6 +73,7 @@ require (
 	buf.build/go/standard v0.1.1-0.20260325175353-2b287e071df5 // indirect
 	cel.dev/cel-go v0.32.0 // indirect
 	cel.dev/expr v0.25.3 // indirect
+	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	connectrpc.com/connect/v2 v2.0.1 // indirect
 	connectrpc.com/otelconnect v0.11.0 // indirect
 	filippo.io/edwards25519 v1.1.1 // indirect

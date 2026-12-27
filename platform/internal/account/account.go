@@ -70,9 +70,10 @@ type Store interface {
 	// Cancel ends the suspensions Request made and those alone, and what a
 	// sign-in under way at the request left behind it: the sessions and
 	// approvals of devices and the credentials of the person's bots. It does
-	// nothing where no deletion was asked for. It answers
-	// user.ErrAccountErasing where erasing has begun, and ErrBusy.
-	Cancel(ctx context.Context, who grn.GRN) error
+	// nothing where no deletion was asked for. The session whose id is
+	// kept is the one it is taken back with, and stays; "" keeps none. It
+	// answers user.ErrAccountErasing where erasing has begun, and ErrBusy.
+	Cancel(ctx context.Context, who grn.GRN, kept string) error
 }
 
 // Eraser erases the accounts whose deletion is due.

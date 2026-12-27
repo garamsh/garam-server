@@ -1,5 +1,6 @@
 "use client";
 
+import { SoleOrg } from "./sole-org";
 import { InboxCardPane } from "@garam/design/inbox/card.tsx";
 import { InboxTabs, inboxTabId } from "@garam/design/inbox/heading.tsx";
 import { InboxEmpty } from "@garam/design/inbox/notice-list.tsx";
@@ -32,6 +33,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  use,
 } from "react";
 
 import { LocalTime } from "@/components/local-time";
@@ -224,6 +226,7 @@ export function Inbox({
   person,
   initialTab,
   download,
+  sole = false,
   children,
 }: {
   /** The organization the Inbox is shown in, by its slug. */
@@ -233,6 +236,8 @@ export function Inbox({
   initialTab: "tasks" | "notices";
   /** Where the desktop app is had. */
   download: string;
+  /** Whether the person belongs to one organization alone. */
+  sole?: boolean;
   children: React.ReactNode;
 }) {
   const t = useTranslator();
@@ -466,192 +471,196 @@ export function Inbox({
   );
 
   return (
-    <InboxContext.Provider
-      value={{
-        only,
-        noticed: notices.data?.notices.some((one) => inOrg(one.org)),
-        mailFrom,
-        opened: tab === "notices" ? (openId ?? undefined) : undefined,
-        open: openLetter,
-        found: setLetter,
-      }}
-    >
-      {/* Below the sidebar's width the page's one bar is the list's
+    <SoleOrg value={sole}>
+      <InboxContext.Provider
+        value={{
+          only,
+          noticed: notices.data?.notices.some((one) => inOrg(one.org)),
+          mailFrom,
+          opened: tab === "notices" ? (openId ?? undefined) : undefined,
+          open: openLetter,
+          found: setLetter,
+        }}
+      >
+        {/* Below the sidebar's width the page's one bar is the list's
           heading, or the head of what is opened. */}
-      <div data-fill data-own-bar data-pinned className="flex h-dvh min-h-0">
-        <div
-          ref={list}
-          onScroll={(event) => {
-            scrolled.current[tab] = event.currentTarget.scrollTop;
-          }}
-          className={`flex shrink-0 flex-col overflow-y-auto px-2 ${
-            empty ? "w-full" : "w-full md:w-105 md:border-r"
-          } ${opened ? "hidden md:flex" : ""}`}
-        >
-          <div className={empty ? "md:w-101" : undefined}>
-            <InboxTabs
-              title={t("tasks.title")}
-              label={t("tasks.tabs")}
-              lead={<OpenMenu />}
-              panel={empty ? undefined : panel}
-              shown={tab}
-              show={(next) =>
-                chooseTab(next as Tab, {
-                  open: lastOpen.current[next as Tab] ?? null,
-                })
-              }
-              tabs={[
-                {
-                  key: "tasks",
-                  label: t("tasks.tasks"),
-                  count: number(yours, !!tasks),
-                },
-                {
-                  key: "notices",
-                  label: t("tasks.notifications"),
-                  count: number(unread, !!notices.data),
-                },
-              ]}
-            />
-          </div>
-          {empty && <InboxEmpty line={t("tasks.empty")} />}
-          {!empty && (
-            <div className="flex flex-col gap-2 px-3 pb-1 empty:hidden">
-              <OrgFilter
-                orgs={several ? orgs : []}
-                total={yours}
-                only={only}
-                choose={choose}
-                words={{
-                  label: t("tasks.orgFilter"),
-                  all: t("tasks.orgAll"),
-                  allShort: t("tasks.orgAllShort"),
-                }}
-              />
-            </div>
-          )}
-          {!empty && tab === "tasks" && (
-            <div
-              id={panel}
-              role="tabpanel"
-              aria-labelledby={inboxTabId(panel, "tasks")}
-              className="pb-2"
-            >
-              <Tasks
-                person={person}
-                open={
-                  tasks && only
-                    ? {
-                        ...tasks,
-                        tasks: tasks.tasks.filter((one) => one.org === only),
-                      }
-                    : tasks
-                }
-                only={only}
-                failed={!!open.failure}
-                asked={asked}
-                refresh={open.refresh}
-                selected={openTask && (openId ?? undefined)}
-                select={(task) => {
-                  setHidden(narrow());
-                  setSelected(task);
-                  item.open(taskKey(task));
-                }}
-              />
-            </div>
-          )}
-          {/* The mail stays drawn, so that it can say it has none. */}
+        <div data-fill data-own-bar data-pinned className="flex h-dvh min-h-0">
           <div
-            id={tab === "notices" ? panel : undefined}
-            role={tab === "notices" ? "tabpanel" : undefined}
-            aria-labelledby={
-              tab === "notices" ? inboxTabId(panel, "notices") : undefined
-            }
-            hidden={empty || tab !== "notices"}
-            className={empty || tab !== "notices" ? "hidden" : "pb-4"}
+            ref={list}
+            onScroll={(event) => {
+              scrolled.current[tab] = event.currentTarget.scrollTop;
+            }}
+            className={`flex shrink-0 flex-col overflow-y-auto px-2 ${
+              empty ? "w-full" : "w-full md:w-105 md:border-r"
+            } ${opened ? "hidden md:flex" : ""}`}
           >
-            {tab === "notices" && seatsUnread && (
-              <UnreadLine
-                words={t("seat.inbox.unread")}
-                retry={t("orgMail.retry")}
-                again={() => {
-                  seats.refresh();
-                  applications.refresh();
-                }}
+            <div className={empty ? "md:w-101" : undefined}>
+              <InboxTabs
+                title={t("tasks.title")}
+                label={t("tasks.tabs")}
+                lead={<OpenMenu />}
+                panel={empty ? undefined : panel}
+                shown={tab}
+                show={(next) =>
+                  chooseTab(next as Tab, {
+                    open: lastOpen.current[next as Tab] ?? null,
+                  })
+                }
+                tabs={[
+                  {
+                    key: "tasks",
+                    label: t("tasks.tasks"),
+                    count: number(yours, !!tasks),
+                  },
+                  {
+                    key: "notices",
+                    label: t("tasks.notifications"),
+                    count: number(unread, !!notices.data),
+                  },
+                ]}
               />
+            </div>
+            {empty && <InboxEmpty line={t("tasks.empty")} />}
+            {!empty && (
+              <div className="flex flex-col gap-2 px-3 pb-1 empty:hidden">
+                <OrgFilter
+                  orgs={several ? orgs : []}
+                  total={yours}
+                  only={only}
+                  choose={choose}
+                  words={{
+                    label: t("tasks.orgFilter"),
+                    all: t("tasks.orgAll"),
+                    allShort: t("tasks.orgAllShort"),
+                  }}
+                />
+              </div>
             )}
-            {tab === "notices" && cardsUnread && (
-              <UnreadLine
-                words={t("chat.cardsUnread")}
-                retry={t("orgMail.retry")}
-                again={() => {
-                  for (const one of cards.data?.missed ?? [])
-                    asked.add(one.org);
-                  cards.refresh();
-                }}
-              />
+            {!empty && tab === "tasks" && (
+              <div
+                id={panel}
+                role="tabpanel"
+                aria-labelledby={inboxTabId(panel, "tasks")}
+                className="pb-2"
+              >
+                <Tasks
+                  person={person}
+                  open={
+                    tasks && only
+                      ? {
+                          ...tasks,
+                          tasks: tasks.tasks.filter((one) => one.org === only),
+                        }
+                      : tasks
+                  }
+                  only={only}
+                  failed={!!open.failure}
+                  asked={asked}
+                  refresh={open.refresh}
+                  selected={openTask && (openId ?? undefined)}
+                  select={(task) => {
+                    setHidden(narrow());
+                    setSelected(task);
+                    item.open(taskKey(task));
+                  }}
+                />
+              </div>
             )}
-            {tab === "notices" && (
-              <SeatRows
-                letters={asking.filter((one) =>
-                  inOrg(one.org.split("/").pop()),
-                )}
-              />
-            )}
-            {tab === "notices" && (
-              <Notices
-                notices={notices}
-                only={only}
-                mailed={asking.length > 0 || mail?.some((one) => inOrg(one.id))}
-              />
-            )}
-            {children}
+            {/* The mail stays drawn, so that it can say it has none. */}
+            <div
+              id={tab === "notices" ? panel : undefined}
+              role={tab === "notices" ? "tabpanel" : undefined}
+              aria-labelledby={
+                tab === "notices" ? inboxTabId(panel, "notices") : undefined
+              }
+              hidden={empty || tab !== "notices"}
+              className={empty || tab !== "notices" ? "hidden" : "pb-4"}
+            >
+              {tab === "notices" && seatsUnread && (
+                <UnreadLine
+                  words={t("seat.inbox.unread")}
+                  retry={t("orgMail.retry")}
+                  again={() => {
+                    seats.refresh();
+                    applications.refresh();
+                  }}
+                />
+              )}
+              {tab === "notices" && cardsUnread && (
+                <UnreadLine
+                  words={t("chat.cardsUnread")}
+                  retry={t("orgMail.retry")}
+                  again={() => {
+                    for (const one of cards.data?.missed ?? [])
+                      asked.add(one.org);
+                    cards.refresh();
+                  }}
+                />
+              )}
+              {tab === "notices" && (
+                <SeatRows
+                  letters={asking.filter((one) =>
+                    inOrg(one.org.split("/").pop()),
+                  )}
+                />
+              )}
+              {tab === "notices" && (
+                <Notices
+                  notices={notices}
+                  only={only}
+                  mailed={
+                    asking.length > 0 || mail?.some((one) => inOrg(one.id))
+                  }
+                />
+              )}
+              {children}
+            </div>
           </div>
+          {!empty && (
+            <section
+              aria-label={t("tasks.opened")}
+              className={`min-h-0 min-w-0 flex-1 flex-col ${opened ? "flex" : "hidden md:flex"}`}
+            >
+              {openTask ? (
+                <TaskPane
+                  key={openId}
+                  org={openTask.org}
+                  page={openTask.page}
+                  seen={seen}
+                  person={person}
+                  takeFocus={hidden}
+                  back={wayBack}
+                />
+              ) : tab === "notices" && shownLetter?.card ? (
+                <CardPane
+                  key={shownLetter.id}
+                  letter={shownLetter}
+                  card={shownLetter.card}
+                  back={wayBack}
+                />
+              ) : tab === "notices" && shownLetter ? (
+                <LetterPane
+                  key={shownLetter.id}
+                  letter={shownLetter}
+                  back={wayBack}
+                  download={download}
+                  answered={() => {
+                    seats.refresh();
+                    applications.refresh();
+                  }}
+                />
+              ) : (
+                <InboxChoose
+                  line={t(
+                    tab === "tasks" ? "tasks.choose" : "tasks.chooseMessage",
+                  )}
+                />
+              )}
+            </section>
+          )}
         </div>
-        {!empty && (
-          <section
-            aria-label={t("tasks.opened")}
-            className={`min-h-0 min-w-0 flex-1 flex-col ${opened ? "flex" : "hidden md:flex"}`}
-          >
-            {openTask ? (
-              <TaskPane
-                key={openId}
-                org={openTask.org}
-                page={openTask.page}
-                seen={seen}
-                person={person}
-                takeFocus={hidden}
-                back={wayBack}
-              />
-            ) : tab === "notices" && shownLetter?.card ? (
-              <CardPane
-                key={shownLetter.id}
-                letter={shownLetter}
-                card={shownLetter.card}
-                back={wayBack}
-              />
-            ) : tab === "notices" && shownLetter ? (
-              <LetterPane
-                key={shownLetter.id}
-                letter={shownLetter}
-                back={wayBack}
-                download={download}
-                answered={() => {
-                  seats.refresh();
-                  applications.refresh();
-                }}
-              />
-            ) : (
-              <InboxChoose
-                line={t(
-                  tab === "tasks" ? "tasks.choose" : "tasks.chooseMessage",
-                )}
-              />
-            )}
-          </section>
-        )}
-      </div>
-    </InboxContext.Provider>
+      </InboxContext.Provider>
+    </SoleOrg>
   );
 }
 
@@ -794,6 +803,7 @@ function Tasks({
 }) {
   const t = useTranslator();
   const router = useRouter();
+  const sole = use(SoleOrg);
   const [donePages, setDonePages] = useState(0);
   const done = useDone(donePages, asked);
   const statusOf = useStatuses(
@@ -814,7 +824,7 @@ function Tasks({
       t={t}
       keyOf={taskKey}
       viewer={() => person}
-      spaceName={(task) => task.orgName || task.org}
+      spaceName={(task) => (sole ? "" : task.orgName || task.org)}
       botAvatar={(id, look) => (
         <BotAvatar
           botId={id}

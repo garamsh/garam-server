@@ -75,6 +75,16 @@ type Identity struct {
 	Nickname string
 	// VerifiedEmail is the address the provider says it verified the
 	// person holds, or empty where it verified none. garam keeps only
-	// its hash, to match invitations mailed to it (ADR-0359).
+	// its hash, to match invitations mailed to it (ADR-0359) and to tell
+	// the person of the account that has it (garam ADR-0462).
 	VerifiedEmail string
+	// EmailRelayed says the address is Apple's own, which forwards to the
+	// person's.
+	EmailRelayed bool
+	// EmailVouched says the provider is authoritative for the address: that
+	// the person holds it now, and not that they once did.
+	EmailVouched bool
+	// Grant is what the provider takes to revoke garam's access, and empty
+	// where it gave none.
+	Grant string
 }

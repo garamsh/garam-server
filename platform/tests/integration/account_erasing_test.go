@@ -149,6 +149,7 @@ var seededWith = map[string]map[string]string{
 	"remote_kept_numbers":         {"recipient_id": bytesOf32, "sender_id": bytesOf32},
 	"remote_key_documents":        {"device_id": bytesOf32, "signature": bytesOf64},
 	"remote_leavings":             {"device_id": bytesOf32, "signature": bytesOf64},
+	"remote_push_tokens":          {"device_id": bytesOf32},
 	"remote_list_entries":         {"signature": bytesOf64},
 	"remote_streams":              {"device_id": bytesOf32},
 	"store_files":                 {"data": "'x'", "size": "1", "order_id": "gen_random_uuid()"},
@@ -431,7 +432,7 @@ func TestAccountErasing_BeginsNowhereWhereOneOrganizationIsInTheWay(t *testing.T
 	assert.False(t, deletionOf(t, w.p, w.ada).Started())
 	assert.Equal(t, 3, countRows(t, w.p, `SELECT count(*) FROM org_members WHERE user_grn = $1`, w.ada.String()))
 	assert.Equal(t, 2, countRows(t, w.p, `SELECT count(*) FROM org_messages`))
-	require.NoError(t, w.accounts.Cancel(ctx, w.ada))
+	require.NoError(t, w.accounts.Cancel(ctx, w.ada, ""))
 	assert.Nil(t, suspendedAt(t, w.orgs, first, w.ada))
 	require.NoError(t, w.accounts.Erase(ctx, w.ada), "nothing is asked for any more")
 	assert.Equal(t, 3, countRows(t, w.p, `SELECT count(*) FROM org_members WHERE user_grn = $1`, w.ada.String()))
@@ -465,7 +466,7 @@ func TestAccountErasing_AtOnce(t *testing.T) {
 		ctx := t.Context()
 		w.ask(t, w.ada)
 		erase := func() error { return accountpg.New(w.p).Erase(ctx, w.ada) }
-		errs := atOnce(erase, func() error { return w.accounts.Cancel(ctx, w.ada) }, erase)
+		errs := atOnce(erase, func() error { return w.accounts.Cancel(ctx, w.ada, "") }, erase)
 		require.NoError(t, errors.Join(errs[0], errs[2]))
 		if errs[1] == nil {
 			assert.Nil(t, suspendedAt(t, w.orgs, w.acme, w.ada))

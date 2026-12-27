@@ -101,7 +101,7 @@ func openDevice(t *testing.T, p *pgxpool.Pool, userGRN grn.GRN, key, deviceName 
 	t.Helper()
 	tokens, err := authn.NewDeviceTokens(time.Now())
 	require.NoError(t, err)
-	session, err := authnpg.NewAuthorizationCodeStore(p).OpenDevice(context.Background(), userGRN, "desktop", key, deviceName, signedInThen, tokens)
+	session, err := authnpg.NewAuthorizationCodeStore(p).OpenDevice(context.Background(), userGRN, "desktop", key, deviceName, signedInThen, "", tokens)
 	require.NoError(t, err)
 	return tokens, session
 }

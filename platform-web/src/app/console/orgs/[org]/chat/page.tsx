@@ -611,7 +611,6 @@ function Thread({
       me={me}
       to={grn}
       placeholder={t("chat.messageTo", { name })}
-      after={latest?.sentAt}
       suggestion={
         // An older page is not where the chat stands.
         page.status === "ok" && !pageToken && latest && page.data.suggestion

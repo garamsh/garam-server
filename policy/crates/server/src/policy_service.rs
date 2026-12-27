@@ -725,6 +725,39 @@ where
         Ok(Response::new(done))
     }
 
+    async fn rename_policy(
+        &self,
+        request: Request<proto::RenamePolicyRequest>,
+    ) -> Result<Response<proto::RenamePolicyResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::rename_policy(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
+    async fn deactivate_policy(
+        &self,
+        request: Request<proto::DeactivatePolicyRequest>,
+    ) -> Result<Response<proto::DeactivatePolicyResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::deactivate_policy(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
+    async fn test_permissions(
+        &self,
+        request: Request<proto::TestPermissionsRequest>,
+    ) -> Result<Response<proto::TestPermissionsResponse>, Status> {
+        let principal = principal_of(&request).map_err(|e| to_status(&e))?;
+        let done = Service::test_permissions(self, &principal, request.get_ref())
+            .await
+            .map_err(|e| to_status(&e))?;
+        Ok(Response::new(done))
+    }
+
     async fn delete_policy(
         &self,
         request: Request<proto::DeletePolicyRequest>,

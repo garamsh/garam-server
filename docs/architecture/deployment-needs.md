@@ -192,6 +192,8 @@ specification on one plaintext HTTP port, and `GET /metrics`,
 | `GARAM_EMAIL_SIGN_UP` | no | off: no code is mailed and accounts are made with a username or a provider; true is refused at start without `GARAM_MAIL_SMTP_HOST` or `GARAM_API_TRUSTED_PROXIES` (`platform/internal/cli/mail.go`; §Turning on sign-up with an address) |
 | `GARAM_ACCOUNT_DELETION` | no | off: `PUT /v1/me/deletion` answers 403 and nothing is asked for; a deletion asked for before is read, taken back and carried out (§The release that deletes accounts) |
 | `GARAM_REMOTE_DEVICES` | no | off: the routes of a person's remote devices do not exist ([remote-devices.md](./remote-devices.md)). The chart sets it from `api.remoteDevices` |
+| `GARAM_REMOTE_PUSH_APNS_KEY_FILE`, `_KEY_ID`, `_TEAM_ID`, `_TOPIC`, `_ENVIRONMENT` | no | off: no iPhone is woken. All five or none: otherwise, or where one does not hold, the server logs an error and starts with no iPhone woken. The key file is owner-only, the environment `production` or `development`, and the api pods reach Apple's push service. The chart's `api.remotePush.apns` reads the key, its ID and the team's from one Secret (ADR-0450) |
+| `GARAM_REMOTE_PUSH_FCM_CREDENTIALS_FILE`, `_CREDENTIALS_TYPE`, `_PROJECT_ID` | no | off: no Android phone is woken. All three or none, and otherwise as for APNs: an error and no Android phone woken. The type is `external_account` or `service_account`, the file of that one and owner-only, and the api pods reach googleapis.com. The chart's `api.remotePush.fcm`, which takes a `tokenAudience` with an `external_account` (ADR-0450) |
 | `GARAM_DEFAULT_BOT_ENGINE` | no | `claude-code`: the engine a new bot is made with where its maker names none; a DNS label, refused at start otherwise. The chart sets it from `api.defaultBotEngine` (ADR-0437) |
 | `GARAM_SKILL_CATALOG_URL` | no | off: the public skills answer 503 and no request leaves for a list. An https URL, refused at start otherwise; the api pods reach its host. The chart sets the published list from `api.skillCatalogUrl` (garam ADR-0431) |
 | `GARAM_MAIL_EVENT_TOPICS` | no | `POST /mail/sns` is not served, so no bounce or complaint is heard and a bounced address is mailed again; a comma-separated list of SNS topic ARNs (ADR-0359) |
@@ -443,6 +445,23 @@ it asks, an operator runs `garam mail allow` where `garam migrate` runs
 and types the address on standard input, never as an argument. The mail
 service may keep a list of its own, which the address has to leave too:
 with Amazon SES, the account's suppression list.
+
+### Turning on Sign in with Apple
+
+The five `APPLE_*` settings turn it on, and `APPLE_APP_CLIENT_ID` turns
+it on in the iPhone app (garam ADR-0462; [sign-in.md](./sign-in.md)
+§What Apple tells garam). In Apple's developer account, before that:
+
+1. **The address of the notices** is registered on the primary App ID,
+   the only kind Apple takes one on: the site's origin with
+   `/api/v1/auth/apple/notifications`, served over TLS 1.2 or later.
+   Until it is, a person who takes their consent back at Apple stays
+   signed in to garam.
+2. **The domain garam mails from** is registered for the private email
+   relay. Otherwise no code or notice reaches an address of Apple's own.
+
+`apple notice taken` in the api's log says one arrived, with its event
+and time, and `apple notice refused` that something else did.
 
 ### The release that deletes accounts
 

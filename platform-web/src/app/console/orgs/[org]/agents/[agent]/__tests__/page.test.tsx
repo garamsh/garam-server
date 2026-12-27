@@ -61,6 +61,11 @@ async function openTab(name: string) {
   await userEvent.setup().click(screen.getByRole("tab", { name }));
 }
 
+/** The header's name and the line under it: the state and the place. */
+function header() {
+  return screen.getByRole("heading", { level: 1 }).parentElement!;
+}
+
 describe("agent page", () => {
   it("shows whether the agent is online, away or offline by what it reported (ADR-0280)", async () => {
     server.use(
@@ -292,7 +297,7 @@ describe("agent page", () => {
     expect(screen.queryByRole("link", { name: /^Open/ })).toBeNull();
   });
 
-  it("folds the reports away for a working bot, and links the cluster it runs on", async () => {
+  it("says nothing more of a working bot, and links the cluster it runs on", async () => {
     server.use(
       http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
         HttpResponse.json({
@@ -314,13 +319,9 @@ describe("agent page", () => {
 
     await renderAgent();
 
-    const status = screen.getByRole("region", { name: "Status" });
-    expect(status).toHaveTextContent(
-      "Reporting normally on Field cluster one.",
-    );
-    expect(within(status).getByRole("group")).not.toHaveAttribute("open");
+    expect(screen.queryByRole("region", { name: "Status" })).toBeNull();
     expect(
-      within(status).getByRole("link", { name: "Open Field cluster one" }),
+      within(header()).getByRole("link", { name: "Field cluster one" }),
     ).toHaveAttribute(
       "href",
       "/console/orgs/acme/connectors/clusters/field-one",
@@ -328,14 +329,6 @@ describe("agent page", () => {
   });
 
   describe("details", () => {
-    /** The value a fact of the details holds. */
-    function headerFact(term: string) {
-      const dt = screen
-        .getAllByText(term, { selector: "dt" })
-        .find((element) => element.closest('[role="tabpanel"]') === null);
-      return dt?.nextElementSibling as HTMLElement;
-    }
-
     function heldBy(assignment: object | undefined) {
       server.use(
         http.get(`${API_URL}/v1/orgs/acme/bots`, () =>
@@ -353,7 +346,7 @@ describe("agent page", () => {
 
       await renderAgent();
 
-      expect(headerFact("Runs on")).toHaveTextContent("Field cluster one");
+      expect(header()).toHaveTextContent("Field cluster one");
       expect(
         screen.getByText("Created by Field cluster one's control service."),
       ).toBeInTheDocument();
@@ -370,7 +363,9 @@ describe("agent page", () => {
 
       await renderAgent();
 
-      expect(headerFact("Generation")).toHaveTextContent("4");
+      expect(
+        screen.getByRole("region", { name: "Generation" }),
+      ).toHaveTextContent("4");
     });
 
     it("omits the generation where the read answers none", async () => {
@@ -383,9 +378,8 @@ describe("agent page", () => {
 
       await renderAgent();
 
-      expect(headerFact("Runs on")).toBeDefined();
       expect(
-        screen.queryByText("Generation", { selector: "dt" }),
+        screen.queryByRole("region", { name: "Generation" }),
       ).not.toBeInTheDocument();
     });
 
@@ -399,7 +393,7 @@ describe("agent page", () => {
 
       await renderAgent();
 
-      expect(headerFact("Runs on")).toHaveTextContent(/^Nowhere yet$/);
+      expect(within(header()).queryByText(/cluster/)).not.toBeInTheDocument();
       expect(screen.getByText("Nothing holds it yet.")).toBeInTheDocument();
       expect(screen.queryByText(/build-07/)).not.toBeInTheDocument();
     });

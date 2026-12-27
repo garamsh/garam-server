@@ -166,8 +166,9 @@ func (s *fakeSessionStore) Create(_ context.Context, token string, sess *authn.S
 
 // CreateDevice holds the device session by its access token.
 func (s *fakeSessionStore) CreateDevice(ctx context.Context, user grn.GRN, d authn.DeviceOpening) error {
-	return s.Create(ctx, d.Tokens.Access, &authn.Session{User: user, Kind: authn.SessionCLI, Key: d.Key,
-		CreatedAt: time.Now(), ExpiresAt: d.Tokens.AccessExpiresAt})
+	return s.Create(ctx, d.Tokens.Access, &authn.Session{User: user, Kind: authn.SessionCLI, Key: d.Key, Name: d.Client, SignedInBy: d.SignedInBy,
+		SignedInAt: time.Now(),
+		CreatedAt:  time.Now(), ExpiresAt: d.Tokens.AccessExpiresAt})
 }
 
 // CreateDeviceByPassword creates the session as CreateByPassword does.
@@ -276,7 +277,7 @@ func (s *fakeDeviceStore) Issue(_ context.Context, grant authn.DeviceGrant, clie
 	return nil
 }
 
-func (s *fakeDeviceStore) Decide(context.Context, string, grn.GRN, bool) error {
+func (s *fakeDeviceStore) Decide(context.Context, string, *authn.Session, bool) error {
 	return authn.ErrDeviceCodeNotPending
 }
 
@@ -349,6 +350,13 @@ type fakeSignInStore struct {
 	f    *fixture
 	mu   sync.Mutex
 	held map[string]grn.GRN
+	// addresses is the address each way last verified, and changes what
+	// was added or taken off.
+	addresses map[string]*authn.VerifiedAddress
+	changes   []fakeSignInChange
+	added     map[string]time.Time
+	// ended is what a notice ended, and until when.
+	ended []string
 	// finds counts the times an account was looked for.
 	finds int
 }
@@ -393,7 +401,8 @@ func (s *fakeSignInStore) CreateAccount(ctx context.Context, a authn.Account) er
 		}
 	}
 	s.held[signInKey(a.SignIn)] = a.User.GRN
-	return s.f.orgs.RecordSignInAddress(ctx, a.User.GRN, a.Address)
+	s.keepAddress(a.SignIn, a.Address)
+	return nil
 }
 
 // fakeOrgStore is an in-memory org.Store double for the org, group,
@@ -417,7 +426,7 @@ type fakeOrgStore struct {
 	groupPatches []org.GroupPatch
 	accepted     map[string]bool
 	// addresses is the verified address each user signs in with, as
-	// sign_in_addresses holds it (ADR-0359).
+	// user_sign_ins holds it (ADR-0359).
 	addresses map[grn.GRN]mail.Hash
 	claims    int
 	// completeErr is what CompleteInvitationClaim answers; nil
@@ -549,6 +558,18 @@ func (s *fakeOrgStore) ListOrgsByMember(_ context.Context, userGRN grn.GRN, _ li
 	for _, m := range s.members {
 		if m.User == userGRN {
 			out = append(out, s.orgs[m.Organization.String()])
+		}
+	}
+	return out, nil
+}
+
+func (s *fakeOrgStore) RolesByMember(_ context.Context, userGRN grn.GRN, orgGRNs []grn.GRN) (map[grn.GRN]org.Role, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[grn.GRN]org.Role{}
+	for _, m := range s.members {
+		if m.User == userGRN && slices.Contains(orgGRNs, m.Organization) {
+			out[m.Organization] = m.Role
 		}
 	}
 	return out, nil
@@ -1166,18 +1187,16 @@ func (s *fakeOrgStore) claimLocked(token string) (*org.Invitation, error) {
 	return inv, nil
 }
 
-// RecordSignInAddress makes the store mail.SignInAddressStore too, so
-// the address a sign-in records is the one accepting is checked
-// against, as in Postgres.
-func (s *fakeOrgStore) RecordSignInAddress(_ context.Context, user grn.GRN, h *mail.Hash) error {
+// setSignInAddress keeps the address user's last sign-in verified, which
+// accepting an invitation is checked against, and forgets it for nil.
+func (s *fakeOrgStore) setSignInAddress(user grn.GRN, h *mail.Hash) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if h == nil {
 		delete(s.addresses, user)
-		return nil
+		return
 	}
 	s.addresses[user] = *h
-	return nil
 }
 
 // signInAddress answers the address user's last sign-in recorded.

@@ -24,16 +24,9 @@ rather than copying what it was passed.
 | `Policies` | directly assigned policies |
 | `CreatedAt`, `UpdatedAt` | insert and last-update instants |
 
-A user's verified sign-in address is not a field of `User`: the mail
-domain keeps its hash alone, in `sign_in_addresses`, written where an
-account is made with an address, and at each sign-in with a provider
-from the address it verified, removed where it verified none, and read
-only when a mailed invitation is accepted
-([ADR-0359](./adr/0359-garam-mails-an-invitation-through-one-smtp-port-keeps-only-hashes-of-addresses-and-admits-it-only-to-the-account-whose-verified-sign-in-address-it-is.md)).
-A user deleted takes the row with it.
-
-How a user signs in is not a field either: `user_sign_ins` leads from a
-way to sign in to the user, and goes with them
+How a user signs in is not a field of `User`: `user_sign_ins` leads from
+each way to sign in to the user, with the hash of the address that way
+verified, and goes with them
 ([sign-in.md](./sign-in.md) §Which account a sign-in leads to).
 
 ## Deleting an account
@@ -47,12 +40,15 @@ erased `user.DeletionWait`, seven days, after it was asked for, and is
 cut off from the moment it is. The date is stored at the request, so
 one a person was told stands when the wait is changed.
 
-- **Asking.** `PUT /v1/me/deletion` takes a browser session whose
-  sign-in is at most `user.FreshSignIn`, ten minutes, old: the sign-in a
-  web client's session was opened from, read from the database. An
-  older one is refused `sign_in_again`. Where `GARAM_ACCOUNT_DELETION`
-  is not true the request is refused 403; the rest of this section does
-  not depend on it.
+- **Asking.** `PUT /v1/me/deletion` takes a browser session, or a
+  device session of a client registered `inApp`, which is the phone
+  app's ([ADR-0461](./adr/0461-the-phone-apps-session-asks-for-the-deletion-of-its-account.md)).
+  Its sign-in is at most `user.FreshSignIn`, ten minutes, old: the
+  sign-in a web client's session was opened from, or the one a device
+  session keeps through every refresh, read from the database. An older
+  one is refused `sign_in_again`. Where `GARAM_ACCOUNT_DELETION` is not
+  true the request is refused 403; the rest of this section does not
+  depend on it.
 - **The one active owner of an organization is refused** `last_owner`
   with the organizations named, and nothing changes. A suspended owner
   is not an active one.
@@ -63,7 +59,11 @@ one a person was told stands when the wait is changed.
   presence; removes the app connections they made; and records
   `deletion_requested` ([audit.md](./audit.md)). Once it stands, the
   apps' providers are asked to revoke, for five seconds at most, and the
-  policy service is waited for. Neither takes the request back.
+  policy service is waited for. Neither takes the request back. Apple is
+  asked in the same seconds where the person signed in with it to ask.
+  Where they signed in another way and the account has Apple's, the
+  answer of `GET` says `appleByHand`: they end garam's access in the
+  settings of their Apple Account.
 - **While it lasts** the person may sign in, and the session does three
   things: read the deletion, take it back and sign out. Everything else
   answers 403 `account_closing` ([sign-in.md](./sign-in.md) §An account
@@ -71,10 +71,10 @@ one a person was told stands when the wait is changed.
 - **Taking it back**, `DELETE /v1/me/deletion`, ends the suspensions the
   request made, known by their mark, and none an administrator made
   before it or since. App connections and ended sign-ins do not come
-  back, and it ends the sessions and approvals of devices and the
-  credentials of the person's bots once more, so that none that was
-  under way at the request outlives it. Once erasing has begun it is
-  refused 409 `account_erasing`.
+  back, and it ends the sessions and approvals of devices, but the
+  session it is called with, and the credentials of the person's bots
+  once more, so that none that was under way at the request outlives it.
+  Once erasing has begun it is refused 409 `account_erasing`.
 - **A connection being renewed** is locked while its provider is asked,
   for 15 seconds at most. The request waits half a second for it, lets
   go of everything it holds and begins again, so the person's

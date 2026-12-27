@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { expect, test as base, type Page } from "@playwright/test";
 
+import { axeViolations } from "./axe";
 import { CONSOLE_URL } from "./fixtures";
 import { mailedCode } from "./mailbox";
 
@@ -89,6 +90,25 @@ test.describe("email accounts", () => {
         (url) => url.includes(person.email) || url.includes(person.password),
       ),
     ).toEqual([]);
+  });
+
+  test("lists the ways of the account, and keeps its only one", async ({
+    page,
+  }) => {
+    await signUp(page, newPerson());
+
+    // The console sends it to the site, on the sign-in that just began.
+    await page.goto(`${CONSOLE_URL}/console/settings/profile`);
+    await page.getByRole("link", { name: "Change sign-in methods" }).click();
+
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Sign-in methods" }),
+    ).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveText(["Email"]);
+    await expect(
+      page.getByText("The only method cannot be disconnected."),
+    ).toBeVisible();
+    expect(await axeViolations(page)).toEqual([]);
   });
 
   test("replaces a forgotten password by a mailed code", async ({

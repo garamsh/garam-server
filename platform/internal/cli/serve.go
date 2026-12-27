@@ -49,7 +49,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/identity"
 	"github.com/garamsh/garam-server/platform/internal/keyfile"
 	"github.com/garamsh/garam-server/platform/internal/machine"
-	mailpg "github.com/garamsh/garam-server/platform/internal/mail/postgres"
 	"github.com/garamsh/garam-server/platform/internal/mail/sns"
 	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatorpg "github.com/garamsh/garam-server/platform/internal/operator/postgres"
@@ -122,12 +121,17 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 
-	appTokens, err := appSignInTokens(ctx, appSignInSettings{
+	appSignIn := appSignInSettings{
 		googleClientID:     envOr(envGoogleClientID, ""),
 		googleAppClientIDs: envOr(envGoogleAppClientIDs, ""),
 		appleClientID:      envOr(envAppleClientID, ""),
 		appleAppClientID:   envOr(envAppleAppClientID, ""),
-	})
+	}
+	appTokens, err := appSignInTokens(ctx, appSignIn)
+	if err != nil {
+		return err
+	}
+	appleNotices, err := appSignIn.appleNotices(ctx)
 	if err != nil {
 		return err
 	}
@@ -289,7 +293,11 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	connections, err := connectionService(pool, obs.logger)
+	connectionKey, err := connectionSealer()
+	if err != nil {
+		return err
+	}
+	connections, err := connectionService(pool, connectionKey, obs.logger)
 	if err != nil {
 		return err
 	}
@@ -399,9 +407,15 @@ func serveAPI(cmd *cobra.Command) error {
 		WithAccounts(accountpg.New(pool)).
 		WithAccountDeletion(accountDeletion).
 		WithSignIns(authnpg.NewSignInStore(pool)).
+		WithHeldSignIns(authnpg.NewHeldSignInStore(pool)).
 		WithKnownBrowsers(authnpg.NewKnownBrowserStore(pool)).
-		WithSignUps(authnpg.NewSignUpAttemptStore(pool)).
-		WithSignInAddresses(mailpg.New(pool))
+		WithSignUps(authnpg.NewSignUpAttemptStore(pool))
+	if appleNotices != nil {
+		srv.WithAppleNotices(appleNotices)
+	}
+	if connectionKey != nil {
+		srv.WithSignInGrants(authnpg.NewSignInGrantStore(pool, connectionKey))
+	}
 	for _, t := range appTokens {
 		srv.WithAppTokens(t)
 	}
@@ -446,7 +460,26 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	if remoteOn {
-		srv.WithRemoteDevices(devices, api.RemoteStreams{Changes: deviceFeed, Beat: api.RemoteBeat, Stopping: ctx.Done()})
+		pushers := remotePushers(func(err error) {
+			obs.logger.Error("a push service is off: its configuration does not hold", slog.String("error", err.Error()))
+		})
+		waker := device.NewWaker(devices, pushers, func(err error) {
+			obs.logger.Warn("a phone was not woken", slog.String("error", err.Error()))
+		})
+		// The waker ends after the requests that ask it, so that what they
+		// asked last is sent too.
+		waking, endWaking := context.WithCancel(context.WithoutCancel(ctx))
+		woke := make(chan struct{})
+		go func() {
+			defer close(woke)
+			waker.Run(waking)
+		}()
+		defer func() {
+			endWaking()
+			<-woke
+		}()
+		srv.WithRemoteDevices(devices, api.RemoteStreams{Changes: deviceFeed, Beat: api.RemoteBeat, Stopping: ctx.Done()}).
+			WithRemoteWakes(waker)
 	}
 	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
 	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
@@ -515,7 +548,7 @@ func pluginService(pool *pgxpool.Pool) (*botplugin.Service, error) {
 // registry credentials'. Without the providers file there is no
 // service and the routes answer unavailable; without the key a
 // connection is listed and none is made or used.
-func connectionService(pool *pgxpool.Pool, logger *slog.Logger) (*appconn.Service, error) {
+func connectionService(pool *pgxpool.Pool, sealer ca.Sealer, logger *slog.Logger) (*appconn.Service, error) {
 	path := envOr(envConnectionProvidersFile, "")
 	if path == "" {
 		return nil, nil
@@ -525,14 +558,24 @@ func connectionService(pool *pgxpool.Pool, logger *slog.Logger) (*appconn.Servic
 		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
 	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool)}
-	if key := envOr(envConnectionKeyFile, ""); key != "" {
-		sealer, err := ca.NewSealerFromKeyFile(key)
-		if err != nil {
-			return nil, errorx.Wrap(err, string(envConnectionKeyFile))
-		}
+	if sealer != nil {
 		cfg.Sealer = sealer
 	}
 	return appconn.NewService(appconnpg.New(pool), cfg), nil
+}
+
+// connectionSealer seals what garam keeps to reach other services as a
+// person, under the key GARAM_CONNECTION_KEY_FILE names; nil without one.
+func connectionSealer() (ca.Sealer, error) {
+	key := envOr(envConnectionKeyFile, "")
+	if key == "" {
+		return nil, nil
+	}
+	sealer, err := ca.NewSealerFromKeyFile(key)
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envConnectionKeyFile))
+	}
+	return sealer, nil
 }
 
 // skillCatalog is garam's list of public skills at the address
@@ -770,6 +813,30 @@ func (s appSignInSettings) audiences() (map[string][]string, error) {
 		audiences["apple"] = []string{s.appleAppClientID}
 	}
 	return audiences, nil
+}
+
+// appleNotices reads what Apple tells of the accounts signed in to with it;
+// nil where garam does not sign in with Apple.
+func (s appSignInSettings) appleNotices(ctx context.Context) (*authn.AppleNotices, error) {
+	audiences := s.appleNoticeAudiences()
+	if audiences == nil {
+		return nil, nil
+	}
+	notices, err := authn.NewAppleNotices(ctx, audiences, "")
+	return notices, errorx.Wrap(err, "apple's notices")
+}
+
+// appleNoticeAudiences are what garam signs in with at Apple, on the web
+// and in the app.
+func (s appSignInSettings) appleNoticeAudiences() []string {
+	if s.appleClientID == "" {
+		return nil
+	}
+	audiences := []string{s.appleClientID}
+	if s.appleAppClientID != "" {
+		audiences = append(audiences, s.appleAppClientID)
+	}
+	return audiences
 }
 
 // appSignInTokens verifies the providers' ID tokens for the app.

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use audit::{Origin, Outcome, Write, Written, record_write};
+use audit::{NAME_MAX, Origin, Outcome, Write, Written, record_write};
 use cedar_policy::EntityUid;
 use decision::{Cause, OrgGrn, OrgPolicies, PolicySource};
 use sqlx::postgres::PgRow;
@@ -99,6 +99,20 @@ pub struct Summary {
     pub kind: BodyKind,
 }
 
+/// A policy as a list reads it, with what its default version says.
+#[derive(Debug, Clone)]
+pub struct Listed {
+    /// The policy.
+    pub summary: Summary,
+    /// Its default version's body.
+    pub body: Body,
+    /// Who wrote its default version.
+    pub updated_by: String,
+    /// When it or its versions last changed, in microseconds since the
+    /// epoch.
+    pub updated_at: i64,
+}
+
 /// The policies in the service's own database. Every write is
 /// recorded in its own transaction, as made by the store's origin
 /// (ADR-0148), unless the organization is not held: the write is then
@@ -150,6 +164,20 @@ impl PolicyStore {
         (kind, step): (BodyKind, Step),
         change: (Outcome, Option<i32>, Option<i32>),
     ) -> Result<(), Error> {
+        self.record_named(transaction, org, policy, (kind, step), change, None)
+            .await
+    }
+
+    /// [`Self::record`], with the names a rename moved between.
+    async fn record_named(
+        &self,
+        transaction: &mut Transaction<'_, Postgres>,
+        org: &OrgGrn,
+        policy: &str,
+        (kind, step): (BodyKind, Step),
+        change: (Outcome, Option<i32>, Option<i32>),
+        renamed: Option<(&str, &str)>,
+    ) -> Result<(), Error> {
         let (outcome, from, to) = change;
         let written = record_write(
             transaction,
@@ -161,6 +189,7 @@ impl PolicyStore {
                 outcome,
                 from,
                 to,
+                renamed,
             },
         )
         .await
@@ -257,6 +286,11 @@ impl PolicyStore {
         .await
         .map_err(Error::Store)?;
         insert_version(&mut transaction, grn, version, body, created_by).await?;
+        sqlx::query("UPDATE policies SET updated_at = now() WHERE grn = $1")
+            .bind(grn)
+            .execute(&mut *transaction)
+            .await
+            .map_err(Error::Store)?;
         self.record(
             &mut transaction,
             org,
@@ -480,6 +514,84 @@ impl PolicyStore {
         }
     }
 
+    /// Gives a policy another name. One that holds the name already is
+    /// left as it is, with no record.
+    pub async fn rename(&self, org: &OrgGrn, grn: &str, name: &str) -> Result<(), Error> {
+        owned(org, grn)?;
+        let mut transaction = self.pool.begin().await.map_err(Error::Store)?;
+        hold_org(&mut transaction, org).await?;
+        let held = sqlx::query(concat!(
+            "SELECT name, ",
+            kind_sql!(),
+            " AS kind FROM policies WHERE grn = $1 FOR UPDATE"
+        ))
+        .bind(grn)
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(Error::Store)?
+        .ok_or_else(|| Error::NotFound(grn.to_owned()))?;
+        let before: String = held.try_get("name").map_err(Error::Store)?;
+        if before == name {
+            return Ok(());
+        }
+        sqlx::query("UPDATE policies SET name = $2, updated_at = now() WHERE grn = $1")
+            .bind(grn)
+            .bind(name)
+            .execute(&mut *transaction)
+            .await
+            .map_err(Error::Store)?;
+        // A name stored before there was a bound is kept up to it, so
+        // that its policy can still be renamed.
+        let kept: String = before.chars().take(NAME_MAX).collect();
+        self.record_named(
+            &mut transaction,
+            org,
+            grn,
+            (kind_of(grn, &held)?, Step::Rename),
+            (Outcome::Renamed, None, None),
+            Some((&kept, name)),
+        )
+        .await?;
+        transaction.commit().await.map_err(Error::Store)
+    }
+
+    /// Makes a policy a draft again, which decides nothing. Its
+    /// versions and its default stay. A draft is left as it is, with no
+    /// record.
+    pub async fn deactivate(&self, org: &OrgGrn, grn: &str) -> Result<(), Error> {
+        owned(org, grn)?;
+        let mut transaction = self.pool.begin().await.map_err(Error::Store)?;
+        hold_org(&mut transaction, org).await?;
+        let held = sqlx::query(concat!(
+            "SELECT status, default_version, ",
+            kind_sql!(),
+            " AS kind FROM policies WHERE grn = $1 FOR UPDATE"
+        ))
+        .bind(grn)
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(Error::Store)?
+        .ok_or_else(|| Error::NotFound(grn.to_owned()))?;
+        if held.try_get::<String, _>("status").map_err(Error::Store)? != "active" {
+            return Ok(());
+        }
+        let default: i32 = held.try_get("default_version").map_err(Error::Store)?;
+        sqlx::query("UPDATE policies SET status = 'draft', updated_at = now() WHERE grn = $1")
+            .bind(grn)
+            .execute(&mut *transaction)
+            .await
+            .map_err(Error::Store)?;
+        self.record(
+            &mut transaction,
+            org,
+            grn,
+            (kind_of(grn, &held)?, Step::Deactivate),
+            (Outcome::Deactivated, Some(default), None),
+        )
+        .await?;
+        transaction.commit().await.map_err(Error::Store)
+    }
+
     /// Retires a policy: it goes with its versions (ADR-0117).
     pub async fn delete(&self, org: &OrgGrn, grn: &str) -> Result<(), Error> {
         owned(org, grn)?;
@@ -602,6 +714,32 @@ impl PolicyStore {
         .await
         .map_err(Error::Store)?;
         rows.iter().map(summary).collect()
+    }
+
+    /// The organization's policies with their default versions, by GRN.
+    pub async fn list_with_bodies(&self, org: &OrgGrn) -> Result<Vec<Listed>, Error> {
+        let rows = sqlx::query(summary_sql!(
+            "JOIN policy_versions held
+               ON held.policy_grn = policies.grn AND held.version = policies.default_version
+             WHERE policies.org_grn = $1 ORDER BY policies.grn",
+            ", held.body, held.created_by,
+              (extract(epoch FROM policies.updated_at) * 1000000)::bigint AS updated_at"
+        ))
+        .bind(org.as_str())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(Error::Store)?;
+        rows.iter()
+            .map(|row| {
+                let body: Json<Stored> = row.try_get("body").map_err(Error::Store)?;
+                Ok(Listed {
+                    summary: summary(row)?,
+                    body: Body(body.0),
+                    updated_by: row.try_get("created_by").map_err(Error::Store)?,
+                    updated_at: row.try_get("updated_at").map_err(Error::Store)?,
+                })
+            })
+            .collect()
     }
 
     /// Whether the organization has an active `permit` or guardrail

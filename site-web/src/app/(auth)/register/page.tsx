@@ -84,9 +84,9 @@ type Props = {
  * (garam ADR-0340), the page reads the invitation from the console path
  * that request carries, and the form carries the request on.
  *
- * A provider's first sign-in that confirmed no age makes no account and
- * comes back here as `age=required`, which the page says. Every way to
- * make one is here with the box that confirms it (`RegisterOptions`).
+ * A provider's first sign-in that confirmed no age is asked at
+ * `/register/finish` (garam ADR-0462). A garam of before that sends it
+ * here as `age=required`, which the page says.
  */
 export default async function RegisterPage({ searchParams }: Props) {
   const params = await searchParams;

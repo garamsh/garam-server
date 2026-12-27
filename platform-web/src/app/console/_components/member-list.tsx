@@ -200,6 +200,8 @@ function columns(
       <span className="sr-only">{t("console.memberList.actions")}</span>
     ),
     enableSorting: false,
+    // No wider than its button, which stands at the table's end.
+    meta: { className: "w-12 text-right" },
     cell: ({ row: { original: row } }) => (
       <RowActions row={row} addToTeam={addToTeam} />
     ),
@@ -343,12 +345,14 @@ export function MemberList({
                     onChange={(value) => setFilter("team", value)}
                   />
                 )}
-                <FilterSelect
-                  label={t("console.memberList.columnRunsOn")}
-                  value={filters.runs}
-                  choices={filters.runsOn}
-                  onChange={(value) => setFilter("runs", value)}
-                />
+                {filters.runsOn.length > 0 && (
+                  <FilterSelect
+                    label={t("console.memberList.columnRunsOn")}
+                    value={filters.runs}
+                    choices={filters.runsOn}
+                    onChange={(value) => setFilter("runs", value)}
+                  />
+                )}
               </>
             )
           }

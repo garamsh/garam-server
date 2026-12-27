@@ -11,9 +11,11 @@ use decision::{
     RoleScope,
 };
 use grant::{
-    Body, BodyKind, Content, NewPolicy, PermitRight, PolicyStore, Status, Step, Summary, action_for,
+    Body, BodyKind, Content, Listed, NewPolicy, PermitRight, PolicyStore, Status, Step, Summary,
+    action_for, names_document_policy,
 };
 use manifest::is_slug;
+use prost::Message;
 
 use crate::caller::{Caller, Principal};
 use crate::policy_service::Service;
@@ -409,6 +411,74 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         Ok(proto::RollBackPolicyResponse {})
     }
 
+    pub(crate) async fn rename_policy(
+        &self,
+        principal: &Principal,
+        request: &proto::RenamePolicyRequest,
+    ) -> Result<proto::RenamePolicyResponse, ServiceError> {
+        let store = &self
+            .reachable(principal)?
+            .acting(origin_of(principal, request.writer.as_ref()));
+        let org = org_of(&request.org)?;
+        if request.name.is_empty() {
+            return Err(ServiceError::Missing("name"));
+        }
+        if request.name.chars().count() > audit::NAME_MAX {
+            return Err(ServiceError::NameTooLong);
+        }
+        self.changing(
+            principal,
+            store,
+            (&org, request.writer.as_ref()),
+            (&request.policy, Step::Rename),
+        )
+        .await?;
+        store.rename(&org, &request.policy, &request.name).await?;
+        Ok(proto::RenamePolicyResponse {})
+    }
+
+    pub(crate) async fn deactivate_policy(
+        &self,
+        principal: &Principal,
+        request: &proto::DeactivatePolicyRequest,
+    ) -> Result<proto::DeactivatePolicyResponse, ServiceError> {
+        let store = &self
+            .reachable(principal)?
+            .acting(origin_of(principal, request.writer.as_ref()));
+        let org = org_of(&request.org)?;
+        self.changing(
+            principal,
+            store,
+            (&org, request.writer.as_ref()),
+            (&request.policy, Step::Deactivate),
+        )
+        .await?;
+        store.deactivate(&org, &request.policy).await?;
+        Ok(proto::DeactivatePolicyResponse {})
+    }
+
+    /// Settles whether a writer may take `step` on a stored policy,
+    /// holding every role any version of it links.
+    async fn changing(
+        &self,
+        principal: &Principal,
+        store: &PolicyStore,
+        (org, writer): (&OrgGrn, Option<&proto::Subject>),
+        (policy, step): (&str, Step),
+    ) -> Result<(), ServiceError> {
+        let existing = self.lookup(principal, store, org, writer, policy).await?;
+        let roles = self.roles_in(store, org, &existing).await?;
+        self.authorize(
+            principal,
+            org,
+            writer,
+            (existing.kind, step),
+            (policy, &roles),
+        )
+        .await?;
+        Ok(())
+    }
+
     pub(crate) async fn delete_policy(
         &self,
         principal: &Principal,
@@ -545,10 +615,14 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         let org = org_of(&request.org)?;
         self.authorize_read(principal, &org, request.writer.as_ref(), "iam:policy.read")
             .await?;
-        let policies = store.list(&org).await?;
-        Ok(proto::ListPoliciesResponse {
-            policies: policies.iter().map(summary_of).collect(),
-        })
+        if !request.bodies {
+            let policies = store.list(&org).await?;
+            return Ok(proto::ListPoliciesResponse {
+                policies: policies.iter().map(summary_of).collect(),
+            });
+        }
+        let policies = store.list_with_bodies(&org).await?;
+        Ok(listing(&org, &policies))
     }
 
     /// An organization's records of policy writes and denials, read for
@@ -578,12 +652,13 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             size if size <= 0 => MAX_AUDIT_PAGE,
             size => size.min(MAX_AUDIT_PAGE),
         };
+        let policy = Some(request.policy.as_str()).filter(|policy| !policy.is_empty());
         // A denial answered before this read is in the page when the
         // store keeps up; past the wait the page is what is stored.
         if !recorder.settled(SETTLE_WITHIN).await {
             tracing::warn!("an audit read did not wait out the queue of denials");
         }
-        let page = recorder.list(org.as_str(), after, size).await?;
+        let page = recorder.list(org.as_str(), after, size, policy).await?;
         Ok(proto::ListAuditRecordsResponse {
             records: page.records.iter().map(audit_record_of).collect(),
             next_page_token: page.next.map(|id| id.to_string()).unwrap_or_default(),
@@ -712,13 +787,17 @@ fn platform_only(principal: &Principal, what: &'static str) -> Result<(), Servic
     Ok(())
 }
 
+/// A time held as microseconds since the epoch.
+fn at(micros: i64) -> prost_types::Timestamp {
+    prost_types::Timestamp {
+        seconds: micros.div_euclid(1_000_000),
+        nanos: i32::try_from(micros.rem_euclid(1_000_000) * 1000).unwrap_or(0),
+    }
+}
+
 /// A record as the contract carries it: a time is a `Timestamp`, and
 /// what a record does not hold is empty or zero.
 fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
-    let at = |micros: i64| prost_types::Timestamp {
-        seconds: micros.div_euclid(1_000_000),
-        nanos: i32::try_from(micros.rem_euclid(1_000_000) * 1000).unwrap_or(0),
-    };
     proto::AuditRecord {
         id: record.id,
         kind: match record.kind {
@@ -740,6 +819,8 @@ fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
         policy_ids: record.policy_ids.clone(),
         version_from: record.version_from.unwrap_or_default(),
         version_to: record.version_to.unwrap_or_default(),
+        name_from: record.name_from.clone().unwrap_or_default(),
+        name_to: record.name_to.clone().unwrap_or_default(),
         day: record
             .day
             .map(|seconds| prost_types::Timestamp { seconds, nanos: 0 }),
@@ -854,6 +935,46 @@ fn summary_of(summary: &Summary) -> proto::PolicySummary {
             BodyKind::Permit => proto::PolicyKind::Permit,
         }
         .into(),
+        ..proto::PolicySummary::default()
+    }
+}
+
+/// A policy as the list carries it. Its writer is named only where a
+/// subject wrote the default version, not the calling service.
+/// The most bytes a listing with bodies grows to. A gRPC client takes
+/// 4 MiB unless told otherwise.
+const LISTING_ROOM: usize = 3 * 1024 * 1024;
+
+/// A listing with bodies. Each body is added while the answer has room,
+/// and a document's access policy, of which there are as many as pages
+/// and shares, carries none.
+fn listing(org: &OrgGrn, listed: &[Listed]) -> proto::ListPoliciesResponse {
+    let mut response = proto::ListPoliciesResponse {
+        policies: listed.iter().map(listed_of).collect(),
+    };
+    let mut size = response.encoded_len();
+    for (policy, stored) in response.policies.iter_mut().zip(listed) {
+        let content = stored.body.content();
+        if names_document_policy(org, &stored.summary.grn, &content) {
+            continue;
+        }
+        let body = body_to_proto(&content);
+        // The field's tag and lengths, its own and the policy's.
+        let added = body.encoded_len() + 8;
+        if size + added <= LISTING_ROOM {
+            size += added;
+            policy.body = Some(body);
+        }
+    }
+    response
+}
+
+fn listed_of(listed: &Listed) -> proto::PolicySummary {
+    let writer = Some(&listed.updated_by).filter(|by| by.starts_with("grn:"));
+    proto::PolicySummary {
+        updated_at: Some(at(listed.updated_at)),
+        updated_by: writer.cloned().unwrap_or_default(),
+        ..summary_of(&listed.summary)
     }
 }
 

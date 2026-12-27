@@ -134,14 +134,14 @@ func TestAccountDeletion_CutsOffHoweverThePersonSignsIn(t *testing.T) {
 			_, err = sessions.RefreshDevice(ctx, late.Refresh, "desktop", key, next)
 			require.ErrorIs(t, err, authn.ErrRefreshTokenNotLive)
 
-			require.NoError(t, accounts.Cancel(ctx, who))
+			require.NoError(t, accounts.Cancel(ctx, who, ""))
 			assert.False(t, deletionOf(t, p, who).Requested())
 			_, err = sessions.Get(ctx, again)
 			require.NoError(t, err)
 			_, err = sessions.RefreshDevice(ctx, late.Refresh, "desktop", key, next)
 			require.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "a device signs in anew")
 			assert.Zero(t, countRows(t, p, `SELECT count(*) FROM device_authorizations WHERE user_grn = $1`, who.String()))
-			require.NoError(t, accounts.Cancel(ctx, who), "there is nothing left to take back")
+			require.NoError(t, accounts.Cancel(ctx, who, ""), "there is nothing left to take back")
 			assert.Equal(t, 2, countRows(t, p, `SELECT count(*) FROM audit_account_events
 				WHERE subject_grn = $1 AND change IN ('deletion_requested', 'deletion_cancelled')`, who.String()))
 		})
@@ -278,7 +278,7 @@ func TestAccountDeletion_GivesBackTheMembershipsItTook(t *testing.T) {
 		assert.Equal(t, 2, recorded(), "an administrator's is recorded, once")
 	}
 
-	require.NoError(t, accounts.Cancel(ctx, who))
+	require.NoError(t, accounts.Cancel(ctx, who, ""))
 	assert.Nil(t, suspendedAt(t, orgs, acme, who))
 	assert.NotNil(t, suspendedAt(t, orgs, other, who), "suspended before")
 	assert.NotNil(t, suspendedAt(t, orgs, third, who), "suspended since")
@@ -295,7 +295,7 @@ func TestAccountDeletion_IsNotTakenBackOnceErasingBegan(t *testing.T) {
 	_, _, err := accounts.Request(ctx, who)
 	require.NoError(t, err)
 	beginErasing(t, p, who)
-	require.ErrorIs(t, accounts.Cancel(ctx, who), user.ErrAccountErasing)
+	require.ErrorIs(t, accounts.Cancel(ctx, who, ""), user.ErrAccountErasing)
 	_, _, err = accounts.Request(ctx, who)
 	require.ErrorIs(t, err, user.ErrAccountErasing)
 	assert.NotNil(t, suspendedAt(t, orgs, grn.Org("acme"), who))
@@ -311,7 +311,7 @@ func TestAccountDeletion_AskedForAndTakenBackAtOnce(t *testing.T) {
 		errs := atOnce(func() error {
 			_, _, err := accounts.Request(ctx, who)
 			return err
-		}, func() error { return accounts.Cancel(ctx, who) })
+		}, func() error { return accounts.Cancel(ctx, who, "") })
 		require.NoError(t, errors.Join(errs...))
 		closing := deletionOf(t, p, who).Requested()
 		for _, slug := range []string{"acme", "other"} {
@@ -346,7 +346,7 @@ func TestAccountDeletion_NobodyJoinsMeanwhile(t *testing.T) {
 			require.ErrorIs(t, errs[1], user.ErrAccountClosing)
 			_, err := orgs.GetOrg(ctx, made)
 			require.ErrorIs(t, err, org.ErrOrgNotFound)
-			require.NoError(t, accounts.Cancel(ctx, who))
+			require.NoError(t, accounts.Cancel(ctx, who, ""))
 		} else {
 			require.ErrorIs(t, errs[0], org.ErrLastOwner)
 			require.NoError(t, errs[1])
@@ -397,7 +397,7 @@ func TestAccountDeletion_EndsWhatTheirBotsPresent(t *testing.T) {
 	_, err = w.store.Authenticate(ctx, kept.Hash)
 	require.NoError(t, err)
 
-	require.NoError(t, accountpg.New(w.pool).Cancel(ctx, w.owner))
+	require.NoError(t, accountpg.New(w.pool).Cancel(ctx, w.owner, ""))
 	_, err = w.store.Authenticate(ctx, late.Hash)
 	require.ErrorIs(t, err, registration.ErrCredentialInvalid)
 }

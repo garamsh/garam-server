@@ -40,6 +40,8 @@ export const consoleEn = {
   "console.deletion.service": "{n} service you connected is disconnected now.",
   "console.deletion.services":
     "{n} services you connected are disconnected now.",
+  "console.deletion.apple":
+    "Remove garam under “Sign in with Apple” in your Apple Account settings.",
   "console.deletion.stays":
     "What you wrote for an organization stays without your name. The names and instructions of your bots there stay too.",
   "console.deletion.pages":
@@ -136,7 +138,7 @@ export const consoleEn = {
   // The member list (_components/member-list.tsx): the people and the
   // agents tables, their filters and the add-to-a-group dialog.
   "console.memberList.columnName": "Name",
-  "console.memberList.columnStatus": "Status",
+  "console.memberList.columnStatus": "Doing",
   "console.memberList.columnRunsOn": "Runs on",
   "console.memberList.columnLastReport": "Last report",
   "console.memberList.never": "Never",

@@ -159,7 +159,11 @@ type EmailCodeStore interface {
 	// Reset writes fresh as the password of the user of open, ends every
 	// sign-in of theirs, forgets the browsers known for it, makes open's session, spends every code of address and
 	// records the change, all or nothing. It answers ErrCodeRejected where
-	// flow's code was spent meanwhile and ErrAccountAbsent where the user is
-	// gone.
+	// flow's code was spent meanwhile, ErrAccountAbsent where the user is
+	// gone and what CheckReset does, and has changed nothing then.
 	Reset(ctx context.Context, flow EmailFlow, address mail.Address, fresh Verifier, open Opening) error
+	// Add is SignInStore.Add for a, whose way is address, and spends every
+	// code of address with it. It answers ErrCodeRejected where flow's code
+	// was spent meanwhile.
+	Add(ctx context.Context, flow EmailFlow, address mail.Address, on *Session, a SignInAddition) error
 }

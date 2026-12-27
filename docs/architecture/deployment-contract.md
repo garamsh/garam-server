@@ -77,7 +77,7 @@ development build a person made and pushed carries a commit-derived or
 prerelease tag outside `X.Y.Z-dev.*` and `X.Y.Z-rc.*`
 ([ADR-0071](./adr/0071-a-development-image-shares-the-release-repository-and-its-tag-says-it-is-not-a-release.md)),
 so a deployment running one sets the tag alone.
-`tooling/image-build.sh` is authoritative for which development
+`docker-bake.hcl` is authoritative for which development
 references this repository produces, and refuses every other tag
 before it builds; `README.md` §Development images is the procedure.
 The test image is none of these: it is for another repository's CI,
@@ -794,9 +794,13 @@ pod; the grace period is the sleep and 30 s
 
 The bound is the binary's, not the deployment's (`shutdownGrace` in
 `platform/internal/cli/shutdown.go`), and nothing the process does at
-shutdown outlasts it. Under the chart a `terminationGracePeriodSeconds`
-below 25 seconds, the 15 s preStop sleep and those ten, truncates
-in-flight work.
+shutdown outlasts it but one: where remote access is on, `serve api`
+goes on for five seconds at most after its requests end, sending the
+phone pushes it still holds
+([ADR-0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)).
+Under the chart a `terminationGracePeriodSeconds` below 25 seconds, the
+15 s preStop sleep and those ten, truncates in-flight work, and below 30
+it can truncate those pushes.
 
 A request carries a bound of its own, thirty seconds to arrive, on the
 browser-facing listener, the machine one and the two metrics ports
