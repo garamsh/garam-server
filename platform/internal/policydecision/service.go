@@ -80,6 +80,17 @@ type Decision struct {
 	ActorRefused bool
 }
 
+// Refused reports a decision of a question the service refused, which
+// carries a reason naming no policy. Such a question was not decided.
+func (d Decision) Refused() bool {
+	for r := range d.Reasons {
+		if r.PolicyID == "" && r.Error != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // ErrActorNotSubjects is the service's refusal of a question whose
 // Actor is not a bot of its Subject: one that belongs to another, or
 // one the service holds no more, as a cluster's bot whose declaration

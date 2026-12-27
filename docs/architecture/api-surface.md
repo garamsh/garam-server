@@ -604,7 +604,7 @@ and not in the same place on every surface.
     missing group or project answers as a denied one, so the answer
     tells no one what exists.
   - **deny or unknown** for an action a mint decides together with a
-    delegation grant: `iam:bot.create`, `iam:bot.configure`,
+    delegation grant: `iam:bot.create`, `iam:bot.configure` of one bot,
     `iam:bot.recover`, `iam:bot.replace`,
     `iam:bot-template.publish`,
     `iam:execution-profile.read` and `iam:bot.execution-read`
@@ -621,8 +621,14 @@ and not in the same place on every surface.
     (`platform/internal/operator/authority_service.go`,
     `AuthorizeDelegation`), and that check is all of their authority.
 
+  - **allow or deny** for `iam:bot.configure` on the organization,
+    which the operations on the organization, applying a skill to it
+    among them, enforce by `Check` alone.
+
   So `unknown` is answered exactly where a delegation grant is left to
-  decide, and nowhere else.
+  decide, and nowhere else. The pairs `Check` alone decides are put to
+  the service in one `Evaluations` request
+  ([ADR-0463](./adr/0463-a-parsed-policy-is-kept-past-its-request-and-a-permission-check-asks-in-one-batch.md)).
   - **deny** for an action garam does not define, because a role's
     wildcard such as `iam:org.*` would otherwise allow a name no
     operation checks.

@@ -167,7 +167,7 @@ func (c *Client) Evaluations(
 	strangers := map[[2]grn.GRN]bool{}
 	for i, r := range resp.GetEvaluations() {
 		out[i] = decision(r)
-		if !refused(out[i]) {
+		if !out[i].Refused() {
 			continue
 		}
 		who := [2]grn.GRN{qs[i].Subject, qs[i].Actor}
@@ -196,17 +196,6 @@ func (c *Client) Evaluations(
 		}
 	}
 	return out, nil
-}
-
-// refused reports a decision of a question the service refused, which
-// carries a reason naming no policy.
-func refused(d policydecision.Decision) bool {
-	for r := range d.Reasons {
-		if r.PolicyID == "" && r.Error != "" {
-			return true
-		}
-	}
-	return false
 }
 
 // The causes the service names a refusal by, in causeDomain:

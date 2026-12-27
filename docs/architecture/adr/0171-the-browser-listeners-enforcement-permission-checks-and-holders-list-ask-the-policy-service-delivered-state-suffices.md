@@ -8,6 +8,9 @@
 > and by
 > [ADR-0174](./0174-the-explanation-comes-from-the-policy-service-the-old-policy-endpoints-go-and-the-parity-matrix-is-retired.md)
 > (item 6's reservation of the explanation to the platform's engine)
+> and by
+> [ADR-0463](./0463-a-parsed-policy-is-kept-past-its-request-and-a-permission-check-asks-in-one-batch.md)
+> (decision 5, for `checkPermissions`)
 > Date: 2026-11-17
 
 Drafted for #1974, which reserves this number, under #1796. It builds

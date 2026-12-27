@@ -1,6 +1,7 @@
 # ADR 0402: A batch of questions reads an organization's policies once and is decided several at a time
 
-> Status: accepted; superseded in part by ADR-0414 (decision 3)
+> Status: accepted; superseded in part by ADR-0414
+> (decision 3) and ADR-0463 (decision 1)
 > Date: 2026-12-23
 
 ## Context

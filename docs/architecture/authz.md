@@ -77,9 +77,12 @@ without it. Its policy endpoints are removed
 
 The browser listener asks it too
 ([ADR-0171](./adr/0171-the-browser-listeners-enforcement-permission-checks-and-holders-list-ask-the-policy-service-delivered-state-suffices.md)):
-a handler's own enforcement (`allows`), each `checkPermissions` pair and
-each candidate of the holders list are one `Evaluate` of the signed-in
-user or candidate, the action and the resource, over the state the
+a handler's own enforcement (`allows`) and each candidate of the holders
+list are one `Evaluate` of the signed-in user or candidate, the action
+and the resource, and the `checkPermissions` pairs `Check` alone decides
+are one `Evaluations` request
+([ADR-0463](./adr/0463-a-parsed-policy-is-kept-past-its-request-and-a-permission-check-asks-in-one-batch.md)),
+over the state the
 platform has delivered and not read current, since a writer waits for
 its marks to be delivered (ADR-0146 item 5). Which is a probe is stated:
 each `checkPermissions` pair, each holder candidate, the bot read that
@@ -103,7 +106,11 @@ decision as the write of a `permit` does, through the one function
 ([ADR-0175](./adr/0175-the-policy-services-evaluate-and-evaluations-take-a-without-permits-option-deciding-as-a-permit-write-does.md)).
 `checkPermissions` asks it for `iam:permit.write` and for no other
 action (`actionRules`' `withoutPermits`), so a `permit` naming the
-action does not make the check allow what the write refuses. The
+action does not make the check allow what the write refuses.
+`iam:bot.configure` on the organization is answered as `Check` decides
+it, and applying a skill refuses a bot whatever it holds
+(`skillManager`), so a bot answered allow is still refused the apply.
+The
 explanation (`permission_explanation.go`) asks the service's `Evaluate`
 as a probe and names the policies its reasons give
 ([ADR-0174](./adr/0174-the-explanation-comes-from-the-policy-service-the-old-policy-endpoints-go-and-the-parity-matrix-is-retired.md)),
@@ -125,8 +132,10 @@ takes several questions at a time, answering in the order asked. No
 question is decided by policies older than its entities: the platform
 delivers a page's restriction before the page, so whoever finds the
 page finds it restricted.
-Nothing is kept past the request, so a write the service has answered
-is read by the next one. The entities of a batch are read in one
+No policy read is kept past the request, so a write the service has
+answered is read by the next one. What a guardrail's or a `permit`'s
+body parsed to is kept, and answers only a row holding that body whole
+([ADR-0463](./adr/0463-a-parsed-policy-is-kept-past-its-request-and-a-permission-check-asks-in-one-batch.md)). The entities of a batch are read in one
 statement, by index lookups alone, over a connection with `jit` off,
 each question is decided on those it would have read by itself, and a
 batch with a question its caller may not ask reads none

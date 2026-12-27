@@ -3178,7 +3178,7 @@ ADRs:
   — a batch of questions reads and composes an organization's policies
   once, keeps nothing past the request, and is decided several
   questions at a time, answered in the order asked; accepted; superseded
-  in part by 0414
+  in part by 0414 and 0463
 - [0403](./adr/0403-garam-names-the-conversation-a-person-has-with-a-cluster-bot-at-random-and-hands-the-name-out-with-each-chat-turn.md)
   — garam keeps a random name for the conversation of one person and one
   cluster bot and hands it out with each chat turn, so the bot continues
@@ -3401,3 +3401,8 @@ ADRs:
   — a list answers a document's rule its choices without its body, and
   every guardrail and permit the resource its head names; amends 0456
   decision 1; accepted, built
+- [0463](./adr/0463-a-parsed-policy-is-kept-past-its-request-and-a-permission-check-asks-in-one-batch.md)
+  — the policy service keeps what a written policy parsed to, by its
+  whole body and within a bound, and `checkPermissions` asks what `Check`
+  alone decides in one batch; accepted, built; supersedes in part 0402
+  (decision 1) and 0171 (decision 5)
