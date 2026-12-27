@@ -13,6 +13,7 @@ export const orgsKo: Record<keyof typeof orgsEn, string> = {
   "orgs.new.name": "이름",
   "orgs.new.creating": "만드는 중…",
   "orgs.new.create": "조직 만들기",
+  "orgs.join.title": "초대 링크로 참여",
   "orgs.join.link": "초대 링크",
   "orgs.join.submit": "참여",
   "orgs.join.invalid": "초대 링크가 아닙니다.",

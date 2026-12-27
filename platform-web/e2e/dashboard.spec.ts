@@ -23,6 +23,11 @@ async function addSessionCookie(
   await holdSession(page.context(), baseURL, token);
 }
 
+// The organization's home, or its chat where the home holds nothing.
+function opened(org: string): RegExp {
+  return new RegExp(`/console/(orgs/${org}$|chat\\?org=${org})`);
+}
+
 test.describe("signed in", () => {
   test.use({ expectedRefusal: FETCHED_ON_THE_WAY_OUT });
 
@@ -143,7 +148,7 @@ test.describe("signed in", () => {
     await expect(page).toHaveURL("/console/orgs");
   });
 
-  test("lands on the dashboard from the post-login redirect target", async ({
+  test("lands in the only organization from the post-login redirect target", async ({
     page,
     signedIn,
   }) => {
@@ -152,7 +157,7 @@ test.describe("signed in", () => {
     // The backend redirects to `/console` after the OAuth callback.
     await page.goto("/console");
 
-    await expect(page).toHaveURL("/console/orgs");
+    await expect(page).toHaveURL(opened(signedIn.orgSlug));
   });
 
   test("skips the login page once signed in", async ({ page, signedIn }) => {
@@ -163,7 +168,7 @@ test.describe("signed in", () => {
 
     await page.goto("/login");
 
-    await expect(page).toHaveURL("/console/orgs");
+    await expect(page).toHaveURL(opened(signedIn.orgSlug));
   });
 
   test("signs out back to the site's login page", async ({

@@ -19,6 +19,19 @@ export async function chooseOrg(
 }
 
 /**
+ * The organization the console opens on: the only one, else the one
+ * last opened where the caller still belongs to it, else none, and the
+ * caller picks from the list.
+ */
+export async function knownOrg(
+  orgs: readonly ConsoleOrg[],
+): Promise<string | null> {
+  if (orgs.length === 1) return orgs[0].slug;
+  const last = (await cookies()).get(CHOSEN_ORG_COOKIE)?.value;
+  return orgs.find((org) => org.slug === last)?.slug ?? null;
+}
+
+/**
  * Sends an upper group's address that names no organization to the same
  * address naming the chosen one, so what is on screen is in the address
  * and another tab's choice does not change it. A caller with none, or a

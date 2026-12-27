@@ -11,6 +11,7 @@ export const orgsEn = {
   "orgs.new.name": "Name",
   "orgs.new.creating": "Creating…",
   "orgs.new.create": "Create organization",
+  "orgs.join.title": "Join by invitation link",
   "orgs.join.link": "Invitation link",
   "orgs.join.submit": "Join",
   "orgs.join.invalid": "That isn't an invitation link.",
