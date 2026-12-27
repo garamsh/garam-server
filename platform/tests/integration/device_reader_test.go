@@ -17,6 +17,8 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
+	"github.com/garamsh/garam-server/platform/internal/device"
+	devicepg "github.com/garamsh/garam-server/platform/internal/device/postgres"
 	"github.com/garamsh/garam/lib/remote"
 )
 
@@ -147,6 +149,20 @@ func TestDeviceReader_IsAPhonesOwnSessionToOpen(t *testing.T) {
 		OR position($1 in token_hash) > 0`, opened.Token), "the token itself is not kept")
 	r.read(t, opened.Token)
 	assert.NotContains(t, logged.String(), strings.TrimPrefix(opened.Token, "grm_reader_"))
+}
+
+// A token is kept only while the session that asks is still the phone's.
+func TestDeviceReader_ASessionThatIsNoLongerThePhonesKeepsNone(t *testing.T) {
+	r := newReaderStack(t)
+	var pcs string
+	require.NoError(t, r.s.pool.QueryRow(t.Context(),
+		`SELECT session_id::text FROM remote_devices WHERE kind = 'pc'`).Scan(&pcs))
+	service := device.NewService(devicepg.New(r.s.pool), time.Now)
+
+	_, err := service.OpenReader(t.Context(), r.s.adaGRN, pcs, r.phone.object.ID(), "a hash")
+
+	assert.ErrorIs(t, err, device.ErrOtherDevice)
+	assert.Zero(t, countRows(t, r.s.pool, `SELECT count(*) FROM remote_reader_tokens`))
 }
 
 // answered is what a request is answered, its headers with it, from the
