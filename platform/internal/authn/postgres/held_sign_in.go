@@ -115,7 +115,7 @@ func (s *HeldSignInStore) Add(ctx context.Context, token string, on *authn.Sessi
 // spend does what a held sign-in allows in the transaction that spends it.
 func (s *HeldSignInStore) spend(ctx context.Context, token, op string, do func(pgx.Tx, *db.Queries) error) error {
 	// A sign-in that ends takes what was held for it, and may wait for this.
-	return again(func() error {
+	return again(ctx, func() error {
 		return inTx(ctx, s.pool, op, func(tx pgx.Tx, q *db.Queries) error {
 			if err := spendHeld(ctx, q, token); err != nil {
 				return err
