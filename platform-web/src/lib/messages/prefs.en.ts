@@ -10,6 +10,7 @@ export const prefsEn = {
   "prefs.allTeams": "All teams",
   "prefs.auditLog": "Audit records",
   "prefs.automations": "Automations",
+  "prefs.stopSwitch": "Stop what starts by itself",
   "prefs.bots": "Bots",
   "prefs.cancel": "Cancel",
   "prefs.change": "Change",
