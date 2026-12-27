@@ -1081,8 +1081,12 @@ internet or the hosts it lists alone
   handed the listed hosts of its own alone, and a tool or service whose
   `server`, or a tool whose federated `tokenURL`, is on a host that is
   not listed is left out of what is handed. The stored declaration keeps
-  them. A declaration written while the organization is `listed` that
-  names one is refused 400, naming the host. The hosts
+  them. A declaration written while the organization is `listed` is
+  refused 400, naming the host, for such a tool or service that is new,
+  or whose name, `server` or `tokenURL` changed from the declaration it
+  replaces; one held already is taken
+  ([ADR-0445](./adr/0445-a-listed-organizations-bot-keeps-the-unlisted-entries-its-declaration-already-held.md)).
+  The hosts
   `GARAM_IDENTITY_ISSUER` and `GARAM_MACHINE_ISSUER` name are garam's own
   and are taken without being listed, and so is exactly the host of a
   deployment in `GARAM_APP_DEPLOYMENTS`, whether or not the

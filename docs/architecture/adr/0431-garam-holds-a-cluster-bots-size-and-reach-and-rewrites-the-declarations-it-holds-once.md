@@ -2,7 +2,11 @@
 
 > Status: accepted; supersedes
 > [ADR-0207](./0207-where-an-app-runs-is-the-platforms-configuration-read-through-each-installation.md)
-> in part, where a deployment is its server and audience alone
+> in part, where a deployment is its server and audience alone;
+> superseded in part by
+> [ADR-0445](./0445-a-listed-organizations-bot-keeps-the-unlisted-entries-its-declaration-already-held.md)
+> (decision 4's refusal of a `listed` bot's declaration that names a
+> server on an unlisted host; everything else stands)
 > Date: 2026-12-26
 
 Append-only: once merged, the body below is not rewritten. A fact later
