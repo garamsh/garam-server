@@ -14,9 +14,9 @@ slow, gone or replaced by another.
 
 - garam keeps one push token to a phone, given, changed and taken away by
   the phone's own session. It reads nothing in it.
-- The token goes when the device is removed, leaves or its session ends.
-  Triggers delete it, as ADR-0449 releases a leaving, so that every way a
-  session is ended is one.
+- The token goes when the device is removed or its session ends. A phone
+  has no leaving, which is a browser's. A trigger deletes it, so that every
+  way a session is ended is one.
 - Every registration has a new mark. A push service's answer that it
   knows a token no longer deletes the registration it was asked about and
   no later one.

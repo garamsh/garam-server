@@ -671,7 +671,14 @@ address. `api.accountDeletion` lets a person ask for their account to be
 deleted (garam ADR-0420), in the api and the console, and is off until
 the privacy policy is published. `api.remoteDevices` serves the routes of
 a person's remote devices, which do not exist while it is off, as it is by
-default. `api.defaultBotEngine` names the engine
+default. `api.remotePush` wakes their phones (ADR-0450), each service off
+while its values are empty. `api.remotePush.apns` takes a topic, an
+environment and the name of a Secret holding the team's push key, its ID
+and the team's ID, under `AuthKey.p8`, `key-id` and `team-id` unless
+`keys` names others. `api.remotePush.fcm` takes a project, a credential
+type and a ConfigMap or Secret holding `credentials.json`, and
+`tokenAudience` projects the pod's token for an `external_account`.
+`api.defaultBotEngine` names the engine
 a new bot is made with where its maker names none; empty is
 `claude-code` (ADR 0437).
 

@@ -102,7 +102,7 @@ garam-server holds.
   and per IPv6 network, in each process.
 - A phone that holds no stream is woken by a push of one fixed sentence,
   where a host asked for it with an envelope. Its own session gives its
-  push token, which goes with its removal, its leaving and the end of
+  push token, which goes with its removal and the end of
   that session. Apple and Google are each off until the deployment
   configures them
   ([ADR-0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)).
@@ -117,4 +117,4 @@ person's devices are few.
 
 ## Open questions
 
-- The route a phone gives its push token by waits for its description.
+- None.

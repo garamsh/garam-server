@@ -1,13 +1,9 @@
 -- Where a phone is woken (ADR-0450): its one push token, and how often
 -- garam asked the push service of it.
 --
--- What this does to stored rows: nothing. The table is new and the tables
--- the triggers are on keep their rows as they are.
+-- What this does to stored rows: nothing. The table is new and the table
+-- the trigger is on keeps its rows as they are.
 SET LOCAL lock_timeout = '5s';
-
--- In the order a write takes them, the head of a list first, and a
--- sign-out the two after it.
-LOCK TABLE remote_lists, remote_leavings, remote_devices IN SHARE ROW EXCLUSIVE MODE;
 
 CREATE TABLE remote_push_tokens (
     owner_grn text NOT NULL,
@@ -35,7 +31,4 @@ END $$;
 
 CREATE TRIGGER remote_devices_forget_push AFTER UPDATE OF removed_sequence, session_id ON remote_devices
     FOR EACH ROW WHEN (NEW.removed_sequence IS NOT NULL OR (OLD.session_id IS NOT NULL AND NEW.session_id IS NULL))
-    EXECUTE FUNCTION remote_forget_push();
-CREATE TRIGGER remote_leavings_forget_push AFTER INSERT OR UPDATE ON remote_leavings
-    FOR EACH ROW WHEN (NEW.released_at IS NOT NULL)
     EXECUTE FUNCTION remote_forget_push();

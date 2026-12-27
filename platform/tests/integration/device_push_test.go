@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-migrate/migrate/v4"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/api"
 	"github.com/garamsh/garam-server/platform/internal/device"
 	devicepg "github.com/garamsh/garam-server/platform/internal/device/postgres"
@@ -153,6 +153,14 @@ func TestDevicePush_APhoneIsWokenOnlyWhereItIsToBe(t *testing.T) {
 	assert.Zero(t, w.wake(t, w.pc), "its sign-in is over")
 }
 
+func TestDevicePush_AHostThatWasRemovedWakesNothing(t *testing.T) {
+	w := newPushed(t)
+	removes, err := w.list.SignRemove(w.pc.object.ID(), 1_800_000_000_002, w.pc.object.ID(), w.pc.approval)
+	require.NoError(t, err)
+	require.NoError(t, w.service.Append(t.Context(), w.ada, w.list.ID(), removes))
+	assert.Zero(t, w.wake(t, w.pc))
+}
+
 func TestDevicePush_PushesAskedCloseTogetherAreOneAndADayHasSoMany(t *testing.T) {
 	w := newPushed(t)
 	assert.Equal(t, 1, w.wakeAtOnce(t, w.pc))
@@ -170,6 +178,18 @@ func TestDevicePush_PushesAskedCloseTogetherAreOneAndADayHasSoMany(t *testing.T)
 	assert.Equal(t, 1, w.wake(t, w.pc))
 }
 
+func TestDevicePush_AsksThatMeetAreOnePush(t *testing.T) {
+	w := newPushed(t)
+	var asks sync.WaitGroup
+	for range 32 {
+		asks.Go(func() {
+			assert.NoError(t, w.service.Wake(t.Context(), w.ada, w.pc.object.ID(), w.phone.object.ID(), w.services))
+		})
+	}
+	asks.Wait()
+	assert.Len(t, w.apple.asked, 1)
+}
+
 func TestDevicePush_ATokenGoesWithWhatMadeItTheDevices(t *testing.T) {
 	for name, gone := range map[string]func(*testing.T, pushed){
 		"a removal": func(t *testing.T, w pushed) {
@@ -179,12 +199,6 @@ func TestDevicePush_ATokenGoesWithWhatMadeItTheDevices(t *testing.T) {
 		},
 		"a sign-out": func(t *testing.T, w pushed) {
 			execSQL(t, w.pool, `DELETE FROM sessions WHERE id = $1`, w.session)
-		},
-		"a leaving": func(t *testing.T, w pushed) {
-			added, _ := w.list.Newest()
-			_, _, taken, err := w.service.Leave(t.Context(), w.phone.leaving(t, added))
-			require.NoError(t, err)
-			require.True(t, taken)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -225,27 +239,48 @@ func TestDevicePush_AnAskWaitsForNoPushService(t *testing.T) {
 	release := make(chan struct{})
 	entered := make(chan struct{}, 1)
 	w.apple.answer = func() error {
-		entered <- struct{}{}
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
 		<-release
 		return device.ErrPushLater
 	}
 	reported := make(chan error, 1)
-	waker := device.NewWaker(w.service, w.services, func(err error) { reported <- err })
+	// Asks still held when the waker ends fail, and no one waits for those.
+	waker := device.NewWaker(w.service, w.services, func(err error) {
+		select {
+		case reported <- err:
+		default:
+		}
+	})
 	ctx, cancel := context.WithCancel(t.Context())
 	ran := make(chan struct{})
 	go func() { waker.Run(ctx); close(ran) }()
 
 	waker.Ask(w.ada, w.pc.object.ID(), w.phone.object.ID())
 	<-entered
-	asked := time.Now()
-	for range 5000 {
-		waker.Ask(w.ada, w.pc.object.ID(), w.phone.object.ID())
+	waker.Ask(w.ada, w.pc.object.ID(), w.phone.object.ID())
+
+	// Nothing takes from a waker that does not run, so its room fills.
+	full := device.NewWaker(w.service, w.services, nil)
+	returned := make(chan struct{})
+	go func() {
+		for range 5000 {
+			full.Ask(w.ada, w.pc.object.ID(), w.phone.object.ID())
+		}
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		t.Error("an ask with no room is to be dropped")
 	}
-	assert.Less(t, time.Since(asked), time.Second, "an ask with no room is dropped")
 	close(release)
 	require.ErrorIs(t, <-reported, device.ErrPushLater)
 	cancel()
 	<-ran
+	assert.Len(t, w.apple.asked, 1, "the rest were that push")
 }
 
 // asks records what the routes asked to be woken.
@@ -273,33 +308,46 @@ func TestDevicePush_AnEnvelopeAsksOnlyWhereItSaysSo(t *testing.T) {
 	assert.Equal(t, []string{r.pc.object.ID().String() + " " + r.browser.object.ID().String()}, asked.named)
 }
 
-func TestMigration000246_WaitsBehindASignOut(t *testing.T) {
-	ctx := t.Context()
-	databaseURL := isolatedSchema(t, pool(t), "migrate_000246_remote_push_tokens")
-	m, err := migrate.New("file://"+migrationsDir(t), databaseURL)
-	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Migrate(244))
-	p, err := pgxpool.New(ctx, databaseURL)
-	require.NoError(t, err)
-	t.Cleanup(p.Close)
+func TestDevicePush_TheRoutesAreThePhonesSessions(t *testing.T) {
+	r := newRemoteStack(t)
+	phone := newRemoteDevice(t, r.s.adaGRN, remote.KindPhone, remote.RoleViewer)
+	adds := addedBy(t, r.list, r.pc, phone)
+	var head apigen.RemoteList
+	r.atPC.do(http.StatusCreated, "POST", r.entries(), wireDocument(adds), &head)
+	require.NoError(t, r.list.Take(adds))
+	atPhone, _ := r.s.app(t)
+	atPhone.claim(phone)
+	of := func(d remoteDevice) string { return "/v1/me/remote/devices/" + d.object.ID().String() + "/push-token" }
+	const secret = "0123abcdsecret"
+	body := apigen.RemotePushToken{Platform: "android", Token: secret, Language: "en"}
+	kept := `SELECT count(*) FROM remote_push_tokens`
 
-	for _, step := range []uint{246, 244} {
-		signOut, err := p.Begin(ctx)
-		require.NoError(t, err)
-		defer func() { _ = signOut.Rollback(context.WithoutCancel(ctx)) }()
-		_, err = signOut.Exec(ctx, `LOCK TABLE remote_leavings IN ROW EXCLUSIVE MODE`)
-		require.NoError(t, err)
-		migrated := make(chan error, 1)
-		go func() { migrated <- m.Migrate(step) }()
-		require.Eventually(t, func() bool {
-			return countRows(t, p, `SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
-				JOIN pg_namespace n ON n.oid = c.relnamespace
-				WHERE NOT l.granted AND c.relname = 'remote_leavings' AND n.nspname = current_schema()`) == 1
-		}, 5*time.Second, 10*time.Millisecond)
-		_, err = signOut.Exec(ctx, `LOCK TABLE remote_devices IN ROW EXCLUSIVE MODE`)
-		require.NoError(t, err)
-		require.NoError(t, signOut.Commit(ctx))
-		require.NoError(t, <-migrated)
+	atPhone.do(http.StatusNoContent, "PUT", of(phone), body, nil)
+	assert.Equal(t, 1, countRows(t, r.s.pool, kept))
+	for name, try := range map[string]struct {
+		who  person
+		path string
+		want int
+		code string
+	}{
+		"another session":  {r.atPC, of(phone), http.StatusForbidden, "remote.other_device"},
+		"another device's": {atPhone, of(r.pc), http.StatusForbidden, "remote.other_device"},
+		"a PC":             {r.atPC, of(r.pc), http.StatusBadRequest, "remote.push"},
+		"a browser":        {r.atWeb, of(r.browser), http.StatusBadRequest, "remote.push"},
+	} {
+		got := try.who.do(try.want, "PUT", try.path, body, nil)
+		assert.Contains(t, got, try.code, name)
+		assert.NotContains(t, got, secret, name)
 	}
+	bad := body
+	bad.Platform = "web"
+	got := atPhone.do(http.StatusBadRequest, "PUT", of(phone), bad, nil)
+	assert.Contains(t, got, "remote.push")
+	assert.NotContains(t, got, secret)
+	r.eve.do(http.StatusForbidden, "DELETE", of(phone), nil, nil)
+	r.atPC.do(http.StatusForbidden, "DELETE", of(phone), nil, nil)
+	assert.Equal(t, 1, countRows(t, r.s.pool, kept))
+	atPhone.do(http.StatusNoContent, "DELETE", of(phone), nil, nil)
+	atPhone.do(http.StatusNoContent, "DELETE", of(phone), nil, nil)
+	assert.Zero(t, countRows(t, r.s.pool, kept))
 }

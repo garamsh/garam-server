@@ -295,7 +295,7 @@ JOIN users u ON u.grn = d.owner_grn
 JOIN remote_devices h ON h.owner_grn = d.owner_grn
 WHERE p.owner_grn = @owner_grn AND p.device_id = @device_id
     AND d.owner_grn = p.owner_grn AND d.device_id = p.device_id
-    AND d.kind = 'phone' AND d.removed_sequence IS NULL
+    AND d.kind = 'phone'
     AND h.device_id = @from_id AND h.role IN ('host', 'both') AND h.removed_sequence IS NULL
     AND (s.expires_at > now() OR s.refresh_expires_at > now()) AND u.deletion_requested_at IS NULL
     AND p.platform = ANY(@platforms::text[])

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"os"
 	"slices"
 	"time"
 
@@ -67,7 +66,7 @@ func remotePushers() (map[device.Platform]device.Pusher, error) {
 func allOrNone(names ...envName) ([]string, error) {
 	values := make([]string, len(names))
 	for i, name := range names {
-		values[i] = os.Getenv(string(name))
+		values[i] = envOr(name, "")
 	}
 	if !slices.ContainsFunc(values, func(v string) bool { return v != "" }) {
 		return nil, nil

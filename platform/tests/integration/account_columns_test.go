@@ -158,6 +158,7 @@ products: manager_grn promotion_title promotion_summary promotion_intro
 remote_approvals: way
 remote_devices: kind role
 remote_envelopes: class
+remote_push_tokens: platform language
 sign_up_attempts: client network
 org_skill_versions: applied_by name summary body
 org_skills: changed_by
