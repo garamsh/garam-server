@@ -429,6 +429,12 @@ async fn what_a_batch_holds_answers_each_question_as_a_read_of_its_own(pool: PgP
         }
     }
 
+    // Asked again, as a batch asks another action of the same pair.
+    for (who, what, reached, _) in asked {
+        let slice = held.slice(&uid(who), &uid(what)).await.unwrap();
+        assert_eq!(stored(&slice), names(reached), "{who:?} {what:?}");
+    }
+
     // One it was not told of is a fault, and not an entity that is not
     // there.
     assert!(held.slice(&uid(LEE), &uid(ORG)).await.is_err());
