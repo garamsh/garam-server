@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use audit::{Origin, Outcome, Write, Written, record_write};
+use audit::{NAME_MAX, Origin, Outcome, Write, Written, record_write};
 use cedar_policy::EntityUid;
 use decision::{Cause, OrgGrn, OrgPolicies, PolicySource};
 use sqlx::postgres::PgRow;
@@ -164,6 +164,20 @@ impl PolicyStore {
         (kind, step): (BodyKind, Step),
         change: (Outcome, Option<i32>, Option<i32>),
     ) -> Result<(), Error> {
+        self.record_named(transaction, org, policy, (kind, step), change, None)
+            .await
+    }
+
+    /// [`Self::record`], with the names a rename moved between.
+    async fn record_named(
+        &self,
+        transaction: &mut Transaction<'_, Postgres>,
+        org: &OrgGrn,
+        policy: &str,
+        (kind, step): (BodyKind, Step),
+        change: (Outcome, Option<i32>, Option<i32>),
+        renamed: Option<(&str, &str)>,
+    ) -> Result<(), Error> {
         let (outcome, from, to) = change;
         let written = record_write(
             transaction,
@@ -175,6 +189,7 @@ impl PolicyStore {
                 outcome,
                 from,
                 to,
+                renamed,
             },
         )
         .await
@@ -515,7 +530,8 @@ impl PolicyStore {
         .await
         .map_err(Error::Store)?
         .ok_or_else(|| Error::NotFound(grn.to_owned()))?;
-        if held.try_get::<String, _>("name").map_err(Error::Store)? == name {
+        let before: String = held.try_get("name").map_err(Error::Store)?;
+        if before == name {
             return Ok(());
         }
         sqlx::query("UPDATE policies SET name = $2, updated_at = now() WHERE grn = $1")
@@ -524,12 +540,16 @@ impl PolicyStore {
             .execute(&mut *transaction)
             .await
             .map_err(Error::Store)?;
-        self.record(
+        // A name stored before there was a bound is kept up to it, so
+        // that its policy can still be renamed.
+        let kept: String = before.chars().take(NAME_MAX).collect();
+        self.record_named(
             &mut transaction,
             org,
             grn,
             (kind_of(grn, &held)?, Step::Rename),
             (Outcome::Renamed, None, None),
+            Some((&kept, name)),
         )
         .await?;
         transaction.commit().await.map_err(Error::Store)

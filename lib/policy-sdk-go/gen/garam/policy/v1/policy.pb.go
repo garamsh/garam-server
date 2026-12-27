@@ -4528,7 +4528,12 @@ type AuditRecord struct {
 	// trial is set on a trial's record alone, whose subject, actor, action
 	// and resource are what was asked about, whose outcome is `tried` and
 	// whose policy_ids hold the policy the text would have replaced.
-	Trial         *AuditTrial `protobuf:"bytes,16,opt,name=trial,proto3" json:"trial,omitempty"`
+	Trial *AuditTrial `protobuf:"bytes,16,opt,name=trial,proto3" json:"trial,omitempty"`
+	// name_from and name_to are the names a rename moved a policy between,
+	// set on a `renamed` record alone. name_from is cut at 100 characters,
+	// and both are empty on a rename recorded before they were kept.
+	NameFrom      string `protobuf:"bytes,17,opt,name=name_from,json=nameFrom,proto3" json:"name_from,omitempty"`
+	NameTo        string `protobuf:"bytes,18,opt,name=name_to,json=nameTo,proto3" json:"name_to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4673,6 +4678,20 @@ func (x *AuditRecord) GetTrial() *AuditTrial {
 		return x.Trial
 	}
 	return nil
+}
+
+func (x *AuditRecord) GetNameFrom() string {
+	if x != nil {
+		return x.NameFrom
+	}
+	return ""
+}
+
+func (x *AuditRecord) GetNameTo() string {
+	if x != nil {
+		return x.NameTo
+	}
+	return ""
 }
 
 // AuditTrial is who tried and what was decided.
@@ -5146,7 +5165,7 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"\bpolicies\x18\x01 \x03(\v2\x1d.garam.policy.v1.NamingPolicyR\bpolicies\"w\n" +
 	"\fNamingPolicy\x126\n" +
 	"\x06policy\x18\x01 \x01(\v2\x1e.garam.policy.v1.PolicySummaryR\x06policy\x12/\n" +
-	"\x04body\x18\x02 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\"\xaf\x04\n" +
+	"\x04body\x18\x02 \x01(\v2\x1b.garam.policy.v1.PolicyBodyR\x04body\"\xe5\x04\n" +
 	"\vAuditRecord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x124\n" +
 	"\x04kind\x18\x02 \x01(\x0e2 .garam.policy.v1.AuditRecordKindR\x04kind\x125\n" +
@@ -5166,7 +5185,9 @@ const file_garam_policy_v1_policy_proto_rawDesc = "" +
 	"version_to\x18\r \x01(\x05R\tversionTo\x12,\n" +
 	"\x03day\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\x03day\x12\x14\n" +
 	"\x05actor\x18\x0f \x01(\tR\x05actor\x121\n" +
-	"\x05trial\x18\x10 \x01(\v2\x1b.garam.policy.v1.AuditTrialR\x05trial\"\x88\x01\n" +
+	"\x05trial\x18\x10 \x01(\v2\x1b.garam.policy.v1.AuditTrialR\x05trial\x12\x1b\n" +
+	"\tname_from\x18\x11 \x01(\tR\bnameFrom\x12\x17\n" +
+	"\aname_to\x18\x12 \x01(\tR\x06nameTo\"\x88\x01\n" +
 	"\n" +
 	"AuditTrial\x12\x0e\n" +
 	"\x02by\x18\x01 \x01(\tR\x02by\x120\n" +
