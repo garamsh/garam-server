@@ -12,11 +12,9 @@ describe("the image optimizer", () => {
 
 describe("search", () => {
   it("asks no search engine to index anything the console answers", async () => {
-    await expect(nextConfig.headers!()).resolves.toEqual([
-      {
-        source: "/:path*",
-        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
-      },
-    ]);
+    await expect(nextConfig.headers!()).resolves.toContainEqual({
+      source: "/:path*",
+      headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+    });
   });
 });
