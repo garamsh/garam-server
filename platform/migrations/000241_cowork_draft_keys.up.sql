@@ -1,6 +1,6 @@
 -- The key a person's browser seals unsaved Cowork writing with
--- (ADR-0440): one for each person in each organization, sealed under the
--- organization's space key and never in plaintext. It goes with the
+-- (ADR-0440): one for each person in each organization, sealed under
+-- the organization's space key and never in plaintext. It goes with the
 -- membership, and so with the account and with the organization.
 --
 -- What this does to stored rows: none. The table begins empty.

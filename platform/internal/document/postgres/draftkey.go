@@ -90,8 +90,8 @@ func (q *queries) makeDraftKey(ctx context.Context, org, person grn.GRN) error {
 	return pgxerr.Classify(err, "keep a draft key", nil, nil)
 }
 
-// draftKeyPlace binds a sealed key to the person and the organization it
-// is of, so a row moved to another does not open.
+// draftKeyPlace binds a sealed key to the person and the organization
+// it is of, so a row moved to another does not open.
 func draftKeyPlace(org, person grn.GRN) seal.Place {
 	return seal.Place{Column: colDraftKey, Row: org.String() + " " + person.String()}
 }

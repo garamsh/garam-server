@@ -22,9 +22,9 @@ func (s *Server) WithDraftKeys(keys document.DraftKeys) *Server {
 	return s
 }
 
-// MakeCoworkDraftKey answers the caller's own draft key to their browser
-// session. A session alone is read, so no bot's credential reaches it,
-// and nothing in the request names whose key it is.
+// MakeCoworkDraftKey answers the caller's own draft key to their
+// browser session. A session alone is read, so no bot's credential
+// reaches it, and nothing in the request names whose key it is.
 func (s *Server) MakeCoworkDraftKey(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
 	current, err := s.currentSession(r)
 	if err == nil && current.session.Kind != authn.SessionBrowser {
