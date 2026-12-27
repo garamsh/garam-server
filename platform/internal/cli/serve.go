@@ -334,11 +334,11 @@ func serveAPI(cmd *cobra.Command) error {
 		decisions,
 		NewAuthorityService(pool, decisions),
 		api.Config{
-			SessionTTL:   ttl,
-			CookieSecure: cookieSecure,
-			TokenURL:     tokenURL,
-			OwnHosts:     own,
-			Deployments:  deployments,
+			SessionTTL:    ttl,
+			CookieSecure:  cookieSecure,
+			TokenURL:      tokenURL,
+			OwnHosts:      own,
+			Deployments:   deployments,
 			DefaultEngine: defaultEngine,
 			// The app store below, which WithApps takes too.
 			Installations: apps,
