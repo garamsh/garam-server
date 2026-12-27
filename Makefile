@@ -25,7 +25,7 @@ modules-with = $(strip $(foreach m,$(MODULES),$(if $(shell grep -q '^$(1):' $(m)
 VERBS := ci install format lint test build gen check-gen stack-up suites integration shards-check
 
 .PHONY: $(VERBS) affected e2e web-e2e db-up db-down stack-delete backend-up
-.PHONY: image-build web-image-e2e site-image-e2e policy-image-e2e test-image test-image-e2e
+.PHONY: image-build web-image-e2e site-image-e2e policy-image-e2e chat-image-e2e test-image test-image-e2e
 .PHONY: image-check image-save image-load
 
 $(VERBS):
@@ -101,6 +101,11 @@ site-image-e2e: $(if $(GARAM_WEB_IMAGE),,image-build)
 policy-image-e2e: $(if $(POLICY_IMAGE),,image-build)
 	POLICY_IMAGE='$(or $(POLICY_IMAGE),$(call image_ref,policy))' tooling/$@.sh
 
+# chat-image-e2e: what its script states. CHAT_IMAGE names an image to
+# check instead, and then nothing is built here.
+chat-image-e2e: $(if $(CHAT_IMAGE),,image-build)
+	CHAT_IMAGE='$(or $(CHAT_IMAGE),$(call image_ref,chat))' tooling/$@.sh
+
 # test-image builds the test image another repository's CI copies
 # garam, testprincipal and the migrations out of (ADR-0092), tagged
 # with HEAD's full hash under TEST_IMAGE_REPOSITORY, and refuses a
@@ -123,6 +128,7 @@ IMAGE_CHECK_server := image-build IMAGE_ONLY=garam/server
 IMAGE_CHECK_policy := policy-image-e2e IMAGE_ONLY=garam/policy
 IMAGE_CHECK_console := web-image-e2e IMAGE_ONLY=garam/console
 IMAGE_CHECK_site := site-image-e2e IMAGE_ONLY=garam/site
+IMAGE_CHECK_chat := chat-image-e2e IMAGE_ONLY=garam/chat
 IMAGE_CHECK_test := test-image-e2e
 IMAGE_DIR ?= .images
 

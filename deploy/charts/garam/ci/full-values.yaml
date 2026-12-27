@@ -41,6 +41,10 @@ image:
     repository: registry.example/garam/policy
     tag: "0.0.0-ci"
     digest: "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  chat:
+    repository: registry.example/garam/chat
+    tag: "0.0.0-ci"
+    digest: "sha256:4444444444444444444444444444444444444444444444444444444444444444"
   pullPolicy: Always
   pullSecrets:
     - garam-registry
@@ -241,6 +245,17 @@ machine:
     authRole: garam-machine-cowork
   podAnnotations:
     vault.hashicorp.com/agent-inject: "true"
+# The chat's origin on, which the minimal file leaves off (ADR-0460).
+chat:
+  enabled: true
+  serviceAccount:
+    name: garam-chat
+    create: true
+    annotations:
+      example.com/workload-identity: ci/garam-ci-chat
+  origin: https://chat.garam.example
+  apiUrl: https://garam.example/api
+  signInUrl: https://garam.example
 web:
   replicas: 3
   serviceAccount:

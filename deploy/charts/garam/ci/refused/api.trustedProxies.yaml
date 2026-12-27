@@ -1,6 +1,7 @@
 # Codes mailed with no proxy named. The render must refuse and name
 # api.trustedProxies: every client would be counted as one, and one
 # person would use up everybody's codes.
+# expects: once api.emailSignUp
 api:
   trustedProxies: []
   mail:
