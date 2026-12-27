@@ -1044,6 +1044,8 @@ function Screen({
         restrictionUnread={!sharing}
         managers={{ read: () => port.managers(id), of: sharing }}
         save={live.save}
+        kept={live.kept}
+        unplaced={live.unplaced}
         here={[]}
         chats={0}
         chatOpen={false}

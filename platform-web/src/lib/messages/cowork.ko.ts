@@ -190,6 +190,8 @@ export const coworkKo: Record<keyof typeof coworkEn, string> = {
   "cowork.share.manage": "관리",
   "cowork.w.untitled": "제목 없음",
   "cowork.w.close": "닫기",
+  "cowork.unsaved": "저장되지 않은 글",
+  "cowork.unsaved.discard": "버리기",
   "cowork.w.draft.kept": "이 컴퓨터에 보관됨",
   "cowork.w.draft.full": "너무 커서 이 컴퓨터에 보관할 수 없음",
   "cowork.w.draft.off": "이 컴퓨터에 보관되지 않음",

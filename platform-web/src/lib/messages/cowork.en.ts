@@ -184,6 +184,8 @@ export const coworkEn = {
   "cowork.share.manage": "Manage",
   "cowork.w.untitled": "Untitled",
   "cowork.w.close": "Close",
+  "cowork.unsaved": "Unsaved writing",
+  "cowork.unsaved.discard": "Discard",
   "cowork.w.draft.kept": "Kept on this computer",
   "cowork.w.draft.full": "Too large to keep on this computer",
   "cowork.w.draft.off": "Not kept on this computer",

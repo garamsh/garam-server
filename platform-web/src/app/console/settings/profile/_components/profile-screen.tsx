@@ -1,30 +1,17 @@
 "use client";
 
-import { startTransition } from "react";
-
 import {
   SettingsGroup,
   SettingsSection,
 } from "@garam/design/settings/frame.tsx";
 import { ProfileSettings } from "@garam/design/settings/profile.tsx";
 import type { Session } from "@/features/auth";
-import { logOut } from "@/features/auth/actions";
-import { dropUnsent } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { ApiUnreachable } from "../../../_components/api-unreachable";
-import { dropPorts } from "../../../_components/cowork/ports";
-import { sendWaitingActs } from "../../../_components/undo-toast";
+import { signOut } from "../../../_components/sign-out";
 import { ChangePasswordForm } from "./change-password-form";
 import { SessionList } from "./session-table";
-
-// What the person had not kept leaves with them.
-function signOut() {
-  sendWaitingActs();
-  dropPorts();
-  dropUnsent();
-  startTransition(logOut);
-}
 
 /**
  * The profile as the console draws it: who is signed in, their
