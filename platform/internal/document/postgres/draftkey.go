@@ -37,6 +37,10 @@ func (s *Store) DraftKey(ctx context.Context, org, person grn.GRN) ([]byte, erro
 		// Read back: a first asking that ran beside this one may have made
 		// the key that stays.
 		out, err = q.draftKey(ctx, org, person)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// The member was removed meanwhile, and the row with them.
+			return document.ErrDraftKeyNoMember
+		}
 		return err
 	})
 	if err != nil {
@@ -87,7 +91,8 @@ func (q *queries) makeDraftKey(ctx context.Context, org, person grn.GRN) error {
 	err = q.InsertDraftKey(ctx, db.InsertDraftKeyParams{
 		ID: mustID(id), OrgGrn: org.String(), UserGrn: person.String(), DraftKey: sealed, KeyVersion: space.Version(),
 	})
-	return pgxerr.Classify(err, "keep a draft key", nil, nil)
+	// The one row it references is the membership.
+	return pgxerr.Classify(err, "keep a draft key", document.ErrDraftKeyNoMember, nil)
 }
 
 // draftKeyPlace binds a sealed key to the person and the organization

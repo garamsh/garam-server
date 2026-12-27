@@ -16,6 +16,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
+	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
@@ -68,10 +69,12 @@ func TestCoworkDraftKey_IsAnsweredToAMembersOwnBrowserAlone(t *testing.T) {
 	require.NoError(t, p.QueryRow(ctx, `SELECT draft_key FROM cowork_draft_keys WHERE user_grn = $1`, personGRN("ada").String()).Scan(&sealed))
 	assert.False(t, bytes.Contains(sealed, ada), "the row holds it sealed")
 
-	status, _, _ = ask("eve")
+	status, header, _ = ask("eve")
 	assert.Equal(t, http.StatusForbidden, status, "a member of another organization")
-	status, _, _ = ask("nobody")
+	assert.Equal(t, "no-store", header.Get("Cache-Control"), "nor is a refusal kept")
+	status, header, _ = ask("nobody")
 	assert.Equal(t, http.StatusUnauthorized, status, "no session")
+	assert.Equal(t, "no-store", header.Get("Cache-Control"))
 
 	// The same person, over a session that is no browser's.
 	token, err := authn.NewToken()
@@ -163,4 +166,23 @@ func TestCoworkDraftKey_StaysUnderItsOwnRowAndKey(t *testing.T) {
 	execSQL(t, p, `UPDATE cowork_draft_keys SET id = $2, draft_key = $3 WHERE user_grn = $1`, personGRN("bob").String(), id, sealed)
 	_, err = h.store.DraftKey(ctx, h.acme, personGRN("bob"))
 	assert.True(t, errorx.IsKind(err, errorx.KindDataLoss), "%v", err)
+}
+
+// TestCoworkDraftKey_AMemberRemovedAsTheyAskIsRefused asks the store for
+// a person whose membership went after the route let them through: before
+// the key is made, and between its making and its reading.
+func TestCoworkDraftKey_AMemberRemovedAsTheyAskIsRefused(t *testing.T) {
+	h := newCoworkHTTP(t)
+	ctx := context.Background()
+	_, err := h.store.DraftKey(ctx, h.acme, personGRN("eve"))
+	assert.ErrorIs(t, err, document.ErrDraftKeyNoMember)
+
+	// A row that is not there when it is read back, as the removal's
+	// cascade leaves it.
+	p := suitePool(t)
+	execSQL(t, p, `CREATE FUNCTION draft_key_gone() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'`)
+	t.Cleanup(func() { execSQL(t, p, `DROP FUNCTION draft_key_gone CASCADE`) })
+	execSQL(t, p, `CREATE TRIGGER draft_key_gone BEFORE INSERT ON cowork_draft_keys FOR EACH ROW EXECUTE FUNCTION draft_key_gone()`)
+	_, err = h.store.DraftKey(ctx, h.acme, personGRN("bob"))
+	assert.ErrorIs(t, err, document.ErrDraftKeyNoMember)
 }

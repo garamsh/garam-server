@@ -26,6 +26,8 @@ func (s *Server) WithDraftKeys(keys document.DraftKeys) *Server {
 // browser session. A session alone is read, so no bot's credential
 // reaches it, and nothing in the request names whose key it is.
 func (s *Server) MakeCoworkDraftKey(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
+	// A refusal is kept by nothing either.
+	w.Header().Set("Cache-Control", "no-store")
 	current, err := s.currentSession(r)
 	if err == nil && current.session.Kind != authn.SessionBrowser {
 		err = errDraftKeyByBrowser
@@ -48,6 +50,5 @@ func (s *Server) MakeCoworkDraftKey(w http.ResponseWriter, r *http.Request, orgS
 		writeError(w, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, apigen.CoworkDraftKey{Key: key})
 }
