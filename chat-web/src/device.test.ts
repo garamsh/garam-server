@@ -1,22 +1,13 @@
 import "fake-indexeddb/auto";
 
-import { fromBase64, toBase64 } from "@garam/remote-ts/bytes";
-import { checkDevice, deviceId, type Device } from "@garam/remote-ts/device";
+import { deviceId } from "@garam/remote-ts/device";
 import { DeviceList } from "@garam/remote-ts/device-list";
-import { hashOf, sign, type Signed } from "@garam/remote-ts/document";
-import {
-  signKeyDocument,
-  SUITE_AES,
-  SUITE_CHACHA,
-} from "@garam/remote-ts/key-document";
-import { publicKey } from "@garam/remote-ts/keys";
+import { sign } from "@garam/remote-ts/document";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { candidate, counting, follow, keep, kept } from "./device";
-
-const NOW = 1_800_000_000_000;
-const ACCOUNT = "account-1";
+import { ACCOUNT, entry, hashed, NOW, phone } from "./testing";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -25,68 +16,6 @@ afterEach(() => {
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
 });
-
-/** A phone, which signs the entries of the tests' lists. */
-async function phone() {
-  const generate = () =>
-    crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
-      "sign",
-      "verify",
-    ]);
-  const identity = await generate();
-  const approval = await generate();
-  const identityKey = await publicKey(identity);
-  const id = await deviceId(identityKey);
-  const x25519 = toBase64(crypto.getRandomValues(new Uint8Array(32)));
-  const p256 = await publicKey(await generate());
-  const device: Device = {
-    approvalKey: { alg: "p256", key: await publicKey(approval) },
-    identityKey,
-    keyDocument: await signKeyDocument(
-      {
-        account: ACCOUNT,
-        at: NOW,
-        device: id,
-        keys: [
-          { key: x25519, number: 1, suites: [SUITE_CHACHA] },
-          { key: p256, number: 2, suites: [SUITE_AES] },
-        ],
-        sequence: 1,
-      },
-      identity.privateKey,
-    ),
-    kind: "phone",
-    name: "Phone",
-    role: "viewer",
-    suites: [SUITE_CHACHA, SUITE_AES],
-  };
-  await checkDevice(device, ACCOUNT);
-  return { device, id, key: approval.privateKey };
-}
-
-const hashed = (entry: Signed) =>
-  hashOf("list-entry", fromBase64(entry.document));
-
-async function entry(
-  by: Awaited<ReturnType<typeof phone>>,
-  before: Signed[],
-  change: { op: "add"; device: Device } | { op: "remove"; device: string },
-) {
-  const last = before.at(-1);
-  return sign(
-    "list-entry",
-    {
-      account: ACCOUNT,
-      at: NOW,
-      ...change,
-      ...(last && { previous: await hashed(last) }),
-      sequence: before.length + 1,
-      signer: by.id,
-      v: 1,
-    },
-    by.key,
-  );
-}
 
 /** A browser asking a phone, and the list once the phone added it. */
 async function approved() {
@@ -225,6 +154,31 @@ test("a count made after a step waited is stored", async () => {
   });
 
   expect(await counting((tries) => tries.wrong.length)).toBe(1);
+});
+
+test("a second approval writes nothing over a listed browser", async () => {
+  const { by, asked, entries, sponsor } = await approved();
+  const first = await keep(
+    asked,
+    await DeviceList.read(ACCOUNT, entries),
+    sponsor,
+  );
+  const again = await candidate(ACCOUNT, "Firefox", NOW);
+  const both = [
+    ...entries,
+    await entry(by, entries, { op: "add", device: again.device }),
+  ];
+  const next = { ...sponsor, own: again.device };
+
+  await expect(
+    keep(again, await DeviceList.read(ACCOUNT, both), next),
+  ).rejects.toMatchObject({ reason: "listed" });
+  expect((await kept(ACCOUNT))!.id).toBe(first.id);
+
+  // Once the list removed the first one, the second is kept.
+  const removed = await entry(by, both, { op: "remove", device: first.id });
+  const after = await DeviceList.read(ACCOUNT, [...both, removed]);
+  expect((await keep(again, after, next)).id).not.toBe(first.id);
 });
 
 test("a wrong number is counted though its step is refused", async () => {

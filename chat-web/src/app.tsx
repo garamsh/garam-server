@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@garam/design/ui/button";
 
 import { me, signOut, type Me } from "./api";
+import { Devices } from "./devices";
 import type { Words } from "./words";
 
 type State =
@@ -49,6 +50,7 @@ export function App({ words }: { words: Words }) {
       {state.at === "in" && (
         <>
           <p>{words.signedIn(state.me.nickname)}</p>
+          <Devices words={words} />
           {state.signOutFailed && (
             <p role="alert" className="text-destructive">
               {words.signOutFailed}

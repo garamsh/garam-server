@@ -21,6 +21,13 @@ import { refuse } from "@garam/remote-ts/refusal";
 
 import { locked, run } from "./store";
 
+/** Why the page takes no list, beyond the specification's refusals. */
+export class NotTaken extends Error {
+  constructor(readonly reason: "listed" | "new_list") {
+    super(reason);
+  }
+}
+
 /** A browser that asks to be approved. Nothing of it is kept yet. */
 export type Candidate = AsNew & { keys: DeviceKeys };
 
@@ -28,6 +35,8 @@ export type Candidate = AsNew & { keys: DeviceKeys };
 export type Kept = {
   account: string;
   id: string;
+  /** The ID of the list that added this browser. */
+  list: string;
   keys: DeviceKeys;
   /** The entries of the list as far as this browser took it. */
   entries: Signed[];
@@ -85,7 +94,8 @@ export function kept(account: string): Promise<Kept | undefined> {
 /**
  * Keeps a candidate that the list joins as its approval says, with the
  * leaving it signs for that entry. A list that does not is refused and
- * nothing is kept.
+ * nothing is kept. So is one on which the browser that is kept here is
+ * still listed: its keys are not written over.
  */
 export function keep(
   asked: Candidate,
@@ -96,9 +106,14 @@ export function keep(
     const entry = await joined(list, sponsor);
     const id = await deviceId(asked.device.identityKey);
     if (!list.device(id)) refuse("approval_list");
+    const held = await kept(asked.account);
+    if (held && held.list === list.id && list.device(held.id)) {
+      throw new NotTaken("listed");
+    }
     const record: Kept = {
       account: asked.account,
       id,
+      list: list.id,
       keys: asked.keys,
       entries: list.entries,
       newest: list.newest.hash,
@@ -110,10 +125,10 @@ export function keep(
 }
 
 /**
- * Takes the list and the leavings as garam gives them now. A browser the
- * list removed, or that left, forgets its keys (spec 5.4) and answers
- * "removed". A list that does not hold the last entry taken is refused
- * with `older` and changes nothing.
+ * Takes the list and the leavings as garam gives them now. A browser
+ * the list removed, or that left, forgets its keys (spec 5.4) and
+ * answers "removed". A list that does not hold the last entry taken is
+ * refused with `older` and changes nothing.
  */
 export function follow(
   account: string,
@@ -142,6 +157,24 @@ export function follow(
     });
     if (!written) return undefined;
     return gone ? "removed" : record;
+  });
+}
+
+/**
+ * Gives garam the leaving of every other account this browser was
+ * approved for, and forgets its keys: another signed in since, which
+ * signs the earlier one out (ADR-0457 decision 7).
+ */
+export function leaveOthers(
+  account: string,
+  give: (leaving: Signed) => Promise<void>,
+): Promise<void> {
+  return locked(async () => {
+    const all = await run<Kept[]>("browsers", "readonly", (on) => on.getAll());
+    for (const other of all.filter((one) => one.account !== account)) {
+      await give(other.leaving);
+      await run("browsers", "readwrite", (on) => on.delete(other.account));
+    }
   });
 }
 

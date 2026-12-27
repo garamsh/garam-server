@@ -15,6 +15,10 @@ afterEach(() => {
 function answering(...answers: (number | { nickname: string })[]) {
   const calls: string[] = [];
   vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+    // The devices' part has tests of its own; this server has none.
+    if (path === "/v1/me/remote") {
+      return Promise.resolve(new Response(null, { status: 404 }));
+    }
     calls.push(`${init?.method ?? "GET"} ${path}`);
     const next = answers.shift() ?? 500;
     return Promise.resolve(
