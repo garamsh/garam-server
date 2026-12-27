@@ -9,6 +9,8 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { readTimeZone } from "@/lib/time-zone-server";
 
+import { answered } from "../../../_components/answered";
+import { Refused } from "../../../_components/loss";
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { OrgCoworkHome } from "../../../_components/cowork/cowork-home";
 import { RefusedRead } from "../../../_components/refused-read";
@@ -37,11 +39,11 @@ export default async function CoworkHome({
   const { org } = await params;
   async function again() {
     "use server";
-    return view(org);
+    return answered(view(org));
   }
   return (
     <Remembered stamp={stamp()} again={again}>
-      {await view(org)}
+      {await answered(view(org))}
     </Remembered>
   );
 }
@@ -61,7 +63,12 @@ async function view(org: string) {
     return said(<ApiUnreachable subject={t("cowork.subject")} />);
   }
   if (recent.status !== "ok") {
-    return said(<RefusedRead subject={t("cowork.subject")} />);
+    return said(
+      <>
+        <Refused />
+        <RefusedRead subject={t("cowork.subject")} />
+      </>,
+    );
   }
   return (
     <div data-fill className="flex min-h-0 flex-1 flex-col">

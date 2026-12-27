@@ -170,7 +170,7 @@ export function createCoworkPort(
   const given = new Map<string, string>();
 
   const markOf = (wire: WirePage) =>
-    `${wire.version} ${wire.commentsState?.revision}`;
+    `${wire.version} ${wire.commentsState?.revision} ${wire.access.role}`;
   // Each title as the person last typed it. The server keeps one without
   // the spaces around it, and the screen would draw that over the space
   // just typed and lose the caret.

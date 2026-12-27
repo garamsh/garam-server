@@ -32,6 +32,8 @@ import { readTimeZone } from "@/lib/time-zone-server";
 import { BotsEmpty } from "@garam/design/bots/empty.tsx";
 import { Button } from "@garam/design/ui/button";
 
+import { answered } from "../../../_components/answered";
+import { Refused } from "../../../_components/loss";
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { chatKind, chatTitle } from "../../../_components/chat-kind";
 import { ChatList } from "../../../_components/chat-list";
@@ -103,11 +105,11 @@ export default async function ChatPage({ params, searchParams }: Params) {
   const [{ org }, query] = await Promise.all([params, searchParams]);
   async function again() {
     "use server";
-    return view(org, query);
+    return answered(view(org, query));
   }
   return (
     <Remembered stamp={stamp()} again={again}>
-      {await view(org, query)}
+      {await answered(view(org, query))}
     </Remembered>
   );
 }
@@ -210,6 +212,7 @@ async function drawChat(org: string, query: Query): Promise<Drawing> {
   if (forbidden || (chats.status === "unreachable" && open === undefined)) {
     return whole(
       <Pane title={t("chat.title")}>
+        {forbidden && <Refused />}
         <Failed status={forbidden ? "forbidden" : "unreachable"} t={t} />
       </Pane>,
     );

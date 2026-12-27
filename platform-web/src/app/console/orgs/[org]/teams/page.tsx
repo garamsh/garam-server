@@ -6,6 +6,7 @@ import { translator } from "@/lib/messages";
 
 import PeoplePage from "../people/page";
 import AgentsPage from "../agents/page";
+import { answered } from "../../../_components/answered";
 import { Remembered } from "../../../_components/remembered";
 import { stamp } from "../../../_components/stamp";
 
@@ -34,11 +35,11 @@ export default async function TeamsPage({ params, searchParams }: Props) {
   const [{ org }, query] = await Promise.all([params, searchParams]);
   async function again() {
     "use server";
-    return view(org, query);
+    return answered(view(org, query));
   }
   return (
     <Remembered stamp={stamp()} again={again}>
-      {await view(org, query)}
+      {await answered(view(org, query))}
     </Remembered>
   );
 }

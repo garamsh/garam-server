@@ -29,10 +29,15 @@ the teams and whom it is shared with.
    and on every opening elsewhere, as before.
 4. **The memory is the tab's.** Nothing of it is written to the
    browser's storage (ADR-0440 stands as it is).
-5. **It is dropped at once** where the person loses a page or a screen
-   (refused or not found), where they sign out, and where the account or
-   the organization changes. A page with writing the server has not
-   taken keeps what that writing is put onto.
+5. **It is dropped at once** where the tab learns that the person was
+   refused a page or a screen or that it is not there, where they sign
+   out, and where the account or the organization changes, the router's
+   own copies with it. Each answer of a remembered screen names whom it
+   was read for, so an account changed in another tab is noticed at the
+   next answer drawn (`_components/loss.tsx`). A page with writing the
+   server has not taken keeps what that writing is put onto.
+   A read behind a Cowork page that could not be made leaves the page as
+   it is, and the role on it is the one read last.
 6. **A Cowork page draws its words first.** The reads beside them are
    not waited for and fill in without moving them.
 7. **A Cowork page, an open conversation and the Inbox show their shape

@@ -8,12 +8,14 @@ import { API_URL } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
 
+import { loseScreens } from "../../remembered";
 import { CoworkKeeper, dropPorts, portFor } from "../ports";
 
-const at = vi.hoisted(() => ({ path: "", refresh: vi.fn() }));
+const at = vi.hoisted(() => ({ path: "", query: "", refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: at.refresh }),
   usePathname: () => at.path,
+  useSearchParams: () => new URLSearchParams(at.query),
 }));
 
 const PAGE = `${API_URL}/v1/orgs/acme/cowork/pages/p-plan`;
@@ -39,6 +41,7 @@ function reads() {
 afterEach(() => {
   dropPorts();
   at.refresh.mockClear();
+  at.query = "";
 });
 
 describe("what a tab remembers of a page", () => {
@@ -87,6 +90,28 @@ describe("what a tab remembers of a page", () => {
     shell.rerender(<CoworkKeeper user="ann" />);
 
     expect(port.wire("p-plan")).toBeUndefined();
+    expect(at.refresh).toHaveBeenCalled();
+  });
+
+  it("is dropped where an address names another organization", () => {
+    at.path = "/console/orgs/acme/cowork";
+    const shell = render(<CoworkKeeper user="ann" />);
+    const port = portFor("ann", "acme");
+    port.recall(PLAN);
+
+    at.path = "/console/chat";
+    at.query = "org=globex";
+    shell.rerender(<CoworkKeeper user="ann" />);
+
+    expect(port.wire("p-plan")).toBeUndefined();
+  });
+
+  it("has the browser's copies dropped where something is lost", () => {
+    at.path = "/console";
+    render(<CoworkKeeper user="ann" />);
+
+    loseScreens();
+
     expect(at.refresh).toHaveBeenCalled();
   });
 

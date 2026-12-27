@@ -24,6 +24,24 @@ export function forgetScreens() {
   drawn.clear();
 }
 
+const watchers = new Set<() => void>();
+
+/** Runs `lost` each time `loseScreens` is called. */
+export function watchLoss(lost: () => void): () => void {
+  watchers.add(lost);
+  return () => void watchers.delete(lost);
+}
+
+/**
+ * The tab learnt that something it holds is no longer the person's to
+ * see: drops what was read here and has the browser's own copies
+ * dropped.
+ */
+export function loseScreens() {
+  forgetScreens();
+  for (const lost of watchers) lost();
+}
+
 const notThere = (error: unknown) =>
   String((error as { digest?: unknown } | null)?.digest).startsWith(
     "NEXT_HTTP_ERROR_FALLBACK",
@@ -33,7 +51,8 @@ const notThere = (error: unknown) =>
  * A screen the browser may draw again from what it remembers (a page's
  * `unstable_dynamicStaleTime`). One shown before, or fetched well ahead
  * of being shown, is read anew by `again` behind what is shown. A server
- * action reads it, so that no other remembered screen is dropped. The
+ * action reads it, so that no other remembered screen is dropped. It
+ * answers null where it could not read, and what is on show stays. The
  * stamp is `stamp()`'s.
  */
 export function Remembered({
@@ -66,7 +85,7 @@ export function Remembered({
     ask.current().then(
       (view) => {
         // Forgotten while it was read: nothing of it is kept.
-        if (!drawn.has(stamp)) return;
+        if (view === null || !drawn.has(stamp)) return;
         read.set(stamp, view);
         setShown({ stamp, view });
       },
@@ -74,7 +93,7 @@ export function Remembered({
         // A screen that is not there any more is not left on show. After
         // any other failure what is on it stays until a read answers.
         if (!notThere(error)) return;
-        forgetScreens();
+        loseScreens();
         setGone({ stamp, error });
       },
     );

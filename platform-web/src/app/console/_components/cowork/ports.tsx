@@ -8,7 +8,7 @@ import {
   stranded,
 } from "@garam/design/cowork/page/use-page.ts";
 import type { FilePort } from "@garam/design/cowork/files/port.ts";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo } from "react";
 
 import {
@@ -18,7 +18,8 @@ import {
 } from "@/features/orgs/actions";
 import { browserTimeZone, DEFAULT_TIME_ZONE } from "@/lib/time-zone";
 
-import { forgetScreens } from "../remembered";
+import { useConsoleLocation } from "../org-shell";
+import { forgetScreens, watchLoss } from "../remembered";
 
 /**
  * One port for each person and organization for as long as the tab
@@ -108,7 +109,10 @@ export function dropPorts(user?: string) {
  */
 export function CoworkKeeper({ user }: { user: string | null }) {
   const router = useRouter();
-  const org = usePathname()?.match(/^\/console\/orgs\/([^/]+)/)?.[1];
+  const location = useConsoleLocation();
+  const org = location.kind === "org" ? location.org : undefined;
+  // Drops every screen the browser remembers.
+  useEffect(() => watchLoss(() => router.refresh()), [router]);
   useEffect(() => {
     if (org === undefined) return;
     if (shownOrg !== null && shownOrg !== org) {

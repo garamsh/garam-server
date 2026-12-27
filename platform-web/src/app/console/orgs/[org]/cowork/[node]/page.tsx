@@ -23,9 +23,11 @@ import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 import { readTimeZone } from "@/lib/time-zone-server";
 
+import { answered } from "../../../../_components/answered";
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { UnlessUnwritten } from "../../../../_components/cowork/closed-page";
 import { CoworkScreen } from "../../../../_components/cowork/screen";
+import { Refused } from "../../../../_components/loss";
 import { PageHeader } from "../../../../_components/page-header";
 import { RefusedRead } from "../../../../_components/refused-read";
 import { Remembered } from "../../../../_components/remembered";
@@ -86,11 +88,11 @@ export default async function CoworkNodePage({
   const { comment } = await searchParams;
   async function again() {
     "use server";
-    return view(org, node, comment);
+    return answered(view(org, node, comment, true));
   }
   return (
     <Remembered stamp={stamp()} again={again}>
-      {await view(org, node, comment)}
+      {await answered(view(org, node, comment))}
     </Remembered>
   );
 }
@@ -99,6 +101,9 @@ async function view(
   org: string,
   id: string,
   comment: string | string[] | undefined,
+  // Read behind a page on show, where an outage answers nothing: the
+  // page, and what is being written on it, stays.
+  behind = false,
 ) {
   const t = translator(await readLocale());
   // The reads that only stand beside the page are not waited for: the
@@ -128,13 +133,17 @@ async function view(
     </div>
   );
   if (found.status === "unreachable" || tree.status === "unreachable") {
+    if (behind) return null;
     return said(<ApiUnreachable subject={t("cowork.subject")} />);
   }
   if (found.status === "forbidden" || tree.status === "forbidden") {
     return said(
-      <UnlessUnwritten>
-        <RefusedRead subject={t("cowork.subject")} />
-      </UnlessUnwritten>,
+      <>
+        <Refused />
+        <UnlessUnwritten>
+          <RefusedRead subject={t("cowork.subject")} />
+        </UnlessUnwritten>
+      </>,
     );
   }
   if (found.status !== "ok") notFound();

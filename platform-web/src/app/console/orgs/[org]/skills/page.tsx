@@ -4,6 +4,7 @@ import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 
 import { SkillsScreen } from "./skills-screen";
+import { answered } from "../../../_components/answered";
 import { Remembered } from "../../../_components/remembered";
 import { stamp } from "../../../_components/stamp";
 
@@ -24,11 +25,11 @@ export default async function SkillsPage({
   const { org } = await params;
   async function again() {
     "use server";
-    return view(org);
+    return answered(view(org));
   }
   return (
     <Remembered stamp={stamp()} again={again}>
-      {await view(org)}
+      {await answered(view(org))}
     </Remembered>
   );
 }

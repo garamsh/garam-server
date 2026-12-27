@@ -13,6 +13,7 @@ import type { Locale } from "@/lib/locale";
 import { translator } from "@/lib/messages";
 import { Banner } from "@garam/design/components/banner";
 
+import { answered } from "../../../_components/answered";
 import { orgHref } from "../../../_components/navigation";
 import { Inbox } from "../../../_components/tasks/inbox";
 import { InOrgs, MailFrom } from "../../../_components/tasks/inbox-context";
@@ -58,11 +59,11 @@ export default async function OrgMailPage({ params, searchParams }: Params) {
   const query = await searchParams;
   async function again() {
     "use server";
-    return view(org, query);
+    return answered(view(org, query));
   }
   return (
     <Remembered stamp={stamp()} again={again}>
-      {await view(org, query)}
+      {await answered(view(org, query))}
     </Remembered>
   );
 }

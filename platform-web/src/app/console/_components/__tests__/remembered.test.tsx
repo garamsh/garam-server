@@ -3,7 +3,8 @@ import { Component } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { dropPorts } from "../cowork/ports";
-import { forgetScreens, Remembered } from "../remembered";
+import { Refused, SeenReader } from "../loss";
+import { forgetScreens, Remembered, watchLoss } from "../remembered";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {} }),
@@ -97,7 +98,38 @@ describe("a screen the browser remembers", () => {
     expect(screen.getByText("as drawn")).toBeInTheDocument();
   });
 
+  it("stays where the read behind it could not be made", async () => {
+    const stamp = await readOnce();
+
+    render(drawn(stamp, async () => null));
+    await settle();
+
+    expect(screen.getByText("as read since")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["is refused", <Refused key="refused" />],
+    [
+      "was read for another person",
+      <SeenReader key="other" user="grn:user:ben" />,
+    ],
+  ])("is forgotten where another %s", async (_, told) => {
+    const lost = vi.fn();
+    const stop = watchLoss(lost);
+    render(<SeenReader user="grn:user:ann" />).unmount();
+    const stamp = await readOnce();
+
+    render(told);
+    render(drawn(stamp, () => new Promise(() => {})));
+
+    expect(screen.getByText("as drawn")).toBeInTheDocument();
+    expect(lost).toHaveBeenCalled();
+    stop();
+  });
+
   it("leaves the screen where it is not there any more", async () => {
+    const lost = vi.fn();
+    const stop = watchLoss(lost);
     class Boundary extends Component<
       { children: React.ReactNode },
       { failed: boolean }
@@ -126,6 +158,9 @@ describe("a screen the browser remembers", () => {
 
     expect(await screen.findByText("not found")).toBeInTheDocument();
     expect(screen.queryByText("as drawn")).toBeNull();
+    // The browser's own copies are dropped too.
+    expect(lost).toHaveBeenCalled();
+    stop();
     vi.restoreAllMocks();
   });
 });

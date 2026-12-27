@@ -294,6 +294,12 @@ function Screen({
     if (sharing) port.seedSharing(id, sharing);
   });
   const live = usePage(port, id);
+  // The shared hook takes the role once an opening; what the port read
+  // last says it now.
+  const held = useMemo(
+    () => (live.page ? port.wire(id) : undefined),
+    [port, id, live.page],
+  );
   const readShares = useEffectEvent(
     () => void live.readShares().catch(() => {}),
   );
@@ -960,7 +966,7 @@ function Screen({
   // What the person may do to a page is that page's to say: a page may
   // be theirs to write where the organization is not (ADR-0373). A page
   // in the trash is read until it is restored.
-  const role = current.trashed ? "view" : live.role;
+  const role = current.trashed ? "view" : held ? held.access.role : live.role;
   const publicLink = sharing?.publication
     ? `/p/${encodeURIComponent(sharing.publication.token)}`
     : undefined;
