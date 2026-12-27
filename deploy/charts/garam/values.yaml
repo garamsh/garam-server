@@ -163,6 +163,10 @@ api:
   # published. A deletion that was asked for is carried out, or taken
   # back, either way.
   accountDeletion: false
+  # The engine a new bot is made with where its maker names none, a DNS
+  # label (garam-server ADR-0437). Empty is claude-code. A bot that
+  # exists keeps the engine its declaration names.
+  defaultBotEngine: ""
   # Set all of these or none of them. Setting any one makes the rest
   # required: garam refuses to start holding one half of the credential,
   # so the render refuses first rather than installing a release whose

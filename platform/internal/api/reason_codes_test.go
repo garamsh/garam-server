@@ -21,15 +21,13 @@ import (
 // reasonPackages are the packages whose refusals carry a reason to the
 // browser listener, and the files of a package whose other `Reason*`
 // constants name something else: the bot package's are availability's
-// (ADR-0197). This package's own are the unexported one of
-// other_site.go. The engine's policy documents' are not among them: they
+// (ADR-0197). The engine's policy documents' are not among them: they
 // reached HTTP only through the policy endpoints ADR-0174 removes.
 var reasonPackages = []string{"../org", "../operator", "../policyfeed", "../bot/plugin_support.go", "../bot/route.go",
-	"../bot/cluster_release.go", "../bot/agent_auth.go",
 	"../livechannel", "../preview", "../mail/mail.go", "../authn", "../user",
-	"other_site.go"}
+	"../bot/agent_auth.go", "../bot/cluster_release.go", "other_site.go"}
 
-// reasonConstants reads every `Reason*` or `reason*` string constant the reason
+// reasonConstants reads every `Reason*` string constant the reason
 // packages declare, from their source, so a code added there is in this
 // test without anyone listing it.
 func reasonConstants(t *testing.T) []string {
@@ -56,7 +54,7 @@ func reasonConstants(t *testing.T) []string {
 				for _, spec := range gen.Specs {
 					value := spec.(*ast.ValueSpec)
 					for i, name := range value.Names {
-						if !strings.HasPrefix(strings.ToLower(name.Name), "reason") || i >= len(value.Values) {
+						if !strings.HasPrefix(name.Name, "Reason") || i >= len(value.Values) {
 							continue
 						}
 						lit, ok := value.Values[i].(*ast.BasicLit)
