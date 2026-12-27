@@ -117,7 +117,11 @@ test.describe("password accounts", () => {
     // without a second sign-in: the console signed in as the issuer's
     // web client, and the issuer answered it from the site's sign-in
     // (garam ADR-0340).
-    await expect(signingIn).toHaveURL(`${CONSOLE_URL}/console/orgs`);
+    // The one organization they belong to, which has nothing on its
+    // Home yet, so it opens on Chat (ADR-0455).
+    await expect(signingIn).toHaveURL(
+      `${CONSOLE_URL}/console/chat?org=${signedIn.orgSlug}`,
+    );
     // Each host holds its own host-only cookie, and they differ: the
     // console's is the one its code opened, not the site's carried
     // across.

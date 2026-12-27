@@ -7,13 +7,11 @@ import {
   Paperclip,
   SquareCheck,
 } from "lucide-react";
-import { redirect } from "next/navigation";
 
 import type { Translate } from "@/lib/messages";
 
 import { ApiUnreachable } from "../../../../_components/api-unreachable";
 import { IntentLink } from "../../../../_components/intent-link";
-import { orgHref } from "../../../../_components/navigation";
 import type { Face, Group, HomeReads, Row } from "./read-home";
 
 /** How many bots and people the organization holds, beside its name. */
@@ -184,22 +182,4 @@ function RowFace({ face }: { face: Face }) {
       <Icon className="size-4.5" />
     </span>
   );
-}
-
-/**
- * An organization with nothing in any group opens on Chat rather than
- * on an empty page. An unanswered read may hold something, so it stays.
- */
-export async function ChatWhenNothing({
-  org,
-  reads,
-}: {
-  org: string;
-  reads: HomeReads;
-}) {
-  const groups = await Promise.all([reads.turn, reads.said, reads.documents]);
-  if (groups.every((group) => group.rows.length === 0 && !group.failed)) {
-    redirect(orgHref(org, "chat"));
-  }
-  return null;
 }
