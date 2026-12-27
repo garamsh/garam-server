@@ -60,6 +60,8 @@ type deviceStream struct {
 	out   eventWriter
 	owner grn.GRN
 	id    remote.Hash
+	// allowed refuses where the caller may no longer hear of the device.
+	allowed func() error
 
 	list remote.Hash
 	// sent is each waiting envelope this stream wrote, as it was.
@@ -110,7 +112,11 @@ func (s *Server) StreamMyRemoteDevice(w http.ResponseWriter, r *http.Request, pa
 	if err != nil {
 		return
 	}
-	d := &deviceStream{s: s, out: out, owner: owner, id: id, sent: map[device.Named]bool{},
+	allowed := func() error {
+		_, _, err := s.remoteAs(r, path)
+		return err
+	}
+	d := &deviceStream{s: s, out: out, owner: owner, id: id, allowed: allowed, sent: map[device.Named]bool{},
 		keys: map[remote.Hash]string{}, leavings: map[string]bool{}, present: map[remote.Hash]bool{}}
 	if err := d.begin(r.Context()); err != nil {
 		return
@@ -136,7 +142,7 @@ func (s *Server) StreamMyRemoteDevice(w http.ResponseWriter, r *http.Request, pa
 		}
 		// What was allowed when the stream opened may not be now: the
 		// device removed, or its session ended.
-		if _, _, err := s.remoteAs(r, path); err != nil {
+		if allowed() != nil {
 			return
 		}
 		mine, err := s.remote.service.BeatStream(r.Context(), owner, id, name)
@@ -152,6 +158,16 @@ func (s *Server) StreamMyRemoteDevice(w http.ResponseWriter, r *http.Request, pa
 			return
 		}
 	}
+}
+
+// say writes an event of something just read. It is asked after the read
+// and before the write whether the caller may still hear: a removal or a
+// sign-out is for good, so one that came before the read is seen here.
+func (d *deviceStream) say(name string, data any) error {
+	if err := d.allowed(); err != nil {
+		return err
+	}
+	return d.out.event(name, data)
 }
 
 // begin says the list, then all that waits, then that the device has it.
@@ -177,18 +193,20 @@ func (d *deviceStream) begin(ctx context.Context) error {
 	for _, one := range present {
 		d.present[one.Device] = one.Connected
 	}
-	if err := d.sayWaiting(ctx); err != nil {
-		return err
-	}
+	// The numbers are read before what waits: one given after them is sent
+	// later, and ready never names a word the device was not sent first.
 	kept, err := d.s.remote.service.KeptNumbers(ctx, d.owner, d.id)
 	if err != nil {
+		return err
+	}
+	if err := d.sayWaiting(ctx); err != nil {
 		return err
 	}
 	ready := apigen.RemoteReady{Now: time.Now().UTC(), Kept: []apigen.RemoteKept{}}
 	for _, one := range kept {
 		ready.Kept = append(ready.Kept, apigen.RemoteKept{From: one.From.String(), Number: one.Number})
 	}
-	if err := d.out.event("ready", ready); err != nil {
+	if err := d.say("ready", ready); err != nil {
 		return err
 	}
 	return d.sayLeavings(ctx)
@@ -215,7 +233,7 @@ func (d *deviceStream) follow(ctx context.Context) error {
 		d.keys[one.ID] = document
 		// The keys of a device added now come with its entry too.
 		if !known || was != document {
-			if err := d.out.event("keys", apigen.RemoteDeviceId{Device: one.ID.String()}); err != nil {
+			if err := d.say("keys", apigen.RemoteDeviceId{Device: one.ID.String()}); err != nil {
 				return err
 			}
 		}
@@ -231,7 +249,7 @@ func (d *deviceStream) follow(ctx context.Context) error {
 
 func (d *deviceStream) sayList(head device.Head) error {
 	d.list = head.Last
-	return d.out.event("list", apigen.RemoteList{
+	return d.say("list", apigen.RemoteList{
 		Id: head.List.String(), Hash: head.Last.String(), Sequence: head.Sequence})
 }
 
@@ -259,9 +277,9 @@ func (d *deviceStream) sayWaiting(ctx context.Context) error {
 		head := base64.RawURLEncoding.EncodeToString(envelope.Head)
 		signature := base64.RawURLEncoding.EncodeToString(envelope.Signature)
 		if envelope.Ciphertext == nil {
-			err = d.out.event("ended", apigen.RemoteEndedEnvelope{Head: head, Signature: signature})
+			err = d.say("ended", apigen.RemoteEndedEnvelope{Head: head, Signature: signature})
 		} else {
-			err = d.out.event("envelope", apigen.RemoteEnvelope{Head: head, Signature: signature,
+			err = d.say("envelope", apigen.RemoteEnvelope{Head: head, Signature: signature,
 				Ciphertext: base64.RawURLEncoding.EncodeToString(envelope.Ciphertext)})
 		}
 		if err != nil {
@@ -290,7 +308,7 @@ func (d *deviceStream) sayLeavings(ctx context.Context) error {
 			continue
 		}
 		d.leavings[string(leaving.Document)] = true
-		if err := d.out.event("leaving", signedToAPI(leaving)); err != nil {
+		if err := d.say("leaving", signedToAPI(leaving)); err != nil {
 			return err
 		}
 	}
@@ -307,7 +325,7 @@ func (d *deviceStream) sayPresences(ctx context.Context) error {
 			continue
 		}
 		d.present[one.Device] = one.Connected
-		if err := d.out.event("device", presenceToAPI(one)); err != nil {
+		if err := d.say("device", presenceToAPI(one)); err != nil {
 			return err
 		}
 	}

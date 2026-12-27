@@ -283,7 +283,7 @@ func TestDeviceStream_EndsWithTheDevicesRemoval(t *testing.T) {
 	pc, web := r.openBoth(t)
 	removes, err := r.list.SignRemove(r.browser.object.ID(), 1_800_000_000_002, r.pc.object.ID(), r.pc.approval)
 	require.NoError(t, err)
-	r.atPC.do(http.StatusOK, "POST", r.entries(), wireDocument(removes), nil)
+	r.atPC.do(http.StatusCreated, "POST", r.entries(), wireDocument(removes), nil)
 	web.ends()
 	var list apigen.RemoteList
 	pc.next("list", &list)
@@ -319,6 +319,86 @@ func TestDeviceStream_EndsWithASignOutAndALeaving(t *testing.T) {
 			assert.Equal(t, wireDocument(r.browser.leaving(t, added)).Document, leaving.Document)
 		})
 	}
+}
+
+// The end of an app's session closes its device's stream without waiting
+// for a beat.
+func TestDeviceStream_EndsWithThePCsSignOut(t *testing.T) {
+	r := newRemoteStackWith(t, streaming(t, announced(t, nil)))
+	pc, _ := r.openBoth(t)
+	id := r.pc.object.ID()
+	execSQL(t, r.s.pool, `DELETE FROM sessions WHERE id =
+		(SELECT session_id FROM remote_devices WHERE device_id = $1)`, id[:])
+	pc.ends()
+}
+
+// A sign-out that comes while a stream is reading is heard of before the
+// stream writes what it read.
+func TestDeviceStream_SaysNothingReadAfterItsSessionEnded(t *testing.T) {
+	r := newRemoteStackWith(t, streaming(t, announced(t, nil)))
+	ctx := t.Context()
+	added, _ := r.list.Newest()
+	r.atWeb.do(http.StatusNoContent, "PUT", "/v1/me/remote/devices/"+r.browser.object.ID().String()+"/leaving",
+		wireDocument(r.browser.leaving(t, added)), nil)
+	web := r.atWeb.follow(r.browser)
+	web.next("list", nil)
+	web.next("ready", nil)
+	req := &http.Request{Header: http.Header{}}
+	r.atWeb.present(req)
+	cookie, err := req.Cookie("garam_session")
+	require.NoError(t, err)
+
+	// The stream is held at its first read, past its check.
+	held, err := r.s.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = held.Rollback(context.WithoutCancel(ctx)) }()
+	_, err = held.Exec(ctx, `LOCK TABLE remote_lists IN ACCESS EXCLUSIVE MODE`)
+	require.NoError(t, err)
+	execSQL(t, r.s.pool, `SELECT pg_notify('garam_remote', $1)`, r.s.adaGRN.String())
+	require.Eventually(t, func() bool {
+		return countRows(t, r.s.pool, `SELECT count(*) FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND query LIKE '%GetHead %'`) == 1
+	}, 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, authnpg.NewSessionStore(r.s.pool).Delete(ctx, cookie.Value))
+	require.NoError(t, held.Rollback(ctx))
+	web.ends()
+}
+
+// All that waits comes before ready, a sender's in the order of its
+// numbers, and ready names no number given while it was being read.
+func TestDeviceStream_IsReadyOnlyAfterAllThatItNames(t *testing.T) {
+	r := newRemoteStackWith(t, streaming(t, announced(t, nil)))
+	ctx := t.Context()
+	var sent []apigen.RemoteEnvelope
+	for number := range int64(3) {
+		sent = append(sent, r.send(t, r.atPC, remote.ClassKept, number+1))
+	}
+
+	// The stream is held where it reads what waits, and a number is given
+	// meanwhile.
+	held, err := r.s.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = held.Rollback(context.WithoutCancel(ctx)) }()
+	_, err = held.Exec(ctx, `LOCK TABLE remote_envelopes IN ACCESS EXCLUSIVE MODE`)
+	require.NoError(t, err)
+	web := r.atWeb.follow(r.browser)
+	web.next("list", nil)
+	require.Eventually(t, func() bool {
+		return countRows(t, r.s.pool, `SELECT count(*) FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND query LIKE '%ListEnvelopeNames %'`) == 1
+	}, 5*time.Second, 10*time.Millisecond)
+	_, err = held.Exec(ctx, `UPDATE remote_kept_numbers SET number = 4`)
+	require.NoError(t, err)
+	require.NoError(t, held.Commit(ctx))
+
+	for _, one := range sent {
+		var envelope apigen.RemoteEnvelope
+		web.next("envelope", &envelope)
+		assert.Equal(t, one, envelope)
+	}
+	var ready apigen.RemoteReady
+	web.next("ready", &ready)
+	assert.Equal(t, []apigen.RemoteKept{{From: r.pc.object.ID().String(), Number: 3}}, ready.Kept)
 }
 
 func TestDeviceStream_EndsWhenItsSessionLapses(t *testing.T) {
