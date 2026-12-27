@@ -14,7 +14,8 @@ test.describe("signed out", () => {
     await expect(
       page
         .getByRole("main")
-        .getByRole("link", { name: "Download", exact: true }),
+        .getByRole("link", { name: "Download", exact: true })
+        .first(),
     ).toHaveAttribute("href", "/download");
   });
 
@@ -36,6 +37,7 @@ test.describe("signed out", () => {
     await page
       .getByRole("main")
       .getByRole("link", { name: "Download", exact: true })
+      .first()
       .click();
 
     await expect(page).toHaveURL("/download");
