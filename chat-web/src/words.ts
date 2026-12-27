@@ -12,8 +12,7 @@ const en = {
   retry: "Try again",
   approve:
     "To use this browser, open garam on your phone or PC, choose to add a browser, and check by two numbers.",
-  chooseNumbers:
-    "On the other device, choose to check by two numbers.",
+  chooseNumbers: "On the other device, choose to check by two numbers.",
   typeThere: "Type this number on your other device.",
   typeHere: "Then type the number it shows",
   check: "Check",
@@ -41,8 +40,7 @@ const ko: typeof en = {
   retry: "다시 시도",
   approve:
     "이 브라우저를 쓰려면 휴대폰이나 PC의 garam에서 브라우저 추가를 고르고, 두 숫자로 확인하세요.",
-  chooseNumbers:
-    "다른 기기에서 두 숫자로 확인하기를 고르세요.",
+  chooseNumbers: "다른 기기에서 두 숫자로 확인하기를 고르세요.",
   typeThere: "다른 기기에 이 숫자를 입력하세요.",
   typeHere: "그다음 다른 기기에 나온 숫자를 입력하세요",
   check: "확인",
