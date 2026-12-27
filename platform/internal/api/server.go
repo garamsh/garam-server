@@ -92,9 +92,11 @@ type Server struct {
 	// accountDeletion takes requests to delete an account; false refuses
 	// them, and still keeps an account whose deletion was asked for.
 	accountDeletion bool
-	states          authn.OAuthStateStore
-	credentials     authn.PasswordCredentialStore
-	attempts        authn.PasswordAttemptStore
+	// remote is nil where the routes of a person's devices are not served.
+	remote      *remoteDevices
+	states      authn.OAuthStateStore
+	credentials authn.PasswordCredentialStore
+	attempts    authn.PasswordAttemptStore
 	// signIns says which account each way to sign in leads to (garam
 	// ADR-0421).
 	signIns authn.SignInStore

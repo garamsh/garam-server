@@ -22,4 +22,5 @@ type Session struct {
 	CnfJkt           pgtype.Text
 	DeviceName       pgtype.Text
 	LastUsedAt       pgtype.Timestamptz
+	AuthenticatedAt  pgtype.Timestamptz
 }

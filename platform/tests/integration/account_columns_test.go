@@ -56,6 +56,7 @@ registered_bot_mail: person_grn from_bot_grn bot_grn body body_sealed
 registered_bots: owner_grn grn name soul engine company model job look
 remote_approvals: owner_grn approval_id listed_offer listed_signature
     new_commitment new_offer new_signature proof
+remote_claims: owner_grn device_id
 remote_devices: owner_grn device_id identity_key approval_key
 remote_envelopes: owner_grn recipient_id sender_id head signature
     ciphertext

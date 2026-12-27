@@ -216,8 +216,12 @@ func (s *SessionStore) Revoke(ctx context.Context, user grn.GRN, id string) erro
 	if err != nil {
 		return authn.ErrSessionNotFound
 	}
-	deleted, err := s.q.RevokeUserSession(ctx, db.RevokeUserSessionParams{
-		UserGrn: user.String(), ID: pgtype.UUID{Bytes: parsed, Valid: true},
+	var deleted int64
+	err = again(func() (err error) {
+		deleted, err = s.q.RevokeUserSession(ctx, db.RevokeUserSessionParams{
+			UserGrn: user.String(), ID: pgtype.UUID{Bytes: parsed, Valid: true},
+		})
+		return err
 	})
 	if err != nil {
 		return pgxerr.Classify(err, "revoke session", nil, nil)
@@ -231,7 +235,23 @@ func (s *SessionStore) Revoke(ctx context.Context, user grn.GRN, id string) erro
 // Delete ends the sign-in the raw token's session belongs to. Deleting
 // an unknown token is not an error so logout is idempotent.
 func (s *SessionStore) Delete(ctx context.Context, token string) error {
-	return pgxerr.Classify(s.q.DeleteSession(ctx, authn.HashToken(token)), "delete session", nil, nil)
+	err := again(func() error { return s.q.DeleteSession(ctx, authn.HashToken(token)) })
+	return pgxerr.Classify(err, "delete session", nil, nil)
+}
+
+// deadlockTries is how often what ends sessions is run before a deadlock
+// is answered. Ending a session takes the rows of what its device had,
+// which another write of the person's can hold.
+const deadlockTries = 3
+
+// again runs fn, one statement or one transaction, until it is not the
+// one postgres ended to break a deadlock.
+func again(fn func() error) error {
+	err := fn()
+	for try := 1; try < deadlockTries && pgxerr.IsDeadlock(err); try++ {
+		err = fn()
+	}
+	return err
 }
 
 // OAuthStateStore implements OAuthStateStore against
@@ -356,14 +376,21 @@ func (s *PasswordCredentialStore) Change(ctx context.Context, userGRN grn.GRN, h
 	if err != nil {
 		return authn.ErrSessionNotFound
 	}
+	err = again(func() error { return s.change(ctx, userGRN, id, held, fresh) })
+	return pgxerr.Classify(err, "change password", nil, nil)
+}
+
+// change is one try of a password change. A postgres error is answered
+// as it is, so that a deadlock is told from the rest.
+func (s *PasswordCredentialStore) change(ctx context.Context, userGRN grn.GRN, id uuid.UUID, held, fresh authn.Verifier) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return pgxerr.Classify(err, "change password", nil, nil)
+		return err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	q := s.q.WithTx(tx)
 	if err := q.LockPassword(ctx, userGRN.String()); err != nil {
-		return pgxerr.Classify(err, "lock password", nil, nil)
+		return err
 	}
 	changed, err := q.ChangePassword(ctx, db.ChangePasswordParams{
 		UserGrn:  userGRN.String(),
@@ -372,12 +399,12 @@ func (s *PasswordCredentialStore) Change(ctx context.Context, userGRN grn.GRN, h
 		Keep:     pgtype.UUID{Bytes: id, Valid: true},
 	})
 	if err != nil {
-		return pgxerr.Classify(err, "change password", nil, nil)
+		return err
 	}
 	if changed == 0 {
 		return authn.ErrPasswordRejected
 	}
-	return pgxerr.Classify(tx.Commit(ctx), "change password", nil, nil)
+	return tx.Commit(ctx)
 }
 
 // attemptLockWait is how long an attempt waits for those recorded at the
@@ -751,7 +778,7 @@ func (s *AuthorizationCodeStore) OpenOfSignIn(ctx context.Context, signIn, token
 // OpenDevice stores a device's session of user, bound to key, and
 // reads it back for its id.
 func (s *AuthorizationCodeStore) OpenDevice(ctx context.Context, user grn.GRN, client, key, deviceName string,
-	tokens authn.CLITokens) (*authn.Session, error) {
+	signedIn time.Time, tokens authn.CLITokens) (*authn.Session, error) {
 	if err := s.q.CreateDeviceSession(ctx, db.CreateDeviceSessionParams{
 		TokenHash:        authn.HashToken(tokens.Access),
 		UserGrn:          user.String(),
@@ -762,6 +789,7 @@ func (s *AuthorizationCodeStore) OpenDevice(ctx context.Context, user grn.GRN, c
 		Name:             pgtype.Text{String: client, Valid: true},
 		CnfJkt:           pgtype.Text{String: key, Valid: true},
 		DeviceName:       pgtype.Text{String: deviceName, Valid: deviceName != ""},
+		AuthenticatedAt:  pgxtype.Timestamptz(signedIn),
 	}); err != nil {
 		return nil, pgxerr.Classify(err, "open device session", nil, nil)
 	}

@@ -143,6 +143,7 @@ var seededWith = map[string]map[string]string{
 	"preview_sessions":            {"sandbox": "repeat('0', 32)"},
 	"registered_bots":             {"isolation": "'isolated'", "soul": "'x'", "soul_version": "1"},
 	"remote_approvals":            {"approval_id": bytesOf16},
+	"remote_claims":               {"device_id": bytesOf32},
 	"remote_devices":              {"device_id": bytesOf32, "identity_key": bytesOf65, "approval_key": bytesOf65},
 	"remote_envelopes":            {"recipient_id": bytesOf32, "sender_id": bytesOf32, "signature": bytesOf64, "ends_at": "now()"},
 	"remote_key_documents":        {"device_id": bytesOf32, "signature": bytesOf64},
