@@ -330,6 +330,7 @@ pub enum Content {
 }
 
 /// A stored version as a decision composes it.
+#[derive(Debug, Clone)]
 pub(crate) enum StoredPolicy {
     Link(RoleLink),
     Guardrail(Policy),

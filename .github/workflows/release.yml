@@ -50,6 +50,7 @@ jobs:
       console-digest: ${{ steps.push.outputs.console-digest }}
       site-digest: ${{ steps.push.outputs.site-digest }}
       policy-digest: ${{ steps.push.outputs.policy-digest }}
+      chat-digest: ${{ steps.push.outputs.chat-digest }}
     steps:
       # A tag releases only a commit the whole set passed on: ci.yml on it
       # by a push to dev, or by hand (ci.md §What runs before and after a
@@ -112,7 +113,7 @@ jobs:
 
       # The runner's Docker starts on its classic image store, which
       # cannot hold the image index an attested build makes, so `load`
-      # on the four builds below fails with "docker exporter does not
+      # on the five builds below fails with "docker exporter does not
       # currently support exporting manifest lists" (v0.1.0-dev.1, run
       # 50593814499). The containerd image store holds the index, so
       # `load` and the push after it keep each image and its
@@ -139,13 +140,13 @@ jobs:
           docker run --detach --rm --name stage --publish 127.0.0.1:5000:5000
           mirror.gcr.io/library/registry:3@sha256:5899cc96578f6bebce9d7cf8a910ced5f15b42ca5914544d2552ba8e89cfb92a
 
-      # The four images, as docker-bake.hcl names them for a release,
+      # The five images, as docker-bake.hcl names them for a release,
       # a pull request and a local build alike. `load: true` is what
       # leaves anything to push: the builder docker/setup-buildx-action
       # selects takes the `docker-container` driver, whose result stays
       # in a build cache `docker push` cannot reach, and `load` writes
       # each image into the runner's image store. Every push is deferred
-      # to the step below, which pushes no image unless all four were
+      # to the step below, which pushes no image unless all five were
       # built (ADR-0039 §Consequences, tooling/image-push.sh). `source: .`
       # builds the checked-out tree rather than a fetch of the ref.
       - uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
@@ -162,7 +163,7 @@ jobs:
           sbom: true
           set: "*.platform=linux/amd64"
 
-      # All four images are in the runner's image store and no
+      # All five images are in the runner's image store and no
       # repository has been written to yet. Each reference is named
       # again here rather than read off the build: a rename in
       # docker-bake.hcl that does not reach this step fails it before it
@@ -173,10 +174,11 @@ jobs:
           CONSOLE: ${{ steps.registry.outputs.registry }}/garam/console:${{ steps.version.outputs.version }}
           SITE: ${{ steps.registry.outputs.registry }}/garam/site:${{ steps.version.outputs.version }}
           POLICY: ${{ steps.registry.outputs.registry }}/garam/policy:${{ steps.version.outputs.version }}
+          CHAT: ${{ steps.registry.outputs.registry }}/garam/chat:${{ steps.version.outputs.version }}
           IMAGE_PUSH_STAGE: localhost:5000
-        run: tooling/image-push.sh "server=$SERVER" "console=$CONSOLE" "site=$SITE" "policy=$POLICY"
+        run: tooling/image-push.sh "server=$SERVER" "console=$CONSOLE" "site=$SITE" "policy=$POLICY" "chat=$CHAT"
 
-      # Keyless cosign signatures on the four images. Each signature
+      # Keyless cosign signatures on the five images. Each signature
       # names the digest image-push.sh recorded rather than the tag, so
       # it binds to the bytes that were pushed; the digest is the bare
       # `sha256:…` image-push.sh writes to GITHUB_OUTPUT. The signature
@@ -189,11 +191,13 @@ jobs:
           CONSOLE: ${{ steps.registry.outputs.registry }}/garam/console@${{ steps.push.outputs.console-digest }}
           SITE: ${{ steps.registry.outputs.registry }}/garam/site@${{ steps.push.outputs.site-digest }}
           POLICY: ${{ steps.registry.outputs.registry }}/garam/policy@${{ steps.push.outputs.policy-digest }}
+          CHAT: ${{ steps.registry.outputs.registry }}/garam/chat@${{ steps.push.outputs.chat-digest }}
         run: |
           cosign sign --yes "$SERVER"
           cosign sign --yes "$CONSOLE"
           cosign sign --yes "$SITE"
           cosign sign --yes "$POLICY"
+          cosign sign --yes "$CHAT"
 
   # The chart is published beside the images, under the release's
   # version, to the configured registry (README §Pinning a version). A job of
@@ -261,3 +265,6 @@ jobs:
 
             ${{ needs.images.outputs.registry }}/garam/policy:${{ needs.images.outputs.version }}
             ${{ needs.images.outputs.policy-digest }}
+
+            ${{ needs.images.outputs.registry }}/garam/chat:${{ needs.images.outputs.version }}
+            ${{ needs.images.outputs.chat-digest }}

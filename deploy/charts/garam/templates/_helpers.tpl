@@ -605,6 +605,9 @@ endpoint, and the console has no way to sign in.
 {{- if .Values.identity.issuer }}
 {{- $console := required "site.consoleUrl is required with identity.issuer: the console signs in as the issuer's web client at <site.consoleUrl>/auth/callback (garam ADR-0340)" .Values.site.consoleUrl }}
 {{- $clients := list (dict "id" "console" "kind" "web" "redirectUris" (list (printf "%s/auth/callback" (trimSuffix "/" $console)))) (dict "id" "desktop" "kind" "native" "redirectUris" (list "http://127.0.0.1/callback")) (dict "id" "mobile" "kind" "native" "inApp" true) }}
+{{- if .Values.chat.enabled }}
+{{- $clients = append $clients (dict "id" "chat" "kind" "chat" "redirectUris" (list (printf "%s/auth/callback" (include "garam.chatOrigin" .)))) }}
+{{- end }}
             # The issuer's public clients (garam ADR-0340).
             - name: GARAM_IDENTITY_CLIENTS
               value: {{ toJson $clients | quote }}
@@ -768,3 +771,15 @@ fsGroup and renews in place before it expires.
                   expirationSeconds: {{ required (printf "%s.identityExpirationSeconds is required beside %s.identityFile" .value .value) $t.identityExpirationSeconds | int }}
 {{- end }}
 {{- end }}
+
+{{/*
+The chat's origin, which `garam chat` is told and its client returns
+to: read by both, so the two cannot differ.
+*/}}
+{{- define "garam.chatOrigin" -}}
+{{- $origin := required "chat.origin is required once chat.enabled is true: it is the origin browsers reach the chat at" .Values.chat.origin -}}
+{{- if not (regexMatch "^https://[^/?#@]+$" $origin) -}}
+{{- fail "chat.origin is an https origin with no path, such as https://chat.example.com" -}}
+{{- end -}}
+{{- $origin -}}
+{{- end -}}

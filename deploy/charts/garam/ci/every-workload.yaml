@@ -1,0 +1,21 @@
+# Laid over a value file by `make -C deploy/charts chart-identity`, so
+# that every workload the chart can render is among what it reads. It
+# names no account. It is not a value file of its own: the other checks
+# read ci/*-values.yaml.
+chat:
+  enabled: true
+  origin: https://chat.garam.example
+  apiUrl: https://garam.example/api
+  signInUrl: https://garam.example
+api:
+  remoteDevices: true
+  trustedProxies:
+    - 10.0.0.0/8
+  policy:
+    tokenIssuer: https://garam.example/api
+identity:
+  issuer: https://garam.example/api
+image:
+  chat:
+    repository: registry.example/garam/chat
+    tag: "0.0.0-ci"

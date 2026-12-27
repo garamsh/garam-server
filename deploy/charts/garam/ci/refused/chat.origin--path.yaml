@@ -1,0 +1,18 @@
+# An origin with a path, which no cookie of the origin allows.
+# expects: https origin with no path
+identity:
+  issuer: https://garam.example/api
+api:
+  remoteDevices: true
+  trustedProxies: [10.0.0.0/8]
+  policy:
+    tokenIssuer: https://garam.example/api
+chat:
+  enabled: true
+  origin: https://chat.garam.example/chat
+  apiUrl: https://garam.example/api
+  signInUrl: https://garam.example
+image:
+  chat:
+    repository: registry.example/garam/chat
+    tag: "0.0.0-ci"

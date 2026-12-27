@@ -1,0 +1,17 @@
+# A chat turned on with nowhere to send a signed-out browser.
+identity:
+  issuer: https://garam.example/api
+api:
+  remoteDevices: true
+  trustedProxies: [10.0.0.0/8]
+  policy:
+    tokenIssuer: https://garam.example/api
+chat:
+  enabled: true
+  origin: https://chat.garam.example
+  apiUrl: https://garam.example/api
+  signInUrl: ""
+image:
+  chat:
+    repository: registry.example/garam/chat
+    tag: "0.0.0-ci"

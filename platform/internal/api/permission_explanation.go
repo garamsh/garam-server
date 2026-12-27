@@ -51,7 +51,7 @@ func (s *Server) ExplainPermission(w http.ResponseWriter, r *http.Request, orgSl
 	// Nothing an explanation asks is acted on, so each question is a
 	// probe (ADR-0171).
 	r = r.WithContext(policydecision.AsProbe(r.Context()))
-	answer, err := s.explain(r, c, target, check.Action)
+	answer, err := s.explain(r, c, target, check.Action, check.Resource)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -80,12 +80,12 @@ func permissionPair(action string, kind *apigen.PermissionResourceType, id *stri
 // checkPermissions' decision and no grounds, since what decides it is
 // the operation. Any other is the question checkPermissions asks, so
 // its decision is the same.
-func (s *Server) explain(r *http.Request, c *caller, target grn.GRN, action string) (apigen.PermissionExplanation, error) {
+func (s *Server) explain(r *http.Request, c *caller, target grn.GRN, action string, resource *apigen.PermissionResource) (apigen.PermissionExplanation, error) {
 	none := []apigen.ExplainedGround{}
 	if !org.IsAction(action) {
 		return apigen.PermissionExplanation{Decision: apigen.DecisionDeny, Basis: apigen.BasisUndefinedAction, Grounds: none}, nil
 	}
-	if actionRules[action].decidedBy != decidedByCheck {
+	if !byCheckAlone(action, resource) {
 		decision, err := s.decide(r, c, target, action)
 		if err != nil {
 			return apigen.PermissionExplanation{}, err

@@ -11,6 +11,7 @@ use sqlx::{PgPool, Postgres, Row, Transaction};
 use crate::body::{Body, BodyKind, Stored, StoredPolicy};
 use crate::error::Error;
 use crate::link_name::reserved;
+use crate::parsed::Parsed;
 use crate::permit_right::PermitRight;
 use crate::step::{Step, action_for};
 
@@ -122,6 +123,7 @@ pub struct PolicyStore {
     pool: PgPool,
     origin: Origin,
     unrecorded: Arc<AtomicU64>,
+    parsed: Arc<Parsed>,
 }
 
 impl PolicyStore {
@@ -135,6 +137,7 @@ impl PolicyStore {
                 subject: None,
             },
             unrecorded: Arc::default(),
+            parsed: Arc::default(),
         }
     }
 
@@ -152,6 +155,7 @@ impl PolicyStore {
             pool: self.pool.clone(),
             origin,
             unrecorded: Arc::clone(&self.unrecorded),
+            parsed: Arc::clone(&self.parsed),
         }
     }
 
@@ -836,11 +840,15 @@ impl PolicyStore {
         .fetch_all(&self.pool)
         .await
         .map_err(Error::Store)?;
-        let mut policies = OrgPolicies::default();
+        let mut stored = Vec::with_capacity(rows.len());
         for row in rows {
             let grn: String = row.try_get("grn").map_err(Error::Store)?;
             let body: Json<Stored> = row.try_get("body").map_err(Error::Store)?;
-            match Body(body.0).into_policy(&grn)? {
+            stored.push((grn, body.0));
+        }
+        let mut policies = OrgPolicies::default();
+        for policy in self.parsed.policies(org, stored)? {
+            match policy {
                 StoredPolicy::Link(link) => policies.links.push(link),
                 StoredPolicy::Guardrail(guardrail) => policies.guardrails.push(guardrail),
                 StoredPolicy::Permit(permit) => policies.permits.push(permit),

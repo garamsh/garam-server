@@ -40,10 +40,11 @@ held nothing of this chart when it was read on 2026-08-25.
 
 ## What it renders
 
-Seven workloads, a `ClusterIP` Service in front of each of the five
-that listen (the policy service's headless), a PodDisruptionBudget for
-each of the five that run as Deployments, and a `ServiceAccount` for
-each workload a deployment names one for (§Workload identities). Each
+Seven workloads, and an eighth, the chat, once `chat.enabled` is true.
+A `ClusterIP` Service stands in front of each one that listens (the
+policy service's headless), a PodDisruptionBudget in front of each
+Deployment, and a `ServiceAccount` for each workload a deployment names
+one for (§Workload identities). Each
 workload's file renders all of its own objects:
 
 - `templates/api.yaml` — `serve api`, port 8080, probes and `/metrics`
@@ -58,6 +59,9 @@ workload's file renders all of its own objects:
 - `templates/web.yaml` — the Next.js console, port 3000.
 - `templates/site.yaml` — the Next.js site, the landing page and the way
   in (ADR-0131), port 3000.
+- `templates/chat.yaml` — `garam chat`, the chat's origin (ADR-0460),
+  port 8080, probes and `/metrics` on 9090. Off, as it is by default, it
+  renders nothing, and the api registers no chat client.
 - `templates/policy-feed.yaml` — `policy-feed ensure`, a `post-install`
   and `post-upgrade` hook that turns the platform's feed on when it is
   off (§Delivering the policy feed). It runs as the account `policyFeed.serviceAccount` names and
@@ -156,7 +160,7 @@ Every workload can run as an account of its own, and **the chart creates
 none by default**. `<workload>.serviceAccount.name` is the account it
 runs as and `<workload>.serviceAccount.create` renders the object under
 that name; both are off until a deployment sets them, so the chart
-renders none, one, or eight accounts and the values decide which.
+renders none, one, or nine accounts and the values decide which.
 `policy-migrate` and `policy-feed` are the ones whose component label
 carries a hyphen a values key does not, so their values sit under
 `policyMigrate` and `policyFeed`.
@@ -164,6 +168,7 @@ carries a hyphen a values key does not, so their values sit under
 | Workload | Kind | Account name |
 |---|---|---|
 | `api` | Deployment | `api.serviceAccount.name` |
+| `chat` | Deployment | `chat.serviceAccount.name` |
 | `machine` | Deployment | `machine.serviceAccount.name` |
 | `migrate` | Job | `migrate.serviceAccount.name` |
 | `policy` | Deployment | `policy.serviceAccount.name` |
@@ -256,6 +261,14 @@ fails without them:
   its own to name. A default would go on naming the release it was
   written against once the next one lands, with nothing in the chart
   changed to say so.
+- With `chat.enabled`, `image.chat`, `chat.origin`, `chat.apiUrl` and
+  `chat.signInUrl`, beside `api.remoteDevices`, `identity.issuer` and
+  `api.trustedProxies` holding the chat's pods. The origin is a hostname
+  of its own behind a TLS-terminating route to `<release>-chat` on 8080;
+  the chart renders no route. The api registers the client `chat`
+  returning to `<chat.origin>/auth/callback`. Turn it on in a deployment
+  made after every api instance runs a build that knows the `chat` kind
+  (`docs/architecture/deployment-contract.md`).
 - `database.secretName` — the Secret holding `GARAM_DATABASE_URL`.
 - `policy.database.secretName` — the Secret holding the policy
   service's own `POLICY_DATABASE_URL`, read by `policy serve` and
@@ -532,11 +545,7 @@ or a name here that the source no longer reads.
 | `POLICY_TOKEN_ISSUER_FETCH_URL` | A development stack's setting: where the issuer's discovery is fetched when the issuer's name is a browser's address. A cluster's issuer is an https URL the service dials as named. |
 | `POLICY_OUTSIDE_SERVICES_FILE` | The registrations of outside services that ask the policy service for decisions (a sandbox executor's node agents, mvmd's, which register with the service `sandbox`; ADR 0348, ADR 0352). A deployment that has none leaves it unset; one that has mounts the file itself, since the registrations name that deployment's organizations. |
 | `GARAM_MAIL_SMTP_PASSWORD_FILE` | The SMTP password as a file, for a deployment that writes one (ADR-0359). The chart gives the password from the Secret `api.mail.password` names as `GARAM_MAIL_SMTP_PASSWORD`, and the binary refuses the two set together. |
-| `GARAM_CHAT_ORIGIN` | `garam chat` is not one of the chart's workloads: no template deploys it (ADR-0460). |
-| `GARAM_CHAT_API_URL` | Same: no template deploys `garam chat`. |
-| `GARAM_CHAT_CLIENT_ID` | Same: no template deploys `garam chat`. |
-| `GARAM_CHAT_FILES` | Same: no template deploys `garam chat`. |
-| `GARAM_CHAT_SIGN_IN_URL` | Same: no template deploys `garam chat`. |
+| `GARAM_CHAT_FILES` | The chat's image sets it to the pages it holds (`deploy/local/Dockerfile.chat`). |
 | `GARAM_ADAPTER_AGENT` | The adapter is not one of garam's workloads: it runs beside one agent, in that agent's pod, deployed by whoever runs the agent (`docs/architecture/adapter.md`). |
 | `GARAM_ADAPTER_MACHINE_URL` | Same: the adapter's own deployment. |
 | `GARAM_ADAPTER_GATEWAY_URL` | Same: the adapter's own deployment. |
@@ -602,7 +611,7 @@ below; this section records what each item is and how to check it.
 | A second database for the policy service, in the Secret `policy.database.secretName` names, under `policy.database.secretKey` (`uri`). It is a database of its own (ADR-0130) | the same command on `garam-policy-db` |
 | TLS passthrough from `machine.garam.sh` to the Service `garam-machine` on 8443. Nothing that terminates TLS may stand in front of it (§Exposure is the cluster owner's) | `openssl s_client -connect machine.garam.sh:<port> -showcerts`, on the port the cluster publishes the passthrough on, presents a certificate that chains to `server-root.pem` from §Producing the Secrets for a cluster |
 | An ordinary TLS-terminating route from `garam.garam.sh` to `garam-web` on 3000 (the console proxies `/api/*` to `web.apiUrl`, §Choosing a release name) and from `www.garam.garam.sh` to `garam-site` on 3000 | both hosts answer over https; the chart renders no route (§Exposure is the cluster owner's) |
-| Pull of the four images from the configured OCI registry, through `image.pullSecrets` (`registry-pull`) or a node or account credential | a pod of each workload reaches `Running`; an `ImagePullBackOff` names the registry |
+| Pull of each image a workload runs from the configured OCI registry, through `image.pullSecrets` (`registry-pull`) or a node or account credential | a pod of each workload reaches `Running`; an `ImagePullBackOff` names the registry |
 | The Secrets in the table under §Producing the Secrets for a cluster, filled before the first install | `kubectl -n garam get secret` lists each name |
 | Kubernetes 1.30 or later, for the preStop sleep (§What it renders) | `kubectl version` reports a server of 1.30 or later |
 | At least two schedulable Nodes, and a `max_connections` on each database that fits two replicas of every workload that uses it (§What it renders) | `kubectl get nodes` lists two `Ready` Nodes that the workloads can run on; the database's `SHOW max_connections` is read against the pools |
@@ -1121,7 +1130,8 @@ garam version; the published artifact's version is the release's, set
 when it is packaged, so the two are different numbers by design.
 
 The images are pinned separately, through `image.server.tag`,
-`image.web.tag`, `image.site.tag` and `image.policy.tag`. A release is a
+`image.web.tag`, `image.site.tag`, `image.policy.tag` and, with the chat
+on, `image.chat.tag`. A release is a
 git tag, `vH.M.L`, `vH.M.L-dev.N` or `vH.M.L-rc.N`
 (ADR-0432), and the image tag is that tag with the `v` dropped; one
 commit publishes every image under one version, so a deployment pins

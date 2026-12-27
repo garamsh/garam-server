@@ -173,7 +173,7 @@ signing key.
 
 ## Images
 
-All four images are built into the cluster's own daemon and pushed
+The four images it runs are built into the cluster's own daemon and pushed
 nowhere. No node here holds a registry credential, and a token for the
 cluster this project targets expires within the day (ADR-0020). The
 manifests set `imagePullPolicy: Never`, so a missing image fails as the
