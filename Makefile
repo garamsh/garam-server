@@ -59,25 +59,27 @@ web-e2e:
 db-up db-down stack-delete backend-up:
 	@$(MAKE) --no-print-directory -C deploy/local $@
 
-# image-build builds the four images a release publishes, each from
-# what .github/workflows/release.yml says it is built from; nothing else
-# builds one (#760, #850). IMAGE_REGISTRY makes it a development build
-# of the same repositories in that registry, tagged IMAGE_TAG or HEAD's
-# first twelve hex digits (ADR-0071, ADR-0134); the script refuses any
-# other tag and pushes nothing. IMAGE_ONLY names the one repository to
-# build for, and IMAGE_BUILD_CACHE, gha or gha-write, the layer cache a
-# CI run holds.
-IMAGE_BUILD_ARGS = $(if $(IMAGE_REGISTRY),--registry '$(IMAGE_REGISTRY)') $(if $(IMAGE_TAG),--tag '$(IMAGE_TAG)') $(if $(IMAGE_ONLY),--only '$(IMAGE_ONLY)') $(if $(IMAGE_BUILD_CACHE),--cache '$(IMAGE_BUILD_CACHE)')
+# image-build builds the images a release publishes, as docker-bake.hcl
+# names them; nothing else builds one (#760, #850). IMAGE_REGISTRY makes
+# it a development build of the same repositories in that registry,
+# tagged IMAGE_TAG or HEAD's first twelve hex digits (ADR-0071,
+# ADR-0134); the file refuses any other tag, and nothing is pushed.
+# IMAGE_ONLY names the one repository to build for, and
+# IMAGE_BUILD_CACHE, gha or gha-write, the layer cache a CI run holds.
+#
+# A revision label names HEAD, so a tree that differs from HEAD, or a
+# status that fails to say, is refused before anything is built.
+HEAD_REVISION = $(shell git rev-parse --verify HEAD)
+tree_is_head = s=$$(git status --porcelain) && test -z "$$s" || { echo 'the working tree differs from HEAD, or git status failed; nothing built' >&2; exit 1; }
+TEST_IMAGE_REPOSITORY ?= garam-test
+export IMAGE_REGISTRY IMAGE_TAG IMAGE_BUILD_CACHE TEST_IMAGE_REPOSITORY
 
 image-build:
-	tooling/image-build.sh $(IMAGE_BUILD_ARGS)
+	@$(if $(IMAGE_REGISTRY),$(tree_is_head),:)
+	$(if $(IMAGE_REGISTRY),IMAGE_REVISION='$(HEAD_REVISION)') docker buildx bake --load $(notdir $(IMAGE_ONLY))
 
-# What image-build tagged one repository's image, asked of the script
-# that tags it, so a tag rule in release.yml cannot leave this naming an
-# image an earlier run built (#870). Every image builds from the root,
-# so each is told apart by its repository. A release that builds none
-# into the repository stops the recipe reading this.
-image_ref = $(or $(shell tooling/image-build.sh --names $(IMAGE_BUILD_ARGS) | awk '$$2 ~ /\/$(1):/ { print $$2 }'),$(error .github/workflows/release.yml builds no image into garam/$(1)))
+# What image-build tagged one image.
+image_ref = $(if $(IMAGE_REGISTRY),$(IMAGE_REGISTRY)/)garam/$(1):$(or $(IMAGE_TAG),$(if $(IMAGE_REGISTRY),$(shell git rev-parse HEAD | cut -c1-12),ci))
 
 # Each check's subject is the image image-build produced, the one a
 # release publishes, rather than the app. GARAM_WEB_IMAGE
@@ -101,17 +103,16 @@ policy-image-e2e: $(if $(POLICY_IMAGE),,image-build)
 
 # test-image builds the test image another repository's CI copies
 # garam, testprincipal and the migrations out of (ADR-0092), tagged
-# with HEAD's full hash under TEST_IMAGE_REPOSITORY; the script refuses
-# a working tree that differs from HEAD. test-image-e2e checks it as
-# that consumer reads it. Both need Docker, so neither is in `ci`;
+# with HEAD's full hash under TEST_IMAGE_REPOSITORY, and refuses a
+# working tree that differs from HEAD. test-image-e2e checks it as that
+# consumer reads it. Both need Docker, so neither is in `ci`;
 # .github/workflows/ci.yml runs test-image-e2e on pull requests.
-TEST_IMAGE_REPOSITORY ?= garam-test
-
 test-image:
-	IMAGE_BUILD_CACHE='$(IMAGE_BUILD_CACHE)' tooling/image-test.sh '$(TEST_IMAGE_REPOSITORY)'
+	@$(tree_is_head)
+	IMAGE_REVISION='$(HEAD_REVISION)' docker buildx bake --load test
 
 test-image-e2e: test-image
-	platform/tests/image/test-image.sh '$(TEST_IMAGE_REPOSITORY):$(shell git rev-parse HEAD)'
+	platform/tests/image/test-image.sh '$(TEST_IMAGE_REPOSITORY):$(HEAD_REVISION)'
 
 # image-check builds the one image IMAGE names below and runs its check,
 # which for the server's is the suites that run it in the stack. CI

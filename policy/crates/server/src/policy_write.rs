@@ -423,6 +423,9 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         if request.name.is_empty() {
             return Err(ServiceError::Missing("name"));
         }
+        if request.name.chars().count() > audit::NAME_MAX {
+            return Err(ServiceError::NameTooLong);
+        }
         self.changing(
             principal,
             store,
@@ -816,6 +819,8 @@ fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
         policy_ids: record.policy_ids.clone(),
         version_from: record.version_from.unwrap_or_default(),
         version_to: record.version_to.unwrap_or_default(),
+        name_from: record.name_from.clone().unwrap_or_default(),
+        name_to: record.name_to.clone().unwrap_or_default(),
         day: record
             .day
             .map(|seconds| prost_types::Timestamp { seconds, nanos: 0 }),

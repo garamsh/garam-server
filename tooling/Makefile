@@ -49,13 +49,11 @@ check-names:
 	@cd $(REPO_ROOT) && git ls-tree -r -t -z --name-only HEAD | xargs -0 go tool ls_lint
 
 # The script tests, none of which needs Docker:
-# tooling/image-build-test.sh (ADR-0071, ADR-0134, ADR-0157),
 # tooling/release-version-test.sh (ADR-0157),
 # tooling/chart-push-test.sh (the chart's release push),
 # tooling/registry-config-test.sh (ADR-0232),
 # tooling/ci/affected-test.sh (#1661).
 test:
-	@cd $(REPO_ROOT) && tooling/image-build-test.sh
 	@cd $(REPO_ROOT) && tooling/release-version-test.sh
 	@cd $(REPO_ROOT) && tooling/chart-push-test.sh
 	@cd $(REPO_ROOT) && tooling/registry-config-test.sh
