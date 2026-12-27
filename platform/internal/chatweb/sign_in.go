@@ -37,8 +37,16 @@ type discovery struct {
 }
 
 // signIn sends the browser to the issuer's authorization endpoint with
-// a state, a nonce and a PKCE challenge of its own.
+// a state, a nonce and a PKCE challenge of its own. A browser whose
+// session is live goes to the chat instead: another site can send it
+// here, and each sign-in would add a session beside the one that holds
+// the browser's device.
 func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if s.signedIn(r) {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	issuer, err := s.discover(r.Context())
 	if err != nil {
 		unavailable(w, r, err)
@@ -67,8 +75,24 @@ func (s *server) signIn(w http.ResponseWriter, r *http.Request) {
 		"code_challenge_method": {"S256"},
 	}.Encode()
 	http.SetCookie(w, cookie(flowCookie, base64.RawURLEncoding.EncodeToString(sealed), int(flowTTL.Seconds())))
-	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, target.String(), http.StatusSeeOther)
+}
+
+// signedIn says the API takes the session this browser holds. Any other
+// answer starts a sign-in, which needs the API itself.
+func (s *server) signedIn(r *http.Request) bool {
+	held, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return false
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet,
+		s.cfg.API.JoinPath("/v1/me").String(), nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+held.Value)
+	_, err = s.call(req, nil)
+	return err == nil
 }
 
 // callback takes the issuer's answer to the sign-in this browser

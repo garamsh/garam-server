@@ -455,7 +455,9 @@ out.
 `garam chat` signs a browser in as its client, with a state, a nonce and
 a PKCE verifier held in a cookie of its origin, and keeps the session's
 token in the cookie `__Host-garam_chat`
-(`platform/internal/chatweb`). `GET /auth/sign-out?value=…` spends the
+(`platform/internal/chatweb`). While the API takes that token,
+`/auth/sign-in` starts nothing and sends the browser to `/`, so that no
+navigation from another site adds a session. `GET /auth/sign-out?value=…` spends the
 value for that cookie's token, and only where the API takes it answers
 `Clear-Site-Data: "storage"` and expires the cookie. Either way it then
 sends the browser to the configured sign-in address.

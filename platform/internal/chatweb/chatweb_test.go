@@ -385,6 +385,30 @@ func TestSignIn_PlantsTheSessionItsCodeOpens(t *testing.T) {
 	assert.Equal(t, asked.Get("code_challenge"), base64.RawURLEncoding.EncodeToString(sum[:]))
 }
 
+func TestSignIn_ALiveSessionStartsNoOther(t *testing.T) {
+	h, api := newChat(t)
+	api.answer = func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer live" {
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}
+	signIn := func(token string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", origin+"/auth/sign-in", nil)
+		r.AddCookie(held(token))
+		return serve(h, r)
+	}
+
+	rec := signIn("live")
+	assert.Equal(t, "/", rec.Header().Get("Location"))
+	assert.Empty(t, rec.Result().Cookies())
+	asked, _ := api.last(t)
+	assert.Equal(t, "/v1/me", asked.URL.Path)
+
+	rec = signIn("ended")
+	assert.Equal(t, "/oauth/authorize", parse(t, rec.Header().Get("Location")).Path)
+	assert.NotNil(t, setCookie(rec, "__Host-garam_chat_flow"))
+}
+
 func TestSignIn_AnAnswerThatDoesNotHoldPlantsNothing(t *testing.T) {
 	other, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
