@@ -1,19 +1,15 @@
 import Link from "next/link";
 
-import { Button } from "@garam/design/ui/button";
+import { languageAddress, type Locale } from "@/lib/locale";
 
-import type { Locale } from "@/lib/locale";
-
+import { HeaderDownload } from "./header-download";
 import { HomeLink } from "./home-link";
-import { LanguageSwitch } from "./language-switch";
 
 /**
- * The public pages' sticky bar: the brand, the other language and the way
- * in. Sign in is
- * the one way to the console for someone not signed in, so it is not
- * offered again as "Open the console" (ADR-0358), and Download is the
- * page's own button rather than a second link here. The link is 36px
- * tall, 44px on a phone.
+ * The public pages' sticky bar: the brand, the way in and the download
+ * (ADR-0454). Sign in is the one way to the console for someone not
+ * signed in, so it is not offered again as "Open the console"
+ * (ADR-0358).
  */
 export function SiteHeader({
   locale,
@@ -23,17 +19,21 @@ export function SiteHeader({
   address: Locale | null;
 }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-border/60 bg-background/80 backdrop-blur">
-      <div className="mx-auto flex h-14 w-full max-w-shell items-center gap-2 px-6">
-        <HomeLink address={address} className="text-[1.4rem]" />
-        <LanguageSwitch locale={locale} />
-        <Button
-          asChild
-          variant="ghost"
-          className="h-9 px-3 text-sm max-sm:h-11 pointer-coarse:h-11"
+    <header className="sticky top-0 z-20 h-(--site-head-height) bg-[var(--site-head,var(--background))]">
+      <div className="mx-auto flex h-full w-(--site-wrap) items-center gap-7">
+        <span className="mr-auto">
+          <HomeLink address={address} className="min-h-11 text-[1.75rem]" />
+        </span>
+        <Link
+          href="/login"
+          className="inline-flex h-11 items-center rounded-md text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
         >
-          <Link href="/login">{locale === "ko" ? "로그인" : "Sign in"}</Link>
-        </Button>
+          {locale === "ko" ? "로그인" : "Sign in"}
+        </Link>
+        <HeaderDownload
+          href={languageAddress("/download", address)}
+          label={locale === "ko" ? "내려받기" : "Download"}
+        />
       </div>
     </header>
   );

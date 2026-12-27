@@ -18,7 +18,7 @@ function refusal(url: string): string | undefined {
 
 describe("the image optimizer", () => {
   it.each([
-    "/landing/desktop-chat-en.webp",
+    "/landing/loa.webp",
     "/apple/Logo - SIWA - Left-aligned - White - Medium.svg",
   ])("takes the site's own picture %s", (url) => {
     expect(refusal(url)).toBeUndefined();
