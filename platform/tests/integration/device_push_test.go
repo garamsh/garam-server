@@ -82,7 +82,7 @@ func (w pushed) wakeAtOnce(t *testing.T, from remoteDevice) int {
 
 func (w pushed) kept(t *testing.T) int {
 	t.Helper()
-	return countRows(t, w.pool, `SELECT count(*) FROM remote_push_tokens`)
+	return countRows(t, w.pool, `SELECT count(*) FROM remote_push_tokens WHERE token IS NOT NULL`)
 }
 
 func TestDevicePush_ATokenIsThePhonesOwnSessionsToGive(t *testing.T) {
@@ -205,7 +205,7 @@ func TestDevicePush_ATokenGoesWithWhatMadeItTheDevices(t *testing.T) {
 			w := newPushed(t)
 			require.Equal(t, 1, w.kept(t))
 			gone(t, w)
-			assert.Zero(t, w.kept(t))
+			assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM remote_push_tokens`))
 			assert.Zero(t, w.wake(t, w.pc))
 		})
 	}
@@ -283,6 +283,103 @@ func TestDevicePush_AnAskWaitsForNoPushService(t *testing.T) {
 	assert.Len(t, w.apple.asked, 1, "the rest were that push")
 }
 
+func TestDevicePush_ATokenTakenAwayAndGivenAgainKeepsTheBounds(t *testing.T) {
+	w := newPushed(t)
+	again := func() {
+		require.NoError(t, w.service.DropPush(t.Context(), w.ada, w.session, w.phone.object.ID()))
+		w.register(t, phoneToken)
+	}
+	require.Equal(t, 1, w.wakeAtOnce(t, w.pc))
+	again()
+	assert.Zero(t, w.wakeAtOnce(t, w.pc), "the 30 seconds stand")
+	execSQL(t, w.pool, `UPDATE remote_push_tokens SET asked_that_day = 200`)
+	again()
+	assert.Zero(t, w.wake(t, w.pc), "the day's count stands")
+}
+
+// secondPhone is a phone of another account, registered with token.
+func secondPhone(t *testing.T, w pushed) (remoteDevice, func(string) error) {
+	t.Helper()
+	pc := newRemoteDevice(t, w.bob, remote.KindPC, remote.RoleBoth)
+	phone := newRemoteDevice(t, w.bob, remote.KindPhone, remote.RoleViewer)
+	list, first := beganBy(t, pc)
+	require.NoError(t, w.service.BeginList(t.Context(), w.bob, first, nil, ""))
+	require.NoError(t, w.service.Append(t.Context(), w.bob, list.ID(), addedBy(t, list, pc, phone)))
+	session := signedIn(t, w.pool, w.bob)
+	_, err := w.service.Claim(t.Context(), w.bob, session, phone.claim(t, session))
+	require.NoError(t, err)
+	return phone, func(token string) error {
+		return w.service.RegisterPush(t.Context(), w.bob, session, phone.object.ID(),
+			device.PushToken{Platform: device.PlatformIOS, Token: token, Language: "en"})
+	}
+}
+
+func TestDevicePush_ATokenIsOnePhones(t *testing.T) {
+	w := newPushed(t)
+	_, register := secondPhone(t, w)
+	holders := func() int {
+		return countRows(t, w.pool, `SELECT count(*) FROM remote_push_tokens WHERE token = $1`, phoneToken)
+	}
+	require.NoError(t, register(phoneToken))
+	assert.Equal(t, 1, holders())
+	assert.Zero(t, w.wake(t, w.pc), "the newest registration took it")
+	w.register(t, phoneToken)
+	assert.Equal(t, 1, holders())
+	assert.Equal(t, 1, w.wake(t, w.pc))
+
+	// Two that register one token at once, and two that trade tokens.
+	mine := func(token string) error {
+		return w.service.RegisterPush(t.Context(), w.ada, w.session, w.phone.object.ID(),
+			device.PushToken{Platform: device.PlatformIOS, Token: token, Language: "ko"})
+	}
+	var both sync.WaitGroup
+	for i, side := range []func(string) error{mine, register} {
+		both.Go(func() {
+			for round := range 100 {
+				assert.NoError(t, side([]string{phoneToken, "4567"}[(round+i)%2]))
+			}
+		})
+	}
+	both.Wait()
+	assert.LessOrEqual(t, holders(), 1)
+}
+
+func TestDevicePush_AnAskWithinTheBoundIsSentWhenItHasPassed(t *testing.T) {
+	w := newPushed(t)
+	ctx := t.Context()
+	session := signedIn(t, w.pool, w.ada)
+	_, err := w.service.Claim(ctx, w.ada, session, w.pc.claim(t, session))
+	require.NoError(t, err)
+	from, to := w.pc.object.ID(), w.phone.object.ID()
+
+	waits, err := w.service.StillWaits(ctx, w.ada, []remote.Hash{from}, to)
+	require.NoError(t, err)
+	assert.False(t, waits)
+	require.NoError(t, w.service.Send(ctx, w.ada, session, from, w.seal(t, w.pc, w.phone, remote.ClassKept, 1)))
+	waits, err = w.service.StillWaits(ctx, w.ada, []remote.Hash{from}, to)
+	require.NoError(t, err)
+	assert.True(t, waits)
+
+	wait, err := w.service.PushWait(ctx, w.ada, to)
+	require.NoError(t, err)
+	assert.Zero(t, wait)
+	execSQL(t, w.pool, `UPDATE remote_push_tokens SET asked_at = now() - interval '28 seconds'`)
+	wait, err = w.service.PushWait(ctx, w.ada, to)
+	require.NoError(t, err)
+	assert.Greater(t, wait, time.Duration(0))
+	assert.LessOrEqual(t, wait, 2*time.Second)
+
+	waker := device.NewWaker(w.service, w.services, func(err error) { t.Error(err) })
+	running, end := context.WithCancel(ctx)
+	ran := make(chan struct{})
+	go func() { waker.Run(running); close(ran) }()
+	defer func() { end(); <-ran }()
+	waker.Ask(w.ada, from, to)
+	assert.Eventually(t, func() bool {
+		return countRows(t, w.pool, `SELECT count(*) FROM remote_push_tokens WHERE asked_that_day = 1`) == 1
+	}, 10*time.Second, 100*time.Millisecond)
+}
+
 // asks records what the routes asked to be woken.
 type asks struct{ named []string }
 
@@ -344,10 +441,11 @@ func TestDevicePush_TheRoutesAreThePhonesSessions(t *testing.T) {
 	got := atPhone.do(http.StatusBadRequest, "PUT", of(phone), bad, nil)
 	assert.Contains(t, got, "remote.push")
 	assert.NotContains(t, got, secret)
+	assert.Contains(t, r.atPC.do(http.StatusBadRequest, "DELETE", of(r.pc), nil, nil), "remote.push")
 	r.eve.do(http.StatusForbidden, "DELETE", of(phone), nil, nil)
 	r.atPC.do(http.StatusForbidden, "DELETE", of(phone), nil, nil)
 	assert.Equal(t, 1, countRows(t, r.s.pool, kept))
 	atPhone.do(http.StatusNoContent, "DELETE", of(phone), nil, nil)
 	atPhone.do(http.StatusNoContent, "DELETE", of(phone), nil, nil)
-	assert.Zero(t, countRows(t, r.s.pool, kept))
+	assert.Zero(t, countRows(t, r.s.pool, kept+` WHERE token IS NOT NULL`))
 }

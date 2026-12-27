@@ -100,22 +100,46 @@ func (s *Service) DropPush(ctx context.Context, owner grn.GRN, session string, i
 	return s.store.DeletePush(ctx, owner, session, id)
 }
 
-// Wake asks for a push to the phone to on behalf of the host from. It
-// pushes nothing where to is not to be woken now, and only a platform
-// pushers has one of is asked.
-func (s *Service) Wake(ctx context.Context, owner grn.GRN, from, to remote.Hash, pushers map[Platform]Pusher) error {
+// TakePush takes one push of the phone to on behalf of the host from, and
+// answers where it goes. It takes none where to is not to be woken now,
+// and only a platform pushers has one of is taken.
+func (s *Service) TakePush(
+	ctx context.Context, owner grn.GRN, from, to remote.Hash, pushers map[Platform]Pusher,
+) (PushToken, bool, error) {
 	platforms := make([]Platform, 0, len(pushers))
 	for platform := range pushers {
 		platforms = append(platforms, platform)
 	}
 	slices.Sort(platforms)
-	token, due, err := s.store.ClaimPush(ctx, owner, from, to, platforms, pushesApart, pushesADay)
-	if err != nil || !due {
-		return err
-	}
-	err = pushers[token.Platform].Push(ctx, token)
+	return s.store.ClaimPush(ctx, owner, from, to, platforms, pushesApart, pushesADay)
+}
+
+// PushWait is how long until the bound between two pushes of the phone to
+// has passed, and nothing where it has.
+func (s *Service) PushWait(ctx context.Context, owner grn.GRN, to remote.Hash) (time.Duration, error) {
+	return s.store.PushWait(ctx, owner, to, pushesApart)
+}
+
+// StillWaits is whether something one of from sent still waits for to.
+func (s *Service) StillWaits(ctx context.Context, owner grn.GRN, from []remote.Hash, to remote.Hash) (bool, error) {
+	return s.store.StillWaits(ctx, owner, from, to)
+}
+
+// SendPush gives pusher the push that was taken of to, and forgets a token its
+// service knows no longer.
+func (s *Service) SendPush(ctx context.Context, owner grn.GRN, to remote.Hash, token PushToken, pusher Pusher) error {
+	err := pusher.Push(ctx, token)
 	if errors.Is(err, ErrPushGone) {
 		return s.store.ForgetPush(ctx, owner, to, token.Registration)
 	}
 	return err
+}
+
+// Wake takes and sends one push, in that order, where one is due.
+func (s *Service) Wake(ctx context.Context, owner grn.GRN, from, to remote.Hash, pushers map[Platform]Pusher) error {
+	token, due, err := s.TakePush(ctx, owner, from, to, pushers)
+	if err != nil || !due {
+		return err
+	}
+	return s.SendPush(ctx, owner, to, token, pushers[token.Platform])
 }

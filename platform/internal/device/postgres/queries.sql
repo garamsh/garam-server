@@ -269,19 +269,52 @@ WHERE owner_grn = @owner_grn AND recipient_id = @recipient_id AND sender_id = @s
     AND class = @class AND number = @number
     AND (class = 'kept' OR ends_at IS NULL OR ends_at > now());
 
+-- name: LockPushToken :exec
+SELECT pg_advisory_xact_lock(hashtextextended('remote push ' || @token::text, 0));
+
+-- The rows a registration writes: the device's own and whichever holds the
+-- token.
+-- name: LockPushRows :many
+SELECT device_id FROM remote_push_tokens
+WHERE (platform = @platform AND token_hash = sha256(convert_to(@token::text, 'UTF8')))
+    OR (owner_grn = @owner_grn AND device_id = @device_id)
+ORDER BY owner_grn, device_id
+FOR UPDATE;
+
+-- A token is one row's: the newest registration of it takes it.
+-- name: TakePushToken :exec
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL, registration = gen_random_uuid()
+WHERE platform = @platform AND token_hash = sha256(convert_to(@token::text, 'UTF8'))
+    AND (owner_grn <> @owner_grn::text OR device_id <> @device_id::bytea);
+
 -- A registration keeps what was asked of the device before it.
 -- name: PutPushToken :exec
-INSERT INTO remote_push_tokens (owner_grn, device_id, platform, token, language, registration)
-VALUES (@owner_grn, @device_id, @platform, @token, @language, gen_random_uuid())
+INSERT INTO remote_push_tokens (owner_grn, device_id, platform, token, token_hash, language, registration)
+VALUES (@owner_grn, @device_id, @platform, @token::text, sha256(convert_to(@token::text, 'UTF8')), @language,
+    gen_random_uuid())
 ON CONFLICT (owner_grn, device_id) DO UPDATE SET platform = excluded.platform, token = excluded.token,
-    language = excluded.language, registration = excluded.registration;
+    token_hash = excluded.token_hash, language = excluded.language, registration = excluded.registration;
 
+-- The row stays for what it counts of the pushes.
 -- name: DeletePushToken :exec
-DELETE FROM remote_push_tokens WHERE owner_grn = @owner_grn AND device_id = @device_id;
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL, registration = gen_random_uuid()
+WHERE owner_grn = @owner_grn AND device_id = @device_id;
 
 -- name: ForgetPushToken :exec
-DELETE FROM remote_push_tokens
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL
 WHERE owner_grn = @owner_grn AND device_id = @device_id AND registration::text = @registration::text;
+
+-- How many milliseconds are left of the bound between two pushes.
+-- name: PushWait :one
+SELECT ceil(extract(epoch FROM asked_at + make_interval(secs => @apart_seconds::int) - now()) * 1000)::bigint AS left_ms
+FROM remote_push_tokens
+WHERE owner_grn = @owner_grn AND device_id = @device_id AND token IS NOT NULL
+    AND asked_at > now() - make_interval(secs => @apart_seconds::int);
+
+-- name: StillWaits :one
+SELECT EXISTS (SELECT 1 FROM remote_envelopes
+    WHERE owner_grn = @owner_grn AND recipient_id = @device_id AND sender_id = ANY(@senders::bytea[])
+        AND (class = 'kept' OR ends_at IS NULL OR ends_at > now()));
 
 -- Takes one push of a phone, where a host of its list asks, its session
 -- can still be used, no stream of it is open and neither bound is met. One
@@ -298,7 +331,7 @@ WHERE p.owner_grn = @owner_grn AND p.device_id = @device_id
     AND d.kind = 'phone'
     AND h.device_id = @from_id AND h.role IN ('host', 'both') AND h.removed_sequence IS NULL
     AND (s.expires_at > now() OR s.refresh_expires_at > now()) AND u.deletion_requested_at IS NULL
-    AND p.platform = ANY(@platforms::text[])
+    AND p.token IS NOT NULL AND p.platform = ANY(@platforms::text[])
     AND NOT EXISTS (SELECT 1 FROM remote_streams r
         WHERE r.owner_grn = p.owner_grn AND r.device_id = p.device_id AND r.open
             AND r.heard_at > now() - interval '90 seconds')

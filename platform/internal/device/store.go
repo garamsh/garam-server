@@ -74,7 +74,12 @@ type Store interface {
 	// where it is not to be woken now.
 	ClaimPush(ctx context.Context, owner grn.GRN, from, to remote.Hash, platforms []Platform,
 		apart time.Duration, mostADay int32) (PushToken, bool, error)
-	// ForgetPush deletes the token of that registration and no later one.
+	// PushWait is how long until apart has passed since the last push of
+	// the phone, and nothing where it has or no token is held.
+	PushWait(ctx context.Context, owner grn.GRN, id remote.Hash, apart time.Duration) (time.Duration, error)
+	// StillWaits is whether an envelope one of from sent waits for to.
+	StillWaits(ctx context.Context, owner grn.GRN, from []remote.Hash, to remote.Hash) (bool, error)
+	// ForgetPush empties the token of that registration and no later one.
 	ForgetPush(ctx context.Context, owner grn.GRN, id remote.Hash, registration string) error
 	Sweep(ctx context.Context) error
 	// Head answers where owner's list stands, or ErrNoList.

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -55,6 +56,15 @@ type Pusher struct {
 }
 
 var _ device.Pusher = (*Pusher)(nil)
+
+// reasonName is Apple's reason where it is a name as Apple's are, so that
+// an answer puts nothing else into an error.
+func reasonName(reason string) string {
+	if len(reason) > 64 || strings.Trim(reason, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") != "" {
+		return ""
+	}
+	return reason
+}
 
 // New reads config. transport is nil for the process's own.
 func New(config Config, transport http.RoundTripper, now func() time.Time) (*Pusher, error) {
@@ -138,7 +148,13 @@ func (p *Pusher) Push(ctx context.Context, to device.PushToken) error {
 		return fmt.Errorf("apns: Apple was not reached: %w", device.ErrPushLater)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<14))
+	var answer struct {
+		Reason string `json:"reason"`
+	}
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<14)).Decode(&answer)
+	if resp.StatusCode == http.StatusBadRequest && answer.Reason == "BadDeviceToken" {
+		return device.ErrPushGone
+	}
 	switch resp.StatusCode {
 	case http.StatusOK:
 		return nil
@@ -147,6 +163,7 @@ func (p *Pusher) Push(ctx context.Context, to device.PushToken) error {
 	case http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable:
 		return fmt.Errorf("apns: Apple answered %d: %w", resp.StatusCode, device.ErrPushLater)
 	default:
-		return fmt.Errorf("apns: Apple answered %d: %w", resp.StatusCode, device.ErrPushDeclined)
+		return fmt.Errorf("apns: Apple answered %d %s: %w",
+			resp.StatusCode, reasonName(answer.Reason), device.ErrPushDeclined)
 	}
 }

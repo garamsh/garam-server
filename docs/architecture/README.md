@@ -3339,10 +3339,13 @@ ADRs:
   leavings are kept in `remote_*` tables, documents as the signed bytes,
   and every write of a list locks its head row; accepted, not built
 - [0449](./adr/0449-garam-server-releases-a-browsers-leaving-by-a-trigger-on-the-deletion-of-a-live-session.md)
-- [0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)
   — a browser's leaving is released, and what waits for it deleted, by a
   trigger on the deletion of a session that could still be used;
   supersedes part of 0447's decision 5; accepted
+- [0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)
+  — a host's ask wakes a phone through one push port; the token is the
+  phone's session's, one token is one row's and pushes are bounded;
+  accepted
 - [0448](./adr/0448-a-pull-request-runs-the-fast-checks-and-the-run-on-dev-takes-the-whole-set.md)
   — a pull request waits for the fast checks over what it reaches and
   `dev` runs the whole set; sensitive changes run it before the merge,

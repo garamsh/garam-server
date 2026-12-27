@@ -103,8 +103,10 @@ garam-server holds.
 - A phone that holds no stream is woken by a push of one fixed sentence,
   where a host asked for it with an envelope. Its own session gives its
   push token, which goes with its removal and the end of
-  that session. Apple and Google are each off until the deployment
-  configures them
+  that session. A token is one phone's: its newest registration takes it
+  from any other. A phone has a push in 30 seconds at most, and what is
+  asked meanwhile is sent when they have passed, where it still waits.
+  Apple and Google are each off until the deployment configures them
   ([ADR-0450](./adr/0450-garam-server-wakes-a-phone-by-one-push-port-and-keeps-its-token-as-that-phones-sessions.md)).
 
 ## Rationale

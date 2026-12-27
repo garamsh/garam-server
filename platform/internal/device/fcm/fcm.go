@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -55,7 +56,12 @@ func message(to device.PushToken) ([]byte, error) {
 // Pusher is the device.Pusher of Android.
 type Pusher struct {
 	client *http.Client
+	tokens oauth2.TokenSource
 	url    string
+
+	mu sync.Mutex
+	// asking is the one request for an access token that is on its way.
+	asking *asking
 }
 
 var _ device.Pusher = (*Pusher)(nil)
@@ -87,10 +93,8 @@ func New(config Config, transport http.RoundTripper) (*Pusher, error) {
 		// The library's error may quote the file.
 		return nil, errors.New("fcm: the credential file is not one of its type")
 	}
-	return &Pusher{url: sendBase + config.ProjectID + "/messages:send", client: &http.Client{
-		Transport:     &oauth2.Transport{Source: credentials.TokenSource, Base: transport},
-		CheckRedirect: stay,
-	}}, nil
+	return &Pusher{url: sendBase + config.ProjectID + "/messages:send", tokens: credentials.TokenSource,
+		client: &http.Client{Transport: transport, CheckRedirect: stay}}, nil
 }
 
 func stay(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -133,6 +137,38 @@ func checkAddresses(credentials []byte) error {
 	return nil
 }
 
+type asking struct {
+	done  chan struct{}
+	token *oauth2.Token
+	err   error
+}
+
+// accessToken waits for the source no longer than ctx lasts. The source
+// takes no context and is asked once at a time, so that a Google that
+// answers nothing holds no worker and no more than one request.
+func (p *Pusher) accessToken(ctx context.Context) (*oauth2.Token, error) {
+	p.mu.Lock()
+	ask := p.asking
+	if ask == nil {
+		ask = &asking{done: make(chan struct{})}
+		p.asking = ask
+		go func() {
+			ask.token, ask.err = p.tokens.Token()
+			p.mu.Lock()
+			p.asking = nil
+			p.mu.Unlock()
+			close(ask.done)
+		}()
+	}
+	p.mu.Unlock()
+	select {
+	case <-ask.done:
+		return ask.token, ask.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 // Push implements device.Pusher.
 func (p *Pusher) Push(ctx context.Context, to device.PushToken) error {
 	body, err := message(to)
@@ -143,10 +179,15 @@ func (p *Pusher) Push(ctx context.Context, to device.PushToken) error {
 	if err != nil {
 		return errors.New("fcm: the request was not made")
 	}
+	token, err := p.accessToken(ctx)
+	if err != nil {
+		// The error of a refused access token holds Google's answer.
+		return fmt.Errorf("fcm: Google gave no access token: %w", device.ErrPushLater)
+	}
+	token.SetAuthHeader(req)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := p.client.Do(req)
 	if err != nil {
-		// The error of a refused access token holds Google's answer.
 		return fmt.Errorf("fcm: Google was not reached: %w", device.ErrPushLater)
 	}
 	defer func() { _ = resp.Body.Close() }()

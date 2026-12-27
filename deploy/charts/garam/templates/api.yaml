@@ -58,6 +58,9 @@ spec:
 {{- if eq (empty $fcm.credentials.configMapName) (empty $fcm.credentials.secretName) }}
 {{- fail "api.remotePush.fcm.credentials takes one of configMapName and secretName once any api.remotePush.fcm value is set" }}
 {{- end }}
+{{- if and (eq $fcm.credentialsType "external_account") (not $fcm.tokenAudience) }}
+{{- fail "api.remotePush.fcm.tokenAudience is required with credentialsType external_account: the pod's token for it is what the credential reads" }}
+{{- end }}
 {{- $_ := set $fcmFile "sources" (list (dict "configMapName" $fcm.credentials.configMapName "secretName" $fcm.credentials.secretName "key" (required "api.remotePush.fcm.credentials.key is required once any api.remotePush.fcm value is set" $fcm.credentials.key))) }}
 {{- end }}
 {{- $svid := include "garam.liveChannelSVID" (dict "root" $ "component" "api") | fromYaml }}

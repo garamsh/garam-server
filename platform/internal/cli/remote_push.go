@@ -25,41 +25,59 @@ const (
 	envFCMProjectID       envName = "GARAM_REMOTE_PUSH_FCM_PROJECT_ID"
 )
 
-// remotePushers reads the push services that are configured.
-func remotePushers() (map[device.Platform]device.Pusher, error) {
+// remotePushers reads the push services that are configured. One whose
+// configuration does not hold is told to report and left off, so that it
+// stops neither the other nor the server.
+func remotePushers(report func(error)) map[device.Platform]device.Pusher {
 	pushers := map[device.Platform]device.Pusher{}
+	for platform, read := range map[device.Platform]func() (device.Pusher, error){
+		device.PlatformIOS: applePusher, device.PlatformAndroid: googlePusher,
+	} {
+		pusher, err := read()
+		if err != nil {
+			report(err)
+			continue
+		}
+		if pusher != nil {
+			pushers[platform] = pusher
+		}
+	}
+	return pushers
+}
+
+// applePusher answers nil where APNs is not configured.
+func applePusher() (device.Pusher, error) {
 	apple, err := allOrNone(envAPNsKeyFile, envAPNsKeyID, envAPNsTeamID, envAPNsTopic, envAPNsEnvironment)
-	if err != nil {
+	if err != nil || apple == nil {
 		return nil, err
 	}
-	if apple != nil {
-		key, err := keyfile.Read(apple[0])
-		if err != nil {
-			return nil, errorx.Wrap(err, string(envAPNsKeyFile), errorx.KindInvalidArgument)
-		}
-		pusher, err := apns.New(apns.Config{Key: key, KeyID: apple[1], TeamID: apple[2], Topic: apple[3],
-			Environment: apple[4]}, nil, time.Now)
-		if err != nil {
-			return nil, errorx.Wrap(err, "APNs", errorx.KindInvalidArgument)
-		}
-		pushers[device.PlatformIOS] = pusher
+	key, err := keyfile.Read(apple[0])
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envAPNsKeyFile), errorx.KindInvalidArgument)
 	}
+	pusher, err := apns.New(apns.Config{Key: key, KeyID: apple[1], TeamID: apple[2], Topic: apple[3],
+		Environment: apple[4]}, nil, time.Now)
+	if err != nil {
+		return nil, errorx.Wrap(err, "APNs", errorx.KindInvalidArgument)
+	}
+	return pusher, nil
+}
+
+// googlePusher answers nil where FCM is not configured.
+func googlePusher() (device.Pusher, error) {
 	google, err := allOrNone(envFCMCredentialsFile, envFCMCredentialsType, envFCMProjectID)
-	if err != nil {
+	if err != nil || google == nil {
 		return nil, err
 	}
-	if google != nil {
-		credentials, err := keyfile.Read(google[0])
-		if err != nil {
-			return nil, errorx.Wrap(err, string(envFCMCredentialsFile), errorx.KindInvalidArgument)
-		}
-		pusher, err := fcm.New(fcm.Config{Credentials: credentials, Type: google[1], ProjectID: google[2]}, nil)
-		if err != nil {
-			return nil, errorx.Wrap(err, "FCM", errorx.KindInvalidArgument)
-		}
-		pushers[device.PlatformAndroid] = pusher
+	credentials, err := keyfile.Read(google[0])
+	if err != nil {
+		return nil, errorx.Wrap(err, string(envFCMCredentialsFile), errorx.KindInvalidArgument)
 	}
-	return pushers, nil
+	pusher, err := fcm.New(fcm.Config{Credentials: credentials, Type: google[1], ProjectID: google[2]}, nil)
+	if err != nil {
+		return nil, errorx.Wrap(err, "FCM", errorx.KindInvalidArgument)
+	}
+	return pusher, nil
 }
 
 // allOrNone answers the values of names, nil where none is set.

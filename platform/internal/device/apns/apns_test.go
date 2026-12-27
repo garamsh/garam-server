@@ -128,6 +128,35 @@ func TestPushSaysWhatAppleAnsweredWithoutTheToken(t *testing.T) {
 	}
 }
 
+func TestPushReadsWhyAppleRefused(t *testing.T) {
+	const token = "beefbeefbeef"
+	_, key := newKey(t)
+	for name, tc := range map[string]struct {
+		status       int
+		reason, said string
+		want         error
+	}{
+		"a bad token":        {http.StatusBadRequest, "BadDeviceToken", "", device.ErrPushGone},
+		"another topic":      {http.StatusBadRequest, "BadTopic", "BadTopic", device.ErrPushDeclined},
+		"a bad signature":    {http.StatusForbidden, "InvalidProviderToken", "InvalidProviderToken", device.ErrPushDeclined},
+		"an echo":            {http.StatusBadRequest, "bad " + token, "answered 400 :", device.ErrPushDeclined},
+		"the word elsewhere": {http.StatusForbidden, "BadDeviceToken", "403", device.ErrPushDeclined},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := New(config(key, "production"), roundTrip(func(*http.Request) (*http.Response, error) {
+				answer := answering(tc.status)
+				answer.Body = io.NopCloser(strings.NewReader(`{"reason":"` + tc.reason + `"}`))
+				return answer, nil
+			}), time.Now)
+			require.NoError(t, err)
+			err = p.Push(t.Context(), device.PushToken{Platform: device.PlatformIOS, Token: token, Language: "en"})
+			require.ErrorIs(t, err, tc.want)
+			assert.Contains(t, err.Error(), tc.said)
+			assert.NotContains(t, err.Error(), token)
+		})
+	}
+}
+
 func TestNewRefusesWhatItCannotSignWith(t *testing.T) {
 	_, key := newKey(t)
 	for name, edit := range map[string]func(*Config){

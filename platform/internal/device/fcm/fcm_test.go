@@ -1,6 +1,7 @@
 package fcm
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -13,10 +14,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/oauth2"
 
 	"github.com/garamsh/garam-server/platform/internal/device"
 )
@@ -170,6 +174,32 @@ func TestPushSaysWhatGoogleAnsweredWithoutTheToken(t *testing.T) {
 			assert.Len(t, asked, 2, "a redirect is not followed")
 		})
 	}
+}
+
+type tokenSource func() (*oauth2.Token, error)
+
+func (f tokenSource) Token() (*oauth2.Token, error) { return f() }
+
+func TestPushWaitsForAnAccessTokenNoLongerThanItsContext(t *testing.T) {
+	p, err := New(Config{Credentials: serviceAccount(t), Type: "service_account", ProjectID: "garam-1"}, nil)
+	require.NoError(t, err)
+	var asked atomic.Int32
+	release := make(chan struct{})
+	defer close(release)
+	p.tokens = tokenSource(func() (*oauth2.Token, error) {
+		asked.Add(1)
+		<-release
+		return nil, errors.New("too late")
+	})
+	for range 3 {
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		began := time.Now()
+		err := p.Push(ctx, device.PushToken{Platform: device.PlatformAndroid, Token: "t", Language: "en"})
+		cancel()
+		require.ErrorIs(t, err, device.ErrPushLater)
+		assert.Less(t, time.Since(began), time.Second)
+	}
+	assert.Equal(t, int32(1), asked.Load(), "one request is on its way at a time")
 }
 
 func TestNewTakesGoogleAddressesAlone(t *testing.T) {

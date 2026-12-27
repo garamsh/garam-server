@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -36,30 +37,39 @@ func TestRemotePushers_AServiceIsOffOrWhole(t *testing.T) {
 		}
 	}
 
+	var said []string
+	read := func() map[device.Platform]device.Pusher {
+		said = nil
+		return remotePushers(func(err error) { said = append(said, err.Error()) })
+	}
+
 	set(t, nil)
-	pushers, err := remotePushers()
-	require.NoError(t, err)
-	assert.Empty(t, pushers)
+	assert.Empty(t, read())
+	assert.Empty(t, said)
 
 	set(t, apple)
-	pushers, err = remotePushers()
-	require.NoError(t, err)
+	pushers := read()
 	assert.Contains(t, pushers, device.PlatformIOS)
 	assert.Len(t, pushers, 1)
+	assert.Empty(t, said)
 
 	for name := range apple {
 		set(t, apple)
 		t.Setenv(string(name), "")
-		_, err := remotePushers()
-		assert.ErrorContains(t, err, string(name), "part of APNs")
+		assert.Empty(t, read(), "part of APNs: %s", name)
+		require.Len(t, said, 1)
+		assert.Contains(t, said[0], string(name))
 	}
 	for _, name := range google {
-		set(t, map[envName]string{name: file})
-		_, err := remotePushers()
-		assert.Error(t, err, "part of FCM: %s", name)
+		values := maps.Clone(apple)
+		values[name] = file
+		set(t, values)
+		assert.Contains(t, read(), device.PlatformIOS, "part of FCM leaves APNs on: %s", name)
+		assert.Len(t, said, 1, "part of FCM: %s", name)
 	}
 	require.NoError(t, os.Chmod(file, 0o640))
 	set(t, apple)
-	_, err = remotePushers()
-	assert.ErrorContains(t, err, string(envAPNsKeyFile), "a key others can read")
+	assert.Empty(t, read(), "a key others can read")
+	require.Len(t, said, 1)
+	assert.Contains(t, said[0], string(envAPNsKeyFile))
 }

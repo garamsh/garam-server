@@ -98,7 +98,7 @@ WHERE p.owner_grn = $1 AND p.device_id = $2
     AND d.kind = 'phone'
     AND h.device_id = $3 AND h.role IN ('host', 'both') AND h.removed_sequence IS NULL
     AND (s.expires_at > now() OR s.refresh_expires_at > now()) AND u.deletion_requested_at IS NULL
-    AND p.platform = ANY($4::text[])
+    AND p.token IS NOT NULL AND p.platform = ANY($4::text[])
     AND NOT EXISTS (SELECT 1 FROM remote_streams r
         WHERE r.owner_grn = p.owner_grn AND r.device_id = p.device_id AND r.open
             AND r.heard_at > now() - interval '90 seconds')
@@ -118,7 +118,7 @@ type ClaimPushParams struct {
 
 type ClaimPushRow struct {
 	Platform     string
-	Token        string
+	Token        pgtype.Text
 	Language     string
 	Registration string
 }
@@ -280,7 +280,8 @@ func (q *Queries) DeleteList(ctx context.Context, ownerGrn string) error {
 }
 
 const deletePushToken = `-- name: DeletePushToken :exec
-DELETE FROM remote_push_tokens WHERE owner_grn = $1 AND device_id = $2
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL, registration = gen_random_uuid()
+WHERE owner_grn = $1 AND device_id = $2
 `
 
 type DeletePushTokenParams struct {
@@ -288,6 +289,7 @@ type DeletePushTokenParams struct {
 	DeviceID []byte
 }
 
+// The row stays for what it counts of the pushes.
 func (q *Queries) DeletePushToken(ctx context.Context, arg DeletePushTokenParams) error {
 	_, err := q.db.Exec(ctx, deletePushToken, arg.OwnerGrn, arg.DeviceID)
 	return err
@@ -389,7 +391,7 @@ func (q *Queries) EndedHeadBytes(ctx context.Context, arg EndedHeadBytesParams) 
 }
 
 const forgetPushToken = `-- name: ForgetPushToken :exec
-DELETE FROM remote_push_tokens
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL
 WHERE owner_grn = $1 AND device_id = $2 AND registration::text = $3::text
 `
 
@@ -1046,6 +1048,57 @@ func (q *Queries) LockOpenApproval(ctx context.Context, arg LockOpenApprovalPara
 	return i, err
 }
 
+const lockPushRows = `-- name: LockPushRows :many
+SELECT device_id FROM remote_push_tokens
+WHERE (platform = $1 AND token_hash = sha256(convert_to($2::text, 'UTF8')))
+    OR (owner_grn = $3 AND device_id = $4)
+ORDER BY owner_grn, device_id
+FOR UPDATE
+`
+
+type LockPushRowsParams struct {
+	Platform string
+	Token    string
+	OwnerGrn string
+	DeviceID []byte
+}
+
+// The rows a registration writes: the device's own and whichever holds the
+// token.
+func (q *Queries) LockPushRows(ctx context.Context, arg LockPushRowsParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, lockPushRows,
+		arg.Platform,
+		arg.Token,
+		arg.OwnerGrn,
+		arg.DeviceID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var device_id []byte
+		if err := rows.Scan(&device_id); err != nil {
+			return nil, err
+		}
+		items = append(items, device_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockPushToken = `-- name: LockPushToken :exec
+SELECT pg_advisory_xact_lock(hashtextextended('remote push ' || $1::text, 0))
+`
+
+func (q *Queries) LockPushToken(ctx context.Context, token string) error {
+	_, err := q.db.Exec(ctx, lockPushToken, token)
+	return err
+}
+
 const moveHead = `-- name: MoveHead :exec
 UPDATE remote_lists SET sequence = $2, hash = $3 WHERE owner_grn = $1
 `
@@ -1080,6 +1133,27 @@ func (q *Queries) OpenStream(ctx context.Context, arg OpenStreamParams) (string,
 	var stream_id string
 	err := row.Scan(&stream_id)
 	return stream_id, err
+}
+
+const pushWait = `-- name: PushWait :one
+SELECT ceil(extract(epoch FROM asked_at + make_interval(secs => $1::int) - now()) * 1000)::bigint AS left_ms
+FROM remote_push_tokens
+WHERE owner_grn = $2 AND device_id = $3 AND token IS NOT NULL
+    AND asked_at > now() - make_interval(secs => $1::int)
+`
+
+type PushWaitParams struct {
+	ApartSeconds int32
+	OwnerGrn     string
+	DeviceID     []byte
+}
+
+// How many milliseconds are left of the bound between two pushes.
+func (q *Queries) PushWait(ctx context.Context, arg PushWaitParams) (int64, error) {
+	row := q.db.QueryRow(ctx, pushWait, arg.ApartSeconds, arg.OwnerGrn, arg.DeviceID)
+	var left_ms int64
+	err := row.Scan(&left_ms)
+	return left_ms, err
 }
 
 const putEnvelope = `-- name: PutEnvelope :exec
@@ -1168,10 +1242,11 @@ func (q *Queries) PutLeaving(ctx context.Context, arg PutLeavingParams) error {
 }
 
 const putPushToken = `-- name: PutPushToken :exec
-INSERT INTO remote_push_tokens (owner_grn, device_id, platform, token, language, registration)
-VALUES ($1, $2, $3, $4, $5, gen_random_uuid())
+INSERT INTO remote_push_tokens (owner_grn, device_id, platform, token, token_hash, language, registration)
+VALUES ($1, $2, $3, $4::text, sha256(convert_to($4::text, 'UTF8')), $5,
+    gen_random_uuid())
 ON CONFLICT (owner_grn, device_id) DO UPDATE SET platform = excluded.platform, token = excluded.token,
-    language = excluded.language, registration = excluded.registration
+    token_hash = excluded.token_hash, language = excluded.language, registration = excluded.registration
 `
 
 type PutPushTokenParams struct {
@@ -1298,6 +1373,25 @@ func (q *Queries) SetApprovalParts(ctx context.Context, arg SetApprovalPartsPara
 	return err
 }
 
+const stillWaits = `-- name: StillWaits :one
+SELECT EXISTS (SELECT 1 FROM remote_envelopes
+    WHERE owner_grn = $1 AND recipient_id = $2 AND sender_id = ANY($3::bytea[])
+        AND (class = 'kept' OR ends_at IS NULL OR ends_at > now()))
+`
+
+type StillWaitsParams struct {
+	OwnerGrn string
+	DeviceID []byte
+	Senders  [][]byte
+}
+
+func (q *Queries) StillWaits(ctx context.Context, arg StillWaitsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, stillWaits, arg.OwnerGrn, arg.DeviceID, arg.Senders)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const sweepApprovals = `-- name: SweepApprovals :exec
 DELETE FROM remote_approvals WHERE owner_grn IN (
     SELECT a.owner_grn FROM remote_approvals a WHERE a.expires_at <= now() FOR UPDATE SKIP LOCKED)
@@ -1320,5 +1414,29 @@ WHERE (owner_grn, recipient_id, sender_id, class, number) IN (
 // leaves those another write holds, so that it waits for none.
 func (q *Queries) SweepEnvelopes(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, sweepEnvelopes)
+	return err
+}
+
+const takePushToken = `-- name: TakePushToken :exec
+UPDATE remote_push_tokens SET token = NULL, token_hash = NULL, registration = gen_random_uuid()
+WHERE platform = $1 AND token_hash = sha256(convert_to($2::text, 'UTF8'))
+    AND (owner_grn <> $3::text OR device_id <> $4::bytea)
+`
+
+type TakePushTokenParams struct {
+	Platform string
+	Token    string
+	OwnerGrn string
+	DeviceID []byte
+}
+
+// A token is one row's: the newest registration of it takes it.
+func (q *Queries) TakePushToken(ctx context.Context, arg TakePushTokenParams) error {
+	_, err := q.db.Exec(ctx, takePushToken,
+		arg.Platform,
+		arg.Token,
+		arg.OwnerGrn,
+		arg.DeviceID,
+	)
 	return err
 }
