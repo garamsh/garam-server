@@ -42,6 +42,8 @@ const SAME = new Set([
   "cowork.export.pdf",
   "cowork.export.html",
   "library.from.github",
+  // A character's name, as the desktop writes it.
+  "orgBots.lookCharacterLoa",
 ]);
 
 describe("the message catalogue", () => {

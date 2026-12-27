@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { setBotLook } from "@/features/orgs/actions";
+import { LocaleProvider } from "@/lib/messages/locale-context";
 
 import { BotLookSetting } from "../_components/bot-look-setting";
 
@@ -39,4 +40,19 @@ it("says a refusal and keeps what was chosen", async () => {
 
   expect(screen.getByRole("alert")).toHaveTextContent("No.");
   expect(screen.getByRole("radio", { name: "Rose" })).toBeChecked();
+});
+
+it("names the picker's rows and choices in Korean", async () => {
+  render(
+    <LocaleProvider locale="ko">
+      <BotLookSetting org="acme" bot="decl-1" grn="grn:acme/iam/bot/decl-1" />
+    </LocaleProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "모습 바꾸기" }));
+
+  for (const group of ["캐릭터", "색", "머리", "얼굴", "도구"])
+    expect(screen.getByRole("group", { name: group })).toBeInTheDocument();
+  for (const name of ["Loa", "검토", "안내", "남색", "안전모", "안경", "렌치"])
+    expect(screen.getByRole("radio", { name })).toBeInTheDocument();
+  expect(screen.getAllByRole("radio", { name: "없음" })).toHaveLength(3);
 });
