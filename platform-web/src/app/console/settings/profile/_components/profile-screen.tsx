@@ -9,6 +9,7 @@ import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { signOut } from "../../../_components/sign-out";
 import { SessionDevices } from "./session-devices";
 import { SignInWays } from "./sign-in-ways";
+import { usePhoto } from "./use-photo";
 
 async function rename(name: string) {
   const { error } = await renameMe(name);
@@ -29,6 +30,8 @@ export function ProfileScreen({
   methods,
   sessions,
   hasPassword,
+  photo,
+  photoUploads = false,
   closing,
 }: {
   name?: string;
@@ -41,9 +44,13 @@ export function ProfileScreen({
   /** Null where garam did not answer them. */
   sessions: Session[] | null;
   hasPassword: boolean;
+  /** The path of the person's photo, where they have one. */
+  photo?: string;
+  photoUploads?: boolean;
   closing: React.ReactNode;
 }) {
   const t = useTranslator();
+  const photoPort = usePhoto(photoUploads, photo);
   return (
     <ProfileSettings
       account={{
@@ -52,6 +59,7 @@ export function ProfileScreen({
         rename: name === undefined ? undefined : rename,
         organizations,
         signOut,
+        photo: photoPort,
       }}
       ways={
         ways !== null && (

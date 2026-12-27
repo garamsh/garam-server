@@ -91,6 +91,8 @@ export default async function ProfilePage({ searchParams }: Props) {
         methods={siteUrl(SIGN_IN_METHODS_PATH)}
         sessions={sessions}
         hasPassword={user?.hasPassword === true}
+        photo={user?.photo}
+        photoUploads={user?.photoUploads === true}
         closing={
           env.GARAM_ACCOUNT_DELETION
             ? sessions && (
