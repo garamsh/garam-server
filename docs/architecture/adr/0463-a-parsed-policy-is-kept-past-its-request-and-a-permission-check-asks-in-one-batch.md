@@ -28,11 +28,16 @@ sends several checks.
    as
    [ADR-0402](./0402-a-batch-of-questions-reads-an-organizations-policies-once-and-is-decided-several-at-a-time.md)
    has it, and role links, composed sets and decisions are not kept.
-2. What is kept is bounded by 2 MiB of policy text. Past it all are
-   dropped and parsed again.
+2. What is kept is bounded by an estimate of what the parses hold, not
+   by their text: 64 MiB, counting 150 bytes a token and 16 a byte of a
+   body. An organization whose active policies count past the bound is
+   not kept. Past the bound the organizations longest unread are
+   dropped, each whole.
 3. `checkPermissions` puts the pairs `Check` alone decides to the
    service in one `Evaluations` request, as probes. A pair a delegation
-   grant also decides is asked as it was.
+   grant also decides is asked as it was. An entry the service refused
+   fails the whole check, as a question asked alone does: it was not
+   decided.
 
 ## Consequences
 
@@ -40,15 +45,16 @@ sends several checks.
   policy deactivated, deleted or written again is never answered with
   what it parsed to earlier. ADR-0146's condition on a cache added later
   holds.
-- Each replica holds more memory: up to about 65 MiB where the text kept
-  is at its bound, and about 2 MiB for an organization of some 70
-  written policies.
-- One organization's writes past the bound make every organization's
-  policies be parsed again once.
+- Each replica holds more memory, measured with the kept parses at the
+  bound: 61 MiB of `1+1+…` guardrails of 4 KiB, the worst shape found
+  (295 MiB at 2 MiB of its text), 42 MiB of 65 B guardrails and 37 MiB
+  of 167 B guardrails.
+- An organization past the bound has its policies parsed by every
+  request, as before this decision, and costs no other its entries.
 - The pairs of one batch are decided on entities read at one moment.
 
 ## Signs the decision was wrong
 
 - The service's memory grows past what its deployment gives it.
-- The bound is dropped often enough that requests parse as much as they
-  did.
+- Organizations pass the bound, or drop one another often enough, that
+  requests parse as much as they did.

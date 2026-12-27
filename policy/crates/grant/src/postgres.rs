@@ -840,11 +840,15 @@ impl PolicyStore {
         .fetch_all(&self.pool)
         .await
         .map_err(Error::Store)?;
-        let mut policies = OrgPolicies::default();
+        let mut stored = Vec::with_capacity(rows.len());
         for row in rows {
             let grn: String = row.try_get("grn").map_err(Error::Store)?;
             let body: Json<Stored> = row.try_get("body").map_err(Error::Store)?;
-            match self.parsed.policy(org, &grn, body.0)? {
+            stored.push((grn, body.0));
+        }
+        let mut policies = OrgPolicies::default();
+        for policy in self.parsed.policies(org, stored)? {
+            match policy {
                 StoredPolicy::Link(link) => policies.links.push(link),
                 StoredPolicy::Guardrail(guardrail) => policies.guardrails.push(guardrail),
                 StoredPolicy::Permit(permit) => policies.permits.push(permit),
