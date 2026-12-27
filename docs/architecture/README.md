@@ -2951,7 +2951,7 @@ ADRs:
   spent, the CLI's refresh no longer spends a bound session, and a
   device's refresh token lapses 90 days after its last redemption or
   refresh; the session list names the device and its last use; amends
-  0362; accepted
+  0362; amended by 0458; accepted
 - [0372](./adr/0372-a-desktop-exchanges-its-key-bound-session-for-a-bots-token-by-a-bot-assertion-its-session-key-signed-and-garam-answers-the-records-owner-as-sub.md)
   — the issuer's token exchange takes an `actor_token`, a 60-second bot
   assertion the session's key signed that names the bot and the key to
@@ -3355,3 +3355,7 @@ ADRs:
   — `/console` opens the caller's only or last organization, and Home
   draws what waits for them, what the bots did and the documents that
   changed last, each left out when empty; amends 0358; accepted
+- [0458](./adr/0458-a-devices-spent-refresh-token-is-taken-once-more-within-a-minute.md)
+  — the refresh token a device's last refresh spent is taken once more
+  within a minute, by the same key and only while the next one is
+  unspent; amends 0370; accepted, built

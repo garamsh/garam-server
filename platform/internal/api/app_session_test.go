@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -291,6 +292,21 @@ func TestCreateAppSession_AGoogleAccountIsTheSameUserAsOnTheWeb(t *testing.T) {
 	held, err := f.signIns.Find(t.Context(), signIn)
 	require.NoError(t, err)
 	assert.Equal(t, first.User, held)
+}
+
+func TestCreateAppSession_AFailedWaitForANewAccountLeavesNoSession(t *testing.T) {
+	f := newAppFixture(t)
+	gate := &recordingGate{err: errors.New("the feed is unreachable")}
+	f.server.WithFeed(gate)
+	token := f.google.sign(t, f.claims(t, "g-1"))
+
+	rec := f.post(t, f.googleBody(token, true))
+	assert.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
+	assert.Empty(t, f.sessions.byID)
+
+	// The account was made, and the next try signs in to it.
+	gate.err = nil
+	f.session(t, f.post(t, f.googleBody(token, false)))
 }
 
 func TestCreateAppSession_AProviderWithoutAnAppClientIsNotFound(t *testing.T) {

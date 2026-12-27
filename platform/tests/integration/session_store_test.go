@@ -132,8 +132,8 @@ func TestSessionStore_ADevicesRefreshTokenBuysTheNextPairOnlyForItsKeyAndIsNotSp
 	require.NoError(t, err, "the refresh by the other key left the token unspent")
 	assert.Equal(t, "key-a-"+strings.Repeat("a", 37), refreshed.Key)
 
-	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", "key-a-"+strings.Repeat("a", 37), next)
-	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "a refresh token is spent once")
+	_, err = s.RefreshDevice(ctx, next.Refresh, "desktop", "key-a-"+strings.Repeat("a", 37), deviceTokens(t))
+	assert.NoError(t, err, "the next token buys the pair after it")
 }
 
 func TestSessionStore_ADeviceUnusedForNinetyDaysCannotRefresh(t *testing.T) {
@@ -219,31 +219,95 @@ func TestSessionStore_ADevicesRefreshTokenIsNotSpentForAnotherClient(t *testing.
 	assert.NoError(t, err, "the other client's attempt left the token unspent")
 }
 
-func TestSessionStore_TwoRefreshesOfOneDeviceTokenSucceedOnceAndFailOnce(t *testing.T) {
+// A device whose answer was lost holds the token it spent and no other.
+func TestSessionStore_ADevicesSpentRefreshTokenIsTakenOnceMoreWithinAMinute(t *testing.T) {
 	ctx := context.Background()
 	p, s, userGRN := deviceFixture(t)
 	key := "key-a-" + strings.Repeat("a", 37)
 	tokens, _ := openDevice(t, p, userGRN, key, "")
+	lost, again, after := deviceTokens(t), deviceTokens(t), deviceTokens(t)
+	_, err := s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, lost)
+	require.NoError(t, err)
 
-	errs := make(chan error, 2)
-	for range 2 {
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", "key-b-"+strings.Repeat("b", 37), again)
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "another key's retry")
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, again)
+	require.NoError(t, err)
+
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, after)
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "it is taken once more and no further")
+	_, err = s.RefreshDevice(ctx, lost.Refresh, "desktop", key, after)
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive, "the pair of the lost answer is dead")
+	_, err = s.Get(ctx, lost.Access)
+	assert.Error(t, err, "its access token too")
+	_, err = s.RefreshDevice(ctx, again.Refresh, "desktop", key, after)
+	assert.NoError(t, err)
+}
+
+func TestSessionStore_ADevicesSpentRefreshTokenIsDeadOnceTheNextOneIsSpent(t *testing.T) {
+	ctx := context.Background()
+	p, s, userGRN := deviceFixture(t)
+	key := "key-a-" + strings.Repeat("a", 37)
+	tokens, _ := openDevice(t, p, userGRN, key, "")
+	second, third := deviceTokens(t), deviceTokens(t)
+	_, err := s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, second)
+	require.NoError(t, err)
+	_, err = s.RefreshDevice(ctx, second.Refresh, "desktop", key, third)
+	require.NoError(t, err)
+
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, deviceTokens(t))
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive)
+}
+
+func TestSessionStore_ADevicesSpentRefreshTokenIsDeadAMinuteLater(t *testing.T) {
+	ctx := context.Background()
+	p, s, userGRN := deviceFixture(t)
+	key := "key-a-" + strings.Repeat("a", 37)
+	tokens, opened := openDevice(t, p, userGRN, key, "")
+	_, err := s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, deviceTokens(t))
+	require.NoError(t, err)
+	var left time.Duration
+	require.NoError(t, p.QueryRow(ctx,
+		`SELECT previous_refresh_until - now() FROM sessions WHERE id = $1`, opened.ID).Scan(&left))
+	assert.InDelta(t, time.Minute, left, float64(10*time.Second))
+
+	execSQL(t, p, `UPDATE sessions SET previous_refresh_until = now() - interval '1 second'`)
+	_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, deviceTokens(t))
+	assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive)
+}
+
+// The later of two refreshes of one token is a retry like any other.
+func TestSessionStore_TwoRefreshesOfOneDeviceTokenLeaveOnePairLive(t *testing.T) {
+	ctx := context.Background()
+	p, s, userGRN := deviceFixture(t)
+	key := "key-a-" + strings.Repeat("a", 37)
+	tokens, _ := openDevice(t, p, userGRN, key, "")
+	pairs := []authn.CLITokens{deviceTokens(t), deviceTokens(t)}
+
+	errs := make(chan error, len(pairs))
+	for _, next := range pairs {
 		go func() {
-			next, err := authn.NewDeviceTokens(time.Now())
-			if err == nil {
-				_, err = s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, next)
-			}
+			_, err := s.RefreshDevice(ctx, tokens.Refresh, "desktop", key, next)
 			errs <- err
 		}()
 	}
-	succeeded := 0
-	for range 2 {
-		if err := <-errs; err == nil {
-			succeeded++
-		} else {
-			assert.ErrorIs(t, err, authn.ErrRefreshTokenNotLive)
+	for range pairs {
+		require.NoError(t, <-errs)
+	}
+	live := 0
+	for _, pair := range pairs {
+		if _, err := s.Get(ctx, pair.Access); err == nil {
+			live++
 		}
 	}
-	assert.Equal(t, 1, succeeded, "one refresh token buys one pair")
+	assert.Equal(t, 1, live)
+}
+
+func deviceTokens(t *testing.T) authn.CLITokens {
+	t.Helper()
+	tokens, err := authn.NewDeviceTokens(time.Now())
+	require.NoError(t, err)
+	return tokens
 }
 
 // insertUnbound stores a CLI session no key is bound to, as a native
