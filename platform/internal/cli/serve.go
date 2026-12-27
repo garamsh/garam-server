@@ -307,6 +307,10 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
+	defaultEngine, err := bot.ParseEngine(envOr(envDefaultBotEngine, ""))
+	if err != nil {
+		return errorx.Wrap(err, string(envDefaultBotEngine))
+	}
 	own, err := ownHosts()
 	if err != nil {
 		return err
@@ -330,11 +334,12 @@ func serveAPI(cmd *cobra.Command) error {
 		decisions,
 		NewAuthorityService(pool, decisions),
 		api.Config{
-			SessionTTL:   ttl,
-			CookieSecure: cookieSecure,
-			TokenURL:     tokenURL,
-			OwnHosts:     own,
-			Deployments:  deployments,
+			SessionTTL:    ttl,
+			CookieSecure:  cookieSecure,
+			TokenURL:      tokenURL,
+			OwnHosts:      own,
+			Deployments:   deployments,
+			DefaultEngine: defaultEngine,
 			// The app store below, which WithApps takes too.
 			Installations: apps,
 			Connection:    connection,
@@ -487,7 +492,7 @@ func connectionService(pool *pgxpool.Pool, logger *slog.Logger) (*appconn.Servic
 	if err != nil {
 		return nil, errorx.Wrap(err, string(envConnectionProvidersFile))
 	}
-	cfg := appconn.Config{Providers: providers, Logger: logger}
+	cfg := appconn.Config{Providers: providers, Logger: logger, Switches: botrecordpg.New(pool)}
 	if key := envOr(envConnectionKeyFile, ""); key != "" {
 		sealer, err := ca.NewSealerFromKeyFile(key)
 		if err != nil {

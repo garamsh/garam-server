@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam/lib/grn"
 )
 
@@ -36,6 +37,12 @@ type DeclarationStore interface {
 	// ListDeclarations answers g's live declarations, in the order each
 	// was last written.
 	ListDeclarations(ctx context.Context, g grn.GRN) ([]Declaration, error)
+	// PlaceOfDeclaredBot answers the instance orgGRN's declared bot is
+	// on, or ErrDeclarationNotFound where orgGRN declares no such bot.
+	PlaceOfDeclaredBot(ctx context.Context, orgGRN, bot grn.GRN) (grn.GRN, error)
+	// SetDeclaredBotLook keeps how a declared bot is drawn, in place of
+	// any kept before (ADR-0438). It writes nothing of the declaration.
+	SetDeclaredBotLook(ctx context.Context, orgGRN, bot grn.GRN, look botlook.Look) error
 	// DeclarationPage answers the page after after, read in one
 	// snapshot of g's position, log and declarations, of at most size
 	// changes.

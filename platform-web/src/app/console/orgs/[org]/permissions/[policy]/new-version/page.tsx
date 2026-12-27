@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Banner } from "@garam/design/components/banner";
 import { Button } from "@garam/design/ui/button";
 import { getIamPolicy, getOrg, readPolicyNames } from "@/features/orgs";
+import { layOutPolicies } from "@/features/orgs/actions";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
@@ -42,7 +43,8 @@ function Unshown({
 
 /**
  * Writes the next version of a guardrail or a permit (ADR-0173). The
- * form starts from the text the policy decides by. A role link takes
+ * form starts from the text the policy decides by, laid out, which is
+ * no edit of it. A role link takes
  * no version, since a changed link is a new one, so its page says so
  * in place of a form. The server is asked on the organization whether
  * the caller may write, as the policy's own page asks, and only an
@@ -80,13 +82,16 @@ export default async function NewVersionPage({ params }: Params) {
   )?.body;
 
   if (policy.kind !== "role-link" && permissions.get("write") !== "denied") {
+    const stored = current?.kind === policy.kind ? current.text : "";
+    const [startingText] =
+      stored === "" ? [""] : await layOutPolicies(org, policy.kind, [stored]);
     return (
       <NewVersionForm
         org={org}
         policy={policy.id}
         name={policy.name}
         kind={policy.kind}
-        startingText={current?.kind === policy.kind ? current.text : ""}
+        startingText={startingText}
         names={await readPolicyNames(org, organization.data)}
       />
     );

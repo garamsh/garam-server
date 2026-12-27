@@ -7,13 +7,13 @@ import (
 	"github.com/garamsh/garam/lib/errorx"
 )
 
-// reasonOtherSite is the code a request refused for where it came from
+// ReasonOtherSite is the code a request refused for where it came from
 // carries.
-const reasonOtherSite = "other_site"
+const ReasonOtherSite = "other_site"
 
 // errOtherSite refuses a request a page of another site made.
 var errOtherSite = errorx.NewWithReason(errorx.KindPermissionDenied,
-	errorx.Reason{Code: reasonOtherSite}, "the request came from another site")
+	errorx.Reason{Code: ReasonOtherSite}, "the request came from another site")
 
 // crossSiteWrites are the routes a sender elsewhere posts to and that
 // read no session: the start of a sign-in, Apple's sign-in callback, the

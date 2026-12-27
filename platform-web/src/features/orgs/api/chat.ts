@@ -150,6 +150,7 @@ const ChatBotListParser = parserFor<components["schemas"]["ChatBotList"]>()(
             reportedBy: z.enum(["pc", "declaration"]),
           })
           .optional(),
+        look: z.custom<components["schemas"]["BotLook"]>().optional(),
         availability: z
           .object({
             status: z.enum(["True", "False", "Unknown"]),

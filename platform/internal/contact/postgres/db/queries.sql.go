@@ -81,9 +81,10 @@ func (q *Queries) HoldSeat(ctx context.Context, arg HoldSeatParams) (bool, error
 const listDeclaredBots = `-- name: ListDeclaredBots :many
 SELECT p.grn, p.name, coalesce(d.object #>> '{spec,persona,role}', '')::text AS role,
        coalesce(i.about, '')::text AS intro,
-       EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p.grn)::boolean AS stopped
+       EXISTS (SELECT 1 FROM bot_switch_offs s WHERE s.bot_grn = p.grn)::boolean AS stopped, l.look
 FROM placed_bots p JOIN bot_declarations d ON d.instance_grn = p.instance_grn AND d.id = p.id
     LEFT JOIN contact_intros i ON i.org_grn = p.org_grn AND i.entry_grn = p.grn
+    LEFT JOIN bot_looks l ON l.grn = p.grn
 WHERE p.org_grn = $1::text AND ($2::boolean OR p.id = ANY($3::text[]))
 `
 
@@ -99,6 +100,7 @@ type ListDeclaredBotsRow struct {
 	Role    string
 	Intro   string
 	Stopped bool
+	Look    []byte
 }
 
 // The bots declared on the organization's clusters, each with the role
@@ -119,6 +121,7 @@ func (q *Queries) ListDeclaredBots(ctx context.Context, arg ListDeclaredBotsPara
 			&i.Role,
 			&i.Intro,
 			&i.Stopped,
+			&i.Look,
 		); err != nil {
 			return nil, err
 		}
@@ -190,7 +193,7 @@ func (q *Queries) ListExchanged(ctx context.Context, arg ListExchangedParams) ([
 const listMembersBots = `-- name: ListMembersBots :many
 SELECT b.grn, coalesce(b.seat_grn, '')::text AS seat_grn, b.name, b.owner_grn, u.nickname AS owner_name, coalesce(i.about, '')::text AS intro, b.job,
        coalesce(t.by_member, true)::boolean AS by_member,
-       (m.suspended_at IS NOT NULL OR s.bot_grn IS NOT NULL)::boolean AS stopped
+       (m.suspended_at IS NOT NULL OR s.bot_grn IS NOT NULL)::boolean AS stopped, b.look
 FROM registered_bots b
     JOIN users u ON u.grn = b.owner_grn
     LEFT JOIN org_members m ON m.org_grn = b.org_grn AND m.user_grn = b.owner_grn
@@ -218,6 +221,7 @@ type ListMembersBotsRow struct {
 	Job       string
 	ByMember  bool
 	Stopped   bool
+	Look      []byte
 }
 
 // The bots members registered, each at its seat with the member who
@@ -248,6 +252,7 @@ func (q *Queries) ListMembersBots(ctx context.Context, arg ListMembersBotsParams
 			&i.Job,
 			&i.ByMember,
 			&i.Stopped,
+			&i.Look,
 		); err != nil {
 			return nil, err
 		}

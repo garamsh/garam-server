@@ -3,7 +3,9 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import type { FaceStatus } from "@/features/orgs";
+import { holdLooks } from "@/hooks/use-held-look";
 import { useTranslator } from "@/lib/messages/locale-context";
+import type { AnsweredLook } from "@garam/design/lib/bot-look";
 
 export const STATUS_MS = 30_000;
 /** How long a status that is not read again is still shown (ADR-0398). */
@@ -13,6 +15,8 @@ type Answered = {
   who: Record<string, FaceStatus>;
   /** Why a cluster's bot stands so, by GRN. */
   why: Record<string, string>;
+  /** The look chosen for a cluster's bot, by GRN. */
+  looks?: Record<string, AnsweredLook>;
 };
 type Read = Answered & { at: number };
 
@@ -58,6 +62,7 @@ async function ask(org: string) {
     const answered = await readStatuses(org);
     if (answered) {
       keep({ ...reads, [org]: { at: Date.now(), ...answered } });
+      if (answered.looks) holdLooks(answered.looks);
       window.setTimeout(expire, STALE_MS);
     }
   } catch {

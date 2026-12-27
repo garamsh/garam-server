@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/garamsh/garam-server/platform/internal/botlook"
 	"github.com/garamsh/garam-server/platform/internal/naming"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -100,6 +101,8 @@ type Entry struct {
 	// Stopped says nothing is sent to it: it is switched off, or it or
 	// its owner is suspended.
 	Stopped bool
+	// Look is how a bot is drawn, none where nobody chose.
+	Look botlook.Look
 }
 
 // InSeat reports whether e is a seat, with a member's bot in it or none.

@@ -23,6 +23,12 @@ var (
 type hosting struct {
 	hosts map[grn.GRN]bool
 	asked []policydecision.Question
+	// off names the bots switched off.
+	off map[grn.GRN]bool
+}
+
+func (h *hosting) SwitchedOff(_ context.Context, _, bot grn.GRN) (bool, error) {
+	return h.off[bot], nil
 }
 
 func (h *hosting) Evaluate(_ context.Context, q policydecision.Question) (policydecision.Decision, error) {

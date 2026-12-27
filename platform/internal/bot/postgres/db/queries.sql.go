@@ -329,6 +329,23 @@ func (q *Queries) GetDeclarationPosition(ctx context.Context, grn string) (GetDe
 	return i, err
 }
 
+const getDeclaredBotPlace = `-- name: GetDeclaredBotPlace :one
+SELECT instance_grn::text FROM placed_bots WHERE org_grn = $1::text AND grn = $2::text
+`
+
+type GetDeclaredBotPlaceParams struct {
+	OrgGrn string
+	Grn    string
+}
+
+// The instance a declared bot of the organization is on.
+func (q *Queries) GetDeclaredBotPlace(ctx context.Context, arg GetDeclaredBotPlaceParams) (string, error) {
+	row := q.db.QueryRow(ctx, getDeclaredBotPlace, arg.OrgGrn, arg.Grn)
+	var instance_grn string
+	err := row.Scan(&instance_grn)
+	return instance_grn, err
+}
+
 const getInstanceTrustPolicy = `-- name: GetInstanceTrustPolicy :one
 SELECT p.policy
 FROM instances i
@@ -1098,6 +1115,22 @@ type PurgeDeclarationChangesParams struct {
 // in time order, so what goes is a prefix of its log.
 func (q *Queries) PurgeDeclarationChanges(ctx context.Context, arg PurgeDeclarationChangesParams) error {
 	_, err := q.db.Exec(ctx, purgeDeclarationChanges, arg.InstanceGrn, arg.Before)
+	return err
+}
+
+const putDeclaredBotLook = `-- name: PutDeclaredBotLook :exec
+INSERT INTO bot_looks (grn, org_grn, look) VALUES ($1, $2, $3)
+ON CONFLICT (grn) DO UPDATE SET look = EXCLUDED.look
+`
+
+type PutDeclaredBotLookParams struct {
+	Grn    string
+	OrgGrn string
+	Look   []byte
+}
+
+func (q *Queries) PutDeclaredBotLook(ctx context.Context, arg PutDeclaredBotLookParams) error {
+	_, err := q.db.Exec(ctx, putDeclaredBotLook, arg.Grn, arg.OrgGrn, arg.Look)
 	return err
 }
 

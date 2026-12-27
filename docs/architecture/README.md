@@ -287,7 +287,10 @@ on hosted runners.
   one, or a root file or one in no module changed
   (`tooling/ci/affected.sh`, over the table `tooling/ci/modules`). A
   file under `docs/` selects only the gate of a module with a string
-  naming it or its folder. A change to test files alone reaches no
+  naming it or its folder. `pnpm-lock.yaml` selects every module but
+  runs no suite of a module with a `go.mod`, since no Go build reads
+  it: those suites run where something else in the change selects the
+  module. A change to test files alone reaches no
   dependent: a unit test selects its module's gate, and a suite's file
   its module. A `reads` line of the table narrows an edge to the paths
   one module reads of another, for a change to the latter's Go files
@@ -3286,3 +3289,15 @@ ADRs:
   `iam:org.update` with the organization's permits left out, so a permit
   of `iam:org.invite` reaches members alone; supersedes 0241 in part;
   accepted, built
+- [0437](./adr/0437-the-engine-a-new-bot-is-made-with-is-the-servers-setting-and-is-written-into-its-declaration.md)
+  — the engine a new bot is made with is one server setting, written into
+  a declaration that names none and answered beside the model routes;
+  accepted, built
+- [0438](./adr/0438-a-declared-bots-look-is-kept-beside-its-declaration-and-set-by-whoever-may-place-it.md)
+  — the look of a bot an organization declares is kept by garam and is no
+  part of its declaration; setting it asks `iam:bot.place` on the bot's
+  instance; accepted, built
+- [0440](./adr/0440-the-browser-keeps-only-a-persons-unsaved-writing-on-a-cowork-page-sealed-under-a-key-the-server-gives-that-person-alone.md)
+  — a browser keeps only a person's unsaved writing on a page, sealed
+  under a key the server gives that person alone, for seven days at
+  most; accepted, not built

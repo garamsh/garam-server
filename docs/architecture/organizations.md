@@ -337,7 +337,11 @@ each, one line of at most 200 characters, none of them unseen:
 `putContactIntro` writes a person's own, a declared bot's for who may
 configure it and a member's bot's for who may register one with the
 organization, and `updateGroup` a team's. It goes with what it is of. A
-declared bot is introduced by its role until somebody writes one. No
+declared bot is introduced by its role until somebody writes one. How
+a declared bot is drawn is kept beside its declaration in `bot_looks`,
+set by `setDeclaredBotLook` for who may place it, and answered with the
+bot among the contacts and the chats
+([ADR-0438](./adr/0438-a-declared-bots-look-is-kept-beside-its-declaration-and-set-by-whoever-may-place-it.md)). No
 bot's token writes any. An email address is never answered as a name. A
 member's bot is answered as its seat, `grn:<org>/iam/seat/<id>`, read
 from `bot_seats`, so the next bot of a seat is at the same address, and
@@ -607,6 +611,10 @@ page nothing narrows, and that what a page says is sealed
   plaintext: views, search, backlinks, 받은 일 and 내 일정 open the
   pages the caller may read and decide in memory. A pending wake's
   page and minute are the only time kept in plaintext.
+- A browser is to keep a member's unsaved writing sealed under a draft
+  key of that member's own, held by the server under the space key and
+  gone with the membership
+  ([ADR-0440](./adr/0440-the-browser-keeps-only-a-persons-unsaved-writing-on-a-cowork-page-sealed-under-a-key-the-server-gives-that-person-alone.md); not built).
 - A page is an `Iam::Document`. Shares name view, comment, edit or
   manage for a person, a bot or a team; "only those listed" is a
   forbid on the page and those under it; no page is left without a

@@ -14,6 +14,12 @@
 # module. A `reads` line of the table narrows an edge further. What
 # cannot be placed as one of these takes every edge.
 #
+# pnpm-lock.yaml is a root file, so it selects every module; but no Go
+# build reads it, so it runs no suite of a module with a go.mod. Such a
+# module's suites run where something else in the change selects it.
+# What a module's gate builds from the lockfile, as the platform's
+# check-gen does the Yjs bundle, the gate still checks.
+#
 # Usage: tooling/ci/affected.sh <base>, from the repository root. The
 # change is everything between the merge base of <base> and HEAD and the
 # working tree, so a local run counts what is not committed yet.
@@ -228,6 +234,9 @@ READS
 # loose those of them with a file that is not Go, which no `reads` line
 # narrows.
 spread='' loose=''
+# locked is set where pnpm-lock.yaml changed, and unlocked then holds
+# the modules selected without it.
+locked='' unlocked=''
 
 if test -n "${AFFECTED_EVERY:-}"; then
 	for m in $modules; do select_module "$m" "$AFFECTED_EVERY"; done
@@ -241,6 +250,7 @@ else
 	for f in $files; do
 		case $f in
 		docs/*) outside="$outside $f"; select_readers "$f"; continue ;;
+		pnpm-lock.yaml) locked=1; continue ;;
 		esac
 		if root_file "$f"; then
 			built=1
@@ -285,6 +295,12 @@ else
 		done
 		test -n "$added" || break
 	done
+
+	if test -n "$locked"; then
+		built=1
+		unlocked="$selected"
+		for m in $modules; do select_module "$m" "root file pnpm-lock.yaml"; done
+	fi
 fi
 
 # A module selected whole needs no line for its gate.
@@ -309,6 +325,11 @@ for m in $modules; do
 		esac
 	fi
 	is_selected "$m" && grep -q '^suites:' "$m/Makefile" || continue
+	if test -n "$locked" && test -f "$m/go.mod" \
+		&& ! printf '%s\n' "$unlocked" | cut -f1 | grep -qxF "$m"; then
+		echo "affected: no suite of $m: of what changed only pnpm-lock.yaml reaches it, and no Go build reads that"
+		continue
+	fi
 	parts="$(make -s --no-print-directory -C "$m" suites-parts)" || fail "make -C $m suites-parts failed"
 	test -n "$parts" || fail "make -C $m suites-parts named no target"
 	while read -r target stack; do

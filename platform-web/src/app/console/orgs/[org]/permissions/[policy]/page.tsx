@@ -9,6 +9,7 @@ import {
   lookupOrgMembers,
   personNames,
 } from "@/features/orgs";
+import { layOutPolicies } from "@/features/orgs/actions";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
@@ -106,6 +107,13 @@ export default async function PolicyPage({ params }: Params) {
   const defaultVersion = versions.find(
     (version) => version.version === policy.defaultVersion,
   );
+  let definition = defaultVersion?.body;
+  if (definition !== undefined && definition.kind !== "role-link") {
+    const [text] = await layOutPolicies(org, definition.kind, [
+      definition.text,
+    ]);
+    definition = { kind: definition.kind, text };
+  }
 
   return (
     <OutcomeProvider>
@@ -155,14 +163,14 @@ export default async function PolicyPage({ params }: Params) {
             value: "definition",
             label: t("permissions.page.definition"),
             content:
-              defaultVersion === undefined ? (
+              definition === undefined ? (
                 <p className="text-muted-foreground">
                   {t("permissions.page.missingDefault", {
                     version: policy.defaultVersion,
                   })}
                 </p>
               ) : (
-                <PolicyBody body={defaultVersion.body} />
+                <PolicyBody body={definition} />
               ),
           },
           {
@@ -182,6 +190,7 @@ export default async function PolicyPage({ params }: Params) {
                   context={{
                     org,
                     policy: policy.id,
+                    kind: policy.kind,
                     defaultVersion: policy.defaultVersion,
                     defaultBody: defaultVersion?.body,
                     active,
