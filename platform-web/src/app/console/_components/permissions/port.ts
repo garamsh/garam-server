@@ -13,7 +13,9 @@ import {
   readRuleNames,
   readRules,
   removeRule,
+  renameRule,
   saveRuleVersion,
+  stopRule,
   tryPolicy,
   type PermissionAnswer,
 } from "@/features/orgs/actions";
@@ -44,6 +46,9 @@ export const permissionsPort: PermissionsPort = {
   remove: async (org, rule) => {
     await taken(removeRule(org, rule));
   },
+  stop: async (org, rule) => {
+    await taken(stopRule(org, rule));
+  },
   activate: async (org, rule) => {
     await taken(activateRule(org, rule));
   },
@@ -70,6 +75,25 @@ export const ruleWrites = {
     rule: string,
     draft: Parameters<typeof saveRuleVersion>[2],
   ) => taken(saveRuleVersion(org, rule, draft)),
+  /** Writes what an edit changed: the name, a new version, or both. */
+  edit: async (
+    org: string,
+    rule: string,
+    before: { name: string; text: string },
+    draft: Parameters<typeof saveRuleVersion>[2] & { name: string },
+  ) => {
+    if (draft.name !== before.name) {
+      await taken(renameRule(org, rule, draft.name));
+    }
+    if (draft.text !== before.text) {
+      await taken(
+        saveRuleVersion(org, rule, {
+          effect: draft.effect,
+          text: draft.text,
+        }),
+      );
+    }
+  },
 };
 
 const LABEL = {

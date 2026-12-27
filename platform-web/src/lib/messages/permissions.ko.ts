@@ -185,6 +185,10 @@ export const permissionsKo: Record<keyof typeof permissionsEn, string> = {
   "permissions.rules.view.activate.title": "이 초안을 적용할까요?",
   "permissions.rules.view.activate.body":
     "지금부터 이 규칙이 조직에 적용됩니다.",
+  "permissions.rules.view.stop": "사용 중지",
+  "permissions.rules.view.stop.title": "이 규칙의 사용을 중지할까요?",
+  "permissions.rules.view.stop.body":
+    "초안이 되고, 다시 적용할 때까지 결정에 쓰이지 않습니다.",
   "permissions.rules.view.delete.title": "{name}을(를) 삭제할까요?",
   "permissions.rules.view.current": "현재 버전",
   "permissions.rules.view.currentValue": "v{version}, {author}",
