@@ -50,7 +50,10 @@ test("changes language by one link and keeps it from page to page", async ({
     "href",
     "/en",
   );
-  await page.getByRole("link", { name: "내려받기" }).click();
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "내려받기" })
+    .click();
   await expect(page).toHaveURL(/\/ko\/download$/);
   await expect(page.getByRole("link", { name: "English" })).toHaveAttribute(
     "href",
