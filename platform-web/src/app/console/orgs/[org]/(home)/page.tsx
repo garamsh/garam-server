@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { getOrg } from "@/features/orgs";
@@ -10,8 +11,8 @@ import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { coworkHref } from "../../../_components/cowork/links";
 import { orgHref } from "../../../_components/navigation";
 import { PageHeader } from "../../../_components/page-header";
-import { readHome } from "./_components/read-home";
-import { ChatWhenNothing, Counts, Section } from "./_components/sections";
+import { holdsNothing, readHome } from "./_components/read-home";
+import { Counts, Section } from "./_components/sections";
 
 type Params = { params: Promise<{ org: string }> };
 
@@ -26,8 +27,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
  * its bots did and the documents that changed last, each opening the
  * thing. The three groups are read side by side and each is drawn when
  * its own reads answer. A group with nothing in it is left out, and
- * with nothing in any the organization opens on Chat. The organization
- * is read for itself, so one the caller cannot read answers 404
+ * with nothing in any the organization opens on Chat. That is settled
+ * before anything is drawn: a redirect thrown from a part that streams
+ * after the page has begun reaches the browser as a second load of the
+ * whole document, under whoever had started to use the first. So no
+ * loading boundary stands over this route either. The organization is
+ * read for itself, so one the caller cannot read answers 404
  * (ADR-0011).
  */
 export default async function HomePage({ params }: Params) {
@@ -46,6 +51,10 @@ export default async function HomePage({ params }: Params) {
         <ApiUnreachable subject={t("home.subject")} />
       </div>
     );
+  }
+
+  if (org.status === "ok" && (await holdsNothing(reads))) {
+    redirect(orgHref(slug, "chat"));
   }
 
   return (
@@ -91,9 +100,6 @@ export default async function HomePage({ params }: Params) {
           />
         </Suspense>
       </div>
-      <Suspense>
-        <ChatWhenNothing org={slug} reads={reads} />
-      </Suspense>
     </div>
   );
 }

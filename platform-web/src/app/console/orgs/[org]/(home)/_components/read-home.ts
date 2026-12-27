@@ -118,6 +118,24 @@ export function readHome(org: string, locale: Locale, timeZone: string) {
   };
 }
 
+/**
+ * Whether Home has nothing to draw. It answers as soon as one group
+ * holds a row or went unanswered, and otherwise once every group has
+ * answered, so a slow group holds the screen back only while no other
+ * has anything on it.
+ */
+export function holdsNothing(reads: HomeReads): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const looked = [reads.turn, reads.said, reads.documents].map(
+      async (group) => {
+        const { rows, failed } = await group;
+        if (rows.length > 0 || failed) resolve(false);
+      },
+    );
+    Promise.all(looked).then(() => resolve(true), reject);
+  });
+}
+
 /** A page's `when`, as the server keeps a date. */
 const When = z.object({ start: z.string(), end: z.string().optional() });
 
