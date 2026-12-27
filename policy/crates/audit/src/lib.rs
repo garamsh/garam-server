@@ -21,4 +21,4 @@ pub use error::Error;
 pub use queue::Counts;
 pub use read::{Kind, Page, RETENTION_DAYS, Record, Trialled};
 pub use trial::{MAX_LIVE_TRIALS, Trial, Tried};
-pub use write::{Origin, Outcome, Write, Written, record_write};
+pub use write::{NAME_MAX, Origin, Outcome, Write, Written, record_write};

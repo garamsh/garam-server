@@ -807,6 +807,11 @@ message AuditRecord {
   // and resource are what was asked about, whose outcome is `tried` and
   // whose policy_ids hold the policy the text would have replaced.
   AuditTrial trial = 16;
+  // name_from and name_to are the names a rename moved a policy between,
+  // set on a `renamed` record alone. name_from is cut at 100 characters,
+  // and both are empty on a rename recorded before they were kept.
+  string name_from = 17;
+  string name_to = 18;
 }
 
 // AuditTrial is who tried and what was decided.
