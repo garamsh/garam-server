@@ -1,4 +1,4 @@
-import type { IamPolicyKind } from "@/features/orgs";
+import type { IamPolicyKind } from "./policies";
 import { checkPermissions } from "@/lib/permission-check";
 
 /**

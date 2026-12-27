@@ -1,0 +1,98 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { GaramApiError } from "@/lib/garam";
+
+const mocks = vi.hoisted(() => ({
+  listIamPolicies: vi.fn(),
+  getIamPolicy: vi.fn(),
+  fetch: vi.fn(),
+  revalidatePath: vi.fn(),
+  checkPermissions: vi.fn(),
+  creatableKinds: vi.fn(),
+}));
+
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock("@/lib/locale-server", () => ({ readLocale: async () => "en" }));
+vi.mock("@/lib/garam", async (original) => ({
+  ...(await original<typeof import("@/lib/garam")>()),
+  garamFetchAuthenticated: mocks.fetch,
+}));
+vi.mock("@/lib/permission-check", () => ({
+  checkPermissions: mocks.checkPermissions,
+}));
+vi.mock("../policy-actions", async (original) => ({
+  ...(await original<typeof import("../policy-actions")>()),
+  creatableKinds: mocks.creatableKinds,
+}));
+vi.mock("../policies", async (original) => ({
+  ...(await original<typeof import("../policies")>()),
+  listIamPolicies: mocks.listIamPolicies,
+  getIamPolicy: mocks.getIamPolicy,
+}));
+vi.mock("../orgs", async (original) => ({
+  ...(await original<typeof import("../orgs")>()),
+  getOrg: async () => ({ status: "ok", data: {} }),
+  lookupOrgMembers: async () => ({ status: "ok", data: [] }),
+}));
+vi.mock("../policy-names", () => ({
+  readPolicyNames: async () => ({
+    org: { grn: "grn:root/iam/org/acme", name: "Acme" },
+    members: [],
+    teams: [],
+    bots: [],
+    projects: [],
+  }),
+}));
+
+const { readRules, readRule, removeRule } = await import("../permission-port");
+
+const policy = (managedBy?: string) => ({
+  id: "p-1",
+  name: "Rule",
+  kind: "guardrail",
+  status: "draft",
+  managedBy,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.checkPermissions.mockResolvedValue(new Map());
+  mocks.creatableKinds.mockResolvedValue([]);
+});
+
+describe("the permissions port", () => {
+  it("says a refused list as a refusal, not as an empty one", async () => {
+    mocks.listIamPolicies.mockResolvedValue({ status: "forbidden" });
+    expect(await readRules("acme")).toEqual({
+      ok: false,
+      message: "You do not have permission to do this.",
+    });
+  });
+
+  it("says a refused rule as a refusal", async () => {
+    mocks.getIamPolicy.mockResolvedValue({ status: "forbidden" });
+    expect(await readRule("acme", "p-1")).toEqual({
+      ok: false,
+      message: "You do not have permission to do this.",
+    });
+  });
+
+  it("offers no removal of a rule something else wrote", async () => {
+    mocks.listIamPolicies.mockResolvedValue({
+      status: "ok",
+      data: [policy("documents"), policy()],
+    });
+    const read = await readRules("acme");
+    expect(read.ok && read.data.items.map((one) => one.removable)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it("answers what the server refuses with words, and changes nothing", async () => {
+    mocks.fetch.mockRejectedValue(new GaramApiError(409, "moved"));
+    const removed = await removeRule("acme", "p-1");
+    expect(removed.ok).toBe(false);
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+});

@@ -77,11 +77,6 @@ const ROUTES = [
     () => ConnectorsPage(withSearch),
     "this organization's clusters",
   ],
-  [
-    "permissions",
-    () => PermissionsPage(params),
-    "this organization's policies",
-  ],
   ["audit", () => AuditPage(withSearch), "this organization's audit records"],
   ["skills", () => SkillsScreen({ org: "acme" }), "the organization's skills"],
 ] as const;
@@ -100,6 +95,18 @@ describe("the organization's screens, opened by a member", () => {
       expect(screen.queryByRole("table")).toBeNull();
     },
   );
+
+  // The rules are read by the screen, after the page has answered.
+  it("says why a member's /permissions lists no rules", async () => {
+    asMember();
+
+    await render(PermissionsPage(params));
+
+    expect(
+      await screen.findByText(/You do not have permission to do this/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
 
   it("offers a member /settings with neither the rename nor the delete", async () => {
     server.use(
@@ -143,6 +150,8 @@ describe("the organization's screens, opened by a member", () => {
     expect(listed.sort()).toEqual(
       [
         ...ROUTES.map(([segment]) => segment),
+        // Read by its screen after the page answers; asserted below.
+        "permissions",
         // Every member's.
         "products",
         "settings",
