@@ -38,6 +38,11 @@ function ruleRow(page: Page, name: string): Locator {
   });
 }
 
+/** How the list names the role the owner of the organization holds. */
+function ownersRule(seed: Seed): string {
+  return `${seed.nickname}'s role`;
+}
+
 /** The editor's text, not the panel that holds it. */
 function code(page: Page): Locator {
   return page.getByRole("textbox", { name: "Rule code" });
@@ -140,7 +145,7 @@ test.describe("permissions", () => {
     await expect(row).toContainText("Added by hand");
     await expect(ruleRow(page, "Engineering admins")).toContainText("Allow");
     // The platform's own rules stand in the same table.
-    await expect(ruleRow(page, "role link owner")).toBeVisible();
+    await expect(ruleRow(page, ownersRule(signedIn))).toBeVisible();
 
     await clickToOpen(
       page.getByRole("button", {
@@ -308,7 +313,7 @@ test.describe("permissions", () => {
     // Nothing is stored, and the access log says it was a trial.
     await page.goto(`${org}/permissions`);
     // The control: the list is read, and holds the owner's role link.
-    await expect(ruleRow(page, "role link owner")).toBeVisible();
+    await expect(ruleRow(page, ownersRule(signedIn))).toBeVisible();
     await expect(
       // A rule saved from the editor would stand here as a draft.
       page.getByRole("row").filter({ hasText: "Draft" }),
@@ -357,7 +362,7 @@ test.describe("permissions", () => {
     );
     // The control: the list is read, and holds the owner's role link
     // an organization is created with.
-    await expect(ruleRow(page, "role link owner")).toBeVisible();
+    await expect(ruleRow(page, ownersRule(signedIn))).toBeVisible();
     await expect(ruleRow(page, "Deny project deletion")).toHaveCount(0);
   });
 

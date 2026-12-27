@@ -531,3 +531,60 @@ describe("deleting the account", () => {
     ).resolves.toEqual({ status: "held" });
   });
 });
+
+describe("the organizations", () => {
+  const listed = () => screen.getByRole("region", { name: "Organizations" });
+
+  function orgs() {
+    server.use(
+      http.get(`${API_URL}/v1/orgs`, () =>
+        HttpResponse.json({
+          organizations: (["owner", "member"] as const).map((role) => ({
+            grn: `grn:root/iam/org/${role}-co`,
+            name: `${role}-co`,
+            role,
+            createdAt: "2026-01-01T00:00:00Z",
+          })),
+        }),
+      ),
+    );
+  }
+
+  it("says each role and offers leaving where the person owns none", async () => {
+    orgs();
+    await renderProfile();
+
+    expect(listed()).toHaveTextContent("Owner");
+    expect(listed()).toHaveTextContent("Member");
+    expect(
+      within(listed()).queryByRole("button", { name: "Leave owner-co" }),
+    ).toBeNull();
+    expect(
+      within(listed()).getByRole("button", { name: "Leave member-co" }),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves after a confirmation, and says why it could not", async () => {
+    orgs();
+    const left: string[] = [];
+    server.use(
+      http.post(`${API_URL}/v1/orgs/:org/leave`, ({ params }) => {
+        left.push(String(params.org));
+        return problem(409, "conflict", "last owner");
+      }),
+    );
+    const user = userEvent.setup();
+    await renderProfile();
+    const leave = () =>
+      within(listed()).getByRole("button", { name: "Leave member-co" });
+
+    await user.click(leave());
+    expect(left).toEqual([]);
+    await user.click(leave());
+
+    await vi.waitFor(() => expect(left).toEqual(["member-co"]));
+    expect(
+      await within(listed()).findByRole("alert"),
+    ).not.toBeEmptyDOMElement();
+  });
+});

@@ -15,7 +15,7 @@ import type { components } from "@garam/platform-sdk-ts/api";
 import { garamFetchAuthenticated } from "@/lib/garam";
 import { slugFromGrn } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
-import { translator, type MessageKey } from "@/lib/messages";
+import { translator } from "@/lib/messages";
 import { checkPermissions } from "@/lib/permission-check";
 
 import { isPerson, personNames } from "../person-name";
@@ -36,6 +36,13 @@ import {
   type IamPolicyBody,
   type IamPolicyKind,
 } from "./policies";
+import {
+  namedIn,
+  ROLE_WORDS,
+  ruleName,
+  ruleTerms,
+  type Named,
+} from "./rule-name";
 
 export type { PermissionAnswer };
 
@@ -49,13 +56,6 @@ const KIND_OF = { allow: "permit", block: "guardrail" } as const;
 
 const effectOf = (kind: IamPolicyKind): Effect =>
   kind === "guardrail" ? "block" : "allow";
-
-const ROLE_WORDS: Record<string, MessageKey> = {
-  owner: "permissions.link.role.owner",
-  admin: "permissions.link.role.admin",
-  member: "permissions.link.role.member",
-  worker: "permissions.link.role.worker",
-};
 
 const policiesPath = (org: string) => `/orgs/${orgPath(org)}/iam-policies`;
 
@@ -88,10 +88,18 @@ async function writes(org: string) {
 function ruleOf(
   policy: IamPolicy,
   may: Awaited<ReturnType<typeof writes>>,
+  named: Named,
 ): Rule {
   return {
     id: policy.id,
-    name: policy.name,
+    name: ruleName(policy, named),
+    terms: ruleTerms(policy, named),
+    changed: policy.updatedAt
+      ? {
+          at: policy.updatedAt,
+          by: policy.updatedBy ? named.person(policy.updatedBy) : undefined,
+        }
+      : undefined,
     effect: effectOf(policy.kind),
     draft: policy.status === "draft",
     origin: policy.managedBy,
@@ -112,15 +120,18 @@ export async function readRules(
   org: string,
 ): Promise<PermissionAnswer<{ items: Rule[]; mayCreate: boolean }>> {
   return answer(async () => {
-    const [read, may, creatable] = await Promise.all([
+    const t = translator(await readLocale());
+    const [read, may, creatable, members] = await Promise.all([
       listIamPolicies(org),
       writes(org),
       creatableKinds(org),
+      lookupOrgMembers(org),
     ]);
     // Said as a refusal, never shown as an empty list.
     if (read.status !== "ok") throw new UnreadError(read.status);
+    const named = await namedIn(t, org, members, read.data);
     return {
-      items: read.data.map((policy) => ruleOf(policy, may)),
+      items: read.data.map((policy) => ruleOf(policy, may, named)),
       mayCreate: creatable.length > 0,
     };
   });
@@ -190,8 +201,13 @@ export async function readRule(
         : texts;
 
     const authors = personNames(t, members);
+    // Only the name is shown here, which no text takes part in.
+    const linked = {
+      ...policy,
+      body: current?.kind === "role-link" ? current : undefined,
+    };
     return {
-      rule: ruleOf(policy, may),
+      rule: ruleOf(linked, may, await namedIn(t, org, members, [linked])),
       current: policy.defaultVersion,
       versions: versions.map((one, at) => {
         const inUse = one.version === policy.defaultVersion;

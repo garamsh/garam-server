@@ -20,7 +20,7 @@ import {
   type PermissionAnswer,
 } from "@/features/orgs/actions";
 import type { MessageKey } from "@/lib/messages";
-import { useTranslator } from "@/lib/messages/locale-context";
+import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
 /** The data of an answer, or its refusal thrown as words. */
 export async function taken<T>(
@@ -105,8 +105,10 @@ const LABEL = {
 /** The words of the permissions screens, in the console's catalogue. */
 export function usePermissionsEnv(): PermissionsEnv {
   const translate = useTranslator();
+  const locale = useLocale();
   return useMemo(
     () => ({
+      locale,
       t: (word, values) =>
         translate(`permissions.${word}` as MessageKey, values),
       // An identifier no word is written for is said as it is.
@@ -120,6 +122,6 @@ export function usePermissionsEnv(): PermissionsEnv {
           ? error.message
           : translate("permissions.why.unreachable"),
     }),
-    [translate],
+    [translate, locale],
   );
 }

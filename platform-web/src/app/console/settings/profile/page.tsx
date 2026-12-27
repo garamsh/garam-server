@@ -13,6 +13,7 @@ import {
 } from "@/features/auth";
 import { listOrgs } from "@/features/orgs";
 import { GaramUnreachableError } from "@/lib/garam";
+import { slugFromGrn } from "@/lib/grn";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
 import { signInAgainPath } from "@/lib/sign-in-path";
@@ -85,7 +86,12 @@ export default async function ProfilePage({ searchParams }: Props) {
     <SettingsScreen>
       <ProfileScreen
         name={user?.nickname}
-        organizations={list?.map((org) => ({ id: org.grn, name: org.name }))}
+        organizations={list?.map((org) => ({
+          // The switcher tints by the slug.
+          id: slugFromGrn(org.grn),
+          name: org.name,
+          role: org.role,
+        }))}
         ways={ways}
         providers={providers}
         methods={siteUrl(SIGN_IN_METHODS_PATH)}

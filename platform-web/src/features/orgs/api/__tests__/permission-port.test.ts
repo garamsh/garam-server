@@ -35,6 +35,9 @@ vi.mock("../orgs", async (original) => ({
   lookupOrgMembers: async () => ({ status: "ok", data: [] }),
 }));
 vi.mock("../policy-names", () => ({
+  orgBots: async () => ({
+    bots: [{ grn: "grn:root/iam/org/acme/bot/jin", name: "jin" }],
+  }),
   readPolicyNames: async () => ({
     org: { grn: "grn:root/iam/org/acme", name: "Acme" },
     members: [],
@@ -118,5 +121,62 @@ describe("changing a rule that is in use", () => {
       expect.anything(),
       expect.objectContaining({ method: "PATCH", body: '{"name":"New"}' }),
     );
+  });
+});
+
+describe("the list's names and dates", () => {
+  const bot = "grn:root/iam/org/acme/bot/jin";
+  const user = "grn:root/iam/user/sam";
+  const org = "grn:root/iam/org/acme";
+  const link = (
+    managedBy: string | undefined,
+    role: string,
+    principal: string,
+    resource: string,
+  ) => ({
+    ...policy(managedBy),
+    id: `${role}-${principal}`,
+    kind: "role-link",
+    body: {
+      kind: "role-link",
+      roleLink: { role, scope: "organization", principal, resource },
+    },
+  });
+  const listed = async (...items: object[]) => {
+    mocks.listIamPolicies.mockResolvedValue({ status: "ok", data: items });
+    const read = await readRules("acme");
+    if (!read.ok) throw new Error(read.message);
+    return read.data.items;
+  };
+
+  it("names a role for who holds it, and a bot's owner for the bot", async () => {
+    const names = await listed(
+      link("members", "owner", user, org),
+      link("bots", "owner", user, bot),
+      link("bots", "worker", bot, org),
+      link(undefined, "admin", user, org),
+    );
+    expect(names.map((rule) => rule.name)).toEqual([
+      "Former member's role",
+      "jin's owner",
+      "jin's role",
+      "Rule",
+    ]);
+  });
+
+  it("says when a rule was changed and by whom", async () => {
+    const [changed, unsaid] = await listed(
+      {
+        ...policy(),
+        updatedAt: "2026-12-01T00:00:00Z",
+        updatedBy: user,
+      },
+      policy(),
+    );
+    expect(changed.changed).toEqual({
+      at: "2026-12-01T00:00:00Z",
+      by: "Former member",
+    });
+    expect(unsaid.changed).toBeUndefined();
   });
 });
