@@ -50,6 +50,7 @@ type fixture struct {
 	credentials  *fakePasswordCredentialStore
 	attempts     *fakePasswordAttemptStore
 	signIns      *fakeSignInStore
+	heldSignIns  *fakeHeldSignInStore
 	signUps      *fakeSignUpAttemptStore
 	provider     *fakeProvider
 	decisions    *policydecisionmocks.MockService
@@ -102,7 +103,8 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 		policies:    &fakePolicies{},
 		botTokens:   &fakeBotTokens{},
 	}
-	f.signIns = &fakeSignInStore{f: f, held: map[string]grn.GRN{}}
+	f.signIns = &fakeSignInStore{f: f, held: map[string]grn.GRN{}, addresses: map[string]*authn.VerifiedAddress{}, added: map[string]time.Time{}}
+	f.heldSignIns = &fakeHeldSignInStore{f: f, rows: map[string]authn.HeldSignIn{}}
 	f.instanceKeys = newFakeInstanceCredentials(f.apps)
 	f.declared = newFakeDeclarations(f.apps)
 	f.reports = newFakeReports(f.apps)
@@ -119,6 +121,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	srv := api.NewServer(f.users, f.orgs, f.bots, f.operators, watches, f.sessions, f.states, f.credentials, f.attempts, append([]authn.Provider{f.provider}, extra...), f.decisions, f.authority, cfg).
 		WithDeviceGrant(f.devices).
 		WithSignIns(f.signIns).
+		WithHeldSignIns(f.heldSignIns).
 		WithSignUps(f.signUps).
 		WithApps(f.apps, f.instanceKeys, f.declared, f.reports, f.botTokens).
 		WithPolicyRelay(f.policies).

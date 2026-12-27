@@ -13231,6 +13231,9 @@ type RequestEmailCodeJSONRequestBody = EmailCodeRequest
 // VerifyEmailCodeJSONRequestBody defines body for VerifyEmailCode for application/json ContentType.
 type VerifyEmailCodeJSONRequestBody = EmailCodeVerification
 
+// CreateAccountOfHeldSignInJSONRequestBody defines body for CreateAccountOfHeldSignIn for application/json ContentType.
+type CreateAccountOfHeldSignInJSONRequestBody = HeldAccountRequest
+
 // LoginWithReturnPathFormdataRequestBody defines body for LoginWithReturnPath for application/x-www-form-urlencoded ContentType.
 type LoginWithReturnPathFormdataRequestBody = LoginReturnPath
 
@@ -13326,6 +13329,9 @@ type AppendMyRemoteEntryJSONRequestBody = RemoteSignedDocument
 
 // ReportMyRunnerJSONRequestBody defines body for ReportMyRunner for application/json ContentType.
 type ReportMyRunnerJSONRequestBody = RunnerReport
+
+// AddMySignInJSONRequestBody defines body for AddMySignIn for application/json ContentType.
+type AddMySignInJSONRequestBody = SignInAddition
 
 // PutMyWebhookJSONRequestBody defines body for PutMyWebhook for application/json ContentType.
 type PutMyWebhookJSONRequestBody = WebhookPut
@@ -14001,6 +14007,12 @@ type ServerInterface interface {
 	// VerifyEmailCode Make an account or replace its password with a mailed code, and sign in.
 	// (POST /v1/auth/email/verify)
 	VerifyEmailCode(w http.ResponseWriter, r *http.Request)
+	// GetHeldSignIn Read the proven sign-in held for this browser.
+	// (GET /v1/auth/held)
+	GetHeldSignIn(w http.ResponseWriter, r *http.Request)
+	// CreateAccountOfHeldSignIn Make the account of the held sign-in, and sign in.
+	// (POST /v1/auth/held/account)
+	CreateAccountOfHeldSignIn(w http.ResponseWriter, r *http.Request)
 	// Login Start the OAuth authorization code flow.
 	// (GET /v1/auth/login/{provider})
 	Login(w http.ResponseWriter, r *http.Request, provider Provider)
@@ -14241,6 +14253,15 @@ type ServerInterface interface {
 	// RevokeMySession Revoke one of the signed-in user's sessions.
 	// (DELETE /v1/me/sessions/{session})
 	RevokeMySession(w http.ResponseWriter, r *http.Request, session string)
+	// ListMySignIns List the ways the signed-in user signs in.
+	// (GET /v1/me/sign-ins)
+	ListMySignIns(w http.ResponseWriter, r *http.Request)
+	// AddMySignIn Add a way to sign in to the signed-in user's account.
+	// (POST /v1/me/sign-ins)
+	AddMySignIn(w http.ResponseWriter, r *http.Request)
+	// RemoveMySignIn Take a way to sign in off the signed-in user's account.
+	// (DELETE /v1/me/sign-ins/{kind})
+	RemoveMySignIn(w http.ResponseWriter, r *http.Request, kind SignInKind)
 	// ListMyTeamMail List the mail of teams that the signed-in person receives and nobody has answered.
 	// (GET /v1/me/team-mail)
 	ListMyTeamMail(w http.ResponseWriter, r *http.Request, params ListMyTeamMailParams)
@@ -15918,6 +15939,34 @@ func (siw *ServerInterfaceWrapper) VerifyEmailCode(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.VerifyEmailCode(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHeldSignIn operation middleware
+func (siw *ServerInterfaceWrapper) GetHeldSignIn(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHeldSignIn(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAccountOfHeldSignIn operation middleware
+func (siw *ServerInterfaceWrapper) CreateAccountOfHeldSignIn(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAccountOfHeldSignIn(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18309,6 +18358,60 @@ func (siw *ServerInterfaceWrapper) RevokeMySession(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeMySession(w, r, session)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMySignIns operation middleware
+func (siw *ServerInterfaceWrapper) ListMySignIns(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMySignIns(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddMySignIn operation middleware
+func (siw *ServerInterfaceWrapper) AddMySignIn(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddMySignIn(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveMySignIn operation middleware
+func (siw *ServerInterfaceWrapper) RemoveMySignIn(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind SignInKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveMySignIn(w, r, kind)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33964,6 +34067,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/email/code", wrapper.RequestEmailCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/email/verify", wrapper.VerifyEmailCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/app/session", wrapper.CreateAppSession)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/auth/held", wrapper.GetHeldSignIn)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/held/account", wrapper.CreateAccountOfHeldSignIn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device", wrapper.RequestDeviceCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device/token", wrapper.DeviceToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/auth/device/approval", wrapper.DecideDeviceCode)
@@ -33980,6 +34085,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/deletion", wrapper.CancelMyDeletion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/deletion", wrapper.GetMyDeletion)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/deletion", wrapper.RequestMyDeletion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/sign-ins", wrapper.ListMySignIns)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/sign-ins", wrapper.AddMySignIn)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/sign-ins/{kind}", wrapper.RemoveMySignIn)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/password", wrapper.ChangeMyPassword)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/preferences", wrapper.GetMyPreferences)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me/preferences", wrapper.UpdateMyPreferences)

@@ -26,13 +26,17 @@ var crossSiteWrites = []string{
 	"POST /oauth/token",
 }
 
-var originCheck = func() *http.CrossOriginProtection {
-	p := http.NewCrossOriginProtection()
-	for _, pattern := range crossSiteWrites {
-		p.AddInsecureBypassPattern(pattern)
-	}
-	return p
-}()
+var (
+	// ownOrigin judges every route, and originCheck all but crossSiteWrites.
+	ownOrigin   = http.NewCrossOriginProtection()
+	originCheck = func() *http.CrossOriginProtection {
+		p := http.NewCrossOriginProtection()
+		for _, pattern := range crossSiteWrites {
+			p.AddInsecureBypassPattern(pattern)
+		}
+		return p
+	}()
+)
 
 // RefuseOtherSites answers next with every write a session cookie
 // authenticates taken from the same origin alone (ADR-0435). It wraps
@@ -54,11 +58,20 @@ func RefuseOtherSites(next http.Handler) http.Handler {
 // by Origin against the host it asked, which behind a web app's proxy
 // is X-Forwarded-Host: a page of another origin cannot set that header
 // without a preflight, and none is answered.
-func fromOtherSite(r *http.Request) bool {
+func fromOtherSite(r *http.Request) bool { return originCheck.Check(asAsked(r)) != nil }
+
+// fromOwnPage reports whether a page of this origin made r and says so, on
+// a route of crossSiteWrites too.
+func fromOwnPage(r *http.Request) bool {
+	return r.Header.Get("Origin") != "" && ownOrigin.Check(asAsked(r)) == nil
+}
+
+// asAsked is r with the host its browser asked.
+func asAsked(r *http.Request) *http.Request {
 	if forwarded := r.Header.Get("X-Forwarded-Host"); forwarded != "" && r.Header.Get("Sec-Fetch-Site") == "" {
 		asked := r.Clone(r.Context())
 		asked.Host = forwarded
-		r = asked
+		return asked
 	}
-	return originCheck.Check(r) != nil
+	return r
 }
