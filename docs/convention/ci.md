@@ -221,8 +221,8 @@ is the whole set over both toolchains. The rest:
   25432 in the main checkout and one Docker picks in a worktree.
 - `e2e` and `web-e2e` are the platform's and the console's `e2e`, by
   the names they had before each module had its own `Makefile`.
-- `image-build` builds the images a release publishes, each from what
-  the release workflow says it is built from, and `web-image-e2e` runs
+- `image-build` builds the images a release publishes, as
+  `docker-bake.hcl` names them for the release too, and `web-image-e2e` runs
   `platform-web/e2e-image/`'s checks against the web one rather than
   against the app.
 
