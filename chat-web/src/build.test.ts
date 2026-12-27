@@ -81,11 +81,15 @@ test("the licences of the code and the font go with the build", () => {
   expect(read("pretendard.txt")).toContain("SIL OPEN FONT LICENSE");
 });
 
+// The fonts are megabytes, which comparing byte by byte takes seconds
+// over: their hashes are compared.
 test("two builds of the same sources are the same bytes", () => {
-  expect(files(second)).toEqual(files(first));
-  for (const name of files(first)) {
-    expect(readFileSync(join(second, name)), name).toEqual(
-      readFileSync(join(first, name)),
-    );
-  }
-});
+  const hashes = (dir: string) =>
+    files(dir).map((name) => [
+      name,
+      createHash("sha256")
+        .update(readFileSync(join(dir, name)))
+        .digest("hex"),
+    ]);
+  expect(hashes(second)).toEqual(hashes(first));
+}, 60_000);
