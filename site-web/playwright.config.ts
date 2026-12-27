@@ -92,6 +92,7 @@ export default defineConfig({
       ...serve("GARAM_E2E_SITE_IMAGE", "pnpm build && pnpm start", {
         HOSTNAME: "127.0.0.1",
         PORT: portOf(served),
+        GARAM_SITE_URL: BASE_URL,
         GARAM_CONSOLE_URL: CONSOLE_URL,
       }),
       url: `http://127.0.0.1:${portOf(served)}/healthz`,

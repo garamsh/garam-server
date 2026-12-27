@@ -32,6 +32,8 @@ import {
 } from "@/lib/sign-in-target";
 import type { Locale } from "@/lib/locale";
 import { readLocale } from "@/lib/locale-server";
+import { pageMetadata } from "@/lib/page-metadata";
+import { PITCH } from "@/lib/pitch";
 
 /**
  * Head metadata for the sign-in route; Next.js reads it by name. The
@@ -39,8 +41,14 @@ import { readLocale } from "@/lib/locale-server";
  * here sends it on as a referrer.
  */
 export async function generateMetadata(): Promise<Metadata> {
+  const locale = await readLocale();
   return {
-    title: WORDS[await readLocale()].tab,
+    ...pageMetadata({
+      path: "/login",
+      locale,
+      title: WORDS[locale].tab,
+      description: PITCH[locale],
+    }),
     referrer: "no-referrer",
   };
 }

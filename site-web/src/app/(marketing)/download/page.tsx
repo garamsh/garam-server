@@ -14,13 +14,22 @@ import {
 } from "@/features/releases";
 import type { Locale } from "@/lib/locale";
 import { readLocale } from "@/lib/locale-server";
+import { pageMetadata } from "@/lib/page-metadata";
 
 const WORDS: Record<
   Locale,
-  { title: string; lead: React.ReactNode; files: string }
+  {
+    title: string;
+    /** `lead` as plain text, for the page's head. */
+    description: string;
+    lead: React.ReactNode;
+    files: string;
+  }
 > = {
   en: {
     title: "Download garam",
+    description:
+      "The garam package installs the desktop app and the service that runs your bots on this PC.",
     files: "Download package files",
     lead: (
       <>
@@ -31,6 +40,8 @@ const WORDS: Record<
   },
   ko: {
     title: "garam 내려받기",
+    description:
+      "garam 패키지가 데스크톱 앱과, 이 PC에서 봇을 돌리는 서비스를 설치합니다.",
     files: "패키지 파일 내려받기",
     lead: (
       <>
@@ -43,7 +54,9 @@ const WORDS: Record<
 
 /** Head metadata in the visitor's language; Next.js reads it by name. */
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: WORDS[await readLocale()].title };
+  const locale = await readLocale();
+  const { title, description } = WORDS[locale];
+  return pageMetadata({ path: "/download", locale, title, description });
 }
 
 /**

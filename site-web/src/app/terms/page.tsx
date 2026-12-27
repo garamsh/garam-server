@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
 
+import { pageMetadata } from "@/lib/page-metadata";
+
 import { inEffect } from "../_components/legal-edition";
 import { NewTerms } from "./_components/new-en";
 import { OldTerms } from "./_components/old-en";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/terms",
+  locale: "en",
   title: "Terms — garam",
   description: "What garam is and how accounts and organizations work.",
-  alternates: { languages: { ko: "/terms/ko" } },
-};
+  languages: { en: "/terms", ko: "/terms/ko" },
+});
 
 export const dynamic = "force-dynamic";
 

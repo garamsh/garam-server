@@ -10,6 +10,12 @@ const schema = z.object({
     process.env.NODE_ENV === "production"
       ? z.url()
       : z.url().default("http://localhost:8080"),
+  // Where this site is served: what a page's canonical address, the
+  // share picture, `robots.txt` and `sitemap.xml` are written under.
+  GARAM_SITE_URL:
+    process.env.NODE_ENV === "production"
+      ? z.url()
+      : z.url().default("http://garam.localhost:3001"),
   // Where the console is served (ADR-0131). A signed-in visitor, and
   // every address under `/console`, is sent there. It is read when a
   // request arrives rather than when the image is built, so one image
@@ -37,6 +43,7 @@ const schema = z.object({
  */
 export const env = schema.parse({
   GARAM_API_URL: process.env.GARAM_API_URL,
+  GARAM_SITE_URL: process.env.GARAM_SITE_URL,
   GARAM_CONSOLE_URL: process.env.GARAM_CONSOLE_URL,
   GARAM_RELEASES_URL: process.env.GARAM_RELEASES_URL || undefined,
   GARAM_SIGNING_KEY_FINGERPRINT: process.env.GARAM_SIGNING_KEY_FINGERPRINT,

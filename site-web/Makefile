@@ -72,11 +72,11 @@ test:
 	pnpm test
 
 # `next build` runs with NODE_ENV=production, where env.ts requires
-# GARAM_API_URL and GARAM_CONSOLE_URL, which are read
+# GARAM_API_URL, GARAM_SITE_URL and GARAM_CONSOLE_URL, which are read
 # when the process starts. Nothing calls them during the build, so a
 # placeholder is enough.
 build:
-	GARAM_API_URL=http://localhost:8080 GARAM_CONSOLE_URL=http://console.garam.localhost:3000 pnpm build
+	GARAM_API_URL=http://localhost:8080 GARAM_SITE_URL=http://garam.localhost:3001 GARAM_CONSOLE_URL=http://console.garam.localhost:3000 pnpm build
 
 # What the built app logs of a request it could not hand to the backend:
 # the route, and nothing its caller sent. The line is written by Next.js,

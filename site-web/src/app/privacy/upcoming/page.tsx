@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { pageMetadata } from "@/lib/page-metadata";
+
 import { inEffect } from "../../_components/legal-edition";
 import { NewPrivacy } from "../_components/new-en";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
+  path: "/privacy/upcoming",
+  locale: "en",
   title: "Privacy (upcoming) — garam",
   description: "What garam keeps about you, why, and how it is deleted.",
-  alternates: { languages: { ko: "/privacy/ko/upcoming" } },
-};
+  languages: { en: "/privacy/upcoming", ko: "/privacy/ko/upcoming" },
+});
 
 export const dynamic = "force-dynamic";
 

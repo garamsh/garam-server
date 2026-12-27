@@ -10,7 +10,7 @@ type Fact =
   | { kind: "adr"; id: string; status: string };
 
 type Claim = {
-  /** Verbatim as page.tsx states it; line wraps are ignored. */
+  /** Verbatim as the page states it; line wraps are ignored. */
   prose: string[];
   /** The same claim as the page's tests pin it: site-relative file and text. */
   pinned: { file: string; text: string }[];
@@ -99,10 +99,10 @@ function checkFact(fact: Fact): string | null {
 
 describe("landing page existence claims", () => {
   it("states each claim in the page's own words", () => {
-    const page = readFileSync(
-      path.join(WEB_ROOT, "src/app/(marketing)/page.tsx"),
-      "utf8",
-    ).replace(/\s+/g, " ");
+    // The page's one sentence is `lib/pitch.ts`'s, which the page draws.
+    const page = ["src/app/(marketing)/page.tsx", "src/lib/pitch.ts"]
+      .map((file) => readFileSync(path.join(WEB_ROOT, file), "utf8"))
+      .join("\n");
 
     for (const claim of CLAIMS) {
       for (const fragment of claim.prose) {

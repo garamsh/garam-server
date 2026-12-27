@@ -319,7 +319,9 @@ fails without them:
   to the other: the site sends every address under `/console` to the
   console, and the console names its own origin to the issuer, whose
   web client it is, by `site.consoleUrl` rendered on it as
-  `GARAM_CONSOLE_URL` (garam ADR-0340). Both are read when a request
+  `GARAM_CONSOLE_URL` (garam ADR-0340). `web.siteUrl` is rendered on
+  the site too, which writes its canonical addresses and `sitemap.xml`
+  under it. Both are read when a request
   arrives, so the published images name no deployment's hosts.
 - `site.releasesUrl` and `site.signingKeyFingerprint` — where the
   download page reads the release list from (the release storage's
