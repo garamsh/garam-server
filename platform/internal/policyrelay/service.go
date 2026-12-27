@@ -33,6 +33,22 @@ const (
 	ScopeOrganization Scope = "organization"
 	// ScopeTeamOrProject links a principal to a team or project.
 	ScopeTeamOrProject Scope = "team-or-project"
+	// ScopeBot links a principal to one bot. Only the platform writes
+	// such a link, so it is read and never accepted (Body.Validate).
+	ScopeBot Scope = "bot"
+)
+
+// Role is the role a role link gives.
+type Role string
+
+const (
+	RoleOwner  Role = "owner"
+	RoleAdmin  Role = "admin"
+	RoleMember Role = "member"
+	// RoleWorker is a bot's own role. It is no member's role (org.Role
+	// does not hold it) and only the platform writes a link of it, so it
+	// is read and never accepted (Body.Validate).
+	RoleWorker Role = "worker"
 )
 
 // Status says whether a policy decides anything.
@@ -45,7 +61,7 @@ const (
 
 // RoleLink assigns a role to a principal on a resource.
 type RoleLink struct {
-	Role      org.Role
+	Role      Role
 	Scope     Scope
 	Principal grn.GRN
 	Resource  grn.GRN

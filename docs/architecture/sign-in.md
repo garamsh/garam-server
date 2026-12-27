@@ -319,6 +319,23 @@ chart renders https alone.
   A native client's session opened before it has no key and is
   refused at its next refresh.
 
+Decided and not built: a client of kind `chat` is a web client whose
+session is of kind `chat`, and a sign-out of its sign-in reaches its
+origin with a value given for one use
+([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
+
+## Signing in from the app's own screens
+
+[ADR-0452](./adr/0452-the-phone-app-signs-a-person-in-from-its-own-screens.md)
+has `POST /v1/auth/app/session` sign a person in from the phone app's own
+screens: a client registered `inApp` sends one credential with a DPoP
+proof, and gets the tokens of a device session bound to the proof's key.
+`platform/internal/api/app_session.go` serves it and calls what the web's
+sign-in calls; `platform/internal/authn/app_token.go` checks a provider's
+ID token and states the nonce it carries. `GOOGLE_APP_CLIENT_IDS` and
+`APPLE_APP_CLIENT_ID` name the app's client ids
+([deployment-needs.md](./deployment-needs.md)).
+
 ## Sign in with Apple
 
 Apple is a provider with three differences, each decided in ADR-0235.

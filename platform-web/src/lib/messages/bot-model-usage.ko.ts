@@ -3,9 +3,9 @@
 import type { botModelUsageEn } from "./bot-model-usage.en";
 
 export const botModelUsageKo: Record<keyof typeof botModelUsageEn, string> = {
-  "botModelUsage.title": "모델 사용량",
+  "botModelUsage.title": "이번 달 모델 사용량",
   "botModelUsage.period": "이번 달, {since}부터",
-  "botModelUsage.none": "이번 달에 이 봇이 쓴 모델이 없습니다.",
+  "botModelUsage.none": "아직 없습니다",
   "botModelUsage.refused": "모델 사용량을 볼 권한이 없습니다.",
   "botModelUsage.unread": "garam이 이 봇의 모델 사용량을 읽지 못했습니다.",
   "botModelUsage.model": "{model} ({route} 경로)",

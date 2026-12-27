@@ -90,6 +90,31 @@ function recordDeclarations(): unknown[] {
 }
 
 describe("declaring an organization's bot", () => {
+  it("says what each folded setting holds, and leads back to the list", () => {
+    render(
+      <DeclareBotForm
+        org="acme"
+        places={[home]}
+        canManage
+        routes={[claude]}
+        namespaces={{ "garam-bot-connector/i-default": ["garam-bots"] }}
+      />,
+    );
+
+    const engine = screen.getByText("Engine and model").closest("summary")!;
+    expect(engine).toHaveTextContent("Claude Code, claude-sonnet-4-5");
+    expect(engine.parentElement).not.toHaveAttribute("open");
+    const namespace = screen
+      .getByText("Namespace", { selector: "summary span" })
+      .closest("summary")!;
+    expect(namespace).toHaveTextContent("garam-bots");
+    expect(namespace.parentElement).not.toHaveAttribute("open");
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/console/orgs/acme/agents",
+    );
+  });
+
   it("declares no task tools where the connector gives every bot them", async () => {
     const sent = recordDeclarations();
     reportConnector({ hub: true });
@@ -519,9 +544,9 @@ describe("the new bot page on a cluster that hosts bots", () => {
       />,
     );
 
-    expect(
-      within(container).getByText("Runs on: garam (never connected)"),
-    ).toBeVisible();
+    expect(within(container).getByLabelText("Runs on")).toHaveDisplayValue(
+      "garam (never connected)",
+    );
   });
 
   it("fills in the reported namespace, folded under its own name", async () => {
@@ -682,7 +707,9 @@ describe("the new bot page on a cluster that hosts bots", () => {
     expect(
       form.getByText("Ask an administrator to add a model."),
     ).toBeInTheDocument();
-    expect(form.queryByRole("link")).not.toBeInTheDocument();
+    expect(
+      form.queryByRole("link", { name: /model/i }),
+    ).not.toBeInTheDocument();
     await user.click(form.getByLabelText("Model"));
     const option = screen.getByRole("option", { name: /claude-opus-4-5/ });
     expect(option).toHaveAttribute("aria-disabled", "true");

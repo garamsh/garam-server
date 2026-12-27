@@ -100,8 +100,8 @@ ends by itself, the first the moment a run is dispatched and the second
 the moment a `branches:` line names the base, and (iv) is owed again by
 every pull request merged under it rather than settled once.
 
-**A pull request passes the fast checks over what it reaches, and `dev`
-runs the whole set.** The slow checks, which run after the merge, are
+**A pull request passes every fast gate and the suites it reaches, and
+`dev` runs the whole set.** The slow checks, which run after the merge, are
 the platform's `integration` and `policy-service` suites and every suite
 that runs this repository's images; `tooling/ci/affected.sh` names the
 paths whose change runs those it reaches before the merge too, and the

@@ -4,8 +4,7 @@
 # sign-in method is silently absent.
 api:
   apple:
-    teamId: TEAM000000
-    keyId: KEY0000000
+    appClientId: sh.garam.example.app
     redirectUrl: https://garam.example/v1/auth/callback/apple
     privateKey:
       secretName: garam-apple-signin

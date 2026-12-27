@@ -1,9 +1,10 @@
 "use client";
 
+import { SoleOrg } from "./sole-org";
 import { InboxInitial } from "@garam/design/components/inbox";
 import { NoticeList } from "@garam/design/inbox/notice-list.tsx";
 import { InboxListRow } from "@garam/design/inbox/row.tsx";
-import { useContext, useEffect } from "react";
+import { useContext, useEffect, use } from "react";
 
 import { useTranslator } from "@/lib/messages/locale-context";
 
@@ -15,6 +16,7 @@ import { When } from "./when";
  * notices, that opens beside the list.
  */
 export function MailRows({ mail }: { mail: readonly Letter[] }) {
+  const sole = use(SoleOrg);
   const t = useTranslator();
   const { only, noticed, opened, open, found } = useContext(InboxContext);
   useEffect(() => {
@@ -41,7 +43,7 @@ export function MailRows({ mail }: { mail: readonly Letter[] }) {
               title={one.subject}
               time={<When value={one.sentAt} />}
               sender={one.senderName}
-              organization={one.orgName}
+              organization={sole ? undefined : one.orgName}
               reason={t("orgMail.section")}
             />
           ),

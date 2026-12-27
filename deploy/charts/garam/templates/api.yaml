@@ -28,7 +28,7 @@ spec:
 {{- $keyFile := include "garam.policySigningKeyFile" (dict "policy" $policy "value" "api.policy") }}
 {{- $signing := dict "name" "policy-signing" "source" "/etc/garam/policy-signing-secret" "dest" (include "garam.policySigningDir" .) "mode" "0400" "sources" (include "garam.policySigningKeySources" (dict "policy" $policy) | fromYamlArray) }}
 {{- $apple := .Values.api.apple }}
-{{- $appleSet := or $apple.clientId $apple.teamId $apple.keyId $apple.redirectUrl $apple.privateKey.secretName }}
+{{- $appleSet := or $apple.clientId $apple.appClientId $apple.redirectUrl $apple.privateKey.secretName }}
 {{- $appleKey := dict "name" "apple-signin" "source" "/etc/garam/apple-signin-secret" "dest" "/run/garam/apple-signin" "mode" "0400" "sources" list }}
 {{- if $appleSet }}
 {{- $_ := set $appleKey "sources" (list (dict "secretName" (required "api.apple.privateKey.secretName is required once any api.apple value is set: the key is a Secret reference, never a value" $apple.privateKey.secretName) "key" (required "api.apple.privateKey.key is required once any api.apple value is set" $apple.privateKey.key))) }}
@@ -145,18 +145,32 @@ spec:
                 secretKeyRef:
                   name: {{ required "api.google.clientSecret.secretName is required once any api.google value is set: the secret is a Secret reference, never a value" $google.clientSecret.secretName }}
                   key: {{ required "api.google.clientSecret.secretKey is required once any api.google value is set" $google.clientSecret.secretKey }}
+            {{- with $google.appClientIds }}
+            - name: GOOGLE_APP_CLIENT_IDS
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- end }}
             {{- if $appleSet }}
             - name: APPLE_CLIENT_ID
               value: {{ required "api.apple.clientId is required once any api.apple value is set: garam refuses to start holding part of the configuration, so the render refuses first" $apple.clientId | quote }}
             - name: APPLE_TEAM_ID
-              value: {{ required "api.apple.teamId is required once any api.apple value is set" $apple.teamId | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $apple.privateKey.secretName }}
+                  key: {{ required "api.apple.privateKey.teamIdKey is required once any api.apple value is set" $apple.privateKey.teamIdKey }}
             - name: APPLE_KEY_ID
-              value: {{ required "api.apple.keyId is required once any api.apple value is set" $apple.keyId | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $apple.privateKey.secretName }}
+                  key: {{ required "api.apple.privateKey.keyIdKey is required once any api.apple value is set" $apple.privateKey.keyIdKey }}
             - name: APPLE_REDIRECT_URL
               value: {{ required "api.apple.redirectUrl is required once any api.apple value is set" $apple.redirectUrl | quote }}
             - name: APPLE_PRIVATE_KEY_FILE
               value: {{ printf "%s/%s" $appleKey.dest $apple.privateKey.key | quote }}
+            {{- with $apple.appClientId }}
+            - name: APPLE_APP_CLIENT_ID
+              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
 {{- if $filesSet }}
             # Where Cowork files are kept (ADR-0385). All of the store is

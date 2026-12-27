@@ -1186,6 +1186,19 @@ before it answers. The platform relays it from `tryIamPolicy` within
 the check's bound
 ([ADR-0430](./adr/0430-the-policy-service-tries-an-unstored-policy-with-its-own-decision-path-and-records-the-trial-apart-from-denials.md)).
 
+**A stored policy is renamed and stopped, and several actions are asked
+at once.** `ListPolicies` asked for bodies carries each default
+version's body, when the policy changed and who wrote the version, to a
+reader of `iam:policy.read`, within the size a gRPC client takes, a
+document's access policy without its body. `RenamePolicy` and `DeactivatePolicy` ask what the
+kind's writes ask and refuse the platform's own; a deactivated policy is
+a draft with its versions. `TestPermissions` answers up to 20 actions
+for one person or bot on one resource by the stored policies, with a
+draft also as if it were in force, held and recorded as a trial is, and
+names the policies behind a decision to a reader of `iam:policy.read`.
+The platform relays none of the three yet
+([ADR-0456](./adr/0456-the-policy-service-renames-and-stops-a-stored-policy-and-answers-several-actions-at-once.md)).
+
 **The earlier engine's policy endpoints are removed.**
 `/v1/orgs/{org}/policies` and its versions, activation, rollback and
 attachment operations are gone from the browser listener, the

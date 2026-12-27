@@ -164,6 +164,26 @@ func (s *fakeSessionStore) Create(_ context.Context, token string, sess *authn.S
 	return nil
 }
 
+// CreateDevice holds the device session by its access token.
+func (s *fakeSessionStore) CreateDevice(ctx context.Context, user grn.GRN, d authn.DeviceOpening) error {
+	return s.Create(ctx, d.Tokens.Access, &authn.Session{User: user, Kind: authn.SessionCLI, Key: d.Key,
+		CreatedAt: time.Now(), ExpiresAt: d.Tokens.AccessExpiresAt})
+}
+
+// CreateDeviceByPassword creates the session as CreateByPassword does.
+func (s *fakeSessionStore) CreateDeviceByPassword(ctx context.Context, user grn.GRN, d authn.DeviceOpening,
+	_ authn.Verifier) error {
+	return s.CreateDevice(ctx, user, d)
+}
+
+// open creates the session an opening states.
+func (s *fakeSessionStore) open(ctx context.Context, open authn.Opening) error {
+	if open.Device != nil {
+		return s.CreateDevice(ctx, open.User, *open.Device)
+	}
+	return s.Create(ctx, open.Browser.Token, open.Browser.Session)
+}
+
 // CreateByPassword creates the session: that the password is still the
 // one that was checked is the Postgres store's, which the integration
 // tests exercise.

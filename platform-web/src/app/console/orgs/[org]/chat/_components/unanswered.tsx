@@ -6,15 +6,27 @@ import { useActionState, useEffect, useState } from "react";
 
 import {
   postChatMessage,
+  type ChatPostState,
   type RegistrationState,
 } from "@/features/orgs/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
-import { refuseUnsent } from "@/lib/unsent-action";
+import { refuseUnsent, unsentCopy } from "@/lib/unsent-action";
 import { Button } from "@garam/design/ui/button";
 
 import { ANSWER_MS } from "./answer-wait";
 
 const idle: RegistrationState = { status: "idle" };
+
+// This press is a message of its own, so no answer is said as it is.
+async function post(
+  state: ChatPostState,
+  data: FormData,
+): Promise<RegistrationState> {
+  const answer = await postChatMessage(state, data);
+  return answer.status === "unanswered"
+    ? { status: "error", message: unsentCopy() }
+    : answer;
+}
 
 /**
  * What stands under a message of the reader's the bot has not answered.
@@ -69,10 +81,7 @@ export function Unanswered({
     const timer = window.setTimeout(() => setLate(true), Math.max(0, left));
     return () => window.clearTimeout(timer);
   }, [late, sentAt]);
-  const [state, send, pending] = useActionState(
-    refuseUnsent(postChatMessage),
-    idle,
-  );
+  const [state, send, pending] = useActionState(refuseUnsent(post), idle);
 
   if (working && !late && !lost) {
     if (quiet) return null;

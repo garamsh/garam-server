@@ -62,12 +62,14 @@ describe("the message catalogue", () => {
       "agentPage.new.download",
       "console.deletion.pc",
       "shell.mybots.howto",
+      "shell.mybots.download",
       "shell.mybots.deleteLine",
       "seat.request.onDesktop",
       "seat.request.onApp",
       "seat.request.download",
       "seat.approve.older",
       "library.mine.desktop",
+      "library.mine.download",
     ]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)
