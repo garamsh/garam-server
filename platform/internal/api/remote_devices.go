@@ -81,6 +81,19 @@ func (s *Server) ClaimMyRemoteDevice(w http.ResponseWriter, r *http.Request, pat
 		writeError(w, remoteRefused(remote.ErrClaim, "remote.claim"))
 		return
 	}
+	// Only a browser's device is claimed from a browser's session.
+	if current.session.Key == "" {
+		listed, err := s.remote.service.ListedDevice(r.Context(), current.user.GRN, said.Device)
+		switch {
+		case errors.Is(err, device.ErrUnknownDevice):
+		case err != nil:
+			writeError(w, err)
+			return
+		case listed.Kind != remote.KindBrowser:
+			writeError(w, errNotAnApps)
+			return
+		}
+	}
 	_, err = s.remote.service.Claim(r.Context(), current.user.GRN, current.session.ID, claim)
 	if errors.Is(err, remote.ErrDeviceUnknown) || errors.Is(err, device.ErrNoList) {
 		err = device.ErrUnknownDevice
@@ -126,7 +139,7 @@ func (s *Server) PutMyRemoteLeaving(w http.ResponseWriter, r *http.Request, path
 		writeError(w, remoteRefused(err, "remote.leaving"))
 		return
 	}
-	if err := s.remote.service.KeepLeaving(r.Context(), current.user.GRN, id, leaving); err != nil {
+	if err := s.remote.service.KeepLeaving(r.Context(), current.user.GRN, current.session.ID, id, leaving); err != nil {
 		writeError(w, remoteRefused(err, "remote.leaving"))
 		return
 	}
@@ -136,7 +149,7 @@ func (s *Server) PutMyRemoteLeaving(w http.ResponseWriter, r *http.Request, path
 // LeaveRemote takes a browser out by its signed leaving alone. The
 // answer tells nothing of whether it did.
 func (s *Server) LeaveRemote(w http.ResponseWriter, r *http.Request) {
-	if err := s.remote.leavings.Check(s.cfg.Proxies.clientOf(r).Address); err != nil {
+	if err := s.remote.leavings.take(s.cfg.Proxies.clientOf(r)); err != nil {
 		writeError(w, err)
 		return
 	}

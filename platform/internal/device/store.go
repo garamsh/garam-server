@@ -40,7 +40,9 @@ type Store interface {
 	// PutLeaving keeps the leaving judge makes of the list's entries as
 	// that of the listed device id. A released one is handed to the other
 	// devices and ends what waits for the browser, and stays released.
-	PutLeaving(ctx context.Context, owner grn.GRN, id remote.Hash, released bool,
+	// A session that is named has to be that of id still, else it is
+	// ErrOtherDevice.
+	PutLeaving(ctx context.Context, owner grn.GRN, session string, id remote.Hash, released bool,
 		judge func(entries []remote.Signed) (remote.Signed, error)) error
 	// ClaimDevice makes session that of the device judge answers, of the
 	// list's entries and released leavings. A session that is not
@@ -52,8 +54,10 @@ type Store interface {
 	// Leavings answers the released leavings of owner's listed devices.
 	Leavings(ctx context.Context, owner grn.GRN) ([]remote.Signed, error)
 	// PutEnvelope keeps sealed where judge takes it. Both its devices are
-	// listed and did not leave, else it is ErrUnknownDevice.
-	PutEnvelope(ctx context.Context, owner grn.GRN, sealed Sealed, judge func(Box) error) error
+	// listed and did not leave, else it is ErrUnknownDevice. A session
+	// that is named has to be that of the sender still, else it is
+	// ErrOtherDevice.
+	PutEnvelope(ctx context.Context, owner grn.GRN, session string, sealed Sealed, judge func(Box) error) error
 	Waiting(ctx context.Context, owner grn.GRN, id remote.Hash, after Place, most int32) ([]Waiting, error)
 	// Take deletes each named envelope waiting for id whose held head
 	// match takes for it.

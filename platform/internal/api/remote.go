@@ -13,22 +13,30 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/device"
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
-	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam-server/platform/internal/user"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/remote"
 )
 
-// LeavingsAMinute is how often one address may hand in a leaving
-// without a session.
-const LeavingsAMinute = 10
+// How often one address, and one network of them, may hand in a leaving
+// without a session, and how many of each this process counts at once.
+const (
+	LeavingsAMinute         = 10
+	LeavingsAMinuteANetwork = 60
+	leavingAddressesKept    = 10_000
+)
 
 // The most one page of a list's entries, and of its devices, holds.
 const (
 	remoteEntriesPerPage = 100
 	remoteDevicesPerPage = 100
 )
+
+// errNotAnApps refuses a browser's session what only an app's does: an
+// app's is bound to a key.
+var errNotAnApps = errorx.New(errorx.KindPermissionDenied,
+	"only an app signed in on a computer or a phone does this")
 
 var errNotRemoteSession = errorx.New(errorx.KindPermissionDenied,
 	"a person's devices are reached from their browser or one of their apps")
@@ -39,13 +47,14 @@ type remoteDevices struct {
 	service *device.Service
 	// leavings bounds how often one address takes a browser out without
 	// a session.
-	leavings *operator.Limiter
+	leavings startBounds
 }
 
 // WithRemoteDevices serves the routes of the remote tag (garam
 // ADR-0447). A server without it has none of them.
-func (s *Server) WithRemoteDevices(service *device.Service, leavings *operator.Limiter) *Server {
-	s.remote = &remoteDevices{service: service, leavings: leavings}
+func (s *Server) WithRemoteDevices(service *device.Service) *Server {
+	s.remote = &remoteDevices{service: service, leavings: boundsPerClient(
+		LeavingsAMinute, LeavingsAMinuteANetwork, time.Minute, leavingAddressesKept, time.Now)}
 	return s
 }
 
@@ -197,6 +206,11 @@ func (s *Server) BeginMyRemoteList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// A list's first device is an app's.
+	if current.session.Key == "" {
+		writeError(w, errNotAnApps)
+		return
+	}
 	var body apigen.RemoteListBegin
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
@@ -341,5 +355,5 @@ func (s *Server) AppendMyRemoteEntry(w http.ResponseWriter, r *http.Request, lis
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, head)
+	writeJSON(w, http.StatusCreated, head)
 }

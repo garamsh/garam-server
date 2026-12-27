@@ -6,6 +6,7 @@ import (
 
 	apigen "github.com/garamsh/garam-server/platform/api"
 	"github.com/garamsh/garam-server/platform/internal/device"
+	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/remote"
 )
 
@@ -30,13 +31,16 @@ func (s *Server) SendMyRemoteEnvelope(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	envelope := remote.Envelope{Head: head, Signature: signature, Ciphertext: ciphertext}
-	if err := s.remote.service.Send(r.Context(), current.user.GRN, from, envelope); err != nil {
+	if err := s.remote.service.Send(r.Context(), current.user.GRN, current.session.ID, from, envelope); err != nil {
 		writeError(w, remoteRefused(err, "remote.envelope"))
 		return
 	}
 	// No stream is served yet, so the recipient's is not open.
 	writeJSON(w, http.StatusCreated, apigen.RemoteEnvelopeState{State: apigen.RemoteEnvelopeStateStateWaiting})
 }
+
+// envelopesTakenAtMost is how many envelopes one request names.
+const envelopesTakenAtMost = 200
 
 // TookMyRemoteEnvelopes deletes what the device says it took.
 func (s *Server) TookMyRemoteEnvelopes(w http.ResponseWriter, r *http.Request, path apigen.RemoteDeviceIdPath) {
@@ -48,6 +52,10 @@ func (s *Server) TookMyRemoteEnvelopes(w http.ResponseWriter, r *http.Request, p
 	var body apigen.RemoteTaken
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
+		return
+	}
+	if len(body.Envelopes) > envelopesTakenAtMost {
+		writeError(w, errorx.New(errorx.KindInvalidArgument, "too many envelopes are named at once"))
 		return
 	}
 	taken := make([]device.Taken, 0, len(body.Envelopes))

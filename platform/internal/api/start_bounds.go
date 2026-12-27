@@ -25,11 +25,16 @@ type startBounds struct {
 }
 
 func newStartBounds(now func() time.Time) startBounds {
+	return boundsPerClient(startsPerClient, startsPerNetwork, startWindow, operator.TrackedClients, now)
+}
+
+// boundsPerClient holds an address to client calls in a window and a
+// network to network of them, tracking at most keys of each.
+func boundsPerClient(client, network int, window time.Duration, keys int, now func() time.Time) startBounds {
 	limiter := func(limit int) *operator.Limiter {
-		return operator.NewLimiter(operator.LimiterConfig{Limit: limit, Window: startWindow,
-			MaxKeys: operator.TrackedClients, Now: now})
+		return operator.NewLimiter(operator.LimiterConfig{Limit: limit, Window: window, MaxKeys: keys, Now: now})
 	}
-	return startBounds{client: limiter(startsPerClient), network: limiter(startsPerNetwork)}
+	return startBounds{client: limiter(client), network: limiter(network)}
 }
 
 // take counts a start of from, or answers an *operator.Exceeded.

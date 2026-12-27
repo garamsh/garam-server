@@ -25,7 +25,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/authn"
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/device"
-	"github.com/garamsh/garam-server/platform/internal/operator"
 	operatormocks "github.com/garamsh/garam-server/platform/internal/operator/mocks"
 	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
@@ -128,9 +127,7 @@ func newFixtureConfigured(t *testing.T, cfg api.Config, extra ...authn.Provider)
 	// before any handler runs, so the option is what decides the body.
 	// Every route is served, so that the walks over them reach those of a
 	// person's devices too.
-	srv.WithRemoteDevices(device.NewService(nil, time.Now), operator.NewLimiter(operator.LimiterConfig{
-		Limit: api.LeavingsAMinute, Window: time.Minute, MaxKeys: 10,
-	}))
+	srv.WithRemoteDevices(device.NewService(nil, time.Now))
 	f.server = srv
 	f.handler = apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		ErrorHandlerFunc: api.BindingError,

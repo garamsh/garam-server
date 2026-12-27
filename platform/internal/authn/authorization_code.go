@@ -63,5 +63,6 @@ type AuthorizationCodeStore interface {
 	// holding tokens, and reads it back for its id (ADR-0362 decision
 	// 8). deviceName is what the client said it runs on, empty where it
 	// said nothing.
-	OpenDevice(ctx context.Context, user grn.GRN, client, key, deviceName string, tokens CLITokens) (*Session, error)
+	OpenDevice(ctx context.Context, user grn.GRN, client, key, deviceName string, signedIn time.Time,
+		tokens CLITokens) (*Session, error)
 }

@@ -51,6 +51,12 @@ func (s *Store) Begin(
 		if found != (replaces != nil) || found && (held.Last != *replaces || held.List == first.Hash) {
 			return device.ErrListMoved
 		}
+		// Held before anything of the old list is, as ending it would.
+		if session != "" {
+			if _, err := hold(ctx, q, owner, session, remote.ErrClaim); err != nil {
+				return err
+			}
+		}
 		if found {
 			if err := q.DeleteList(ctx, owner.String()); err != nil {
 				return pgxerr.Classify(err, op, nil, nil)

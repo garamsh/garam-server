@@ -17,12 +17,15 @@ import (
 // is not removed meanwhile. A released one loses what waits for the
 // device and what it sent, and ends the session that claimed it.
 func (s *Store) PutLeaving(
-	ctx context.Context, owner grn.GRN, id remote.Hash, released bool,
+	ctx context.Context, owner grn.GRN, session string, id remote.Hash, released bool,
 	judge func(entries []remote.Signed) (remote.Signed, error),
 ) error {
 	const op = "keep a leaving"
 	return s.transact(ctx, op, func(q *db.Queries) error {
 		if _, err := lockList(ctx, q, owner); err != nil {
+			return err
+		}
+		if err := heldAs(ctx, q, owner, session, id); err != nil {
 			return err
 		}
 		entries, err := entries(ctx, q, owner, 0, pgtype.Int4{})
@@ -33,6 +36,14 @@ func (s *Store) PutLeaving(
 		if err != nil {
 			return err
 		}
+		// The session goes first: ending one takes its own row and then
+		// the leaving's.
+		if released {
+			err = q.EndDeviceSession(ctx, db.EndDeviceSessionParams{OwnerGrn: owner.String(), DeviceID: id[:]})
+			if err != nil {
+				return pgxerr.Classify(err, op, nil, nil)
+			}
+		}
 		err = q.PutLeaving(ctx, db.PutLeavingParams{OwnerGrn: owner.String(), DeviceID: id[:],
 			Document: leaving.Document, Signature: leaving.Signature, Released: released})
 		if err != nil {
@@ -40,10 +51,6 @@ func (s *Store) PutLeaving(
 		}
 		if !released {
 			return nil
-		}
-		err = q.EndDeviceSession(ctx, db.EndDeviceSessionParams{OwnerGrn: owner.String(), DeviceID: id[:]})
-		if err != nil {
-			return pgxerr.Classify(err, op, nil, nil)
 		}
 		if err := q.DeleteWaiting(ctx, db.DeleteWaitingParams{OwnerGrn: owner.String(), DeviceID: id[:]}); err != nil {
 			return pgxerr.Classify(err, op, nil, nil)

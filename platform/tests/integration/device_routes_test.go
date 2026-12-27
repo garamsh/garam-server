@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,13 +21,11 @@ import (
 	authnpg "github.com/garamsh/garam-server/platform/internal/authn/postgres"
 	"github.com/garamsh/garam-server/platform/internal/device"
 	devicepg "github.com/garamsh/garam-server/platform/internal/device/postgres"
-	"github.com/garamsh/garam-server/platform/internal/operator"
 	"github.com/garamsh/garam/lib/remote"
 )
 
 func remoteOn(p *pgxpool.Pool, srv *api.Server) {
-	srv.WithRemoteDevices(device.NewService(devicepg.New(p), time.Now), operator.NewLimiter(
-		operator.LimiterConfig{Limit: api.LeavingsAMinute, Window: time.Minute, MaxKeys: 10}))
+	srv.WithRemoteDevices(device.NewService(devicepg.New(p), time.Now))
 }
 
 func remoteRoutes(id string) []string {
@@ -90,6 +90,20 @@ func wireEnvelope(e remote.Envelope) apigen.RemoteEnvelopeSend {
 		Head: b64(e.Head), Signature: b64(e.Signature), Ciphertext: b64(e.Ciphertext)}}
 }
 
+// app is a session of an app of ada's, signed in just now: the person
+// who presents its access token, and that token.
+func (s *deviceStack) app(t *testing.T) (person, string) {
+	t.Helper()
+	token := "app-" + uuid.NewString()
+	_, err := s.pool.Exec(t.Context(), `INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name,
+			refresh_hash, refresh_expires_at, cnf_jkt, last_used_at, authenticated_at)
+		VALUES (encode(sha256($1::bytea), 'hex'), $2, now(), now() + interval '1 day', 'cli', 'desktop',
+			encode(sha256(('refresh ' || $1)::bytea), 'hex'), now() + interval '30 days', repeat('k', 43), now(), now())`,
+		token, s.adaGRN.String())
+	require.NoError(t, err)
+	return person{t: t, s: s, present: sessionBearer(token)}, token
+}
+
 // another is a second browser session of ada's.
 func (s *deviceStack) another(t *testing.T) person {
 	t.Helper()
@@ -102,8 +116,8 @@ func (s *deviceStack) another(t *testing.T) person {
 	return person{t: t, s: s, present: sessionCookie(&cookie)}
 }
 
-// remoteStack is a stack with a list of a PC, which ada's browser
-// session claimed, and a browser, which another session of hers did.
+// remoteStack is a stack with a list of a PC, which an app's session of
+// ada's claimed, and a browser, which a browser's session of hers did.
 type remoteStack struct {
 	s           *deviceStack
 	pc, browser remoteDevice
@@ -122,10 +136,10 @@ func newRemoteStack(t *testing.T) remoteStack {
 	r := remoteStack{s: s,
 		pc:      newRemoteDevice(t, s.adaGRN, remote.KindPC, remote.RoleBoth),
 		browser: newRemoteDevice(t, s.adaGRN, remote.KindBrowser, remote.RoleViewer),
-		atPC:    person{t: t, s: s, present: sessionCookie(s.ada)},
 		eve:     person{t: t, s: s, present: sessionCookie(s.eve)},
 	}
 	r.browser.object.ApprovalKey = nil
+	r.atPC, _ = s.app(t)
 	r.atWeb = s.another(t)
 	list, first := beganBy(t, r.pc)
 	r.list = list
@@ -134,7 +148,7 @@ func newRemoteStack(t *testing.T) remoteStack {
 		apigen.RemoteListBegin{Entry: wireDocument(first)}, &head)
 	assert.Equal(t, list.ID().String(), head.Id)
 	adds := addedBy(t, list, r.pc, r.browser)
-	r.atPC.do(http.StatusOK, "POST", r.entries(), wireDocument(adds), &head)
+	r.atPC.do(http.StatusCreated, "POST", r.entries(), wireDocument(adds), &head)
 	require.NoError(t, list.Take(adds))
 	assert.EqualValues(t, 2, head.Sequence)
 	r.atWeb.claim(r.browser)
@@ -265,7 +279,7 @@ func TestDeviceRoutes_TheLastEntrySentAgainIsAnsweredAsBefore(t *testing.T) {
 	r := newRemoteStack(t)
 	entries := r.list.Entries()
 	var head apigen.RemoteList
-	r.atPC.do(http.StatusOK, "POST", r.entries(), wireDocument(entries[len(entries)-1]), &head)
+	r.atPC.do(http.StatusCreated, "POST", r.entries(), wireDocument(entries[len(entries)-1]), &head)
 	assert.EqualValues(t, 2, head.Sequence)
 	got := r.atPC.do(http.StatusConflict, "POST", r.entries(), wireDocument(entries[0]), nil)
 	assert.Contains(t, got, "remote.list_moved")
@@ -276,7 +290,7 @@ func TestDeviceRoutes_ARemovalEndsTheDevicesSession(t *testing.T) {
 	removes, err := r.list.SignRemove(r.browser.object.ID(), 1_800_000_000_002, r.pc.object.ID(), r.pc.approval)
 	require.NoError(t, err)
 	r.atWeb.do(http.StatusOK, "GET", "/v1/me/remote", nil, nil)
-	r.atPC.do(http.StatusOK, "POST", r.entries(), wireDocument(removes), nil)
+	r.atPC.do(http.StatusCreated, "POST", r.entries(), wireDocument(removes), nil)
 	r.atWeb.do(http.StatusUnauthorized, "GET", "/v1/me/remote", nil, nil)
 	r.atPC.do(http.StatusOK, "GET", "/v1/me/remote", nil, nil)
 }
@@ -291,10 +305,14 @@ func TestDeviceRoutes_AListTakesAnothersPlaceOnlySoonAfterASignIn(t *testing.T) 
 	last, _ := r.list.Newest()
 	replaces := last.String()
 	begin := apigen.RemoteListBegin{Entry: wireDocument(first), Replaces: &replaces}
-	execSQL(t, r.s.pool, `UPDATE sessions SET created_at = now() - interval '11 minutes'`)
+	// An app's sign-in is as old as its person's, however new its session.
+	execSQL(t, r.s.pool, `UPDATE sessions SET authenticated_at = now() - interval '11 minutes'`)
 	got = r.atPC.do(http.StatusForbidden, "POST", "/v1/me/remote/lists", begin, nil)
 	assert.Contains(t, got, "sign_in_again")
-	execSQL(t, r.s.pool, `UPDATE sessions SET created_at = now() - interval '9 minutes'`)
+	execSQL(t, r.s.pool, `UPDATE sessions SET authenticated_at = NULL`)
+	got = r.atPC.do(http.StatusForbidden, "POST", "/v1/me/remote/lists", begin, nil)
+	assert.Contains(t, got, "sign_in_again")
+	execSQL(t, r.s.pool, `UPDATE sessions SET authenticated_at = now() - interval '9 minutes'`)
 	r.atPC.do(http.StatusCreated, "POST", "/v1/me/remote/lists", begin, nil)
 }
 
@@ -377,4 +395,143 @@ func TestDeviceRoutes_ALeavingTakesABrowserOutWithoutASessionAFewTimesAMinute(t 
 	}
 	nobody.do(http.StatusTooManyRequests, "POST", "/v1/remote/leavings",
 		apigen.RemoteSignedDocument{Document: "no", Signature: "no"}, nil)
+}
+
+func TestDeviceRoutes_ABrowsersSessionIsNoAppsDevice(t *testing.T) {
+	r := newRemoteStack(t)
+	web := r.s.another(t)
+	next := newRemoteDevice(t, r.s.adaGRN, remote.KindPC, remote.RoleBoth)
+	_, first := beganBy(t, next)
+	last, _ := r.list.Newest()
+	replaces := last.String()
+	got := web.do(http.StatusForbidden, "POST", "/v1/me/remote/lists",
+		apigen.RemoteListBegin{Entry: wireDocument(first), Replaces: &replaces}, nil)
+	assert.Contains(t, got, "only an app")
+	got = web.do(http.StatusForbidden, "PUT", "/v1/me/remote/devices/"+r.pc.object.ID().String()+"/session",
+		wireDocument(r.pc.claim(t, web.session())), nil)
+	assert.Contains(t, got, "only an app")
+}
+
+func TestDeviceRoutes_ARemovalEndsEverySessionThatClaimedTheDevice(t *testing.T) {
+	r := newRemoteStack(t)
+	// A web client's session, which the sign-in opened.
+	parent := r.s.another(t)
+	opened := r.s.another(t)
+	execSQL(t, r.s.pool, `UPDATE sessions SET signed_in_from = (
+			SELECT id FROM sessions ORDER BY created_at DESC OFFSET 1 LIMIT 1)
+		WHERE id = (SELECT id FROM sessions ORDER BY created_at DESC LIMIT 1)`)
+	newer := r.s.another(t)
+	opened.claim(r.browser)
+	newer.claim(r.browser)
+	removes, err := r.list.SignRemove(r.browser.object.ID(), 1_800_000_000_002, r.pc.object.ID(), r.pc.approval)
+	require.NoError(t, err)
+	r.atPC.do(http.StatusCreated, "POST", r.entries(), wireDocument(removes), nil)
+	for name, session := range map[string]person{
+		"the first": r.atWeb, "a web client's": opened, "the sign-in that opened it": parent, "the newest": newer} {
+		status, body := r.s.call(t, "GET", "/v1/me/remote", nil, "", session.present)
+		assert.Equal(t, http.StatusUnauthorized, status, "%s: %s", name, body)
+	}
+}
+
+func TestDeviceRoutes_APCsSignOutKeepsWhatWaitsForIt(t *testing.T) {
+	r := newRemoteStack(t)
+	w := talk{ada: r.s.adaGRN, list: r.list}
+	r.atPC.do(http.StatusCreated, "POST", "/v1/me/remote/envelopes",
+		wireEnvelope(w.seal(t, r.pc, r.browser, remote.ClassLive, 1)), nil)
+	execSQL(t, r.s.pool, `DELETE FROM sessions WHERE kind = 'cli'`)
+	assert.Equal(t, 1, countRows(t, r.s.pool, `SELECT count(*) FROM remote_envelopes`))
+}
+
+func TestDeviceRoutes_ASessionThatCanStillRefreshIsSignedOut(t *testing.T) {
+	r := newRemoteStack(t)
+	added, _ := r.list.Newest()
+	r.atWeb.do(http.StatusNoContent, "PUT", "/v1/me/remote/devices/"+r.browser.object.ID().String()+"/leaving",
+		wireDocument(r.browser.leaving(t, added)), nil)
+	execSQL(t, r.s.pool, `UPDATE sessions SET expires_at = now() - interval '1 second',
+			kind = 'cli', name = 'web', cnf_jkt = repeat('k', 43), last_used_at = now(),
+			refresh_hash = 'spent-not', refresh_expires_at = now() + interval '1 day'
+		WHERE id IN (SELECT session_id FROM remote_devices WHERE kind = 'browser')`)
+	execSQL(t, r.s.pool, `DELETE FROM sessions WHERE expires_at <= now()`)
+	assert.Equal(t, 1, countRows(t, r.s.pool, `SELECT count(*) FROM remote_leavings WHERE released_at IS NOT NULL`))
+}
+
+// What a session says is taken only while it is still the device's when
+// the write is made.
+func TestDeviceRoutes_ASessionThatEndedMeanwhileSaysNothing(t *testing.T) {
+	r := newRemoteStack(t)
+	ctx := t.Context()
+	store := devicepg.New(r.s.pool)
+	service := device.NewService(store, time.Now)
+	var session string
+	require.NoError(t, r.s.pool.QueryRow(ctx,
+		`SELECT session_id::text FROM remote_devices WHERE kind = 'browser'`).Scan(&session))
+	added, _ := r.list.Newest()
+	leaving := r.browser.leaving(t, added)
+	w := talk{ada: r.s.adaGRN, list: r.list}
+	id := r.browser.object.ID()
+	sealed := w.seal(t, r.browser, r.pc, remote.ClassLive, 1)
+	assert.ErrorIs(t, service.Send(ctx, r.s.adaGRN, session, r.pc.object.ID(),
+		w.seal(t, r.pc, r.browser, remote.ClassLive, 1)), device.ErrOtherDevice, "another device's session")
+
+	execSQL(t, r.s.pool, `DELETE FROM sessions WHERE id = $1`, session)
+	assert.ErrorIs(t, service.Send(ctx, r.s.adaGRN, session, id, sealed), device.ErrOtherDevice)
+	assert.ErrorIs(t, service.KeepLeaving(ctx, r.s.adaGRN, session, id, leaving), device.ErrOtherDevice)
+	assert.Zero(t, countRows(t, r.s.pool, `SELECT count(*) FROM remote_envelopes`))
+	assert.Zero(t, countRows(t, r.s.pool, `SELECT count(*) FROM remote_leavings`))
+}
+
+func TestDeviceRoutes_ABrowserThatLeftIsNoSessionsDevice(t *testing.T) {
+	r := newRemoteStack(t)
+	added, _ := r.list.Newest()
+	r.atWeb.do(http.StatusNoContent, "PUT", "/v1/me/remote/devices/"+r.browser.object.ID().String()+"/leaving",
+		wireDocument(r.browser.leaving(t, added)), nil)
+	execSQL(t, r.s.pool, `UPDATE remote_leavings SET released_at = now()`)
+	got := r.atWeb.do(http.StatusForbidden, "POST", "/v1/me/remote/devices/"+r.browser.object.ID().String()+"/taken",
+		apigen.RemoteTaken{Envelopes: []apigen.RemoteEnvelopeName{}}, nil)
+	assert.Contains(t, got, "remote.other_device")
+}
+
+func TestDeviceRoutes_OneRequestNamesAtMost200Envelopes(t *testing.T) {
+	r := newRemoteStack(t)
+	path := "/v1/me/remote/devices/" + r.pc.object.ID().String() + "/taken"
+	named := make([]apigen.RemoteEnvelopeName, 200)
+	for i := range named {
+		named[i] = apigen.RemoteEnvelopeName{From: r.browser.object.ID().String(), Number: int64(i + 1),
+			Class: apigen.RemoteEnvelopeNameClass(remote.ClassLive), CiphertextHash: r.pc.object.ID().String()}
+	}
+	r.atPC.do(http.StatusNoContent, "POST", path, apigen.RemoteTaken{Envelopes: named}, nil)
+	r.atPC.do(http.StatusBadRequest, "POST", path, apigen.RemoteTaken{Envelopes: append(named, named[0])}, nil)
+}
+
+// A sign-out that postgres ends to break a deadlock is run again.
+func TestDeviceRoutes_ASignOutIsRunAgainAfterADeadlock(t *testing.T) {
+	r := newRemoteStack(t)
+	ctx := t.Context()
+	added, _ := r.list.Newest()
+	r.atWeb.do(http.StatusNoContent, "PUT", "/v1/me/remote/devices/"+r.browser.object.ID().String()+"/leaving",
+		wireDocument(r.browser.leaving(t, added)), nil)
+	cookie := &http.Request{Header: http.Header{}}
+	r.atWeb.present(cookie)
+	web, err := cookie.Cookie("garam_session")
+	require.NoError(t, err)
+
+	// Another write holds the leaving and then wants the session, which
+	// the sign-out holds while it wants the leaving.
+	other, err := r.s.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = other.Rollback(context.WithoutCancel(ctx)) }()
+	_, err = other.Exec(ctx, `SELECT 1 FROM remote_leavings FOR UPDATE`)
+	require.NoError(t, err)
+	signedOut := make(chan error, 1)
+	go func() { signedOut <- authnpg.NewSessionStore(r.s.pool).Delete(ctx, web.Value) }()
+	require.Eventually(t, func() bool {
+		return countRows(t, r.s.pool, `SELECT count(*) FROM pg_stat_activity
+			WHERE wait_event_type = 'Lock' AND query LIKE '%DeleteSession %'`) == 1
+	}, 5*time.Second, 10*time.Millisecond)
+	_, err = other.Exec(ctx, `SELECT 1 FROM sessions WHERE token_hash = encode(sha256($1::bytea), 'hex') FOR UPDATE`,
+		web.Value)
+	require.NoError(t, err)
+	require.NoError(t, other.Commit(ctx))
+	require.NoError(t, <-signedOut)
+	assert.Equal(t, 1, countRows(t, r.s.pool, `SELECT count(*) FROM remote_leavings WHERE released_at IS NOT NULL`))
 }

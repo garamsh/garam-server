@@ -430,9 +430,7 @@ func serveAPI(cmd *cobra.Command) error {
 		return err
 	}
 	if remoteOn {
-		srv.WithRemoteDevices(devices, operator.NewLimiter(operator.LimiterConfig{
-			Limit: api.LeavingsAMinute, Window: time.Minute, MaxKeys: leavingAddressesKept,
-		}))
+		srv.WithRemoteDevices(devices)
 	}
 	// Where codes, sign-ups and sign-ins came from (garam ADR-0421).
 	go authnpg.ForgetLapsed(ctx, pool, attemptsForgottenEvery)
@@ -563,10 +561,6 @@ const attemptsForgottenEvery = 10 * time.Minute
 // contactSearchersKept is how many callers' searches of a minute one
 // process counts at once.
 const contactSearchersKept = 100_000
-
-// leavingAddressesKept is how many addresses' leavings of a minute one
-// process remembers.
-const leavingAddressesKept = 10_000
 
 // apiServer is the listener `serve api` answers on. It closes each
 // connection after one response rather than keeping it alive. The

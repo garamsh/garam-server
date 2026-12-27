@@ -188,14 +188,22 @@ WHERE (owner_grn, recipient_id, sender_id, class, number) IN (
 DELETE FROM remote_approvals WHERE owner_grn IN (
     SELECT a.owner_grn FROM remote_approvals a WHERE a.expires_at <= now() FOR UPDATE SKIP LOCKED);
 
--- name: UnclaimSession :exec
-UPDATE remote_devices SET session_id = NULL
-WHERE owner_grn = $1 AND session_id = @session_id::uuid;
+-- HoldSession holds a person's session against being ended until the
+-- transaction does. Whatever a write takes of the person's devices, it
+-- takes this first, as ending a session does.
+-- name: HoldSession :one
+SELECT id FROM sessions WHERE id = @session_id::uuid AND user_grn = @user_grn FOR KEY SHARE;
+
+-- KeepClaim answers the device a session claimed, which is this one where
+-- it had claimed none.
+-- name: KeepClaim :one
+INSERT INTO remote_claims (session_id, owner_grn, device_id) VALUES (@session_id::uuid, $1, $2)
+ON CONFLICT (session_id) DO UPDATE SET device_id = remote_claims.device_id
+RETURNING device_id;
 
 -- name: ClaimDevice :execrows
 UPDATE remote_devices SET session_id = @session_id::uuid
-WHERE remote_devices.owner_grn = $1 AND remote_devices.device_id = $2
-    AND EXISTS (SELECT 1 FROM sessions WHERE sessions.id = @session_id::uuid AND sessions.user_grn = $1);
+WHERE owner_grn = $1 AND device_id = $2;
 
 -- SessionDevice is the listed device a session claimed, unless it left.
 -- name: SessionDevice :one
@@ -204,10 +212,10 @@ WHERE d.owner_grn = $1 AND d.session_id = @session_id::uuid AND d.removed_sequen
     AND NOT EXISTS (SELECT 1 FROM remote_leavings l
         WHERE l.owner_grn = d.owner_grn AND l.device_id = d.device_id AND l.released_at IS NOT NULL);
 
--- EndDeviceSession ends the sign-in of the session a device claimed,
--- and with it every session opened from it.
+-- EndDeviceSession ends the sign-in of every session that claimed a
+-- device, and with it every session opened from it.
 -- name: EndDeviceSession :exec
-DELETE FROM sessions WHERE id = (
-    SELECT coalesce(s.signed_in_from, s.id) FROM sessions s
-    JOIN remote_devices d ON d.session_id = s.id
-    WHERE d.owner_grn = $1 AND d.device_id = $2);
+DELETE FROM sessions WHERE id IN (
+    SELECT coalesce(s.signed_in_from, s.id) FROM remote_claims c
+    JOIN sessions s ON s.id = c.session_id
+    WHERE c.owner_grn = $1 AND c.device_id = $2);

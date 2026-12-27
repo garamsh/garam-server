@@ -109,7 +109,9 @@ func (b Box) room(class remote.Class, size int) error {
 
 // Send keeps an envelope of owner's device from until its recipient
 // takes it or it ends. Nothing of an envelope is put into an error.
-func (s *Service) Send(ctx context.Context, owner grn.GRN, from remote.Hash, envelope remote.Envelope) error {
+func (s *Service) Send(
+	ctx context.Context, owner grn.GRN, session string, from remote.Hash, envelope remote.Envelope,
+) error {
 	if len(envelope.Signature) != signatureBytes {
 		return remote.ErrSize
 	}
@@ -133,7 +135,7 @@ func (s *Service) Send(ctx context.Context, owner grn.GRN, from remote.Hash, env
 		ends := time.UnixMilli(head.Until)
 		sealed.Ends, sealed.Ended = &ends, !ends.After(s.now())
 	}
-	return s.store.PutEnvelope(ctx, owner, sealed, func(box Box) error {
+	return s.store.PutEnvelope(ctx, owner, session, sealed, func(box Box) error {
 		sender := remote.Device{IdentityKey: box.Sender.IdentityKey}
 		if err := envelope.CheckSignature(sender); err != nil {
 			return err

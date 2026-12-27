@@ -36,8 +36,9 @@ WITH pruned AS (
         AND (refresh_expires_at IS NULL OR refresh_expires_at <= now())
 )
 INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, kind, name, refresh_hash, refresh_expires_at,
-                      cnf_jkt, device_name, last_used_at)
-VALUES ($1, $2, $3, $4, 'cli', sqlc.arg('name'), $5, $6, sqlc.arg('cnf_jkt'), sqlc.narg('device_name'), $3);
+                      cnf_jkt, device_name, last_used_at, authenticated_at)
+VALUES ($1, $2, $3, $4, 'cli', sqlc.arg('name'), $5, $6, sqlc.arg('cnf_jkt'), sqlc.narg('device_name'), $3,
+        sqlc.arg('authenticated_at'));
 
 -- name: RefreshDeviceSession :one
 UPDATE sessions
@@ -64,9 +65,13 @@ DELETE FROM sessions WHERE id = (
 
 -- A session is read with whether its account is being deleted, which the
 -- store refuses it for (garam ADR-0420), and with when its person signed
--- in: a web client's session was opened from that sign-in.
+-- in: a web client's session was opened from that sign-in, and a
+-- device's from the sign-in its code was issued on, whose time it keeps.
+-- One that keeps none reads as of no time.
 -- name: GetSession :one
-SELECT sqlc.embed(s), coalesce(o.created_at, s.created_at)::timestamptz AS signed_in_at,
+SELECT sqlc.embed(s),
+       coalesce(o.created_at, CASE WHEN s.cnf_jkt IS NULL THEN s.created_at ELSE s.authenticated_at END)::timestamptz
+           AS signed_in_at,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
 WHERE s.token_hash = $1 AND s.expires_at > now();
@@ -75,7 +80,9 @@ WHERE s.token_hash = $1 AND s.expires_at > now();
 -- id, and introspection asks whether that row is still live
 -- (ADR-0141).
 -- name: GetSessionByID :one
-SELECT sqlc.embed(s), coalesce(o.created_at, s.created_at)::timestamptz AS signed_in_at,
+SELECT sqlc.embed(s),
+       coalesce(o.created_at, CASE WHEN s.cnf_jkt IS NULL THEN s.created_at ELSE s.authenticated_at END)::timestamptz
+           AS signed_in_at,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
 WHERE s.id = $1 AND s.expires_at > now();

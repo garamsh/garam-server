@@ -50,8 +50,7 @@ func (q *Queries) BeginApproval(ctx context.Context, arg BeginApprovalParams) (R
 
 const claimDevice = `-- name: ClaimDevice :execrows
 UPDATE remote_devices SET session_id = $3::uuid
-WHERE remote_devices.owner_grn = $1 AND remote_devices.device_id = $2
-    AND EXISTS (SELECT 1 FROM sessions WHERE sessions.id = $3::uuid AND sessions.user_grn = $1)
+WHERE owner_grn = $1 AND device_id = $2
 `
 
 type ClaimDeviceParams struct {
@@ -239,10 +238,10 @@ func (q *Queries) EndApproval(ctx context.Context, arg EndApprovalParams) error 
 }
 
 const endDeviceSession = `-- name: EndDeviceSession :exec
-DELETE FROM sessions WHERE id = (
-    SELECT coalesce(s.signed_in_from, s.id) FROM sessions s
-    JOIN remote_devices d ON d.session_id = s.id
-    WHERE d.owner_grn = $1 AND d.device_id = $2)
+DELETE FROM sessions WHERE id IN (
+    SELECT coalesce(s.signed_in_from, s.id) FROM remote_claims c
+    JOIN sessions s ON s.id = c.session_id
+    WHERE c.owner_grn = $1 AND c.device_id = $2)
 `
 
 type EndDeviceSessionParams struct {
@@ -250,8 +249,8 @@ type EndDeviceSessionParams struct {
 	DeviceID []byte
 }
 
-// EndDeviceSession ends the sign-in of the session a device claimed,
-// and with it every session opened from it.
+// EndDeviceSession ends the sign-in of every session that claimed a
+// device, and with it every session opened from it.
 func (q *Queries) EndDeviceSession(ctx context.Context, arg EndDeviceSessionParams) error {
 	_, err := q.db.Exec(ctx, endDeviceSession, arg.OwnerGrn, arg.DeviceID)
 	return err
@@ -439,6 +438,25 @@ func (q *Queries) GetPresentDevice(ctx context.Context, arg GetPresentDevicePara
 	return i, err
 }
 
+const holdSession = `-- name: HoldSession :one
+SELECT id FROM sessions WHERE id = $1::uuid AND user_grn = $2 FOR KEY SHARE
+`
+
+type HoldSessionParams struct {
+	SessionID pgtype.UUID
+	UserGrn   string
+}
+
+// HoldSession holds a person's session against being ended until the
+// transaction does. Whatever a write takes of the person's devices, it
+// takes this first, as ending a session does.
+func (q *Queries) HoldSession(ctx context.Context, arg HoldSessionParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, holdSession, arg.SessionID, arg.UserGrn)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertDevice = `-- name: InsertDevice :exec
 INSERT INTO remote_devices (owner_grn, device_id, kind, role, identity_key, approval_key, added_sequence)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -502,6 +520,27 @@ type InsertListParams struct {
 func (q *Queries) InsertList(ctx context.Context, arg InsertListParams) error {
 	_, err := q.db.Exec(ctx, insertList, arg.OwnerGrn, arg.ListID)
 	return err
+}
+
+const keepClaim = `-- name: KeepClaim :one
+INSERT INTO remote_claims (session_id, owner_grn, device_id) VALUES ($3::uuid, $1, $2)
+ON CONFLICT (session_id) DO UPDATE SET device_id = remote_claims.device_id
+RETURNING device_id
+`
+
+type KeepClaimParams struct {
+	OwnerGrn  string
+	DeviceID  []byte
+	SessionID pgtype.UUID
+}
+
+// KeepClaim answers the device a session claimed, which is this one where
+// it had claimed none.
+func (q *Queries) KeepClaim(ctx context.Context, arg KeepClaimParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, keepClaim, arg.OwnerGrn, arg.DeviceID, arg.SessionID)
+	var device_id []byte
+	err := row.Scan(&device_id)
+	return device_id, err
 }
 
 const latestNumber = `-- name: LatestNumber :one
@@ -940,20 +979,5 @@ WHERE (owner_grn, recipient_id, sender_id, class, number) IN (
 // leaves those another write holds, so that it waits for none.
 func (q *Queries) SweepEnvelopes(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, sweepEnvelopes)
-	return err
-}
-
-const unclaimSession = `-- name: UnclaimSession :exec
-UPDATE remote_devices SET session_id = NULL
-WHERE owner_grn = $1 AND session_id = $2::uuid
-`
-
-type UnclaimSessionParams struct {
-	OwnerGrn  string
-	SessionID pgtype.UUID
-}
-
-func (q *Queries) UnclaimSession(ctx context.Context, arg UnclaimSessionParams) error {
-	_, err := q.db.Exec(ctx, unclaimSession, arg.OwnerGrn, arg.SessionID)
 	return err
 }
