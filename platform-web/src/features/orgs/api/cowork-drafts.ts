@@ -244,8 +244,8 @@ export function createDraftStore(user: string, org: string): DraftStore {
           if (!lock) continue;
           held.set(r.id, lock);
         }
-        // The tab that held it may have written it, or dropped it, since
-        // it was listed.
+        // The tab that held it may have written or dropped it since it
+        // was listed.
         const now = await inDb(({ records }) =>
           asked(records.get(r.id) as IDBRequest<DraftRecord | undefined>),
         );
@@ -294,8 +294,8 @@ export function createDraftStore(user: string, org: string): DraftStore {
         stores.refusals.delete([user, org, page]);
         return false;
       });
-      // The answer is for screens that ask whether the writing went; the
-      // port's type names none yet.
+      // The answer is for screens that ask whether the writing went;
+      // the port's type names none yet.
       return deleted as unknown as void;
     },
   };

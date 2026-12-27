@@ -281,13 +281,14 @@ Tests, each seen to fail with its safeguard removed:
 
 ## Errata
 
-- 2026-12-27 — §Decision 7 names `POST /api/orgs/{org}/cowork/draft-key`.
-  The server's route is `POST /v1/orgs/{org}/cowork/draft-key`, and the
-  console's proxy drops `/api` alone, so a browser asks
+- 2026-12-27 — §Decision 7 names
+  `POST /api/orgs/{org}/cowork/draft-key`. The server's route is
+  `POST /v1/orgs/{org}/cowork/draft-key`, and the console's proxy drops
+  `/api` alone, so a browser asks
   `/api/v1/orgs/{org}/cowork/draft-key`. The decision stands.
 - 2026-12-27 — §Decision 5 lists what is in the clear of a record. The
   database holds two things more, both in the clear: the account the
   console last loaded for, which decision 13's deletions read, and each
-  first refusal waiting to be confirmed under decision 11, as the person,
-  the organization, the page and the time. Neither holds anything a
-  person wrote. The decision stands.
+  first refusal waiting to be confirmed under decision 11, as the
+  person, the organization, the page and the time. Neither holds
+  anything a person wrote. The decision stands.
