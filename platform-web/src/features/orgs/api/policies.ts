@@ -90,6 +90,13 @@ const IamPolicyParser = parserFor<IamPolicy>()(
     // `listIamPolicies` leaves it out for a page's access policy.
     body: IamPolicyBodyParser.optional(),
     choices: ChoicesParser.optional(),
+    documentRule: z
+      .object({
+        kind: z.string(),
+        principals: z.array(z.string()),
+        actions: z.array(z.string()),
+      })
+      .optional(),
   }),
 );
 

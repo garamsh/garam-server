@@ -181,6 +181,59 @@ function roleSays(
   };
 }
 
+// What a sharing setting's rule covers, for one choices cannot say
+// (ADR-0464). A kind or an action not known here is left to be said as a
+// rule written as code, rather than half said.
+function documentSays(policy: IamPolicy, named: Named): RuleSays | undefined {
+  const { t } = named;
+  const rule = policy.documentRule;
+  const document = documentOf(policy);
+  if (!rule || !document) return undefined;
+  const words = rule.actions.flatMap(
+    (action) => actionWord(`iam:${action}`, t) ?? [],
+  );
+  if (words.length === 0 || words.length < rule.actions.length) {
+    return undefined;
+  }
+  const names = rule.principals.map((grn) => nameOf(grn, named)).join(", ");
+  const title = named.title(document);
+  const whole = title || documentWord(document, named);
+  const every = t("permissions.rules.anything");
+  switch (rule.kind) {
+    case "page-share":
+      return {
+        kind: "role",
+        subject: names,
+        role:
+          words.length <= 2
+            ? words.join(", ")
+            : t("permissions.rules.more", {
+                first: words[0],
+                count: String(words.length - 1),
+              }),
+        over: t("permissions.link.document.pageOnly", {
+          title: documentWord(document, named),
+        }),
+      };
+    case "listed-only":
+      return {
+        kind: "role",
+        subject: t("permissions.link.document.unlisted"),
+        role: every,
+        over: whole,
+      };
+    case "bot-home":
+      return {
+        kind: "role",
+        subject: t("permissions.link.document.othersThan", { names }),
+        role: every,
+        over: whole,
+      };
+    default:
+      return undefined;
+  }
+}
+
 /** What a rule's text names, for a text the choices cannot say. */
 function textTerms(text: string, resource: string[], named: Named): string[] {
   const things = [
@@ -216,6 +269,8 @@ export function ruleSays(policy: IamPolicy, named: Named): RuleSays {
       },
     };
   }
+  const said = documentSays(policy, named);
+  if (said) return said;
   const document = documentOf(policy);
   return {
     kind: "code",
@@ -250,6 +305,7 @@ export async function namedIn(
       ...(link
         ? [link.principal, link.resource]
         : [...textOf(policy).matchAll(TEXT_GRN)].map(([, grn]) => grn)),
+      ...(policy.documentRule?.principals ?? []),
       ...targetsOf(policy).flatMap(
         (target) => target.entity?.grn ?? target.within?.grn ?? [],
       ),

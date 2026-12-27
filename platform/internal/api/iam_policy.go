@@ -275,5 +275,11 @@ func iamPolicyToAPI(p policyrelay.Policy) apigen.IamPolicy {
 	if p.Resource != "" {
 		out.Resource = &p.Resource
 	}
+	if rule := p.DocumentRule; rule != nil {
+		// A rule that names no one answers an empty list, never null.
+		out.DocumentRule = &apigen.IamPolicyDocumentRule{
+			Kind: rule.Kind, Principals: append([]string{}, rule.Principals...), Actions: rule.Actions,
+		}
+	}
 	return out
 }

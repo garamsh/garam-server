@@ -219,7 +219,8 @@ func TestListIamPolicies_AnswersWhatEachSaysAndWhoWroteIt(t *testing.T) {
 		},
 		{
 			ID: "doc-1", Name: "Page", Kind: policyrelay.KindPermit, Status: policyrelay.StatusActive, DefaultVersion: 1,
-			Resource: "grn:acme/iam/document/plan",
+			Resource:     "grn:acme/iam/document/plan",
+			DocumentRule: &policyrelay.DocumentRule{Kind: "listed-only", Actions: []string{"document.read"}},
 		},
 	}})
 
@@ -230,7 +231,8 @@ func TestListIamPolicies_AnswersWhatEachSaysAndWhoWroteIt(t *testing.T) {
 		`"body":{"kind":"permit","text":"permit;"},`+
 		`"choices":{"who":[],"actions":["iam:org.read"],"where":[],"when":[]},"updatedAt":"2026-12-01T00:00:00Z",`+
 		`"updatedBy":"grn:root/iam/user/ada"},`+
-		`{"id":"doc-1","name":"Page","kind":"permit","status":"active","defaultVersion":1,"resource":"grn:acme/iam/document/plan","updatedBy":""}]`,
+		`{"id":"doc-1","name":"Page","kind":"permit","status":"active","defaultVersion":1,"resource":"grn:acme/iam/document/plan",`+
+		`"documentRule":{"kind":"listed-only","principals":[],"actions":["document.read"]},"updatedBy":""}]`,
 		rec.Body.String())
 }
 

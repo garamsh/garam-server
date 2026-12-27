@@ -162,6 +162,9 @@ type Policy struct {
 	// empty where it names none or the whole organization. Get and
 	// ListWithBodies set it.
 	Resource string
+	// DocumentRule is what a sharing setting's policy says, set by
+	// ListWithBodies for one that Choices cannot say.
+	DocumentRule *DocumentRule
 	// Body is what the default version says, UpdatedAt when the policy
 	// last changed and UpdatedBy the GRN of who wrote that version,
 	// empty for a write with no writer. ListWithBodies alone sets them,
@@ -183,6 +186,17 @@ func CleanName(name string) (string, error) {
 			"a policy's name is 1 to "+strconv.Itoa(NameMax)+" characters and holds no control character")
 	}
 	return name, nil
+}
+
+// DocumentRule is what one sharing setting's policy says, for reading.
+type DocumentRule struct {
+	// Kind is `page-share`, `listed-only` or `bot-home`.
+	Kind string
+	// Principals are those a page share permits and those a bot's home
+	// does not forbid.
+	Principals []string
+	// Actions are the actions permitted or forbidden.
+	Actions []string
 }
 
 // Version is one stored version.

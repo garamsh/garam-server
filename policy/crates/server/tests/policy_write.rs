@@ -1334,9 +1334,9 @@ async fn a_list_and_a_read_answer_a_rule_as_choices_where_it_is_written_as_them(
     assert!(read.policy.unwrap().choices.is_some());
 }
 
-/// A list answers a document's access policy without its body, with the
-/// choices it is and the resource it names, and neither names the
-/// organization as a resource.
+/// A list answers a document's access policy that is choices without its
+/// body, and one that is not with it, both with the resource they name,
+/// and neither names the organization as a resource.
 #[sqlx::test(migrator = "MIGRATIONS")]
 #[ignore = "needs Postgres: make -C policy stack-up suites"]
 async fn a_list_answers_a_documents_rule_and_the_resource_it_names_without_its_text(pool: PgPool) {
@@ -1379,7 +1379,11 @@ async fn a_list_answers_a_documents_rule_and_the_resource_it_names_without_its_t
     );
     // An `unless` is no choice, and the head still names the document.
     let only = of("doc-listed-1");
-    assert_eq!(only.body, None);
+    let body = only.body.expect("body").body.expect("kind");
+    assert!(
+        matches!(&body, pb::policy_body::Body::Guardrail(text) if text == PLAN_IS_LISTED),
+        "{body:?}"
+    );
     assert_eq!(only.choices, None);
     assert_eq!(only.resource, share.resource);
     assert!(of("everywhere").choices.is_some());

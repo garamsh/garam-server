@@ -252,6 +252,14 @@ func describe(to *policyrelay.Policy, p *policyv1.PolicySummary) error {
 		}
 		to.Body = &body
 	}
+	// A list holds no text of a document's access policy. The service
+	// sends the text of one that has no choices to be read here.
+	if to.ManagedBy == policyrelay.ManagedByDocuments && to.Body != nil {
+		if rule, ok := feedgrpc.ReadDocumentRule(to.Name, to.Resource, to.Body.Text); ok {
+			to.DocumentRule = documentRuleOf(rule)
+		}
+		to.Body = nil
+	}
 	if p.GetUpdatedAt() != nil {
 		to.UpdatedAt = p.GetUpdatedAt().AsTime()
 	}
@@ -261,6 +269,14 @@ func describe(to *policyrelay.Policy, p *policyv1.PolicySummary) error {
 		to.UpdatedBy = p.GetUpdatedBy()
 	}
 	return nil
+}
+
+func documentRuleOf(r feedgrpc.DocumentRule) *policyrelay.DocumentRule {
+	out := &policyrelay.DocumentRule{Kind: string(r.Kind), Principals: r.Principals}
+	for _, action := range r.Actions {
+		out.Actions = append(out.Actions, string(action))
+	}
+	return out
 }
 
 // ListAudit reads a page of the organization's audit records.

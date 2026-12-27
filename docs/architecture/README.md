@@ -3406,3 +3406,7 @@ ADRs:
   whole body and within a bound, and `checkPermissions` asks what `Check`
   alone decides in one batch; accepted, built; supersedes in part 0402
   (decision 1) and 0171 (decision 5)
+- [0464](./adr/0464-a-list-says-what-a-sharing-settings-rule-covers-where-choices-cannot.md)
+  — a list says who a page-only share, a listed-only page and a bot's
+  home cover, read by writing the setting again; amends 0462 decision 2;
+  accepted, built

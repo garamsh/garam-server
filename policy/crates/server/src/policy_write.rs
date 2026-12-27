@@ -960,10 +960,12 @@ const LISTING_ROOM: usize = 3 * 1024 * 1024;
 
 /// A listing with bodies. Each text is read for the resource it names,
 /// whether or not the answer holds its body. Then, while the answer has
-/// room, each policy gets its body with its choices, and after those
-/// each document's access policy, of which there are as many as pages
-/// and shares, gets its choices alone. A body is never added without
-/// the choices it has, which would say it is written as code.
+/// room, each policy gets its body with its choices, after those each
+/// document's access policy, of which there are as many as pages and
+/// shares, gets its choices alone, and last one that has no choices
+/// gets its body, which the caller reads for what it says. A body is
+/// never added without the choices it has, which would say it is written
+/// as code.
 fn listing(
     engine: &Engine,
     readings: &Readings,
@@ -973,25 +975,28 @@ fn listing(
     let mut response = proto::ListPoliciesResponse {
         policies: listed.iter().map(listed_of).collect(),
     };
-    let (mut others, mut documents) = (Vec::new(), Vec::new());
+    let (mut others, mut documents, mut unsaid) = (Vec::new(), Vec::new(), Vec::new());
     for (policy, stored) in response.policies.iter_mut().zip(listed) {
         let content = stored.body.content();
         let reading = readings.of(engine, org, &content);
         policy.resource = reading.resource.unwrap_or_default();
         let choices = reading.choices.map(choices_to);
-        if names_document_policy(org, &stored.summary.grn, &content) {
+        if !names_document_policy(org, &stored.summary.grn, &content) {
+            others.push((policy, Some(body_to_proto(&content)), choices));
+        } else if choices.is_some() {
             documents.push((policy, None, choices));
         } else {
-            others.push((policy, Some(body_to_proto(&content)), choices));
+            unsaid.push((policy, Some(body_to_proto(&content)), None));
         }
     }
     // What the resources and the rest of each summary take.
     let mut size: usize = others
         .iter()
         .chain(&documents)
+        .chain(&unsaid)
         .map(|(policy, ..)| policy.encoded_len() + 8)
         .sum();
-    for (policy, body, choices) in others.into_iter().chain(documents) {
+    for (policy, body, choices) in others.into_iter().chain(documents).chain(unsaid) {
         // Each field's tag and lengths, its own and the policy's.
         let added = body.as_ref().map_or(0, |body| body.encoded_len() + 8)
             + choices

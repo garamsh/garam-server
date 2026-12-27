@@ -399,3 +399,30 @@ func TestList_CarriesAPolicysChoicesWhereItHasThem(t *testing.T) {
 	assert.Equal(t, "grn:acme/iam/bot/b1", got[0].Resource)
 	assert.Empty(t, got[1].Resource)
 }
+
+// The service sends the text of a document's rule that has no choices.
+// What it says is read from it, and the text goes no further.
+func TestList_SaysASharingSettingsRuleAndKeepsItsTextBack(t *testing.T) {
+	const page = "grn:acme/iam/document/plan"
+	rule := func(text string) *policyv1.PolicySummary {
+		s := summary(policyv1.PolicyKind_POLICY_KIND_GUARDRAIL, policyv1.PolicyStatus_POLICY_STATUS_ACTIVE)
+		s.Policy, s.Name, s.Resource = "grn:acme/iam/policy/doc-home-1", "document bot home", page
+		s.Body = &policyv1.PolicyBody{Body: &policyv1.PolicyBody_Guardrail{Guardrail: text}}
+		return s
+	}
+	home := `forbid (principal, action, resource in Iam::Document::"` + page + `")
+  unless { principal == Iam::Bot::"grn:acme/iam/bot/jin" };`
+	client := relaygrpc.New(stubClient{list: &policyv1.ListPoliciesResponse{
+		Policies: []*policyv1.PolicySummary{rule(home), rule("forbid (principal, action, resource);")},
+	}})
+
+	got, err := client.ListWithBodies(context.Background(), reader, grn.Org("acme"))
+
+	require.NoError(t, err)
+	require.NotNil(t, got[0].DocumentRule)
+	assert.Equal(t, "bot-home", got[0].DocumentRule.Kind)
+	assert.Equal(t, []string{"grn:acme/iam/bot/jin"}, got[0].DocumentRule.Principals)
+	assert.Nil(t, got[0].Body)
+	assert.Nil(t, got[1].DocumentRule)
+	assert.Nil(t, got[1].Body)
+}
