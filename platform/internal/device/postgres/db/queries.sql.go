@@ -46,6 +46,26 @@ func (q *Queries) BeginApproval(ctx context.Context, arg BeginApprovalParams) (R
 	return i, err
 }
 
+const claimDevice = `-- name: ClaimDevice :execrows
+UPDATE remote_devices SET session_id = $3::uuid
+WHERE remote_devices.owner_grn = $1 AND remote_devices.device_id = $2
+    AND EXISTS (SELECT 1 FROM sessions WHERE sessions.id = $3::uuid AND sessions.user_grn = $1)
+`
+
+type ClaimDeviceParams struct {
+	OwnerGrn  string
+	DeviceID  []byte
+	SessionID pgtype.UUID
+}
+
+func (q *Queries) ClaimDevice(ctx context.Context, arg ClaimDeviceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimDevice, arg.OwnerGrn, arg.DeviceID, arg.SessionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countWaiting = `-- name: CountWaiting :one
 SELECT (count(*) FILTER (WHERE e.recipient_id = $1
         AND ($2::text <> 'live' OR e.sender_id = $3)))::bigint AS in_box,
@@ -722,7 +742,7 @@ func (q *Queries) PutLeaving(ctx context.Context, arg PutLeavingParams) error {
 }
 
 const removeDevice = `-- name: RemoveDevice :execrows
-UPDATE remote_devices SET removed_sequence = $3::bigint
+UPDATE remote_devices SET removed_sequence = $3::bigint, session_id = NULL
 WHERE owner_grn = $1 AND device_id = $2 AND removed_sequence IS NULL
 `
 
@@ -785,5 +805,20 @@ WHERE (class <> 'kept' AND ends_at <= now()) OR (class = 'kept' AND ends_at <= n
 
 func (q *Queries) SweepEnvelopes(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, sweepEnvelopes)
+	return err
+}
+
+const unclaimSession = `-- name: UnclaimSession :exec
+UPDATE remote_devices SET session_id = NULL
+WHERE owner_grn = $1 AND session_id = $2::uuid
+`
+
+type UnclaimSessionParams struct {
+	OwnerGrn  string
+	SessionID pgtype.UUID
+}
+
+func (q *Queries) UnclaimSession(ctx context.Context, arg UnclaimSessionParams) error {
+	_, err := q.db.Exec(ctx, unclaimSession, arg.OwnerGrn, arg.SessionID)
 	return err
 }

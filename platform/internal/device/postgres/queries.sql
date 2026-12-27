@@ -27,7 +27,7 @@ INSERT INTO remote_devices (owner_grn, device_id, kind, role, identity_key, appr
 VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: RemoveDevice :execrows
-UPDATE remote_devices SET removed_sequence = @removed_sequence::bigint
+UPDATE remote_devices SET removed_sequence = @removed_sequence::bigint, session_id = NULL
 WHERE owner_grn = $1 AND device_id = $2 AND removed_sequence IS NULL;
 
 -- name: DeleteKeyDocument :exec
@@ -153,3 +153,12 @@ WHERE class = 'kept' AND ciphertext IS NOT NULL AND ends_at <= now();
 
 -- name: SweepApprovals :exec
 DELETE FROM remote_approvals WHERE expires_at <= now();
+
+-- name: UnclaimSession :exec
+UPDATE remote_devices SET session_id = NULL
+WHERE owner_grn = $1 AND session_id = @session_id::uuid;
+
+-- name: ClaimDevice :execrows
+UPDATE remote_devices SET session_id = @session_id::uuid
+WHERE remote_devices.owner_grn = $1 AND remote_devices.device_id = $2
+    AND EXISTS (SELECT 1 FROM sessions WHERE sessions.id = @session_id::uuid AND sessions.user_grn = $1);

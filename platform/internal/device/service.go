@@ -17,13 +17,16 @@ type Service struct {
 	now   func() time.Time
 }
 
-// NewService constructs a Service over store.
-func NewService(store Store) *Service { return &Service{store: store, now: time.Now} }
+// NewService constructs a Service over store, which reads the time
+// from now.
+func NewService(store Store, now func() time.Time) *Service {
+	return &Service{store: store, now: now}
+}
 
 // BeginList begins owner's list with its first entry, in the place of
 // the list whose last entry replaces names.
 func (s *Service) BeginList(ctx context.Context, owner grn.GRN, first remote.Signed, replaces *remote.Hash) error {
-	list, err := remote.ReadList(owner.String(), []remote.Signed{first})
+	list, err := remote.ReadList(owner.String(), []remote.Signed{first}, nil)
 	if err != nil {
 		return err
 	}
@@ -38,12 +41,12 @@ func (s *Service) BeginList(ctx context.Context, owner grn.GRN, first remote.Sig
 // device.
 func (s *Service) Append(ctx context.Context, owner grn.GRN, id remote.Hash, signed remote.Signed) error {
 	return s.store.Append(ctx, owner, id, func(entries []remote.Signed) (Entry, error) {
-		list, err := remote.ReadList(owner.String(), entries)
+		list, err := remote.ReadList(owner.String(), entries, nil)
 		if err != nil {
 			return Entry{}, err
 		}
 		before := list.Devices()
-		if err := list.Take(signed); err != nil {
+		if err := list.Append(signed); err != nil {
 			return Entry{}, err
 		}
 		return added(owner, list, signed, before)
@@ -55,7 +58,7 @@ func (s *Service) Append(ctx context.Context, owner grn.GRN, id remote.Hash, sig
 func (s *Service) PutKeyDocument(ctx context.Context, owner grn.GRN, id remote.Hash, next remote.Signed) error {
 	return s.store.PutKeyDocument(ctx, owner, id,
 		func(entries []remote.Signed, held KeyDocument) (KeyDocument, error) {
-			list, err := remote.ReadList(owner.String(), entries)
+			list, err := remote.ReadList(owner.String(), entries, nil)
 			if err != nil {
 				return KeyDocument{}, err
 			}
@@ -71,7 +74,7 @@ func (s *Service) PutKeyDocument(ctx context.Context, owner grn.GRN, id remote.H
 		})
 }
 
-// added says what is kept of the entry list took last, where before are
+// added says what is kept of the entry list added last, where before are
 // the devices it listed until then.
 func added(owner grn.GRN, list *remote.List, signed remote.Signed, before []remote.Hash) (Entry, error) {
 	hash, _ := list.Newest()

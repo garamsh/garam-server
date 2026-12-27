@@ -19,10 +19,11 @@ require (
 	github.com/garamsh/garam/lib/grn v0.0.0-20261225132426-1eadc1ce947b
 	github.com/garamsh/garam/lib/platform-sdk-go v0.0.0-20261227021900-d3d7c2b309a5
 	github.com/garamsh/garam/lib/pluginregistry v0.0.0-20261223015059-d0850eb053fd
-	github.com/garamsh/garam/lib/remote v0.0.0-20261227072540-6652820d5c57
+	github.com/garamsh/garam/lib/remote v0.0.0-20261227081048-70c11c3cc140
 	github.com/garamsh/garam/lib/session v0.0.0-20261226095057-d8e4b76e2a14
 	github.com/garamsh/garam/lib/skilltext v0.0.0-20261226064022-c0fcd8b59608
 	github.com/garamsh/garam/lib/tracing v0.0.0-20261223015059-d0850eb053fd
+	github.com/garamsh/garam/specs/remote-devices v0.0.0-20261227082533-ba0cc7ec2136
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/google/uuid v1.6.0
@@ -91,7 +92,7 @@ require (
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bluekeyes/go-gitdiff v0.9.0 // indirect
-	github.com/bmatcuk/doublestar/v4 v4.10.0 // indirect
+	github.com/bmatcuk/doublestar/v4 v4.10.2 // indirect
 	github.com/brunoga/deep v1.3.1 // indirect
 	github.com/bufbuild/buf v1.74.0 // indirect
 	github.com/bufbuild/protocompile v0.14.2-0.20261013160345-b79bfe2f85df // indirect
@@ -169,6 +170,7 @@ require (
 	github.com/knadh/koanf/providers/structs v1.0.0 // indirect
 	github.com/knadh/koanf/v2 v2.3.2 // indirect
 	github.com/lib/pq v1.12.3 // indirect
+	github.com/loeffel-io/ls-lint/v2 v2.3.2 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mattn/go-runewidth v0.0.21 // indirect
@@ -278,6 +280,7 @@ tool (
 	github.com/bufbuild/buf/cmd/buf
 	github.com/garamsh/garam/garam-cli/cmd/garam
 	github.com/go-gremlins/gremlins/cmd/gremlins
+	github.com/loeffel-io/ls-lint/v2/cmd/ls_lint
 	github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
 	github.com/rhysd/actionlint/cmd/actionlint
 	github.com/sqlc-dev/sqlc/cmd/sqlc

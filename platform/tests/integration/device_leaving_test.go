@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,14 +22,13 @@ func (d remoteDevice) leaving(t *testing.T, entry remote.Hash) remote.Signed {
 func TestDeviceLeaving_IsHandedOutOnceTheBrowserIsOut(t *testing.T) {
 	p, store, ada, bob := deviceOwners(t)
 	ctx := t.Context()
-	service := device.NewService(store)
+	service := device.NewService(store, time.Now)
 	pc := newRemoteDevice(t, ada, remote.KindPC, remote.RoleBoth)
 	browser := newRemoteDevice(t, ada, remote.KindBrowser, remote.RoleViewer)
 	browser.object.ApprovalKey = nil
 	list, first := beganBy(t, pc)
 	require.NoError(t, service.BeginList(ctx, ada, first, nil))
-	adds, err := list.SignAdd(browser.object, 1_800_000_000_001, pc.object.ID(), pc.approval)
-	require.NoError(t, err)
+	adds := addedBy(t, list, pc, browser)
 	require.NoError(t, service.Append(ctx, ada, list.ID(), adds))
 	require.NoError(t, list.Take(adds))
 	added, _ := list.Newest()
@@ -72,6 +72,9 @@ func TestDeviceLeaving_IsHandedOutOnceTheBrowserIsOut(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []remote.Signed{own}, kept)
 	assert.Zero(t, countRows(t, p, `SELECT count(*) FROM remote_envelopes`), "what waited for it")
+	session := signedIn(t, p, ada)
+	_, err = service.Claim(ctx, ada, session, browser.claim(t, session))
+	assert.ErrorIs(t, err, remote.ErrDeviceUnknown, "a browser that left")
 	others, err := service.Leavings(ctx, bob)
 	require.NoError(t, err)
 	assert.Empty(t, others)

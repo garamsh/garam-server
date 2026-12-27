@@ -3,6 +3,7 @@ package integration_test
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,7 +24,7 @@ func partOffer(of byte) device.PartValue {
 func TestDeviceApproval_APartIsGivenOnceAndInTheOrderOfItsWay(t *testing.T) {
 	_, store, ada, _ := deviceOwners(t)
 	ctx := t.Context()
-	service := device.NewService(store)
+	service := device.NewService(store, time.Now)
 	id := remote.RandomID{1}
 	_, err := service.BeginApproval(ctx, ada, id, remote.WayNumbers)
 	require.NoError(t, err)
@@ -61,7 +62,7 @@ func TestDeviceApproval_APartIsGivenOnceAndInTheOrderOfItsWay(t *testing.T) {
 func TestDeviceApproval_AnAccountHasOneWhichEnds(t *testing.T) {
 	p, store, ada, bob := deviceOwners(t)
 	ctx := t.Context()
-	service := device.NewService(store)
+	service := device.NewService(store, time.Now)
 	first, second := remote.RandomID{1}, remote.RandomID{2}
 	begun, err := service.BeginApproval(ctx, ada, first, remote.WayQR)
 	require.NoError(t, err)

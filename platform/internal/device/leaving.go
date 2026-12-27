@@ -57,11 +57,11 @@ func judgeLeaving(
 	owner grn.GRN, id remote.Hash, leaving remote.Signed,
 ) func([]remote.Signed) (remote.Signed, error) {
 	return func(entries []remote.Signed) (remote.Signed, error) {
-		list, err := remote.ReadList(owner.String(), entries)
+		list, err := remote.ReadList(owner.String(), entries, nil)
 		if err != nil {
 			return remote.Signed{}, err
 		}
-		if len(leaving.Document) > maxDocument || list.Leave(leaving) != nil || !list.Left(id) {
+		if list.Leave(leaving) != nil || !list.Left(id) {
 			return remote.Signed{}, ErrLeaving
 		}
 		return leaving, nil

@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -65,19 +66,38 @@ func beganBy(t *testing.T, d remoteDevice) (*remote.List, remote.Signed) {
 	return list, list.Entries()[0]
 }
 
+// addedBy is the entry by which listed adds d to list, after the two
+// went through an approval by a code that listed shows.
+func addedBy(t *testing.T, list *remote.List, listed, d remoteDevice) remote.Signed {
+	t.Helper()
+	now := time.UnixMilli(1_800_000_000_001)
+	sponsor := remote.AsListed{List: list, Device: listed.object, Identity: listed.identity, Adds: d.object.Kind}
+	newcomer := remote.AsNew{Account: d.owner.String(), Device: d.object, Identity: d.identity}
+	offered, showing, err := sponsor.ShowCode(now)
+	require.NoError(t, err)
+	scan, err := newcomer.Scan(showing.Code(), now)
+	require.NoError(t, err)
+	own, proof, _, err := scan.Offer(offered, now)
+	require.NoError(t, err)
+	checked, err := showing.Offer(own, proof, now)
+	require.NoError(t, err)
+	entry, err := list.SignAdd(checked, now, listed.approval)
+	require.NoError(t, err)
+	return entry
+}
+
 func TestDeviceService_KeepsWhatKeepsTheListsRules(t *testing.T) {
 	_, store, ada, bob := deviceOwners(t)
 	ctx := t.Context()
-	service := device.NewService(store)
+	service := device.NewService(store, time.Now)
 	pc := newRemoteDevice(t, ada, remote.KindPC, remote.RoleBoth)
 	phone := newRemoteDevice(t, ada, remote.KindPhone, remote.RoleViewer)
 	list, first := beganBy(t, pc)
 
 	assert.ErrorIs(t, service.BeginList(ctx, bob, first, nil), remote.ErrAccount, "another account's document")
 	require.NoError(t, service.BeginList(ctx, ada, first, nil))
-	adds, err := list.SignAdd(phone.object, 1_800_000_000_001, pc.object.ID(), pc.approval)
-	require.NoError(t, err)
-	unlisted, err := list.SignAdd(phone.object, 1_800_000_000_001, phone.object.ID(), phone.approval)
+	adds := addedBy(t, list, pc, phone)
+	unlisted, err := list.SignRemove(pc.object.ID(), 1_800_000_000_001, phone.object.ID(), phone.approval)
 	require.NoError(t, err)
 	assert.ErrorIs(t, service.Append(ctx, ada, list.ID(), unlisted), remote.ErrSigner)
 	require.NoError(t, service.Append(ctx, ada, list.ID(), adds))

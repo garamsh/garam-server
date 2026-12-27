@@ -39,6 +39,11 @@ type Store interface {
 	// devices and ends what waits for the browser, and stays released.
 	PutLeaving(ctx context.Context, owner grn.GRN, id remote.Hash, released bool,
 		judge func(entries []remote.Signed) (remote.Signed, error)) error
+	// ClaimDevice makes session that of the device judge answers, of the
+	// list's entries and released leavings. A session that is not
+	// owner's is remote.ErrClaim.
+	ClaimDevice(ctx context.Context, owner grn.GRN, session string,
+		judge func(entries, leavings []remote.Signed) (remote.Hash, error)) (remote.Hash, error)
 	// Leavings answers the released leavings of owner's listed devices.
 	Leavings(ctx context.Context, owner grn.GRN) ([]remote.Signed, error)
 	// PutEnvelope keeps sealed where judge takes it. Both its devices are

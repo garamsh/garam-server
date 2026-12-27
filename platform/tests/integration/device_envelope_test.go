@@ -28,13 +28,12 @@ type talk struct {
 func newTalk(t *testing.T) talk {
 	t.Helper()
 	p, store, ada, bob := deviceOwners(t)
-	w := talk{pool: p, service: device.NewService(store), ada: ada, bob: bob,
+	w := talk{pool: p, service: device.NewService(store, time.Now), ada: ada, bob: bob,
 		pc:    newRemoteDevice(t, ada, remote.KindPC, remote.RoleBoth),
 		phone: newRemoteDevice(t, ada, remote.KindPhone, remote.RoleViewer)}
 	list, first := beganBy(t, w.pc)
 	require.NoError(t, w.service.BeginList(t.Context(), ada, first, nil))
-	adds, err := list.SignAdd(w.phone.object, 1_800_000_000_001, w.pc.object.ID(), w.pc.approval)
-	require.NoError(t, err)
+	adds := addedBy(t, list, w.pc, w.phone)
 	require.NoError(t, w.service.Append(t.Context(), ada, list.ID(), adds))
 	require.NoError(t, list.Take(adds))
 	w.list = list
@@ -214,8 +213,7 @@ func TestDeviceEnvelope_NoMoreWaitsThanTheLimits(t *testing.T) {
 	assert.ErrorIs(t, toPC(remote.ClassLive, 1), device.ErrBoxFull)
 	require.NoError(t, toPhone(remote.ClassLive, 1), "another pair")
 	second := newRemoteDevice(t, w.ada, remote.KindPhone, remote.RoleViewer)
-	adds, err := w.list.SignAdd(second.object, 1_800_000_000_002, w.pc.object.ID(), w.pc.approval)
-	require.NoError(t, err)
+	adds := addedBy(t, w.list, w.pc, second)
 	require.NoError(t, w.service.Append(t.Context(), w.ada, w.list.ID(), adds))
 	require.NoError(t, w.list.Take(adds))
 	require.NoError(t, w.send(t, second, w.seal(t, second, w.pc, remote.ClassLive, 1)), "another sender")

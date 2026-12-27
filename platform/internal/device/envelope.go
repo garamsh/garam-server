@@ -91,7 +91,7 @@ func (b Box) room(class remote.Class, size int) error {
 // Send keeps an envelope of owner's device from until its recipient
 // takes it or it ends. Nothing of an envelope is put into an error.
 func (s *Service) Send(ctx context.Context, owner grn.GRN, from remote.Hash, envelope remote.Envelope) error {
-	if len(envelope.Head) > maxDocument || len(envelope.Signature) != signatureBytes {
+	if len(envelope.Signature) != signatureBytes {
 		return remote.ErrSize
 	}
 	head, err := remote.ReadHead(envelope)
