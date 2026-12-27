@@ -570,14 +570,20 @@ func TestDeviceStream_StopsSendingWhereItIsOver(t *testing.T) {
 
 func TestDeviceStream_SaysADeviceUnheardForLongIsNotConnected(t *testing.T) {
 	r := newRemoteStackWith(t, streaming(t, announced(t, nil)))
-	_, web := r.openBoth(t)
-	browserID := r.browser.object.ID()
+	// What a process that died leaves of the PC's stream. A stream that
+	// runs would note that it is heard of at every change.
+	pc := r.pc.object.ID()
+	execSQL(t, r.s.pool, `INSERT INTO remote_streams (owner_grn, device_id, stream_id, open, heard_at)
+		VALUES ($1, $2, gen_random_uuid(), true, now())`, r.s.adaGRN.String(), pc[:])
+	web := r.atWeb.follow(r.browser)
+	web.next("list", nil)
+	web.next("ready", nil)
 	execSQL(t, r.s.pool, `UPDATE remote_streams SET heard_at = now() - interval '91 seconds'
-		WHERE device_id <> $1`, browserID[:])
+		WHERE device_id = $1`, pc[:])
 	execSQL(t, r.s.pool, `SELECT pg_notify('garam_remote', $1)`, r.s.adaGRN.String())
 	var presence apigen.RemoteDevicePresence
 	web.next("device", &presence)
-	assert.Equal(t, r.pc.object.ID().String(), presence.Device)
+	assert.Equal(t, pc.String(), presence.Device)
 	assert.False(t, presence.Connected)
 }
 
