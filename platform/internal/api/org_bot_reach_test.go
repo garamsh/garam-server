@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -110,4 +111,33 @@ func TestInstanceDeclaration_AListedOrganizationTakesNoUnlistedServer(t *testing
 		rec = f.do(t, "POST", path, with(name, server), owner)
 		assert.Equal(t, http.StatusCreated, rec.Code, server)
 	}
+}
+
+// TestInstanceDeclaration_AListedOrganizationKeepsWhatABotHeld holds
+// the route to comparing a write with the declaration it replaces.
+func TestInstanceDeclaration_AListedOrganizationKeepsWhatABotHeld(t *testing.T) {
+	f := newFixtureConfigured(t, api.Config{SessionTTL: time.Hour, TokenURL: fixtureTokenURL})
+	f.answers(func(policydecision.Question) (bool, error) { return true, nil })
+	owner, slug, _, path := declaringOrg(t, f)
+	with := func(tools string) string {
+		return `{"object":` + strings.Replace(declaredBot("a"), `"permissions":{`,
+			`"permissions":{"tools":[`+tools+`],`, 1) + `}`
+	}
+	one := `{"name":"one","server":"https://one.example.net/mcp"}`
+	two := `{"name":"two","server":"https://two.example.net/mcp"}`
+	rec := f.do(t, "POST", path, with(one+","+two), owner)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var made struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &made))
+
+	rec = f.do(t, "PATCH", "/v1/orgs/"+slug, `{"botInternet":"listed","botHosts":["a.example.com"]}`, owner)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	rec = f.do(t, "PUT", path+"/"+made.ID, with(two), owner)
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = f.do(t, "PUT", path+"/"+made.ID, with(two+","+one), owner)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, "an entry taken out is a new one again")
+	assert.Contains(t, rec.Body.String(), "one.example.net")
 }

@@ -154,23 +154,22 @@ func (s *Server) declare(w http.ResponseWriter, r *http.Request, orgSlug apigen.
 	// of an object the declaration admits, so a malformed one is refused
 	// as such first.
 	routes := func(object json.RawMessage) error { return s.checkBotRoutes(r.Context(), g, object, creating) }
-	// A Listed organization takes no tool or service on a server its
+	// A Listed organization takes no new tool or service on a server its
 	// bots do not reach (ADR-0431 decision 4). What is handed out leaves
 	// such an entry out whatever is stored, so a change of the setting
 	// that lands beside this write opens nothing.
-	reached := func(object json.RawMessage) error {
-		o, err := s.orgs.GetOrg(r.Context(), orgGRN(orgSlug))
-		if err != nil {
-			return err
-		}
-		return bot.Reach{Listed: o.BotInternet == org.BotInternetListed, Hosts: o.BotHosts, Own: s.cfg.OwnHosts}.Admit(object)
+	o, err := s.orgs.GetOrg(r.Context(), orgGRN(orgSlug))
+	if err != nil {
+		writeError(w, err)
+		return
 	}
+	reach := bot.Reach{Listed: o.BotInternet == org.BotInternetListed, Hosts: o.BotHosts, Own: s.cfg.OwnHosts}
 	// A cluster of an earlier release refuses a Bot written now
 	// (ADR-0431 decision 2).
 	upToDate := func(object json.RawMessage) error {
 		return bot.CheckClusterRelease(r.Context(), clusterReleases{records: s.apps.records, reports: s.apps.reports}, g, object)
 	}
-	d, created, err := bot.Declare(r.Context(), declarations, s.pluginResolver(), g, id, object, upToDate, reached, routes)
+	d, created, err := bot.Declare(r.Context(), declarations, s.pluginResolver(), g, id, object, reach, upToDate, routes)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -2263,7 +2264,8 @@ func newFakeDeclarations(records *fakeAppStore) *fakeDeclarations {
 	return &fakeDeclarations{records: records, declarations: map[string]*bot.Declaration{}, written: map[string]int64{}, looks: map[string]botlook.Look{}}
 }
 
-func (s *fakeDeclarations) Declare(ctx context.Context, g grn.GRN, id string, object bot.DeclaredObject) (bot.Declaration, bool, error) {
+func (s *fakeDeclarations) Declare(ctx context.Context, g grn.GRN, id string, object bot.DeclaredObject,
+	admits ...func(json.RawMessage) error) (bot.Declaration, bool, error) {
 	if _, err := s.records.GetInstance(ctx, g); err != nil {
 		return bot.Declaration{}, false, err
 	}
@@ -2282,6 +2284,15 @@ func (s *fakeDeclarations) Declare(ctx context.Context, g grn.GRN, id string, ob
 		if otherID != id && other.Instance == g && !other.Tombstoned && other.Object.Kind() == object.Kind() &&
 			other.Object.Namespace() == object.Namespace() && other.Object.Name() == object.Name() {
 			return bot.Declaration{}, false, bot.ErrDeclaredObjectTaken
+		}
+	}
+	var held json.RawMessage
+	if exists {
+		held = d.Object.JSON()
+	}
+	for _, admit := range admits {
+		if err := admit(held); err != nil {
+			return bot.Declaration{}, false, err
 		}
 	}
 	now := time.Now().UTC()

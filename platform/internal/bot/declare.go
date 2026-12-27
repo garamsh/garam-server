@@ -17,9 +17,11 @@ import (
 // digest by resolver (garam-bot ADR 0098 decision 2). A cluster's Bot
 // that names a subscription is ErrClusterSubscription. Each of checks
 // is asked of the object so admitted, the one about to be written, and
-// the first that refuses it refuses the write. A Bot that states
-// spec.permissions.internet is ErrInternetStated.
-func Declare(ctx context.Context, declarations DeclarationStore, resolver PluginResolver, g grn.GRN, id string, raw []byte, checks ...func(json.RawMessage) error) (Declaration, bool, error) {
+// the first that refuses it refuses the write. reach is asked of it
+// beside the declaration it replaces, as the write finds that one. A
+// Bot that states spec.permissions.internet is ErrInternetStated.
+func Declare(ctx context.Context, declarations DeclarationStore, resolver PluginResolver, g grn.GRN, id string, raw []byte,
+	reach Reach, checks ...func(json.RawMessage) error) (Declaration, bool, error) {
 	if id == "" {
 		drawn, err := NewDeclarationID()
 		if err != nil {
@@ -56,5 +58,7 @@ func Declare(ctx context.Context, declarations DeclarationStore, resolver Plugin
 			return Declaration{}, false, err
 		}
 	}
-	return declarations.Declare(ctx, g, id, object)
+	return declarations.Declare(ctx, g, id, object, func(held json.RawMessage) error {
+		return reach.Admit(held, object.JSON())
+	})
 }

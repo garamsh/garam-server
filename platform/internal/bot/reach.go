@@ -150,10 +150,28 @@ func (r Reach) keepReached(permissions map[string]any, field string) {
 }
 
 // Admit is ErrServerUnlisted, naming the host, where r is Listed and
-// object is a Bot with a tool or service whose server r does not reach.
-func (r Reach) Admit(object json.RawMessage) error {
+// object is a Bot with a tool or service, new or changed since held,
+// whose server r does not reach. held is the declaration object
+// replaces, nil for a new one. An entry held already is left to
+// HandOut, so that a bot whose entry the list no longer holds can
+// still be changed.
+func (r Reach) Admit(held, object json.RawMessage) error {
 	if !r.Listed {
 		return nil
+	}
+	before := map[string]bool{}
+	if len(held) > 0 {
+		var parsed declaredObject
+		if err := json.Unmarshal(held, &parsed); err != nil {
+			return errorx.Wrap(err, "decode a held object", errorx.KindInternal)
+		}
+		permissions, _ := parsed.Spec["permissions"].(map[string]any)
+		for _, field := range serverFields {
+			all, _ := permissions[field].([]any)
+			for _, entry := range all {
+				before[dialled(field, entry)] = true
+			}
+		}
 	}
 	var parsed declaredObject
 	if err := json.Unmarshal(object, &parsed); err != nil {
@@ -166,12 +184,20 @@ func (r Reach) Admit(object json.RawMessage) error {
 	for _, field := range serverFields {
 		all, _ := permissions[field].([]any)
 		for _, entry := range all {
-			if host, out := r.unreached(entry); out {
+			if host, out := r.unreached(entry); out && !before[dialled(field, entry)] {
 				return errorx.Wrap(ErrServerUnlisted, fmt.Sprintf("spec.permissions.%s names the host %q", field, host))
 			}
 		}
 	}
 	return nil
+}
+
+// dialled is what makes an entry of field the one it was: its name and
+// each address the place dials for it.
+func dialled(field string, entry any) string {
+	named, _ := entry.(map[string]any)
+	federated, _ := named["federated"].(map[string]any)
+	return fmt.Sprintf("%q %q %q %q", field, named["name"], named["server"], federated["tokenURL"])
 }
 
 // HandsOutDifferently reports whether a connector given object under r

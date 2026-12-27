@@ -3,6 +3,7 @@ package bot_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -115,7 +116,7 @@ func TestDeclare_RefusesABotThatStatesItsInternet(t *testing.T) {
 	for _, internet := range []string{"Open", "Listed"} {
 		_, _, err := bot.Declare(context.Background(), nil, nil, grn.GRN{}, "one",
 			[]byte(`{"apiVersion":"bot.garam.sh/v1alpha1","kind":"Bot","metadata":{"namespace":"team-a","name":"reviewer"},
-			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"permissions":{"internet":"`+internet+`"}}}`))
+			"spec":{"persona":{"role":"Reviewer"},"agent":{"harness":"claude-code"},"permissions":{"internet":"`+internet+`"}}}`), bot.Reach{})
 		assert.ErrorIs(t, err, bot.ErrInternetStated)
 		assert.Equal(t, errorx.KindInvalidArgument, errorx.KindOf(err))
 	}
@@ -182,15 +183,48 @@ func TestReach_HandOutLeavesOutWhatAListedBotDoesNotReach(t *testing.T) {
 
 func TestReach_Admit(t *testing.T) {
 	object := reaching(t, `{"harness":"claude-code"}`)
-	require.NoError(t, bot.Reach{}.Admit(object))
+	require.NoError(t, bot.Reach{}.Admit(nil, object))
 
-	err := bot.Reach{Listed: true, Hosts: []string{"a.example.com"}, Own: []string{"garam.example.org"}}.Admit(object)
+	err := bot.Reach{Listed: true, Hosts: []string{"a.example.com"}, Own: []string{"garam.example.org"}}.Admit(nil, object)
 	assert.ErrorIs(t, err, bot.ErrServerUnlisted)
 	assert.Equal(t, errorx.KindInvalidArgument, errorx.KindOf(err))
 	assert.ErrorContains(t, err, `"other.example.net"`)
 
 	assert.NoError(t, bot.Reach{Listed: true, Hosts: []string{"a.example.com", "other.example.net"},
-		Own: []string{"garam.example.org"}}.Admit(object))
+		Own: []string{"garam.example.org"}}.Admit(nil, object))
+}
+
+// An entry the bot's declaration already holds stays writable once the
+// list no longer holds its server; a new or re-pointed one does not.
+func TestReach_AdmitKeepsWhatTheBotAlreadyHolds(t *testing.T) {
+	r := bot.Reach{Listed: true, Hosts: []string{"a.example.com"}}
+	of := func(model string, tools ...string) json.RawMessage {
+		return json.RawMessage(`{"kind":"Bot","spec":{"agent":{"model":"` + model + `"},"permissions":{"tools":[` +
+			strings.Join(tools, ",") + `]}}}`)
+	}
+	one := `{"name":"one","server":"https://one.example.net/mcp"}`
+	two := `{"name":"two","server":"https://two.example.net/mcp",` +
+		`"federated":{"tokenURL":"https://two.example.net/token"}}`
+	held := of("m1", one, two)
+
+	for name, next := range map[string]json.RawMessage{
+		"one of two taken out": of("m1", two),
+		"the model alone":      of("m2", one, two),
+	} {
+		require.NoError(t, r.Admit(held, next), name)
+		out, err := r.HandOut(next)
+		require.NoError(t, err)
+		assert.NotContains(t, string(out), "example.net", name)
+	}
+	for name, next := range map[string]json.RawMessage{
+		"a new entry":       of("m1", one, two, `{"name":"three","server":"https://one.example.net/mcp"}`),
+		"another server":    of("m1", `{"name":"one","server":"https://elsewhere.example.net/mcp"}`, two),
+		"another path":      of("m1", `{"name":"one","server":"https://one.example.net/other"}`, two),
+		"another token URL": of("m1", one, strings.Replace(two, "/token", "/other", 1)),
+	} {
+		assert.ErrorIs(t, r.Admit(held, next), bot.ErrServerUnlisted, name)
+	}
+	assert.ErrorIs(t, r.Admit(nil, held), bot.ErrServerUnlisted, "a new bot")
 }
 
 // A confined Bot whose hosts are none of the organization's is handed
