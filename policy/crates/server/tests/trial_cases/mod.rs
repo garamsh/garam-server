@@ -68,6 +68,7 @@ impl Platform {
             org: ACME.to_owned(),
             page_size: 0,
             page_token: String::new(),
+            policy: String::new(),
         });
         self.grpc
             .list_audit_records(request)

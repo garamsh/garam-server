@@ -7,8 +7,10 @@
 
 mod audit_cases;
 mod caller_tokens;
+mod change_cases;
 mod check_cases;
 mod listening;
+mod permission_cases;
 mod reason_cases;
 mod reserved_cases;
 mod scoped_cases;

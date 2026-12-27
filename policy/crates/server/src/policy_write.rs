@@ -11,7 +11,8 @@ use decision::{
     RoleScope,
 };
 use grant::{
-    Body, BodyKind, Content, NewPolicy, PermitRight, PolicyStore, Status, Step, Summary, action_for,
+    Body, BodyKind, Content, Listed, NewPolicy, PermitRight, PolicyStore, Status, Step, Summary,
+    action_for,
 };
 use manifest::is_slug;
 
@@ -409,6 +410,71 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         Ok(proto::RollBackPolicyResponse {})
     }
 
+    pub(crate) async fn rename_policy(
+        &self,
+        principal: &Principal,
+        request: &proto::RenamePolicyRequest,
+    ) -> Result<proto::RenamePolicyResponse, ServiceError> {
+        let store = &self
+            .reachable(principal)?
+            .acting(origin_of(principal, request.writer.as_ref()));
+        let org = org_of(&request.org)?;
+        if request.name.is_empty() {
+            return Err(ServiceError::Missing("name"));
+        }
+        self.changing(
+            principal,
+            store,
+            (&org, request.writer.as_ref()),
+            (&request.policy, Step::Rename),
+        )
+        .await?;
+        store.rename(&org, &request.policy, &request.name).await?;
+        Ok(proto::RenamePolicyResponse {})
+    }
+
+    pub(crate) async fn deactivate_policy(
+        &self,
+        principal: &Principal,
+        request: &proto::DeactivatePolicyRequest,
+    ) -> Result<proto::DeactivatePolicyResponse, ServiceError> {
+        let store = &self
+            .reachable(principal)?
+            .acting(origin_of(principal, request.writer.as_ref()));
+        let org = org_of(&request.org)?;
+        self.changing(
+            principal,
+            store,
+            (&org, request.writer.as_ref()),
+            (&request.policy, Step::Deactivate),
+        )
+        .await?;
+        store.deactivate(&org, &request.policy).await?;
+        Ok(proto::DeactivatePolicyResponse {})
+    }
+
+    /// Settles whether a writer may take `step` on a stored policy,
+    /// holding every role any version of it links.
+    async fn changing(
+        &self,
+        principal: &Principal,
+        store: &PolicyStore,
+        (org, writer): (&OrgGrn, Option<&proto::Subject>),
+        (policy, step): (&str, Step),
+    ) -> Result<(), ServiceError> {
+        let existing = self.lookup(principal, store, org, writer, policy).await?;
+        let roles = self.roles_in(store, org, &existing).await?;
+        self.authorize(
+            principal,
+            org,
+            writer,
+            (existing.kind, step),
+            (policy, &roles),
+        )
+        .await?;
+        Ok(())
+    }
+
     pub(crate) async fn delete_policy(
         &self,
         principal: &Principal,
@@ -545,9 +611,9 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
         let org = org_of(&request.org)?;
         self.authorize_read(principal, &org, request.writer.as_ref(), "iam:policy.read")
             .await?;
-        let policies = store.list(&org).await?;
+        let policies = store.list_with_bodies(&org).await?;
         Ok(proto::ListPoliciesResponse {
-            policies: policies.iter().map(summary_of).collect(),
+            policies: policies.iter().map(listed_of).collect(),
         })
     }
 
@@ -578,12 +644,13 @@ impl<P: PolicySource + Sync, E: EntitySource> Service<P, E> {
             size if size <= 0 => MAX_AUDIT_PAGE,
             size => size.min(MAX_AUDIT_PAGE),
         };
+        let policy = Some(request.policy.as_str()).filter(|policy| !policy.is_empty());
         // A denial answered before this read is in the page when the
         // store keeps up; past the wait the page is what is stored.
         if !recorder.settled(SETTLE_WITHIN).await {
             tracing::warn!("an audit read did not wait out the queue of denials");
         }
-        let page = recorder.list(org.as_str(), after, size).await?;
+        let page = recorder.list(org.as_str(), after, size, policy).await?;
         Ok(proto::ListAuditRecordsResponse {
             records: page.records.iter().map(audit_record_of).collect(),
             next_page_token: page.next.map(|id| id.to_string()).unwrap_or_default(),
@@ -712,13 +779,17 @@ fn platform_only(principal: &Principal, what: &'static str) -> Result<(), Servic
     Ok(())
 }
 
+/// A time held as microseconds since the epoch.
+fn at(micros: i64) -> prost_types::Timestamp {
+    prost_types::Timestamp {
+        seconds: micros.div_euclid(1_000_000),
+        nanos: i32::try_from(micros.rem_euclid(1_000_000) * 1000).unwrap_or(0),
+    }
+}
+
 /// A record as the contract carries it: a time is a `Timestamp`, and
 /// what a record does not hold is empty or zero.
 fn audit_record_of(record: &audit::Record) -> proto::AuditRecord {
-    let at = |micros: i64| prost_types::Timestamp {
-        seconds: micros.div_euclid(1_000_000),
-        nanos: i32::try_from(micros.rem_euclid(1_000_000) * 1000).unwrap_or(0),
-    };
     proto::AuditRecord {
         id: record.id,
         kind: match record.kind {
@@ -854,6 +925,19 @@ fn summary_of(summary: &Summary) -> proto::PolicySummary {
             BodyKind::Permit => proto::PolicyKind::Permit,
         }
         .into(),
+        ..proto::PolicySummary::default()
+    }
+}
+
+/// A policy as the list carries it. Its writer is named only where a
+/// subject wrote the default version, not the calling service.
+fn listed_of(listed: &Listed) -> proto::PolicySummary {
+    let writer = Some(&listed.updated_by).filter(|by| by.starts_with("grn:"));
+    proto::PolicySummary {
+        body: Some(body_to_proto(&listed.body.content())),
+        updated_at: Some(at(listed.updated_at)),
+        updated_by: writer.cloned().unwrap_or_default(),
+        ..summary_of(&listed.summary)
     }
 }
 
