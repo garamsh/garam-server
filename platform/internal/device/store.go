@@ -29,7 +29,9 @@ type Store interface {
 	// BeginApproval opens owner's approval under id, which ends 2 minutes
 	// from now, in the place of the one before. One open under the same ID
 	// is answered as it is.
-	BeginApproval(ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way) (Approval, error)
+	BeginApproval(
+		ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way, adds remote.Kind,
+	) (Approval, error)
 	// OpenApproval answers owner's approval that has not ended, or
 	// ErrNoApproval.
 	OpenApproval(ctx context.Context, owner grn.GRN) (Approval, error)
@@ -102,6 +104,9 @@ type Store interface {
 	// Devices answers owner's listed devices, in the order they were
 	// added.
 	Devices(ctx context.Context, owner grn.GRN) ([]Listed, error)
+	// ClaimedDevice answers the device the session claimed, listed still
+	// or not, and false where it claimed none.
+	ClaimedDevice(ctx context.Context, owner grn.GRN, session string) (remote.Hash, bool, error)
 	// SessionDevice answers the device of owner's that session claimed
 	// and that is listed and did not leave, or ErrOtherDevice.
 	SessionDevice(ctx context.Context, owner grn.GRN, session string) (remote.Hash, error)

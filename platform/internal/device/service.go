@@ -136,6 +136,13 @@ func (s *Service) SessionDevice(ctx context.Context, owner grn.GRN, session stri
 	return s.store.SessionDevice(ctx, owner, session)
 }
 
+// ClaimedDevice answers the device the session claimed, and false where
+// it claimed none. It says what a session may still claim, and lets it
+// act as nothing: that is SessionDevice.
+func (s *Service) ClaimedDevice(ctx context.Context, owner grn.GRN, session string) (remote.Hash, bool, error) {
+	return s.store.ClaimedDevice(ctx, owner, session)
+}
+
 // ListedDevice answers owner's listed device id.
 func (s *Service) ListedDevice(ctx context.Context, owner grn.GRN, id remote.Hash) (Device, error) {
 	return s.store.ListedDevice(ctx, owner, id)

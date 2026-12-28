@@ -140,6 +140,10 @@ func approvalToAPI(a device.Approval) apigen.RemoteApproval {
 		signed := signedToAPI(*held)
 		return &signed
 	}
+	if a.Adds != "" {
+		adds := apigen.RemoteApprovalAdds(a.Adds)
+		out.Adds = &adds
+	}
 	out.Commitment, out.Proof = value(a.Commitment), value(a.Proof)
 	out.ListedOffer, out.NewOffer = offer(a.ListedOffer), offer(a.NewOffer)
 	return out
@@ -171,7 +175,15 @@ func (s *Server) BeginMyRemoteApproval(w http.ResponseWriter, r *http.Request) {
 		writeError(w, device.ErrPartForm)
 		return
 	}
-	begun, err := s.remote.service.BeginApproval(r.Context(), current.user.GRN, id, remote.Way(body.Way))
+	var adds remote.Kind
+	if body.Adds != nil {
+		// One that is said is one of the three: empty is not absent.
+		if adds = remote.Kind(*body.Adds); adds == "" {
+			writeError(w, device.ErrAdds)
+			return
+		}
+	}
+	begun, err := s.remote.service.BeginApproval(r.Context(), current.user.GRN, id, remote.Way(body.Way), adds)
 	if err != nil {
 		writeError(w, err)
 		return

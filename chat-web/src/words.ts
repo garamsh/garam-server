@@ -14,6 +14,11 @@ const en = {
   waitTitle: "Start on a device you use",
   wait: "In garam's settings on your PC or phone,\nadd this browser as a device.",
   waiting: "Waiting for your device",
+  unsaid: "A device you use is adding one.\nPress below if it is this browser.",
+  addThis: "Add this browser",
+  claimedTitle: "Sign out and sign in again",
+  claimed:
+    "This sign-in had a device whose keys are no longer in this browser,\nso it cannot be allowed again as it is.",
   keeps:
     "This browser will keep keys and recent chats.\nBest used on a computer of your own.",
   byCode: "Connect by QR code",
@@ -46,6 +51,8 @@ const en = {
   untrusted:
     "What arrived did not check out, so it was not taken.\nSomeone may have come between.",
   taken: "This approval was answered somewhere else first.",
+  otherKind:
+    "Your device was adding another one, not this browser.\nStart again there and here.",
   strandedTitle: "This browser is still on your list",
   stranded:
     "Your device had already allowed it.\nRemove this browser in garam's settings there.",
@@ -87,6 +94,11 @@ const ko: typeof en = {
   waitTitle: "쓰던 기기에서 시작해 주세요",
   wait: "쓰던 PC나 휴대폰의 garam 설정에서\n기기에 브라우저를 더해 주세요.",
   waiting: "쓰던 기기를 기다리는 중",
+  unsaid: "쓰던 기기에서 기기를 더하고 있습니다.\n이 브라우저라면 눌러 주세요.",
+  addThis: "이 브라우저 더하기",
+  claimedTitle: "로그아웃한 뒤 다시 로그인하세요",
+  claimed:
+    "이 로그인에서 쓰던 열쇠가 이 브라우저에 없어\n지금 상태로는 다시 허용할 수 없습니다.",
   keeps:
     "이 브라우저에 열쇠와 최근 대화를 둡니다.\n내 컴퓨터에서만 쓰는 것이 좋습니다.",
   byCode: "QR로 연결",
@@ -119,6 +131,8 @@ const ko: typeof en = {
   untrusted:
     "받은 내용이 확인되지 않아 받지 않았습니다.\n누가 끼어들었을 수 있습니다.",
   taken: "이 승인은 다른 곳에서 먼저 받았습니다.",
+  otherKind:
+    "쓰던 기기에서 다른 기기를 더하는 중이었습니다.\n다시 시작해 주세요.",
   strandedTitle: "이 브라우저가 기기 목록에 남았습니다",
   stranded:
     "쓰던 기기에서 이미 허용했습니다.\n그 기기의 garam 설정에서 이 브라우저를 빼 주세요.",

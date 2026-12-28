@@ -111,10 +111,15 @@ export async function relay() {
   let taken: Signed | undefined;
   let account = ACCOUNT;
   let session = "session-1";
+  // The device each session claimed.
+  const claims = new Map<string, string>();
   let open:
     | {
         approval: string;
         way: "qr" | "numbers";
+        adds?: string;
+        /** What the listed device's signed offer says it adds. */
+        offers: string;
         endsAt: string;
         commitment?: string;
         listedOffer?: Signed;
@@ -128,7 +133,7 @@ export async function relay() {
       "approval-offer",
       {
         account: ACCOUNT,
-        adds: "browser",
+        adds: open?.offers,
         approval,
         at: Date.now(),
         device: by.device,
@@ -171,6 +176,7 @@ export async function relay() {
       return Response.json({
         account,
         session,
+        device: claims.get(session),
         now: new Date(Date.now() - behind).toISOString(),
         list: {
           id: await hashed(entries[0]),
@@ -182,7 +188,9 @@ export async function relay() {
     if (route === "/approvals") {
       return open ? Response.json(open) : new Response(null, { status: 404 });
     }
-    if (route.endsWith("/parts/commitment")) {
+    if (route.endsWith("/session")) {
+      claims.set(session, route.split("/")[2]);
+    } else if (route.endsWith("/parts/commitment")) {
       open!.commitment = body.value;
       open!.listedOffer = await offer(open!.approval, "numbers");
     } else if (route.endsWith("/parts/new-offer")) {
@@ -210,11 +218,22 @@ export async function relay() {
     skew(by: number) {
       behind = -by;
     },
-    begin(way: "qr" | "numbers" = "numbers", lasts = 120_000) {
+    /** `adds` null is a listed device that says no kind. */
+    begin(
+      way: "qr" | "numbers" = "numbers",
+      lasts = 120_000,
+      adds: string | null = "browser",
+      offers = "browser",
+    ) {
       const endsAt = new Date(Date.now() - behind + lasts).toISOString();
-      open = { approval: random(16), way, endsAt };
+      const approval = random(16);
+      open = { approval, way, endsAt, offers, ...(adds && { adds }) };
     },
     numbers,
+    /** Another tab's claim, for this session. */
+    claim(device: string) {
+      claims.set(session, device);
+    },
     /** The phone scans the code, and gives its offer and its proof. */
     async scan(code: string) {
       const bytes = fromBase64(code.slice("RD1.".length));

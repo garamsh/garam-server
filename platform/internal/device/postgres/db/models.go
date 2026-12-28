@@ -19,4 +19,5 @@ type RemoteApproval struct {
 	NewOffer        []byte
 	NewSignature    []byte
 	Proof           []byte
+	Adds            pgtype.Text
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/device"
 	"github.com/garamsh/garam-server/platform/internal/device/postgres/db"
@@ -17,11 +18,13 @@ import (
 // from now. The one before goes with its parts. One open under the same
 // ID is answered as it is.
 func (s *Store) BeginApproval(
-	ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way,
+	ctx context.Context, owner grn.GRN, id remote.RandomID, way remote.Way, adds remote.Kind,
 ) (device.Approval, error) {
 	q := db.New(s.pool)
-	row, err := q.BeginApproval(ctx,
-		db.BeginApprovalParams{OwnerGrn: owner.String(), ApprovalID: id[:], Way: string(way)})
+	row, err := q.BeginApproval(ctx, db.BeginApprovalParams{
+		OwnerGrn: owner.String(), ApprovalID: id[:], Way: string(way),
+		Adds: pgtype.Text{String: string(adds), Valid: adds != ""},
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		row, err = q.GetOpenApproval(ctx, owner.String())
 		if err != nil {
@@ -94,7 +97,7 @@ func (s *Store) GivePart(
 
 func approval(row db.RemoteApproval) device.Approval {
 	held := device.Approval{
-		ID: remote.RandomID(row.ApprovalID), Way: remote.Way(row.Way), Ends: row.ExpiresAt.Time,
+		ID: remote.RandomID(row.ApprovalID), Way: remote.Way(row.Way), Adds: remote.Kind(row.Adds.String), Ends: row.ExpiresAt.Time,
 		Commitment: row.NewCommitment, Proof: row.Proof,
 	}
 	if row.ListedOffer != nil {

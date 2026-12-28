@@ -3280,6 +3280,27 @@ func (e RegistrationGoneRegistrationState) Valid() bool {
 	}
 }
 
+// Defines values for RemoteApprovalAdds.
+const (
+	RemoteApprovalAddsBrowser RemoteApprovalAdds = "browser"
+	RemoteApprovalAddsPc      RemoteApprovalAdds = "pc"
+	RemoteApprovalAddsPhone   RemoteApprovalAdds = "phone"
+)
+
+// Valid indicates whether the value is a known member of the RemoteApprovalAdds enum.
+func (e RemoteApprovalAdds) Valid() bool {
+	switch e {
+	case RemoteApprovalAddsBrowser:
+		return true
+	case RemoteApprovalAddsPc:
+		return true
+	case RemoteApprovalAddsPhone:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RemoteApprovalWay.
 const (
 	RemoteApprovalWayNumbers RemoteApprovalWay = "numbers"
@@ -3292,6 +3313,27 @@ func (e RemoteApprovalWay) Valid() bool {
 	case RemoteApprovalWayNumbers:
 		return true
 	case RemoteApprovalWayQr:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RemoteApprovalBeginAdds.
+const (
+	RemoteApprovalBeginAddsBrowser RemoteApprovalBeginAdds = "browser"
+	RemoteApprovalBeginAddsPc      RemoteApprovalBeginAdds = "pc"
+	RemoteApprovalBeginAddsPhone   RemoteApprovalBeginAdds = "phone"
+)
+
+// Valid indicates whether the value is a known member of the RemoteApprovalBeginAdds enum.
+func (e RemoteApprovalBeginAdds) Valid() bool {
+	switch e {
+	case RemoteApprovalBeginAddsBrowser:
+		return true
+	case RemoteApprovalBeginAddsPc:
+		return true
+	case RemoteApprovalBeginAddsPhone:
 		return true
 	default:
 		return false
@@ -3528,16 +3570,16 @@ func (e SendEventDecision) Valid() bool {
 
 // Defines values for SessionKind.
 const (
-	Browser SessionKind = "browser"
-	Cli     SessionKind = "cli"
+	SessionKindBrowser SessionKind = "browser"
+	SessionKindCli     SessionKind = "cli"
 )
 
 // Valid indicates whether the value is a known member of the SessionKind enum.
 func (e SessionKind) Valid() bool {
 	switch e {
-	case Browser:
+	case SessionKindBrowser:
 		return true
-	case Cli:
+	case SessionKindCli:
 		return true
 	default:
 		return false
@@ -11080,7 +11122,9 @@ type RegistryType struct {
 
 // RemoteApproval An approval and the parts given so far.
 type RemoteApproval struct {
-	Approval string `json:"approval"`
+	// Adds As the listed device wrote it, absent where it wrote none. A browser takes part by itself where it is `browser`, and only after the person asks on the page where it is absent.
+	Adds     *RemoteApprovalAdds `json:"adds,omitempty"`
+	Approval string              `json:"approval"`
 
 	// Commitment By numbers: the hash of the new device's offer, given first.
 	Commitment *string   `json:"commitment,omitempty"`
@@ -11097,15 +11141,24 @@ type RemoteApproval struct {
 	Way   RemoteApprovalWay `json:"way"`
 }
 
+// RemoteApprovalAdds As the listed device wrote it, absent where it wrote none. A browser takes part by itself where it is `browser`, and only after the person asks on the page where it is absent.
+type RemoteApprovalAdds string
+
 // RemoteApprovalWay defines model for RemoteApproval.Way.
 type RemoteApprovalWay string
 
 // RemoteApprovalBegin A new approval.
 type RemoteApprovalBegin struct {
+	// Adds The kind of the device being added, which the listed device writes. A new device picks by it which approval to take part in; it is not trusted, and the offers' signatures and the proof are what is checked.
+	Adds *RemoteApprovalBeginAdds `json:"adds,omitempty"`
+
 	// Approval 16 random bytes, drawn by the listed device.
 	Approval string                 `json:"approval"`
 	Way      RemoteApprovalBeginWay `json:"way"`
 }
+
+// RemoteApprovalBeginAdds The kind of the device being added, which the listed device writes. A new device picks by it which approval to take part in; it is not trusted, and the offers' signatures and the proof are what is checked.
+type RemoteApprovalBeginAdds string
 
 // RemoteApprovalBeginWay defines model for RemoteApprovalBegin.Way.
 type RemoteApprovalBeginWay string
@@ -11298,6 +11351,9 @@ type RemoteSignedDocument struct {
 type RemoteState struct {
 	// Account What the documents name the account by. It is the same for every device of the person.
 	Account string `json:"account"`
+
+	// Device The device the caller's session has claimed, as the paths under `/v1/me/remote/devices/{device}` name it. Absent where it has claimed none. A session is one device, so a page that holds no keys for this one signs out before it is approved again.
+	Device *string `json:"device,omitempty"`
 
 	// List Where the account's list of devices stands.
 	List *RemoteList `json:"list,omitempty"`

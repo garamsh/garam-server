@@ -569,3 +569,87 @@ func TestDeviceRoutes_ASignOutIsRunAgainAfterADeadlock(t *testing.T) {
 	require.NoError(t, <-signedOut)
 	assert.Equal(t, 1, countRows(t, r.s.pool, `SELECT count(*) FROM remote_leavings WHERE released_at IS NOT NULL`))
 }
+
+// A page that holds no keys asks what its session claimed, to say that it
+// signs out before it is approved again (ADR-0460).
+func TestDeviceRoutes_ASessionIsToldTheDeviceItClaimedAndNoOthers(t *testing.T) {
+	r := newRemoteStack(t)
+	claimed := func(p person) *string {
+		var state apigen.RemoteState
+		p.do(http.StatusOK, "GET", "/v1/me/remote", nil, &state)
+		return state.Device
+	}
+	browser := r.browser.object.ID().String()
+	require.NotNil(t, claimed(r.atWeb))
+	assert.Equal(t, browser, *claimed(r.atWeb))
+	require.NotNil(t, claimed(r.atPC))
+	assert.Equal(t, r.pc.object.ID().String(), *claimed(r.atPC))
+	assert.Nil(t, claimed(r.s.another(t)))
+	assert.Nil(t, claimed(r.eve))
+
+	// A device that left holds its session to it still.
+	added, _ := r.list.Newest()
+	r.atWeb.do(http.StatusNoContent, "PUT", "/v1/me/remote/devices/"+browser+"/leaving",
+		wireDocument(r.browser.leaving(t, added)), nil)
+	execSQL(t, r.s.pool, `UPDATE remote_leavings SET released_at = now()`)
+	require.NotNil(t, claimed(r.atWeb))
+	assert.Equal(t, browser, *claimed(r.atWeb))
+}
+
+func TestDeviceRoutes_AnApprovalSaysTheKindItAdds(t *testing.T) {
+	r := newRemoteStack(t)
+	approvals := "/v1/me/remote/approvals"
+	begin := func(id byte, adds *apigen.RemoteApprovalBeginAdds) apigen.RemoteApprovalBegin {
+		return apigen.RemoteApprovalBegin{Approval: b64(bytes.Repeat([]byte{id}, 16)),
+			Way: apigen.RemoteApprovalBeginWay(remote.WayQR), Adds: adds}
+	}
+	browser, phone := apigen.RemoteApprovalBeginAddsBrowser, apigen.RemoteApprovalBeginAddsPhone
+	var held apigen.RemoteApproval
+	r.atPC.do(http.StatusCreated, "POST", approvals, begin(1, &browser), &held)
+	require.NotNil(t, held.Adds)
+	assert.Equal(t, apigen.RemoteApprovalAddsBrowser, *held.Adds)
+	r.atWeb.do(http.StatusOK, "GET", approvals, nil, &held)
+	require.NotNil(t, held.Adds)
+	assert.Equal(t, apigen.RemoteApprovalAddsBrowser, *held.Adds)
+
+	// Begun again it is the same one, and for another kind it is refused.
+	r.atPC.do(http.StatusCreated, "POST", approvals, begin(1, &browser), nil)
+	got := r.atPC.do(http.StatusConflict, "POST", approvals, begin(1, &phone), nil)
+	assert.Contains(t, got, "remote.part_given")
+	r.atPC.do(http.StatusConflict, "POST", approvals, begin(1, nil), nil)
+
+	// The next one keeps nothing of the last.
+	held = apigen.RemoteApproval{}
+	r.atPC.do(http.StatusCreated, "POST", approvals, begin(2, nil), &held)
+	assert.Nil(t, held.Adds)
+	for _, other := range []apigen.RemoteApprovalBeginAdds{"", "watch"} {
+		r.atPC.do(http.StatusBadRequest, "POST", approvals, begin(3, &other), nil)
+	}
+	held = apigen.RemoteApproval{}
+	r.atPC.do(http.StatusOK, "GET", approvals, nil, &held)
+	assert.Equal(t, b64(bytes.Repeat([]byte{2}, 16)), held.Approval)
+}
+
+// A process of the build before adds begins approvals against the schema
+// while both run. It leaves the column as it was.
+func TestDeviceRoutes_ABuildThatSaysNoKindStillBeginsApprovals(t *testing.T) {
+	r := newRemoteStack(t)
+	browser := apigen.RemoteApprovalBeginAddsBrowser
+	r.atPC.do(http.StatusCreated, "POST", "/v1/me/remote/approvals", apigen.RemoteApprovalBegin{
+		Approval: b64(bytes.Repeat([]byte{1}, 16)),
+		Way:      apigen.RemoteApprovalBeginWay(remote.WayQR), Adds: &browser}, nil)
+	execSQL(t, r.s.pool, `INSERT INTO remote_approvals (owner_grn, approval_id, way, expires_at)
+			VALUES ($1, $2, $3, now() + interval '2 minutes')
+			ON CONFLICT (owner_grn) DO UPDATE SET approval_id = excluded.approval_id, way = excluded.way,
+				expires_at = excluded.expires_at, listed_offer = NULL, listed_signature = NULL,
+				new_commitment = NULL, new_offer = NULL, new_signature = NULL, proof = NULL
+			WHERE remote_approvals.approval_id <> excluded.approval_id OR remote_approvals.expires_at <= now()`,
+		r.s.adaGRN.String(), bytes.Repeat([]byte{2}, 16), "numbers")
+	var held apigen.RemoteApproval
+	r.atWeb.do(http.StatusOK, "GET", "/v1/me/remote/approvals", nil, &held)
+	assert.Equal(t, b64(bytes.Repeat([]byte{2}, 16)), held.Approval)
+	// The kind of the approval before stays: the signed offer is what a
+	// page goes by.
+	require.NotNil(t, held.Adds)
+	assert.Equal(t, apigen.RemoteApprovalAddsBrowser, *held.Adds)
+}

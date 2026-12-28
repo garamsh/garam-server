@@ -9,6 +9,8 @@ export type RemoteState = {
   session: string;
   /** garam's time as it answered. */
   now: string;
+  /** The device this session claimed, which is the only one it can be. */
+  device?: string;
   /** How far this browser's clock was ahead of it then. */
   behind: number;
   list?: { id: string; hash: string; sequence: number };
@@ -18,6 +20,11 @@ export type RemoteState = {
 export type OpenApproval = {
   approval: string;
   way: "qr" | "numbers";
+  /**
+   * What the listed device says it is adding. It only picks whether this
+   * page takes part by itself: the proof and the signatures decide.
+   */
+  adds?: "phone" | "pc" | "browser";
   /** When garam ends it, by garam's clock. */
   endsAt: string;
   commitment?: string;

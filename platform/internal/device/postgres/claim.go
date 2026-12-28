@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/garamsh/garam-server/platform/internal/device"
@@ -96,6 +98,24 @@ func claim(ctx context.Context, q *db.Queries, owner grn.GRN, id remote.Hash, se
 	}
 	_, err = q.ClaimDevice(ctx, db.ClaimDeviceParams{OwnerGrn: owner.String(), DeviceID: id[:], SessionID: sessionID})
 	return pgxerr.Classify(err, op, nil, nil)
+}
+
+// ClaimedDevice answers the device of owner's that session claimed, and
+// false where it claimed none.
+func (s *Store) ClaimedDevice(ctx context.Context, owner grn.GRN, session string) (remote.Hash, bool, error) {
+	var sessionID pgtype.UUID
+	if err := sessionID.Scan(session); err != nil {
+		return remote.Hash{}, false, nil
+	}
+	id, err := db.New(s.pool).ClaimedDevice(ctx,
+		db.ClaimedDeviceParams{OwnerGrn: owner.String(), SessionID: sessionID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return remote.Hash{}, false, nil
+	}
+	if err != nil {
+		return remote.Hash{}, false, pgxerr.Classify(err, "read a session's claim", nil, nil)
+	}
+	return remote.Hash(id), true, nil
 }
 
 // SessionDevice answers the device of owner's that session claimed, or

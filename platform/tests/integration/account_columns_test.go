@@ -162,7 +162,7 @@ product_items: title content
 product_moves: actor_grn
 product_processes: owner_grn
 products: manager_grn promotion_title promotion_summary promotion_intro
-remote_approvals: way
+remote_approvals: way adds
 remote_devices: kind role
 remote_envelopes: class
 remote_push_tokens: platform language
