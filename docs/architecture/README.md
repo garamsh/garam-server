@@ -3248,7 +3248,8 @@ ADRs:
   under the organization's space key, streamed to the person of the
   conversation alone, and is stopped by them; the names a PC's bots give
   their works are sealed for their owner alone; the server's side of
-  garam ADR-0417; supersedes in part 0413; accepted, built
+  garam ADR-0417; supersedes in part 0413; superseded in part by 0472;
+  accepted, built
 - [0419](./adr/0419-the-server-gives-a-reply-the-message-it-quotes-and-gives-a-cluster-bot-the-quote-with-its-turn.md)
   — a page of chat messages gives a reply the message it quotes, and a
   cluster bot's turn carries it; the server's side of garam ADR-0418;
@@ -3451,3 +3452,7 @@ ADRs:
   answer names, roles and teams, and no other route that manages takes a
   bot's token; the owner and the bot are asked at each; each request is
   recorded and goes after 90 days; accepted, not built
+- [0472](./adr/0472-the-server-takes-and-answers-no-name-of-a-pc-bots-work.md)
+  — no name of a PC bot's work is taken or answered; its two tables stay
+  one release, sealed again and deleted as before; supersedes 0418 in
+  part; accepted, built

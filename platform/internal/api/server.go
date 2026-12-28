@@ -16,7 +16,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/bot"
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
-	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	"github.com/garamsh/garam-server/platform/internal/connection"
 	"github.com/garamsh/garam-server/platform/internal/contact"
@@ -175,10 +174,8 @@ type Server struct {
 	// server follows none.
 	presenceStream *presenceStream
 	// works are the works of chat turns, nil where the server keeps none.
-	works *workViews
-	// workNames keeps the names PC bots gave their works (ADR-0418).
-	workNames botwork.Store
-	cowork    document.NodeStore
+	works  *workViews
+	cowork document.NodeStore
 	// draftKeys answers the keys of ADR-0440; nil answers their route
 	// unavailable.
 	draftKeys document.DraftKeys

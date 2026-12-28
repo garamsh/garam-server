@@ -28,8 +28,6 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botplugin"
 	botpluginpg "github.com/garamsh/garam-server/platform/internal/botplugin/postgres"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
-	"github.com/garamsh/garam-server/platform/internal/botwork"
-	botworkpg "github.com/garamsh/garam-server/platform/internal/botwork/postgres"
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
@@ -350,7 +348,6 @@ func serveAPI(cmd *cobra.Command) error {
 	if err != nil {
 		return errorx.Wrap(err, string(envAppDeployments))
 	}
-	names := botworkpg.New(pool, workNameKeys(pool, keys), obs.logger)
 	srv := api.NewServer(
 		userpg.New(pool),
 		orgpg.New(pool).WithKeys(documents),
@@ -397,7 +394,6 @@ func serveAPI(cmd *cobra.Command) error {
 		WithChatCards(chatpg.NewCards(documents)).
 		WithSuggestions(suggested, suggestions).
 		WithChatWorks(chatpg.NewWorks(documents.Scoped(seal.Conversations), obs.logger), presence.Gather*2, presence.Beat, presence.Recheck).
-		WithWorkNames(names).
 		WithOrgEvents(orgeventpg.New(pool, documents)).
 		WithPresence(presences).
 		WithContacts(contact.NewService(contactpg.New(pool)), operator.NewLimiter(operator.LimiterConfig{
@@ -452,10 +448,6 @@ func serveAPI(cmd *cobra.Command) error {
 	// ADR-0428).
 	go webhook.Sweep(ctx, hooks, webhooksForgottenEvery, func(err error) {
 		obs.logger.Warn("old webhook requests were not forgotten", slog.String("error", err.Error()))
-	})
-	// A PC's work names are kept an hour past their end (ADR-0418).
-	go botwork.SweepNames(ctx, names, botwork.Sweep, func(err error) {
-		obs.logger.Warn("old work names were not removed", slog.String("error", err.Error()))
 	})
 	// The objects of replaced, removed and erased photos are deleted
 	// (ADR-0457).
