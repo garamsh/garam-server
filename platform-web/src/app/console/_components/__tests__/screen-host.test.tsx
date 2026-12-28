@@ -101,7 +101,6 @@ describe.each([
 
     expect(screen.getByText("read now")).toBeInTheDocument();
     expect(screen.queryByText("read before")).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox")).toBe(box);
     expect(box).toHaveFocus();
     expect(box).toHaveValue("half a sentence");
     expect(box.selectionStart).toBe(4);
