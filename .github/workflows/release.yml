@@ -59,8 +59,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" \
-            -q '[.workflow_runs[] | select(.event == "workflow_dispatch" or (.event == "push" and .head_branch == "dev"))] | length')"
+          # The runs are filtered here: `status=success` on the list left a
+          # passed run out for over an hour.
+          passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=100" \
+            -q '[.workflow_runs[] | select(.status == "completed" and .conclusion == "success") | select(.event == "workflow_dispatch" or (.event == "push" and .head_branch == "dev"))] | length')"
           if [ "$passed" -eq 0 ]; then
             echo "::error::ci has no successful run of the whole set on $GITHUB_SHA: wait for dev's run, or run it by hand on this tag, then run this release again"
             exit 1
