@@ -87,9 +87,7 @@ describe("old console addresses", () => {
     ]);
     // A project keeps its own page.
     expect(await redirectOf("/console/orgs/acme/projects/frontend")).toBeNull();
-    expect(await redirectOf("/console/sessions")).toBe(
-      "/console/settings/profile",
-    );
+    expect(await redirectOf("/console/sessions")).toBe("/console/account");
   });
 
   it("leave Connectors, Settings and the rest where they are", async () => {

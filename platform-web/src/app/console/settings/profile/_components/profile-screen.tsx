@@ -9,7 +9,7 @@ import { useTranslator } from "@/lib/messages/locale-context";
 import { ApiUnreachable } from "../../../_components/api-unreachable";
 import { signOut } from "../../../_components/sign-out";
 import { SessionDevices } from "./session-devices";
-import { SignInWays } from "./sign-in-ways";
+import { SignInWays } from "../../../_components/account/sign-in-ways";
 import { usePhoto } from "./use-photo";
 
 async function rename(name: string) {

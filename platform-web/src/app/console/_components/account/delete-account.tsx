@@ -20,8 +20,8 @@ import {
 } from "@/features/auth/actions";
 import { useTranslator } from "@/lib/messages/locale-context";
 
-import { ActionDialog } from "../../../_components/action-dialog";
-import { orgHref } from "../../../_components/navigation";
+import { ActionDialog } from "../action-dialog";
+import { orgHref } from "../navigation";
 
 const initialState: DeleteAccountState = { status: "idle" };
 
@@ -39,13 +39,19 @@ export type Deleting = Pick<
  * The button leads to signing in again, at `signIn`, and the page the
  * person comes back to has the dialog open, which `deleting` is for.
  * The one owner of an organization is shown which, and no way to delete.
+ * A `blocked` one offers nothing to press.
  */
 export function DeleteAccount({
   signIn,
   deleting,
+  fields = {},
+  blocked = false,
 }: {
   signIn: string;
   deleting: Deleting | null;
+  /** Posted with the deletion, for where a fresh sign-in returns. */
+  fields?: Record<string, string>;
+  blocked?: boolean;
 }) {
   const t = useTranslator();
   const [open, setOpen] = useState(deleting !== null);
@@ -53,8 +59,20 @@ export function DeleteAccount({
   const change = (next: boolean) => {
     setOpen(next);
     // A reload after closing it opens no dialog.
-    if (!next) window.history.replaceState(null, "", window.location.pathname);
+    if (next) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("delete");
+    window.history.replaceState(null, "", url.pathname + url.search);
   };
+  if (blocked) {
+    return (
+      <div className="flex justify-end border-t py-5">
+        <Button variant="ghost" size="sm" disabled>
+          {t("console.deletion.button")}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className="flex justify-end border-t py-5">
       <a
@@ -106,7 +124,7 @@ export function DeleteAccount({
             }
             action={deleteAccount}
             initialState={initialState}
-            fields={{}}
+            fields={fields}
             confirmLabel={t("console.deletion.button")}
             pendingLabel={t("console.deletion.pending")}
             destructive

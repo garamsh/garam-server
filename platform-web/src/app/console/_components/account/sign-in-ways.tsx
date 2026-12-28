@@ -26,9 +26,9 @@ import {
 import type { SignInKind, SignInWay } from "@/features/auth";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
-import { useDay } from "../../../_components/use-day";
-import { WayIcon } from "../../../_components/way-icon";
-import { wayName } from "../../../_components/way-name";
+import { useDay } from "../use-day";
+import { WayIcon } from "../way-icon";
+import { wayName } from "../way-name";
 import { ChangePasswordForm } from "./change-password-form";
 
 /** The ways a person can add, in the order they are offered. */
@@ -37,18 +37,20 @@ const ADDABLE: SignInKind[] = ["google", "apple", "email"];
 /**
  * How the person signs in (garam ADR-0462). A way is proven on the host
  * one signs in on, so connecting and disconnecting open the site's page,
- * at `methods`, on that way.
+ * at `methods`, on that way. A `blocked` one offers nothing to press.
  */
 export function SignInWays({
   ways,
   providers,
   methods,
   hasPassword,
+  blocked = false,
 }: {
   ways: SignInWay[];
   providers: string[];
   methods: string;
   hasPassword: boolean;
+  blocked?: boolean;
 }) {
   const t = useTranslator();
   const more = ADDABLE.filter(
@@ -69,6 +71,7 @@ export function SignInWays({
           detail={<AddedOn at={way.addedAt} />}
         >
           <WayButtons
+            blocked={blocked}
             password={
               hasPassword && (way.kind === "email" || way.kind === "username")
             }
@@ -85,9 +88,15 @@ export function SignInWays({
           mark={<WayIcon kind={kind} />}
           name={t(wayName(kind) ?? "shell.ways.other")}
         >
-          <SettingsButton className={PROFILE_BUTTON} asChild>
-            <a href={`${methods}?add=${kind}`}>{t("console.ways.connect")}</a>
-          </SettingsButton>
+          {blocked ? (
+            <SettingsButton type="button" className={PROFILE_BUTTON} disabled>
+              {t("console.ways.connect")}
+            </SettingsButton>
+          ) : (
+            <SettingsButton className={PROFILE_BUTTON} asChild>
+              <a href={`${methods}?add=${kind}`}>{t("console.ways.connect")}</a>
+            </SettingsButton>
+          )}
         </ProfileLine>
       ))}
     </ProfileBlock>
@@ -99,11 +108,33 @@ export function SignInWays({
 function WayButtons({
   password,
   remove,
+  blocked,
 }: {
   password: boolean;
   remove?: string;
+  blocked: boolean;
 }) {
   const t = useTranslator();
+  if (blocked) {
+    return (
+      <>
+        {password && (
+          <SettingsButton type="button" className={PROFILE_BUTTON} disabled>
+            {t("console.password.title")}
+          </SettingsButton>
+        )}
+        {remove && (
+          <SettingsButton
+            type="button"
+            className={cn(PROFILE_BUTTON, password && "max-md:hidden")}
+            disabled
+          >
+            {t("console.ways.disconnect")}
+          </SettingsButton>
+        )}
+      </>
+    );
+  }
   return (
     <>
       {password && <ChangePassword />}

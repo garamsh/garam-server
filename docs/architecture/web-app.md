@@ -634,12 +634,26 @@ the CLI in as. Approve, its one primary action, or Deny sends
 `POST /v1/auth/device/approval` on the person's session (ADR-0120), and
 a code garam holds nothing pending for is said beside it. No read
 answers a pending code's client name, so the page names none.
-`/console/sessions`, reached from the user menu, lists the person's
-browser and CLI sessions (`GET /v1/me/sessions`) with when each signed in
-and expires, marks the one the page was opened on, and revokes any
-after a confirmation (`DELETE /v1/me/sessions/{session}`). Revoking the
-current one signs that browser out. garam records no last use, so none
-is shown. The page ends with deleting the account (garam ADR-0420): its
+`/console/settings/profile`, reached from the user menu, lists the
+person's browser and CLI sessions (`GET /v1/me/sessions`) with when each
+signed in and expires, marks the one the page was opened on, and revokes
+any after a confirmation (`DELETE /v1/me/sessions/{session}`). Revoking
+the current one signs that browser out. garam records no last use, so
+none is shown.
+
+`/console/account` is the account screen that stays when the web's
+screens for members go
+([garam ADR-0476](https://github.com/garamsh/garam/blob/14262b7b13e8b6a7aab2d59ebd480da72b5fe7a0/docs/architecture/adr/0476-the-web-keeps-the-console-alone-of-its-screens-for-work-and-an-organization-is-managed-there-alone.md)):
+the ways to sign in, the password and deleting the account. The app
+opens `/console/sessions`, which leads there with its query. `?account=`
+is the app's user GRN: where the browser is signed in as another user,
+the screen says so, names the account it is signed in as, holds every
+change and offers signing in again, which comes back with the value. A
+value that is not a user's GRN is as none, and no value decides what a
+person may do. `/console/in-app` says a removed screen's work is done in
+the app and links the download; no address leads to it yet.
+
+Both screens end with deleting the account (garam ADR-0420): its
 button signs the person in again, `/auth/sign-in?again=1`, which asks
 the issuer for `prompt=login`, and the dialog opens on the page they
 come back to. It says what happens to what, or names the organizations

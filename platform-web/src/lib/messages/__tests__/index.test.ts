@@ -76,6 +76,9 @@ describe("the message catalogue", () => {
       "library.mine.desktop",
       "library.mine.download",
       "shell.backToApp",
+      "console.account.other",
+      "console.inApp.title",
+      "console.inApp.download",
     ]);
     const named = (catalogue: Record<string, string>, word: RegExp) =>
       Object.entries(catalogue)

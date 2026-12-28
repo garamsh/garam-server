@@ -274,4 +274,11 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "undo.cancelling": "초대를 취소합니다.",
   "undo.cancelled": "초대를 취소했습니다.",
   "console.memberList.removeItem": "조직에서 내보내기",
+
+  "console.account.title": "내 계정",
+  "console.account.other": "앱과 다른 계정으로 로그인되어 있습니다",
+  "console.account.current": "지금 계정: {name}",
+  "console.account.switch": "다른 계정으로 로그인",
+  "console.inApp.title": "이 일은 앱에서 합니다",
+  "console.inApp.download": "앱 내려받기",
 };

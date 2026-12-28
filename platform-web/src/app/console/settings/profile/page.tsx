@@ -21,7 +21,10 @@ import { siteUrl } from "@/lib/site-url";
 import { SIGN_IN_METHODS_PATH } from "@garam/platform-sdk-ts/return-path";
 
 import { SettingsScreen } from "../../_components/settings/screen";
-import { DeleteAccount, type Deleting } from "./_components/delete-account";
+import {
+  DeleteAccount,
+  type Deleting,
+} from "../../_components/account/delete-account";
 import { ProfileScreen } from "./_components/profile-screen";
 
 export async function generateMetadata(): Promise<Metadata> {
