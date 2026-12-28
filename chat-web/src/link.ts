@@ -274,6 +274,11 @@ export class Link {
     });
   }
 
+  /** The kept words the device `to` does not have yet. */
+  async waiting(to: string): Promise<Waiting[]> {
+    return (await peer(this.self, to)).outbox;
+  }
+
   /** Says that a person used the page, which each host hears daily. */
   async used(): Promise<void> {
     const today = new Date().toDateString();

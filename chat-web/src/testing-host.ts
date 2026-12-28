@@ -143,6 +143,7 @@ export async function world() {
   let opens = 0;
   let down = false;
   let slow = false;
+  let holding: Promise<void> | undefined;
 
   async function open(envelope: Envelope) {
     const head = readHead(envelope.head);
@@ -208,7 +209,10 @@ export async function world() {
         slow = false;
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
+      const held = holding;
+      holding = undefined;
       await open(body.envelope as Envelope);
+      await held;
       return Response.json({ state: "sent" }, { status: 201 });
     }
     if (route.endsWith("/taken")) {
@@ -253,6 +257,12 @@ export async function world() {
     /** Keeps the next envelope on its way for a while. */
     slow() {
       slow = true;
+    },
+    /** Takes the next envelope and answers for it when told to. */
+    hold() {
+      let release = () => {};
+      holding = new Promise((resolve) => (release = resolve));
+      return release;
     },
     /** Whether garam takes no envelope. */
     down(is: boolean) {

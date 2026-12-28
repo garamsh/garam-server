@@ -17,9 +17,11 @@ import { Button } from "@garam/design/ui/button";
 import { Card, Mark, OUTLINE } from "./card";
 
 import { Confirm } from "./confirm";
+import { Kept } from "./copy";
 import { Conversation, type Box } from "./conversation";
 import { Lists, type Bot, type Chat, type Entry, type Of } from "./lists";
 import { link, type Host, type Link, type Status } from "./link";
+import { Outbox, type Written } from "./outbox";
 import { Reading } from "./reading";
 import { when } from "./when";
 import type { Words } from "./words";
@@ -53,9 +55,13 @@ export function Home({
   const [, setChanges] = useState(0);
   const [picked, setPicked] = useState<{ host: string; chat: string }>();
   const [reading, setReading] = useState<Reading>();
-  const [asking, setAsking] = useState(false);
+  // What a dialog asks before this browser is signed out.
+  const [asking, setAsking] = useState<"again" | "out">();
   const linked = useRef<Link>(undefined);
   const open = useRef<Reading>(undefined);
+  const [outbox, setOutbox] = useState<Outbox>();
+  // What is written and not sent, by computer and chat.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let closed = false;
@@ -64,6 +70,14 @@ export function Home({
       (to, name, data) => one!.say(to, name, data),
       () => setChanges((n) => n + 1),
     );
+    const out = new Outbox(() => setChanges((n) => n + 1));
+    let listed: Host[] = [];
+    // The words that waited as the page was last closed.
+    const restore = () => {
+      for (const { id } of listed) {
+        void one?.waiting(id).then((waiting) => out.restore(id, waiting));
+      }
+    };
     const visible = () => {
       const on = document.visibilityState === "visible";
       all.show(on);
@@ -82,14 +96,17 @@ export function Home({
       },
       hosts: (hosts) => {
         all.hosts(hosts);
+        listed = hosts;
+        out.only(new Set(hosts.map((host) => host.id)));
+        restore();
         setSeen((was) => ({ ...was, hosts }));
       },
       heard: (heard) => {
         all.heard(heard);
+        out.heard(heard);
         open.current?.heard(heard);
       },
-      // Nothing is written from this screen.
-      unsent: () => {},
+      unsent: (to, word) => out.unsent(to, word),
       clock: (wrong) => all.clock(wrong),
     }).then((made) => {
       if (closed) return;
@@ -97,6 +114,8 @@ export function Home({
       one = made;
       linked.current = made;
       setLists(all);
+      setOutbox(out);
+      restore();
       visible();
       made.run().catch(() => onGone("out"));
     });
@@ -118,6 +137,7 @@ export function Home({
   const pick = (host: string, chat: string) => {
     // No address names a chat: the history holds only that one is open.
     if (!picked) history.pushState({ chat: true }, "");
+    outbox?.reopened(host, chat);
     setPicked({ host, chat });
   };
 
@@ -146,6 +166,47 @@ export function Home({
   const reachable = seen.status === "ready" && !!at?.connected && served;
   useEffect(() => reading?.connect(reachable), [reading, reachable]);
 
+  // Says words to a chat; they wait here until its computer has them.
+  // Each is noted as it is named, before it goes out: its receipt can
+  // arrive before the send is over.
+  const write = (host: string, chat: string, text: string) =>
+    new Promise<void>((kept, refused) => {
+      const data = { chat, text, writtenAt: Date.now() };
+      linked
+        .current!.say(host, "chat.write", data, undefined, (id) => {
+          outbox!.wrote(host, id, chat, text);
+          kept();
+        })
+        .catch(refused);
+    });
+  const takeBack = (host: string, id: string) =>
+    void linked
+      .current!.say(host, "chat.take_back", { sent: id }, undefined, (said) =>
+        outbox!.taking(said, id),
+      )
+      .catch(() => {});
+  const sendAgain = (one: Written) =>
+    void write(one.host, one.chat, one.text)
+      .then(() => outbox!.forget(one.id))
+      .catch(() => {});
+  const written = outbox?.all() ?? [];
+  // All that signing out loses: what no computer has, and what is in a
+  // box still.
+  const unsent = [
+    ...written.filter(
+      (one) => one.delivery === "waiting" || one.delivery === "not_delivered",
+    ),
+    ...Object.entries(drafts)
+      .filter(([, text]) => text.trim())
+      .map(([id, text]) => ({ id, text })),
+  ];
+  // Those whose chat is listed no longer are kept apart (spec 10.8).
+  const apart = written.filter(
+    (one) =>
+      one.delivery === "not_delivered" &&
+      !lists?.get(one.host)?.chats.has(one.chat),
+  );
+
   const broken = seen.status === "offline";
   const [lost, setLost] = useState(false);
   const since = useRef(0);
@@ -170,13 +231,23 @@ export function Home({
       <button
         type="button"
         className="min-h-11 px-2 text-foreground underline underline-offset-4"
-        onClick={onSignOut}
+        onClick={() => (unsent.length > 0 ? setAsking("out") : onSignOut())}
       >
         {words.signOut}
       </button>
     </p>
   );
 
+  const dialog = asking && (
+    <Confirm
+      words={words}
+      kind={asking}
+      others={seen.hosts.length > 1}
+      unsent={unsent}
+      onCancel={() => setAsking(undefined)}
+      onConfirm={onSignOut}
+    />
+  );
   const card =
     seen.status === "parted"
       ? [undefined, words.olderList]
@@ -203,6 +274,7 @@ export function Home({
         </Card>
         <div className="mt-6">{who}</div>
         {children}
+        {dialog}
       </main>
     );
   }
@@ -259,9 +331,24 @@ export function Home({
               now={now}
               open={picked?.host === host.id ? picked.chat : undefined}
               onOpen={(chat) => pick(host.id, chat)}
-              onReconnect={() => setAsking(true)}
+              onReconnect={() => setAsking("again")}
             />
           ))}
+          {apart.length > 0 && (
+            <section aria-label={words.apart} className="mt-4 px-2 text-[14px]">
+              <h2 className="font-semibold">{words.apart}</h2>
+              <ul className="mt-2 flex flex-col gap-2">
+                {apart.map((one) => (
+                  <Kept
+                    key={one.id}
+                    words={words}
+                    text={one.text}
+                    onDiscard={() => outbox!.forget(one.id)}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
           <div className="mt-auto pt-4">{who}</div>
           {children}
         </main>
@@ -273,20 +360,26 @@ export function Home({
             chat={of?.chats.get(picked.chat)}
             bots={of?.bots}
             state={at && headState(words, at, of, now)}
-            box={at && boxOf(words, at, of, others, () => setAsking(true))}
+            box={at && boxOf(words, at, of, others, () => setAsking("again"))}
+            writing={{
+              held: !at?.connected || lost,
+              written: outbox?.of(picked.host, picked.chat) ?? [],
+              draft: drafts[`${picked.host} ${picked.chat}`] ?? "",
+              onDraft: (text) =>
+                setDrafts((was) => ({
+                  ...was,
+                  [`${picked.host} ${picked.chat}`]: text,
+                })),
+              onSend: (text) => write(picked.host, picked.chat, text),
+              onTakeBack: (id) => takeBack(picked.host, id),
+              onSendAgain: sendAgain,
+            }}
             now={now}
             onBack={() => history.back()}
           />
         )}
       </div>
-      {asking && (
-        <Confirm
-          words={words}
-          others={others}
-          onCancel={() => setAsking(false)}
-          onConfirm={onSignOut}
-        />
-      )}
+      {dialog}
     </div>
   );
 }
