@@ -77,10 +77,10 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             To let your PC, phone and browser talk with each other, if you use
             it: each device&rsquo;s name, kind and public keys; your list of
             devices and its approvals, as your devices signed them; which device
-            sends to which, when and how much; what they send, sealed on the
-            sending device so that garam cannot read it; when a device was last
-            connected; and, where a phone app asks for notices, its push token
-            and language.
+            sends to which, when and how much; what they send, encrypted on the
+            sending device, and garam&rsquo;s server has no key that opens it;
+            when a device was last connected; and, where a phone app asks for
+            notices, its push token and language.
           </li>
         </List>
         <p>
@@ -471,7 +471,8 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             sub-processors have facilities. The countries with Google data
             centres are the United States, Belgium, Chile, Denmark, Finland,
             Germany, Ireland, Japan, Malaysia, the Netherlands, Norway,
-            Singapore, Taiwan and the United Kingdom (
+            Singapore, Taiwan and the United Kingdom (those with a centre in
+            operation, checked on 2026-12-28) (
             <a
               className="underline"
               href="https://firebase.google.com/support/privacy"
@@ -489,12 +490,15 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>When and how: over the network, each time a notice is sent.</li>
           <li>
-            Why and how long: to deliver notices, for as long as Apple&rsquo;s
-            and Google&rsquo;s terms say. An unused Android registration token
-            expires after 270 days. An Android notice that cannot be delivered
-            is dropped after a day. A Firebase installation identifier is kept
-            until it has been unused for 270 days or its deletion is asked for,
-            and is then removed within 180 days.
+            Why and how long: to deliver notices. An unused Android registration
+            token expires after 270 days. An Android notice that cannot be
+            delivered is dropped after a day, and Apple says it may keep an
+            iPhone notice for 30 days at most. A Firebase installation
+            identifier whose deletion is asked for is removed within 180 days.
+            Google also deletes one that has been unused for 270 days, and does
+            not say how long it then takes to leave its systems. Apple does not
+            say how long it keeps a push token, nor Google how long it keeps the
+            app&rsquo;s version and the device details (checked on 2026-12-28).
           </li>
           <li>
             To refuse: do not allow garam&rsquo;s notices on your phone. All but
