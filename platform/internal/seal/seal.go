@@ -54,7 +54,7 @@ var (
 	// key seals the secret and what the requests there say.
 	Webhooks = Scope{Info: "garam webhook 1", Value: "garam webhook value 1"}
 	// WorkNames are the names the bots of a person's PC gave their works
-	// (ADR-0418 decision 11).
+	// (ADR-0418 decision 11). No row is written any more (ADR-0472).
 	WorkNames = Scope{Info: "garam bot work name 1", Value: "garam bot work name value 1"}
 	// Messages are what people and bots write to one another, each row
 	// under a key of its own.
