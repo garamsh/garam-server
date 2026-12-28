@@ -558,3 +558,14 @@ func TestNew_TakesPlainHTTPOnTheLoopbackAlone(t *testing.T) {
 		assert.Equal(t, ok, err == nil, raw)
 	}
 }
+
+func TestPrivacy_GoesToTheSignInPagesOrigin(t *testing.T) {
+	h, _ := newChat(t)
+	for _, path := range []string{"/privacy", "/privacy/ko"} {
+		rec := serve(h, httptest.NewRequest("GET", origin+path+"?to=https://elsewhere.example", nil))
+
+		require.Equal(t, http.StatusSeeOther, rec.Code, path)
+		want := parse(t, signInURL)
+		assert.Equal(t, want.Scheme+"://"+want.Host+path, rec.Header().Get("Location"))
+	}
+}

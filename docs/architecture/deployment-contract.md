@@ -675,6 +675,17 @@ address of a person from `X-Forwarded-For`, which the server adds to,
 so it is among the API's trusted proxies. The image `garam/chat` is the
 server image holding the chat's build, and the chart runs it only where
 `chat.enabled` is true, registering the chat's client with it.
+`/privacy` and `/privacy/ko` on the chat's origin redirect to the same
+path at the origin of `GARAM_CHAT_SIGN_IN_URL`, the site's.
+
+**A release publishes the hashes of the chat's files, and they are
+compared daily** (ADR-0460). `release.yml` builds the files a second
+time from nothing, stops before any push where the two differ, and
+attaches `chat-files.sha256` to the GitHub release. `chat-files.yml`
+reads the origin the repository variable `CHAT_ORIGIN` names against
+the lists of the last 30 releases, and fails where it serves none of
+them or cannot be read. Where the variable is unset the run does
+nothing.
 
 **`GARAM_IDENTITY_SERVICE_KEYS_FILE` is the keys of the platform
 apps.** It is a JSON object from an app slug (`codehub`) to

@@ -91,6 +91,9 @@ func (s *server) routes() *http.ServeMux {
 	handle("GET "+signInPath, http.HandlerFunc(s.signIn))
 	handle("GET "+callbackPath, http.HandlerFunc(s.callback))
 	handle("GET "+SignOutPath, http.HandlerFunc(s.signOut))
+	for _, path := range privacyPaths {
+		handle("GET "+path, s.privacy(path))
+	}
 	forward := s.forward()
 	for _, pattern := range forwarded {
 		handle(pattern, forward)
