@@ -3420,9 +3420,10 @@ ADRs:
   — garam's side of garam ADR-0475: every table has one owner in a list
   a test reads, and a service imports the base and never the other way;
   a task's head and text are sealed apart under the organization's space
-  key, and its people decide who reads it; one table of Inbox rows, and
-  a service's events taken once each; a switch for each service; an
-  erasure ends with every service's answer; an organization's tasks are
-  moved once, with the page's ID, the page untouched and a way back
+  key, and its people decide who reads it; one table of Inbox rows, each
+  what came and never changed, and a service's events taken once each; a
+  switch for each service; an erasure ends with every service's answer;
+  an organization's tasks are moved once, with the page's ID and only
+  the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
   in part; accepted, not built

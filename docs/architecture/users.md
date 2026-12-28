@@ -132,7 +132,8 @@ they cannot be counted.
    one record, `deleted`.
 
 Decided, not built: a step before the last asks every service to erase
-the person, and the user row goes once each has said it did
+the person, and the user row goes once each has said it did, or once
+the base ended it by what the service declared of its rows
 ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
 decision 15).
 

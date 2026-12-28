@@ -415,7 +415,7 @@ events, and its header mails every member ([ADR-0282](./adr/0282-an-organization
 **Decided, not built: the web draws no task and no Inbox**
 ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
 decision 21, garam ADR-0475). Both screens, the menu's number and what
-Cowork's pages draw of tasks go in a release before the tasks are moved,
+Cowork's pages draw of tasks go in the release that moves the tasks,
 and nothing takes their place here: they are the desktop's and the
 phone's. The garam console stays and has the switch that turns Cowork
 off. The rest of this section is what there is until then.

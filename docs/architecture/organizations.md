@@ -716,8 +716,9 @@ page nothing narrows, and that what a page says is sealed
   by who is in it, and links pages. A page's assignee and status then
   give nobody work, giving a task shares no page, and a page tells a
   person by an event the Inbox takes. Each organization's tasks are
-  moved once, and the pages stay as they are. The errand below goes with
-  the task, and Cowork keeps what its bot read.
+  moved once, and the pages stay as they are. Nobody who could not read
+  a page is in its task. The errand below goes with the task, and Cowork
+  keeps what its bot read.
 - **Decided, not built: an organization turns Cowork off and on.** Off,
   every Cowork route answers 403 `service.off` and nothing is deleted.
 - A page's and a canvas's content is also Yjs state, kept beside the

@@ -1387,9 +1387,10 @@ decides where each part is read.
   decisions 8 to 10). `iam:task.read`, `iam:task.write` and
   `iam:task.errand` are asked of the organization, and who is in the task
   decides the rest, an administrator like anybody. The four roles hold
-  the first two, and the worker not the third. A forbid that names a
-  document action on more than single pages is written again for tasks
-  before they open.
+  the first two, and the worker not the third. A forbid of a
+  document action that reaches every page is written again for tasks
+  before they open, and one on a page or a folder is not. An errand's
+  token takes the first two for its own task alone.
 - **What a bot's seat gives the next bot is asked of who confirms it**
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md)
   decision 5). Each entry is asked by the question its own route asks,
