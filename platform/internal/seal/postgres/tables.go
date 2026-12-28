@@ -78,7 +78,7 @@ func baseTables() []Table {
 			// An ID is one organization's name for a task, so a row is
 			// told by both.
 			Key: "t.org_grn || ' ' || t.id", TextKey: true, NeverPlain: true,
-			Match:   "(t.org_grn, t.id) = (split_part($1, ' ', 1), split_part($1, ' ', 2))",
+			Match:   "(t.org_grn, t.id) = (split_part($1, ' ', 1), split_part($1, ' ', 2)::uuid)",
 			Columns: []Column{{"head", task.ColumnHead, AsGiven}, {"text", task.ColumnText, AsGiven}}, Scope: &seal.Tasks,
 		},
 		ofTask("task_moves", "t.id", task.ColumnMove),

@@ -26,7 +26,7 @@
 SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE tasks (
-    id          text NOT NULL CHECK (id ~ '^[A-Za-z0-9_-]{1,64}$'),
+    id          uuid NOT NULL,
     org_grn     text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
     version     bigint NOT NULL DEFAULT 1 CHECK (version >= 1),
     made_at     timestamptz NOT NULL DEFAULT now(),
@@ -45,7 +45,7 @@ CREATE INDEX tasks_of_org ON tasks (org_grn, key_version);
 
 CREATE TABLE task_people (
     org_grn text NOT NULL,
-    task_id text NOT NULL,
+    task_id uuid NOT NULL,
     who_grn text NOT NULL,
     -- party: its assignee, accountable or who asked for it, now. asked:
     -- was asked a question of it, which stays once answered. reader:
@@ -61,7 +61,7 @@ CREATE INDEX task_people_who ON task_people (who_grn, org_grn);
 
 CREATE TABLE task_links (
     org_grn text NOT NULL,
-    task_id text NOT NULL,
+    task_id uuid NOT NULL,
     service text NOT NULL CHECK (service <> ''),
     target  text NOT NULL CHECK (target <> '' AND strpos(target, '#') = 0),
     locator text NOT NULL DEFAULT '',
@@ -74,7 +74,7 @@ CREATE INDEX task_links_linked ON task_links (org_grn, target);
 CREATE TABLE task_moves (
     id          uuid PRIMARY KEY,
     org_grn     text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
-    task_id     text NOT NULL,
+    task_id     uuid NOT NULL,
     seq         bigint GENERATED ALWAYS AS IDENTITY,
     -- NULL is garam.
     by_grn      text,
@@ -93,7 +93,7 @@ CREATE INDEX task_moves_of_org ON task_moves (org_grn, key_version);
 CREATE TABLE task_questions (
     id           uuid PRIMARY KEY,
     org_grn      text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
-    task_id      text NOT NULL,
+    task_id      uuid NOT NULL,
     seq          bigint GENERATED ALWAYS AS IDENTITY,
     by_grn       text NOT NULL,
     at           timestamptz NOT NULL DEFAULT now(),
@@ -113,7 +113,7 @@ CREATE INDEX task_questions_of_org ON task_questions (org_grn, key_version);
 CREATE TABLE task_answers (
     question_id uuid PRIMARY KEY,
     org_grn     text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
-    task_id     text NOT NULL,
+    task_id     uuid NOT NULL,
     by_grn      text NOT NULL,
     at          timestamptz NOT NULL DEFAULT now(),
     said        bytea NOT NULL,
@@ -130,7 +130,7 @@ CREATE INDEX task_answers_of_org ON task_answers (org_grn, key_version);
 CREATE TABLE task_comments (
     id          uuid PRIMARY KEY,
     org_grn     text NOT NULL REFERENCES orgs (grn) ON DELETE CASCADE,
-    task_id     text NOT NULL,
+    task_id     uuid NOT NULL,
     seq         bigint GENERATED ALWAYS AS IDENTITY,
     by_grn      text NOT NULL,
     -- The errand the bot that wrote it was on.
@@ -149,7 +149,7 @@ CREATE INDEX task_comments_of_org ON task_comments (org_grn, key_version);
 
 CREATE TABLE task_changes (
     org_grn   text NOT NULL,
-    task_id   text NOT NULL,
+    task_id   uuid NOT NULL,
     version   bigint NOT NULL CHECK (version >= 1),
     by_grn    text,
     via       text NOT NULL CHECK (via IN ('person', 'bot', 'errand', 'garam')),

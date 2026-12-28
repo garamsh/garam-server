@@ -33,7 +33,7 @@ const tasksMigration = 254
 // the passes read them.
 func keepTask(t *testing.T, w registrationWorld) keptTask {
 	t.Helper()
-	return keepTaskNamed(t, w, w.org.String(), "a-task_"+uuid.NewString()[:8])
+	return keepTaskNamed(t, w, w.org.String(), uuid.NewString())
 }
 
 // keepTaskNamed is keepTask in the organization org, under an ID of the
@@ -146,8 +146,9 @@ func TestTaskSealing_AnotherOrganizationsTaskOfTheSameIDIsLeftAlone(t *testing.T
 	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	peer := grnOf("org", "tasktwinspeer")
 	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(peer, "tasktwinspeer")))
-	keepTaskNamed(t, w, w.org.String(), "same-id")
-	keepTaskNamed(t, w, peer.String(), "same-id")
+	id := uuid.NewString()
+	keepTaskNamed(t, w, w.org.String(), id)
+	keepTaskNamed(t, w, peer.String(), id)
 	keys, err := store.SpaceKeys(ctx)
 	require.NoError(t, err)
 	for _, k := range keys {
@@ -181,8 +182,9 @@ func TestTaskSealing_ARowCopiedToAnotherOrganizationDoesNotOpen(t *testing.T) {
 	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
 	peer := grnOf("org", "taskabroadpeer")
 	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(peer, "taskabroadpeer")))
-	keepTaskNamed(t, w, w.org.String(), "same-id")
-	keepTaskNamed(t, w, peer.String(), "same-id")
+	id := uuid.NewString()
+	keepTaskNamed(t, w, w.org.String(), id)
+	keepTaskNamed(t, w, peer.String(), id)
 
 	execSQL(t, w.pool, `UPDATE tasks SET head = o.head FROM tasks o WHERE o.org_grn = $1 AND tasks.org_grn = $2`, w.org.String(), peer.String())
 

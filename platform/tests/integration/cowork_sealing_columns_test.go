@@ -93,15 +93,15 @@ var readableColumns = []string{
 	"org_skill_versions.source_license_text",
 	"org_skill_acceptances.accepted_by", "org_skill_acceptances.bot_grn",
 	"org_skills.changed_by", "org_skills.org_grn", "org_skills.teams",
-	"tasks.id", "tasks.org_grn",
-	"task_people.org_grn", "task_people.task_id", "task_people.who_grn",
+	"tasks.org_grn",
+	"task_people.org_grn", "task_people.who_grn",
 	// What is linked, which is asked from its side (ADR-0467 decision 6).
-	"task_links.org_grn", "task_links.task_id", "task_links.service", "task_links.target", "task_links.locator",
-	"task_moves.org_grn", "task_moves.task_id", "task_moves.by_grn",
-	"task_questions.org_grn", "task_questions.task_id", "task_questions.by_grn",
-	"task_answers.org_grn", "task_answers.task_id", "task_answers.by_grn",
-	"task_comments.org_grn", "task_comments.task_id", "task_comments.by_grn",
-	"task_changes.org_grn", "task_changes.task_id", "task_changes.by_grn", "task_changes.via", "task_changes.parts",
+	"task_links.org_grn", "task_links.service", "task_links.target", "task_links.locator",
+	"task_moves.org_grn", "task_moves.by_grn",
+	"task_questions.org_grn", "task_questions.by_grn",
+	"task_answers.org_grn", "task_answers.by_grn",
+	"task_comments.org_grn", "task_comments.by_grn",
+	"task_changes.org_grn", "task_changes.by_grn", "task_changes.via", "task_changes.parts",
 	"task_moving.org_grn",
 }
 
