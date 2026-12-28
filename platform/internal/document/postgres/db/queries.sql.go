@@ -75,46 +75,6 @@ func (q *Queries) AdmitBotWrite(ctx context.Context, arg AdmitBotWriteParams) (i
 	return result.RowsAffected(), nil
 }
 
-const allSpaceKeys = `-- name: AllSpaceKeys :many
-SELECT owner_grn, (user_grn IS NOT NULL)::boolean AS person, version, wrapped, emptied_at
-FROM cowork_space_keys ORDER BY owner_grn, version DESC
-`
-
-type AllSpaceKeysRow struct {
-	OwnerGrn  string
-	Person    bool
-	Version   int32
-	Wrapped   string
-	EmptiedAt pgtype.Timestamptz
-}
-
-// Every version of every owner's key, an owner's latest first.
-func (q *Queries) AllSpaceKeys(ctx context.Context) ([]AllSpaceKeysRow, error) {
-	rows, err := q.db.Query(ctx, allSpaceKeys)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AllSpaceKeysRow
-	for rows.Next() {
-		var i AllSpaceKeysRow
-		if err := rows.Scan(
-			&i.OwnerGrn,
-			&i.Person,
-			&i.Version,
-			&i.Wrapped,
-			&i.EmptiedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const announceLive = `-- name: AnnounceLive :exec
 SELECT pg_notify('garam_live_update', $1::text)
 `
@@ -554,20 +514,6 @@ type DeletePublicationParams struct {
 
 func (q *Queries) DeletePublication(ctx context.Context, arg DeletePublicationParams) error {
 	_, err := q.db.Exec(ctx, deletePublication, arg.NodeID, arg.OrgGrn)
-	return err
-}
-
-const deleteSpaceKey = `-- name: DeleteSpaceKey :exec
-DELETE FROM cowork_space_keys WHERE owner_grn = $1::text AND version = $2
-`
-
-type DeleteSpaceKeyParams struct {
-	OwnerGrn string
-	Version  int32
-}
-
-func (q *Queries) DeleteSpaceKey(ctx context.Context, arg DeleteSpaceKeyParams) error {
-	_, err := q.db.Exec(ctx, deleteSpaceKey, arg.OwnerGrn, arg.Version)
 	return err
 }
 
@@ -1619,32 +1565,6 @@ func (q *Queries) InsertSkillsPage(ctx context.Context, arg InsertSkillsPagePara
 		arg.LinksSealed,
 	)
 	return err
-}
-
-const insertSpaceKey = `-- name: InsertSpaceKey :execrows
-INSERT INTO cowork_space_keys (org_grn, user_grn, version, wrapped)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (owner_grn, version) DO NOTHING
-`
-
-type InsertSpaceKeyParams struct {
-	OrgGrn  pgtype.Text
-	UserGrn pgtype.Text
-	Version int32
-	Wrapped string
-}
-
-func (q *Queries) InsertSpaceKey(ctx context.Context, arg InsertSpaceKeyParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertSpaceKey,
-		arg.OrgGrn,
-		arg.UserGrn,
-		arg.Version,
-		arg.Wrapped,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const joinableParticipants = `-- name: JoinableParticipants :many
@@ -3213,44 +3133,6 @@ func (q *Queries) ListSharedWith(ctx context.Context, arg ListSharedWithParams) 
 	return items, nil
 }
 
-const listSpaceKeys = `-- name: ListSpaceKeys :many
-
-SELECT version, wrapped FROM cowork_space_keys WHERE owner_grn = $1::text
-`
-
-type ListSpaceKeysRow struct {
-	Version int32
-	Wrapped string
-}
-
-// Cowork pages (ADR-0356). A page's size is the bytes its row keeps:
-// title, body, properties, sheet and file, each as it is stored.
-//
-// What a page says is written sealed alone (decision 7, ADR-0379): a
-// column and its _sealed pair are read together with the row's
-// key_version, at 0 the first in plaintext and past it the second, by
-// the functions of sealed.go. No statement here writes a plaintext
-// column anything but empty.
-func (q *Queries) ListSpaceKeys(ctx context.Context, ownerGrn string) ([]ListSpaceKeysRow, error) {
-	rows, err := q.db.Query(ctx, listSpaceKeys, ownerGrn)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListSpaceKeysRow
-	for rows.Next() {
-		var i ListSpaceKeysRow
-		if err := rows.Scan(&i.Version, &i.Wrapped); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listedAncestorShares = `-- name: ListedAncestorShares :many
 WITH RECURSIVE up AS (
     SELECT p.id, p.parent_id FROM cowork_nodes c JOIN cowork_nodes p ON p.id = c.parent_id
@@ -3683,27 +3565,6 @@ func (q *Queries) LockDueWakes(ctx context.Context, arg LockDueWakesParams) ([]L
 	return items, nil
 }
 
-const lockEmptiedSpaceKey = `-- name: LockEmptiedSpaceKey :one
-SELECT version FROM cowork_space_keys
-WHERE owner_grn = $1::text AND version = $2 AND emptied_at <= now() - make_interval(secs => $3::double precision)
-FOR UPDATE
-`
-
-type LockEmptiedSpaceKeyParams struct {
-	OwnerGrn    string
-	Version     int32
-	KeepSeconds float64
-}
-
-// A version no row was under for at least @keep_seconds, held against
-// the writers that hold it.
-func (q *Queries) LockEmptiedSpaceKey(ctx context.Context, arg LockEmptiedSpaceKeyParams) (int32, error) {
-	row := q.db.QueryRow(ctx, lockEmptiedSpaceKey, arg.OwnerGrn, arg.Version, arg.KeepSeconds)
-	var version int32
-	err := row.Scan(&version)
-	return version, err
-}
-
 const lockMeeting = `-- name: LockMeeting :one
 SELECT m.id, m.room_id, m.page_id, p.title, p.title_sealed, p.key_version, coalesce(m.note_taker, '')::text AS note_taker, m.started_by,
        m.started_at, m.ended_at
@@ -3921,25 +3782,6 @@ func (q *Queries) LockPageForHistory(ctx context.Context, id pgtype.UUID) (strin
 	return org_grn, err
 }
 
-const lockSpaceKey = `-- name: LockSpaceKey :one
-SELECT version, wrapped FROM cowork_space_keys WHERE owner_grn = $1::text
-ORDER BY version DESC LIMIT 1 FOR KEY SHARE
-`
-
-type LockSpaceKeyRow struct {
-	Version int32
-	Wrapped string
-}
-
-// The key an owner's writes seal under, held until the transaction ends
-// so that it is not deleted under what the transaction writes.
-func (q *Queries) LockSpaceKey(ctx context.Context, ownerGrn string) (LockSpaceKeyRow, error) {
-	row := q.db.QueryRow(ctx, lockSpaceKey, ownerGrn)
-	var i LockSpaceKeyRow
-	err := row.Scan(&i.Version, &i.Wrapped)
-	return i, err
-}
-
 const lockSubtree = `-- name: LockSubtree :many
 WITH RECURSIVE sub AS (
     SELECT r.id, 0 AS depth FROM cowork_nodes r WHERE r.org_grn = $1 AND r.id = $2
@@ -4027,24 +3869,6 @@ func (q *Queries) ManagerCandidates(ctx context.Context, arg ManagerCandidatesPa
 	return items, nil
 }
 
-const markSpaceKeyEmptied = `-- name: MarkSpaceKeyEmptied :exec
-UPDATE cowork_space_keys
-SET emptied_at = CASE WHEN $1::boolean THEN coalesce(emptied_at, now()) END
-WHERE owner_grn = $2::text AND version = $3 AND (emptied_at IS NULL) = $1::boolean
-`
-
-type MarkSpaceKeyEmptiedParams struct {
-	Empty    bool
-	OwnerGrn string
-	Version  int32
-}
-
-// When no row was left under the version, unset where one is.
-func (q *Queries) MarkSpaceKeyEmptied(ctx context.Context, arg MarkSpaceKeyEmptiedParams) error {
-	_, err := q.db.Exec(ctx, markSpaceKeyEmptied, arg.Empty, arg.OwnerGrn, arg.Version)
-	return err
-}
-
 const markTrashed = `-- name: MarkTrashed :exec
 UPDATE cowork_nodes
 SET editor_grn = $1, version = version + 1, changed_at = now()
@@ -4063,9 +3887,18 @@ func (q *Queries) MarkTrashed(ctx context.Context, arg MarkTrashedParams) error 
 }
 
 const memoryPageID = `-- name: MemoryPageID :one
+
 SELECT id FROM cowork_nodes WHERE org_grn = $1 AND reserved = 'memory'
 `
 
+// Cowork pages (ADR-0356). A page's size is the bytes its row keeps:
+// title, body, properties, sheet and file, each as it is stored.
+//
+// What a page says is written sealed alone (decision 7, ADR-0379): a
+// column and its _sealed pair are read together with the row's
+// key_version, at 0 the first in plaintext and past it the second, by
+// the functions of sealed.go. No statement here writes a plaintext
+// column anything but empty.
 func (q *Queries) MemoryPageID(ctx context.Context, orgGrn string) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, memoryPageID, orgGrn)
 	var id pgtype.UUID
@@ -4272,30 +4105,6 @@ func (q *Queries) OpenVersion(ctx context.Context, arg OpenVersionParams) (OpenV
 		&i.KeyVersion,
 	)
 	return i, err
-}
-
-const orgsWithoutSpaceKey = `-- name: OrgsWithoutSpaceKey :many
-SELECT o.grn FROM orgs o WHERE NOT EXISTS (SELECT 1 FROM cowork_space_keys k WHERE k.owner_grn = o.grn) ORDER BY o.grn
-`
-
-func (q *Queries) OrgsWithoutSpaceKey(ctx context.Context) ([]string, error) {
-	rows, err := q.db.Query(ctx, orgsWithoutSpaceKey)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var grn string
-		if err := rows.Scan(&grn); err != nil {
-			return nil, err
-		}
-		items = append(items, grn)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const ownNodes = `-- name: OwnNodes :many
@@ -4938,30 +4747,6 @@ type RevokeSubtreePublicationsParams struct {
 func (q *Queries) RevokeSubtreePublications(ctx context.Context, arg RevokeSubtreePublicationsParams) error {
 	_, err := q.db.Exec(ctx, revokeSubtreePublications, arg.OrgGrn, arg.ID)
 	return err
-}
-
-const rewrapSpaceKey = `-- name: RewrapSpaceKey :execrows
-UPDATE cowork_space_keys SET wrapped = $1 WHERE owner_grn = $2::text AND version = $3 AND wrapped = $4
-`
-
-type RewrapSpaceKeyParams struct {
-	Wrapped  string
-	OwnerGrn string
-	Version  int32
-	Was      string
-}
-
-func (q *Queries) RewrapSpaceKey(ctx context.Context, arg RewrapSpaceKeyParams) (int64, error) {
-	result, err := q.db.Exec(ctx, rewrapSpaceKey,
-		arg.Wrapped,
-		arg.OwnerGrn,
-		arg.Version,
-		arg.Was,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const roomMessages = `-- name: RoomMessages :many

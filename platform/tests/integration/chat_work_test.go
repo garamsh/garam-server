@@ -16,7 +16,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/chat"
 	chatpg "github.com/garamsh/garam-server/platform/internal/chat/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -245,7 +246,7 @@ func TestChatWork_ARotatedKeySealsItAgainAndUnsealingLeavesItSealed(t *testing.T
 	ctx := context.Background()
 	w := newWorkWorld(t, "workrotate")
 	w.tell(w.report())
-	mine := func() (keys []documentpg.SpaceKey) {
+	mine := func() (keys []sealpg.SpaceKey) {
 		all, err := w.docs.SpaceKeys(ctx)
 		require.NoError(t, err)
 		for _, k := range all {

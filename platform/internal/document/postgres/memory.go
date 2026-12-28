@@ -15,6 +15,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/listfilter"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
 	"github.com/garamsh/garam-server/platform/internal/pgxtype"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -382,7 +384,11 @@ func (s *Store) TakeWakes(ctx context.Context, max int) ([]document.PlannedWake,
 	// transaction, so each run goes on from the last.
 	var orgs []string
 	var versions []int32
-	past := map[keyNeed]bool{}
+	type keyOf struct {
+		owner   seal.Owner
+		version int32
+	}
+	past := map[keyOf]bool{}
 	err := s.plain(ctx, "take due wakes", func(q *queries) error {
 		out = nil
 		for len(out) < max {
@@ -398,13 +404,13 @@ func (s *Store) TakeWakes(ctx context.Context, max int) ([]document.PlannedWake,
 					taken = append(taken, r.ID)
 					continue
 				}
-				under := keyNeed{owner: ofOrg(org), version: r.KeyVersion}
+				under := keyOf{owner: ofOrg(org), version: r.KeyVersion}
 				if past[under] {
 					continue
 				}
 				if r.KeyVersion != 0 {
-					_, err := q.spaceKey(ctx, under.owner, r.KeyVersion)
-					if errors.Is(err, errNotFetched) {
+					_, err := q.keys.Version(ctx, under.owner, r.KeyVersion)
+					if errors.Is(err, sealpg.ErrNotFetched) {
 						continue
 					}
 					if err != nil {
@@ -427,8 +433,8 @@ func (s *Store) TakeWakes(ctx context.Context, max int) ([]document.PlannedWake,
 				}
 				out = append(out, document.PlannedWake{Org: org, Node: uuidString(r.NodeID), Who: who, At: r.At.Time})
 			}
-			if len(q.missing) > 0 {
-				return errNotFetched
+			if q.keys.Missing() {
+				return sealpg.ErrNotFetched
 			}
 			if err := q.DeleteWakes(ctx, taken); err != nil {
 				return pgxerr.Classify(err, "take due wakes", nil, nil)

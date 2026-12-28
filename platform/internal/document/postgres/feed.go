@@ -15,10 +15,11 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/lapsing"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
 )
@@ -218,7 +219,7 @@ func (f *Feed) tell(ctx context.Context, a liveAnnouncement, id pgtype.UUID) {
 	case a.Page != "":
 		f.deliver(a.Node, document.LiveEvent{Page: &document.PageChange{ID: a.Page, Version: a.Version}})
 	case a.Writing != "":
-		marks, err := marksOf(ctx, newQueries(db.New(f.pool), f.keys), id)
+		marks, err := marksOf(ctx, newQueries(db.New(f.pool), sealpg.NewKeySpace(f.pool, f.keys).Reads()), id)
 		if err != nil {
 			slog.WarnContext(ctx, "live feed: marks not read", slog.String("error", err.Error()))
 			return
@@ -263,7 +264,7 @@ func (f *Feed) tellCursor(ctx context.Context, a liveAnnouncement) {
 
 // update reads the update the page id kept at revision.
 func (f *Feed) update(ctx context.Context, id pgtype.UUID, revision int64) ([]byte, error) {
-	q := newQueries(db.New(f.pool), f.keys)
+	q := newQueries(db.New(f.pool), sealpg.NewKeySpace(f.pool, f.keys).Reads())
 	r, err := q.LiveUpdateAt(ctx, db.LiveUpdateAtParams{NodeID: id, Revision: revision})
 	if err != nil {
 		return nil, pgxerr.Classify(err, "read a live update", nil, nil)

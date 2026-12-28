@@ -464,13 +464,25 @@ Cowork's space keys (ADR-0379). It signs nothing, and garam
 holds no certificate authority of its own (ADR-0118). The rows of
 `certificate_authorities` an earlier release wrote are dropped with
 the table (ADR-0121), so no sealed authority key is kept. The
-composition root and `platform/internal/document/seal` import
+composition root and `platform/internal/seal` import
 `platform/internal/ca`.
 
-**Decided, not built**
-([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)):
-the space keys are the base's, and `platform/internal/document/seal`
-goes to a package below both the base and Cowork.
+`platform/internal/seal` seals and opens what is kept under an
+organization's space keys (ADR-0379), for the base and for the Cowork
+alike ([ADR-0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)).
+`platform/internal/seal/postgres` holds the space keys'
+rows and the passes over sealed rows. The base's sealed columns are
+listed there, and the Cowork's part is handed to the passes by
+`platform/internal/document/postgres`.
+
+**Each table has one owner**, the base or the Cowork, which
+`platform/internal/document` and the packages under it are (ADR-0467).
+`platform/tests/integration/table_owners_list_test.go` names the owner
+of every table, and the test beside it fails for a table with none, for
+a query that names a table of the other side, and for a package of the
+base that imports the Cowork.
+The places that did so before the line was drawn stand with their
+reasons in `table_exceptions_test.go`, a list that only gets shorter.
 
 `platform/internal/health` holds what liveness and readiness mean and
 the two probes every serve command mounts (ADR-0021). No domain imports

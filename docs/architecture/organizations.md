@@ -581,7 +581,7 @@ policy service ([ADR-0373](./adr/0373-a-page-is-an-iam-document-the-platform-fee
 organization's `coworkDefaultRole` is the role its members hold on a
 page nothing narrows, and that what a page says is sealed
 ([ADR-0379](./adr/0379-the-cowork-is-sealed-in-its-storage-layer-under-space-keys-openbao-wraps-an-outage-refuses-rather-than-stores-plaintext-and-a-worker-in-every-api-process-seals-the-rows-before-it.md),
-`platform/internal/document/seal`). What it decides:
+`platform/internal/seal`). What it decides:
 
 - Every node is a page under a parent, any depth, named by its ID; a
   parent defines its children's properties beside the built-in ones,

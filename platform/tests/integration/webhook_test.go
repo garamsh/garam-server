@@ -17,7 +17,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	botrecordpg "github.com/garamsh/garam-server/platform/internal/botrecord/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam-server/platform/internal/webhook"
 	webhookpg "github.com/garamsh/garam-server/platform/internal/webhook/postgres"
@@ -231,7 +232,7 @@ func TestWebhook_ARotatedKeySealsItAgainAndUnsealingLeavesItSealed(t *testing.T)
 	require.NoError(t, w.keep("taken"))
 	require.NoError(t, w.hooks.Take(ctx, w.owner, w.waiting()[0].ID))
 	require.NoError(t, w.keep("s1"))
-	versions := func() (out []documentpg.SpaceKey) {
+	versions := func() (out []sealpg.SpaceKey) {
 		all, err := w.docs.SpaceKeys(ctx)
 		require.NoError(t, err)
 		for _, k := range all {
@@ -278,7 +279,7 @@ func TestWebhook_ARotatedKeySealsItAgainAndUnsealingLeavesItSealed(t *testing.T)
 func TestWebhook_AnOldKeyStaysWhileARowIsUnderIt(t *testing.T) {
 	ctx := context.Background()
 	w := newHookWorld(t, "hookretire")
-	var latest documentpg.SpaceKey
+	var latest sealpg.SpaceKey
 	all, err := w.docs.SpaceKeys(ctx)
 	require.NoError(t, err)
 	for _, k := range all {
