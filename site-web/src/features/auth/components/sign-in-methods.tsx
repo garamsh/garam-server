@@ -33,8 +33,8 @@ import { ACTION, OUTLINE_ACTION } from "./fields";
 import { LAPSED, ProviderOutcome } from "./provider-outcome";
 import { WayIcon } from "./way-icon";
 
-/** Where the console shows the account's settings, below this site. */
-const SETTINGS_PATH = "/console/settings/profile";
+/** Where the console shows the account, below this site. */
+const ACCOUNT_PATH = "/console/account";
 
 /** A sign-in proven at a provider, which waits for the press that adds it. */
 export type Asking = {
@@ -63,7 +63,9 @@ export type MethodsView =
  * ADR-0462 decision 5). `opened` is what the page's address opens it on;
  * nothing is changed without a press here, whatever the address says.
  * `changeableFor` is how many milliseconds this sign-in may still change
- * them, past which a press leads to signing in again.
+ * them, past which a press leads to signing in again. `kept` is the
+ * part of the page's query that names the accounts, carried to every
+ * address the page leads to or back from.
  */
 export function SignInMethods({
   account,
@@ -73,6 +75,7 @@ export function SignInMethods({
   providers,
   changeableFor,
   opened,
+  kept = {},
   locale,
 }: {
   account: { grn: string; nickname: string };
@@ -83,6 +86,7 @@ export function SignInMethods({
   providers: readonly string[];
   changeableFor: number;
   opened: MethodsView;
+  kept?: { shown?: string; account?: string };
   locale: Locale;
 }) {
   const words = AUTH_WORDS[locale];
@@ -115,15 +119,21 @@ export function SignInMethods({
     by: withAny([kind], locale),
   });
 
+  /** The page's address, opened on `query`. */
+  function at(query: Record<string, string> = {}): string {
+    const all = String(new URLSearchParams({ ...query, ...kept }));
+    return all === "" ? SIGN_IN_METHODS_PATH : `${SIGN_IN_METHODS_PATH}?${all}`;
+  }
+
   function show(next: MethodsView) {
     setRefusal(null);
     setView(next);
   }
 
-  /** The list, read again, at the page's bare address. */
+  /** The list, read again, at the page's address without a question. */
   function list(told: { said?: string; outcome?: unknown } = {}) {
     show({ name: "list", ...told });
-    router.replace(SIGN_IN_METHODS_PATH);
+    router.replace(at());
     router.refresh();
   }
 
@@ -132,15 +142,15 @@ export function SignInMethods({
     navigate(to);
   }
 
-  /** Signs in again and comes back to the page, opened on `query`. */
-  function signInAgain(query = "") {
-    leave(`${withReturnPath("/login", SIGN_IN_METHODS_PATH + query)}&again=1`);
+  /** Signs in again and comes back to the page, at `back`. */
+  function signInAgain(back = at()) {
+    leave(`${withReturnPath("/login", back)}&again=1`);
   }
 
   /** Whether this sign-in may still change the ways; if not, renews it. */
-  function changeable(query?: string): boolean {
+  function changeable(back?: string): boolean {
     if (performance.now() - readAt.current < changeableFor) return true;
-    signInAgain(query);
+    signInAgain(back);
     return false;
   }
 
@@ -158,19 +168,19 @@ export function SignInMethods({
           outcome,
           asking.kind,
           // One proven to be added here is good for this sign-in alone.
-          asking.landing === null ? "" : `?add=${asking.kind}`,
+          asking.landing === null ? at() : at({ add: asking.kind }),
         );
       }
     });
   }
 
-  /** Shows what came of adding `kind`; `query` is where a new sign-in returns. */
-  function added(outcome: ChangeOutcome, kind: OfferedKind, query: string) {
+  /** Shows what came of adding `kind`; `back` is where a new sign-in returns. */
+  function added(outcome: ChangeOutcome, kind: OfferedKind, back: string) {
     switch (outcome.status) {
       case "done":
         return list({ said: words.added(named(kind)) });
       case "sign_in_again":
-        return signInAgain(query);
+        return signInAgain(back);
       case "way_elsewhere":
         return show({ name: "elsewhere", kind });
       case "account_changed":
@@ -194,7 +204,7 @@ export function SignInMethods({
         case "done":
           return list({ said: words.removed(named(kind)) });
         case "sign_in_again":
-          return signInAgain(`?remove=${kind}`);
+          return signInAgain(at({ remove: kind }));
         case "account_changed":
           return router.refresh();
         case "sign_in_other_way":
@@ -212,7 +222,7 @@ export function SignInMethods({
   function askRemove(kind: SignInKind) {
     const current = ways.some((way) => way.kind === kind && way.current);
     if (current) show({ name: "other", kind });
-    else if (changeable(`?remove=${kind}`)) show({ name: "remove", kind });
+    else if (changeable(at({ remove: kind }))) show({ name: "remove", kind });
   }
 
   const refused = refusal !== null && (
@@ -271,7 +281,9 @@ export function SignInMethods({
             account={account.grn}
             address={address ?? ""}
             hasPassword={hasPassword}
-            onOutcome={(outcome) => added(outcome, "email", "?add=email")}
+            onOutcome={(outcome) =>
+              added(outcome, "email", at({ add: "email" }))
+            }
             onCancel={() => list()}
             locale={locale}
           />
@@ -281,6 +293,9 @@ export function SignInMethods({
         return (
           <>
             <AuthTitle>{words.askRemove(named(kind))}</AuthTitle>
+            <p className="mt-2 text-muted-foreground wrap-anywhere">
+              {words.account(account.nickname)}
+            </p>
             <p className="mt-2 text-muted-foreground break-keep">
               {(losesPassword(kind)
                 ? words.removeWithPassword
@@ -311,7 +326,7 @@ export function SignInMethods({
             <Button
               type="button"
               disabled={busy}
-              onClick={() => signInAgain(`?remove=${kind}`)}
+              onClick={() => signInAgain(at({ remove: kind }))}
               className={`mt-5 ${ACTION}`}
             >
               {words.signInAgain}
@@ -331,7 +346,13 @@ export function SignInMethods({
             <Button
               type="button"
               disabled={busy}
-              onClick={() => signInAgain(`?add=${kind}`)}
+              onClick={() => {
+                const query = new URLSearchParams({
+                  add: kind,
+                  ...(kept.account !== undefined && { account: kept.account }),
+                });
+                signInAgain(`${SIGN_IN_METHODS_PATH}?${query}`);
+              }}
               className={`mt-5 ${ACTION}`}
             >
               {words.signInAgain}
@@ -426,8 +447,11 @@ export function SignInMethods({
         )}
         <p className="mt-5 text-center">
           {/* The console's own page, which the proxy sends it on to. */}
-          <a href={SETTINGS_PATH} className="underline underline-offset-4">
-            {words.backToSettings}
+          <a
+            href={accountAddress(kept.account)}
+            className="underline underline-offset-4"
+          >
+            {words.backToAccount}
           </a>
         </p>
       </>
@@ -447,7 +471,7 @@ export function SignInMethods({
           {...button}
           type="button"
           onClick={() => {
-            if (changeable("?add=email")) show({ name: "email" });
+            if (changeable(at({ add: "email" }))) show({ name: "email" });
           }}
         >
           {words.add}
@@ -464,11 +488,7 @@ export function SignInMethods({
           if (!changeable()) event.preventDefault();
         }}
       >
-        <input
-          type="hidden"
-          name={RETURN_PARAM}
-          value={`${SIGN_IN_METHODS_PATH}?add=${kind}`}
-        />
+        <input type="hidden" name={RETURN_PARAM} value={at({ add: kind })} />
         <input type="hidden" name="add" value="true" />
         <Button {...button} type="submit">
           {words.add}
@@ -476,6 +496,13 @@ export function SignInMethods({
       </form>
     );
   }
+}
+
+/** The account screen, with the account the app named. */
+function accountAddress(account: string | undefined): string {
+  return account === undefined
+    ? ACCOUNT_PATH
+    : `${ACCOUNT_PATH}?${new URLSearchParams({ account })}`;
 }
 
 /** A row's button: the card's outline at a row's height. */

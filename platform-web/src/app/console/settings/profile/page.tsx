@@ -100,12 +100,15 @@ export default async function ProfilePage({ searchParams }: Props) {
         methods={siteUrl(SIGN_IN_METHODS_PATH)}
         sessions={sessions}
         hasPassword={user?.hasPassword === true}
+        shown={user?.grn}
         photo={user?.photo}
         photoUploads={user?.photoUploads === true}
         closing={
           env.GARAM_ACCOUNT_DELETION
-            ? sessions && (
+            ? sessions &&
+              user && (
                 <DeleteAccount
+                  shown={user.grn}
                   signIn={signInAgainPath(DELETE_ACCOUNT_PATH)}
                   deleting={asked ? await readDeleting(sessions, orgs) : null}
                 />

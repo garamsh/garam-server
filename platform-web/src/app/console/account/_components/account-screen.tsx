@@ -4,6 +4,7 @@ import { Button } from "@garam/design/ui/button";
 import type { SignInWay } from "@/features/auth";
 import { useTranslator } from "@/lib/messages/locale-context";
 
+import { ApiUnreachable } from "../../_components/api-unreachable";
 import { SignInWays } from "../../_components/account/sign-in-ways";
 
 /**
@@ -13,6 +14,8 @@ import { SignInWays } from "../../_components/account/sign-in-ways";
  */
 export function AccountScreen({
   other,
+  shown,
+  app,
   ways,
   providers,
   methods,
@@ -20,6 +23,10 @@ export function AccountScreen({
   closing,
 }: {
   other?: { name: string; signIn: string };
+  /** The account the screen is drawn for. */
+  shown: string;
+  /** The account the app named. */
+  app: string | null;
   /** Null where garam did not say. */
   ways: SignInWay[] | null;
   providers: string[];
@@ -49,8 +56,12 @@ export function AccountScreen({
           </Button>
         </div>
       )}
-      {ways !== null && (
+      {ways === null ? (
+        <ApiUnreachable subject={t("shell.ways.title")} />
+      ) : (
         <SignInWays
+          shown={shown}
+          app={app}
           ways={ways}
           providers={providers}
           methods={methods}

@@ -23,6 +23,7 @@ export async function SignInLine() {
   if (changes.length === 0) return null;
   return (
     <SignInNotice
+      account={session.user.grn}
       changes={changes}
       closed={closedChanges(jar.get(CHANGES_CLOSED_COOKIE)?.value)}
       methods={siteUrl(SIGN_IN_METHODS_PATH)}

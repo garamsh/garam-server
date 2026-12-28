@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 
 import { env } from "@/env";
 import {
-  accountPath,
-  appAccountOf,
   getSession,
   listMySessions,
   listMySignIns,
@@ -13,6 +11,7 @@ import {
   type Session,
 } from "@/features/auth";
 import { listOrgs } from "@/features/orgs";
+import { accountPath, appAccountOf } from "@/lib/account-path";
 import { GaramUnreachableError } from "@/lib/garam";
 import { readLocale } from "@/lib/locale-server";
 import { translator } from "@/lib/messages";
@@ -82,7 +81,14 @@ export default async function AccountPage({ searchParams }: Props) {
     listProviders(),
   ]);
   if (session.status !== "signed-in") {
-    return <ApiUnreachable subject={t("console.account.title")} />;
+    return (
+      <SettingsScreen>
+        <div className="flex flex-col gap-6">
+          <PageHeader title={t("console.account.title")} />
+          <ApiUnreachable subject={t("console.account.title")} />
+        </div>
+      </SettingsScreen>
+    );
   }
   const { user } = session;
   const other = app !== null && app !== user.grn;
@@ -101,32 +107,37 @@ export default async function AccountPage({ searchParams }: Props) {
                 }
               : undefined
           }
+          shown={user.grn}
+          app={app}
           ways={ways}
           providers={providers}
           methods={siteUrl(SIGN_IN_METHODS_PATH)}
           hasPassword={user.hasPassword === true}
           closing={
-            env.GARAM_ACCOUNT_DELETION
-              ? sessions && (
-                  <DeleteAccount
-                    signIn={signInAgainPath(
-                      accountPath(app, { deleting: true }),
-                    )}
-                    deleting={
-                      asked && !other ? await readDeleting(sessions) : null
-                    }
-                    fields={{
-                      screen: "account",
-                      ...(app !== null && { account: app }),
-                    }}
-                    blocked={other}
-                  />
-                )
-              : asked && (
-                  <p className="border-t pt-6">
-                    {t("console.deletion.unavailable")}
-                  </p>
-                )
+            env.GARAM_ACCOUNT_DELETION ? (
+              sessions === null ? (
+                <ApiUnreachable subject={t("console.sessions.subject")} />
+              ) : (
+                <DeleteAccount
+                  shown={user.grn}
+                  signIn={signInAgainPath(accountPath(app, { deleting: true }))}
+                  deleting={
+                    asked && !other ? await readDeleting(sessions) : null
+                  }
+                  fields={{
+                    screen: "account",
+                    ...(app !== null && { account: app }),
+                  }}
+                  blocked={other}
+                />
+              )
+            ) : (
+              asked && (
+                <p className="border-t pt-6">
+                  {t("console.deletion.unavailable")}
+                </p>
+              )
+            )
           }
         />
       </div>

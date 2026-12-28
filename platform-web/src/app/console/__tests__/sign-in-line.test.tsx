@@ -13,6 +13,12 @@ import { server } from "@/testing/setup";
 const COOKIE = "garam-sign-in-changes-closed";
 
 // The cookies the browser holds are the ones the next request carries.
+const at = vi.hoisted(() => ({ path: "/console/orgs", query: "" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => at.path,
+  useSearchParams: () => new URLSearchParams(at.query),
+}));
+
 vi.mock("next/headers", async () => {
   const setup = await import("@/testing/setup");
   return {
@@ -108,6 +114,20 @@ describe("the line about a changed way to sign in", () => {
     expect(line()).toBe(
       "A sign-in method was connected on December 26. If this was not you, check your sign-in methods.",
     );
+  });
+
+  it("holds its link on the account screen the app named another for", async () => {
+    at.path = "/console/account";
+    at.query = "account=grn:root/iam/user/bob";
+    told(GOOGLE);
+    render(await draw());
+
+    expect(
+      screen.getByRole("button", { name: "Sign-in methods" }),
+    ).toBeDisabled();
+    expect(screen.queryByRole("link")).toBeNull();
+    at.path = "/console/orgs";
+    at.query = "";
   });
 
   it("says it in Korean", async () => {

@@ -8,7 +8,7 @@ import ProfilePage from "@/app/console/settings/profile/page";
 import { TooltipProvider } from "@garam/design/ui/tooltip";
 import { renderServerComponent } from "@/testing/render";
 import { deleteAccount } from "@/features/auth/actions";
-import { API_URL } from "@/testing/mocks/handlers";
+import { API_URL, alice } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { server } from "@/testing/setup";
 import type { components } from "@garam/platform-sdk-ts/api";
@@ -169,6 +169,7 @@ describe("how the person signs in", () => {
     );
   const block = () => screen.getByRole("region", { name: "Sign-in methods" });
   const SITE = "http://garam.localhost:3001/sign-in-methods";
+  const SHOWN = new URLSearchParams({ shown: alice.grn });
   const hrefs = (name: string) =>
     within(block())
       .queryAllByRole("link", { name })
@@ -188,9 +189,9 @@ describe("how the person signs in", () => {
     ]);
     expect(rows[0]).toHaveTextContent("Added ");
     expect(hrefs("Disconnect")).toEqual([
-      `${SITE}?remove=apple`,
-      `${SITE}?remove=email`,
-      `${SITE}?remove=passkey`,
+      `${SITE}?remove=apple&${SHOWN}`,
+      `${SITE}?remove=email&${SHOWN}`,
+      `${SITE}?remove=passkey&${SHOWN}`,
     ]);
   });
 
@@ -254,7 +255,7 @@ describe("how the person signs in", () => {
     );
     await renderProfile();
 
-    expect(hrefs("Connect")).toEqual([`${SITE}?add=google`]);
+    expect(hrefs("Connect")).toEqual([`${SITE}?add=google&${SHOWN}`]);
   });
 
   it("leaves them out where garam does not tell them, and keeps the rest", async () => {
@@ -533,7 +534,12 @@ describe("deleting the account", () => {
         return answer();
       }),
     );
-    return { done: deleteAccount(), asked: () => asked };
+    const posted = new FormData();
+    posted.set("shown", alice.grn);
+    return {
+      done: deleteAccount({ status: "idle" }, posted),
+      asked: () => asked,
+    };
   }
 
   it("asks garam and lands on the site's sign-in", async () => {

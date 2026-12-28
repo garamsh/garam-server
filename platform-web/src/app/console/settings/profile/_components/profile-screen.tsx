@@ -31,6 +31,7 @@ export function ProfileScreen({
   methods,
   sessions,
   hasPassword,
+  shown,
   photo,
   photoUploads = false,
   closing,
@@ -49,6 +50,8 @@ export function ProfileScreen({
   /** Null where garam did not answer them. */
   sessions: Session[] | null;
   hasPassword: boolean;
+  /** The account the screen is drawn for. */
+  shown?: string;
   /** The path of the person's photo, where they have one. */
   photo?: string;
   photoUploads?: boolean;
@@ -85,6 +88,7 @@ export function ProfileScreen({
             providers={providers}
             methods={methods}
             hasPassword={hasPassword}
+            shown={shown}
           />
         )
       }

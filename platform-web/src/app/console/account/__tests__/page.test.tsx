@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { env } from "@/env";
 import AccountPage from "@/app/console/account/page";
-import { accountPath, appAccountOf } from "@/features/auth";
-import { deleteAccount } from "@/features/auth/actions";
+import { changePassword, deleteAccount } from "@/features/auth/actions";
+import { accountPath, appAccountOf } from "@/lib/account-path";
 import { API_URL, alice } from "@/testing/mocks/handlers";
 import { problem } from "@/testing/mocks/problem";
 import { renderServerComponent } from "@/testing/render";
@@ -144,8 +144,7 @@ describe("the account screen", () => {
       expect(screen.queryByRole("link", { name })).toBeNull();
     }
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    // The app's value is neither written on the screen nor sent to the
-    // site.
+    // The app's value is not written on the screen.
     expect(document.body).not.toHaveTextContent("bob");
   });
 
@@ -162,14 +161,57 @@ describe("the account screen", () => {
     ).toHaveAttribute("href", signInTo("/console/account?delete=1"));
   });
 
-  it("posts the app's account with the deletion", async () => {
+  it("posts the accounts drawn for and named by the app with the deletion", async () => {
     await renderAccount({ account: alice.grn, delete: "1" });
 
     const form = screen.getByRole("alertdialog").querySelector("form");
     expect(Object.fromEntries(new FormData(form ?? undefined))).toEqual({
       screen: "account",
       account: alice.grn,
+      shown: alice.grn,
     });
+  });
+
+  it("sends the site's page the accounts it is drawn for and named", async () => {
+    await renderAccount({ account: alice.grn });
+
+    const query = (change: object) =>
+      new URLSearchParams({
+        ...change,
+        shown: alice.grn,
+        account: alice.grn,
+      });
+    expect(screen.getByRole("link", { name: "Connect" })).toHaveAttribute(
+      "href",
+      expect.stringContaining(`?${query({ add: "google" })}`),
+    );
+    expect(
+      screen.getAllByRole("link", { name: "Disconnect" })[0],
+    ).toHaveAttribute(
+      "href",
+      expect.stringContaining(`?${query({ remove: "email" })}`),
+    );
+  });
+
+  it.each([
+    ["sign-ins", "/v1/me/sign-ins", "Sign-in methods"],
+    ["sessions", "/v1/me/sessions", "sessions"],
+  ])("says that the %s could not be read", async (_, path, subject) => {
+    server.use(http.get(`${API_URL}${path}`, () => HttpResponse.error()));
+    await renderAccount();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(subject);
+  });
+
+  it("offers nothing to press where the person could not be read", async () => {
+    server.use(http.get(`${API_URL}/v1/me`, () => HttpResponse.error()));
+    await renderAccount();
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "My account" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("keeps the app's account when the dialog is closed", async () => {
@@ -206,7 +248,7 @@ describe("an old sign-in asking from the account screen", () => {
 
   it("returns to that screen, with the app's account", async () => {
     await expect(
-      ask({ screen: "account", account: alice.grn }),
+      ask({ screen: "account", account: alice.grn, shown: alice.grn }),
     ).rejects.toThrow(
       `NEXT_REDIRECT:${signInTo(accountPath(alice.grn, { deleting: true }))}`,
     );
@@ -214,8 +256,64 @@ describe("an old sign-in asking from the account screen", () => {
 
   it("carries no value that is not a user's GRN", async () => {
     await expect(
-      ask({ screen: "account", account: "//elsewhere.example" }),
+      ask({
+        screen: "account",
+        account: "//elsewhere.example",
+        shown: alice.grn,
+      }),
     ).rejects.toThrow(`NEXT_REDIRECT:${signInTo("/console/account?delete=1")}`);
     expect(appAccountOf("//elsewhere.example")).toBeNull();
+  });
+});
+
+describe("a tab left on another account", () => {
+  const CHANGED =
+    "This browser’s sign-in changed, so nothing was done. Reload the page.";
+  let written = 0;
+
+  beforeEach(() => {
+    written = 0;
+    const write = () => {
+      written += 1;
+      return new HttpResponse(null, { status: 204 });
+    };
+    server.use(
+      http.put(`${API_URL}/v1/me/deletion`, write),
+      http.put(`${API_URL}/v1/me/password`, write),
+    );
+  });
+
+  const posted = (fields: Record<string, string>) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.set(name, value);
+    return form;
+  };
+  const passwords = {
+    currentPassword: "old-password-of-fifteen",
+    newPassword: "new-password-of-fifteen",
+  };
+
+  it.each([
+    ["drawn for another account", { shown: BOB }],
+    ["that names no account", {}],
+  ])("changes nothing from a form %s", async (_, fields) => {
+    const refused = { status: "error", message: CHANGED };
+
+    await expect(
+      deleteAccount({ status: "idle" }, posted(fields)),
+    ).resolves.toEqual(refused);
+    await expect(
+      changePassword({ status: "idle" }, posted({ ...passwords, ...fields })),
+    ).resolves.toEqual(refused);
+    expect(written).toBe(0);
+  });
+
+  it("changes nothing where the session cannot be read", async () => {
+    server.use(http.get(`${API_URL}/v1/me`, () => HttpResponse.error()));
+
+    await expect(
+      deleteAccount({ status: "idle" }, posted({ shown: alice.grn })),
+    ).resolves.toMatchObject({ status: "error" });
+    expect(written).toBe(0);
   });
 });

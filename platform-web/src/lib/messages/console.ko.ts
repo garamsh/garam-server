@@ -279,6 +279,8 @@ export const consoleKo: Record<keyof typeof consoleEn, string> = {
   "console.account.other": "앱과 다른 계정으로 로그인되어 있습니다",
   "console.account.current": "지금 계정: {name}",
   "console.account.switch": "다른 계정으로 로그인",
+  "console.account.changed":
+    "이 브라우저의 로그인 계정이 바뀌어 아무것도 하지 않았습니다. 화면을 새로 고쳐 주세요.",
   "console.inApp.title": "이 일은 앱에서 합니다",
   "console.inApp.download": "앱 내려받기",
 };

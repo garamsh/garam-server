@@ -284,6 +284,8 @@ export const consoleEn = {
     "This browser is signed in to a different account than the app.",
   "console.account.current": "Signed in as {name}",
   "console.account.switch": "Sign in with another account",
+  "console.account.changed":
+    "This browser’s sign-in changed, so nothing was done. Reload the page.",
   "console.inApp.title": "This is done in the app",
   "console.inApp.download": "Get the app",
 } as const;

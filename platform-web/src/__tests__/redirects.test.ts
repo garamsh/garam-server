@@ -90,6 +90,18 @@ describe("old console addresses", () => {
     expect(await redirectOf("/console/sessions")).toBe("/console/account");
   });
 
+  it("carry the app's account to the account screen", async () => {
+    const account = new URLSearchParams({ account: "grn:root/iam/user/ada" });
+    const response = await unstable_getResponseFromNextConfig({
+      url: `http://console.test/console/sessions?${account}`,
+      nextConfig,
+    });
+
+    expect(response.headers.get("location")).toBe(
+      `http://console.test/console/account?${account}`,
+    );
+  });
+
   it("leave Connectors, Settings and the rest where they are", async () => {
     expect(await redirectOf("/console/orgs/acme/connectors")).toBeNull();
     expect(

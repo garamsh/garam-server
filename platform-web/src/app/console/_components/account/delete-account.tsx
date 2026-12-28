@@ -44,11 +44,14 @@ export type Deleting = Pick<
 export function DeleteAccount({
   signIn,
   deleting,
+  shown,
   fields = {},
   blocked = false,
 }: {
   signIn: string;
   deleting: Deleting | null;
+  /** The account the screen is drawn for, the one the deletion is of. */
+  shown: string;
   /** Posted with the deletion, for where a fresh sign-in returns. */
   fields?: Record<string, string>;
   blocked?: boolean;
@@ -124,7 +127,7 @@ export function DeleteAccount({
             }
             action={deleteAccount}
             initialState={initialState}
-            fields={fields}
+            fields={{ ...fields, shown }}
             confirmLabel={t("console.deletion.button")}
             pendingLabel={t("console.deletion.pending")}
             destructive

@@ -44,15 +44,30 @@ export function SignInWays({
   providers,
   methods,
   hasPassword,
+  shown,
+  app = null,
   blocked = false,
 }: {
   ways: SignInWay[];
   providers: string[];
   methods: string;
   hasPassword: boolean;
+  /**
+   * The account the screen is drawn for, which the site's page and the
+   * password form change no other than.
+   */
+  shown?: string;
+  /** The account the app named, to come back with. */
+  app?: string | null;
   blocked?: boolean;
 }) {
   const t = useTranslator();
+  const page = (change: "add" | "remove", kind: SignInKind) =>
+    `${methods}?${new URLSearchParams({
+      [change]: kind,
+      ...(shown !== undefined && { shown }),
+      ...(app !== null && { account: app }),
+    })}`;
   const more = ADDABLE.filter(
     (kind) =>
       providers.includes(kind) && !ways.some((way) => way.kind === kind),
@@ -76,9 +91,8 @@ export function SignInWays({
               hasPassword && (way.kind === "email" || way.kind === "username")
             }
             // The last way stays.
-            remove={
-              ways.length > 1 ? `${methods}?remove=${way.kind}` : undefined
-            }
+            remove={ways.length > 1 ? page("remove", way.kind) : undefined}
+            shown={shown}
           />
         </ProfileLine>
       ))}
@@ -94,7 +108,7 @@ export function SignInWays({
             </SettingsButton>
           ) : (
             <SettingsButton className={PROFILE_BUTTON} asChild>
-              <a href={`${methods}?add=${kind}`}>{t("console.ways.connect")}</a>
+              <a href={page("add", kind)}>{t("console.ways.connect")}</a>
             </SettingsButton>
           )}
         </ProfileLine>
@@ -109,9 +123,11 @@ function WayButtons({
   password,
   remove,
   blocked,
+  shown,
 }: {
   password: boolean;
   remove?: string;
+  shown?: string;
   blocked: boolean;
 }) {
   const t = useTranslator();
@@ -137,7 +153,7 @@ function WayButtons({
   }
   return (
     <>
-      {password && <ChangePassword />}
+      {password && <ChangePassword shown={shown} />}
       {remove && (
         <SettingsButton
           className={cn(PROFILE_BUTTON, password && "max-md:hidden")}
@@ -175,7 +191,7 @@ function AddedOn({ at }: { at: string }) {
   return t("console.ways.addedOn", { date });
 }
 
-function ChangePassword() {
+function ChangePassword({ shown }: { shown?: string }) {
   const t = useTranslator();
   const [open, setOpen] = useState(false);
   return (
@@ -192,7 +208,7 @@ function ChangePassword() {
           <DialogHeader>
             <DialogTitle>{t("console.password.title")}</DialogTitle>
           </DialogHeader>
-          <ChangePasswordForm />
+          <ChangePasswordForm shown={shown} />
         </DialogContent>
       </Dialog>
     </>
