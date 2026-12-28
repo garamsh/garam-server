@@ -6,19 +6,29 @@ import { locks } from "node:worker_threads";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from "vitest";
 
 import { App } from "./app";
 import { forgetAll, kept, type Kept } from "./device";
 import { browserName, Devices } from "./devices";
 import { run } from "./store";
-import { POLL } from "./join";
+import { pace } from "./join";
 import { ACCOUNT, relay } from "./testing";
 import { wordsFor } from "./words";
 
 const words = wordsFor("en-US");
 // Longer than a few polls of the relay.
 const soon = { timeout: 5000 };
+pace.poll = 20;
+// Long enough for the page to ask the relay several times over.
+const polls = () => new Promise((done) => setTimeout(done, pace.poll * 8));
 const signedOut = vi.fn();
 const signOut = vi.fn(() => Promise.resolve(false));
 const shown = {
@@ -85,8 +95,8 @@ async function typeSecond(
   garam.begin();
   const field = await screen.findByLabelText(words.typeHere, {}, soon);
   const { first, second } = await garam.numbers();
-  expect(screen.getByText(first.slice(0, 3))).toBeTruthy();
-  expect(screen.queryByText(second.slice(0, 3))).toBeNull();
+  // The first number is the only one drawn: the second is never shown.
+  expect(document.body.textContent.replace(/\D/g, "")).toBe(first);
   // The sixth digit answers, with nothing more to press.
   const wrong = second === "000000" ? "000001" : "000000";
   await userEvent.type(field, typed === "wrong" ? wrong : (typed ?? second));
@@ -297,7 +307,7 @@ test("an entry written after the approval's time is still taken", async () => {
   await typeAndConnect(garam);
   const later = Date.now() + 130_000;
   vi.spyOn(Date, "now").mockReturnValue(later);
-  await new Promise((done) => setTimeout(done, 1500));
+  await polls();
   await garam.confirm();
   await screen.findByText(words.approved, {}, soon);
 });
@@ -346,7 +356,7 @@ test("signing out as the keys are written leaves none", async () => {
   await garam.confirm();
 
   await vi.waitFor(() => expect(pressed).toBe(true), soon);
-  await new Promise((done) => setTimeout(done, 1000));
+  await polls();
   expect(await kept(ACCOUNT)).toBeUndefined();
 });
 
@@ -395,7 +405,7 @@ test.each(["listedOffer", "newOffer"])(
         : undefined,
     );
     await screen.findByText(words.waitTitle, {}, soon);
-    await new Promise((done) => setTimeout(done, 1500));
+    await polls();
     expect(screen.queryByRole("img", { name: words.codeLabel })).toBeNull();
     expect(parts(garam)).toEqual([]);
   },
@@ -406,7 +416,7 @@ test("nothing is kept before the person takes the device", async () => {
   await typeSecond(garam);
   await screen.findByRole("button", { name: words.connect }, soon);
   await garam.confirm();
-  await new Promise((done) => setTimeout(done, 1500));
+  await polls();
   expect(await kept(ACCOUNT)).toBeUndefined();
 });
 
@@ -582,13 +592,19 @@ test("a press is answered at once, with no wait for the next poll", async () => 
     { name: words.addThis },
     soon,
   );
+  // The next poll is now a minute away.
+  pace.poll = 60_000;
+  onTestFinished(() => {
+    pace.poll = 20;
+  });
+  await new Promise((done) => setTimeout(done, 200));
   const before = garam.calls.length;
   fireEvent.click(press);
   expect(screen.getByText(words.loading)).toBeTruthy();
-  await vi.waitFor(() => expect(garam.calls.length).toBeGreaterThan(before), {
-    timeout: POLL / 2,
-    interval: 10,
-  });
+  await vi.waitFor(
+    () => expect(garam.calls.length).toBeGreaterThan(before),
+    soon,
+  );
 });
 
 test("an approval by code that says no kind shows its code once asked", async () => {
@@ -687,7 +703,7 @@ test("an approval another tab took is left to it", async () => {
       : undefined,
   );
   await screen.findByText(words.waitTitle, {}, soon);
-  await new Promise((done) => setTimeout(done, 1500));
+  await polls();
   expect(screen.getByText(words.waitTitle)).toBeTruthy();
   expect(parts(garam)).toEqual([]);
 });

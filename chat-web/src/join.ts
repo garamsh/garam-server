@@ -38,8 +38,11 @@ import {
   type RemoteState,
 } from "./relay";
 
-/** How often the relay is asked while the person acts elsewhere. */
-export const POLL = 1000;
+/**
+ * How often the relay is asked while the person acts elsewhere. The
+ * tests shorten it, so as not to wait in real time.
+ */
+export const pace = { poll: 1000 };
 const LONGEST_PAUSE = 30 * 1000;
 /** How long an approval is open (spec 6.1). */
 const LASTS = 2 * 60 * 1000;
@@ -105,7 +108,7 @@ function pause(
 }
 
 /**
- * Asks each POLL until there is an answer. A failure that may pass is
+ * Asks at each pace.poll until there is an answer. A failure that may pass is
  * asked again, after a pause that grows.
  */
 async function until<T>(
@@ -113,9 +116,9 @@ async function until<T>(
   ask: () => Promise<T | undefined>,
   hurry?: Hurry,
 ): Promise<T> {
-  let time = POLL;
+  let time = pace.poll;
   for (;;) {
-    let next = POLL;
+    let next = pace.poll;
     try {
       const answer = await ask();
       signal.throwIfAborted();
