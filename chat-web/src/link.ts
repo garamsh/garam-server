@@ -18,11 +18,12 @@ import {
   type Recipient,
 } from "@garam/remote-ts/envelope";
 import {
+  nextKeyDocument,
   readKeyDocument,
   SUITE_AES,
   type KeyDocument,
 } from "@garam/remote-ts/key-document";
-import { CLOCK_TOLERANCE, past } from "@garam/remote-ts/numbers";
+import { CLOCK_TOLERANCE, Numbers, past } from "@garam/remote-ts/numbers";
 import { Refusal } from "@garam/remote-ts/refusal";
 import {
   newWord,
@@ -32,8 +33,21 @@ import {
 } from "@garam/remote-ts/word";
 
 import { follow, forget, kept, type Kept } from "./device";
-import { apply, change, Gone, numbersOf, oldest, peer } from "./peers";
 import {
+  apply,
+  change,
+  ERASED_FOR,
+  forgetPeer,
+  Gone,
+  numbersOf,
+  oldest,
+  others,
+  peer,
+  type Erased,
+  type Waiting,
+} from "./peers";
+import {
+  Answered,
   deviceStates,
   listEntries,
   sendEnvelope,
@@ -60,16 +74,37 @@ export type Status =
   /** This browser is no device of the owner's any longer. */
   | "removed"
   /** garam no longer takes this session as the device. */
-  | "out";
+  | "out"
+  /**
+   * The list garam gives does not go on from the one taken. Nothing is
+   * sent or followed any longer.
+   */
+  | "parted";
 
 /** A word that was opened, with what its envelope said of it. */
-export type Heard = { from: string; at: number; word: Word };
+export type Heard = {
+  from: string;
+  at: number;
+  /** The envelope's, in the counter of its class (spec 9.1). */
+  number: number;
+  word: Word;
+  /**
+   * What the computer said to delete: nothing is shown of it from an
+   * envelope as old as its erase, or older.
+   */
+  erased: Erased[];
+};
 
 export type Listener = {
   status(status: Status): void;
   hosts(hosts: Host[]): void;
-  /** Also of `erase`, which is answered once this returns. */
-  heard(heard: Heard): void;
+  /**
+   * A word is taken once this returns, so one it did not finish comes
+   * again. An `erase` is answered then.
+   */
+  heard(heard: Heard): void | Promise<void>;
+  /** A kept word that was given up without a receipt. */
+  unsent(to: string, word: Word, mayHaveArrived: boolean): void;
   /** This clock and garam's are too far apart to be taken. */
   clock(wrong: boolean): void;
 };
@@ -103,6 +138,29 @@ const ACK_AFTER = 30 * 1000;
 /** garam deletes at most this many at one call. */
 const TAKEN_AT_ONCE = 200;
 
+const FIRST_RETRY = 1000;
+const LONGEST_RETRY = 5 * 60 * 1000;
+
+// An envelope refused so may be taken later, and is left with garam.
+// Any other refused one is dropped, or it would come again for good.
+const MAY_PASS = new Set([
+  "clock",
+  "list_unknown",
+  "key",
+  "recipient",
+  "not_ended",
+]);
+
+/**
+ * A word was not said: this tab does not hold the stream, or the device
+ * cannot be sealed to.
+ */
+export class NotSent extends Error {
+  constructor() {
+    super("not sent");
+  }
+}
+
 type Came =
   { envelope: Envelope; ended: boolean } | { envelope?: never; ended?: never };
 
@@ -120,6 +178,11 @@ export class Link {
   // Sends go out in the order their numbers were given: a lower number
   // of `live` or `latest` that arrives later is dropped unopened.
   private sending: Promise<unknown> = Promise.resolve();
+  private retry: ReturnType<typeof setTimeout> | undefined;
+  private wait = FIRST_RETRY;
+  // Whether the next list opens a stream, and is read whatever it says.
+  private fresh = true;
+  private opened = false;
 
   constructor(
     record: Kept,
@@ -153,13 +216,13 @@ export class Link {
   close(): void {
     this.stop.abort();
     clearTimeout(this.flushing);
+    clearTimeout(this.retry);
     for (const timer of this.owed.values()) clearTimeout(timer);
   }
 
   /**
    * Says a word to a host and answers its ID. A kept one that garam did
-   * not take is sent again at the next connection; another that did not
-   * go out throws.
+   * not take is sent again; another that did not go out throws.
    */
   say(
     to: string,
@@ -170,22 +233,34 @@ export class Link {
     return this.next(async () => {
       const kind: Class = SAID[name];
       const word = newWord(name, data, answers);
-      // Refused before a number is spent on it.
-      writeWord(word);
+      // Refused before a number is spent on it, at the largest the two
+      // numbers it carries can be.
+      writeWord({
+        ...word,
+        received: Number.MAX_SAFE_INTEGER,
+        oldest: Number.MAX_SAFE_INTEGER,
+      });
+      this.reach(to);
       const now = Date.now();
-      const { number, at, end } = await this.change(to, (held) => {
-        const at = this.stamp(held, now);
+      const { number, at, end, again } = await this.change(to, (held) => {
+        const { at, again } = this.stamp(held, now);
         const number = ++held.given[kind];
         const end = until(kind, at);
-        if (kind === "kept") held.outbox.push({ number, word, until: end });
+        if (kind === "kept") {
+          held.outbox.push({ number, word, until: end, tried: true });
+        }
         word.received = held.marks.through;
         word.oldest = oldest(held);
-        return { number, at, end };
+        return { number, at, end, again };
       });
+      // A clock that was wrong: what waits is sealed anew at once.
+      if (again) void this.resendUnsent(to);
       try {
         await this.transmit(to, kind, number, word, at, end);
       } catch (error) {
         if (kind !== "kept") throw error;
+        if (error instanceof Answered) await this.untried(to, number);
+        this.later();
         return word.id;
       }
       if (kind === "kept") await this.sent(to, number);
@@ -219,12 +294,20 @@ export class Link {
     return change(this.self, other, work);
   }
 
+  // The device `to` as it can be sealed to now.
+  private reach(to: string) {
+    const device = this.list?.reachable(to);
+    const keys = this.keys.get(to);
+    if (this.stop.signal.aborted || !device || !keys) throw new NotSent();
+    return { device, keys, list: this.list! };
+  }
+
   // The time of the next envelope. Where the clock had been wrong,
   // every kept word is sealed anew.
   private stamp(
     held: Parameters<Parameters<typeof change>[2]>[0],
     now: number,
-  ): number {
+  ): { at: number; again: boolean } {
     const { at, again } = nextAt(held.at, now);
     if (again) {
       for (const one of held.outbox) {
@@ -233,7 +316,7 @@ export class Link {
       }
     }
     held.at = at;
-    return at;
+    return { at, again };
   }
 
   private async transmit(
@@ -244,10 +327,7 @@ export class Link {
     at: number,
     end: number,
   ): Promise<void> {
-    const list = this.list!;
-    const device = list.reachable(to);
-    const keys = this.keys.get(to);
-    if (!device || !keys) throw new Refusal("sender");
+    const { device, keys, list } = this.reach(to);
     const key = chooseKey(device, keys);
     await sendEnvelope(
       await sealEnvelope(
@@ -278,31 +358,106 @@ export class Link {
     });
   }
 
+  private untried(to: string, number: number): Promise<void> {
+    return this.change(to, (held) => {
+      for (const one of held.outbox) {
+        if (one.number === number && !one.sent) one.tried = false;
+      }
+    });
+  }
+
+  private unsent(to: string, words: Waiting[]): void {
+    for (const one of words) {
+      this.listener.unsent(to, one.word, !!(one.sent || one.tried));
+    }
+  }
+
+  // Gives up the kept words to a device that `which` names.
+  private async drop(
+    to: string,
+    which: (one: Waiting) => boolean = () => true,
+  ): Promise<void> {
+    const dropped = await this.change(to, (held) => {
+      const gone = held.outbox.filter(which);
+      held.outbox = held.outbox.filter((one) => !which(one));
+      return gone;
+    });
+    this.unsent(to, dropped);
+  }
+
   // Seals kept words again, under their numbers and IDs: those that did
-  // not go out, or those that were asked for.
+  // not go out, or those that `asked` names.
   private again(to: string, asked?: (number: number) => boolean) {
     return this.next(async () => {
       const now = Date.now();
-      const due = await this.change(to, (held) => {
-        held.outbox = held.outbox.filter((one) => !past(one.until, now));
-        const wanted = held.outbox.filter((one) =>
-          asked ? asked(one.number) : !one.sent,
-        );
-        return wanted.map((one) => {
-          const at = this.stamp(held, now);
+      await this.drop(to, (one) => past(one.until, now));
+      const { outbox } = await peer(this.self, to);
+      const wanted = outbox.filter((one) =>
+        asked ? asked(one.number) : !one.sent,
+      );
+      let wrong = false;
+      for (const { number } of wanted) {
+        const due = await this.change(to, (held) => {
+          const one = held.outbox.find((other) => other.number === number);
+          if (!one) return undefined;
+          const { at, again } = this.stamp(held, now);
+          wrong ||= again;
+          // Past its end it can be sealed no more.
+          if (one.until <= at) {
+            held.outbox = held.outbox.filter((other) => other !== one);
+            return { over: one };
+          }
+          const tried = one.tried;
+          one.tried = true;
           const word = {
             ...one.word,
             received: held.marks.through,
             oldest: oldest(held),
           };
-          return { number: one.number, word, at, end: one.until };
+          return { word, at, end: one.until, tried };
         });
-      });
-      for (const { number, word, at, end } of due) {
-        await this.transmit(to, "kept", number, word, at, end);
+        if (!due) continue;
+        if (due.over) {
+          this.unsent(to, [due.over]);
+          continue;
+        }
+        try {
+          await this.transmit(to, "kept", number, due.word, due.at, due.end);
+        } catch (error) {
+          // One that cannot be sealed holds up no other.
+          if (error instanceof Refusal && error.reason === "size") {
+            if (!due.tried) await this.untried(to, number);
+            await this.drop(to, (one) => one.number === number);
+            continue;
+          }
+          if (error instanceof Answered && !due.tried) {
+            await this.untried(to, number);
+          }
+          throw error;
+        }
         await this.sent(to, number);
       }
+      if (wrong) void this.resendUnsent(to);
     });
+  }
+
+  private async resendUnsent(to: string): Promise<void> {
+    try {
+      await this.again(to);
+      this.wait = FIRST_RETRY;
+    } catch {
+      this.later();
+    }
+  }
+
+  // Tries what did not go out once more while the page stands.
+  private later(): void {
+    if (this.retry || this.stop.signal.aborted) return;
+    this.retry = setTimeout(() => {
+      this.retry = undefined;
+      for (const { id } of this.hosts()) void this.resendUnsent(id);
+    }, this.wait);
+    this.wait = Math.min(this.wait * 2, LONGEST_RETRY);
   }
 
   private hosts(): Host[] {
@@ -323,7 +478,10 @@ export class Link {
         `/v1/me/remote/devices/${this.record.id}/stream`,
         this.stop.signal,
         (event) => this.take(event),
-        () => this.listener.status("offline"),
+        () => {
+          this.fresh = true;
+          this.listener.status("offline");
+        },
       );
     } catch (error) {
       if (!(error instanceof Ended)) throw error;
@@ -335,7 +493,8 @@ export class Link {
     try {
       if (name === "list") {
         const { hash } = data as { hash: string };
-        if (!this.list?.has(hash)) await this.refresh();
+        if (this.fresh || !this.list?.has(hash)) await this.refresh();
+        this.fresh = false;
       } else if (name === "keys") {
         await this.refresh();
       } else if (name === "device") {
@@ -357,6 +516,14 @@ export class Link {
         );
       }
     } catch (error) {
+      if (
+        error instanceof Refusal &&
+        (error.reason === "older" || error.reason === "fork")
+      ) {
+        this.listener.status("parted");
+        this.close();
+        return;
+      }
       if (!(error instanceof Gone)) throw error;
       this.gone();
     }
@@ -375,9 +542,21 @@ export class Link {
       leaving ? [leaving] : [],
     );
     const record = await follow(this.record.account, entries, leavings);
-    if (record === "removed" || record === undefined) throw new Gone();
+    // Approved anew, this browser is another device and begins again.
+    if (
+      record === "removed" ||
+      record === undefined ||
+      record.id !== this.record.id
+    ) {
+      throw new Gone();
+    }
     this.record = record;
     this.list = await DeviceList.read(record.account, record.entries, leavings);
+    for (const other of await others(this.self)) {
+      if (this.list.reachable(other)) continue;
+      this.unsent(other, (await peer(this.self, other)).outbox);
+      await forgetPeer(this.self, other);
+    }
     for (const state of states) {
       const device = this.list.reachable(state.device);
       if (!device || !hosts(device.role)) continue;
@@ -390,24 +569,33 @@ export class Link {
     this.listener.hosts(this.hosts());
   }
 
-  // Takes a host's key document, and never one older than is held.
+  // Takes a host's key document where it may take the place of the last
+  // one taken (spec 4.4), and says whether it did.
   private async learn(
     id: string,
     device: Device,
     given: Signed,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const owner = { id, ...device };
     const account = this.record.account;
+    const held = (await peer(this.self, id)).keyDocument ?? device.keyDocument;
+    let taken = given;
     let next: KeyDocument;
     try {
-      next = await readKeyDocument(given, account, owner);
+      next = await nextKeyDocument(held, given, account, owner);
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
-      // What garam gives does not check out: the entry's own stands.
-      next = await readKeyDocument(device.keyDocument, account, owner);
+      taken = held;
+      next = await readKeyDocument(held, account, owner);
     }
-    const held = this.keys.get(id);
-    if (!held || next.sequence >= held.sequence) this.keys.set(id, next);
+    const changed = taken.document !== held.document;
+    if (changed) {
+      await this.change(id, (kept) => {
+        kept.keyDocument = taken;
+      });
+    }
+    this.keys.set(id, next);
+    return changed;
   }
 
   private async receive(came: Came, again = false): Promise<void> {
@@ -445,38 +633,97 @@ export class Link {
         : await openEnvelope(recipient, envelope, Date.now());
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
-      if (error.reason === "list_unknown" && !again) {
+      // The list may hold by now what it names.
+      const behind =
+        error.reason === "list_unknown" || error.reason === "sender";
+      if (behind && !again) {
         await this.refresh();
         return this.receive(came, true);
       }
-      // One that was taken before, or is over, goes; any other stays
-      // until garam drops it.
-      if (error.reason === "seen" || error.reason === "ended") this.done(name);
+      if (!MAY_PASS.has(error.reason)) this.done(name);
       return;
     }
-    await this.change(head.from, (now) => apply(now, opened.change));
-    // A live one was deleted as it was sent.
-    if (head.class !== "live") this.done(name);
-    if (head.class === "kept") this.owe(head.from);
-    if (opened.word) {
-      await this.hear({ from: head.from, at: head.at, word: opened.word });
+    const { word } = opened;
+    const commit = async () => {
+      await this.change(head.from, (now) => {
+        apply(now, opened.change);
+        if (word?.word === "receipt") {
+          now.outbox = now.outbox.filter((one) => one.word.id !== word.answers);
+        }
+      });
+      // A live one was deleted as it was sent.
+      if (head.class !== "live") this.done(name);
+      if (head.class === "kept") this.owe(head.from);
+    };
+    const said = word && {
+      from: head.from,
+      at: head.at,
+      number: head.number,
+      word,
+    };
+    if (!said) return commit();
+    // A live word comes once. Any other is counted only after what it
+    // asked for was done, so that a page closed in between gets it
+    // again: no word with a conversation in it has to be kept for that.
+    if (head.class === "live") {
+      await commit();
+      await this.hear(said);
+    } else if (await this.hear(said)) {
+      await commit();
     }
   }
 
-  private async hear(heard: Heard): Promise<void> {
-    const { from, word } = heard;
+  // Acts on a word, and answers false where this browser is gone by it.
+  private async hear(said: Omit<Heard, "erased">): Promise<boolean> {
+    const { from, at, word } = said;
     const data = word.data ?? {};
-    if (word.word === "ack") return;
-    if (word.word === "resend") return this.resend(from, data);
-    this.listener.heard(heard);
-    if (word.word !== "erase") return;
-    // The number of the `erase` envelope is the last of its class.
-    const { marks } = await peer(this.self, from);
-    await this.say(from, "erased", { number: marks.latest }, undefined);
-    if (data.keys === true) {
-      await forget(this.record);
-      this.gone();
+    if (word.word === "ack") return true;
+    if (word.word === "resend") {
+      await this.resend(from, data);
+      return true;
     }
+    const erase = word.word === "erase";
+    const erased = await this.change(from, (held) => {
+      const kept = (held.erased ?? []).filter(
+        (one) => one.at > Date.now() - ERASED_FOR,
+      );
+      if (erase) {
+        kept.push({
+          at,
+          all: data.all === true,
+          items: (data.items ?? []) as Record<string, unknown>[],
+        });
+      }
+      held.erased = kept;
+      return kept;
+    });
+    const wiped = erased.some((one) => one.all && at <= one.at);
+    // A receipt is about words of this browser's own, which it still
+    // has.
+    if (erase || !wiped || word.word === "receipt") {
+      await this.listener.heard({ ...said, erased });
+    }
+    // A browser that is served no longer has nothing to send there.
+    if (
+      (word.word === "refused" || word.word === "receipt") &&
+      data.reason === "web_off"
+    ) {
+      await this.drop(from);
+    }
+    if (!erase) return true;
+    const undelivered = (data.undelivered ?? []) as string[];
+    await this.drop(
+      from,
+      (one) =>
+        data.all === true ||
+        data.keys === true ||
+        undelivered.includes(one.word.id),
+    );
+    await this.say(from, "erased", { number: said.number });
+    if (data.keys !== true) return true;
+    await forget(this.record);
+    this.gone();
+    return false;
   }
 
   private async resend(
@@ -485,11 +732,20 @@ export class Link {
   ): Promise<void> {
     const device = this.list?.reachable(from);
     if (!device) return;
+    let changed = false;
     if (data.keyDocument) {
-      await this.learn(from, device, data.keyDocument as Signed);
+      changed = await this.learn(from, device, data.keyDocument as Signed);
+      // Sealed once more to the key it lacks, it would be asked for
+      // once more.
+      const keys = this.keys.get(from);
+      if (keys && chooseKey(device, keys).number === data.oldKey) return;
     }
     const numbers = data.numbers as number[] | undefined;
-    await this.again(from, (n) => numbers?.includes(n) ?? true).catch(() => {});
+    // To a new key goes all that waits.
+    await this.again(
+      from,
+      (n) => changed || (numbers?.includes(n) ?? true),
+    ).catch(() => this.later());
   }
 
   private done(name: EnvelopeName): void {
@@ -530,17 +786,26 @@ export class Link {
     this.listener.status("ready");
     const listed = new Set(this.hosts().map((host) => host.id));
     for (const { from, number } of data.kept) {
-      if (!listed.has(from)) continue;
-      const missing = await this.change(from, (held) => {
-        held.marks.known = Math.max(held.marks.known, number);
-        return numbersOf(held).missing(TAKEN_AT_ONCE);
-      });
+      if (!listed.has(from) || !Number.isSafeInteger(number) || number < 1) {
+        continue;
+      }
+      // The number is garam's word: compared now and never stored.
+      const { marks, rows } = await peer(this.self, from);
+      const known = Math.max(marks.known, number);
+      const missing = new Numbers({ ...marks, known }, rows).missing(
+        TAKEN_AT_ONCE,
+      );
       if (missing.length) {
         await this.say(from, "resend", { numbers: missing }).catch(() => {});
       }
     }
-    for (const id of listed) await this.again(id).catch(() => {});
-    await this.used();
+    for (const id of listed) await this.resendUnsent(id);
+    // Said as the page opens; later only as a person uses it (spec
+    // 10.7).
+    if (!this.opened) {
+      this.opened = true;
+      await this.used();
+    }
   }
 }
 

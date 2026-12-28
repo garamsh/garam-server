@@ -54,6 +54,31 @@ export async function run<T>(
   }
 }
 
+/**
+ * Runs what `work` asks of several stores in one transaction, so that
+ * nothing comes between what it reads and what it writes. `work` asks
+ * for its first request and the rest follow from the answers.
+ */
+export async function together(
+  stores: Store[],
+  work: (on: IDBTransaction) => void,
+): Promise<void> {
+  const database = await open();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(stores, "readwrite", {
+        durability: "strict",
+      });
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error(`${stores}: not written`));
+      work(transaction);
+    });
+  } finally {
+    database.close();
+  }
+}
+
 /** Forgets the numbers that were counted under a browser's ID. */
 export async function forgetPeers(id: string): Promise<void> {
   // Every key [id, other] sorts between these two.

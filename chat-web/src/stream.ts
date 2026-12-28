@@ -11,6 +11,15 @@ export const SILENCE = 90 * 1000;
 const FIRST_WAIT = 1000;
 const LONGEST_WAIT = 30 * 1000;
 
+/**
+ * How long a stream holds past `ready` before the next loss counts as
+ * the first again.
+ */
+export const STEADY = 60 * 1000;
+
+/** The longest line, and the longest event, that is read. */
+export const LONGEST_EVENT = 256 * 1024;
+
 /** How a stream ended where it is not opened again. */
 export class Ended extends Error {
   constructor(readonly status: number) {
@@ -28,6 +37,10 @@ export async function* events(
   let text = "";
   let name = "";
   let data: string[] = [];
+  let held = 0;
+  const bounded = (length: number) => {
+    if (length > LONGEST_EVENT) throw new Error("stream: event too long");
+  };
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -37,18 +50,22 @@ export async function* events(
       const lines = text.split("\n");
       text = lines.pop()!;
       for (const line of lines) {
+        // A comment is no part of an event.
+        if (!line.startsWith(":")) bounded((held += line.length));
         if (line === "") {
           if (name && data.length) {
             yield { name, data: JSON.parse(data.join("\n")) };
           }
           name = "";
           data = [];
+          held = 0;
         } else if (line.startsWith("event:")) {
           name = line.slice(6).trim();
         } else if (line.startsWith("data:")) {
           data.push(line.slice(5).trimStart());
         }
       }
+      bounded(held + text.length);
     }
   } finally {
     reader.cancel().catch(() => {});
@@ -89,6 +106,7 @@ export async function follow(
       clearTimeout(silence);
       silence = setTimeout(stop, SILENCE);
     };
+    let ready: number | undefined;
     try {
       const response = await fetch(path, {
         cache: "no-store",
@@ -105,7 +123,7 @@ export async function follow(
           clearTimeout(silence);
           await take(event);
           heard();
-          if (event.name === "ready") wait = FIRST_WAIT;
+          if (event.name === "ready") ready = Date.now();
         }
       }
     } catch (error) {
@@ -116,6 +134,9 @@ export async function follow(
       connection.abort();
     }
     if (signal.aborted) return;
+    if (ready !== undefined && Date.now() - ready >= STEADY) {
+      wait = FIRST_WAIT;
+    }
     broke();
     await pause(wait * (0.5 + Math.random() / 2), signal);
     wait = Math.min(wait * 2, LONGEST_WAIT);

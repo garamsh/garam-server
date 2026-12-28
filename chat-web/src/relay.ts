@@ -122,12 +122,18 @@ export async function endApproval(approval: string): Promise<void> {
 async function all<T>(path: string, member: string): Promise<T[]> {
   const items: T[] = [];
   let token: string | undefined;
+  const given = new Set<string>();
   do {
     const query = token ? `?pageToken=${encodeURIComponent(token)}` : "";
     const response = await done("GET", `${path}${query}`);
     const page = (await response.json()) as Record<string, unknown>;
     items.push(...(page[member] as T[]));
     token = page.nextPageToken as string | undefined;
+    // A token that comes again would be followed for good.
+    if (token && given.has(token)) {
+      throw new Error(`GET ${path}: the same page again`);
+    }
+    if (token) given.add(token);
   } while (token);
   return items;
 }

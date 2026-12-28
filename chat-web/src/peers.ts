@@ -3,6 +3,7 @@
 // not part of it. Of its own words only the kept ones stay, until the
 // other side has them.
 
+import type { Signed } from "@garam/remote-ts/document";
 import {
   Numbers,
   type Change,
@@ -11,8 +12,8 @@ import {
 } from "@garam/remote-ts/numbers";
 import type { Class, Word } from "@garam/remote-ts/word";
 
-import { kept } from "./device";
-import { locked, run } from "./store";
+import type { Kept } from "./device";
+import { locked, run, together } from "./store";
 
 /** A kept word the other device is not known to have. */
 export type Waiting = {
@@ -22,7 +23,19 @@ export type Waiting = {
   until: number;
   /** garam took it. */
   sent?: boolean;
+  /** It was given to garam, which may have taken it. */
+  tried?: boolean;
 };
+
+/** What a computer said to delete, up to the time of its envelope. */
+export type Erased = {
+  at: number;
+  all?: boolean;
+  items: Record<string, unknown>[];
+};
+
+/** How long an erase is remembered (spec 10.8). */
+export const ERASED_FOR = 8 * 24 * 60 * 60 * 1000;
 
 export type Peer = {
   marks: Marks;
@@ -32,6 +45,9 @@ export type Peer = {
   /** When the last envelope to it was sealed. */
   at: number;
   outbox: Waiting[];
+  /** The last key document taken of it (spec 4.4). */
+  keyDocument?: Signed;
+  erased?: Erased[];
 };
 
 const none = (): Peer => ({
@@ -64,9 +80,10 @@ export async function peer(self: Self, other: string): Promise<Peer> {
 }
 
 /**
- * Changes what is kept of one device and stores it in one transaction,
- * and only while this browser's keys are the ones kept: a sign-out
- * leaves nothing for it to write.
+ * Changes what is kept of one device, and only while this browser's
+ * keys are the ones kept: both are read and it is written in one
+ * transaction, so a sign-out, which clears all of it, leaves nothing to
+ * write.
  */
 export function change<T>(
   self: Self,
@@ -74,12 +91,47 @@ export function change<T>(
   work: (held: Peer) => T,
 ): Promise<T> {
   return locked(async () => {
-    if ((await kept(self.account))?.id !== self.id) throw new Gone();
-    const held = await peer(self, other);
-    const answer = work(held);
-    await run("peers", "readwrite", (on) => on.put(held, key(self, other)));
+    let answer!: T;
+    let failed: unknown;
+    await together(["browsers", "peers"], (transaction) => {
+      const browser = transaction.objectStore("browsers").get(self.account);
+      browser.onsuccess = () => {
+        if ((browser.result as Kept | undefined)?.id !== self.id) {
+          failed = new Gone();
+          return;
+        }
+        const peers = transaction.objectStore("peers");
+        const got = peers.get(key(self, other));
+        got.onsuccess = () => {
+          const held = (got.result as Peer | undefined) ?? none();
+          try {
+            answer = work(held);
+            peers.put(held, key(self, other));
+          } catch (error) {
+            failed = error;
+            transaction.abort();
+          }
+        };
+      };
+    }).catch((error: unknown) => {
+      throw failed ?? error;
+    });
+    if (failed) throw failed;
     return answer;
   });
+}
+
+/** The devices something is kept of. */
+export async function others(self: Self): Promise<string[]> {
+  const keys = await run("peers", "readonly", (on) =>
+    on.getAllKeys(IDBKeyRange.bound([self.id], [self.id, []])),
+  );
+  return keys.map((one) => (one as string[])[1]);
+}
+
+/** Forgets what is kept of one device. */
+export async function forgetPeer(self: Self, other: string): Promise<void> {
+  await run("peers", "readwrite", (on) => on.delete(key(self, other)));
 }
 
 /** Makes what is kept what an opened envelope changed of it. */

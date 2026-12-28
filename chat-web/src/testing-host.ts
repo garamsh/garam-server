@@ -73,7 +73,12 @@ async function computer() {
 }
 
 /** What the computer got, opened as it opens it. */
-export type Got = { number: number; class: string; word: Word };
+export type Got = {
+  number: number;
+  key: number;
+  class: string;
+  word: Word;
+};
 
 /**
  * Keeps this browser as approved beside a computer, and answers for
@@ -101,6 +106,34 @@ export async function world() {
   });
   const list = () => DeviceList.read(ACCOUNT, entries);
 
+  // The computer's receiving keys by number, and the document it gives.
+  const pairs = new Map([[1, pc.keys.receiving[0].pair]]);
+  let keyDocument = pc.device.keyDocument;
+  let connected = true;
+
+  /** Signs a key document with a new receiving key under `number`. */
+  async function keys(sequence: number, number: number) {
+    const pair = (await generateDeviceKeys(Date.now())).receiving[0].pair;
+    pairs.set(number, pair);
+    return signKeyDocument(
+      {
+        account: ACCOUNT,
+        at: NOW,
+        device: pc.id,
+        keys: [
+          { key: await publicKey(pair), number, suites: [SUITE_AES] },
+          {
+            key: toBase64(crypto.getRandomValues(new Uint8Array(32))),
+            number: number + 1,
+            suites: [SUITE_CHACHA],
+          },
+        ],
+        sequence,
+      },
+      pc.keys.identity.privateKey,
+    );
+  }
+
   const got: Got[] = [];
   const taken: EnvelopeName[] = [];
   const numbers = new Numbers();
@@ -118,7 +151,7 @@ export async function world() {
         account: ACCOUNT,
         self: pc.id,
         list: await list(),
-        key: () => pc.keys.receiving[0].pair,
+        key: (number) => pairs.get(number),
         numbers: () => numbers,
       },
       envelope,
@@ -131,6 +164,7 @@ export async function world() {
     }
     got.push({
       number: head.number,
+      key: head.key,
       class: head.class,
       word: opened.word ?? ({ word: opened.refused } as Word),
     });
@@ -162,8 +196,8 @@ export async function world() {
         devices: [
           {
             device: pc.id,
-            connected: true,
-            keyDocument: pc.device.keyDocument,
+            connected,
+            keyDocument,
           },
         ],
       });
@@ -195,6 +229,21 @@ export async function world() {
     record,
     pc: pc.id,
     fetch,
+    keys,
+    /** What garam gives of the computer from now. */
+    serve(document: typeof keyDocument, on = true) {
+      keyDocument = document;
+      connected = on;
+    },
+    phone: by.id,
+    /** Takes the computer off the list, or the last entry back. */
+    async remove() {
+      const op = { op: "remove" as const, device: pc.id };
+      entries = [...entries, await entry(by, entries, op)];
+    },
+    rollback() {
+      entries = entries.slice(0, -1);
+    },
     got,
     taken,
     say,
@@ -226,20 +275,26 @@ export async function world() {
       kind: Class,
       name: string,
       data?: Record<string, unknown>,
-      marks: { received?: number; answers?: string; number?: number } = {},
+      marks: {
+        received?: number;
+        answers?: string;
+        number?: number;
+        key?: number;
+        at?: number;
+      } = {},
     ): Promise<Required<Envelope>> {
       const word = newWord(name, data, marks.answers);
       word.received = marks.received ?? 0;
       const number = marks.number ?? ++given[kind];
       given[kind] = Math.max(given[kind], number);
-      at = Math.max(Date.now(), at + 1);
+      at = marks.at ?? Math.max(Date.now(), at + 1);
       return sealEnvelope(
         {
           account: ACCOUNT,
           at,
           class: kind,
           from: pc.id,
-          key: record.keys.receiving[0].number,
+          key: marks.key ?? record.keys.receiving[0].number,
           list: await hashed(entries.at(-1)!),
           number,
           suite: SUITE_AES,
@@ -265,12 +320,18 @@ export function listening() {
   const statuses: Status[] = [];
   const heard: Heard[] = [];
   const names: string[] = [];
+  const lost: [string, boolean][] = [];
+  const connected: boolean[] = [];
   let clock = false;
   const listener: Listener = {
     status: (status) => statuses.push(status),
-    hosts: (hosts) =>
-      names.splice(0, names.length, ...hosts.map((h) => h.name)),
-    heard: (one) => heard.push(one),
+    hosts: (hosts) => {
+      names.splice(0, names.length, ...hosts.map((h) => h.name));
+      connected.splice(0, connected.length, ...hosts.map((h) => h.connected));
+    },
+    heard: (one) => void heard.push(one),
+    unsent: (_, word, mayHaveArrived) =>
+      void lost.push([word.word, mayHaveArrived]),
     clock: (wrong) => (clock = wrong),
   };
   return {
@@ -278,6 +339,8 @@ export function listening() {
     statuses,
     heard,
     names,
+    connected,
+    lost,
     get clock() {
       return clock;
     },
