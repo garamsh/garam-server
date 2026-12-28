@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,9 @@ const (
 // Apple refuses a token signed longer than an hour ago, and one signed
 // anew more often than every twenty minutes.
 const signedFor = 45 * time.Minute
+
+// How long Apple keeps a push for a phone that is away.
+const keptFor = 24 * time.Hour
 
 // Config is what a team's push key is used with. Environment is
 // "production" or "development".
@@ -143,6 +147,7 @@ func (p *Pusher) Push(ctx context.Context, to device.PushToken) error {
 	req.Header.Set("Apns-Topic", p.topic)
 	req.Header.Set("Apns-Push-Type", "alert")
 	req.Header.Set("Apns-Priority", "10")
+	req.Header.Set("Apns-Expiration", strconv.FormatInt(p.now().Add(keptFor).Unix(), 10))
 	resp, err := p.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("apns: Apple was not reached: %w", device.ErrPushLater)

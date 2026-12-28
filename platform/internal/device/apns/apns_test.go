@@ -72,7 +72,10 @@ func TestPushSendsTheFixedSentenceAndNothingElse(t *testing.T) {
 			assert.Equal(t, tc.body, bodies[0])
 			authorization := sent[0].Header.Get("Authorization")
 			assert.Equal(t, http.Header{"Authorization": {authorization}, "Apns-Topic": {"sh.garam.app"},
-				"Apns-Push-Type": {"alert"}, "Apns-Priority": {"10"}}, sent[0].Header)
+				"Apns-Push-Type": {"alert"}, "Apns-Priority": {"10"},
+				// A day after it was sent.
+				"Apns-Expiration": {"1800086400"}}, sent[0].Header)
+			assert.Equal(t, "1800089099", sent[1].Header.Get("Apns-Expiration"), "a day after its own sending")
 			assert.Equal(t, authorization, sent[1].Header.Get("Authorization"), "one token for 45 minutes")
 			assert.NotEqual(t, authorization, sent[2].Header.Get("Authorization"), "then a new one")
 
