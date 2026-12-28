@@ -54,9 +54,11 @@ import (
 	orgpg "github.com/garamsh/garam-server/platform/internal/org/postgres"
 	"github.com/garamsh/garam-server/platform/internal/orgchange"
 	orgeventpg "github.com/garamsh/garam-server/platform/internal/orgevent/postgres"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
 	"github.com/garamsh/garam-server/platform/internal/pglisten"
 	"github.com/garamsh/garam-server/platform/internal/photo"
 	photopg "github.com/garamsh/garam-server/platform/internal/photo/postgres"
+	"github.com/garamsh/garam-server/platform/internal/policyfeed"
 	"github.com/garamsh/garam-server/platform/internal/presence"
 	presencepg "github.com/garamsh/garam-server/platform/internal/presence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/product"
@@ -143,7 +145,7 @@ func serveAPI(cmd *cobra.Command) error {
 
 	// A user's delegated authority is the policy service's decision
 	// (ADR-0146), so a process without one does not start.
-	decisions, relay, closePolicy, err := dialPolicyClients()
+	decisions, relay, closePolicy, err := dialPolicyClients(pool)
 	if err != nil {
 		return err
 	}
@@ -385,6 +387,7 @@ func serveAPI(cmd *cobra.Command) error {
 		WithIdentity(issuer).
 		WithBotRuns(botrunpg.New(pool)).
 		WithPolicyRelay(relay).
+		WithFence(orgfence.New(newOrgFences(pool), policyfeed.Bound)).
 		WithApps(apps, apps, bots, bots, bots).
 		WithBotAvailability(bot.NewAvailabilityService(bots, apps, bot.AvailabilityConfig{Wakes: availabilityWakes})).
 		WithBotUsage(bots).
@@ -689,7 +692,7 @@ func (o *observability) apiHandler(srv apigen.ServerInterface, mailEvents http.H
 	}
 	handler := apigen.HandlerWithOptions(srv, apigen.StdHTTPServerOptions{
 		BaseRouter:  routerOf(srv, mux),
-		Middlewares: APIMiddlewares(o.logRequests),
+		Middlewares: append([]apigen.MiddlewareFunc{managingOf(srv)}, APIMiddlewares(o.logRequests)...),
 		// A parameter the router cannot bind is refused before any
 		// handler runs, so this is the only place the surface's own
 		// error body reaches that refusal.
@@ -711,6 +714,15 @@ func routerOf(srv apigen.ServerInterface, mux *http.ServeMux) apigen.ServeMux {
 		return s.Router(mux)
 	}
 	return mux
+}
+
+// managingOf holds the operations that manage an organization to what
+// was asked about them (ADR-0473).
+func managingOf(srv apigen.ServerInterface) apigen.MiddlewareFunc {
+	if s, ok := srv.(*api.Server); ok {
+		return s.Managing
+	}
+	return func(next http.Handler) http.Handler { return next }
 }
 
 // bindingErrorOf is how srv answers a parameter it cannot bind.

@@ -1,9 +1,14 @@
 package cli
 
 import (
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 
 	policyv1 "github.com/garamsh/garam-server/lib/policy-sdk-go/gen/garam/policy/v1"
+	"github.com/garamsh/garam-server/platform/internal/orgfence"
+	orgfencepg "github.com/garamsh/garam-server/platform/internal/orgfence/postgres"
 	"github.com/garamsh/garam-server/platform/internal/policydecision"
 	policydecisiongrpc "github.com/garamsh/garam-server/platform/internal/policydecision/grpc"
 	policyfeedgrpc "github.com/garamsh/garam-server/platform/internal/policyfeed/grpc"
@@ -30,16 +35,23 @@ func dialPolicyDecisions() (policydecision.Service, func(), error) {
 
 // dialPolicyClients connects, over one connection, the decision client
 // and the client that relays an organization's role links, guardrails
-// and permits to the policy service (ADR-0169). The returned function
-// closes the connection.
-func dialPolicyClients() (policydecision.Service, policyrelay.Service, func(), error) {
+// and permits to the policy service (ADR-0169), each write counted in
+// pool (ADR-0473). The returned function closes the connection.
+func dialPolicyClients(pool *pgxpool.Pool) (policydecision.Service, policyrelay.Service, func(), error) {
 	conn, err := dialPolicyConn()
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	client := policyv1.NewPolicyServiceClient(conn)
-	return policydecisiongrpc.New(client), policyrelaygrpc.New(client),
+	return policydecisiongrpc.New(client), orgfence.Counted(policyrelaygrpc.New(client), newOrgFences(pool)),
 		func() { _ = conn.Close() }, nil
+}
+
+// newOrgFences keeps how often each organization was changed. A write of
+// the policy service that was not answered by its deadline is waited for
+// a little longer: the service may have made it.
+func newOrgFences(pool *pgxpool.Pool) *orgfencepg.Store {
+	return orgfencepg.New(pool, policyfeedgrpc.CallTimeout+5*time.Second)
 }
 
 func dialPolicyConn() (*grpc.ClientConn, error) {

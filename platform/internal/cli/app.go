@@ -116,7 +116,7 @@ func withRegisteredApp(cmd *cobra.Command, raw string, do func(app.Lifecycle, *a
 		return err
 	}
 	defer pool.Close()
-	_, policies, closePolicies, err := dialPolicyClients()
+	_, policies, closePolicies, err := dialPolicyClients(pool)
 	if err != nil {
 		return err
 	}

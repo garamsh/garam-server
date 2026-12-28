@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -130,8 +131,33 @@ func seedWithFeedOn(t *testing.T, p *pgxpool.Pool) {
 	startFeed(t, p)
 	seedOutboxOrg(t, p)
 	execSQL(t, p, `DELETE FROM policy_outbox`)
+	execSQL(t, p, `DELETE FROM org_marks`)
 	require.True(t, feedEnabled(t, p), "the case needs the feed on")
 	require.Empty(t, outboxMarks(t, p), "the case needs an empty outbox")
+}
+
+// ofMembership is whether the mark a case raises says who is in what, so
+// that the organization's changes are held to it (org_marks): not where a
+// person, a bot or an organization is itself made or taken away.
+func ofMembership(name, mark string) bool {
+	kind, _, _ := strings.Cut(mark, " ")
+	switch kind {
+	case "Iam::Team", "Iam::Project", "Iam::RoleLink", "Iam::ScopedRoleLink":
+		return true
+	case "Iam::User", "Iam::Bot":
+		return name != "a user is added" && name != "a bot is added" && name != "a bot is removed"
+	}
+	return false
+}
+
+func orgMarkKeys(t *testing.T, p *pgxpool.Pool) []string {
+	t.Helper()
+	rows, err := p.Query(context.Background(), `SELECT entity_type || ' ' || entity_id FROM org_marks WHERE org_grn = $1`, outboxOrg)
+	require.NoError(t, err)
+	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	sort.Strings(keys)
+	return keys
 }
 
 func TestPolicyOutbox_EachChangeMarksTheEntitiesItReaches(t *testing.T) {
@@ -200,6 +226,7 @@ func TestPolicyOutbox_EachChangeMarksTheEntitiesItReaches(t *testing.T) {
 			want := append([]string{}, tt.want...)
 			sort.Strings(want)
 			assert.Equal(t, want, got)
+			assert.Equal(t, slices.DeleteFunc(want, func(mark string) bool { return !ofMembership(tt.name, mark) }), orgMarkKeys(t, p))
 		})
 	}
 }

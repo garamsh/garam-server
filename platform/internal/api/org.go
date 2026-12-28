@@ -123,7 +123,7 @@ func (s *Server) GetOrg(w http.ResponseWriter, r *http.Request, orgSlug apigen.O
 
 // UpdateOrg renames an organization. Requires the admin role.
 func (s *Server) UpdateOrg(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -799,7 +799,7 @@ func memberToAPI(m *org.Membership, nickname *string) apigen.Member {
 // takes it from an owner, so an administrator cannot reach an owner
 // (ADR-0241).
 func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -811,6 +811,10 @@ func (s *Server) UpdateOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 	}
 	target, err := grn.Parse(memberGRN)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.restsOn(r, target); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -880,7 +884,7 @@ func (s *Server) ResumeOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 // change: the role link, the member's place under the organization's
 // members and its teams, and the bots they registered.
 func (s *Server) changeSuspension(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn, suspend bool) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -892,6 +896,10 @@ func (s *Server) changeSuspension(w http.ResponseWriter, r *http.Request, orgSlu
 	}
 	target, err := grn.Parse(memberGRN)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.restsOn(r, target); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -942,7 +950,7 @@ func (s *Server) changeSuspension(w http.ResponseWriter, r *http.Request, orgSlu
 // iam:org.invite, an administrator's evidence where the member is above
 // the member role, and iam:org.delete where they are an owner.
 func (s *Server) RemoveOrgMember(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org, memberGRN apigen.MemberGrn) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -980,7 +988,7 @@ func (s *Server) RemoveOrgMember(w http.ResponseWriter, r *http.Request, orgSlug
 // LeaveOrg removes the caller from the organization. It asks for
 // membership alone: every role holds iam:org.read.
 func (s *Server) LeaveOrg(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1017,7 +1025,7 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request, g, target 
 // TransferOrgOwnership swaps the caller's ownership with another
 // member's role. Requires iam:org.delete.
 func (s *Server) TransferOrgOwnership(w http.ResponseWriter, r *http.Request, orgSlug apigen.Org) {
-	u, err := s.currentUser(r)
+	u, err := s.manager(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1034,6 +1042,10 @@ func (s *Server) TransferOrgOwnership(w http.ResponseWriter, r *http.Request, or
 	}
 	to, err := grn.Parse(body.To)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.restsOn(r, to); err != nil {
 		writeError(w, err)
 		return
 	}

@@ -77,6 +77,17 @@ FROM unnest($1::text[], $2::text[], $3::bigint[], $4::text[], $5::text[])
 	AS d(t, i, g, c, r)
 WHERE o.entity_type = d.t AND o.entity_id = d.i AND o.generation = d.g`
 
+// settleOrgMarks says of each mark the pass carried, or found refused for
+// good, that nobody waits for it any more (org_marks, ADR-0473).
+const settleOrgMarks = `
+UPDATE org_marks m SET generation = NULL, settled_at = now()
+FROM unnest($1::text[], $2::text[], $3::bigint[]) AS d(t, i, g)
+WHERE m.entity_type = d.t AND m.entity_id = d.i AND m.generation <= d.g`
+
+// forgetSettled takes the settled rows away once no request compares with
+// them (noteLasts in internal/orgfence/postgres).
+const forgetSettled = `DELETE FROM org_marks WHERE settled_at < now() - interval '1 minute'`
+
 // Deliver runs one delivery pass.
 func (s *Store) Deliver(
 	ctx context.Context, limit int, sender policyfeed.Sender,
@@ -113,6 +124,9 @@ func deliver(
 		return result, nil
 	}
 
+	if _, err := tx.Exec(ctx, forgetSettled); err != nil {
+		return result, pgxerr.Classify(err, "forget settled marks", nil, nil)
+	}
 	marks, err := readMarkRows(ctx, tx, limit)
 	if err != nil || len(marks) == 0 {
 		return result, err
@@ -243,7 +257,8 @@ func splitRestrictions(marks []mark) (restrict, others []mark) {
 // refusal is why the service refused a link, which a mark is kept for.
 type refusal struct{ code, reason string }
 
-// settleMarks deletes the marks the pass delivered, and records the
+// settleMarks deletes the marks the pass delivered, says so of the
+// organizations' own, and records the
 // refusal on the mark of each link it set aside, a member's or a
 // group's or a project's, a bot's, or a team's grant.
 func settleMarks(
@@ -279,8 +294,9 @@ func settleMarks(
 		}
 		refusals[key] = refusal{r.Code, r.Reason}
 	}
-	var drop, keep markColumns
+	var all, drop, keep markColumns
 	for _, m := range marks {
+		all.add(m, "", "")
 		r, refused := refusals[m.entity]
 		if refused {
 			keep.add(m, r.code, r.reason)
@@ -298,7 +314,8 @@ func settleMarks(
 	if _, err := tx.Exec(ctx, dropMarks, drop.types, drop.ids, drop.generations); err != nil {
 		return pgxerr.Classify(err, "delete marks", nil, nil)
 	}
-	return nil
+	_, err := tx.Exec(ctx, settleOrgMarks, all.types, all.ids, all.generations)
+	return pgxerr.Classify(err, "settle the organizations' marks", nil, nil)
 }
 
 // markColumns is marks as the columns a statement unnests.

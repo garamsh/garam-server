@@ -315,6 +315,37 @@ one of them, and a grant. So of two changes the second reads what the
 first left. The tests' database refuses such a write by a transaction
 that does not hold the lock.
 
+**Such a change is held to what the policy service was asked about it**
+(`internal/orgfence`, migration 000261, the same decision). The service
+is asked before the lock is taken, so none is held over a call.
+- Each organization has two numbers in `org_fences`. One grows with
+  each write of a rule the service is asked for, before it is asked
+  (`orgfence.Counted` around the relay). The other grows with each mark
+  that says who is in what, and with a team's move, which the service
+  is not told of. `org_marks` keeps the number of each such mark, until
+  a minute after it was carried. A page's marks are not in it.
+- A request notes both before its first question. Under the lock it
+  reads whether a rule was written since, or a mark was raised on who
+  asks, a bot's owner, whom or what it is about, the teams and projects
+  they are in or the teams above those. Where one was, it writes
+  nothing and is run again from its beginning, three times at most.
+  Then it answers 409 `org.busy`.
+- Before it asks it waits up to 5 seconds, and answers `org.busy` past
+  them, while a rule is being written or a mark on one of those is not
+  carried. A rule that nobody answered for is waited for until 35
+  seconds after it was begun. A mark the service refused for good is not
+  waited for.
+- What takes a right away, as suspending, removing, leaving, taking out
+  of a team or a project, and taking back a grant or an invitation,
+  waits for the marks on who asks alone and is held to them alone.
+- `managing` in `internal/api/managing.go` lists the operations and
+  which take away. One that reads its caller by `manager` and is not in
+  it, or the reverse, answers 500, so its first test finds it. Deleting
+  an organization is not among them: it takes minutes and asks for the
+  right again before each step.
+- Clusters' declarations, connections, the switches of bots, the trust
+  policy, skills, installations and operators' keys are not held yet.
+
 **A team may stand under one other team of its organization**
 ([ADR-0394](./adr/0394-garam-answers-an-organizations-contacts-from-its-own-rows-matches-them-by-letter-pairs-in-the-platform-shows-only-what-the-policy-service-permits-and-keeps-a-teams-mail-in-one-table.md)
 decisions 15 to 17). `groups.parent_grn` names it, null at the top, and
