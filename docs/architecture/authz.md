@@ -1212,6 +1212,9 @@ is not carries its body, which the platform reads and does not relay: it
 answers `documentRule` where writing that sharing setting again gives the
 same text
 ([ADR-0464](./adr/0464-a-list-says-what-a-sharing-settings-rule-covers-where-choices-cannot.md)).
+`getIamPolicy` answers the same `documentRule`, read from the default
+version by the same code, to a reader the service answers that version
+to.
 It and `GetPolicy` also
 answer a guardrail or a permit as choices, a document's included, and
 the one resource its head names, read once per process for each text

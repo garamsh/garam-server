@@ -163,7 +163,7 @@ type Policy struct {
 	// ListWithBodies set it.
 	Resource string
 	// DocumentRule is what a sharing setting's policy says, set by
-	// ListWithBodies for one that Choices cannot say.
+	// Get and ListWithBodies for one that Choices cannot say.
 	DocumentRule *DocumentRule
 	// Body is what the default version says, UpdatedAt when the policy
 	// last changed and UpdatedBy the GRN of who wrote that version,

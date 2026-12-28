@@ -170,6 +170,9 @@ func (c *Client) Get(ctx context.Context, w policyrelay.Write) (policyrelay.Deta
 			version.CreatedAt = v.GetCreatedAt().AsTime()
 		}
 		detail.Versions = append(detail.Versions, version)
+		if version.Number == detail.Policy.DefaultVersion {
+			readDocumentRule(&detail.Policy, body)
+		}
 	}
 	return detail, nil
 }
@@ -258,9 +261,7 @@ func describe(to *policyrelay.Policy, p *policyv1.PolicySummary) error {
 	// A list holds no text of a document's access policy. The service
 	// sends the text of one that has no choices to be read here.
 	if to.ManagedBy == policyrelay.ManagedByDocuments && to.Body != nil {
-		if rule, ok := feedgrpc.ReadDocumentRule(to.Name, to.Resource, to.Body.Text); ok {
-			to.DocumentRule = documentRuleOf(rule)
-		}
+		readDocumentRule(to, *to.Body)
 		to.Body = nil
 	}
 	if p.GetUpdatedAt() != nil {
@@ -272,6 +273,18 @@ func describe(to *policyrelay.Policy, p *policyv1.PolicySummary) error {
 		to.UpdatedBy = p.GetUpdatedBy()
 	}
 	return nil
+}
+
+// readDocumentRule says on a sharing setting's policy what its default
+// version's body covers, where writing that setting again gives that
+// text.
+func readDocumentRule(to *policyrelay.Policy, body policyrelay.Body) {
+	if to.ManagedBy != policyrelay.ManagedByDocuments {
+		return
+	}
+	if rule, ok := feedgrpc.ReadDocumentRule(to.Name, to.Resource, body.Text); ok {
+		to.DocumentRule = documentRuleOf(rule)
+	}
 }
 
 func documentRuleOf(r feedgrpc.DocumentRule) *policyrelay.DocumentRule {
