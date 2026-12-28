@@ -1187,3 +1187,8 @@ document owes an update.
 - [ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)
   — a comment on a Cowork page asks the policy service who reads the
   page before it is written
+- [ADR-0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
+  — not built: `setBotOrgRead`, `beginBotOrgRead`, `endBotOrgRead` and
+  `listBotOrgReads`, which take a person's session, and
+  `findOrgPeopleOrTeams` and `readOrgPersonOrTeam`, which take the token
+  of a bot's read alone

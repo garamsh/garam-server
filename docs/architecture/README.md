@@ -3433,3 +3433,10 @@ ADRs:
   task, is for who may read that task, and has no operation yet; a task
   moved out of a page begins with a writer that is not known; adds to
   0467; accepted, not built
+- [0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
+  — garam's side of the first step of garam ADR-0478: a bot's read is a
+  row for one message of its owner's, where the owner turned it on, and
+  its token names the row, as an errand's does; two reads made for it
+  answer names, roles and teams, and no other route that manages takes a
+  bot's token; the owner and the bot are asked at each; each request is
+  recorded and goes after 90 days; accepted, not built
