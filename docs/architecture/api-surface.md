@@ -1184,5 +1184,6 @@ document owes an update.
 - [ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
   — not built: the managing routes take a bot's delegated token, but for
   those that are a person's; `listAccessLog` and `undoOrgChange`; and
-  `listKeptSecrets` and `takeKeptSecret`, which take a person's
-  session
+  `listKeptSecrets`, `takeKeptSecret`, `answerPermissionRequest` and
+  `resumeBotChanges`, which take a person's session; and
+  `askForPermission`, which takes a bot's token

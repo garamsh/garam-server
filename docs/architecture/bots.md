@@ -105,8 +105,11 @@ connector is `garamsh/garam-bot-operator`'s interface
 - **Decided, not built: a bot with the right manages its organization**
   ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)).
   A registered bot is bounded by its owner's rights. An organization's
-  bot has the organization as its owner, so what it was given bounds it,
-  and whoever gave that held it. Neither has a switch for it.
+  bot has the organization as its owner, so each request asks who asked
+  it as well. It is let in when garam ADR-0450's rules are built for a
+  cluster. Neither has a switch for it. After 30 changes in an hour the
+  owner, or who asked an organization's bot, is asked once in the Inbox
+  whether it goes on.
 - **A registered bot and the chat's cluster bots say which AI runs
   each**
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md) decision 11):

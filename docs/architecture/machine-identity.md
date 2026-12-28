@@ -552,7 +552,11 @@ decides the target and garam ADR-0367 the client's side.
   with the actions of the one operation it is asked for and never
   `iam:org.delete`. The place that asks says how the turn began and
   whether it read outside content, and the token carries it. A secret an
-  operation issues is not answered to it.
+  operation issues is not answered to it. An app's or operator's key, or
+  a registration token, is put in or issued only by who may do what that
+  identity holds in the organization, and one a bot put in is withdrawn
+  when the bot is switched off, its registration ends or its owner
+  leaves.
 - **An organization's bot is issued a token only for an audience that
   sends the actor**, which an app's record says ([apps.md](./apps.md)).
 - **A cluster's instance proves itself by a workload identity**, one

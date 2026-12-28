@@ -1425,12 +1425,23 @@ alone**
 - Every question is asked of the owner and the bot, the writes of the
   policy service and the evidence of a role among them.
 - Who gives a role, a place in a team or project that holds one, or a
-  permit, is asked for it by role, a person as a bot. Who a guardrail is
-  on does not loosen it but by the owner's role.
+  permit, is asked for it by role, a person as a bot. Where a permit
+  names the team, or a machine's identity holds something, it is enough
+  to be permitted that already. Who a guardrail is on, by its conditions
+  as by its names, does not loosen it but by the owner's role.
+- For an organization's bot who asked is a third the question is asked
+  of, in a chat, on a task and in an automation, for a read as for a
+  change. garam finds them by the turn or task it handed out.
+- `iam:org.invite`, `iam:policy.attach` and `iam:org.update` are divided
+  so that inviting, a member's role, suspending, removing, a team's
+  grant, a role link, connections, the trust policy and plugins are
+  given apart. A version of a policy stored before is asked as before.
 - What is the owner's (`iam:org.delete`) is asked with the permits left
   out and takes a session alone.
 - The question and the write are one step under the organization's lock,
-  with the count of ADR-0392 decision 5.
+  with the count of ADR-0392 decision 5. It waits for the marks of the
+  memberships it rests on and for no page's, and what takes a right away
+  waits for none.
 
 This replaces, for what manages an organization, what ADR-0123 decided
 below.

@@ -115,13 +115,21 @@ that every record of it names the bot's GRN and never a person's:
   operation, the thing, before and after, and how a bot's turn began. It
   takes the place of `audit_change_events`, `audit_connection_events`,
   `audit_skill_events`, `audit_bot_reach_changes` and the unbuilt
-  `audit_bot_changes`. It is kept as long as the organization.
+  `audit_bot_changes`, in two releases: the first keeps the four beside
+  it in step, and the next removes them. A change whose actor no one set
+  is written as not known and does not fail. It is kept as long as the
+  organization.
 - `listAccessLog` answers it with the policy service's writes and
   denials and with the openings of members' bots, newest first, by who,
   kind, result and period. A person's lines have those of their bots. It
   asks `iam:audit.read`, and `iam:bot.register` for the openings.
-- `undoOrgChange` does the reverse operation of a row, asked as that
-  operation is.
+- A name the reader may not read is neither answered nor found, and
+  the sign-in and device stand on the reader's own lines and their bots'
+  alone.
+- `undoOrgChange` does the reverse operation of a line, asked as that
+  operation is, where nothing changed the same since. The list says
+  which lines the reader can undo now. An undoing is not undone. A
+  rule's is done by the policy service.
 
 ## The policy service's record
 

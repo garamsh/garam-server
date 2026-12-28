@@ -1,7 +1,10 @@
 # ADR 0241: An organization changes its members by role change, removal, leave and ownership transfer, and always keeps an owner
 
 > Status: accepted; superseded in part by ADR-0436 (decision 2, what
-> changing a member's role or removing a member asks)
+> changing a member's role or removing a member asks);
+> amended by
+> [ADR-0473](./0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+> (which action changes, suspends and removes a member), not built
 > Date: 2026-12-12
 
 Drafted for #1718. The number follows 0238, the highest on `dev`; 0239
