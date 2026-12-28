@@ -72,15 +72,6 @@ image:
     digest: ""
     runAsUser: 10001
     runAsGroup: 10001
-  # The chat's origin (ADR-0460): the server image with the chat's pages,
-  # which deploy/local/Dockerfile.chat builds. Read only once
-  # `chat.enabled` is true.
-  chat:
-    repository: ""
-    tag: ""
-    digest: ""
-    runAsUser: 10001
-    runAsGroup: 10001
   # The site (ADR-0131), built from the same Dockerfile as `web` with
   # `APP=site-web`, so it runs as the same account.
   site:
@@ -681,28 +672,6 @@ web:
   # sent there to sign in, and the site writes its own pages' addresses
   # under it. Read when a request arrives, not when the image was built.
   siteUrl: ""
-  resources: {}
-
-# The chat with a PC's bots in a browser, served on an origin of its own
-# (ADR-0460). Off, the chart renders nothing of it. true needs
-# `api.remoteDevices`, `identity.issuer`, `api.trustedProxies` holding
-# this chart's pods, `image.chat` and the three addresses below.
-chat:
-  enabled: false
-  # Two, spread over Nodes behind a PodDisruptionBudget (ADR-0178).
-  replicas: 2
-  serviceAccount:
-    name: ""
-    create: false
-    annotations: {}
-  # The origin browsers reach it at, such as https://chat.example.com: a
-  # hostname of its own, with no path.
-  origin: ""
-  # Where it calls `serve api`, as `web.apiUrl`.
-  apiUrl: ""
-  # Where a browser is sent after a sign-out, or a sign-in that did not
-  # hold.
-  signInUrl: ""
   resources: {}
 
 # The landing page and the way in (ADR-0131), a Next.js app beside the

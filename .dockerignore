@@ -5,7 +5,6 @@
 .git
 .github
 docs
-chat-web
 platform-web
 site-web
 **/node_modules
