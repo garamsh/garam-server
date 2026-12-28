@@ -231,3 +231,116 @@ func TestTaskStore_ADraftSentTwiceAtOnceMakesOneTask(t *testing.T) {
 		require.NoError(t, <-errs)
 	}
 }
+
+func TestTaskStore_AWriteOfTheWordsNamesTheVersionItRead(t *testing.T) {
+	ctx := context.Background()
+	w := newRowWorld(t, "taskedit")
+	made := w.given(t, w.bob.ID)
+	taken := w.move(t, w.bob, made, task.Step{Move: rules.MoveTake})
+
+	first, err := w.tasks.Edit(ctx, w.org, w.ada, made.ID, task.Edit{Version: made.Version, Title: ptr("Weigh them")})
+	require.NoError(t, err, "a move since refuses no edit")
+	assert.Equal(t, "Weigh them", first.Head.Title)
+	assert.Equal(t, taken.MovedAt, first.MovedAt, "an edit is no move")
+	_, err = w.tasks.Edit(ctx, w.org, w.bob, made.ID, task.Edit{Version: taken.Version, Text: ptr("Mine")})
+	assert.ErrorIs(t, err, rules.ErrChanged)
+
+	second, err := w.tasks.Edit(ctx, w.org, w.ada, made.ID, task.Edit{Version: first.Version, Text: ptr("Half of them.")})
+	require.NoError(t, err)
+	var changes []string
+	require.NoError(t, w.pool.QueryRow(ctx, `SELECT array_agg(version || ' ' || array_to_string(parts, ',') ORDER BY version)
+		FROM task_changes WHERE task_id = $1`, made.ID).Scan(&changes))
+	assert.Equal(t, []string{"1 made", "2 move", "4 text,title"}, changes, "one writer's edits are one row")
+	_, err = w.tasks.Edit(ctx, w.org, w.bob, made.ID, task.Edit{Version: first.Version, Due: ptr("2027-01-01")})
+	assert.ErrorIs(t, err, rules.ErrChanged, "the merged row is after the version too")
+	assert.Equal(t, "Half of them.", second.Text)
+}
+
+func TestTaskStore_AReaderReadsAndCommentsAndChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	w := newRowWorld(t, "taskreader")
+	made := w.given(t, w.bob.ID)
+	link := task.Link{Service: "cowork", Target: "grn:" + w.org.Identifier + ":cowork:page/1"}
+	linked, err := w.tasks.Link(ctx, w.org, w.ada, made.ID, link, made.Version)
+	require.NoError(t, err)
+	assert.Equal(t, []task.Link{link}, linked.Links)
+	again, err := w.tasks.Link(ctx, w.org, w.ada, made.ID, link, made.Version)
+	require.NoError(t, err, "a link the task has answers the task as it is")
+	assert.Equal(t, linked.Version, again.Version)
+
+	added, err := w.tasks.SetReaders(ctx, w.org, w.bob, made.ID, []string{w.cara.ID}, linked.Version)
+	require.NoError(t, err)
+	assert.Equal(t, []string{w.cara.ID}, added.Readers)
+	_, err = w.tasks.SetReaders(ctx, w.org, w.bob, made.ID, []string{}, linked.Version)
+	assert.ErrorIs(t, err, rules.ErrChanged)
+
+	_, err = w.tasks.Edit(ctx, w.org, w.cara, made.ID, task.Edit{Version: added.Version, Title: ptr("Mine")})
+	assert.ErrorIs(t, err, rules.ErrParty)
+	_, err = w.tasks.Link(ctx, w.org, w.cara, made.ID, link, added.Version)
+	assert.ErrorIs(t, err, rules.ErrParty)
+	_, err = w.tasks.Unlink(ctx, w.org, w.cara, made.ID, link, added.Version)
+	assert.ErrorIs(t, err, rules.ErrParty)
+	_, err = w.tasks.SetReaders(ctx, w.org, w.cara, made.ID, nil, added.Version)
+	assert.ErrorIs(t, err, rules.ErrParty)
+	assert.ErrorIs(t, w.tasks.Delete(ctx, w.org, w.cara, made.ID), rules.ErrParty)
+	assert.ErrorIs(t, w.tasks.Delete(ctx, w.org, w.bob, made.ID), rules.ErrParty, "nor the assignee")
+
+	removed, err := w.tasks.SetReaders(ctx, w.org, w.bob, made.ID, []string{}, added.Version)
+	require.NoError(t, err)
+	assert.NotContains(t, removed.People, w.cara.ID)
+	_, err = w.tasks.Read(ctx, w.org, w.cara.ID, made.ID)
+	assert.ErrorIs(t, err, task.ErrNotFound)
+
+	require.NoError(t, w.tasks.Delete(ctx, w.org, w.ada, made.ID))
+	_, err = w.tasks.Read(ctx, w.org, w.ada.ID, made.ID)
+	assert.ErrorIs(t, err, task.ErrNotFound)
+}
+
+func TestTaskStore_ACommentIsItsWritersAndSentOnce(t *testing.T) {
+	ctx := context.Background()
+	w := newRowWorld(t, "tasksay")
+	made := w.given(t, w.bob.ID)
+	id := uuid.NewString()
+
+	said, err := w.tasks.Comment(ctx, w.org, w.bob, made.ID, id, "Done by noon.")
+	require.NoError(t, err)
+	again, err := w.tasks.Comment(ctx, w.org, w.bob, made.ID, id, "Done by noon.")
+	require.NoError(t, err)
+	assert.Equal(t, said, again)
+	_, err = w.tasks.Comment(ctx, w.org, w.ada, made.ID, id, "Done by noon.")
+	assert.ErrorIs(t, err, task.ErrID)
+	_, err = w.tasks.Comment(ctx, w.org, w.bob, made.ID, uuid.NewString(), "[@Cara](person:"+w.cara.ID+")")
+	assert.ErrorIs(t, err, rules.ErrMention)
+	_, err = w.tasks.Comment(ctx, w.org, w.cara, made.ID, uuid.NewString(), "Me too")
+	assert.ErrorIs(t, err, task.ErrNotFound)
+
+	_, err = w.tasks.ChangeComment(ctx, w.org, w.ada, made.ID, id, "Not by noon.")
+	assert.ErrorIs(t, err, rules.ErrCommentAuthor)
+	changed, err := w.tasks.ChangeComment(ctx, w.org, w.bob, made.ID, id, "Done by one.")
+	require.NoError(t, err)
+	assert.NotNil(t, changed.EditedAt)
+
+	all, err := w.tasks.Comments(ctx, w.org, w.ada.ID, made.ID, "", 10)
+	require.NoError(t, err)
+	assert.Equal(t, []task.Comment{changed}, all)
+	got, err := w.tasks.Read(ctx, w.org, w.ada.ID, made.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, got.Comments)
+	assert.Equal(t, made.Version, got.Version, "a comment raises no version")
+
+	require.NoError(t, w.tasks.DeleteComment(ctx, w.org, w.ada, made.ID, id), "whoever asked may delete it")
+	_, err = w.tasks.Comment(ctx, w.org, w.bob, made.ID, id, "Again")
+	assert.ErrorIs(t, err, task.ErrID, "an ID a comment had")
+}
+
+func TestTaskStore_ATaskTakesNoCommentPastItsMost(t *testing.T) {
+	ctx := context.Background()
+	w := newRowWorld(t, "taskfull")
+	made := w.given(t, w.bob.ID)
+	_, err := w.pool.Exec(ctx, `INSERT INTO task_comments (org_grn, task_id, id, by_grn, said, key_version)
+		SELECT $1, $2, gen_random_uuid(), $3, '\x00'::bytea, 1 FROM generate_series(1, $4)`,
+		w.org.String(), made.ID, w.bob.ID, rules.MaxComments)
+	require.NoError(t, err)
+	_, err = w.tasks.Comment(ctx, w.org, w.bob, made.ID, uuid.NewString(), "One more")
+	assert.ErrorIs(t, err, rules.ErrComments)
+}

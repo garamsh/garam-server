@@ -58,6 +58,12 @@ type Record struct {
 	DoneAt  *time.Time
 	Head    Head
 	Text    string
+	// Links are what it links, the first added first.
+	Links []Link
+	// Readers are those added to read beside its parties.
+	Readers []string
+	// Comments is how many it holds.
+	Comments int
 	// Unreadable is a task whose words do not open. Its head and text are
 	// then empty, and nothing is written over them.
 	Unreadable bool
@@ -125,6 +131,34 @@ type State struct {
 	Persons []string
 }
 
+// Link is a link to what a service keeps, which gives nobody a right.
+type Link struct {
+	// Service is the name of the service that keeps it.
+	Service string
+	// Target is the GRN of the thing, with no locator, and Locator the
+	// place in it.
+	Target  string
+	Locator string
+}
+
+// String is the link as it is sent.
+func (l Link) String() string {
+	if l.Locator == "" {
+		return l.Target
+	}
+	return l.Target + "#" + l.Locator
+}
+
+// Comment is one comment on a task.
+type Comment struct {
+	ID       string
+	By       string
+	At       time.Time
+	EditedAt *time.Time
+	// Body is empty where it does not open.
+	Body string
+}
+
 // Party is somebody a task may name.
 type Party struct {
 	ID  string
@@ -166,17 +200,24 @@ func (a Actor) mayBring(who string, people []string) error {
 // The parts of a task a write changes, as its change row names them
 // (ADR-0470).
 const (
-	PartMade     = "made"
-	PartMove     = "move"
-	PartQuestion = "question"
-	PartAnswer   = "answer"
+	PartMade        = "made"
+	PartTitle       = "title"
+	PartText        = "text"
+	PartDue         = "due"
+	PartAccountable = "accountable"
+	PartLinks       = "links"
+	PartReaders     = "readers"
+	PartMove        = "move"
+	PartQuestion    = "question"
+	PartAnswer      = "answer"
 )
 
-// Change is what one write does to a task.
+// Change is what one write does to a task. A move has a record; an edit
+// has parts and none.
 type Change struct {
 	// Head is the task's head after the write.
 	Head Head
-	// Move is the record of it, nil where the write does nothing.
+	// Move is the record of a move.
 	Move *Moved
 	// Ask is the question it sends, and Addressee whom it asks.
 	Ask       *rules.Question
@@ -185,7 +226,9 @@ type Change struct {
 	Withdrawn []string
 	// Answer is the answer it keeps to the question Move names.
 	Answer *Answered
-	Parts  []string
+	// Text is the new text, nil where it stays.
+	Text  *string
+	Parts []string
 	// Draft is the digest of the draft a task was made of, kept with its
 	// first move.
 	Draft string

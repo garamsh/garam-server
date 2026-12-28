@@ -33,7 +33,7 @@ INSERT INTO tasks (org_grn, id, head, text, key_version) VALUES (@org_grn, @id, 
 
 -- name: UpdateTask :exec
 -- Both sealed columns are written, since a row names one key version.
-UPDATE tasks SET version = version + 1, moved_at = now(),
+UPDATE tasks SET version = version + 1, moved_at = CASE WHEN @moved::boolean THEN now() ELSE moved_at END,
     done_at = CASE WHEN @done::boolean THEN coalesce(done_at, now()) END,
     head = @head, text = @text, key_version = @key_version
 WHERE org_grn = @org_grn AND id = @id;
@@ -59,7 +59,7 @@ WHERE s.org_grn = @org_grn AND s.grn = @who AND NOT s.provisional;
 
 -- name: TaskPeople :many
 -- Who is in the task, each with their owner where they are a personal bot.
-SELECT p.who_grn, coalesce(b.owner_grn, '')::text AS owner_grn
+SELECT p.who_grn, p.reader, coalesce(b.owner_grn, '')::text AS owner_grn
 FROM task_people p
 LEFT JOIN registered_bots b ON b.grn = p.who_grn AND b.org_grn = p.org_grn AND b.state = 'active'
 WHERE p.org_grn = @org_grn AND p.task_id = @task_id
@@ -115,3 +115,74 @@ WHERE org_grn = @org_grn AND task_id = @task_id AND id = ANY(@ids::uuid[]);
 -- name: InsertAnswer :exec
 INSERT INTO task_answers (org_grn, task_id, question_id, by_grn, said, key_version)
 VALUES (@org_grn, @task_id, @question_id, @by_grn, @said, @key_version);
+
+-- name: DeleteTask :exec
+DELETE FROM tasks WHERE org_grn = @org_grn AND id = @id;
+
+-- name: PartsSince :many
+-- The parts written after a version.
+SELECT DISTINCT unnest(parts)::text FROM task_changes
+WHERE org_grn = @org_grn AND task_id = @task_id AND version > @version;
+
+-- name: MergeChange :execrows
+-- Makes the row of the version before take the task's new one, where it
+-- is the same writer's and both write words alone (ADR-0470 decision 5).
+UPDATE task_changes c SET version = t.version, at = now(),
+    parts = ARRAY(SELECT DISTINCT p FROM unnest(c.parts || @parts::text[]) AS p ORDER BY p)
+FROM tasks t
+WHERE t.org_grn = @org_grn AND t.id = @id AND c.org_grn = t.org_grn AND c.task_id = t.id
+  AND c.version = t.version - 1 AND c.by_grn = @by_grn AND c.via = @via
+  AND c.parts <@ ARRAY['title', 'text', 'due', 'links']::text[];
+
+-- name: ListLinks :many
+SELECT service, target, locator FROM task_links
+WHERE org_grn = @org_grn AND task_id = @task_id ORDER BY seq;
+
+-- name: InsertLink :exec
+INSERT INTO task_links (org_grn, task_id, service, target, locator)
+VALUES (@org_grn, @task_id, @service, @target, @locator);
+
+-- name: DeleteLink :exec
+DELETE FROM task_links
+WHERE org_grn = @org_grn AND task_id = @task_id AND target = @target AND locator = @locator;
+
+-- name: DropFormerReaders :exec
+DELETE FROM task_people
+WHERE org_grn = @org_grn AND task_id = @task_id AND NOT party AND NOT asked AND NOT (who_grn = ANY(@readers::text[]));
+
+-- name: MarkReaders :exec
+UPDATE task_people SET reader = who_grn = ANY(@readers::text[])
+WHERE org_grn = @org_grn AND task_id = @task_id;
+
+-- name: AddReaders :exec
+INSERT INTO task_people (org_grn, task_id, who_grn, reader)
+SELECT @org_grn, @task_id, who, true FROM unnest(@readers::text[]) AS who
+ON CONFLICT (org_grn, task_id, who_grn) DO UPDATE SET reader = true;
+
+-- name: CountComments :one
+SELECT count(*) FROM task_comments WHERE org_grn = @org_grn AND task_id = @task_id;
+
+-- name: GetComment :one
+SELECT id, by_grn, at, edited_at, said, key_version FROM task_comments
+WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
+
+-- name: ListComments :many
+-- The first first, from after the comment after names where it names one.
+SELECT c.id, c.by_grn, c.at, c.edited_at, c.said, c.key_version FROM task_comments c
+WHERE c.org_grn = @org_grn AND c.task_id = @task_id
+  AND (sqlc.narg(after)::uuid IS NULL OR c.seq > (
+      SELECT a.seq FROM task_comments a
+      WHERE a.org_grn = @org_grn AND a.task_id = @task_id AND a.id = sqlc.narg(after)::uuid))
+ORDER BY c.seq
+LIMIT @most;
+
+-- name: InsertComment :exec
+INSERT INTO task_comments (org_grn, task_id, id, by_grn, said, key_version)
+VALUES (@org_grn, @task_id, @id, @by_grn, @said, @key_version);
+
+-- name: UpdateComment :exec
+UPDATE task_comments SET said = @said, key_version = @key_version, edited_at = now()
+WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;
+
+-- name: DeleteComment :exec
+DELETE FROM task_comments WHERE org_grn = @org_grn AND task_id = @task_id AND id = @id;

@@ -1,0 +1,174 @@
+package task
+
+import (
+	"slices"
+
+	rules "github.com/garamsh/garam/lib/task"
+)
+
+// Edit is a change of a task's words or of who answers for it. A nil
+// field stays.
+type Edit struct {
+	// Version is the task's as the caller read it.
+	Version     int64
+	Title       *string
+	Text        *string
+	Due         *string
+	Accountable *string
+}
+
+// worded are the parts whose writing refuses another of them that names
+// an earlier version (ADR-0470).
+var worded = []string{PartTitle, PartText, PartDue, PartLinks}
+
+// unchangedSince refuses where since, the parts written after the
+// version a write names, holds one of parts.
+func unchangedSince(since, parts []string) error {
+	if slices.ContainsFunc(since, func(p string) bool { return slices.Contains(parts, p) }) {
+		return rules.ErrChanged
+	}
+	return nil
+}
+
+// writable refuses who may not write the task's words, links and
+// readers.
+func (s State) writable(by Actor) error {
+	if s.Unreadable {
+		return errUnreadable
+	}
+	if !s.Head.Writes(by.ID) {
+		return rules.ErrParty
+	}
+	return nil
+}
+
+// Edit is what by makes of the task by e. accountable is who
+// e.Accountable names, nil where it names nobody, and since are the
+// parts written after e.Version.
+func (s State) Edit(by Actor, e Edit, accountable *Party, since []string) (Change, error) {
+	if err := s.writable(by); err != nil {
+		return Change{}, err
+	}
+	if err := unchangedSince(since, worded); err != nil {
+		return Change{}, err
+	}
+	out := Change{Head: s.Head}
+	set := func(part string, to *string, from *string, check func(string) error) error {
+		if to == nil || *to == *from {
+			return nil
+		}
+		if err := check(*to); err != nil {
+			return err
+		}
+		*from, out.Parts = *to, append(out.Parts, part)
+		return nil
+	}
+	if err := set(PartTitle, e.Title, &out.Head.Title, rules.CheckTitle); err != nil {
+		return Change{}, err
+	}
+	text := s.Text
+	if err := set(PartText, e.Text, &text, rules.CheckText); err != nil {
+		return Change{}, err
+	}
+	if text != s.Text {
+		out.Text = &text
+	}
+	if err := set(PartDue, e.Due, &out.Head.Due, rules.CheckDue); err != nil {
+		return Change{}, err
+	}
+	if e.Accountable == nil {
+		return out, nil
+	}
+	to := ""
+	if accountable != nil {
+		to = accountable.ID
+	}
+	if to == out.Head.Accountable {
+		return out, nil
+	}
+	if to != "" {
+		if err := by.mayBring(to, s.People); err != nil {
+			return Change{}, err
+		}
+	}
+	out.Head.Accountable, out.Parts = to, append(out.Parts, PartAccountable)
+	if by.Bot && !s.keepsPerson(out.Head.Task, accountable) {
+		return Change{}, ErrNoPerson
+	}
+	return out, nil
+}
+
+// MayDelete refuses who may not delete the task.
+func (s State) MayDelete(by Actor) error {
+	if !s.Head.Deletes(by.ID) {
+		return rules.ErrParty
+	}
+	return nil
+}
+
+func checkLinks(links []Link) error {
+	sent := make([]string, len(links))
+	for i, l := range links {
+		sent[i] = l.String()
+	}
+	return rules.CheckLinks(sent)
+}
+
+// Link is what by's adding link does. One the task has does nothing.
+func (s State) Link(by Actor, link Link, since []string) (Change, error) {
+	if err := s.writable(by); err != nil {
+		return Change{}, err
+	}
+	if slices.Contains(s.Links, link) {
+		return Change{Head: s.Head}, nil
+	}
+	if err := unchangedSince(since, worded); err != nil {
+		return Change{}, err
+	}
+	if err := checkLinks(append(slices.Clone(s.Links), link)); err != nil {
+		return Change{}, err
+	}
+	return Change{Head: s.Head, Parts: []string{PartLinks}}, nil
+}
+
+// Unlink is what by's taking link off does. One the task does not have
+// does nothing.
+func (s State) Unlink(by Actor, link Link, since []string) (Change, error) {
+	if err := s.writable(by); err != nil {
+		return Change{}, err
+	}
+	if !slices.Contains(s.Links, link) {
+		return Change{Head: s.Head}, nil
+	}
+	if err := unchangedSince(since, worded); err != nil {
+		return Change{}, err
+	}
+	return Change{Head: s.Head, Parts: []string{PartLinks}}, nil
+}
+
+// SetReaders is what by's putting readers in the place of the added
+// readers does.
+func (s State) SetReaders(by Actor, readers []string, since []string) (Change, error) {
+	if err := s.writable(by); err != nil {
+		return Change{}, err
+	}
+	if err := unchangedSince(since, []string{PartReaders}); err != nil {
+		return Change{}, err
+	}
+	if err := rules.CheckReaders(readers); err != nil {
+		return Change{}, err
+	}
+	for _, r := range readers {
+		if !slices.Contains(s.Readers, r) {
+			if err := by.mayBring(r, s.People); err != nil {
+				return Change{}, err
+			}
+		}
+	}
+	out := Change{Head: s.Head}
+	added := slices.ContainsFunc(readers, func(r string) bool { return !slices.Contains(s.Readers, r) })
+	if added || len(readers) != len(s.Readers) {
+		out.Parts = []string{PartReaders}
+	}
+	return out, nil
+}

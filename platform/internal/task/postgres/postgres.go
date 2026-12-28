@@ -97,8 +97,19 @@ func (t onTask) load(ctx context.Context, write bool, who string) (task.State, e
 	if len(last) > 0 {
 		out.Last = last[0]
 	}
-	out.Questions, err = t.questions(ctx)
-	return out, err
+	if out.Questions, err = t.questions(ctx); err != nil {
+		return task.State{}, err
+	}
+	links, err := t.q.ListLinks(ctx, db.ListLinksParams{OrgGrn: t.org(), TaskID: t.id()})
+	if err != nil {
+		return task.State{}, pgxerr.Classify(err, "read a task's links", nil, nil)
+	}
+	for _, l := range links {
+		out.Links = append(out.Links, task.Link(l))
+	}
+	comments, err := t.q.CountComments(ctx, db.CountCommentsParams{OrgGrn: t.org(), TaskID: t.id()})
+	out.Comments = int(comments)
+	return out, pgxerr.Classify(err, "count a task's comments", nil, nil)
 }
 
 // words opens the head and the text into s.
@@ -141,6 +152,9 @@ func (t onTask) people(ctx context.Context, s *task.State) error {
 	}
 	for _, r := range rows {
 		s.People = add(s.People, r.WhoGrn)
+		if r.Reader {
+			s.Readers = append(s.Readers, r.WhoGrn)
+		}
 		if r.OwnerGrn != "" {
 			s.People = add(s.People, r.OwnerGrn)
 			s.Persons = add(add(s.Persons, r.OwnerGrn), r.WhoGrn)
@@ -312,12 +326,27 @@ func (t onTask) keep(ctx context.Context, by task.Actor, c task.Change) error {
 	}); err != nil {
 		return pgxerr.Classify(err, "keep a move", nil, nil)
 	}
+	return t.changed(ctx, by, c.Parts)
+}
+
+// changed keeps who wrote which parts to make the task's version.
+func (t onTask) changed(ctx context.Context, by task.Actor, parts []string) error {
 	via := "person"
 	if by.Bot {
 		via = "bot"
 	}
+	writer := pgtype.Text{String: by.ID, Valid: true}
+	words := []string{task.PartTitle, task.PartText, task.PartDue, task.PartLinks}
+	if !slices.ContainsFunc(parts, func(p string) bool { return !slices.Contains(words, p) }) {
+		merged, err := t.q.MergeChange(ctx, db.MergeChangeParams{
+			OrgGrn: t.org(), ID: t.id(), ByGrn: writer, Via: via, Parts: parts,
+		})
+		if err != nil || merged > 0 {
+			return pgxerr.Classify(err, "keep who changed a task", nil, nil)
+		}
+	}
 	return pgxerr.Classify(t.q.InsertChange(ctx, db.InsertChangeParams{
-		OrgGrn: t.org(), ID: t.id(), ByGrn: pgtype.Text{String: by.ID, Valid: true}, Via: via, Parts: c.Parts,
+		OrgGrn: t.org(), ID: t.id(), ByGrn: writer, Via: via, Parts: parts,
 	}), "keep who changed a task", nil, nil)
 }
 
@@ -466,6 +495,11 @@ func (s *Store) make(ctx context.Context, org grn.GRN, id uuid.UUID, by task.Act
 		if err := t.keep(ctx, by, c); err != nil {
 			return err
 		}
+		for _, l := range d.Links {
+			if err := t.addLink(ctx, l); err != nil {
+				return err
+			}
+		}
 		out, err = t.load(ctx, true, "")
 		return err
 	})
@@ -567,7 +601,7 @@ func (s *Store) write(ctx context.Context, org grn.GRN, by task.Actor, id, what 
 		}
 		if err := t.q.UpdateTask(ctx, db.UpdateTaskParams{
 			OrgGrn: t.org(), ID: t.id(), Head: head, Text: text, KeyVersion: version,
-			Done: c.Head.Status == rules.StatusDone,
+			Done: c.Head.Status == rules.StatusDone, Moved: true,
 		}); err != nil {
 			return pgxerr.Classify(err, what, nil, nil)
 		}
@@ -633,4 +667,178 @@ func (s *Store) Moves(ctx context.Context, org grn.GRN, viewer, id, after string
 		return err
 	})
 	return out, err
+}
+
+func (t onTask) addLink(ctx context.Context, l task.Link) error {
+	return pgxerr.Classify(t.q.InsertLink(ctx, db.InsertLinkParams{
+		OrgGrn: t.org(), TaskID: t.id(), Service: l.Service, Target: l.Target, Locator: l.Locator,
+	}), "link to a task", nil, nil)
+}
+
+// since answers the parts written after version.
+func (t onTask) since(ctx context.Context, version int64) ([]string, error) {
+	parts, err := t.q.PartsSince(ctx, db.PartsSinceParams{OrgGrn: t.org(), TaskID: t.id(), Version: version})
+	return parts, pgxerr.Classify(err, "read what changed of a task", nil, nil)
+}
+
+// edit makes the edit fn works out of the task by is in, with what write
+// keeps beside the task's row, and answers the task after it.
+func (s *Store) edit(ctx context.Context, org grn.GRN, by task.Actor, id, what string, names bool,
+	fn func(onTask, task.State) (task.Change, error), write func(onTask) error,
+) (task.State, error) {
+	var out task.State
+	err := s.on(ctx, org, id, what, func(t onTask) error {
+		if err := t.hold(ctx, names); err != nil {
+			return err
+		}
+		cur, err := t.in(ctx, by.ID, true)
+		if err != nil {
+			return err
+		}
+		c, err := fn(t, cur)
+		if err != nil {
+			return err
+		}
+		if len(c.Parts) == 0 {
+			out = cur
+			return nil
+		}
+		words := cur.Text
+		if c.Text != nil {
+			words = *c.Text
+		}
+		kept, err := t.headKept(ctx)
+		if err != nil {
+			return err
+		}
+		version, head, text, err := t.sealTask(ctx, c.Head, words, kept)
+		if err != nil {
+			return err
+		}
+		if err := t.q.UpdateTask(ctx, db.UpdateTaskParams{
+			OrgGrn: t.org(), ID: t.id(), Head: head, Text: text, KeyVersion: version,
+			Done: c.Head.Status == rules.StatusDone,
+		}); err != nil {
+			return pgxerr.Classify(err, what, nil, nil)
+		}
+		if write != nil {
+			if err := write(t); err != nil {
+				return err
+			}
+		}
+		if err := t.keepParties(ctx, c.Head.Parties()); err != nil {
+			return err
+		}
+		if err := t.changed(ctx, by, c.Parts); err != nil {
+			return err
+		}
+		out, err = t.load(ctx, true, "")
+		return err
+	})
+	if err != nil {
+		return task.State{}, err
+	}
+	return out, nil
+}
+
+// Edit implements task.Repository.
+func (s *Store) Edit(ctx context.Context, org grn.GRN, by task.Actor, id string, e task.Edit) (task.State, error) {
+	return s.edit(ctx, org, by, id, "change a task", e.Accountable != nil && *e.Accountable != "", func(t onTask, cur task.State) (task.Change, error) {
+		var accountable *task.Party
+		if e.Accountable != nil && *e.Accountable != "" && *e.Accountable != cur.Head.Accountable {
+			p, err := t.party(ctx, *e.Accountable)
+			if err != nil {
+				return task.Change{}, err
+			}
+			accountable = &p
+		} else if e.Accountable != nil && *e.Accountable != "" {
+			accountable = &task.Party{ID: cur.Head.Accountable}
+		}
+		since, err := t.since(ctx, e.Version)
+		if err != nil {
+			return task.Change{}, err
+		}
+		return cur.Edit(by, e, accountable, since)
+	}, nil)
+}
+
+// Link implements task.Repository.
+func (s *Store) Link(ctx context.Context, org grn.GRN, by task.Actor, id string, link task.Link, version int64) (task.State, error) {
+	return s.edit(ctx, org, by, id, "link to a task", false, func(t onTask, cur task.State) (task.Change, error) {
+		since, err := t.since(ctx, version)
+		if err != nil {
+			return task.Change{}, err
+		}
+		return cur.Link(by, link, since)
+	}, func(t onTask) error { return t.addLink(ctx, link) })
+}
+
+// Unlink implements task.Repository.
+func (s *Store) Unlink(ctx context.Context, org grn.GRN, by task.Actor, id string, link task.Link, version int64) (task.State, error) {
+	return s.edit(ctx, org, by, id, "take a link off a task", false, func(t onTask, cur task.State) (task.Change, error) {
+		since, err := t.since(ctx, version)
+		if err != nil {
+			return task.Change{}, err
+		}
+		return cur.Unlink(by, link, since)
+	}, func(t onTask) error {
+		return pgxerr.Classify(t.q.DeleteLink(ctx, db.DeleteLinkParams{
+			OrgGrn: t.org(), TaskID: t.id(), Target: link.Target, Locator: link.Locator,
+		}), "take a link off a task", nil, nil)
+	})
+}
+
+// SetReaders implements task.Repository.
+func (s *Store) SetReaders(ctx context.Context, org grn.GRN, by task.Actor, id string, readers []string, version int64) (task.State, error) {
+	// named are the readers by the GRN each is kept as.
+	var named []string
+	return s.edit(ctx, org, by, id, "say who reads a task", true, func(t onTask, cur task.State) (task.Change, error) {
+		since, err := t.since(ctx, version)
+		if err != nil {
+			return task.Change{}, err
+		}
+		// Who may not write is refused before anybody is looked up.
+		if _, err := cur.SetReaders(by, readers, since); err != nil {
+			return task.Change{}, err
+		}
+		named = []string{}
+		for _, who := range readers {
+			// One who is a reader already stays, though they are gone.
+			if !slices.Contains(cur.Readers, who) {
+				p, err := t.party(ctx, who)
+				if err != nil {
+					return task.Change{}, err
+				}
+				who = p.ID
+			}
+			named = append(named, who)
+		}
+		return cur.SetReaders(by, named, since)
+	}, func(t onTask) error {
+		if err := t.q.DropFormerReaders(ctx, db.DropFormerReadersParams{OrgGrn: t.org(), TaskID: t.id(), Readers: named}); err != nil {
+			return pgxerr.Classify(err, "say who reads a task", nil, nil)
+		}
+		if err := t.q.MarkReaders(ctx, db.MarkReadersParams{OrgGrn: t.org(), TaskID: t.id(), Readers: named}); err != nil {
+			return pgxerr.Classify(err, "say who reads a task", nil, nil)
+		}
+		return pgxerr.Classify(t.q.AddReaders(ctx, db.AddReadersParams{OrgGrn: t.org(), TaskID: t.id(), Readers: named}),
+			"say who reads a task", nil, nil)
+	})
+}
+
+// Delete implements task.Repository.
+func (s *Store) Delete(ctx context.Context, org grn.GRN, by task.Actor, id string) error {
+	return s.on(ctx, org, id, "delete a task", func(t onTask) error {
+		if err := t.hold(ctx, false); err != nil {
+			return err
+		}
+		cur, err := t.in(ctx, by.ID, true)
+		if err != nil {
+			return err
+		}
+		if err := cur.MayDelete(by); err != nil {
+			return err
+		}
+		return pgxerr.Classify(t.q.DeleteTask(ctx, db.DeleteTaskParams{OrgGrn: t.org(), ID: t.id()}), "delete a task", nil, nil)
+	})
 }

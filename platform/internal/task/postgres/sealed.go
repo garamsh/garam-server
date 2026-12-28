@@ -47,6 +47,9 @@ type (
 		Kind  rules.ButtonKind `json:"kind"`
 		Note  string           `json:"note,omitempty"`
 	}
+	commentSaid struct {
+		Body string `json:"body"`
+	}
 	answerSaid struct {
 		Button *int   `json:"button,omitempty"`
 		Words  string `json:"words,omitempty"`

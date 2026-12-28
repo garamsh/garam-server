@@ -28,4 +28,17 @@ type Repository interface {
 	// the one before the move after names, or from the latest where after
 	// is empty.
 	Moves(ctx context.Context, org grn.GRN, viewer, id, after string, max int) ([]Moved, error)
+	Edit(ctx context.Context, org grn.GRN, by Actor, id string, e Edit) (State, error)
+	Delete(ctx context.Context, org grn.GRN, by Actor, id string) error
+	Link(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)
+	Unlink(ctx context.Context, org grn.GRN, by Actor, id string, link Link, version int64) (State, error)
+	SetReaders(ctx context.Context, org grn.GRN, by Actor, id string, readers []string, version int64) (State, error)
+	// Comment adds a comment under an ID its writer draws. The same one
+	// sent again by its writer answers the comment there is.
+	Comment(ctx context.Context, org grn.GRN, by Actor, id, comment, body string) (Comment, error)
+	// Comments answers at most max comments of the task, the first first,
+	// from the one after the comment after names.
+	Comments(ctx context.Context, org grn.GRN, viewer, id, after string, max int) ([]Comment, error)
+	ChangeComment(ctx context.Context, org grn.GRN, by Actor, id, comment, body string) (Comment, error)
+	DeleteComment(ctx context.Context, org grn.GRN, by Actor, id, comment string) error
 }

@@ -70,3 +70,15 @@ func TestMake_ABotBringsSomebodyInOnlyWhereItMayMessageThem(t *testing.T) {
 		require.NoError(t, err, "itself and its owner are no news")
 	}
 }
+
+func TestCheckComment_ABotMentionsAnotherThanAPartyOnlyWhereItMayMessageThem(t *testing.T) {
+	quiet := task.Actor{ID: "grn:o/iam/bot/mine", Bot: true, Owner: ada.ID}
+	s := task.State{
+		Record: task.Record{Head: task.Head{Task: rules.Task{Status: rules.StatusPlanned, Assignee: quiet.ID, RequestedBy: ada.ID}}},
+		People: []string{ada.ID, quiet.ID, bob.ID},
+	}
+	asked := "[@Bob](person:" + bob.ID + ")"
+	assert.ErrorIs(t, s.CheckComment(quiet, asked), task.ErrMessage)
+	assert.NoError(t, s.CheckComment(quiet, "[@Ada](person:"+ada.ID+")"))
+	assert.NoError(t, s.CheckComment(hand, asked))
+}
