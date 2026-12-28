@@ -11,8 +11,8 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/skill"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -144,9 +144,9 @@ func (q *queries) skillVersion(ctx context.Context, org grn.GRN, page pgtype.UUI
 	}
 	at := rowOf(row.Version)
 	held, err := q.open(ctx, ofOrg(org), uuidString(page), row.KeyVersion,
-		value{at: seal.Place{Column: colSkillName, Row: at}, sealed: row.Name},
-		value{at: seal.Place{Column: colSkillSummary, Row: at}, sealed: row.Summary},
-		value{at: seal.Place{Column: colSkillBody, Row: at}, sealed: row.Body})
+		value{at: seal.Place{Column: skill.ColumnVersionName, Row: at}, sealed: row.Name},
+		value{at: seal.Place{Column: skill.ColumnVersionSummary, Row: at}, sealed: row.Summary},
+		value{at: seal.Place{Column: skill.ColumnVersionBody, Row: at}, sealed: row.Body})
 	v := skill.Version{
 		Number: int(row.Version), PageVersion: int(row.PageVersion),
 		By: row.AppliedBy, At: row.AppliedAt.Time,
@@ -280,13 +280,13 @@ func keepSkillVersion(ctx context.Context, q *queries, org grn.GRN, put db.PutSk
 	}
 	version.PageID, version.Version, version.OrgGrn, version.KeyVersion = put.PageID, put.Version, put.OrgGrn, page.Version()
 	at := rowOf(put.Version)
-	if version.Name, err = page.SealText(seal.Place{Column: colSkillName, Row: at}, text.Name); err != nil {
+	if version.Name, err = page.SealText(seal.Place{Column: skill.ColumnVersionName, Row: at}, text.Name); err != nil {
 		return err
 	}
-	if version.Summary, err = page.SealText(seal.Place{Column: colSkillSummary, Row: at}, text.Summary); err != nil {
+	if version.Summary, err = page.SealText(seal.Place{Column: skill.ColumnVersionSummary, Row: at}, text.Summary); err != nil {
 		return err
 	}
-	if version.Body, err = page.SealText(seal.Place{Column: colSkillBody, Row: at}, text.Body); err != nil {
+	if version.Body, err = page.SealText(seal.Place{Column: skill.ColumnVersionBody, Row: at}, text.Body); err != nil {
 		return err
 	}
 	if err := pgxerr.Classify(q.PutSkill(ctx, put), "keep the skill", nil, nil); err != nil {

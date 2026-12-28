@@ -12,7 +12,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botrecord"
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	"github.com/garamsh/garam-server/platform/internal/botwork/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/grn"
 )
 

@@ -17,7 +17,7 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/ca"
 	"github.com/garamsh/garam-server/platform/internal/cli"
-	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 )
 
@@ -161,7 +161,7 @@ func TestCoworkCheck_HoldsAndWaitsForNoRow(t *testing.T) {
 	require.NoError(t, err)
 	got, err := w.store.Check(ctx)
 	require.NoError(t, err)
-	i := slices.IndexFunc(got, func(s documentpg.TableState) bool { return s.Table == "cowork_nodes" })
+	i := slices.IndexFunc(got, func(s sealpg.TableState) bool { return s.Table == "cowork_nodes" })
 	require.GreaterOrEqual(t, i, 0)
 	assert.Positive(t, got[i].Rows)
 	assert.Zero(t, got[i].Unopened)

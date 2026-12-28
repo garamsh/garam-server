@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"strconv"
 	"time"
 
@@ -14,8 +13,9 @@ import (
 
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
+	sealpg "github.com/garamsh/garam-server/platform/internal/seal/postgres"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -61,10 +61,6 @@ const (
 	colCopyName   = "cowork_copies.name"
 	colCopyBody   = "cowork_copies.body"
 
-	colSkillName    = "org_skill_versions.name"
-	colSkillSummary = "org_skill_versions.summary"
-	colSkillBody    = "org_skill_versions.body"
-
 	colDraftKey = "cowork_draft_keys.draft_key"
 
 	colMoveSaid     = "cowork_task_moves.said"
@@ -79,8 +75,6 @@ var (
 	// errMissing is a row whose key version says it is sealed and whose
 	// sealed column holds nothing.
 	errMissing = errorx.New(errorx.KindDataLoss, "cowork: a sealed value is missing")
-	// errNoKey is a row sealed under a version its owner no longer has.
-	errNoKey = errorx.New(errorx.KindDataLoss, "cowork: the space key a value is sealed under is gone")
 )
 
 // queries are the store's statements, with the keys that seal and open
@@ -90,19 +84,11 @@ type queries struct {
 	*db.Queries
 	// t is the operation's transaction, nil outside one.
 	t    pgx.Tx
-	keys *seal.Keyring
-	// wrapped are the space keys read so far, and last the page opened
-	// last, whose columns come one after another.
-	wrapped map[seal.Owner]map[int32]string
-	last    *seal.Page
-	lastOf  seal.Owner
-	// writes are the keys this transaction holds to write under.
-	writes map[seal.Owner]seal.SpaceKey
-	// fetched are the keys fetched for a transaction before it began,
-	// nil outside one, and missing those it turned out to need beside
-	// them (Store.transact).
-	fetched map[keyNeed]fetchedKey
-	missing []keyNeed
+	keys *sealpg.Keys
+	// last is the page opened last, whose columns come one after
+	// another.
+	last   *seal.Page
+	lastOf seal.Owner
 	// errand is the run what is written is made in, nil for every other.
 	errand *document.ErrandWord
 }
@@ -115,126 +101,16 @@ func (q *queries) onErrand() pgtype.UUID {
 	return mustID(q.errand.ID)
 }
 
-// keyNeed is a space key to have the root key open, or to have made
-// where its version is 0.
-type keyNeed struct {
-	owner   seal.Owner
-	version int32
-	wrapped string
-}
-
-// fetchedKey is what the root key answered, for a key made the error
-// alone.
-type fetchedKey struct {
-	key seal.SpaceKey
-	err error
-}
-
-// errNotFetched ends a run of a transaction that needs a key fetched.
-var errNotFetched = errorx.New(errorx.KindInternal, "cowork: a space key is not fetched yet")
-
-// fetch has the root key open or wrap what need names, outside a
-// transaction.
-func (q *queries) fetch(ctx context.Context, need keyNeed) fetchedKey {
-	if need.version == 0 {
-		return fetchedKey{err: q.makeSpaceKey(ctx, need.owner, 1)}
-	}
-	key, err := q.keys.Open(ctx, need.owner, need.version, need.wrapped)
-	return fetchedKey{key: key, err: err}
-}
-
-// obtain answers what need names: from memory, from what was fetched
-// for the transaction, or, outside one, from the root key.
-func (q *queries) obtain(ctx context.Context, need keyNeed) (seal.SpaceKey, error) {
-	if key, ok := q.keys.Opened(need.owner, need.version, need.wrapped); ok {
-		return key, nil
-	}
-	got, ok := q.fetched[need]
-	switch {
-	case ok:
-	case q.fetched == nil:
-		got = q.fetch(ctx, need)
-	default:
-		q.missing = append(q.missing, need)
-		return seal.SpaceKey{}, errNotFetched
-	}
-	return got.key, got.err
-}
-
-func newQueries(q *db.Queries, keys *seal.Keyring) *queries {
-	return &queries{Queries: q, keys: keys, wrapped: map[seal.Owner]map[int32]string{}, writes: map[seal.Owner]seal.SpaceKey{}}
+func newQueries(q *db.Queries, keys *sealpg.Keys) *queries {
+	return &queries{Queries: q, keys: keys}
 }
 
 func ofOrg(org grn.GRN) seal.Owner     { return seal.Owner{GRN: org.String()} }
 func ofPerson(owner string) seal.Owner { return seal.Owner{GRN: owner, Person: true} }
 
-// spaceKey answers a version of owner's key.
-func (q *queries) spaceKey(ctx context.Context, owner seal.Owner, version int32) (seal.SpaceKey, error) {
-	wrapped, ok := q.wrapped[owner][version]
-	if !ok {
-		rows, err := q.ListSpaceKeys(ctx, owner.GRN)
-		if err != nil {
-			return seal.SpaceKey{}, pgxerr.Classify(err, "read the space keys", nil, nil)
-		}
-		held := make(map[int32]string, len(rows))
-		for _, r := range rows {
-			held[r.Version] = r.Wrapped
-		}
-		q.wrapped[owner] = held
-		if wrapped, ok = held[version]; !ok {
-			return seal.SpaceKey{}, errNoKey
-		}
-	}
-	return q.obtain(ctx, keyNeed{owner, version, wrapped})
-}
-
-// writeKey answers the key owner's writes seal under, the latest
-// version, made where the owner has none. The transaction holds its
-// row, so the version is not deleted before what it sealed is
-// committed.
-func (q *queries) writeKey(ctx context.Context, owner seal.Owner) (seal.SpaceKey, error) {
-	if key, ok := q.writes[owner]; ok {
-		return key, nil
-	}
-	row, err := q.LockSpaceKey(ctx, owner.GRN)
-	if errors.Is(err, pgx.ErrNoRows) {
-		if _, err := q.obtain(ctx, keyNeed{owner: owner}); err != nil {
-			return seal.SpaceKey{}, err
-		}
-		// Another process may have made it first; its key is the one.
-		row, err = q.LockSpaceKey(ctx, owner.GRN)
-	}
-	if err != nil {
-		return seal.SpaceKey{}, pgxerr.Classify(err, "read the space key", nil, nil)
-	}
-	key, err := q.obtain(ctx, keyNeed{owner, row.Version, row.Wrapped})
-	if err != nil {
-		return seal.SpaceKey{}, err
-	}
-	q.writes[owner] = key
-	return key, nil
-}
-
-// makeSpaceKey makes a version of owner's key, unless there is one.
-func (q *queries) makeSpaceKey(ctx context.Context, owner seal.Owner, version int32) error {
-	wrapped, err := q.keys.New(ctx, owner, version)
-	if err != nil {
-		return err
-	}
-	name := pgtype.Text{String: owner.GRN, Valid: true}
-	p := db.InsertSpaceKeyParams{Version: version, Wrapped: wrapped}
-	if owner.Person {
-		p.UserGrn = name
-	} else {
-		p.OrgGrn = name
-	}
-	_, err = q.InsertSpaceKey(ctx, p)
-	return pgxerr.Classify(err, "keep a space key", nil, nil)
-}
-
 // writePage answers the page id of owner to seal under.
 func (q *queries) writePage(ctx context.Context, owner seal.Owner, id string) (*seal.Page, error) {
-	key, err := q.writeKey(ctx, owner)
+	key, err := q.keys.Write(ctx, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +136,7 @@ func (q *queries) open(ctx context.Context, owner seal.Owner, id string, version
 		return out, nil
 	}
 	if q.last == nil || q.last.ID() != id || q.last.Version() != version || q.lastOf != owner {
-		key, err := q.spaceKey(ctx, owner, version)
+		key, err := q.keys.Version(ctx, owner, version)
 		if err != nil {
 			return nil, err
 		}
@@ -671,7 +547,7 @@ func (q *queries) bodyBefore(ctx context.Context, org grn.GRN, id pgtype.UUID, r
 // insertChange keeps one change that made next's version, in the
 // transaction that kept it.
 func (q *queries) insertChange(ctx context.Context, org grn.GRN, next document.Node, why document.Cause, was document.Was, rev int64) error {
-	key, err := q.writeKey(ctx, ofOrg(org))
+	key, err := q.keys.Write(ctx, ofOrg(org))
 	if err != nil {
 		return err
 	}

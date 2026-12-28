@@ -17,7 +17,7 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/botwork"
 	botworkpg "github.com/garamsh/garam-server/platform/internal/botwork/postgres"
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	userpg "github.com/garamsh/garam-server/platform/internal/user/postgres"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"

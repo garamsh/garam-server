@@ -148,8 +148,11 @@ func TestCoworkSealing_EveryColumnThatCanHoldTextIsSealedOrNamedReadable(t *test
 func TestCoworkSealing_GoesOverEveryTableWithASealedColumn(t *testing.T) {
 	ctx := context.Background()
 	p := pool(t)
+	// A column sealed in place has its key's version beside it.
 	rows, err := p.Query(ctx, `SELECT DISTINCT table_name::text FROM information_schema.columns
-		WHERE table_schema = 'public' AND column_name LIKE '%\_sealed'`)
+			JOIN information_schema.tables USING (table_schema, table_name)
+		WHERE table_type = 'BASE TABLE' AND table_schema = 'public'
+		  AND (column_name LIKE '%\_sealed' OR column_name = 'key_version')`)
 	require.NoError(t, err)
 	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)

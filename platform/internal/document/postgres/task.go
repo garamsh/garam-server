@@ -15,8 +15,8 @@ import (
 	"github.com/garamsh/garam-server/platform/internal/contact"
 	"github.com/garamsh/garam-server/platform/internal/document"
 	"github.com/garamsh/garam-server/platform/internal/document/postgres/db"
-	"github.com/garamsh/garam-server/platform/internal/document/seal"
 	"github.com/garamsh/garam-server/platform/internal/pgxerr"
+	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam/lib/cowork"
 	"github.com/garamsh/garam/lib/errorx"
 	"github.com/garamsh/garam/lib/grn"
@@ -55,7 +55,7 @@ func (q *queries) sealSaid(ctx context.Context, org grn.GRN, page pgtype.UUID, c
 	if err != nil {
 		return 0, nil, err
 	}
-	key, err := q.writeKey(ctx, ofOrg(org))
+	key, err := q.keys.Write(ctx, ofOrg(org))
 	if err != nil {
 		return 0, nil, err
 	}
@@ -639,7 +639,7 @@ func (s *Store) AnswerQuestion(ctx context.Context, org grn.GRN, who, id, questi
 			if button != nil {
 				said = a.Question.Buttons[*button].Label
 			}
-			if err := s.answered(ctx, q.t, spaceKeys{q}, org, who, a.ID, said); err != nil {
+			if err := s.answered(ctx, q.t, q.keys, org, who, a.ID, said); err != nil {
 				return err
 			}
 		}
