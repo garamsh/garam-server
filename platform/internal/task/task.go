@@ -1,6 +1,7 @@
 package task
 
 import (
+	"slices"
 	"strconv"
 	"time"
 
@@ -36,6 +37,9 @@ var (
 	// question back nor read its answer.
 	ErrOwnerQuestion = errorx.NewWithCode(errorx.KindInvalidArgument, "task.question",
 		"a task a bot gives for somebody else carries no question", nil)
+	// ErrMoving is an organization whose tasks are being moved here.
+	ErrMoving = errorx.NewWithCode(errorx.KindUnavailable, "cowork.tasks_moving",
+		"the organization's tasks are being moved", nil)
 	// errUnreadable is a write to a task that does not open.
 	errUnreadable = errorx.New(errorx.KindDataLoss, "task: the task does not open")
 )
@@ -193,23 +197,28 @@ type Actor struct {
 	Owner string
 	// Messages is that the policy service lets a bot message people.
 	Messages bool
+	// Admit counts one a bot brings in against its hourly bound, and
+	// refuses the one past it. Nil counts nothing.
+	Admit func() error
 }
 
 // orgRun reports whether a is a bot its organization runs.
 func (a Actor) orgRun() bool { return a.Bot && a.Owner == "" }
 
 // mayBring refuses a bot that names who, somebody people does not hold,
-// without the right to message them. Its owner and itself are no news.
+// without the right to message them or past its hourly bound. Its owner
+// and itself are no news.
 func (a Actor) mayBring(who string, people []string) error {
-	if !a.Bot || a.Messages || who == a.ID || who == a.Owner {
+	if !a.Bot || who == a.ID || who == a.Owner || slices.Contains(people, who) {
 		return nil
 	}
-	for _, p := range people {
-		if p == who {
-			return nil
-		}
+	if !a.Messages {
+		return ErrMessage
 	}
-	return ErrMessage
+	if a.Admit != nil {
+		return a.Admit()
+	}
+	return nil
 }
 
 // The parts of a task a write changes, as its change row names them

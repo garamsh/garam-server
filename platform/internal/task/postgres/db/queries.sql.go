@@ -962,6 +962,17 @@ func (q *Queries) TaskPeople(ctx context.Context, arg TaskPeopleParams) ([]TaskP
 	return items, nil
 }
 
+const tasksMoved = `-- name: TasksMoved :one
+SELECT moved_at IS NOT NULL FROM task_moving WHERE org_grn = $1
+`
+
+func (q *Queries) TasksMoved(ctx context.Context, orgGrn string) (any, error) {
+	row := q.db.QueryRow(ctx, tasksMoved, orgGrn)
+	var column_1 any
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const updateComment = `-- name: UpdateComment :exec
 UPDATE task_comments SET said = $1, key_version = $2, edited_at = now()
 WHERE org_grn = $3 AND task_id = $4 AND id = $5

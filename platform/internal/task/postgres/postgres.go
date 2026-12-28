@@ -895,3 +895,19 @@ func (s *Store) Delete(ctx context.Context, org grn.GRN, by task.Actor, id strin
 		return pgxerr.Classify(t.q.DeleteTask(ctx, db.DeleteTaskParams{OrgGrn: t.org(), ID: t.id()}), "delete a task", nil, nil)
 	})
 }
+
+// Open implements task.Repository.
+func (s *Store) Open(ctx context.Context, org grn.GRN) error {
+	return s.keys.WithPages(ctx, "read whether tasks are moved", func(tx pgx.Tx, _ seal.PageKeys) error {
+		moved, err := db.New(tx).TasksMoved(ctx, org.String())
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return task.ErrNotFound
+		case err != nil:
+			return pgxerr.Classify(err, "read whether tasks are moved", nil, nil)
+		case moved != true:
+			return task.ErrMoving
+		}
+		return nil
+	})
+}
