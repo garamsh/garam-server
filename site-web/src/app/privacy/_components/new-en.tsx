@@ -36,10 +36,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
       <p>
         garam is run by garam (가람), a sole proprietorship in Korea. This page
         says what garam keeps about you, why, and how it is deleted. It covers
-        garam.sh, the console, the chat screen and garam&rsquo;s server. garam
-        keeps only what its purposes need. garam is for people aged 14 and over.
-        Signing up asks you to confirm that you are, and does not ask your date
-        of birth.
+        garam.sh, the console and garam&rsquo;s server. garam keeps only what
+        its purposes need. garam is for people aged 14 and over. Signing up asks
+        you to confirm that you are, and does not ask your date of birth.
       </p>
 
       <Part title="What garam keeps, why, and on what basis">
@@ -74,13 +73,13 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
           </li>
           <li>To send mail: what is listed under Email.</li>
           <li>
-            To let your PC, phone and browser talk with each other, if you use
-            it: each device&rsquo;s name, kind and public keys; your list of
-            devices and its approvals, as your devices signed them; which device
-            sends to which, when and how much; what they send, encrypted on the
-            sending device, and garam&rsquo;s server has no key that opens it;
-            when a device was last connected; and, where a phone app asks for
-            notices, its push token and language.
+            To let your PC and phone talk with each other, if you use it: each
+            device&rsquo;s name, kind and public keys; your list of devices and
+            its approvals, as your devices signed them; which device sends to
+            which, when and how much; what they send, encrypted on the sending
+            device, and garam&rsquo;s server has no key that opens it; when a
+            device was last connected; and, where a phone app asks for notices,
+            its push token and language.
           </li>
         </List>
         <p>
@@ -209,9 +208,9 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
             are kept 90 days.
           </li>
           <li>
-            Sign-ins: on the web and the chat screen, 7 days from signing in. In
-            the desktop and phone apps, until unused for 90 days; on the command
-            line, for 30 days.
+            Sign-ins: on the web, 7 days from signing in. In the desktop and
+            phone apps, until unused for 90 days; on the command line, for 30
+            days.
           </li>
           <li>
             A confirmation code request, with its address hash and IP address:
@@ -532,16 +531,6 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
               "Fills in the email address you signed in with, and mails changes to it",
               "10 minutes",
             ],
-            [
-              "__Host-garam_chat",
-              "Keeps you signed in to the chat screen",
-              "7 days at most",
-            ],
-            [
-              "__Host-garam_chat_flow",
-              "Finishes one sign-in to the chat screen",
-              "10 minutes",
-            ],
             ["garam_preview", "Shows a preview of a bot\u2019s work", "1 hour"],
             ["garam_org", "The organization you opened last", "1 year"],
             ["garam-locale", "The language you chose", "1 year"],
@@ -561,10 +550,7 @@ export function NewPrivacy({ at }: { at: "" | "/upcoming" }) {
         <p>
           You can block or delete cookies in your browser&rsquo;s settings.
           Without them you cannot stay signed in. The console also keeps screen
-          settings and unsent writing in your browser&rsquo;s own storage. The
-          chat screen keeps this browser&rsquo;s keys, a copy of your device
-          list and a count of wrong numbers typed there; signing out in this
-          browser deletes them.
+          settings and unsent writing in your browser&rsquo;s own storage.
         </p>
         <p>
           The phone app keeps your sign-in details and the key they are bound to
