@@ -483,3 +483,59 @@
     padding: 6px 28px 24px;
   }
 }
+
+/*
+ * The title, its actions and its tabs, which the pages draw with the
+ * app's parts, take the console's sizes inside the frame.
+ */
+:root:has([data-console-frame]) {
+  --primary: var(--console-act);
+  --primary-foreground: oklch(1 0 0);
+}
+
+:root.dark:has([data-console-frame]) {
+  --primary-foreground: oklch(0.16 0 0);
+}
+
+@media (min-width: 48rem) {
+  [data-console-root]:has([data-console-frame])
+    :is(
+      [data-page-head],
+      #main :has(> h1.screen-title):not([data-page-head] *)
+    ) {
+    align-items: center;
+    min-height: 34px;
+  }
+  [data-console-root]:has([data-console-frame])
+    :is([data-page-head], #main :has(> h1.screen-title):not([data-page-head] *))
+    button {
+    height: 32px;
+    border-radius: 5px;
+    font-size: 13.5px;
+    font-weight: 550;
+  }
+  [data-console-root]:has([data-console-frame])
+    :is([data-page-head], #main :has(> h1.screen-title):not([data-page-head] *))
+    + * {
+    margin-top: -22px;
+  }
+  [data-console-root]:has([data-console-frame]) [data-page-tabs] {
+    gap: 22px;
+  }
+  [data-console-root]:has([data-console-frame]) [data-page-tabs] a {
+    height: 34px;
+    gap: 5px;
+  }
+  [data-console-root]:has([data-console-frame]) [data-page-tabs] a span {
+    font-size: 13px;
+  }
+  [data-console-root]:has([data-console-frame])
+    [data-page-tabs]
+    a[aria-current="page"] {
+    border-color: var(--console-act);
+    color: var(--console-link);
+  }
+  [data-console-root]:has([data-console-frame]) [data-page-tabs] + * {
+    margin-top: -20px;
+  }
+}

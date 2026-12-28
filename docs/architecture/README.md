@@ -2271,8 +2271,8 @@ ADRs:
   `Accept-Language`, then English, and words its screens from one
   catalogue of English and Korean keys in the desktop's style; the
   account menu sets the cookie; the registered-bot screens are the first
-  words in it; accepted, built in part (#2779; the rest of the console
-  is #2793)
+  words in it; accepted, amended by 0474, built in part (#2779; the rest
+  of the console is #2793)
 - [0257](./adr/0257-an-organization-asks-a-member-to-create-a-bot-and-an-acceptance-creates-it-as-the-organizations-own-agent.md)
   — an organization asks a member to create a bot with a SOUL it
   writes once; the member reads it and accepts or refuses; accepting
@@ -3421,7 +3421,7 @@ ADRs:
   — the screens that manage an organization are the garam console, a
   menu apart from the work app's, offered to whoever manages it;
   supersedes in part garam ADR-0427 (decision 1, the web) and amends
-  0387 decision 6; accepted, built
+  0387 decision 6; accepted, amended by 0474, built
 - [0467](./adr/0467-a-task-and-the-inbox-are-rows-of-the-base-sealed-of-their-own-each-table-has-one-owner-and-an-organizations-tasks-are-moved-once-with-the-pages-left-as-they-are.md)
   — garam's side of garam ADR-0475: every table has one owner in a list
   a test reads, and a service imports the base and never the other way;
@@ -3470,3 +3470,8 @@ ADRs:
   from its line; `listAccessLog` merges it with the policy service's
   writes and denials, by who, kind, result and period; supersedes 0471;
   amends 0201, 0241, 0382, 0392, 0393 and 0436; accepted, not built
+- [0474](./adr/0474-the-garam-console-has-a-frame-of-its-own-and-is-in-english-until-a-person-chooses.md)
+  — a console screen is drawn in a frame of its own, with a bar, a menu
+  in three groups and a breadcrumb, and no way back to the app; it is in
+  English until the person chooses, whatever the browser says; amends
+  0256 and 0466; accepted, built

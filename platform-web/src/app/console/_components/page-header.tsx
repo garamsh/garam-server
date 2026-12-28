@@ -25,7 +25,10 @@ export function PageHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+    <div
+      data-page-head=""
+      className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3"
+    >
       <div
         className={`flex min-w-0 flex-col gap-1${actionsStay ? " sm:flex-1" : ""}`}
       >

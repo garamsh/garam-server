@@ -23,7 +23,7 @@ export function MembersTabs({
   }[];
 }) {
   return (
-    <nav aria-label={label} className="-mt-4 flex gap-8 border-b">
+    <nav aria-label={label} data-page-tabs="" className="-mt-4 flex gap-8 border-b">
       {tabs.map((tab) => (
         <Link
           key={tab.value}
