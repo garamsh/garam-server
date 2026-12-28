@@ -74,7 +74,11 @@ func baseTables() []Table {
 		// An organization's tasks, which were never in plaintext.
 		{
 			Name: "tasks", From: "tasks t", Lock: "t", Stays: true,
-			Owner: "t.org_grn", Page: "t.id", Key: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id::text",
+			Owner: "t.org_grn", Page: "t.id", Sub: "0", Row: "t.org_grn || ' ' || t.id",
+			// An ID is one organization's name for a task, so a row is
+			// told by both.
+			Key: "t.org_grn || ' ' || t.id", TextKey: true, NeverPlain: true,
+			Match:   "(t.org_grn, t.id) = (split_part($1, ' ', 1), split_part($1, ' ', 2))",
 			Columns: []Column{{"head", task.ColumnHead, AsGiven}, {"text", task.ColumnText, AsGiven}}, Scope: &seal.Tasks,
 		},
 		ofTask("task_moves", "t.id", task.ColumnMove),
@@ -106,7 +110,7 @@ func baseTables() []Table {
 // each row, told by key, is sealed under its task's key.
 func ofTask(name, key, bound string) Table {
 	return Table{
-		Name: name, From: name + " t", Lock: "t", Stays: true,
+		Name: name, From: name + " t", Lock: "t", Stays: true, NeverPlain: true,
 		Owner: "t.org_grn", Page: "t.task_id", Key: key, Sub: "0", Row: "t.org_grn || ' ' || " + key + "::text",
 		Columns: []Column{{"said", bound, AsGiven}}, Scope: &seal.Tasks,
 	}

@@ -102,7 +102,7 @@ func (s *Passes) Check(ctx context.Context) ([]TableState, error) {
 				}
 				out = append(out, state)
 			}
-			if !t.Stays {
+			if !t.Stays && !t.NeverPlain {
 				var plain int64
 				if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE t.key_version = 0`, t.From)).Scan(&plain); err != nil {
 					return pgxerr.Classify(err, "count the rows of "+t.Name, nil, nil)
@@ -130,7 +130,7 @@ func (s *Passes) Check(ctx context.Context) ([]TableState, error) {
 
 // opened counts the rows of t under k that open.
 func (t Table) opened(ctx context.Context, tx pgx.Tx, keys *Keys, k SpaceKey) (int64, error) {
-	n, after := int64(0), firstRow
+	n, after := int64(0), t.first()
 	for {
 		rows, err := t.read(ctx, tx, k.owner, k.Version, after, false)
 		if err != nil {

@@ -66,14 +66,16 @@ var sealedTables = []string{
 	"org_skill_versions", "cowork_draft_keys",
 	"org_messages", "org_chat_settings", "messages", "registered_bot_mail", "bot_seat_mail",
 	"team_mail", "org_mail",
+	"tasks", "task_moves", "task_questions", "task_answers", "task_comments",
 }
 
 // plainTables are those of sealedTables whose rows an unsealing writes
-// back: a file in the store, a skill's version and a draft key are never
-// in plaintext.
+// back: a file in the store, a skill's version, a draft key and what a
+// task keeps are never in plaintext.
 func plainTables() []string {
 	return slices.DeleteFunc(slices.Clone(sealedTables), func(table string) bool {
-		return table == "cowork_blobs" || table == "org_skill_versions" || table == "cowork_draft_keys"
+		return table == "cowork_blobs" || table == "org_skill_versions" || table == "cowork_draft_keys" ||
+			slices.Contains(taskTables, table)
 	})
 }
 
@@ -123,6 +125,7 @@ func newSealedWorld(t *testing.T, name string) sealedWorld {
 	w.files = filesIn(memory.New())
 	w.store = documentpg.New(w.pool, engine, spaceKeys(t)).WithFiles(w.files)
 	w.keeper = registration.NewBotGRN(w.org, "keeper")
+	keepTask(t, w.registrationWorld)
 	ada, bob := w.owner.String(), w.sender.String()
 	loa := grnOf("bot", name+"-loa").String()
 
@@ -976,7 +979,7 @@ func TestCoworkCommand_ShowsRotatesRewrapsAndUnsealsAsADeploymentDoes(t *testing
 
 	out, err = run("unseal")
 	require.NoError(t, err)
-	assert.Equal(t, "every cowork row but those of files in the store is in plaintext\n", out)
+	assert.Equal(t, "every cowork row but those of files in the store is in plaintext; tasks have no plaintext form and are left sealed\n", out)
 	for _, table := range plainTables() {
 		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table+` WHERE key_version > 0`), table)
 	}

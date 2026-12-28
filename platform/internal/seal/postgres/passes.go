@@ -63,7 +63,7 @@ var errUnsealing = errorx.New(errorx.KindFailedPrecondition, "cowork: the rows a
 // is; an error is the owner's keys', or stops every owner's rows. It
 // answers how many rows it wrote.
 func (s *Passes) rewrite(ctx context.Context, t Table, owner seal.Owner, version int32, plain bool) (int, error) {
-	written, after, full := 0, firstRow, true
+	written, after, full := 0, t.first(), true
 	for full {
 		batch := 0
 		err := s.space.Transact(ctx, "seal "+t.Name, func(tx pgx.Tx, keys *Keys) error {
@@ -95,7 +95,7 @@ func (s *Passes) rewrite(ctx context.Context, t Table, owner seal.Owner, version
 			if err != nil {
 				return err
 			}
-			resized := map[pgtype.UUID]bool{}
+			resized := map[string]bool{}
 			for _, r := range rows {
 				values, err := t.open(ctx, keys, owner, r)
 				if errorx.IsKind(err, errorx.KindDataLoss) {
@@ -112,7 +112,11 @@ func (s *Passes) rewrite(ctx context.Context, t Table, owner seal.Owner, version
 				resized[r.page] = true
 			}
 			if t.Resize != nil {
-				for id := range resized {
+				for page := range resized {
+					var id pgtype.UUID
+					if err := id.Scan(page); err != nil {
+						return errorx.Wrap(err, "read the page to resize")
+					}
 					if err := t.Resize(ctx, tx, id); err != nil {
 						return err
 					}
@@ -141,7 +145,7 @@ func (t Table) write(ctx context.Context, tx pgx.Tx, key seal.SpaceKey, r sealed
 			args = append(args, v)
 		}
 	} else {
-		page, err := t.keyOf(key, uuidString(r.page))
+		page, err := t.keyOf(key, r.page)
 		if err != nil {
 			return err
 		}
@@ -261,6 +265,9 @@ func (s *Passes) Seal(ctx context.Context) error {
 		}
 	}
 	for _, t := range s.tables {
+		if t.NeverPlain {
+			continue
+		}
 		by, err := s.owners(ctx, t, "= 0")
 		if err != nil {
 			return err

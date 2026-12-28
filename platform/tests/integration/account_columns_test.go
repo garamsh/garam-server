@@ -340,12 +340,13 @@ store_orders: maker_org_grn product_name for_kind state deleted_maker
 team_mail: id org_grn team_grn direction in_reply_to received via_grn
 webhooks: automation
 user_photos: id
-task_answers: org_grn
-task_changes: org_grn via parts
-task_comments: org_grn
-task_links: service link_id
-task_moves: org_grn
+task_answers: org_grn task_id
+task_changes: org_grn task_id via parts
+task_comments: org_grn task_id
+task_links: org_grn task_id service target locator
+task_moves: org_grn task_id
 task_moving: org_grn
-task_questions: org_grn
-tasks: org_grn
+task_people: org_grn task_id
+task_questions: org_grn task_id
+tasks: id org_grn
 `

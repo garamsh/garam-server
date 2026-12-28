@@ -88,6 +88,8 @@ type Table struct {
 	Person      bool
 	// Key and Sub tell a row, and Row is what its values are bound to.
 	Key, Sub, Row string
+	// TextKey is that Key and Page are text and not UUIDs.
+	TextKey bool
 	// Match finds the row whose key is $1 by the table's own index, where
 	// the key is not the column as it stands.
 	Match   string
@@ -106,6 +108,9 @@ type Table struct {
 	// Stays is that a row is never in plaintext: Unseal leaves it, and
 	// the server before the sealing reads no file of the store.
 	Stays bool
+	// NeverPlain is that the schema refuses a plaintext row, so none is
+	// looked for.
+	NeverPlain bool
 	// Message is that its rows are what people and bots write to one
 	// another, which UnsealMessages takes alone.
 	Message bool
@@ -153,7 +158,7 @@ func (t Table) keyOf(key seal.SpaceKey, page string) (*seal.Page, error) {
 // sealedRow is one row of a table as a batch reads it, its values plain
 // at version 0 and sealed past it.
 type sealedRow struct {
-	key, page pgtype.UUID
+	key, page string
 	sub       int64
 	row       string
 	version   int32
@@ -180,6 +185,10 @@ func (t Table) selection(version int32, hold bool) string {
 			values[i] = fmt.Sprintf(c.Form.read, "t."+c.Name)
 		}
 	}
+	keyType := "uuid"
+	if t.TextKey {
+		keyType = "text"
+	}
 	locks := ""
 	if hold {
 		locks = " FOR NO KEY UPDATE OF " + t.Lock + " SKIP LOCKED"
@@ -189,11 +198,11 @@ func (t Table) selection(version int32, hold bool) string {
 	}
 	// The version is written out: the index over the rows at 0 serves
 	// a statement that names it.
-	return fmt.Sprintf(`SELECT %s, (%s)::bigint, %s, %s, %s FROM %s
-WHERE %s = $1 AND t.key_version = %d AND (%s, (%s)::bigint) > ($2::uuid, $3::bigint)
-ORDER BY 1, 2 LIMIT $4%s`,
+	return fmt.Sprintf(`SELECT (%s)::text, (%s)::bigint, (%s)::text, %s, %s FROM %s
+WHERE %s = $1 AND t.key_version = %d AND (%s, (%s)::bigint) > ($2::%s, $3::bigint)
+ORDER BY %s, (%s)::bigint LIMIT $4%s`,
 		t.Key, t.Sub, t.Page, t.Row, strings.Join(values, ", "), t.From,
-		t.Owner, version, t.Key, t.Sub, locks)
+		t.Owner, version, t.Key, t.Sub, keyType, t.Key, t.Sub, locks)
 }
 
 // change writes a row's values, sealed or plain at version 0, with the
@@ -266,7 +275,7 @@ func (t Table) open(ctx context.Context, keys *Keys, owner seal.Owner, r sealedR
 	if err != nil {
 		return nil, err
 	}
-	page, err := t.keyOf(key, uuidString(r.page))
+	page, err := t.keyOf(key, r.page)
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +285,7 @@ func (t Table) open(ctx context.Context, keys *Keys, owner seal.Owner, r sealedR
 		}
 		where := c.Bound
 		if t.Scope == nil {
-			where += " of page " + uuidString(r.page)
+			where += " of page " + r.page
 		}
 		if r.values[i] == nil {
 			return nil, errorx.Wrap(errMissing, where)
@@ -289,7 +298,7 @@ func (t Table) open(ctx context.Context, keys *Keys, owner seal.Owner, r sealedR
 }
 
 func (t Table) logUnopened(ctx context.Context, r sealedRow, err error) {
-	id := uuidString(r.key)
+	id := r.key
 	if t.Unnamed {
 		id = ""
 	}
@@ -299,16 +308,14 @@ func (t Table) logUnopened(ctx context.Context, r sealedRow, err error) {
 
 // cursor is the last row a batch took.
 type cursor struct {
-	key pgtype.UUID
+	key string
 	sub int64
 }
 
-// firstRow is before every row.
-var firstRow = cursor{key: pgtype.UUID{Valid: true}, sub: -1}
-
-func uuidString(u pgtype.UUID) string {
-	if !u.Valid {
-		return ""
+// first is before every row of t.
+func (t Table) first() cursor {
+	if t.TextKey {
+		return cursor{sub: -1}
 	}
-	return uuid.UUID(u.Bytes).String()
+	return cursor{key: uuid.Nil.String(), sub: -1}
 }

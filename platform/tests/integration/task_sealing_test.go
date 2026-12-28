@@ -3,14 +3,18 @@ package integration_test
 import (
 	"context"
 	"encoding/binary"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	documentpg "github.com/garamsh/garam-server/platform/internal/document/postgres"
+	"github.com/garamsh/garam-server/platform/internal/org"
 	"github.com/garamsh/garam-server/platform/internal/seal"
 	"github.com/garamsh/garam-server/platform/internal/task"
 )
@@ -29,9 +33,16 @@ const tasksMigration = 254
 // the passes read them.
 func keepTask(t *testing.T, w registrationWorld) keptTask {
 	t.Helper()
+	return keepTaskNamed(t, w, w.org.String(), "a-task_"+uuid.NewString()[:8])
+}
+
+// keepTaskNamed is keepTask in the organization org, under an ID of the
+// caller's.
+func keepTaskNamed(t *testing.T, w registrationWorld, org, id string) keptTask {
+	t.Helper()
 	ctx := context.Background()
-	org, by := w.org.String(), w.owner.String()
-	k := keptTask{uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()}
+	by := w.owner.String()
+	k := keptTask{id, uuid.NewString(), uuid.NewString(), uuid.NewString()}
 	require.NoError(t, keySpace(t, w.pool).Scoped(seal.Tasks).WithPages(ctx, "keep a task", func(tx pgx.Tx, keys seal.PageKeys) error {
 		page, err := keys.Write(ctx, seal.Owner{GRN: org}, k.id)
 		if err != nil {
@@ -58,6 +69,9 @@ func keepTask(t *testing.T, w registrationWorld) keptTask {
 				[]any{k.question, org, k.id, by, said(task.ColumnAnswer, k.question), version}},
 			{`INSERT INTO task_comments (id, org_grn, task_id, by_grn, said, key_version) VALUES ($1, $2, $3, $4, $5, $6)`,
 				[]any{k.comment, org, k.id, by, said(task.ColumnComment, k.comment), version}},
+			{`INSERT INTO task_people (org_grn, task_id, who_grn, party) VALUES ($1, $2, $3, true)`, []any{org, k.id, by}},
+			{`INSERT INTO task_links (org_grn, task_id, service, target) VALUES ($1, $2, 'cowork', $3)`, []any{org, k.id, org + "-page"}},
+			{`INSERT INTO task_moving (org_grn) VALUES ($1) ON CONFLICT DO NOTHING`, []any{org}},
 		} {
 			if _, err := tx.Exec(ctx, s.statement, s.args...); err != nil {
 				return err
@@ -125,6 +139,56 @@ func TestTaskSealing_ARowCopiedToAnotherTaskDoesNotOpen(t *testing.T) {
 	assert.Zero(t, got["task_comments"])
 }
 
+// An ID is one organization's name for a task, so two may hold the same.
+func TestTaskSealing_AnotherOrganizationsTaskOfTheSameIDIsLeftAlone(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "tasktwins")
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
+	peer := grnOf("org", "tasktwinspeer")
+	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(peer, "tasktwinspeer")))
+	keepTaskNamed(t, w, w.org.String(), "same-id")
+	keepTaskNamed(t, w, peer.String(), "same-id")
+	keys, err := store.SpaceKeys(ctx)
+	require.NoError(t, err)
+	for _, k := range keys {
+		if k.Owner == w.org.String() {
+			_, err := store.Rotate(ctx, k)
+			require.NoError(t, err)
+		}
+	}
+
+	// The key the rows stand under is kept while they do, whatever the
+	// server that would delete it knows of them.
+	_, err = w.pool.Exec(ctx, `DELETE FROM cowork_space_keys WHERE owner_grn = $1 AND version = 1`, w.org.String())
+	var refused *pgconn.PgError
+	require.ErrorAs(t, err, &refused)
+	assert.Regexp(t, `^task.*_space_key_fkey$`, refused.ConstraintName)
+
+	require.NoError(t, store.Seal(ctx))
+
+	for _, table := range taskTables {
+		for owner, version := range map[string]int{w.org.String(): 2, peer.String(): 1} {
+			assert.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM `+table+` WHERE org_grn = $1 AND key_version = $2`, owner, version),
+				"%s of %s", table, owner)
+		}
+		assert.Zero(t, unopened(t, store)[table], table)
+	}
+}
+
+func TestTaskSealing_ARowCopiedToAnotherOrganizationDoesNotOpen(t *testing.T) {
+	ctx := context.Background()
+	w := newRegistrationWorld(t, "taskabroad")
+	store := documentpg.New(w.pool, yjsEngine(t), spaceKeys(t))
+	peer := grnOf("org", "taskabroadpeer")
+	require.NoError(t, w.orgs.CreateOrg(ctx, org.NewOrganization(peer, "taskabroadpeer")))
+	keepTaskNamed(t, w, w.org.String(), "same-id")
+	keepTaskNamed(t, w, peer.String(), "same-id")
+
+	execSQL(t, w.pool, `UPDATE tasks SET head = o.head FROM tasks o WHERE o.org_grn = $1 AND tasks.org_grn = $2`, w.org.String(), peer.String())
+
+	assert.EqualValues(t, 1, unopened(t, store)["tasks"])
+}
+
 func TestTaskTables_RefuseWhatNoWriteMayKeep(t *testing.T) {
 	ctx := context.Background()
 	w := newRegistrationWorld(t, "taskrefused")
@@ -134,23 +198,50 @@ func TestTaskTables_RefuseWhatNoWriteMayKeep(t *testing.T) {
 	_, err := w.pool.Exec(ctx, change, org, k.id, 1, by, "person", nil, []string{"made"})
 	require.NoError(t, err)
 
-	refused := map[string][]any{
-		"a second row of a version": {change, org, k.id, 1, by, "person", nil, []string{"title"}},
-		"a part nobody named":       {change, org, k.id, 2, by, "person", nil, []string{"words"}},
-		"no part":                   {change, org, k.id, 2, by, "person", nil, []string{}},
-		"a writer of garam's own":   {change, org, k.id, 2, by, "garam", nil, []string{"move"}},
-		"an errand no errand wrote": {change, org, k.id, 2, by, "person", uuid.NewString(), []string{"move"}},
-		"a second answer":           {`INSERT INTO task_answers SELECT * FROM task_answers WHERE question_id = $1`, k.question},
-		"plaintext":                 {`UPDATE tasks SET head = 'a title' WHERE id = $1`, k.id},
-		"a key that is not there":   {`UPDATE task_comments SET key_version = 9, said = '\x0100000009'::bytea || said WHERE id = $1`, k.comment},
+	refused := map[string]struct {
+		constraint, statement string
+		args                  []any
+	}{
+		"a second row of a version": {"task_changes_pkey", change, []any{org, k.id, 1, by, "person", nil, []string{"title"}}},
+		"a part nobody named":       {"task_changes_parts_check", change, []any{org, k.id, 2, by, "person", nil, []string{"words"}}},
+		"no part":                   {"task_changes_parts_check", change, []any{org, k.id, 2, by, "person", nil, []string{}}},
+		"a writer of garam's own":   {"task_changes_garam_check", change, []any{org, k.id, 2, by, "garam", nil, []string{"move"}}},
+		"an errand no errand wrote": {"task_changes_errand_check", change, []any{org, k.id, 2, by, "person", uuid.NewString(), []string{"move"}}},
+		"an errand's with none":     {"task_changes_errand_check", change, []any{org, k.id, 2, by, "errand", nil, []string{"move"}}},
+		"a second answer":           {"task_answers_pkey", `INSERT INTO task_answers SELECT * FROM task_answers WHERE question_id = $1`, []any{k.question}},
+		"plaintext":                 {"tasks_sealed_check", `UPDATE tasks SET head = 'a title' WHERE id = $1`, []any{k.id}},
+		"a key that is not there": {"task_comments_space_key_fkey",
+			`UPDATE task_comments SET key_version = 9, said = '\x0100000009'::bytea || said WHERE id = $1`, []any{k.comment}},
+		"in it for no reason":  {"task_people_why_check", `UPDATE task_people SET party = false WHERE task_id = $1`, []any{k.id}},
+		"a locator in the GRN": {"task_links_target_check", `UPDATE task_links SET target = target || '#a' WHERE task_id = $1`, []any{k.id}},
 	}
-	for name, statement := range refused {
-		_, err := w.pool.Exec(ctx, statement[0].(string), statement[1:]...)
-		assert.Error(t, err, name)
+	for name, c := range refused {
+		_, err := w.pool.Exec(ctx, c.statement, c.args...)
+		var got *pgconn.PgError
+		if assert.ErrorAs(t, err, &got, name) {
+			assert.Equal(t, c.constraint, got.ConstraintName, name)
+		}
 	}
+	// Two places of one thing are two links.
+	execSQL(t, w.pool, `INSERT INTO task_links (org_grn, task_id, service, target, locator)
+		SELECT org_grn, task_id, service, target, 'b' FROM task_links WHERE task_id = $1`, k.id)
 
 	execSQL(t, w.pool, deleteOrgSQL(org))
-	for _, table := range append([]string{"task_changes"}, taskTables...) {
+	for _, table := range append([]string{"task_changes", "task_people", "task_links", "task_moving"}, taskTables...) {
 		assert.Zero(t, countRows(t, w.pool, `SELECT count(*) FROM `+table), "%s goes with the organization", table)
 	}
+}
+
+func TestTaskTables_GoingBackIsRefusedWhileATaskIsKept(t *testing.T) {
+	w := newRegistrationWorld(t, "taskback")
+	keepTask(t, w)
+	down, err := os.ReadFile(filepath.Join(migrationsDir(t), "000254_tasks.down.sql"))
+	require.NoError(t, err)
+	tx, err := w.pool.Begin(context.Background())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.Background()) }()
+
+	_, err = tx.Exec(context.Background(), string(down))
+
+	assert.ErrorContains(t, err, "1 tasks are kept here")
 }

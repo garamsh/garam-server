@@ -1043,7 +1043,8 @@ after which what they hold does not open.
 While a deployment is gone back to a release that has no
 `org_skill_versions` (before migration 000230), no space key is rotated
 either: that release seals none of its rows again, and the database
-refuses to delete the key they are under.
+refuses to delete the key they are under. The same holds of a release
+that has no `tasks` (before migration 000254).
 
 **A key that does not open.** `garam cowork status` ends its line with
 `does not open: data_loss`, and `serve api` logs `the sealing goes past
