@@ -3451,8 +3451,22 @@ ADRs:
   its token names the row, as an errand's does; two reads made for it
   answer names, roles and teams, and no other route that manages takes a
   bot's token; the owner and the bot are asked at each; each request is
-  recorded and goes after 90 days; accepted, not built
+  recorded and goes after 90 days; superseded by 0473, never built
 - [0472](./adr/0472-the-server-takes-and-answers-no-name-of-a-pc-bots-work.md)
   — no name of a PC bot's work is taken or answered; its two tables stay
   one release, sealed again and deleted as before; supersedes 0418 in
   part; accepted, built
+- [0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+  — garam's side of garam ADR-0480: the managing routes read a session
+  or a bot's delegated token by one function; who gives a role, a place
+  in a team or a permit is asked for it, with a bot's owner, and nobody
+  loosens a guardrail that is on them; for an organization's bot who
+  asked is asked too; actions that opened several things are divided,
+  and what is stored is asked as before; past 30 changes an hour a
+  person is asked; the question and the write are one step under the
+  organization's lock, and taking a right away does not wait; a secret
+  is kept 24 hours for a person to fetch; `org_changes` is one table of
+  every change, put in place in two releases, and a change is undone
+  from its line; `listAccessLog` merges it with the policy service's
+  writes and denials, by who, kind, result and period; supersedes 0471;
+  amends 0201, 0241, 0382, 0392, 0393 and 0436; accepted, not built

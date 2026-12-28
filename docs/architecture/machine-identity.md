@@ -547,12 +547,16 @@ decides the target and garam ADR-0367 the client's side.
   device asked by: it closes where the desktop's session holds none, or
   a key of the cluster's instance was withdrawn since the token was
   issued. The token's expiry alone closes no stream.
-- **Decided, not built: a token may name a bot's read of its
-  organization**
-  ([ADR-0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)),
-  a row garam keeps for one message of the owner's. It lives as long as
-  the row, ten minutes at the most, and opens two reads. No other token
-  of a bot's opens them.
+- **Decided, not built: the token opens what manages an organization**
+  ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)),
+  with the actions of the one operation it is asked for and never
+  `iam:org.delete`. The place that asks says how the turn began and
+  whether it read outside content, and the token carries it. A secret an
+  operation issues is not answered to it. An app's or operator's key, or
+  a registration token, is put in or issued only by who may do what that
+  identity holds in the organization, and one a bot put in is withdrawn
+  when the bot is switched off, its registration ends or its owner
+  leaves.
 - **An organization's bot is issued a token only for an audience that
   sends the actor**, which an app's record says ([apps.md](./apps.md)).
 - **A cluster's instance proves itself by a workload identity**, one

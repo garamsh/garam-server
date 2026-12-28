@@ -1415,12 +1415,36 @@ decides where each part is read.
 
 ## A bot on the browser-facing listener
 
-**Decided, not built: a bot's read of its organization.** A registered
-bot of a PC reads names, roles and teams by a token that names a row
-garam keeps for one message of its owner's, on two routes made for it,
-with its owner as subject and the bot as actor at each. A bot's own
-policies alone open neither
-([ADR-0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)).
+**Decided, not built: a bot manages its organization by permission
+alone**
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)).
+
+- The managing routes read their caller by one function: a person's
+  session, or a bot with its owner from a delegated token. An errand's
+  token and a registered bot's own credential are refused.
+- Every question is asked of the owner and the bot, the writes of the
+  policy service and the evidence of a role among them.
+- Who gives a role, a place in a team or project that holds one, or a
+  permit, is asked for it by role, a person as a bot. Where a permit
+  names the team, or a machine's identity holds something, it is enough
+  to be permitted that already. Who a guardrail is on, by its conditions
+  as by its names, does not loosen it but by the owner's role.
+- For an organization's bot who asked is a third the question is asked
+  of, in a chat, on a task and in an automation, for a read as for a
+  change. garam finds them by the turn or task it handed out.
+- `iam:org.invite`, `iam:policy.attach` and `iam:org.update` are divided
+  so that inviting, a member's role, suspending, removing, a team's
+  grant, a role link, connections, the trust policy and plugins are
+  given apart. A version of a policy stored before is asked as before.
+- What is the owner's (`iam:org.delete`) is asked with the permits left
+  out and takes a session alone.
+- The question and the write are one step under the organization's lock,
+  with the count of ADR-0392 decision 5. It waits for the marks of the
+  memberships it rests on and for no page's, and what takes a right away
+  waits for none.
+
+This replaces, for what manages an organization, what ADR-0123 decided
+below.
 
 **Unbuilt.** The api server admits a session alone today and refuses
 a non-member before it asks.

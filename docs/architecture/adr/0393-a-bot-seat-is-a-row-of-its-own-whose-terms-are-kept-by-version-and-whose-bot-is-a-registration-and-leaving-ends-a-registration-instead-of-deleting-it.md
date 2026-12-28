@@ -6,7 +6,10 @@
 > 410 of decision 14; §Errata says where decisions 1 to 5, 7 to 10 and
 > 12 to 14 were settled since;
 > amends ADR-0251 decisions 3, 5 and 10, ADR-0276 and ADR-0309 decision
-> 2, and ADR-0351 on who reads a bot's memory
+> 2, and ADR-0351 on who reads a bot's memory; amended by
+> [ADR-0473](./0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+> (decision 4: the organization's side of a seat takes a bot's token),
+> not built
 > Date: 2026-12-22
 
 The server's side of garam ADR-0394, which holds what the owner decided:

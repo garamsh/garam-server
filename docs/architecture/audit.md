@@ -107,11 +107,29 @@ that every record of it names the bot's GRN and never a person's:
   so a bot's act there is recorded by the request line, which names
   its GRN, and by its tokens' credential events.
 
-Decided, not built: `bot_org_reads` and `bot_org_read_requests` record
-each read a bot makes of its organization's people, roles and teams, for
-whom, and each request with whether it was allowed and the GRNs
-answered. They are read on `iam:audit.read` and removed after 90 days
-([ADR-0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)).
+**Decided, not built: one table of what was changed and one list**
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)).
+
+- `org_changes` holds a row for each managing write, in its
+  transaction, for a person and a bot: who acted, for which owner, the
+  operation, the thing, before and after, and how a bot's turn began. It
+  takes the place of `audit_change_events`, `audit_connection_events`,
+  `audit_skill_events`, `audit_bot_reach_changes` and the unbuilt
+  `audit_bot_changes`, in two releases: the first keeps the four beside
+  it in step, and the next removes them. A change whose actor no one set
+  is written as not known and does not fail. It is kept as long as the
+  organization.
+- `listAccessLog` answers it with the policy service's writes and
+  denials and with the openings of members' bots, newest first, by who,
+  kind, result and period. A person's lines have those of their bots. It
+  asks `iam:audit.read`, and `iam:bot.register` for the openings.
+- A name the reader may not read is neither answered nor found, and
+  the sign-in and device stand on the reader's own lines and their bots'
+  alone.
+- `undoOrgChange` does the reverse operation of a line, asked as that
+  operation is, where nothing changed the same since. The list says
+  which lines the reader can undo now. An undoing is not undone. A
+  rule's is done by the policy service.
 
 ## The policy service's record
 

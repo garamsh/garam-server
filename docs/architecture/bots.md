@@ -102,11 +102,14 @@ connector is `garamsh/garam-bot-operator`'s interface
   bot is the organization's, copies its maker's place and engine and
   none of its tools, and keeps `made_by`. Thirty changes an hour count
   for a line of bots. Until it is built no bot changes another.
-- **Decided, not built: a registered bot's owner may let it read its
-  organization's people, roles and teams**
-  ([ADR-0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)).
-  The switch is on the registration, off at first. A read is a row for
-  one message of the owner's and is recorded.
+- **Decided, not built: a bot with the right manages its organization**
+  ([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)).
+  A registered bot is bounded by its owner's rights. An organization's
+  bot has the organization as its owner, so each request asks who asked
+  it as well. It is let in when garam ADR-0450's rules are built for a
+  cluster. Neither has a switch for it. After 30 changes in an hour the
+  owner, or who asked an organization's bot, is asked once in the Inbox
+  whether it goes on.
 - **A registered bot and the chat's cluster bots say which AI runs
   each**
   ([ADR-0393](./adr/0393-a-bot-seat-is-a-row-of-its-own-whose-terms-are-kept-by-version-and-whose-bot-is-a-registration-and-leaving-ends-a-registration-instead-of-deleting-it.md) decision 11):

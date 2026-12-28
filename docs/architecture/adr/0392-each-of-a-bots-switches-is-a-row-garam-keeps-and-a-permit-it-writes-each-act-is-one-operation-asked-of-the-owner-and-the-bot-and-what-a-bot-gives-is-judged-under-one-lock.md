@@ -1,7 +1,9 @@
 # ADR 0392: Each of a bot's switches is a row garam keeps and a permit it writes, each act is one operation asked of the owner and the bot, and what a bot gives is judged under one lock
 
 > Status: accepted, not built; amends ADR-0368 decision 3 and ADR-0382
-> decision 2
+> decision 2; amended by
+> [ADR-0473](./0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+> (decision 7's table is `org_changes`)
 > Date: 2026-12-22
 
 The server's side of garam ADR-0393, which holds what the owner decided:

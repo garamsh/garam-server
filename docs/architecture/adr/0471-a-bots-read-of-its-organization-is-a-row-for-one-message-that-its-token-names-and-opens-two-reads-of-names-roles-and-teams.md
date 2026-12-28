@@ -1,7 +1,8 @@
 # ADR 0471: A bot's read of its organization is a row for one message that its token names, and opens two reads of names, roles and teams
 
-> Status: accepted, not built; garam-server's part of the first step of
-> garam's ADR-0478
+> Status: superseded by
+> [ADR-0473](./0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md),
+> never built
 > Date: 2026-12-28
 
 garam's ADR-0478 decides that a registered bot of a PC is given the
