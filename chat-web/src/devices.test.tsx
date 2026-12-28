@@ -27,6 +27,8 @@ const words = wordsFor("en-US");
 // Longer than a few polls of the relay.
 const soon = { timeout: 5000 };
 pace.poll = 20;
+// An approval this page would join, had nobody taken it.
+const elsewhere = { approval: "A".repeat(22), adds: "browser" };
 // Long enough for the page to ask the relay several times over.
 const polls = () => new Promise((done) => setTimeout(done, pace.poll * 8));
 const signedOut = vi.fn();
@@ -401,7 +403,7 @@ test.each(["listedOffer", "newOffer"])(
     const { garam } = await drawn();
     between(garam, (call) =>
       call === "GET /v1/me/remote/approvals"
-        ? Response.json({ approval: "a", way: "qr", [offer]: {} })
+        ? Response.json({ ...elsewhere, way: "qr", [offer]: {} })
         : undefined,
     );
     await screen.findByText(words.waitTitle, {}, soon);
@@ -699,7 +701,7 @@ test("an approval another tab took is left to it", async () => {
   const { garam } = await drawn();
   between(garam, (call) =>
     call === "GET /v1/me/remote/approvals"
-      ? Response.json({ approval: "a", way: "numbers", commitment: "c" })
+      ? Response.json({ ...elsewhere, way: "numbers", commitment: "c" })
       : undefined,
   );
   await screen.findByText(words.waitTitle, {}, soon);
