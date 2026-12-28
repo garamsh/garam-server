@@ -670,13 +670,8 @@ SELECT s.token_hash, s.user_grn, s.created_at, s.expires_at, s.id, s.kind, s.nam
        coalesce(CASE WHEN o.id IS NULL THEN s.signed_in_by ELSE o.signed_in_by END, '')::text AS came_by,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
-WHERE s.token_hash = $1 AND s.expires_at > now() AND (s.kind <> 'chat' OR $2::boolean)
+WHERE s.token_hash = $1 AND s.expires_at > now() AND s.kind <> 'chat'
 `
-
-type GetSessionParams struct {
-	TokenHash string
-	Chat      bool
-}
 
 type GetSessionRow struct {
 	Session    Session
@@ -685,14 +680,16 @@ type GetSessionRow struct {
 	Closing    bool
 }
 
+// A row of kind 'chat' is one a release before this one made
+// (ADR-0468): no read finds it.
 // A session is read with whether its account is being deleted, which the
 // store refuses it for (garam ADR-0420), and with when its person signed
 // in: a web client's session was opened from that sign-in, and a
 // device's from the sign-in its code was issued on, whose time it keeps.
 // One that keeps none reads as of no time. The way that sign-in came by
 // is read the same.
-func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (GetSessionRow, error) {
-	row := q.db.QueryRow(ctx, getSession, arg.TokenHash, arg.Chat)
+func (q *Queries) GetSession(ctx context.Context, tokenHash string) (GetSessionRow, error) {
+	row := q.db.QueryRow(ctx, getSession, tokenHash)
 	var i GetSessionRow
 	err := row.Scan(
 		&i.Session.TokenHash,
@@ -1165,7 +1162,7 @@ func (q *Queries) ListSignIns(ctx context.Context, userGrn string) ([]ListSignIn
 
 const listUserSessions = `-- name: ListUserSessions :many
 SELECT token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at, authenticated_at, signed_in_by, previous_refresh_hash, previous_refresh_until FROM sessions
-WHERE user_grn = $1 AND (expires_at > now() OR refresh_expires_at > now())
+WHERE user_grn = $1 AND (expires_at > now() OR refresh_expires_at > now()) AND kind <> 'chat'
 ORDER BY created_at DESC, id
 `
 
@@ -1231,21 +1228,6 @@ func (q *Queries) LockAttempts(ctx context.Context, kind string) error {
 	return err
 }
 
-const lockChatSessionsOfSignIn = `-- name: LockChatSessionsOfSignIn :exec
-SELECT c.id
-FROM sessions s JOIN sessions c ON c.signed_in_from = coalesce(s.signed_in_from, s.id)
-WHERE s.token_hash = $1 AND s.expires_at > now() AND s.kind = 'browser'
-    AND c.kind = 'chat' AND c.expires_at > now()
-ORDER BY c.id FOR NO KEY UPDATE OF c
-`
-
-// The chat sessions MakeChatSignOut counts the values of, held so that
-// of two asking at once the second counts what the first made.
-func (q *Queries) LockChatSessionsOfSignIn(ctx context.Context, tokenHash string) error {
-	_, err := q.db.Exec(ctx, lockChatSessionsOfSignIn, tokenHash)
-	return err
-}
-
 const lockDeviceAuthorization = `-- name: LockDeviceAuthorization :one
 SELECT device_code_hash, client_name, interval_seconds, decision, user_grn, signed_in_by,
        expires_at <= clock_timestamp() AS expired,
@@ -1308,66 +1290,24 @@ func (q *Queries) LockSignIn(ctx context.Context, id pgtype.UUID) (pgtype.UUID, 
 	return id_2, err
 }
 
-const makeChatSignOut = `-- name: MakeChatSignOut :execrows
-INSERT INTO chat_sign_outs (value_hash, session_hash, user_grn, expires_at)
-SELECT $1, c.token_hash, c.user_grn, now() + make_interval(secs => $2::float8)
-FROM sessions s JOIN sessions c ON c.signed_in_from = coalesce(s.signed_in_from, s.id)
-WHERE s.token_hash = $3 AND s.expires_at > now() AND s.kind = 'browser'
-    AND c.kind = 'chat' AND c.expires_at > now()
-    AND (SELECT count(*) FROM chat_sign_outs o
-        WHERE o.session_hash = c.token_hash AND o.expires_at > now()) < $4::bigint
-`
-
-type MakeChatSignOutParams struct {
-	ValueHash  string
-	TtlSeconds float64
-	TokenHash  string
-	Most       int64
-}
-
-// One row for each live chat session of the sign-in the token's browser
-// session belongs to (ADR-0460), but none for one that has `most` values
-// live already.
-func (q *Queries) MakeChatSignOut(ctx context.Context, arg MakeChatSignOutParams) (int64, error) {
-	result, err := q.db.Exec(ctx, makeChatSignOut,
-		arg.ValueHash,
-		arg.TtlSeconds,
-		arg.TokenHash,
-		arg.Most,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const openSessionOfSignIn = `-- name: OpenSessionOfSignIn :one
-INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_from, kind)
-SELECT $1, s.user_grn, $2, s.expires_at, s.id, $3
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_from)
+SELECT $1, s.user_grn, $2, s.expires_at, s.id
 FROM sessions s
-WHERE s.id = $4 AND s.expires_at > now()
-  -- A chat session is opened from no sign-in that lasts 30 days, as one
-  -- made under a longer SESSION_TTL does (ADR-0460).
-  AND ($3 <> 'chat' OR s.expires_at - s.created_at < interval '30 days')
+WHERE s.id = $3 AND s.expires_at > now()
 RETURNING token_hash, user_grn, created_at, expires_at, id, kind, name, refresh_hash, refresh_expires_at, signed_in_from, cnf_jkt, device_name, last_used_at, authenticated_at, signed_in_by, previous_refresh_hash, previous_refresh_until
 `
 
 type OpenSessionOfSignInParams struct {
 	TokenHash string
 	CreatedAt pgtype.Timestamptz
-	Kind      string
 	SignIn    pgtype.UUID
 }
 
 // A web client's session is one more session of the sign-in, ending
 // with it (garam ADR 0340).
 func (q *Queries) OpenSessionOfSignIn(ctx context.Context, arg OpenSessionOfSignInParams) (Session, error) {
-	row := q.db.QueryRow(ctx, openSessionOfSignIn,
-		arg.TokenHash,
-		arg.CreatedAt,
-		arg.Kind,
-		arg.SignIn,
-	)
+	row := q.db.QueryRow(ctx, openSessionOfSignIn, arg.TokenHash, arg.CreatedAt, arg.SignIn)
 	var i Session
 	err := row.Scan(
 		&i.TokenHash,
@@ -1436,17 +1376,6 @@ func (q *Queries) PasswordAttemptHasRoom(ctx context.Context, arg PasswordAttemp
 	var room bool
 	err := row.Scan(&room)
 	return room, err
-}
-
-const pruneChatSignOuts = `-- name: PruneChatSignOuts :exec
-DELETE FROM chat_sign_outs WHERE (value_hash, session_hash) IN (
-    SELECT lapsed.value_hash, lapsed.session_hash FROM chat_sign_outs lapsed
-    WHERE lapsed.expires_at <= now() FOR UPDATE SKIP LOCKED)
-`
-
-func (q *Queries) PruneChatSignOuts(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, pruneChatSignOuts)
-	return err
 }
 
 const pruneEmailCodes = `-- name: PruneEmailCodes :exec
@@ -1900,24 +1829,6 @@ func (q *Queries) SpendAuthorizationCode(ctx context.Context, codeHash string) (
 		&i.SignedInBy,
 	)
 	return i, err
-}
-
-const spendChatSignOut = `-- name: SpendChatSignOut :execrows
-DELETE FROM chat_sign_outs
-WHERE value_hash = $1 AND session_hash = $2 AND expires_at > now()
-`
-
-type SpendChatSignOutParams struct {
-	ValueHash   string
-	SessionHash string
-}
-
-func (q *Queries) SpendChatSignOut(ctx context.Context, arg SpendChatSignOutParams) (int64, error) {
-	result, err := q.db.Exec(ctx, spendChatSignOut, arg.ValueHash, arg.SessionHash)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const spendEmailCodes = `-- name: SpendEmailCodes :many

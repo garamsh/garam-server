@@ -5,13 +5,16 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/garamsh/garam-server/platform/internal/device"
+	devicepg "github.com/garamsh/garam-server/platform/internal/device/postgres"
 	"github.com/garamsh/garam/lib/grn"
 	"github.com/garamsh/garam/lib/remote"
 )
@@ -91,6 +94,70 @@ func addedBy(t *testing.T, list *remote.List, listed, d remoteDevice) remote.Sig
 	entry, err := list.SignAdd(checked, now, listed.approval)
 	require.NoError(t, err)
 	return entry
+}
+
+// keepBrowser stores the entry adds, which adds the browser d, as a
+// release before ADR-0468 did: the service takes no such entry now,
+// and what it does for a browser already listed stays. list takes the
+// entry.
+func keepBrowser(t *testing.T, p *pgxpool.Pool, list *remote.List, adds remote.Signed, d remoteDevice) {
+	t.Helper()
+	require.NoError(t, list.Take(adds))
+	hash, _ := list.Newest()
+	require.NoError(t, devicepg.New(p).Append(t.Context(), d.owner, list.ID(), judged(device.Entry{
+		Signed: adds, Hash: hash,
+		Adds: &device.Listed{
+			Device: device.Device{ID: d.object.ID(), Kind: d.object.Kind, Role: d.object.Role,
+				IdentityKey: d.object.IdentityKey},
+			Keys: device.KeyDocument{Signed: d.object.KeyDocument, Sequence: 1},
+		},
+	})))
+}
+
+// appendAsBefore is Service.Append of the last of entries, but that one
+// which adds a browser is stored as a release before ADR-0468 did.
+func appendAsBefore(t *testing.T, service *device.Service, store *devicepg.Store,
+	owner grn.GRN, id remote.Hash, entries []remote.Signed) error {
+	t.Helper()
+	next := entries[len(entries)-1]
+	err := service.Append(t.Context(), owner, id, next)
+	if !errors.Is(err, device.ErrBrowser) {
+		return err
+	}
+	list, err := remote.ReadList(owner.String(), entries, nil)
+	require.NoError(t, err)
+	devices := list.Devices()
+	added := devices[len(devices)-1]
+	listed, _ := list.Device(added)
+	keys, err := remote.NextKeyDocument(listed.KeyDocument, listed.KeyDocument, owner.String(), listed)
+	require.NoError(t, err)
+	hash, _ := list.Newest()
+	return store.Append(t.Context(), owner, id, judged(device.Entry{Signed: next, Hash: hash,
+		Adds: &device.Listed{
+			Device: device.Device{ID: added, Kind: listed.Kind, Role: listed.Role, IdentityKey: listed.IdentityKey},
+			Keys:   device.KeyDocument{Signed: listed.KeyDocument, Sequence: keys.Sequence},
+		}}))
+}
+
+// No entry and no approval adds a browser (ADR-0468).
+func TestDeviceService_TakesNoBrowser(t *testing.T) {
+	_, store, ada, _ := deviceOwners(t)
+	ctx := t.Context()
+	service := device.NewService(store, time.Now)
+	pc := newRemoteDevice(t, ada, remote.KindPC, remote.RoleBoth)
+	browser := newRemoteDevice(t, ada, remote.KindBrowser, remote.RoleViewer)
+	browser.object.ApprovalKey = nil
+	list, first := beganBy(t, pc)
+	require.NoError(t, service.BeginList(ctx, ada, first, nil, ""))
+
+	assert.ErrorIs(t, service.Append(ctx, ada, list.ID(), addedBy(t, list, pc, browser)), device.ErrBrowser)
+	listed, err := service.Devices(ctx, ada)
+	require.NoError(t, err)
+	assert.Len(t, listed, 1)
+	_, err = service.BeginApproval(ctx, ada, remote.RandomID{1}, remote.WayQR, remote.KindBrowser)
+	assert.ErrorIs(t, err, device.ErrBrowser)
+	_, err = service.OpenApproval(ctx, ada)
+	assert.ErrorIs(t, err, device.ErrNoApproval)
 }
 
 func TestDeviceService_KeepsWhatKeepsTheListsRules(t *testing.T) {

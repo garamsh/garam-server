@@ -11,16 +11,12 @@ import (
 	"github.com/garamsh/garam/lib/grn"
 )
 
-// SessionKind tells a browser's session from a CLI's (ADR-0120) and
-// from the chat's (ADR-0460).
+// SessionKind tells a browser's session from a CLI's (ADR-0120).
 type SessionKind string
 
 const (
 	SessionBrowser SessionKind = "browser"
 	SessionCLI     SessionKind = "cli"
-	// SessionChat is one of the chat's origin, which only
-	// [SessionStore.GetWithChat] reads.
-	SessionChat SessionKind = "chat"
 )
 
 // The lifetimes of a CLI session's two tokens (ADR-0120): the access
@@ -135,15 +131,3 @@ func newTokens(now time.Time, refreshTTL time.Duration) (CLITokens, error) {
 	return CLITokens{Access: access, Refresh: refresh,
 		AccessExpiresAt: now.Add(CLIAccessTTL), RefreshExpiresAt: now.Add(refreshTTL)}, nil
 }
-
-// ChatSignOutTTL is how long the value of a sign-out for the chat's
-// origin may be spent.
-const ChatSignOutTTL = time.Minute
-
-// ChatSignOutsPerSession is how many values may be live for one chat
-// session at once.
-const ChatSignOutsPerSession = 5
-
-// ErrChatSignOutNotLive answers a value that was spent, has lapsed, was
-// never made or was made for another session, all alike.
-var ErrChatSignOutNotLive = errorx.New(errorx.KindNotFound, "no such sign-out")

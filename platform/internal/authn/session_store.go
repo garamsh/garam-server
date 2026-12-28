@@ -24,13 +24,8 @@ type SessionStore interface {
 	// user in garam's own app.
 	CreateDeviceByPassword(ctx context.Context, user grn.GRN, d DeviceOpening, held Verifier) error
 	// Get returns the live session for the raw token, ErrSessionNotFound,
-	// or user.ErrAccountClosing where its account is being deleted. A
-	// session of the chat is not found, by this and every read but
-	// GetWithChat.
+	// or user.ErrAccountClosing where its account is being deleted.
 	Get(ctx context.Context, token string) (*Session, error)
-	// GetWithChat is Get for the few routes a session of the chat
-	// reaches.
-	GetWithChat(ctx context.Context, token string) (*Session, error)
 	// GetClosing is Get for what an account being deleted may still do:
 	// read its deletion and take it back (garam ADR-0420 decision 6).
 	GetClosing(ctx context.Context, token string) (*Session, error)
@@ -38,13 +33,6 @@ type SessionStore interface {
 	// session, the sign-in it was opened from, and every session a web
 	// client opened from that sign-in (garam ADR 0340).
 	Delete(ctx context.Context, token string) error
-	// MakeChatSignOut keeps value for ChatSignOutTTL beside each live
-	// chat session of the sign-in the browser session of token belongs
-	// to, and answers whether there was one (ADR-0460).
-	MakeChatSignOut(ctx context.Context, token, value string) (bool, error)
-	// SpendChatSignOut spends value for the chat session of token, ended
-	// or not, or answers ErrChatSignOutNotLive.
-	SpendChatSignOut(ctx context.Context, token, value string) error
 	// Refresh spends a live CLI session's refresh token, one no key is
 	// bound to, for next, both
 	// tokens replaced in one write, and answers the session, or

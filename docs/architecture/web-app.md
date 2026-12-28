@@ -1091,9 +1091,9 @@ server. The console takes no such call for a screen:
 
 The boundary is as much of the responsibility as the contents.
 
-- **Not the chat with a PC's bots.** Decided and not built: it has an
-  origin, a build and a server of its own
-  ([ADR-0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)).
+- **Not the chat with a PC's bots.** It is used from the desktop and
+  phone apps, and there is no screen for it in a browser
+  ([ADR-0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)).
 
 - **No authorization decision; it asks the server instead.**
   `platform-web/src/proxy.ts` sends a request to `/console/*` carrying

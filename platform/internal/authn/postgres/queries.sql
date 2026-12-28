@@ -71,7 +71,7 @@ RETURNING *;
 
 -- name: ListUserSessions :many
 SELECT * FROM sessions
-WHERE user_grn = $1 AND (expires_at > now() OR refresh_expires_at > now())
+WHERE user_grn = $1 AND (expires_at > now() OR refresh_expires_at > now()) AND kind <> 'chat'
 ORDER BY created_at DESC, id;
 
 -- Revoking a session ends the sign-in it belongs to: the sign-in's row
@@ -82,6 +82,8 @@ DELETE FROM sessions WHERE id = (
     SELECT coalesce(s.signed_in_from, s.id) FROM sessions s
     WHERE s.user_grn = $1 AND s.id = $2);
 
+-- A row of kind 'chat' is one a release before this one made
+-- (ADR-0468): no read finds it.
 -- A session is read with whether its account is being deleted, which the
 -- store refuses it for (garam ADR-0420), and with when its person signed
 -- in: a web client's session was opened from that sign-in, and a
@@ -95,7 +97,7 @@ SELECT sqlc.embed(s),
        coalesce(CASE WHEN o.id IS NULL THEN s.signed_in_by ELSE o.signed_in_by END, '')::text AS came_by,
        (u.deletion_requested_at IS NOT NULL)::boolean AS closing
 FROM sessions s JOIN users u ON u.grn = s.user_grn LEFT JOIN sessions o ON o.id = s.signed_in_from
-WHERE s.token_hash = @token_hash AND s.expires_at > now() AND (s.kind <> 'chat' OR @chat::boolean);
+WHERE s.token_hash = $1 AND s.expires_at > now() AND s.kind <> 'chat';
 
 -- A token the issuer signed names the session it was exchanged from by
 -- id, and introspection asks whether that row is still live
@@ -443,13 +445,10 @@ WHERE s.expires_at > now();
 -- A web client's session is one more session of the sign-in, ending
 -- with it (garam ADR 0340).
 -- name: OpenSessionOfSignIn :one
-INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_from, kind)
-SELECT sqlc.arg('token_hash'), s.user_grn, sqlc.arg('created_at'), s.expires_at, s.id, sqlc.arg('kind')
+INSERT INTO sessions (token_hash, user_grn, created_at, expires_at, signed_in_from)
+SELECT sqlc.arg('token_hash'), s.user_grn, sqlc.arg('created_at'), s.expires_at, s.id
 FROM sessions s
 WHERE s.id = sqlc.arg('sign_in') AND s.expires_at > now()
-  -- A chat session is opened from no sign-in that lasts 30 days, as one
-  -- made under a longer SESSION_TTL does (ADR-0460).
-  AND (sqlc.arg('kind') <> 'chat' OR s.expires_at - s.created_at < interval '30 days')
 RETURNING *;
 
 -- Whether each bound of a code has room (garam ADR-0421 decision 10). A
@@ -566,33 +565,3 @@ DELETE FROM known_browsers WHERE token_hash IN (
 INSERT INTO known_browsers (token_hash, kind, value_hash, last_used_at) VALUES (@token_hash, @kind, @value_hash, now())
 ON CONFLICT (token_hash) DO UPDATE
 SET kind = EXCLUDED.kind, value_hash = EXCLUDED.value_hash, last_used_at = EXCLUDED.last_used_at;
-
--- name: PruneChatSignOuts :exec
-DELETE FROM chat_sign_outs WHERE (value_hash, session_hash) IN (
-    SELECT lapsed.value_hash, lapsed.session_hash FROM chat_sign_outs lapsed
-    WHERE lapsed.expires_at <= now() FOR UPDATE SKIP LOCKED);
-
--- The chat sessions MakeChatSignOut counts the values of, held so that
--- of two asking at once the second counts what the first made.
--- name: LockChatSessionsOfSignIn :exec
-SELECT c.id
-FROM sessions s JOIN sessions c ON c.signed_in_from = coalesce(s.signed_in_from, s.id)
-WHERE s.token_hash = @token_hash AND s.expires_at > now() AND s.kind = 'browser'
-    AND c.kind = 'chat' AND c.expires_at > now()
-ORDER BY c.id FOR NO KEY UPDATE OF c;
-
--- One row for each live chat session of the sign-in the token's browser
--- session belongs to (ADR-0460), but none for one that has `most` values
--- live already.
--- name: MakeChatSignOut :execrows
-INSERT INTO chat_sign_outs (value_hash, session_hash, user_grn, expires_at)
-SELECT @value_hash, c.token_hash, c.user_grn, now() + make_interval(secs => @ttl_seconds::float8)
-FROM sessions s JOIN sessions c ON c.signed_in_from = coalesce(s.signed_in_from, s.id)
-WHERE s.token_hash = @token_hash AND s.expires_at > now() AND s.kind = 'browser'
-    AND c.kind = 'chat' AND c.expires_at > now()
-    AND (SELECT count(*) FROM chat_sign_outs o
-        WHERE o.session_hash = c.token_hash AND o.expires_at > now()) < @most::bigint;
-
--- name: SpendChatSignOut :execrows
-DELETE FROM chat_sign_outs
-WHERE value_hash = @value_hash AND session_hash = @session_hash AND expires_at > now();

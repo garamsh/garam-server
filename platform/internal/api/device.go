@@ -207,13 +207,8 @@ func (s *Server) ListMySessions(w http.ResponseWriter, r *http.Request) {
 		if sess.Kind == authn.SessionCLI {
 			expires = sess.RefreshExpiresAt
 		}
-		// The chat's is one more browser's session to its person.
-		kind := apigen.SessionKind(sess.Kind)
-		if sess.Kind == authn.SessionChat {
-			kind = apigen.SessionKindBrowser
-		}
 		item := apigen.Session{
-			Id: sess.ID, Kind: kind, CreatedAt: sess.CreatedAt,
+			Id: sess.ID, Kind: apigen.SessionKind(sess.Kind), CreatedAt: sess.CreatedAt,
 			ExpiresAt: expires, Current: sess.ID == current.session.ID,
 		}
 		// A device is named by what it said it runs on; the client it

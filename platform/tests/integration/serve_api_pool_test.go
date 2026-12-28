@@ -37,36 +37,6 @@ func TestServeAPI_AnswersWithTheSmallestDefaultPool(t *testing.T) {
 	query.Set("application_name", application)
 	database.RawQuery = query.Encode()
 
-	_, opsAddr := serveAPIOver(t, database.String())
-
-	watching := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		var listening int
-		if !assert.NoError(c, watching.QueryRow(t.Context(),
-			`SELECT count(*) FROM pg_stat_activity
-			 WHERE datname = current_database() AND application_name = $1 AND query LIKE 'LISTEN %'`,
-			application).Scan(&listening)) {
-			return
-		}
-		assert.Equal(c, 1, listening, "every channel is heard over one connection")
-	}, 10*time.Second, 20*time.Millisecond)
-
-	client := &http.Client{Timeout: 5 * time.Second}
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		resp, err := client.Get("http://" + opsAddr + health.ReadyPath)
-		if !assert.NoError(c, err) {
-			return
-		}
-		_ = resp.Body.Close()
-		assert.Equal(c, http.StatusOK, resp.StatusCode)
-	}, 10*time.Second, 20*time.Millisecond)
-}
-
-// serveAPIOver runs `serve api` over database on two loopback ports
-// until the test ends, and answers them: the one requests come to and
-// that of the probes.
-func serveAPIOver(t *testing.T, database string) (addr, opsAddr string) {
-	t.Helper()
 	dir := t.TempDir()
 	certificate := loopbackCertificate(t)
 	signing, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -80,14 +50,14 @@ func serveAPIOver(t *testing.T, database string) (addr, opsAddr string) {
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	addr = ln.Addr().String()
+	addr := ln.Addr().String()
 	require.NoError(t, ln.Close())
 	ln, err = net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	opsAddr = ln.Addr().String()
+	opsAddr := ln.Addr().String()
 	require.NoError(t, ln.Close())
 	for name, value := range map[string]string{
-		"GARAM_DATABASE_URL":            database,
+		"GARAM_DATABASE_URL":            database.String(),
 		"GARAM_HTTP_ADDR":               addr,
 		"GARAM_METRICS_ADDR":            opsAddr,
 		"GARAM_POLICY_ADDR":             "127.0.0.1:1",
@@ -112,5 +82,26 @@ func serveAPIOver(t *testing.T, database string) (addr, opsAddr string) {
 		cancel()
 		assert.NoError(t, <-stopped, "a requested stop is not a failure")
 	})
-	return addr, opsAddr
+
+	watching := connect(t, os.Getenv("GARAM_TEST_DATABASE_URL"), nil)
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		var listening int
+		if !assert.NoError(c, watching.QueryRow(t.Context(),
+			`SELECT count(*) FROM pg_stat_activity
+			 WHERE datname = current_database() AND application_name = $1 AND query LIKE 'LISTEN %'`,
+			application).Scan(&listening)) {
+			return
+		}
+		assert.Equal(c, 1, listening, "every channel is heard over one connection")
+	}, 10*time.Second, 20*time.Millisecond)
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		resp, err := client.Get("http://" + opsAddr + health.ReadyPath)
+		if !assert.NoError(c, err) {
+			return
+		}
+		_ = resp.Body.Close()
+		assert.Equal(c, http.StatusOK, resp.StatusCode)
+	}, 10*time.Second, 20*time.Millisecond)
 }

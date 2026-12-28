@@ -157,7 +157,7 @@ func TestSessionStore_TellsWhenThePersonSignedIn(t *testing.T) {
 	execSQL(t, p, `UPDATE sessions SET created_at = now() - interval '11 minutes'`)
 	signIn, err := sessions.Get(ctx, "sign-in")
 	require.NoError(t, err)
-	_, err = authnpg.NewAuthorizationCodeStore(p).OpenOfSignIn(ctx, signIn.ID, "opened", authn.SessionBrowser)
+	_, err = authnpg.NewAuthorizationCodeStore(p).OpenOfSignIn(ctx, signIn.ID, "opened")
 	require.NoError(t, err)
 	opened, err := sessions.GetClosing(ctx, "opened")
 	require.NoError(t, err)

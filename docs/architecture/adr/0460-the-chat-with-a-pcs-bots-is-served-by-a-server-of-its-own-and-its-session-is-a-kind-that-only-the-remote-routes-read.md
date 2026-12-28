@@ -1,6 +1,6 @@
 # ADR 0460: The chat with a PC's bots is served by a server of its own, and its session is a kind that only the remote routes read
 
-> Status: accepted
+> Status: superseded by ADR-0468
 > Date: 2026-12-28
 
 ## Context

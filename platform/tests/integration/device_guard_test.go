@@ -19,6 +19,10 @@ import (
 func (w talk) listed(t *testing.T, d remoteDevice) remoteDevice {
 	t.Helper()
 	adds := addedBy(t, w.list, w.pc, d)
+	if d.object.Kind == remote.KindBrowser {
+		keepBrowser(t, w.pool, w.list, adds, d)
+		return d
+	}
 	require.NoError(t, w.service.Append(t.Context(), w.ada, w.list.ID(), adds))
 	require.NoError(t, w.list.Take(adds))
 	return d
@@ -219,8 +223,7 @@ func TestDeviceRemoval_WhatComesMeanwhileWaitsForIt(t *testing.T) {
 		"a session claim": func(t *testing.T, w talk, session string) func() error {
 			claim := w.phone.claim(t, session)
 			return func() error {
-				_, err := w.service.Claim(context.Background(), w.ada,
-					device.Claimant{Session: session, App: true}, claim)
+				_, err := w.service.Claim(context.Background(), w.ada, session, claim)
 				assert.ErrorIs(t, err, remote.ErrDeviceUnknown)
 				return nil
 			}

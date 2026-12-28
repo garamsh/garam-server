@@ -7,7 +7,6 @@ import { Button } from "@garam/design/ui/button";
 import { Card, CardContent, CardHeader } from "@garam/design/ui/card";
 import { RETURN_PARAM } from "@garam/platform-sdk-ts/return-path";
 
-import { useHydrated } from "@/hooks/use-hydrated";
 import type { Locale } from "@/lib/locale";
 import { navigate } from "@/lib/navigate";
 
@@ -16,7 +15,6 @@ import {
   signOutOfClosing,
   type KeepAccountState,
 } from "../actions";
-import { SCRIPTED_PARAM } from "../scripted-param";
 import { AUTH_WORDS } from "../words";
 
 const initialState: KeepAccountState = { status: "idle" };
@@ -42,7 +40,6 @@ export function ClosingAccount({
   locale: Locale;
 }) {
   const words = AUTH_WORDS[locale];
-  const hydrated = useHydrated();
   const [state, keep, pending] = useActionState(keepAccount, initialState);
   useEffect(() => {
     if (state.status === "redirect") navigate(state.to);
@@ -98,9 +95,6 @@ export function ClosingAccount({
           )}
           <form action={signOutOfClosing}>
             <input type="hidden" name={RETURN_PARAM} value={next} />
-            {hydrated && (
-              <input type="hidden" name={SCRIPTED_PARAM} value="1" />
-            )}
             <Button
               type="submit"
               variant="outline"

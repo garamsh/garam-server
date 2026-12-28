@@ -3398,7 +3398,7 @@ ADRs:
 - [0460](./adr/0460-the-chat-with-a-pcs-bots-is-served-by-a-server-of-its-own-and-its-session-is-a-kind-that-only-the-remote-routes-read.md)
   — the chat with a PC's bots is served by `garam chat`, its session is a
   kind that only the remote routes read, and a sign-out elsewhere reaches
-  it by a value given for one use; accepted, not built
+  it by a value given for one use; superseded by 0468
 - [0461](./adr/0461-the-phone-apps-session-asks-for-the-deletion-of-its-account.md)
   — `/v1/me/deletion` takes the phone app's device session beside a
   browser's, its sign-in's ten minutes not renewed by a refresh; amends
@@ -3432,6 +3432,9 @@ ADRs:
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
   in part; accepted, not built
+- [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
+  — employees use the desktop and phone apps: the web chat is removed
+  and no browser becomes a device; supersedes 0460; accepted, built
 - [0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)
   — a change to a screen of the console or the site runs the browser
   suites before the merge; amends 0448; accepted, built
