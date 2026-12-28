@@ -452,13 +452,13 @@ export function placementNote(identity: Identity, t: Translate) {
       );
 }
 
+const IDENTITIES = ["manager", "control"] as const;
+
 /**
  * Where the key goes: the Secret each identity mounts read-only, from
  * garam-agent-operator `c730884` (ADR 0072). The private key goes in as
  * the file it was saved to; the client ID and token URL beside it.
  */
-const IDENTITIES = ["manager", "control"] as const;
-
 function PlaceStep({
   keyFile,
   clientId,
