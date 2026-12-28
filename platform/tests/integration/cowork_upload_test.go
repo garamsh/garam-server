@@ -7,9 +7,12 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	mathrand "math/rand/v2"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"slices"
@@ -341,6 +344,69 @@ func sendUntilKilled(t *testing.T, told string) {
 	}
 }
 
+// relayToStore stands between a process and the store of objects.
+// What reached it whole it carries to the store though the process is
+// gone, and settled waits until the store has answered all of it: a
+// store goes on with a call whose caller died, for as long as it takes.
+func relayToStore(t *testing.T) (endpoint string, settled func()) {
+	t.Helper()
+	store := os.Getenv("GARAM_TEST_S3_ENDPOINT")
+	const marker = "/settled"
+	var mu sync.Mutex
+	open := map[net.Conn]bool{}
+	relay := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == marker {
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			return // the process died before it had sent it all
+		}
+		// Not under the request's context, which ends with the process.
+		out, err := http.NewRequest(r.Method, store+r.URL.RequestURI(), bytes.NewReader(body))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		out.Header, out.Host = r.Header.Clone(), r.Host // as it was signed
+		out.Header.Del("Expect")
+		res, err := http.DefaultTransport.RoundTrip(out)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer func() { _ = res.Body.Close() }()
+		maps.Copy(w.Header(), res.Header)
+		w.WriteHeader(res.StatusCode)
+		_, _ = io.Copy(w, res.Body)
+	}))
+	relay.Config.ConnState = func(c net.Conn, state http.ConnState) {
+		mu.Lock()
+		defer mu.Unlock()
+		if state == http.StateClosed || state == http.StateHijacked {
+			delete(open, c)
+		} else {
+			open[c] = true
+		}
+	}
+	relay.Start()
+	t.Cleanup(relay.Close)
+	return relay.URL, func() {
+		t.Helper()
+		// Connections are accepted in the order they were made, so once
+		// one made now is served, every one made before is counted.
+		client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+		res, err := client.Get(relay.URL + marker)
+		require.NoError(t, err)
+		require.NoError(t, res.Body.Close())
+		require.Eventually(t, func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			return len(open) == 0
+		}, time.Minute, 5*time.Millisecond, "the store answers what it was sent")
+	}
+}
+
 // TestCoworkUpload_AKilledProcessLeavesNoUnknownObject kills a process
 // of its own with SIGKILL while it sends a part: before the store has
 // it, right after, and at any moment. Every object is named by a row,
@@ -356,10 +422,12 @@ func TestCoworkUpload_AKilledProcessLeavesNoUnknownObject(t *testing.T) {
 	held, err := fileStoreAt(prefix)
 	require.NoError(t, err)
 	w := newUploadWorld(t, "uploadkill", filesIn(held))
+	endpoint, settled := relayToStore(t)
 	stored := 0
 	for round := range 12 {
 		child := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
-		child.Env = append(os.Environ(), uploadChild+"="+strings.Join([]string{prefix, w.org.String(), w.ada}, " "))
+		child.Env = append(os.Environ(), "GARAM_TEST_S3_ENDPOINT="+endpoint,
+			uploadChild+"="+strings.Join([]string{prefix, w.org.String(), w.ada}, " "))
 		out, err := child.StdoutPipe()
 		require.NoError(t, err)
 		var problems bytes.Buffer
@@ -383,8 +451,8 @@ func TestCoworkUpload_AKilledProcessLeavesNoUnknownObject(t *testing.T) {
 		require.ErrorAs(t, child.Wait(), &ended)
 		require.Equal(t, -1, ended.ExitCode(), "it was killed and did not end")
 
-		// A call the store had begun may still be carried out.
-		time.Sleep(200 * time.Millisecond)
+		// A call the store had begun is still carried out.
+		settled()
 		there := objects(t, held)
 		stored += len(there)
 		assert.Subset(t, known(t, w.pool), there, "round %d: every object is named by a row", round)
