@@ -18,29 +18,42 @@ export type OrgEvent = components["schemas"]["OrgEvent"];
 export type OrgEventKind = OrgEvent["kind"];
 export type OrgEventList = components["schemas"]["OrgEventList"];
 
+// The kinds this build says in words. A newer server answers more, and
+// such a row is left out rather than failing the page.
+const KINDS = [
+  "member_joined",
+  "invitation_accepted",
+  "bot_registered",
+  "bot_ended",
+  "mail_sent",
+  "bot_model_limit",
+  "app_deleted",
+  "app_unpublished",
+  "app_owner_deleted",
+] as const satisfies readonly OrgEventKind[];
+
+const isKnown = (kind: string): kind is (typeof KINDS)[number] =>
+  (KINDS as readonly string[]).includes(kind);
+
 const OrgEventListParser = parserFor<OrgEventList>()(
   z.object({
-    events: z.array(
-      z.object({
-        id: z.string(),
-        kind: z.enum([
-          "member_joined",
-          "invitation_accepted",
-          "bot_registered",
-          "bot_ended",
-          "mail_sent",
-          "bot_model_limit",
-          "app_deleted",
-          "app_unpublished",
-          "app_owner_deleted",
-        ]),
-        who: z.string(),
-        whoName: z.string(),
-        detail: z.string(),
-        at: z.string(),
-        botsLeft: z.number().optional(),
-      }),
-    ),
+    events: z
+      .array(
+        z.object({
+          id: z.string(),
+          kind: z.string(),
+          who: z.string(),
+          whoName: z.string(),
+          detail: z.string(),
+          at: z.string(),
+          botsLeft: z.number().optional(),
+        }),
+      )
+      .transform((events) =>
+        events.flatMap((event) =>
+          isKnown(event.kind) ? [{ ...event, kind: event.kind }] : [],
+        ),
+      ),
     nextPageToken: z.string().optional(),
   }),
 );
