@@ -28,6 +28,7 @@ export function MembersTabs({
         <Link
           key={tab.value}
           href={tab.href}
+          scroll={false}
           aria-current={tab.value === current ? "page" : undefined}
           className={cn(
             "-mb-px flex h-10 items-center gap-2 border-b-2 border-transparent text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
