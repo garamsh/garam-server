@@ -73,7 +73,12 @@ func (s *Server) RequestEmailCode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	_, known := s.knownBrowser(r, authn.EmailSignIn(address))
+	// The app keeps no cookie and sends the token in the body.
+	held := browserToken(r)
+	if body.Known != nil {
+		held = *body.Known
+	}
+	_, known := s.knownToken(r.Context(), held, authn.EmailSignIn(address))
 	asked, err := authn.NewEmailCodeRequest(address, s.cfg.Proxies.clientOf(r), known)
 	if err != nil {
 		writeError(w, err)
