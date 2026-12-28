@@ -337,9 +337,11 @@ func TestTaskStore_ATaskTakesNoCommentPastItsMost(t *testing.T) {
 	ctx := context.Background()
 	w := newRowWorld(t, "taskfull")
 	made := w.given(t, w.bob.ID)
-	_, err := w.pool.Exec(ctx, `INSERT INTO task_comments (org_grn, task_id, id, by_grn, said, key_version)
-		SELECT $1, $2, gen_random_uuid(), $3, '\x00'::bytea, 1 FROM generate_series(1, $4)`,
-		w.org.String(), made.ID, w.bob.ID, rules.MaxComments)
+	_, err := w.tasks.Comment(ctx, w.org, w.bob, made.ID, uuid.NewString(), "One")
+	require.NoError(t, err)
+	_, err = w.pool.Exec(ctx, `INSERT INTO task_comments (org_grn, task_id, id, by_grn, said, key_version)
+		SELECT org_grn, task_id, gen_random_uuid(), by_grn, said, key_version
+		FROM task_comments, generate_series(2, $2) WHERE task_id = $1`, made.ID, rules.MaxComments)
 	require.NoError(t, err)
 	_, err = w.tasks.Comment(ctx, w.org, w.bob, made.ID, uuid.NewString(), "One more")
 	assert.ErrorIs(t, err, rules.ErrComments)
