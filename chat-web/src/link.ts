@@ -229,6 +229,9 @@ export class Link {
     name: Said,
     data?: Record<string, unknown>,
     answers?: string,
+    // Told the word's ID before it goes out: its answer can arrive
+    // before this returns.
+    named?: (id: string) => void,
   ): Promise<string> {
     return this.next(async () => {
       const kind: Class = SAID[name];
@@ -253,6 +256,7 @@ export class Link {
         word.oldest = oldest(held);
         return { number, at, end, again };
       });
+      named?.(word.id);
       // A clock that was wrong: what waits is sealed anew at once.
       if (again) void this.resendUnsent(to);
       try {

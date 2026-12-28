@@ -1,5 +1,5 @@
 // The first screen of an approved browser: the chats of each of the
-// owner's computers. A state of one computer stands under its name. Of
+// owner's computers, and beside them the one that is open. A state of one computer stands under its name. Of
 // the states of the whole page one is said: a card where no chat can be
 // used, else a band above them.
 
@@ -16,8 +16,12 @@ import { Button } from "@garam/design/ui/button";
 
 import { Card, Mark, OUTLINE } from "./card";
 
+import { Confirm } from "./confirm";
+import { Conversation, type Box } from "./conversation";
 import { Lists, type Bot, type Chat, type Entry, type Of } from "./lists";
 import { link, type Host, type Link, type Status } from "./link";
+import { Reading } from "./reading";
+import { when } from "./when";
 import type { Words } from "./words";
 
 /** A break shorter than this is not spoken of. */
@@ -44,8 +48,14 @@ export function Home({
 }) {
   const [seen, setSeen] = useState<Seen>({ status: "connecting", hosts: [] });
   const [lists, setLists] = useState<Lists>();
-  // Counts the changes of the lists, which hold them in place.
+  // Counts the changes of the lists and of the open chat, which hold
+  // them in place.
   const [, setChanges] = useState(0);
+  const [picked, setPicked] = useState<{ host: string; chat: string }>();
+  const [reading, setReading] = useState<Reading>();
+  const [asking, setAsking] = useState(false);
+  const linked = useRef<Link>(undefined);
+  const open = useRef<Reading>(undefined);
 
   useEffect(() => {
     let closed = false;
@@ -54,7 +64,11 @@ export function Home({
       (to, name, data) => one!.say(to, name, data),
       () => setChanges((n) => n + 1),
     );
-    const visible = () => all.show(document.visibilityState === "visible");
+    const visible = () => {
+      const on = document.visibilityState === "visible";
+      all.show(on);
+      open.current?.show(on);
+    };
     // What a person does here, which each computer hears once a day.
     const used = () => void one?.used();
     const uses = ["pointerdown", "keydown"];
@@ -70,7 +84,10 @@ export function Home({
         all.hosts(hosts);
         setSeen((was) => ({ ...was, hosts }));
       },
-      heard: (heard) => all.heard(heard),
+      heard: (heard) => {
+        all.heard(heard);
+        open.current?.heard(heard);
+      },
       // Nothing is written from this screen.
       unsent: () => {},
       clock: (wrong) => all.clock(wrong),
@@ -78,6 +95,7 @@ export function Home({
       if (closed) return;
       if (!made) return onGone("removed");
       one = made;
+      linked.current = made;
       setLists(all);
       visible();
       made.run().catch(() => onGone("out"));
@@ -90,6 +108,43 @@ export function Home({
       all.close();
     };
   }, [account, onGone]);
+
+  // Back, of the browser or of the page, closes the open chat.
+  useEffect(() => {
+    const back = () => setPicked(undefined);
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
+  const pick = (host: string, chat: string) => {
+    // No address names a chat: the history holds only that one is open.
+    if (!picked) history.pushState({ chat: true }, "");
+    setPicked({ host, chat });
+  };
+
+  useEffect(() => {
+    if (!picked) return;
+    const one = new Reading(
+      picked.host,
+      picked.chat,
+      (to, name, data, named) =>
+        linked.current!.say(to, name, data, undefined, named),
+      () => setChanges((n) => n + 1),
+    );
+    one.show(document.visibilityState === "visible");
+    open.current = one;
+    setReading(one);
+    return () => {
+      one.close();
+      open.current = undefined;
+      setReading(undefined);
+    };
+  }, [picked]);
+
+  const at = seen.hosts.find((host) => host.id === picked?.host);
+  const of = at && lists?.get(at.id);
+  const served = of?.held !== "web_off" && of?.held !== "released";
+  const reachable = seen.status === "ready" && !!at?.connected && served;
+  useEffect(() => reading?.connect(reachable), [reading, reachable]);
 
   const broken = seen.status === "offline";
   const [lost, setLost] = useState(false);
@@ -152,13 +207,14 @@ export function Home({
     );
   }
 
+  const others = seen.hosts.length > 1;
   const limited = seen.hosts.some(
     (host) => lists?.get(host.id)?.held === "limit",
   );
   const band =
     "flex min-h-11 items-center justify-center gap-3 border-b bg-muted px-3 text-[14px]";
   return (
-    <div className="flex min-h-dvh flex-col break-keep">
+    <div className="flex h-dvh flex-col break-keep">
       {lost ? (
         <p role="status" className={band}>
           <LoaderCircle aria-hidden className="size-4 animate-spin" />
@@ -171,54 +227,129 @@ export function Home({
             <button
               type="button"
               className="min-h-11 shrink-0 font-semibold underline underline-offset-4"
-              onClick={() => lists?.retry()}
+              onClick={() => {
+                lists?.retry();
+                reading?.retry();
+              }}
             >
               {words.retry}
             </button>
           </div>
         )
       )}
-      <main className="mx-auto flex w-full max-w-[640px] flex-1 flex-col px-4 py-4">
-        <h1 className="px-2 py-2 text-[22px] font-title">{words.chats}</h1>
-        {seen.status === "connecting" && (
-          <p className="px-2 py-3 text-muted-foreground">{words.loading}</p>
-        )}
-        {seen.hosts.map((host) => (
-          <Part
-            key={host.id}
+      <div className="flex min-h-0 flex-1">
+        <main
+          className={
+            picked
+              ? "flex w-80 shrink-0 flex-col overflow-y-auto border-r px-4 py-4 max-md:hidden"
+              : "mx-auto flex w-full max-w-[640px] flex-col overflow-y-auto px-4 py-4"
+          }
+        >
+          <h1 className="px-2 py-2 text-[22px] font-title">{words.chats}</h1>
+          {seen.status === "connecting" && (
+            <p className="px-2 py-3 text-muted-foreground">{words.loading}</p>
+          )}
+          {seen.hosts.map((host) => (
+            <Part
+              key={host.id}
+              words={words}
+              host={host}
+              of={lists?.get(host.id)}
+              alone={!others}
+              now={now}
+              open={picked?.host === host.id ? picked.chat : undefined}
+              onOpen={(chat) => pick(host.id, chat)}
+              onReconnect={() => setAsking(true)}
+            />
+          ))}
+          <div className="mt-auto pt-4">{who}</div>
+          {children}
+        </main>
+        {picked && (
+          <Conversation
+            key={`${picked.host} ${picked.chat}`}
             words={words}
-            host={host}
-            of={lists?.get(host.id)}
-            alone={seen.hosts.length === 1}
+            reading={reading}
+            chat={of?.chats.get(picked.chat)}
+            bots={of?.bots}
+            state={at && headState(words, at, of, now)}
+            box={at && boxOf(words, at, of, others, () => setAsking(true))}
             now={now}
-            onReconnect={onSignOut}
+            onBack={() => history.back()}
           />
-        ))}
-        <div className="mt-auto pt-4">{who}</div>
-        {children}
-      </main>
+        )}
+      </div>
+      {asking && (
+        <Confirm
+          words={words}
+          others={others}
+          onCancel={() => setAsking(false)}
+          onConfirm={onSignOut}
+        />
+      )}
     </div>
   );
 }
 
-/** A time of day where it is today, else the day. */
-export function when(at: number, now: number, words: Words): string {
-  const day = (t: number) => new Date(t).toDateString();
-  const lang = document.documentElement.lang || undefined;
-  if (day(at) === day(now)) {
-    return new Intl.DateTimeFormat(lang, {
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).format(at);
+/** The word for a state of one computer. */
+function saidOf(words: Words, of: Of | undefined): string | undefined {
+  return of?.held === "web_off"
+    ? words.webOff
+    : of?.held === "released"
+      ? words.released
+      : of?.skewed || of?.held === "clock"
+        ? words.clockWrong
+        : undefined;
+}
+
+/** When what is shown of a computer that is off was said. */
+function asOf(
+  words: Words,
+  host: Host,
+  of: Of | undefined,
+  now: number,
+): string | undefined {
+  const since = of?.at ?? (host.since ? Date.parse(host.since) : undefined);
+  if (host.connected || since === undefined) return;
+  return words.asOf(when(since, now, words));
+}
+
+function headState(
+  words: Words,
+  host: Host,
+  of: Of | undefined,
+  now: number,
+): string | undefined {
+  const said = saidOf(words, of);
+  if (said) return `${host.name}, ${said}`;
+  if (host.connected) return;
+  return [words.hostOff(host.name), asOf(words, host, of, now)]
+    .filter(Boolean)
+    .join(", ");
+}
+
+function boxOf(
+  words: Words,
+  host: Host,
+  of: Of | undefined,
+  others: boolean,
+  reconnect: () => void,
+): Box | undefined {
+  if (of?.held === "web_off") {
+    return { title: words.webOffTitle(host.name), text: words.webOffText };
   }
-  // Noon, so that a day of 23 or 25 hours is still the one before.
-  const noon = new Date(now).setHours(12, 0, 0, 0);
-  if (day(at) === day(noon - 24 * 60 * 60 * 1000)) return words.yesterday;
-  return new Intl.DateTimeFormat(lang, {
-    month: "short",
-    day: "numeric",
-  }).format(at);
+  if (of?.held === "released") {
+    const more = others ? ` ${words.releasedOthers}` : "";
+    return {
+      title: words.releasedTitle(host.name),
+      text: words.releasedText + more,
+      reconnect,
+    };
+  }
+  if (of?.skewed || of?.held === "clock") {
+    return { title: words.clockTitle(host.name), text: words.clockText };
+  }
+  return;
 }
 
 function Part({
@@ -227,6 +358,8 @@ function Part({
   of,
   alone,
   now,
+  open,
+  onOpen,
   onReconnect,
 }: {
   words: Words;
@@ -235,17 +368,13 @@ function Part({
   /** It is the only computer, which is named where it has a state. */
   alone: boolean;
   now: number;
+  /** The chat of this computer that is open. */
+  open: string | undefined;
+  onOpen: (chat: string) => void;
   onReconnect: () => void;
 }) {
-  const since = of?.at ?? (host.since ? Date.parse(host.since) : undefined);
-  const said =
-    of?.held === "web_off"
-      ? words.webOff
-      : of?.held === "released"
-        ? words.released
-        : of?.skewed || of?.held === "clock"
-          ? words.clockWrong
-          : undefined;
+  const said = saidOf(words, of);
+  const since = asOf(words, host, of, now);
   const chats = [...(of?.chats.values() ?? [])]
     .filter((chat) => !chat.archived)
     .sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0));
@@ -262,10 +391,8 @@ function Part({
               <bdi className="min-w-0 truncate font-semibold">
                 {host.connected ? host.name : words.hostOff(host.name)}
               </bdi>
-              {!host.connected && since !== undefined && (
-                <span className="shrink-0 text-muted-foreground">
-                  {words.asOf(when(since, now, words))}
-                </span>
+              {since && (
+                <span className="shrink-0 text-muted-foreground">{since}</span>
               )}
             </h2>
             {said && (
@@ -303,6 +430,8 @@ function Part({
             waiting={waiting.find((entry) => entry.chat === chat.id)}
             off={!host.connected || said !== undefined}
             now={now}
+            current={chat.id === open}
+            onOpen={() => onOpen(chat.id)}
           />
         ))}
       </ul>
@@ -317,6 +446,8 @@ function Row({
   waiting,
   off,
   now,
+  current,
+  onOpen,
 }: {
   words: Words;
   chat: Chat;
@@ -324,59 +455,71 @@ function Row({
   waiting: Entry | undefined;
   off: boolean;
   now: number;
+  current: boolean;
+  onOpen: () => void;
 }) {
   const state = off || bot?.state === "offline" ? "offline" : bot?.state;
   const space = bot?.space;
   const line = waiting?.title ?? waiting?.text ?? chat.last?.text ?? "";
   return (
-    <li className="flex min-h-16 items-center gap-3 px-2 py-2">
-      <span className="relative shrink-0">
-        <BotAvatar
-          botId={bot?.id ?? chat.id}
-          look={bot?.look ? parseBotLook(bot.look, bot.id) : undefined}
-          size={44}
-        />
-        {state === "working" ? (
-          <LoaderCircle
-            aria-hidden
-            className="absolute -right-0.5 -bottom-0.5 size-4 animate-spin rounded-full bg-background text-brand"
+    <li>
+      <button
+        type="button"
+        aria-current={current || undefined}
+        className="flex min-h-16 w-full items-center gap-3 rounded-lg px-2 py-2 text-left aria-current:bg-muted"
+        onClick={onOpen}
+      >
+        <span className="relative shrink-0">
+          <BotAvatar
+            botId={bot?.id ?? chat.id}
+            look={bot?.look ? parseBotLook(bot.look, bot.id) : undefined}
+            size={44}
           />
-        ) : (
-          <span
-            aria-hidden
-            className={`absolute right-0 bottom-0 size-3 rounded-full border-2 border-background ${state === "offline" ? "bg-muted-foreground" : "bg-emerald-500"}`}
-          />
-        )}
-        <span className="sr-only">
-          {state === "working"
-            ? words.working
-            : state === "offline"
-              ? words.offline
-              : words.online}
-        </span>
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex items-center gap-2">
-          <bdi className="min-w-0 flex-1 truncate font-semibold">
-            {chat.title}
-          </bdi>
-          {chat.unread > 0 && <UnreadDot label={words.unread(chat.unread)} />}
-          {chat.last && (
-            <span className="shrink-0 text-[13px] text-muted-foreground">
-              {when(chat.last.at, now, words)}
-            </span>
-          )}
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-[14px] text-muted-foreground">
-          {space?.kind === "organization" && space.name ? (
-            <ChatWhose org={{ id: space.name, name: space.name }} line={line} />
-          ) : space?.kind === "personal" ? (
-            <ChatWhose you={words.you} line={line} />
+          {state === "working" ? (
+            <LoaderCircle
+              aria-hidden
+              className="absolute -right-0.5 -bottom-0.5 size-4 animate-spin rounded-full bg-background text-brand"
+            />
           ) : (
-            <span className="truncate">{line}</span>
+            <span
+              aria-hidden
+              className={`absolute right-0 bottom-0 size-3 rounded-full border-2 border-background ${state === "offline" ? "bg-muted-foreground" : "bg-emerald-500"}`}
+            />
           )}
+          <span className="sr-only">
+            {state === "working"
+              ? words.working
+              : state === "offline"
+                ? words.offline
+                : words.online}
+          </span>
         </span>
-      </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex items-center gap-2">
+            <bdi className="min-w-0 flex-1 truncate font-semibold">
+              {chat.title}
+            </bdi>
+            {chat.unread > 0 && <UnreadDot label={words.unread(chat.unread)} />}
+            {chat.last && (
+              <span className="shrink-0 text-[13px] text-muted-foreground">
+                {when(chat.last.at, now, words)}
+              </span>
+            )}
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5 text-[14px] text-muted-foreground">
+            {space?.kind === "organization" && space.name ? (
+              <ChatWhose
+                org={{ id: space.name, name: space.name }}
+                line={line}
+              />
+            ) : space?.kind === "personal" ? (
+              <ChatWhose you={words.you} line={line} />
+            ) : (
+              <span className="truncate">{line}</span>
+            )}
+          </span>
+        </span>
+      </button>
     </li>
   );
 }
