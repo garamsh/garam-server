@@ -131,6 +131,7 @@ export const chatKo: Record<keyof typeof chatEn, string> = {
   "card.send": "보내기",
   "card.send.always": "앞으로도 보내기",
   "card.send.due": "기한",
+  "card.send.hidden": "보이지 않는 글자가 있습니다.",
   "card.send.move.ask": "이 작업을 부탁합니다",
   "card.send.move.assign": "이 작업을 맡깁니다",
   "card.send.not": "보내지 않기",

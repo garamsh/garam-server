@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from "@garam/design/ui/alert-dialog";
 import { Button } from "@garam/design/ui/button";
-import { useCopy } from "@/hooks/use-copy";
+import { useCopy } from "@garam/design/hooks/use-copy";
 
 type SecretRevealProps = {
   open: boolean;

@@ -6,7 +6,7 @@ import { Button } from "@garam/design/ui/button";
 import { SecretReveal } from "@/components/secret-reveal";
 import { Time } from "@/components/time";
 import type { InstanceConnection } from "@/features/orgs/actions";
-import { useCopy } from "@/hooks/use-copy";
+import { useCopy } from "@garam/design/hooks/use-copy";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { withSlot } from "@/lib/messages/slot";
 

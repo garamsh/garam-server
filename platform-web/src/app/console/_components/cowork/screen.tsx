@@ -46,7 +46,7 @@ import {
 } from "react";
 
 import { CopyField } from "@/components/copy-field";
-import { Markdown } from "@/components/markdown";
+import { Markdown } from "@garam/design/components/markdown";
 import {
   isBuiltin,
   readProps,
@@ -922,7 +922,9 @@ function Screen({
       const written = ownWire.body ?? opened.body;
       return (
         <div className="flex flex-col gap-6">
-          {written && <Markdown text={written} />}
+          {written && (
+            <Markdown copyLabel={t("shared.copyCode")} text={written} />
+          )}
           <RoomMessages
             messages={messages}
             people={people}

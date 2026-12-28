@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BotAvatar } from "@garam/design/components/bot-avatar";
 import { lookOfAnswer } from "@garam/design/lib/bot-look";
 import { useHeldLook } from "@/hooks/use-held-look";
-import { Markdown } from "@/components/markdown";
+import { Markdown } from "@garam/design/components/markdown";
 import { readCoworkPage } from "@/features/orgs/actions";
 import { useTimeZone } from "@/hooks/use-time-zone";
 import { clockOf, dayName, dayOf } from "@/lib/chat-time";
@@ -283,7 +283,7 @@ function MadePage({
       ) : found.kind !== "page" ? (
         <p className="text-muted-foreground">{t("chatPanel.elsewhere")}</p>
       ) : found.body ? (
-        <Markdown text={found.body} page />
+        <Markdown copyLabel={t("shared.copyCode")} text={found.body} page />
       ) : (
         <p className="text-muted-foreground">{t("chatPanel.empty")}</p>
       )}

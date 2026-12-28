@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { LocalTime } from "@/components/local-time";
-import { Markdown } from "@/components/markdown";
+import { Markdown } from "@garam/design/components/markdown";
 import Link from "next/link";
 import { Fragment, Suspense } from "react";
 
@@ -288,7 +288,7 @@ async function mail({
                   mail={one}
                   time={<LocalTime value={one.sentAt} locale={locale} />}
                 />
-                <Markdown text={one.body} />
+                <Markdown copyLabel={t("shared.copyCode")} text={one.body} />
               </article>
             </li>
           ))}

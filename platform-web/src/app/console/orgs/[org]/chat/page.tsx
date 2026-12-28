@@ -2,7 +2,7 @@ import { MessagesSquare } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { Markdown } from "@/components/markdown";
+import { Markdown } from "@garam/design/components/markdown";
 import { getSession } from "@/features/auth";
 import {
   lacksModel,
@@ -759,7 +759,7 @@ function Thread({
         mine: message.sender === me,
         sentAt: message.sentAt,
         text: message.body,
-        body: <Markdown text={message.body} />,
+        body: <Markdown copyLabel={t("shared.copyCode")} text={message.body} />,
         repliedTo: message.repliedTo,
         quoted: message.quoted,
         quotedName: quotedName(message.quoted, nameOf),

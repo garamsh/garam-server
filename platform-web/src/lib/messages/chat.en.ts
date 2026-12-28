@@ -130,6 +130,7 @@ export const chatEn = {
   "card.send": "Send",
   "card.send.always": "Always send",
   "card.send.due": "Due",
+  "card.send.hidden": "There are invisible characters.",
   "card.send.move.ask": "Asks for this task",
   "card.send.move.assign": "Hands over this task",
   "card.send.not": "Don’t send",
