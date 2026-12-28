@@ -3432,12 +3432,12 @@ ADRs:
   the people who could read the page, the page untouched and a way back
   until a task changes; supersedes 0381, and 0383, 0395, 0422 and 0434
   in part; accepted, not built
-- [0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)
-  — a change to a screen of the console or the site runs the browser
-  suites before the merge; amends 0448; accepted, built
 - [0468](./adr/0468-employees-reach-their-bots-from-the-desktop-and-phone-apps-and-no-browser-is-a-device.md)
   — employees use the desktop and phone apps: the web chat is removed
   and no browser becomes a device; supersedes 0460; accepted, built
+- [0469](./adr/0469-a-change-to-a-screen-runs-the-browser-suites-before-the-merge.md)
+  — a change to a screen of the console or the site runs the browser
+  suites before the merge; amends 0448; accepted, built
 - [0470](./adr/0470-a-task-keeps-a-row-for-each-change-that-says-who-made-it-when-and-to-which-parts-and-no-word-of-it.md)
   — `task_changes`: a row for each write that raises a task's version,
   with who, when and which parts and no word of it; it goes with the
