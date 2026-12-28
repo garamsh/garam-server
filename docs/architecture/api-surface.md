@@ -497,7 +497,8 @@ and not in the same place on every surface.
   `listPublicSkills` asks no action, `addPublicSkill` and
   `getCurrentOrgSkill` ask theirs on the organization and its pages, and
   a bot and a delegated token are refused all three
-  ([organizations.md](./organizations.md) §Organization skills).
+  ([organizations.md](./organizations.md) §Organization skills). Decided,
+  not built: a bot with the right is taken for them (ADR-0473).
 - **A Cowork write answers a token that may not read only what it
   sent.** A bot's token without `iam:document.read` is answered those
   values, the ID and the version
@@ -1180,8 +1181,8 @@ document owes an update.
 - [ADR-0383](./adr/0383-a-conversation-is-held-to-the-first-and-last-character-of-its-words-its-place-is-sealed-in-its-first-comments-row-and-a-comment-asks-who-reads-before-it-is-written.md)
   — a comment on a Cowork page asks the policy service who reads the
   page before it is written
-- [ADR-0471](./adr/0471-a-bots-read-of-its-organization-is-a-row-for-one-message-that-its-token-names-and-opens-two-reads-of-names-roles-and-teams.md)
-  — not built: `setBotOrgRead`, `beginBotOrgRead`, `endBotOrgRead` and
-  `listBotOrgReads`, which take a person's session, and
-  `findOrgPeopleOrTeams` and `readOrgPersonOrTeam`, which take the token
-  of a bot's read alone
+- [ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+  — not built: the managing routes take a bot's delegated token, but for
+  those that are a person's; `listAccessLog` and `undoOrgChange`; and
+  `listKeptSecrets` and `takeKeptSecret`, which take a person's
+  session

@@ -2,7 +2,11 @@
 
 > Status: accepted, superseded in part by
 > [ADR-0422](./0422-an-organization-is-deleted-as-its-owner-was-shown-it-once-its-clusters-deleted-its-bots-and-what-others-hold-stays.md)
-> (a send event stays until both its organizations are deleted)
+> (a send event stays until both its organizations are deleted), and
+> by
+> [ADR-0473](./0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)
+> (a change event names who acted and is a row of `org_changes`), not
+> built
 > Date: 2026-11-29
 
 Append-only: once merged, the body below is not rewritten. A fact later

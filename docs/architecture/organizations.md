@@ -971,6 +971,10 @@ reason, then `off`, then `forbidden`.
 
 A person writes a skill as a Cowork page, an administrator applies its
 text, and a bot is served the applied text alone (garam ADR-0429).
+Decided, not built: a bot makes, applies and switches a skill too, where
+it and its owner may, and applying asks an administrator's role beside
+`iam:bot.configure`, of a person as well
+([ADR-0473](./adr/0473-the-managing-routes-take-a-bots-token-as-a-session-who-gives-a-right-is-asked-for-it-with-its-owner-under-one-lock-and-one-list-answers-the-access-log-from-both-databases.md)).
 
 - `createOrgSkill` is a person's, on `iam:document.write` of the skills
   page, or of the organization where the first skill is still to make
