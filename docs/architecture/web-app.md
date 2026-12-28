@@ -445,6 +445,10 @@ their loading boundaries draw it while the server is asked, so it is
 there even after a refresh dropped the router's screens. A read that
 failed is not held. Where garam did not answer, what was held is shown
 under a line that says so; where it refused, nothing held is shown.
+What was held and the screen the server then answers are drawn in one
+place under the section's layout (`_components/screen-host.tsx`), so
+the second updates the first: a box being written in keeps its focus,
+its words and a syllable still being composed.
 
 A list is left out of the menu and the palette where the server
 denies the caller every one of its reads. The organization's layout

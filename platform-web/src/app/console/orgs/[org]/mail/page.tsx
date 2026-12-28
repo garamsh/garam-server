@@ -91,7 +91,7 @@ async function view(org: string, query: Awaited<Params["searchParams"]>) {
   if (inbox) {
     // The mail is not waited for: the Inbox shows its own lists first.
     return (
-      <KeptScreen about={inboxAbout(org, older, only)}>
+      <KeptScreen whole about={inboxAbout(org, older, only)}>
         <Inbox
           org={org}
           download={siteUrl("/download")}
