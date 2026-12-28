@@ -650,7 +650,15 @@ is the app's user GRN: where the browser is signed in as another user,
 the screen says so, names the account it is signed in as, holds every
 change and offers signing in again, which comes back with the value. A
 value that is not a user's GRN is as none, and no value decides what a
-person may do. `/console/in-app` says a removed screen's work is done in
+person may do.
+
+A change is made to no other account than the one its screen was drawn
+for, since another tab may sign the browser in to another. The deletion
+and the password forms post that account, and nothing is done where the
+session is another's or cannot be read. The links to `/sign-in-methods`
+name it as `shown`, where that page stops at saying whose the browser
+is; `account` rides along for the way back to `/console/account`. What
+the screen could not read it says where it would stand. `/console/in-app` says a removed screen's work is done in
 the app and links the download; no address leads to it yet.
 
 Both screens end with deleting the account (garam ADR-0420): its
