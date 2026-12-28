@@ -109,8 +109,14 @@ func TestBake_EveryImage_IsPushedByReleaseAndBuiltOnAPullRequest(t *testing.T) {
 	require.NoError(t, err)
 	workflow, err := os.ReadFile(root + "/.github/workflows/release.yml")
 	require.NoError(t, err)
+	// Only the step that pushes is read: an image another step names is
+	// not pushed by being named there.
+	_, after, found := strings.Cut(string(workflow), "- id: push\n")
+	require.True(t, found, "release.yml has no push step")
+	push, _, found := strings.Cut(after, "run: tooling/image-push.sh ")
+	require.True(t, found, "the push step runs tooling/image-push.sh")
 	pushed := regexp.MustCompile(`steps\.registry\.outputs\.registry \}\}/(garam/\w+):\$\{\{ steps\.version`).
-		FindAllStringSubmatch(string(workflow), -1)
+		FindAllStringSubmatch(push, -1)
 
 	require.Len(t, pushed, len(release), "release.yml pushes other images than docker-bake.hcl builds")
 	for _, ref := range pushed {
