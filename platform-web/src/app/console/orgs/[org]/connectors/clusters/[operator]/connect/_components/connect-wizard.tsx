@@ -23,7 +23,7 @@ import {
   type IssueOperatorKeyState,
 } from "@/features/orgs/actions";
 import type { OperatorKey } from "@/features/orgs";
-import { useCopy } from "@/hooks/use-copy";
+import { useCopy } from "@garam/design/hooks/use-copy";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useTranslator } from "@/lib/messages/locale-context";
 import { withSlot, withSlots } from "@/lib/messages/slot";

@@ -1,6 +1,6 @@
 "use client";
 
-import { Markdown } from "@/components/markdown";
+import { Markdown } from "@garam/design/components/markdown";
 import type { CoworkPerson, CoworkRoomMessage } from "@/features/orgs";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
 
@@ -52,7 +52,7 @@ export function RoomMessages({
               {when.format(new Date(said.sentAt))}
             </time>
           </p>
-          <Markdown text={said.body} />
+          <Markdown copyLabel={t("shared.copyCode")} text={said.body} />
         </li>
       ))}
     </ol>

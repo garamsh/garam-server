@@ -4,7 +4,7 @@ import { useTimeZone } from "@/hooks/use-time-zone";
 import { clockOf, dayName, dayOf } from "@/lib/chat-time";
 import { formatTime } from "@/lib/format-time";
 import { useLocale, useTranslator } from "@/lib/messages/locale-context";
-import { plainText } from "@/components/markdown";
+import { plainText } from "@garam/design/components/markdown";
 import { quoteOf } from "@garam/design/chat/quote.tsx";
 import {
   type ChatLine,

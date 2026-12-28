@@ -37,7 +37,7 @@ import {
 } from "react";
 
 import { LocalTime } from "@/components/local-time";
-import { Markdown } from "@/components/markdown";
+import { Markdown } from "@garam/design/components/markdown";
 import {
   answered,
   listMyChatCards,
@@ -785,7 +785,7 @@ function LetterPane({
           />
         ) : (
           <InboxLetter subject={letter.subject} when={when}>
-            <Markdown text={letter.body} />
+            <Markdown copyLabel={t("shared.copyCode")} text={letter.body} />
           </InboxLetter>
         )}
       </InboxReading>

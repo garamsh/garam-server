@@ -12,7 +12,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import type { WebCoworkPort } from "@/features/orgs/actions";
-import { useCopy } from "@/hooks/use-copy";
+import { useCopy } from "@garam/design/hooks/use-copy";
 import { useTranslator } from "@/lib/messages/locale-context";
 
 import { strandedPort } from "./ports";
